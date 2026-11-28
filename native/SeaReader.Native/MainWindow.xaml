@@ -904,7 +904,8 @@
                             <Path Width="15" Height="13" Stretch="Uniform" StrokeThickness="1.4" StrokeLineJoin="Round"
                                   Stroke="{DynamicResource LibraryInk}" Data="M1,1 H15 V13 H1 Z M6,1 V13 M2.5,4 H4.5 M2.5,7 H4.5"/>
                         </Button>
-                        <Button DockPanel.Dock="Right" Click="OnImport" Style="{StaticResource LibraryPrimaryButton}" Content="导入"/>
+                        <Button DockPanel.Dock="Right" Click="OnImport" Style="{StaticResource LibraryPrimaryButton}" Content="导入"
+                                ToolTip="导入文件（Ctrl+O）" AutomationProperties.AcceleratorKey="Ctrl+O"/>
                         <Button x:Name="LibraryMoreToolsButton" DockPanel.Dock="Right" Click="OnLibraryWorkflowSettings"
                                 Width="34" Padding="0" Style="{StaticResource LibraryButton}" Visibility="Collapsed"
                                 AutomationProperties.Name="更多书库工具" ToolTip="更多书库工具">
@@ -1356,6 +1357,7 @@
                                                   InputGestureText="Ctrl+Shift+T" AutomationProperties.AcceleratorKey="Ctrl+Shift+T"
                                                   Visibility="Collapsed" Click="OnPanelButton"/>
                                         <MenuItem x:Name="GlossaryMenuItem" Header="本书术语表" Visibility="Collapsed"
+                                                  InputGestureText="Ctrl+Shift+G" AutomationProperties.AcceleratorKey="Ctrl+Shift+G"
                                                   Click="OnShowBookGlossary"/>
                                         <MenuItem Header="翻译…" Click="OnTranslate"/>
                                         <MenuItem Header="OCR…" Click="OnOcr"/>
@@ -2752,7 +2754,7 @@
                         AutomationProperties.Name="关闭逐行辅助" ToolTip="关闭逐行辅助" Click="OnTurnOffLineGuide"/>
                 <Button x:Name="ShowControlsButton" MinHeight="22" Padding="8,0" FontSize="12"
                         Content="显示工具" AutomationProperties.Name="显示阅读控制栏" ToolTip="显示阅读控制栏（F）"
-                        Click="OnToggleControls"/>
+                        AutomationProperties.AcceleratorKey="F" Click="OnToggleControls"/>
             </StackPanel>
             <Canvas Grid.RowSpan="2" Panel.ZIndex="3">
                 <Border x:Name="InlineSelectionCard" Visibility="Collapsed" CornerRadius="9" Padding="4"

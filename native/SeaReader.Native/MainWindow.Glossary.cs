@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 
 namespace SeaReader.Native;
 
@@ -11,13 +12,25 @@ public partial class MainWindow
     private IReadOnlyList<EpubGlossaryEntry>? bookGlossary;
     private (RichTextBox Body, TextPointer Start)? glossarySelectionAnchor;
 
-    private async void OnShowBookGlossary(object sender, RoutedEventArgs e)
+    private async void OnShowBookGlossary(object sender, RoutedEventArgs e) =>
+        await ToggleBookGlossaryAsync(ReaderToolsButton);
+
+    private Task? HandleBookGlossaryShortcut(KeyEventArgs e, ModifierKeys modifiers)
     {
-        if (shownPanel == Panel.Footnote && GlossaryBrowsePanel.IsVisible) ClosePanel();
-        else await OpenGlossaryAsync();
+        if (e.Key != Key.G || modifiers != (ModifierKeys.Control | ModifierKeys.Shift) ||
+            book == null || epub is not EpubDocument || pdf != null) return null;
+        e.Handled = true;
+        return e.IsRepeat ? Task.CompletedTask : ToggleBookGlossaryAsync(CaptureReaderShortcutLauncher());
     }
 
-    private async Task OpenGlossaryAsync(RichTextBox? body = null, string? selection = null)
+    private async Task ToggleBookGlossaryAsync(FrameworkElement? launcher)
+    {
+        ReaderToolsButton.ContextMenu.IsOpen = false;
+        if (shownPanel == Panel.Footnote && GlossaryBrowsePanel.IsVisible) ClosePanel();
+        else await OpenGlossaryAsync(launcher: launcher);
+    }
+
+    private async Task OpenGlossaryAsync(RichTextBox? body = null, string? selection = null, FrameworkElement? launcher = null)
     {
         if (epub is not EpubDocument document || reading is not { IsCancellationRequested: false } session ||
             !ReaderSurface.IsVisible || closing || moving || turningPage || seekingPosition) return;
@@ -28,7 +41,7 @@ public partial class MainWindow
         if (body is { IsVisible: true } && !body.Selection.IsEmpty)
             glossarySelectionAnchor = (body, body.Selection.Start);
         GlossaryBrowsePanel.Visibility = browse ? Visibility.Visible : Visibility.Collapsed;
-        OpenPanel(Panel.Footnote);
+        OpenPanel(Panel.Footnote, launcher);
         if (browse) GlossarySearchBox.Focus();
         try
         {

@@ -299,14 +299,19 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnImport(object sender, RoutedEventArgs e)
+    private async void OnImport(object sender, RoutedEventArgs e) => await PickBookFilesAsync(openInReader: false);
+
+    private async Task PickBookFilesAsync(bool openInReader)
     {
         var picker = new OpenFileDialog
         {
-            Title = "导入文件", Multiselect = true,
+            Title = openInReader ? "打开图书" : "导入文件",
+            Multiselect = true,
             Filter = BookFormats.FileFilter
         };
-        if (picker.ShowDialog(this) == true) await ImportFromLibraryAsync(picker.FileNames);
+        if (picker.ShowDialog(this) != true) return;
+        if (openInReader) await OpenFilesAsync(picker.FileNames);
+        else await ImportFromLibraryAsync(picker.FileNames);
     }
 
     private async Task OpenBookAsync(BookEntry selected)
@@ -1173,6 +1178,13 @@ public partial class MainWindow : Window
     {
         ClearReaderTitleHover();
         var modifiers = Keyboard.Modifiers;
+        if (modifiers == ModifierKeys.Control && e.Key == Key.O)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat && !closing && (book != null || LibrarySurface.IsVisible))
+                await PickBookFilesAsync(openInReader: book != null);
+            return;
+        }
         if (readingWindows != null && modifiers == ModifierKeys.Control && e.Key == Key.W)
         {
             e.Handled = true;
@@ -1228,17 +1240,17 @@ public partial class MainWindow : Window
             await HandleReaderEscapeAsync(e);
             return;
         }
-        if (HandleReaderNavigationShortcut(e, modifiers) || HandleReaderBookInfoShortcut(e, modifiers)) return;
+        if (HandleReaderNavigationShortcut(e, modifiers) || HandleReaderBookInfoShortcut(e, modifiers) ||
+            HandleReaderSearchShortcut(e, modifiers)) return;
+        if (HandleBookGlossaryShortcut(e, modifiers) is { } glossary)
+        {
+            await glossary;
+            return;
+        }
         if (modifiers == ModifierKeys.Control && e.Key == Key.G)
         {
             e.Handled = true;
             OnShowGoToPage(sender, e);
-            return;
-        }
-        if (modifiers == ModifierKeys.Control && e.Key == Key.F)
-        {
-            e.Handled = true;
-            OpenPanel(Panel.Search);
             return;
         }
         if (GoToPageBox.IsKeyboardFocusWithin) return;
@@ -1264,7 +1276,7 @@ public partial class MainWindow : Window
             if (e.IsRepeat || closing || moving || turningPage || seekingPosition || previewingPosition) return;
             if (modifiers == ModifierKeys.Control) await ToggleCurrentBookmarkAsync(announce: true);
             else if (shownPanel == Panel.Bookmarks) ClosePanel();
-            else ShowReaderPanel(Panel.Bookmarks, revealControls: false);
+            else ShowReaderPanel(Panel.Bookmarks, revealControls: false, returnFocus: CaptureReaderShortcutLauncher());
         }
         else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.N)
         {
@@ -1272,14 +1284,14 @@ public partial class MainWindow : Window
             if (!e.IsRepeat)
             {
                 if (shownPanel == Panel.Notes) ClosePanel();
-                else OpenPanel(Panel.Notes);
+                else OpenPanel(Panel.Notes, CaptureReaderShortcutLauncher());
             }
         }
         else if (modifiers == ModifierKeys.None && e.Key == Key.F &&
                  Keyboard.FocusedElement is not TextBox { IsReadOnly: false })
         {
             e.Handled = true;
-            ToggleReaderControls(focus: true);
+            if (!e.IsRepeat) ToggleReaderControls(focus: true);
         }
         else if (!AppearancePopup.IsOpen && ReaderToolsButton.ContextMenu?.IsOpen != true &&
                  !InlineSelectionCard.IsKeyboardFocusWithin && !ReaderPanel.IsKeyboardFocusWithin && !SearchPanel.IsKeyboardFocusWithin &&

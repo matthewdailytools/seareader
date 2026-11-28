@@ -12,6 +12,8 @@ Windows 可执行文件和应用窗口共用 SeaReader 的薄荷绿书本图标�
 
 用 `Tab` 浏览标题栏时，按 `Enter` 打开面板，取消后焦点回到入口按钮。比如从标题栏打开搜索，按 `Esc` 后可直接按 `Tab` 进入排版。从正文按 `Ctrl+F` 打开搜索，取消或跳转到结果后都可继续阅读。[Apple 键盘交互指南](https://developer.apple.com/design/human-interface-guidelines/keyboards)
 
+焦点在标题栏时，按 `Ctrl+F`、`Ctrl+T`、`Ctrl+Shift+D` 或 `Ctrl+Shift+N` 打开阅读面板，关闭后可继续操作之前聚焦的按钮。阅读可重排 EPUB 时，按 `Ctrl+Shift+G` 可直接查找书内术语。`Ctrl+O` 在书库打开导入选择器，沿用书库的导入偏好。在阅读窗口中，选中的书会打开到独立窗口。[Apple Books 键盘快捷键](https://support.apple.com/my-mm/guide/books/ibk0a716cf4-9a70-485b-9835-72e3c7ed6c29/mac)
+
 指针停在阅读标题区或阅读工具上时，顶部工具保持可用。移回正文、移到右上角 Windows 窗口按钮或离开窗口时，临时唤出的工具会收起。正在使用浮层或工具上的键盘焦点时，工具保持展开。
 
 阅读时按 `Ctrl+I` 或选择「更多 → 书籍信息」，可查看并选中完整书名。面板也显示格式和书中已有的作者信息。书名较长时可在面板内滚动，关闭后回到打开面板时的工具或正文。

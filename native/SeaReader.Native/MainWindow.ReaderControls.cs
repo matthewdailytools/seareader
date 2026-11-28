@@ -102,9 +102,10 @@ public partial class MainWindow
 
         e.Handled = true;
         if (e.IsRepeat) return true;
+        var launcher = CaptureReaderShortcutLauncher();
         ReaderToolsButton.ContextMenu.IsOpen = false;
         ClosePageJump();
-        if (shownPanel != navigation) ShowReaderPanel(navigation, revealControls: true, focusThumbnail: thumbnails);
+        if (shownPanel != navigation) ShowReaderPanel(navigation, revealControls: true, focusThumbnail: thumbnails, returnFocus: launcher);
         else if (thumbnails && !PdfThumbnailList.IsKeyboardFocusWithin) FocusSelectedPdfThumbnail();
         else ClosePanel();
         return true;
@@ -116,12 +117,28 @@ public partial class MainWindow
         e.Handled = true;
         if (e.IsRepeat) return true;
 
-        var menuOpen = ReaderToolsButton.ContextMenu.IsOpen;
-        var launcher = menuOpen ? ReaderToolsButton : ReaderHeader.IsKeyboardFocusWithin
-            ? Keyboard.FocusedElement as FrameworkElement : null;
+        var launcher = CaptureReaderShortcutLauncher();
         ReaderToolsButton.ContextMenu.IsOpen = false;
         if (shownPanel == Panel.BookInfo) ClosePanel();
         else OpenPanel(Panel.BookInfo, launcher);
+        return true;
+    }
+
+    private FrameworkElement? CaptureReaderShortcutLauncher()
+    {
+        if (ReaderToolsButton.ContextMenu.IsOpen) return ReaderToolsButton;
+        return ReaderHeader.IsKeyboardFocusWithin || ReaderToolbar.IsKeyboardFocusWithin || CompactReaderControls.IsKeyboardFocusWithin
+            ? Keyboard.FocusedElement as FrameworkElement : null;
+    }
+
+    private bool HandleReaderSearchShortcut(KeyEventArgs e, ModifierKeys modifiers)
+    {
+        if (e.Key != Key.F || modifiers != ModifierKeys.Control || book == null) return false;
+        e.Handled = true;
+        if (e.IsRepeat) return true;
+        var launcher = CaptureReaderShortcutLauncher();
+        ReaderToolsButton.ContextMenu.IsOpen = false;
+        OpenPanel(Panel.Search, launcher);
         return true;
     }
 
