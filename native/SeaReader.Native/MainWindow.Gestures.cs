@@ -395,6 +395,8 @@ public partial class MainWindow
 
     private IntPtr OnReaderGestureMessage(IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (message == SizingMessage) BeginNativeReaderResize();
+        else if (message == ExitSizeMoveMessage) EndNativeReaderResize();
         if (message is PrecisionTouchpadPinch.PointerDown or PrecisionTouchpadPinch.PointerUpdate or
             PrecisionTouchpadPinch.PointerUp or PrecisionTouchpadPinch.PointerCaptureChanged)
         {

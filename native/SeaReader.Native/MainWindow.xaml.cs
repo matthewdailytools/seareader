@@ -183,6 +183,7 @@ public partial class MainWindow : Window
         if (closing) return;
         SaveCurrentPosition();
         closing = true;
+        ResetNativeReaderResize();
         var windowPlacementWrite = SaveReaderWindowPlacementAsync();
         libraryDataExport?.Cancel();
         libraryDataRestore?.Cancel();
@@ -324,6 +325,7 @@ public partial class MainWindow : Window
         await FlushPositionAsync();
         await readingStateWrite;
         if (closing) return;
+        ResetNativeReaderResize();
         reading?.Cancel();
         reading?.Dispose();
         if (openingSpread is { } previousOpening) EndOpeningSpread(previousOpening);
@@ -569,6 +571,7 @@ public partial class MainWindow : Window
         await FlushPositionAsync();
         await readingStateWrite;
         reading?.Cancel();
+        ResetNativeReaderResize();
         if (openingSpread is { } opening) EndOpeningSpread(opening);
         ResetReaderSearch();
         ResetPdfThumbnails();
@@ -787,7 +790,8 @@ public partial class MainWindow : Window
 
     private void OnTextScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (moving || updatingSpread || text == null || pdf != null || textScroll != null && !ReferenceEquals(e.OriginalSource, textScroll)) return;
+        if (moving || updatingSpread || readerResize != null || text == null || pdf != null ||
+            textScroll != null && !ReferenceEquals(e.OriginalSource, textScroll)) return;
         if (Math.Abs(e.VerticalChange) < .01 && Math.Abs(e.ViewportHeightChange) < .01 &&
             Math.Abs(e.ViewportWidthChange) < .01) return;
         DismissInlineSelection();

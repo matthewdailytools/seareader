@@ -156,7 +156,7 @@ public partial class MainWindow
 
     private void QueueSpreadUpdate()
     {
-        if (spreadUpdateQueued || closing || !ReaderSurface.IsVisible ||
+        if (spreadUpdateQueued || closing || readerResize != null || !ReaderSurface.IsVisible ||
             doublePage == WantsSpread && (!doublePage || openingSinglePageLane.HasValue || AvailableSpreadPages == null ||
                 HasSpread && !SpreadOrientationChanged)) return;
         spreadUpdateQueued = true;
@@ -169,7 +169,7 @@ public partial class MainWindow
         var startedLandscape = IsLandscapeReadingLane;
         try
         {
-            if (closing || book == null || moving || turningPage || seekingPosition || chapterLoadPending != null) return;
+            if (closing || book == null || readerResize != null || moving || turningPage || seekingPosition || chapterLoadPending != null) return;
             if (doublePage != WantsSpread)
             {
                 await ApplySpreadLayoutAsync(spreadReflowLocation ?? CaptureLayoutLocation());

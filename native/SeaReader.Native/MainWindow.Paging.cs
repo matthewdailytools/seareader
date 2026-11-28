@@ -66,7 +66,7 @@ public partial class MainWindow
 
     private Task TurnAsync(int direction)
     {
-        if (closing || moving || seekingPosition || book == null || chapterLoadPending != null && !turningPage)
+        if (closing || readerResize != null || moving || seekingPosition || book == null || chapterLoadPending != null && !turningPage)
             return Task.CompletedTask;
         CancelLineGuideDrag();
         if (pendingTurns.Count == MaximumPendingTurns) pendingTurns.RemoveFirst();
@@ -74,7 +74,7 @@ public partial class MainWindow
         return RunPendingTurnsAsync();
     }
 
-    private bool CanRunPendingTurns() => !closing && book != null && !moving && !turningPage && !seekingPosition &&
+    private bool CanRunPendingTurns() => !closing && book != null && readerResize == null && !moving && !turningPage && !seekingPosition &&
         !verticalReflowing && !verticalScrolling &&
         chapterLoadPending == null && pendingTurns.First is { } next && !WaitingForSpreadTurn(next.Value);
 

@@ -1995,6 +1995,11 @@
                             </Button>
                         </Canvas>
                     </Grid>
+                    <Border x:Name="ReaderResizeSurface" Panel.ZIndex="2" Visibility="Collapsed"
+                            Background="{DynamicResource WindowSurface}">
+                        <Image x:Name="ReaderResizeSnapshot" Margin="14,12" Stretch="Uniform" StretchDirection="DownOnly"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
                 </Grid>
 
                 <Border x:Name="ReaderPanel" Panel.ZIndex="4" Visibility="Collapsed"

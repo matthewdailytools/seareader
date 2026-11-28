@@ -59,7 +59,7 @@ public partial class MainWindow
 
     private void QueueTextPagination()
     {
-        if (closing || HasVerticalEpub || text is not { } document || !ReferenceEquals(windowDocument, document) ||
+        if (closing || readerResize is { Dragging: true } || HasVerticalEpub || text is not { } document || !ReferenceEquals(windowDocument, document) ||
             textScroll is not { ViewportWidth: > 0, ViewportHeight: > 0 } viewport) return;
         if (document.HasIllustrations) EpubIllustrationLayout.Resize(TextList.Document, new Size(viewport.ViewportWidth, viewport.ViewportHeight));
         var dpi = VisualTreeHelper.GetDpi(TextList);
@@ -79,7 +79,8 @@ public partial class MainWindow
             textPagination = sharedPages;
             chapterReadingStarts = sharedPages.ChapterCharacterStarts;
             openingSpread?.Notify();
-            if (!doublePage && !turningPage && !seekingPosition && !moving) AlignCurrentTextPage(sharedPages);
+            if (UsesIndexedPageTurns && !doublePage && readerResize == null && !turningPage && !seekingPosition && !moving)
+                AlignCurrentTextPage(sharedPages);
             RefreshBookmarkPageLabels();
             return;
         }
@@ -126,7 +127,8 @@ public partial class MainWindow
             if (source != null) chapterReadingStarts = pages.ChapterCharacterStarts;
             if (computed && cachedBook != null && cacheDirectory != null)
                 pageIndexCacheWrite = WritePageIndexAfterAsync(pageIndexCacheWrite, cacheDirectory, cachedBook, document, layout, pages);
-            if (!doublePage && !continuous && !turningPage && !seekingPosition && !moving) AlignCurrentTextPage(pages);
+            if (UsesIndexedPageTurns && !doublePage && readerResize == null && !turningPage && !seekingPosition && !moving)
+                AlignCurrentTextPage(pages);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
         catch (Exception error)

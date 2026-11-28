@@ -19,7 +19,7 @@ public partial class MainWindow
             HasSpread && !displayedTextSpread.HasTwoSlots && displayedTextSpread.First + 1 == textPagination?.Count ? "末页单独显示" :
             HasSpread && !displayedTextSpread.HasTwoSlots ? "当前显示单页" :
             HasSpread ? "当前显示双页" :
-            openingSinglePageLane.HasValue ? "暂用单页" :
+            doublePage && openingSinglePageLane.HasValue ? "暂用单页" :
             doublePage && !paginationFailed ? "正在排版双页…" :
             appearance.Layout == "double" && !doublePage ? "窗口空间不足，暂用单页" : "当前显示单页";
         ReaderLayoutStatus.Text = !HasVerticalEpub && !continuous && UsesRightToLeftPageProgression ? status + " · 从右向左" : status;
@@ -94,6 +94,11 @@ public partial class MainWindow
 
     private void OnReadingLaneSizeChanged(object sender, SizeChangedEventArgs e)
     {
+        if (readerResize is { } resize && (resize.Dragging || resize.Layout == null))
+        {
+            resize.Changed = true;
+            return;
+        }
         if (openingSinglePageLane is { } previous &&
             (Math.Abs(previous.Width - e.NewSize.Width) > 1 || Math.Abs(previous.Height - e.NewSize.Height) > 1))
             openingSinglePageLane = null;
