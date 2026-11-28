@@ -70,7 +70,7 @@ internal static partial class ReaderStartupSpreadSmoke
 
         await Check(scratch, "wide TXT", text, wide: true, paired: true, verifyResize: true);
         await Check(scratch, "default reading window TXT", text, wide: true, paired: true, windowSize: (980, 770));
-        await Check(scratch, "wide EPUB", epub, wide: true, paired: true);
+        await Check(scratch, "wide EPUB", epub, wide: true, paired: true, verifyResize: true);
         await Check(scratch, "narrow TXT", text, wide: false, paired: false);
         await Check(scratch, "wide one-page TXT", shortText, wide: true, paired: false);
 
@@ -244,7 +244,7 @@ internal static partial class ReaderStartupSpreadSmoke
             if (verifyResize)
             {
                 CompositionTarget.Rendering -= Observe;
-                await VerifyLiveResize(reader, stage, paper, facingPaper, primary, facing);
+                await VerifyLiveResize(reader, stage, paper, facingPaper, primary, facing, crossChapter: epub);
             }
         }
         finally
