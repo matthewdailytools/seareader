@@ -73,7 +73,8 @@ public partial class MainWindow
                 CloseReaderTools();
             }
         }
-        else if (HandleBookGlossaryShortcut(e, modifiers) is { } glossary) await glossary;
+        else if ((HandleBookGlossaryShortcut(e, modifiers) ?? HandleStudyCardsShortcut(e, modifiers)) is { } readerAction)
+            await readerAction;
         else if (!HandleReaderNavigationShortcut(e, modifiers) && !HandleReaderBookInfoShortcut(e, modifiers))
             HandleReaderSearchShortcut(e, modifiers);
     }

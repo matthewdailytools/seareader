@@ -45,22 +45,17 @@ public partial class MainWindow
         if (browse) GlossarySearchBox.Focus();
         try
         {
-            if (!ReferenceEquals(glossarySource, document) || bookGlossary == null)
-            {
-                var entries = await document.ReadGlossaryAsync(token);
-                if (!ReferenceEquals(footnoteRequest, pending) || token.IsCancellationRequested ||
-                    !ReferenceEquals(epub, document)) return;
-                glossarySource = document;
-                bookGlossary = entries;
-            }
+            var entries = await ReadBookGlossaryAsync(document, token);
+            if (!ReferenceEquals(footnoteRequest, pending) || token.IsCancellationRequested ||
+                !ReferenceEquals(epub, document)) return;
 
             if (browse) FilterBookGlossary();
             else
             {
                 var query = NormalizeGlossaryQuery(selection!);
-                var entry = bookGlossary.FirstOrDefault(term => string.Equals(NormalizeGlossaryQuery(term.Term), query,
+                var entry = entries.FirstOrDefault(term => string.Equals(NormalizeGlossaryQuery(term.Term), query,
                     StringComparison.OrdinalIgnoreCase));
-                DisplayGlossaryDefinition(entry, bookGlossary.Count == 0 ? "本书没有可用的术语表。" : "本书术语表没有收录这段文字。");
+                DisplayGlossaryDefinition(entry, entries.Count == 0 ? "本书没有可用的术语表。" : "本书术语表没有收录这段文字。");
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -69,6 +64,18 @@ public partial class MainWindow
             if (ReferenceEquals(footnoteRequest, pending) && !token.IsCancellationRequested)
                 DisplayFootnoteText("暂时无法读取本书的术语表。");
         }
+    }
+
+    private async Task<IReadOnlyList<EpubGlossaryEntry>> ReadBookGlossaryAsync(EpubDocument document, CancellationToken token)
+    {
+        if (ReferenceEquals(glossarySource, document) && bookGlossary is { } cached) return cached;
+        var entries = await document.ReadGlossaryAsync(token);
+        if (ReferenceEquals(epub, document) && !token.IsCancellationRequested)
+        {
+            glossarySource = document;
+            bookGlossary = entries;
+        }
+        return entries;
     }
 
     private static string NormalizeGlossaryQuery(string text) =>

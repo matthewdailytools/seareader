@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -265,46 +267,88 @@ public partial class MainWindow
 
     private async void OnShowStudyCards(object sender, RoutedEventArgs e)
     {
-        if (openingStudyCards || book is not { } opened || reading is not { } session || closing ||
-            shownPanel != Panel.Notes || moving || turningPage || seekingPosition) return;
+        var fromNotesButton = ReferenceEquals(sender, StudyCardsButton);
+        if (!fromNotesButton) CloseReaderTools();
+        await OpenStudyCardsAsync(fromNotesButton ? StudyCardsButton : ReaderToolsButton, fromNotesButton);
+    }
+
+    private Task? HandleStudyCardsShortcut(KeyEventArgs e, ModifierKeys modifiers)
+    {
+        if (e.Key != Key.S || modifiers != (ModifierKeys.Control | ModifierKeys.Shift) || book == null) return null;
+        e.Handled = true;
+        if (e.IsRepeat) return Task.CompletedTask;
+
+        var origin = CaptureReaderShortcutLauncher() ?? Keyboard.FocusedElement;
+        if (ReaderToolsButton.ContextMenu.IsOpen) CloseReaderTools();
+        return OpenStudyCardsAsync(origin);
+    }
+
+    private async Task OpenStudyCardsAsync(IInputElement? origin, bool fromNotesButton = false)
+    {
+        if (openingStudyCards || book is not { } opened || reading is not { } session ||
+            !CanUseReaderAnnotations(opened, session) || fromNotesButton && shownPanel != Panel.Notes) return;
         openingStudyCards = true;
         StudyCardsButton.IsEnabled = false;
+        var selected = shownPanel == Panel.Notes ? (NotesList.SelectedItem as AnnotationEntry)?.Id : null;
+        var presented = false;
+        var navigated = false;
         try
         {
             await annotationWrite;
-            if (!CanUseAnnotationPanel(opened, session)) return;
-            var selected = (NotesList.SelectedItem as AnnotationEntry)?.Id;
+            if (!CanOpenCards()) return;
             var saved = await store.ListAnnotationsAsync(opened.Id);
-            if (!CanUseAnnotationPanel(opened, session) || saved.Count == 0) return;
+            if (!CanOpenCards()) return;
+
+            IReadOnlyList<EpubGlossaryEntry> glossary = [];
+            if (epub is EpubDocument publication && pdf == null)
+            {
+                try { glossary = await ReadBookGlossaryAsync(publication, session.Token); }
+                catch (Exception error) when (saved.Count > 0 && error is (IOException or InvalidDataException or UnauthorizedAccessException))
+                {
+                    Trace.TraceWarning("SeaReader study-card glossary: {0}", error.Message);
+                }
+                if (!CanOpenCards()) return;
+            }
+            if (saved.Count == 0 && glossary.Count == 0)
+            {
+                _ = AnnounceReaderActionAsync(opened, "本书暂无复习卡片。保存高亮或笔记后即可复习。");
+                return;
+            }
 
             var cards = saved.OrderBy(StudyCardOrder).ThenBy(entry => entry.Id).ToArray();
-            var dialog = studyCardsWindow = new StudyCardsWindow(cards, this, selected);
+            var dialog = studyCardsWindow = new StudyCardsWindow(cards, glossary, this, selected);
+            presented = true;
             var confirmed = dialog.ShowDialog() == true;
             studyCardsWindow = null;
-            if (!confirmed || dialog.Destination is not { } destination ||
-                !CanUseAnnotationPanel(opened, session)) return;
-            await GoToSavedAnnotationAsync(destination);
+            if (confirmed && dialog.Destination is { } destination && CanOpenCards())
+                navigated = await GoToSavedAnnotationAsync(destination, requireNotesPanel: fromNotesButton);
         }
-        catch (Exception error) { if (ReferenceEquals(book, opened) && !closing) ShowStatus(error.Message); }
+        catch (OperationCanceledException) when (session.IsCancellationRequested) { }
+        catch (Exception error) { if (CanOpenCards()) ShowStatus(error.Message); }
         finally
         {
             studyCardsWindow = null;
             openingStudyCards = false;
-            if (shownPanel == Panel.Notes && !closing)
-            {
-                ShowNoteSelection();
-                if (StudyCardsButton.IsEnabled) StudyCardsButton.Focus();
-            }
+            if (shownPanel == Panel.Notes && !closing) ShowNoteSelection();
+            if (presented && !navigated && CanUseReaderAnnotations(opened, session) &&
+                !(origin is FrameworkElement launcher && RestoreReaderPanelLauncherFocus(launcher)) &&
+                !(origin is ContentElement content && content.Focus()))
+                FocusReadingSurface();
         }
+
+        bool CanOpenCards() => CanUseReaderAnnotations(opened, session) && (!fromNotesButton || shownPanel == Panel.Notes);
     }
 
-    private bool CanUseAnnotationPanel(BookEntry opened, CancellationTokenSource session) =>
+    private bool CanUseReaderAnnotations(BookEntry opened, CancellationTokenSource session) =>
         ReferenceEquals(book, opened) && ReferenceEquals(reading, session) && ReaderSurface.IsVisible &&
-        shownPanel == Panel.Notes && !closing && !moving && !turningPage && !seekingPosition;
+        !session.IsCancellationRequested && !closing && !moving && !turningPage && !seekingPosition;
 
-    private async Task GoToSavedAnnotationAsync(AnnotationEntry entry)
+    private bool CanUseAnnotationPanel(BookEntry opened, CancellationTokenSource session) =>
+        shownPanel == Panel.Notes && CanUseReaderAnnotations(opened, session);
+
+    private async Task<bool> GoToSavedAnnotationAsync(AnnotationEntry entry, bool requireNotesPanel = true)
     {
-        if (book is not { } opened || reading is not { } session || !CanUseAnnotationPanel(opened, session)) return;
+        if (book is not { } opened || reading is not { } session || !CanLocate()) return false;
         var request = ++annotationJumpVersion;
         var token = session.Token;
         try
@@ -316,17 +360,20 @@ public partial class MainWindow
                 var offset = await publication.ResolveLegacyPositionAsync(index, entry.Position, token);
                 target = offset is int exact ? (new ReaderLocation(index, exact, 0, new TextPageStart(exact, 0, exact)), null) : null;
             }
-            if (request != annotationJumpVersion || !CanUseAnnotationPanel(opened, session)) return;
+            if (request != annotationJumpVersion || !CanLocate()) return false;
             if (target is { } destination)
-                await NavigateReaderLocationAsync(destination.Location, destination.Marks,
+                return await NavigateReaderLocationAsync(destination.Location, destination.Marks,
                     showTransientAnnotation: !ReaderHighlightPalette.IsVisibleAnnotation(entry));
-            else ShowStatus("找不到这条标注的原文位置。");
+            ShowStatus("找不到这条标注的原文位置。");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error)
         {
-            if (request == annotationJumpVersion && CanUseAnnotationPanel(opened, session)) ShowStatus(error.Message);
+            if (request == annotationJumpVersion && CanLocate()) ShowStatus(error.Message);
         }
+        return false;
+
+        bool CanLocate() => CanUseReaderAnnotations(opened, session) && (!requireNotesPanel || shownPanel == Panel.Notes);
     }
 
     private (ReaderLocation Location, IReadOnlyList<Rect>? Marks)? ReadAnnotationDestination(AnnotationEntry entry)

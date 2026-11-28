@@ -1352,6 +1352,8 @@
                                         <MenuItem Header="书签列表" Tag="Bookmarks" InputGestureText="Ctrl+Shift+D" Click="OnPanelButton"/>
                                         <MenuItem x:Name="NotesMenuItem" Header="标注与笔记" Tag="Notes"
                                                   InputGestureText="Ctrl+Shift+N" Click="OnPanelButton"/>
+                                        <MenuItem x:Name="StudyCardsMenuItem" Header="复习卡片" InputGestureText="Ctrl+Shift+S"
+                                                  AutomationProperties.AcceleratorKey="Ctrl+Shift+S" Click="OnShowStudyCards"/>
                                         <MenuItem x:Name="ReaderFinishMenuItem" Header="标记已读完" IsEnabled="False" Click="OnReaderFinishAction"/>
                                         <MenuItem x:Name="FixedEpubPagesMenuItem" Header="页码和缩略图" Tag="PdfPages"
                                                   InputGestureText="Ctrl+Shift+T" AutomationProperties.AcceleratorKey="Ctrl+Shift+T"
@@ -2144,7 +2146,8 @@
                                     </WrapPanel>
                                     <WrapPanel Margin="0,0,0,9">
                                         <Button x:Name="StudyCardsButton" Style="{StaticResource ReaderAction}" Content="复习卡片"
-                                                IsEnabled="False" ToolTip="用本书已保存的标注和笔记复习" Click="OnShowStudyCards"/>
+                                                IsEnabled="False" ToolTip="复习本书的标注、笔记和书内术语（Ctrl+Shift+S）"
+                                                AutomationProperties.AcceleratorKey="Ctrl+Shift+S" Click="OnShowStudyCards"/>
                                         <Button x:Name="ExportAnnotationsButton" Style="{StaticResource ReaderAction}" Content="导出标注…"
                                                 IsEnabled="False" ToolTip="将本书标注保存为 Markdown 文档" Click="OnExportAnnotations"/>
                                     </WrapPanel>

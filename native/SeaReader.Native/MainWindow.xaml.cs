@@ -1004,7 +1004,7 @@ public partial class MainWindow : Window
 
     private bool ReaderControlsInUse => shownPanel != null || PageJumpPanel.IsVisible || AppearancePopup.IsOpen ||
         ReaderToolsButton.ContextMenu.IsOpen || InlineSelectionCard.IsVisible || previewingPosition ||
-        ReaderHeader.IsKeyboardFocusWithin || ReaderToolbar.IsKeyboardFocusWithin;
+        ReaderHeader.IsKeyboardFocusWithin || ReaderToolbar.IsKeyboardFocusWithin || openingStudyCards;
 
     private bool ReaderNavigationPanelOpen => shownPanel is Panel.Search or Panel.Contents or Panel.PdfPages;
 
@@ -1242,9 +1242,9 @@ public partial class MainWindow : Window
         }
         if (HandleReaderNavigationShortcut(e, modifiers) || HandleReaderBookInfoShortcut(e, modifiers) ||
             HandleReaderSearchShortcut(e, modifiers)) return;
-        if (HandleBookGlossaryShortcut(e, modifiers) is { } glossary)
+        if ((HandleBookGlossaryShortcut(e, modifiers) ?? HandleStudyCardsShortcut(e, modifiers)) is { } readerAction)
         {
-            await glossary;
+            await readerAction;
             return;
         }
         if (modifiers == ModifierKeys.Control && e.Key == Key.G)

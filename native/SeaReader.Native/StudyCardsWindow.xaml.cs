@@ -15,19 +15,24 @@ public partial class StudyCardsWindow : Window
     private static readonly string[] ReaderBrushes =
         ["WindowSurface", "PaperSurface", "ReaderPaper", "ReaderPaperBorder", "MainInk", "MutedInk", "BorderInk", "AccentInk", "HoverSurface"];
 
-    private readonly AnnotationEntry[] cards;
+    private sealed record StudyCard(string Front, string Back, AnnotationEntry? Annotation);
+
+    private readonly StudyCard[] cards;
     private int position;
-    private bool showingNote;
+    private bool showingBack;
     private HwndSource? windowSource;
     private long lastWheelTime;
     private int wheelDirection;
     private int wheelDelta;
     private bool wheelTurned;
 
-    internal StudyCardsWindow(IReadOnlyList<AnnotationEntry> cards, MainWindow owner, long? selectedId)
+    internal StudyCardsWindow(IReadOnlyList<AnnotationEntry> annotations, IReadOnlyList<EpubGlossaryEntry> glossary,
+        MainWindow owner, long? selectedId)
     {
-        this.cards = cards.ToArray();
-        position = Math.Max(0, Array.FindIndex(this.cards, card => card.Id == selectedId));
+        cards = annotations.Select(entry => new StudyCard(entry.Quotation, entry.Note, entry))
+            .Concat(glossary.Select(term => new StudyCard(term.Term, term.Definition, null))).ToArray();
+        if (selectedId.HasValue)
+            position = Math.Max(0, Array.FindIndex(cards, card => card.Annotation?.Id == selectedId));
         InitializeComponent();
         Owner = owner;
         foreach (string key in ReaderBrushes)
@@ -77,7 +82,7 @@ public partial class StudyCardsWindow : Window
         var next = position + direction;
         if (next < 0 || next >= cards.Length) return;
         position = next;
-        showingNote = false;
+        showingBack = false;
         ShowCard(announce: true);
     }
 
@@ -86,14 +91,15 @@ public partial class StudyCardsWindow : Window
     private void FlipCard()
     {
         if (cards.Length == 0) return;
-        showingNote = !showingNote;
+        showingBack = !showingBack;
         ShowCard(announce: true);
     }
 
     private void OnLocateCard(object sender, RoutedEventArgs e)
     {
-        if (cards.Length == 0 || string.IsNullOrWhiteSpace(cards[position].Position)) return;
-        Destination = cards[position];
+        if (cards.Length == 0 || cards[position].Annotation is not { } annotation ||
+            string.IsNullOrWhiteSpace(annotation.Position)) return;
+        Destination = annotation;
         DialogResult = true;
     }
 
@@ -102,8 +108,11 @@ public partial class StudyCardsWindow : Window
         var current = cards.Length == 0 ? null : cards[position];
         StudyCardPosition.Text = current == null ? "0 / 0" : $"{position + 1} / {cards.Length}";
         AutomationProperties.SetName(StudyCardPosition, current == null ? "暂无卡片" : $"第 {position + 1} 张，共 {cards.Length} 张");
-        StudyCardSide.Text = showingNote ? "笔记" : "摘录";
-        StudyCardFlipLabel.Text = current == null ? "" : showingNote ? "翻到摘录" : "翻到笔记";
+        var isTerm = current is { Annotation: null };
+        var front = isTerm ? "术语" : "摘录";
+        var back = isTerm ? "释义" : "笔记";
+        StudyCardSide.Text = showingBack ? back : front;
+        StudyCardFlipLabel.Text = current == null ? "" : $"翻到{(showingBack ? front : back)}";
         AutomationProperties.SetName(FlipStudyCardButton, StudyCardFlipLabel.Text);
         AutomationProperties.SetHelpText(FlipStudyCardButton, "按 Enter 翻面，按空格前往下一张。");
         StudyCardText.Text = CardText(current);
@@ -113,16 +122,16 @@ public partial class StudyCardsWindow : Window
         PreviousStudyCardButton.IsEnabled = position > 0;
         NextStudyCardButton.IsEnabled = position + 1 < cards.Length;
         FlipStudyCardButton.IsEnabled = current != null;
-        LocateStudyCardButton.IsEnabled = !string.IsNullOrWhiteSpace(current?.Position);
+        LocateStudyCardButton.IsEnabled = !string.IsNullOrWhiteSpace(current?.Annotation?.Position);
         if (announce && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(StudyCardText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    private string CardText(AnnotationEntry? current)
+    private string CardText(StudyCard? current)
     {
         if (current == null) return "保存高亮或笔记后，可以在这里复习。";
-        if (showingNote) return string.IsNullOrWhiteSpace(current.Note) ? "定位原文后，可在笔记面板添加笔记。" : current.Note;
-        return string.IsNullOrWhiteSpace(current.Quotation) ? "可定位原文查看这条笔记对应的内容。" : current.Quotation;
+        if (showingBack) return string.IsNullOrWhiteSpace(current.Back) ? "定位原文后，可在笔记面板添加笔记。" : current.Back;
+        return string.IsNullOrWhiteSpace(current.Front) ? "可定位原文查看这条笔记对应的内容。" : current.Front;
     }
 
     private void OnStudyCardKeyDown(object sender, KeyEventArgs e)
