@@ -11,7 +11,9 @@ public partial class MainWindow
     private const int CaptionDoubleClickMessage = 0x00a3;
     private const int SystemMaximize = 0xf030;
     private const int SystemRestore = 0xf120;
+    private const int TypographyReflowDelay = 100;
     private NativeReaderResize? readerResize;
+    private DispatcherTimer? typographyReflowTimer;
 
     private sealed class NativeReaderResize(BookEntry book, CancellationToken session, ReaderLocation location, bool restoreFocus)
     {
@@ -21,6 +23,8 @@ public partial class MainWindow
         internal bool RestoreFocus { get; } = restoreFocus;
         internal bool Dragging { get; set; } = true;
         internal bool Changed { get; set; }
+        internal bool ApplyTypography { get; set; }
+        internal bool RebuildText { get; set; }
         internal CancellationTokenSource? Layout { get; set; }
     }
 
@@ -83,15 +87,40 @@ public partial class MainWindow
         QueueNativeReaderLayout(resize);
     }
 
+    private bool QueueTypographyReflow(ReaderAppearance value, bool rebuildText)
+    {
+        if (closing || continuous || HasVerticalEpub || text == null) return false;
+        var dragging = readerResize is { Dragging: true };
+        BeginNativeReaderResize();
+        if (readerResize is not { } resize) return false;
+
+        appearance = value;
+        resize.Changed = resize.ApplyTypography = true;
+        resize.RebuildText |= rebuildText;
+        if (!dragging) EndNativeReaderResize();
+        return true;
+    }
+
     private void QueueNativeReaderLayout(NativeReaderResize resize)
     {
-        if (resize.Layout == null)
+        if (resize.Layout != null) return;
+        if (!resize.ApplyTypography)
+        {
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => _ = FinishNativeReaderResizeAsync(resize)));
+            return;
+        }
+        typographyReflowTimer ??= CreateTimer(TypographyReflowDelay, () =>
+        {
+            if (readerResize is { } pending) _ = FinishNativeReaderResizeAsync(pending);
+        });
+        typographyReflowTimer.Stop();
+        typographyReflowTimer.Start();
     }
 
     private async Task FinishNativeReaderResizeAsync(NativeReaderResize resize)
     {
-        if (!ReferenceEquals(readerResize, resize) || resize.Dragging || resize.Layout != null || closing) return;
+        if (!ReferenceEquals(readerResize, resize) || resize.Dragging || resize.Layout != null ||
+            typographyReflowTimer?.IsEnabled == true || closing) return;
         ReadingLane.UpdateLayout();
         if (!resize.Changed || !ReferenceEquals(book, resize.Book) || resize.Session.IsCancellationRequested)
         {
@@ -111,6 +140,11 @@ public partial class MainWindow
             openingSinglePageLane = wide ? null : ReadingLane.RenderSize;
             if (wide) openingSpread = opening = new OpeningSpread();
             ResetTextPageNumbers();
+            if (resize.ApplyTypography)
+            {
+                if (resize.RebuildText) windowDocument = null;
+                ApplyAppearance();
+            }
             UpdatePaperGeometry();
             ReadingLane.UpdateLayout();
             if (!await RestoreReaderLocationAsync(resize.Location, layout.Token)) return;
@@ -153,6 +187,7 @@ public partial class MainWindow
     {
         if (readerResize is not { } resize) return;
         readerResize = null;
+        typographyReflowTimer?.Stop();
         resize.Layout?.Cancel();
         if (closing) return;
         ReaderResizeSurface.Visibility = Visibility.Collapsed;

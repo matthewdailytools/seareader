@@ -1735,6 +1735,13 @@ public partial class MainWindow : Window
             QueueAppearanceSave();
             return;
         }
+        if (QueueTypographyReflow(value, rebuildText))
+        {
+            if (requested != value) UpdateAppearanceControls();
+            else UpdateTypographyPresets();
+            QueueAppearanceSave();
+            return;
+        }
 
         ResetPageTransition();
         ReaderLocation? location = text == null ? null : continuous
@@ -1817,7 +1824,7 @@ public partial class MainWindow : Window
     private async Task SetReaderFlowPreferenceAsync(string preference, bool focusReader)
     {
         if (readerFlowPreference == preference) return;
-        if (book is not { } open || !FlowButton.IsEnabled || moving || turningPage || seekingPosition)
+        if (book is not { } open || !FlowButton.IsEnabled || readerResize != null || moving || turningPage || seekingPosition)
         {
             SelectCurrentReadingFlow();
             return;

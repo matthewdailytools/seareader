@@ -43,6 +43,7 @@ public partial class MainWindow
         var previousSpread = spreadReflowLocation;
         var previousPageLayout = paginationLayout;
         NativeReaderResize? resize = null;
+        var finishStarted = false;
 
         switchingReaderFullScreen = true;
         try
@@ -112,6 +113,7 @@ public partial class MainWindow
             else if (resize != null)
             {
                 resize.Dragging = false;
+                finishStarted = true;
                 await FinishNativeReaderResizeAsync(resize);
             }
             else
@@ -129,7 +131,7 @@ public partial class MainWindow
         catch (Exception error) { if (ReferenceEquals(book, opened) && !closing) ShowStatus(error.Message); }
         finally
         {
-            if (resize != null && ReferenceEquals(readerResize, resize)) ResetNativeReaderResize();
+            if (!finishStarted && resize != null && ReferenceEquals(readerResize, resize)) ResetNativeReaderResize();
             switchingReaderFullScreen = false;
             QueueSpreadUpdate();
         }
