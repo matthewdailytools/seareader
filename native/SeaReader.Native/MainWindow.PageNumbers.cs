@@ -78,6 +78,7 @@ public partial class MainWindow
             paginating = new CancellationTokenSource();
             textPagination = sharedPages;
             chapterReadingStarts = sharedPages.ChapterCharacterStarts;
+            openingSpread?.Notify();
             if (!doublePage && !turningPage && !seekingPosition && !moving) AlignCurrentTextPage(sharedPages);
             RefreshBookmarkPageLabels();
             return;
@@ -98,15 +99,15 @@ public partial class MainWindow
         var cacheDirectory = cachedBook == null ? null : Path.Combine(store.DataDirectory, "text-page-index");
         try
         {
-            // Allow the first page to paint before opening a saved layout or starting a new one.
-            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle, token);
+            var opening = openingSpread != null;
+            if (!opening) await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle, token);
             var pages = cachedBook != null && cacheDirectory != null
                 ? await TextPaginationCache.TryReadAsync(cacheDirectory, cachedBook, document, layout, token) : null;
             var computed = pages == null;
             if (pages == null)
             {
                 // Coalesce resize and font-slider changes before starting a full measurement.
-                await Task.Delay(175, token);
+                if (!opening) await Task.Delay(175, token);
                 Action<TextPagination>? publishPrefix = null;
                 if (!continuous)
                     publishPrefix = prefix => Dispatcher.BeginInvoke(DispatcherPriority.Background,
@@ -143,6 +144,7 @@ public partial class MainWindow
                 await RestoreReaderLocationAsync(saved);
             }
         }
+        openingSpread?.Notify();
         RefreshBookmarkPageLabels();
         SetProgress();
         if (source != null && textPagination != null && ReferenceEquals(source, epub) && !seekingPosition && !turningPage)
@@ -163,6 +165,7 @@ public partial class MainWindow
             paginationFailed || (textPagePrefix?.ConfirmedCount ?? 0) >= pages.ConfirmedCount) return;
         if (HasSpread) spreadPagination = pages;
         textPagePrefix = pages;
+        openingSpread?.Notify();
         SetProgress();
     }
 
@@ -175,7 +178,7 @@ public partial class MainWindow
             return $"页 {range} / {(textPagination?.Count.ToString() ?? "…")}";
         }
         if (textPagination is { } pages) return $"页 {CurrentTextPage(pages) + 1} / {pages.Count}";
-        if (!doublePage && CurrentConfirmedPrefixPage() is int page) return $"页 {page + 1} / …";
+        if ((!doublePage || openingSinglePageLane.HasValue) && CurrentConfirmedPrefixPage() is int page) return $"页 {page + 1} / …";
         if (paginationFailed) return "页数暂不可用";
         return OnFirstUnindexedPage ? "页 1 / …" : "正在分页…";
     }

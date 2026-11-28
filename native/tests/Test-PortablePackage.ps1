@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)]
     [string]$Archive,
-    [switch]$VerifyReaderTitlebar
+    [switch]$VerifyReaderTitlebar,
+    [switch]$VerifyStartupSpread
 )
 
 $ErrorActionPreference = 'Stop'
@@ -72,25 +73,30 @@ Add-Type -Path (Join-Path $PSScriptRoot 'PortableSmokeDesktop.cs')
 [SeaReaderPackageSmoke]::Run($executable, (Join-Path $scratch 'library'),
     (Join-Path $scratch $samples[0].Name), (Join-Path $scratch $samples[1].Name))
 
-if ($VerifyReaderTitlebar) {
-    $probe = Join-Path $scratch 'reader-titlebar'
-    $project = Join-Path $PSScriptRoot 'ReaderTitlebarSmoke.csproj'
+function Assert-ReaderProbe([string]$Name, [string]$LogName, [string]$Title) {
+    $probe = Join-Path $scratch $Name
+    $project = Join-Path $PSScriptRoot "$Name.csproj"
     $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
-    & $dotnet build $project -c Release -o $probe "-p:SeaReaderPackage=$package"
-    $log = Join-Path $scratch 'reader-titlebar.log'
+    & $dotnet build $project -c Release -o $probe "-p:BaseIntermediateOutputPath=$probe/obj/" "-p:SeaReaderPackage=$package"
+    $log = Join-Path $scratch $LogName
     try {
-        $code = [SeaReaderPackageSmoke]::RunManagedProbe($dotnet, (Join-Path $probe 'ReaderTitlebarSmoke.dll'), $package, $scratch)
-        if ($code -ne 0) { throw "Reader title bar smoke failed with code $code" }
+        $code = [SeaReaderPackageSmoke]::RunManagedProbe($dotnet, (Join-Path $probe "$Name.dll"), $package, $scratch)
+        if ($code -ne 0) { throw "$Title failed with code $code" }
     } catch {
         if ($env:GITHUB_ACTIONS -eq 'true' -and (Test-Path -LiteralPath $log)) {
-            $errorLine = Get-Content -LiteralPath $log | Where-Object { $_ -match 'Exception:' } | Select-Object -First 1
-            if ($errorLine) { Write-Output ('::error title=Reader title bar smoke::' + $errorLine.Replace('%', '%25')) }
+            $errorLines = Get-Content -LiteralPath $log | Where-Object { $_ -match 'Exception:' }
+            foreach ($errorLine in @($errorLines) | Select-Object -First 2) {
+                if ($errorLine) { Write-Output ("::error title=${Title}::" + $errorLine.Replace('%', '%25')) }
+            }
         }
         throw
     } finally {
         if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
     }
 }
+
+if ($VerifyReaderTitlebar) { Assert-ReaderProbe 'ReaderTitlebarSmoke' 'reader-titlebar.log' 'Reader title bar smoke' }
+if ($VerifyStartupSpread) { Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-startup-spread.log' 'Reader startup spread smoke' }
 
 $checksum = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
 $size = (Get-Item -LiteralPath $zip).Length

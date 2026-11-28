@@ -57,9 +57,11 @@ jobs:
           ./native/package-win.ps1 -OutputDirectory $output -RestoreSource 'https://api.nuget.org/v3/index.json'
       - name: Verify and launch the built package on a private desktop
         shell: pwsh
+        env:
+          SEAREADER_VERIFY_LARGE_TXT: '1'
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
-          ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyReaderTitlebar
+          ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyReaderTitlebar -VerifyStartupSpread
       - uses: actions/upload-artifact@v6
         with:
           name: SeaReader-Windows11-x64-${{ github.sha }}

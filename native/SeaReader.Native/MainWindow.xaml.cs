@@ -326,6 +326,7 @@ public partial class MainWindow : Window
         if (closing) return;
         reading?.Cancel();
         reading?.Dispose();
+        if (openingSpread is { } previousOpening) EndOpeningSpread(previousOpening);
         reading = new CancellationTokenSource();
         var token = reading.Token;
         pageRender?.Cancel();
@@ -334,6 +335,7 @@ public partial class MainWindow : Window
         readingGoalsOpeningBook = true;
         RefreshReadingGoalsTracking();
         ShowStatus("正在打开 " + selected.Display.Title + "…");
+        OpeningSpread? opening = null;
         try
         {
             await EnsureReaderAppearanceAsync();
@@ -423,10 +425,17 @@ public partial class MainWindow : Window
             readerBookmarkPositions.Clear();
             ResetReaderAnnotations();
             LibrarySurface.Visibility = Visibility.Collapsed;
-            ReaderLoadingSurface.Visibility = Visibility.Collapsed;
             ReaderSurface.Visibility = Visibility.Visible;
-            // The paged reader fills the client area. Its floating controls reserve no layout space.
-            ConfigureSpreadLayout(CanUseSpread(((FrameworkElement)Content).RenderSize, showingDouble: false));
+            UpdateCompactControlsPlacement(text != null && !continuous);
+            ReadingLane.UpdateLayout();
+            ConfigureSpreadLayout(CanUseSpread(ReadingLane.RenderSize, showingDouble: false));
+            if (doublePage)
+            {
+                openingSpread = opening = new OpeningSpread();
+                ReaderLoadingText.Text = $"正在打开《{selected.Display.Title}》…";
+                ReaderLoadingSurface.Visibility = Visibility.Visible;
+            }
+            else ReaderLoadingSurface.Visibility = Visibility.Collapsed;
             ClosePanel(false);
             SetControls(false);
             UpdateReaderControls();
@@ -449,6 +458,14 @@ public partial class MainWindow : Window
                     first.Chapter == chapter ? first.Fragment : null;
                 await OpenVerticalEpubAsync(saved?.Vertical, token, openingFragment,
                     LegacyVerticalSourceOffset(saved?.Offset ?? 0, sourcePosition), scrollPosition: saved?.VerticalScroll);
+                if (opening != null)
+                {
+                    await PrepareOpeningSpreadAsync(opening, token);
+                    token.ThrowIfCancellationRequested();
+                    ReadingLane.UpdateLayout();
+                    EndOpeningSpread(opening);
+                    SetProgress();
+                }
                 if (!token.IsCancellationRequested) FocusReadingSurface();
             }
             else
@@ -475,6 +492,7 @@ public partial class MainWindow : Window
         catch (Exception error) { if (!token.IsCancellationRequested) ShowStatus(error.Message); }
         finally
         {
+            if (opening != null) EndOpeningSpread(opening);
             if (!token.IsCancellationRequested)
             {
                 moving = false;
@@ -551,6 +569,7 @@ public partial class MainWindow : Window
         await FlushPositionAsync();
         await readingStateWrite;
         reading?.Cancel();
+        if (openingSpread is { } opening) EndOpeningSpread(opening);
         ResetReaderSearch();
         ResetPdfThumbnails();
         ResetContents();

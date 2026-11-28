@@ -1181,7 +1181,7 @@
             </Grid>
         </Grid>
 
-        <Grid x:Name="ReaderLoadingSurface" Visibility="Collapsed" Background="{DynamicResource WindowSurface}">
+        <Grid x:Name="ReaderLoadingSurface" Visibility="Collapsed" Panel.ZIndex="1" Background="{DynamicResource WindowSurface}">
             <TextBlock x:Name="ReaderLoadingText" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
                        TextWrapping="Wrap" Foreground="{DynamicResource MutedInk}" AutomationProperties.LiveSetting="Polite"/>
         </Grid>

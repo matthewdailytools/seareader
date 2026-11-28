@@ -75,6 +75,7 @@ public partial class MainWindow
     {
         if (doublePage == wide) return;
         doublePage = wide;
+        openingSinglePageLane = null;
         DiscardSpread();
         ResetPageTransition();
     }
@@ -107,6 +108,7 @@ public partial class MainWindow
 
     private void ResetSpreadForBook()
     {
+        openingSinglePageLane = null;
         ResetEpubWritingModes();
         verticalSpreadFitBook = null;
         verticalSpreadFit = false;
@@ -154,7 +156,7 @@ public partial class MainWindow
     private void QueueSpreadUpdate()
     {
         if (spreadUpdateQueued || closing || !ReaderSurface.IsVisible ||
-            doublePage == WantsSpread && (!doublePage || AvailableSpreadPages == null ||
+            doublePage == WantsSpread && (!doublePage || openingSinglePageLane.HasValue || AvailableSpreadPages == null ||
                 HasSpread && !SpreadOrientationChanged)) return;
         spreadUpdateQueued = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(UpdateSpreadAsync));
@@ -172,14 +174,9 @@ public partial class MainWindow
                 await ApplySpreadLayoutAsync(spreadReflowLocation ?? CaptureLayoutLocation());
                 return;
             }
-            if (!doublePage || AvailableSpreadPages is not { } pages || HasSpread && !SpreadOrientationChanged) return;
-            var location = spreadReflowLocation ?? CaptureLayoutLocation();
-            if (TryGetSpreadPage(pages, location, out var pageIndex) && await MoveToSpreadAsync(pages, pageIndex))
-            {
-                pageResizeLocation = null;
-                retainedLayoutLocation = location;
-                SaveCurrentPosition();
-            }
+            if (!doublePage || openingSinglePageLane.HasValue || AvailableSpreadPages is not { } pages ||
+                HasSpread && !SpreadOrientationChanged) return;
+            await CommitSpreadNearAsync(pages, spreadReflowLocation ?? CaptureLayoutLocation());
         }
         catch (Exception error)
         {
@@ -193,6 +190,15 @@ public partial class MainWindow
                     startedLandscape != IsLandscapeReadingLane))
                 QueueSpreadUpdate();
         }
+    }
+
+    private async Task<bool> CommitSpreadNearAsync(TextPagination pages, ReaderLocation location)
+    {
+        if (!TryGetSpreadPage(pages, location, out var pageIndex) || !await MoveToSpreadAsync(pages, pageIndex)) return false;
+        pageResizeLocation = null;
+        retainedLayoutLocation = location;
+        SaveCurrentPosition();
+        return true;
     }
 
     private async Task<bool> ApplySpreadLayoutAsync(ReaderLocation location)
@@ -306,6 +312,7 @@ public partial class MainWindow
                 displayedTextSpread = spread;
                 spreadInLandscape = landscape;
                 facingSelected = target == spread.Second;
+                openingSinglePageLane = null;
                 spreadReflowLocation = null;
             }
             finally { updatingSpread = false; }
