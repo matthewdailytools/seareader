@@ -1,0 +1,9 @@
+SeaReader Windows 11 x64 内测便携版
+0.1.0-native-navigation-preview.159
+应用未签名。请解压全部文件，保留目录结构，然后运行 SeaReader.exe。
+
+阅读标题栏随窗口宽度调整。Windows 原生窗口按钮均可见并可用。
+指针悬停在标题栏可唤出阅读工具。工具显示或收起时，书名、书页和原文阅读位置保持稳定。
+窗口宽度改变时，已打开的「Aa 排版」跟随按钮所在位置。
+SeaReader.dll SHA-256 A56A9AC15E482B6DBA7FD39EDB4CC0261FD0E05A4ACE879AED90CCF8F332E8E8
+SeaReader.exe SHA-256 C8161E2C5C2A1C7F12CA7D9BA1931EAF1CC8A3805725A80E95EDE11E5FBEB639
