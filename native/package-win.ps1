@@ -21,27 +21,41 @@ $runtime = Get-ChildItem -LiteralPath $desktopFramework -Directory |
     Sort-Object { [Version]$_.Name } -Descending | Select-Object -First 1
 if (!$runtime) { throw 'A matching .NET 10 Windows x64 desktop runtime is required in the SDK directory.' }
 
+$ocrCrt = @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
+$workerCrt = $ocrCrt + @('msvcp140_1.dll', 'msvcp140_atomic_wait.dll')
 if (!$VcRuntimeDirectory) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
     if (Test-Path -LiteralPath $vswhere) {
         $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Redist.14.Latest -property installationPath |
             Select-Object -First 1
         if ($visualStudio) {
-            $redist = Get-ChildItem -LiteralPath (Join-Path $visualStudio 'VC/Redist/MSVC') -Directory |
+            $versions = Get-ChildItem -LiteralPath (Join-Path $visualStudio 'VC/Redist/MSVC') -Directory |
                 Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
-                Sort-Object { [Version]$_.Name } -Descending | Select-Object -First 1
-            if ($redist) { $VcRuntimeDirectory = Join-Path $redist.FullName 'x64/Microsoft.VC143.CRT' }
+                Sort-Object { [Version]$_.Name } -Descending
+            foreach ($version in $versions) {
+                $x64 = Join-Path $version.FullName 'x64'
+                if (!(Test-Path -LiteralPath $x64 -PathType Container)) { continue }
+                $folders = Get-ChildItem -LiteralPath $x64 -Directory -Filter 'Microsoft.VC*.CRT'
+                $complete = $folders | Where-Object {
+                    $folder = $_.FullName
+                    $missing = $workerCrt | Where-Object { !(Test-Path -LiteralPath (Join-Path $folder $_) -PathType Leaf) }
+                    !$missing
+                } | Select-Object -First 1
+                if ($complete) {
+                    $VcRuntimeDirectory = $complete.FullName
+                    break
+                }
+            }
         }
     }
 }
-$ocrCrt = @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
-$workerCrt = $ocrCrt + @('msvcp140_1.dll', 'msvcp140_atomic_wait.dll')
 if (!$VcRuntimeDirectory) { throw 'Use -VcRuntimeDirectory or install the Visual C++ x64 redistributable build component.' }
 foreach ($file in $workerCrt) {
     if (!(Test-Path -LiteralPath (Join-Path $VcRuntimeDirectory $file) -PathType Leaf)) {
         throw "Missing Visual C++ redistributable file: $file"
     }
 }
+Write-Output "Using Visual C++ x64 redistributable files from $VcRuntimeDirectory"
 
 $publishArguments = @(
     'publish', $project, '-c', 'Release', '-r', 'win-x64', '--no-self-contained',
