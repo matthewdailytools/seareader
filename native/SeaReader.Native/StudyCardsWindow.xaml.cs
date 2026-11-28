@@ -15,7 +15,7 @@ public partial class StudyCardsWindow : Window
     private static readonly string[] ReaderBrushes =
         ["WindowSurface", "PaperSurface", "ReaderPaper", "ReaderPaperBorder", "MainInk", "MutedInk", "BorderInk", "AccentInk", "HoverSurface"];
 
-    private sealed record StudyCard(string Front, string Back, AnnotationEntry? Annotation);
+    private sealed record StudyCard(string Front, string Back, AnnotationEntry? Annotation, bool HasLocation = false);
 
     private readonly StudyCard[] cards;
     private int position;
@@ -26,10 +26,10 @@ public partial class StudyCardsWindow : Window
     private int wheelDelta;
     private bool wheelTurned;
 
-    internal StudyCardsWindow(IReadOnlyList<AnnotationEntry> annotations, IReadOnlyList<EpubGlossaryEntry> glossary,
+    internal StudyCardsWindow(IReadOnlyList<(AnnotationEntry Entry, bool HasLocation)> annotations, IReadOnlyList<EpubGlossaryEntry> glossary,
         MainWindow owner, long? selectedId)
     {
-        cards = annotations.Select(entry => new StudyCard(entry.Quotation, entry.Note, entry))
+        cards = annotations.Select(card => new StudyCard(card.Entry.Quotation, card.Entry.Note, card.Entry, card.HasLocation))
             .Concat(glossary.Select(term => new StudyCard(term.Term, term.Definition, null))).ToArray();
         if (selectedId.HasValue)
             position = Math.Max(0, Array.FindIndex(cards, card => card.Annotation?.Id == selectedId));
@@ -97,8 +97,7 @@ public partial class StudyCardsWindow : Window
 
     private void OnLocateCard(object sender, RoutedEventArgs e)
     {
-        if (cards.Length == 0 || cards[position].Annotation is not { } annotation ||
-            string.IsNullOrWhiteSpace(annotation.Position)) return;
+        if (cards.Length == 0 || cards[position] is not { HasLocation: true, Annotation: { } annotation }) return;
         Destination = annotation;
         DialogResult = true;
     }
@@ -122,7 +121,7 @@ public partial class StudyCardsWindow : Window
         PreviousStudyCardButton.IsEnabled = position > 0;
         NextStudyCardButton.IsEnabled = position + 1 < cards.Length;
         FlipStudyCardButton.IsEnabled = current != null;
-        LocateStudyCardButton.IsEnabled = !string.IsNullOrWhiteSpace(current?.Annotation?.Position);
+        LocateStudyCardButton.IsEnabled = current?.HasLocation == true;
         if (announce && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(StudyCardText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }

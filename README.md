@@ -14,7 +14,7 @@ Windows 可执行文件和应用窗口共用 SeaReader 的薄荷绿书本图标�
 
 焦点在标题栏时，按 `Ctrl+F`、`Ctrl+T`、`Ctrl+Shift+D` 或 `Ctrl+Shift+N` 打开阅读面板，关闭后可继续操作之前聚焦的按钮。阅读可重排 EPUB 时，按 `Ctrl+Shift+G` 可直接查找书内术语。`Ctrl+O` 在书库打开导入选择器，沿用书库的导入偏好。在阅读窗口中，选中的书会打开到独立窗口。[Apple Books 键盘快捷键](https://support.apple.com/my-mm/guide/books/ibk0a716cf4-9a70-485b-9835-72e3c7ed6c29/mac)
 
-阅读时按 `Ctrl+Shift+S` 或选择「更多 → 复习卡片」。卡片先显示已保存的高亮和笔记，再显示 EPUB 原书提供的术语和释义。按 `Enter` 翻面，按空格看下一张，按 `Esc` 回到刚才聚焦的位置。标注卡片可以定位原文，并用页角的返回按钮回到之前的阅读位置。[Apple Books 复习卡片指南](https://support.apple.com/sr-rs/guide/books/ibks836b154c/8.0/mac/26)
+阅读时按 `Ctrl+Shift+S` 或选择「更多 → 复习卡片」。卡片先显示已保存的高亮和笔记，再显示 EPUB 原书提供的术语和释义。按 `Enter` 翻面，按空格看下一张，按 `Esc` 回到刚才聚焦的位置。原文仍可定位的标注卡片提供「定位原文」，用页角的返回按钮即可回到之前的阅读位置。[Apple Books 复习卡片指南](https://support.apple.com/sr-rs/guide/books/ibks836b154c/8.0/mac/26)
 
 指针停在阅读标题区或阅读工具上时，顶部工具保持可用。移回正文、移到右上角 Windows 窗口按钮或离开窗口时，临时唤出的工具会收起。正在使用浮层或工具上的键盘焦点时，工具保持展开。
 

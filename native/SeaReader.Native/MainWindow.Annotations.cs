@@ -315,7 +315,11 @@ public partial class MainWindow
                 return;
             }
 
-            var cards = saved.OrderBy(StudyCardOrder).ThenBy(entry => entry.Id).ToArray();
+            var cards = saved.Select(entry => (Entry: entry, Destination: ReadAnnotationDestination(entry)))
+                .OrderBy(card => AnnotationOrder(card.Destination))
+                .ThenBy(card => card.Destination?.Location.VerticalAnchor, VerticalAnnotationOrder)
+                .ThenBy(card => card.Entry.Id)
+                .Select(card => (card.Entry, HasLocation: card.Destination.HasValue)).ToArray();
             var dialog = studyCardsWindow = new StudyCardsWindow(cards, glossary, this, selected);
             presented = true;
             var confirmed = dialog.ShowDialog() == true;
