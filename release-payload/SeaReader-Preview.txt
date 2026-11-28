@@ -1,0 +1,9 @@
+SeaReader Windows 11 x64 内测便携版
+0.1.0-native-navigation-preview.157
+应用未签名。请解压全部文件，保留目录结构，然后运行 SeaReader.exe。
+
+分页 TXT 和可重排 EPUB 的页码留在纸页中央，浮动进度栏随窗口空间排列。
+进度条拖动时预览目标，松开才前往，Esc 可以取消。
+点击搜索、目录、缩略图面板以外的书页可收起面板。页缘第一次收起面板，再点一次翻页。
+SeaReader.dll SHA-256 5F947AA758C396F54099DAA2BC5EDB150AB351AFD5C75F1694710AD3B5FD3450
+SeaReader.exe SHA-256 C8161E2C5C2A1C7F12CA7D9BA1931EAF1CC8A3805725A80E95EDE11E5FBEB639
