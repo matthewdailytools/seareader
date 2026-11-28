@@ -1,0 +1,282 @@
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using SeaReader.Native;
+
+internal static class ReaderTitlebarSmoke
+{
+    private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    private const int Caption = 2;
+    private const int Client = 1;
+    private const int Minimize = 8;
+    private const int Maximize = 9;
+    private const int Close = 20;
+    private const uint NonClientMove = 0x00a0;
+    private const uint NonClientLeave = 0x02a2;
+    private const string BookTitle = "Harbor lights and the islands across the bay on a long evening of wind and rain";
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        var (package, scratch) = (args[0], args[1]);
+        using var log = new StreamWriter(Path.Combine(scratch, "reader-titlebar.log")) { AutoFlush = true };
+        Console.SetOut(log);
+        AssemblyLoadContext.Default.Resolving += (_, name) =>
+        {
+            var path = Path.Combine(package, name.Name + ".dll");
+            return File.Exists(path) ? AssemblyLoadContext.Default.LoadFromAssemblyPath(path) : null;
+        };
+
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Startup += async (_, _) =>
+        {
+            try
+            {
+                await Verify(package, scratch);
+                app.Shutdown(0);
+            }
+            catch (Exception error)
+            {
+                Console.WriteLine(error);
+                app.Shutdown(1);
+            }
+        };
+        return app.Run();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task Verify(string package, string scratch)
+    {
+        var assembly = typeof(MainWindow).Assembly;
+        Require(string.Equals(assembly.Location, Path.Combine(package, "SeaReader.dll"), StringComparison.OrdinalIgnoreCase),
+            "Managed smoke uses SeaReader.dll from the extracted portable package.");
+        using (var dll = File.OpenRead(assembly.Location))
+            Console.WriteLine("SeaReader.dll SHA-256 " + Convert.ToHexString(SHA256.HashData(dll)));
+
+        var library = new LibraryStore(Path.Combine(scratch, "reader-titlebar-library"));
+        await library.InitializeAsync();
+        await library.SavePreferenceAsync("reading-page-layout", "auto");
+        await library.SavePreferenceAsync("reading-appearance",
+            """{"font":"serif","theme":"light","size":18,"lineHeight":1.6,"margin":32,"pageTurnStyle":"none"}""");
+        var fixture = Path.Combine(scratch, BookTitle + ".txt");
+        await File.WriteAllLinesAsync(fixture, Enumerable.Range(1, 200).Select(i =>
+            $"{i:D3} The harbor lamp reflected in the water. The stone walls held a quiet memory of wind."));
+        var entry = await library.ImportAsync(fixture);
+        var managerType = assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = Activator.CreateInstance(managerType, Members, null, [library], null)!;
+
+        foreach (var (width, height) in new[] { (1120, 650), (400, 370) })
+        {
+            var reader = new MainWindow(library, [])
+            {
+                Left = 32, Top = 32, WindowStartupLocation = WindowStartupLocation.Manual,
+                ShowActivated = false, ShowInTaskbar = false
+            };
+            Call(reader, "AttachReadingWindows", manager, entry);
+            reader.Width = width;
+            reader.Height = height;
+            reader.Show();
+            try
+            {
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", entry)!, $"{width} DIP opens a dedicated TXT reader.");
+                await VerifyCaption(reader, width);
+            }
+            finally
+            {
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                reader.Closed += (_, _) => closed.TrySetResult();
+                reader.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+        }
+    }
+
+    private static async Task VerifyCaption(MainWindow reader, int width)
+    {
+        var stage = Element<FrameworkElement>(reader, "ReaderSurface");
+        var paper = Element<FrameworkElement>(reader, "SpreadPageContent");
+        var title = Element<TextBlock>(reader, "ReaderTitle");
+        var leading = Element<FrameworkElement>(reader, "ReaderLeadingTools");
+        var trailing = Element<FrameworkElement>(reader, "ReaderTrailingTools");
+        var progress = Element<FrameworkElement>(reader, "ReaderToolbar");
+        var preview = Element<FrameworkElement>(reader, "ReaderTitlePreview");
+        var backdrop = Element<Border>(reader, "ReaderCaptionBackdrop");
+        var hwnd = ((HwndSource)PresentationSource.FromVisual(reader)!).Handle;
+        bool ToolsShown() => leading.IsVisible && trailing.IsVisible;
+        bool Quiet() => !leading.IsVisible && !trailing.IsVisible && !progress.IsVisible;
+
+        // The inactive test desktop can queue a leave from the real cursor. Drive the two non-client messages explicitly.
+        void IgnoreQueuedLeave(ref MSG message, ref bool handled)
+        {
+            if (message.hwnd == hwnd && message.message == NonClientLeave) handled = true;
+        }
+
+        ComponentDispatcher.ThreadFilterMessage += IgnoreQueuedLeave;
+        try
+        {
+            await Wait(() => Math.Abs(stage.ActualWidth - width) < 1 && paper.ActualWidth > 0 &&
+                title.IsVisible && Quiet() && reader.GetType().GetField("textPagination", Members)!.GetValue(reader) != null &&
+                ReadBool(reader, "HasSpread") == (width > 400) && !ReadBool(reader, "moving"), $"{width} DIP quiet reader layout");
+            SetActiveWindow(hwnd);
+            if (!reader.IsActive)
+            {
+                // Some hosted private desktops do not forward native activation to WPF until a window message arrives.
+                SendMessage(hwnd, 0x0006, 1, 0);
+                Console.WriteLine("Sent WM_ACTIVATE to the private HWND after SetActiveWindow.");
+            }
+            await Wait(() => reader.IsActive, $"{width} DIP private reader can become active");
+            var nativeTitle = new StringBuilder(256);
+            GetWindowText(hwnd, nativeTitle, nativeTitle.Capacity);
+            Require(title.Text == BookTitle && nativeTitle.ToString() == BookTitle &&
+                FrameworkElementAutomationPeer.CreatePeerForElement(title)?.GetName() == BookTitle,
+                $"{width} DIP keeps the full book name in the visible label, native window title and UI Automation.");
+            var titleBounds = Bounds(stage, title);
+            var paperBounds = Bounds(stage, paper);
+            var anchor = Call(reader, "CaptureNavigationLocation");
+            var painted = Call(reader, "CaptureReaderLocation");
+            var captionPoint = ScreenCenter(title);
+            void CheckGeometry(string operation) => Require(title.IsVisible && SameBounds(Bounds(stage, title), titleBounds) &&
+                SameBounds(Bounds(stage, paper), paperBounds) && Equals(anchor, Call(reader, "CaptureNavigationLocation")) &&
+                Equals(painted, Call(reader, "CaptureReaderLocation")),
+                $"{width} DIP keeps title, paper and both source positions when {operation}.");
+
+            var light = CheckBackdrop();
+            if (width > 400)
+            {
+                Call(reader, "SetReaderTheme", "dark");
+                var dark = CheckBackdrop();
+                Require(dark != light, "Dark reading theme repaints the caption backdrop.");
+                Call(reader, "SetReaderTheme", "sepia");
+                var sepia = CheckBackdrop();
+                Require(sepia != light && sepia != dark, "Sepia reading theme repaints the caption backdrop.");
+                Call(reader, "SetReaderTheme", "light");
+                Require(CheckBackdrop() == light, "Returning to the light theme restores its caption color.");
+                CheckGeometry("switching the caption appearance");
+            }
+
+            Color CheckBackdrop()
+            {
+                var surface = ((SolidColorBrush)reader.Resources["WindowSurface"]).Color;
+                var sheet = ((SolidColorBrush)reader.Resources["ReaderPaper"]).Color;
+                var expected = Color.FromRgb((byte)((surface.R + sheet.R) / 2), (byte)((surface.G + sheet.G) / 2),
+                    (byte)((surface.B + sheet.B) / 2));
+                var lane = Element<FrameworkElement>(reader, "ReadingLane");
+                var stops = (backdrop.Background as LinearGradientBrush)?.GradientStops;
+                Require(backdrop.IsVisible && !backdrop.IsHitTestVisible && lane.Margin.Top == 42 && Math.Abs(backdrop.ActualHeight - 84) < 1 &&
+                    stops?.Count == 3 && stops[0].Offset == 0 && stops[1].Offset == .5 && stops[2].Offset == 1 &&
+                    stops[0].Color == expected && stops[1].Color == expected && stops[2].Color.A == 0,
+                    $"{width} DIP backdrop follows the reading palette and fades without adding space or intercepting clicks.");
+                return expected;
+            }
+
+            Require(Hit(hwnd, captionPoint) == Caption, $"{width} DIP book name retains native caption drag and double-click roles.");
+
+            var systemHits = new HashSet<int>();
+            for (var y = 5; y < 42 && systemHits.Count < 3; y += 4)
+            for (var x = (int)stage.ActualWidth - 4; x >= Math.Max(0, stage.ActualWidth - 250); x -= 4)
+            {
+                var hit = Hit(hwnd, stage.PointToScreen(new Point(x, y)));
+                if (hit is Minimize or Maximize or Close) systemHits.Add(hit);
+            }
+            Require(systemHits.Count == 3, $"{width} DIP exposes native minimize, maximize and close targets.");
+
+            SendMessage(hwnd, NonClientMove, Caption, Pack(captionPoint));
+            await Wait(ToolsShown, $"{width} DIP native caption mouse-move message reveals top toolbar");
+            Require(!progress.IsVisible && Hit(hwnd, captionPoint) == Caption,
+                $"{width} DIP caption hover reveals the header and preserves its drag target.");
+            foreach (var name in new[] { "SearchButton", "AppearanceButton", "BookmarkButton", "ReaderToolsButton" })
+            {
+                var button = Element<Button>(reader, name);
+                Require(button.IsVisible && Hit(hwnd, ScreenCenter(button)) == Client,
+                    $"{width} DIP {name} is a visible client input target.");
+            }
+            CheckGeometry("revealing the toolbar");
+
+            if (width == 400)
+            {
+                var focus = Keyboard.FocusedElement;
+                await Wait(() => preview.IsVisible, "truncated long title preview");
+                Require(!preview.IsHitTestVisible && Hit(hwnd, captionPoint) == Caption && Keyboard.FocusedElement == focus,
+                    "Long title preview keeps the non-client drag hit and leaves focus alone.");
+                CheckGeometry("showing the long title preview");
+            }
+
+            SendMessage(hwnd, NonClientLeave, 0, 0);
+            await Wait(() => Quiet() && !preview.IsVisible, $"{width} DIP toolbar auto-hides after native leave");
+            CheckGeometry("auto-hiding the toolbar");
+
+            if (width == 400)
+            {
+                var body = Element<RichTextBox>(reader, "TextList");
+                var search = Element<Button>(reader, "SearchButton");
+                Call(reader, "FocusReadingSurface");
+                await Wait(() => body.IsKeyboardFocusWithin, "reader body has keyboard focus");
+                Press(hwnd, Key.F6);
+                await Wait(() => search.IsKeyboardFocused && ToolsShown(), "F6 moves focus from body to search");
+                Require(!progress.IsVisible, "F6 reveals only the focused toolbar from a quiet reader.");
+                Press(hwnd, Key.Escape);
+                await Wait(() => Quiet() && body.IsKeyboardFocusWithin, "Escape restores reading focus");
+                CheckGeometry("using keyboard reveal and dismissal");
+            }
+        }
+        finally { ComponentDispatcher.ThreadFilterMessage -= IgnoreQueuedLeave; }
+    }
+
+    private static async Task Wait(Func<bool> condition, string phase)
+    {
+        var timeout = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (timeout.Elapsed >= TimeSpan.FromSeconds(12)) throw new TimeoutException(phase);
+            await Task.Delay(35);
+        }
+    }
+
+    private static T Element<T>(FrameworkElement window, string name) where T : FrameworkElement => (T)window.FindName(name);
+    private static bool ReadBool(MainWindow window, string name) => (bool)(window.GetType().GetProperty(name, Members)?.GetValue(window) ??
+        window.GetType().GetField(name, Members)!.GetValue(window))!;
+    private static object? Call(MainWindow window, string name, params object[] args) =>
+        window.GetType().GetMethod(name, Members)!.Invoke(window, args);
+    private static Rect Bounds(FrameworkElement root, FrameworkElement element) =>
+        element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
+    private static bool SameBounds(Rect first, Rect second) => Math.Abs(first.X - second.X) < .1 &&
+        Math.Abs(first.Y - second.Y) < .1 && Math.Abs(first.Width - second.Width) < .1 &&
+        Math.Abs(first.Height - second.Height) < .1;
+    private static Point ScreenCenter(FrameworkElement element) =>
+        element.PointToScreen(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
+    private static int Hit(nint hwnd, Point point) => (int)SendMessage(hwnd, 0x0084, 0, Pack(point));
+    private static nint Pack(Point point) => (nint)(int)((uint)(ushort)(int)point.X | ((uint)(ushort)(int)point.Y << 16));
+
+    private static void Press(nint window, Key key)
+    {
+        var code = KeyInterop.VirtualKeyFromKey(key);
+        SendMessage(window, 0x0100, code, 1);
+        SendMessage(window, 0x0101, code, unchecked((int)0xC0000001));
+    }
+
+    private static void Require(bool condition, string status)
+    {
+        if (!condition) throw new InvalidOperationException(status);
+        Console.WriteLine("PASS " + status);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint window, uint message, nint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    private static extern nint SetActiveWindow(nint window);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(nint window, StringBuilder text, int capacity);
+}

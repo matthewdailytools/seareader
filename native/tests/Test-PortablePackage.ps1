@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)]
-    [string]$Archive
+    [string]$Archive,
+    [switch]$VerifyReaderTitlebar
 )
 
 $ErrorActionPreference = 'Stop'
@@ -70,6 +71,20 @@ foreach ($sample in $samples) {
 Add-Type -Path (Join-Path $PSScriptRoot 'PortableSmokeDesktop.cs')
 [SeaReaderPackageSmoke]::Run($executable, (Join-Path $scratch 'library'),
     (Join-Path $scratch $samples[0].Name), (Join-Path $scratch $samples[1].Name))
+
+if ($VerifyReaderTitlebar) {
+    $probe = Join-Path $scratch 'reader-titlebar'
+    $project = Join-Path $PSScriptRoot 'ReaderTitlebarSmoke.csproj'
+    $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+    & $dotnet build $project -c Release -o $probe "-p:SeaReaderPackage=$package"
+    $log = Join-Path $scratch 'reader-titlebar.log'
+    try {
+        $code = [SeaReaderPackageSmoke]::RunManagedProbe($dotnet, (Join-Path $probe 'ReaderTitlebarSmoke.dll'), $package, $scratch)
+        if ($code -ne 0) { throw "Reader title bar smoke failed with code $code" }
+    } finally {
+        if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+    }
+}
 
 $checksum = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
 $size = (Get-Item -LiteralPath $zip).Length

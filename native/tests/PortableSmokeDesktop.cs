@@ -31,11 +31,27 @@ public static class SeaReaderPackageSmoke
 
     private delegate bool WindowCallback(IntPtr window, IntPtr state);
 
+    public static int RunManagedProbe(string executable, string probe, string package, string scratch)
+    {
+        var desktop = OpenPrivateDesktop(out var name);
+        try
+        {
+            var process = StartOnDesktop(executable, name, probe, package, scratch);
+            try
+            {
+                if (WaitForSingleObject(process.Handle, 90000) != 0)
+                    throw new TimeoutException("The managed reader probe did not exit within 90 seconds.");
+                if (!GetExitCodeProcess(process.Handle, out var code)) throw new Win32Exception();
+                return unchecked((int)code);
+            }
+            finally { CloseProcess(process); }
+        }
+        finally { CloseDesktop(desktop); }
+    }
+
     public static string Run(string executable, string data, string epub, string pdf)
     {
-        var desktopName = "SeaReaderPackageSmoke-" + Guid.NewGuid().ToString("N");
-        var desktop = CreateDesktop(desktopName, null, IntPtr.Zero, 0, 0x01FF, IntPtr.Zero);
-        if (desktop == IntPtr.Zero) throw new Win32Exception();
+        var desktop = OpenPrivateDesktop(out var desktopName);
         var processes = new List<ProcessInfo>();
         var results = new List<string>();
         var previousProfile = Environment.GetEnvironmentVariable("SEAREADER_DATA_DIR");
@@ -102,31 +118,13 @@ public static class SeaReaderPackageSmoke
         finally
         {
             Environment.SetEnvironmentVariable("SEAREADER_DATA_DIR", previousProfile);
-            foreach (var process in processes)
-            {
-                if (WaitForSingleObject(process.Handle, 0) == StillRunning)
-                {
-                    TerminateProcess(process.Handle, 1);
-                    WaitForSingleObject(process.Handle, 2000);
-                }
-                CloseHandle(process.Thread);
-                CloseHandle(process.Handle);
-            }
+            foreach (var process in processes) CloseProcess(process);
             CloseDesktop(desktop);
         }
 
         ProcessInfo Launch(params string[] files)
         {
-            var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = desktopName };
-            var command = new StringBuilder().Append('"').Append(executable).Append('"');
-            foreach (var file in files)
-            {
-                if (file.Contains("\"")) throw new ArgumentException("Test fixture path contains a quote.");
-                command.Append(" \"").Append(file).Append('"');
-            }
-            if (!CreateProcess(executable, command, IntPtr.Zero, IntPtr.Zero, false, 0x08000000, IntPtr.Zero,
-                Path.GetDirectoryName(executable), ref startup, out var process))
-                throw new Win32Exception();
+            var process = StartOnDesktop(executable, desktopName, files);
             processes.Add(process);
             return process;
         }
@@ -186,6 +184,39 @@ public static class SeaReaderPackageSmoke
         void ExitZero(ProcessInfo process, string status) =>
             Check(WaitForSingleObject(process.Handle, 10000) == 0 && GetExitCodeProcess(process.Handle, out var code) && code == 0,
                 status + " exited with code zero.");
+    }
+
+    private static IntPtr OpenPrivateDesktop(out string name)
+    {
+        name = "SeaReaderPackageSmoke-" + Guid.NewGuid().ToString("N");
+        var desktop = CreateDesktop(name, null, IntPtr.Zero, 0, 0x01FF, IntPtr.Zero);
+        if (desktop == IntPtr.Zero) throw new Win32Exception();
+        return desktop;
+    }
+
+    private static ProcessInfo StartOnDesktop(string executable, string desktop, params string[] arguments)
+    {
+        var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = desktop };
+        var command = new StringBuilder().Append('"').Append(executable).Append('"');
+        foreach (var argument in arguments)
+        {
+            if (argument.Contains("\"")) throw new ArgumentException("Test path contains a quote.");
+            command.Append(" \"").Append(argument).Append('"');
+        }
+        if (!CreateProcess(executable, command, IntPtr.Zero, IntPtr.Zero, false, 0x08000000, IntPtr.Zero,
+            Path.GetDirectoryName(executable), ref startup, out var process)) throw new Win32Exception();
+        return process;
+    }
+
+    private static void CloseProcess(ProcessInfo process)
+    {
+        if (WaitForSingleObject(process.Handle, 0) == StillRunning)
+        {
+            TerminateProcess(process.Handle, 1);
+            WaitForSingleObject(process.Handle, 2000);
+        }
+        CloseHandle(process.Thread);
+        CloseHandle(process.Handle);
     }
 
     private static void Close(IntPtr window)
