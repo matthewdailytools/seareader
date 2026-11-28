@@ -25,14 +25,17 @@ public partial class MainWindow
 
     private bool RequiresSingleReflowPage => epub is EpubDocument { RequiresSingleReflowPage: true };
 
-    private bool CanUseSpread(Size viewport, bool showingDouble) => text != null && !HasVerticalEpub &&
+    private bool CanUseSpread(Size viewport, bool showingDouble, string? layout = null) => text != null && !HasVerticalEpub &&
         (MixedVerticalChapters is { } directions ? !directions[chapter] : !bookUsesVerticalEpub && !HasMixedEpubPagination) &&
-        CanFitHorizontalSpread(viewport, MixedVerticalChapters != null ? horizontalSpreadFit : showingDouble);
+        CanFitHorizontalSpread(viewport, MixedVerticalChapters != null ? horizontalSpreadFit : showingDouble, layout);
 
-    private bool CanFitHorizontalSpread(Size viewport, bool showingDouble) =>
-        !continuous && appearance.Layout != "single" && !RequiresSingleReflowPage &&
-        ReaderPageGeometry.CanFitSpread(viewport.Width, viewport.Height, ReaderTextSize, ReaderTextLineHeight,
-            appearance.Margin, Paper.BorderThickness, explicitDouble: appearance.Layout == "double", showingDouble: showingDouble);
+    private bool CanFitHorizontalSpread(Size viewport, bool showingDouble, string? layout = null)
+    {
+        layout ??= appearance.Layout;
+        return !continuous && layout != "single" && !RequiresSingleReflowPage &&
+            ReaderPageGeometry.CanFitSpread(viewport.Width, viewport.Height, ReaderTextSize, ReaderTextLineHeight,
+                appearance.Margin, Paper.BorderThickness, explicitDouble: layout == "double", showingDouble: showingDouble);
+    }
 
     private TextPagination? AvailableSpreadPages => textPagination ?? textPagePrefix;
 

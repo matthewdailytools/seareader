@@ -11,9 +11,9 @@ public partial class MainWindow
     private const int CaptionDoubleClickMessage = 0x00a3;
     private const int SystemMaximize = 0xf030;
     private const int SystemRestore = 0xf120;
-    private const int TypographyReflowDelay = 100;
+    private const int ReaderSettingsReflowDelay = 100;
     private NativeReaderResize? readerResize;
-    private DispatcherTimer? typographyReflowTimer;
+    private DispatcherTimer? readerSettingsReflowTimer;
 
     private sealed class NativeReaderResize(BookEntry book, CancellationToken session, ReaderLocation location, bool restoreFocus)
     {
@@ -23,6 +23,7 @@ public partial class MainWindow
         internal bool RestoreFocus { get; } = restoreFocus;
         internal bool Dragging { get; set; } = true;
         internal bool Changed { get; set; }
+        internal bool ApplySettings { get; set; }
         internal bool ApplyTypography { get; set; }
         internal bool RebuildText { get; set; }
         internal CancellationTokenSource? Layout { get; set; }
@@ -87,15 +88,20 @@ public partial class MainWindow
         QueueNativeReaderLayout(resize);
     }
 
-    private bool QueueTypographyReflow(ReaderAppearance value, bool rebuildText)
+    private bool QueueReaderSettingsReflow(ReaderAppearance value, bool applyTypography, bool rebuildText)
     {
         if (closing || continuous || HasVerticalEpub || text == null) return false;
+        if (readerResize == null && !applyTypography &&
+            CanUseSpread(ReadingLane.RenderSize, showingDouble: doublePage, layout: value.Layout) == doublePage &&
+            (!doublePage || HasSpread)) return false;
+
         var dragging = readerResize is { Dragging: true };
         BeginNativeReaderResize();
         if (readerResize is not { } resize) return false;
 
         appearance = value;
-        resize.Changed = resize.ApplyTypography = true;
+        resize.ApplySettings = true;
+        resize.ApplyTypography |= applyTypography;
         resize.RebuildText |= rebuildText;
         if (!dragging) EndNativeReaderResize();
         return true;
@@ -104,38 +110,46 @@ public partial class MainWindow
     private void QueueNativeReaderLayout(NativeReaderResize resize)
     {
         if (resize.Layout != null) return;
-        if (!resize.ApplyTypography)
+        if (!resize.ApplySettings)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => _ = FinishNativeReaderResizeAsync(resize)));
             return;
         }
-        typographyReflowTimer ??= CreateTimer(TypographyReflowDelay, () =>
+        readerSettingsReflowTimer ??= CreateTimer(ReaderSettingsReflowDelay, () =>
         {
             if (readerResize is { } pending) _ = FinishNativeReaderResizeAsync(pending);
         });
-        typographyReflowTimer.Stop();
-        typographyReflowTimer.Start();
+        readerSettingsReflowTimer.Stop();
+        readerSettingsReflowTimer.Start();
     }
 
     private async Task FinishNativeReaderResizeAsync(NativeReaderResize resize)
     {
         if (!ReferenceEquals(readerResize, resize) || resize.Dragging || resize.Layout != null ||
-            typographyReflowTimer?.IsEnabled == true || closing) return;
+            readerSettingsReflowTimer?.IsEnabled == true || closing) return;
         ReadingLane.UpdateLayout();
-        if (!resize.Changed || !ReferenceEquals(book, resize.Book) || resize.Session.IsCancellationRequested)
+        if (!ReferenceEquals(book, resize.Book) || resize.Session.IsCancellationRequested)
         {
             ResetNativeReaderResize();
+            return;
+        }
+        var wide = CanUseSpread(ReadingLane.RenderSize, showingDouble: doublePage);
+        if (!resize.Changed && (!resize.ApplySettings || !resize.ApplyTypography && doublePage == wide && (!wide || HasSpread)))
+        {
+            ResetNativeReaderResize();
+            if (resize.ApplySettings) SetProgress();
             return;
         }
 
         using var layout = CancellationTokenSource.CreateLinkedTokenSource(resize.Session);
         resize.Layout = layout;
+        // If a later edit interrupts this update, the old live layout is no longer usable.
+        resize.Changed = true;
         var previousMoving = moving;
         moving = true;
         OpeningSpread? opening = null;
         try
         {
-            var wide = CanUseSpread(ReadingLane.RenderSize, showingDouble: doublePage);
             ConfigureSpreadLayout(wide);
             openingSinglePageLane = wide ? null : ReadingLane.RenderSize;
             if (wide) openingSpread = opening = new OpeningSpread();
@@ -187,7 +201,7 @@ public partial class MainWindow
     {
         if (readerResize is not { } resize) return;
         readerResize = null;
-        typographyReflowTimer?.Stop();
+        readerSettingsReflowTimer?.Stop();
         resize.Layout?.Cancel();
         if (closing) return;
         ReaderResizeSurface.Visibility = Visibility.Collapsed;

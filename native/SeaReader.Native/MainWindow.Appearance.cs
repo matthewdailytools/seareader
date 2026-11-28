@@ -256,7 +256,6 @@ public partial class MainWindow
         if (populating || closing || sender is not RadioButton { Tag: string value }) return;
         var layout = NormalizeReaderLayout(value);
         if (appearance.Layout == layout) return;
-        openingSinglePageLane = null;
         ChangeAppearance(appearance with { Layout = layout });
         UpdateReaderLayoutStatus();
         readerLayoutWrite = SaveReaderLayoutAfterAsync(readerLayoutWrite, layout);

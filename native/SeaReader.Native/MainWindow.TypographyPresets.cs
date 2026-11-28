@@ -210,7 +210,7 @@ public partial class MainWindow
 
     private bool HandleFontSizeShortcut(KeyEventArgs e, ModifierKeys modifiers)
     {
-        if (text == null || !ReaderSurface.IsVisible || closing || moving && readerResize?.ApplyTypography != true ||
+        if (text == null || !ReaderSurface.IsVisible || closing || moving && readerResize?.ApplySettings != true ||
             turningPage || seekingPosition ||
             Keyboard.FocusedElement is TextBox { IsReadOnly: false } ||
             (modifiers != ModifierKeys.Control && !(modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.OemPlus)))

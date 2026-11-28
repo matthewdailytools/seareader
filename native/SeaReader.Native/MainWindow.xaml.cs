@@ -1711,12 +1711,14 @@ public partial class MainWindow : Window
         var typographyChanged = priorTypography != ReadTypography(value);
         var hyphenationChanged = appearance.Hyphenation != value.Hyphenation;
         var sizeChanged = appearance.Size != value.Size;
+        var layoutChanged = appearance.Layout != value.Layout;
         var rebuildText = hyphenationChanged || appearance.WordSpacing != value.WordSpacing ||
             sizeChanged && value.WordSpacing != TextPagination.DefaultWordSpacing;
         var reflow = typographyChanged || hyphenationChanged || sizeChanged;
         if (HasVerticalEpub)
         {
-            if (reflow || appearance.Layout != value.Layout) verticalFlowEntry = null;
+            if (reflow || layoutChanged) verticalFlowEntry = null;
+            if (layoutChanged) openingSinglePageLane = null;
             appearance = value;
             ResetPageTransition();
             verticalSpreadUnavailable = false;
@@ -1727,18 +1729,19 @@ public partial class MainWindow : Window
             QueueAppearanceSave();
             return;
         }
-        if (!reflow)
-        {
-            appearance = value;
-            UpdateTypographyPresets();
-            QueueSpreadUpdate();
-            QueueAppearanceSave();
-            return;
-        }
-        if (QueueTypographyReflow(value, rebuildText))
+        if ((reflow || layoutChanged) && QueueReaderSettingsReflow(value, applyTypography: reflow, rebuildText: rebuildText))
         {
             if (requested != value) UpdateAppearanceControls();
             else UpdateTypographyPresets();
+            QueueAppearanceSave();
+            return;
+        }
+        if (!reflow)
+        {
+            appearance = value;
+            if (layoutChanged && doublePage) openingSinglePageLane = null;
+            UpdateTypographyPresets();
+            QueueSpreadUpdate();
             QueueAppearanceSave();
             return;
         }
