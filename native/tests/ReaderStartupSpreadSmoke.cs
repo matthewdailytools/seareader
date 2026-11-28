@@ -7,6 +7,8 @@ using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -71,6 +73,13 @@ internal static class ReaderStartupSpreadSmoke
         await Check(scratch, "wide EPUB", epub, wide: true, paired: true);
         await Check(scratch, "narrow TXT", text, wide: false, paired: false);
         await Check(scratch, "wide one-page TXT", shortText, wide: true, paired: false);
+
+        const int resumeRow = 14_000;
+        var deepText = Path.Combine(scratch, "Deep reading position.txt");
+        var deepOffset = resumeRow * ($"{0:D5} {SampleLine}".Length + 1);
+        await File.WriteAllTextAsync(deepText, string.Join("\n", Enumerable.Range(0, 16_000).Select(i => $"{i:D5} {SampleLine}")));
+        await Check(scratch, "deep cold TXT resume", deepText, wide: true, paired: true, resumeOffset: deepOffset);
+
         if (Environment.GetEnvironmentVariable("SEAREADER_VERIFY_LARGE_TXT") == "1")
         {
             foreach (var (name, lineBreak, limit) in new[] { ("large ordinary", "\n", 128), ("large unbroken", " ", 48) })
@@ -83,7 +92,7 @@ internal static class ReaderStartupSpreadSmoke
     }
 
     private static async Task Check(string scratch, string label, string path, bool wide, bool paired, int? blockLimit = null,
-        (int Width, int Height)? windowSize = null)
+        (int Width, int Height)? windowSize = null, int? resumeOffset = null)
     {
         var store = new LibraryStore(Path.Combine(scratch, "spread-profile-" + label));
         await store.InitializeAsync();
@@ -93,6 +102,12 @@ internal static class ReaderStartupSpreadSmoke
         var importTime = Stopwatch.StartNew();
         var entry = await store.ImportAsync(path);
         var importMilliseconds = importTime.ElapsedMilliseconds;
+        if (resumeOffset is int offset)
+        {
+            await store.SavePositionAsync(entry.Id,
+                $$"""{"encoding":"utf-8","offset":{{offset}},"lineFraction":0,"textPosition":{"offset":{{offset}},"fraction":0,"sourceOffset":{{offset}}} }""");
+            Console.WriteLine($"{label}: seeded exact UTF-16 source {offset} in {new FileInfo(path).Length} bytes without a page cache.");
+        }
         var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
         var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
         var reader = new MainWindow(store, [])
@@ -118,6 +133,8 @@ internal static class ReaderStartupSpreadSmoke
         var waitingFrames = 0;
         var presentedFrames = 0;
         var indexedFrames = 0;
+        int? turnToSource = null;
+        Frame? afterResumeTurn = null;
 
         void Observe(object? sender, EventArgs args)
         {
@@ -139,6 +156,15 @@ internal static class ReaderStartupSpreadSmoke
                 var indexed = Read<object?>(reader, "textPagination") != null;
                 var current = new Frame(Bounds(stage, paper), rightVisible ? Bounds(stage, facingPaper) : null,
                     left, right, Call(reader, "CaptureNavigationLocation"), Call(reader, "CaptureReaderLocation"), indexed);
+                if (turnToSource is int expected)
+                {
+                    if (left.FirstOffset == first!.Primary.FirstOffset) return;
+                    if (left.FirstOffset != expected || rightVisible || right != null || current.PrimaryPaper != first.PrimaryPaper)
+                        throw new InvalidOperationException($"{label} expected one unchanged paper leaf at source {expected}. " +
+                            $"Actual first offset {left.FirstOffset}, facing {rightVisible}.");
+                    afterResumeTurn = current;
+                    return;
+                }
                 presentedFrames++;
                 if (indexed) indexedFrames++;
                 if (first == null)
@@ -147,9 +173,22 @@ internal static class ReaderStartupSpreadSmoke
                     Console.WriteLine($"{label} first visible frame: client {stage.ActualWidth:F1}×{stage.ActualHeight:F1} DIP; " +
                         $"import {importMilliseconds} ms; open {timer.ElapsedMilliseconds} ms; masked frames {waitingFrames}; {current}");
                     Require(wide ? stage.ActualWidth > 900 : stage.ActualWidth < 560, $"{label} uses the intended measured client width.");
-                    Require(current.Primary.FirstOffset >= 0 && current.FacingPaper.HasValue == paired && (current.Facing != null) == paired,
-                        $"{label} first presented frame contains exactly {(paired ? "two" : "one")} readable paper leaves.");
-                    if (epub)
+                    var expectedPair = resumeOffset.HasValue ? rightVisible : paired;
+                    Require(left.FirstOffset >= 0 && rightVisible == expectedPair && (right is { FirstOffset: >= 0 }) == expectedPair,
+                        $"{label} first presented frame contains exactly {(expectedPair ? "two" : "one")} readable paper leaves.");
+                    if (resumeOffset is int stored)
+                    {
+                        Require(SourceOffset(current.Source) == stored,
+                            $"{label} keeps canonical saved source {stored}.");
+                        if (expectedPair)
+                            Require(left.FirstOffset <= stored && right is { FollowingOffset: int afterPair } && afterPair > stored &&
+                                left.FollowingOffset == right.FirstOffset,
+                                $"{label} resolved an exact, contiguous pair around the saved source before reveal.");
+                        else
+                            Require(left.FirstOffset == stored && Read<object?>(reader, "openingSinglePageLane") != null,
+                                $"{label} keeps a single leaf pinned to the exact saved source on a cold index.");
+                    }
+                    else if (epub)
                         Require(left.Chapter == 0 && left.Text.StartsWith("C1-OPEN", StringComparison.Ordinal) &&
                             right is { Chapter: 1, FirstOffset: >= 0 } && right.Text.StartsWith("C2-OPEN", StringComparison.Ordinal),
                             "The opening EPUB leaves show distinct markers from adjacent chapters.");
@@ -178,10 +217,25 @@ internal static class ReaderStartupSpreadSmoke
             timer.Start();
             Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", entry)!, $"{label} opens in the native reader.");
             await Wait(() => observationError != null || (blockLimit.HasValue ? presentedFrames >= 3 : indexedFrames >= 3),
-                $"{label} render/index verification, frames {presentedFrames}");
+                $"{label} render/index verification", resumeOffset.HasValue ? 28 : 18);
             if (observationError is { } error) throw new InvalidOperationException(label + " render regression", error);
             Require(presentedFrames >= 3, $"{label} retains identical visible source and paper over {presentedFrames} rendered frames.");
             if (!blockLimit.HasValue) Require(indexedFrames >= 3, $"{label} remains stable through complete index publication.");
+            if (resumeOffset is int saved && first is { Facing: null })
+            {
+                if (first.Primary.FollowingOffset is not int overflow || overflow <= saved)
+                    throw new InvalidOperationException($"{label} could not independently measure the next unread line.");
+                turnToSource = overflow;
+                var edge = Named<Button>(reader, "RightPageEdge");
+                Require(edge.IsEnabled && edge.IsVisible, $"{label} can turn using the native forward page edge after indexing.");
+                var peer = new ButtonAutomationPeer(edge);
+                ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
+                await Wait(() => observationError != null || afterResumeTurn != null && !Read<bool>(reader, "turningPage"),
+                    $"{label} native forward turn reaches the first overflow line", 6);
+                if (observationError is { } turnError) throw new InvalidOperationException(label + " forward turn regression", turnError);
+                Require(SourceOffset(Call(reader, "CaptureNavigationLocation")) == overflow,
+                    $"{label} forward turn keeps one leaf at the same geometry and uses canonical source {overflow}.");
+            }
         }
         finally
         {
@@ -295,12 +349,12 @@ internal static class ReaderStartupSpreadSmoke
         while (file.Position < length) file.Write(block.AsSpan(0, (int)Math.Min(block.Length, length - file.Position)));
     }
 
-    private static async Task Wait(Func<bool> condition, string phase)
+    private static async Task Wait(Func<bool> condition, string phase, int timeoutSeconds = 18)
     {
         var timer = Stopwatch.StartNew();
         while (!condition())
         {
-            if (timer.Elapsed >= TimeSpan.FromSeconds(18)) throw new TimeoutException(phase);
+            if (timer.Elapsed >= TimeSpan.FromSeconds(timeoutSeconds)) throw new TimeoutException(phase);
             await Task.Delay(30);
         }
     }
@@ -312,6 +366,8 @@ internal static class ReaderStartupSpreadSmoke
         ? (T)property.GetValue(target)! : (T)target.GetType().GetField(name, Members)!.GetValue(target)!;
     private static IReadOnlyList<(Paragraph Paragraph, TextLine Line)> Rows(object target, string name) =>
         Read<IReadOnlyList<(Paragraph Paragraph, TextLine Line)>>(target, name);
+    private static int? SourceOffset(object? location) => location != null && Read<object?>(location, "TextPosition") is { } text
+        ? Read<int>(text, "SourceOffset") : null;
     private static object? Call(object target, string method, params object[] args) =>
         target.GetType().GetMethod(method, Members)!.Invoke(target, args);
 
