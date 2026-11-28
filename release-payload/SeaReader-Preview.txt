@@ -1,0 +1,8 @@
+SeaReader Windows 11 x64 内测便携版
+0.1.0-native-navigation-preview.158
+应用未签名。请解压全部文件，保留目录结构，然后运行 SeaReader.exe。
+
+Aa 排版首屏直接显示字号、背景、阅读方式和单双页，亮度、翻页效果及详细排版在「更多外观」。
+PDF「视图」首行显示缩放。滚轮操作外观浮层时，书页保持当前阅读位置。
+SeaReader.dll SHA-256 120386E6E5339C40FE72B74C2F6E1DE55A3BA80270CF3271A94A0ED7E887B6F1
+SeaReader.exe SHA-256 C8161E2C5C2A1C7F12CA7D9BA1931EAF1CC8A3805725A80E95EDE11E5FBEB639
