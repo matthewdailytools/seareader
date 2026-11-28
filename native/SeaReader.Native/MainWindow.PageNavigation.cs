@@ -180,8 +180,8 @@ public partial class MainWindow
     private void OnPageJumpLayoutUpdated(object? sender, EventArgs e)
     {
         if (!PageJumpPanel.IsVisible || ReaderSurface.ActualWidth <= 0 || ReaderSurface.ActualHeight <= 0) return;
-        var anchor = pageJumpAnchor is { IsVisible: true } invoker ? invoker : ToolbarProgressButton.IsVisible ? ToolbarProgressButton :
-            ReaderFolio.IsVisible ? ReaderFolio : CompactProgressButton;
+        var anchor = pageJumpAnchor is { IsVisible: true } invoker ? invoker : ReaderFolio.IsVisible ? ReaderFolio :
+            ToolbarProgressButton.IsVisible ? ToolbarProgressButton : CompactProgressButton;
         var origin = anchor.TranslatePoint(new Point(anchor.ActualWidth / 2, 0), ReaderSurface);
         const double edge = 8;
         var width = Math.Min(320, Math.Max(0, ReaderSurface.ActualWidth - edge * 2));

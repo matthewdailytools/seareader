@@ -1958,11 +1958,7 @@
                                 Style="{StaticResource ReaderAction}" Height="22" MinHeight="22" Padding="6,0"
                                 FontSize="11" Foreground="{DynamicResource MutedInk}" Cursor="Hand"
                                 HorizontalAlignment="Center" VerticalAlignment="Bottom" Click="OnShowGoToPage"
-                                ToolTip="前往页码（Ctrl+G）" AutomationProperties.HelpText="点击后可输入页码">
-                            <Button.RenderTransform>
-                                <TranslateTransform x:Name="ReaderFolioShift"/>
-                            </Button.RenderTransform>
-                        </Button>
+                                ToolTip="前往页码（Ctrl+G）" AutomationProperties.HelpText="点击后可输入页码"/>
                         <Canvas x:Name="ReaderJumpLayer" LayoutUpdated="OnReaderJumpLayoutUpdated">
                             <TextBlock x:Name="ChapterRemainingText" Canvas.Right="20" Canvas.Bottom="16" Visibility="Collapsed"
                                        IsHitTestVisible="False" FontSize="11" TextTrimming="CharacterEllipsis"
@@ -2271,12 +2267,14 @@
                     Visibility="Collapsed" MaxWidth="560" Margin="12,0,12,8" Padding="6,3"
                     Background="{DynamicResource FloatingReaderSurface}" BorderThickness="1" CornerRadius="10"
                     BorderBrush="{DynamicResource BorderInk}">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="ReaderToolbarShift"/>
+                </Border.RenderTransform>
                 <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
@@ -2294,12 +2292,9 @@
                                 ToolTip="前往页码" AutomationProperties.HelpText="点击后可输入页码">
                             <TextBlock x:Name="ProgressText" Foreground="{DynamicResource MutedInk}"/>
                         </Button>
-                        <TextBlock x:Name="ToolbarChapterRemainingText" Grid.Column="3" VerticalAlignment="Center" Margin="4,0,6,0"
-                                   Visibility="Collapsed" FontSize="11" Foreground="{DynamicResource MutedInk}"
-                                   Text="{Binding Text, ElementName=ChapterRemainingText}"/>
-                        <Button x:Name="NextButton" Grid.Column="4" Style="{StaticResource ReaderAction}" Content="›"
+                        <Button x:Name="NextButton" Grid.Column="3" Style="{StaticResource ReaderAction}" Content="›"
                                 AutomationProperties.Name="下一页" ToolTipService.ShowOnDisabled="True" Tag="1" Click="OnTurnButton"/>
-                        <Canvas x:Name="PositionPreviewAnchor" Grid.ColumnSpan="5" Panel.ZIndex="1"
+                        <Canvas x:Name="PositionPreviewAnchor" Grid.ColumnSpan="4" Panel.ZIndex="1"
                                 Height="0" VerticalAlignment="Top" IsHitTestVisible="False" SizeChanged="OnPositionPreviewSizeChanged">
                             <Border x:Name="PositionPreviewBubble" Visibility="Collapsed" Canvas.Bottom="9"
                                     Width="248" Padding="8" SnapsToDevicePixels="True"

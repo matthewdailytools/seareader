@@ -1000,6 +1000,8 @@ public partial class MainWindow : Window
         ReaderToolsButton.ContextMenu.IsOpen || InlineSelectionCard.IsVisible || previewingPosition ||
         ReaderHeader.IsKeyboardFocusWithin || ReaderToolbar.IsKeyboardFocusWithin;
 
+    private bool ReaderNavigationPanelOpen => shownPanel is Panel.Search or Panel.Contents or Panel.PdfPages;
+
     private bool PointerOverReaderHeader => ReaderLeadingTools.IsMouseOver || ReaderTrailingTools.IsMouseOver;
 
     private bool PointerOverReaderControls => PointerOverReaderHeader || ReaderToolbar.IsMouseOver;
@@ -1017,7 +1019,7 @@ public partial class MainWindow : Window
     private void OnHideControls(object sender, RoutedEventArgs e) => SetControls(false, focus: true);
 
     private bool InOverlay =>
-        PointerOverReaderHeader || ReaderToolbar.IsMouseOver || ReaderPanel.IsMouseOver || CompactReaderControls.IsMouseOver ||
+        PointerOverReaderHeader || ReaderToolbar.IsMouseOver || ReaderFolio.IsMouseOver || ReaderPanel.IsMouseOver || CompactReaderControls.IsMouseOver ||
         SearchPanel.IsMouseOver || ContentsPanel.IsMouseOver || PdfNavigationPanel.IsMouseOver || FootnotePanel.IsMouseOver ||
         PageJumpPanel.IsMouseOver ||
         InlineSelectionCard.IsMouseOver || LineGuideGrip.IsMouseOver || LeftPageEdge.IsMouseOver || RightPageEdge.IsMouseOver ||
@@ -1119,7 +1121,9 @@ public partial class MainWindow : Window
         var height = SpreadPageContent.ActualHeight;
         var allowBodyTap = point.X >= width * .18 && point.X <= width * .82 && point.Y >= height * .22 && point.Y <= height * .78;
         pendingSavedMarkTap = ReadSavedMarkPress(e, allowBodyTap);
-        if (pendingSavedMarkTap.HasValue || LineGuideBodyAt(e) != null || allowBodyTap) tapStart = e.GetPosition(ReaderSurface);
+        if (pendingSavedMarkTap.HasValue || LineGuideBodyAt(e) != null || allowBodyTap ||
+            ReaderNavigationPanelOpen && OnReaderPaper(point))
+            tapStart = e.GetPosition(ReaderSurface);
     }
 
     private void OnReaderPointerUp(object sender, MouseButtonEventArgs e)
@@ -1382,6 +1386,7 @@ public partial class MainWindow : Window
         bool fromBookmarkListButton = false, FrameworkElement? returnFocus = null)
     {
         if (panel == Panel.PdfPages && !CanShowPageNavigator || panel == Panel.Contents && epub == null) return;
+        StopReaderTap();
         CancelLineGuideDrag();
         ClosePageJump();
         DismissInlineSelection();
@@ -1471,6 +1476,7 @@ public partial class MainWindow : Window
     private void CloseReaderPanel(bool focus, bool cancelSearch)
     {
         if (shownPanel is not { } visible) return;
+        StopReaderTap();
         var restoreFootnote = visible == Panel.Footnote ? footnoteAnchor : null;
         var restoreFixedFootnote = visible == Panel.Footnote ? fixedFootnoteAnchor : null;
         var restoreVerticalFootnote = visible == Panel.Footnote ? verticalFootnoteAnchor : null;

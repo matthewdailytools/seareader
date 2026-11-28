@@ -126,49 +126,24 @@ public partial class MainWindow
         }
     }
 
-    private Rect PlaceChapterFolio(Rect footer)
+    private Rect PlaceChapterFolio()
     {
         if (ChapterRemainingText.Visibility == Visibility.Collapsed || ChapterRemainingText.ActualWidth <= 0)
-        {
-            ToolbarChapterRemainingText.Visibility = Visibility.Collapsed;
-            if (ReaderFolioShift.X != 0) ReaderFolioShift.X = 0;
             return Rect.Empty;
-        }
         var width = ReaderJumpLayer.ActualWidth;
         var height = ReaderJumpLayer.ActualHeight;
-        const double edge = 8;
         const double gap = 5;
         var size = ChapterRemainingText.RenderSize;
         var right = Math.Clamp(width * .055, 10, 54);
         var folioBottom = ReaderFolio.Margin.Bottom;
-        var folioTop = folioBottom + ReaderFolio.ActualHeight;
-        var folioLeft = Math.Max(0, (width - ReaderFolio.ActualWidth) / 2);
-        var maxLabelWidth = Math.Max(1, width - right - edge - ReaderFolio.ActualWidth - gap);
+        var folioRight = (width + ReaderFolio.ActualWidth) / 2;
+        var maxLabelWidth = Math.Max(1, width - right - folioRight - gap);
         if (ChapterRemainingText.MaxWidth != maxLabelWidth) ChapterRemainingText.MaxWidth = maxLabelWidth;
         size.Width = Math.Min(size.Width, maxLabelWidth);
         var bottom = folioBottom + Math.Max(0, (ReaderFolio.ActualHeight - size.Height) / 2);
         var left = width - right - size.Width;
-        var bounds = new Rect(left, height - bottom - size.Height, size.Width, size.Height);
-        var useToolbar = false;
-        if (footer.IntersectsWith(bounds))
-        {
-            // Keep the status clear of the controls when there is space to move within the page footer.
-            var above = height - footer.Top + 2;
-            if (above + size.Height <= TextList.Padding.Bottom + Paper.BorderThickness.Bottom)
-            {
-                bottom = above;
-                bounds.Y = height - bottom - size.Height;
-            }
-            else useToolbar = ReaderToolbar.IsVisible;
-        }
-        ChapterRemainingText.Visibility = useToolbar ? Visibility.Hidden : Visibility.Visible;
-        ToolbarChapterRemainingText.Visibility = useToolbar ? Visibility.Visible : Visibility.Collapsed;
-        // Keep one line on compact paper, moving only the page button when the two labels would touch.
-        var shift = ReaderFolio.IsVisible && !useToolbar && bottom < folioTop && bottom + size.Height > folioBottom
-            ? Math.Max(edge - folioLeft, Math.Min(0, left - gap - folioLeft - ReaderFolio.ActualWidth)) : 0;
-        if (ReaderFolioShift.X != shift) ReaderFolioShift.X = shift;
         if (Canvas.GetRight(ChapterRemainingText) != right) Canvas.SetRight(ChapterRemainingText, right);
         if (Canvas.GetBottom(ChapterRemainingText) != bottom) Canvas.SetBottom(ChapterRemainingText, bottom);
-        return useToolbar ? Rect.Empty : bounds;
+        return new Rect(left, height - bottom - size.Height, size.Width, size.Height);
     }
 }

@@ -212,10 +212,8 @@ public partial class MainWindow
             : ProgressLocationLabel(position);
         ProgressText.Text = current;
         CompactProgressText.Text = current;
-        var showFolio = text != null && !continuous;
         UpdateReaderFolioVisibility();
-        CompactProgressButton.Visibility = showFolio ? Visibility.Collapsed : Visibility.Visible;
-        if (showFolio)
+        if (ReaderFolio.Visibility == Visibility.Visible)
         {
             ReaderFolio.Content = current;
             AutomationProperties.SetName(ReaderFolio, $"{current}，前往页码");
@@ -231,12 +229,9 @@ public partial class MainWindow
 
     private void UpdateReaderFolioVisibility()
     {
-        var visibility = text == null || continuous ? Visibility.Collapsed :
-            ReaderToolbar.Visibility == Visibility.Visible ? Visibility.Hidden : Visibility.Visible;
-        if (ReaderFolio.Visibility == visibility) return;
-        if (visibility == Visibility.Hidden && ReaderFolio.IsKeyboardFocusWithin && ToolbarProgressButton.IsVisible)
-            ToolbarProgressButton.Focus();
-        ReaderFolio.Visibility = visibility;
+        var showFolio = text != null && !continuous;
+        ReaderFolio.Visibility = showFolio ? Visibility.Visible : Visibility.Collapsed;
+        CompactProgressButton.Visibility = ToolbarProgressButton.Visibility = showFolio ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private string ProgressLocationLabel(int position) => HasVerticalScroll ? $"本章 {position / (double)VerticalScrollSteps:P0}" :
@@ -467,18 +462,46 @@ public partial class MainWindow
 
     private void OnReaderJumpLayoutUpdated(object? sender, EventArgs e)
     {
-        if (!ReaderJumpBackButton.IsVisible && !ReaderJumpForwardButton.IsVisible && ReaderFolioShift.X == 0 &&
-            ChapterRemainingText.Visibility == Visibility.Collapsed && ToolbarChapterRemainingText.Visibility == Visibility.Collapsed)
-            return;
+        PositionProgressToolbar();
+        var chapterFolio = PlaceChapterFolio();
+        if (!ReaderJumpBackButton.IsVisible && !ReaderJumpForwardButton.IsVisible) return;
         var footer = ReaderToolbar.IsVisible ? (FrameworkElement)ReaderToolbar : CompactReaderControls;
         var occlusion = footer.IsVisible
             ? footer.TransformToVisual(ReaderJumpLayer).TransformBounds(new Rect(footer.RenderSize)) : Rect.Empty;
-        var chapterFolio = PlaceChapterFolio(occlusion);
-        PlaceReaderJump(ReaderJumpBackButton, atLeft: true, occlusion, chapterFolio);
-        PlaceReaderJump(ReaderJumpForwardButton, atLeft: false, occlusion, chapterFolio);
+        var folio = ReaderFolio.IsVisible ? new Rect(ReaderFolio.TranslatePoint(new Point(), ReaderJumpLayer), ReaderFolio.RenderSize) : Rect.Empty;
+        PlaceReaderJump(ReaderJumpBackButton, atLeft: true, occlusion, chapterFolio, folio);
+        PlaceReaderJump(ReaderJumpForwardButton, atLeft: false, occlusion, chapterFolio, folio);
     }
 
-    private void PlaceReaderJump(Button button, bool atLeft, Rect footer, Rect chapterFolio)
+    private void PositionProgressToolbar()
+    {
+        if (ReaderToolbar.IsVisible)
+        {
+            var paperWidth = SpreadPageContent.ActualWidth;
+            var maxWidth = ReaderFolio.IsVisible && paperWidth > 0 ? Math.Clamp(paperWidth, 224, 560) : 560;
+            if (ReaderToolbar.MaxWidth != maxWidth) ReaderToolbar.MaxWidth = maxWidth;
+        }
+        var shift = 0d;
+        if (ReaderToolbar.IsVisible && ReaderFolio.IsVisible && ReaderToolbar.ActualHeight > 0)
+        {
+            const double gap = 4;
+            const double windowInset = 3;
+            var height = ReaderToolbar.ActualHeight;
+            var top = ReaderSurface.ActualHeight - ReaderToolbar.Margin.Bottom - height;
+            var folio = new Rect(ReaderFolio.TranslatePoint(new Point(), ReaderSurface), ReaderFolio.RenderSize);
+            var below = folio.Bottom + gap;
+            if (top < below)
+            {
+                var available = ReaderSurface.ActualHeight - windowInset - height;
+                shift = below <= available ? below - top : Math.Max(windowInset, folio.Top - gap - height) - top;
+            }
+        }
+        if (Math.Abs(ReaderToolbarShift.Y - shift) < .01) return;
+        ReaderToolbarShift.Y = shift;
+        if (shownPanel == Panel.Footnote) PlaceFootnotePanel();
+    }
+
+    private void PlaceReaderJump(Button button, bool atLeft, Rect footer, Rect chapterFolio, Rect folio)
     {
         if (!button.IsVisible || button.ActualWidth <= 0 || button.ActualHeight <= 0) return;
         const double cornerInset = 8;
@@ -490,6 +513,9 @@ public partial class MainWindow
         corner.Inflate(clearance, clearance);
         Clear(footer);
         Clear(chapterFolio);
+        Clear(folio);
+        // A lower label can lift the corner into a raised progress toolbar.
+        Clear(footer);
         if (Canvas.GetBottom(button) != bottom) Canvas.SetBottom(button, bottom);
 
         void Clear(Rect obstacle)

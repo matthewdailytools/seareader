@@ -176,8 +176,10 @@ public partial class MainWindow
         var browse = GlossaryBrowsePanel.Visibility == Visibility.Visible;
         var width = Math.Clamp(ReaderSurface.ActualWidth - inset * 2, 0, browse ? 404 : 360);
         var topEdge = HasIntegratedReaderCaption ? ReaderHeaderBottom() + gap : ReaderHeader.IsVisible ? 56 : inset;
-        var bottomInset = ReaderToolbar.IsVisible ? 56 : 30;
-        var bottomEdge = Math.Max(topEdge, ReaderSurface.ActualHeight - bottomInset);
+        var bottomLimit = ReaderToolbar.IsVisible && ReaderToolbar.ActualHeight > 0
+            ? ReaderToolbar.TranslatePoint(new Point(), ReaderSurface).Y - gap
+            : ReaderSurface.ActualHeight - (ReaderToolbar.IsVisible ? 56 : 30);
+        var bottomEdge = Math.Max(topEdge, bottomLimit);
         var anchor = (footnoteAnchor is { } source ? ReadFootnoteAnchor(source) : null) ??
             (fixedFootnoteAnchor is { } fixedSource ? ReadFixedFootnoteAnchor(fixedSource) : null) ??
             (verticalFootnoteAnchor is { } verticalSource ? ReadVerticalFootnoteAnchor(verticalSource) : null) ??

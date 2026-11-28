@@ -25,14 +25,24 @@ public partial class MainWindow
     {
         if ((positionDragTrack ?? PositionSlider.Template?.FindName("PART_Track", PositionSlider) as Track)
                 is not { Thumb: { } thumb } track || PositionPreviewAnchor.ActualWidth <= 0) return;
+        const double previewWidth = 248;
+        const double windowInset = 12;
         var available = PositionPreviewAnchor.ActualWidth;
-        var width = Math.Min(248, available);
+        var left = 0d;
+        var windowSpace = ReaderSurface.ActualWidth - 2 * windowInset;
+        if (available < previewWidth && windowSpace > available)
+        {
+            // Let the preview follow the thumb past the ends of a short progress toolbar.
+            left = windowInset - PositionPreviewAnchor.TranslatePoint(new Point(), ReaderSurface).X;
+            available = windowSpace;
+        }
+        var width = Math.Min(previewWidth, available);
         var fraction = (PositionSlider.Value - PositionSlider.Minimum) / Math.Max(1, PositionSlider.Maximum - PositionSlider.Minimum);
         if (track.IsDirectionReversed) fraction = 1 - fraction;
         var center = track.TranslatePoint(new Point(thumb.ActualWidth / 2 +
             Math.Max(0, track.ActualWidth - thumb.ActualWidth) * fraction, 0), PositionPreviewAnchor).X;
         PositionPreviewBubble.Width = width;
-        Canvas.SetLeft(PositionPreviewBubble, Math.Clamp(center - width / 2, 0, available - width));
+        Canvas.SetLeft(PositionPreviewBubble, Math.Clamp(center - width / 2, left, left + available - width));
     }
 
     private ProgressPreviewPage? ReadProgressPreviewPage(int index)

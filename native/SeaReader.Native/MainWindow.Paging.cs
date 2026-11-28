@@ -353,6 +353,12 @@ public partial class MainWindow
         if (sender is not Button { Tag: string direction } || !int.TryParse(direction, out var turn)) return;
         if (ReferenceEquals(sender, LeftPageEdge) || ReferenceEquals(sender, RightPageEdge))
         {
+            if (ReaderNavigationPanelOpen)
+            {
+                ClosePanel(false);
+                FocusReadingSurface();
+                return;
+            }
             if (LineGuideUsesPageEdges)
             {
                 await MoveReaderLineAsync(MapHorizontalPageTurn(turn));
