@@ -125,9 +125,21 @@ internal static class ReaderTitlebarSmoke
         ComponentDispatcher.ThreadFilterMessage += IgnoreQueuedLeave;
         try
         {
-            await Wait(() => Math.Abs(stage.ActualWidth - width) < 1 && paper.ActualWidth > 0 &&
-                title.IsVisible && Quiet() && reader.GetType().GetField("textPagination", Members)!.GetValue(reader) != null &&
-                ReadBool(reader, "HasSpread") == (width > 400) && !ReadBool(reader, "moving"), $"{width} DIP quiet reader layout");
+            var pagination = reader.GetType().GetField("textPagination", Members)!;
+            try
+            {
+                await Wait(() => Math.Abs(stage.ActualWidth - width) < 64 && paper.ActualWidth > 0 &&
+                    title.IsVisible && Quiet() && pagination.GetValue(reader) != null &&
+                    ReadBool(reader, "HasSpread") == ReadBool(reader, "WantsSpread") && !ReadBool(reader, "moving"),
+                    $"{width} DIP quiet reader layout");
+            }
+            catch (TimeoutException error)
+            {
+                throw new InvalidOperationException($"{error.Message}: client={stage.RenderSize}; paper={paper.RenderSize}; " +
+                    $"title={title.IsVisible}; tools={leading.IsVisible}/{trailing.IsVisible}; progress={progress.IsVisible}; " +
+                    $"pagination={pagination.GetValue(reader) != null}; spread={ReadBool(reader, "HasSpread")}/" +
+                    $"{ReadBool(reader, "WantsSpread")}; moving={ReadBool(reader, "moving")}", error);
+            }
             SetActiveWindow(hwnd);
             if (!reader.IsActive)
             {

@@ -81,6 +81,12 @@ if ($VerifyReaderTitlebar) {
     try {
         $code = [SeaReaderPackageSmoke]::RunManagedProbe($dotnet, (Join-Path $probe 'ReaderTitlebarSmoke.dll'), $package, $scratch)
         if ($code -ne 0) { throw "Reader title bar smoke failed with code $code" }
+    } catch {
+        if ($env:GITHUB_ACTIONS -eq 'true' -and (Test-Path -LiteralPath $log)) {
+            $errorLine = Get-Content -LiteralPath $log | Where-Object { $_ -match 'Exception:' } | Select-Object -First 1
+            if ($errorLine) { Write-Output ('::error title=Reader title bar smoke::' + $errorLine.Replace('%', '%25')) }
+        }
+        throw
     } finally {
         if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
     }
