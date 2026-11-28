@@ -1,0 +1,8 @@
+SeaReader Windows 11 x64 内测便携版
+0.1.0-native-navigation-preview.162
+应用未签名。请解压全部文件，保留目录结构，然后运行 SeaReader.exe。
+
+阅读时按 F6 在正文、顶部工具、已打开的阅读面板和底部进度之间切换，Shift+F6 反向切换。
+切换区域会保留页码、正文位置和面板输入。Aa、更多菜单、文本编码下拉框和跳页浮层使用各自的键盘操作。
+SeaReader.dll SHA-256 6B944BA509BCBDE7E99F03902BE7DD70168E2A8012B075D1F9943676A17D83C6
+SeaReader.exe SHA-256 C8161E2C5C2A1C7F12CA7D9BA1931EAF1CC8A3805725A80E95EDE11E5FBEB639

@@ -1,0 +1,33 @@
+name: Publish SeaReader Windows native internal preview 162
+on:
+  push:
+    branches: ['codex/publish-windows-native-internal-162']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Build, launch and publish the Windows x64 portable archive
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_COMMIT: '8a066a5d0dcf56e5222082b415c7a8bc604fe16e'
+          BASE_TAG: v0.1.0-native-internal.161
+          BASE_NAME: SeaReader-Windows11-x64-native-preview.161.zip
+          BASE_SHA: '52A4AE0C820D4653955DAEFC75209091B16444E050EACED6AECD2AD67966A513'
+          BASE_SIZE: '173648286'
+          RELEASE_TAG: v0.1.0-native-internal.162
+          ASSET_NAME: SeaReader-Windows11-x64-native-preview.162.zip
+          EXPECTED_FILES: '2058'
+          DLL_SHA: '6B944BA509BCBDE7E99F03902BE7DD70168E2A8012B075D1F9943676A17D83C6'
+          NOTICE_SHA: '49224678422D0839AABC68C950BE1DBAD2566C0D66B0B075E47747B5AD3D4AE8'
+          CATALOG_SHA: '6B5982D64104DF1442024D7F7D0701F1F273F062E2067D80B7D8D653ECBE9951'
+          HOST_SHA: 'C8161E2C5C2A1C7F12CA7D9BA1931EAF1CC8A3805725A80E95EDE11E5FBEB639'
+        run: ./release-payload/Publish.ps1
