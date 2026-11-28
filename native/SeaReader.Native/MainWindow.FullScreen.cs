@@ -19,7 +19,7 @@ public partial class MainWindow
 
     private async Task ToggleReaderFullScreenAsync()
     {
-        if (book is not { } opened || reading is not { } session || closing || moving || turningPage ||
+        if (book is not { } opened || reading is not { } session || closing || readerResize != null || moving || turningPage ||
             seekingPosition || switchingReaderFullScreen || verticalReflowing || verticalScrolling) return;
 
         var entering = !IsReaderFullScreen;
@@ -42,15 +42,22 @@ public partial class MainWindow
         var previousResize = pageResizeLocation;
         var previousSpread = spreadReflowLocation;
         var previousPageLayout = paginationLayout;
-        if (!vertical && !continuous && textLocation is { } pagedPosition)
-        {
-            if (HasSpread) spreadReflowLocation = pagedPosition;
-            else pageResizeLocation = pagedPosition;
-        }
+        NativeReaderResize? resize = null;
 
         switchingReaderFullScreen = true;
         try
         {
+            if (!vertical && !continuous && textLocation is { } pagedPosition)
+            {
+                // Capture the current leaf before any native caption or placement change.
+                BeginNativeReaderResize();
+                resize = readerResize;
+                if (resize == null)
+                {
+                    if (HasSpread) spreadReflowLocation = pagedPosition;
+                    else pageResizeLocation = pagedPosition;
+                }
+            }
             readerFullScreen ??= new ReaderFullScreenWindow(this);
             if (entering) SetReaderCaptionIntegration(false);
             var changed = entering ? readerFullScreen.TryEnter() : readerFullScreen.Exit();
@@ -102,6 +109,11 @@ public partial class MainWindow
                 if (entering && ReferenceEquals(book, opened) && ReferenceEquals(reading, session))
                     continuousFullScreenLocation = (scrollPosition, CaptureReaderLocation());
             }
+            else if (resize != null)
+            {
+                resize.Dragging = false;
+                await FinishNativeReaderResizeAsync(resize);
+            }
             else
             {
                 SetProgress();
@@ -117,6 +129,7 @@ public partial class MainWindow
         catch (Exception error) { if (ReferenceEquals(book, opened) && !closing) ShowStatus(error.Message); }
         finally
         {
+            if (resize != null && ReferenceEquals(readerResize, resize)) ResetNativeReaderResize();
             switchingReaderFullScreen = false;
             QueueSpreadUpdate();
         }
