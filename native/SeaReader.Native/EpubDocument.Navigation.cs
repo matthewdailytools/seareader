@@ -5,6 +5,10 @@ namespace SeaReader.Native;
 
 internal sealed record EpubTocEntry(string Title, int? Chapter, string? Fragment, int Depth);
 internal sealed record EpubPrintedPage(string Label, int Chapter, string Fragment, string? LiteralFragment);
+internal readonly record struct EpubAnchor(int SourceOffset, int? Illustration = null)
+{
+    internal TextPageStart ToTextPosition() => new(SourceOffset, 0, SourceOffset, Illustration);
+}
 
 public sealed partial class EpubDocument
 {
@@ -17,13 +21,13 @@ public sealed partial class EpubDocument
     internal IReadOnlyList<EpubPrintedPage> PrintedPages { get; }
     internal (int Chapter, string Fragment)? ReadingStart { get; }
 
-    internal Task<IReadOnlyDictionary<string, int>> ReadChapterAnchorsAsync(int index, CancellationToken ct = default)
+    internal Task<IReadOnlyDictionary<string, EpubAnchor>> ReadChapterAnchorsAsync(int index, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Chapters.Count);
-        return Task.Run<IReadOnlyDictionary<string, int>>(() =>
+        return Task.Run<IReadOnlyDictionary<string, EpubAnchor>>(() =>
         {
-            var anchors = new Dictionary<string, int>(StringComparer.Ordinal);
+            var anchors = new Dictionary<string, EpubAnchor>(StringComparer.Ordinal);
             ReadChapter(Chapters[index], ct, anchors);
             return anchors;
         }, ct);

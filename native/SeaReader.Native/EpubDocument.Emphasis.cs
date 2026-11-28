@@ -1,3 +1,5 @@
+using System.Xml;
+
 namespace SeaReader.Native;
 
 public sealed partial class EpubDocument
@@ -19,16 +21,16 @@ public sealed partial class EpubDocument
         return Task.Run(() => ReadStyledChapter(index, chapter, ct), ct);
     }
 
-    internal Task<(TextDocument Document, int? SourceOffset)> ReadChapterAtAnchorAsync(
+    internal Task<(TextDocument Document, EpubAnchor? Anchor)> ReadChapterAtAnchorAsync(
         int index, string fragment, CancellationToken ct)
     {
         var chapter = GetStyledChapter(index);
         return Task.Run(() =>
         {
-            var anchors = fragment.Length == 0 ? null : new Dictionary<string, int>(StringComparer.Ordinal);
+            var anchors = fragment.Length == 0 ? null : new Dictionary<string, EpubAnchor>(StringComparer.Ordinal);
             var document = ReadStyledChapter(index, chapter, ct, anchors: anchors);
-            int? offset = anchors != null && anchors.TryGetValue(fragment, out var value) ? value : null;
-            return (document, offset);
+            EpubAnchor? anchor = anchors != null && anchors.TryGetValue(fragment, out var value) ? value : null;
+            return (document, anchor);
         }, ct);
     }
 
@@ -80,14 +82,26 @@ public sealed partial class EpubDocument
     }
 
     private TextDocument ReadStyledChapter(int index, EpubChapter chapter, CancellationToken ct,
-        EpubLegacyAnchor? legacyAnchor = null, Dictionary<string, int>? anchors = null)
+        EpubLegacyAnchor? legacyAnchor = null, Dictionary<string, EpubAnchor>? anchors = null)
     {
         var styles = new List<TextStyleSpan>();
+        var headings = new List<TextHeadingSpan>();
+        var structuralSpacers = new List<int>();
+        var directions = new List<TextDirectionSpan>();
         var references = new ReferenceCollector(chapter.Href, index, _textManifestMediaTypes, _chaptersByPath);
         var illustrations = _rasterManifestItems.Count == 0 ? null : new IllustrationCollector(chapter.Href, _rasterManifestItems);
         var (value, language) = ReadChapter(chapter, ct, anchors: anchors, styles: styles, references: references, legacyAnchor: legacyAnchor,
-            illustrations: illustrations);
+            illustrations: illustrations, headings: headings, structuralSpacers: structuralSpacers, directions: directions);
         return TextDocument.FromText(value, styles.ToArray(), ct, language ?? _publicationLanguage, references.ToArray(),
-            illustrations: illustrations?.Images);
+            illustrations: illustrations?.Images, headings: headings.ToArray(), structuralSpacers: structuralSpacers.ToArray(),
+            directions: directions.ToArray());
+    }
+
+    private static int ReadHeadingLevel(XmlReader reader)
+    {
+        var name = reader.LocalName;
+        return (reader.NamespaceURI.Length == 0 || reader.NamespaceURI == Xhtml.NamespaceName) &&
+            name.Length == 2 && name[0] is 'h' or 'H' && name[1] is >= '1' and <= '6'
+            ? name[1] - '0' : 0;
     }
 }

@@ -21,6 +21,7 @@ public partial class MainWindow
         if (book == null || closing) return;
         if (!ReferenceEquals(savedReaderMarksBook, book)) ClearSavedReaderMarks();
         savedReaderMarksBook = book;
+        if (HasVerticalEpub) RefreshVerticalSavedMarks(entries);
 
         if (pdf is { } document)
         {
@@ -67,6 +68,7 @@ public partial class MainWindow
         facingSavedMarks = null;
         PdfSelection.SetSavedMarks([]);
         PdfFacingSelection.SetSavedMarks([]);
+        foreach (var view in continuousPdfLeaves.Values) view.Selection.SetSavedMarks([]);
     }
 
     private void OnSavedMarksLayoutUpdated(object? sender, EventArgs e)
@@ -83,9 +85,22 @@ public partial class MainWindow
     private void RefreshSavedTextMarks()
     {
         if (closing || !ReferenceEquals(savedReaderMarksBook, book)) return;
-        int primaryChapter = epub == null ? -1 : chapter;
-        primarySavedMarks = RenderSavedTextMarks(TextList, primarySavedMarks,
-            ReferenceEquals(windowDocument, text) ? text : null, visibleRows, savedTextMarks.GetValueOrDefault(primaryChapter));
+        if (HasContinuousReflow)
+        {
+            var bands = new List<TextReaderMarkBand>();
+            foreach (var band in DisplayedReflowBands)
+            {
+                if (band.Rows.Count > 0 && savedTextMarks.TryGetValue(band.Chapter, out var marks))
+                    bands.Add(new TextReaderMarkBand(band.Document, band.Rows, marks));
+            }
+            primarySavedMarks = RenderSavedTextMarks(TextList, primarySavedMarks, bands);
+        }
+        else
+        {
+            int primaryChapter = epub == null ? -1 : chapter;
+            primarySavedMarks = RenderSavedTextMarks(TextList, primarySavedMarks,
+                ReferenceEquals(windowDocument, text) ? text : null, visibleRows, savedTextMarks.GetValueOrDefault(primaryChapter));
+        }
 
         var facing = HasSpread ? facingPage : null;
         int facingChapter = epub == null ? -1 : facing?.Chapter ?? -1;
@@ -95,8 +110,13 @@ public partial class MainWindow
 
     private static TextSearchMatchAdorner? RenderSavedTextMarks(RichTextBox body, TextSearchMatchAdorner? adorner,
         TextDocument? document, IReadOnlyList<(Paragraph Paragraph, TextLine Line)>? rows, TextReaderMarkIndex? marks)
+        => RenderSavedTextMarks(body, adorner,
+            document != null && rows is { Count: > 0 } && marks != null ? [new TextReaderMarkBand(document, rows, marks)] : []);
+
+    private static TextSearchMatchAdorner? RenderSavedTextMarks(RichTextBox body, TextSearchMatchAdorner? adorner,
+        IReadOnlyList<TextReaderMarkBand> bands)
     {
-        if (!body.IsVisible || document == null || rows is not { Count: > 0 } || marks == null)
+        if (!body.IsVisible || bands.Count == 0)
         {
             adorner?.Clear();
             return adorner;
@@ -113,7 +133,7 @@ public partial class MainWindow
             adorner?.Remove();
             adorner = AdornerLayer.GetAdornerLayer(scope) is { } layer ? new TextSearchMatchAdorner(scope, layer) : null;
         }
-        adorner?.UpdateSaved(body, document, rows, marks);
+        adorner?.UpdateSaved(body, bands);
         return adorner;
     }
 
@@ -121,6 +141,7 @@ public partial class MainWindow
     {
         ApplyMarks(PdfSelection);
         ApplyMarks(PdfFacingSelection);
+        foreach (var view in continuousPdfLeaves.Values) ApplyMarks(view.Selection);
 
         void ApplyMarks(PdfSelectionLayer layer) => layer.SetSavedMarks(
             ReferenceEquals(savedReaderMarksBook, book) ? savedPdfMarks.GetValueOrDefault(PdfPageFor(layer)) ?? [] : []);
@@ -146,6 +167,9 @@ internal readonly record struct PdfReaderMark(AnnotationEntry Entry, IReadOnlyLi
 {
     internal AnnotationHighlight Highlight => Entry.Highlight;
 }
+
+internal readonly record struct TextReaderMarkBand(TextDocument Document,
+    IReadOnlyList<(Paragraph Paragraph, TextLine Line)> Rows, TextReaderMarkIndex Marks);
 
 internal readonly record struct TextReaderMark(int Start, int End, AnnotationHighlight Highlight, string? Encoding, string Quotation)
 {

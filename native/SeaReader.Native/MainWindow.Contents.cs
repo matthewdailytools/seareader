@@ -15,7 +15,7 @@ public partial class MainWindow
     private ContentsEntry? currentContentsEntry;
     private (ContentsEntry Entry, ReaderLocation Location)? chosenContentsEntry;
     private CancellationTokenSource? contentsSession;
-    private (int Chapter, Task<IReadOnlyDictionary<string, int>> Load)? contentsAnchors;
+    private readonly Dictionary<int, Task<IReadOnlyDictionary<string, EpubAnchor>>> contentsAnchors = [];
     private bool contentsRefreshQueued;
     private bool contentsResolvingTarget;
 
@@ -59,7 +59,6 @@ public partial class MainWindow
             session.Cancel();
             session.Dispose();
         }
-        contentsAnchors = null;
         contentsResolvingTarget = false;
         contentsRefreshQueued = false;
     }
@@ -67,6 +66,11 @@ public partial class MainWindow
     private void ResetContents()
     {
         EndContentsSession();
+        chapterBoundaryRequest?.Cancel();
+        chapterBoundaryRequest = null;
+        reflowChapterTargets = null;
+        ResetChapterProgress();
+        contentsAnchors.Clear();
         contentsBook = null;
         contentsEntries = [];
         currentContentsEntry = null;
@@ -86,16 +90,41 @@ public partial class MainWindow
         if (!ReferenceEquals(contentsSession, session)) return;
         var token = session.Token;
         var location = CaptureContentsLocation();
+        var fixedBook = pdf as FixedEpubPageBook;
+        var positionChanged = false;
         try
         {
-            IReadOnlyDictionary<string, int>? anchors = null;
+            if (fixedBook is { Publication.Navigation.Count: > 0 })
+            {
+                var target = await FindCurrentFixedChapterAsync(fixedBook, token);
+                token.ThrowIfCancellationRequested();
+                if (ReferenceEquals(pdf, fixedBook) && SameReaderLocation(location, CaptureContentsLocation()))
+                    UpdateCurrentContentsEntry(chosenContentsEntry is { } chosen && SameReaderLocation(chosen.Location, location)
+                        ? chosen.Entry : target is { } chapterStart ? FindContentsTarget(chapterStart.Page, chapterStart.Fragment) : null);
+                return;
+            }
+            IReadOnlyDictionary<string, EpubAnchor>? anchors = null;
             if (pdf == null && location.Chapter is { } index && contentsBook is EpubDocument document &&
                 contentsEntries.Any(entry => entry.Chapter == index && entry.Fragment != null))
                 anchors = await LookupContentsAnchorsAsync(document, index, token);
             token.ThrowIfCancellationRequested();
             var latest = CaptureContentsLocation();
             if (latest.Chapter == location.Chapter)
-                UpdateCurrentContentsEntry(FindCurrentContentsEntry(latest, anchors));
+            {
+                var entry = FindCurrentContentsEntry(latest, anchors);
+                if (entry == null && latest.Chapter is { } spine && contentsBook is EpubDocument publication)
+                {
+                    var groups = GetReflowChapterTargets(publication);
+                    var boundary = await FindReflowChapterBoundaryAsync(publication, groups, spine, ChapterSourceOffset(latest),
+                        forward: false, inclusive: true, token);
+                    token.ThrowIfCancellationRequested();
+                    positionChanged = !SameReaderLocation(latest, CaptureContentsLocation());
+                    if (positionChanged) return;
+                    if (boundary is { } preceding)
+                        entry = FindContentsTarget(preceding.Spine, preceding.Entry.Fragment);
+                }
+                UpdateCurrentContentsEntry(entry);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or InvalidDataException)
@@ -108,26 +137,35 @@ public partial class MainWindow
             if (ReferenceEquals(contentsSession, session))
             {
                 contentsRefreshQueued = false;
-                if (CaptureContentsLocation().Chapter != location.Chapter) QueueContentsRefresh();
+                var latest = CaptureContentsLocation();
+                if (positionChanged || (fixedBook != null ? !SameReaderLocation(location, latest) : latest.Chapter != location.Chapter))
+                    QueueContentsRefresh();
             }
         }
     }
 
-    private ReaderLocation CaptureContentsLocation() => pdf is FixedEpubPageBook ? new ReaderLocation(pdfPage, 0, 0) :
-        ReadRetainedLayoutLocation() ?? CaptureReaderLocation();
+    private ReaderLocation CaptureContentsLocation() => CaptureNavigationLocation();
 
-    private Task<IReadOnlyDictionary<string, int>> LookupContentsAnchorsAsync(EpubDocument document, int index, CancellationToken token)
+    private ContentsEntry? FindContentsTarget(int chapterIndex, string? fragment) =>
+        contentsEntries.FirstOrDefault(entry => entry.Chapter == chapterIndex && (entry.Fragment ?? "") == (fragment ?? ""));
+
+    private Task<IReadOnlyDictionary<string, EpubAnchor>> LookupContentsAnchorsAsync(EpubDocument document, int index, CancellationToken token)
     {
-        if (contentsAnchors is { } previous && previous.Chapter == index) return previous.Load;
-        var load = document.ReadChapterAnchorsAsync(index, token);
-        contentsAnchors = (index, load);
-        return load;
+        if (!contentsAnchors.TryGetValue(index, out var load) || load.IsFaulted || load.IsCanceled)
+        {
+            if (contentsAnchors.Count >= 8 && !contentsAnchors.ContainsKey(index))
+                contentsAnchors.Remove(contentsAnchors.Keys.First());
+            contentsAnchors[index] = load = document.ReadChapterAnchorsAsync(index, reading?.Token ?? token);
+        }
+        return load.WaitAsync(token);
     }
 
-    private ContentsEntry? FindCurrentContentsEntry(ReaderLocation location, IReadOnlyDictionary<string, int>? anchors)
+    private ContentsEntry? FindCurrentContentsEntry(ReaderLocation location, IReadOnlyDictionary<string, EpubAnchor>? anchors)
     {
         if (chosenContentsEntry is { } chosen && SameReaderLocation(chosen.Location, location)) return chosen.Entry;
-        if (pdf is FixedEpubPageBook) return contentsEntries.FirstOrDefault(entry => entry.Chapter == location.Chapter);
+        if (pdf is FixedEpubPageBook fixedBook) return fixedBook.Publication.Navigation.Count == 0
+            ? contentsEntries.FirstOrDefault(entry => entry.Chapter == location.Offset) :
+            location.FixedChapter is { } chapterStart ? FindContentsTarget(chapterStart.Chapter.Page, chapterStart.Chapter.Fragment) : null;
         var sourceOffset = Math.Max(0, location.TextPosition is { SourceOffset: >= 0 } textPosition
             ? textPosition.SourceOffset : location.Offset);
         ContentsEntry? best = null;
@@ -135,8 +173,9 @@ public partial class MainWindow
         foreach (var entry in contentsEntries)
         {
             if (entry.Chapter != location.Chapter || !entry.CanNavigate) continue;
-            var offset = 0;
-            if (entry.Fragment is { } fragment && (anchors == null || !anchors.TryGetValue(fragment, out offset))) continue;
+            EpubAnchor anchor = default;
+            if (entry.Fragment is { } fragment && (anchors == null || !anchors.TryGetValue(fragment, out anchor))) continue;
+            var offset = anchor.SourceOffset;
             if (offset <= sourceOffset && (offset > bestOffset ||
                 offset == bestOffset && entry.Fragment != null && best?.Fragment == null))
             {
@@ -177,15 +216,17 @@ public partial class MainWindow
     private async Task SelectContentsEntryAsync(ContentsEntry entry)
     {
         if (contentsSession is not { } session || shownPanel != Panel.Contents || contentsResolvingTarget ||
-            moving || turningPage || seekingPosition || epub is not { } source || entry.Chapter is not { } index) return;
+            closing || moving || turningPage || seekingPosition || epub is not { } source || entry.Chapter is not { } index) return;
         var token = session.Token;
+        var origin = CaptureContentsLocation();
         contentsResolvingTarget = true;
         SetContentsStatus("");
         try
         {
             if (pdf is FixedEpubPageBook fixedBook)
             {
-                if (await NavigateFixedEpubTargetAsync(fixedBook, new FixedEpubTarget(index, entry.Fragment ?? "")) &&
+                if (await NavigateFixedEpubTargetAsync(fixedBook, new FixedEpubTarget(index, entry.Fragment ?? ""), token,
+                    chapterReference: true, feedback: SetContentsStatus, preservePanelsUntilLocated: true, canCommit: CanCommit) &&
                     ReferenceEquals(epub, source))
                     chosenContentsEntry = (entry, CaptureContentsLocation());
                 return;
@@ -195,26 +236,37 @@ public partial class MainWindow
             {
                 var anchors = await LookupContentsAnchorsAsync(document, index, token);
                 token.ThrowIfCancellationRequested();
-                if (!anchors.TryGetValue(fragment, out var offset))
+                if (!anchors.TryGetValue(fragment, out var anchor))
                 {
                     SetContentsStatus("找不到此目录项在正文中的位置。");
                     return;
                 }
-                target = new TextPageStart(offset, 0, offset);
+                target = anchor.ToTextPosition();
             }
-            var destination = new ReaderLocation(index, Math.Max(0, target.Offset), 0, target);
-            if (!await NavigateReaderLocationAsync(destination) || !ReferenceEquals(epub, source)) return;
-            chosenContentsEntry = (entry, CaptureContentsLocation());
+            if (!CanCommit() || !SameReaderLocation(origin, CaptureContentsLocation())) return;
+            var destination = new ReaderLocation(index, Math.Max(0, target.Offset), 0, target)
+            {
+                VerticalFragment = entry.Fragment
+            };
+            if (await NavigateReaderLocationAsync(destination, jumpOrigin: origin, preservePanelsUntilLocated: true,
+                canCommit: CanCommit))
+            {
+                if (ReferenceEquals(epub, source)) chosenContentsEntry = (entry, CaptureContentsLocation());
+            }
+            else if (CanCommit()) SetContentsStatus("暂时无法读取此目录项的正文位置。");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or InvalidDataException)
         {
-            if (!token.IsCancellationRequested) SetContentsStatus("暂时无法读取此目录项的正文位置。");
+            if (CanCommit()) SetContentsStatus("暂时无法读取此目录项的正文位置。");
         }
         finally
         {
             if (ReferenceEquals(contentsSession, session)) contentsResolvingTarget = false;
         }
+
+        bool CanCommit() => !closing && !token.IsCancellationRequested && shownPanel == Panel.Contents &&
+            ReferenceEquals(contentsSession, session) && ReferenceEquals(epub, source);
     }
 
     private void SetContentsStatus(string message)

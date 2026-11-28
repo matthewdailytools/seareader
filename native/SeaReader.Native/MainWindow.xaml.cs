@@ -19,13 +19,20 @@ public partial class MainWindow : Window
 {
     private const double DefaultReaderFontSize = 18;
     private sealed record TextLocation(string? Encoding, int Offset, double LineFraction = 0, int? Chapter = null, int? End = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TextPageStart? TextPosition = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TextPageStart? TextPosition = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerticalEpubAnchor? Vertical = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerticalScrollPosition? VerticalScroll = null);
     private sealed record ReaderAppearance(string Theme = "system", string Font = "book", double Size = DefaultReaderFontSize, double LineHeight = 1.8,
         double Margin = 32, bool AnimatePageTurns = true, string LineGuide = "off", string Layout = "auto",
         string Alignment = "left", bool Bold = false, bool Hyphenation = false, string? PageTurnStyle = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReaderTypography? CustomTypography = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReaderTypography? CustomTypography = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TypographyPreset = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, ReaderTypography>? TypographyOverrides = null,
+        int WordSpacing = TextPagination.DefaultWordSpacing, int Brightness = DefaultReaderBrightness,
+        bool BothPageEdgesAdvance = false);
     private sealed record NoteSelection(string Position, string Quotation);
-    private enum Panel { Search, Encoding, Contents, PdfPages, Bookmarks, Notes, Footnote }
+    private enum Panel { Search, Encoding, Contents, PdfPages, Bookmarks, Notes, Footnote, BookInfo }
+    private enum ReaderControls { Hidden, Header, Progress, All }
     private static readonly JsonSerializerOptions PositionJson = new(JsonSerializerDefaults.Web);
     private const int TextWindowSize = 128;
     private const int TextWindowOverlap = 24;
@@ -40,7 +47,6 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer tapTimer;
     private readonly DispatcherTimer pdfResizeTimer;
     private readonly DispatcherTimer appearanceTimer;
-    private Task appearanceWrite = Task.CompletedTask;
     private Task positionWrite = Task.CompletedTask;
     private IReadOnlyList<BookEntry> books = [];
     private BookEntry? book;
@@ -67,10 +73,12 @@ public partial class MainWindow : Window
     private NoteSelection? noteSelection;
     private ReaderAppearance appearance = new();
     private Panel? shownPanel;
+    private FrameworkElement? readerPanelReturnFocus;
     private Point? tapStart;
     private Point? lastPointer;
-    private bool controlsVisible;
-    private bool hoverVisible;
+    private ReaderControls readerControls;
+    private bool controlsVisible => readerControls != ReaderControls.Hidden;
+    private bool hoverVisible => readerControls is ReaderControls.Header or ReaderControls.Progress;
     private bool populating;
     private bool moving;
     private bool closing;
@@ -148,16 +156,16 @@ public partial class MainWindow : Window
 
     private async Task LoadReaderAppearanceAsync()
     {
-        var saved = await store.GetPreferenceAsync("reading-appearance");
-        if (saved != null)
-        {
-            try { appearance = JsonSerializer.Deserialize<ReaderAppearance>(saved, PositionJson) ?? new(); }
-            catch (JsonException) { appearance = new(); }
-        }
+        await TypographyEdits.Write;
+        appearance = ReadSavedAppearance(await store.GetPreferenceAsync("reading-appearance"));
+        var preset = SelectedTypographyPreset(appearance);
+        appearance = WithTypography(appearance, EffectiveTypography(preset));
         var turnStyle = ReadPageTurnStyle(appearance);
         var layout = await LoadReaderLayoutPreferenceAsync(appearance.Layout);
         appearance = appearance with
         {
+            Brightness = TypographyEdits.LatestBrightness ?? appearance.Brightness,
+            BothPageEdgesAdvance = TypographyEdits.LatestBothPageEdgesAdvance ?? appearance.BothPageEdgesAdvance,
             Layout = layout,
             PageTurnStyle = turnStyle,
             AnimatePageTurns = turnStyle != "none"
@@ -172,6 +180,7 @@ public partial class MainWindow : Window
         if (closeReady) return;
         e.Cancel = true;
         if (closing) return;
+        SaveCurrentPosition();
         closing = true;
         var windowPlacementWrite = SaveReaderWindowPlacementAsync();
         libraryDataExport?.Cancel();
@@ -186,16 +195,18 @@ public partial class MainWindow : Window
         ClearSavedReaderMarks();
         ClearLineGuide();
         hoverTimer.Stop();
+        ClearReaderTitleHover();
         tapTimer.Stop();
         pdfResizeTimer.Stop();
         ResetReaderGestures();
         ResetPageTransition();
         ResetTextPageNumbers();
+        ResetVerticalBookPagination();
         reading?.Cancel();
         CancelReaderSearch();
         pageRender?.Cancel();
-        SaveCurrentPosition();
         await FlushPositionAsync();
+        await readingStateWrite;
         await FlushAppearanceAsync();
         await readerLayoutWrite;
         await pdfViewWrite;
@@ -209,6 +220,9 @@ public partial class MainWindow : Window
         await goalsWrite;
         await windowPlacementWrite;
         fixedEpubRenderer?.Dispose();
+        verticalView?.Dispose();
+        facingVerticalView?.Dispose();
+        ReleaseVerticalThumbnailView();
         _ = Dispatcher.InvokeAsync(() =>
         {
             closeReady = true;
@@ -218,11 +232,10 @@ public partial class MainWindow : Window
 
     public Task OpenFilesAsync(IEnumerable<string> paths) => ImportFilesAsync(paths.ToArray(), openLast: true);
 
-    private Task ImportFromLibraryAsync(string[] files) => ImportFilesAsync(files, openLast: files.Length == 1);
-
     private async Task ImportFilesAsync(string[] files, bool openLast)
     {
         if (files.Length == 0 || closing) return;
+        CloseLibraryNavigation(restoreFocus: true);
         if (isDedicatedReader && readingWindows is { } manager)
         {
             await manager.EnsureLibrary().ImportFilesAsync(files, openLast);
@@ -253,8 +266,15 @@ public partial class MainWindow : Window
                 ShowStatus("");
                 await OpenLibraryBookAsync(completed);
             }
-            if (LibrarySurface.IsVisible) await ReloadLibraryAsync();
-            if (!openLast && importedIds.Count > 0) messages.Insert(0, $"{importedIds.Count} 本书已在书库中。");
+            if (LibrarySurface.IsVisible)
+            {
+                await ReloadLibraryAsync();
+                if (!closing && !openLast && files.Length == 1 && completed is { } single)
+                    SelectImportedLibraryBook(single.Id);
+            }
+            if (!openLast && importedIds.Count > 0)
+                messages.Insert(0, files.Length == 1 && completed is { } importedBook
+                    ? $"《{GetLibraryDisplay(importedBook).Title}》已导入书库。" : $"{importedIds.Count} 本书已在书库中。");
             if (messages.Count != 0) ShowStatus(string.Join(Environment.NewLine, messages));
         }
         catch (Exception error) { ShowStatus(error.Message); }
@@ -296,6 +316,7 @@ public partial class MainWindow : Window
         selected = selected with { Display = GetLibraryDisplay(selected) };
         SaveCurrentPosition();
         await FlushPositionAsync();
+        await readingStateWrite;
         if (closing) return;
         reading?.Cancel();
         reading?.Dispose();
@@ -345,9 +366,9 @@ public partial class MainWindow : Window
                         var initial = await publicationStart.ReadChapterAtAnchorAsync(beginning.Chapter, beginning.Fragment, token);
                         document = initial.Document;
                         startChapter = beginning.Chapter;
-                        if (initial.SourceOffset is int offset)
-                            saved = new TextLocation(document.EncodingName, offset, Chapter: startChapter,
-                                TextPosition: new TextPageStart(offset, 0, offset));
+                        if (initial.Anchor is { } anchor)
+                            saved = new TextLocation(document.EncodingName, anchor.SourceOffset, Chapter: startChapter,
+                                TextPosition: anchor.ToTextPosition());
                     }
                     catch (Exception error) when (beginning.Chapter != startChapter && error is (IOException or InvalidDataException))
                     {
@@ -359,6 +380,7 @@ public partial class MainWindow : Window
             else if (format == "pdf") pdfFile = await PdfBook.OpenAsync(path, token);
             else throw new InvalidDataException("无法打开此格式的电子书。");
             var pdfView = pdfFile != null ? await LoadPdfViewAsync(pdfFile) : pdfZoom;
+            var savedPdfViewport = pdfFile == null ? null : ReadSavedPdfViewport(position);
             token.ThrowIfCancellationRequested();
 
             ResetPdfThumbnails();
@@ -378,15 +400,17 @@ public partial class MainWindow : Window
             pdf = pdfFile;
             pdfZoom = pdfView;
             chapter = startChapter;
-            pdfPage = pdf == null ? 0 : Math.Clamp(int.TryParse(position, out var page) ? page - 1 : startChapter, 0, pdf.PageCount - 1);
+            pdfPage = pdf == null ? 0 : Math.Clamp(savedPdfViewport?.Page ??
+                (int.TryParse(position, out var page) ? page - 1 : startChapter), 0, pdf.PageCount - 1);
             ResetPdfSelection();
-            continuous = mode == "scroll";
+            readerFlowPreference = mode is "scroll" or "page" ? mode : "auto";
+            continuous = IsScrollingFlow(EffectiveReadingFlow(chapter));
             ResetReaderGestures();
             ResetPageTransition();
             returnLocation = null;
             returnLeadsToDestination = false;
             UpdateJumpHistoryControls();
-            ReaderTitle.Text = selected.Display.Title;
+            BindReaderTitle(selected);
             ResetReaderSearch();
             BookmarksList.ItemsSource = null;
             readerBookmarksBookId = null;
@@ -395,7 +419,8 @@ public partial class MainWindow : Window
             LibrarySurface.Visibility = Visibility.Collapsed;
             ReaderLoadingSurface.Visibility = Visibility.Collapsed;
             ReaderSurface.Visibility = Visibility.Visible;
-            ConfigureSpreadLayout(CanUseSpread(((FrameworkElement)Content).ActualWidth));
+            // The paged reader fills the client area. Its floating controls reserve no layout space.
+            ConfigureSpreadLayout(CanUseSpread(((FrameworkElement)Content).RenderSize, showingDouble: false));
             ClosePanel(false);
             SetControls(false);
             UpdateReaderControls();
@@ -404,24 +429,40 @@ public partial class MainWindow : Window
             if (text != null)
             {
                 var sourcePosition = saved?.TextPosition;
+                if (sourcePosition is { Illustration: int } illustrated)
+                    sourcePosition = text.ResolveIllustrationPosition(illustrated);
                 MoveToText(saved?.Offset ?? 0, saved?.LineFraction ?? 0,
                     page: sourcePosition, preserveSource: sourcePosition != null);
-                if (!continuous && sourcePosition is { SourceOffset: >= 0 } source)
-                    RetainNavigationTextLocation(new ReaderLocation(epub == null ? null : chapter, source.Offset, source.Fraction, source));
-                TextList.Focus();
+                if (sourcePosition is { SourceOffset: >= 0 } source)
+                {
+                    var location = new ReaderLocation(epub == null ? null : chapter, source.Offset, source.Fraction, source);
+                    if (continuous) scrollFlowEntry = (location, CaptureReaderLocation());
+                    else RetainNavigationTextLocation(location);
+                }
+                var openingFragment = position == null && epub is EpubDocument { ReadingStart: { } first } &&
+                    first.Chapter == chapter ? first.Fragment : null;
+                await OpenVerticalEpubAsync(saved?.Vertical, token, openingFragment,
+                    LegacyVerticalSourceOffset(saved?.Offset ?? 0, sourcePosition), scrollPosition: saved?.VerticalScroll);
+                if (!token.IsCancellationRequested) FocusReadingSurface();
             }
             else
             {
                 ClearTextWindow();
                 PdfPageImage.Source = null;
                 PdfSurface.UpdateLayout();
-                if (await RenderPdfAsync()) SetProgress();
-                if (!token.IsCancellationRequested) ActivePdfSelection.Focus();
+                if (await RenderPdfAsync())
+                {
+                    if (savedPdfViewport is { } pdfViewport) RestorePdfViewportAnchor(pdfViewport);
+                    SetProgress();
+                }
+                if (!token.IsCancellationRequested) FocusPdfPageWithoutScrolling();
             }
             moving = false;
             QueueSpreadUpdate();
             SaveCurrentPosition();
-            if (!token.IsCancellationRequested && (text != null || PdfPageImage.Source != null))
+            if (!token.IsCancellationRequested && format is "fb2" or "docx" && !selected.Display.DetailsChecked)
+                _ = CacheOpenedBookMetadataAsync(selected, token);
+            if (!token.IsCancellationRequested && (text != null || CurrentPdfImage != null))
                 await RestoreContinueEntryAsync(selected);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -464,7 +505,7 @@ public partial class MainWindow : Window
     {
         TextList.Visibility = pdf == null ? Visibility.Visible : Visibility.Collapsed;
         PdfSurface.Visibility = pdf != null ? Visibility.Visible : Visibility.Collapsed;
-        ReaderPaperBackdrop.Visibility = pdf == null ? Visibility.Visible : Visibility.Collapsed;
+        ReaderPaperBackdrop.Visibility = ReflowBrightnessMask.Visibility = pdf == null ? Visibility.Visible : Visibility.Collapsed;
         if (pdf == null) Paper.SetResourceReference(BackgroundProperty, "ReaderPaper");
         else Paper.Background = Brushes.Transparent;
         TextAppearancePanel.Visibility = pdf == null ? Visibility.Visible : Visibility.Collapsed;
@@ -483,7 +524,6 @@ public partial class MainWindow : Window
         EncodingMenu.Visibility = epub == null && pdf == null ? Visibility.Visible : Visibility.Collapsed;
         TurnMotionMenu.Visibility = pdf is PdfBook ? Visibility.Collapsed : Visibility.Visible;
         GlossaryMenuItem.Visibility = epub is EpubDocument && pdf == null ? Visibility.Visible : Visibility.Collapsed;
-        FixedEpubPagesMenuItem.Visibility = pdf is FixedEpubPageBook ? Visibility.Visible : Visibility.Collapsed;
         UpdateFlowButton();
         populating = true;
         if (text != null) SelectTag(EncodingPicker, text.EncodingName);
@@ -502,6 +542,7 @@ public partial class MainWindow : Window
         }
         SaveCurrentPosition();
         await FlushPositionAsync();
+        await readingStateWrite;
         reading?.Cancel();
         ResetReaderSearch();
         ResetPdfThumbnails();
@@ -512,6 +553,7 @@ public partial class MainWindow : Window
         ResetReaderGestures();
         ResetPageTransition();
         book = null;
+        BindReaderTitle(null);
         ClearLineGuide();
         ResetReaderAnnotations();
         text = null;
@@ -566,7 +608,7 @@ public partial class MainWindow : Window
         if (visibleRows.Count == 0 || textScroll == null || text == null) return anchor;
         var origin = TextWindowTop();
         if (!double.IsFinite(origin)) return anchor;
-        var top = textScroll.VerticalOffset;
+        var top = HasContinuousReflow ? TextList.Padding.Top - origin : textScroll.VerticalOffset;
         var low = 0;
         var high = visibleRows.Count - 1;
         while (low < high)
@@ -591,6 +633,7 @@ public partial class MainWindow : Window
 
     private void ClearTextWindow()
     {
+        ResetContinuousReflow();
         ResetTextPageEdgeClip();
         visibleRows.Clear();
         chapterHeading = null;
@@ -607,7 +650,7 @@ public partial class MainWindow : Window
         windowStart = Math.Clamp(aroundIndex - capacity / 2, 0, Math.Max(0, text.Lines.Count - capacity));
         var document = new FlowDocument { ColumnWidth = double.PositiveInfinity };
         chapterHeading = windowStart == 0 && epub != null
-            ? TextPagination.CreateHeading(TextPagination.ChapterHeading(text, chapter, epub.Chapters[chapter].Title), appearance.Size)
+            ? TextPagination.CreateChapterHeading(text, chapter, epub.Chapters[chapter].Title, ReaderTextSize)
             : null;
         if (chapterHeading != null) document.Blocks.Add(chapterHeading);
         windowEnd = Math.Min(windowStart + capacity, text.Lines.Count);
@@ -620,10 +663,13 @@ public partial class MainWindow : Window
             figureViewport = textScroll == null ? default : new Size(textScroll.ViewportWidth, textScroll.ViewportHeight);
             if (!EpubIllustrationLayout.CanFit(figureViewport)) figureViewport = new Size(240, 320);
         }
+        var fontSize = ReaderTextSize;
+        var lineHeight = ReaderTextLineHeight;
         for (var index = windowStart; index < windowEnd; index++)
         {
             var line = text.Lines[index];
-            var paragraph = TextPagination.CreateBodyParagraph(text, line, appearance.Hyphenation, figureViewport, OnOpenIllustration);
+            var paragraph = TextPagination.CreateBodyParagraph(text, line, fontSize, lineHeight,
+                appearance.Hyphenation, figureViewport, OnOpenIllustration, wordSpacing: appearance.WordSpacing);
             document.Blocks.Add(paragraph);
             visibleRows.Add((paragraph, line));
         }
@@ -638,9 +684,9 @@ public partial class MainWindow : Window
     private (int Capacity, int Overlap) GetTextWindowLayout(int aroundIndex, bool coverPage = false)
     {
         var normal = text!.Lines[aroundIndex].Length >= 512 ? LongLineWindowSize : TextWindowSize;
-        var chapterSpace = epub == null ? 0 : 1;
+        var chapterSpace = epub == null || text.HasLeadingHeading ? 0 : 1;
         var height = Math.Max(ActualHeight, TextList.ActualHeight) - TextList.Padding.Top - TextList.Padding.Bottom;
-        var lineHeight = Math.Clamp(appearance.Size, 12, 44) * Math.Clamp(appearance.LineHeight, 1.4, 2.2);
+        var lineHeight = ReaderTextLineHeight;
         // A tall window can show more than half the ordinary buffer. Keep one page either
         // side of the current anchor without growing the usual 128/48-row windows.
         var pageRows = (int)Math.Clamp(Math.Ceiling(height / lineHeight), 0, (MaximumTextWindowSize - 4) / 2);
@@ -653,7 +699,20 @@ public partial class MainWindow : Window
     private void MoveToText(int offset, double fraction = 0, bool recenter = false, TextPageStart? page = null, bool preserveSource = false)
     {
         if (text == null || text.Lines.Count == 0) return;
+        if (page is { Illustration: int } illustrated)
+            page = text.ResolveIllustrationPosition(illustrated);
+        readingScrollRevision++;
         DismissInlineSelection();
+        if (UsesContinuousReflow && epub is { } publication)
+        {
+            MoveToContinuousReflow(publication, offset, fraction, page);
+            return;
+        }
+        if (reflowScrollBands.Count > 0)
+        {
+            ResetContinuousReflow();
+            windowDocument = null;
+        }
         if (doublePage && !updatingSpread && !recenter)
         {
             if (!preserveSource) spreadReflowLocation = null;
@@ -706,7 +765,27 @@ public partial class MainWindow : Window
         if (Math.Abs(e.VerticalChange) < .01 && Math.Abs(e.ViewportHeightChange) < .01 &&
             Math.Abs(e.ViewportWidthChange) < .01) return;
         DismissInlineSelection();
-        if (shownPanel == Panel.Footnote && Math.Abs(e.VerticalChange) > .1) ClosePanel(false);
+        if (!HasContinuousReflow && shownPanel == Panel.Footnote && Math.Abs(e.VerticalChange) > .1) ClosePanel(false);
+        if (HasContinuousReflow)
+        {
+            if (Math.Abs(e.ViewportHeightChange) >= .01 || Math.Abs(e.ViewportWidthChange) >= .01)
+            {
+                QueueContinuousViewportRestore();
+                return;
+            }
+            if (reflowViewportRestoreQueued) return;
+            if (Math.Abs(e.VerticalChange) >= .01)
+            {
+                reflowPendingPlacement = null;
+                SyncContinuousChapter();
+            }
+            anchor = ReadAnchor();
+            reflowStableViewport = CaptureContinuousLocation();
+            SetProgress();
+            QueueReflowFootnotePlacement();
+            SaveCurrentPosition();
+            return;
+        }
         if (HasSpread)
         {
             if (Math.Abs(e.ViewportHeightChange) < .01 && Math.Abs(e.ViewportWidthChange) < .01) return;
@@ -730,7 +809,7 @@ public partial class MainWindow : Window
 
     private bool NeedsTextWindow(double direction)
     {
-        if (text == null || textScroll == null) return false;
+        if (HasContinuousReflow || text == null || textScroll == null) return false;
         var line = text.FindLine(anchor.Offset);
         var nextWindow = GetTextWindowLayout(line);
         return windowEnd - windowStart < Math.Min(text.Lines.Count, nextWindow.Capacity) || nextWindow.Overlap > windowOverlap ||
@@ -742,6 +821,8 @@ public partial class MainWindow : Window
     private string ReadPosition()
     {
         if (pdf != null) return (pdfPage + 1).ToString(CultureInfo.InvariantCulture);
+        if (verticalState is { } original)
+            return SerializeTextPosition(0, locationChapter: chapter, vertical: original.Anchor, verticalScroll: CaptureVerticalScroll(original));
         if (HasSpread)
         {
             var location = CurrentSpreadLocation();
@@ -755,24 +836,26 @@ public partial class MainWindow : Window
     }
 
     private string SerializeTextPosition(int offset, double fraction = 0, int? end = null, TextPageStart? textPosition = null,
-        int? locationChapter = null)
+        int? locationChapter = null, VerticalEpubAnchor? vertical = null, VerticalScrollPosition? verticalScroll = null)
     {
         var value = JsonSerializer.Serialize(new TextLocation(text?.EncodingName, offset, fraction,
-            epub == null ? null : locationChapter ?? chapter, end, textPosition), PositionJson);
+            epub == null ? null : locationChapter ?? chapter, end, textPosition, vertical, verticalScroll), PositionJson);
         return book?.Format == "epub" ? "native-epub:" + value : value;
     }
 
     private void SaveCurrentPosition()
     {
         if (book == null || text == null && pdf == null || moving) return;
-        if (pdf != null) pendingPosition = (book.Id, ReadPosition(), PdfPageImage.Source != null
+        if (pdf != null) pendingPosition = (book.Id, ReadPdfResumePosition(), CurrentPdfImage != null
             ? ResumePercent(pdfPage + 1, pdf.PageCount) : null);
         else
         {
             var location = !continuous ? pageResizeLocation ?? ReadRetainedLayoutLocation() ?? CaptureReaderLocation()
-                : CaptureReaderLocation();
+                : CaptureContinuousLocation();
             pendingPosition = (book.Id, SerializeTextPosition(location.Offset, location.Fraction,
-                textPosition: location.TextPosition, locationChapter: location.Chapter), ReadTextResumePercent(location));
+                textPosition: location.TextPosition, locationChapter: location.Chapter, vertical: location.VerticalAnchor,
+                verticalScroll: location.VerticalScroll),
+                ReadTextResumePercent(location));
         }
         saveTimer.Stop();
         saveTimer.Start();
@@ -818,10 +901,23 @@ public partial class MainWindow : Window
             var document = await BookFormats.ReadChapterDocumentAsync(current, next, token);
             token.ThrowIfCancellationRequested();
             if (request != chapterLoadVersion || requiredIndex != null && !IsCurrentPageIndex(requiredIndex)) return;
+            var changesFlow = ChangesAuthoredFlow(next);
             moving = true;
+            HideVerticalEpub();
             text = document;
             chapter = next;
+            if (changesFlow) ApplyChapterReadingFlow();
+            if (MixedVerticalChapters != null)
+            {
+                ConfigureSpreadLayout(WantsSpread);
+                UpdatePaperGeometry();
+                PaperFrame.UpdateLayout();
+            }
             MoveToText(offset, fraction, page: page, preserveSource: preserveSource);
+            await OpenVerticalEpubAsync(null, token, sourceOffset: LegacyVerticalSourceOffset(offset, page), end: offset == int.MaxValue);
+            if (request != chapterLoadVersion || token.IsCancellationRequested) return;
+            UpdateFlowButton();
+            UpdateReaderLayoutStatus();
             moving = false;
             SaveCurrentPosition();
         }
@@ -838,11 +934,17 @@ public partial class MainWindow : Window
         }
     }
 
-    internal BitmapSource? CurrentPdfImage => (ReferenceEquals(ActivePdfSelection, PdfSelection) ? PdfPageImage : PdfFacingImage).Source as BitmapSource;
+    internal BitmapSource? CurrentPdfImage => (HasContinuousPdf ? CurrentContinuousPdfLeaf?.Image.Source :
+        (ReferenceEquals(ActivePdfSelection, PdfSelection) ? PdfPageImage : PdfFacingImage).Source) as BitmapSource;
 
-    internal string SelectedReaderText() => ReadReaderSelection(pdf != null ? ActivePdfSelection : ActiveTextList)?.Text ?? "";
+    internal string SelectedReaderText()
+    {
+        FrameworkElement? target = HasVerticalEpub ? (IsFacingVerticalPage ? facingVerticalView : verticalView)?.Surface :
+            pdf != null ? ActivePdfSelection : ActiveTextList;
+        return target == null ? "" : ReadReaderSelection(target)?.Text ?? "";
+    }
 
-    private void SetControls(bool visible, bool hover = false, bool focus = false)
+    private void SetControls(bool visible, bool focus = false)
     {
         if (!visible)
         {
@@ -852,17 +954,29 @@ public partial class MainWindow : Window
             ClosePanel(false);
             AbortPositionPreview();
         }
-        controlsVisible = visible;
-        hoverVisible = visible && hover;
-        ReaderToolbar.Visibility = ReaderHeader.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        CompactReaderControls.Visibility = visible ? Visibility.Hidden : Visibility.Visible;
-        if (visible) RefreshBookmarkWhenShown();
-        if (hoverVisible) RestartHoverTimer();
-        else hoverTimer.Stop();
+        SetReaderControls(visible ? ReaderControls.All : ReaderControls.Hidden);
         if (!focus) return;
         if (!visible) ShowControlsButton.Focus();
         else if (SearchButton.Visibility == Visibility.Visible) SearchButton.Focus();
         else AppearanceButton.Focus();
+    }
+
+    private void SetReaderControls(ReaderControls mode)
+    {
+        if (readerControls != mode)
+        {
+            readerControls = mode;
+            var header = mode is ReaderControls.Header or ReaderControls.All;
+            var progress = mode is ReaderControls.Progress or ReaderControls.All;
+            UpdateReaderHeaderVisibility();
+            ReaderToolbar.Visibility = progress ? Visibility.Visible : Visibility.Collapsed;
+            CompactReaderControls.Visibility = progress ? Visibility.Hidden : Visibility.Visible;
+            UpdateReaderFolioVisibility();
+            if (header) RefreshBookmarkWhenShown();
+            if (shownPanel == Panel.Footnote) PlaceFootnotePanel();
+        }
+        if (hoverVisible) RestartHoverTimer();
+        else hoverTimer.Stop();
     }
 
     private void RestartHoverTimer()
@@ -874,54 +988,100 @@ public partial class MainWindow : Window
     private void HideHoverControls()
     {
         if (!hoverVisible) return;
-        if (shownPanel != null || AppearancePopup.IsOpen || ReaderToolsButton.ContextMenu.IsOpen || ReaderToolbar.IsMouseOver || ReaderHeader.IsMouseOver ||
-            ReaderToolbar.IsKeyboardFocusWithin || ReaderHeader.IsKeyboardFocusWithin ||
-            ReaderSurface.IsMouseOver && IsReaderControlRevealEdge(Mouse.GetPosition(SpreadPageContent)))
+        if (ReaderControlsInUse || PointerKeepsHoverControls)
         {
             RestartHoverTimer();
             return;
         }
-        SetControls(false);
+        SetReaderControls(ReaderControls.Hidden);
     }
 
-    private void OnToggleControls(object sender, RoutedEventArgs e) => SetControls(!controlsVisible, focus: true);
+    private bool ReaderControlsInUse => shownPanel != null || PageJumpPanel.IsVisible || AppearancePopup.IsOpen ||
+        ReaderToolsButton.ContextMenu.IsOpen || InlineSelectionCard.IsVisible || previewingPosition ||
+        ReaderHeader.IsKeyboardFocusWithin || ReaderToolbar.IsKeyboardFocusWithin;
+
+    private bool PointerOverReaderHeader => ReaderLeadingTools.IsMouseOver || ReaderTrailingTools.IsMouseOver;
+
+    private bool PointerOverReaderControls => PointerOverReaderHeader || ReaderToolbar.IsMouseOver;
+
+    // WPF retains the last client mouse position when Windows routes input to the native caption.
+    private bool PointerKeepsHoverControls => readerCaptionPointer == CaptionPointerLocation.Client
+        ? PointerOverReaderControls || readerTitleHoverPoint.HasValue && readerControls == ReaderControls.Header ||
+            ReaderSurface.IsMouseOver && ReadHoveredControls(Mouse.GetPosition(ReaderSurface)) == readerControls
+        : IsActive && readerCaptionPointer == CaptionPointerLocation.Reader && readerControls == ReaderControls.Header;
+
+    private void ToggleReaderControls(bool focus = false) => SetControls(readerControls != ReaderControls.All, focus);
+
+    private void OnToggleControls(object sender, RoutedEventArgs e) => ToggleReaderControls(focus: true);
+
+    private void OnHideControls(object sender, RoutedEventArgs e) => SetControls(false, focus: true);
 
     private bool InOverlay =>
-        ReaderHeader.IsMouseOver || ReaderToolbar.IsMouseOver || ReaderPanel.IsMouseOver || CompactReaderControls.IsMouseOver ||
+        PointerOverReaderHeader || ReaderToolbar.IsMouseOver || ReaderPanel.IsMouseOver || CompactReaderControls.IsMouseOver ||
         SearchPanel.IsMouseOver || ContentsPanel.IsMouseOver || PdfNavigationPanel.IsMouseOver || FootnotePanel.IsMouseOver ||
-        InlineSelectionCard.IsMouseOver || LeftPageEdge.IsMouseOver || RightPageEdge.IsMouseOver || JumpCornerUnderPointer;
+        PageJumpPanel.IsMouseOver ||
+        InlineSelectionCard.IsMouseOver || LineGuideGrip.IsMouseOver || LeftPageEdge.IsMouseOver || RightPageEdge.IsMouseOver ||
+        JumpCornerUnderPointer;
 
     private void OnReaderPointerMove(object sender, MouseEventArgs e)
     {
-        if (book == null) return;
+        if (SuppressReaderPinchMouse(e)) return;
+        if (readerCaptionPointer != CaptionPointerLocation.Client)
+        {
+            readerCaptionPointer = CaptionPointerLocation.Client;
+            lastPointer = null;
+        }
+        if (book == null || PageJumpPanel.IsVisible) return;
         if (e.LeftButton == MouseButtonState.Pressed)
         {
+            ClearReaderTitleHover();
             if (pendingSavedMarkTap.HasValue && tapStart is { } start && ExceedsReaderDragDistance(e.GetPosition(ReaderSurface) - start))
                 StopReaderTap();
             return;
         }
         var point = e.GetPosition(ReaderSurface);
+        TrackReaderTitleHover(point);
         if (lastPointer == point) return;
         lastPointer = point;
-        if (!IsReaderControlRevealEdge(e.GetPosition(SpreadPageContent)))
-        {
-            if (hoverVisible && InOverlay) RestartHoverTimer();
-            return;
-        }
-        if (!controlsVisible) SetControls(true, hover: true);
-        else if (hoverVisible) RestartHoverTimer();
+        if (readerControls == ReaderControls.All || ReaderControlsInUse) return;
+        var reveal = ReadHoveredControls(point);
+        if (reveal != ReaderControls.Hidden) SetReaderControls(reveal);
+        else if (hoverVisible && PointerOverReaderControls) RestartHoverTimer();
     }
 
-    private bool IsReaderControlRevealEdge(Point point) => !InlineSelectionCard.IsMouseOver && !LeftPageEdge.IsMouseOver &&
-        !RightPageEdge.IsMouseOver && !JumpCornerUnderPointer &&
-        IsReaderControlRevealEdge(point, SpreadPageContent.RenderSize);
+    private const double ReaderControlRevealDepth = 26;
+    private const double ReaderControlRevealOutside = 14;
+
+    private ReaderControls ReadHoveredControls(Point point)
+    {
+        if (IsReaderCaptionHoverTarget(point)) return ReaderControls.Header;
+        point = ReaderSurface.TranslatePoint(point, SpreadPageContent);
+        var paper = SpreadPageContent.RenderSize;
+        if (InlineSelectionCard.IsMouseOver || LeftPageEdge.IsMouseOver || RightPageEdge.IsMouseOver ||
+            JumpCornerUnderPointer || !IsReaderControlRevealEdge(point, paper))
+            return ReaderControls.Hidden;
+        if (point.Y <= paper.Height / 2) return ReaderControls.Header;
+        return CompactReaderControls.IsKeyboardFocusWithin || IsFooterControlColumn(ReaderFolio, point.X, paper.Height) ||
+            IsFooterControlColumn(CompactReaderControls, point.X, paper.Height) ? ReaderControls.Hidden : ReaderControls.Progress;
+    }
+
+    private bool IsFooterControlColumn(FrameworkElement control, double x, double paperHeight)
+    {
+        if (!control.IsVisible || control.ActualWidth <= 0) return false;
+        var bounds = new Rect(control.TranslatePoint(new Point(), SpreadPageContent), control.RenderSize);
+        // On short pages or narrow windows, the persistent footer can enter the reveal strip.
+        return bounds.Bottom >= paperHeight - ReaderControlRevealDepth && bounds.Top <= paperHeight + ReaderControlRevealOutside &&
+            x >= bounds.Left && x <= bounds.Right;
+    }
 
     private static bool IsReaderControlRevealEdge(Point point, Size paper) => paper.Width > 0 && paper.Height > 0 &&
-        point.X >= 0 && point.X <= paper.Width && Math.Min(point.Y, paper.Height - point.Y) is >= -14 and <= 26;
+        point.X >= 0 && point.X <= paper.Width &&
+        Math.Min(point.Y, paper.Height - point.Y) is >= -ReaderControlRevealOutside and <= ReaderControlRevealDepth;
 
     private void OnReaderPointerLeave(object sender, MouseEventArgs e)
     {
         lastPointer = null;
+        if (readerCaptionPointer == CaptionPointerLocation.Client) ClearReaderTitleHover();
         if (hoverVisible) RestartHoverTimer();
     }
 
@@ -938,8 +1098,10 @@ public partial class MainWindow : Window
 
     private void OnReaderPointerDown(object sender, MouseButtonEventArgs e)
     {
+        if (SuppressReaderPinchMouse(e)) return;
+        ClearReaderTitleHover();
         StopReaderTap();
-        if (InlineSelectionCard.IsMouseOver) return;
+        if (PageJumpPanel.IsVisible || InlineSelectionCard.IsMouseOver || LineGuideGrip.IsMouseOver) return;
         DismissInlineSelection();
         if (InOverlay) return;
         if (shownPanel == Panel.Footnote)
@@ -948,19 +1110,21 @@ public partial class MainWindow : Window
             return;
         }
         var source = e.OriginalSource as DependencyObject;
-        if (e.ClickCount != 1 || Within<ScrollBar>(source) || Within<Hyperlink>(source) || Within<EpubIllustrationButton>(source)) return;
+        if (e.ClickCount != 1 || IsReaderPageEdge(source) || Within<ScrollBar>(source) || Within<Hyperlink>(source) ||
+            Within<EpubIllustrationButton>(source) || Within<VerticalEpubIllustrationButton>(source)) return;
         if (source is PdfSelectionLayer layer && Keyboard.Modifiers == ModifierKeys.None &&
             layer.ReadFixedEpubLink(e.GetPosition(layer)) != null) return;
-        pendingSavedMarkTap = ReadSavedMarkPress(e);
         var point = e.GetPosition(SpreadPageContent);
         var width = SpreadPageContent.ActualWidth;
         var height = SpreadPageContent.ActualHeight;
-        if (pendingSavedMarkTap.HasValue || LineGuideBodyAt(e) != null || point.X >= width * .18 && point.X <= width * .82 &&
-            point.Y >= height * .22 && point.Y <= height * .78) tapStart = e.GetPosition(ReaderSurface);
+        var allowBodyTap = point.X >= width * .18 && point.X <= width * .82 && point.Y >= height * .22 && point.Y <= height * .78;
+        pendingSavedMarkTap = ReadSavedMarkPress(e, allowBodyTap);
+        if (pendingSavedMarkTap.HasValue || LineGuideBodyAt(e) != null || allowBodyTap) tapStart = e.GetPosition(ReaderSurface);
     }
 
     private void OnReaderPointerUp(object sender, MouseButtonEventArgs e)
     {
+        if (SuppressReaderPinchMouse(e)) return;
         if (tapStart is not { } start) return;
         tapStart = null;
         if (ExceedsReaderDragDistance(e.GetPosition(ReaderSurface) - start) || InOverlay)
@@ -986,17 +1150,23 @@ public partial class MainWindow : Window
         if (pendingSavedMarkTap is { } mark)
         {
             pendingSavedMarkTap = null;
-            OpenTappedSavedMark(mark);
+            if (mark.Vertical is { } vertical) _ = OpenTappedVerticalMarkAsync(mark, vertical, readerTapRevision);
+            else OpenTappedSavedMark(mark);
             return;
         }
         if (book == null || (pdf == null ? !ActiveTextList.Selection.IsEmpty : ActivePdfSelection.SelectedBounds.Count != 0)) return;
-        if (shownPanel != null) ClosePanel();
+        if (shownPanel != null)
+        {
+            ClosePanel(false);
+            FocusReadingSurface();
+        }
         else if (guideClick is { } target && MoveReaderLineGuideToPoint(target.Body, target.Point)) return;
-        else SetControls(!controlsVisible);
+        else ToggleReaderControls();
     }
 
     private async void OnKeyDown(object sender, KeyEventArgs e)
     {
+        ClearReaderTitleHover();
         var modifiers = Keyboard.Modifiers;
         if (readingWindows != null && modifiers == ModifierKeys.Control && e.Key == Key.W)
         {
@@ -1012,9 +1182,30 @@ public partial class MainWindow : Window
         }
         if (book == null)
         {
-            if (modifiers == ModifierKeys.Control && e.Key == Key.F) { FocusLibrarySearch(); e.Handled = true; }
+            if (e.Key == Key.Escape && libraryCollectionMenu is { IsOpen: true } menu)
+            {
+                e.Handled = true;
+                if (!e.IsRepeat) menu.IsOpen = false;
+            }
+            else if (libraryNavigationOpen && e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                if (!e.IsRepeat) CloseLibraryNavigation(restoreFocus: true);
+            }
+            else if (modifiers == ModifierKeys.Control && e.Key == Key.F) { FocusLibrarySearch(); e.Handled = true; }
+            else if (modifiers == ModifierKeys.Alt && (e.Key == Key.V || e.SystemKey == Key.V))
+            {
+                e.Handled = true;
+                if (!e.IsRepeat) OpenLibraryViewOptions(fromShortcut: true);
+            }
+            else if (e.Key == Key.Escape && LibraryList.IsKeyboardFocusWithin && LibraryList.SelectedItems.Count > 1)
+            {
+                LibraryList.SelectBooks([]);
+                e.Handled = true;
+            }
             else if (e.Key == Key.Enter && LibraryList.IsKeyboardFocusWithin &&
-                     !Within<Button>(e.OriginalSource as DependencyObject) && LibraryList.SelectedItem is BookEntry selected)
+                     !Within<Button>(e.OriginalSource as DependencyObject) &&
+                     (FindLibraryBookContainer(e.OriginalSource)?.DataContext ?? LibraryList.SelectedItem) is BookEntry selected)
             {
                 e.Handled = true;
                 await OpenLibraryBookAsync(selected);
@@ -1032,7 +1223,19 @@ public partial class MainWindow : Window
             await HandleReaderEscapeAsync(e);
             return;
         }
-        if (HandleReaderNavigationShortcut(e, modifiers)) return;
+        if (HandleReaderNavigationShortcut(e, modifiers) || HandleReaderBookInfoShortcut(e, modifiers)) return;
+        if (modifiers == ModifierKeys.Control && e.Key == Key.G)
+        {
+            e.Handled = true;
+            OnShowGoToPage(sender, e);
+            return;
+        }
+        if (modifiers == ModifierKeys.Control && e.Key == Key.F)
+        {
+            e.Handled = true;
+            OpenPanel(Panel.Search);
+            return;
+        }
         if (GoToPageBox.IsKeyboardFocusWithin) return;
         if (HandleFontSizeShortcut(e, modifiers)) return;
         if (e.Key == Key.Tab && modifiers is ModifierKeys.None or ModifierKeys.Shift &&
@@ -1041,23 +1244,14 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (LineGuideActive && modifiers == ModifierKeys.None && ActiveTextList.IsKeyboardFocusWithin && e.Key is Key.Up or Key.Down)
+        if (LineGuideActive && modifiers == ModifierKeys.None && LineGuideHasFocus && e.Key is Key.Up or Key.Down)
         {
             e.Handled = true;
+            CancelLineGuideDrag();
             await MoveReaderLineAsync(e.Key == Key.Up ? -1 : 1);
             return;
         }
-        if (modifiers == ModifierKeys.Control && e.Key == Key.G)
-        {
-            e.Handled = true;
-            OnShowGoToPage(sender, e);
-        }
-        else if (modifiers == ModifierKeys.Control && e.Key == Key.F)
-        {
-            e.Handled = true;
-            OpenPanel(Panel.Search);
-        }
-        else if (e.Key == Key.D && (modifiers == ModifierKeys.Control || modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) &&
+        if (e.Key == Key.D && (modifiers == ModifierKeys.Control || modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) &&
                  !AppearancePopup.IsOpen && ReaderToolsButton.ContextMenu?.IsOpen != true && illustrationWindow == null &&
                  Keyboard.FocusedElement is not (TextBox { IsReadOnly: false } or RichTextBox { IsReadOnly: false }))
         {
@@ -1080,7 +1274,7 @@ public partial class MainWindow : Window
                  Keyboard.FocusedElement is not TextBox { IsReadOnly: false })
         {
             e.Handled = true;
-            SetControls(!controlsVisible, focus: true);
+            ToggleReaderControls(focus: true);
         }
         else if (!AppearancePopup.IsOpen && ReaderToolsButton.ContextMenu?.IsOpen != true &&
                  !InlineSelectionCard.IsKeyboardFocusWithin && !ReaderPanel.IsKeyboardFocusWithin && !SearchPanel.IsKeyboardFocusWithin &&
@@ -1091,17 +1285,66 @@ public partial class MainWindow : Window
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (ReverseHorizontalPageTurns)
                 key = key switch { Key.Left => Key.Right, Key.Right => Key.Left, _ => key };
-            if (modifiers == ModifierKeys.Alt && text != null && epub != null && key is Key.Left or Key.Right or Key.Up or Key.Down)
+            if (modifiers == ModifierKeys.Alt && key is Key.PageUp or Key.PageDown &&
+                shownPanel == null && !PageJumpPanel.IsVisible && !InlineSelectionCard.IsVisible &&
+                illustrationWindow == null &&
+                (key == Key.PageUp ? ReaderJumpBackButton : ReaderJumpForwardButton).IsVisible)
+            {
+                e.Handled = true;
+                if (!e.IsRepeat) await ReturnToJumpPositionAsync();
+            }
+            else if (modifiers == ModifierKeys.Alt && key is Key.Left or Key.Right or Key.Up or Key.Down && CanSeekChapterBoundary)
             {
                 e.Handled = true;
                 if (!e.IsRepeat) await SeekChapterBoundaryAsync(key);
             }
+            else if (HasVerticalScroll && modifiers == ModifierKeys.None &&
+                key is Key.Left or Key.Right or Key.Up or Key.Down or Key.PageDown or Key.PageUp)
+            {
+                e.Handled = true;
+                if (key is Key.PageUp or Key.PageDown) await TurnAsync(key == Key.PageDown ? 1 : -1);
+                else await ScrollVerticalByAsync(key is Key.Right or Key.Down ? VerticalArrowDistance : -VerticalArrowDistance);
+            }
+            else if (HasVerticalEpub && modifiers == ModifierKeys.None &&
+                key is Key.Left or Key.Right or Key.PageDown or Key.PageUp)
+            {
+                e.Handled = true;
+                await TurnAsync(key is Key.Right or Key.PageDown ? 1 : -1);
+            }
+            else if (continuous && pdf != null && modifiers == ModifierKeys.None &&
+                     key is Key.PageDown or Key.PageUp or Key.Down or Key.Up)
+            {
+                e.Handled = true;
+                double distance = key is Key.PageDown or Key.PageUp ? Math.Max(1, PdfSurface.ViewportHeight - 32) : 32;
+                MoveWithinContinuousPdf(key is Key.PageDown or Key.Down ? distance : -distance);
+            }
+            else if (HasContinuousReflow && modifiers == ModifierKeys.None &&
+                     key is Key.PageDown or Key.PageUp or Key.Down or Key.Up && textScroll is { } flowViewport)
+            {
+                e.Handled = true;
+                var distance = key is Key.PageDown or Key.PageUp ? Math.Max(1, flowViewport.ViewportHeight - ReaderTextLineHeight) :
+                    ReaderTextLineHeight;
+                await ScrollContinuousReflowByAsync(key is Key.PageDown or Key.Down ? distance : -distance);
+            }
             else if (modifiers == ModifierKeys.None && (key is Key.PageDown or Key.PageUp || !continuous &&
-                     (key is Key.Left or Key.Right || pdf == null && (key is Key.Up or Key.Down))))
+                     (key is Key.Left or Key.Right || (key is Key.Up or Key.Down) &&
+                         (pdf == null || PdfSurface is { ViewportHeight: > 0, ScrollableHeight: <= ScrollEdgeTolerance }))))
             {
                 e.Handled = true;
                 await TurnAsync(key is Key.PageDown or Key.Right or Key.Down ? 1 : -1);
             }
+            else if (!continuous && pdf != null && modifiers == ModifierKeys.None && key is Key.Up or Key.Down &&
+                     PdfSurface.IsKeyboardFocusWithin && PdfSurface.ScrollableHeight > ScrollEdgeTolerance)
+            {
+                // Keep the arrows on the enlarged sheet when a nearby navigation button is visible.
+                e.Handled = true;
+                if (key == Key.Up) PdfSurface.LineUp();
+                else PdfSurface.LineDown();
+            }
+            else if (continuous && modifiers == ModifierKeys.None && key is Key.Down or Key.Up &&
+                     (pdf == null ? TextList.IsKeyboardFocusWithin : PdfSurface.IsKeyboardFocusWithin) &&
+                     (pdf == null ? textScroll : PdfSurface) is { } viewport)
+                ObserveReaderEndScroll(viewport, key == Key.Down ? 1 : -1);
         }
     }
 
@@ -1113,33 +1356,51 @@ public partial class MainWindow : Window
         Panel.PdfPages => PdfNavigationPanel,
         Panel.Bookmarks => BookmarksPanel,
         Panel.Footnote => FootnotePanel,
+        Panel.BookInfo => ReaderBookInfoPanel,
         _ => NotesPanel
     };
 
     private void OnPanelButton(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: string value } && Enum.TryParse<Panel>(value, out var panel))
+        if (sender is FrameworkElement { Tag: string value } source && Enum.TryParse<Panel>(value, out var panel))
         {
-            if (shownPanel == panel) ClosePanel();
-            else OpenPanel(panel);
+            var launcher = source is MenuItem ? ReaderToolsButton : source;
+            if (source is MenuItem) ReaderToolsButton.ContextMenu.IsOpen = false;
+            if (shownPanel == panel)
+            {
+                readerPanelReturnFocus = launcher;
+                ClosePanel();
+            }
+            else OpenPanel(panel, launcher);
         }
     }
 
-    private void OpenPanel(Panel panel) => ShowReaderPanel(panel, revealControls: true);
+    private void OpenPanel(Panel panel, FrameworkElement? returnFocus = null) =>
+        ShowReaderPanel(panel, revealControls: true, returnFocus: returnFocus);
 
-    private void ShowReaderPanel(Panel panel, bool revealControls, bool focusThumbnail = false)
+    private void ShowReaderPanel(Panel panel, bool revealControls, bool focusThumbnail = false,
+        bool fromBookmarkListButton = false, FrameworkElement? returnFocus = null)
     {
-        if (panel == Panel.PdfPages && pdf == null || panel == Panel.Contents && epub == null) return;
+        if (panel == Panel.PdfPages && !CanShowPageNavigator || panel == Panel.Contents && epub == null) return;
+        CancelLineGuideDrag();
+        ClosePageJump();
         DismissInlineSelection();
         AppearancePopup.IsOpen = false;
-        if (revealControls && panel != Panel.Footnote) SetControls(true);
-        if (shownPanel == Panel.Search && panel != Panel.Search) CancelReaderSearch();
+        if (revealControls && panel != Panel.Footnote && readerControls != ReaderControls.All)
+            SetReaderControls(ReaderControls.Header);
+        if (shownPanel == Panel.Search && panel != Panel.Search)
+        {
+            CancelReaderSearch();
+            CancelPrintedPageRequest();
+        }
         if (shownPanel == Panel.PdfPages && panel != Panel.PdfPages) SuspendPdfThumbnails();
         if (shownPanel == Panel.Contents && panel != Panel.Contents) EndContentsSession();
         if (shownPanel == Panel.Footnote && panel != Panel.Footnote) EndFootnoteSession();
         if (shownPanel == Panel.Bookmarks && panel != Panel.Bookmarks) CancelBookmarkPreviews();
         if (shownPanel is { } visible) PanelContent(visible).Visibility = Visibility.Collapsed;
+        if (shownPanel != panel || returnFocus != null) readerPanelReturnFocus = returnFocus;
         shownPanel = panel;
+        bookmarksOpenedFromHeader = panel == Panel.Bookmarks && fromBookmarkListButton;
         PanelContent(panel).Visibility = Visibility.Visible;
         ReaderPanel.Visibility = panel is Panel.Search or Panel.PdfPages or Panel.Contents or Panel.Footnote
             ? Visibility.Collapsed : Visibility.Visible;
@@ -1147,7 +1408,7 @@ public partial class MainWindow : Window
         {
             Panel.Search => "书内查找",
             Panel.Encoding => "文本编码", Panel.Contents => "目录", Panel.PdfPages => "页码",
-            Panel.Bookmarks => "书签", _ => "标注与笔记"
+            Panel.Bookmarks => "书签", Panel.BookInfo => "书籍信息", _ => "标注与笔记"
         };
         UpdatePanelPlacement();
         switch (panel)
@@ -1167,9 +1428,18 @@ public partial class MainWindow : Window
                 ReaderHeader.UpdateLayout();
                 PlacePdfNavigationPanel();
                 SetPdfJumpError("");
-                JumpInput.Text = (pdfPage + 1).ToString(CultureInfo.InvariantCulture);
-                DisplayPdfThumbnails();
-                if (focusThumbnail) FocusSelectedPdfThumbnail();
+                JumpInput.Text = CurrentNavigatorPage is int page ? (page + 1).ToString(CultureInfo.InvariantCulture) : "";
+                if (pdf != null)
+                {
+                    PageThumbnailStatus.Visibility = Visibility.Collapsed;
+                    DisplayPdfThumbnails();
+                }
+                else
+                {
+                    RefreshReflowThumbnailPanel();
+                    SetCurrentThumbnail(pdfThumbnailCurrent, scroll: true);
+                }
+                if (focusThumbnail || pdf == null) FocusSelectedPdfThumbnail();
                 else
                 {
                     JumpInput.Focus();
@@ -1178,6 +1448,12 @@ public partial class MainWindow : Window
                 break;
             case Panel.Bookmarks:
                 _ = FocusOpenedBookmarksAsync();
+                break;
+            case Panel.BookInfo:
+                ReaderHeader.UpdateLayout();
+                UpdatePanelPlacement();
+                ReaderPanelScroll.ScrollToTop();
+                ReaderBookInfoPanel.FocusTitle();
                 break;
             case Panel.Notes:
                 _ = ReloadNotesAsync();
@@ -1197,7 +1473,15 @@ public partial class MainWindow : Window
         if (shownPanel is not { } visible) return;
         var restoreFootnote = visible == Panel.Footnote ? footnoteAnchor : null;
         var restoreFixedFootnote = visible == Panel.Footnote ? fixedFootnoteAnchor : null;
-        if (visible == Panel.Search && cancelSearch) CancelReaderSearch();
+        var restoreVerticalFootnote = visible == Panel.Footnote ? verticalFootnoteAnchor : null;
+        var restoreLauncher = visible == Panel.Bookmarks && bookmarksOpenedFromHeader ? HeaderBookmarksAnchor : readerPanelReturnFocus;
+        readerPanelReturnFocus = null;
+        bookmarksOpenedFromHeader = false;
+        if (visible == Panel.Search && cancelSearch)
+        {
+            CancelReaderSearch();
+            CancelPrintedPageRequest();
+        }
         if (visible == Panel.PdfPages) SuspendPdfThumbnails();
         if (visible == Panel.Contents) EndContentsSession();
         if (visible == Panel.Footnote) EndFootnoteSession();
@@ -1207,23 +1491,33 @@ public partial class MainWindow : Window
         shownPanel = null;
         ReaderPanel.Visibility = Visibility.Collapsed;
         UpdatePanelPlacement();
-        if (focus && !(restoreFootnote is { } anchor && ReadFootnoteAnchor(anchor).HasValue && anchor.Link.Focus()) &&
-            !(restoreFixedFootnote is { } fixedAnchor && FocusFixedFootnoteSource(fixedAnchor)))
+        if (focus && restoreVerticalFootnote is { } verticalAnchor && ReadVerticalFootnoteAnchor(verticalAnchor).HasValue)
+            _ = RestoreVerticalFootnoteFocusAsync(verticalAnchor);
+        else if (focus && !(restoreFootnote is { } anchor && ReadFootnoteAnchor(anchor).HasValue && anchor.Link.Focus()) &&
+            !(restoreFixedFootnote is { } fixedAnchor && FocusFixedFootnoteSource(fixedAnchor)) &&
+            !RestoreReaderPanelLauncherFocus(restoreLauncher))
             FocusReadingSurface();
         if (visible == Panel.Bookmarks) UpdateBookmarkButton();
+    }
+
+    private bool RestoreReaderPanelLauncherFocus(FrameworkElement? launcher)
+    {
+        if (ReferenceEquals(launcher, NotesButton) && !NotesButton.IsVisible) launcher = ReaderToolsButton;
+        return launcher is { IsVisible: true, IsEnabled: true } && launcher.Focus();
     }
 
     private void OnClosePanel(object sender, RoutedEventArgs e) => ClosePanel();
 
     private async Task JumpToPageAsync()
     {
-        if (pdf is not { } document) return;
+        if (shownPanel != Panel.PdfPages || !CanShowPageNavigator) return;
+        var count = NavigationPageCount;
         if (!int.TryParse(JumpInput.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var target) ||
-            target < 1 || target > document.PageCount)
+            target < 1 || target > count)
         {
             JumpInput.Focus();
             JumpInput.SelectAll();
-            SetPdfJumpError($"请输入 1 到 {document.PageCount} 之间的页码。");
+            SetPdfJumpError(count == 0 ? PageNavigationWaitingMessage() : PageNavigationRangeMessage(count));
             return;
         }
         await SelectPdfNavigationPageAsync(target - 1);
@@ -1240,12 +1534,19 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnReturnPosition(object sender, RoutedEventArgs e)
+    private async void OnReturnPosition(object sender, RoutedEventArgs e) => await ReturnToJumpPositionAsync();
+
+    private async Task ReturnToJumpPositionAsync()
     {
         if (book is not { } open || closing || moving || turningPage || seekingPosition || previewingPosition ||
             returnLocation is not { } saved) return;
         var session = reading;
         var origin = CaptureNavigationLocation();
+        if (SameReaderLocation(origin, saved))
+        {
+            UpdateJumpHistoryControls();
+            return;
+        }
         var previousView = CaptureJumpView();
         var restored = false;
         pendingTurns.Clear();
@@ -1285,10 +1586,13 @@ public partial class MainWindow : Window
         populating = true;
         FontSizeSlider.Value = Math.Clamp(appearance.Size, 12, 44);
         ParagraphSlider.Value = Math.Clamp(appearance.LineHeight, 1.4, 2.2);
+        WordSpacingSlider.Value = appearance.WordSpacing;
+        ReaderBrightnessSlider.Value = appearance.Brightness;
+        BothPageEdgesAdvanceCheckBox.IsChecked = appearance.BothPageEdgesAdvance;
         MarginSlider.Value = Math.Clamp(appearance.Margin, 12, 52);
         FontSizeLabel.Text = FontSizeSlider.Value.ToString("0", CultureInfo.CurrentCulture);
         UpdateThemeButton();
-        UpdatePageTurnEffectMenu();
+        UpdatePageTurnEffectControls();
         SelectTag(FontPicker, appearance.Font);
         SelectTag(LineGuidePicker, appearance.LineGuide);
         SelectCurrentReaderLayout();
@@ -1307,7 +1611,7 @@ public partial class MainWindow : Window
     private void ApplyAppearance()
     {
         Resources["ReaderFont"] = new FontFamily(ReaderFontSource(appearance.Font));
-        Resources["ReaderSize"] = Math.Clamp(appearance.Size, 12, 44);
+        Resources["ReaderSize"] = ReaderTextSize;
         ApplyDocumentAppearance();
     }
 
@@ -1319,26 +1623,60 @@ public partial class MainWindow : Window
         _ => "Segoe UI, Microsoft YaHei UI"
     };
 
+    private double ReaderTextSize => Math.Clamp(appearance.Size, 12, 44);
+
+    private double ReaderTextLineHeight => ReaderTextSize * Math.Clamp(appearance.LineHeight, 1.4, 2.2);
+
     private void ApplyDocumentAppearance()
     {
         TextList.Document.PagePadding = TextPagination.DocumentPadding;
-        TextPagination.ApplyTypography(TextList.Document, Math.Clamp(appearance.Size, 12, 44),
-            appearance.Size * Math.Clamp(appearance.LineHeight, 1.4, 2.2), appearance.Bold,
+        var fontSize = ReaderTextSize;
+        var lineHeight = ReaderTextLineHeight;
+        TextPagination.ApplyTypography(TextList.Document, fontSize, lineHeight, appearance.Bold,
             appearance.Alignment == "justify" ? TextAlignment.Justify : TextAlignment.Left);
         UpdateTextInsets();
-        if (chapterHeading != null) chapterHeading.FontSize = Math.Clamp(appearance.Size * 1.22, 16, 53);
-        foreach (var (paragraph, _) in visibleRows) paragraph.Margin = new Thickness(0);
+        if (HasContinuousReflow)
+        {
+            foreach (var band in DisplayedReflowBands)
+            {
+                if (band.Heading != null) band.Heading.FontSize = Math.Clamp(fontSize * 1.22, 16, 53);
+                if (band.Document.HasHeadings)
+                    foreach (var (paragraph, line) in band.Rows)
+                        TextPagination.ApplyAuthoredHeading(paragraph, band.Document.GetHeadingLevel(line), fontSize, lineHeight);
+            }
+            return;
+        }
+        if (chapterHeading != null) chapterHeading.FontSize = Math.Clamp(fontSize * 1.22, 16, 53);
+        if (text is { HasHeadings: true } document)
+            foreach (var (paragraph, line) in visibleRows)
+                TextPagination.ApplyAuthoredHeading(paragraph, document.GetHeadingLevel(line), fontSize, lineHeight);
     }
 
-    private void ChangeAppearance(ReaderAppearance value, bool preserveCustomTypography = false)
+    private void ChangeAppearance(ReaderAppearance value, bool trackTypography = true, bool replaceTypography = false)
     {
         if (populating || value == appearance) return;
-        if (!preserveCustomTypography) value = TrackCustomTypography(value);
+        var requested = value;
+        var priorTypography = ReadTypography(appearance);
+        if (trackTypography && priorTypography != ReadTypography(value)) value = StageTypographyOverride(value, replaceTypography);
+        var typographyChanged = priorTypography != ReadTypography(value);
         var hyphenationChanged = appearance.Hyphenation != value.Hyphenation;
         var sizeChanged = appearance.Size != value.Size;
-        var reflow = hyphenationChanged || appearance.Font != value.Font || sizeChanged ||
-            appearance.LineHeight != value.LineHeight || appearance.Margin != value.Margin ||
-            appearance.Bold != value.Bold || appearance.Alignment != value.Alignment;
+        var rebuildText = hyphenationChanged || appearance.WordSpacing != value.WordSpacing ||
+            sizeChanged && value.WordSpacing != TextPagination.DefaultWordSpacing;
+        var reflow = typographyChanged || hyphenationChanged || sizeChanged;
+        if (HasVerticalEpub)
+        {
+            if (reflow || appearance.Layout != value.Layout) verticalFlowEntry = null;
+            appearance = value;
+            ResetPageTransition();
+            verticalSpreadUnavailable = false;
+            ApplyAppearance();
+            if (requested != value) UpdateAppearanceControls();
+            else UpdateTypographyPresets();
+            QueueVerticalEpubResize();
+            QueueAppearanceSave();
+            return;
+        }
         if (!reflow)
         {
             appearance = value;
@@ -1350,7 +1688,7 @@ public partial class MainWindow : Window
 
         ResetPageTransition();
         ReaderLocation? location = text == null ? null : continuous
-            ? CaptureGuidedLocation() ?? CaptureReaderLocation() : CaptureLayoutLocation();
+            ? CaptureReadingFlowLocation() : CaptureLayoutLocation();
         if (!continuous && location is { } paged)
         {
             // Keep the same source through successive changes, even before a new index is available.
@@ -1365,33 +1703,28 @@ public partial class MainWindow : Window
         try
         {
             appearance = value;
-            if (hyphenationChanged && text != null) windowDocument = null;
+            if (rebuildText && text != null) windowDocument = null;
             ResetTextPageNumbers();
             ApplyAppearance();
             TextList.UpdateLayout();
-            MoveToText(visiblePosition?.Offset ?? saved.Offset, saved.Fraction, page: visiblePosition,
+            MoveToText(visiblePosition?.Offset ?? saved.Offset, visiblePosition?.Fraction ?? saved.Fraction, page: visiblePosition,
                 preserveSource: visiblePosition != null);
+            if (continuous && location is { } entry) scrollFlowEntry = (entry, CaptureReaderLocation());
         }
         finally { moving = wasMoving; }
-        UpdateTypographyPresets();
+        if (requested != value) UpdateAppearanceControls();
+        else UpdateTypographyPresets();
         SaveCurrentPosition();
         QueueAppearanceSave();
     }
 
     private Task FlushAppearanceAsync()
     {
-        if (!appearanceTimer.IsEnabled) return appearanceWrite;
+        var edits = TypographyEdits;
+        if (!appearanceTimer.IsEnabled && pendingTypographyOverrides.Count == 0 && !edits.BrightnessDirty && !edits.PageEdgeAdvanceDirty)
+            return edits.Write;
         appearanceTimer.Stop();
         return SaveAppearanceAsync();
-    }
-
-    private Task SaveAppearanceAsync() => appearanceWrite = SaveAppearanceAfterAsync(appearanceWrite, appearance);
-
-    private async Task SaveAppearanceAfterAsync(Task prior, ReaderAppearance snapshot)
-    {
-        await prior;
-        try { await store.SavePreferenceAsync("reading-appearance", JsonSerializer.Serialize(snapshot, PositionJson)); }
-        catch (Exception error) { if (!closing) ShowStatus(error.Message); }
     }
 
     private void OnFontSizeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -1402,6 +1735,8 @@ public partial class MainWindow : Window
     }
     private void OnParagraphSpacingChanged(object sender, RoutedPropertyChangedEventArgs<double> e) =>
         ChangeAppearance(appearance with { LineHeight = e.NewValue });
+    private void OnWordSpacingChanged(object sender, RoutedPropertyChangedEventArgs<double> e) =>
+        ChangeAppearance(appearance with { WordSpacing = (int)e.NewValue });
     private void OnMarginChanged(object sender, RoutedPropertyChangedEventArgs<double> e) =>
         ChangeAppearance(appearance with { Margin = e.NewValue });
     private void OnFontChanged(object sender, SelectionChangedEventArgs e)
@@ -1412,24 +1747,43 @@ public partial class MainWindow : Window
     {
         if (!populating && pdf != null && ZoomPicker?.SelectedItem is ComboBoxItem { Tag: string value } && value != pdfZoom)
         {
+            var chapterPosition = CaptureFixedChapterPosition();
             DismissInlineSelection();
             ResetPageTransition();
             pdfZoom = value;
             pdfViewWrite = SavePdfViewAfterAsync(pdfViewWrite, pdf is FixedEpubPageBook ? FixedEpubViewPreference : PdfViewPreference, value);
             UpdatePaperGeometry();
             PaperFrame.UpdateLayout();
-            if (await RenderPdfAsync()) SetProgress();
+            if (await RenderPdfAsync(chapterPosition)) SetProgress();
         }
     }
 
-    private async void OnFlowMode(object sender, RoutedEventArgs e)
+    private async void OnFlowMode(object sender, RoutedEventArgs e) =>
+        await SetReadingFlowAsync(!continuous, focusReader: true);
+
+    private Task SetReadingFlowAsync(bool scroll, bool focusReader) =>
+        SetReaderFlowPreferenceAsync(scroll ? "scroll" : "page", focusReader);
+
+    private async Task SetReaderFlowPreferenceAsync(string preference, bool focusReader)
     {
-        if (book is not { } open || !FlowButton.IsEnabled || moving || turningPage || seekingPosition) return;
-        var location = continuous ? CaptureGuidedLocation() ?? CaptureReaderLocation() : CaptureLayoutLocation();
+        if (readerFlowPreference == preference) return;
+        if (book is not { } open || !FlowButton.IsEnabled || moving || turningPage || seekingPosition)
+        {
+            SelectCurrentReadingFlow();
+            return;
+        }
+        if (HasVerticalEpub)
+        {
+            await SetVerticalReadingFlowAsync(preference, focusReader);
+            return;
+        }
+        var location = CaptureReadingFlowLocation();
+        var followedBook = FollowsAuthoredReaderFlow;
         ForgetLayoutLocation();
         FlowButton.IsEnabled = false;
         seekingPosition = true;
-        continuous = !continuous;
+        readerFlowPreference = preference;
+        continuous = IsScrollingFlow(EffectiveReadingFlow(location.Chapter ?? chapter));
         ResetReaderGestures();
         if (continuous)
         {
@@ -1437,27 +1791,33 @@ public partial class MainWindow : Window
             if (text != null) TextList.Document.PagePadding = TextPagination.DocumentPadding;
         }
         UpdateFlowButton();
+        UpdateReaderLayoutStatus();
         ClosePanel(false);
+        if (followedBook != FollowsAuthoredReaderFlow) ResetTextPageNumbers();
         UpdatePaperGeometry();
-        UpdateTextInsets();
         TextList.UpdateLayout();
         try
         {
+            var restored = false;
             if (pdf != null)
             {
                 PaperFrame.UpdateLayout();
-                await RestoreReaderLocationAsync(location);
+                restored = await RestoreReaderLocationAsync(location);
             }
-            else if (doublePage != WantsSpread) await ApplySpreadLayoutAsync(location);
+            else if (doublePage != WantsSpread) restored = await ApplySpreadLayoutAsync(location);
             else if (text != null)
             {
                 if (!continuous) pageResizeLocation = location;
-                await RestoreReaderLocationAsync(location);
+                restored = await RestoreReaderLocationAsync(location);
             }
             if (!ReferenceEquals(book, open)) return;
-            FocusReadingSurface();
+            if (restored && location.PdfViewport is { } original && CapturePdfViewportAnchor() is { } displayed &&
+                !SamePdfViewportAnchor(original, displayed))
+                pdfFlowEntry = (original, displayed);
+            if (continuous && restored && text != null) scrollFlowEntry = (location, CaptureReaderLocation());
+            if (focusReader && !AppearancePopup.IsOpen) FocusReadingSurface();
             SaveCurrentPosition();
-            await store.SavePreferenceAsync(open.Format.ToLowerInvariant() + "-reading-mode", continuous ? "scroll" : "page");
+            await store.SavePreferenceAsync(open.Format.ToLowerInvariant() + "-reading-mode", readerFlowPreference);
         }
         catch (Exception error) { ShowStatus(error.Message); }
         finally
@@ -1502,9 +1862,11 @@ public partial class MainWindow : Window
 
     private async Task<bool> NavigateReaderLocationAsync(ReaderLocation destination, IReadOnlyList<Rect>? marks = null,
         PdfTextHit? match = null, bool showTransientAnnotation = true, string? storedPosition = null,
-        ReaderLocation? jumpOrigin = null)
+        ReaderLocation? jumpOrigin = null, bool preservePanelsUntilLocated = false, Func<bool>? canCommit = null,
+        CancellationToken navigationToken = default)
     {
-        if (book is not { } opened || moving || turningPage || seekingPosition) return false;
+        if (book is not { } opened || moving || turningPage || seekingPosition || navigationToken.IsCancellationRequested ||
+            canCommit?.Invoke() == false) return false;
         var session = reading;
         var source = pdf;
         var origin = CaptureNavigationLocation();
@@ -1514,11 +1876,14 @@ public partial class MainWindow : Window
         ForgetLayoutLocation();
         seekingPosition = true;
         ResetPageTransition();
-        ClosePanel(false);
-        ClosePageJump();
-        SetProgress();
+        if (!preservePanelsUntilLocated)
+        {
+            ClosePanel(false);
+            ClosePageJump();
+        }
         try
         {
+            SetProgress();
             if (epub is EpubDocument publication && destination.Chapter is int index && session != null &&
                 storedPosition != null && IsLegacyEpubPosition(storedPosition))
             {
@@ -1527,7 +1892,7 @@ public partial class MainWindow : Window
                 if (offset is int exact)
                     destination = new ReaderLocation(index, exact, 0, new TextPageStart(exact, 0, exact));
             }
-            if (!await RestoreNavigationLocationAsync(destination) ||
+            if (!await RestoreNavigationLocationAsync(destination, navigationToken, savePhysicalPosition: false) ||
                 !ReferenceEquals(book, opened) || !ReferenceEquals(reading, session)) return false;
             if (source != null)
             {
@@ -1543,7 +1908,14 @@ public partial class MainWindow : Window
                 PdfSurface.UpdateLayout();
             }
 
+            if (navigationToken.IsCancellationRequested || canCommit?.Invoke() == false) return false;
             restored = true;
+            if (source != null) SaveCurrentPosition();
+            if (preservePanelsUntilLocated)
+            {
+                CloseReaderPanel(focus: false, cancelSearch: false);
+                ClosePageJump();
+            }
             RecordReaderJump(jumpOrigin ?? origin);
             FocusReadingSurface();
             return true;
@@ -1555,6 +1927,15 @@ public partial class MainWindow : Window
         }
         finally
         {
+            if (preservePanelsUntilLocated && !restored && ReferenceEquals(book, opened) && ReferenceEquals(reading, session) &&
+                !SameReaderLocation(origin, CaptureNavigationLocation()))
+            {
+                try { await RestoreNavigationLocationAsync(origin); }
+                catch (Exception error)
+                {
+                    if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session)) ShowStatus(error.Message);
+                }
+            }
             seekingPosition = false;
             if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session))
             {
@@ -1568,6 +1949,8 @@ public partial class MainWindow : Window
     {
         if (pdf is { } document)
         {
+            if (ReadSavedPdfViewport(position) is { } viewport && viewport.Page < document.PageCount)
+                return (new ReaderLocation(null, viewport.Page, 0) { PdfViewport = viewport }, null);
             if (int.TryParse(position, NumberStyles.Integer, CultureInfo.InvariantCulture, out var page))
                 return page >= 1 && page <= document.PageCount ? (new ReaderLocation(null, page - 1, 0), null) : null;
 
@@ -1598,14 +1981,22 @@ public partial class MainWindow : Window
     private bool SameReaderLocation(ReaderLocation first, ReaderLocation second)
     {
         if (first.Chapter != second.Chapter) return false;
+        if (first.VerticalScroll is { } aScroll && second.VerticalScroll is { } bScroll && aScroll.LayoutKey == bScroll.LayoutKey)
+            return Math.Abs(aScroll.Progress - bScroll.Progress) < .000001;
+        if (first.VerticalAnchor.HasValue || second.VerticalAnchor.HasValue)
+            return first.VerticalAnchor == second.VerticalAnchor;
         if (!continuous && pdf == null && first.TextPosition is { } start && second.TextPosition is { } end)
         {
             if (start.Illustration != null || end.Illustration != null) return start.Illustration == end.Illustration;
             if (start.SourceOffset >= 0 && end.SourceOffset >= 0) return start.SourceOffset == end.SourceOffset;
             return start.Offset == end.Offset && Math.Abs(start.Fraction - end.Fraction) <= .00001;
         }
-        if (pdf != null) return first.Offset == second.Offset && Math.Abs(first.Fraction - second.Fraction) <= .1 &&
-            Math.Abs(first.PdfHorizontalOffset - second.PdfHorizontalOffset) <= .1;
+        if (pdf != null) return first.Offset == second.Offset &&
+            (first.PdfViewport is { } a && second.PdfViewport is { } b
+                ? SamePdfViewportAnchor(a, b)
+                : Math.Abs(first.Fraction - second.Fraction) <= .1 &&
+                  Math.Abs(first.PdfHorizontalOffset - second.PdfHorizontalOffset) <= .1) &&
+            (pdf is not FixedEpubPageBook || SameFixedChapterPosition(first.FixedChapter, second.FixedChapter));
         return first.Offset == second.Offset && Math.Abs(first.Fraction - second.Fraction) <= .00001;
     }
 
@@ -1653,7 +2044,9 @@ public partial class MainWindow : Window
         var selected = ReadReaderSelection(source);
         UpdateInlineSelection(source, selected);
         if (selected != null) SelectFacingPage(ReferenceEquals(source, FacingTextList));
-        if (ReferenceEquals(source, ActiveTextList)) UpdateSelectionForNotes(selected?.Note);
+        if (!ReferenceEquals(source, ActiveTextList)) return;
+        UpdateSelectionForNotes(selected?.Note);
+        if (LineGuideUsesPageEdges) UpdatePageEdgeControls();
     }
 
     private void OnPdfSelectionChanged(object? sender, EventArgs e)

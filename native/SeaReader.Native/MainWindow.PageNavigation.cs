@@ -1,73 +1,219 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace SeaReader.Native;
 
 public partial class MainWindow
 {
-    private const string WaitingForPageCount = "正在计算页数，请稍后再试。";
+    private const string WaitingForPageCount = "正在计算页数…";
+    private const string PageCountUnavailable = "暂时无法获取页数。";
+    private const string WaitingForBookPageCount = "正在重新计算全书页数…";
+    private const string PageJumpChapterChanged = "当前章节已改变。请重新打开页码输入。";
+    private const string PageJumpScopeChanged = "页码范围已改变。请重新打开页码输入。";
     private BookEntry? pageNavigationBook;
+    private FrameworkElement? pageJumpAnchor;
+    private IInputElement? pageJumpReturnFocus;
+    private bool pageJumpNumberInitialized;
+    private NumericPageScope pageJumpScope;
+
+    private enum NumericPageKind { Layout, Chapter, Book }
+
+    private readonly record struct NumericPageScope(NumericPageKind Kind, EpubDocument? Book, int Chapter = -1);
+
+    private bool UsesChapterPageNumbers => HasVerticalEpub || HasMixedEpubPagination;
 
     private TextPagination? NavigationTextPages => textPagination ?? (HasSpread ? spreadPagination :
         !doublePage && !continuous ? textPagePrefix : null);
-    private int NavigationPageCount => pdf?.PageCount ??
-        (NavigationTextPages is { } pages ? NavigableTextPageCount(pages) : 0);
-    private bool HasFinalNavigationPageCount => pdf != null || textPagination != null;
+    private int NavigationPageCount => HasVerticalScroll ? 0 : verticalState?.PageCount ?? pdf?.PageCount ??
+        (HasMixedEpubPagination ? MixedHorizontalPageCount :
+            NavigationTextPages is { } pages ? NavigableTextPageCount(pages) : 0);
+    private bool HasFinalNavigationPageCount => HasVerticalEpub || pdf != null ||
+        (HasMixedEpubPagination ? MixedHorizontalPageCount > 0 : textPagination != null);
 
     private int NavigableTextPageCount(TextPagination pages) =>
-        doublePage && !ReferenceEquals(pages, textPagination) ? pages.ConfirmedCount & ~1 : pages.ConfirmedCount;
+        doublePage && !ReferenceEquals(pages, textPagination)
+            ? pages.ClosedSpreadPageCount(UsesRightToLeftPageProgression, IsLandscapeReadingLane) : pages.ConfirmedCount;
 
     private bool IsCurrentPageIndex(CancellationToken? indexToken) =>
         indexToken == paginating?.Token && NavigationTextPages != null;
+
+    private NumericPageScope CaptureNumericPageScope() =>
+        !UsesChapterPageNumbers || continuous || epub is not EpubDocument source ? default :
+        VerticalBookPageCount > 0 ? new(NumericPageKind.Book, source) : new(NumericPageKind.Chapter, source, ActiveMixedChapter);
+
+    private bool IsNumericPageScopeCurrent(NumericPageScope scope) => scope.Kind switch
+    {
+        NumericPageKind.Book => !continuous && UsesChapterPageNumbers && ReferenceEquals(scope.Book, epub),
+        NumericPageKind.Chapter => !continuous && UsesChapterPageNumbers &&
+            ReferenceEquals(scope.Book, epub) && scope.Chapter == ActiveMixedChapter,
+        _ => !UsesChapterPageNumbers
+    };
+
+    private int NumericPageCount(NumericPageScope scope) => !IsNumericPageScopeCurrent(scope) ? 0 :
+        scope.Kind == NumericPageKind.Book ? VerticalBookPageCount : NavigationPageCount;
+
+    private Task SeekNumericPageAsync(NumericPageScope scope, int target) => scope.Kind == NumericPageKind.Book
+        ? SeekVerticalBookPageAsync(target) : SeekPageAsync(target);
 
     private void UpdateGoToPageAvailability()
     {
         if (!ReferenceEquals(book, pageNavigationBook))
         {
             pageNavigationBook = book;
+            if (!PageJumpPanel.IsVisible) pageJumpScope = default;
             SetPrintedPageMode(false);
+            pageJumpNumberInitialized = false;
             GoToPageBox.Clear();
         }
         PageJumpModeButton.Visibility = HasPrintedPages ? Visibility.Visible : Visibility.Collapsed;
-        var count = NavigationPageCount;
-        GoToPageBox.IsEnabled = !seekingPosition && (enteringPrintedPage || count > 0);
+        var count = NumericPageCount(pageJumpScope);
+        // An open numeric editor keeps its draft and focus while the layout is measured again.
+        var keepNumericEditor = PageJumpPanel.IsVisible && !enteringPrintedPage && pageJumpNumberInitialized;
+        GoToPageBox.IsEnabled = keepNumericEditor || !seekingPosition && (enteringPrintedPage || count > 0);
         GoToPageBox.ToolTip = enteringPrintedPage ? "输入书籍原有的页码或选择下面的条目" :
-            count == 0 ? PageNavigationWaitingMessage() :
-            HasFinalNavigationPageCount ? $"输入 1 到 {count} 之间的页码后按 Enter" :
-            $"已排版第 1 到 {count} 页，可按 Enter 跳转。正在计算全书页数。";
-        if (StatusText.Text == WaitingForPageCount)
+            count == 0 && pageJumpScope.Kind == NumericPageKind.Book
+                ? $"{WaitingForBookPageCount} 按 Esc 关闭后可重新打开页码输入。" :
+            count == 0 ? PageJumpWaitingMessage() : PageJumpRangeHint(count);
+        if (PageJumpPanel.IsVisible)
         {
-            if (count > 0) ShowStatus("");
-            else if (paginationFailed) ShowStatus(PageNavigationWaitingMessage());
+            UpdatePageJumpScopeLabel();
+            if (enteringPrintedPage) return;
+            if (count == 0) SetPageJumpFeedback(PageJumpWaitingMessage());
+            else if (PageJumpFeedback.Text is WaitingForPageCount or PageCountUnavailable or
+                WaitingForBookPageCount or PageJumpChapterChanged or PageJumpScopeChanged)
+            {
+                SetPageJumpFeedback("");
+                if (!pageJumpNumberInitialized)
+                {
+                    FillCurrentPageNumber();
+                    if (ClosePageJumpButton.IsKeyboardFocused) FocusPageJumpInput();
+                }
+            }
         }
     }
 
+    private void UpdatePageJumpScopeLabel()
+    {
+        var numeric = pageJumpScope.Kind switch
+        {
+            NumericPageKind.Book => "全书页码",
+            NumericPageKind.Chapter => "本章页码",
+            _ => "前往页码"
+        };
+        var label = enteringPrintedPage ? "原书页码" : numeric;
+        if (!Equals(GoToPageLabel.Content, label))
+        {
+            GoToPageLabel.Content = label;
+            AutomationProperties.SetName(GoToPageBox, label);
+        }
+        if (enteringPrintedPage && pageJumpScope.Kind != NumericPageKind.Layout)
+            PageJumpModeButton.Content = numeric;
+    }
+
+    private string PageJumpWaitingMessage() => pageJumpScope.Kind switch
+    {
+        NumericPageKind.Book => WaitingForBookPageCount,
+        NumericPageKind.Chapter when !IsNumericPageScopeCurrent(pageJumpScope) => PageJumpChapterChanged,
+        NumericPageKind.Layout when !IsNumericPageScopeCurrent(pageJumpScope) && !continuous => PageJumpScopeChanged,
+        _ => PageNavigationWaitingMessage()
+    };
+
+    private string PageJumpRangeHint(int count) => pageJumpScope.Kind switch
+    {
+        NumericPageKind.Book => $"输入全书第 1 到 {count} 页的页码后按 Enter",
+        NumericPageKind.Chapter => $"输入本章第 1 到 {count} 页的页码后按 Enter",
+        _ when HasFinalNavigationPageCount => $"输入 1 到 {count} 之间的页码后按 Enter",
+        _ => $"已排版第 1 到 {count} 页，可按 Enter 跳转。正在计算全书页数。"
+    };
+
     private string PageNavigationWaitingMessage() =>
-        paginationFailed ? "暂时无法获取页数。" : WaitingForPageCount;
+        paginationFailed ? PageCountUnavailable : WaitingForPageCount;
+
+    private string PageNavigationRangeMessage(int count) => UsesChapterPageNumbers
+        ? $"请输入本章第 1 到 {count} 页的页码。"
+        : HasFinalNavigationPageCount ? $"请输入 1 到 {count} 之间的页码。"
+        : $"目前可前往第 1 到 {count} 页。正在计算全书页数。";
 
     private void OnShowGoToPage(object sender, RoutedEventArgs e)
     {
-        if (book == null || moving || turningPage || seekingPosition) return;
-        DismissInlineSelection();
-        ClosePanel(false);
-        SetControls(true);
-        SetProgress();
-        if (NavigationPageCount == 0 && !HasPrintedPages)
+        if (book == null || moving || turningPage || seekingPosition || HasVerticalScroll && !HasPrintedPages) return;
+        if (PageJumpPanel.IsVisible)
         {
-            ShowStatus(PageNavigationWaitingMessage());
+            FocusPageJumpInput();
             return;
         }
+        pageJumpReturnFocus = sender is Button button ? button : Keyboard.FocusedElement;
+        pageJumpAnchor = sender as Button;
+        StopReaderTap();
+        ResetReaderGestures();
+        DismissInlineSelection();
+        AbortPositionPreview();
+        AppearancePopup.IsOpen = false;
+        ReaderToolsButton.ContextMenu.IsOpen = false;
+        ClosePanel(false);
+        pageJumpScope = CaptureNumericPageScope();
         PageJumpPanel.Visibility = Visibility.Visible;
-        if (NavigationPageCount == 0)
-        {
-            SetPrintedPageMode(true);
-            UpdateGoToPageAvailability();
-        }
+        var count = NumericPageCount(pageJumpScope);
+        if (count == 0 && HasPrintedPages && pageJumpScope.Kind == NumericPageKind.Layout) SetPrintedPageMode(true);
+        SetProgress();
+        if (!enteringPrintedPage && count > 0) FillCurrentPageNumber();
         UpdateJumpHistoryControls();
-        if (!enteringPrintedPage) FillCurrentPageNumber();
+        OnPageJumpLayoutUpdated(this, EventArgs.Empty);
+        FocusPageJumpInput();
+    }
+
+    private void FocusPageJumpInput()
+    {
+        if (!GoToPageBox.IsEnabled)
+        {
+            ClosePageJumpButton.Focus();
+            return;
+        }
         GoToPageBox.Focus();
         GoToPageBox.SelectAll();
+    }
+
+    private void OnPageJumpLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (!PageJumpPanel.IsVisible || ReaderSurface.ActualWidth <= 0 || ReaderSurface.ActualHeight <= 0) return;
+        var anchor = pageJumpAnchor is { IsVisible: true } invoker ? invoker : ToolbarProgressButton.IsVisible ? ToolbarProgressButton :
+            ReaderFolio.IsVisible ? ReaderFolio : CompactProgressButton;
+        var origin = anchor.TranslatePoint(new Point(anchor.ActualWidth / 2, 0), ReaderSurface);
+        const double edge = 8;
+        var width = Math.Min(320, Math.Max(0, ReaderSurface.ActualWidth - edge * 2));
+        var left = Math.Clamp(origin.X - width / 2, edge, Math.Max(edge, ReaderSurface.ActualWidth - width - edge));
+        var bottom = Math.Max(edge, ReaderSurface.ActualHeight - origin.Y + 6);
+        var margin = new Thickness(left, 0, 0, bottom);
+        if (PageJumpPanel.Width != width) PageJumpPanel.Width = width;
+        if (PageJumpPanel.Margin != margin) PageJumpPanel.Margin = margin;
+    }
+
+    private void SetPageJumpFeedback(string message)
+    {
+        if (PageJumpFeedback.Text == message) return;
+        PageJumpFeedback.Text = message;
+        PageJumpFeedback.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (message.Length != 0)
+            UIElementAutomationPeer.CreatePeerForElement(PageJumpFeedback)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    private void OnClosePageJump(object sender, RoutedEventArgs e) => ClosePageJump(restoreFocus: true);
+
+    private bool DismissPageJumpOutside(Point point)
+    {
+        if (!PageJumpPanel.IsVisible || new Rect(PageJumpPanel.RenderSize).Contains(point)) return false;
+        StopReaderTap();
+        ClosePageJump(restoreFocus: true);
+        return true;
+    }
+
+    private void OnPageJumpPointerDown(object sender, MouseButtonEventArgs e)
+    {
+        if (PageJumpPanel.IsVisible && DismissPageJumpOutside(e.GetPosition(PageJumpPanel))) e.Handled = true;
     }
 
     private async void OnGoToPageKeyDown(object sender, KeyEventArgs e)
@@ -90,32 +236,34 @@ public partial class MainWindow
             await SeekEnteredPrintedPageAsync();
             return;
         }
-        var count = NavigationPageCount;
-        if (count == 0)
+        var scope = pageJumpScope;
+        var count = NumericPageCount(scope);
+        if (count == 0 || scope.Kind != NumericPageKind.Layout && verticalReflowing)
         {
-            ShowStatus(PageNavigationWaitingMessage());
+            SetPageJumpFeedback(PageJumpWaitingMessage());
             return;
         }
         if (!int.TryParse(GoToPageBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var page) ||
             page < 1 || page > count)
         {
-            ShowStatus(HasFinalNavigationPageCount ? $"请输入 1 到 {count} 之间的页码。" :
-                $"目前可前往第 1 到 {count} 页。正在计算全书页数。");
+            SetPageJumpFeedback(scope.Kind == NumericPageKind.Book
+                ? $"请输入全书第 1 到 {count} 页的页码。" : PageNavigationRangeMessage(count));
             GoToPageBox.Focus();
             GoToPageBox.SelectAll();
             return;
         }
-        ShowStatus("");
-        await SeekPageAsync(page - 1);
+        SetPageJumpFeedback("");
+        await SeekNumericPageAsync(scope, page - 1);
     }
 
     private Task SeekPageAsync(int target, bool focusReader = true)
     {
         if (book == null || moving || turningPage || seekingPosition || target < 0 || target >= NavigationPageCount)
             return Task.CompletedTask;
+        if (HasMixedEpubPagination && !HasVerticalEpub) return SeekMixedHorizontalPageAsync(target, focusReader);
         var document = pdf;
         var pages = NavigationTextPages;
-        var current = document != null ? pdfPage : CurrentConfirmedTextPage(pages!);
+        var current = verticalState?.Page ?? (document != null ? pdfPage : CurrentConfirmedTextPage(pages!));
         if (target == current)
         {
             pendingTurns.Clear();
@@ -129,6 +277,8 @@ public partial class MainWindow
 
         async Task<bool> MoveToTargetAsync()
         {
+            if (HasVerticalEpub && verticalView is { } original && reading is { } session)
+                return await ApplyVerticalEpubStateAsync(original.SeekPageAsync(target, session.Token), session, chapter);
             if (document == null) return await MoveToIndexedTextPageAsync(pages!, target);
             await ChangePdfPageAsync(target);
             return IsRenderedPdfPage(document, target);
@@ -138,7 +288,7 @@ public partial class MainWindow
     private bool IsRenderedPdfPage(IPageBook document, int page) =>
         ReferenceEquals(pdf, document) && pdfPage == page && CurrentPdfImage != null;
 
-    private Task SeekChapterBoundaryAsync(Key key)
+    private Task SeekSpineBoundaryAsync(Key key)
     {
         if (epub == null || text == null || moving || turningPage || seekingPosition) return Task.CompletedTask;
         var current = CaptureNavigationLocation().Chapter ?? chapter;
@@ -202,9 +352,9 @@ public partial class MainWindow
         }
     }
 
-    private ReaderLocation CaptureNavigationLocation() => !continuous && text != null
-        ? pageResizeLocation ?? ReadRetainedLayoutLocation() ?? CaptureReaderLocation()
-        : CaptureReaderLocation();
+    private ReaderLocation CaptureNavigationLocation() => text == null || HasVerticalEpub ? CaptureReaderLocation() :
+        continuous ? CaptureContinuousLocation() :
+        pageResizeLocation ?? ReadRetainedLayoutLocation() ?? CaptureReaderLocation();
 
     private ReaderLocation? CaptureJumpView() => text != null && !continuous ? CaptureReaderLocation() : null;
 
@@ -216,21 +366,44 @@ public partial class MainWindow
 
     private void RecordReaderJump(ReaderLocation origin)
     {
-        if (SameReaderLocation(origin, CaptureNavigationLocation())) return;
-        if (returnLocation == null || returnLeadsToDestination) returnLocation = origin;
-        returnLeadsToDestination = false;
+        var destination = CaptureNavigationLocation();
+        if (SameReaderLocation(origin, destination)) return;
+        if (returnLocation is { } saved && SameReaderLocation(saved, destination))
+        {
+            // A deliberate jump to the same endpoint is equivalent to using its corner button.
+            returnLocation = origin;
+            returnLeadsToDestination = !returnLeadsToDestination;
+        }
+        else
+        {
+            if (returnLocation == null || returnLeadsToDestination) returnLocation = origin;
+            returnLeadsToDestination = false;
+        }
         UpdateJumpHistoryControls();
     }
 
-    private async Task<bool> RestoreNavigationLocationAsync(ReaderLocation location)
+    private async Task<bool> RestoreNavigationLocationAsync(ReaderLocation location, CancellationToken navigationToken = default,
+        bool savePhysicalPosition = true)
     {
         var session = reading;
         var opened = book;
-        if (!await RestoreReaderLocationAsync(location) || !ReferenceEquals(book, opened) || !ReferenceEquals(reading, session))
+        if (!await RestoreReaderLocationAsync(location, navigationToken) || !ReferenceEquals(book, opened) ||
+            !ReferenceEquals(reading, session))
             return false;
-        if (!continuous && text != null && location.TextPosition.HasValue)
+        if (pdf != null)
         {
-            RetainNavigationTextLocation(location);
+            if (savePhysicalPosition) SaveCurrentPosition();
+        }
+        else if (text != null && !HasVerticalEpub && location.TextPosition is { } position)
+        {
+            if (position.Illustration.HasValue)
+            {
+                var document = HasSpread && facingSelected ? facingPage?.Document : text;
+                if (document != null)
+                    location = location with { TextPosition = document.ResolveIllustrationPosition(position) };
+            }
+            if (continuous) scrollFlowEntry = (location, CaptureReaderLocation());
+            else RetainNavigationTextLocation(location);
             SaveCurrentPosition();
         }
         return true;
@@ -247,9 +420,14 @@ public partial class MainWindow
     {
         if (!ReferenceEquals(NavigationTextPages, pages) || target < 0 || target >= NavigableTextPageCount(pages))
             return false;
+        var page = pages.GetPage(target, out var nextChapter);
+        if (ChangesAuthoredFlow(nextChapter))
+        {
+            await ChangeChapterAsync(nextChapter, page.Offset, page.Fraction, page, preserveSource: true);
+            return chapter == nextChapter;
+        }
         if (doublePage) return await MoveToSpreadAsync(pages, target);
         var indexToken = paginating?.Token;
-        var page = pages.GetPage(target, out var nextChapter);
         if (chapter != nextChapter)
             await ChangeChapterAsync(nextChapter, page.Offset, page.Fraction, page, requiredIndex: indexToken);
         else
@@ -257,26 +435,53 @@ public partial class MainWindow
             MoveToText(page.Offset, page.Fraction, page: page);
             SaveCurrentPosition();
         }
-        return IsCurrentPageIndex(indexToken) && NavigationTextPages is { } latest &&
+        return HasVerticalEpub && chapter == nextChapter ||
+            IsCurrentPageIndex(indexToken) && NavigationTextPages is { } latest &&
             CurrentConfirmedTextPage(latest) == target;
     }
 
-    private async Task<bool> RestoreReaderLocationAsync(ReaderLocation location)
+    private async Task<bool> RestoreReaderLocationAsync(ReaderLocation location, CancellationToken navigationToken = default)
     {
         if (pdf is { } document)
         {
-            await ChangePdfPageAsync(location.Offset);
-            if (!IsRenderedPdfPage(document, location.Offset)) return false;
+            await ChangePdfPageAsync(location.Offset, navigationToken, savePosition: false);
+            if (navigationToken.IsCancellationRequested || !IsRenderedPdfPage(document, location.Offset)) return false;
             pdfMatch = null;
             ActivePdfSelection.ShowAnnotation([]);
-            PdfSurface.ScrollToHorizontalOffset(location.PdfHorizontalOffset);
-            PdfSurface.ScrollToVerticalOffset(location.Fraction);
             PdfSurface.UpdateLayout();
+            if (location.PdfViewport is { } normalized) RestorePdfViewportAnchor(normalized);
+            else if (!HasContinuousPdf)
+            {
+                PdfSurface.ScrollToHorizontalOffset(location.PdfHorizontalOffset);
+                PdfSurface.ScrollToVerticalOffset(location.Fraction);
+                PdfSurface.UpdateLayout();
+            }
+            RestoreFixedChapterPosition(location);
             return true;
         }
 
         var destinationChapter = location.Chapter ?? 0;
         var position = location.TextPosition;
+        if (mixedProjection is { } horizontal && verticalBookPagination is { } bookPages &&
+            !bookPages.IsVerticalChapter(destinationChapter) && horizontal.ContainsChapter(destinationChapter) &&
+            ReadVerticalBookLayout() is { } current && current == verticalBookLayout)
+        {
+            var target = position is { } original ? horizontal.FindPage(destinationChapter, original) :
+                horizontal.FindPage(destinationChapter, location.Offset, location.Fraction);
+            return await MoveToMixedHorizontalPageAsync(horizontal, destinationChapter, target);
+        }
+        if (epub is EpubDocument sourceBook && reading is { } session &&
+            (HasVerticalEpub || location.VerticalAnchor.HasValue || location.VerticalFragment != null ||
+             destinationChapter != chapter && await sourceBook.MightUseVerticalLayoutAsync(destinationChapter, session.Token)))
+        {
+            var located = await RestoreVerticalEpubLocationAsync(location, destinationChapter);
+            if (located || HasVerticalEpub) return located;
+        }
+        if (ChangesAuthoredFlow(destinationChapter))
+        {
+            await ChangeChapterAsync(destinationChapter, location.Offset, location.Fraction, position, preserveSource: true);
+            return chapter == destinationChapter;
+        }
         if (!continuous && position is { } source && textPagination is { } pages)
         {
             var page = pages.FindPage(destinationChapter, source);
@@ -298,23 +503,38 @@ public partial class MainWindow
         return true;
     }
 
-    private void ClosePageJump()
+    private void ClosePageJump(bool restoreFocus = false)
     {
+        var focus = PageJumpPanel.IsVisible && restoreFocus;
+        var invoker = pageJumpReturnFocus;
+        pageJumpAnchor = null;
+        pageJumpReturnFocus = null;
         PageJumpPanel.Visibility = Visibility.Collapsed;
+        pageJumpNumberInitialized = false;
+        pageJumpScope = default;
         SetPrintedPageMode(false);
         GoToPageBox.Clear();
+        SetPageJumpFeedback("");
         UpdateJumpHistoryControls();
+        if (focus && book != null && ReaderSurface.IsVisible &&
+            !(invoker is UIElement { IsVisible: true, IsEnabled: true, Focusable: true } element && element.Focus()))
+            FocusReadingSurface();
     }
 
     private void FillCurrentPageNumber()
     {
-        var page = pdf != null ? pdfPage : NavigationTextPages is { } pages ? CurrentConfirmedTextPage(pages) : null;
+        pageJumpNumberInitialized = NumericPageCount(pageJumpScope) > 0;
+        var page = !pageJumpNumberInitialized ? null : pageJumpScope.Kind == NumericPageKind.Book
+            ? CurrentVerticalBookPage : CurrentNavigatorPage;
         GoToPageBox.Text = page is int current ? (current + 1).ToString(CultureInfo.InvariantCulture) : "";
     }
 
     private void FocusReadingSurface()
     {
-        if (pdf != null) ActivePdfSelection.Focus();
+        if (HasVerticalEpub) ActiveVerticalEpubHost.Focus();
+        else if (pdf != null) FocusPdfPageWithoutScrolling();
         else ActiveTextList.Focus();
     }
+
+    private void FocusPdfPageWithoutScrolling() => ActivePdfSelection.FocusWithoutScrolling();
 }

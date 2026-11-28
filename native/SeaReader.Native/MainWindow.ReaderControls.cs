@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -10,22 +11,41 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private readonly record struct ReaderLocation(int? Chapter, int Offset, double Fraction, TextPageStart? TextPosition = null,
-        double PdfHorizontalOffset = 0);
+        double PdfHorizontalOffset = 0)
+    {
+        internal FixedChapterPosition? FixedChapter { get; init; }
+        internal PdfViewportAnchor? PdfViewport { get; init; }
+        internal VerticalEpubAnchor? VerticalAnchor { get; init; }
+        internal VerticalScrollPosition? VerticalScroll { get; init; }
+        internal string? VerticalFragment { get; init; }
+        internal string? VerticalQuery { get; init; }
+        internal int VerticalOccurrence { get; init; }
+    }
     private bool previewingPosition;
     private CancellationTokenSource? positionPreviewSession;
     private Track? positionDragTrack;
     private double positionPointerOffset;
     private bool seekingPosition;
     private bool returnLeadsToDestination;
+    private VerticalBookPagination? sliderBookPages;
     private TextPagination? sliderPagination;
+    private CancellationToken? sliderPaginationToken;
+    private bool sliderPaginationIsPartial;
     private string? readerBookmarksBookId;
     private int readerBookmarksVersion;
+    private bool bookmarksOpenedFromHeader;
     private HashSet<string> readerBookmarkPositions = [];
     private Task bookmarkWrite = Task.CompletedTask;
-    private int keyboardBookmarkNoticeVersion;
-    private string? keyboardBookmarkNotice;
+    private int readerNoticeVersion;
+    private string? readerNotice;
 
-    private int ProgressMaximum => Math.Max(0, (pdf?.PageCount ?? epub?.Chapters.Count ?? text?.Text.Length ?? 1) - 1);
+    private VerticalEpubState? VerticalPageSliderState => epub?.Chapters.Count == 1 &&
+        verticalState is { IsContinuous: false } state ? state : null;
+
+    private bool VerticalSliderLayoutChanging => verticalReflowing || verticalViewport != MeasureVerticalViewport();
+
+    private int ProgressMaximum => Math.Max(0,
+        (pdf?.PageCount ?? VerticalPageSliderState?.PageCount ?? epub?.Chapters.Count ?? text?.Text.Length ?? 1) - 1);
 
     private async Task HandleReaderEscapeAsync(KeyEventArgs e)
     {
@@ -35,6 +55,12 @@ public partial class MainWindow
             return;
         }
         if (Within<ContextMenu>(e.OriginalSource as DependencyObject)) return;
+        if (lineGuideDrag != null)
+        {
+            e.Handled = true;
+            CancelLineGuideDrag();
+            return;
+        }
         if (AppearancePopup.IsOpen)
         {
             OnAppearancePopupKeyDown(this, e);
@@ -47,9 +73,7 @@ public partial class MainWindow
         else if (AbortPositionPreview()) return;
         else if (PageJumpPanel.IsVisible)
         {
-            ClosePageJump();
-            ShowStatus("");
-            FocusReadingSurface();
+            ClosePageJump(restoreFocus: true);
         }
         else if (shownPanel != null) ClosePanel();
         else if (controlsVisible)
@@ -58,7 +82,11 @@ public partial class MainWindow
             FocusReadingSurface();
         }
         else if (IsReaderFullScreen) await ToggleReaderFullScreenAsync();
-        else if (LineGuideActive && ActiveTextList.IsKeyboardFocusWithin) SetLineGuideMode("off");
+        else if (LineGuideActive && LineGuideHasFocus)
+        {
+            SetLineGuideMode("off");
+            FocusReadingSurface();
+        }
         else e.Handled = false;
     }
 
@@ -67,7 +95,7 @@ public partial class MainWindow
         if (e.Key != Key.T || book == null) return false;
         var thumbnails = modifiers == (ModifierKeys.Control | ModifierKeys.Shift);
         Panel navigation;
-        if (thumbnails && pdf != null) navigation = Panel.PdfPages;
+        if (thumbnails && CanShowPageNavigator) navigation = Panel.PdfPages;
         else if (modifiers == ModifierKeys.Control && (epub != null || pdf != null))
             navigation = epub != null ? Panel.Contents : Panel.PdfPages;
         else return false;
@@ -82,12 +110,28 @@ public partial class MainWindow
         return true;
     }
 
+    private bool HandleReaderBookInfoShortcut(KeyEventArgs e, ModifierKeys modifiers)
+    {
+        if (e.Key != Key.I || modifiers != ModifierKeys.Control || book == null) return false;
+        e.Handled = true;
+        if (e.IsRepeat) return true;
+
+        var menuOpen = ReaderToolsButton.ContextMenu.IsOpen;
+        var launcher = menuOpen ? ReaderToolsButton : ReaderHeader.IsKeyboardFocusWithin
+            ? Keyboard.FocusedElement as FrameworkElement : null;
+        ReaderToolsButton.ContextMenu.IsOpen = false;
+        if (shownPanel == Panel.BookInfo) ClosePanel();
+        else OpenPanel(Panel.BookInfo, launcher);
+        return true;
+    }
+
     private int CurrentProgress
     {
         get
         {
             if (pdf != null) return pdfPage;
-            if (epub != null) return chapter;
+            if (VerticalPageSliderState is { } original) return original.Page;
+            if (epub != null) return HasSpread ? CurrentSpreadLocation().Chapter ?? chapter : chapter;
             if (HasSpread)
             {
                 var location = CurrentSpreadLocation();
@@ -100,75 +144,106 @@ public partial class MainWindow
     private void SetProgress()
     {
         QueueTextPagination();
+        if (epub is EpubDocument && !continuous) QueueEpubBookPagination();
         var previous = populating;
         populating = true;
         try
         {
             if (!previewingPosition)
             {
-                sliderPagination = textPagination;
-                var maximum = sliderPagination is { } pages ? pages.Count - 1 : ProgressMaximum;
-                var position = sliderPagination is { } indexed ? CurrentTextPage(indexed) : CurrentProgress;
+                var bookPages = epub?.Chapters.Count > 1 ? ReadVerticalBookPagination() : null;
+                var bookPage = bookPages == null ? null : ReadCurrentVerticalBookPage(bookPages);
+                sliderBookPages = bookPage.HasValue ? bookPages : null;
+                sliderPagination = ReadSliderPagination();
+                sliderPaginationToken = sliderPagination == null ? null : paginating?.Token;
+                sliderPaginationIsPartial = sliderPagination != null && !ReferenceEquals(sliderPagination, textPagination);
+                var maximum = sliderBookPages is { } bookIndex ? bookIndex.Count - 1 :
+                    HasVerticalScroll ? (verticalState!.ScrollExtent > .01 ? VerticalScrollSteps : 0) :
+                    sliderPagination is { } pages ? NavigableTextPageCount(pages) - 1 : ProgressMaximum;
+                var position = bookPage ?? (HasVerticalScroll ? (int)Math.Round(verticalState!.ScrollProgress * VerticalScrollSteps) :
+                    sliderPagination is { } indexed ? CurrentTextPage(indexed) : CurrentProgress);
                 var offsetBased = pdf == null && epub == null && sliderPagination == null;
                 PositionSlider.Maximum = Math.Max(1, maximum);
-                PositionSlider.SmallChange = offsetBased ? Math.Max(maximum / 100, 1) : 1;
-                PositionSlider.LargeChange = offsetBased ? Math.Max(maximum / 10, 1) : 1;
+                PositionSlider.SmallChange = offsetBased || HasVerticalScroll ? Math.Max(maximum / 100, 1) : 1;
+                PositionSlider.LargeChange = offsetBased || HasVerticalScroll ? Math.Max(maximum / 10, 1) : 1;
                 PositionSlider.Value = position;
-                PositionSlider.IsEnabled = maximum > 0 && !seekingPosition;
+                // Keep focus on the vertical slider between keyboard seeks. The seek itself still rejects concurrent input.
+                var keepVerticalSliderFocus = UsesChapterPageNumbers && !continuous && PositionSlider.IsKeyboardFocusWithin;
+                PositionSlider.IsEnabled = maximum > 0 && (!seekingPosition || keepVerticalSliderFocus);
                 SetProgressLabel(position);
             }
             PreviousButton.IsEnabled = !seekingPosition && CanTurnPage(-1);
             NextButton.IsEnabled = !seekingPosition && CanRequestTurn(1);
             NextButton.ToolTip = WaitingForInitialSpread ? "正在排版双页…" :
                 WaitingForSpreadTurn(1) ? "正在排版下一跨页…" : null;
-            var reverse = ReverseHorizontalPageTurns;
-            LeftPageEdge.IsEnabled = reverse ? NextButton.IsEnabled : PreviousButton.IsEnabled;
-            RightPageEdge.IsEnabled = reverse ? PreviousButton.IsEnabled : NextButton.IsEnabled;
-            AutomationProperties.SetName(LeftPageEdge, reverse ? "下一页，左页边" : "上一页，左页边");
-            AutomationProperties.SetName(RightPageEdge, reverse ? "上一页，右页边" : "下一页，右页边");
+            UpdatePageEdgeControls();
             UpdateReaderLayoutStatus();
             UpdateBookmarkButton();
             UpdateGoToPageAvailability();
+            if (!moving && !turningPage && !seekingPosition && !previewingPosition) UpdateJumpHistoryControls();
+            RefreshReflowThumbnailPanel();
             UpdateSearchPageResult();
         }
         finally { populating = previous; }
         QueueSpreadUpdate();
+        QueueContinuousReflowUpdate();
         QueuePendingTurns();
         QueueLineGuideRefresh();
         QueueContentsRefresh();
         QueueTextPageEdgeClip();
     }
 
+    private TextPagination? ReadSliderPagination()
+    {
+        if (HasVerticalEpub || HasMixedEpubPagination) return null;
+        if (textPagination != null) return textPagination;
+        // A single chapter has no useful chapter-level slider while its first pages are measured.
+        if (!continuous && epub?.Chapters.Count == 1 && NavigationTextPages is { } pages &&
+            NavigableTextPageCount(pages) > 1 && CurrentConfirmedTextPage(pages) is int active &&
+            active < NavigableTextPageCount(pages)) return pages;
+        return null;
+    }
+
     private void SetProgressLabel(int position)
     {
-        var current = text != null ? TextPageLabel() : pdf is { } document && pdfFacingPage >= 0
+        var current = verticalState is { } vertical ? VerticalEpubFolio(vertical) :
+            text != null ? MixedHorizontalPageFolio() ?? TextPageLabel() : !continuous && pdf is { } document && pdfFacingPage >= 0
             ? $"页 {Math.Min(pdfPrimaryPage, pdfFacingPage) + 1}–{Math.Max(pdfPrimaryPage, pdfFacingPage) + 1} / {document.PageCount}"
             : ProgressLocationLabel(position);
         ProgressText.Text = current;
         CompactProgressText.Text = current;
         var showFolio = text != null && !continuous;
-        ReaderFolio.Visibility = showFolio ? Visibility.Visible : Visibility.Collapsed;
+        UpdateReaderFolioVisibility();
         CompactProgressButton.Visibility = showFolio ? Visibility.Collapsed : Visibility.Visible;
         if (showFolio)
         {
             ReaderFolio.Content = current;
             AutomationProperties.SetName(ReaderFolio, $"{current}，前往页码");
         }
-        if (epub != null && textPagination is { } pages)
-        {
-            var pageIndex = CurrentTextPage(pages);
-            pages.GetPage(pageIndex, out var currentChapter);
-            var remaining = pages.LastPageOfChapter(currentChapter) - pageIndex;
-            ChapterRemainingText.Text = remaining > 0 ? $"本章余 {remaining} 页" : "本章末页";
-            ChapterRemainingText.Visibility = Visibility.Visible;
-        }
-        else ChapterRemainingText.Visibility = Visibility.Collapsed;
-        PositionSlider.ToolTip = sliderPagination == null && epub != null && position >= 0 && position < epub.Chapters.Count
-            ? epub.Chapters[position].Title : current;
+        AutomationProperties.SetName(ToolbarProgressButton, $"{current}，前往页码");
+        ToolbarProgressButton.IsEnabled = CompactProgressButton.IsEnabled = !HasVerticalScroll || HasPrintedPages;
+        UpdateChapterRemaining();
+        PositionSlider.ToolTip = HasVerticalScroll || VerticalPageSliderState != null || sliderBookPages != null ? current :
+            sliderPaginationIsPartial ? $"已排版第 1–{(int)PositionSlider.Maximum + 1} 页" :
+            sliderPagination == null && epub != null && position >= 0 && position < epub.Chapters.Count
+                ? epub.Chapters[position].Title : current;
     }
 
-    private string ProgressLocationLabel(int position) => pdf != null ? $"页 {position + 1} / {pdf.PageCount}" :
-        sliderPagination is { } pages ? $"页 {position + 1} / {pages.Count}" :
+    private void UpdateReaderFolioVisibility()
+    {
+        var visibility = text == null || continuous ? Visibility.Collapsed :
+            ReaderToolbar.Visibility == Visibility.Visible ? Visibility.Hidden : Visibility.Visible;
+        if (ReaderFolio.Visibility == visibility) return;
+        if (visibility == Visibility.Hidden && ReaderFolio.IsKeyboardFocusWithin && ToolbarProgressButton.IsVisible)
+            ToolbarProgressButton.Focus();
+        ReaderFolio.Visibility = visibility;
+    }
+
+    private string ProgressLocationLabel(int position) => HasVerticalScroll ? $"本章 {position / (double)VerticalScrollSteps:P0}" :
+        pdf != null ? $"页 {position + 1} / {pdf.PageCount}" :
+        sliderBookPages is { } bookPages ? $"页 {position + 1} / {bookPages.Count}" :
+        VerticalPageSliderState is { } original ? $"页 {position + 1} / {original.PageCount}" :
+        sliderPagination is { } pages ? $"页 {position + 1} / {(sliderPaginationIsPartial ? "…" : pages.Count.ToString())}" :
         epub != null ? $"章 {position + 1} / {epub.Chapters.Count}" :
         text != null ? $"{position * 100.0 / Math.Max(ProgressMaximum, 1):0.#}%" : "";
 
@@ -195,6 +270,8 @@ public partial class MainWindow
     private bool BeginPositionPreview()
     {
         if (previewingPosition || !PositionSlider.IsEnabled || book == null || moving || turningPage || seekingPosition ||
+            (VerticalPageSliderState != null && VerticalSliderLayoutChanging) ||
+            (sliderBookPages != null && !ReferenceEquals(sliderBookPages, ReadVerticalBookPagination())) ||
             reading is not { IsCancellationRequested: false } session) return false;
         previewingPosition = true;
         positionPreviewSession = session;
@@ -242,6 +319,12 @@ public partial class MainWindow
 
     private void OnReaderDeactivated(object? sender, EventArgs e)
     {
+        if (readerCaptionPointer != CaptionPointerLocation.Client) readerCaptionPointer = CaptionPointerLocation.Outside;
+        ClearReaderTitleHover();
+        ResetReaderPagePinch();
+        CancelLineGuideDrag();
+        readerTouchpad?.Cancel();
+        ClosePageJump();
         DismissInlineSelection();
         AbortPositionPreview();
     }
@@ -255,6 +338,8 @@ public partial class MainWindow
         PositionPreviewDetail.Visibility = context == null ? Visibility.Collapsed : Visibility.Visible;
         PositionPreviewBubble.Visibility = Visibility.Visible;
         AutomationProperties.SetItemStatus(PositionSlider, PositionPreviewLabel.Text);
+        PlacePositionPreview();
+        SetProgressPreviewPage(ReadProgressPreviewPage(position));
     }
 
     private async Task CommitPositionPreviewAsync()
@@ -277,6 +362,7 @@ public partial class MainWindow
         previewingPosition = false;
         positionPreviewSession = null;
         positionDragTrack = null;
+        SetProgressPreviewPage(null);
         PositionPreviewBubble.Visibility = Visibility.Collapsed;
         PositionPreviewLabel.Text = PositionPreviewDetail.Text = "";
         AutomationProperties.SetItemStatus(PositionSlider, "");
@@ -301,7 +387,18 @@ public partial class MainWindow
 
     private async Task SeekSliderTargetAsync(int target)
     {
-        if (sliderPagination is not { } previewIndex) await SeekPositionAsync(target);
+        if (sliderBookPages is { } bookPages)
+        {
+            if (!ReferenceEquals(bookPages, ReadVerticalBookPagination()) || target < 0 || target >= bookPages.Count) SetProgress();
+            else await SeekVerticalBookPageAsync(target, focusReader: false);
+        }
+        else if (HasVerticalScroll) await SeekVerticalScrollAsync(target);
+        else if (VerticalPageSliderState is { } original)
+        {
+            if (VerticalSliderLayoutChanging || target < 0 || target >= original.PageCount) SetProgress();
+            else await SeekPageAsync(target, focusReader: false);
+        }
+        else if (sliderPagination is not { } previewIndex) await SeekPositionAsync(target);
         else if (ReferenceEquals(previewIndex, textPagination)) await SeekPageAsync(target, focusReader: false);
         else if (text != null && target >= 0 && target < previewIndex.Count)
         {
@@ -339,16 +436,21 @@ public partial class MainWindow
                 await ChangeChapterAsync(target);
                 return ReferenceEquals(epub, chapters) && chapter == target;
             }
-            MoveToText(target);
-            SaveCurrentPosition();
-            return true;
+            if (text is not { } content) return false;
+            // An offset-based drag previews the original display row even if exact pages arrive before release.
+            var offset = ProgressTextRowStart(content, target);
+            return await RestoreNavigationLocationAsync(new ReaderLocation(null, offset, 0,
+                new TextPageStart(offset, 0, offset)));
         }
     }
 
     private ReaderLocation CaptureReaderLocation()
     {
+        if (verticalState is { } original)
+            return new ReaderLocation(chapter, 0, 0) { VerticalAnchor = original.Anchor, VerticalScroll = CaptureVerticalScroll(original) };
         if (pdf != null) return new ReaderLocation(null, pdfPage, PdfSurface.VerticalOffset,
-            PdfHorizontalOffset: PdfSurface.HorizontalOffset);
+            PdfHorizontalOffset: PdfSurface.HorizontalOffset)
+            { FixedChapter = CaptureFixedChapterPosition(), PdfViewport = CapturePdfViewportAnchor() };
         if (HasSpread) return CurrentSpreadLocation();
         if (spreadReflowLocation is { } pending && doublePage) return pending;
         var location = ReadAnchor();
@@ -357,19 +459,74 @@ public partial class MainWindow
 
     private void UpdateJumpHistoryControls()
     {
-        var show = returnLocation.HasValue && PageJumpPanel.Visibility != Visibility.Visible;
+        var show = returnLocation is { } destination && book != null && PageJumpPanel.Visibility != Visibility.Visible &&
+            !SameReaderLocation(destination, CaptureNavigationLocation());
         ReaderJumpBackButton.Visibility = show && !returnLeadsToDestination ? Visibility.Visible : Visibility.Collapsed;
         ReaderJumpForwardButton.Visibility = show && returnLeadsToDestination ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnReaderJumpLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (!ReaderJumpBackButton.IsVisible && !ReaderJumpForwardButton.IsVisible && ReaderFolioShift.X == 0 &&
+            ChapterRemainingText.Visibility == Visibility.Collapsed && ToolbarChapterRemainingText.Visibility == Visibility.Collapsed)
+            return;
+        var footer = ReaderToolbar.IsVisible ? (FrameworkElement)ReaderToolbar : CompactReaderControls;
+        var occlusion = footer.IsVisible
+            ? footer.TransformToVisual(ReaderJumpLayer).TransformBounds(new Rect(footer.RenderSize)) : Rect.Empty;
+        var chapterFolio = PlaceChapterFolio(occlusion);
+        PlaceReaderJump(ReaderJumpBackButton, atLeft: true, occlusion, chapterFolio);
+        PlaceReaderJump(ReaderJumpForwardButton, atLeft: false, occlusion, chapterFolio);
+    }
+
+    private void PlaceReaderJump(Button button, bool atLeft, Rect footer, Rect chapterFolio)
+    {
+        if (!button.IsVisible || button.ActualWidth <= 0 || button.ActualHeight <= 0) return;
+        const double cornerInset = 8;
+        const double clearance = 5;
+        var bottom = cornerInset;
+        var x = atLeft ? Canvas.GetLeft(button) : ReaderJumpLayer.ActualWidth - Canvas.GetRight(button) - button.ActualWidth;
+        var corner = new Rect(x, ReaderJumpLayer.ActualHeight - bottom - button.ActualHeight,
+            button.ActualWidth, button.ActualHeight);
+        corner.Inflate(clearance, clearance);
+        Clear(footer);
+        Clear(chapterFolio);
+        if (Canvas.GetBottom(button) != bottom) Canvas.SetBottom(button, bottom);
+
+        void Clear(Rect obstacle)
+        {
+            if (!obstacle.IntersectsWith(corner)) return;
+            var offset = Math.Max(0, ReaderJumpLayer.ActualHeight - obstacle.Top + clearance - bottom);
+            bottom += offset;
+            corner.Y -= offset;
+        }
     }
 
     private bool JumpCornerUnderPointer => ReaderJumpBackButton.IsMouseOver || ReaderJumpForwardButton.IsMouseOver;
 
     private void OnReaderSurfaceSizeChanged(object sender, SizeChangedEventArgs e)
     {
+        if (sliderBookPages != null) AbortPositionPreview();
+        UpdateReaderHeaderDensity(e.NewSize.Width);
         if (shownPanel != null) UpdatePanelPlacement();
         if (AppearancePopup?.IsOpen == true) UpdateAppearancePopupBounds();
         QueueSpreadUpdate();
     }
+
+    private void UpdateReaderHeaderDensity(double width)
+    {
+        if (width <= 0) return;
+        UpdateReaderCaptionArrangement(width);
+        var compact = width < 560;
+        var hideBookmarkList = width < (HasIntegratedReaderCaption ? 900 : 560);
+        ReaderLibraryButton.Tag = HasIntegratedReaderCaption && width < 520;
+        if ((compact && NotesButton.IsKeyboardFocusWithin) || (hideBookmarkList && BookmarkListButton.IsKeyboardFocusWithin))
+            ReaderToolsButton.Focus();
+        NotesButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        BookmarkListButton.Visibility = hideBookmarkList ? Visibility.Collapsed : Visibility.Visible;
+        UpdateReaderTitleWidth();
+    }
+
+    private Button HeaderBookmarksAnchor => BookmarkListButton.IsVisible ? BookmarkListButton : ReaderToolsButton;
 
     private void UpdatePanelPlacement()
     {
@@ -393,6 +550,16 @@ public partial class MainWindow
             PlaceFootnotePanel();
             return;
         }
+        if (shownPanel == Panel.Bookmarks && bookmarksOpenedFromHeader && HeaderBookmarksAnchor.IsVisible)
+        {
+            PlaceReaderPanelBelow(HeaderBookmarksAnchor, 304);
+            return;
+        }
+        if (shownPanel == Panel.BookInfo && ReaderToolsButton.IsVisible)
+        {
+            PlaceReaderPanelBelow(ReaderToolsButton, 376);
+            return;
+        }
         var wide = ReaderSurface.ActualWidth >= 780;
         ReaderPanel.VerticalAlignment = wide ? VerticalAlignment.Stretch : VerticalAlignment.Bottom;
         ReaderPanel.HorizontalAlignment = wide ? HorizontalAlignment.Right : HorizontalAlignment.Center;
@@ -401,24 +568,68 @@ public partial class MainWindow
         ReaderPanel.Margin = wide ? new Thickness(0, 56, 12, 54) : new Thickness(0, 0, 0, 54);
     }
 
+    private void PlaceReaderPanelBelow(Button button, double preferredWidth)
+    {
+        const double inset = 12;
+        var width = Math.Min(preferredWidth, Math.Max(0, ReaderStage.ActualWidth - 2 * inset));
+        var anchor = button.TranslatePoint(new Point(button.ActualWidth, button.ActualHeight), ReaderStage);
+        var top = anchor.Y + 7;
+        var left = Math.Clamp(anchor.X - width, inset, Math.Max(inset, ReaderStage.ActualWidth - width - inset));
+        ReaderPanel.VerticalAlignment = VerticalAlignment.Top;
+        ReaderPanel.HorizontalAlignment = HorizontalAlignment.Left;
+        ReaderPanel.Width = width;
+        ReaderPanel.MaxHeight = Math.Max(0, ReaderStage.ActualHeight - top - 54);
+        ReaderPanel.Margin = new Thickness(left, top, 0, 0);
+    }
+
     private void UpdateFlowButton()
     {
-        FlowButton.Header = continuous ? "切换到左右翻页" : "切换到上下滚动";
-        FlowButton.ToolTip = continuous ? "当前为上下滚动" : "当前为左右翻页";
+        BookFontOption.Content = HasVerticalEpub ? "原书字体" : "书籍衬线";
+        DefaultParagraphAlignmentOption.Content = HasVerticalEpub ? "原书对齐" : "左对齐";
+        ReaderLineSpacingLabel.Text = HasVerticalEpub ? "栏距" : "行距";
+        AutomationProperties.SetName(ParagraphSlider, ReaderLineSpacingLabel.Text);
+        SelectCurrentReadingFlow();
+        BothPageEdgesAdvanceCheckBox.Visibility = continuous ? Visibility.Collapsed : Visibility.Visible;
+        PageTurnEffectSection.Visibility = !continuous && pdf is not PdfBook
+            ? Visibility.Visible : Visibility.Collapsed;
+        FixedEpubPagesMenuItem.Visibility = pdf is FixedEpubPageBook || pdf == null && CanShowPageNavigator
+            ? Visibility.Visible : Visibility.Collapsed;
+        TextList.UseViewportTextRanges = !continuous || UsesContinuousReflow;
+        FlowButton.Header = continuous ? "切换到左右翻页" : HasVerticalEpub ? "切换到横向滚动" : "切换到上下滚动";
+        FlowButton.ToolTip = FollowsAuthoredReaderFlow && EffectiveReadingFlow(chapter) == EpubReadingFlow.ScrolledDocument
+            ? "按书籍逐章滚动" : HasVerticalScroll ? "当前为横向滚动" : continuous ? "当前为上下滚动" : "当前为左右翻页";
         AutomationProperties.SetName(FlowButton, (string)FlowButton.Header);
         LeftPageEdge.Visibility = RightPageEdge.Visibility = continuous ? Visibility.Collapsed : Visibility.Visible;
 
         var reverse = ReverseHorizontalPageTurns;
+        const int rightTurnColumn = 4;
         PositionSlider.IsDirectionReversed = reverse;
-        Grid.SetColumn(PreviousButton, reverse ? 3 : 0);
-        Grid.SetColumn(NextButton, reverse ? 0 : 3);
+        Grid.SetColumn(PreviousButton, reverse ? rightTurnColumn : 0);
+        Grid.SetColumn(NextButton, reverse ? 0 : rightTurnColumn);
         PreviousButton.Content = reverse ? "›" : "‹";
         NextButton.Content = reverse ? "‹" : "›";
     }
 
-    private void OnTextViewportSizeChanged(object sender, SizeChangedEventArgs e)
+    private void UpdatePageEdgeControls()
     {
-        UpdateTextInsets();
+        UpdatePageEdgeControl(LeftPageEdge, -1, "左页边");
+        UpdatePageEdgeControl(RightPageEdge, 1, "右页边");
+    }
+
+    private void UpdatePageEdgeControl(Button edge, int physicalDirection, string side)
+    {
+        if (LineGuideUsesPageEdges)
+        {
+            var direction = MapHorizontalPageTurn(physicalDirection);
+            edge.IsEnabled = CanUseLineGuidePageEdge(direction);
+            edge.Content = direction > 0 ? "↓" : "↑";
+            AutomationProperties.SetName(edge, $"{(direction > 0 ? "下一行" : "上一行")}，{side}");
+            return;
+        }
+        var turn = PageEdgeTurn(physicalDirection);
+        edge.IsEnabled = turn > 0 ? NextButton.IsEnabled : PreviousButton.IsEnabled;
+        edge.Content = MapHorizontalPageTurn(turn) > 0 ? "›" : "‹";
+        AutomationProperties.SetName(edge, $"{(turn > 0 ? "下一页" : "上一页")}，{side}");
     }
 
     private void RefreshBookmarkWhenShown()
@@ -434,12 +645,12 @@ public partial class MainWindow
 
     private void UpdateBookmarkButton()
     {
-        if (!controlsVisible || book == null || closing) return;
+        if (!ReaderTrailingTools.IsVisible || book == null || closing) return;
         var marked = HasBookmarkOnActivePage();
         var content = marked ? "已加书签" : "书签";
         if (Equals(BookmarkButton.Content, content)) return;
         BookmarkButton.Content = content;
-        BookmarkButton.Style = (Style)FindResource(marked ? "ReaderActiveAction" : "ReaderAction");
+        BookmarkButton.Style = (Style)FindResource(marked ? "ReaderHeaderActiveAction" : "ReaderHeaderAction");
         AutomationProperties.SetName(BookmarkButton, marked ? "移除当前位置的书签" : "添加当前位置为书签");
     }
 
@@ -459,6 +670,12 @@ public partial class MainWindow
     }
 
     private async void OnToggleBookmark(object sender, RoutedEventArgs e) => await ToggleCurrentBookmarkAsync();
+
+    private void OnToggleBookmarkList(object sender, RoutedEventArgs e)
+    {
+        if (shownPanel == Panel.Bookmarks) ClosePanel();
+        else ShowReaderPanel(Panel.Bookmarks, revealControls: true, fromBookmarkListButton: true);
+    }
 
     private Task ToggleCurrentBookmarkAsync(bool announce = false) => ChangeCurrentBookmarkAsync(announce, addOnly: false);
 
@@ -504,17 +721,21 @@ public partial class MainWindow
         finally { BookmarkButton.IsEnabled = true; }
     }
 
-    private async Task AnnounceKeyboardBookmarkAsync(BookEntry open, bool marked)
+    private Task AnnounceKeyboardBookmarkAsync(BookEntry open, bool marked) =>
+        AnnounceReaderActionAsync(open, marked ? "已添加书签" : "已移除书签");
+
+    private async Task AnnounceReaderActionAsync(BookEntry open, string message)
     {
-        if (StatusText.Text.Length != 0 && StatusText.Text != keyboardBookmarkNotice) return;
-        var version = ++keyboardBookmarkNoticeVersion;
-        var message = marked ? "已添加书签" : "已移除书签";
-        keyboardBookmarkNotice = message;
+        if (StatusText.Text.Length != 0 && StatusText.Text != readerNotice) return;
+        var version = ++readerNoticeVersion;
+        readerNotice = message;
         StatusText.Text = message;
         StatusSurface.Visibility = Visibility.Visible;
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(StatusText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         await Task.Delay(1400);
-        if (keyboardBookmarkNoticeVersion != version) return;
-        keyboardBookmarkNotice = null;
+        if (readerNoticeVersion != version) return;
+        readerNotice = null;
         if (closing || !ReferenceEquals(book, open) || StatusText.Text != message) return;
         StatusText.Text = "";
         StatusSurface.Visibility = Visibility.Collapsed;

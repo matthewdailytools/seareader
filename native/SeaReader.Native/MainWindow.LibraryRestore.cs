@@ -11,6 +11,7 @@ public partial class MainWindow
     private async void OnRestoreLibraryReadingData(object sender, RoutedEventArgs e)
     {
         if (!CanStartLibraryDataOperation) return;
+        CloseLibraryNavigation(restoreFocus: true);
         libraryDataRestoreTask = RestoreLibraryReadingDataAsync();
         await libraryDataRestoreTask;
     }

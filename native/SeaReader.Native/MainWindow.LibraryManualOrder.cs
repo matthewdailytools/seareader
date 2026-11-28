@@ -30,6 +30,7 @@ public partial class MainWindow
         return shelf switch
         {
             LibraryAllKey => books,
+            LibraryContinueKey => books.Where(CanContinueLibraryBook),
             LibraryWantKey => books.Where(entry => entry.ReadingState == LibraryReadingState.WantToRead),
             LibraryFinishedKey => books.Where(entry => entry.ReadingState == LibraryReadingState.Finished),
             _ => books.Where(entry => entry.Format.Equals(shelf, StringComparison.OrdinalIgnoreCase))
@@ -109,10 +110,10 @@ public partial class MainWindow
         var shown = LibraryList.Items.OfType<BookEntry>().ToArray();
         if (shown.Length == 0) return;
         var next = shown.FirstOrDefault(entry => entry.Id == bookId) ?? shown[Math.Min(previousIndex, shown.Length - 1)];
-        LibraryList.SelectedItem = next;
         LibraryList.UpdateLayout();
         if (LibraryList.ItemContainerGenerator.ContainerFromItem(next) is not ListBoxItem item) return;
         item.Focus();
+        LibraryList.SelectBooks([next], next);
         item.BringIntoView();
     }
 

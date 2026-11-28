@@ -7,6 +7,8 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
+    internal const int MinimumReaderBrightness = 70;
+    internal const int DefaultReaderBrightness = 100;
     private WindowsThemeState systemTheme;
     private IDisposable? themeObserver;
     private int themeRefreshQueued;
@@ -48,16 +50,63 @@ public partial class MainWindow
         if (state.HighContrast) ApplyContrastReaderColors();
         else ApplyReaderColors(appearance.Theme == "dark" || appearance.Theme == "system" && state.Dark,
             appearance.Theme == "sepia");
+        ApplyReaderBrightness();
+        RefreshVerticalPalette();
+        InvalidateReflowThumbnailColors();
+        RefreshProgressPreviewColors();
         if (state.HighContrast != wasHighContrast) ApplyReaderSelectionColors(state.HighContrast);
 
         UpdateThemeButton();
         UpdateLibraryColors();
-        WindowsReaderTheme.SetDarkCaption(this, state.Dark && !state.HighContrast);
+        UpdateNativeReaderCaption();
         QueueLineGuideRefresh();
         RefreshSavedTextMarks();
         RefreshTextSearchMatch();
         PdfSelection.InvalidateVisual();
         PdfFacingSelection.InvalidateVisual();
+        foreach (var view in continuousPdfLeaves.Values)
+        {
+            view.Selection.InvalidateVisual();
+            view.Links.InvalidateVisual();
+        }
+    }
+
+    private void UpdateNativeReaderCaption()
+    {
+        SetReaderCaptionIntegration(!IsReaderFullScreen && !systemTheme.HighContrast && (isDedicatedReader || book != null));
+        if (systemTheme.HighContrast || !isDedicatedReader && book == null)
+        {
+            WindowsReaderTheme.SetDarkCaption(this, systemTheme.Dark && !systemTheme.HighContrast);
+            return;
+        }
+
+        var dark = appearance.Theme == "dark" || appearance.Theme == "system" && systemTheme.Dark;
+        WindowsReaderTheme.SetCaptionTheme(this, dark, ((SolidColorBrush)Resources["WindowSurface"]).Color,
+            ((SolidColorBrush)Resources["MainInk"]).Color);
+    }
+
+    private void OnReaderBrightnessChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        var brightness = (int)e.NewValue;
+        if (populating || closing || systemTheme.HighContrast || brightness == appearance.Brightness) return;
+        appearance = appearance with { Brightness = brightness };
+        var edits = TypographyEdits;
+        edits.LatestBrightness = brightness;
+        edits.BrightnessDirty = true;
+        if (PageTurnLayer.HasFrame) ResetPageTransition();
+        ApplyReaderBrightness();
+        QueueAppearanceSave();
+    }
+
+    private void ApplyReaderBrightness()
+    {
+        InvalidateVerticalTurnSnapshot();
+        var brightness = systemTheme.HighContrast ? 1 : appearance.Brightness / 100.0;
+        var alpha = (byte)Math.Round((1 - brightness) * byte.MaxValue);
+        BrushColor("ReaderBrightnessVeil", Color.FromArgb(alpha, 0, 0, 0));
+        PageTurnLayer.PaperBrightness = brightness;
+        if (HasVerticalEpub) QueueVerticalTurnSnapshot();
+        ReaderBrightnessSlider.IsEnabled = !systemTheme.HighContrast;
     }
 
     private void ApplyReaderColors(bool dark, bool sepia)
@@ -66,6 +115,7 @@ public partial class MainWindow
         BrushColor("PaperSurface", dark ? "#233237" : sepia ? "#F9F1E0" : "#F7FAF9");
         BrushColor("ToolbarSurface", dark ? "#233237" : sepia ? "#FAF2E2" : "#F7FAF9");
         BrushColor("FloatingReaderSurface", dark ? "#EB233237" : sepia ? "#EBFAF2E2" : "#EBF7FAF9");
+        BrushColor("ReaderHeaderOutline", dark ? "#70546D73" : sepia ? "#53AB9878" : "#4D91A6A6");
         BrushColor("MainInk", dark ? "#E7F0EF" : sepia ? "#3E3222" : "#202F34");
         BrushColor("MutedInk", dark ? "#AAC0C2" : sepia ? "#6B5840" : "#53676C");
         BrushColor("BorderInk", dark ? "#41565B" : sepia ? "#D7C8AD" : "#CAD7D7");
@@ -76,6 +126,9 @@ public partial class MainWindow
         BrushColor("ReaderPaperBorder", dark ? "#39494E" : sepia ? "#DCCDB0" : "#D5DEDF");
         BrushColor("ReaderPrimaryFill", dark ? "#8DD3C6" : "#276864");
         BrushColor("ReaderPrimaryInk", dark ? "#182227" : "#FFFFFF");
+        BrushColor("ReaderFieldSurface", dark ? "#2B3D42" : sepia ? "#FFF9EC" : "#FFFFFF");
+        BrushColor("ReaderFieldBorder", dark ? "#839EA5" : sepia ? "#8B795D" : "#6B8082");
+        BrushColor("ReaderDisabledInk", dark ? "#AAC0C2" : sepia ? "#6B5840" : "#53676C");
     }
 
     private void ApplyContrastReaderColors()
@@ -86,6 +139,7 @@ public partial class MainWindow
         BrushColor("PaperSurface", paper);
         BrushColor("ToolbarSurface", paper);
         BrushColor("FloatingReaderSurface", paper);
+        BrushColor("ReaderHeaderOutline", ink);
         BrushColor("MainInk", ink);
         BrushColor("MutedInk", ink);
         BrushColor("BorderInk", ink);
@@ -96,11 +150,14 @@ public partial class MainWindow
         BrushColor("ReaderPaperBorder", ink);
         BrushColor("ReaderPrimaryFill", SystemColors.HighlightColor);
         BrushColor("ReaderPrimaryInk", SystemColors.HighlightTextColor);
+        BrushColor("ReaderFieldSurface", paper);
+        BrushColor("ReaderFieldBorder", ink);
+        BrushColor("ReaderDisabledInk", SystemColors.GrayTextColor);
     }
 
     private void ApplyReaderSelectionColors(bool highContrast)
     {
-        foreach (TextBoxBase body in new TextBoxBase[] { TextList, FacingTextList, FootnoteBody })
+        foreach (TextBoxBase body in new TextBoxBase[] { TextList, FacingTextList, FootnoteBody, RichFootnoteBody })
         {
             if (highContrast)
             {

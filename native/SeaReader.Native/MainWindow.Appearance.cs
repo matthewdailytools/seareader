@@ -12,6 +12,8 @@ public partial class MainWindow
     private const double AppearancePopupInset = 8;
     private const string ReaderLayoutPreference = "reading-page-layout";
     private static Task readerLayoutWrite = Task.CompletedTask;
+    private (ReaderLocation Page, ReaderLocation Scroll)? scrollFlowEntry;
+    private (PdfViewportAnchor Original, PdfViewportAnchor Displayed)? pdfFlowEntry;
 
     private void OnToggleAppearance(object sender, RoutedEventArgs e)
     {
@@ -34,26 +36,36 @@ public partial class MainWindow
     {
         var transform = PresentationSource.FromVisual(ReaderSurface)?.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
         var width = popupSize.Width / transform.M11;
-        var height = popupSize.Height / transform.M22;
         var margin = AppearancePopupInset;
-        var target = AppearanceButton.TranslatePoint(new Point(), ReaderSurface);
-        var left = Math.Clamp(target.X + (AppearanceButton.ActualWidth - width) / 2, margin,
+        var origin = ReadAppearancePopupOrigin();
+        var left = Math.Clamp(origin.X - width / 2, margin,
             Math.Max(margin, ReaderSurface.ActualWidth - width - margin));
-        var top = Math.Clamp(target.Y + AppearanceButton.ActualHeight + 7, margin,
-            Math.Max(margin, ReaderSurface.ActualHeight - height - margin));
         // WPF's custom placement works in screen pixels. The button and reading area use DIPs.
-        return [new CustomPopupPlacement(transform.Transform(new Point(left, top)), PopupPrimaryAxis.None)];
+        return [new CustomPopupPlacement(transform.Transform(new Point(left, origin.Y)), PopupPrimaryAxis.None)];
+    }
+
+    private Point ReadAppearancePopupOrigin()
+    {
+        var button = AppearanceButton.TranslatePoint(new Point(AppearanceButton.ActualWidth / 2, AppearanceButton.ActualHeight),
+            ReaderSurface);
+        return new Point(button.X, Math.Max(AppearancePopupInset, button.Y + 7));
     }
 
     private void UpdateAppearancePopupBounds()
     {
-        AppearancePopupFrame.MaxHeight = Math.Max(0, ReaderSurface.ActualHeight - 2 * AppearancePopupInset);
-        AppearancePopup.PlacementRectangle = new Rect(ReaderSurface.RenderSize);
+        // Keep the trigger accessible on short windows. The panel's ScrollViewer fits the settings below it.
+        var height = Math.Max(0, ReaderSurface.ActualHeight - AppearancePopupInset - ReadAppearancePopupOrigin().Y);
+        if (AppearancePopupFrame.MaxHeight != height) AppearancePopupFrame.MaxHeight = height;
+        var bounds = new Rect(ReaderSurface.RenderSize);
+        if (AppearancePopup.PlacementRectangle != bounds) AppearancePopup.PlacementRectangle = bounds;
     }
 
     private void OnAppearancePopupOpened(object? sender, EventArgs e)
     {
+        AppearanceButton.LayoutUpdated += OnAppearanceAnchorLayoutUpdated;
+        AppearancePopup.Closed += OnAppearancePopupClosed;
         AppearanceScroll.ScrollToTop();
+        UpdatePageTurnEffectControls();
         if (pdf == null)
         {
             SelectCurrentReaderLayout();
@@ -61,6 +73,86 @@ public partial class MainWindow
             FontSizeSlider.Focus();
         }
         else ZoomPicker.Focus();
+    }
+
+    private void OnAppearanceAnchorLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (AppearancePopup.IsOpen) UpdateAppearancePopupBounds();
+    }
+
+    private void OnAppearancePopupClosed(object? sender, EventArgs e)
+    {
+        AppearanceButton.LayoutUpdated -= OnAppearanceAnchorLayoutUpdated;
+        AppearancePopup.Closed -= OnAppearancePopupClosed;
+    }
+
+    private async void OnReaderFlowChoiceChecked(object sender, RoutedEventArgs e)
+    {
+        if (populating || sender is not RadioButton { Tag: string mode }) return;
+        await SetReaderFlowPreferenceAsync(mode == "book" ? "auto" : mode, focusReader: false);
+    }
+
+    private void OnBothPageEdgesAdvanceChanged(object sender, RoutedEventArgs e)
+    {
+        if (populating || closing || sender is not CheckBox { IsChecked: bool enabled } || appearance.BothPageEdgesAdvance == enabled)
+            return;
+        var edits = TypographyEdits;
+        edits.LatestBothPageEdgesAdvance = enabled;
+        edits.PageEdgeAdvanceDirty = true;
+        ApplySharedPageEdgeAdvance(enabled);
+        readingWindows?.ApplySharedPageEdgeAdvance(this, enabled);
+        QueueAppearanceSave();
+    }
+
+    internal void ApplySharedPageEdgeAdvance(bool enabled)
+    {
+        appearance = appearance with { BothPageEdgesAdvance = enabled };
+        var prior = populating;
+        populating = true;
+        try { BothPageEdgesAdvanceCheckBox.IsChecked = enabled; }
+        finally { populating = prior; }
+        UpdatePageEdgeControls();
+    }
+
+    private void SelectCurrentReadingFlow()
+    {
+        var prior = populating;
+        populating = true;
+        try
+        {
+            ReaderScrollingChoice.Content = HasVerticalEpub ? "横向滚动" : "上下滚动";
+            ReaderBookFlowChoice.Visibility = HasAuthoredReaderFlow ? Visibility.Visible : Visibility.Collapsed;
+            ReaderFlowChoices.Columns = HasAuthoredReaderFlow ? 3 : 2;
+            var selected = FollowsAuthoredReaderFlow ? ReaderBookFlowChoice :
+                continuous ? ReaderScrollingChoice : ReaderPagedChoice;
+            selected.IsChecked = true;
+        }
+        finally { populating = prior; }
+    }
+
+    private ReaderLocation CaptureReadingFlowLocation()
+    {
+        if (pdf != null)
+        {
+            var current = CaptureReaderLocation();
+            // The end of a single sheet can limit scrolling earlier than the continuous strip.
+            return current.PdfViewport is { } viewport && pdfFlowEntry is { } entry &&
+                SamePdfViewportAnchor(viewport, entry.Displayed)
+                ? current with { PdfViewport = entry.Original } : current;
+        }
+        if (!continuous) return CaptureLayoutLocation();
+        return CaptureGuidedLocation() ?? CaptureContinuousLocation();
+    }
+
+    private ReaderLocation CaptureContinuousLocation()
+    {
+        if (HasContinuousReflow && (reflowPendingPlacement ??
+            (reflowViewportRestoreQueued ? reflowStableViewport : null)) is { } pending) return pending;
+        var current = CaptureReaderLocation();
+        // A different line width can shift the visible line start without moving away from the chosen text.
+        return scrollFlowEntry is { } entry && entry.Scroll.Chapter == current.Chapter &&
+            entry.Scroll.TextPosition is { } first && current.TextPosition is { } now && SameTextPageStart(first, now)
+            ? entry.Page : current;
     }
 
     private async void OnAppearancePopupKeyDown(object sender, KeyEventArgs e)
@@ -136,14 +228,8 @@ public partial class MainWindow
 
     private void OnResetTypography(object sender, RoutedEventArgs e)
     {
-        var defaults = new ReaderAppearance();
-        var reset = appearance with
-        {
-            Font = defaults.Font, Size = defaults.Size, LineHeight = defaults.LineHeight, Margin = defaults.Margin,
-            Bold = defaults.Bold, Alignment = defaults.Alignment, Hyphenation = defaults.Hyphenation
-        };
-        if (appearance == reset) return;
-        ChangeAppearance(reset);
+        var preset = SelectedTypographyPreset(appearance);
+        ChangeAppearance(WithTypography(appearance, TypographyStyles[preset]), replaceTypography: true);
         UpdateAppearanceControls();
     }
 
@@ -198,7 +284,7 @@ public partial class MainWindow
         _ => PageTurnEffect.Paper
     };
 
-    private void UpdatePageTurnEffectMenu()
+    private void UpdatePageTurnEffectControls()
     {
         var style = ReadPageTurnStyle(appearance);
         foreach (var item in TurnMotionMenu.Items.OfType<MenuItem>())
@@ -206,18 +292,37 @@ public partial class MainWindow
             item.IsChecked = Equals(item.Tag, style);
             if (item.IsChecked) AutomationProperties.SetItemStatus(TurnMotionMenu, $"当前为{item.Header}");
         }
+        var previous = populating;
+        populating = true;
+        try
+        {
+            foreach (var item in PageTurnEffectChoices.Children.OfType<RadioButton>())
+                item.IsChecked = Equals(item.Tag, style);
+        }
+        finally { populating = previous; }
+        PageTurnSystemStatus.Visibility = SystemParameters.ClientAreaAnimation ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnPageTurnEffectChanged(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem { Tag: string style } || style is not ("paper" or "fade" or "none")) return;
+        if (sender is MenuItem { Tag: string style }) SetPageTurnStyle(style);
+    }
+
+    private void OnPageTurnEffectChoiceChecked(object sender, RoutedEventArgs e)
+    {
+        if (!populating && !closing && sender is RadioButton { Tag: string style }) SetPageTurnStyle(style);
+    }
+
+    private void SetPageTurnStyle(string style)
+    {
+        if (style is not ("paper" or "fade" or "none")) return;
         if (ReadPageTurnStyle(appearance) != style)
         {
             ResetPageTransition();
             appearance = appearance with { PageTurnStyle = style, AnimatePageTurns = style != "none" };
             QueueAppearanceSave();
         }
-        UpdatePageTurnEffectMenu();
+        UpdatePageTurnEffectControls();
     }
 
     private void OnParagraphAlignmentChanged(object sender, SelectionChangedEventArgs e)

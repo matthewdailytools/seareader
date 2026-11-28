@@ -12,7 +12,7 @@ public partial class MainWindow
     private const int MaximumPendingTurns = 4;
     private const int MaximumChapterPageAnchors = 32;
     private readonly record struct ChapterPageLayout(double Width, double Height, string Font, double Size, double LineHeight,
-        bool Bold, string Alignment);
+        bool Bold, string Alignment, int WordSpacing);
     private readonly LinkedList<int> pendingTurns = new();
     private readonly Dictionary<int, (ChapterPageLayout Layout, ReaderLocation Location)> chapterPageAnchors = [];
     private BookEntry? chapterAnchorBook;
@@ -21,14 +21,17 @@ public partial class MainWindow
 
     private bool WaitingForInitialSpread => doublePage && !continuous && !HasSpread && !paginationFailed;
 
-    private bool WaitingForSpreadTurn(int direction) => WaitingForInitialSpread ||
+    private bool WaitingForSpreadTurn(int direction) => WaitingForInitialSpread || SpreadOrientationChanged ||
         direction > 0 && HasSpread && textPagination == null && !CanTurnPage(direction);
 
     private bool CanRequestTurn(int direction) => CanTurnPage(direction) || direction > 0 && WaitingForSpreadTurn(direction);
 
-    private bool ReverseHorizontalPageTurns => !continuous && UsesRightToLeftPageProgression;
+    private bool ReverseHorizontalPageTurns => verticalState is { } original ? VerticalMovesRightToLeft(original) :
+        !continuous && UsesRightToLeftPageProgression;
 
     private int MapHorizontalPageTurn(int direction) => ReverseHorizontalPageTurns ? -direction : direction;
+
+    private int PageEdgeTurn(int physicalDirection) => appearance.BothPageEdgesAdvance ? 1 : MapHorizontalPageTurn(physicalDirection);
 
     private static bool CanScroll(ScrollViewer viewport, int direction) => direction > 0
         ? viewport.VerticalOffset < viewport.ScrollableHeight - ScrollEdgeTolerance
@@ -36,12 +39,16 @@ public partial class MainWindow
 
     private bool CanTurnPage(int direction)
     {
+        if (HasVerticalEpub) return CanTurnVerticalEpub(direction);
         if (pdf != null)
         {
             var target = NextPdfPage(direction);
             return target >= 0 && target < pdf.PageCount;
         }
-        if (text == null) return false;
+        if (text == null || SpreadOrientationChanged) return false;
+        if (HasContinuousReflow && textScroll is { } flowViewport)
+            return CanScroll(flowViewport, direction) || HasMoreContinuousReflow(direction) ||
+                AdjacentReflowChapter(direction).HasValue;
         if (!continuous && ReadingPageIndex is { } pages)
         {
             var next = NextIndexedPage(pages, direction);
@@ -59,12 +66,14 @@ public partial class MainWindow
     {
         if (closing || moving || seekingPosition || book == null || chapterLoadPending != null && !turningPage)
             return Task.CompletedTask;
+        CancelLineGuideDrag();
         if (pendingTurns.Count == MaximumPendingTurns) pendingTurns.RemoveFirst();
         pendingTurns.AddLast(direction);
         return RunPendingTurnsAsync();
     }
 
     private bool CanRunPendingTurns() => !closing && book != null && !moving && !turningPage && !seekingPosition &&
+        !verticalReflowing && !verticalScrolling &&
         chapterLoadPending == null && pendingTurns.First is { } next && !WaitingForSpreadTurn(next.Value);
 
     private async Task RunPendingTurnsAsync()
@@ -87,10 +96,11 @@ public partial class MainWindow
                 var chapterBeforeTurn = chapter;
                 var singlePageIndex = !doublePage && !continuous && epub != null && NavigationTextPages != null
                     ? paginating?.Token : null;
-                var frame = BeginPageTransition(direction);
+                var frame = await BeginPageTransitionAsync(direction);
                 var changed = false;
                 try
                 {
+                    if (!ReferenceEquals(reading, session) || !ReferenceEquals(book, opened)) break;
                     changed = await TurnOnePageAsync(direction) && ReferenceEquals(reading, session) && ReferenceEquals(book, opened);
                     if (changed)
                     {
@@ -98,6 +108,7 @@ public partial class MainWindow
                         spreadReflowLocation = null;
                         ForgetLayoutLocation();
                         if (hadReflowLocation) SaveCurrentPosition();
+                        if (direction > 0) FinishBookAfterForwardReading();
                     }
                 }
                 finally { CompletePageTransition(frame, changed); }
@@ -134,6 +145,7 @@ public partial class MainWindow
 
     private async Task<bool> TurnOnePageAsync(int direction)
     {
+        if (HasVerticalEpub) return await TurnVerticalEpubAsync(direction);
         if (pdf != null)
         {
             var previousPage = pdfPage;
@@ -150,6 +162,8 @@ public partial class MainWindow
 
         FindTextViewport();
         if (textScroll is not { } viewport) return false;
+        if (HasContinuousReflow)
+            return await ScrollContinuousReflowByAsync(direction * Math.Max(1, viewport.ViewportHeight - ReaderTextLineHeight));
         if (NeedsTextWindow(direction))
         {
             var latest = ReadAnchor();
@@ -162,6 +176,22 @@ public partial class MainWindow
     private async Task<bool> TurnIndexedTextPageAsync(TextPagination pages, int direction)
     {
         var next = NextIndexedPage(pages, direction);
+        if (next >= 0 && next < pages.Count)
+        {
+            pages.GetPage(next, out var targetChapter);
+            if (targetChapter != chapter && IsMixedVerticalChapter(targetChapter))
+            {
+                await ChangeChapterAsync(targetChapter, direction < 0 ? int.MaxValue : 0);
+                if (chapter != targetChapter) return false;
+                FocusReadingSurface();
+                return true;
+            }
+            if (ChangesAuthoredFlow(targetChapter))
+            {
+                await ChangeChapterAsync(targetChapter, direction < 0 ? int.MaxValue : 0);
+                return chapter == targetChapter;
+            }
+        }
         var focusPage = doublePage && (TextList.IsKeyboardFocusWithin || FacingTextList.IsKeyboardFocusWithin);
         var moved = doublePage ? await MoveToSpreadAsync(pages, next) : await MoveToIndexedTextPageAsync(pages, next);
         if (moved && focusPage) FocusReadingSurface();
@@ -171,7 +201,11 @@ public partial class MainWindow
     private int NextIndexedPage(TextPagination pages, int direction)
     {
         var current = CurrentTextPage(pages);
-        return doublePage ? (current & ~1) + 2 * direction : current + direction;
+        if (!doublePage) return current + direction;
+        var spread = HasSpread ? displayedTextSpread : DisplaySpreadFor(pages, current);
+        if (direction > 0) return (spread.Second ?? spread.First) + 1;
+        var previous = spread.First - 1;
+        return previous >= 0 ? DisplaySpreadFor(pages, previous).First : previous;
     }
 
     private int? NextConfirmedSinglePage(TextPagination pages, int direction)
@@ -197,7 +231,7 @@ public partial class MainWindow
             chapterPageAnchors.Clear();
         }
         var layout = new ChapterPageLayout(viewport.ViewportWidth, viewport.ViewportHeight,
-            appearance.Font, appearance.Size, appearance.LineHeight, appearance.Bold, appearance.Alignment);
+            appearance.Font, appearance.Size, appearance.LineHeight, appearance.Bold, appearance.Alignment, appearance.WordSpacing);
         if (!continuous && direction > 0)
         {
             if (chapterPageAnchors.Count >= MaximumChapterPageAnchors && !chapterPageAnchors.ContainsKey(previous))
@@ -317,25 +351,51 @@ public partial class MainWindow
     private async void OnTurnButton(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string direction } || !int.TryParse(direction, out var turn)) return;
-        if (ReferenceEquals(sender, LeftPageEdge) || ReferenceEquals(sender, RightPageEdge)) turn = MapHorizontalPageTurn(turn);
+        if (ReferenceEquals(sender, LeftPageEdge) || ReferenceEquals(sender, RightPageEdge))
+        {
+            if (LineGuideUsesPageEdges)
+            {
+                await MoveReaderLineAsync(MapHorizontalPageTurn(turn));
+                return;
+            }
+            turn = PageEdgeTurn(turn);
+        }
         await TurnAsync(turn);
     }
 
     private async void OnReaderWheel(object sender, MouseWheelEventArgs e)
     {
+        if (PageJumpPanel.IsVisible)
+        {
+            e.Handled = !PageJumpPanel.IsMouseOver;
+            return;
+        }
         if (InOverlay || e.Delta == 0 || Keyboard.Modifiers != ModifierKeys.None) return;
         var direction = e.Delta > 0 ? -1 : 1;
+        if (HasVerticalEpub && (VerticalEpubHost.IsMouseOver || FacingVerticalEpubHost.IsMouseOver))
+        {
+            e.Handled = true;
+            if (HasVerticalScroll) await ScrollVerticalByAsync(-e.Delta * .8);
+            else await TurnAsync(direction);
+            return;
+        }
         if (pdf != null && PdfSurface.IsMouseOver)
         {
+            if (continuous)
+            {
+                e.Handled = true;
+                MoveWithinContinuousPdf(-e.Delta * .8);
+                return;
+            }
             // Fit-width and zoomed pages can be taller than the viewport.
             // Preserve native scrolling within the page before crossing a boundary.
-            if (CanScroll(PdfSurface, direction)) return;
+            if (CanScroll(PdfSurface, direction))
+            {
+                ObserveReaderEndScroll(PdfSurface, direction);
+                return;
+            }
             e.Handled = true;
-            var original = pdf;
-            var page = pdfPage;
             await TurnAsync(direction);
-            if (continuous && direction < 0 && ReferenceEquals(pdf, original) && pdfPage != page)
-                PdfSurface.ScrollToBottom();
             return;
         }
         if (text == null || !TextList.IsMouseOver && !FacingTextList.IsMouseOver) return;
@@ -343,6 +403,11 @@ public partial class MainWindow
         if (!continuous)
         {
             await TurnAsync(direction);
+            return;
+        }
+        if (HasContinuousReflow)
+        {
+            await ScrollContinuousReflowByAsync(-e.Delta * .8);
             return;
         }
         FindTextViewport();
@@ -357,6 +422,7 @@ public partial class MainWindow
             await TurnAsync(direction);
             return;
         }
+        ObserveReaderEndScroll(viewport, direction);
         viewport.ScrollToVerticalOffset(viewport.VerticalOffset - e.Delta * .8);
     }
 }

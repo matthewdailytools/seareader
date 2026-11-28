@@ -10,7 +10,10 @@ public partial class MainWindow
     private readonly record struct LibraryBrowseRoute(string Section, long? Collection);
 
     private readonly record struct LibraryBrowsePosition(int Limit, double Offset, string? FirstBook = null,
-        int FirstIndex = -1, double FirstBookTop = 0, string? SelectedBook = null);
+        int FirstIndex = -1, double FirstBookTop = 0, string[]? SelectedBooks = null, string? SelectionAnchor = null);
+
+    private sealed record LibraryResizeSnapshot(LibraryBrowseRoute Route, object Items, object? Presentation,
+        double Width, double Offset, double Extent, LibraryBrowsePosition Position);
 
     private readonly Dictionary<LibraryBrowseRoute, LibraryBrowsePosition> libraryBrowsePositions = [];
     private LibraryBrowseRoute? displayedLibraryRoute;
@@ -18,9 +21,41 @@ public partial class MainWindow
     private bool changingLibrarySearch;
     private int libraryViewportVersion;
     private LibraryBrowsePosition? pendingLibraryViewport;
+    private bool trackingLibraryResize;
+    private LibraryResizeSnapshot? libraryResizeSnapshot;
 
     private LibraryBrowseRoute CurrentLibraryBrowseRoute => activeLibraryCollectionId is long collection
         ? new LibraryBrowseRoute("", collection) : new LibraryBrowseRoute(librarySectionKey, null);
+
+    private void TrackLibraryResize()
+    {
+        if (trackingLibraryResize) return;
+        trackingLibraryResize = true;
+        LibraryContentScroll.LayoutUpdated += RememberArrangedLibraryBrowse;
+    }
+
+    private void RememberArrangedLibraryBrowse(object? sender, EventArgs e)
+    {
+        if (!LibrarySurface.IsVisible || !LibraryList.IsArrangeValid || pendingLibraryViewport != null ||
+            displayedLibraryRoute is not { } route || LibraryList.ItemsSource is not { } items) return;
+        var width = LibrarySurface.ActualWidth;
+        var offset = LibraryContentScroll.VerticalOffset;
+        var extent = LibraryContentScroll.ExtentHeight;
+        if (libraryResizeSnapshot is { } previous && IsCurrentLibraryResizeSnapshot(previous) &&
+            previous.Width == width && previous.Offset == offset && previous.Extent == extent) return;
+
+        libraryResizeSnapshot = new LibraryResizeSnapshot(route, items, LibraryList.Tag, width, offset, extent,
+            CaptureLibraryBrowsePosition());
+    }
+
+    private bool IsCurrentLibraryResizeSnapshot(LibraryResizeSnapshot snapshot) =>
+        snapshot.Route == displayedLibraryRoute && ReferenceEquals(snapshot.Items, LibraryList.ItemsSource) &&
+        Equals(snapshot.Presentation, LibraryList.Tag);
+
+    // SizeChanged can arrive after WrapPanel already arranged a different number of columns.
+    private LibraryBrowsePosition? ReadLibraryResizeAnchor() =>
+        pendingLibraryViewport ?? (libraryResizeSnapshot is { } snapshot && IsCurrentLibraryResizeSnapshot(snapshot)
+            ? snapshot.Position : null);
 
     private void RefreshLibraryRouteContent(bool preserveSelection = false)
     {
@@ -56,6 +91,7 @@ public partial class MainWindow
         }
         finally { changingLibrarySearch = false; }
         librarySearchOrigin = null;
+        librarySearchReturnBook = null;
     }
 
     private void RestoreLibraryBrowse(LibraryBrowsePosition position)
@@ -67,20 +103,22 @@ public partial class MainWindow
     private void IncludeSavedLibraryBooks(BookEntry[] results, LibraryBrowsePosition position)
     {
         int first = position.FirstBook == null ? -1 : Array.FindIndex(results, book => book.Id == position.FirstBook);
-        int selected = position.SelectedBook == null ? -1 : Array.FindIndex(results, book => book.Id == position.SelectedBook);
+        var selection = position.SelectedBooks?.ToHashSet(StringComparer.Ordinal);
+        int selected = selection == null ? -1 : Array.FindLastIndex(results, book => selection.Contains(book.Id));
         int last = Math.Max(first, selected);
         if (last >= libraryVisibleLimit) libraryVisibleLimit = (last / LibraryPageSize + 1) * LibraryPageSize;
     }
 
     private LibraryBrowsePosition CaptureLibraryBrowsePosition()
     {
+        var selected = LibraryList.SelectedItems.OfType<BookEntry>().Select(book => book.Id).ToArray();
+        var anchor = LibraryList.SelectionAnchor?.Id;
         if (pendingLibraryViewport is { } pending) return pending with
         {
-            Limit = libraryVisibleLimit, SelectedBook = (LibraryList.SelectedItem as BookEntry)?.Id
+            Limit = libraryVisibleLimit, SelectedBooks = selected, SelectionAnchor = anchor
         };
-        var selected = (LibraryList.SelectedItem as BookEntry)?.Id;
         var offset = LibraryContentScroll.VerticalOffset;
-        var position = new LibraryBrowsePosition(libraryVisibleLimit, offset, SelectedBook: selected);
+        var position = new LibraryBrowsePosition(libraryVisibleLimit, offset, SelectedBooks: selected, SelectionAnchor: anchor);
         if (offset < .5 || Descendant<ScrollContentPresenter>(LibraryContentScroll) is not { ActualHeight: > 0 } viewport)
             return position;
 
@@ -95,7 +133,7 @@ public partial class MainWindow
         return position;
     }
 
-    private void QueueLibraryViewportRestore(LibraryBrowsePosition position)
+    private void QueueLibraryViewportRestore(LibraryBrowsePosition position, ListBoxItem? focusedBook = null)
     {
         pendingLibraryViewport = position;
         var version = ++libraryViewportVersion;
@@ -126,6 +164,7 @@ public partial class MainWindow
             }
             LibraryContentScroll.ScrollToVerticalOffset(Math.Clamp(target, 0, LibraryContentScroll.ScrollableHeight));
             LibraryContentScroll.UpdateLayout();
+            if (focusedBook is { IsVisible: true, IsKeyboardFocusWithin: true }) focusedBook.BringIntoView();
             if (version == libraryViewportVersion) pendingLibraryViewport = null;
         }, DispatcherPriority.Loaded);
     }

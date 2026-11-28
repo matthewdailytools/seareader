@@ -23,19 +23,25 @@ public partial class MainWindow
     private bool WantsPdfSpread => pdfZoom == "spread" && !continuous &&
         ReadingLane.ActualWidth >= 660 && ReadingLaneHeight() >= 370;
 
-    private PdfSelectionLayer ActivePdfSelection => pdfFacingPage >= 0 && pdfPage == pdfFacingPage ? PdfFacingSelection : PdfSelection;
-    private FrameworkElement ActivePdfPageHost => ReferenceEquals(ActivePdfSelection, PdfSelection) ? PdfPageHost : PdfFacingPageHost;
+    private PhysicalPageView? CurrentContinuousPdfLeaf => HasContinuousPdf ? continuousPdfLeaves.GetValueOrDefault(pdfPage) : null;
+    private PdfSelectionLayer ActivePdfSelection => PdfSelectionFor(pdfPage) ?? PdfSelection;
+    private FrameworkElement ActivePdfPageHost => CurrentContinuousPdfLeaf is { } leaf ? leaf :
+        ReferenceEquals(ActivePdfSelection, PdfSelection) ? PdfPageHost : PdfFacingPageHost;
 
-    private int PdfPageFor(PdfSelectionLayer layer) => ReferenceEquals(layer, PdfSelection) ? pdfPrimaryPage :
+    private int PdfPageFor(PdfSelectionLayer layer) => HasContinuousPdf
+        ? layer.Parent is PhysicalPageView view && continuousPdfLeaves.GetValueOrDefault(view.Page) == view ? view.Page : -1
+        : ReferenceEquals(layer, PdfSelection) ? pdfPrimaryPage :
         ReferenceEquals(layer, PdfFacingSelection) ? pdfFacingPage : -1;
 
-    private PdfSelectionLayer? PdfSelectionFor(int index) => index < 0 ? null :
+    private PdfSelectionLayer? PdfSelectionFor(int index) => HasContinuousPdf ? continuousPdfLeaves.GetValueOrDefault(index)?.Selection :
+        index < 0 ? null :
         index == pdfPrimaryPage ? PdfSelection : index == pdfFacingPage ? PdfFacingSelection : null;
 
-    private void ActivatePdfPage(PdfSelectionLayer layer)
+    private void ActivatePdfPage(PdfSelectionLayer layer, bool savePosition = true)
     {
         var index = PdfPageFor(layer);
         if (pdf == null || updatingPdfPages || index < 0 || pdfPage == index) return;
+        ClearFixedChapterPosition();
         if (fixedFootnoteAnchor is { } note && note.Link.SourcePage != index) ClosePanel(false);
         // ReaderSurface has already dismissed the previous card when it records a fresh mark tap.
         if (pendingSavedMarkTap is not { } tap || !ReferenceEquals(tap.Body, layer)) DismissInlineSelection();
@@ -45,7 +51,7 @@ public partial class MainWindow
         pdfPage = index;
         UpdateActivePdfPage();
         SetProgress();
-        SaveCurrentPosition();
+        if (savePosition) SaveCurrentPosition();
     }
 
     private void UpdateActivePdfPage()
@@ -67,7 +73,17 @@ public partial class MainWindow
         if (!moving && !turningPage && !seekingPosition && sender is PdfSelectionLayer layer) ActivatePdfPage(layer);
     }
 
-    private Task<bool> RenderPdfAsync() => RenderPdfPageAsync(pdfPage, resetScroll: false);
+    private void OnPdfSurfaceScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, PdfSurface)) return;
+        if (e.VerticalChange != 0 || e.HorizontalChange != 0) OnContinuousPdfScrolled();
+        if (returnLocation.HasValue && !moving && !turningPage && !seekingPosition && !previewingPosition &&
+            (e.HorizontalChange != 0 || e.VerticalChange != 0))
+            UpdateJumpHistoryControls();
+    }
+
+    private Task<bool> RenderPdfAsync(FixedChapterPosition? preservedChapter = null) =>
+        RenderPdfPageAsync(pdfPage, resetScroll: false, preservedChapter);
 
     private async Task ResizePdfAsync()
     {
@@ -80,15 +96,28 @@ public partial class MainWindow
         if (await RenderPdfAsync()) SetProgress();
     }
 
-    private async Task<bool> RenderPdfPageAsync(int target, bool resetScroll)
+    private CancellationToken StartPdfPageRender(CancellationToken session)
     {
-        if (pdf is not { } document || reading is not { } session) return false;
+        readingScrollRevision++;
         SuspendPdfThumbnails();
         pdfResizeTimer.Stop();
         pageRender?.Cancel();
         pageRender?.Dispose();
-        pageRender = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
-        var token = pageRender.Token;
+        pageRender = CancellationTokenSource.CreateLinkedTokenSource(session);
+        return pageRender.Token;
+    }
+
+    private async Task<bool> RenderPdfPageAsync(int target, bool resetScroll, FixedChapterPosition? preservedChapter = null,
+        CancellationToken navigationToken = default)
+    {
+        if (pdf is not { } document || reading is not { } session) return false;
+        if (continuous) return await RenderPdfContinuousAsync(target, resetScroll, preservedChapter, navigationToken);
+        var renderToken = StartPdfPageRender(session.Token);
+        using var navigationRender = navigationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(renderToken, navigationToken) : null;
+        var token = navigationRender?.Token ?? renderToken;
+        var viewportAnchor = resetScroll ? null : CapturePdfViewportAnchor();
+        var requestedPage = target;
         var spread = WantsPdfSpread;
         var authored = document as FixedEpubPageBook;
         var layout = authored?.Layout.GetSpread(target, spread, ReadingLane.ActualWidth >= ReadingLaneHeight());
@@ -106,6 +135,9 @@ public partial class MainWindow
             var leftSize = await document.ReadPageSizeAsync(primary, token);
             Size? rightSize = facing >= 0 ? await document.ReadPageSizeAsync(facing, token) :
                 blankLeft || blankRight ? leftSize : null;
+            // Fit an unpaired last PDF page at spread scale while leaving the absent leaf out of the visual tree.
+            if (authored == null && spread && facing < 0 && primary > 0)
+                rightSize = await document.ReadPageSizeAsync(primary - 1, token);
             var sizes = PdfDisplayGeometry.Measure(leftSize, rightSize, viewport, zoom, authored != null ? 0 : PdfDisplayGeometry.FacingGap);
             var left = await document.RenderPageAsync(primary, Pixels(sizes.Primary.Width, dpi), token);
             var right = facing < 0 ? null : await document.RenderPageAsync(facing, Pixels(sizes.Facing.Width, dpi), token);
@@ -121,14 +153,17 @@ public partial class MainWindow
                 target = pdfPage;
             }
 
-            var layoutChanged = primary != pdfPrimaryPage || facing != pdfFacingPage;
+            var layoutChanged = HasContinuousPdf || primary != pdfPrimaryPage || facing != pdfFacingPage;
             var restoreFocus = layoutChanged && ActivePdfSelection.IsKeyboardFocusWithin;
             var preserveText = authored != null && layoutChanged && !resetScroll && target == pdfPage;
             var savedMatch = preserveText && pdfMatch?.Page == target ? pdfMatch : null;
             var savedSelection = preserveText ? ActivePdfSelection.ReadSelection() : null;
+            var chapterPosition = resetScroll ? null : CaptureFixedChapterPosition() ??
+                (target == requestedPage ? preservedChapter : null);
             updatingPdfPages = true;
             try
             {
+                if (HasContinuousPdf) ResetContinuousPdf();
                 if (layoutChanged)
                 {
                     ResetPdfText();
@@ -146,8 +181,15 @@ public partial class MainWindow
                 ShowPdfLeaf(PdfFacingPageHost, PdfFacingImage, PdfFacingSelection, right, sizes.Facing, facing);
                 SetFixedEpubLinks(PdfSelection, authored?.ReadLinks(primary) ?? []);
                 SetFixedEpubLinks(PdfFacingSelection, authored != null && facing >= 0 ? authored.ReadLinks(facing) : []);
-                if (resetScroll) PdfSurface.ScrollToHome();
-                if (resetScroll || savedMatch != null) PdfSurface.UpdateLayout();
+                if (resetScroll)
+                {
+                    ClearFixedChapterPosition();
+                    PdfSurface.ScrollToHome();
+                }
+                if (resetScroll || savedMatch != null || chapterPosition.HasValue || viewportAnchor.HasValue) PdfSurface.UpdateLayout();
+                if (viewportAnchor.HasValue) RestorePdfViewportAnchor(viewportAnchor.Value);
+                if (chapterPosition.HasValue)
+                    RestoreFixedChapterPosition(new ReaderLocation(null, target, 0) { FixedChapter = chapterPosition });
                 RefreshSavedPdfMarks();
                 if (layoutChanged)
                 {
@@ -167,7 +209,7 @@ public partial class MainWindow
             if (restoreFocus && !ActivePdfSelection.IsKeyboardFocusWithin)
             {
                 PdfSurface.UpdateLayout();
-                ActivePdfSelection.Focus();
+                FocusPdfPageWithoutScrolling();
             }
             UpdateActivePdfPage();
             UpdatePdfSpreadStatus();
@@ -209,21 +251,39 @@ public partial class MainWindow
         AutomationProperties.SetName(selection, $"{(pdf is FixedEpubPageBook ? "EPUB" : "PDF")} 第 {page + 1} 页正文");
     }
 
-    private async Task ChangePdfPageAsync(int index)
+    private async Task ChangePdfPageAsync(int index, CancellationToken navigationToken = default, bool savePosition = true)
     {
-        if (pdf == null) return;
+        if (pdf == null || navigationToken.IsCancellationRequested) return;
         DismissInlineSelection();
         var next = Math.Clamp(index, 0, pdf.PageCount - 1);
         if (fixedFootnoteAnchor is { } note && note.Link.SourcePage != next) ClosePanel(false);
-        if (pdfSpread == WantsPdfSpread && pdfSpread && PdfSelectionFor(next) is { } displayed)
-            ActivatePdfPage(displayed);
-        else if (!await RenderPdfPageAsync(next, resetScroll: true)) return;
+        if (continuous && HasContinuousPdf && continuousPdfLeaves.GetValueOrDefault(next) is { Image.Source: not null } leaf)
+        {
+            updatingPdfPages = true;
+            try
+            {
+                var previous = ActivePdfSelection;
+                pdfPage = next;
+                if (!ReferenceEquals(previous, leaf.Selection)) previous.ClearSelection();
+                ClearFixedChapterPosition();
+                pdfScrollRequestedOffset = null;
+                pdfScrollOverflow = 0;
+                AlignPdfContinuousPage(leaf);
+                UpdateActivePdfPage();
+            }
+            finally { updatingPdfPages = false; }
+            QueueContinuousPdfRewindow();
+        }
+        else if (pdfSpread == WantsPdfSpread && pdfSpread && PdfSelectionFor(next) is { } displayed)
+            ActivatePdfPage(displayed, savePosition: false);
+        else if (!await RenderPdfPageAsync(next, resetScroll: true, navigationToken: navigationToken)) return;
         SetProgress();
-        SaveCurrentPosition();
+        if (savePosition) SaveCurrentPosition();
     }
 
     private int NextPdfPage(int direction)
     {
+        if (continuous) return pdfPage + direction;
         if (pdf is FixedEpubPageBook)
         {
             if (pdfFacingPage < 0) return pdfPage + direction;
@@ -234,6 +294,9 @@ public partial class MainWindow
 
     private void ResetPdfSelection()
     {
+        ResetFixedChapterNavigation();
+        ResetContinuousPdf();
+        pdfScrollSourceSizes.Clear();
         pdfPrimaryPage = pdfFacingPage = -1;
         pdfSpread = false;
         ResetPdfText();
@@ -255,7 +318,8 @@ public partial class MainWindow
         PdfFacingSelection.SetPage(null);
     }
 
-    private Task? ActivePdfTextLoad => ReferenceEquals(ActivePdfSelection, PdfSelection) ? pdfTextLoad : pdfFacingTextLoad;
+    private Task? ActivePdfTextLoad => HasContinuousPdf ? CurrentContinuousPdfLeaf?.TextLoad :
+        ReferenceEquals(ActivePdfSelection, PdfSelection) ? pdfTextLoad : pdfFacingTextLoad;
 
     private async Task LoadPdfTextAsync(IPageBook source, int page, PdfSelectionLayer layer, CancellationToken token,
         PdfSelectionLayer.TextSelection? selection)
@@ -273,6 +337,13 @@ public partial class MainWindow
         catch (Exception error)
         {
             System.Diagnostics.Trace.TraceWarning($"Fixed page text extraction failed on page {page + 1}: {error.Message}");
+        }
+        finally
+        {
+            if (ReferenceEquals(pdf, source) && source is PdfBook original && book is { } opened &&
+                !opened.Display.DetailsChecked && reading is { IsCancellationRequested: false } session &&
+                original.TakeReadDetails() is { } details)
+                _ = CacheOpenedBookMetadataAsync(opened, session.Token, details);
         }
     }
 

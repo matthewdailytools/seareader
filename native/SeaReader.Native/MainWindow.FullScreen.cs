@@ -20,15 +20,21 @@ public partial class MainWindow
     private async Task ToggleReaderFullScreenAsync()
     {
         if (book is not { } opened || reading is not { } session || closing || moving || turningPage ||
-            seekingPosition || switchingReaderFullScreen) return;
+            seekingPosition || switchingReaderFullScreen || verticalReflowing || verticalScrolling) return;
 
         var entering = !IsReaderFullScreen;
-        var textLocation = text == null ? (ReaderLocation?)null : CaptureLayoutLocation();
+        var vertical = HasVerticalEpub;
+        var textLocation = text == null ? (ReaderLocation?)null : vertical ? CaptureReaderLocation() : CaptureLayoutLocation();
         var pdfLocation = ReadPdfFullScreenLocation();
+        var restoreWindowedScroll = false;
         if (!entering)
         {
             if (continuous && textLocation is { } current && continuousFullScreenLocation is { } remembered &&
-                SameReaderLocation(current, remembered.FullScreen)) textLocation = remembered.Windowed;
+                SameReaderLocation(current, remembered.FullScreen))
+            {
+                textLocation = remembered.Windowed;
+                restoreWindowedScroll = true;
+            }
             if (pdfLocation is { } viewport && pdfFullScreenLocation is { } pdfRemembered &&
                 SamePdfFullScreenLocation(viewport, pdfRemembered.FullScreen)) pdfLocation = pdfRemembered.Windowed;
         }
@@ -36,7 +42,7 @@ public partial class MainWindow
         var previousResize = pageResizeLocation;
         var previousSpread = spreadReflowLocation;
         var previousPageLayout = paginationLayout;
-        if (!continuous && textLocation is { } pagedPosition)
+        if (!vertical && !continuous && textLocation is { } pagedPosition)
         {
             if (HasSpread) spreadReflowLocation = pagedPosition;
             else pageResizeLocation = pagedPosition;
@@ -46,6 +52,7 @@ public partial class MainWindow
         try
         {
             readerFullScreen ??= new ReaderFullScreenWindow(this);
+            if (entering) SetReaderCaptionIntegration(false);
             var changed = entering ? readerFullScreen.TryEnter() : readerFullScreen.Exit();
             UpdateReaderFullScreenControls();
             if (!changed)
@@ -57,6 +64,7 @@ public partial class MainWindow
             }
 
             ResetFullScreenLocations();
+            ResetReaderScrollWheel();
             SetControls(false);
             ResetPageTransition();
             await Dispatcher.InvokeAsync(UpdateLayout, DispatcherPriority.Loaded);
@@ -69,11 +77,23 @@ public partial class MainWindow
                     pdfPage == pdfPosition.Page && pdfZoom == pdfPosition.Zoom && !closing)
                 {
                     PdfSurface.UpdateLayout();
-                    PdfSurface.ScrollToHorizontalOffset(pdfPosition.X * ActivePdfPageHost.ActualWidth);
-                    PdfSurface.ScrollToVerticalOffset(pdfPosition.Y * ActivePdfPageHost.ActualHeight);
-                    PdfSurface.UpdateLayout();
+                    RestorePdfViewportAnchor(new PdfViewportAnchor(pdfPosition.Page, pdfPosition.X, pdfPosition.Y));
                     if (entering && ReadPdfFullScreenLocation() is { } displayed)
                         pdfFullScreenLocation = (pdfPosition, displayed);
+                }
+            }
+            else if (vertical)
+            {
+                // Match the old reading position against the new strip only after the WebView has laid it out.
+                await ResizeVerticalEpubAsync(duringFullScreenTransition: true);
+                if (!ReferenceEquals(book, opened) || !ReferenceEquals(reading, session) || closing) return;
+                if (continuous && textLocation is { } scrollPosition)
+                {
+                    if (restoreWindowedScroll && verticalState is { } state &&
+                        CanRestoreVerticalScroll(state, scrollPosition.VerticalScroll, scrollPosition.VerticalAnchor))
+                        await RestoreReaderLocationAsync(scrollPosition);
+                    if (entering && ReferenceEquals(book, opened) && ReferenceEquals(reading, session))
+                        continuousFullScreenLocation = (scrollPosition, CaptureReaderLocation());
                 }
             }
             else if (continuous && textLocation is { } scrollPosition)
@@ -122,14 +142,15 @@ public partial class MainWindow
         ReaderFullScreenMenu.Header = label;
         AutomationProperties.SetName(ReaderFullScreenMenu, label);
         ExitReaderFullScreenButton.Visibility = IsReaderFullScreen ? Visibility.Visible : Visibility.Collapsed;
+        if (!IsReaderFullScreen) UpdateNativeReaderCaption();
+        UpdateReaderHeaderVisibility();
+        UpdateReaderHeaderDensity(ReaderSurface.ActualWidth);
     }
 
     private PdfFullScreenLocation? ReadPdfFullScreenLocation()
     {
-        if (pdf is not { } document || ActivePdfPageHost.ActualWidth <= 0 || ActivePdfPageHost.ActualHeight <= 0) return null;
-        return new PdfFullScreenLocation(document, pdfPage, pdfZoom,
-            PdfSurface.HorizontalOffset / ActivePdfPageHost.ActualWidth,
-            PdfSurface.VerticalOffset / ActivePdfPageHost.ActualHeight);
+        return pdf is { } document && CapturePdfViewportAnchor() is { } position
+            ? new PdfFullScreenLocation(document, pdfPage, pdfZoom, position.X, position.Y) : null;
     }
 
     private static bool SamePdfFullScreenLocation(PdfFullScreenLocation a, PdfFullScreenLocation b) =>

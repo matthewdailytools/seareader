@@ -14,7 +14,14 @@ using System.Xml.Linq;
 
 namespace SeaReader.Native;
 
-public sealed record EpubChapter(string Title, string Href);
+internal enum EpubReadingFlow { Auto, Paginated, ScrolledDocument, ScrolledContinuous }
+
+public sealed record EpubChapter(string Title, string Href)
+{
+    internal FixedEpubPageSide SpreadSide { get; init; } = FixedEpubPageSide.Auto;
+    internal FixedEpubSpreadPolicy SpreadPolicy { get; init; } = FixedEpubSpreadPolicy.Auto;
+    internal EpubReadingFlow ReadingFlow { get; init; } = EpubReadingFlow.Auto;
+}
 
 public sealed partial class EpubDocument : IChapterBook
 {
@@ -48,7 +55,8 @@ public sealed partial class EpubDocument : IChapterBook
         IReadOnlyDictionary<string, int> chaptersByPath, EpubLegacyCfiStep spineElement, EpubTocEntry[] navigation,
         EpubPrintedPage[] printedPages, (int Chapter, string Fragment)? readingStart,
         string? publicationLanguage, IReadOnlyDictionary<string, string> textManifestMediaTypes, Dictionary<string, ManifestItem> rasterManifestItems,
-        (string Title, string Author) metadata, bool rightToLeftPageProgression, FixedEpubLayout? fixedLayout)
+        (string Title, string Author) metadata, bool? explicitRightToLeftPageProgression, FixedEpubLayout? fixedLayout,
+        EpubReadingFlow readingFlow, Dictionary<string, ManifestItem> manifestItems)
     {
         _path = path;
         Chapters = Array.AsReadOnly(chapters);
@@ -59,19 +67,33 @@ public sealed partial class EpubDocument : IChapterBook
         _publicationLanguage = publicationLanguage;
         _textManifestMediaTypes = textManifestMediaTypes;
         _rasterManifestItems = rasterManifestItems;
+        _readerAssets = new Lazy<EpubReaderAssets>(() => new EpubReaderAssets(path, manifestItems.Values
+            .Select(item => (item.Path, item.MediaType))));
         Navigation = Array.AsReadOnly(navigation);
         PrintedPages = Array.AsReadOnly(printedPages);
         ReadingStart = readingStart;
         PublicationTitle = metadata.Title;
         PublicationAuthor = metadata.Author;
-        RightToLeftPageProgression = rightToLeftPageProgression;
+        ExplicitRightToLeftPageProgression = explicitRightToLeftPageProgression;
         FixedLayout = fixedLayout;
+        ReadingFlow = readingFlow;
+        HasAuthoredReadingFlow = chapters.Any(chapter => chapter.ReadingFlow != EpubReadingFlow.Auto);
+        HasAuthoredReflowSpreads = fixedLayout == null && chapters.Any(chapter =>
+            chapter.SpreadSide != FixedEpubPageSide.Auto || chapter.SpreadPolicy != FixedEpubSpreadPolicy.Auto);
+        RequiresSingleReflowPage = fixedLayout == null && chapters.Length > 0 &&
+            chapters.All(chapter => chapter.SpreadPolicy == FixedEpubSpreadPolicy.None ||
+                chapter.SpreadSide == FixedEpubPageSide.Center);
     }
 
     public IReadOnlyList<EpubChapter> Chapters { get; }
     internal string PublicationTitle { get; }
     internal string PublicationAuthor { get; }
-    internal bool RightToLeftPageProgression { get; }
+    internal bool? ExplicitRightToLeftPageProgression { get; }
+    internal bool RightToLeftPageProgression => ExplicitRightToLeftPageProgression == true;
+    internal bool HasAuthoredReflowSpreads { get; }
+    internal bool RequiresSingleReflowPage { get; }
+    internal EpubReadingFlow ReadingFlow { get; }
+    internal bool HasAuthoredReadingFlow { get; }
 
     public static Task<EpubDocument> LoadAsync(string path, CancellationToken ct = default) =>
         Task.Run(() => Load(path, ct), ct);
@@ -135,9 +157,16 @@ public sealed partial class EpubDocument : IChapterBook
                 if (entry.Path is { } href && entry.Title.Length != 0) labels.TryAdd(href, entry.Title);
 
             var metadata = FindChild(package.Root, "metadata");
-            var rightToLeft = ((string?)spine.Attribute("page-progression-direction"))?.Trim() == "rtl";
+            bool? rightToLeft = ((string?)spine.Attribute("page-progression-direction"))?.Trim() switch
+            {
+                "rtl" => true,
+                "ltr" => false,
+                _ => null
+            };
             var references = spine.Elements().Where(element => element.Name.LocalName == "itemref").ToArray();
-            var fixedLayout = TryReadFixedLayout(path, archive, metadata, references, items, labels, rightToLeft, ct);
+            var defaultSpread = ParseSpread(ReadRenderingProperty(metadata, "rendition:spread")) ?? FixedEpubSpreadPolicy.Auto;
+            var fixedLayout = TryReadFixedLayout(path, archive, metadata, references, items, labels, rightToLeft == true, defaultSpread, ct);
+            var readingFlow = EpubReadingFlow.Auto;
             var chapters = new List<EpubChapter>();
             var indexes = new List<int>();
             var spineIds = new List<string?>();
@@ -145,13 +174,19 @@ public sealed partial class EpubDocument : IChapterBook
             {
                 foreach (var page in fixedLayout.Pages)
                 {
-                    chapters.Add(new EpubChapter(page.Title, page.Path));
+                    chapters.Add(new EpubChapter(page.Title, page.Path)
+                    {
+                        SpreadSide = page.Side,
+                        SpreadPolicy = page.SpreadPolicy
+                    });
                     indexes.Add(page.SpineIndex);
                     spineIds.Add(page.SpineId);
                 }
             }
             else
             {
+                var defaultFixed = ReadRenderingProperty(metadata, "rendition:layout") == "pre-paginated";
+                var defaultFlow = ParseReadingFlow(ReadRenderingProperty(metadata, "rendition:flow")) ?? EpubReadingFlow.Auto;
                 for (int originalIndex = 0; originalIndex < references.Length; originalIndex++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -160,7 +195,23 @@ public sealed partial class EpubDocument : IChapterBook
                     if (id is not null && items.TryGetValue(id, out var item) &&
                         (item.MediaType is "application/xhtml+xml" or "text/html") && archive.GetEntry(item.Path) is not null)
                     {
-                        chapters.Add(new EpubChapter(labels.GetValueOrDefault(item.Path) ?? $"第 {chapters.Count + 1} 章", item.Path));
+                        var properties = ReadSpineProperties(reference);
+                        var isReflowable = properties.FirstOrDefault(property =>
+                            property is "rendition:layout-pre-paginated" or "rendition:layout-reflowable") switch
+                        {
+                            "rendition:layout-pre-paginated" => false,
+                            "rendition:layout-reflowable" => true,
+                            _ => !defaultFixed
+                        };
+                        if (isReflowable) readingFlow = defaultFlow;
+                        chapters.Add(new EpubChapter(labels.GetValueOrDefault(item.Path) ?? $"第 {chapters.Count + 1} 章", item.Path)
+                        {
+                            SpreadSide = ReadSpreadSide(properties),
+                            SpreadPolicy = ReadOverride(properties, "rendition:spread-", ParseSpread) ?? defaultSpread,
+                            ReadingFlow = isReflowable
+                                ? ReadOverride(properties, "rendition:flow-", ParseReadingFlow) ?? defaultFlow
+                                : EpubReadingFlow.Auto
+                        });
                         indexes.Add(originalIndex);
                         spineIds.Add((string?)reference.Attribute("id"));
                     }
@@ -180,7 +231,8 @@ public sealed partial class EpubDocument : IChapterBook
             var spineElement = new EpubLegacyCfiStep(spine.ElementsBeforeSelf().Count(), (string?)spine.Attribute("id"));
             return new EpubDocument(path, [.. chapters], [.. indexes], [.. spineIds], chaptersByPath, spineElement, navigation,
                 printedPages, readingStart,
-                publicationLanguage, textMediaTypes, rasterItems, ReadPublicationTitleAndAuthor(metadata), rightToLeft, fixedLayout);
+                publicationLanguage, textMediaTypes, rasterItems, ReadPublicationTitleAndAuthor(metadata), rightToLeft,
+                fixedLayout, readingFlow, items);
         }
         catch (XmlException ex)
         {
@@ -188,14 +240,26 @@ public sealed partial class EpubDocument : IChapterBook
         }
     }
 
-    private (string Text, string? Language) ReadChapter(EpubChapter chapter, CancellationToken ct, Dictionary<string, int>? anchors = null,
+    private static EpubReadingFlow? ParseReadingFlow(string? value) => value switch
+    {
+        "auto" => EpubReadingFlow.Auto,
+        "paginated" => EpubReadingFlow.Paginated,
+        "scrolled-doc" => EpubReadingFlow.ScrolledDocument,
+        "scrolled-continuous" => EpubReadingFlow.ScrolledContinuous,
+        _ => null
+    };
+
+    private (string Text, string? Language) ReadChapter(EpubChapter chapter, CancellationToken ct, Dictionary<string, EpubAnchor>? anchors = null,
         List<TextStyleSpan>? styles = null, ReferenceCollector? references = null, EpubLegacyAnchor? legacyAnchor = null,
-        IllustrationCollector? illustrations = null)
+        IllustrationCollector? illustrations = null, List<TextHeadingSpan>? headings = null, List<int>? structuralSpacers = null,
+        List<TextDirectionSpan>? directions = null)
     {
         using var archive = ZipFile.OpenRead(_path);
         var entry = GetEntry(archive, chapter.Href, ChapterLimit);
         var result = ReadXhtml(entry, chapter.Title, ct,
-            reader => ExtractChapterText(reader, ct, anchors, styles, references, legacyAnchor: legacyAnchor, illustrations: illustrations),
+            reader => ExtractChapterText(reader, ct, anchors, styles, references, legacyAnchor: legacyAnchor,
+                illustrations: illustrations, headings: headings, structuralSpacers: structuralSpacers,
+                direction: directions == null ? null : new ChapterDirectionCollector(directions)),
             ClearMetadata);
         illustrations?.ReadImages(archive, result.Text.Length, ct);
         return result;
@@ -207,6 +271,9 @@ public sealed partial class EpubDocument : IChapterBook
             references?.Clear();
             legacyAnchor?.Reset();
             illustrations?.Clear();
+            headings?.Clear();
+            structuralSpacers?.Clear();
+            directions?.Clear();
         }
     }
 
@@ -248,19 +315,25 @@ public sealed partial class EpubDocument : IChapterBook
         }
     }
 
-    private static (string Text, string? Language) ExtractChapterText(XmlReader reader, CancellationToken ct, Dictionary<string, int>? anchors,
+    private static (string Text, string? Language) ExtractChapterText(XmlReader reader, CancellationToken ct, Dictionary<string, EpubAnchor>? anchors,
         List<TextStyleSpan>? styles, ReferenceCollector? references = null, int excerptLimit = int.MaxValue,
-        Func<XmlReader, bool>? stopBefore = null, EpubLegacyAnchor? legacyAnchor = null, IllustrationCollector? illustrations = null)
+        Func<XmlReader, bool>? stopBefore = null, EpubLegacyAnchor? legacyAnchor = null, IllustrationCollector? illustrations = null,
+        List<TextHeadingSpan>? headings = null, List<int>? structuralSpacers = null, ChapterDirectionCollector? direction = null,
+        TextEmphasis inheritedEmphasis = TextEmphasis.None)
     {
         var text = new StringBuilder();
         var pendingAnchors = anchors == null ? null : new List<string>();
         Stack<(int Depth, TextEmphasis Parent)>? styleStack = null;
-        var emphasis = TextEmphasis.None;
+        (int Depth, int Offset, int Level)? heading = null;
+        var emphasis = inheritedEmphasis;
         var spaceEmphasis = TextEmphasis.None;
+        ChapterDirection spaceDirection = default;
         string? language = null;
         bool pendingSpace = false;
         bool pendingLegacyOffset = false;
         int ignoredDepth = -1;
+        int lastAuthoredBreakEnd = -1;
+        int nextIllustrationIndex = 0;
         while (reader.Read())
         {
             ct.ThrowIfCancellationRequested();
@@ -280,12 +353,13 @@ public sealed partial class EpubDocument : IChapterBook
                     if (!reader.IsEmptyElement) ignoredDepth = reader.Depth;
                     continue;
                 }
+                direction?.Enter(reader);
                 if (styles != null &&
                     (reader.Depth == 0 && name.Equals("html", StringComparison.OrdinalIgnoreCase) ||
                      reader.Depth <= 1 && name.Equals("body", StringComparison.OrdinalIgnoreCase)))
                     language = ReadChapterLanguage(reader) ?? language;
                 if (references != null && name.Equals("a", StringComparison.OrdinalIgnoreCase) && !reader.IsEmptyElement)
-                    references.Begin(reader, text.Length);
+                    references.Begin(reader, text.Length, direction?.Current.Scope);
                 if (anchors != null)
                 {
                     AddAnchor(reader.GetAttribute("id"));
@@ -298,31 +372,45 @@ public sealed partial class EpubDocument : IChapterBook
                     (styleStack ??= new()).Push((reader.Depth, emphasis));
                     emphasis |= added;
                 }
-                if (name.Equals("br", StringComparison.OrdinalIgnoreCase)) AddBreak(1);
-                else if (ParagraphElements.Contains(name)) AddBreak(2);
+                if (name.Equals("br", StringComparison.OrdinalIgnoreCase)) AddBreak(1, authored: true);
+                else if (ParagraphElements.Contains(name))
+                {
+                    AddBreak(2);
+                    if (headings != null && heading == null && !reader.IsEmptyElement && ReadHeadingLevel(reader) is > 0 and var level)
+                        heading = (reader.Depth, text.Length, level);
+                }
                 else if (name.Equals("div", StringComparison.OrdinalIgnoreCase)) AddBreak(1);
                 else if (name.Equals("img", StringComparison.OrdinalIgnoreCase))
                 {
+                    int figure = TakeIllustrationIndex();
                     var alternative = reader.GetAttribute("alt");
                     int offset = text.Length;
                     if (alternative != null) AddText(alternative);
                     if (offset < text.Length && text[offset] == ' ') offset++;
-                    illustrations?.Add(reader.GetAttribute("src"), offset, alternative);
+                    illustrations?.Add(figure, reader.GetAttribute("src"), offset, alternative, text.Length - offset);
                 }
-                else if (illustrations != null && name == "image" && reader.NamespaceURI == Svg.NamespaceName)
+                else if (name == "image" && reader.NamespaceURI == Svg.NamespaceName)
                 {
-                    illustrations.Add(reader.GetAttribute("href") ?? reader.GetAttribute("href", XLink.NamespaceName),
+                    int figure = TakeIllustrationIndex();
+                    illustrations?.Add(figure, reader.GetAttribute("href") ?? reader.GetAttribute("href", XLink.NamespaceName),
                         text.Length, reader.GetAttribute("aria-label"));
                 }
+                if (reader.IsEmptyElement) direction?.Exit(reader.Depth);
             }
             else if (reader.NodeType == XmlNodeType.EndElement)
             {
                 references?.Complete(reader.Depth, text);
                 if (styleStack?.Count > 0 && styleStack.Peek().Depth == reader.Depth)
                     emphasis = styleStack.Pop().Parent;
+                if (heading is { } current && current.Depth == reader.Depth)
+                {
+                    AddHeading(current.Offset, current.Level);
+                    heading = null;
+                }
                 if (ParagraphElements.Contains(reader.LocalName)) AddBreak(2);
                 else if (reader.LocalName.Equals("div", StringComparison.OrdinalIgnoreCase)) AddBreak(1);
                 else if (reader.LocalName.Equals("td", StringComparison.OrdinalIgnoreCase)) QueueSpace();
+                direction?.Exit(reader.Depth);
             }
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
             {
@@ -332,19 +420,31 @@ public sealed partial class EpubDocument : IChapterBook
 
         var result = text.ToString().TrimEnd();
         if (excerptLimit != int.MaxValue && result.Length > 0 && char.IsHighSurrogate(result[^1])) result = result[..^1];
+        if (structuralSpacers is { Count: > 0 } && structuralSpacers[^1] >= result.Length)
+            structuralSpacers.RemoveAt(structuralSpacers.Count - 1);
         SetPendingOffsets(result.Length);
         if (pendingLegacyOffset) legacyAnchor!.Resolve(result.Length);
         return (result, language);
 
         void AddAnchor(string? id)
         {
-            if (!string.IsNullOrEmpty(id) && anchors!.TryAdd(id, 0)) pendingAnchors!.Add(id);
+            if (!string.IsNullOrEmpty(id) && anchors!.TryAdd(id, default)) pendingAnchors!.Add(id);
+        }
+
+        int TakeIllustrationIndex()
+        {
+            int index = nextIllustrationIndex++;
+            if (pendingAnchors != null)
+                foreach (var id in pendingAnchors)
+                    if (anchors![id] is { Illustration: null } anchor)
+                        anchors[id] = anchor with { Illustration = index };
+            return index;
         }
 
         void SetPendingOffsets(int offset)
         {
             if (pendingAnchors == null) return;
-            foreach (var id in pendingAnchors) anchors![id] = offset;
+            foreach (var id in pendingAnchors) anchors![id] = anchors[id] with { SourceOffset = offset };
             pendingAnchors.Clear();
         }
 
@@ -374,6 +474,8 @@ public sealed partial class EpubDocument : IChapterBook
             }
             bool resolveAnchors = pendingAnchors is { Count: > 0 };
             int start = text.Length;
+            var activeDirection = direction?.Current ?? default;
+            int directionStart = start;
             foreach (var character in value)
             {
                 if (text.Length >= excerptLimit) break;
@@ -390,6 +492,11 @@ public sealed partial class EpubDocument : IChapterBook
                         AddStyle(text.Length, 1, spaceEmphasis);
                         start = text.Length + 1;
                     }
+                    if (spaceDirection != activeDirection)
+                    {
+                        direction?.Add(text.Length, 1, spaceDirection);
+                        directionStart = text.Length + 1;
+                    }
                     text.Append(' ');
                 }
                 if (resolveAnchors)
@@ -401,11 +508,16 @@ public sealed partial class EpubDocument : IChapterBook
                 if (text.Length < excerptLimit) text.Append(character);
             }
             AddStyle(start, text.Length - start, emphasis);
+            direction?.Add(directionStart, text.Length - directionStart, activeDirection);
         }
 
         void QueueSpace()
         {
-            if (!pendingSpace) spaceEmphasis = emphasis;
+            if (!pendingSpace)
+            {
+                spaceEmphasis = emphasis;
+                spaceDirection = direction?.Current ?? default;
+            }
             pendingSpace = true;
         }
 
@@ -420,13 +532,34 @@ public sealed partial class EpubDocument : IChapterBook
             else styles.Add(new TextStyleSpan(start, length, style));
         }
 
-        void AddBreak(int count)
+        void AddHeading(int start, int level)
+        {
+            int end = text.Length;
+            while (start < end && char.IsWhiteSpace(text[start])) start++;
+            while (end > start && char.IsWhiteSpace(text[end - 1])) end--;
+            if (end > start) headings!.Add(new TextHeadingSpan(start, end - start, level));
+        }
+
+        void AddBreak(int count, bool authored = false)
         {
             pendingSpace = false;
             if (text.Length == 0) return;
+            var before = text.Length;
             int existing = 0;
             while (existing < text.Length && existing < count && text[text.Length - 1 - existing] == '\n') existing++;
             text.Append('\n', Math.Min(count - existing, excerptLimit - text.Length));
+            if (structuralSpacers == null) return;
+            if (authored)
+            {
+                lastAuthoredBreakEnd = text.Length;
+                if (structuralSpacers.Count > 0 && structuralSpacers[^1] == text.Length - 1)
+                    structuralSpacers.RemoveAt(structuralSpacers.Count - 1);
+            }
+            else if (count == 2 && before < text.Length && before != lastAuthoredBreakEnd)
+            {
+                // The second newline is generated block spacing. Keep its original text offset.
+                structuralSpacers.Add(text.Length - 1);
+            }
         }
     }
 

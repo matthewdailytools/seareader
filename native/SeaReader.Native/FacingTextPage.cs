@@ -21,11 +21,16 @@ internal sealed class FacingTextPage(RichTextBox body, RoutedEventHandler openIl
     private TextPageStart? displayedPage;
     private Size displayedViewport;
     private bool displayedHyphenation;
+    private int displayedWordSpacing;
 
     internal TextDocument? Document { get; private set; }
     internal int Chapter { get; private set; } = -1;
     internal IReadOnlyList<(Paragraph Paragraph, TextLine Line)> Rows => rows;
     internal bool IsUpdating { get; private set; }
+    internal double? AlignedPageTop => Document?.HasIllustrations == false && viewport != null && rows.Count > 0
+        ? Origin + viewport.VerticalOffset : null;
+
+    private double Origin => heading == null ? RowTop(0) : ParagraphTop(heading);
     internal string SelectedText
     {
         get
@@ -37,7 +42,8 @@ internal sealed class FacingTextPage(RichTextBox body, RoutedEventHandler openIl
     }
 
     internal void Show(TextDocument document, int chapter, string? chapterTitle, TextPageStart page,
-        double fontSize, double lineHeight, bool bold = false, TextAlignment alignment = TextAlignment.Left, bool hyphenation = false)
+        double fontSize, double lineHeight, bool bold = false, TextAlignment alignment = TextAlignment.Left, bool hyphenation = false,
+        int wordSpacing = TextPagination.DefaultWordSpacing)
     {
         if (IsUpdating) return;
         IsUpdating = true;
@@ -51,7 +57,7 @@ internal sealed class FacingTextPage(RichTextBox body, RoutedEventHandler openIl
             bool sameDocument = ReferenceEquals(Document, document) && Chapter == chapter && title == chapterTitle &&
                 flow.FontSize == fontSize && flow.LineHeight == lineHeight &&
                 flow.FontWeight == (bold ? FontWeights.Bold : FontWeights.Normal) && flow.TextAlignment == alignment &&
-                displayedHyphenation == hyphenation;
+                displayedHyphenation == hyphenation && displayedWordSpacing == wordSpacing;
             if (sameDocument && displayedPage == page && displayedViewport == viewportSize) return;
 
             var index = document.FindLine(page.Offset);
@@ -62,7 +68,8 @@ internal sealed class FacingTextPage(RichTextBox body, RoutedEventHandler openIl
             {
                 var usualCapacity = document.Lines[index].Length >= 512 ? LongLineWindowSize : TextWindowSize;
                 var capacity = Math.Max(usualCapacity, screenRows * 2 + 4);
-                BuildWindow(document, chapter, chapterTitle, index, capacity, fontSize, lineHeight, bold, alignment, hyphenation, viewportSize);
+                BuildWindow(document, chapter, chapterTitle, index, capacity, fontSize, lineHeight, bold, alignment,
+                    hyphenation, wordSpacing, viewportSize);
                 body.UpdateLayout();
             }
             else if (!body.Selection.IsEmpty)
@@ -115,7 +122,7 @@ internal sealed class FacingTextPage(RichTextBox body, RoutedEventHandler openIl
     }
 
     private void BuildWindow(TextDocument document, int chapter, string? chapterTitle, int index, int capacity,
-        double fontSize, double lineHeight, bool bold, TextAlignment alignment, bool hyphenation, Size viewportSize)
+        double fontSize, double lineHeight, bool bold, TextAlignment alignment, bool hyphenation, int wordSpacing, Size viewportSize)
     {
         var flow = new FlowDocument
         {
@@ -126,13 +133,14 @@ internal sealed class FacingTextPage(RichTextBox body, RoutedEventHandler openIl
         windowStart = Math.Clamp(index - capacity / 2, 0, Math.Max(0, document.Lines.Count - capacity));
         windowEnd = Math.Min(windowStart + capacity, document.Lines.Count);
         heading = windowStart == 0 && chapterTitle != null
-            ? TextPagination.CreateHeading(TextPagination.ChapterHeading(document, chapter, chapterTitle), fontSize) : null;
+            ? TextPagination.CreateChapterHeading(document, chapter, chapterTitle, fontSize) : null;
         if (heading != null) flow.Blocks.Add(heading);
         rows.Clear();
         for (var row = windowStart; row < windowEnd; row++)
         {
             var line = document.Lines[row];
-            var paragraph = TextPagination.CreateBodyParagraph(document, line, hyphenation, viewportSize, openIllustration);
+            var paragraph = TextPagination.CreateBodyParagraph(document, line, fontSize, lineHeight,
+                hyphenation, viewportSize, openIllustration, wordSpacing: wordSpacing);
             flow.Blocks.Add(paragraph);
             rows.Add((paragraph, line));
         }
@@ -140,15 +148,16 @@ internal sealed class FacingTextPage(RichTextBox body, RoutedEventHandler openIl
         Chapter = chapter;
         title = chapterTitle;
         displayedHyphenation = hyphenation;
+        displayedWordSpacing = wordSpacing;
         displayedPage = null;
         body.Document = flow;
     }
 
     private double PageTop(TextPageStart page, int index)
     {
-        var origin = heading == null ? RowTop(0) : ParagraphTop(heading);
+        var origin = Origin;
         var fraction = Math.Clamp(page.Fraction, 0, 1);
-        if (page.Offset < 0 && heading != null) return (RowTop(0) - origin) * fraction;
+        if (page.Offset < 0) return heading == null ? 0 : (RowTop(0) - origin) * fraction;
         if (Document?.HasIllustrations == true && viewport is { } scroll) origin = body.Padding.Top - scroll.VerticalOffset;
         if (page.Illustration is int figure && EpubIllustrationLayout.Find(rows[index].Paragraph, figure) is { } container)
             return container.ElementStart.GetCharacterRect(LogicalDirection.Forward).Top - origin;
@@ -157,7 +166,7 @@ internal sealed class FacingTextPage(RichTextBox body, RoutedEventHandler openIl
         var (paragraph, row) = rows[index];
         if (page.SourceOffset >= 0 && ParagraphText.PositionAt(paragraph,
                 Math.Clamp(page.SourceOffset - row.Offset, 0, row.Length)) is { } pointer &&
-            pointer.GetCharacterRect(LogicalDirection.Forward) is { IsEmpty: false } bounds)
+            ParagraphText.PageStartBounds(pointer, displayedWordSpacing) is { IsEmpty: false } bounds)
             return bounds.Top - origin;
         var bottom = index + 1 < rows.Count ? RowTop(index + 1) :
             rows[index].Paragraph.ContentEnd.GetCharacterRect(LogicalDirection.Backward).Bottom;

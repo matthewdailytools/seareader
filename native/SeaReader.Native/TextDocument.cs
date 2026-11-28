@@ -12,6 +12,15 @@ namespace SeaReader.Native;
 internal enum TextEmphasis { None = 0, Bold = 1, Italic = 2 }
 
 internal readonly record struct TextStyleSpan(int Offset, int Length, TextEmphasis Emphasis);
+internal readonly record struct TextHeadingSpan(int Offset, int Length, int Level);
+internal sealed class TextDirectionScope(bool rightToLeft, TextDirectionScope? parent)
+{
+    internal bool RightToLeft { get; } = rightToLeft;
+    internal TextDirectionScope? Parent { get; } = parent;
+}
+
+internal readonly record struct TextDirectionSpan(int Offset, int Length, bool RightToLeft, bool ParagraphRightToLeft,
+    TextDirectionScope? Scope = null);
 
 /// <summary>A decoded text document with stable UTF-16 offsets and indexable display rows.</summary>
 public sealed class TextDocument
@@ -21,6 +30,9 @@ public sealed class TextDocument
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
     private readonly int[] rowStarts;
     private readonly TextStyleSpan[] styles;
+    private readonly TextHeadingSpan[] headings;
+    private readonly TextDirectionSpan[] directions;
+    private readonly int[] structuralSpacers;
     private readonly EpubReference[] references;
     private readonly EpubIllustration[] illustrations;
     private readonly Dictionary<int, int> continuedParagraphs = new();
@@ -28,12 +40,17 @@ public sealed class TextDocument
     static TextDocument() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     private TextDocument(string text, string encodingName, CancellationToken cancellationToken, TextStyleSpan[]? styles = null,
-        string? languageTag = null, EpubReference[]? references = null, EpubIllustration[]? illustrations = null)
+        string? languageTag = null, EpubReference[]? references = null, EpubIllustration[]? illustrations = null,
+        TextHeadingSpan[]? headings = null, int[]? structuralSpacers = null, bool includeTerminalEmptyRow = true,
+        TextDirectionSpan[]? directions = null)
     {
         Text = text;
         EncodingName = encodingName;
         LanguageTag = languageTag;
         this.styles = styles ?? [];
+        this.headings = headings ?? [];
+        this.directions = directions ?? [];
+        this.structuralSpacers = structuralSpacers ?? [];
         this.references = references ?? [];
         this.illustrations = illustrations ?? [];
         var starts = new List<int>();
@@ -58,7 +75,7 @@ public sealed class TextDocument
             paragraphStart = paragraphEnd + 1;
             if (text[paragraphEnd] == '\r' && paragraphStart < text.Length && text[paragraphStart] == '\n')
                 paragraphStart++;
-        } while (true);
+        } while (includeTerminalEmptyRow || paragraphStart < text.Length);
 
         rowStarts = starts.ToArray();
         Lines = new LineCollection(this);
@@ -70,12 +87,81 @@ public sealed class TextDocument
     internal string? LanguageTag { get; }
     internal bool HasReferences => references.Length != 0;
     internal bool HasIllustrations => illustrations.Length != 0;
+    internal EpubIllustration? StandaloneIllustration => illustrations is [var figure] && Lines.Count == 1 &&
+        figure.Offset == 0 && (string.IsNullOrWhiteSpace(Text) || Text == figure.AlternativeText.Trim()) ? figure : null;
+    internal bool HasHeadings => headings.Length != 0;
+    internal bool HasTextFormatting => styles.Length != 0 || directions.Length != 0;
+    internal bool HasLeadingHeading => HasHeadings && headings[0].Offset == 0;
+    internal bool HasStructuralSpacers => structuralSpacers.Length != 0;
+
+    internal bool IsStructuralSpacer(TextLine line) => line.Length == 0 &&
+        Array.BinarySearch(structuralSpacers, line.Offset) >= 0;
+
+    internal EpubIllustration? LastIllustrationBefore(int? offset)
+    {
+        for (var index = illustrations.Length - 1; index >= 0; index--)
+            if (!offset.HasValue || illustrations[index].Offset < offset.Value) return illustrations[index];
+        return null;
+    }
+
+    internal TextPageStart ResolveIllustrationPosition(TextPageStart position)
+    {
+        foreach (var illustration in illustrations)
+            if (illustration.Index == position.Illustration) return position with { Offset = illustration.Offset };
+        return position with { Illustration = null };
+    }
 
     public static TextDocument FromText(string value) => new(value, "utf-8", CancellationToken.None);
 
     internal static TextDocument FromText(string value, TextStyleSpan[] styles, CancellationToken ct, string? languageTag = null,
-        EpubReference[]? references = null, EpubIllustration[]? illustrations = null) =>
-        new(value, "utf-8", ct, styles, languageTag, references, illustrations);
+        EpubReference[]? references = null, EpubIllustration[]? illustrations = null, TextHeadingSpan[]? headings = null,
+        int[]? structuralSpacers = null, TextDirectionSpan[]? directions = null) =>
+        new(value, "utf-8", ct, styles, languageTag, references, illustrations, headings, structuralSpacers, directions: directions);
+
+    internal bool IsParagraphRightToLeft(int paragraphOffset)
+    {
+        int start = FirstDirectionAtOrAfter(paragraphOffset);
+        return start < directions.Length && directions[start].Offset <= paragraphOffset && directions[start].ParagraphRightToLeft;
+    }
+
+    internal ReadOnlySpan<TextDirectionSpan> GetTextDirections(TextLine line)
+    {
+        if (line.Length == 0 || directions.Length == 0) return [];
+        int start = FirstDirectionAtOrAfter(line.Offset);
+        int end = start;
+        int limit = line.Offset + line.Length;
+        while (end < directions.Length && directions[end].Offset < limit) end++;
+        return directions.AsSpan(start, end - start);
+    }
+
+    private int FirstDirectionAtOrAfter(int offset)
+    {
+        int start = 0;
+        int end = directions.Length;
+        while (start < end)
+        {
+            int middle = start + (end - start) / 2;
+            var direction = directions[middle];
+            if (direction.Offset + direction.Length <= offset) start = middle + 1;
+            else end = middle;
+        }
+        return start;
+    }
+
+    internal int GetHeadingLevel(TextLine line)
+    {
+        if (!HasHeadings || line.Length == 0) return 0;
+        int first = 0;
+        int end = headings.Length;
+        while (first < end)
+        {
+            int middle = first + (end - first) / 2;
+            var heading = headings[middle];
+            if (heading.Offset + heading.Length <= line.Offset) first = middle + 1;
+            else end = middle;
+        }
+        return first < headings.Length && headings[first].Offset < line.Offset + line.Length ? headings[first].Level : 0;
+    }
 
     internal ReadOnlySpan<EpubIllustration> GetIllustrations(TextLine line)
     {
@@ -192,7 +278,7 @@ public sealed class TextDocument
             1201 => "utf-16be",
             _ => reader.CurrentEncoding.WebName,
         };
-        return new TextDocument(text, name, cancellationToken);
+        return new TextDocument(text, name, cancellationToken, includeTerminalEmptyRow: false);
     }
 
     private static Encoding ResolveEncoding(string name) => name.ToLowerInvariant() switch

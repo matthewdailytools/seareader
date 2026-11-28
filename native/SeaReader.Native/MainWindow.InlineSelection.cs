@@ -17,11 +17,7 @@ public partial class MainWindow
     private void InitializeInlineSelectionTools()
     {
         foreach (var body in new FrameworkElement[] { TextList, FacingTextList, PdfSelection, PdfFacingSelection })
-        {
-            body.AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler(OnInlineSelectionReleased), handledEventsToo: true);
-            body.AddHandler(ContextMenuService.ContextMenuOpeningEvent,
-                new ContextMenuEventHandler((_, _) => DismissInlineSelection()), handledEventsToo: true);
-        }
+            AttachInlineSelectionTools(body);
         PdfSurface.ScrollChanged += (_, e) =>
         {
             if (e.HorizontalChange != 0 || e.VerticalChange != 0 || e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0 ||
@@ -42,6 +38,13 @@ public partial class MainWindow
             button.Content = label;
             AutomationProperties.SetName(button, name);
         }
+    }
+
+    private void AttachInlineSelectionTools(FrameworkElement body)
+    {
+        body.AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler(OnInlineSelectionReleased), handledEventsToo: true);
+        body.AddHandler(ContextMenuService.ContextMenuOpeningEvent,
+            new ContextMenuEventHandler((_, _) => DismissInlineSelection()), handledEventsToo: true);
     }
 
     private void OnInlineSelectionReleased(object sender, MouseButtonEventArgs e)
@@ -123,8 +126,7 @@ public partial class MainWindow
         InlineSelectionCard.MaxWidth = ReaderSurface.ActualWidth - 2 * inset;
         InlineSelectionCard.Measure(new Size(InlineSelectionCard.MaxWidth, double.PositiveInfinity));
         var size = InlineSelectionCard.DesiredSize;
-        var top = ReaderHeader.IsVisible
-            ? ReaderHeader.TranslatePoint(new Point(0, ReaderHeader.ActualHeight), ReaderSurface).Y + 4 : inset;
+        var top = Math.Max(inset, ReaderHeaderBottom() + 4);
         var bottom = ReaderToolbar.IsVisible
             ? ReaderToolbar.TranslatePoint(new Point(), ReaderSurface).Y - 4 : ReaderSurface.ActualHeight - inset;
         var above = anchor.Top - size.Height - 6;
@@ -139,6 +141,13 @@ public partial class MainWindow
     private Rect InlineSelectionBounds(InlineReaderSelection current)
     {
         var body = current.Body;
+        if (IsVerticalSelectionBody(body))
+        {
+            if (current.Mark is not { } verticalMark) return ReadVerticalSelectionBounds(body);
+            var markBounds = InReaderBounds(body, verticalMark.Bounds);
+            markBounds.Intersect(VerticalLeafViewportInReader(ReferenceEquals(body, facingVerticalView?.Surface)));
+            return markBounds;
+        }
         var scroll = body is PdfSelectionLayer ? PdfSurface : Descendant<ScrollViewer>(body);
         if (scroll == null || Descendant<ScrollContentPresenter>(scroll) is not { } presenter) return Rect.Empty;
         var transform = body.TransformToVisual(ReaderSurface);

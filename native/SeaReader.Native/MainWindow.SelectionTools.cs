@@ -20,14 +20,18 @@ public partial class MainWindow
     {
         AttachSelectionMenu(TextList);
         AttachSelectionMenu(FacingTextList);
-        AttachSelectionMenu(PdfSelection);
-        AttachSelectionMenu(PdfFacingSelection);
+        AttachPdfSelectionTools(PdfSelection);
+        AttachPdfSelectionTools(PdfFacingSelection);
         CommandManager.AddPreviewExecutedHandler(TextList, OnReaderCopy);
         CommandManager.AddPreviewExecutedHandler(FacingTextList, OnReaderCopy);
         AutomationProperties.SetHelpText(TextList, "选中文字后，右键或按 Shift+F10 打开选区操作。也可右键编辑已有高亮。");
         AutomationProperties.SetHelpText(FacingTextList, AutomationProperties.GetHelpText(TextList));
-        AutomationProperties.SetHelpText(PdfSelection, "拖动选中文字。按 Ctrl+C 复制，或按 Shift+F10 打开选区操作。也可右键编辑已有高亮。");
-        AutomationProperties.SetHelpText(PdfFacingSelection, AutomationProperties.GetHelpText(PdfSelection));
+    }
+
+    private void AttachPdfSelectionTools(PdfSelectionLayer layer)
+    {
+        AttachSelectionMenu(layer);
+        AutomationProperties.SetHelpText(layer, "拖动选中文字。按 Ctrl+C 复制，或按 Shift+F10 打开选区操作。也可右键编辑已有高亮。");
     }
 
     private void AttachSelectionMenu(FrameworkElement target)
@@ -243,6 +247,7 @@ public partial class MainWindow
     {
         clipped = false;
         if (book == null || moving || updatingSpread) return null;
+        if (IsVerticalSelectionBody(target)) return ReadVerticalSelection(target);
         if (target is PdfSelectionLayer layer)
         {
             var page = PdfPageFor(layer);
@@ -269,6 +274,16 @@ public partial class MainWindow
             locationChapter = right.Chapter;
             rows = right.Rows;
         }
+        else if (HasContinuousReflow)
+        {
+            var band = ReadSelectionReflowBand(textBox.Selection, out var crossChapterText);
+            if (crossChapterText != null)
+                return string.IsNullOrWhiteSpace(crossChapterText) ? null : new ReaderSelection(crossChapterText, null);
+            if (band == null) return ReadUnanchoredSelection(textBox);
+            document = band.Document;
+            locationChapter = band.Chapter;
+            rows = band.Rows;
+        }
         if (document == null || rows.Count == 0) return ReadUnanchoredSelection(textBox);
 
         var selected = textBox.Selection;
@@ -293,13 +308,42 @@ public partial class MainWindow
         }
     }
 
+    private ReflowScrollBand? ReadSelectionReflowBand(TextSelection selection, out string? crossChapterText)
+    {
+        ReflowScrollBand? first = null;
+        List<string>? fragments = null;
+        foreach (var band in DisplayedReflowBands)
+        {
+            if (band.Rows.Count == 0) continue;
+            var start = band.Heading?.ContentStart ?? band.Rows[0].Paragraph.ContentStart;
+            var end = band.Rows[^1].Paragraph.ContentEnd;
+            if (start.CompareTo(selection.End) >= 0 || end.CompareTo(selection.Start) <= 0) continue;
+            if (first == null) first = band;
+            else
+            {
+                fragments ??= [ReadSelectedSource(first)];
+                fragments.Add(ReadSelectedSource(band));
+            }
+        }
+        // Source slices retain EPUB whitespace and omit display-only heading, spacer and hyphen runs.
+        crossChapterText = fragments == null ? null : string.Join("\n\n", fragments.Where(fragment => fragment.Length != 0));
+        return fragments == null ? first : null;
+
+        string ReadSelectedSource(ReflowScrollBand band)
+        {
+            var start = ReadSelectionBoundary(band.Rows, selection.Start);
+            var end = ReadSelectionBoundary(band.Rows, selection.End);
+            return end > start ? band.Document.Text[start..end] : "";
+        }
+    }
+
     private (int Start, int End) ReadVisibleSelectionRange(bool facing, TextDocument document, int locationChapter,
         IReadOnlyList<(Paragraph Paragraph, TextLine Line)> rows)
     {
         if (continuous) return (0, document.Text.Length);
         if (ReadingPageIndex is { } pages)
         {
-            var page = HasSpread ? spreadLeftIndex + (facing ? 1 : 0) : CurrentTextPage(pages);
+            var page = HasSpread ? SpreadPageForBody(facing) : CurrentTextPage(pages);
             var start = pages.GetPage(page, out var indexedChapter);
             if (indexedChapter == locationChapter)
             {
@@ -345,6 +389,16 @@ public partial class MainWindow
     {
         if (e.Command != ApplicationCommands.Copy ||
             sender is not RichTextBox { Selection.IsEmpty: false } body) return;
+        if (ReferenceEquals(body, TextList) && HasContinuousReflow)
+        {
+            ReadSelectionReflowBand(body.Selection, out var crossChapterText);
+            if (crossChapterText != null)
+            {
+                e.Handled = true;
+                CopyReaderText(crossChapterText);
+                return;
+            }
+        }
         if (!continuous)
         {
             var selection = ReadSelectionForAction(body, out var clipped);

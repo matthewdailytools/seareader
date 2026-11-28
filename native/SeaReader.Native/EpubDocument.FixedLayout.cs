@@ -21,10 +21,9 @@ public sealed partial class EpubDocument
 
     private static FixedEpubLayout? TryReadFixedLayout(string archivePath, ZipArchive archive, XElement? metadata,
         XElement[] references, Dictionary<string, ManifestItem> items, Dictionary<string, string> labels,
-        bool rightToLeft, CancellationToken cancellationToken)
+        bool rightToLeft, FixedEpubSpreadPolicy defaultSpread, CancellationToken cancellationToken)
     {
         var defaultFixed = ReadRenderingProperty(metadata, "rendition:layout") == "pre-paginated";
-        var defaultSpread = ParseSpread(ReadRenderingProperty(metadata, "rendition:spread")) ?? FixedEpubSpreadPolicy.Auto;
         var defaultOrientation = ParseOrientation(ReadRenderingProperty(metadata, "rendition:orientation")) ?? FixedEpubOrientation.Auto;
         var candidates = new List<(int SpineIndex, XElement Reference, ManifestItem Item, ZipArchiveEntry Entry, string[] Properties)>();
         for (int index = 0; index < references.Length; index++)
@@ -32,7 +31,7 @@ public sealed partial class EpubDocument
             cancellationToken.ThrowIfCancellationRequested();
             var reference = references[index];
             if (((string?)reference.Attribute("linear"))?.Trim() == "no") continue;
-            var properties = ((string?)reference.Attribute("properties"))?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
+            var properties = ReadSpineProperties(reference);
             var fixedOverride = properties.FirstOrDefault(property => property is "rendition:layout-pre-paginated" or "rendition:layout-reflowable");
             var isFixed = fixedOverride == null ? defaultFixed : fixedOverride == "rendition:layout-pre-paginated";
             if (!isFixed) return null;
@@ -51,18 +50,7 @@ public sealed partial class EpubDocument
             var candidate = candidates[index];
             var spread = ReadOverride(candidate.Properties, "rendition:spread-", ParseSpread) ?? defaultSpread;
             var orientation = ReadOverride(candidate.Properties, "rendition:orientation-", ParseOrientation) ?? defaultOrientation;
-            var side = FixedEpubPageSide.Auto;
-            foreach (var property in candidate.Properties)
-            {
-                side = property switch
-                {
-                    "page-spread-left" or "rendition:page-spread-left" => FixedEpubPageSide.Left,
-                    "page-spread-right" or "rendition:page-spread-right" => FixedEpubPageSide.Right,
-                    "rendition:page-spread-center" => FixedEpubPageSide.Center,
-                    _ => FixedEpubPageSide.Auto
-                };
-                if (side != FixedEpubPageSide.Auto) break;
-            }
+            var side = ReadSpreadSide(candidate.Properties);
 
             var fallback = previousSize ?? (orientation == FixedEpubOrientation.Landscape ? new Size(900, 600) : new Size(600, 900));
             var (width, height) = ReadPageDimensions(candidate.Entry, candidate.Item.MediaType, cancellationToken);
@@ -73,20 +61,34 @@ public sealed partial class EpubDocument
                 candidate.SpineIndex, (string?)candidate.Reference.Attribute("id"));
         }
 
-        var assets = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var item in items.Values)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (FixedEpubLayout.SupportedAssetMediaType(item.MediaType) is { } mediaType &&
-                archive.GetEntry(item.Path) is { } entry && entry.Length <= FixedEpubLayout.AssetLimit(mediaType))
-                assets.TryAdd(item.Path, mediaType);
-        }
-        return new FixedEpubLayout(archivePath, pages, rightToLeft, assets);
+        return new FixedEpubLayout(archivePath, pages, rightToLeft, items.Values.Select(item => (item.Path, item.MediaType)));
     }
 
     private static string? ReadRenderingProperty(XElement? metadata, string property) => metadata?.Elements()
         .FirstOrDefault(element => element.Name.LocalName == "meta" && element.Attribute("refines") == null &&
             ((string?)element.Attribute("property"))?.Trim() == property)?.Value.Trim();
+
+    private static string[] ReadSpineProperties(XElement reference) =>
+        ((string?)reference.Attribute("properties"))?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
+
+    private static FixedEpubPageSide ReadSpreadSide(string[] properties)
+    {
+        foreach (var property in properties)
+        {
+            switch (property)
+            {
+                case "page-spread-left":
+                case "rendition:page-spread-left":
+                    return FixedEpubPageSide.Left;
+                case "page-spread-right":
+                case "rendition:page-spread-right":
+                    return FixedEpubPageSide.Right;
+                case "rendition:page-spread-center":
+                    return FixedEpubPageSide.Center;
+            }
+        }
+        return FixedEpubPageSide.Auto;
+    }
 
     private static T? ReadOverride<T>(string[] properties, string prefix, Func<string?, T?> parse) where T : struct
     {

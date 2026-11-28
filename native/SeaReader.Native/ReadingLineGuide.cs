@@ -36,6 +36,7 @@ internal sealed class ReadingLineGuide : Adorner
         for (int index = FirstVisibleRow(rows, viewport.Top); index < rows.Count; index++)
         {
             var (paragraph, line) = rows[index];
+            if (line.Length == 0) continue;
             if (ParagraphText.PositionAt(paragraph, 0) is not { HasValidLayout: true } start) continue;
             var first = start.GetCharacterRect(LogicalDirection.Forward);
             if (first.IsEmpty) continue;
@@ -146,7 +147,9 @@ internal sealed class ReadingLineGuide : Adorner
         // FlowDocument caret rectangles are relative to the control, including its padding and scroll offset.
         var viewport = VisualTreeHelper.GetParent(scope) as ScrollContentPresenter;
         if (viewport is not { RenderSize: { Width: > 0, Height: > 0 } size }) return null;
-        return (scope, new Rect(viewport.TranslatePoint(new Point(), body), size));
+        var bounds = new Rect(viewport.TranslatePoint(new Point(), body), size);
+        if (body.Clip is { } clip) bounds.Intersect(clip.Bounds);
+        return bounds is { Width: > 0, Height: > 0 } ? (scope, bounds) : null;
     }
 
     private static int FirstVisibleRow(IReadOnlyList<(Paragraph Paragraph, TextLine Line)> rows, double top)

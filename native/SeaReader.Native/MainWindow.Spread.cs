@@ -10,11 +10,10 @@ public partial class MainWindow
 {
     private FacingTextPage? facingPage;
     private TextPagination? spreadPagination;
-    // The first indexed page in reading order can occupy either side of the spread.
-    private int spreadLeftIndex = -1;
+    private TextSpread displayedTextSpread;
     private int spreadRevision;
     private bool doublePage;
-    private bool centeredLastLeaf;
+    private bool spreadInLandscape;
     private bool facingSelected;
     private bool updatingSpread;
     private bool spreadUpdateQueued;
@@ -22,10 +21,18 @@ public partial class MainWindow
     private ReaderLocation? spreadReflowLocation;
     private ReaderLocation? retainedLayoutLocation;
 
-    private bool WantsSpread => ReaderSurface.IsVisible && CanUseSpread(ReadingLane.ActualWidth);
+    private bool WantsSpread => ReaderSurface.IsVisible && CanUseSpread(ReadingLane.RenderSize, showingDouble: doublePage);
 
-    private bool CanUseSpread(double width) => text != null && !continuous && appearance.Layout != "single" &&
-        CanFitTextSpread(width);
+    private bool RequiresSingleReflowPage => epub is EpubDocument { RequiresSingleReflowPage: true };
+
+    private bool CanUseSpread(Size viewport, bool showingDouble) => text != null && !HasVerticalEpub &&
+        (MixedVerticalChapters is { } directions ? !directions[chapter] : !bookUsesVerticalEpub && !HasMixedEpubPagination) &&
+        CanFitHorizontalSpread(viewport, MixedVerticalChapters != null ? horizontalSpreadFit : showingDouble);
+
+    private bool CanFitHorizontalSpread(Size viewport, bool showingDouble) =>
+        !continuous && appearance.Layout != "single" && !RequiresSingleReflowPage &&
+        ReaderPageGeometry.CanFitSpread(viewport.Width, viewport.Height, ReaderTextSize, ReaderTextLineHeight,
+            appearance.Margin, Paper.BorderThickness, explicitDouble: appearance.Layout == "double", showingDouble: showingDouble);
 
     private TextPagination? AvailableSpreadPages => textPagination ?? textPagePrefix;
 
@@ -33,9 +40,16 @@ public partial class MainWindow
 
     private TextPagination? ReadingPageIndex => HasSpread ? spreadPagination : textPagination;
 
-    // A partial index can display a pair only when the end of both leaves is known.
+    private bool IsLandscapeReadingLane => ReadingLane.ActualWidth > ReadingLane.ActualHeight;
+
+    private bool SpreadOrientationChanged => HasSpread && spreadPagination!.HasLandscapeSpreadPolicy &&
+        spreadInLandscape != IsLandscapeReadingLane;
+
+    private TextSpread DisplaySpreadFor(TextPagination pages, int target) =>
+        pages.GetSpread(target, UsesRightToLeftPageProgression, IsLandscapeReadingLane);
+
     private bool CanDisplaySpread(TextPagination pages, int target) => target >= 0 && target < pages.Count &&
-        (ReferenceEquals(pages, textPagination) || pages.ConfirmedCount - (target & ~1) >= 2);
+        DisplaySpreadFor(pages, target).IsClosed;
 
     private bool TryGetSpreadPage(TextPagination pages, ReaderLocation location, out int page)
     {
@@ -49,58 +63,60 @@ public partial class MainWindow
 
     private RichTextBox ActiveTextList => HasSpread && facingSelected ? FacingTextList : TextList;
 
-    private bool HasFacingTextColumn => doublePage && !centeredLastLeaf;
-    private bool PrimaryPageOnRight => HasFacingTextColumn && UsesRightToLeftPageProgression;
+    private bool HasFacingTextPage => HasSpread && displayedTextSpread.Second.HasValue;
+    private int ActiveSpreadPage => SpreadPageForBody(facingSelected);
+    private int SpreadPageForBody(bool facing) => facing && displayedTextSpread.Second is int second
+        ? second : displayedTextSpread.First;
+
+    private bool HasFacingTextColumn => doublePage && FacingPaper.Visibility == Visibility.Visible;
+    private bool PrimaryPageOnRight => HasFacingTextColumn && Grid.GetColumn(Paper) == 1;
 
     private void ConfigureSpreadLayout(bool wide)
     {
-        var primaryOnRight = wide && !centeredLastLeaf && UsesRightToLeftPageProgression;
-        if (doublePage == wide && (Grid.GetColumn(Paper) == 1) == primaryOnRight) return;
+        if (doublePage == wide) return;
         doublePage = wide;
-        centeredLastLeaf = false;
         DiscardSpread();
-        ArrangeTextLeaves();
         ResetPageTransition();
     }
 
-    private void SetCenteredLastLeaf(bool centered)
+    private void ArrangeTextLeaves(TextSpread? spread)
     {
-        if (centeredLastLeaf == centered) return;
-        centeredLastLeaf = centered;
-        ArrangeTextLeaves();
-    }
-
-    private void ArrangeTextLeaves()
-    {
-        var primaryOnRight = PrimaryPageOnRight;
+        var facing = spread is { HasTwoSlots: true };
+        var primaryOnRight = facing && spread is { FirstOnRight: true };
+        var facingHasContent = spread?.Second.HasValue == true;
         Grid.SetColumn(Paper, primaryOnRight ? 1 : 0);
         Grid.SetColumn(FacingPaper, primaryOnRight ? 0 : 1);
-        FacingColumn.Width = HasFacingTextColumn ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        AutomationProperties.SetName(TextList, centeredLastLeaf ? "末页正文" : !doublePage ? "正文" :
-            primaryOnRight ? "右页正文" : "左页正文");
+        FacingColumn.Width = facing ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        FacingPaper.Visibility = facing ? Visibility.Visible : Visibility.Collapsed;
+        FacingTextList.Visibility = facingHasContent ? Visibility.Visible : Visibility.Collapsed;
+        FacingPaper.IsHitTestVisible = facingHasContent;
+        AutomationProperties.SetName(TextList, !facing ? "正文" : primaryOnRight ? "右页正文" : "左页正文");
         AutomationProperties.SetName(FacingTextList, primaryOnRight ? "左页正文" : "右页正文");
         UpdatePaperGeometry();
-        UpdateTextInsets();
     }
 
     private void DiscardSpread()
     {
         spreadRevision++;
         spreadPagination = null;
-        spreadLeftIndex = -1;
+        displayedTextSpread = default;
         facingSelected = false;
-        FacingPaper.Visibility = Visibility.Collapsed;
         facingPage?.Clear();
+        ArrangeTextLeaves(null);
     }
 
     private void ResetSpreadForBook()
     {
+        ResetEpubWritingModes();
+        verticalSpreadFitBook = null;
+        verticalSpreadFit = false;
+        HideVerticalEpub();
+        bookUsesVerticalEpub = false;
         chapterLoadPending = null;
         pendingTurns.Clear();
         spreadReflowLocation = null;
         ForgetLayoutLocation();
         DiscardSpread();
-        SetCenteredLastLeaf(false);
     }
 
     private void RememberSpreadPosition()
@@ -112,6 +128,8 @@ public partial class MainWindow
     {
         retainedLayoutLocation = null;
         pageResizeLocation = null;
+        scrollFlowEntry = null;
+        pdfFlowEntry = null;
     }
 
     private ReaderLocation CaptureLayoutLocation() =>
@@ -128,8 +146,7 @@ public partial class MainWindow
 
     private ReaderLocation CurrentSpreadLocation()
     {
-        var index = spreadLeftIndex + (facingSelected ? 1 : 0);
-        var position = spreadPagination!.GetPage(index, out var locationChapter);
+        var position = spreadPagination!.GetPage(ActiveSpreadPage, out var locationChapter);
         return new ReaderLocation(epub == null ? null : locationChapter, Math.Max(0, position.Offset),
             position.Fraction, position);
     }
@@ -137,7 +154,8 @@ public partial class MainWindow
     private void QueueSpreadUpdate()
     {
         if (spreadUpdateQueued || closing || !ReaderSurface.IsVisible ||
-            doublePage == WantsSpread && (!doublePage || AvailableSpreadPages == null || HasSpread)) return;
+            doublePage == WantsSpread && (!doublePage || AvailableSpreadPages == null ||
+                HasSpread && !SpreadOrientationChanged)) return;
         spreadUpdateQueued = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(UpdateSpreadAsync));
     }
@@ -145,6 +163,7 @@ public partial class MainWindow
     private async void UpdateSpreadAsync()
     {
         var startedPagination = AvailableSpreadPages;
+        var startedLandscape = IsLandscapeReadingLane;
         try
         {
             if (closing || book == null || moving || turningPage || seekingPosition || chapterLoadPending != null) return;
@@ -153,7 +172,7 @@ public partial class MainWindow
                 await ApplySpreadLayoutAsync(spreadReflowLocation ?? CaptureLayoutLocation());
                 return;
             }
-            if (!doublePage || AvailableSpreadPages is not { } pages || HasSpread) return;
+            if (!doublePage || AvailableSpreadPages is not { } pages || HasSpread && !SpreadOrientationChanged) return;
             var location = spreadReflowLocation ?? CaptureLayoutLocation();
             if (TryGetSpreadPage(pages, location, out var pageIndex) && await MoveToSpreadAsync(pages, pageIndex))
             {
@@ -170,14 +189,15 @@ public partial class MainWindow
         {
             spreadUpdateQueued = false;
             if (!moving && !turningPage && !seekingPosition && chapterLoadPending == null &&
-                (doublePage != WantsSpread || !ReferenceEquals(startedPagination, AvailableSpreadPages)))
+                (doublePage != WantsSpread || !ReferenceEquals(startedPagination, AvailableSpreadPages) ||
+                    startedLandscape != IsLandscapeReadingLane))
                 QueueSpreadUpdate();
         }
     }
 
-    private async Task ApplySpreadLayoutAsync(ReaderLocation location)
+    private async Task<bool> ApplySpreadLayoutAsync(ReaderLocation location)
     {
-        if (doublePage == WantsSpread) return;
+        if (doublePage == WantsSpread) return false;
         var previous = seekingPosition;
         var opened = book;
         seekingPosition = true;
@@ -188,11 +208,10 @@ public partial class MainWindow
             spreadReflowLocation = null;
             ResetTextPageNumbers();
             PaperFrame.UpdateLayout();
-            if (await RestoreReaderLocationAsync(location) && ReferenceEquals(book, opened))
-            {
-                if (!continuous) retainedLayoutLocation = location;
-                if (!AppearancePopup.IsOpen && shownPanel == null) FocusReadingSurface();
-            }
+            if (!await RestoreReaderLocationAsync(location) || !ReferenceEquals(book, opened)) return false;
+            if (!continuous) RetainNavigationTextLocation(location);
+            if (!AppearancePopup.IsOpen && !PageJumpPanel.IsVisible && shownPanel == null) FocusReadingSurface();
+            return true;
         }
         finally
         {
@@ -204,11 +223,16 @@ public partial class MainWindow
     private async Task<bool> MoveToSpreadAsync(TextPagination pages, int target)
     {
         if (!doublePage || !ReferenceEquals(AvailableSpreadPages, pages) || text == null || reading == null ||
-            !CanDisplaySpread(pages, target)) return false;
-        var firstIndex = target & ~1;
-        if (HasSpread && spreadLeftIndex == firstIndex)
+            target < 0 || target >= pages.Count) return false;
+        var landscape = IsLandscapeReadingLane;
+        var spread = pages.GetSpread(target, UsesRightToLeftPageProgression, landscape);
+        if (!spread.IsClosed) return false;
+        if (HasSpread && displayedTextSpread == spread)
         {
-            SelectFacingPage(target != firstIndex);
+            var orientationChanged = SpreadOrientationChanged;
+            spreadInLandscape = landscape;
+            SelectFacingPage(target == spread.Second);
+            if (orientationChanged) SetProgress();
             return true;
         }
 
@@ -217,22 +241,44 @@ public partial class MainWindow
         var token = reading.Token;
         var indexToken = paginating?.Token;
         var source = epub;
-        var firstStart = pages.GetPage(firstIndex, out var firstChapter);
-        var facingIndex = firstIndex + 1;
-        var facingStart = facingIndex < pages.Count ? pages.GetPage(facingIndex, out _) : (TextPageStart?)null;
+        var firstStart = pages.GetPage(spread.First, out var firstChapter);
         try
         {
+            var originalSpread = spread;
+            if (source is EpubDocument publication && (MixedVerticalChapters == null || !ReferenceEquals(paginationWritingModes, MixedVerticalChapters)))
+            {
+                var targetStart = pages.GetPage(target, out var targetChapter);
+                if (targetChapter != chapter && await publication.MightUseVerticalLayoutAsync(targetChapter, token))
+                {
+                    if (version != spreadRevision || !ReferenceEquals(book, opened)) return false;
+                    await ChangeChapterAsync(targetChapter, targetStart.Offset, targetStart.Fraction, targetStart);
+                    if (HasVerticalEpub && chapter == targetChapter)
+                    {
+                        FocusReadingSurface();
+                        return true;
+                    }
+                    if (!ReferenceEquals(book, opened) || token.IsCancellationRequested) return false;
+                }
+                if (spread.Second is int secondPage && target == spread.First)
+                {
+                    pages.GetPage(secondPage, out var secondChapter);
+                    if (secondChapter != firstChapter && await publication.MightUseVerticalLayoutAsync(secondChapter, token))
+                        spread = spread with { Second = null, HasTwoSlots = false, FirstOnRight = false };
+                }
+            }
             var first = await ReadSpreadChapterAsync(source, firstChapter, token);
             TextDocument? facing = null;
             var facingChapter = firstChapter;
-            if (facingStart != null)
+            TextPageStart? facingStart = null;
+            if (spread.Second is int second)
             {
-                pages.GetPage(facingIndex, out facingChapter);
+                facingStart = pages.GetPage(second, out facingChapter);
                 facing = facingChapter == firstChapter ? first : await ReadSpreadChapterAsync(source, facingChapter, token);
             }
             if (token.IsCancellationRequested || version != spreadRevision || !ReferenceEquals(book, opened) ||
                 !doublePage || AvailableSpreadPages is not { } committed ||
-                !ReferenceEquals(committed, pages) && (indexToken == null || indexToken != paginating?.Token)) return false;
+                !ReferenceEquals(committed, pages) && (indexToken == null || indexToken != paginating?.Token) ||
+                target >= committed.Count || DisplaySpreadFor(committed, target) != originalSpread) return false;
 
             updatingSpread = true;
             try
@@ -243,25 +289,23 @@ public partial class MainWindow
                 text = first;
                 chapter = firstChapter;
                 if (!TextList.Selection.IsEmpty) TextList.Selection.Select(TextList.Selection.Start, TextList.Selection.Start);
-                SetCenteredLastLeaf(facingStart == null);
+                if (HasFacingTextColumn != spread.HasTwoSlots || PrimaryPageOnRight != (spread.HasTwoSlots && spread.FirstOnRight) ||
+                    (FacingTextList.Visibility == Visibility.Visible) != spread.Second.HasValue)
+                    ArrangeTextLeaves(spread);
                 MoveToText(firstStart.Offset, firstStart.Fraction, page: firstStart);
                 if (facingStart is { } start && facing != null)
                 {
-                    FacingPaper.Visibility = Visibility.Visible;
                     PaperFrame.UpdateLayout();
                     (facingPage ??= new FacingTextPage(FacingTextList, OnOpenIllustration)).Show(facing, facingChapter,
                         source?.Chapters[facingChapter].Title, start, TextList.Document.FontSize, TextList.Document.LineHeight,
-                        TextList.Document.FontWeight == FontWeights.Bold, TextList.Document.TextAlignment, appearance.Hyphenation);
+                        TextList.Document.FontWeight == FontWeights.Bold, TextList.Document.TextAlignment, appearance.Hyphenation,
+                        appearance.WordSpacing);
                 }
-                else
-                {
-                    FacingPaper.Visibility = Visibility.Collapsed;
-                    facingPage?.Clear();
-                }
-                // A larger snapshot from this worker keeps the already confirmed page starts unchanged.
+                else facingPage?.Clear();
                 spreadPagination = committed;
-                spreadLeftIndex = firstIndex;
-                facingSelected = target == facingIndex;
+                displayedTextSpread = spread;
+                spreadInLandscape = landscape;
+                facingSelected = target == spread.Second;
                 spreadReflowLocation = null;
             }
             finally { updatingSpread = false; }
@@ -292,8 +336,9 @@ public partial class MainWindow
 
     private void SelectFacingPage(bool select)
     {
-        if (!HasSpread || facingSelected == select || select && FacingPaper.Visibility != Visibility.Visible) return;
+        if (!HasSpread || facingSelected == select || select && !HasFacingTextPage) return;
         facingSelected = select;
+        spreadReflowLocation = null;
         ForgetLayoutLocation();
         SetProgress();
         SaveCurrentPosition();

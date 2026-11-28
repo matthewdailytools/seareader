@@ -1,0 +1,230 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shell;
+using System.Windows.Threading;
+using static SeaReader.Native.ReaderWindowGeometry;
+
+namespace SeaReader.Native;
+
+public partial class MainWindow
+{
+    private const double ReaderCaptionHeight = 42;
+    private const double ReaderCaptionContentHeight = 38;
+    private const double ReaderCaptionSplitWidth = 820;
+    private const double ReaderCaptionButtonGap = 8;
+    private const int NonClientMouseMove = 0x00a0;
+    private const int NonClientLeftButtonDown = 0x00a1;
+    private const int NonClientRightButtonDown = 0x00a4;
+    private const int NonClientMouseLeave = 0x02a2;
+    private const int CaptionHit = 2;
+    private const int CaptionButtonBounds = 5;
+    private const uint TrackNonClientLeave = 0x0012;
+    private enum CaptionPointerLocation { Client, Reader, System, Outside }
+    private HwndSource? readerCaptionSource;
+    private CaptionPointerLocation readerCaptionPointer;
+    private double readerCaptionButtonsInset;
+    private bool splitReaderCaption;
+    private DispatcherTimer? readerTitleHoverTimer;
+    private Point? readerTitleHoverPoint;
+    private bool HasIntegratedReaderCaption => readerCaptionSource != null;
+
+    private void SetReaderCaptionIntegration(bool integrated)
+    {
+        if (integrated == HasIntegratedReaderCaption) return;
+        if (integrated)
+        {
+            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) ||
+                PresentationSource.FromVisual(this) is not HwndSource { IsDisposed: false } source) return;
+            var resizeBorder = SystemParameters.WindowResizeBorderThickness;
+            var chrome = new WindowChrome
+            {
+                ResizeBorderThickness = resizeBorder,
+                CaptionHeight = Math.Max(0, ReaderCaptionHeight - resizeBorder.Top),
+                GlassFrameThickness = new Thickness(0, Math.Max(ReaderCaptionHeight, SystemParameters.WindowNonClientFrameThickness.Top), 0, 0)
+            };
+            WindowChrome.SetWindowChrome(this, chrome);
+            readerCaptionSource = source;
+            source.AddHook(OnReaderCaptionMessage);
+        }
+        else
+        {
+            if (readerCaptionSource is { IsDisposed: false } source) source.RemoveHook(OnReaderCaptionMessage);
+            readerCaptionSource = null;
+            readerCaptionPointer = CaptionPointerLocation.Client;
+            WindowChrome.SetWindowChrome(this, null);
+        }
+        UpdateReaderCaptionLayout();
+    }
+
+    private void UpdateReaderCaptionLayout()
+    {
+        var integrated = HasIntegratedReaderCaption;
+        ReaderHeader.MaxWidth = integrated ? double.PositiveInfinity : 744;
+        ReaderHeader.Margin = new Thickness(12, integrated ? 0 : 10, 12, 0);
+        ReaderHeaderCaptionRow.Height = integrated ? new GridLength(ReaderCaptionContentHeight) : GridLength.Auto;
+        ReadingLane.Margin = new Thickness(0, integrated ? ReaderCaptionHeight : 0, 0, 0);
+        UpdateReaderHeaderDensity(ReaderSurface.ActualWidth);
+        UpdateReaderHeaderVisibility();
+    }
+
+    private void UpdateReaderCaptionArrangement(double width)
+    {
+        var inset = 0d;
+        if (readerCaptionSource is { IsDisposed: false } source)
+        {
+            var handle = source.Handle;
+            using var coordinates = new PhysicalCoordinates();
+            inset = DwmGetWindowAttribute(handle, CaptionButtonBounds, out var buttons, Marshal.SizeOf<NativeRect>()) == 0 &&
+                GetWindowRect(handle, out var window) && buttons.Left > 0 && buttons.Right <= window.Width && buttons.Width > 0
+                ? (window.Width - buttons.Left) / VisualTreeHelper.GetDpi(this).DpiScaleX
+                : 3 * SystemParameters.WindowCaptionButtonWidth + SystemParameters.WindowResizeBorderThickness.Right;
+        }
+        readerCaptionButtonsInset = inset;
+        var split = HasIntegratedReaderCaption && width < ReaderCaptionSplitWidth;
+        var top = split ? ReaderCaptionHeight - ReaderCaptionContentHeight + 2 : 0;
+        var trailing = !split && HasIntegratedReaderCaption ? inset + ReaderCaptionButtonGap : 0;
+        ReaderLeadingTools.Margin = new Thickness(0, top, 0, 0);
+        ReaderTrailingTools.Margin = new Thickness(0, top, trailing, 0);
+        if (split == splitReaderCaption) return;
+
+        splitReaderCaption = split;
+        Grid.SetRow(ReaderLeadingTools, split ? 1 : 0);
+        Grid.SetRow(ReaderTrailingTools, split ? 1 : 0);
+        UpdateReaderHeaderVisibility();
+    }
+
+    private void UpdateReaderHeaderVisibility()
+    {
+        var tools = readerControls is ReaderControls.Header or ReaderControls.All;
+        ReaderHeader.Visibility = tools || HasIntegratedReaderCaption ? Visibility.Visible : Visibility.Collapsed;
+        // A single-row caption reserves the same space for its title in both states.
+        ReaderLeadingTools.Visibility = ReaderTrailingTools.Visibility = tools ? Visibility.Visible :
+            HasIntegratedReaderCaption && !splitReaderCaption ? Visibility.Hidden : Visibility.Collapsed;
+        UpdateReaderTitleWidth();
+    }
+
+    private void UpdateReaderTitleWidth()
+    {
+        if (ReaderHeader.ActualWidth <= 0) return;
+        var tools = !splitReaderCaption && (HasIntegratedReaderCaption || readerControls is ReaderControls.Header or ReaderControls.All);
+        var reserved = HasIntegratedReaderCaption ? readerCaptionButtonsInset : 0;
+        if (tools && HasIntegratedReaderCaption) reserved += ReaderCaptionButtonGap;
+        var left = tools ? ReaderLeadingTools.ActualWidth : 0;
+        var right = tools ? ReaderTrailingTools.ActualWidth : 0;
+        var available = Math.Max(0, ReaderHeader.ActualWidth - 2 * (Math.Max(left, right + reserved) + 10));
+        ReaderTitle.MaxWidth = available;
+        ReaderTitle.Visibility = (HasIntegratedReaderCaption || IsReaderFullScreen) && available >= 44
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (!ReaderTitle.IsVisible) ClearReaderTitleHover();
+    }
+
+    private nint OnReaderCaptionMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        if (message == NonClientMouseLeave && readerCaptionPointer != CaptionPointerLocation.Client)
+        {
+            readerCaptionPointer = CaptionPointerLocation.Outside;
+            ClearReaderTitleHover();
+        }
+        if (message is NonClientLeftButtonDown or NonClientRightButtonDown) ClearReaderTitleHover();
+        if (message != NonClientMouseMove || book == null || !ReaderSurface.IsVisible || closing) return 0;
+
+        var point = new Point(unchecked((short)lParam), unchecked((short)(lParam >> 16)));
+        var readerPoint = ReaderSurface.PointFromScreen(point);
+        var overReader = wParam == CaptionHit && IsReaderCaptionHoverTarget(readerPoint);
+        var needsLeaveTracking = readerCaptionPointer is CaptionPointerLocation.Client or CaptionPointerLocation.Outside;
+        readerCaptionPointer = overReader ? CaptionPointerLocation.Reader : CaptionPointerLocation.System;
+        if (needsLeaveTracking)
+        {
+            var tracking = new MouseTrackingRequest(Marshal.SizeOf<MouseTrackingRequest>(), TrackNonClientLeave, hwnd, 0);
+            TrackMouseEvent(ref tracking);
+        }
+        if (overReader &&
+            readerControls != ReaderControls.All && !ReaderControlsInUse && Mouse.LeftButton != MouseButtonState.Pressed)
+            SetReaderControls(ReaderControls.Header);
+        if (overReader && Mouse.LeftButton != MouseButtonState.Pressed) TrackReaderTitleHover(readerPoint);
+        else ClearReaderTitleHover();
+        return 0;
+    }
+
+    private bool IsReaderCaptionHoverTarget(Point point) => HasIntegratedReaderCaption &&
+        point.X >= 0 && point.X < ReaderSurface.ActualWidth - readerCaptionButtonsInset &&
+        point.Y >= 0 && point.Y < ReaderCaptionHeight;
+
+    private double ReaderHeaderBottom()
+    {
+        var headerBottom = ReaderHeader.IsVisible
+            ? ReaderHeader.TranslatePoint(new Point(0, ReaderHeader.ActualHeight), ReaderSurface).Y : 0;
+        return Math.Max(headerBottom, HasIntegratedReaderCaption ? ReaderCaptionHeight : 0);
+    }
+
+    private bool IsReaderTitleHoverTarget(Point point) => IsActive && ReaderTitle.IsVisible &&
+        shownPanel == null && !AppearancePopup.IsOpen && !PageJumpPanel.IsVisible && !ReaderToolsButton.ContextMenu.IsOpen &&
+        new Rect(ReaderTitle.TranslatePoint(new Point(), ReaderSurface), ReaderTitle.RenderSize).Contains(point);
+
+    private void TrackReaderTitleHover(Point point)
+    {
+        if (!IsReaderTitleHoverTarget(point))
+        {
+            ClearReaderTitleHover();
+            return;
+        }
+        if (readerTitleHoverPoint == null)
+        {
+            readerTitleHoverTimer ??= CreateTimer(ToolTipService.GetInitialShowDelay(ReaderTitle), ShowReaderTitlePreview);
+            readerTitleHoverTimer.Start();
+        }
+        readerTitleHoverPoint = point;
+    }
+
+    private void OnReaderTitleSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (ReaderTitlePreview.IsVisible) ShowReaderTitlePreview();
+    }
+
+    private void ShowReaderTitlePreview()
+    {
+        if (readerTitleHoverPoint is not { } point || !IsReaderTitleHoverTarget(point))
+        {
+            ClearReaderTitleHover();
+            return;
+        }
+        if (!IsTitleTrimmed(ReaderTitle))
+        {
+            ReaderTitlePreview.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ReaderTitlePreview.Margin = new Thickness(12, ReaderHeaderBottom() + 5, 12, 0);
+        ReaderTitlePreview.Visibility = Visibility.Visible;
+    }
+
+    private static bool IsTitleTrimmed(TextBlock title)
+    {
+        var typeface = new Typeface(title.FontFamily, title.FontStyle, title.FontWeight, title.FontStretch);
+        var text = new FormattedText(title.Text, CultureInfo.CurrentUICulture, title.FlowDirection, typeface,
+            title.FontSize, title.Foreground, VisualTreeHelper.GetDpi(title).PixelsPerDip);
+        return text.WidthIncludingTrailingWhitespace > title.ActualWidth + .5;
+    }
+
+    private void ClearReaderTitleHover()
+    {
+        if (readerTitleHoverPoint == null) return;
+        readerTitleHoverPoint = null;
+        readerTitleHoverTimer?.Stop();
+        ReaderTitlePreview.Visibility = Visibility.Collapsed;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct MouseTrackingRequest(int Size, uint Flags, nint Window, uint HoverTime);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TrackMouseEvent(ref MouseTrackingRequest request);
+
+    [DllImport("dwmapi.dll", ExactSpelling = true)]
+    private static extern int DwmGetWindowAttribute(nint handle, int attribute, out NativeRect value, int size);
+}

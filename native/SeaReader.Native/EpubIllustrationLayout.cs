@@ -15,7 +15,7 @@ internal static class EpubIllustrationLayout
         viewport.Width > TextPagination.DocumentPadding.Left + TextPagination.DocumentPadding.Right + 3 &&
         viewport.Height > 2 * VerticalPadding + 4;
 
-    internal static InlineUIContainer Create(EpubIllustration figure, Size viewport, RoutedEventHandler? open)
+    internal static InlineUIContainer Create(EpubIllustration figure, Size viewport, RoutedEventHandler? open, double lineReserve = 0)
     {
         var image = new Image
         {
@@ -40,7 +40,8 @@ internal static class EpubIllustrationLayout
         {
             Child = content,
             Padding = new Thickness(0, VerticalPadding, 0, VerticalPadding),
-            IsHitTestVisible = open != null
+            IsHitTestVisible = open != null,
+            Tag = lineReserve > 0 ? lineReserve : null
         };
         ApplySize(figure, frame, image, viewport);
         return new InlineUIContainer(frame) { BaselineAlignment = BaselineAlignment.Bottom, Tag = figure };
@@ -122,7 +123,8 @@ internal static class EpubIllustrationLayout
     private static bool ApplySize(EpubIllustration figure, Border frame, Image image, Size viewport)
     {
         var availableWidth = viewport.Width - TextPagination.DocumentPadding.Left - TextPagination.DocumentPadding.Right - 2;
-        var availableHeight = viewport.Height - 2 * VerticalPadding - 3;
+        var reserve = frame.Tag is double lineReserve ? lineReserve : 0;
+        var availableHeight = Math.Max(1, viewport.Height - 2 * VerticalPadding - 3 - reserve);
         var bitmap = figure.Bitmap;
         var scale = Math.Min(1, Math.Min(availableWidth / bitmap.PixelWidth, availableHeight / bitmap.PixelHeight));
         var width = bitmap.PixelWidth * scale;

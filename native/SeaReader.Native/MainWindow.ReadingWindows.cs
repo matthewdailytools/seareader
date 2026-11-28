@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Data;
 
 namespace SeaReader.Native;
@@ -20,6 +21,21 @@ public partial class MainWindow
     internal string ReaderOpenFailure => StatusText.Text;
     internal bool CanRememberWindowedBounds => !IsReaderFullScreen && !switchingReaderFullScreen;
 
+    private void BindReaderTitle(BookEntry? entry)
+    {
+        ReaderBookInfoPanel.DataContext = entry;
+        UpdateNativeReaderCaption();
+        if (entry == null)
+        {
+            ReaderTitle.ClearValue(TextBlock.TextProperty);
+            if (!isDedicatedReader) Title = "SeaReader";
+            return;
+        }
+        ReaderTitle.SetBinding(TextBlock.TextProperty, new Binding(nameof(BookLibraryDisplay.Title)) { Source = entry.Display });
+        if (!isDedicatedReader)
+            SetBinding(TitleProperty, new Binding(nameof(BookLibraryDisplay.Title)) { Source = entry.Display });
+    }
+
     internal void AttachReadingWindows(ReaderWindowManager manager, BookEntry? dedicatedBook = null)
     {
         readingWindows = manager;
@@ -29,10 +45,7 @@ public partial class MainWindow
         if (!dedicatedBook.Format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
             Width = ReaderPageGeometry.DefaultReaderWindowWidth;
         var display = dedicatedBook.Display;
-        SetBinding(TitleProperty, new Binding(nameof(BookLibraryDisplay.Title))
-        {
-            Source = display, StringFormat = "{0} – SeaReader"
-        });
+        SetBinding(TitleProperty, new Binding(nameof(BookLibraryDisplay.Title)) { Source = display });
         ReaderLoadingText.Text = $"正在打开《{display.Title}》…";
         ReaderLoadingSurface.Visibility = Visibility.Visible;
         LibrarySurface.Visibility = Visibility.Collapsed;
@@ -45,7 +58,7 @@ public partial class MainWindow
     {
         if (!isDedicatedReader || closing) return false;
         await OpenBookAsync(entry);
-        readerOpenedForPlacement = !closing && book?.Id == entry.Id && (text != null || PdfPageImage.Source != null);
+        readerOpenedForPlacement = !closing && book?.Id == entry.Id && (text != null || CurrentPdfImage != null);
         return readerOpenedForPlacement;
     }
 

@@ -19,6 +19,7 @@ public partial class MainWindow
     private async void OnExportLibraryReadingData(object sender, RoutedEventArgs e)
     {
         if (!CanStartLibraryDataOperation) return;
+        CloseLibraryNavigation(restoreFocus: true);
         libraryDataExportTask = ExportLibraryReadingDataAsync();
         await libraryDataExportTask;
     }
@@ -72,6 +73,6 @@ public partial class MainWindow
     {
         if (!closing && !turningPage && !seekingPosition) SaveCurrentPosition();
         return Task.WhenAll(FlushPositionAsync(), FlushAppearanceAsync(), annotationWrite, readerLayoutWrite,
-            libraryPreferenceWrite, libraryManualOrderWrite, FlushReadingGoalTimeAsync());
+            libraryPreferenceWrite, libraryManualOrderWrite, readingStateWrite, FlushReadingGoalTimeAsync());
     }
 }

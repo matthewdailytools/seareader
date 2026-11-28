@@ -12,8 +12,8 @@ public partial class MainWindow
     private const string LibraryBookDragFormat = "SeaReader.Native.LibraryBookDrag";
     private const double LibraryDragScrollBand = 34;
 
-    private sealed record LibraryBookPress(string? Shelf, BookEntry Book, Point Point);
-    private sealed record LibraryBookDrag(string Token, string? Shelf, string BookId);
+    private sealed record LibraryBookPress(string? Shelf, BookEntry Book, string[] BookIds, Point Point, bool DeferredSelection);
+    private sealed record LibraryBookDrag(string Token, string? Shelf, string BookId, string[] BookIds);
     private sealed record LibraryDropTarget(ListBoxItem Container, string BookId, bool After, bool Rows);
 
     private LibraryBookPress? libraryBookPress;
@@ -30,32 +30,50 @@ public partial class MainWindow
     private void OnLibraryDragPointerDown(object sender, MouseButtonEventArgs e)
     {
         libraryBookPress = null;
-        var shelf = ManualReorderShelf;
-        if (e.ClickCount != 1 || libraryBookDrag != null || !CanDragLibraryBooks ||
-            shelf == null && !HasCollectionDropDestinations ||
-            FindLibraryBookContainer(e.OriginalSource) is not { DataContext: BookEntry book } item ||
-            IsLibraryOrganizerPress(e.OriginalSource as DependencyObject, item)) return;
+        if (FindLibraryBookContainer(e.OriginalSource) is not { DataContext: BookEntry book } item) return;
+        var button = FindLibraryCardButton(e.OriginalSource as DependencyObject, item);
+        if (button != null && ReferenceEquals(button.Style, LibrarySurface.FindResource("LibraryBookOrganizerButton"))) return;
+        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != ModifierKeys.None)
+        {
+            if (button != null) LibraryList.SelectFromBookCard(item, e);
+            return;
+        }
+        if (e.ClickCount != 1 || libraryBookDrag != null || !CanDragLibraryBooks) return;
 
-        libraryBookPress = new(shelf, book, e.GetPosition(LibraryList));
+        var ids = item.IsSelected ? SelectedLibraryBooks().Select(entry => entry.Id).ToArray() : [book.Id];
+        var shelf = ids.Length == 1 ? ManualReorderShelf : null;
+        if (shelf == null && !HasCollectionDropDestinations) return;
+        var defer = ids.Length > 1 && button == null;
+        if (defer) e.Handled = true;
+        libraryBookPress = new(shelf, book, ids, e.GetPosition(LibraryList), defer);
     }
 
-    private bool IsLibraryOrganizerPress(DependencyObject? source, ListBoxItem item)
+    private static Button? FindLibraryCardButton(DependencyObject? source, ListBoxItem item)
     {
-        var organizerStyle = LibrarySurface.FindResource("LibraryBookOrganizerButton");
         while (source != null && !ReferenceEquals(source, item))
         {
-            if (source is Button button) return ReferenceEquals(button.Style, organizerStyle);
+            if (source is Button button) return button;
             source = source is Visual ? VisualTreeHelper.GetParent(source) : LogicalTreeHelper.GetParent(source);
         }
-        return false;
+        return null;
     }
 
-    private void OnLibraryDragPointerUp(object sender, MouseButtonEventArgs e) => libraryBookPress = null;
+    private void OnLibraryDragPointerUp(object sender, MouseButtonEventArgs e)
+    {
+        var press = libraryBookPress;
+        libraryBookPress = null;
+        if (press is not { DeferredSelection: true } || FindLibraryBookContainer(e.OriginalSource) is not { } item ||
+            !ReferenceEquals(item.DataContext, press.Book)) return;
+        e.Handled = true;
+        item.Focus();
+        LibraryList.SelectBooks([press.Book], press.Book);
+    }
 
     private void OnLibraryDragPointerMove(object sender, MouseEventArgs e)
     {
         if (libraryBookPress is not { } press) return;
-        if (e.LeftButton != MouseButtonState.Pressed || !CanDragLibraryBooks || ManualReorderShelf != press.Shelf ||
+        if (e.LeftButton != MouseButtonState.Pressed || !CanDragLibraryBooks ||
+            press.Shelf != null && ManualReorderShelf != press.Shelf ||
             !LibraryList.Items.Contains(press.Book))
         {
             libraryBookPress = null;
@@ -68,8 +86,8 @@ public partial class MainWindow
 
         libraryBookPress = null;
         e.Handled = true;
-        if (FindLibraryBookContainer(Mouse.Captured) != null) Mouse.Capture(null);
-        LibraryList.SelectedItem = press.Book;
+        if (ReferenceEquals(Mouse.Captured, LibraryList) || FindLibraryBookContainer(Mouse.Captured) != null) Mouse.Capture(null);
+        if (press.BookIds.Length == 1) LibraryList.SelectBooks([press.Book], press.Book);
         StartLibraryBookDrag(press);
     }
 
@@ -79,7 +97,7 @@ public partial class MainWindow
         if (HasCollectionDropDestinations) effects |= DragDropEffects.Copy;
         if (effects == DragDropEffects.None) return;
 
-        var drag = new LibraryBookDrag(Guid.NewGuid().ToString("N"), press.Shelf, press.Book.Id);
+        var drag = new LibraryBookDrag(Guid.NewGuid().ToString("N"), press.Shelf, press.Book.Id, press.BookIds);
         var data = new DataObject();
         data.SetData(LibraryBookDragFormat, drag.Token, autoConvert: false);
 
@@ -160,8 +178,7 @@ public partial class MainWindow
         if (FindLibraryCollectionDropTarget(e, drag)?.DataContext is LibraryCollection collection)
         {
             e.Effects = DragDropEffects.Copy;
-            await ChangeLibraryOrganizationAsync(() => store.SetCollectionMembershipAsync(collection.Id, drag.BookId, true),
-                successMessage: $"已加入「{collection.Name}」。");
+            await AddLibraryBooksToCollectionAsync(collection, drag.BookIds);
             return true;
         }
         if (!CanTargetLibraryReorder(e, drag) || drag.Shelf is not { } shelf || libraryDragViewport is not { } viewport ||
@@ -182,7 +199,7 @@ public partial class MainWindow
         if (!CanDragLibraryBooks || !HasCollectionDropDestinations || (e.AllowedEffects & DragDropEffects.Copy) == 0 ||
             e.OriginalSource is not DependencyObject source ||
             ItemsControl.ContainerFromElement(LibraryCollectionRail, source) is not ListBoxItem { DataContext: LibraryCollection collection } item ||
-            IsInLibraryCollection(collection.Id, drag.BookId))
+            drag.BookIds.All(id => IsInLibraryCollection(collection.Id, id)))
             return null;
         return item;
     }

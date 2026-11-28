@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using Windows.UI.ViewManagement;
 
 namespace SeaReader.Native;
@@ -14,6 +15,9 @@ internal readonly record struct WindowsThemeState(bool Dark, bool HighContrast);
 internal static class WindowsReaderTheme
 {
     private const int ImmersiveDarkMode = 20;
+    private const int CaptionColor = 35;
+    private const int CaptionTextColor = 36;
+    private const int DefaultColor = unchecked((int)0xffffffff);
     private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
     internal static WindowsThemeState Read()
@@ -29,15 +33,27 @@ internal static class WindowsReaderTheme
         return new ThemeWatch(changed);
     }
 
-    internal static void SetDarkCaption(Window window, bool dark)
+    internal static void SetDarkCaption(Window window, bool dark) => SetCaptionTheme(window, dark);
+
+    internal static void SetCaptionTheme(Window window, bool dark, Color? background = null, Color? foreground = null)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
         var handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero) return;
         int enabled = dark ? 1 : 0;
-        try { _ = DwmSetWindowAttribute(handle, ImmersiveDarkMode, ref enabled, sizeof(int)); }
+        int backgroundColor = ColorRef(background);
+        int foregroundColor = ColorRef(foreground);
+        try
+        {
+            _ = DwmSetWindowAttribute(handle, ImmersiveDarkMode, ref enabled, sizeof(int));
+            _ = DwmSetWindowAttribute(handle, CaptionColor, ref backgroundColor, sizeof(int));
+            _ = DwmSetWindowAttribute(handle, CaptionTextColor, ref foregroundColor, sizeof(int));
+        }
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException) { }
     }
+
+    private static int ColorRef(Color? value) => value is Color color
+        ? color.R | (color.G << 8) | (color.B << 16) : DefaultColor;
 
     private static bool? ReadWindowsAppTheme()
     {

@@ -10,24 +10,29 @@ public partial class MainWindow
 
     private void InitializeFixedEpubLinks()
     {
-        Attach(PdfSelection, FixedEpubPrimaryLinks);
-        Attach(PdfFacingSelection, FixedEpubFacingLinks);
+        AttachFixedEpubLinks(PdfSelection, FixedEpubPrimaryLinks);
+        AttachFixedEpubLinks(PdfFacingSelection, FixedEpubFacingLinks);
         PdfSurface.ScrollChanged += (_, e) =>
         {
             if (!updatingPdfPages && (e.HorizontalChange != 0 || e.VerticalChange != 0 ||
                 e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0)) UpdateFixedFootnotePlacement();
-        };
-
-        void Attach(PdfSelectionLayer body, FixedEpubLinkLayer overlay)
-        {
-            body.FixedEpubLinkInvoked += OnFixedEpubLinkInvoked;
-            overlay.LinkInvoked += link => OnFixedEpubLinkInvoked(body, link, null);
-            overlay.LinkFocused += link =>
+            if (pdf is FixedEpubPageBook && !updatingPdfPages && (e.HorizontalChange != 0 || e.VerticalChange != 0))
             {
-                if (!moving && !turningPage && !seekingPosition && PdfPageFor(body) == link.SourcePage)
-                    ActivatePdfPage(body);
-            };
-        }
+                if (!moving && !turningPage && !seekingPosition) CaptureFixedChapterPosition();
+                QueueContentsRefresh();
+            }
+        };
+    }
+
+    private void AttachFixedEpubLinks(PdfSelectionLayer body, FixedEpubLinkLayer overlay)
+    {
+        body.FixedEpubLinkInvoked += OnFixedEpubLinkInvoked;
+        overlay.LinkInvoked += link => OnFixedEpubLinkInvoked(body, link, null);
+        overlay.LinkFocused += link =>
+        {
+            if (!moving && !turningPage && !seekingPosition && PdfPageFor(body) == link.SourcePage)
+                ActivatePdfPage(body);
+        };
     }
 
     private void SetFixedEpubLinks(PdfSelectionLayer selection, IReadOnlyList<FixedEpubReaderLink> links)
@@ -37,7 +42,8 @@ public partial class MainWindow
     }
 
     private FixedEpubLinkLayer FixedLinksFor(PdfSelectionLayer body) =>
-        ReferenceEquals(body, PdfSelection) ? FixedEpubPrimaryLinks : FixedEpubFacingLinks;
+        body.Parent is PhysicalPageView view ? view.Links :
+            ReferenceEquals(body, PdfSelection) ? FixedEpubPrimaryLinks : FixedEpubFacingLinks;
 
     private async void OnFixedEpubLinkInvoked(PdfSelectionLayer body, FixedEpubReaderLink link, Rect? pointerBounds)
     {
@@ -68,8 +74,8 @@ public partial class MainWindow
         OpenPanel(Panel.Footnote);
         try
         {
-            var text = await source.Book.Publication.ReadFootnoteAsync(note, token);
-            if (IsCurrentNote()) DisplayFootnoteText(string.IsNullOrWhiteSpace(text) ? "找不到这条脚注的正文。" : text);
+            var content = await source.Book.Publication.ReadFootnoteDocumentAsync(note, token);
+            if (IsCurrentNote()) DisplayFootnoteDocument(content);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -106,7 +112,8 @@ public partial class MainWindow
     }
 
     private async Task<bool> NavigateFixedEpubTargetAsync(FixedEpubPageBook document, FixedEpubTarget target,
-        CancellationToken selectionToken = default)
+        CancellationToken selectionToken = default, bool chapterReference = false, Action<string>? feedback = null,
+        bool preservePanelsUntilLocated = false, Func<bool>? canCommit = null)
     {
         if (book is not { } opened || reading is not { } session || !ReferenceEquals(document, pdf) ||
             target.Page < 0 || target.Page >= document.PageCount || closing || moving || turningPage || seekingPosition) return false;
@@ -123,25 +130,49 @@ public partial class MainWindow
                 if (!IsCurrentLinkRequest()) return false;
                 if (anchor == null && !target.Fragment.Equals("top", StringComparison.OrdinalIgnoreCase))
                 {
-                    ShowStatus("找不到这条书内链接的位置。");
+                    if (feedback != null) feedback(chapterReference ? "找不到此目录项在正文中的位置。" :
+                        "找不到这个原书页码在正文中的位置。");
+                    else ShowStatus("找不到这条书内链接的位置。");
                     return false;
                 }
             }
             if (!IsCurrentLinkRequest()) return false;
             ShowStatus("");
+            if (chapterReference)
+            {
+                var chapterPosition = new FixedChapterPosition(target, FixedChapterPoint(document, anchor), AlignBottom: false);
+                if (origin.Offset == target.Page && SameFixedChapterPosition(origin.FixedChapter, chapterPosition))
+                {
+                    ClosePanel(false);
+                    FocusReadingSurface();
+                    return true;
+                }
+                var located = await NavigateReaderLocationAsync(new ReaderLocation(null, target.Page, 0) { FixedChapter = chapterPosition },
+                    jumpOrigin: origin, preservePanelsUntilLocated: preservePanelsUntilLocated, canCommit: canCommit,
+                    navigationToken: request.Token);
+                if (!located && canCommit?.Invoke() != false) feedback?.Invoke("暂时无法读取此目录项的正文位置。");
+                return located;
+            }
             IReadOnlyList<Rect>? bounds = anchor is { } position ? [position] : null;
             return await NavigateReaderLocationAsync(new ReaderLocation(null, target.Page, 0), bounds,
-                showTransientAnnotation: false, jumpOrigin: origin);
+                showTransientAnnotation: false, jumpOrigin: origin, preservePanelsUntilLocated: preservePanelsUntilLocated,
+                canCommit: canCommit);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { return false; }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
-            if (IsCurrentLinkRequest()) ShowStatus("暂时无法读取这条书内链接的位置。");
+            if (IsCurrentLinkRequest())
+            {
+                if (feedback != null) feedback(chapterReference ? "暂时无法读取此目录项的正文位置。" :
+                    "暂时无法读取这个原书页码的位置。");
+                else ShowStatus("暂时无法读取这条书内链接的位置。");
+            }
             return false;
         }
         finally { if (ReferenceEquals(epubLinkRequest, request)) epubLinkRequest = null; }
 
         bool IsCurrentLinkRequest() => !closing && !moving && !turningPage && !seekingPosition && !request.IsCancellationRequested &&
+            canCommit?.Invoke() != false &&
             ReferenceEquals(epubLinkRequest, request) && ReferenceEquals(book, opened) && ReferenceEquals(reading, session) &&
             ReferenceEquals(pdf, document) && SameReaderLocation(origin, CaptureNavigationLocation());
     }

@@ -10,6 +10,8 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
+    private IReadOnlyList<BookEntry>? continueShelfProgressSnapshot;
+
     private sealed class LibraryResumeCard(BookEntry book) : INotifyPropertyChanged
     {
         public BookEntry Book { get; private set; } = book;
@@ -27,11 +29,7 @@ public partial class MainWindow
 
         internal void UpdatePosition(BookResumePosition position)
         {
-            string location = Book.FormatLabel;
-            if (Book.Format == "pdf" && int.TryParse(position.Position, NumberStyles.None, CultureInfo.InvariantCulture, out int page) && page > 0)
-                location = $"第 {page} 页";
-            else if (ParsePosition(position.Position)?.Chapter is int chapter && chapter >= 0)
-                location = $"第 {chapter + 1} 章";
+            var location = LibraryResumeLocation(Book, position) ?? Book.FormatLabel;
             var detail = position.Percent is int value ? $"{value}% · {location}" :
                 location == Book.FormatLabel ? location : $"{location} · {Book.FormatLabel}";
             if (Percent != position.Percent)
@@ -42,6 +40,56 @@ public partial class MainWindow
             if (Detail == detail) return;
             Detail = detail;
             PropertyChanged?.Invoke(this, new(nameof(Detail)));
+        }
+    }
+
+    private static string? LibraryResumeLocation(BookEntry entry, BookResumePosition position)
+    {
+        if (entry.Format is "pdf" or "epub" && ReadSavedPdfViewport(position.Position) is { } viewport)
+            return $"第 {viewport.Page + 1} 页";
+        if (entry.Format == "pdf" && int.TryParse(position.Position, NumberStyles.None, CultureInfo.InvariantCulture, out int page) && page > 0)
+            return $"第 {page} 页";
+        return ParsePosition(position.Position)?.Chapter is int chapter && chapter >= 0 ? $"第 {chapter + 1} 章" : null;
+    }
+
+    private void OnLibraryContinueWheel(object sender, MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        if (Keyboard.Modifiers == ModifierKeys.Shift && LibraryContinueScroll.ScrollableWidth > 0)
+        {
+            LibraryContinueScroll.ScrollToHorizontalOffset(LibraryContinueScroll.HorizontalOffset - e.Delta / 2.0);
+            return;
+        }
+
+        LibraryContentScroll.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = Mouse.MouseWheelEvent
+        });
+    }
+
+    private void RequestContinueShelfProgress(BookEntry[] shown, bool replaced)
+    {
+        if (shown.Length == 0 || !replaced && ReferenceEquals(continueShelfProgressSnapshot, books)) return;
+        continueShelfProgressSnapshot = books;
+        _ = LoadContinueShelfProgressAsync(shown, books);
+    }
+
+    private async Task LoadContinueShelfProgressAsync(BookEntry[] shown, IReadOnlyList<BookEntry> snapshot)
+    {
+        try
+        {
+            var positions = await store.GetResumePositionsAsync(shown.Select(entry => entry.Id).ToArray());
+            if (closing || !ReferenceEquals(books, snapshot)) return;
+            foreach (var entry in shown)
+            {
+                var position = positions.GetValueOrDefault(entry.Id);
+                var detail = position.Percent is int percent ? $"{percent}%" : LibraryResumeLocation(entry, position);
+                entry.Display.SetResumeLabel(detail ?? "在读");
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Trace.TraceWarning($"Unable to read the Continue shelf progress: {error.Message}");
         }
     }
 
@@ -59,12 +107,24 @@ public partial class MainWindow
 
         var focus = Keyboard.FocusedElement as Button;
         var focusedCard = focus?.DataContext as LibraryResumeCard;
-        var actionName = focus != null && LibraryContinueList.IsAncestorOf(focus) ? focus.Name : null;
+        var focusedIndex = focus != null && LibraryContinueList.IsAncestorOf(focus) ? Array.IndexOf(existing, focusedCard) : -1;
         LibraryContinueList.ItemsSource = cards;
-        if (focusedCard == null || string.IsNullOrEmpty(actionName) || !cards.Contains(focusedCard)) return cards;
+        if (focusedIndex < 0)
+        {
+            LibraryContinueScroll.ScrollToHorizontalOffset(0);
+            return cards;
+        }
+        if (cards.Length == 0)
+        {
+            LibrarySearchToggle.Focus();
+            return cards;
+        }
 
+        var retained = focusedCard != null && cards.Contains(focusedCard);
+        var target = retained ? focusedCard! : cards[Math.Min(focusedIndex, cards.Length - 1)];
+        var actionName = retained ? focus!.Name : "ContinueBookOpenButton";
         LibraryContinueList.UpdateLayout();
-        if (LibraryContinueList.ItemContainerGenerator.ContainerFromItem(focusedCard) is ContentPresenter container &&
+        if (LibraryContinueList.ItemContainerGenerator.ContainerFromItem(target) is ContentPresenter container &&
             container.ContentTemplate?.FindName(actionName, container) is Button action) action.Focus();
         return cards;
     }
@@ -88,9 +148,21 @@ public partial class MainWindow
         if (text == null) return null;
         int offset = location.TextPosition is { SourceOffset: >= 0 } exact ? exact.SourceOffset : location.Offset;
         if (epub == null) return ResumePercent(offset, text.Text.Length);
-        if (chapterReadingStarts is not { Count: > 1 } starts || location.Chapter is not int index ||
-            index < 0 || index >= starts.Count - 1) return null;
+        if (location.Chapter is not int index || index < 0 || index >= epub.Chapters.Count) return null;
+        if (index == ActiveMixedChapter && ReadVerticalBookPagination() is { } bookPages &&
+            ReadCurrentVerticalBookPage(bookPages) is int page)
+            return ResumePercent(page, Math.Max(1, bookPages.Count - 1));
+
+        double? verticalFraction = location.VerticalScroll is { IsValid: true } scroll ? scroll.Progress : null;
+        if (index == chapter && verticalState is { IsContinuous: false } state && state.HasMeasuredPages)
+            verticalFraction = (double)state.Page / Math.Max(1, state.PageCount - 1);
+        if (verticalFraction is double singleChapter && epub.Chapters.Count == 1)
+            return (int)(singleChapter * 100);
+
+        if (chapterReadingStarts is not { Count: > 1 } starts || index >= starts.Count - 1) return null;
         long start = starts[index];
+        if (verticalFraction is double fraction)
+            return ResumePercent(start + (long)((starts[index + 1] - start) * fraction), starts[^1]);
         return ResumePercent(start + Math.Clamp((long)offset, 0, starts[index + 1] - start), starts[^1]);
     }
 

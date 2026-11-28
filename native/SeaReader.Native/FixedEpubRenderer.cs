@@ -19,11 +19,6 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
     private const int MaximumOutputDimension = 4096;
     private const int MaximumCaptureDimension = 8192;
     private const double MinimumRasterScale = .5;
-    private const string OfflineBrowserArguments = "--proxy-server=http://seareader-offline-proxy.invalid:9 " +
-        "--proxy-bypass-list=\"<-loopback>\" --host-resolver-rules=\"MAP * ~NOTFOUND\" --disable-background-networking";
-    private const string ContentPolicy = "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
-        "font-src 'self' data:; script-src 'none'; object-src 'none'; frame-src 'none'; " +
-        "form-action 'none'; base-uri 'none'; connect-src 'none'";
     private static readonly string VisibleTextRequest = GeometryRequest("true, false");
     private static readonly string VisiblePageRequest = GeometryRequest("true, true");
     private static readonly string VisibleNavigationRequest = GeometryRequest("false, true");
@@ -528,8 +523,7 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
                 width * rasterScale * height * rasterScale > 32_000_000)
                 throw new InvalidDataException("固定版式 EPUB 的页面尺寸超出渲染限制。");
 
-            var path = string.Join('/', page.Path.Split('/').Select(Uri.EscapeDataString));
-            var request = new CaptureRequest(layout, new Uri($"https://{Guid.NewGuid():N}.seareader.invalid/{path}"), operation.Token);
+            var request = new CaptureRequest(layout, EpubBrowserPolicy.NewAddress(page.Path), operation.Token);
             current = request;
             view.RasterizationScale = rasterScale;
             view.Bounds = new System.Drawing.Rectangle(0, 0, width, height);
@@ -664,7 +658,7 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
         try
         {
             // Subresource interception does not cover browser preconnects. Deny network routes as well.
-            var offline = new CoreWebView2EnvironmentOptions(OfflineBrowserArguments);
+            var offline = EpubBrowserPolicy.OfflineOptions();
             environment = await CoreWebView2Environment.CreateAsync(userDataFolder: profileDirectory, options: offline);
             if (disposed) return;
             // Keep the HWND hidden while allowing its child compositor to produce a frame.
@@ -684,28 +678,10 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
             controller.AllowExternalDrop = false;
             controller.IsVisible = true;
             var browser = controller.CoreWebView2;
-            var settings = browser.Settings;
-            settings.IsScriptEnabled = false;
-            settings.IsWebMessageEnabled = false;
-            settings.AreHostObjectsAllowed = false;
-            settings.AreDevToolsEnabled = false;
-            settings.AreDefaultContextMenusEnabled = false;
-            settings.AreDefaultScriptDialogsEnabled = false;
-            settings.IsBuiltInErrorPageEnabled = false;
-            settings.IsGeneralAutofillEnabled = false;
-            settings.IsPasswordAutosaveEnabled = false;
-            settings.IsStatusBarEnabled = false;
-            browser.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
-                CoreWebView2WebResourceRequestSourceKinds.All);
+            EpubBrowserPolicy.Configure(browser);
             browser.WebResourceRequested += OnResourceRequested;
             browser.NavigationStarting += OnNavigationStarting;
             browser.NavigationCompleted += OnNavigationCompleted;
-            browser.FrameNavigationStarting += (_, e) => e.Cancel = true;
-            browser.NewWindowRequested += (_, e) => e.Handled = true;
-            browser.DownloadStarting += (_, e) => e.Cancel = true;
-            browser.LaunchingExternalUriScheme += (_, e) => e.Cancel = true;
-            browser.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
-            browser.BasicAuthenticationRequested += (_, e) => e.Cancel = true;
         }
         catch (WebView2RuntimeNotFoundException error)
         {
@@ -739,9 +715,10 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
         var engine = environment;
         if (engine == null) return;
         if (current is not { } request || e.Request.Method != "GET" ||
-            !TryReadPath(e.Request.Uri, request.Source.Host, out var path))
+            !Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var address) ||
+            !EpubBrowserPolicy.TryReadPath(address, request.Source.Host, out var path))
         {
-            e.Response = BlockedResponse(engine);
+            e.Response = EpubBrowserPolicy.Respond(engine, null);
             return;
         }
 
@@ -749,19 +726,12 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
         try
         {
             var asset = await request.Layout.ReadAssetAsync(path, request.Token);
-            if (asset != null && ReferenceEquals(current, request) && !request.Token.IsCancellationRequested &&
-                FixedEpubLayout.SupportedAssetMediaType(asset.MediaType) is { } type)
-            {
-                e.Response = engine.CreateWebResourceResponse(new MemoryStream(asset.Bytes, writable: false), 200, "OK",
-                    $"Content-Type: {type}\r\nContent-Security-Policy: {ContentPolicy}\r\n" +
-                    "X-Content-Type-Options: nosniff\r\nX-DNS-Prefetch-Control: off\r\n" +
-                    "Cache-Control: no-store\r\nReferrer-Policy: no-referrer");
-            }
-            else e.Response = BlockedResponse(engine);
+            e.Response = EpubBrowserPolicy.Respond(engine,
+                ReferenceEquals(current, request) && !request.Token.IsCancellationRequested ? asset : null);
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            try { e.Response = BlockedResponse(engine); }
+            try { e.Response = EpubBrowserPolicy.Respond(engine, null); }
             catch (COMException) { }
         }
         catch (COMException) { }
@@ -771,27 +741,6 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
             catch (COMException) { }
         }
     }
-
-    private static bool TryReadPath(string resource, string hostName, out string path)
-    {
-        path = "";
-        if (!Uri.TryCreate(resource, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps ||
-            address.Host != hostName || !address.IsDefaultPort || address.UserInfo.Length != 0 || address.Query.Length != 0)
-            return false;
-        var parts = address.GetComponents(UriComponents.Path, UriFormat.UriEscaped).Split('/');
-        for (var index = 0; index < parts.Length; index++)
-        {
-            var part = Uri.UnescapeDataString(parts[index]);
-            if (part.Length == 0 || part is "." or ".." || part.Contains('/') || part.Contains('\\') || part.Any(char.IsControl))
-                return false;
-            parts[index] = part;
-        }
-        path = string.Join('/', parts);
-        return true;
-    }
-
-    private static CoreWebView2WebResourceResponse BlockedResponse(CoreWebView2Environment engine) =>
-        engine.CreateWebResourceResponse(Stream.Null, 403, "Blocked", "Cache-Control: no-store");
 
     private static async Task<BitmapSource> CaptureBitmapAsync(CoreWebView2 browser, int width, CancellationToken token)
     {

@@ -23,7 +23,7 @@ public partial class MainWindow
     {
         try
         {
-            foreach (var pair in await store.GetBookMetadataAsync()) libraryMetadata[pair.Key] = pair.Value;
+            foreach (var pair in await store.GetBookMetadataAsync()) libraryMetadata.TryAdd(pair.Key, pair.Value);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -43,8 +43,10 @@ public partial class MainWindow
 
     private void UpdateLibraryMetadataQueue()
     {
-        libraryMetadataQueue = new(books.Where(entry => entry.Format == "epub" && !libraryMetadata.ContainsKey(entry.Id)));
+        libraryMetadataQueue = new(books.Where(entry => BookFormats.HasBookDetails(entry.Format) && LibraryDetailsNeeded(entry.Id)));
     }
+
+    private bool LibraryDetailsNeeded(string id) => libraryMetadata.GetValueOrDefault(id)?.DetailsChecked != true;
 
     private void SetLibraryPreviewTargets(IEnumerable<BookEntry> entries)
     {
@@ -96,7 +98,7 @@ public partial class MainWindow
     {
         while (libraryMetadataQueue.TryPeek(out var entry))
         {
-            if (!libraryMetadata.ContainsKey(entry.Id) && !failedLibraryPreviews.Contains(entry.Id)) return entry;
+            if (LibraryDetailsNeeded(entry.Id) && !failedLibraryPreviews.Contains(entry.Id)) return entry;
             libraryMetadataQueue.Dequeue();
         }
         return null;
@@ -156,7 +158,9 @@ public partial class MainWindow
     {
         string cachePath = store.CoverCachePath(entry.Id);
         var previous = libraryMetadata.GetValueOrDefault(entry.Id);
-        if (includeCover && previous?.HasCover == true && await LibraryThumbnail.LoadAsync(cachePath, ct) is { } cached)
+        var needsDetails = previous?.DetailsChecked != true;
+        var cached = includeCover && previous?.HasCover == true ? await LibraryThumbnail.LoadAsync(cachePath, ct) : null;
+        if (cached != null && !needsDetails)
         {
             ct.ThrowIfCancellationRequested();
             if (libraryPreviewTargets.ContainsKey(entry.Id)) entry.Display.SetCover(cached);
@@ -164,34 +168,72 @@ public partial class MainWindow
         }
 
         string path = store.SourceBookPath(entry.Id);
-        string title = previous?.Title ?? "";
-        string author = previous?.Author ?? "";
+        string title = "";
+        string author = "";
         byte[]? thumbnail = null;
+        var readCover = includeCover && cached == null;
         if (entry.Format == "epub")
         {
             try
             {
-                var epubMetadata = await EpubDocument.ReadLibraryMetadataAsync(path, ct, includeCover);
+                var epubMetadata = await EpubDocument.ReadLibraryMetadataAsync(path, ct, readCover);
                 if (epubMetadata.Title.Length > 0) title = epubMetadata.Title;
                 if (epubMetadata.Author.Length > 0) author = epubMetadata.Author;
                 if (epubMetadata.Cover is { } cover) thumbnail = await LibraryThumbnail.FromEpubAsync(cover, ct);
             }
-            catch (InvalidDataException) { includeCover = true; }
+            catch (InvalidDataException) { readCover = cached == null; }
         }
-        else thumbnail = await LibraryThumbnail.FromPdfAsync(path, ct);
+        else if (entry.Format == "pdf")
+        {
+            if (needsDetails) (title, author) = await PdfBook.ReadLibraryMetadataAsync(path, ct);
+            if (readCover) thumbnail = await LibraryThumbnail.FromPdfAsync(path, ct);
+        }
+        else if (needsDetails) (title, author) = await ReflowBooks.ReadLibraryMetadataAsync(path, entry.Format, ct);
 
-        await store.SaveBookMetadataAsync(entry.Id, title, author, thumbnail, ct, coverChecked: includeCover,
-            discardInvalidCover: includeCover && previous?.HasCover == true && thumbnail == null);
+        var metadata = await store.SaveBookMetadataAsync(entry.Id, title, author, thumbnail, ct, coverChecked: readCover,
+            discardInvalidCover: readCover && previous?.HasCover == true && thumbnail == null);
         ct.ThrowIfCancellationRequested();
-        var metadata = new LibraryBookMetadata(title, author, thumbnail != null, includeCover);
-        libraryMetadata[entry.Id] = metadata;
-        if (entry.Display.Apply(metadata)) QueueLibraryMetadataRefresh();
+        ApplyLibraryBookMetadata(entry, metadata);
 
         ct.ThrowIfCancellationRequested();
+        if (cached != null)
+        {
+            if (libraryPreviewTargets.ContainsKey(entry.Id)) entry.Display.SetCover(cached);
+            return;
+        }
         if (thumbnail == null || !libraryPreviewTargets.ContainsKey(entry.Id)) return;
         var bitmap = await LibraryThumbnail.LoadAsync(cachePath, ct);
         ct.ThrowIfCancellationRequested();
         if (bitmap == null) failedLibraryPreviews.Add(entry.Id);
         else if (libraryPreviewTargets.ContainsKey(entry.Id)) entry.Display.SetCover(bitmap);
+    }
+
+    internal void ApplyLibraryBookMetadata(BookEntry entry, LibraryBookMetadata metadata)
+    {
+        if (closing) return;
+        libraryMetadata[entry.Id] = metadata;
+        var display = libraryDisplays.GetValueOrDefault(entry.Id) ?? entry.Display;
+        if (display.Apply(metadata)) QueueLibraryMetadataRefresh();
+    }
+
+    private async Task CacheOpenedBookMetadataAsync(BookEntry entry, CancellationToken ct,
+        (string Title, string Author)? parsed = null)
+    {
+        try
+        {
+            var details = parsed ?? await ReflowBooks.ReadLibraryMetadataAsync(store.SourceBookPath(entry.Id), entry.Format, ct);
+            ct.ThrowIfCancellationRequested();
+            if (entry.Display.DetailsChecked) return;
+            var metadata = await store.SaveBookMetadataAsync(entry.Id, details.Title, details.Author, null, ct,
+                coverChecked: false);
+            ct.ThrowIfCancellationRequested();
+            readingWindows?.ApplySharedBookMetadata(entry, metadata);
+            ApplyLibraryBookMetadata(entry, metadata);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            Trace.TraceWarning("SeaReader opened book metadata {0}: {1}", entry.Id, error.Message);
+        }
     }
 }

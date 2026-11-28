@@ -59,7 +59,7 @@ public sealed partial class EpubDocument
         return true;
     }
 
-    internal async Task<(int Chapter, int? SourceOffset)?> ResolveInternalLinkAsync(EpubReference reference,
+    internal async Task<(int Chapter, EpubAnchor? Anchor)?> ResolveInternalLinkAsync(EpubReference reference,
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -69,7 +69,14 @@ public sealed partial class EpubDocument
 
         var anchors = await ReadChapterAnchorsAsync(index, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        return anchors.TryGetValue(reference.Fragment, out var offset) ? (index, offset) : null;
+        return anchors.TryGetValue(reference.Fragment, out var anchor) ? (index, anchor) : null;
+    }
+
+    internal EpubReference? FindInternalLink(int sourceChapter, string path, string fragment)
+    {
+        if (!_chaptersByPath.TryGetValue(path, out var target)) return null;
+        if (Chapters[sourceChapter].Href == path) target = sourceChapter;
+        return new EpubReference(0, 0, path, fragment, EpubReferenceKind.InternalLink, target);
     }
 
     private static (string Path, string Fragment, int Chapter)? ReadInternalLink(string href, string chapterPath,

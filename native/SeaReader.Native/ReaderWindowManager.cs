@@ -42,6 +42,9 @@ internal sealed class ReaderWindowManager(LibraryStore store)
         return window;
     }
 
+    internal void ApplySharedBookMetadata(BookEntry entry, LibraryBookMetadata metadata) =>
+        library?.ApplyLibraryBookMetadata(entry, metadata);
+
     internal async Task<bool> OpenReaderAsync(BookEntry book)
     {
         while (readers.TryGetValue(book.Id, out var known))
@@ -102,6 +105,17 @@ internal sealed class ReaderWindowManager(LibraryStore store)
             var window = reader.Window;
             if (!ReferenceEquals(window, origin) && !window.IsClosingWindow)
                 window.ApplySharedReadingGoalsSettings(settings);
+        }
+    }
+
+    internal void ApplySharedPageEdgeAdvance(MainWindow origin, bool enabled)
+    {
+        if (library is { IsClosingWindow: false } activeLibrary && !ReferenceEquals(activeLibrary, origin))
+            activeLibrary.ApplySharedPageEdgeAdvance(enabled);
+        foreach (var reader in readers.Values)
+        {
+            var window = reader.Window;
+            if (!ReferenceEquals(window, origin) && !window.IsClosingWindow) window.ApplySharedPageEdgeAdvance(enabled);
         }
     }
 

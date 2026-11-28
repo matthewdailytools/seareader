@@ -52,8 +52,9 @@ internal static class LibraryReadingDataImport
 
     internal static bool IsSupportedPreference(string key) => key is
         "reading-appearance" or "reading-page-layout" or "reading-goals" or "library-display-mode" or
-        "library-sort-order" or "txt-reading-mode" or "epub-reading-mode" or "pdf-reading-mode" or
-        "fb2-reading-mode" or "html-reading-mode" or "docx-reading-mode";
+        "library-sort-order" or "library-finished-sort-order" or "txt-reading-mode" or "epub-reading-mode" or "pdf-reading-mode" or
+        "fb2-reading-mode" or "html-reading-mode" or "docx-reading-mode" or
+        LibraryWorkflowSettings.StartupPreference or LibraryWorkflowSettings.ImportPreference;
 
     private static LibraryReadingData Validate(LibraryReadingData data, CancellationToken token)
     {
@@ -199,7 +200,11 @@ internal static class LibraryReadingDataImport
         "reading-goals" => ValidPreferenceObject(value, ValidGoalPreferenceField),
         "reading-page-layout" => value is "auto" or "single" or "double",
         "library-display-mode" => value is "grid" or "rows" or "list",
-        "library-sort-order" => value is "recent" or "title" or "author" or "manual",
+        "library-sort-order" => value is "recent" or "title" or "author" or "format" or "manual",
+        "library-finished-sort-order" => value is "finished" or "recent" or "title" or "author" or "format" or "manual",
+        LibraryWorkflowSettings.StartupPreference => value is LibraryWorkflowSettings.Library or LibraryWorkflowSettings.LastRead,
+        LibraryWorkflowSettings.ImportPreference => value is LibraryWorkflowSettings.Library or LibraryWorkflowSettings.Open,
+        "epub-reading-mode" => value is "auto" or "page" or "scroll",
         _ => value is "page" or "scroll"
     };
 
@@ -217,20 +222,35 @@ internal static class LibraryReadingDataImport
     {
         "theme" => TextOf(field.Value) is "system" or "light" or "sepia" or "dark",
         "size" => NumberInRange(field.Value, 12, 44),
-        "animatePageTurns" or "hyphenation" => IsBoolean(field.Value),
+        "brightness" => IntegerInRange(field.Value, MainWindow.MinimumReaderBrightness, MainWindow.DefaultReaderBrightness),
+        "animatePageTurns" or "hyphenation" or "bothPageEdgesAdvance" => IsBoolean(field.Value),
         "lineGuide" => TextOf(field.Value) is "off" or "soft" or "strong",
         "layout" => TextOf(field.Value) is "auto" or "single" or "double",
         "pageTurnStyle" => field.Value.ValueKind == JsonValueKind.Null || TextOf(field.Value) is "paper" or "fade" or "none",
         "customTypography" => field.Value.ValueKind == JsonValueKind.Null ||
             field.Value.ValueKind == JsonValueKind.Object && field.Value.EnumerateObject().All(ValidTypographyField),
+        "typographyPreset" => IsTypographyPreset(TextOf(field.Value)),
+        "typographyOverrides" => field.Value.ValueKind == JsonValueKind.Object &&
+            field.Value.EnumerateObject().All(preset => IsTypographyPreset(preset.Name) && ValidTypographyOverride(preset.Value)),
         _ => ValidTypographyField(field)
     };
+
+    private static bool IsTypographyPreset(string? value) => value is "classic" or "airy" or "bold";
+
+    private static bool ValidTypographyOverride(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Object) return false;
+        var fields = value.EnumerateObject().ToArray();
+        return fields.All(ValidTypographyField) && fields.Count(field => field.Name != "wordSpacing") == 5 &&
+            fields.Select(field => field.Name).Distinct(StringComparer.Ordinal).Count() == fields.Length;
+    }
 
     private static bool ValidTypographyField(JsonProperty field) => field.Name switch
     {
         "font" => TextOf(field.Value) is "book" or "serif" or "system-ui" or "Georgia" or "sans-serif",
         "lineHeight" => NumberInRange(field.Value, 1.4 - .000001, 2.2 + .000001),
         "margin" => NumberInRange(field.Value, 12, 52),
+        "wordSpacing" => IntegerInRange(field.Value, TextPagination.MinimumWordSpacing, TextPagination.MaximumWordSpacing),
         "bold" => IsBoolean(field.Value),
         "alignment" => TextOf(field.Value) is "left" or "justify",
         _ => false

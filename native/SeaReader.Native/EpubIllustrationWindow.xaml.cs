@@ -12,14 +12,19 @@ internal partial class EpubIllustrationWindow : Window
     private const double MaximumZoom = 4;
     private const double ZoomStep = 1.25;
     private const double ZoomTolerance = .001;
+    private const double MinimumTouchSpan = 24;
     private static readonly string[] ReaderBrushes = ["WindowSurface", "PaperSurface", "MainInk", "MutedInk", "BorderInk", "AccentInk"];
 
     private readonly EpubIllustration figure;
     private readonly EpubDocument? publication;
     private CancellationTokenSource? detailLoad;
+    private readonly Dictionary<TouchDevice, Point> touchPoints = [];
     private double zoom = FitZoom;
     private Point? dragOrigin;
     private Point dragOffsets;
+    private Point imageCenter = new(.5, .5);
+    private DispatcherOperation? viewportResize;
+    private bool updatingView;
 
     internal EpubIllustrationWindow(EpubIllustration figure, Window owner, EpubDocument? publication = null)
     {
@@ -45,11 +50,12 @@ internal partial class EpubIllustrationWindow : Window
         base.OnSourceInitialized(e);
         var theme = WindowsReaderTheme.Read();
         WindowsReaderTheme.SetDarkCaption(this, theme.Dark && !theme.HighContrast);
+        AttachTouchpadInput();
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        ResizeImage();
+        UpdateView(imageCenter);
         IllustrationScroll.Focus();
         if (publication == null || figure.DetailPath == null || detailLoad != null) return;
 
@@ -71,18 +77,51 @@ internal partial class EpubIllustrationWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        viewportResize?.Abort();
+        DetachTouchpadInput();
+        EndTouches();
+        EndPan();
         detailLoad?.Cancel();
         base.OnClosed(e);
     }
 
-    private void OnViewportSizeChanged(object sender, SizeChangedEventArgs e)
+    protected override void OnDeactivated(EventArgs e)
     {
-        if (!IsLoaded) return;
-        if (zoom == FitZoom) ResizeImage();
-        else ResizeAround(ViewportCenter());
+        EndTouches();
+        EndPan();
+        base.OnDeactivated(e);
     }
 
-    private Point ViewportCenter() => new(IllustrationScroll.ViewportWidth / 2, IllustrationScroll.ViewportHeight / 2);
+    private void OnViewportSizeChanged(object sender, SizeChangedEventArgs e) => QueueViewportResize();
+
+    private void OnViewportScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, IllustrationScroll) || updatingView) return;
+        if (e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0) QueueViewportResize();
+        else if (viewportResize == null) imageCenter = ImagePointAt(ViewportCenter());
+    }
+
+    private void QueueViewportResize()
+    {
+        if (!IsLoaded || updatingView || viewportResize != null) return;
+        // Keep the last stable image coordinates until WPF has arranged the new viewport.
+        viewportResize = Dispatcher.InvokeAsync(() =>
+        {
+            viewportResize = null;
+            if (IsVisible) UpdateView(imageCenter);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private Rect ViewportBounds() => IllustrationScroll.Template?.FindName("PART_ScrollContentPresenter", IllustrationScroll)
+        is ScrollContentPresenter presenter
+        ? new Rect(presenter.TranslatePoint(new Point(), IllustrationScroll), presenter.RenderSize)
+        : new Rect(0, 0, IllustrationScroll.ViewportWidth, IllustrationScroll.ViewportHeight);
+
+    private Point ViewportCenter()
+    {
+        var bounds = ViewportBounds();
+        return new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+    }
 
     private void OnZoomIn(object sender, RoutedEventArgs e) => ChangeZoom(zoom * ZoomStep, ViewportCenter());
 
@@ -95,7 +134,8 @@ internal partial class EpubIllustrationWindow : Window
     private void OnZoomWheel(object sender, MouseWheelEventArgs e)
     {
         if (e.Delta == 0) return;
-        ChangeZoom(zoom * Math.Pow(ZoomStep, e.Delta / 120.0), e.GetPosition(IllustrationScroll));
+        if (touchPoints.Count == 0)
+            ChangeZoom(zoom * Math.Pow(ZoomStep, e.Delta / 120.0), e.GetPosition(IllustrationScroll));
         e.Handled = true;
     }
 
@@ -126,53 +166,122 @@ internal partial class EpubIllustrationWindow : Window
         e.Handled = true;
     }
 
-    private void ChangeZoom(double value, Point anchor)
+    private void ChangeZoom(double value, Point anchor, Vector movement = default)
     {
         var next = Math.Clamp(value, FitZoom, MaximumZoom);
-        if (Math.Abs(next - zoom) < ZoomTolerance) return;
+        if (next == zoom)
+        {
+            PanBy(movement);
+            return;
+        }
+        var source = ImagePointAt(anchor);
         zoom = next;
         EndPan();
-        ResizeAround(anchor);
+        UpdateView(source, anchor + movement);
         RefreshZoomControls();
     }
 
-    private void ResizeAround(Point anchor)
+    private Point ImagePointAt(Point viewportPoint)
     {
-        if (zoom == FitZoom || IllustrationImage.ActualWidth <= 0 || IllustrationImage.ActualHeight <= 0)
-        {
-            ResizeImage();
-            IllustrationScroll.ScrollToHome();
-            return;
-        }
-
+        if (IllustrationImage.ActualWidth <= 0 || IllustrationImage.ActualHeight <= 0) return new Point(.5, .5);
         var origin = IllustrationImage.TranslatePoint(new Point(), IllustrationScroll);
-        double imageX = Math.Clamp((anchor.X - origin.X) / IllustrationImage.ActualWidth, 0, 1);
-        double imageY = Math.Clamp((anchor.Y - origin.Y) / IllustrationImage.ActualHeight, 0, 1);
-        if (!ResizeImage()) return;
-
-        IllustrationScroll.UpdateLayout();
-        origin = IllustrationImage.TranslatePoint(new Point(), IllustrationScroll);
-        IllustrationScroll.ScrollToHorizontalOffset(IllustrationScroll.HorizontalOffset + origin.X +
-            imageX * IllustrationImage.ActualWidth - anchor.X);
-        IllustrationScroll.ScrollToVerticalOffset(IllustrationScroll.VerticalOffset + origin.Y +
-            imageY * IllustrationImage.ActualHeight - anchor.Y);
+        return new Point(Math.Clamp((viewportPoint.X - origin.X) / IllustrationImage.ActualWidth, 0, 1),
+            Math.Clamp((viewportPoint.Y - origin.Y) / IllustrationImage.ActualHeight, 0, 1));
     }
 
-    private bool ResizeImage()
+    private void UpdateView(Point source, Point? viewportTarget = null)
+    {
+        updatingView = true;
+        try
+        {
+            ResizeImage();
+            IllustrationScroll.UpdateLayout();
+            if (zoom == FitZoom) IllustrationScroll.ScrollToHome();
+            else
+            {
+                var target = viewportTarget ?? ViewportCenter();
+                var origin = IllustrationImage.TranslatePoint(new Point(), IllustrationScroll);
+                IllustrationScroll.ScrollToHorizontalOffset(IllustrationScroll.HorizontalOffset + origin.X +
+                    source.X * IllustrationImage.ActualWidth - target.X);
+                IllustrationScroll.ScrollToVerticalOffset(IllustrationScroll.VerticalOffset + origin.Y +
+                    source.Y * IllustrationImage.ActualHeight - target.Y);
+            }
+            IllustrationScroll.UpdateLayout();
+            imageCenter = ImagePointAt(ViewportCenter());
+        }
+        finally { updatingView = false; }
+    }
+
+    private void ResizeImage()
     {
         var padding = IllustrationSurface.Padding;
         double width = IllustrationScroll.ActualWidth - padding.Left - padding.Right - 2;
         double height = IllustrationScroll.ActualHeight - padding.Top - padding.Bottom - 2;
-        if (width <= 0 || height <= 0) return false;
+        if (width <= 0 || height <= 0) return;
 
         var bitmap = figure.Bitmap;
         var scale = Math.Min(1, Math.Min(width / bitmap.PixelWidth, height / bitmap.PixelHeight)) * zoom;
         double imageWidth = bitmap.PixelWidth * scale;
         double imageHeight = bitmap.PixelHeight * scale;
-        if (IllustrationImage.Width == imageWidth && IllustrationImage.Height == imageHeight) return false;
         IllustrationImage.Width = imageWidth;
         IllustrationImage.Height = imageHeight;
-        return true;
+    }
+
+    private void PanBy(Vector movement)
+    {
+        if (movement == default || zoom == FitZoom) return;
+        IllustrationScroll.ScrollToHorizontalOffset(IllustrationScroll.HorizontalOffset - movement.X);
+        IllustrationScroll.ScrollToVerticalOffset(IllustrationScroll.VerticalOffset - movement.Y);
+        IllustrationScroll.UpdateLayout();
+    }
+
+    private void OnTouchDown(object sender, TouchEventArgs e)
+    {
+        e.Handled = true;
+        if (touchPoints.Count >= 2 || touchPoints.ContainsKey(e.TouchDevice) || !e.TouchDevice.Capture(IllustrationSurface)) return;
+        EndPan();
+        touchPoints.Add(e.TouchDevice, e.GetTouchPoint(IllustrationScroll).Position);
+        IllustrationScroll.Focus();
+    }
+
+    private void OnTouchMove(object sender, TouchEventArgs e)
+    {
+        if (!touchPoints.TryGetValue(e.TouchDevice, out var previous)) return;
+        var current = e.GetTouchPoint(IllustrationScroll).Position;
+        touchPoints[e.TouchDevice] = current;
+        e.Handled = true;
+        if (touchPoints.Count == 1)
+        {
+            PanBy(current - previous);
+            return;
+        }
+        foreach (var (device, other) in touchPoints)
+        {
+            if (ReferenceEquals(device, e.TouchDevice)) continue;
+            var oldSpan = (previous - other).Length;
+            var newSpan = (current - other).Length;
+            var scale = Math.Max(MinimumTouchSpan, newSpan) / Math.Max(MinimumTouchSpan, oldSpan);
+            ChangeZoom(zoom * scale, other + (previous - other) / 2, (current - previous) / 2);
+            break;
+        }
+    }
+
+    private void OnTouchUp(object sender, TouchEventArgs e)
+    {
+        if (!touchPoints.ContainsKey(e.TouchDevice)) return;
+        OnTouchMove(sender, e);
+        touchPoints.Remove(e.TouchDevice);
+        if (ReferenceEquals(e.TouchDevice.Captured, IllustrationSurface)) e.TouchDevice.Capture(null);
+    }
+
+    private void OnTouchLostCapture(object sender, TouchEventArgs e) => touchPoints.Remove(e.TouchDevice);
+
+    private void EndTouches()
+    {
+        var devices = touchPoints.Keys.ToArray();
+        touchPoints.Clear();
+        foreach (var device in devices)
+            if (ReferenceEquals(device.Captured, IllustrationSurface)) device.Capture(null);
     }
 
     private void RefreshZoomControls()
@@ -185,7 +294,8 @@ internal partial class EpubIllustrationWindow : Window
 
     private void OnPanDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.StylusDevice != null || IllustrationScroll.ScrollableWidth <= 0 && IllustrationScroll.ScrollableHeight <= 0 ||
+        if (e.StylusDevice != null || touchPoints.Count != 0 ||
+            IllustrationScroll.ScrollableWidth <= 0 && IllustrationScroll.ScrollableHeight <= 0 ||
             !IllustrationSurface.CaptureMouse()) return;
 
         IllustrationScroll.Focus();

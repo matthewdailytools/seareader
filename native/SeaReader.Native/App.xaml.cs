@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.Cryptography;
@@ -39,14 +40,33 @@ public partial class App : Application
             await store.InitializeAsync();
             var windows = new ReaderWindowManager(store);
             ShutdownMode = ShutdownMode.OnLastWindowClose;
-            var library = windows.ShowLibrary();
+            var resume = files.Length == 0 ? await ReadStartupBookAsync(store) : null;
             _ = ReceiveFilesAsync(channel, windows, Dispatcher, closing.Token);
+            if (resume != null && await windows.OpenReaderAsync(resume)) return;
+            if (Dispatcher.HasShutdownStarted) return;
+
+            var library = windows.ShowLibrary();
             if (files.Length > 0) await library.OpenFilesAsync(files);
         }
         catch (Exception error)
         {
             MessageBox.Show(error.Message, "SeaReader", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
+        }
+    }
+
+    private static async Task<BookEntry?> ReadStartupBookAsync(LibraryStore store)
+    {
+        try
+        {
+            if (await store.GetPreferenceAsync(LibraryWorkflowSettings.StartupPreference) != LibraryWorkflowSettings.LastRead)
+                return null;
+            return (await store.ListAsync()).FirstOrDefault(entry => LibraryWorkflowSettings.CanContinue(entry, entry.ReadingState));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Trace.TraceWarning("SeaReader startup reading preference: {0}", error.Message);
+            return null;
         }
     }
 

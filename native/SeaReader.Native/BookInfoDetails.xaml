@@ -1,0 +1,26 @@
+<UserControl x:Class="SeaReader.Native.BookInfoDetails"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+    <StackPanel>
+        <TextBox x:Name="BookInfoTitle" Text="{Binding Display.Title, Mode=OneWay}" TextWrapping="Wrap"
+                 IsReadOnly="True" IsReadOnlyCaretVisible="True" BorderThickness="0" Padding="0"
+                 Background="Transparent" Foreground="{DynamicResource MainInk}" CaretBrush="{DynamicResource MainInk}"
+                 FontSize="18" FontWeight="SemiBold" AutomationProperties.Name="书名"/>
+        <TextBlock x:Name="BookInfoAuthor" Text="{Binding Display.Author}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource MainInk}" Margin="0,10,0,0"
+                   AutomationProperties.Name="{Binding Display.Author, StringFormat='作者 {0}'}">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Display.Author}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+        <TextBlock x:Name="BookInfoFormat" Text="{Binding FormatLabel}" Foreground="{DynamicResource MutedInk}"
+                   Margin="0,8,0,0" FontSize="12" AutomationProperties.Name="{Binding FormatLabel, StringFormat='格式 {0}'}"/>
+    </StackPanel>
+</UserControl>

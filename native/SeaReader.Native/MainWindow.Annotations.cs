@@ -58,7 +58,9 @@ public partial class MainWindow
             if (!ReferenceEquals(book, opened) || closing || version != annotationReadVersion) return;
 
             var ordered = saved.Select(entry => (Entry: entry, Destination: ReadAnnotationDestination(entry)))
-                .OrderBy(row => AnnotationOrder(row.Destination)).ThenBy(row => row.Entry.Id)
+                .OrderBy(row => AnnotationOrder(row.Destination))
+                .ThenBy(row => row.Destination?.Location.VerticalAnchor, VerticalAnnotationOrder)
+                .ThenBy(row => row.Entry.Id)
                 .Select(row => row.Entry with
                 {
                     LocationLabel = row.Destination is { } target ? DescribeExcerptLocation(target.Location) : "原文位置不可用"
@@ -206,6 +208,11 @@ public partial class MainWindow
 
     private void ClearMarkedTextSelection(FrameworkElement target, NoteSelection selection)
     {
+        if (IsVerticalSelectionBody(target))
+        {
+            _ = ClearCommittedVerticalSelection(target, selection);
+            return;
+        }
         if (ReadReaderSelection(target)?.Note?.Position != selection.Position) return;
         if (target is RichTextBox body) body.Selection.Select(body.Selection.Start, body.Selection.Start);
         else if (target is PdfSelectionLayer layer) layer.ClearSelection();
@@ -326,6 +333,9 @@ public partial class MainWindow
     {
         if (pdf != null) return ReadStoredDestination(entry.Position);
         if (text == null) return null;
+        if (epub is EpubDocument vertical && VerticalEpubSelection.TryParsePosition(entry.Position, out var verticalChapter, out var range) &&
+            verticalChapter < vertical.Chapters.Count && range != null)
+            return (new ReaderLocation(verticalChapter, 0, 0) { VerticalAnchor = range.Start }, null);
         if (epub is EpubDocument publication && IsLegacyEpubPosition(entry.Position))
             return publication.FindLegacyChapter(entry.Position) is int legacyChapter
                 ? (new ReaderLocation(legacyChapter, 0, 0), null) : null;
@@ -334,8 +344,10 @@ public partial class MainWindow
             saved.End is int end && end <= saved.Offset) return null;
         if (epub == null ? saved.Chapter.HasValue : saved.Chapter is not int index || index < 0 || index >= epub.Chapters.Count)
             return null;
-        var source = epub == null || chapter == saved.Chapter ? text :
-            facingPage?.Chapter == saved.Chapter ? facingPage?.Document : null;
+        var source = HasContinuousReflow
+            ? DisplayedReflowBands.FirstOrDefault(band => band.Chapter == saved.Chapter)?.Document
+            : epub == null || chapter == saved.Chapter ? text :
+                facingPage?.Chapter == saved.Chapter ? facingPage?.Document : null;
         long? knownLength = source?.Text.Length;
         if (knownLength == null && saved.Chapter is int section && chapterReadingStarts is { } starts)
             knownLength = starts[section + 1] - starts[section];
@@ -350,6 +362,11 @@ public partial class MainWindow
 
     private (int Section, double Offset, double Horizontal) StudyCardOrder(AnnotationEntry entry) =>
         AnnotationOrder(ReadAnnotationDestination(entry));
+
+    private static readonly IComparer<VerticalEpubAnchor?> VerticalAnnotationOrder =
+        Comparer<VerticalEpubAnchor?>.Create((left, right) => left is { } a
+            ? right is { } b ? VerticalEpubSelection.CompareAnchors(a, b) : 1
+            : right.HasValue ? -1 : 0);
 
     private (int Section, double Offset, double Horizontal) AnnotationOrder((ReaderLocation Location, IReadOnlyList<Rect>? Marks)? target)
     {

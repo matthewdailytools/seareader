@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 namespace SeaReader.Native;
 
 internal enum PageTurnEffect { None, Paper, Fade }
+internal readonly record struct PageTurnRaster(BitmapSource Image, Rect Bounds, Rect Clip);
 
 public sealed class PageTurnSurface : FrameworkElement
 {
@@ -20,6 +21,9 @@ public sealed class PageTurnSurface : FrameworkElement
     private PaperFold? paper;
     private bool animating;
     private long clockVersion;
+    private double displayedProgress;
+    private double animationStart;
+    private double animationTarget;
 
     public PageTurnSurface()
     {
@@ -27,8 +31,9 @@ public sealed class PageTurnSurface : FrameworkElement
         AddVisualChild(layer);
     }
 
-    internal double Progress => (double)GetValue(ProgressProperty);
+    internal double Progress => displayedProgress;
     internal bool HasFrame => outgoing != null;
+    internal double PaperBrightness { get; set; } = 1;
 
     protected override int VisualChildrenCount => 1;
 
@@ -41,7 +46,9 @@ public sealed class PageTurnSurface : FrameworkElement
         Clear();
     }
 
-    internal static BitmapSource? Capture(FrameworkElement source, Brush paper)
+    internal static BitmapSource? Capture(FrameworkElement source, Brush paper) => Capture(source, paper, [], null);
+
+    internal static BitmapSource? Capture(FrameworkElement source, Brush paper, IReadOnlyList<PageTurnRaster> rasters, Brush? veil)
     {
         var size = source.RenderSize;
         if (size.Width < 1 || size.Height < 1 || !double.IsFinite(size.Width) || !double.IsFinite(size.Height)) return null;
@@ -53,6 +60,8 @@ public sealed class PageTurnSurface : FrameworkElement
         int width = Math.Max(1, (int)Math.Floor(size.Width * scale));
         int height = Math.Max(1, (int)Math.Floor(size.Height * scale));
         var bounds = new Rect(size);
+        // Absolute VisualBrush coordinates include the sheet's arranged offset in the reading lane.
+        var viewbox = new Rect(bounds.TopLeft + VisualTreeHelper.GetOffset(source), size);
         var viewport = new DrawingVisual();
         using (var drawing = viewport.RenderOpen())
         {
@@ -60,10 +69,17 @@ public sealed class PageTurnSurface : FrameworkElement
             drawing.DrawRectangle(new VisualBrush(source)
             {
                 AutoLayoutContent = false,
-                Viewbox = bounds,
+                Viewbox = viewbox,
                 ViewboxUnits = BrushMappingMode.Absolute,
                 Stretch = Stretch.Fill
             }, null, bounds);
+            foreach (var raster in rasters)
+            {
+                drawing.PushClip(new RectangleGeometry(raster.Clip));
+                drawing.DrawImage(raster.Image, raster.Bounds);
+                if (veil != null) drawing.DrawRectangle(veil, null, raster.Bounds);
+                drawing.Pop();
+            }
         }
 
         var snapshot = new RenderTargetBitmap(width, height, width * 96 / size.Width, height * 96 / size.Height, PixelFormats.Pbgra32);
@@ -83,7 +99,8 @@ public sealed class PageTurnSurface : FrameworkElement
         outgoing.Children.Add(new ImageDrawing(snapshot, bounds));
         if (effect == PageTurnEffect.Paper)
         {
-            this.paper = new PaperFold(bounds, direction > 0, paper, Math.Clamp(double.IsFinite(anchorY) ? anchorY : .5, 0, 1));
+            this.paper = new PaperFold(bounds, direction > 0, paper,
+                Math.Clamp(double.IsFinite(anchorY) ? anchorY : .5, 0, 1), PaperBrightness);
             outgoing.ClipGeometry = this.paper.FrontGeometry;
         }
 
@@ -117,12 +134,18 @@ public sealed class PageTurnSurface : FrameworkElement
         paper = null;
         StopClock();
         SetCurrentValue(ProgressProperty, 0.0);
+        displayedProgress = 0;
         layer.Clip = null;
         using var drawing = layer.RenderOpen();
     }
 
     private void UpdateFrame(double progress)
     {
+        if (animating)
+            progress = animationTarget >= animationStart
+                ? Math.Clamp(progress, displayedProgress, animationTarget)
+                : Math.Clamp(progress, animationTarget, displayedProgress);
+        displayedProgress = progress;
         if (paper != null) paper.Update(progress);
         else if (outgoing != null) outgoing.Opacity = 1 - progress;
     }
@@ -162,6 +185,8 @@ public sealed class PageTurnSurface : FrameworkElement
             EasingFunction = new CubicEase { EasingMode = start > 0 ? EasingMode.EaseOut : EasingMode.EaseInOut }
         };
         var version = ++clockVersion;
+        animationStart = start;
+        animationTarget = target;
         animating = true;
         animation.Completed += (_, _) =>
         {
@@ -190,7 +215,7 @@ public sealed class PageTurnSurface : FrameworkElement
         internal DrawingGroup Back { get; }
         internal DrawingGroup Shadow { get; }
 
-        internal PaperFold(Rect bounds, bool forward, Brush paper, double anchor)
+        internal PaperFold(Rect bounds, bool forward, Brush paper, double anchor, double brightness)
         {
             this.bounds = bounds;
             this.anchor = anchor;
@@ -201,11 +226,12 @@ public sealed class PageTurnSurface : FrameworkElement
             var tone = paper is SolidColorBrush solid ? solid.Color : SystemColors.WindowColor;
             bool darkPaper = .2126 * tone.R + .7152 * tone.G + .0722 * tone.B < 110;
             var paperBack = Blend(tone, darkPaper ? Colors.White : Colors.DimGray, darkPaper ? .20 : .09);
+            Color Shade(Color color) => Blend(color, Colors.Black, 1 - brightness);
             Back = Coat(back.Geometry, Gradient(forward,
-                (0, Blend(paperBack, Colors.Black, darkPaper ? .10 : .19)),
-                (.25, paperBack),
-                (.72, Blend(paperBack, Colors.White, darkPaper ? .16 : .52)),
-                (1, Blend(paperBack, Colors.Black, darkPaper ? .13 : .16))));
+                (0, Shade(Blend(paperBack, Colors.Black, darkPaper ? .10 : .19))),
+                (.25, Shade(paperBack)),
+                (.72, Shade(Blend(paperBack, Colors.White, darkPaper ? .16 : .52))),
+                (1, Shade(Blend(paperBack, Colors.Black, darkPaper ? .13 : .16)))));
             Shadow = Coat(shadow.Geometry, Gradient(forward,
                 (0, Color.FromArgb(darkPaper ? (byte)172 : (byte)116, 0, 0, 0)),
                 (.35, Color.FromArgb(darkPaper ? (byte)92 : (byte)62, 0, 0, 0)),

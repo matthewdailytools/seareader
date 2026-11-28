@@ -14,10 +14,17 @@ public partial class MainWindow
         Hyperlink link, EpubReference reference)
     {
         if (ReadEpubLinkOrigin(body, link) is not { } origin) return;
-        StopReaderTap();
         SelectFacingPage(ReferenceEquals(body, FacingTextList));
+        await FollowEpubLinkAsync(document, session, reference, origin,
+            () => ReferenceEquals(link.ContentStart.Paragraph?.Parent, body.Document));
+    }
+
+    private async Task FollowEpubLinkAsync(EpubDocument document, CancellationTokenSource session, EpubReference reference,
+        ReaderLocation origin, Func<bool>? isStillRendered = null)
+    {
+        StopReaderTap();
         var opened = book;
-        var view = CaptureReaderLocation();
+        var view = CaptureNavigationLocation();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
         epubLinkRequest?.Cancel();
         epubLinkRequest = request;
@@ -31,9 +38,14 @@ public partial class MainWindow
                 return;
             }
             ShowStatus("");
-            var position = target.SourceOffset is int offset ? new TextPageStart(offset, 0, offset) : new TextPageStart(-1, 0, -1);
-            await NavigateReaderLocationAsync(new ReaderLocation(target.Chapter, Math.Max(0, position.Offset), 0, position),
-                jumpOrigin: origin);
+            var position = target.Anchor?.ToTextPosition() ?? new TextPageStart(-1, 0, -1);
+            var location = new ReaderLocation(target.Chapter, Math.Max(0, position.Offset), 0, position)
+            {
+                VerticalFragment = reference.Fragment.Length == 0 ? null : reference.Fragment
+            };
+            if (!await NavigateReaderLocationAsync(location, jumpOrigin: origin, preservePanelsUntilLocated: true,
+                canCommit: CanCommit) && CanCommit())
+                ShowStatus("找不到这条书内链接的位置。");
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -45,39 +57,48 @@ public partial class MainWindow
             if (ReferenceEquals(epubLinkRequest, request)) epubLinkRequest = null;
         }
 
-        bool IsCurrentLinkRequest() => !closing && !moving && !turningPage && !seekingPosition && !request.IsCancellationRequested &&
+        bool CanCommit() => !closing && !request.IsCancellationRequested &&
             ReferenceEquals(epubLinkRequest, request) && ReferenceEquals(epub, document) && ReferenceEquals(book, opened) &&
-            ReferenceEquals(reading, session) && SameReaderLocation(view, CaptureReaderLocation()) &&
-            link.Parent is Paragraph row && ReferenceEquals(row.Parent, body.Document);
+            ReferenceEquals(reading, session);
+
+        bool IsCurrentLinkRequest() => CanCommit() && !moving && !turningPage && !seekingPosition && !verticalReflowing && !verticalScrolling &&
+            isStillRendered?.Invoke() != false && SameReaderLocation(view, CaptureNavigationLocation());
     }
 
     private ReaderLocation? ReadEpubLinkOrigin(RichTextBox body, Hyperlink link)
     {
-        if (link.Parent is not Paragraph row || !ReferenceEquals(row.Parent, body.Document) ||
-            ReadReferenceViewport(body) is not { } viewport || !ReferenceIntersectsViewport(link, viewport)) return null;
-
-        var first = link.ContentStart.GetInsertionPosition(LogicalDirection.Forward);
-        var pointer = first;
-        if (link.IsMouseOver && body.GetPositionFromPoint(Mouse.GetPosition(body), snapToText: false) is { } hit &&
-            hit.CompareTo(first) >= 0 && hit.CompareTo(link.ContentEnd) < 0)
-            pointer = hit;
-        else if (first.GetCharacterRect(LogicalDirection.Forward).Bottom <= viewport.Top &&
-            body.GetPositionFromPoint(new Point(viewport.Left + viewport.Width / 2, viewport.Top + 1), snapToText: true)
-                ?.GetLineStartPosition(0) is { } visible && visible.CompareTo(first) > 0 && visible.CompareTo(link.ContentEnd) < 0)
-            pointer = visible;
+        if (link.ContentStart.Paragraph is not { } row || ReadVisibleReferencePosition(body, link) is not { } pointer)
+            return null;
 
         var facing = ReferenceEquals(body, FacingTextList);
         if (facing && !HasSpread) return null;
-        var rows = facing ? facingPage?.Rows : visibleRows;
+        var reflow = !facing && HasContinuousReflow;
+        var band = reflow ? ReflowBandFor(pointer) : null;
+        var rows = facing ? facingPage?.Rows : reflow ? band?.Rows : visibleRows;
         if (rows == null) return null;
         foreach (var candidate in rows)
         {
             if (!ReferenceEquals(candidate.Paragraph, row)) continue;
             var offset = ReadSelectionOffset(candidate, pointer);
-            return new ReaderLocation(facing ? facingPage?.Chapter : chapter, offset, 0,
+            return new ReaderLocation(facing ? facingPage?.Chapter : band?.Chapter ?? chapter, offset, 0,
                 new TextPageStart(candidate.Line.Offset, 0, offset));
         }
         return null;
+    }
+
+    private static TextPointer? ReadVisibleReferencePosition(RichTextBox body, Hyperlink link)
+    {
+        if (!ReferenceEquals(link.ContentStart.Paragraph?.Parent, body.Document) ||
+            ReadReferenceViewport(body) is not { } viewport || !ReferenceIntersectsViewport(link, viewport)) return null;
+
+        var first = link.ContentStart.GetInsertionPosition(LogicalDirection.Forward);
+        if (link.IsMouseOver && body.GetPositionFromPoint(Mouse.GetPosition(body), snapToText: false) is { } hit &&
+            hit.CompareTo(first) >= 0 && hit.CompareTo(link.ContentEnd) < 0) return hit;
+        if (first.GetCharacterRect(LogicalDirection.Forward).Bottom <= viewport.Top &&
+            body.GetPositionFromPoint(new Point(viewport.Left + viewport.Width / 2, viewport.Top + 1), snapToText: true)
+                ?.GetLineStartPosition(0) is { } visible && visible.CompareTo(first) > 0 && visible.CompareTo(link.ContentEnd) < 0)
+            return visible;
+        return first;
     }
 
     private static Rect? ReadReferenceViewport(RichTextBox body)
@@ -98,12 +119,19 @@ public partial class MainWindow
     }
 
     private static IEnumerable<Hyperlink> ReaderReferences(RichTextBox body) =>
-        body.Document.Blocks.OfType<Paragraph>().SelectMany(row => row.Inlines.OfType<Hyperlink>());
+        body.Document.Blocks.OfType<Paragraph>().SelectMany(ParagraphText.DescendantInlines).OfType<Hyperlink>();
 
     private static void UpdateReferenceTabStops(RichTextBox body)
     {
         var viewport = ReadReferenceViewport(body);
         foreach (var link in ReaderReferences(body))
-            KeyboardNavigation.SetIsTabStop(link, viewport is { } visible && ReferenceIntersectsViewport(link, visible));
+            UpdateReferenceTabStop(link, viewport);
+    }
+
+    private static bool UpdateReferenceTabStop(Hyperlink link, Rect? viewport)
+    {
+        var visible = viewport is { } bounds && ReferenceIntersectsViewport(link, bounds);
+        if (KeyboardNavigation.GetIsTabStop(link) != visible) KeyboardNavigation.SetIsTabStop(link, visible);
+        return visible;
     }
 }

@@ -8,22 +8,31 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private const int ReaderTapDelayMilliseconds = 260;
-    private readonly record struct SavedMarkTap(BookEntry Book, FrameworkElement Body, long Id, Point Point);
+    private readonly record struct SavedMarkTap(BookEntry Book, FrameworkElement Body, long Id, Point Point,
+        VerticalMarkPress? Vertical = null);
     private SavedMarkTap? pendingSavedMarkTap;
+    private int readerTapRevision;
 
-    private SavedMarkTap? ReadSavedMarkPress(MouseButtonEventArgs e)
+    private SavedMarkTap? ReadSavedMarkPress(MouseButtonEventArgs e, bool allowBodyTap)
     {
         if (book is not { } opened || shownPanel != null || AppearancePopup.IsOpen || Keyboard.Modifiers != ModifierKeys.None ||
-            !ReferenceEquals(savedReaderMarksBook, opened) || savedTextMarks.Count == 0 && savedPdfMarks.Count == 0) return null;
+            !ReferenceEquals(savedReaderMarksBook, opened)) return null;
+        if (HasVerticalEpub) return ReadVerticalMarkPress(opened, e, allowBodyTap);
+        if (savedTextMarks.Count == 0 && savedPdfMarks.Count == 0) return null;
 
-        FrameworkElement body;
-        if (pdf != null)
-            body = PdfPageFor(PdfFacingSelection) >= 0 && PdfFacingSelection.IsVisible &&
-                new Rect(PdfFacingSelection.RenderSize).Contains(e.GetPosition(PdfFacingSelection)) ? PdfFacingSelection : PdfSelection;
+        FrameworkElement? body;
+        if (pdf != null && continuous)
+            body = continuousPdfLeaves.Values.Select(view => view.Selection).FirstOrDefault(IsUnderPointer);
+        else if (pdf != null)
+            body = PdfPageFor(PdfFacingSelection) >= 0 && IsUnderPointer(PdfFacingSelection) ? PdfFacingSelection : PdfSelection;
         else
-            body = HasSpread && new Rect(FacingTextList.RenderSize).Contains(e.GetPosition(FacingTextList)) ? FacingTextList : TextList;
+            body = HasSpread && IsUnderPointer(FacingTextList) ? FacingTextList : TextList;
+        if (body == null) return null;
         var point = e.GetPosition(body);
         return FindSavedMarkHitAt(body, point) is { } mark ? new SavedMarkTap(opened, body, mark.Entry.Id, point) : null;
+
+        bool IsUnderPointer(FrameworkElement candidate) => candidate.IsVisible &&
+            new Rect(candidate.RenderSize).Contains(e.GetPosition(candidate));
     }
 
     private void OpenTappedSavedMark(SavedMarkTap tap)
@@ -32,9 +41,13 @@ public partial class MainWindow
             Mouse.LeftButton == MouseButtonState.Pressed || tap.Body.ContextMenu?.IsOpen == true ||
             ReadReaderSelection(tap.Body) != null || FindSavedMarkHitAt(tap.Body, tap.Point) is not { } hit ||
             hit.Entry.Id != tap.Id) return;
-        var entry = hit.Entry;
+        OpenSavedMark(tap.Book, tap.Body, hit.Entry, hit.Bounds);
+    }
+
+    private void OpenSavedMark(BookEntry opened, FrameworkElement body, AnnotationEntry entry, Rect bounds)
+    {
         var selection = new ReaderSelection(entry.Quotation, new NoteSelection(entry.Position, entry.Quotation));
-        OpenInlineSelection(new InlineReaderSelection(tap.Book, tap.Body, selection, (entry.Id, hit.Bounds)), entry);
+        OpenInlineSelection(new InlineReaderSelection(opened, body, selection, (entry.Id, bounds)), entry);
     }
 
     private AnnotationEntry? CurrentInlineAnnotation(InlineReaderSelection current) =>

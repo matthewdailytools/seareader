@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -15,7 +17,7 @@ public partial class MainWindow
     private const int ReaderSearchQueryLimit = 1024;
 
     private sealed record SearchResult(int? Chapter, int Offset, string Excerpt, PdfTextHit? PdfHit = null,
-        int Length = 0, int? TargetPage = null, string? Location = null)
+        int Length = 0, int? TargetPage = null, string? Location = null, EpubPrintedPage? PrintedPage = null)
     {
         public string SpokenLabel => Location == null ? Excerpt : $"{Location}，{Excerpt}";
     }
@@ -24,11 +26,17 @@ public partial class MainWindow
     private string? lastSearchQuery;
     private ObservableCollection<SearchResult>? readerSearchItems;
     private int? readerSearchPage;
+    private NumericPageScope readerSearchPageScope;
+    private int readerSearchPrintedPageCount;
     private bool readerSearchFinished;
+    private string readerSearchMessage = "";
+    private string? readerSearchResultFeedback;
 
     private void OnReaderHeaderSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (shownPanel is Panel.Search or Panel.PdfPages or Panel.Contents or Panel.Footnote) UpdatePanelPlacement();
+        UpdateReaderTitleWidth();
+        if (shownPanel is Panel.Search or Panel.PdfPages or Panel.Contents or Panel.Footnote or Panel.BookInfo || bookmarksOpenedFromHeader)
+            UpdatePanelPlacement();
     }
 
     private void UpdateSearchPanelPlacement()
@@ -45,6 +53,13 @@ public partial class MainWindow
 
     private void SetSearchMessage(string message)
     {
+        readerSearchMessage = message;
+        RefreshSearchMessage();
+    }
+
+    private void RefreshSearchMessage()
+    {
+        var message = readerSearchResultFeedback ?? readerSearchMessage;
         if (SearchStatus.Text == message) return;
         SearchStatus.Text = message;
         SearchStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -62,16 +77,32 @@ public partial class MainWindow
 
     private void ClearSearchResults()
     {
+        CancelPrintedPageRequest();
+        readerSearchResultFeedback = null;
         CancelReaderSearch();
         lastSearchQuery = null;
         readerSearchItems = null;
         readerSearchPage = null;
+        readerSearchPageScope = default;
+        readerSearchPrintedPageCount = 0;
         readerSearchFinished = false;
         SetSearchMessage("");
         SearchResults.ItemsSource = null;
         SearchResults.Visibility = Visibility.Collapsed;
         ClearTextSearchMatch();
         ClearPdfSearchMatch();
+        _ = ClearVerticalSearchMatchAsync();
+    }
+
+    private async Task ClearVerticalSearchMatchAsync()
+    {
+        if (!HasVerticalEpub || reading is not { IsCancellationRequested: false } session) return;
+        try
+        {
+            await Task.WhenAll(verticalView?.ClearSearchMatchAsync(session.Token) ?? Task.CompletedTask,
+                facingVerticalView?.ClearSearchMatchAsync(session.Token) ?? Task.CompletedTask);
+        }
+        catch (Exception error) when (error is OperationCanceledException or InvalidOperationException or IOException or COMException) { }
     }
 
     private void ClearPdfSearchMatch()
@@ -121,13 +152,20 @@ public partial class MainWindow
         using var work = new CancellationTokenSource();
         finding = work;
         var token = work.Token;
-        var items = new ObservableCollection<SearchResult>();
+        PrintedPageChoice[] printed = source is EpubDocument publication
+            ? ReadPrintedPageChoices(publication, query, allowPrefix: false) : [];
+        var items = new ObservableCollection<SearchResult>(printed.Select(choice =>
+            new SearchResult(null, 0, $"原书页码「{choice.Page.Label}」",
+                Location: choice.Location, PrintedPage: choice.Page)));
+        readerSearchPrintedPageCount = printed.Length;
         readerSearchItems = items;
         lastSearchQuery = query;
         readerSearchPage = ParseSearchPage(query);
+        if (readerSearchPage.HasValue) readerSearchPageScope = CaptureNumericPageScope();
         SearchResults.ItemsSource = items;
         SetSearchMessage("正在查找…");
         UpdateSearchPageResult();
+        RefreshSearchResultVisibility(items);
         var matches = 0;
         try
         {
@@ -200,10 +238,21 @@ public partial class MainWindow
     {
         if (readerSearchItems is not { } items || readerSearchPage is not int target) return;
         var visible = items.Count > 0 && items[0].TargetPage.HasValue;
-        var available = target < NavigationPageCount;
+        var available = target < NumericPageCount(readerSearchPageScope);
         if (available != visible)
         {
-            if (available) items.Insert(0, new SearchResult(null, 0, $"前往第 {target + 1} 页", TargetPage: target));
+            if (available)
+            {
+                var scope = readerSearchPageScope.Kind switch
+                {
+                    NumericPageKind.Book => "全书",
+                    NumericPageKind.Chapter => "本章",
+                    _ => ""
+                };
+                var suffix = readerSearchPrintedPageCount > 0 && scope.Length == 0
+                    ? pdf == null ? "（排版页码）" : "（物理页码）" : "";
+                items.Insert(0, new SearchResult(null, 0, $"前往{scope}第 {target + 1} 页{suffix}", TargetPage: target));
+            }
             else items.RemoveAt(0);
             RefreshSearchResultVisibility(items);
         }
@@ -213,16 +262,30 @@ public partial class MainWindow
     private void ShowSearchSummary(IReadOnlyList<SearchResult> results)
     {
         var pageAvailable = results.Count > 0 && results[0].TargetPage.HasValue;
-        var matches = results.Count - (pageAvailable ? 1 : 0);
+        var matches = results.Count - readerSearchPrintedPageCount - (pageAvailable ? 1 : 0);
         var summary = matches switch
         {
-            0 when pageAvailable => "",
+            0 when pageAvailable || readerSearchPrintedPageCount > 0 => "",
             0 => "没有匹配结果。",
             ReaderSearchLimit => $"显示前 {ReaderSearchLimit} 个文字匹配",
             _ => $"{matches} 个文字匹配"
         };
-        if (readerSearchPage is int page && !pageAvailable && !HasFinalNavigationPageCount && !paginationFailed)
-            summary = (matches == 0 ? "" : summary + " · ") + $"第 {page + 1} 页正在排版。";
+        if (readerSearchPage is int page && !pageAvailable)
+        {
+            var pending = readerSearchPageScope.Kind switch
+            {
+                NumericPageKind.Book when IsNumericPageScopeCurrent(readerSearchPageScope) &&
+                    VerticalBookPageCount == 0 => WaitingForBookPageCount,
+                NumericPageKind.Chapter when !IsNumericPageScopeCurrent(readerSearchPageScope) =>
+                    "当前章节已改变。请重新查找。",
+                NumericPageKind.Layout when !IsNumericPageScopeCurrent(readerSearchPageScope) && !continuous =>
+                    "页码范围已改变。请重新查找。",
+                NumericPageKind.Layout when !HasFinalNavigationPageCount && !paginationFailed =>
+                    readerSearchPrintedPageCount > 0 ? $"排版页码 {page + 1} 尚在计算。" : $"第 {page + 1} 页正在排版。",
+                _ => ""
+            };
+            if (pending.Length != 0) summary = (matches == 0 ? "" : summary + " · ") + pending;
+        }
         SetSearchMessage(summary);
     }
 
@@ -278,31 +341,59 @@ public partial class MainWindow
             SearchResults.SelectedItem is not SearchResult selected) return;
 
         var items = readerSearchItems;
-        if (selected.TargetPage is { } target)
+        SetResultFeedback("");
+        if (selected.PrintedPage is { } original)
         {
-            if (target >= NavigationPageCount)
+            await SeekPrintedPageAsync(original, IsCurrentSearchResult, SetResultFeedback);
+        }
+        else if (selected.TargetPage is { } target)
+        {
+            var scope = readerSearchPageScope;
+            if (scope.Kind != NumericPageKind.Layout && verticalReflowing) return;
+            if (target >= NumericPageCount(scope))
             {
                 UpdateSearchPageResult();
                 return;
             }
             CloseSearchForNavigation();
-            await SeekPageAsync(target);
+            await SeekNumericPageAsync(scope, target);
         }
         else if (selected.PdfHit is { } match)
         {
-            CloseSearchForNavigation();
-            if (await NavigateReaderLocationAsync(new ReaderLocation(null, match.Page, 0), match: match) &&
-                !ReferenceEquals(readerSearchItems, items) && ReferenceEquals(pdfMatch, match)) ClearPdfSearchMatch();
+            await LocateMatchAsync(new ReaderLocation(null, match.Page, 0), match);
         }
         else
         {
             var source = epub;
             var document = text;
             var position = new TextPageStart(selected.Offset, 0, selected.Offset);
-            var destination = new ReaderLocation(selected.Chapter, selected.Offset, 0, position);
-            CloseSearchForNavigation();
-            if (await NavigateReaderLocationAsync(destination) && ReferenceEquals(book, opened) && ReferenceEquals(readerSearchItems, items))
+            var destination = new ReaderLocation(selected.Chapter, selected.Offset, 0, position)
+            {
+                VerticalQuery = lastSearchQuery,
+                VerticalOccurrence = items?.Count(item => item.Chapter == selected.Chapter &&
+                    item.Offset < selected.Offset && item.Length > 0) ?? 0
+            };
+            if (await LocateMatchAsync(destination) && !HasVerticalEpub && ReferenceEquals(book, opened) &&
+                ReferenceEquals(readerSearchItems, items))
                 ShowTextSearchMatch(document, source, selected.Chapter, selected.Offset, selected.Length);
+        }
+
+        async Task<bool> LocateMatchAsync(ReaderLocation location, PdfTextHit? match = null)
+        {
+            var found = await NavigateReaderLocationAsync(location, match: match,
+                preservePanelsUntilLocated: true, canCommit: IsCurrentSearchResult);
+            if (!found) SetResultFeedback("无法定位这条查找结果。");
+            return found;
+        }
+
+        bool IsCurrentSearchResult() => shownPanel == Panel.Search && ReferenceEquals(book, opened) &&
+            ReferenceEquals(readerSearchItems, items) && ReferenceEquals(SearchResults.SelectedItem, selected);
+
+        void SetResultFeedback(string message)
+        {
+            if (!IsCurrentSearchResult()) return;
+            readerSearchResultFeedback = message.Length == 0 ? null : message;
+            RefreshSearchMessage();
         }
     }
 

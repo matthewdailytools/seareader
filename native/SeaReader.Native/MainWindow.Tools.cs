@@ -9,6 +9,7 @@ public partial class MainWindow
 {
     private void OnSubscriptions(object sender, RoutedEventArgs e)
     {
+        CloseLibraryNavigation(restoreFocus: true);
         bool downloads = sender is Button { Tag: "Downloads" };
         if (subscriptionsWindow != null)
         {
@@ -38,12 +39,17 @@ public partial class MainWindow
 
     private void OnReaderTools(object sender, RoutedEventArgs e)
     {
+        ClosePageJump();
         var button = (Button)sender;
         button.ContextMenu.PlacementTarget = button;
         button.ContextMenu.IsOpen = true;
     }
 
-    private void OnReaderToolsOpened(object sender, RoutedEventArgs e) => hoverTimer.Stop();
+    private async void OnReaderToolsOpened(object sender, RoutedEventArgs e)
+    {
+        hoverTimer.Stop();
+        await RefreshReaderFinishActionAsync();
+    }
 
     private void OnReaderToolsClosed(object sender, RoutedEventArgs e)
     {
@@ -67,7 +73,7 @@ public partial class MainWindow
                 CloseReaderTools();
             }
         }
-        else HandleReaderNavigationShortcut(e, modifiers);
+        else if (!HandleReaderNavigationShortcut(e, modifiers)) HandleReaderBookInfoShortcut(e, modifiers);
     }
 
     private void CloseReaderTools()

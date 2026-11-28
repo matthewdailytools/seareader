@@ -25,24 +25,29 @@ public partial class MainWindow
 
     private readonly HashSet<TouchDevice> readerContacts = [];
     private readonly ReaderWheelSwipe readerWheelSwipe = new();
+    private readonly ReaderScrollWheelSwipe readerScrollWheelSwipe = new();
     private ReaderTouchSwipe? readerTouchSwipe;
+    private PrecisionTouchpadPinch? readerTouchpad;
     private HwndSource? readerGestureSource;
     private DispatcherTimer? readerWheelDecision;
+    private DispatcherTimer? readerScrollWheelDecision;
     private (IPageBook Book, int Page, double Limit, double Target, long LastInput)? pdfWheelPan;
 
     internal enum ReaderSwipeAxis { None, Horizontal, Vertical }
 
-    private sealed class ReaderTouchSwipe(TouchDevice device, Point origin, double pageAnchorY)
+    private sealed class ReaderTouchSwipe(TouchDevice device, Point origin, double pageAnchorY, bool beganOnPaper)
     {
         internal TouchDevice Device { get; } = device;
         internal Point Origin { get; } = origin;
         internal double PageAnchorY { get; } = pageAnchorY;
+        internal bool BeganOnPaper { get; } = beganOnPaper;
         internal long Started { get; } = Environment.TickCount64;
         internal Point Last { get; set; } = origin;
         internal ReaderSwipeAxis Axis { get; set; }
         internal double? ScrollTarget { get; set; }
         internal int ScrollWindowStart { get; set; }
         internal int ScrollPdfPage { get; set; } = -1;
+        internal int VerticalScrollBoundary { get; set; }
         internal bool Scrolled { get; set; }
     }
 
@@ -61,32 +66,65 @@ public partial class MainWindow
     private void OnReaderTouchDown(object sender, TouchEventArgs e)
     {
         if (book == null || !ReaderSurface.IsVisible) return;
-        if (readerContacts.Add(e.TouchDevice)) e.TouchDevice.Deactivated += OnReaderTouchDeactivated;
+        ResetReaderScrollWheel();
+        readerTouchpad?.Cancel();
+        if (readerContacts.Count == 0) readerPagePinch = null;
+        if (readerPagePinch != null)
+        {
+            TrackReaderContact(e.TouchDevice);
+            readerPagePinch.OpenOnRelease = false;
+            e.Handled = true;
+            return;
+        }
+        if (PageJumpPanel.IsVisible)
+        {
+            if (DismissPageJumpOutside(e.GetTouchPoint(PageJumpPanel).Position)) e.Handled = true;
+            return;
+        }
+        TrackReaderContact(e.TouchDevice);
         if (readerContacts.Count != 1)
         {
             StopReaderTap();
+            CancelLineGuideDrag();
+            var first = readerTouchSwipe;
             CancelReaderTouch();
             if (IsReaderPageEdge(Mouse.Captured as DependencyObject)) Mouse.Capture(null);
+            if (readerContacts.Count == 2 && first is { Axis: ReaderSwipeAxis.None, BeganOnPaper: true } &&
+                TryStartReaderPagePinch(first.Device, e)) e.Handled = true;
             return;
         }
 
         var origin = e.GetTouchPoint(SpreadPageContent).Position;
         var source = e.OriginalSource as DependencyObject;
         var onPageEdge = IsReaderPageEdge(source);
-        if ((!onPageEdge && (!OnReaderPaper(origin) || Within<ButtonBase>(source) && !Within<EpubIllustrationButton>(source))) ||
-            Within<ScrollBar>(source) || Within<Slider>(source) || Within<Hyperlink>(source) ||
-            source is Visual visual && (ReaderHeader.IsAncestorOf(visual) || ReaderToolbar.IsAncestorOf(visual) ||
-                                       ReaderPanel.IsAncestorOf(visual) || SearchPanel.IsAncestorOf(visual) ||
-                                       ContentsPanel.IsAncestorOf(visual) || PdfNavigationPanel.IsAncestorOf(visual) ||
-                                       FootnotePanel.IsAncestorOf(visual)) ||
-            (pdf == null ? !ActiveTextList.Selection.IsEmpty : ActivePdfSelection.SelectedBounds.Count != 0)) return;
+        if (!onPageEdge && (!OnReaderPaper(origin) || IsReaderTouchControl(source)) || HasReaderTouchSelection) return;
 
         readerTouchSwipe = new ReaderTouchSwipe(e.TouchDevice, e.GetTouchPoint(ReaderSurface).Position,
-            origin.Y / Math.Max(1, SpreadPageContent.ActualHeight));
+            origin.Y / Math.Max(1, SpreadPageContent.ActualHeight), !onPageEdge && IsOnPagePinchPaper(e.TouchDevice));
+    }
+
+    private bool HasReaderTouchSelection => pdf == null ? !ActiveTextList.Selection.IsEmpty : ActivePdfSelection.SelectedBounds.Count != 0;
+
+    private bool IsReaderTouchControl(DependencyObject? source) =>
+        Within<ButtonBase>(source) && !Within<EpubIllustrationButton>(source) && !Within<VerticalEpubIllustrationButton>(source) ||
+        Within<ScrollBar>(source) || Within<Slider>(source) || Within<Thumb>(source) || Within<Hyperlink>(source) ||
+        source is Visual visual && (ReaderHeader.IsAncestorOf(visual) || ReaderToolbar.IsAncestorOf(visual) ||
+                                   ReaderPanel.IsAncestorOf(visual) || SearchPanel.IsAncestorOf(visual) ||
+                                   ContentsPanel.IsAncestorOf(visual) || PdfNavigationPanel.IsAncestorOf(visual) ||
+                                   FootnotePanel.IsAncestorOf(visual) || InlineSelectionCard.IsAncestorOf(visual));
+
+    private void TrackReaderContact(TouchDevice device)
+    {
+        if (readerContacts.Add(device)) device.Deactivated += OnReaderTouchDeactivated;
     }
 
     private void OnReaderTouchMove(object sender, TouchEventArgs e)
     {
+        if (readerPagePinch != null && readerContacts.Contains(e.TouchDevice))
+        {
+            e.Handled = true;
+            return;
+        }
         if (readerTouchSwipe is not { } swipe || !ReferenceEquals(swipe.Device, e.TouchDevice)) return;
         var point = e.GetTouchPoint(ReaderSurface).Position;
         if (swipe.Axis == ReaderSwipeAxis.None)
@@ -100,7 +138,7 @@ public partial class MainWindow
             var distance = point - swipe.Origin;
             var axis = DominantReaderAxis(distance.X, distance.Y, TouchAxisThreshold);
             if (axis == ReaderSwipeAxis.None) return;
-            if (axis == ReaderSwipeAxis.Horizontal && continuous && !CanPanPdfHorizontally)
+            if (axis == ReaderSwipeAxis.Horizontal && continuous && !HasVerticalScroll && !CanPanPdfHorizontally)
             {
                 readerTouchSwipe = null;
                 return;
@@ -112,19 +150,29 @@ public partial class MainWindow
             }
 
             swipe.Axis = axis;
+            if (verticalState is { IsContinuous: true } vertical)
+            {
+                var travel = axis == ReaderSwipeAxis.Horizontal ? MapVerticalPhysicalScroll(-distance.X) : -distance.Y;
+                var direction = Math.Sign(travel);
+                if (!CanMoveVerticalScroll(vertical, direction)) swipe.VerticalScrollBoundary = direction;
+            }
             StopReaderTap();
             if (pdf != null) ActivePdfSelection.ClearSelection();
             else if (!ActiveTextList.Selection.IsEmpty)
                 ActiveTextList.Selection.Select(ActiveTextList.Selection.Start, ActiveTextList.Selection.Start);
-            var promotedCapture = Mouse.Captured as DependencyObject;
-            if (Within<RichTextBox>(promotedCapture) || IsReaderPageEdge(promotedCapture) || promotedCapture is PdfSelectionLayer)
-                Mouse.Capture(null);
+            ReleaseReaderMouseCapture();
         }
 
         e.Handled = true;
         var step = point - swipe.Last;
         swipe.Last = point;
-        if (swipe.Axis == ReaderSwipeAxis.Vertical && (continuous || pdf != null))
+        if (HasVerticalScroll)
+        {
+            swipe.Scrolled = true;
+            var travel = swipe.Axis == ReaderSwipeAxis.Horizontal ? MapVerticalPhysicalScroll(-step.X) : -step.Y;
+            _ = ScrollVerticalByAsync(travel, allowChapterChange: false);
+        }
+        else if (swipe.Axis == ReaderSwipeAxis.Vertical && (continuous || pdf != null))
             ScrollWithReaderTouch(swipe, -step.Y);
         else if (swipe.Axis == ReaderSwipeAxis.Horizontal && continuous && CanPanPdfHorizontally)
             PanPdfWithReaderTouch(swipe, -step.X);
@@ -138,9 +186,31 @@ public partial class MainWindow
 
     private async void OnReaderTouchUp(object sender, TouchEventArgs e)
     {
+        if (readerPagePinch != null && readerContacts.Contains(e.TouchDevice))
+        {
+            e.Handled = true;
+            EndReaderPagePinchContact(e.TouchDevice, lifted: true);
+            return;
+        }
         var swipe = readerTouchSwipe;
         bool active = swipe != null && ReferenceEquals(swipe.Device, e.TouchDevice) && swipe.Axis != ReaderSwipeAxis.None;
         var point = active ? e.GetTouchPoint(ReaderSurface).Position : default;
+        if (active && HasVerticalScroll && swipe != null)
+        {
+            var movement = point - swipe.Origin;
+            var step = point - swipe.Last;
+            var horizontal = swipe.Axis == ReaderSwipeAxis.Horizontal;
+            var travel = horizontal ? MapVerticalPhysicalScroll(-movement.X) : -movement.Y;
+            var tail = horizontal ? MapVerticalPhysicalScroll(-step.X) : -step.Y;
+            var crossed = Math.Abs(travel) >= TouchTurnThreshold && swipe.VerticalScrollBoundary == Math.Sign(travel);
+            e.Handled = true;
+            ReleaseReaderTouch(e.TouchDevice);
+            await ScrollVerticalByAsync(crossed ? travel : tail, allowChapterChange: crossed);
+            return;
+        }
+        if (active && swipe is { Axis: ReaderSwipeAxis.Vertical } && (continuous || pdf != null))
+            ScrollWithReaderTouch(swipe, swipe.Last.Y - point.Y);
+
         var direction = 0;
         if (active && swipe is { Scrolled: false })
         {
@@ -159,6 +229,15 @@ public partial class MainWindow
             return;
         }
         if (direction == 0) return;
+        if (swipe.Axis == ReaderSwipeAxis.Vertical)
+        {
+            if (HasContinuousReflow)
+            {
+                await ScrollContinuousReflowByAsync(direction * ReaderTextLineHeight);
+                return;
+            }
+            if (continuous && pdf != null) return;
+        }
         if (swipe.Axis == ReaderSwipeAxis.Vertical && (continuous || pdf != null))
         {
             FindTextViewport();
@@ -166,21 +245,30 @@ public partial class MainWindow
             if (viewport == null || CanScroll(viewport, direction)) return;
         }
 
-        var currentPdf = pdf;
-        var currentPage = pdfPage;
         try { await TurnAsync(direction); }
         finally
         {
             if (releasedPreview.HasValue) RewindTouchPageTurn(releasedPreview);
         }
-        if (swipe.Axis == ReaderSwipeAxis.Vertical && continuous && direction < 0 &&
-            currentPdf != null && ReferenceEquals(pdf, currentPdf) && pdfPage != currentPage)
-            PdfSurface.ScrollToBottom();
     }
 
     private void ScrollWithReaderTouch(ReaderTouchSwipe swipe, double distance)
     {
         if (moving || turningPage || seekingPosition || Math.Abs(distance) < .01) return;
+        if (pdf != null && continuous)
+        {
+            swipe.Scrolled = true;
+            MoveWithinContinuousPdf(distance);
+            return;
+        }
+        if (HasContinuousReflow)
+        {
+            var direction = Math.Sign(distance);
+            swipe.Scrolled |= textScroll is { } flowViewport && CanScroll(flowViewport, direction) ||
+                HasMoreContinuousReflow(direction);
+            _ = ScrollContinuousReflowByAsync(distance, allowChapterChange: false);
+            return;
+        }
         FindTextViewport();
         var viewport = pdf != null ? PdfSurface : textScroll;
         if (viewport == null) return;
@@ -197,6 +285,7 @@ public partial class MainWindow
         swipe.ScrollTarget = target;
         if (Math.Abs(target - start) < .01) return;
         swipe.Scrolled = true;
+        ObserveReaderEndScroll(viewport, Math.Sign(target - start));
         viewport.ScrollToVerticalOffset(target);
     }
 
@@ -225,11 +314,15 @@ public partial class MainWindow
 
     private void OnReaderTouchDeactivated(object? sender, EventArgs e)
     {
-        if (sender is TouchDevice device) ReleaseReaderTouch(device);
+        if (sender is not TouchDevice device) return;
+        if (readerPagePinch != null && readerContacts.Contains(device)) EndReaderPagePinchContact(device, lifted: false);
+        else ReleaseReaderTouch(device);
     }
 
     private void OnReaderTouchLostCapture(object sender, TouchEventArgs e)
     {
+        if (readerPagePinch is { } pinch && readerContacts.Contains(e.TouchDevice) && pinch.Contains(e.TouchDevice) &&
+            !ReferenceEquals(e.TouchDevice.Captured, ReaderSurface)) pinch.OpenOnRelease = false;
         if (readerTouchSwipe is { Axis: not ReaderSwipeAxis.None } swipe && ReferenceEquals(swipe.Device, e.TouchDevice) &&
             !ReferenceEquals(e.TouchDevice.Captured, ReaderSurface)) CancelReaderTouch();
     }
@@ -250,19 +343,30 @@ public partial class MainWindow
 
     private void StopReaderTap()
     {
+        readerTapRevision++;
         tapStart = null;
         pendingLineGuideClick = null;
         pendingSavedMarkTap = null;
         tapTimer.Stop();
     }
 
+    private void ReleaseReaderMouseCapture()
+    {
+        var captured = Mouse.Captured as DependencyObject;
+        if (Within<RichTextBox>(captured) || IsReaderPageEdge(captured) || captured is PdfSelectionLayer) Mouse.Capture(null);
+    }
+
     private void ResetReaderGestures()
     {
         CancelReaderTouch();
+        ResetReaderPagePinch();
+        CancelLineGuideDrag();
+        readerTouchpad?.Cancel();
         foreach (var device in readerContacts) device.Deactivated -= OnReaderTouchDeactivated;
         readerContacts.Clear();
         readerWheelDecision?.Stop();
         readerWheelSwipe.Reset();
+        ResetReaderScrollWheel();
         pdfWheelPan = null;
     }
 
@@ -270,6 +374,8 @@ public partial class MainWindow
     {
         readerGestureSource = PresentationSource.FromVisual(this) as HwndSource;
         readerGestureSource?.AddHook(OnReaderGestureMessage);
+        if (isDedicatedReader && readerGestureSource is { } source)
+            readerTouchpad = PrecisionTouchpadPinch.TryAttach(source.Handle, PrepareTouchpadPageOverview);
         Closed += OnReaderGestureClosed;
     }
 
@@ -278,12 +384,29 @@ public partial class MainWindow
         if (readerGestureSource is { IsDisposed: false } source) source.RemoveHook(OnReaderGestureMessage);
         readerGestureSource = null;
         ResetReaderGestures();
+        readerTouchpad?.Dispose();
+        readerTouchpad = null;
     }
 
     private IntPtr OnReaderGestureMessage(IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (message is not (MouseWheelMessage or HorizontalMouseWheelMessage) || book == null ||
-            !ReaderSurface.IsVisible || InOverlay || Keyboard.Modifiers != ModifierKeys.None ||
+        if (message is PrecisionTouchpadPinch.PointerDown or PrecisionTouchpadPinch.PointerUpdate or
+            PrecisionTouchpadPinch.PointerUp or PrecisionTouchpadPinch.PointerCaptureChanged)
+        {
+            if (readerTouchpad?.Observe(message, wParam) is { } open)
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, open);
+            // Forward the complete stream so Windows still provides legacy pan and wheel events.
+            return IntPtr.Zero;
+        }
+        if (message is not (MouseWheelMessage or HorizontalMouseWheelMessage) || book == null || !ReaderSurface.IsVisible)
+            return IntPtr.Zero;
+        if ((wParam.ToInt64() & MouseControlFlag) == 0) readerTouchpad?.Cancel();
+        if (PageJumpPanel.IsVisible)
+        {
+            handled = !PageJumpPanel.IsMouseOver;
+            return IntPtr.Zero;
+        }
+        if (InOverlay || Keyboard.Modifiers != ModifierKeys.None ||
             readerContacts.Count != 0 || Within<ScrollBar>(Mouse.DirectlyOver as DependencyObject)) return IntPtr.Zero;
 
         var position = lParam.ToInt64();
@@ -302,6 +425,13 @@ public partial class MainWindow
 
         var horizontal = message == HorizontalMouseWheelMessage;
         var now = Environment.TickCount64;
+        if (HasVerticalScroll)
+        {
+            handled = true;
+            QueueReaderScrollWheel(horizontal ? ReaderSwipeAxis.Horizontal : ReaderSwipeAxis.Vertical,
+                horizontal ? delta : -delta, now);
+            return IntPtr.Zero;
+        }
         if (continuous)
         {
             if (horizontal && CanPanPdfHorizontally)
@@ -338,13 +468,104 @@ public partial class MainWindow
     private void FinishReaderWheelGesture()
     {
         var decision = readerWheelSwipe.Complete(Environment.TickCount64);
-        if (closing || continuous || readerContacts.Count != 0 || !ReaderSurface.IsVisible) return;
+        if (closing || continuous || PageJumpPanel.IsVisible || readerContacts.Count != 0 || !ReaderSurface.IsVisible) return;
         if (decision.Detents is { } detents)
         {
             foreach (var direction in detents) _ = TurnAsync(direction);
         }
         else if (decision.Axis != ReaderSwipeAxis.None)
             _ = TurnAsync(decision.Axis == ReaderSwipeAxis.Horizontal ? MapHorizontalPageTurn(decision.Direction) : decision.Direction);
+    }
+
+    private void QueueReaderScrollWheel(ReaderSwipeAxis axis, int delta, long now)
+    {
+        if (readerScrollWheelSwipe.Push(axis, delta, now, out var accepted))
+        {
+            // Precision Touchpad reports a diagonal stroke through two separate wheel messages.
+            readerScrollWheelDecision ??= CreateTimer(WheelAxisDecisionDelay, FinishReaderScrollWheel);
+            if (!readerScrollWheelDecision.IsEnabled) readerScrollWheelDecision.Start();
+        }
+        else if (accepted != 0) ApplyReaderScrollWheel(axis, accepted);
+    }
+
+    private void FinishReaderScrollWheel()
+    {
+        var (axis, delta) = readerScrollWheelSwipe.Complete(Environment.TickCount64);
+        if (delta != 0) ApplyReaderScrollWheel(axis, delta);
+    }
+
+    private void ApplyReaderScrollWheel(ReaderSwipeAxis axis, int delta)
+    {
+        if (closing || moving || turningPage || seekingPosition || switchingReaderFullScreen || verticalReflowing ||
+            InOverlay || PageJumpPanel.IsVisible ||
+            readerContacts.Count != 0 || !ReaderSurface.IsVisible || verticalState is not { IsContinuous: true } state)
+            return;
+
+        var distance = (axis == ReaderSwipeAxis.Horizontal ? MapVerticalPhysicalScroll(delta) : delta) * .8;
+        // A stroke reaching the end can stop there. A fresh stroke from that edge can cross chapters.
+        var cross = readerScrollWheelSwipe.TryCrossAtStartBoundary(state, distance);
+        _ = ScrollVerticalByAsync(distance, allowChapterChange: cross || distance > 0 && chapter == epub?.Chapters.Count - 1);
+    }
+
+    private void ResetReaderScrollWheel()
+    {
+        readerScrollWheelDecision?.Stop();
+        readerScrollWheelSwipe.Reset();
+    }
+
+    private sealed class ReaderScrollWheelSwipe
+    {
+        private long lastInput = -WheelBurstQuietPeriod - 1;
+        private int horizontal;
+        private int vertical;
+        private ReaderSwipeAxis axis;
+        private int? startBoundary;
+        private double boundaryTravel;
+        private bool crossed;
+
+        internal bool Push(ReaderSwipeAxis supplied, int delta, long now, out int accepted)
+        {
+            if (now - lastInput > WheelBurstQuietPeriod) Reset();
+            lastInput = now;
+            accepted = !crossed && supplied == axis ? delta : 0;
+            if (axis != ReaderSwipeAxis.None) return false;
+
+            if (supplied == ReaderSwipeAxis.Horizontal) horizontal += delta;
+            else vertical += delta;
+            return true;
+        }
+
+        internal (ReaderSwipeAxis Axis, int Delta) Complete(long now)
+        {
+            if (now - lastInput > WheelBurstQuietPeriod || axis != ReaderSwipeAxis.None || horizontal == 0 && vertical == 0)
+                return default;
+            axis = Math.Abs(horizontal) > Math.Abs(vertical) ? ReaderSwipeAxis.Horizontal : ReaderSwipeAxis.Vertical;
+            return (axis, axis == ReaderSwipeAxis.Horizontal ? horizontal : vertical);
+        }
+
+        internal bool TryCrossAtStartBoundary(VerticalEpubState state, double distance)
+        {
+            var direction = Math.Sign(distance);
+            startBoundary ??= CanMoveVerticalScroll(state, direction) ? 0 : direction;
+            if (startBoundary != direction)
+            {
+                startBoundary = 0;
+                return false;
+            }
+            boundaryTravel += Math.Abs(distance);
+            crossed = boundaryTravel >= TouchTurnThreshold;
+            return crossed;
+        }
+
+        internal void Reset()
+        {
+            lastInput = -WheelBurstQuietPeriod - 1;
+            horizontal = vertical = 0;
+            axis = ReaderSwipeAxis.None;
+            startBoundary = null;
+            boundaryTravel = 0;
+            crossed = false;
+        }
     }
 
     internal readonly record struct ReaderWheelDecision(ReaderSwipeAxis Axis, int Direction, int[]? Detents = null);

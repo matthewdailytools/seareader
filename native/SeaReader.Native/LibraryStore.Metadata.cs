@@ -2,7 +2,8 @@ using System.IO;
 
 namespace SeaReader.Native;
 
-internal sealed record LibraryBookMetadata(string Title, string Author, bool HasCover, bool CoverChecked = true);
+internal sealed record LibraryBookMetadata(string Title, string Author, bool HasCover, bool CoverChecked = true,
+    bool DetailsChecked = true);
 
 public sealed partial class LibraryStore
 {
@@ -11,15 +12,30 @@ public sealed partial class LibraryStore
     private const int MaximumMetadataLength = 512;
     private string CoverCacheDirectory => Path.Combine(DataDirectory, "cover-cache");
 
-    private static void InitializeMetadataTable(LibraryDatabase db) => db.ExecuteScript("""
-        CREATE TABLE IF NOT EXISTS native_library_book_metadata (
-            book_id TEXT PRIMARY KEY NOT NULL REFERENCES books(id) ON DELETE CASCADE,
-            cache_version INTEGER NOT NULL,
-            title TEXT NOT NULL,
-            author TEXT NOT NULL,
-            has_cover INTEGER NOT NULL CHECK (has_cover IN (0, 1)),
-            cover_checked INTEGER NOT NULL CHECK (cover_checked IN (0, 1) AND has_cover <= cover_checked));
-        """);
+    private static void InitializeMetadataTable(LibraryDatabase db)
+    {
+        db.ExecuteScript("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE IF NOT EXISTS native_library_book_metadata (
+                book_id TEXT PRIMARY KEY NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                cache_version INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                author TEXT NOT NULL,
+                has_cover INTEGER NOT NULL CHECK (has_cover IN (0, 1)),
+                cover_checked INTEGER NOT NULL CHECK (cover_checked IN (0, 1) AND has_cover <= cover_checked),
+                details_checked INTEGER NOT NULL DEFAULT 0 CHECK (details_checked IN (0, 1)));
+            """);
+        if (!db.Read("PRAGMA table_info(native_library_book_metadata)", row => row.Text(1)).Contains("details_checked"))
+        {
+            db.ExecuteScript("""
+                ALTER TABLE native_library_book_metadata
+                  ADD COLUMN details_checked INTEGER NOT NULL DEFAULT 0 CHECK (details_checked IN (0, 1));
+                UPDATE native_library_book_metadata SET details_checked=1
+                  WHERE book_id IN (SELECT id FROM books WHERE format='epub');
+                """);
+        }
+        db.ExecuteScript("COMMIT;");
+    }
 
     internal string SourceBookPath(string id)
     {
@@ -32,13 +48,13 @@ public sealed partial class LibraryStore
 
     internal Task<IReadOnlyDictionary<string, LibraryBookMetadata>> GetBookMetadataAsync() =>
         Query<IReadOnlyDictionary<string, LibraryBookMetadata>>(db =>
-            db.Read("SELECT book_id, title, author, has_cover, cover_checked FROM native_library_book_metadata WHERE cache_version=?",
+            db.Read("SELECT book_id, title, author, has_cover, cover_checked, details_checked FROM native_library_book_metadata WHERE cache_version=?",
                 row => (Id: row.Text(0), Metadata: new LibraryBookMetadata(row.Text(1), row.Text(2), row.Integer(3) == 1,
-                    row.Integer(4) == 1)), BookMetadataVersion)
+                    row.Integer(4) == 1, row.Integer(5) == 1)), BookMetadataVersion)
             .ToDictionary(item => item.Id, item => item.Metadata.HasCover && !HasCachedCover(CoverCachePath(item.Id))
                 ? item.Metadata with { HasCover = false, CoverChecked = false } : item.Metadata, StringComparer.Ordinal));
 
-    internal async Task SaveBookMetadataAsync(string id, string title, string author, byte[]? thumbnail,
+    internal async Task<LibraryBookMetadata> SaveBookMetadataAsync(string id, string title, string author, byte[]? thumbnail,
         CancellationToken ct = default, bool coverChecked = true, bool discardInvalidCover = false)
     {
         ct.ThrowIfCancellationRequested();
@@ -59,7 +75,7 @@ public sealed partial class LibraryStore
                 await File.WriteAllBytesAsync(pending, thumbnail, ct).ConfigureAwait(false);
             }
 
-            await Query(db =>
+            return await Query(db =>
             {
                 ct.ThrowIfCancellationRequested();
                 db.ExecuteScript("BEGIN IMMEDIATE;");
@@ -80,14 +96,17 @@ public sealed partial class LibraryStore
                 }
 
                 db.Execute("""
-                    INSERT INTO native_library_book_metadata(book_id, cache_version, title, author, has_cover, cover_checked)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO native_library_book_metadata(book_id, cache_version, title, author, has_cover, cover_checked, details_checked)
+                    VALUES (?, ?, ?, ?, ?, ?, 1)
                     ON CONFLICT(book_id) DO UPDATE SET cache_version=excluded.cache_version,
                         title=CASE WHEN excluded.title='' AND cache_version=excluded.cache_version THEN title ELSE excluded.title END,
                         author=CASE WHEN excluded.author='' AND cache_version=excluded.cache_version THEN author ELSE excluded.author END,
-                        has_cover=excluded.has_cover, cover_checked=excluded.cover_checked
+                        has_cover=excluded.has_cover, cover_checked=excluded.cover_checked, details_checked=1
                     """, id, BookMetadataVersion, title, author, hasCover ? 1L : 0L, checkedCover ? 1L : 0L);
+                var saved = db.Read("SELECT title, author FROM native_library_book_metadata WHERE book_id=?",
+                    row => new LibraryBookMetadata(row.Text(0), row.Text(1), hasCover, checkedCover), id).Single();
                 db.ExecuteScript("COMMIT;");
+                return saved;
             }).ConfigureAwait(false);
         }
         finally

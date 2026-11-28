@@ -87,10 +87,14 @@ public sealed partial class LibraryStore
             var preferences = ReadRows("""
                 SELECT key, value FROM application_preferences
                 WHERE key IN ('reading-appearance', 'reading-page-layout', 'reading-goals', 'library-display-mode',
-                              'library-sort-order', 'txt-reading-mode', 'epub-reading-mode', 'pdf-reading-mode',
+                              'library-sort-order', 'library-finished-sort-order', 'txt-reading-mode', 'epub-reading-mode', 'pdf-reading-mode',
                               'fb2-reading-mode', 'html-reading-mode', 'docx-reading-mode')
+                   OR (key = ? AND value IN (?, ?))
+                   OR (key = ? AND value IN (?, ?))
                 ORDER BY key
-                """, row => (Key: row.Text(0), Value: row.Text(1)))
+                """, row => (Key: row.Text(0), Value: row.Text(1)),
+                LibraryWorkflowSettings.StartupPreference, LibraryWorkflowSettings.Library, LibraryWorkflowSettings.LastRead,
+                LibraryWorkflowSettings.ImportPreference, LibraryWorkflowSettings.Library, LibraryWorkflowSettings.Open)
                 .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
 
             token.ThrowIfCancellationRequested();

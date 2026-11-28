@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -42,6 +43,10 @@ public sealed class PdfSelectionLayer : FrameworkElement
     internal event Action<PdfSelectionLayer, FixedEpubReaderLink, Rect?>? FixedEpubLinkInvoked;
     internal string SelectedText => page?.Text[Math.Min(anchor, active)..Math.Max(anchor, active)] ?? "";
     internal IReadOnlyList<Rect> SelectedBounds => selection;
+    internal PdfTextPage? TextPage => page;
+    internal (int Start, int End) TextSelectionBounds => (Math.Min(anchor, active), Math.Max(anchor, active));
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new PdfTextAutomationPeer(this);
 
     internal void SetFixedEpubLinks(IReadOnlyList<FixedEpubReaderLink> links)
     {
@@ -82,11 +87,23 @@ public sealed class PdfSelectionLayer : FrameworkElement
     internal void SetPage(PdfTextPage? text)
     {
         FinishDrag();
+        var changed = !ReferenceEquals(page, text);
         page = text;
         Cursor = null;
         anchor = active = 0;
         matches = [];
         if (text == null) SetSavedMarks([]);
+        if (changed) RaiseTextAutomationEvent(AutomationEvents.TextPatternOnTextChanged);
+        UpdateSelection();
+    }
+
+    internal void SelectAutomationText(int start, int end)
+    {
+        if (page is not { HasText: true }) return;
+        FinishDrag();
+        Focus();
+        anchor = start;
+        active = end;
         UpdateSelection();
     }
 
@@ -183,9 +200,18 @@ public sealed class PdfSelectionLayer : FrameworkElement
         return highlight == AnnotationHighlight.Underline ? ReaderHighlightPalette.UnderlineBounds(bounds) : bounds;
     }
 
-    private Rect Scale(Rect box) => new(box.X * ActualWidth, box.Y * ActualHeight, box.Width * ActualWidth, box.Height * ActualHeight);
+    internal Rect Scale(Rect box) => new(box.X * ActualWidth, box.Y * ActualHeight, box.Width * ActualWidth, box.Height * ActualHeight);
 
-    private Point Normalize(Point point) => new(point.X / Math.Max(1, ActualWidth), point.Y / Math.Max(1, ActualHeight));
+    internal Point Normalize(Point point) => new(point.X / Math.Max(1, ActualWidth), point.Y / Math.Max(1, ActualHeight));
+
+    internal void FocusWithoutScrolling()
+    {
+        RequestBringIntoView += SuppressScroll;
+        try { Focus(); }
+        finally { RequestBringIntoView -= SuppressScroll; }
+
+        static void SuppressScroll(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
+    }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
@@ -202,13 +228,13 @@ public sealed class PdfSelectionLayer : FrameworkElement
             }
             if (link != null && CaptureMouse())
             {
-                Focus();
+                FocusWithoutScrolling();
                 pressedLink = (link, pointer);
                 e.Handled = true;
             }
             return;
         }
-        Focus();
+        FocusWithoutScrolling();
         anchor = active = page.NearestInsertion(normalized);
         if (e.ClickCount == 2)
         {
@@ -297,6 +323,13 @@ public sealed class PdfSelectionLayer : FrameworkElement
         selection = page?.Bounds(Math.Min(anchor, active), Math.Max(anchor, active)) ?? [];
         InvalidateVisual();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
+        RaiseTextAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
+    }
+
+    private void RaiseTextAutomationEvent(AutomationEvents automationEvent)
+    {
+        if (IsVisible && AutomationPeer.ListenerExists(automationEvent))
+            UIElementAutomationPeer.CreatePeerForElement(this)?.RaiseAutomationEvent(automationEvent);
     }
 
     private void Copy()

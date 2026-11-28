@@ -1,5 +1,3 @@
-using System.IO;
-using System.IO.Compression;
 using System.Windows;
 
 namespace SeaReader.Native;
@@ -17,17 +15,14 @@ internal sealed record FixedEpubAsset(string MediaType, byte[] Bytes);
 
 internal sealed class FixedEpubLayout
 {
-    private readonly string _archivePath;
-    private readonly Dictionary<string, string> _assets;
+    private readonly EpubReaderAssets _assets;
     private readonly FixedEpubSpread[] _portraitSpreads;
     private readonly FixedEpubSpread[] _landscapeSpreads;
-    private readonly SemaphoreSlim _assetReads = new(4);
 
     internal FixedEpubLayout(string archivePath, FixedEpubPage[] pages, bool rightToLeft,
-        Dictionary<string, string> assets)
+        IEnumerable<(string Path, string MediaType)> assets)
     {
-        _archivePath = archivePath;
-        _assets = assets;
+        _assets = new EpubReaderAssets(archivePath, assets);
         Pages = Array.AsReadOnly(pages);
         RightToLeft = rightToLeft;
         _portraitSpreads = PlanSpreads(false);
@@ -85,47 +80,8 @@ internal sealed class FixedEpubLayout
         }
     }
 
-    internal async Task<FixedEpubAsset?> ReadAssetAsync(string normalizedPath, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!_assets.TryGetValue(normalizedPath, out var mediaType)) return null;
+    internal Task<FixedEpubAsset?> ReadAssetAsync(string normalizedPath, CancellationToken cancellationToken) =>
+        _assets.ReadAsync(normalizedPath, cancellationToken);
 
-        await _assetReads.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return await Task.Run(async () =>
-            {
-                try
-                {
-                    using var archive = ZipFile.OpenRead(_archivePath);
-                    var entry = archive.GetEntry(normalizedPath);
-                    if (entry == null || entry.Length > AssetLimit(mediaType)) return null;
-                    var bytes = GC.AllocateUninitializedArray<byte>((int)entry.Length);
-                    using var stream = entry.Open();
-                    await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    return new FixedEpubAsset(mediaType, bytes);
-                }
-                catch (Exception error) when (error is IOException or InvalidDataException) { return null; }
-            }, cancellationToken).ConfigureAwait(false);
-        }
-        finally { _assetReads.Release(); }
-    }
-
-    internal static string? SupportedAssetMediaType(string mediaType) => mediaType switch
-    {
-        "application/xhtml+xml" or "text/html" or "text/css" or "image/svg+xml" or "image/jpeg" or "image/png" or
-        "image/gif" or "image/webp" or "font/ttf" or "font/otf" or "font/woff" or "font/woff2" => mediaType,
-        "application/x-font-ttf" => "font/ttf",
-        "application/x-font-otf" or "application/vnd.ms-opentype" => "font/otf",
-        "application/font-woff" => "font/woff",
-        _ => null
-    };
-
-    internal static int AssetLimit(string mediaType) => mediaType switch
-    {
-        "text/css" => 1024 * 1024,
-        "font/ttf" or "font/otf" or "font/woff" or "font/woff2" => 8 * 1024 * 1024,
-        _ => 16 * 1024 * 1024
-    };
+    internal static string? SupportedAssetMediaType(string mediaType) => EpubReaderAssets.SupportedMediaType(mediaType);
 }

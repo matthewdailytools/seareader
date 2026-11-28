@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -10,15 +11,17 @@ public partial class MainWindow
 {
     private const string LibraryHomeKey = "home";
     private const string LibraryAllKey = "all";
+    private const string LibraryContinueKey = "continue";
     private const string LibraryWantKey = "want-to-read";
     private const string LibraryFinishedKey = "finished";
     private const int LibraryHomeLimit = 12;
+    private const int LibraryContinueHomeLimit = 3;
     private const int LibraryPageSize = 48;
-    private const double LibraryNarrowWidth = 650;
 
     private static readonly LibrarySection[] MainLibrarySections =
     [
         new(LibraryHomeKey, "首页", Geometry.Parse("M1,8 L8,2 L15,8 M3,7 L3,14 L13,14 L13,7 M6,14 L6,10 L10,10 L10,14")),
+        new(LibraryContinueKey, "继续阅读", Geometry.Parse("M8,4 C6,2 3,2 1,3 L1,13 C3,12 6,12 8,14 C10,12 13,12 15,13 L15,3 C13,2 10,2 8,4 Z M8,4 L8,14 M11,6 L13,8 L11,10")),
         new(LibraryAllKey, "全部书籍", Geometry.Parse("M2,3 L5,3 L5,13 L2,13 Z M7,3 L10,3 L10,13 L7,13 Z M12,3 L15,12")),
         new(LibraryWantKey, "想读", Geometry.Parse("M4,2 L12,2 L12,14 L8,11 L4,14 Z")),
         new(LibraryFinishedKey, "已读完", Geometry.Parse("M3,3 L13,3 L13,13 L3,13 Z M5,8 L7,10 L11,6")),
@@ -43,9 +46,10 @@ public partial class MainWindow
 
     private string librarySectionKey = LibraryHomeKey;
     private bool refreshingLibrarySections;
-    private bool libraryNarrow;
     private int libraryVisibleLimit = LibraryPageSize;
     private int libraryReloadVersion;
+    private int libraryContinueCount;
+    private string? librarySearchReturnBook;
 
     private sealed record LibrarySection(string Key, string Label, Geometry Glyph);
 
@@ -83,12 +87,17 @@ public partial class MainWindow
         RefreshLibraryRoutes(sections);
 
         var snapshot = books;
-        var recent = UpdateContinueCards(snapshot.Where(entry => entry.OpenedAt.HasValue && !entry.ContinueHidden &&
-            entry.ReadingState != LibraryReadingState.Finished).Take(3));
+        var inProgress = snapshot.Where(CanContinueLibraryBook).ToArray();
+        libraryContinueCount = inProgress.Length;
+        var recent = UpdateContinueCards(inProgress.Take(LibraryContinueHomeLimit));
         RefreshLibraryRouteContent(preserveSelection: true);
         PruneLibraryBrowsePositions(sections);
         if (recent.Length > 0) _ = LoadLibraryResumeCardsAsync(recent, snapshot);
     }
+
+    private bool IsContinueLibraryShelf => activeLibraryCollectionId == null && librarySectionKey == LibraryContinueKey;
+
+    private static bool CanContinueLibraryBook(BookEntry entry) => LibraryWorkflowSettings.CanContinue(entry, entry.ReadingState);
 
     private void UpdateLibraryColors()
     {
@@ -131,80 +140,79 @@ public partial class MainWindow
         var results = matches.ToArray();
 
         var anchor = restore ?? (preserveSelection ? CaptureLibraryBrowsePosition() : null);
+        var displayChanged = ApplyLibraryShelfDisplay();
         if (!homeShelf && anchor is { } old) IncludeSavedLibraryBooks(results, old);
         int visible = homeShelf ? LibraryHomeLimit : libraryVisibleLimit;
         var shown = results.Take(visible).ToArray();
-        bool replaced = !LibraryList.Items.OfType<BookEntry>().SequenceEqual(shown);
-        if (replaced) UpdateLibraryCards(shown, preserveSelection);
-        if (restore is { } saved) LibraryList.SelectedItem = shown.FirstOrDefault(entry => entry.Id == saved.SelectedBook);
+        bool timeline = UsesFinishedTimeline;
+        bool replaced = timeline != (LibraryList.ItemsSource is ListCollectionView) ||
+            !LibraryList.Items.OfType<BookEntry>().SequenceEqual(shown);
+        LibraryList.ShowFinishedDates = IsFinishedLibraryShelf;
+        LibraryList.ShowResumeProgress = IsContinueLibraryShelf;
+        if (replaced) UpdateLibraryCards(shown, anchor, preserveSelection, timeline);
+        else if (restore is { } saved) RestoreLibrarySelection(shown, saved);
+        if (IsContinueLibraryShelf) RequestContinueShelfProgress(shown, replaced);
         LibraryContinueSection.Visibility = homeShelf && LibraryContinueList.HasItems ? Visibility.Visible : Visibility.Collapsed;
+        LibraryContinueSeeAll.Visibility = homeShelf && libraryContinueCount > LibraryContinueHomeLimit ? Visibility.Visible : Visibility.Collapsed;
         var resume = homeShelf ? LibraryContinueList.Items.OfType<LibraryResumeCard>().Select(card => card.Book) : [];
         SetLibraryPreviewTargets(resume.Concat(shown));
         LibrarySeeAll.Visibility = homeShelf && results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        LibraryViewToggle.Visibility = results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        LibrarySort.Visibility = !homeShelf && results.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+        LibraryViewOptionsButton.Visibility = results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LibraryViewOptionsButton.ToolTip = !homeShelf && results.Length > 1 ? "显示方式与排序（Alt+V）" : "显示方式（Alt+V）";
         LibraryManualHint.Visibility = !homeShelf && !searching && CurrentLibrarySort == "manual" && results.Length > 1
             ? Visibility.Visible : Visibility.Collapsed;
         LibraryMoreButton.Visibility = !homeShelf && results.Length > visible ? Visibility.Visible : Visibility.Collapsed;
-        var section = LibrarySections.SelectedItem as LibrarySection;
-        LibraryViewTitle.Text = searching ? "搜索结果" : collection?.Name ?? section?.Label ?? "首页";
-        LibraryCollectionTitle.Text = homeShelf ? "书架" : "书目";
-        LibraryCollectionActions.Visibility = collection != null ? Visibility.Visible : Visibility.Collapsed;
+        var section = LibrarySections.Items.OfType<LibrarySection>().FirstOrDefault(item => item.Key == librarySectionKey);
+        LibraryViewTitle.Text = collection?.Name ?? (searching ? "搜索结果" : section?.Label ?? "首页");
+        LibraryCollectionTitle.Text = searching && collection != null ? "搜索结果" : homeShelf ? "书架" : "书目";
+        UpdateLibraryBatchActions();
         LibraryCount.Text = results.Length > 0 ? $"{results.Length} 本" : "";
         EmptyLibrary.Visibility = results.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         LibraryEmptyImport.Visibility = !searching && (collection != null ||
-            librarySectionKey is not (LibraryWantKey or LibraryFinishedKey)) ? Visibility.Visible : Visibility.Collapsed;
+            librarySectionKey is not (LibraryContinueKey or LibraryWantKey or LibraryFinishedKey)) ? Visibility.Visible : Visibility.Collapsed;
         LibraryEmptyMessage.Text = searching ? "没有匹配的书籍。" : collection != null
             ? "导入书籍，或通过其他书卡上的更多菜单加入收藏。"
             : librarySectionKey switch
             {
+                LibraryContinueKey => "打开一本书后，可在这里找到阅读进度。",
                 LibraryWantKey => "通过书卡上的更多菜单把书标为想读。",
-                LibraryFinishedKey => "通过书卡上的更多菜单把书标为已读完。",
+                LibraryFinishedKey => "顺读到书末，或通过书卡菜单标记为已读完。",
                 _ when books.Count == 0 => "将电子书拖入窗口，或从文件导入。",
                 _ => $"书库中还没有 {section?.Label} 书籍。"
             };
-        if ((replaced || restore.HasValue) && anchor is { } position) QueueLibraryViewportRestore(position);
+        if ((replaced || restore.HasValue || displayChanged) && anchor is { } position) QueueLibraryViewportRestore(position);
     }
 
-    private void UpdateLibraryCards(BookEntry[] shown, bool preserveSelection)
+    private void UpdateLibraryCards(BookEntry[] shown, LibraryBrowsePosition? selection, bool preserveFocus, bool timeline)
     {
-        var selectedId = preserveSelection ? (LibraryList.SelectedItem as BookEntry)?.Id : null;
-        var focusedId = preserveSelection ? (FindLibraryBookContainer(Keyboard.FocusedElement)?.DataContext as BookEntry)?.Id : null;
-        LibraryList.ItemsSource = shown;
-        if (selectedId != null) LibraryList.SelectedItem = shown.FirstOrDefault(entry => entry.Id == selectedId);
-        if (focusedId == null || shown.FirstOrDefault(entry => entry.Id == focusedId) is not { } item) return;
-
-        LibraryList.UpdateLayout();
-        if (LibraryList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem container) container.Focus();
+        var focusedId = preserveFocus ? (FindLibraryBookContainer(Keyboard.FocusedElement)?.DataContext as BookEntry)?.Id : null;
+        if (timeline)
+        {
+            var view = new ListCollectionView(shown);
+            view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(BookEntry.FinishedMonth)));
+            LibraryList.ItemsSource = view;
+        }
+        else LibraryList.ItemsSource = shown;
+        if (focusedId != null && shown.FirstOrDefault(entry => entry.Id == focusedId) is { } item)
+        {
+            LibraryList.UpdateLayout();
+            if (LibraryList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem container) container.Focus();
+        }
+        if (selection is { } saved) RestoreLibrarySelection(shown, saved);
     }
 
-    private void OnLibrarySizeChanged(object sender, SizeChangedEventArgs e)
+    private void RestoreLibrarySelection(BookEntry[] shown, LibraryBrowsePosition saved)
     {
-        if (LibrarySections == null) return;
-        bool narrow = e.NewSize.Width < LibraryNarrowWidth;
-        LibraryRailScroll.MaxHeight = narrow ? Math.Max(120, Math.Floor(e.NewSize.Height * .44)) : double.PositiveInfinity;
-        if (narrow == libraryNarrow) return;
-        libraryNarrow = narrow;
-
-        LibraryRailColumn.Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(200);
-        LibraryContentColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        Grid.SetColumn(LibraryContent, narrow ? 0 : 1);
-        Grid.SetRow(LibraryContent, narrow ? 1 : 0);
-        Grid.SetRowSpan(LibraryNavigationRail, narrow ? 1 : 2);
-        Grid.SetRowSpan(LibraryContent, narrow ? 1 : 2);
-        LibraryNavigationRail.Padding = narrow ? new Thickness(12, 7, 12, 7) : new Thickness(14, 20, 14, 13);
-        LibraryNavigationRail.BorderThickness = narrow ? new Thickness(0, 0, 0, 1) : new Thickness(0, 0, 1, 0);
-        LibraryBrand.Visibility = LibraryRailSeparator.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
-        LibraryRailScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        LibraryServiceLinks.Orientation = narrow ? Orientation.Horizontal : Orientation.Vertical;
-        LibraryContinueList.Tag = narrow ? "narrow" : null;
-        LibrarySections.ItemsPanel =
-            (ItemsPanelTemplate)LibrarySurface.FindResource(narrow ? "LibraryRailWrap" : "LibraryRailStack");
+        var ids = saved.SelectedBooks?.ToHashSet(StringComparer.Ordinal);
+        var selected = ids == null ? [] : shown.Where(entry => ids.Contains(entry.Id)).ToArray();
+        var anchor = shown.FirstOrDefault(entry => entry.Id == saved.SelectionAnchor) ?? selected.FirstOrDefault();
+        if (anchor != null) LibraryList.UpdateLayout();
+        LibraryList.SelectBooks(selected, anchor);
     }
 
     private void OnLibrarySectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (refreshingLibrarySections || LibrarySections.SelectedItem is not LibrarySection section ||
+        if (refreshingLibrarySections || DeferLibraryDrawerRoute(LibrarySections) || LibrarySections.SelectedItem is not LibrarySection section ||
             section.Key == librarySectionKey && activeLibraryCollectionId == null) return;
         librarySectionKey = section.Key;
         activeLibraryCollectionId = null;
@@ -226,25 +234,23 @@ public partial class MainWindow
             return;
         }
         librarySearchOrigin ??= CaptureLibraryBrowsePosition();
+        var selection = CaptureLibraryBrowsePosition() with { Limit = LibraryPageSize, Offset = 0, FirstBook = null };
         CancelPendingLibraryViewport();
         libraryVisibleLimit = LibraryPageSize;
         LibraryContentScroll.ScrollToTop();
-        FilterLibrary();
+        FilterLibrary(restore: selection);
     }
 
-    private void OnLibrarySortChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (libraryViewPreferences is not { IsCompletedSuccessfully: true } || closing) return;
-        FilterLibrary(preserveSelection: true);
-        QueueLibraryPreference(LibrarySortPreference, CurrentLibrarySort);
-    }
+    private void OnLibrarySeeAll(object sender, RoutedEventArgs e) => OpenBuiltInLibraryShelf(LibraryAllKey);
 
-    private void OnLibrarySeeAll(object sender, RoutedEventArgs e)
+    private void OnLibraryContinueSeeAll(object sender, RoutedEventArgs e) => OpenBuiltInLibraryShelf(LibraryContinueKey);
+
+    private void OpenBuiltInLibraryShelf(string key)
     {
         LibrarySections.SelectedItem = LibrarySections.Items.OfType<LibrarySection>()
-            .FirstOrDefault(section => section.Key == LibraryAllKey);
-        if (LibrarySections.ItemContainerGenerator.ContainerFromItem(LibrarySections.SelectedItem) is ListBoxItem selected)
-            selected.Focus();
+            .FirstOrDefault(section => section.Key == key);
+        if (libraryNarrow) LibraryViewTitle.Focus();
+        else FocusLibraryNavigationItem();
     }
 
     private void OnLibraryMore(object sender, RoutedEventArgs e)
@@ -257,6 +263,9 @@ public partial class MainWindow
 
     private void FocusLibrarySearch()
     {
+        CloseLibraryNavigation();
+        if (LibrarySearchPanel.Visibility != Visibility.Visible)
+            librarySearchReturnBook = (FindLibraryBookContainer(Keyboard.FocusedElement)?.DataContext as BookEntry)?.Id;
         LibrarySearchPanel.Visibility = Visibility.Visible;
         LibrarySearch.Focus();
         LibrarySearch.SelectAll();
@@ -271,10 +280,21 @@ public partial class MainWindow
     private void OnCloseLibrarySearch(object sender, RoutedEventArgs e)
     {
         var origin = librarySearchOrigin;
+        var returnBook = librarySearchReturnBook;
+        var route = CurrentLibraryBrowseRoute;
         CloseLibrarySearchField();
         if (origin is { } saved) RestoreLibraryBrowse(saved);
         else FilterLibrary(preserveSelection: true);
         LibrarySearchToggle.Focus();
+        if (returnBook == null) return;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (closing || !LibrarySearchToggle.IsKeyboardFocused || CurrentLibraryBrowseRoute != route ||
+                LibrarySearchPanel.IsVisible) return;
+            var entry = LibraryList.Items.OfType<BookEntry>().FirstOrDefault(book => book.Id == returnBook);
+            if (entry != null && LibraryList.ItemContainerGenerator.ContainerFromItem(entry) is ListBoxItem item)
+                LibraryList.FocusBook(item);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private async void OnLibrarySearchKey(object sender, KeyEventArgs e)
@@ -291,9 +311,12 @@ public partial class MainWindow
                 await OpenLibraryBookAsync(result);
             else
             {
-                LibraryList.SelectedIndex = 0;
                 LibraryList.UpdateLayout();
-                if (LibraryList.ItemContainerGenerator.ContainerFromIndex(0) is ListBoxItem first) first.Focus();
+                if (LibraryList.ItemContainerGenerator.ContainerFromIndex(0) is ListBoxItem { DataContext: BookEntry entry } first)
+                {
+                    first.Focus();
+                    LibraryList.SelectBooks([entry], entry);
+                }
             }
         }
     }
@@ -306,6 +329,12 @@ public partial class MainWindow
             LibraryResumeCard card => card.Book,
             _ => null,
         };
-        if (selected != null) await OpenLibraryBookAsync(selected);
+        if (selected == null) return;
+        if (sender is FrameworkElement { DataContext: BookEntry } && FindLibraryBookContainer(sender) is { } shelfItem)
+        {
+            shelfItem.Focus();
+            LibraryList.SelectBooks([selected], selected);
+        }
+        await OpenLibraryBookAsync(selected);
     }
 }

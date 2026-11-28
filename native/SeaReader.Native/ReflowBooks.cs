@@ -9,7 +9,7 @@ using HtmlAgilityPack;
 
 namespace SeaReader.Native;
 
-internal static class ReflowBooks
+internal static partial class ReflowBooks
 {
     private const long DocumentLimit = 64 * 1024 * 1024;
     private const int MaximumElementDepth = 256;
@@ -46,16 +46,11 @@ internal static class ReflowBooks
 
     private static IChapterBook ReadFictionBook(FileStream stream, CancellationToken ct)
     {
+        using var archive = OpenFictionBookArchive(stream);
         XDocument xml;
-        Span<byte> magic = stackalloc byte[4];
-        int count = stream.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false);
-        stream.Position = 0;
-        if (count == magic.Length && magic.SequenceEqual("PK\x03\x04"u8))
+        if (archive != null)
         {
-            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
-            var entry = archive.Entries.FirstOrDefault(item => item.Length != 0 &&
-                !item.FullName.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase) &&
-                item.Name.EndsWith(".fb2", StringComparison.OrdinalIgnoreCase))
+            var entry = FindFictionBookEntry(archive, ct)
                 ?? throw new InvalidDataException("ZIP 中没有 FB2 图书。");
             xml = ReadXml(entry, ct);
         }
@@ -76,6 +71,26 @@ internal static class ReflowBooks
             AppendFictionBook(body, flow, 0, ct);
         }
         return flow.Build();
+    }
+
+    private static ZipArchive? OpenFictionBookArchive(FileStream stream)
+    {
+        Span<byte> magic = stackalloc byte[4];
+        int count = stream.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false);
+        stream.Position = 0;
+        return count == magic.Length && magic.SequenceEqual("PK\x03\x04"u8)
+            ? new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true) : null;
+    }
+
+    private static ZipArchiveEntry? FindFictionBookEntry(ZipArchive archive, CancellationToken ct)
+    {
+        foreach (var entry in archive.Entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (entry.Length != 0 && !entry.FullName.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase) &&
+                entry.Name.EndsWith(".fb2", StringComparison.OrdinalIgnoreCase)) return entry;
+        }
+        return null;
     }
 
     private static void AppendFictionBook(XElement container, ChapterFlow flow, int depth, CancellationToken ct)
@@ -276,16 +291,19 @@ internal static class ReflowBooks
     private static XDocument ReadXml(Stream stream, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        using var reader = XmlReader.Create(stream, new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Ignore,
-            XmlResolver = null,
-            MaxCharactersInDocument = DocumentLimit
-        });
+        using var reader = CreateReflowXmlReader(stream, DocumentLimit);
         var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
         ct.ThrowIfCancellationRequested();
         return document;
     }
+
+    private static XmlReader CreateReflowXmlReader(Stream stream, long characterLimit) => XmlReader.Create(stream,
+        new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Ignore,
+            XmlResolver = null,
+            MaxCharactersInDocument = characterLimit
+        });
 
     private static void CheckSize(long size)
     {

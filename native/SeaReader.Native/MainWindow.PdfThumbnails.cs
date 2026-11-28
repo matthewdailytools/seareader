@@ -25,7 +25,12 @@ public partial class MainWindow
 
     private bool CanLoadPdfThumbnails => !closing && pdfThumbnailsEnabled && shownPanel == Panel.PdfPages &&
         PdfThumbnailList is { IsVisible: true } && reading is { IsCancellationRequested: false } &&
-        pdfThumbnailBook != null && ReferenceEquals(pdfThumbnailBook, pdf);
+        (pdfThumbnailBook != null && ReferenceEquals(pdfThumbnailBook, pdf) ||
+            HasCurrentReflowThumbnails && (!verticalThumbnailIndex.HasValue || ReadVerticalThumbnailSource().HasValue));
+
+    private int ThumbnailCount => reflowThumbnailItems?.Count ?? pdfThumbnailItems.Length;
+
+    private PdfPageThumbnail ThumbnailAt(int index) => reflowThumbnailItems?.Get(index) ?? pdfThumbnailItems[index];
 
     private void DisplayPdfThumbnails()
     {
@@ -38,6 +43,7 @@ public partial class MainWindow
             PdfThumbnailList.ItemsSource = pdfThumbnailItems;
         }
 
+        SetPageNavigatorScope(chapterLocal: false);
         pdfThumbnailsEnabled = true;
         SetCurrentPdfThumbnail(scroll: true);
         QueuePdfThumbnailRefresh();
@@ -53,12 +59,22 @@ public partial class MainWindow
     private void ResetPdfThumbnails()
     {
         SuspendPdfThumbnails();
-        foreach (var item in pdfThumbnailCache) item.SetImage(null);
-        pdfThumbnailCache.Clear();
+        ClearThumbnailImages();
+        reflowThumbnailItems = null;
+        reflowThumbnailIndex = null;
+        reflowThumbnailChapter = null;
+        mixedHorizontalThumbnailPages = null;
+        verticalThumbnailIndex = null;
         pdfThumbnailBook = null;
         pdfThumbnailItems = [];
         pdfThumbnailCurrent = -1;
         if (PdfThumbnailList != null) PdfThumbnailList.ItemsSource = null;
+    }
+
+    private void ClearThumbnailImages()
+    {
+        foreach (var item in pdfThumbnailCache) item.SetImage(null);
+        pdfThumbnailCache.Clear();
     }
 
     private void UpdatePdfThumbnailSelection()
@@ -71,15 +87,22 @@ public partial class MainWindow
 
     private void SetCurrentPdfThumbnail(bool scroll)
     {
-        if (pdfThumbnailCurrent != pdfPage)
+        SetCurrentThumbnail(pdfPage, scroll);
+    }
+
+    private void SetCurrentThumbnail(int page, bool scroll)
+    {
+        if (pdfThumbnailCurrent != page)
         {
-            if (pdfThumbnailCurrent >= 0) pdfThumbnailItems[pdfThumbnailCurrent].SetCurrent(false);
-            pdfThumbnailCurrent = pdfPage;
-            pdfThumbnailItems[pdfThumbnailCurrent].SetCurrent(true);
+            if (pdfThumbnailCurrent >= 0 && pdfThumbnailCurrent < ThumbnailCount)
+                ThumbnailAt(pdfThumbnailCurrent).SetCurrent(false);
+            pdfThumbnailCurrent = page;
+            if (reflowThumbnailItems is { } items) items.CurrentIndex = page;
+            if (page >= 0) ThumbnailAt(page).SetCurrent(true);
         }
         if (!scroll) return;
-        PdfThumbnailList.SelectedIndex = pdfPage;
-        PdfThumbnailList.ScrollIntoView(pdfThumbnailItems[pdfPage]);
+        PdfThumbnailList.SelectedIndex = page;
+        if (page >= 0) PdfThumbnailList.ScrollIntoView(ThumbnailAt(page));
     }
 
     private void OnPdfThumbnailViewportChanged(object sender, ScrollChangedEventArgs e)
@@ -117,7 +140,8 @@ public partial class MainWindow
     private PdfPageThumbnail[] ReadPdfThumbnailTargets()
     {
         if (Descendant<VirtualizingStackPanel>(PdfThumbnailList) is not { } host ||
-            Descendant<ScrollContentPresenter>(PdfThumbnailList) is not { ActualWidth: > 0, ActualHeight: > 0 } viewport)
+            Descendant<ScrollContentPresenter>(PdfThumbnailList) is not { ActualWidth: > 0, ActualHeight: > 0 } viewport ||
+            !viewport.IsAncestorOf(host))
             return [];
 
         var visible = new List<PdfPageThumbnail>();
@@ -126,21 +150,22 @@ public partial class MainWindow
         {
             if (VisualTreeHelper.GetChild(host, index) is not ListBoxItem { DataContext: PdfPageThumbnail item } container)
                 continue;
+            if (item.Index >= ThumbnailCount || !ReferenceEquals(item, ThumbnailAt(item.Index))) continue;
             var card = container.TransformToAncestor(viewport).TransformBounds(new Rect(container.RenderSize));
             var intersect = Rect.Intersect(card, bounds);
             if (intersect.Width > 0 && intersect.Height > 0) visible.Add(item);
         }
         if (visible.Count == 0) return [];
 
-        var ordered = visible.OrderBy(item => item.Index == pdfPage ? 0 : 1).ThenBy(item => item.Index)
+        var ordered = visible.OrderBy(item => item.Index == pdfThumbnailCurrent ? 0 : 1).ThenBy(item => item.Index)
             .Take(PdfThumbnailCacheSize).ToList();
         int first = visible.Min(item => item.Index);
         int last = visible.Max(item => item.Index);
         for (int distance = 1; distance <= PdfThumbnailPreload && ordered.Count < PdfThumbnailCacheSize; distance++)
         {
-            if (first - distance >= 0) ordered.Add(pdfThumbnailItems[first - distance]);
-            if (last + distance < pdfThumbnailItems.Length && ordered.Count < PdfThumbnailCacheSize)
-                ordered.Add(pdfThumbnailItems[last + distance]);
+            if (first - distance >= 0) ordered.Add(ThumbnailAt(first - distance));
+            if (last + distance < ThumbnailCount && ordered.Count < PdfThumbnailCacheSize)
+                ordered.Add(ThumbnailAt(last + distance));
         }
         return ordered.ToArray();
     }
@@ -153,10 +178,10 @@ public partial class MainWindow
         if (!CanLoadPdfThumbnails || pdfThumbnailWork != null || NextPdfThumbnail() == null) return;
         var work = CancellationTokenSource.CreateLinkedTokenSource(reading?.Token ?? CancellationToken.None);
         pdfThumbnailWork = work;
-        _ = RunPdfThumbnailWorkAsync(pdfThumbnailBook!, work);
+        _ = RunPdfThumbnailWorkAsync(work);
     }
 
-    private async Task RunPdfThumbnailWorkAsync(IPageBook source, CancellationTokenSource work)
+    private async Task RunPdfThumbnailWorkAsync(CancellationTokenSource work)
     {
         var ct = work.Token;
         try
@@ -165,22 +190,33 @@ public partial class MainWindow
             {
                 await Dispatcher.Yield(DispatcherPriority.Background);
                 ct.ThrowIfCancellationRequested();
-                if (!CanLoadPdfThumbnails || !ReferenceEquals(source, pdfThumbnailBook) || NextPdfThumbnail() is not { } item)
+                if (!CanLoadPdfThumbnails || NextPdfThumbnail() is not { } item)
                     break;
 
                 pdfThumbnailLoading = item;
                 try
                 {
-                    var image = await source.RenderThumbnailAsync(item.Index, ct);
+                    BitmapSource? image;
+                    if (pdfThumbnailBook is { } source)
+                        image = await source.RenderThumbnailAsync(item.Index, ct);
+                    else if (!verticalThumbnailIndex.HasValue)
+                        image = await RenderReflowThumbnailAsync(item.Index, ct);
+                    else if (ReadVerticalThumbnailSource() is { } vertical)
+                        image = await RenderVerticalThumbnailAsync(vertical, item.Index, ct);
+                    else break;
+
                     ct.ThrowIfCancellationRequested();
-                    if (CanLoadPdfThumbnails && ReferenceEquals(source, pdfThumbnailBook) && pdfThumbnailTargets.Contains(item))
-                        CachePdfThumbnail(item, image);
+                    if (CanLoadPdfThumbnails && pdfThumbnailTargets.Contains(item))
+                    {
+                        if (image != null) CachePdfThumbnail(item, image);
+                        else item.Failed = true;
+                    }
                 }
                 catch (Exception error)
                 {
                     ct.ThrowIfCancellationRequested();
                     item.Failed = true;
-                    Trace.TraceWarning("SeaReader PDF page {0} thumbnail: {1}", item.Index + 1, error.Message);
+                    Trace.TraceWarning("SeaReader page {0} thumbnail: {1}", item.Index + 1, error.Message);
                 }
                 finally { pdfThumbnailLoading = null; }
             }

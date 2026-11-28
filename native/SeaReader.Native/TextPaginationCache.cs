@@ -10,7 +10,7 @@ namespace SeaReader.Native;
 
 internal static class TextPaginationCache
 {
-    // Bump when the reader changes text decoding, row splitting, or page break layout.
+    // Bump for changes to decoding or page breaks that are not reflected in the cache key.
     private const int FormatVersion = 1;
     private const int MagicSize = 8;
     private const int HashSize = 32;
@@ -169,6 +169,8 @@ internal static class TextPaginationCache
             writer.Write(layout.Bold);
             writer.Write((int)layout.Alignment);
             writer.Write(layout.Hyphenation);
+            // Preserve the key of existing indexes for the default word spacing.
+            if (layout.WordSpacing != TextPagination.DefaultWordSpacing) writer.Write(layout.WordSpacing);
         }
         return SHA256.HashData(data.GetBuffer().AsSpan(0, (int)data.Length));
     }

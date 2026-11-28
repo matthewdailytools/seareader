@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 
@@ -9,6 +10,9 @@ public sealed record BookEntry(string Id, string Title, string Format, long? Ope
     internal LibraryReadingState ReadingState { get; init; }
     internal long ImportedAt { get; init; }
     internal bool ContinueHidden { get; init; }
+    public DateOnly? FinishedOn { get; init; }
+    public string FinishedMonth => FinishedOn?.ToString("yyyy年M月", CultureInfo.InvariantCulture) ?? "未记录日期";
+    public string FinishDateLabel => FinishedOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "未记录日期";
     public BookLibraryDisplay Display { get; init; } = new(Title);
     public string FormatLabel => Format.ToUpperInvariant();
     public string ReadingLabel => ReadingState switch
@@ -29,11 +33,13 @@ public sealed partial class LibraryStore(string directory)
 {
     private const string SelectBooks = """
         SELECT id, title, format, opened_at, COALESCE(native_library_reading_states.state, 0), imported_at,
-               native_library_continue_hidden.book_id IS NOT NULL
+               native_library_continue_hidden.book_id IS NOT NULL, finish.day_number
         FROM books
         LEFT JOIN book_activity ON book_activity.book_id=books.id
         LEFT JOIN native_library_reading_states ON native_library_reading_states.book_id=books.id
         LEFT JOIN native_library_continue_hidden ON native_library_continue_hidden.book_id=books.id
+        LEFT JOIN native_reading_goal_finishes AS finish
+            ON finish.book_id=books.id AND native_library_reading_states.state=2 AND typeof(finish.day_number)='integer'
         """;
     internal string DataDirectory => directory;
     private string DatabasePath => Path.Combine(directory, "library.sqlite");
@@ -201,17 +207,28 @@ public sealed partial class LibraryStore(string directory)
         });
     }
 
-    public Task<string?> GetPreferenceAsync(string name) => Query(db =>
-        db.Read("SELECT value FROM application_preferences WHERE key=?", row => row.Text(0), name).FirstOrDefault());
+    public Task<string?> GetPreferenceAsync(string name) => Query(db => ReadPreference(db, name));
 
-    public Task SavePreferenceAsync(string name, string? value) => Query(db =>
+    public Task SavePreferenceAsync(string name, string? value) => Query(db => WritePreference(db, name, value));
+
+    internal Task UpdatePreferenceAsync(string name, Func<string?, string> update) => Query(db =>
+    {
+        db.ExecuteScript("BEGIN IMMEDIATE;");
+        WritePreference(db, name, update(ReadPreference(db, name)));
+        db.ExecuteScript("COMMIT;");
+    });
+
+    private static string? ReadPreference(LibraryDatabase db, string name) =>
+        db.Read("SELECT value FROM application_preferences WHERE key=?", row => row.Text(0), name).FirstOrDefault();
+
+    private static void WritePreference(LibraryDatabase db, string name, string? value)
     {
         if (value is null) db.Execute("DELETE FROM application_preferences WHERE key=?", name);
         else db.Execute("""
             INSERT INTO application_preferences(key,value) VALUES (?, ?)
             ON CONFLICT(key) DO UPDATE SET value=excluded.value
             """, name, value);
-    });
+    }
 
     private Task<T> Query<T>(Func<LibraryDatabase, T> operation) => Task.Run(() =>
     {
@@ -225,7 +242,9 @@ public sealed partial class LibraryStore(string directory)
     {
         ReadingState = (LibraryReadingState)row.Integer(4),
         ImportedAt = row.Integer(5),
-        ContinueHidden = row.Integer(6) != 0
+        ContinueHidden = row.Integer(6) != 0,
+        FinishedOn = row.NullableInteger(7) is long day && day >= 0 && day <= DateOnly.MaxValue.DayNumber
+            ? DateOnly.FromDayNumber((int)day) : null
     };
 
     private string BookPath(string id)

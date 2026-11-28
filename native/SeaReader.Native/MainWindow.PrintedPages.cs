@@ -8,7 +8,7 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
-    private sealed record PrintedPageChoice(EpubPrintedPage Page, string Display);
+    private sealed record PrintedPageChoice(EpubPrintedPage Page, string Display, string Location);
 
     private bool enteringPrintedPage;
     private CancellationTokenSource? printedPageRequest;
@@ -19,8 +19,7 @@ public partial class MainWindow
         if (!HasPrintedPages || seekingPosition) return;
         SetPrintedPageMode(!enteringPrintedPage);
         UpdateGoToPageAvailability();
-        GoToPageBox.Focus();
-        GoToPageBox.SelectAll();
+        FocusPageJumpInput();
     }
 
     private void SetPrintedPageMode(bool printed)
@@ -32,7 +31,6 @@ public partial class MainWindow
         GoToPageLabel.Content = prompt;
         AutomationProperties.SetName(GoToPageBox, prompt);
         PageJumpModeButton.Content = printed ? pdf != null ? "物理页码" : "排版页码" : "原书页码";
-        GoToPageBox.Width = printed ? 118 : 76;
         GoToPageBox.MaxLength = printed ? 256 : 10;
         GoToPageBox.InputScope = printed ? null : new InputScope { Names = { new InputScopeName(InputScopeNameValue.Digits) } };
         if (printed)
@@ -50,40 +48,52 @@ public partial class MainWindow
 
     private void OnPrintedPageQueryChanged(object sender, TextChangedEventArgs e)
     {
+        if (PageJumpPanel.IsVisible && GoToPageBox.IsEnabled) SetPageJumpFeedback("");
         if (!enteringPrintedPage) return;
         CancelPrintedPageRequest();
-        ShowStatus("");
         UpdatePrintedPageMatches();
     }
 
     private void UpdatePrintedPageMatches()
     {
         if (epub is not EpubDocument source) return;
-        var query = string.Join(' ', GoToPageBox.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var choices = ReadPrintedPageChoices(source, GoToPageBox.Text, allowPrefix: true);
+        PrintedPageMatches.ItemsSource = choices;
+        PrintedPageMatches.Visibility = choices.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static PrintedPageChoice[] ReadPrintedPageChoices(EpubDocument source, string query, bool allowPrefix)
+    {
+        query = string.Join(' ', query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (query.Length == 0 && !allowPrefix) return [];
         IReadOnlyList<EpubPrintedPage> matches = source.PrintedPages;
         if (query.Length != 0)
         {
             var exact = matches.Where(page => page.Label.Equals(query, StringComparison.Ordinal)).ToArray();
-            matches = exact.Length != 0 ? exact : matches.Where(page =>
-                page.Label.StartsWith(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            matches = exact.Length != 0 ? exact : matches.Where(page => allowPrefix ?
+                page.Label.StartsWith(query, StringComparison.OrdinalIgnoreCase) :
+                page.Label.Equals(query, StringComparison.OrdinalIgnoreCase)).ToArray();
         }
         var repeated = matches.GroupBy(page => (page.Label, page.Chapter)).Where(group => group.Skip(1).Any())
             .ToDictionary(group => group.Key, _ => 0);
+        var repeatedTitles = matches.GroupBy(page => source.Chapters[page.Chapter].Title, StringComparer.Ordinal)
+            .Where(group => group.Select(page => page.Chapter).Distinct().Skip(1).Any())
+            .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
         var choices = new PrintedPageChoice[matches.Count];
         for (int index = 0; index < matches.Count; index++)
         {
             var page = matches[index];
-            var display = $"{page.Label} · {source.Chapters[page.Chapter].Title}";
+            var title = source.Chapters[page.Chapter].Title;
+            var location = repeatedTitles.Contains(title) ? $"{title} · 第 {page.Chapter + 1} 章" : title;
             var key = (page.Label, page.Chapter);
             if (repeated.TryGetValue(key, out var occurrence))
             {
                 repeated[key] = ++occurrence;
-                display += $" · 第 {occurrence} 处";
+                location += $" · 第 {occurrence} 处";
             }
-            choices[index] = new PrintedPageChoice(page, display);
+            choices[index] = new PrintedPageChoice(page, $"{page.Label} · {location}", location);
         }
-        PrintedPageMatches.ItemsSource = choices;
-        PrintedPageMatches.Visibility = choices.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        return choices;
     }
 
     private bool FocusPrintedPageMatches()
@@ -105,7 +115,7 @@ public partial class MainWindow
             return SeekPrintedPageAsync(only.Page);
         if (!FocusPrintedPageMatches())
         {
-            ShowStatus("找不到这个原书页码。");
+            SetPageJumpFeedback("找不到这个原书页码。");
             GoToPageBox.Focus();
             GoToPageBox.SelectAll();
         }
@@ -127,51 +137,68 @@ public partial class MainWindow
         await SeekPrintedPageAsync(choice.Page);
     }
 
-    private async Task SeekPrintedPageAsync(EpubPrintedPage page)
+    private Task SeekPrintedPageAsync(EpubPrintedPage page) =>
+        SeekPrintedPageAsync(page, () => enteringPrintedPage && PageJumpPanel.IsVisible, SetPageJumpFeedback);
+
+    private async Task<bool> SeekPrintedPageAsync(EpubPrintedPage page, Func<bool> isVisible, Action<string> feedback)
     {
-        if (!enteringPrintedPage || !PageJumpPanel.IsVisible || reading is not { } session ||
-            epub is not EpubDocument source || moving || turningPage || seekingPosition) return;
+        if (!isVisible() || closing || moving || turningPage || seekingPosition || verticalReflowing ||
+            reading is not { IsCancellationRequested: false } session || epub is not EpubDocument source ||
+            page.Chapter < 0 || page.Chapter >= source.Chapters.Count) return false;
         CancelPrintedPageRequest();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
         printedPageRequest = request;
         var origin = CaptureNavigationLocation();
-        ShowStatus("");
+        feedback("");
         try
         {
             if (pdf is FixedEpubPageBook fixedBook)
-            {
-                await NavigateFixedEpubTargetAsync(fixedBook, new FixedEpubTarget(page.Chapter, page.Fragment, page.LiteralFragment), request.Token);
-                return;
-            }
+                return IsCurrent() && await NavigateFixedEpubTargetAsync(fixedBook,
+                    new FixedEpubTarget(page.Chapter, page.Fragment, page.LiteralFragment), request.Token,
+                    feedback: feedback, preservePanelsUntilLocated: true, canCommit: CanCommit);
 
             var target = new TextPageStart(-1, 0, -1);
+            string? fragment = null;
             if (page.Fragment.Length != 0)
             {
                 var anchors = await source.ReadChapterAnchorsAsync(page.Chapter, request.Token);
-                if (!IsCurrent()) return;
-                if (!anchors.TryGetValue(page.Fragment, out var offset))
+                if (!IsCurrent()) return false;
+                if (page.LiteralFragment is { } literal && anchors.TryGetValue(literal, out var anchor))
+                    fragment = literal;
+                else if (anchors.TryGetValue(page.Fragment, out anchor))
+                    fragment = page.Fragment;
+                else
                 {
-                    ShowStatus("找不到这个原书页码在正文中的位置。");
-                    return;
+                    feedback("找不到这个原书页码在正文中的位置。");
+                    return false;
                 }
-                target = new TextPageStart(offset, 0, offset);
+                target = anchor.ToTextPosition();
             }
-            if (IsCurrent())
-                await NavigateReaderLocationAsync(new ReaderLocation(page.Chapter, Math.Max(0, target.Offset), 0, target),
-                    showTransientAnnotation: false, jumpOrigin: origin);
+            if (!IsCurrent()) return false;
+            var destination = new ReaderLocation(page.Chapter, Math.Max(0, target.Offset), 0, target)
+            {
+                VerticalFragment = fragment
+            };
+            if (await NavigateReaderLocationAsync(destination, showTransientAnnotation: false, jumpOrigin: origin,
+                preservePanelsUntilLocated: true, canCommit: CanCommit)) return true;
+            if (IsCurrent()) feedback("找不到这个原书页码在正文中的位置。");
+            return false;
         }
-        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { return false; }
         catch (Exception error) when (error is IOException or InvalidDataException)
         {
-            if (IsCurrent()) ShowStatus("暂时无法读取这个原书页码的位置。");
+            if (IsCurrent()) feedback("暂时无法读取这个原书页码的位置。");
+            return false;
         }
         finally
         {
             if (ReferenceEquals(printedPageRequest, request)) printedPageRequest = null;
         }
 
-        bool IsCurrent() => !closing && !moving && !turningPage && !seekingPosition && !request.IsCancellationRequested &&
-            ReferenceEquals(printedPageRequest, request) && ReferenceEquals(reading, session) && ReferenceEquals(epub, source) &&
+        bool CanCommit() => isVisible() && !closing && !request.IsCancellationRequested && ReferenceEquals(printedPageRequest, request) &&
+            ReferenceEquals(reading, session) && ReferenceEquals(epub, source);
+
+        bool IsCurrent() => CanCommit() && !moving && !turningPage && !seekingPosition && !verticalReflowing &&
             SameReaderLocation(origin, CaptureNavigationLocation());
     }
 

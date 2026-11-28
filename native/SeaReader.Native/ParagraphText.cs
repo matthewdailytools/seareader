@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 
@@ -58,21 +59,19 @@ internal static class ParagraphText
     internal static TextPointer? PositionAt(Paragraph paragraph, int offset, LogicalDirection direction = LogicalDirection.Forward)
     {
         if (offset < 0) return null;
-        var run = FirstRun(paragraph);
-        if (run == null)
-            return offset == 0 ? paragraph.ContentStart.GetPositionAtOffset(0, direction) : null;
-
-        while (run != null)
+        if (paragraph.Inlines.FirstInline is Run { NextInline: null } single) return PositionAt(single, offset, direction);
+        Inline? last = null;
+        foreach (var inline in SourceInlines(paragraph))
         {
-            var length = SourceLength(run);
+            var length = SourceLength(inline);
             if (offset < length || offset == length && direction == LogicalDirection.Backward)
-                return PositionAt(run, offset, direction);
-            var next = NextRun(run);
-            if (next == null) return offset == length ? PositionAt(run, offset, direction) : null;
+                return InlinePosition(inline, offset, direction);
             offset -= length;
-            run = next;
+            last = inline;
         }
-        return null;
+        if (offset != 0) return null;
+        return last == null ? paragraph.ContentStart.GetPositionAtOffset(0, direction) :
+            InlinePosition(last, SourceLength(last), direction);
     }
 
     internal static int OffsetOf(Paragraph paragraph, TextPointer pointer, int maximumLength)
@@ -82,18 +81,56 @@ internal static class ParagraphText
             return Math.Clamp(ReadSourceOffset(first, first.ContentStart.GetOffsetToPosition(pointer)), 0, maximumLength);
 
         var offset = 0;
-        for (var run = FirstRun(paragraph); run != null; run = NextRun(run))
+        foreach (var inline in SourceInlines(paragraph))
         {
-            var start = run.ContentStart;
-            var end = run.ContentEnd;
-            if (pointer.CompareTo(end) <= 0)
-                return Math.Clamp(offset + Math.Max(0, ReadSourceOffset(run, start.GetOffsetToPosition(pointer))), 0, maximumLength);
-            offset += SourceLength(run);
+            if (inline is Run run && pointer.CompareTo(run.ContentEnd) <= 0)
+                return Math.Clamp(offset + Math.Max(0, ReadSourceOffset(run, run.ContentStart.GetOffsetToPosition(pointer))), 0, maximumLength);
+            if (inline is InlineUIContainer && pointer.CompareTo(inline.ElementEnd) < 0) return Math.Min(offset, maximumLength);
+            offset += SourceLength(inline);
         }
         return Math.Min(offset, maximumLength);
     }
 
+    internal static IEnumerable<Inline> SourceInlines(Paragraph paragraph)
+    {
+        foreach (var inline in DescendantInlines(paragraph))
+            if (inline is Run or InlineUIContainer { Tag: EpubIllustration { AlternativeSourceLength: > 0 } })
+                yield return inline;
+    }
+
+    internal static int SourceLength(Inline inline) => inline switch
+    {
+        Run run => SourceLength(run),
+        InlineUIContainer { Tag: EpubIllustration figure } => figure.AlternativeSourceLength,
+        _ => 0
+    };
+
+    private static TextPointer? InlinePosition(Inline inline, int offset, LogicalDirection direction)
+    {
+        if (inline is Run run) return PositionAt(run, offset, direction);
+        // The figure replaces its alternative text on paper. Map the source range to the
+        // image boundaries so search, selection, and navigation address the same content.
+        var end = offset > 0 && (offset == SourceLength(inline) || direction == LogicalDirection.Backward);
+        return (end ? inline.ElementEnd : inline.ElementStart).GetPositionAtOffset(0, direction);
+    }
+
     internal static Run? FirstRun(Paragraph paragraph) => FindRun(paragraph.Inlines.FirstInline);
+
+    internal static IEnumerable<Inline> DescendantInlines(Paragraph paragraph)
+    {
+        for (var inline = paragraph.Inlines.FirstInline; inline != null;)
+        {
+            yield return inline;
+            inline = inline is Span { Inlines.FirstInline: { } child } ? child : FollowingInline(inline);
+        }
+    }
+
+    internal static Rect PageStartBounds(TextPointer pointer, int wordSpacing)
+    {
+        // Match the paginator's visual-line caret when a page starts at a sized whitespace run boundary.
+        if (wordSpacing != TextPagination.DefaultWordSpacing) pointer = pointer.GetLineStartPosition(0) ?? pointer;
+        return pointer.GetCharacterRect(LogicalDirection.Forward);
+    }
 
     internal static Run? NextRun(Run run) => FindRun(FollowingInline(run));
 

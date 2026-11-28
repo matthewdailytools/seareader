@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace SeaReader.Native;
 
@@ -12,6 +14,7 @@ public partial class MainWindow
     private readonly SemaphoreSlim libraryOrganizationGate = new(1);
     private LibraryOrganization? libraryOrganization;
     private long? activeLibraryCollectionId;
+    private ContextMenu? libraryCollectionMenu;
 
     private LibraryCollection? ActiveLibraryCollection => libraryOrganization?.Collections
         .FirstOrDefault(item => item.Id == activeLibraryCollectionId);
@@ -28,33 +31,40 @@ public partial class MainWindow
         if (selectedCollection == null) activeLibraryCollectionId = null;
         var selectedSection = sections.FirstOrDefault(section => section.Key == librarySectionKey) ?? sections[0];
         librarySectionKey = selectedSection.Key;
+        var pendingSection = libraryNavigationOpen && LibrarySections.SelectedItem is LibrarySection draftSection
+            ? sections.FirstOrDefault(section => section.Key == draftSection.Key) : null;
+        var pendingCollection = libraryNavigationOpen && LibraryCollectionRail.SelectedItem is LibraryCollection draftCollection
+            ? collections.FirstOrDefault(collection => collection.Id == draftCollection.Id) : null;
 
         refreshingLibrarySections = true;
         try
         {
             if (!LibrarySections.Items.OfType<LibrarySection>().SequenceEqual(sections))
                 LibrarySections.ItemsSource = sections;
-            if (!LibraryCollections.Items.OfType<LibraryCollection>().SequenceEqual(collections))
-                LibraryCollections.ItemsSource = collections;
             if (!LibraryCollectionRail.Items.OfType<LibraryCollection>().SequenceEqual(collections))
                 LibraryCollectionRail.ItemsSource = collections;
-            LibrarySections.SelectedItem = selectedCollection == null ? selectedSection : null;
-            LibraryCollections.SelectedItem = selectedCollection;
-            LibraryCollectionRail.SelectedItem = selectedCollection;
+            var hasPending = pendingSection != null || pendingCollection != null;
+            LibrarySections.SelectedItem = hasPending ? pendingSection : selectedCollection == null ? selectedSection : null;
+            LibraryCollectionRail.SelectedItem = hasPending ? pendingCollection : selectedCollection;
         }
         finally { refreshingLibrarySections = false; }
     }
 
     private void OnLibraryCollectionSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (refreshingLibrarySections || sender is not Selector { SelectedItem: LibraryCollection selected } ||
+        if (refreshingLibrarySections || sender is not ListBox list || DeferLibraryDrawerRoute(list) ||
+            list.SelectedItem is not LibraryCollection selected ||
             selected.Id == activeLibraryCollectionId) return;
         activeLibraryCollectionId = selected.Id;
         RefreshLibraryRoutes();
         RefreshLibraryRouteContent();
     }
 
-    private async void OnCreateLibraryCollection(object sender, RoutedEventArgs e) => await CreateLibraryCollectionAsync();
+    private async void OnCreateLibraryCollection(object sender, RoutedEventArgs e)
+    {
+        CloseLibraryNavigation(restoreFocus: true);
+        await CreateLibraryCollectionAsync();
+    }
 
     private async Task CreateLibraryCollectionAsync(string? bookId = null)
     {
@@ -68,17 +78,109 @@ public partial class MainWindow
         });
     }
 
-    private async void OnRenameLibraryCollection(object sender, RoutedEventArgs e)
+    private ListBoxItem? FindLibraryCollectionContainer(object? source) => source is DependencyObject element
+        ? ItemsControl.ContainerFromElement(LibraryCollectionRail, element) as ListBoxItem : null;
+
+    private void OnLibraryCollectionMenuPointerDown(object sender, MouseButtonEventArgs e)
     {
-        if (ActiveLibraryCollection is not { } collection) return;
+        // The ListBox would select the row on right-button down before the menu opens.
+        if (FindLibraryCollectionContainer(e.OriginalSource)?.DataContext is LibraryCollection) e.Handled = true;
+    }
+
+    private void OnLibraryCollectionMenuPointerUp(object sender, MouseButtonEventArgs e)
+    {
+        if (FindLibraryCollectionContainer(e.OriginalSource) is not { DataContext: LibraryCollection collection } item) return;
+        e.Handled = true;
+        ShowLibraryCollectionMenu(item, collection);
+    }
+
+    private void OnLibraryCollectionActions(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button anchor && ActiveLibraryCollection is { } collection)
+            ShowLibraryCollectionMenu(anchor, collection);
+    }
+
+    private void ShowLibraryCollectionMenu(FrameworkElement anchor, LibraryCollection collection)
+    {
+        if (closing || !anchor.IsVisible) return;
+        if (libraryCollectionMenu is { IsOpen: true } previousMenu)
+        {
+            previousMenu.IsOpen = false;
+            if (ReferenceEquals(previousMenu.PlacementTarget, anchor)) return;
+        }
+
+        var route = CurrentLibraryBrowseRoute;
+        var previousFocus = Keyboard.FocusedElement as FrameworkElement;
+        var focusedId = (FindLibraryCollectionContainer(previousFocus)?.DataContext as LibraryCollection)?.Id;
+        var menu = CreateLibraryOptionsMenu(anchor);
+        PlaceLibraryMenuInWindow(menu, anchor, alignRight: ReferenceEquals(anchor, LibraryCollectionActions));
+        menu.MaxWidth = Math.Clamp(LibrarySurface.ActualWidth - 16, 180, 300);
+        var heading = new MenuItem
+        {
+            Header = new TextBlock { Text = collection.Name, TextWrapping = TextWrapping.Wrap },
+            Style = (Style)LibrarySurface.FindResource("LibraryOptionsHeading")
+        };
+        AutomationProperties.SetName(heading, collection.Name);
+        menu.Items.Add(heading);
+        AddAction("重命名…", "LibraryRenameCollectionMenuItem", RenameLibraryCollectionAsync);
+        AddAction("删除收藏…", "LibraryDeleteCollectionMenuItem", DeleteLibraryCollectionAsync);
+        menu.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Escape) return;
+            args.Handled = true;
+            if (!args.IsRepeat) menu.IsOpen = false;
+        };
+        menu.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(libraryCollectionMenu, menu)) libraryCollectionMenu = null;
+        };
+        anchor.ContextMenu = libraryCollectionMenu = menu;
+        menu.IsOpen = true;
+
+        void AddAction(string label, string automationId, Func<LibraryCollection, Task> action)
+        {
+            var item = new MenuItem { Header = label, Style = (Style)LibrarySurface.FindResource("LibraryOptionsChoice") };
+            AutomationProperties.SetAutomationId(item, automationId);
+            item.Click += async (_, _) =>
+            {
+                menu.IsOpen = false;
+                if (closing || !LibrarySurface.IsVisible || libraryOrganization?.Collections
+                    .FirstOrDefault(candidate => candidate.Id == collection.Id) is not { } target) return;
+                await action(target);
+                await Dispatcher.InvokeAsync(() => RestoreCollectionActionFocus(previousFocus, focusedId, route, collection.Id),
+                    DispatcherPriority.Loaded);
+            };
+            menu.Items.Add(item);
+        }
+    }
+
+    private void RestoreCollectionActionFocus(FrameworkElement? previous, long? focusedId, LibraryBrowseRoute route, long targetId)
+    {
+        var fellBackToAll = route.Collection == targetId && activeLibraryCollectionId == null && librarySectionKey == LibraryAllKey;
+        if (closing || !LibrarySurface.IsVisible || !IsActive || route != CurrentLibraryBrowseRoute && !fellBackToAll) return;
+        if (focusedId is long id && LibraryCollectionRail.IsVisible)
+        {
+            LibraryNavigationRail.UpdateLayout();
+            if ((libraryNavigationOpen || activeLibraryCollectionId == id) &&
+                LibraryCollectionRail.Items.OfType<LibraryCollection>().FirstOrDefault(item => item.Id == id) is { } collection &&
+                LibraryCollectionRail.ItemContainerGenerator.ContainerFromItem(collection) is ListBoxItem container && container.Focus()) return;
+            FocusLibraryNavigationItem();
+            return;
+        }
+        if (previous is { IsVisible: true, IsEnabled: true, Focusable: true } && previous.Focus()) return;
+        if (libraryNavigationOpen) FocusLibraryNavigationItem();
+        else LibraryViewTitle.Focus();
+    }
+
+    private async Task RenameLibraryCollectionAsync(LibraryCollection collection)
+    {
         var name = PromptLibraryCollectionName("重命名收藏", collection.Name);
         if (name == null || name == collection.Name) return;
         await ChangeLibraryOrganizationAsync(() => store.RenameCollectionAsync(collection.Id, name));
     }
 
-    private async void OnRemoveLibraryCollection(object sender, RoutedEventArgs e)
+    private async Task DeleteLibraryCollectionAsync(LibraryCollection collection)
     {
-        if (ActiveLibraryCollection is not { } collection) return;
         if (MessageBox.Show(this, $"删除「{collection.Name}」收藏？收藏里的书会保留在书库。",
             "删除收藏", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
@@ -86,18 +188,112 @@ public partial class MainWindow
         await ChangeLibraryOrganizationAsync(async () =>
         {
             await store.DeleteCollectionAsync(collection.Id);
-            activeLibraryCollectionId = null;
-            librarySectionKey = LibraryAllKey;
+            if (activeLibraryCollectionId == collection.Id)
+            {
+                activeLibraryCollectionId = null;
+                librarySectionKey = LibraryAllKey;
+            }
         });
     }
 
     private void OnShowBookOrganizer(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: BookEntry entry } target)
+            ShowShelfBookOrganizer(target, entry);
+    }
+
+    private BookEntry[] SelectedLibraryBooks()
+    {
+        var selected = LibraryList.SelectedItems.OfType<BookEntry>().Select(book => book.Id).ToHashSet(StringComparer.Ordinal);
+        return LibraryList.Items.OfType<BookEntry>().Where(book => selected.Contains(book.Id)).ToArray();
+    }
+
+    private void OnLibraryBookSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, LibraryList) && LibraryCollectionActions != null) UpdateLibraryBatchActions();
+    }
+
+    private void UpdateLibraryBatchActions()
+    {
+        var count = LibraryList.SelectedItems.Count;
+        var batch = count > 1;
+        LibraryCount.Visibility = batch ? Visibility.Collapsed : Visibility.Visible;
+        LibrarySelectedCount.Visibility = LibraryBatchCollectionButton.Visibility = batch ? Visibility.Visible : Visibility.Collapsed;
+        LibrarySelectedCount.Text = batch ? $"已选 {count} 本" : "";
+        LibraryCollectionActions.Visibility = !batch && ActiveLibraryCollection != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnLibraryBatchCollection(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && LibraryList.SelectedItems.Count > 1)
+            ShowLibraryBatchCollections(button, SelectedLibraryBooks());
+    }
+
+    private void ShowShelfBookOrganizer(FrameworkElement target, BookEntry entry)
+    {
+        if (!LibraryList.SelectedItems.Contains(entry)) LibraryList.SelectBooks([entry], entry);
+        if (LibraryList.SelectedItems.Count > 1) ShowLibraryBatchCollections(target, SelectedLibraryBooks());
+        else ShowBookOrganizer(target, entry, inContinue: IsContinueLibraryShelf);
+    }
+
+    private void ShowLibraryBatchCollections(FrameworkElement anchor, BookEntry[] selection)
+    {
+        CloseLibraryNavigation();
+        var ids = selection.Select(book => book.Id).ToArray();
+        var browse = CaptureLibraryBrowsePosition();
+        var route = CurrentLibraryBrowseRoute;
+        var query = LibrarySearch.Text;
+        var menu = CreateLibraryOptionsMenu(anchor);
+        menu.MaxWidth = Math.Clamp(LibrarySurface.ActualWidth - 16, 180, 340);
+        var choiceStyle = (Style)LibrarySurface.FindResource("LibraryOptionsChoice");
+        menu.Items.Add(new MenuItem
         {
-            LibraryList.SelectedItem = entry;
-            ShowBookOrganizer(target, entry);
+            Header = $"将 {ids.Length} 本书加入收藏",
+            Style = (Style)LibrarySurface.FindResource("LibraryOptionsHeading")
+        });
+        foreach (var collection in libraryOrganization?.Collections ?? [])
+        {
+            var included = ids.All(id => IsInLibraryCollection(collection.Id, id));
+            var item = new MenuItem { Header = collection.Name, ToolTip = collection.Name, IsEnabled = !included,
+                IsChecked = included, Style = choiceStyle };
+            if (included) AutomationProperties.SetName(item, $"{collection.Name}，已全部加入");
+            item.Click += async (_, _) =>
+            {
+                RestoreBatchSelection();
+                await AddLibraryBooksToCollectionAsync(collection, ids);
+            };
+            menu.Items.Add(item);
         }
+        if (menu.Items.Count > 1) menu.Items.Add(new Separator());
+        var create = new MenuItem { Header = "新建收藏并加入…", Style = choiceStyle };
+        create.Click += async (_, _) =>
+        {
+            RestoreBatchSelection();
+            if (PromptLibraryCollectionName("新建收藏", "") is not { } name) return;
+            await ChangeLibraryOrganizationAsync(() => store.CreateCollectionAsync(name, ids),
+                () => $"已将 {ids.Length} 本书加入「{name}」。");
+        };
+        menu.Items.Add(create);
+        menu.Closed += (_, _) => _ = Dispatcher.InvokeAsync(RestoreBatchSelection, DispatcherPriority.Loaded);
+        anchor.ContextMenu = menu;
+        menu.IsOpen = true;
+
+        void RestoreBatchSelection()
+        {
+            // WPF can reduce an extended selection when a keyboard menu restores focus to its book card.
+            if (closing || !LibrarySurface.IsVisible || route != CurrentLibraryBrowseRoute || query != LibrarySearch.Text ||
+                LibraryList.SelectedItems.Count != 1 || LibraryList.SelectedItem is not BookEntry focused ||
+                !ids.Contains(focused.Id, StringComparer.Ordinal) ||
+                FindLibraryBookContainer(Keyboard.FocusedElement)?.DataContext is not BookEntry current || current.Id != focused.Id) return;
+            RestoreLibrarySelection(LibraryList.Items.OfType<BookEntry>().ToArray(), browse);
+        }
+    }
+
+    private Task AddLibraryBooksToCollectionAsync(LibraryCollection collection, string[] ids)
+    {
+        var added = 0;
+        return ChangeLibraryOrganizationAsync(async () => added = await store.AddBooksToCollectionAsync(collection.Id, ids),
+            () => added == 0 ? $"所选书籍已在「{collection.Name}」。" : $"已将 {added} 本书加入「{collection.Name}」。");
     }
 
     private void OnContinueBookOrganizer(object sender, RoutedEventArgs e)
@@ -109,15 +305,20 @@ public partial class MainWindow
 
     private void OnContinueBookKeyDown(object sender, KeyEventArgs e)
     {
+        if (sender is FrameworkElement { DataContext: LibraryResumeCard card } target &&
+            HandleLibraryBookInfoShortcut(e, e.OriginalSource as Button ?? target, card.Book)) return;
         if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift)
-            OnContinueBookOrganizer(sender, e);
+            OnContinueBookOrganizer(e.OriginalSource as Button ?? sender, e);
     }
 
     private async void OnLibraryBookKeyDown(object sender, KeyEventArgs e)
     {
         var container = FindLibraryBookContainer(e.OriginalSource);
         if ((container?.DataContext ?? LibraryList.SelectedItem) is not BookEntry entry) return;
-        if (ManualReorderShelf is { } shelf && Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Up or Key.Down)
+        if (container != null && LibraryList.SelectedItems.Count <= 1 && HandleLibraryBookInfoShortcut(e,
+            Keyboard.FocusedElement as FrameworkElement ?? container, entry)) return;
+        if (LibraryList.SelectedItems.Count <= 1 && ManualReorderShelf is { } shelf &&
+            Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Up or Key.Down)
         {
             e.Handled = true;
             await QueueManualLibraryMove(shelf, entry.Id, e.Key == Key.Up ? LibraryMove.Earlier : LibraryMove.Later);
@@ -125,15 +326,14 @@ public partial class MainWindow
         }
         if (e.Key != Key.Apps && (e.Key != Key.F10 || Keyboard.Modifiers != ModifierKeys.Shift)) return;
         e.Handled = true;
-        ShowBookOrganizer((FrameworkElement?)container ?? LibraryList, entry);
+        ShowShelfBookOrganizer((FrameworkElement?)container ?? LibraryList, entry);
     }
 
     private void OnLibraryBookMenuPointer(object sender, MouseButtonEventArgs e)
     {
         if (FindLibraryBookContainer(e.OriginalSource) is not { DataContext: BookEntry entry } container) return;
         e.Handled = true;
-        LibraryList.SelectedItem = entry;
-        ShowBookOrganizer(container, entry);
+        ShowShelfBookOrganizer(container, entry);
     }
 
     private ListBoxItem? FindLibraryBookContainer(object? source) => source is DependencyObject element
@@ -141,6 +341,9 @@ public partial class MainWindow
 
     private void ShowBookOrganizer(FrameworkElement target, BookEntry entry, bool inContinue = false)
     {
+        var focused = Keyboard.FocusedElement as FrameworkElement;
+        var origin = focused != null && LibrarySurface.IsAncestorOf(focused) && IsLibraryBookInfoOrigin(focused, entry.Id)
+            ? focused : target;
         var menu = new ContextMenu
         {
             PlacementTarget = target,
@@ -149,15 +352,21 @@ public partial class MainWindow
             Background = (Brush)LibrarySurface.FindResource("LibraryPaper"),
             Foreground = (Brush)LibrarySurface.FindResource("LibraryInk")
         };
+        var info = new MenuItem { Header = "书籍信息", InputGestureText = "Ctrl+I" };
+        AutomationProperties.SetAutomationId(info, "LibraryBookInfoMenuItem");
+        AutomationProperties.SetAcceleratorKey(info, "Ctrl+I");
+        info.Click += (_, _) =>
+        {
+            menu.IsOpen = false;
+            ShowLibraryBookInfo(origin, entry);
+        };
+        menu.Items.Add(info);
+        menu.Items.Add(new Separator());
         if (inContinue || entry.ContinueHidden && entry.OpenedAt.HasValue && entry.ReadingState != LibraryReadingState.Finished)
         {
             var item = new MenuItem { Header = inContinue ? "移出继续阅读" : "恢复到继续阅读" };
             item.Click += async (_, _) =>
-            {
                 await ChangeLibraryOrganizationAsync(() => store.SetContinueHiddenAsync(entry.Id, inContinue));
-                if (inContinue && !target.IsVisible && !closing && LibrarySurface.IsVisible)
-                    LibrarySearchToggle.Focus();
-            };
             menu.Items.Add(item);
             menu.Items.Add(new Separator());
         }
@@ -165,7 +374,18 @@ public partial class MainWindow
         AddReadingState("想读", LibraryReadingState.WantToRead);
         AddReadingState("已读完", LibraryReadingState.Finished);
 
-        var clear = new MenuItem { Header = "清除阅读状态", IsEnabled = entry.ReadingState != LibraryReadingState.None };
+        if (entry.ReadingState == LibraryReadingState.Finished)
+        {
+            var date = new MenuItem { Header = "编辑完成日期…" };
+            date.Click += async (_, _) => await EditLibraryFinishedDateAsync(entry);
+            menu.Items.Add(date);
+        }
+
+        var clear = new MenuItem
+        {
+            Header = entry.ReadingState == LibraryReadingState.Finished ? "标为仍在阅读" : "清除阅读状态",
+            IsEnabled = entry.ReadingState != LibraryReadingState.None
+        };
         clear.Click += async (_, _) => await ChangeLibraryOrganizationAsync(() => store.SetReadingStateAsync(entry.Id, LibraryReadingState.None));
         menu.Items.Add(clear);
         menu.Items.Add(new Separator());
@@ -199,16 +419,75 @@ public partial class MainWindow
         }
     }
 
-    private async Task ChangeLibraryOrganizationAsync(Func<Task> change, string successMessage = "")
+    private static bool IsLibraryBookInfoOrigin(FrameworkElement? source, string bookId) => source?.DataContext switch
+    {
+        BookEntry entry => entry.Id == bookId,
+        LibraryResumeCard card => card.Book.Id == bookId,
+        _ => false
+    };
+
+    private bool HandleLibraryBookInfoShortcut(KeyEventArgs e, FrameworkElement origin, BookEntry entry)
+    {
+        if (e.Key != Key.I || Keyboard.Modifiers != ModifierKeys.Control) return false;
+        e.Handled = true;
+        if (!e.IsRepeat) ShowLibraryBookInfo(origin, entry);
+        return true;
+    }
+
+    private void ShowLibraryBookInfo(FrameworkElement origin, BookEntry entry)
+    {
+        if (closing || !LibrarySurface.IsVisible) return;
+        var route = CurrentLibraryBrowseRoute;
+        var query = LibrarySearch.Text;
+        new LibraryBookInfoWindow(this, entry).ShowDialog();
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (closing || !IsActive || !LibrarySurface.IsVisible || route != CurrentLibraryBrowseRoute ||
+                query != LibrarySearch.Text) return;
+            if (origin is { IsVisible: true, IsEnabled: true, Focusable: true } && IsLibraryBookInfoOrigin(origin, entry.Id))
+            {
+                if (origin is ListBoxItem item) LibraryList.FocusBook(item);
+                else if (origin.Focus()) return;
+                if (origin.IsKeyboardFocusWithin) return;
+            }
+            if (LibraryList.SelectedItem is BookEntry { Id: var selectedId } selected && selectedId == entry.Id &&
+                LibraryList.ItemContainerGenerator.ContainerFromItem(selected) is ListBoxItem { IsVisible: true } card)
+                LibraryList.FocusBook(card);
+            else LibraryViewTitle.Focus();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private async Task EditLibraryFinishedDateAsync(BookEntry entry)
+    {
+        var route = CurrentLibraryBrowseRoute;
+        var query = LibrarySearch.Text;
+        var dialog = new LibraryFinishedDateWindow(this, entry);
+        if (dialog.ShowDialog() != true || dialog.Date is not { } date || date == entry.FinishedOn) return;
+        var label = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (!await ChangeLibraryOrganizationAsync(() => store.SetBookFinishedDateAsync(entry.Id, date),
+            () => $"完成日期已更新为 {label}。")) return;
+
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (closing || !LibrarySurface.IsVisible || route != CurrentLibraryBrowseRoute || query != LibrarySearch.Text ||
+                LibraryList.SelectedItem is not BookEntry selected || selected.Id != entry.Id ||
+                LibraryList.ItemContainerGenerator.ContainerFromItem(selected) is not ListBoxItem item) return;
+            LibraryList.FocusBook(item);
+            item.BringIntoView();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private async Task<bool> ChangeLibraryOrganizationAsync(Func<Task> change, Func<string>? successMessage = null)
     {
         await libraryOrganizationGate.WaitAsync();
         try
         {
             await change();
             await ReloadLibraryAsync();
-            SetLibraryStatus(successMessage);
+            SetLibraryStatus(successMessage?.Invoke() ?? "");
+            return true;
         }
-        catch (Exception error) { SetLibraryStatus(error.Message); }
+        catch (Exception error) { SetLibraryStatus(error.Message); return false; }
         finally { libraryOrganizationGate.Release(); }
     }
 

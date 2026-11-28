@@ -43,10 +43,10 @@ internal sealed class TextSearchMatchAdorner : Adorner
     {
         // TextPointer rectangles use RichTextBox coordinates, including its padding and scroll offset.
         var origin = scope.TranslatePoint(new Point(), body);
-        var viewport = new Rect(origin, scope.RenderSize);
+        var viewport = ReadViewport(body, origin);
         bool highContrast = SystemParameters.HighContrast;
-        var geometry = BuildRange(rows, 0, rows.Count, matchStart, matchEnd, viewport, underline: false,
-            outline: highContrast);
+        var geometry = BuildRange(body, rows, 0, rows.Count, matchStart, matchEnd, viewport, underline: false,
+            outline: highContrast, imageOutline: true);
         if (geometry == null) { Clear(); return; }
 
         using var drawing = visual.RenderOpen();
@@ -62,16 +62,12 @@ internal sealed class TextSearchMatchAdorner : Adorner
         hasDrawing = true;
     }
 
-    internal void UpdateSaved(RichTextBox body, TextDocument document,
-        IReadOnlyList<(Paragraph Paragraph, TextLine Line)> rows, TextReaderMarkIndex marks)
+    internal void UpdateSaved(RichTextBox body, IReadOnlyList<TextReaderMarkBand> bands)
     {
         savedHitAreas.Clear();
         var origin = scope.TranslatePoint(new Point(), body);
-        var viewport = new Rect(origin, scope.RenderSize);
+        var viewport = ReadViewport(body, origin);
         if (viewport.Width <= 0 || viewport.Height <= 0) { Clear(); return; }
-        int first = FindVisibleRow(rows, 0, viewport.Top, considerEnd: true);
-        int last = FindVisibleRow(rows, first, viewport.Bottom, considerEnd: false);
-        if (first >= last) { Clear(); return; }
 
         using var drawing = visual.RenderOpen();
         drawing.PushTransform(new TranslateTransform(-origin.X, -origin.Y));
@@ -79,30 +75,36 @@ internal sealed class TextSearchMatchAdorner : Adorner
         var outline = highContrast ? CreateOutline(DashStyles.Dash) : null;
         if (highContrast) drawing.PushClip(new RectangleGeometry(viewport));
         hasDrawing = false;
-        int start = rows[first].Line.Offset;
-        var finalLine = rows[last - 1].Line;
         List<Rect>? noteIndicators = null;
-        foreach (var mark in marks.Between(start, finalLine.Offset + finalLine.Length))
+        foreach (var (document, rows, marks) in bands)
         {
-            if (!mark.CanDraw(document)) continue;
-            bool underline = mark.Highlight == AnnotationHighlight.Underline;
-            var notes = mark.Highlight == AnnotationHighlight.None ? noteIndicators ??= [] : null;
-            var fragments = mark.Entry != null ? new List<Rect>() : null;
-            var geometry = BuildRange(rows, first, last, mark.Start, mark.End, viewport, underline,
-                highContrast && !underline, fragments, notes);
-            if (geometry == null) continue;
-            if (mark.Entry is { } entry && fragments != null)
+            int first = FindVisibleRow(rows, 0, viewport.Top, considerEnd: true);
+            int last = FindVisibleRow(rows, first, viewport.Bottom, considerEnd: false);
+            if (first >= last) continue;
+            int start = rows[first].Line.Offset;
+            var finalLine = rows[last - 1].Line;
+            foreach (var mark in marks.Between(start, finalLine.Offset + finalLine.Length))
             {
-                var hit = new ReaderMarkHit(entry, mark.End - mark.Start);
-                foreach (var fragment in fragments) savedHitAreas.Add((fragment, hit));
+                if (!mark.CanDraw(document)) continue;
+                bool underline = mark.Highlight == AnnotationHighlight.Underline;
+                var notes = mark.Highlight == AnnotationHighlight.None ? noteIndicators ??= [] : null;
+                var fragments = mark.Entry != null ? new List<Rect>() : null;
+                var geometry = BuildRange(body, rows, first, last, mark.Start, mark.End, viewport, underline,
+                    highContrast && !underline, fragments, notes);
+                if (geometry == null) continue;
+                if (mark.Entry is { } entry && fragments != null)
+                {
+                    var hit = new ReaderMarkHit(entry, mark.End - mark.Start);
+                    foreach (var fragment in fragments) savedHitAreas.Add((fragment, hit));
+                }
+                if (notes == null)
+                {
+                    if (underline) drawing.DrawGeometry(ReaderHighlightPalette.TextUnderline(body.Foreground), null, geometry);
+                    else if (highContrast) drawing.DrawGeometry(null, outline, geometry);
+                    else drawing.DrawGeometry(ReaderHighlightPalette.Get(mark.Highlight), null, geometry);
+                }
+                hasDrawing = true;
             }
-            if (notes == null)
-            {
-                if (underline) drawing.DrawGeometry(ReaderHighlightPalette.TextUnderline(body.Foreground), null, geometry);
-                else if (highContrast) drawing.DrawGeometry(null, outline, geometry);
-                else drawing.DrawGeometry(ReaderHighlightPalette.Get(mark.Highlight), null, geometry);
-            }
-            hasDrawing = true;
         }
         if (noteIndicators is { Count: > 0 })
         {
@@ -113,6 +115,15 @@ internal sealed class TextSearchMatchAdorner : Adorner
         }
         if (highContrast) drawing.Pop();
         drawing.Pop();
+    }
+
+    private Rect ReadViewport(RichTextBox body, Point origin)
+    {
+        var bounds = new Rect(origin, scope.RenderSize);
+        if (VisualTreeHelper.GetParent(scope) is ScrollContentPresenter viewport)
+            bounds.Intersect(new Rect(viewport.TranslatePoint(new Point(), body), viewport.RenderSize));
+        if (body.Clip is { } clip) bounds.Intersect(clip.Bounds);
+        return bounds;
     }
 
     internal AnnotationEntry? FindSavedMarkAt(Point point) => FindSavedMarkHitAt(point)?.Entry;
@@ -147,9 +158,9 @@ internal sealed class TextSearchMatchAdorner : Adorner
         return first;
     }
 
-    private static StreamGeometry? BuildRange(IReadOnlyList<(Paragraph Paragraph, TextLine Line)> rows,
+    private static StreamGeometry? BuildRange(RichTextBox body, IReadOnlyList<(Paragraph Paragraph, TextLine Line)> rows,
         int first, int last, int matchStart, int matchEnd, Rect viewport, bool underline, bool outline,
-        List<Rect>? fragments = null, List<Rect>? notes = null)
+        List<Rect>? fragments = null, List<Rect>? notes = null, bool imageOutline = false)
     {
         var geometry = new StreamGeometry { FillRule = FillRule.Nonzero };
         using (var path = geometry.Open())
@@ -164,16 +175,28 @@ internal sealed class TextSearchMatchAdorner : Adorner
                     continue;
                 if (paragraph.ContentStart.GetCharacterRect(LogicalDirection.Forward).Top >= viewport.Bottom) break;
                 if (paragraph.ContentEnd.GetCharacterRect(LogicalDirection.Backward).Bottom <= viewport.Top) continue;
-                int runOffset = 0;
+                int sourceOffset = 0;
                 var joined = Rect.Empty;
-                for (var run = ParagraphText.FirstRun(paragraph); run != null; run = ParagraphText.NextRun(run))
+                foreach (var inline in ParagraphText.SourceInlines(paragraph))
                 {
-                    int length = ParagraphText.SourceLength(run);
-                    int from = Math.Max(0, start - runOffset);
-                    int through = Math.Min(length, end - runOffset);
-                    if (from < through) AppendRun(path, run, from, through, viewport, underline, outline, fragments, notes, ref joined);
-                    runOffset += length;
-                    if (runOffset >= end) break;
+                    int length = ParagraphText.SourceLength(inline);
+                    int from = Math.Max(0, start - sourceOffset);
+                    int through = Math.Min(length, end - sourceOffset);
+                    if (from < through)
+                    {
+                        if (inline is Run run)
+                            AppendRun(path, run, from, through, viewport, underline, outline, fragments, notes, ref joined);
+                        else if (inline is InlineUIContainer { Child: Border { Child: FrameworkElement { IsArrangeValid: true } picture } })
+                        {
+                            AppendRangeRectangle(path, joined, viewport, underline, outline, fragments, notes);
+                            joined = Rect.Empty;
+                            var image = new Rect(picture.TranslatePoint(new Point(), body), picture.RenderSize);
+                            if (imageOutline && !outline) AppendImageOutline(path, image, viewport);
+                            else AppendRangeRectangle(path, image, viewport, underline, outline, fragments, notes);
+                        }
+                    }
+                    sourceOffset += length;
+                    if (sourceOffset >= end) break;
                 }
                 AppendRangeRectangle(path, joined, viewport, underline, outline, fragments, notes);
             }
@@ -236,6 +259,23 @@ internal sealed class TextSearchMatchAdorner : Adorner
         {
             rect.Intersect(viewport);
             fragments.Add(rect);
+        }
+    }
+
+    private static void AppendImageOutline(StreamGeometryContext path, Rect image, Rect viewport)
+    {
+        if (image.Width < 2 || image.Height < 2) return;
+        const double edge = 2;
+        image.Inflate(edge, edge);
+        AppendEdge(new Rect(image.Left, image.Top, image.Width, edge));
+        AppendEdge(new Rect(image.Left, image.Bottom - edge, image.Width, edge));
+        AppendEdge(new Rect(image.Left, image.Top + edge, edge, image.Height - edge * 2));
+        AppendEdge(new Rect(image.Right - edge, image.Top + edge, edge, image.Height - edge * 2));
+
+        void AppendEdge(Rect rect)
+        {
+            rect.Intersect(viewport);
+            if (rect.Width > 0 && rect.Height > 0) AppendRectangle(path, rect, outline: false);
         }
     }
 

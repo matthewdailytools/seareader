@@ -22,6 +22,7 @@ internal sealed class PdfTextPage(string text, IReadOnlyList<PdfTextPage.Glyph> 
 
     internal string Text { get; } = text;
     internal bool HasText => glyphs.Count != 0;
+    internal IReadOnlyList<Glyph> Glyphs => glyphs;
 
     internal static PdfTextPage Read(Page page, CancellationToken ct)
     {

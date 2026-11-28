@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace SeaReader.Native;
@@ -52,16 +53,30 @@ public sealed partial class LibraryStore
     internal Task<long> CreateCollectionAsync(string name)
     {
         var (display, key) = NormalizeCollectionName(name);
-        return Query(db =>
+        return Query(db => InsertCollection(db, display, key));
+    }
+
+    internal Task<long> CreateCollectionAsync(string name, IReadOnlyList<string> bookIds)
+    {
+        var (display, key) = NormalizeCollectionName(name);
+        var requested = SnapshotCollectionBooks(bookIds);
+        return WriteAsync(db =>
         {
-            db.Execute("""
-                INSERT INTO native_library_collections(name, name_key) VALUES (?, ?)
-                ON CONFLICT(name_key) DO NOTHING
-                """, display, key);
-            var id = db.Read("SELECT last_insert_rowid() WHERE changes()=1", row => row.Integer(0)).SingleOrDefault();
-            if (id == 0) throw new InvalidOperationException("此收藏名称已存在。");
+            var id = InsertCollection(db, display, key);
+            AppendCollectionBooks(db, id, requested);
             return id;
         });
+    }
+
+    private static long InsertCollection(LibraryDatabase db, string name, string key)
+    {
+        db.Execute("""
+            INSERT INTO native_library_collections(name, name_key) VALUES (?, ?)
+            ON CONFLICT(name_key) DO NOTHING
+            """, name, key);
+        var id = db.Read("SELECT last_insert_rowid() WHERE changes()=1", row => row.Integer(0)).SingleOrDefault();
+        if (id == 0) throw new InvalidOperationException("此收藏名称已存在。");
+        return id;
     }
 
     internal Task RenameCollectionAsync(long id, string name)
@@ -89,22 +104,118 @@ public sealed partial class LibraryStore
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(collectionId);
         ArgumentException.ThrowIfNullOrWhiteSpace(bookId);
-        return Query(db =>
-        {
-            if (!included)
-            {
-                db.Execute("DELETE FROM native_library_collection_books WHERE collection_id=? AND book_id=?", collectionId, bookId);
-                return;
-            }
+        if (!included)
+            return Query(db => db.Execute("DELETE FROM native_library_collection_books WHERE collection_id=? AND book_id=?", collectionId, bookId));
 
-            db.ExecuteScript("BEGIN IMMEDIATE;");
+        return WriteAsync(db =>
+        {
             EnsureCollectionExists(db, collectionId);
             EnsureBookExists(db, bookId);
+            InsertCollectionMember(db, collectionId, bookId);
+            return true;
+        });
+    }
+
+    internal Task<int> AddBooksToCollectionAsync(long collectionId, IReadOnlyList<string> bookIds)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(collectionId);
+        var requested = SnapshotCollectionBooks(bookIds);
+        if (requested.Count == 0) return Task.FromResult(0);
+
+        return WriteAsync(db =>
+        {
+            EnsureCollectionExists(db, collectionId);
+            return AppendCollectionBooks(db, collectionId, requested);
+        });
+    }
+
+    private static List<string> SnapshotCollectionBooks(IReadOnlyList<string> bookIds)
+    {
+        ArgumentNullException.ThrowIfNull(bookIds);
+        var unique = new HashSet<string>(StringComparer.Ordinal);
+        var requested = new List<string>(bookIds.Count);
+        foreach (var bookId in bookIds)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(bookId, nameof(bookIds));
+            if (unique.Add(bookId)) requested.Add(bookId);
+        }
+        return requested;
+    }
+
+    private static int AppendCollectionBooks(LibraryDatabase db, long collectionId, IReadOnlyList<string> requested)
+    {
+        if (requested.Count == 0) return 0;
+        var shelf = CollectionShelfPrefix + collectionId.ToString(CultureInfo.InvariantCulture);
+        var existing = ReadBooksInManualShelf(db, shelf, collectionId);
+        var memberIds = existing.ToHashSet(StringComparer.Ordinal);
+        var additions = requested.Where(bookId => !memberIds.Contains(bookId)).ToArray();
+        if (additions.Length == 0) return 0;
+
+        foreach (var bookId in additions)
+        {
+            EnsureBookExists(db, bookId);
+            InsertCollectionMember(db, collectionId, bookId);
+        }
+
+        var ranks = db.Read("SELECT book_id, rank FROM native_library_manual_order WHERE shelf=?",
+            row => (BookId: row.Text(0), Rank: row.Integer(1)), shelf);
+        var ranked = ranks.Select(item => item.BookId).ToHashSet(StringComparer.Ordinal);
+        var rank = ranks.Count == 0 ? -1 : ranks.Max(item => item.Rank);
+        // Existing unranked members appeared after the ranked ones, in import order.
+        foreach (var bookId in existing.Where(bookId => !ranked.Contains(bookId)).Concat(additions))
+        {
+            rank = checked(rank + 1);
             db.Execute("""
-                INSERT INTO native_library_collection_books(collection_id, book_id) VALUES (?, ?)
-                ON CONFLICT(collection_id, book_id) DO NOTHING
-                """, collectionId, bookId);
+                INSERT INTO native_library_manual_order(shelf, book_id, rank, collection_id) VALUES (?, ?, ?, ?)
+                """, shelf, bookId, rank, collectionId);
+        }
+        return additions.Length;
+    }
+
+    private static void InsertCollectionMember(LibraryDatabase db, long collectionId, string bookId) => db.Execute("""
+        INSERT INTO native_library_collection_books(collection_id, book_id) VALUES (?, ?)
+        ON CONFLICT(collection_id, book_id) DO NOTHING
+        """, collectionId, bookId);
+
+    private Task<T> WriteAsync<T>(Func<LibraryDatabase, T> operation) => Query(db =>
+    {
+        db.ExecuteScript("BEGIN IMMEDIATE;");
+        try
+        {
+            var result = operation(db);
             db.ExecuteScript("COMMIT;");
+            return result;
+        }
+        catch
+        {
+            try { db.ExecuteScript("ROLLBACK;"); }
+            catch (InvalidOperationException) { }
+            throw;
+        }
+    });
+
+    internal Task<LibraryReadingState> GetReadingStateAsync(string bookId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(bookId);
+        return Query(db => db.Read("SELECT state FROM native_library_reading_states WHERE book_id=?",
+            row => (LibraryReadingState)row.Integer(0), bookId).FirstOrDefault());
+    }
+
+    internal Task<bool> TryMarkBookFinishedAsync(string bookId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(bookId);
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        return WriteAsync(db =>
+        {
+            var eligible = db.Read("""
+                SELECT 1 FROM books
+                JOIN book_activity ON book_activity.book_id=books.id
+                LEFT JOIN native_library_reading_states AS reading_state ON reading_state.book_id=books.id
+                WHERE books.id=? AND (reading_state.state IS NULL OR reading_state.state<>?)
+                """, row => row.Integer(0), bookId, (long)LibraryReadingState.Finished).Count != 0;
+            if (!eligible) return false;
+            WriteReadingState(db, bookId, LibraryReadingState.Finished, today);
+            return true;
         });
     }
 
@@ -114,25 +225,26 @@ public sealed partial class LibraryStore
         if (state is not (LibraryReadingState.None or LibraryReadingState.WantToRead or LibraryReadingState.Finished))
             throw new ArgumentOutOfRangeException(nameof(state));
         var today = DateOnly.FromDateTime(DateTime.Now);
-        return Query(db =>
+        return WriteAsync(db =>
         {
-            db.ExecuteScript("BEGIN IMMEDIATE;");
-            if (state == LibraryReadingState.None)
-            {
-                RecordReadingGoalFinish(db, bookId, state, today);
-                db.Execute("DELETE FROM native_library_reading_states WHERE book_id=?", bookId);
-                db.ExecuteScript("COMMIT;");
-                return;
-            }
-
-            EnsureBookExists(db, bookId);
-            RecordReadingGoalFinish(db, bookId, state, today);
-            db.Execute("""
-                INSERT INTO native_library_reading_states(book_id, state) VALUES (?, ?)
-                ON CONFLICT(book_id) DO UPDATE SET state=excluded.state
-                """, bookId, (long)state);
-            db.ExecuteScript("COMMIT;");
+            if (state != LibraryReadingState.None) EnsureBookExists(db, bookId);
+            WriteReadingState(db, bookId, state, today);
+            return true;
         });
+    }
+
+    private static void WriteReadingState(LibraryDatabase db, string bookId, LibraryReadingState state, DateOnly today)
+    {
+        RecordReadingGoalFinish(db, bookId, state, today);
+        if (state == LibraryReadingState.None)
+        {
+            db.Execute("DELETE FROM native_library_reading_states WHERE book_id=?", bookId);
+            return;
+        }
+        db.Execute("""
+            INSERT INTO native_library_reading_states(book_id, state) VALUES (?, ?)
+            ON CONFLICT(book_id) DO UPDATE SET state=excluded.state
+            """, bookId, (long)state);
     }
 
     private static void EnsureCollectionExists(LibraryDatabase db, long id)

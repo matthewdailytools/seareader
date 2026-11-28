@@ -7,9 +7,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>SeaReader</AssemblyName>
+    <ApplicationIcon>Assets\SeaReader.ico</ApplicationIcon>
     <RootNamespace>SeaReader.Native</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Assets/SeaReader.ico" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="HtmlAgilityPack" Version="1.13.1" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" GeneratePathProperty="true" />

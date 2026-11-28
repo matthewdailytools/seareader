@@ -1,7 +1,9 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace SeaReader.Native;
 
@@ -9,27 +11,50 @@ public partial class MainWindow
 {
     private void FocusSelectedPdfThumbnail()
     {
-        if (PdfThumbnailList.SelectedItem is { } selected)
+        if (PdfThumbnailList.SelectedItem is not { } selected)
         {
-            PdfThumbnailList.ScrollIntoView(selected);
-            PdfThumbnailList.UpdateLayout();
-            if (PdfThumbnailList.ItemContainerGenerator.ContainerFromItem(selected) is ListBoxItem item && item.Focus()) return;
+            PdfThumbnailList.Focus();
+            return;
         }
-        PdfThumbnailList.Focus();
+        PdfThumbnailList.ScrollIntoView(selected);
+        if (FocusRealizedThumbnail(selected) || !PdfThumbnailList.Focus()) return;
+
+        // ScrollIntoView may defer generating a distant row until the popup is laid out.
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (shownPanel == Panel.PdfPages && PdfThumbnailList.IsKeyboardFocused &&
+                ReferenceEquals(PdfThumbnailList.SelectedItem, selected)) FocusRealizedThumbnail(selected);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private bool FocusRealizedThumbnail(object selected)
+    {
+        PdfThumbnailList.UpdateLayout();
+        return PdfThumbnailList.ItemContainerGenerator.ContainerFromItem(selected) is ListBoxItem item && item.Focus();
+    }
+
+    private void SetPageNavigatorScope(bool chapterLocal)
+    {
+        var title = chapterLocal ? "本章页面" : "页面";
+        if (PageNavigatorTitle.Text == title) return;
+        PageNavigatorTitle.Text = title;
+        AutomationProperties.SetName(PdfNavigationPanel, chapterLocal ? "本章页面导航" : "页面导航");
+        AutomationProperties.SetName(PdfThumbnailList, chapterLocal ? "本章页面缩略图" : "页面缩略图");
+        AutomationProperties.SetName(JumpInput, chapterLocal ? "前往本章页码" : "前往页码");
     }
 
     private void PlacePdfNavigationPanel()
     {
         const double inset = 12;
         const double bottomClearance = 58;
-        const double headerHeight = 102;
         const double rowHeight = 121;
         var width = Math.Min(236, Math.Max(0, ReaderSurface.ActualWidth - inset * 2));
-        var anchor = ContentsButton.TranslatePoint(new Point(ContentsButton.ActualWidth / 2, ContentsButton.ActualHeight), ReaderSurface);
+        var button = ContentsButton.IsVisible ? ContentsButton : ReaderToolsButton;
+        var anchor = button.TranslatePoint(new Point(button.ActualWidth / 2, button.ActualHeight), ReaderSurface);
         var top = anchor.Y + 7;
         var left = Math.Clamp(anchor.X - width / 2, inset, Math.Max(inset, ReaderSurface.ActualWidth - width - inset));
         var availableHeight = Math.Max(0, ReaderSurface.ActualHeight - top - bottomClearance);
-        var desiredHeight = headerHeight + Math.Min(pdf?.PageCount ?? 0, 4) * rowHeight;
+        var desiredHeight = (pdf != null ? 102 : 126) + Math.Min(NavigationPageCount, 4) * rowHeight;
         PdfNavigationPanel.Width = width;
         PdfNavigationPanel.MaxHeight = Math.Min(availableHeight, desiredHeight);
         PdfNavigationPanel.Margin = new Thickness(left, top, 0, 0);
@@ -40,20 +65,34 @@ public partial class MainWindow
         if (e.OriginalSource is not DependencyObject element ||
             ItemsControl.ContainerFromElement(PdfThumbnailList, element) is not ListBoxItem { DataContext: PdfPageThumbnail thumbnail }) return;
         e.Handled = true;
-        await SelectPdfNavigationPageAsync(thumbnail.Index);
+        await SelectThumbnailAsync(thumbnail);
     }
 
     private async void OnPdfThumbnailKey(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || PdfThumbnailList.SelectedItem is not PdfPageThumbnail thumbnail) return;
+        if (PdfThumbnailList.SelectedItem is not PdfPageThumbnail thumbnail) return;
+        if (e.Key is Key.Up or Key.Down && PdfThumbnailList.IsKeyboardFocused && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            e.Handled = true;
+            var direction = e.Key == Key.Up ? -1 : 1;
+            PdfThumbnailList.SelectedIndex = Math.Clamp(PdfThumbnailList.SelectedIndex + direction, 0, PdfThumbnailList.Items.Count - 1);
+            FocusSelectedPdfThumbnail();
+            return;
+        }
+        if (e.Key != Key.Enter) return;
         e.Handled = true;
-        await SelectPdfNavigationPageAsync(thumbnail.Index);
+        await SelectThumbnailAsync(thumbnail);
     }
+
+    private Task SelectThumbnailAsync(PdfPageThumbnail thumbnail) => thumbnail.Index < ThumbnailCount &&
+        ReferenceEquals(thumbnail, ThumbnailAt(thumbnail.Index)) && (pdf != null || HasCurrentReflowThumbnails)
+        ? SelectPdfNavigationPageAsync(thumbnail.Index) : Task.CompletedTask;
 
     private async Task SelectPdfNavigationPageAsync(int target)
     {
-        if (shownPanel != Panel.PdfPages || pdf is not { } document ||
-            moving || turningPage || seekingPosition || target < 0 || target >= document.PageCount) return;
+        if (shownPanel != Panel.PdfPages || !CanShowPageNavigator ||
+            moving || turningPage || seekingPosition || target < 0 || target >= NavigationPageCount) return;
+        if (UsesChapterPageNumbers && (verticalReflowing || !HasCurrentReflowThumbnails)) return;
         ClosePanel(false);
         await SeekPageAsync(target);
     }

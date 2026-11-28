@@ -101,7 +101,7 @@ public partial class MainWindow
         var shouldCount = readingGoalsSettings.Enabled && readingGoalsSessionAvailable && IsActive &&
             WindowState != WindowState.Minimized && ReaderSurface.IsVisible && !closing && !readingGoalsOpeningBook && book != null &&
             !savingReadingGoals &&
-            (text != null || pdf != null && readingGoalsSettings.IncludePdf && PdfPageImage.Source != null);
+            (text != null || pdf != null && readingGoalsSettings.IncludePdf && CurrentPdfImage != null);
         readingSessionTimer.Sample(shouldCount, readingGoalsSettings.DailyMinutes);
         if (shouldCount) readingGoalsTimer.Start();
         else if (readingGoalsTimer.IsEnabled)
@@ -141,6 +141,7 @@ public partial class MainWindow
     private async void OnShowReadingGoals(object sender, RoutedEventArgs e)
     {
         if (closing || openingReadingGoals) return;
+        CloseLibraryNavigation(restoreFocus: true);
         openingReadingGoals = true;
         try
         {

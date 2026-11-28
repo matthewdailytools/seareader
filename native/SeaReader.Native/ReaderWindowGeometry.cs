@@ -1,4 +1,7 @@
 using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace SeaReader.Native;
 
@@ -12,6 +15,16 @@ internal static class ReaderWindowGeometry
     {
         info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         return monitor != 0 && GetMonitorInfo(monitor, ref info);
+    }
+
+    internal static Size ReadWorkAreaSize(Window window)
+    {
+        using var coordinates = new PhysicalCoordinates();
+        var monitor = MonitorFromWindow(new WindowInteropHelper(window).Handle, DefaultToNearestMonitor);
+        if (!TryGetMonitorInfo(monitor, out var info) || info.Work.Width <= 0 || info.Work.Height <= 0)
+            return SystemParameters.WorkArea.Size;
+        var dpi = VisualTreeHelper.GetDpi(window);
+        return new Size(info.Work.Width / dpi.DpiScaleX, info.Work.Height / dpi.DpiScaleY);
     }
 
     internal readonly struct PhysicalCoordinates : IDisposable

@@ -25,6 +25,26 @@ public sealed partial class LibraryStore
 
     internal Task<ReadingGoalsSettings> LoadReadingGoalsSettingsAsync() => Query(ReadReadingGoalsSettings);
 
+    internal Task SetBookFinishedDateAsync(string bookId, DateOnly date)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(bookId);
+        if (date > DateOnly.FromDateTime(DateTime.Now))
+            throw new ArgumentOutOfRangeException(nameof(date), "读完日期不能晚于今天。");
+
+        return WriteAsync(db =>
+        {
+            if (db.Read("SELECT 1 FROM native_library_reading_states WHERE book_id=? AND state=?",
+                    row => row.Integer(0), bookId, (long)LibraryReadingState.Finished).Count == 0)
+                throw new InvalidOperationException("只有已读完的书可以修改读完日期。");
+
+            db.Execute("""
+                INSERT INTO native_reading_goal_finishes(book_id, day_number) VALUES (?, ?)
+                ON CONFLICT(book_id) DO UPDATE SET day_number=excluded.day_number
+                """, bookId, (long)date.DayNumber);
+            return true;
+        });
+    }
+
     internal Task SaveReadingGoalsSettingsAsync(ReadingGoalsSettings settings, DateOnly today)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -87,8 +107,13 @@ public sealed partial class LibraryStore
                 """, row => new ReadingGoalDay(DateOnly.FromDayNumber((int)row.Integer(0)), row.Integer(1), (int)row.Integer(2)),
                 (long)lastDay);
             var firstOfYear = new DateOnly(today.Year, 1, 1);
-            var finished = db.Read("SELECT count(*) FROM native_reading_goal_finishes WHERE day_number BETWEEN ? AND ?",
-                row => checked((int)row.Integer(0)), (long)firstOfYear.DayNumber, (long)lastDay).Single();
+            var finished = db.Read("""
+                SELECT count(*) FROM native_reading_goal_finishes AS finish
+                JOIN native_library_reading_states AS reading_state ON reading_state.book_id=finish.book_id
+                WHERE reading_state.state=? AND finish.day_number BETWEEN ? AND ?
+                    AND typeof(finish.day_number)='integer'
+                """, row => checked((int)row.Integer(0)), (long)LibraryReadingState.Finished,
+                (long)firstOfYear.DayNumber, (long)lastDay).Single();
             db.ExecuteScript("COMMIT;");
 
             var firstWeekDay = lastDay - 6;
@@ -140,7 +165,7 @@ public sealed partial class LibraryStore
             return;
         }
 
-        // Capture only an explicit transition into Finished. Existing Finished books have no known completion date.
+        // Capture a new transition into Finished and preserve the date of any existing completion.
         db.Execute("""
             INSERT INTO native_reading_goal_finishes(book_id, day_number)
             SELECT ?, ?

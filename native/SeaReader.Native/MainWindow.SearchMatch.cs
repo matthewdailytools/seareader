@@ -57,8 +57,10 @@ public partial class MainWindow
             return;
         }
 
-        var primaryRows = ReferenceEquals(windowDocument, text) && (match.Chapter == null || match.Chapter == chapter)
-            ? visibleRows : null;
+        var primaryRows = HasContinuousReflow
+            ? DisplayedReflowBands.FirstOrDefault(band => band.Chapter == match.Chapter)?.Rows
+            : ReferenceEquals(windowDocument, text) && (match.Chapter == null || match.Chapter == chapter)
+                ? visibleRows : null;
         var facingRows = HasSpread && facingPage is { Document: not null } other &&
             (match.Chapter == null || match.Chapter == other.Chapter) ? other.Rows : null;
         primarySearchMatch = RenderTextSearchMatch(TextList, primarySearchMatch, primaryRows, match);

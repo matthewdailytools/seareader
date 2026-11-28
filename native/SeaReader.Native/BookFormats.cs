@@ -18,6 +18,7 @@ internal static partial class BookFormats
     internal const string FileFilter = "电子书|*.txt;*.epub;*.pdf;*.fb2;*.zip;*.htm;*.html;*.xhtml;*.docx|所有文件|*.*";
 
     internal static bool IsChapterBook(string format) => format is "epub" or "fb2" or "html" or "docx";
+    internal static bool HasBookDetails(string format) => format is "epub" or "pdf" or "fb2" or "docx";
 
     internal static async Task<IChapterBook> ReadChaptersAsync(string path, string format, CancellationToken ct = default) =>
         format == "epub" ? await EpubDocument.LoadAsync(path, ct).ConfigureAwait(false)

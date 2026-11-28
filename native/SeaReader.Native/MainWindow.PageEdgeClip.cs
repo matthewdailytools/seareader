@@ -34,14 +34,17 @@ public partial class MainWindow
         if (continuous) ResetTextPageEdgeClip();
         else
         {
-            ApplyPageEdgeClip(TextList, text.HasIllustrations, ref primaryPageEdgeClip);
+            ApplyPageEdgeClip(TextList, text.HasIllustrations, AlignedPrimaryPageTop, ref primaryPageEdgeClip);
             if (HasSpread && FacingTextList.IsVisible)
-                ApplyPageEdgeClip(FacingTextList, facingPage?.Document?.HasIllustrations == true, ref facingPageEdgeClip);
+                ApplyPageEdgeClip(FacingTextList, facingPage?.Document?.HasIllustrations == true, facingPage?.AlignedPageTop,
+                    ref facingPageEdgeClip);
             else ClearPageEdgeClip(FacingTextList, facingPageEdgeClip);
         }
-        if (text.HasIllustrations) UpdateIllustrationTabStops(TextList);
+        if (HasContinuousReflow ? DisplayedReflowBands.Any(band => band.Document.HasIllustrations) : text.HasIllustrations)
+            UpdateIllustrationTabStops(TextList);
         if (HasSpread && facingPage?.Document?.HasIllustrations == true) UpdateIllustrationTabStops(FacingTextList);
-        if (text.HasReferences) UpdateReferenceTabStops(TextList);
+        if (HasContinuousReflow ? DisplayedReflowBands.Any(band => band.Document.HasReferences) : text.HasReferences)
+            UpdateReferenceTabStops(TextList);
         if (HasSpread && facingPage?.Document?.HasReferences == true) UpdateReferenceTabStops(FacingTextList);
     }
 
@@ -51,17 +54,22 @@ public partial class MainWindow
         ClearPageEdgeClip(FacingTextList, facingPageEdgeClip);
     }
 
-    private static void ApplyPageEdgeClip(RichTextBox body, bool hasIllustrations, ref RectangleGeometry? ownedClip)
+    private static void ApplyPageEdgeClip(RichTextBox body, bool hasIllustrations, double? alignedTop,
+        ref RectangleGeometry? ownedClip)
     {
         if (body.Clip != null && !ReferenceEquals(body.Clip, ownedClip)) return;
-        if (ReadPartialLastLineTop(body, hasIllustrations) is not { } edge)
+        var top = alignedTop is { } first && double.IsFinite(first) && first > body.Padding.Top + .1
+            ? RoundTextEdge(body, first) : 0;
+        var bottom = ReadPartialLastLineTop(body, hasIllustrations);
+        var clipBottom = bottom ?? body.RenderSize.Height;
+        if ((top == 0 && bottom == null) || top >= clipBottom)
         {
             ClearPageEdgeClip(body, ownedClip);
             return;
         }
 
         // Keep the measured viewport stable for pagination, search, and selection.
-        var bounds = new Rect(0, 0, body.RenderSize.Width, edge);
+        var bounds = new Rect(0, top, body.RenderSize.Width, clipBottom - top);
         ownedClip ??= new RectangleGeometry();
         if (ownedClip.Rect != bounds) ownedClip.Rect = bounds;
         if (!ReferenceEquals(body.Clip, ownedClip)) body.SetCurrentValue(ClipProperty, ownedClip);
@@ -83,7 +91,7 @@ public partial class MainWindow
         var origin = viewport.TranslatePoint(new Point(), body);
         var bottom = origin.Y + size.Height;
         if (hasIllustrations && EpubIllustrationLayout.PartialLineTop(body.Document, origin.Y, bottom) is { } imageTop)
-            return RoundEdge(imageTop);
+            return RoundTextEdge(body, imageTop);
         var line = body.GetPositionFromPoint(new Point(origin.X + size.Width / 2, bottom - tolerance), snapToText: true)
             ?.GetLineStartPosition(0);
         if (line == null) return null;
@@ -99,12 +107,12 @@ public partial class MainWindow
         if (bounds.IsEmpty || bounds.Top <= origin.Y + tolerance || bounds.Top >= bottom - tolerance ||
             bounds.Bottom <= bottom + tolerance) return null;
 
-        return RoundEdge(bounds.Top);
+        return RoundTextEdge(body, bounds.Top);
+    }
 
-        double RoundEdge(double value)
-        {
-            var scale = VisualTreeHelper.GetDpi(body).DpiScaleY;
-            return Math.Floor(value * scale) / scale;
-        }
+    private static double RoundTextEdge(RichTextBox body, double value)
+    {
+        var scale = VisualTreeHelper.GetDpi(body).DpiScaleY;
+        return Math.Floor(value * scale) / scale;
     }
 }

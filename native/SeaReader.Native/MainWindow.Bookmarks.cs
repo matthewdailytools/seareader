@@ -47,7 +47,7 @@ public partial class MainWindow
 
     private BookmarkPageSelection CaptureBookmarkPage(string position)
     {
-        if (continuous || text == null) return new BookmarkPageSelection(position, null, null, null, null);
+        if (continuous || text == null || HasVerticalEpub) return new BookmarkPageSelection(position, null, null, null, null);
 
         var location = CaptureNavigationLocation();
         // A partial index only contributes pages once both leaves and the next boundary are known.
@@ -78,7 +78,7 @@ public partial class MainWindow
         if (readerBookmarksBookId != book?.Id || readerBookmarkPositions.Count == 0) return false;
         var position = ReadPosition();
         if (readerBookmarkPositions.Contains(position)) return true;
-        if (continuous || text == null || BookmarksList.ItemsSource is not BookmarkLocation[] items) return false;
+        if (continuous || text == null || HasVerticalEpub || BookmarksList.ItemsSource is not BookmarkLocation[] items) return false;
 
         var selection = CaptureBookmarkPage(position);
         var marked = items.Any(item => BookmarkMatchesSelection(item.MatchDestination, selection));
@@ -139,8 +139,15 @@ public partial class MainWindow
     {
         if (textPagination is not { } pages || item.Destination is not { TextPosition: { } position } location)
             return item.Section;
-        var number = pages.FindPage(location.Chapter ?? 0, position) + 1;
-        return location.Chapter.HasValue ? $"第 {number} 页 · {item.Section}" : $"第 {number} 页";
+        var number = pages.FindPage(location.Chapter ?? 0, position);
+        if (HasMixedEpubPagination && location.Chapter is int spine)
+        {
+            if (ReadVerticalBookPagination() is { } index && !index.IsVerticalChapter(spine) &&
+                index.TryGetBookPage(spine, number - pages.FirstPageOfChapter(spine), out var absolute))
+                return $"第 {absolute + 1} 页 · {item.Section}";
+            return item.Section;
+        }
+        return location.Chapter.HasValue ? $"第 {number + 1} 页 · {item.Section}" : $"第 {number + 1} 页";
     }
 
     private string? BookmarkExcerpt(BookmarkLocation item, string source)

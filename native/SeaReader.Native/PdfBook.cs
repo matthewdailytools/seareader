@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Exceptions;
 using Windows.Data.Pdf;
 using Windows.Storage;
 using Windows.Storage.Streams;
@@ -12,12 +14,15 @@ namespace SeaReader.Native;
 
 public sealed class PdfBook : IPageBook
 {
+    private sealed record DocumentDetails(string Title, string Author);
     private const int MaximumPageDimension = 4096;
     private const int ThumbnailWidth = 192;
     private const int ThumbnailHeight = 256;
     private readonly PdfDocument _document;
     private readonly string _path;
     private readonly SemaphoreSlim _renderLock = new(1, 1);
+    private DocumentDetails? details;
+    private int detailsReported;
 
     private PdfBook(PdfDocument document, string path)
     {
@@ -46,9 +51,39 @@ public sealed class PdfBook : IPageBook
     internal Task<PdfTextPage> ReadTextPageAsync(int index, CancellationToken ct) => Task.Run(() =>
     {
         using var source = UglyToad.PdfPig.PdfDocument.Open(_path);
+        if (Volatile.Read(ref details) == null) Interlocked.CompareExchange(ref details, ReadDetails(source), null);
         ct.ThrowIfCancellationRequested();
         return PdfTextPage.Read(source.GetPage(index + 1), ct);
     }, ct);
+
+    internal (string Title, string Author)? TakeReadDetails()
+    {
+        var captured = Volatile.Read(ref details);
+        return captured != null && Interlocked.Exchange(ref detailsReported, 1) == 0
+            ? (captured.Title, captured.Author) : null;
+    }
+
+    internal static Task<(string Title, string Author)> ReadLibraryMetadataAsync(string path, CancellationToken ct) =>
+        Task.Run(() =>
+        {
+            try
+            {
+                using var source = UglyToad.PdfPig.PdfDocument.Open(path);
+                ct.ThrowIfCancellationRequested();
+                var metadata = ReadDetails(source);
+                return (metadata.Title, metadata.Author);
+            }
+            catch (Exception error) when (error is PdfDocumentFormatException or PdfDocumentEncryptedException or
+                InvalidDataException or InvalidOperationException or NotSupportedException or ArgumentException)
+            {
+                // A PDF can still render in Windows when its optional document properties cannot be read.
+                ct.ThrowIfCancellationRequested();
+                return ("", "");
+            }
+        }, ct);
+
+    private static DocumentDetails ReadDetails(UglyToad.PdfPig.PdfDocument source) =>
+        new(source.Information.Title ?? "", source.Information.Author ?? "");
 
     internal Task<IReadOnlyList<PdfTextHit>> SearchAsync(string query, IReadOnlyDictionary<int, string> recognized,
         int limit, CancellationToken ct, Func<IReadOnlyList<PdfTextHit>, Task>? publish = null) => Task.Run<IReadOnlyList<PdfTextHit>>(async () =>
