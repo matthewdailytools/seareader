@@ -7,6 +7,10 @@ public partial class MainWindow
 {
     private const int SizingMessage = 0x0214;
     private const int ExitSizeMoveMessage = 0x0232;
+    private const int SystemCommandMessage = 0x0112;
+    private const int CaptionDoubleClickMessage = 0x00a3;
+    private const int SystemMaximize = 0xf030;
+    private const int SystemRestore = 0xf120;
     private NativeReaderResize? readerResize;
 
     private sealed class NativeReaderResize(BookEntry book, CancellationToken session, ReaderLocation location, bool restoreFocus)
@@ -18,6 +22,23 @@ public partial class MainWindow
         internal bool Dragging { get; set; } = true;
         internal bool Changed { get; set; }
         internal CancellationTokenSource? Layout { get; set; }
+    }
+
+    private void ObserveReaderResizeMessage(int message, nint parameter)
+    {
+        if (message == SizingMessage) BeginNativeReaderResize();
+        else if (message == ExitSizeMoveMessage) EndNativeReaderResize();
+        else if (message is SystemCommandMessage or CaptionDoubleClickMessage)
+        {
+            if (switchingReaderFullScreen || IsReaderFullScreen || WindowState == WindowState.Minimized) return;
+            var command = (int)parameter & 0xfff0;
+            var expected = WindowState == WindowState.Normal ? SystemMaximize : SystemRestore;
+            if (message == SystemCommandMessage ? command != expected : parameter != CaptionHit) return;
+            // The caption's default double-click processing can send a nested system command.
+            if (readerResize is { } resize && (resize.Dragging || resize.Layout == null)) return;
+            BeginNativeReaderResize();
+            EndNativeReaderResize();
+        }
     }
 
     private void BeginNativeReaderResize()
