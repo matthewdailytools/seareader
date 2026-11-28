@@ -15,7 +15,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using SeaReader.Native;
 
-internal static class ReaderStartupSpreadSmoke
+internal static partial class ReaderStartupSpreadSmoke
 {
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private const string SampleLine = "The harbor lamp reflected in the water as a boat passed the headland.";
@@ -68,7 +68,7 @@ internal static class ReaderStartupSpreadSmoke
         var epub = Path.Combine(scratch, "Opening chapters.epub");
         WriteEpub(epub);
 
-        await Check(scratch, "wide TXT", text, wide: true, paired: true);
+        await Check(scratch, "wide TXT", text, wide: true, paired: true, verifyResize: true);
         await Check(scratch, "default reading window TXT", text, wide: true, paired: true, windowSize: (980, 770));
         await Check(scratch, "wide EPUB", epub, wide: true, paired: true);
         await Check(scratch, "narrow TXT", text, wide: false, paired: false);
@@ -92,7 +92,7 @@ internal static class ReaderStartupSpreadSmoke
     }
 
     private static async Task Check(string scratch, string label, string path, bool wide, bool paired, int? blockLimit = null,
-        (int Width, int Height)? windowSize = null, int? resumeOffset = null)
+        (int Width, int Height)? windowSize = null, int? resumeOffset = null, bool verifyResize = false)
     {
         var store = new LibraryStore(Path.Combine(scratch, "spread-profile-" + label));
         await store.InitializeAsync();
@@ -240,6 +240,11 @@ internal static class ReaderStartupSpreadSmoke
                 await state;
                 Require(Read<object>(state, "Result").ToString() == "Finished",
                     $"{label} marks the book finished after reaching the retained single-page end.");
+            }
+            if (verifyResize)
+            {
+                CompositionTarget.Rendering -= Observe;
+                await VerifyLiveResize(reader, stage, paper, facingPaper, primary, facing);
             }
         }
         finally
