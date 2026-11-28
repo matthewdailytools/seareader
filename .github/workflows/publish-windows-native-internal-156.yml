@@ -1,0 +1,43 @@
+name: Publish SeaReader Windows native internal preview 156
+on:
+  push:
+    branches: ['codex/publish-windows-native-internal-156']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          lfs: true
+          persist-credentials: false
+      - name: Verify and publish the Windows x64 portable package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_COMMIT: '65e2934131f3028757e2097aeeb5bb1f099542b5'
+          ASSET_NAME: 'SeaReader-Windows11-x64-native-preview.156.zip'
+          ASSET_SHA256: '25b84ba9163ec669b234326a07287d52ed693f011712084d39de05d0745ee82a'
+          ASSET_SIZE: '178585891'
+          RELEASE_TAG: 'v0.1.0-native-internal.156'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$BUILD_COMMIT"
+          asset="$RUNNER_TEMP/$ASSET_NAME"
+          cat release-payload/"$ASSET_NAME".part-* > "$asset"
+          test "$(stat -c '%s' "$asset")" = "$ASSET_SIZE"
+          printf '%s  %s\n' "$ASSET_SHA256" "$asset" | sha256sum --check
+          unzip -tq "$asset"
+          gh release create "$RELEASE_TAG" "$asset#Windows 11 x64 未签名便携包" \
+            --target "$BUILD_COMMIT" --draft --prerelease --latest=false \
+            --title "SeaReader Windows 11 x64 原生版 preview.156 内测版" \
+            --notes-file release-payload/notes.md
+          release_id="$(gh release view "$RELEASE_TAG" --json databaseId --jq .databaseId)"
+          gh api "repos/$GH_REPO/releases/$release_id/assets" |
+            jq -e --arg asset "$ASSET_NAME" --arg digest "sha256:$ASSET_SHA256" --argjson size "$ASSET_SIZE" \
+              'any(.[]; .name == $asset and .digest == $digest and .size == $size and .state == "uploaded")'
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
+          gh release view "$RELEASE_TAG" --json url,isDraft,isPrerelease
