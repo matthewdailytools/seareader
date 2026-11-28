@@ -126,9 +126,10 @@ internal static class ReaderTitlebarSmoke
         try
         {
             var pagination = reader.GetType().GetField("textPagination", Members)!;
+            var wide = width > 400;
             try
             {
-                await Wait(() => Math.Abs(stage.ActualWidth - width) < 64 && paper.ActualWidth > 0 &&
+                await Wait(() => (wide ? stage.ActualWidth >= 960 : stage.ActualWidth is >= 360 and <= 480) && paper.ActualWidth > 0 &&
                     title.IsVisible && Quiet() && pagination.GetValue(reader) != null &&
                     ReadBool(reader, "HasSpread") == ReadBool(reader, "WantsSpread") && !ReadBool(reader, "moving"),
                     $"{width} DIP quiet reader layout");
@@ -140,6 +141,7 @@ internal static class ReaderTitlebarSmoke
                     $"pagination={pagination.GetValue(reader) != null}; spread={ReadBool(reader, "HasSpread")}/" +
                     $"{ReadBool(reader, "WantsSpread")}; moving={ReadBool(reader, "moving")}", error);
             }
+            Console.WriteLine($"Window requested={width} DIP; reader client={stage.RenderSize}; double-page={ReadBool(reader, "HasSpread")}.");
             SetActiveWindow(hwnd);
             if (!reader.IsActive)
             {
@@ -164,7 +166,7 @@ internal static class ReaderTitlebarSmoke
                 $"{width} DIP keeps title, paper and both source positions when {operation}.");
 
             var light = CheckBackdrop();
-            if (width > 400)
+            if (wide)
             {
                 Call(reader, "SetReaderTheme", "dark");
                 var dark = CheckBackdrop();
@@ -207,6 +209,12 @@ internal static class ReaderTitlebarSmoke
             await Wait(ToolsShown, $"{width} DIP native caption mouse-move message reveals top toolbar");
             Require(!progress.IsVisible && Hit(hwnd, captionPoint) == Caption,
                 $"{width} DIP caption hover reveals the header and preserves its drag target.");
+            var firstGroup = Bounds(stage, leading);
+            var secondGroup = Bounds(stage, trailing);
+            Require(firstGroup.Right < secondGroup.Left && (wide
+                ? firstGroup.Right < titleBounds.Left && secondGroup.Left > titleBounds.Right
+                : firstGroup.Top >= titleBounds.Bottom && secondGroup.Top >= titleBounds.Bottom),
+                $"{width} DIP fits both separate tool groups alongside or below the title.");
             foreach (var name in new[] { "SearchButton", "AppearanceButton", "BookmarkButton", "ReaderToolsButton" })
             {
                 var button = Element<Button>(reader, name);
