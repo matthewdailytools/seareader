@@ -1,12 +1,15 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -53,6 +56,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var chapter = origin.Chapter ?? 0;
         Require((crossChapter ? origin is { Chapter: 1, Offset: 0 } : origin is { Chapter: null, Offset: > 0 }) &&
             FacingContains(chapter, origin.Offset), $"The active facing leaf contains canonical anchor {origin}.");
+        await VerifyAaTypography();
         var wide = (Width: (int)Math.Round(stage.ActualWidth), Height: (int)Math.Round(stage.ActualHeight));
         if (!crossChapter)
         {
@@ -70,6 +74,126 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         await Resize(prefix + "narrow-to-wide", true, wide);
         if (crossChapter) await VerifyFullScreenRoundTrip("wide EPUB F11", windowedPaired: true);
+
+        async Task VerifyAaTypography()
+        {
+            var aa = Named<Button>(reader, "AppearanceButton");
+            var popup = Named<Popup>(reader, "AppearancePopup");
+            var slider = Named<Slider>(reader, "FontSizeSlider");
+            var label = Named<TextBlock>(reader, "FontSizeLabel");
+            var larger = Named<Button>(reader, "FontSizeIncreaseButton");
+            var smaller = Named<Button>(reader, "FontSizeDecreaseButton");
+            var folio = Named<Button>(reader, "ReaderFolio");
+            var pageBox = Named<TextBox>(reader, "GoToPageBox");
+            var pagePanel = Named<FrameworkElement>(reader, "PageJumpPanel");
+            var fixture = crossChapter ? "EPUB Aa" : "TXT Aa";
+            var initialGeometry = ReadExposedPaper(true);
+            await OpenAa();
+            var initialSize = slider.Value;
+            Require(FontApplied(initialSize), $"{fixture} slider starts at the font size of both original leaves.");
+
+            var steps = crossChapter ? 2 : 3;
+            var targetSize = initialSize + steps;
+            await Step(larger, steps, initialSize, targetSize);
+            var newPage = await CheckFolio(targetSize);
+            await CloseAa();
+            Invoke(folio);
+            await Wait(() => pagePanel.IsVisible && pageBox.IsKeyboardFocusWithin, $"{fixture} opens its actual folio navigator", 4);
+            Require(pageBox.Text == (newPage + 1).ToString(CultureInfo.InvariantCulture),
+                $"{fixture} folio opens on the active laid-out leaf {newPage + 1} after changing size.");
+            PressKey(hwnd, 0x1b);
+            await Wait(() => !pagePanel.IsVisible && folio.IsKeyboardFocusWithin, $"{fixture} Escape restores the folio", 4);
+
+            await OpenAa();
+            await Step(smaller, steps, targetSize, initialSize);
+            await CheckFolio(initialSize);
+            await CloseAa();
+            Require(ReadExposedPaper(true) == initialGeometry,
+                $"{fixture} increasing and decreasing restores the original paper and visible source {origin}.");
+            Call(reader, "FocusReadingSurface");
+
+            bool FontApplied(double size) => Math.Abs(primary.Document.FontSize - size) < .05 &&
+                Math.Abs(facing.Document.FontSize - size) < .05;
+
+            async Task OpenAa()
+            {
+                if (!aa.IsVisible) PressKey(hwnd, 0x46);
+                await Wait(() => aa.IsVisible && aa.IsEnabled, $"{fixture} appearance launcher is available", 4);
+                Invoke(aa);
+                await Wait(() => popup.IsOpen && popup.Child is { IsVisible: true } && slider.IsKeyboardFocusWithin,
+                    $"{fixture} real popup opens and focuses the size slider", 4);
+            }
+
+            async Task CloseAa()
+            {
+                var popupHwnd = ((HwndSource)PresentationSource.FromVisual(popup.Child)!).Handle;
+                Require(popupHwnd != hwnd, $"{fixture} uses a real settings popup HWND.");
+                PressKey(popupHwnd, 0x1b);
+                await Wait(() => !popup.IsOpen && aa.IsKeyboardFocusWithin, $"{fixture} Escape returns from Aa", 4);
+            }
+
+            async Task Step(Button button, int count, double previous, double target)
+            {
+                var sourceChanges = DependencyPropertyDescriptor.FromProperty(Image.SourceProperty, typeof(Image));
+                var captured = new List<BitmapSource>();
+                var focused = Keyboard.FocusedElement;
+                void OnSnapshotChanged(object? sender, EventArgs args)
+                {
+                    if (image.Source is BitmapSource bitmap) captured.Add(bitmap);
+                }
+
+                sourceChanges.AddValueChanged(image, OnSnapshotChanged);
+                try
+                {
+                    await ObserveWindowTransition($"{fixture} {previous:0}→{target:0}", true, true, () => FontApplied(target), () =>
+                    {
+                        Require(button.IsVisible && button.IsEnabled, $"{fixture} real font size button accepts input.");
+                        for (var index = 0; index < count; index++) Invoke(button);
+                    }, () => FontApplied(previous));
+                }
+                finally { sourceChanges.RemoveValueChanged(image, OnSnapshotChanged); }
+                Require(captured.Count > 0 && captured.All(bitmap => ReferenceEquals(bitmap, captured[0])),
+                    $"{fixture} {count} rapid button presses retain one bitmap until the last size is ready.");
+                Require(slider.Value == target && label.Text == target.ToString("0", CultureInfo.CurrentCulture) &&
+                    popup.IsOpen && ReferenceEquals(focused, Keyboard.FocusedElement),
+                    $"{fixture} applies only the latest size to both exposed leaves and keeps the settings focus.");
+            }
+
+            async Task<int> CheckFolio(double size)
+            {
+                await Wait(() => Read<object?>(reader, "textPagination") is { } pages &&
+                    ReferenceEquals(pages, Read<object?>(reader, "spreadPagination")) &&
+                    Read<object?>(reader, "paginationLayout") is { } layout && Math.Abs(Read<double>(layout, "Size") - size) < .05,
+                    $"{fixture} final page count is ready at {size:0} DIP", 8);
+                ReadExposedPaper(true);
+                var pages = Read<object>(reader, "textPagination");
+                var spread = Read<object>(reader, "displayedTextSpread");
+                var firstPage = Read<int>(spread, "First");
+                var secondPage = Read<int?>(spread, "Second") ?? throw new InvalidOperationException("No second folio page.");
+                var total = Read<int>(pages, "Count");
+                var facingPage = Read<object>(reader, "facingPage");
+                CheckPageSource(firstPage, ReadLeaf(primary, Read<int>(reader, "chapter"), Rows(reader, "visibleRows")));
+                CheckPageSource(secondPage, ReadLeaf(facing, Read<int>(facingPage, "Chapter"), Rows(facingPage, "Rows")));
+
+                var savedPosition = Read<object>(Call(reader, "CaptureNavigationLocation")!, "TextPosition");
+                var findPage = pages.GetType().GetMethod("FindPage", Members, null, [typeof(int), savedPosition.GetType()], null)!;
+                var current = (int)findPage.Invoke(pages, [chapter, savedPosition])!;
+                var expectedLabel = $"页 {firstPage + 1}–{secondPage + 1} / {total}";
+                Require((current == firstPage || current == secondPage) && Read<int?>(reader, "CurrentNavigatorPage") == current &&
+                    folio.IsVisible && Equals(folio.Content, expectedLabel) &&
+                    AutomationProperties.GetName(folio) == $"{expectedLabel}，前往页码",
+                    $"{fixture} at {size:0} DIP shows folio '{expectedLabel}' and keeps original glyph on active page {current + 1}.");
+                return current;
+
+                void CheckPageSource(int number, Leaf painted)
+                {
+                    object?[] arguments = [number, 0];
+                    var measured = pages.GetType().GetMethod("GetPage", Members)!.Invoke(pages, arguments)!;
+                    Require(painted.Chapter == (int)arguments[1]! && painted.FirstOffset == Math.Max(0, Read<int>(measured, "SourceOffset")),
+                        $"{fixture} measured folio page {number + 1} begins at the actual painted source.");
+                }
+            }
+        }
 
         async Task VerifyMaximizeAndRestore()
         {
@@ -129,11 +253,11 @@ internal static partial class ReaderStartupSpreadSmoke
         void PressF11()
         {
             Require(reader.IsActive, "The F11 message is delivered to the active reading HWND.");
-            SendResizeMessage(hwnd, 0x0100, F11, 1);
-            SendResizeMessage(hwnd, 0x0101, F11, unchecked((int)0xc0000001));
+            PressKey(hwnd, F11);
         }
 
-        async Task ObserveWindowTransition(string name, bool beforePaired, bool afterPaired, Func<bool> targetReached, Action command)
+        async Task ObserveWindowTransition(string name, bool beforePaired, bool afterPaired, Func<bool> targetReached, Action command,
+            Func<bool>? beforeContentUnchanged = null)
         {
             var before = stage.RenderSize;
             var beforePaper = ReadExposedPaper(beforePaired);
@@ -164,7 +288,7 @@ internal static partial class ReaderStartupSpreadSmoke
                         exposed = geometry;
                         shownFrames++;
                     }
-                    else if (stage.RenderSize != before || ReadExposedPaper(beforePaired) != beforePaper)
+                    else if (beforeContentUnchanged?.Invoke() == false || stage.RenderSize != before || ReadExposedPaper(beforePaired) != beforePaper)
                         throw new InvalidOperationException("A provisional paper frame was exposed before the native state change settled.");
                 }
                 catch (Exception error) { failure = error; }
@@ -358,6 +482,15 @@ internal static partial class ReaderStartupSpreadSmoke
         var glyph = pointer.GetCharacterRect(LogicalDirection.Forward);
         var top = viewport.TranslatePoint(default, body).Y;
         return !glyph.IsEmpty && glyph.Top >= top - .3 && glyph.Bottom <= top + viewport.ActualHeight + .3;
+    }
+
+    private static void Invoke(Button button) =>
+        ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)!).Invoke();
+
+    private static void PressKey(nint hwnd, int key)
+    {
+        SendResizeMessage(hwnd, 0x0100, key, 1);
+        SendResizeMessage(hwnd, 0x0101, key, unchecked((int)0xc0000001));
     }
 
     private static WindowRectangle ReadPhysicalRectangle(nint hwnd, bool monitor = false)
