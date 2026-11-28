@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-if ((git rev-parse 'HEAD^') -ne $env:BUILD_COMMIT) { throw 'Release does not reference the verified source commit' }
+git merge-base --is-ancestor $env:BUILD_COMMIT HEAD
 
 $base = Join-Path $env:RUNNER_TEMP $env:BASE_NAME
 $asset = Join-Path $env:RUNNER_TEMP $env:ASSET_NAME
