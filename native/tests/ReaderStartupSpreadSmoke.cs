@@ -74,7 +74,7 @@ internal static class ReaderStartupSpreadSmoke
         await Check(scratch, "narrow TXT", text, wide: false, paired: false);
         await Check(scratch, "wide one-page TXT", shortText, wide: true, paired: false);
 
-        const int resumeRow = 14_000;
+        const int resumeRow = 15_994;
         var deepText = Path.Combine(scratch, "Deep reading position.txt");
         var deepOffset = resumeRow * ($"{0:D5} {SampleLine}".Length + 1);
         await File.WriteAllTextAsync(deepText, string.Join("\n", Enumerable.Range(0, 16_000).Select(i => $"{i:D5} {SampleLine}")));
@@ -235,6 +235,11 @@ internal static class ReaderStartupSpreadSmoke
                 if (observationError is { } turnError) throw new InvalidOperationException(label + " forward turn regression", turnError);
                 Require(SourceOffset(Call(reader, "CaptureNavigationLocation")) == overflow,
                     $"{label} forward turn keeps one leaf at the same geometry and uses canonical source {overflow}.");
+                await Read<Task>(reader, "readingStateWrite");
+                var state = (Task)Call(store, "GetReadingStateAsync", entry.Id)!;
+                await state;
+                Require(Read<object>(state, "Result").ToString() == "Finished",
+                    $"{label} marks the book finished after reaching the retained single-page end.");
             }
         }
         finally

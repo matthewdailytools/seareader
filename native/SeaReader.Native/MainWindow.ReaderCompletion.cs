@@ -24,7 +24,7 @@ public partial class MainWindow
         if (pdf != null) return IsLastRenderedPhysicalPage && (!continuous || !CanScroll(PdfSurface, 1));
         if (HasVerticalEpub) return !CanTurnVerticalEpub(1);
         if (text == null) return false;
-        if (!continuous)
+        if (UsesIndexedPageTurns)
         {
             if (HasSpread && textPagination is { } spread)
                 return (displayedTextSpread.Second ?? displayedTextSpread.First) == spread.Count - 1;

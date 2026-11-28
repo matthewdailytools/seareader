@@ -56,6 +56,6 @@ public partial class MainWindow
     {
         if (!ReferenceEquals(opening, openingSpread)) return;
         openingSpread = null;
-        ReaderLoadingSurface.Visibility = Visibility.Collapsed;
+        if (!closing) ReaderLoadingSurface.Visibility = Visibility.Collapsed;
     }
 }

@@ -19,7 +19,9 @@ public partial class MainWindow
     private bool turningPage;
     private bool pendingTurnScheduled;
 
-    private bool WaitingForInitialSpread => doublePage && !continuous && !HasSpread && !paginationFailed && !openingSinglePageLane.HasValue;
+    private bool UsesIndexedPageTurns => !continuous && !openingSinglePageLane.HasValue;
+
+    private bool WaitingForInitialSpread => doublePage && UsesIndexedPageTurns && !HasSpread && !paginationFailed;
 
     private bool WaitingForSpreadTurn(int direction) => WaitingForInitialSpread || SpreadOrientationChanged ||
         direction > 0 && HasSpread && textPagination == null && !CanTurnPage(direction);
@@ -49,7 +51,7 @@ public partial class MainWindow
         if (HasContinuousReflow && textScroll is { } flowViewport)
             return CanScroll(flowViewport, direction) || HasMoreContinuousReflow(direction) ||
                 AdjacentReflowChapter(direction).HasValue;
-        if (!continuous && !openingSinglePageLane.HasValue && ReadingPageIndex is { } pages)
+        if (!continuous && ReadingPageIndex is { } pages)
         {
             var next = NextIndexedPage(pages, direction);
             return doublePage ? CanDisplaySpread(pages, next) : next >= 0 && next < pages.Count;
@@ -155,7 +157,7 @@ public partial class MainWindow
             return previousPage != pdfPage && CurrentPdfImage != null;
         }
 
-        if (!continuous && !openingSinglePageLane.HasValue && ReadingPageIndex is { } pages)
+        if (!continuous && ReadingPageIndex is { } pages)
             return await TurnIndexedTextPageAsync(pages, direction);
         if (!continuous && !doublePage && textPagePrefix is { } prefix &&
             NextConfirmedSinglePage(prefix, direction) is int next)

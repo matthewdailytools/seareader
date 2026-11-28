@@ -38,7 +38,8 @@ public partial class MainWindow
 
     private bool HasSpread => doublePage && spreadPagination != null && ReferenceEquals(spreadPagination, AvailableSpreadPages);
 
-    private TextPagination? ReadingPageIndex => HasSpread ? spreadPagination : textPagination;
+    // The live single leaf can cross an index boundary even after the complete folio is known.
+    private TextPagination? ReadingPageIndex => openingSinglePageLane.HasValue ? null : HasSpread ? spreadPagination : textPagination;
 
     private bool IsLandscapeReadingLane => ReadingLane.ActualWidth > ReadingLane.ActualHeight;
 
@@ -323,7 +324,7 @@ public partial class MainWindow
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
         catch (Exception error)
         {
-            if (ReferenceEquals(book, opened) && !token.IsCancellationRequested) ShowStatus(error.Message);
+            if (version == spreadRevision && ReferenceEquals(book, opened) && !token.IsCancellationRequested) ShowStatus(error.Message);
             return false;
         }
     }
