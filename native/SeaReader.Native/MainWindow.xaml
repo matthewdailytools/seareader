@@ -2429,9 +2429,47 @@
                         <ScrollViewer x:Name="AppearanceScroll" VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly" Focusable="False">
                             <StackPanel x:Name="AppearancePanel">
+                                <Grid x:Name="ReaderFontSizeRow" Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="字号" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <Button x:Name="FontSizeDecreaseButton" Grid.Column="1" Content="−" Tag="-1"
+                                            Style="{StaticResource ReaderAction}" Width="30" MinHeight="30" Padding="0"
+                                            FontSize="16" Margin="0" AutomationProperties.Name="减小字号"
+                                            ToolTip="减小字号（Ctrl+−）" Click="OnStepFontSize"/>
+                                    <Slider x:Name="FontSizeSlider" Grid.Column="2" VerticalAlignment="Center" Margin="8,0,4,0"
+                                            Minimum="12" Maximum="44" TickFrequency="1" IsSnapToTickEnabled="True"
+                                            AutomationProperties.Name="字号" AutomationProperties.HelpText="Ctrl+加号增大，Ctrl+减号缩小，Ctrl+0 恢复默认字号。"
+                                            ValueChanged="OnFontSizeChanged"/>
+                                    <TextBlock x:Name="FontSizeLabel" Grid.Column="3" MinWidth="27" VerticalAlignment="Center"
+                                               TextAlignment="Center" Foreground="{DynamicResource MutedInk}" Text="18"/>
+                                    <Button x:Name="FontSizeIncreaseButton" Grid.Column="4" Content="+" Tag="1"
+                                            Style="{StaticResource ReaderAction}" Width="30" MinHeight="30" Padding="0"
+                                            FontSize="16" Margin="0" AutomationProperties.Name="增大字号"
+                                            ToolTip="增大字号（Ctrl+加号）" Click="OnStepFontSize"/>
+                                </Grid>
+                                <StackPanel x:Name="PdfAppearancePanel" Visibility="Collapsed" Margin="0,0,0,7">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                   Text="显示方式" Foreground="{DynamicResource MainInk}"/>
+                                        <ComboBox x:Name="ZoomPicker" AutomationProperties.Name="PDF 显示方式" SelectionChanged="OnZoomChanged">
+                                            <ComboBoxItem Content="适合页面" Tag="page"/>
+                                            <ComboBoxItem Content="适合宽度" Tag="width"/>
+                                            <ComboBoxItem Content="适合双页" Tag="spread"/>
+                                            <ComboBoxItem Content="150%" Tag="150"/>
+                                        </ComboBox>
+                                    </DockPanel>
+                                    <TextBlock x:Name="PdfLayoutStatus" Margin="0,5,0,0" Visibility="Collapsed"
+                                               Foreground="{DynamicResource MutedInk}"/>
+                                </StackPanel>
                                 <TextBlock x:Name="ReaderBackgroundHeading" Text="阅读背景" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource MainInk}" Margin="0,0,0,8"/>
-                                <UniformGrid x:Name="ThemeChoices" Columns="4" Margin="0,0,-4,12"
+                                           Foreground="{DynamicResource MainInk}" Margin="0,0,0,6"/>
+                                <UniformGrid x:Name="ThemeChoices" Columns="4" Margin="0,0,-4,8"
                                              KeyboardNavigation.DirectionalNavigation="Cycle">
                                     <RadioButton Style="{StaticResource ReaderAppearanceChoice}" GroupName="ReaderPaperTheme"
                                                  Tag="system" AutomationProperties.Name="跟随系统背景" Checked="OnReaderThemeChecked">
@@ -2471,32 +2509,7 @@
                                         </StackPanel>
                                     </RadioButton>
                                 </UniformGrid>
-                                <Grid Margin="0,0,0,10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto" MinWidth="61"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="亮度" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                    <Slider x:Name="ReaderBrightnessSlider" Grid.Column="1" VerticalAlignment="Center"
-                                            Minimum="70" Maximum="100" Value="100" SmallChange="5" LargeChange="10"
-                                            TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnReaderBrightnessChanged"
-                                            AutomationProperties.Name="阅读亮度" AutomationProperties.HelpText="调整书页显示亮度。"/>
-                                    <TextBlock Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
-                                               Foreground="{DynamicResource MutedInk}">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="{Binding Value, ElementName=ReaderBrightnessSlider, StringFormat={}{0:0}%}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsEnabled, ElementName=ReaderBrightnessSlider}" Value="False">
-                                                        <Setter Property="Text" Value="系统对比度"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Grid>
-                                <DockPanel Margin="0,0,0,10">
+                                <DockPanel Margin="0,0,0,8">
                                     <TextBlock DockPanel.Dock="Left" Text="阅读方式" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                     <UniformGrid x:Name="ReaderFlowChoices" Columns="2" Margin="0,0,-4,0"
                                                  AutomationProperties.Name="阅读方式" KeyboardNavigation.DirectionalNavigation="Cycle">
@@ -2509,58 +2522,13 @@
                                                      GroupName="ReaderFlow" Content="上下滚动" Tag="scroll" Checked="OnReaderFlowChoiceChecked"/>
                                     </UniformGrid>
                                 </DockPanel>
-                                <CheckBox x:Name="BothPageEdgesAdvanceCheckBox" Content="两侧页边均前进" Margin="0,0,0,10"
-                                          Visibility="Collapsed" VerticalContentAlignment="Center"
-                                          AutomationProperties.HelpText="点击或轻触任一页边前进。方向键和滑动仍可返回上一页。"
-                                          ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
-                                          Checked="OnBothPageEdgesAdvanceChanged" Unchecked="OnBothPageEdgesAdvanceChanged"/>
-                                <StackPanel x:Name="PageTurnEffectSection" Margin="0,0,0,10" Visibility="Collapsed">
-                                    <DockPanel Margin="0,0,0,5">
-                                        <TextBlock Text="翻页效果" FontWeight="SemiBold" DockPanel.Dock="Left"/>
-                                        <TextBlock x:Name="PageTurnSystemStatus" Text="Windows 动画已关闭" TextAlignment="Right"
-                                                   Foreground="{DynamicResource MutedInk}" Visibility="Collapsed"/>
-                                    </DockPanel>
-                                    <UniformGrid x:Name="PageTurnEffectChoices" Columns="3" Margin="0,0,-4,0"
-                                                 AutomationProperties.Name="翻页效果" KeyboardNavigation.DirectionalNavigation="Cycle">
-                                        <RadioButton x:Name="PageTurnPaperChoice" Style="{StaticResource ReaderAppearanceChoice}"
-                                                     GroupName="ReaderTurnEffect" Content="纸页翻动" Tag="paper" Checked="OnPageTurnEffectChoiceChecked"/>
-                                        <RadioButton x:Name="PageTurnFadeChoice" Style="{StaticResource ReaderAppearanceChoice}"
-                                                     GroupName="ReaderTurnEffect" Content="快速淡入" Tag="fade" Checked="OnPageTurnEffectChoiceChecked"/>
-                                        <RadioButton x:Name="PageTurnNoneChoice" Style="{StaticResource ReaderAppearanceChoice}"
-                                                     GroupName="ReaderTurnEffect" Content="无动效" Tag="none" Checked="OnPageTurnEffectChoiceChecked"/>
-                                    </UniformGrid>
-                                </StackPanel>
-                                <StackPanel x:Name="TextAppearancePanel">
-                                    <Grid Margin="0,0,0,9">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="字号" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                        <Button x:Name="FontSizeDecreaseButton" Grid.Column="1" Content="−" Tag="-1"
-                                                Style="{StaticResource ReaderAction}" Width="30" MinHeight="30" Padding="0"
-                                                FontSize="16" Margin="0" AutomationProperties.Name="减小字号"
-                                                ToolTip="减小字号（Ctrl+−）" Click="OnStepFontSize"/>
-                                        <Slider x:Name="FontSizeSlider" Grid.Column="2" VerticalAlignment="Center" Margin="8,0,4,0"
-                                                Minimum="12" Maximum="44" TickFrequency="1" IsSnapToTickEnabled="True"
-                                                AutomationProperties.Name="字号" AutomationProperties.HelpText="Ctrl+加号增大，Ctrl+减号缩小，Ctrl+0 恢复默认字号。"
-                                                ValueChanged="OnFontSizeChanged"/>
-                                        <TextBlock x:Name="FontSizeLabel" Grid.Column="3" MinWidth="27" VerticalAlignment="Center"
-                                                   TextAlignment="Center" Foreground="{DynamicResource MutedInk}" Text="18"/>
-                                        <Button x:Name="FontSizeIncreaseButton" Grid.Column="4" Content="+" Tag="1"
-                                                Style="{StaticResource ReaderAction}" Width="30" MinHeight="30" Padding="0"
-                                                FontSize="16" Margin="0" AutomationProperties.Name="增大字号"
-                                                ToolTip="增大字号（Ctrl+加号）" Click="OnStepFontSize"/>
-                                    </Grid>
+                                <StackPanel x:Name="ReaderPageLayoutOptions">
                                     <DockPanel Margin="0,0,0,4">
                                         <TextBlock Text="页面布局" FontWeight="SemiBold" DockPanel.Dock="Left"/>
                                         <TextBlock x:Name="ReaderLayoutStatus" TextAlignment="Right"
                                                    Foreground="{DynamicResource MutedInk}" TextTrimming="CharacterEllipsis"/>
                                     </DockPanel>
-                                    <UniformGrid x:Name="ReaderLayoutChoices" Columns="3" Margin="0,0,-4,10"
+                                    <UniformGrid x:Name="ReaderLayoutChoices" Columns="3" Margin="0,0,-4,4"
                                                  AutomationProperties.Name="页面布局" KeyboardNavigation.DirectionalNavigation="Cycle">
                                         <RadioButton x:Name="ReaderLayoutAuto" Style="{StaticResource ReaderLayoutChoice}"
                                                      Content="自动" Tag="auto" Checked="OnReaderLayoutChecked"
@@ -2574,160 +2542,196 @@
                                                      AutomationProperties.HelpText="并排显示两页。窗口空间不足时暂用单页。"
                                                      ToolTip="并排显示两页。窗口空间不足时暂用单页。"/>
                                     </UniformGrid>
-                                    <DockPanel Margin="0,0,0,5">
-                                        <Button x:Name="RestoreCustomTypographyButton" DockPanel.Dock="Right"
-                                                Style="{StaticResource ReaderAction}" MinHeight="25" Padding="6,1" Margin="0"
-                                                FontSize="12" Content="恢复自定义" Visibility="Collapsed"
-                                                AutomationProperties.Name="恢复自定义排版" Click="OnRestoreCustomTypography"/>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="排版预设" FontWeight="SemiBold"/>
-                                            <TextBlock x:Name="TypographyPresetStatus" Text="已自定义" Visibility="Collapsed"
-                                                       Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource MutedInk}"/>
+                                </StackPanel>
+                                <Expander x:Name="TypographyDetails" Header="更多外观" Foreground="{DynamicResource MainInk}"
+                                          AutomationProperties.Name="更多阅读外观设置">
+                                    <StackPanel Margin="0,5,0,0">
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto" MinWidth="61"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="亮度" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                            <Slider x:Name="ReaderBrightnessSlider" Grid.Column="1" VerticalAlignment="Center"
+                                                    Minimum="70" Maximum="100" Value="100" SmallChange="5" LargeChange="10"
+                                                    TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnReaderBrightnessChanged"
+                                                    AutomationProperties.Name="阅读亮度" AutomationProperties.HelpText="调整书页显示亮度。"/>
+                                            <TextBlock Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
+                                                       Foreground="{DynamicResource MutedInk}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{Binding Value, ElementName=ReaderBrightnessSlider, StringFormat={}{0:0}%}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsEnabled, ElementName=ReaderBrightnessSlider}" Value="False">
+                                                                <Setter Property="Text" Value="系统对比度"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
+                                        <CheckBox x:Name="BothPageEdgesAdvanceCheckBox" Content="两侧页边均前进" Margin="0,0,0,10"
+                                                  Visibility="Collapsed" VerticalContentAlignment="Center"
+                                                  AutomationProperties.HelpText="点击或轻触任一页边前进。方向键和滑动仍可返回上一页。"
+                                                  ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
+                                                  Checked="OnBothPageEdgesAdvanceChanged" Unchecked="OnBothPageEdgesAdvanceChanged"/>
+                                        <StackPanel x:Name="PageTurnEffectSection" Margin="0,0,0,10" Visibility="Collapsed">
+                                            <DockPanel Margin="0,0,0,5">
+                                                <TextBlock Text="翻页效果" FontWeight="SemiBold" DockPanel.Dock="Left"/>
+                                                <TextBlock x:Name="PageTurnSystemStatus" Text="Windows 动画已关闭" TextAlignment="Right"
+                                                           Foreground="{DynamicResource MutedInk}" Visibility="Collapsed"/>
+                                            </DockPanel>
+                                            <UniformGrid x:Name="PageTurnEffectChoices" Columns="3" Margin="0,0,-4,0"
+                                                         AutomationProperties.Name="翻页效果" KeyboardNavigation.DirectionalNavigation="Cycle">
+                                                <RadioButton x:Name="PageTurnPaperChoice" Style="{StaticResource ReaderAppearanceChoice}"
+                                                             GroupName="ReaderTurnEffect" Content="纸页翻动" Tag="paper" Checked="OnPageTurnEffectChoiceChecked"/>
+                                                <RadioButton x:Name="PageTurnFadeChoice" Style="{StaticResource ReaderAppearanceChoice}"
+                                                             GroupName="ReaderTurnEffect" Content="快速淡入" Tag="fade" Checked="OnPageTurnEffectChoiceChecked"/>
+                                                <RadioButton x:Name="PageTurnNoneChoice" Style="{StaticResource ReaderAppearanceChoice}"
+                                                             GroupName="ReaderTurnEffect" Content="无动效" Tag="none" Checked="OnPageTurnEffectChoiceChecked"/>
+                                            </UniformGrid>
                                         </StackPanel>
-                                    </DockPanel>
-                                    <UniformGrid x:Name="TypographyPresets" Columns="3" Margin="0,0,-6,8"
-                                                 KeyboardNavigation.DirectionalNavigation="Cycle">
-                                        <RadioButton Style="{StaticResource TypographyPresetChoice}" GroupName="ReaderTypographyPreset"
-                                                     Tag="classic" AutomationProperties.Name="经典排版"
-                                                     AutomationProperties.HelpText="书籍衬线字体和常规页边距。"
-                                                     ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
-                                                     Checked="OnTypographyPresetChecked">
-                                            <StackPanel>
-                                                <Border Style="{StaticResource TypographyPresetSample}">
-                                                    <Path Data="M0,0 L28,0 M0,5 L28,5 M0,10 L20,10" Stretch="Uniform"
-                                                          Width="28" Height="13" Stroke="{DynamicResource MutedInk}" StrokeThickness="1.2"
-                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </Border>
-                                                <TextBlock Text="经典" FontSize="12" HorizontalAlignment="Center"/>
-                                            </StackPanel>
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource TypographyPresetChoice}" GroupName="ReaderTypographyPreset"
-                                                     Tag="airy" AutomationProperties.Name="舒展排版"
-                                                     AutomationProperties.HelpText="较宽的页边距和更疏的行距。"
-                                                     ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
-                                                     Checked="OnTypographyPresetChecked">
-                                            <StackPanel>
-                                                <Border Style="{StaticResource TypographyPresetSample}">
-                                                    <Path Data="M0,0 L27,0 M0,8 L23,8 M0,16 L16,16" Stretch="Uniform"
-                                                          Width="27" Height="16" Stroke="{DynamicResource MutedInk}" StrokeThickness="1.2"
-                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </Border>
-                                                <TextBlock Text="舒展" FontSize="12" HorizontalAlignment="Center"/>
-                                            </StackPanel>
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource TypographyPresetChoice}" GroupName="ReaderTypographyPreset"
-                                                     Tag="bold" AutomationProperties.Name="醒目排版"
-                                                     AutomationProperties.HelpText="使用系统字体并加粗正文。"
-                                                     ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
-                                                     Checked="OnTypographyPresetChecked">
-                                            <StackPanel>
-                                                <Border Style="{StaticResource TypographyPresetSample}">
-                                                    <Path Data="M0,0 L30,0 M0,6 L25,6 M0,12 L20,12" Stretch="Uniform"
-                                                          Width="31" Height="15" Stroke="{DynamicResource MainInk}" StrokeThickness="2.4"
-                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </Border>
-                                                <TextBlock Text="醒目" FontSize="12" HorizontalAlignment="Center"/>
-                                            </StackPanel>
-                                        </RadioButton>
-                                    </UniformGrid>
-                                    <Expander x:Name="TypographyDetails" Header="详细排版" Foreground="{DynamicResource MainInk}"
-                                              AutomationProperties.Name="详细排版设置">
-                                        <StackPanel Margin="0,5,0,0">
-                                            <Grid TextElement.Foreground="{DynamicResource MainInk}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="66"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="38"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                </Grid.RowDefinitions>
-                                                <TextBlock VerticalAlignment="Center" Text="字体"/>
-                                                <ComboBox x:Name="FontPicker" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4"
-                                                          AutomationProperties.Name="字体" SelectionChanged="OnFontChanged">
-                                                    <ComboBoxItem x:Name="BookFontOption" Content="书籍衬线" Tag="book"/>
-                                                    <ComboBoxItem Content="宋体" Tag="serif"/>
-                                                    <ComboBoxItem Content="系统字体" Tag="system-ui"/>
-                                                    <ComboBoxItem Content="Georgia" Tag="Georgia"/>
-                                                    <ComboBoxItem Content="无衬线字体" Tag="sans-serif"/>
-                                                </ComboBox>
-                                                <WrapPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,4">
-                                                    <CheckBox x:Name="ReaderBoldToggle" Margin="0,2,18,2" VerticalContentAlignment="Center"
-                                                              Content="加粗正文" AutomationProperties.Name="加粗正文"
-                                                              Foreground="{DynamicResource MainInk}"
-                                                              Checked="OnReaderBoldChanged" Unchecked="OnReaderBoldChanged"/>
-                                                    <CheckBox x:Name="ReaderHyphenationCheckBox" Margin="0,2" VerticalContentAlignment="Center"
-                                                              Content="英文自动断字" AutomationProperties.Name="英文自动断字"
-                                                              AutomationProperties.HelpText="在行末按英语规则拆分长词，可减少空白。"
+                                        <StackPanel x:Name="TextAppearancePanel">
+                                            <DockPanel Margin="0,0,0,5">
+                                                <Button x:Name="RestoreCustomTypographyButton" DockPanel.Dock="Right"
+                                                        Style="{StaticResource ReaderAction}" MinHeight="25" Padding="6,1" Margin="0"
+                                                        FontSize="12" Content="恢复自定义" Visibility="Collapsed"
+                                                        AutomationProperties.Name="恢复自定义排版" Click="OnRestoreCustomTypography"/>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="排版预设" FontWeight="SemiBold"/>
+                                                    <TextBlock x:Name="TypographyPresetStatus" Text="已自定义" Visibility="Collapsed"
+                                                               Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource MutedInk}"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <UniformGrid x:Name="TypographyPresets" Columns="3" Margin="0,0,-6,8"
+                                                         KeyboardNavigation.DirectionalNavigation="Cycle">
+                                                <RadioButton Style="{StaticResource TypographyPresetChoice}" GroupName="ReaderTypographyPreset"
+                                                             Tag="classic" AutomationProperties.Name="经典排版"
+                                                             AutomationProperties.HelpText="书籍衬线字体和常规页边距。"
+                                                             ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
+                                                             Checked="OnTypographyPresetChecked">
+                                                    <StackPanel>
+                                                        <Border Style="{StaticResource TypographyPresetSample}">
+                                                            <Path Data="M0,0 L28,0 M0,5 L28,5 M0,10 L20,10" Stretch="Uniform"
+                                                                  Width="28" Height="13" Stroke="{DynamicResource MutedInk}" StrokeThickness="1.2"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <TextBlock Text="经典" FontSize="12" HorizontalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource TypographyPresetChoice}" GroupName="ReaderTypographyPreset"
+                                                             Tag="airy" AutomationProperties.Name="舒展排版"
+                                                             AutomationProperties.HelpText="较宽的页边距和更疏的行距。"
+                                                             ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
+                                                             Checked="OnTypographyPresetChecked">
+                                                    <StackPanel>
+                                                        <Border Style="{StaticResource TypographyPresetSample}">
+                                                            <Path Data="M0,0 L27,0 M0,8 L23,8 M0,16 L16,16" Stretch="Uniform"
+                                                                  Width="27" Height="16" Stroke="{DynamicResource MutedInk}" StrokeThickness="1.2"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <TextBlock Text="舒展" FontSize="12" HorizontalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource TypographyPresetChoice}" GroupName="ReaderTypographyPreset"
+                                                             Tag="bold" AutomationProperties.Name="醒目排版"
+                                                             AutomationProperties.HelpText="使用系统字体并加粗正文。"
+                                                             ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
+                                                             Checked="OnTypographyPresetChecked">
+                                                    <StackPanel>
+                                                        <Border Style="{StaticResource TypographyPresetSample}">
+                                                            <Path Data="M0,0 L30,0 M0,6 L25,6 M0,12 L20,12" Stretch="Uniform"
+                                                                  Width="31" Height="15" Stroke="{DynamicResource MainInk}" StrokeThickness="2.4"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <TextBlock Text="醒目" FontSize="12" HorizontalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </RadioButton>
+                                            </UniformGrid>
+                                            <StackPanel Margin="0,5,0,0">
+                                                <Grid TextElement.Foreground="{DynamicResource MainInk}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="66"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="38"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <TextBlock VerticalAlignment="Center" Text="字体"/>
+                                                    <ComboBox x:Name="FontPicker" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4"
+                                                              AutomationProperties.Name="字体" SelectionChanged="OnFontChanged">
+                                                        <ComboBoxItem x:Name="BookFontOption" Content="书籍衬线" Tag="book"/>
+                                                        <ComboBoxItem Content="宋体" Tag="serif"/>
+                                                        <ComboBoxItem Content="系统字体" Tag="system-ui"/>
+                                                        <ComboBoxItem Content="Georgia" Tag="Georgia"/>
+                                                        <ComboBoxItem Content="无衬线字体" Tag="sans-serif"/>
+                                                    </ComboBox>
+                                                    <WrapPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,4">
+                                                        <CheckBox x:Name="ReaderBoldToggle" Margin="0,2,18,2" VerticalContentAlignment="Center"
+                                                                  Content="加粗正文" AutomationProperties.Name="加粗正文"
+                                                                  Foreground="{DynamicResource MainInk}"
+                                                                  Checked="OnReaderBoldChanged" Unchecked="OnReaderBoldChanged"/>
+                                                        <CheckBox x:Name="ReaderHyphenationCheckBox" Margin="0,2" VerticalContentAlignment="Center"
+                                                                  Content="英文自动断字" AutomationProperties.Name="英文自动断字"
+                                                                  AutomationProperties.HelpText="在行末按英语规则拆分长词，可减少空白。"
+                                                                  ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
+                                                                  Foreground="{DynamicResource MainInk}"
+                                                                  Checked="OnReaderHyphenationChanged" Unchecked="OnReaderHyphenationChanged"/>
+                                                    </WrapPanel>
+                                                    <TextBlock x:Name="ReaderLineSpacingLabel" Grid.Row="2" VerticalAlignment="Center" Text="行距"/>
+                                                    <Slider x:Name="ParagraphSlider" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center"
+                                                            Margin="0,7" Minimum="1.4" Maximum="2.2" TickFrequency=".2" IsSnapToTickEnabled="True"
+                                                            AutomationProperties.Name="行距" ValueChanged="OnParagraphSpacingChanged"/>
+                                                    <TextBlock Grid.Row="2" Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
+                                                               Foreground="{DynamicResource MutedInk}" Text="{Binding Value, ElementName=ParagraphSlider, StringFormat={}{0:0.0}}"/>
+                                                    <TextBlock Grid.Row="3" VerticalAlignment="Center" Text="词距"/>
+                                                    <Slider x:Name="WordSpacingSlider" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center"
+                                                            Margin="0,7" Minimum="80" Maximum="160" Value="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                                            AutomationProperties.Name="词距"
+                                                            AutomationProperties.HelpText="100% 使用字体原有词距。两端对齐会按行宽分配空白。"
+                                                            ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
+                                                            ValueChanged="OnWordSpacingChanged"/>
+                                                    <TextBlock Grid.Row="3" Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
+                                                               Foreground="{DynamicResource MutedInk}" Text="{Binding Value, ElementName=WordSpacingSlider, StringFormat={}{0:0}%}"/>
+                                                    <TextBlock Grid.Row="4" VerticalAlignment="Center" Text="段落对齐"/>
+                                                    <ComboBox x:Name="ParagraphAlignmentPicker" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4"
+                                                              AutomationProperties.Name="段落对齐" SelectionChanged="OnParagraphAlignmentChanged">
+                                                        <ComboBoxItem x:Name="DefaultParagraphAlignmentOption" Content="左对齐" Tag="left"/>
+                                                        <ComboBoxItem Content="两端对齐" Tag="justify"/>
+                                                    </ComboBox>
+                                                    <TextBlock Grid.Row="5" VerticalAlignment="Center" Text="页边距"/>
+                                                    <Slider x:Name="MarginSlider" Grid.Row="5" Grid.Column="1" VerticalAlignment="Center"
+                                                            Margin="0,7" Minimum="12" Maximum="52" TickFrequency="4" IsSnapToTickEnabled="True"
+                                                            AutomationProperties.Name="页边距" ValueChanged="OnMarginChanged"/>
+                                                    <TextBlock Grid.Row="5" Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
+                                                               Foreground="{DynamicResource MutedInk}" Text="{Binding Value, ElementName=MarginSlider, StringFormat={}{0:0}}"/>
+                                                    <TextBlock Grid.Row="6" VerticalAlignment="Center" Text="逐行辅助"/>
+                                                    <ComboBox x:Name="LineGuidePicker" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4"
+                                                              AutomationProperties.Name="逐行辅助"
+                                                              AutomationProperties.HelpText="点击正文或拖动行旁的拖柄。焦点在正文或拖柄时，按上、下方向键逐行移动。"
                                                               ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
-                                                              Foreground="{DynamicResource MainInk}"
-                                                              Checked="OnReaderHyphenationChanged" Unchecked="OnReaderHyphenationChanged"/>
-                                                </WrapPanel>
-                                                <TextBlock x:Name="ReaderLineSpacingLabel" Grid.Row="2" VerticalAlignment="Center" Text="行距"/>
-                                                <Slider x:Name="ParagraphSlider" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center"
-                                                        Margin="0,7" Minimum="1.4" Maximum="2.2" TickFrequency=".2" IsSnapToTickEnabled="True"
-                                                        AutomationProperties.Name="行距" ValueChanged="OnParagraphSpacingChanged"/>
-                                                <TextBlock Grid.Row="2" Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
-                                                           Foreground="{DynamicResource MutedInk}" Text="{Binding Value, ElementName=ParagraphSlider, StringFormat={}{0:0.0}}"/>
-                                                <TextBlock Grid.Row="3" VerticalAlignment="Center" Text="词距"/>
-                                                <Slider x:Name="WordSpacingSlider" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center"
-                                                        Margin="0,7" Minimum="80" Maximum="160" Value="100" TickFrequency="5" IsSnapToTickEnabled="True"
-                                                        AutomationProperties.Name="词距"
-                                                        AutomationProperties.HelpText="100% 使用字体原有词距。两端对齐会按行宽分配空白。"
-                                                        ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
-                                                        ValueChanged="OnWordSpacingChanged"/>
-                                                <TextBlock Grid.Row="3" Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
-                                                           Foreground="{DynamicResource MutedInk}" Text="{Binding Value, ElementName=WordSpacingSlider, StringFormat={}{0:0}%}"/>
-                                                <TextBlock Grid.Row="4" VerticalAlignment="Center" Text="段落对齐"/>
-                                                <ComboBox x:Name="ParagraphAlignmentPicker" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4"
-                                                          AutomationProperties.Name="段落对齐" SelectionChanged="OnParagraphAlignmentChanged">
-                                                    <ComboBoxItem x:Name="DefaultParagraphAlignmentOption" Content="左对齐" Tag="left"/>
-                                                    <ComboBoxItem Content="两端对齐" Tag="justify"/>
-                                                </ComboBox>
-                                                <TextBlock Grid.Row="5" VerticalAlignment="Center" Text="页边距"/>
-                                                <Slider x:Name="MarginSlider" Grid.Row="5" Grid.Column="1" VerticalAlignment="Center"
-                                                        Margin="0,7" Minimum="12" Maximum="52" TickFrequency="4" IsSnapToTickEnabled="True"
-                                                        AutomationProperties.Name="页边距" ValueChanged="OnMarginChanged"/>
-                                                <TextBlock Grid.Row="5" Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"
-                                                           Foreground="{DynamicResource MutedInk}" Text="{Binding Value, ElementName=MarginSlider, StringFormat={}{0:0}}"/>
-                                                <TextBlock Grid.Row="6" VerticalAlignment="Center" Text="逐行辅助"/>
-                                                <ComboBox x:Name="LineGuidePicker" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4"
-                                                          AutomationProperties.Name="逐行辅助"
-                                                          AutomationProperties.HelpText="点击正文或拖动行旁的拖柄。焦点在正文或拖柄时，按上、下方向键逐行移动。"
-                                                          ToolTip="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
-                                                          SelectionChanged="OnLineGuideChanged">
-                                                    <ComboBoxItem Content="关闭" Tag="off"/>
-                                                    <ComboBoxItem Content="轻度淡化" Tag="soft"/>
-                                                    <ComboBoxItem Content="明显淡化" Tag="strong"/>
-                                                </ComboBox>
-                                            </Grid>
-                                            <Button x:Name="ResetTypographyButton" Style="{StaticResource ReaderAction}" HorizontalAlignment="Right" MinHeight="27"
-                                                    Padding="8,2" FontSize="12" Margin="0,5,0,0"
-                                                    Content="恢复此预设默认" AutomationProperties.Name="恢复当前排版预设默认值" Click="OnResetTypography"/>
+                                                              SelectionChanged="OnLineGuideChanged">
+                                                        <ComboBoxItem Content="关闭" Tag="off"/>
+                                                        <ComboBoxItem Content="轻度淡化" Tag="soft"/>
+                                                        <ComboBoxItem Content="明显淡化" Tag="strong"/>
+                                                    </ComboBox>
+                                                </Grid>
+                                                <Button x:Name="ResetTypographyButton" Style="{StaticResource ReaderAction}" HorizontalAlignment="Right" MinHeight="27"
+                                                        Padding="8,2" FontSize="12" Margin="0,5,0,0"
+                                                        Content="恢复此预设默认" AutomationProperties.Name="恢复当前排版预设默认值" Click="OnResetTypography"/>
+                                            </StackPanel>
                                         </StackPanel>
-                                    </Expander>
-                                </StackPanel>
-                                <StackPanel x:Name="PdfAppearancePanel" Visibility="Collapsed">
-                                    <DockPanel>
-                                        <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0"
-                                                   Text="显示方式" Foreground="{DynamicResource MainInk}"/>
-                                        <ComboBox x:Name="ZoomPicker" AutomationProperties.Name="PDF 显示方式" SelectionChanged="OnZoomChanged">
-                                            <ComboBoxItem Content="适合页面" Tag="page"/>
-                                            <ComboBoxItem Content="适合宽度" Tag="width"/>
-                                            <ComboBoxItem Content="适合双页" Tag="spread"/>
-                                            <ComboBoxItem Content="150%" Tag="150"/>
-                                        </ComboBox>
-                                    </DockPanel>
-                                    <TextBlock x:Name="PdfLayoutStatus" Margin="0,5,0,0" Visibility="Collapsed"
-                                               Foreground="{DynamicResource MutedInk}"/>
-                                </StackPanel>
+                                    </StackPanel>
+                                </Expander>
                             </StackPanel>
                         </ScrollViewer>
                     </Border>

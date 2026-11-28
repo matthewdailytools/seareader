@@ -508,7 +508,8 @@ public partial class MainWindow : Window
         ReaderPaperBackdrop.Visibility = ReflowBrightnessMask.Visibility = pdf == null ? Visibility.Visible : Visibility.Collapsed;
         if (pdf == null) Paper.SetResourceReference(BackgroundProperty, "ReaderPaper");
         else Paper.Background = Brushes.Transparent;
-        TextAppearancePanel.Visibility = pdf == null ? Visibility.Visible : Visibility.Collapsed;
+        ReaderFontSizeRow.Visibility = ReaderPageLayoutOptions.Visibility = TextAppearancePanel.Visibility =
+            pdf == null ? Visibility.Visible : Visibility.Collapsed;
         PdfAppearancePanel.Visibility = pdf != null ? Visibility.Visible : Visibility.Collapsed;
         ContentsButton.Visibility = epub != null || pdf != null ? Visibility.Visible : Visibility.Collapsed;
         ContentsButton.Content = epub != null ? "目录" : "页码";

@@ -371,6 +371,12 @@ public partial class MainWindow
 
     private async void OnReaderWheel(object sender, MouseWheelEventArgs e)
     {
+        if (AppearancePopup.IsOpen)
+        {
+            if (e.OriginalSource is DependencyObject origin && PresentationSource.FromDependencyObject(origin) == readerGestureSource)
+                e.Handled = true;
+            return;
+        }
         if (PageJumpPanel.IsVisible)
         {
             e.Handled = !PageJumpPanel.IsMouseOver;

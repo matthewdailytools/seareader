@@ -364,6 +364,11 @@ public partial class MainWindow
         readerTouchpad?.Cancel();
         foreach (var device in readerContacts) device.Deactivated -= OnReaderTouchDeactivated;
         readerContacts.Clear();
+        ResetReaderWheelGestures();
+    }
+
+    private void ResetReaderWheelGestures()
+    {
         readerWheelDecision?.Stop();
         readerWheelSwipe.Reset();
         ResetReaderScrollWheel();
@@ -400,7 +405,19 @@ public partial class MainWindow
         }
         if (message is not (MouseWheelMessage or HorizontalMouseWheelMessage) || book == null || !ReaderSurface.IsVisible)
             return IntPtr.Zero;
-        if ((wParam.ToInt64() & MouseControlFlag) == 0) readerTouchpad?.Cancel();
+        var wheelState = wParam.ToInt64();
+        if ((wheelState & MouseControlFlag) == 0) readerTouchpad?.Cancel();
+        var position = lParam.ToInt64();
+        var cursor = new Point((short)position, (short)(position >> 16));
+        if (AppearancePopup.IsOpen)
+        {
+            var pickerOpen = AppearanceDropDownIsOpen;
+            if (message == MouseWheelMessage && !pickerOpen &&
+                (wheelState & (MouseShiftFlag | MouseControlFlag)) == 0 && Keyboard.Modifiers == ModifierKeys.None)
+                ScrollAppearanceFromOwnerWheel(cursor, (short)(wheelState >> 16));
+            handled = message == HorizontalMouseWheelMessage || !pickerOpen;
+            return IntPtr.Zero;
+        }
         if (PageJumpPanel.IsVisible)
         {
             handled = !PageJumpPanel.IsMouseOver;
@@ -409,10 +426,7 @@ public partial class MainWindow
         if (InOverlay || Keyboard.Modifiers != ModifierKeys.None ||
             readerContacts.Count != 0 || Within<ScrollBar>(Mouse.DirectlyOver as DependencyObject)) return IntPtr.Zero;
 
-        var position = lParam.ToInt64();
-        var cursor = new Point((short)position, (short)(position >> 16));
         if (!OnReaderPaper(SpreadPageContent.PointFromScreen(cursor))) return IntPtr.Zero;
-        var wheelState = wParam.ToInt64();
         if ((wheelState & (MouseShiftFlag | MouseControlFlag)) != 0)
         {
             // Touchpad pinch promotion can carry MK_CONTROL without a physical key press.

@@ -14,6 +14,8 @@ public partial class MainWindow
     private static Task readerLayoutWrite = Task.CompletedTask;
     private (ReaderLocation Page, ReaderLocation Scroll)? scrollFlowEntry;
     private (PdfViewportAnchor Original, PdfViewportAnchor Displayed)? pdfFlowEntry;
+    private bool AppearanceDropDownIsOpen => FontPicker.IsDropDownOpen || ZoomPicker.IsDropDownOpen ||
+        LineGuidePicker.IsDropDownOpen || ParagraphAlignmentPicker.IsDropDownOpen;
 
     private void OnToggleAppearance(object sender, RoutedEventArgs e)
     {
@@ -26,6 +28,7 @@ public partial class MainWindow
         ClosePanel(false);
         ClosePageJump();
         DismissInlineSelection();
+        ResetReaderWheelGestures();
         TypographyDetails.IsExpanded = false;
         UpdateAppearancePopupBounds();
         AppearancePopup.CustomPopupPlacementCallback = PlaceReaderAppearance;
@@ -84,6 +87,19 @@ public partial class MainWindow
     {
         AppearanceButton.LayoutUpdated -= OnAppearanceAnchorLayoutUpdated;
         AppearancePopup.Closed -= OnAppearancePopupClosed;
+    }
+
+    private void ScrollAppearanceFromOwnerWheel(Point screenPoint, int delta)
+    {
+        if (delta == 0 || PresentationSource.FromVisual(AppearancePopupFrame) == null ||
+            !new Rect(AppearancePopupFrame.RenderSize).Contains(AppearancePopupFrame.PointFromScreen(screenPoint)))
+            return;
+
+        // A wheel message can reach the reading HWND even when its screen position is over the popup.
+        AppearanceScroll.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta)
+        {
+            RoutedEvent = Mouse.MouseWheelEvent
+        });
     }
 
     private async void OnReaderFlowChoiceChecked(object sender, RoutedEventArgs e)
@@ -164,8 +180,7 @@ public partial class MainWindow
             if (!e.IsRepeat) await ToggleReaderFullScreenAsync();
             return;
         }
-        if (FontPicker.IsDropDownOpen || ZoomPicker.IsDropDownOpen || LineGuidePicker.IsDropDownOpen ||
-            ParagraphAlignmentPicker.IsDropDownOpen) return;
+        if (AppearanceDropDownIsOpen) return;
         if (HandleReaderNavigationShortcut(e, modifiers)) return;
         if (HandleFontSizeShortcut(e, modifiers) || e.Key != Key.Escape) return;
         e.Handled = true;
