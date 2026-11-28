@@ -18,6 +18,11 @@ internal static partial class ReaderStartupSpreadSmoke
     private const uint Sizing = 0x0214;
     private const uint ExitSizeMove = 0x0232;
     private const uint ResizeInPlace = 0x0016; // SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+    private const uint SystemCommand = 0x0112;
+    private const int MaximizeCommand = 0xf030;
+    private const uint NonClientHitTest = 0x0084;
+    private const uint NonClientDoubleClick = 0x00a3;
+    private const int CaptionHit = 2;
 
     private static async Task VerifyLiveResize(MainWindow reader, Grid stage, Border paper, Border facingPaper,
         RichTextBox primary, RichTextBox facing, bool crossChapter)
@@ -57,7 +62,95 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         var prefix = crossChapter ? "EPUB " : "";
         await Resize(prefix + "wide-to-narrow", false, (460, wide.Height + 64));
+        if (!crossChapter) await VerifyMaximizeAndRestore();
         await Resize(prefix + "narrow-to-wide", true, wide);
+
+        async Task VerifyMaximizeAndRestore()
+        {
+            Require(!IsZoomed(hwnd) && stage.ActualWidth < 560, "Native maximize starts with an ordinary narrow reading window.");
+            var normal = stage.RenderSize;
+            var normalPaper = ReadExposedPaper(false);
+            if (!GetWindowRect(hwnd, out var normalWindow)) throw new Win32Exception();
+            await ChangeWindowState("system maximize", true,
+                () => SendResizeMessage(hwnd, SystemCommand, MaximizeCommand, -1));
+            if (!GetWindowRect(hwnd, out var maximizedWindow)) throw new Win32Exception();
+            Require(maximizedWindow.Right - maximizedWindow.Left > normalWindow.Right - normalWindow.Left,
+                "WM_SYSCOMMAND maximizes the actual HWND and expands the reading area.");
+            await ChangeWindowState("caption double-click restore", false, () =>
+            {
+                var title = Named<TextBlock>(reader, "ReaderTitle");
+                Require(Painted(title), "The maximized reader has a visible title for the native double-click.");
+                var screen = title.PointToScreen(new Point(title.ActualWidth / 2, title.ActualHeight / 2));
+                var position = (nint)(int)((uint)(ushort)(int)Math.Round(screen.X) | ((uint)(ushort)(int)Math.Round(screen.Y) << 16));
+                Require(SendResizeMessage(hwnd, NonClientHitTest, 0, position) == CaptionHit,
+                    "The maximized book title is an actual native HTCAPTION target.");
+                SendResizeMessage(hwnd, NonClientDoubleClick, CaptionHit, position);
+            });
+            if (!GetWindowRect(hwnd, out var restoredWindow)) throw new Win32Exception();
+            Console.WriteLine($"Native normal {normalWindow}, maximized {maximizedWindow}, restored {restoredWindow}.");
+            Require(!IsZoomed(hwnd) && ReadExposedPaper(false) == normalPaper &&
+                restoredWindow.Left == normalWindow.Left && restoredWindow.Top == normalWindow.Top &&
+                restoredWindow.Right == normalWindow.Right && restoredWindow.Bottom == normalWindow.Bottom,
+                "Caption double-click restores the original native window rectangle and single-page paper.");
+
+            async Task ChangeWindowState(string name, bool maximize, Action command)
+            {
+                var before = stage.RenderSize;
+                var beforePaper = ReadExposedPaper(!maximize);
+                var lastRender = TimeSpan.MinValue;
+                var maskedFrames = 0;
+                var shownFrames = 0;
+                Exception? failure = null;
+                BitmapSource? retained = null;
+                (Rect Primary, Rect? Facing)? exposed = null;
+                bool TargetReached() => IsZoomed(hwnd) == maximize && (maximize
+                    ? stage.ActualWidth > normal.Width + 200
+                    : Math.Abs(stage.ActualWidth - normal.Width) < 1 && Math.Abs(stage.ActualHeight - normal.Height) < 1);
+
+                void Observe(object? sender, EventArgs args)
+                {
+                    if (failure != null || args is not RenderingEventArgs frame || frame.RenderingTime == lastRender) return;
+                    lastRender = frame.RenderingTime;
+                    try
+                    {
+                        if (Painted(surface))
+                        {
+                            retained ??= image.Source as BitmapSource;
+                            CheckCoveredFrame(retained);
+                            maskedFrames++;
+                        }
+                        else if (TargetReached())
+                        {
+                            var geometry = ReadExposedPaper(maximize);
+                            if (exposed is { } previous && geometry != previous)
+                                throw new InvalidOperationException("Paper geometry changed after the system resize was exposed.");
+                            exposed = geometry;
+                            shownFrames++;
+                        }
+                        else if (stage.RenderSize != before || ReadExposedPaper(!maximize) != beforePaper)
+                            throw new InvalidOperationException("A provisional paper frame was exposed before the native state change settled.");
+                    }
+                    catch (Exception error) { failure = error; }
+                }
+
+                CompositionTarget.Rendering += Observe;
+                try
+                {
+                    command();
+                    if (surface.IsVisible) retained ??= image.Source as BitmapSource;
+                    await Wait(() => failure != null || shownFrames >= 3, $"{name} reaches the actual OS state and three stable WPF frames", 8);
+                    if (failure != null) throw new InvalidOperationException(name + " composition frame", failure);
+                    Require(retained != null && TargetReached() && !Painted(surface),
+                        $"{name} retains a resize snapshot and reveals the expected paper at canonical anchor {origin}.");
+                }
+                finally
+                {
+                    CompositionTarget.Rendering -= Observe;
+                    Console.WriteLine($"{name}: zoomed {IsZoomed(hwnd)}, client {before} → {stage.RenderSize}; " +
+                        $"snapshot captured {retained != null}, {maskedFrames} covered and {shownFrames} settled frames.");
+                }
+            }
+        }
 
         async Task Resize(string name, bool paired, params (int Width, int Height)[] sizes)
         {
@@ -77,39 +170,13 @@ internal static partial class ReaderStartupSpreadSmoke
                 {
                     if (Painted(surface))
                     {
-                        if (image.Source is not BitmapSource { PixelWidth: > 0, PixelHeight: > 0 } bitmap || !Painted(image) ||
-                            !ReferenceEquals(bitmap, retained))
-                            throw new InvalidOperationException("Resize overlay did not keep its original paper bitmap.");
-                        if (!CoversLivePaper(surface, lane, paper) || Painted(facingPaper) && !CoversLivePaper(surface, lane, facingPaper))
-                            throw new InvalidOperationException("Live paper is exposed beside or through the resize snapshot.");
+                        CheckCoveredFrame(retained);
                         maskedFrames++;
                         return;
                     }
                     if (dragging)
                         throw new InvalidOperationException("The resize snapshot stopped covering the reader during the native size move.");
-                    var primaryChapter = Read<int>(reader, "chapter");
-                    var primaryRows = Rows(reader, "visibleRows");
-                    if (!Painted(paper) || Painted(facingPaper) != paired || Read<bool>(reader, "HasSpread") != paired ||
-                        ReadLayoutAnchor() != origin ||
-                        !(primaryChapter == chapter && SourceOnLeaf(primary, primaryRows, origin.Offset)) &&
-                        !FacingContains(chapter, origin.Offset))
-                        throw new InvalidOperationException($"Exposed reflow has wrong page roles or lost the visible source {origin}.");
-                    if (paired)
-                    {
-                        var facingPage = Read<object>(reader, "facingPage");
-                        var left = ReadLeaf(primary, primaryChapter, primaryRows);
-                        var right = ReadLeaf(facing, Read<int>(facingPage, "Chapter"), Rows(facingPage, "Rows"));
-                        var balanced = crossChapter
-                            ? left is { Chapter: 0, FirstOffset: 0 } && left.Text.StartsWith("C1-OPEN", StringComparison.Ordinal) &&
-                              right is { Chapter: 1, FirstOffset: 0 } && right.Text.StartsWith("C2-OPEN", StringComparison.Ordinal)
-                            : left.Chapter == right.Chapter && left.FollowingOffset == right.FirstOffset &&
-                              left.FirstOffset >= 0 && right.FirstOffset > left.FirstOffset;
-                        if (!balanced)
-                            throw new InvalidOperationException("The exposed spread repeats, omits or blanks a page at its seam.");
-                    }
-                    else if (crossChapter && !ReadLeaf(primary, primaryChapter, primaryRows).Text.StartsWith("C2-OPEN", StringComparison.Ordinal))
-                        throw new InvalidOperationException("The narrow EPUB leaf does not show the original second chapter.");
-                    var geometry = (Bounds(stage, paper), paired ? (Rect?)Bounds(stage, facingPaper) : null);
+                    var geometry = ReadExposedPaper(paired);
                     if (exposedGeometry is { } previous && geometry != previous)
                         throw new InvalidOperationException("Paper geometry changed again after the resize snapshot cleared.");
                     exposedGeometry = geometry;
@@ -158,6 +225,42 @@ internal static partial class ReaderStartupSpreadSmoke
                 Console.WriteLine($"{name}: client {stage.ActualWidth:F1}×{stage.ActualHeight:F1} DIP; " +
                     $"{maskedFrames} covered and {shownFrames} settled composition frames.");
             }
+        }
+
+        void CheckCoveredFrame(BitmapSource? retained)
+        {
+            if (image.Source is not BitmapSource { PixelWidth: > 0, PixelHeight: > 0 } bitmap || !Painted(image) ||
+                !ReferenceEquals(bitmap, retained))
+                throw new InvalidOperationException("Resize overlay did not keep its original paper bitmap.");
+            if (!CoversLivePaper(surface, lane, paper) || Painted(facingPaper) && !CoversLivePaper(surface, lane, facingPaper))
+                throw new InvalidOperationException("Live paper is exposed beside or through the resize snapshot.");
+        }
+
+        (Rect Primary, Rect? Facing) ReadExposedPaper(bool paired)
+        {
+            var primaryChapter = Read<int>(reader, "chapter");
+            var primaryRows = Rows(reader, "visibleRows");
+            if (!Painted(paper) || Painted(facingPaper) != paired || Read<bool>(reader, "HasSpread") != paired ||
+                ReadLayoutAnchor() != origin ||
+                !(primaryChapter == chapter && SourceOnLeaf(primary, primaryRows, origin.Offset)) &&
+                !FacingContains(chapter, origin.Offset))
+                throw new InvalidOperationException($"Exposed reflow has wrong page roles or lost the visible source {origin}.");
+            if (paired)
+            {
+                var facingPage = Read<object>(reader, "facingPage");
+                var left = ReadLeaf(primary, primaryChapter, primaryRows);
+                var right = ReadLeaf(facing, Read<int>(facingPage, "Chapter"), Rows(facingPage, "Rows"));
+                var balanced = crossChapter
+                    ? left is { Chapter: 0, FirstOffset: 0 } && left.Text.StartsWith("C1-OPEN", StringComparison.Ordinal) &&
+                      right is { Chapter: 1, FirstOffset: 0 } && right.Text.StartsWith("C2-OPEN", StringComparison.Ordinal)
+                    : left.Chapter == right.Chapter && left.FollowingOffset == right.FirstOffset &&
+                      left.FirstOffset >= 0 && right.FirstOffset > left.FirstOffset;
+                if (!balanced)
+                    throw new InvalidOperationException("The exposed spread repeats, omits or blanks a page at its seam.");
+            }
+            else if (crossChapter && !ReadLeaf(primary, primaryChapter, primaryRows).Text.StartsWith("C2-OPEN", StringComparison.Ordinal))
+                throw new InvalidOperationException("The narrow EPUB leaf does not show the original second chapter.");
+            return (Bounds(stage, paper), paired ? Bounds(stage, facingPaper) : null);
         }
 
         bool FacingContains(int originalChapter, int offset) => Painted(facingPaper) &&
@@ -222,7 +325,11 @@ internal static partial class ReaderStartupSpreadSmoke
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct WindowRectangle { public int Left, Top, Right, Bottom; }
+    private struct WindowRectangle
+    {
+        public int Left, Top, Right, Bottom;
+        public override readonly string ToString() => $"({Left},{Top})–({Right},{Bottom})";
+    }
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendResizeMessage(nint window, uint message, nint wParam, nint lParam);
@@ -240,4 +347,8 @@ internal static partial class ReaderStartupSpreadSmoke
 
     [DllImport("user32.dll")]
     private static extern nint SetActiveWindow(nint window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsZoomed(nint window);
 }
