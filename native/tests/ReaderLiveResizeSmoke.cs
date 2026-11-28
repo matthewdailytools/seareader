@@ -23,6 +23,7 @@ internal static partial class ReaderStartupSpreadSmoke
     private const uint NonClientHitTest = 0x0084;
     private const uint NonClientDoubleClick = 0x00a3;
     private const int CaptionHit = 2;
+    private const int F11 = 0x7a;
 
     private static async Task VerifyLiveResize(MainWindow reader, Grid stage, Border paper, Border facingPaper,
         RichTextBox primary, RichTextBox facing, bool crossChapter)
@@ -62,8 +63,13 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         var prefix = crossChapter ? "EPUB " : "";
         await Resize(prefix + "wide-to-narrow", false, (460, wide.Height + 64));
-        if (!crossChapter) await VerifyMaximizeAndRestore();
+        if (!crossChapter)
+        {
+            await VerifyMaximizeAndRestore();
+            await VerifyFullScreenRoundTrip("narrow TXT F11", windowedPaired: false);
+        }
         await Resize(prefix + "narrow-to-wide", true, wide);
+        if (crossChapter) await VerifyFullScreenRoundTrip("wide EPUB F11", windowedPaired: true);
 
         async Task VerifyMaximizeAndRestore()
         {
@@ -71,12 +77,15 @@ internal static partial class ReaderStartupSpreadSmoke
             var normal = stage.RenderSize;
             var normalPaper = ReadExposedPaper(false);
             if (!GetWindowRect(hwnd, out var normalWindow)) throw new Win32Exception();
-            await ChangeWindowState("system maximize", true,
+            await ObserveWindowTransition("system maximize", false, true,
+                () => IsZoomed(hwnd) && stage.ActualWidth > normal.Width + 200,
                 () => SendResizeMessage(hwnd, SystemCommand, MaximizeCommand, -1));
             if (!GetWindowRect(hwnd, out var maximizedWindow)) throw new Win32Exception();
             Require(maximizedWindow.Right - maximizedWindow.Left > normalWindow.Right - normalWindow.Left,
                 "WM_SYSCOMMAND maximizes the actual HWND and expands the reading area.");
-            await ChangeWindowState("caption double-click restore", false, () =>
+            await VerifyFullScreenRoundTrip("maximized TXT F11", windowedPaired: true);
+            await ObserveWindowTransition("caption double-click restore", true, false,
+                () => !IsZoomed(hwnd) && Math.Abs(stage.ActualWidth - normal.Width) < 1 && Math.Abs(stage.ActualHeight - normal.Height) < 1, () =>
             {
                 var title = Named<TextBlock>(reader, "ReaderTitle");
                 Require(Painted(title), "The maximized reader has a visible title for the native double-click.");
@@ -92,63 +101,90 @@ internal static partial class ReaderStartupSpreadSmoke
                 restoredWindow.Left == normalWindow.Left && restoredWindow.Top == normalWindow.Top &&
                 restoredWindow.Right == normalWindow.Right && restoredWindow.Bottom == normalWindow.Bottom,
                 "Caption double-click restores the original native window rectangle and single-page paper.");
+        }
 
-            async Task ChangeWindowState(string name, bool maximize, Action command)
+        async Task VerifyFullScreenRoundTrip(string name, bool windowedPaired)
+        {
+            Require(reader.IsActive && !Read<bool>(reader, "IsReaderFullScreen") && Read<bool>(reader, "HasIntegratedReaderCaption"),
+                $"{name} starts in the active native windowed reader.");
+            var priorClient = stage.RenderSize;
+            var priorPaper = ReadExposedPaper(windowedPaired);
+            var priorWindow = ReadPhysicalRectangle(hwnd);
+            var monitor = ReadPhysicalRectangle(hwnd, monitor: true);
+            var zoomed = IsZoomed(hwnd);
+
+            await ObserveWindowTransition(name + " enter", windowedPaired, true,
+                () => Read<bool>(reader, "IsReaderFullScreen") && !Read<bool>(reader, "switchingReaderFullScreen") &&
+                    reader.WindowStyle == WindowStyle.None && reader.ResizeMode == ResizeMode.NoResize &&
+                    !Read<bool>(reader, "HasIntegratedReaderCaption") && ReadPhysicalRectangle(hwnd).Equals(monitor), PressF11);
+            Require(ReadPhysicalRectangle(hwnd).Equals(monitor), $"{name} fullscreen HWND exactly fills native monitor {monitor}.");
+            await ObserveWindowTransition(name + " exit", true, windowedPaired,
+                () => !Read<bool>(reader, "IsReaderFullScreen") && !Read<bool>(reader, "switchingReaderFullScreen") &&
+                    Read<bool>(reader, "HasIntegratedReaderCaption") && IsZoomed(hwnd) == zoomed &&
+                    stage.RenderSize == priorClient && ReadPhysicalRectangle(hwnd).Equals(priorWindow), PressF11);
+            Require(ReadExposedPaper(windowedPaired) == priorPaper,
+                $"{name} returns to the latest window rectangle {priorWindow}, paper and visible source {origin}.");
+        }
+
+        void PressF11()
+        {
+            Require(reader.IsActive, "The F11 message is delivered to the active reading HWND.");
+            SendResizeMessage(hwnd, 0x0100, F11, 1);
+            SendResizeMessage(hwnd, 0x0101, F11, unchecked((int)0xc0000001));
+        }
+
+        async Task ObserveWindowTransition(string name, bool beforePaired, bool afterPaired, Func<bool> targetReached, Action command)
+        {
+            var before = stage.RenderSize;
+            var beforePaper = ReadExposedPaper(beforePaired);
+            var lastRender = TimeSpan.MinValue;
+            var maskedFrames = 0;
+            var shownFrames = 0;
+            Exception? failure = null;
+            BitmapSource? retained = null;
+            (Rect Primary, Rect? Facing)? exposed = null;
+
+            void Observe(object? sender, EventArgs args)
             {
-                var before = stage.RenderSize;
-                var beforePaper = ReadExposedPaper(!maximize);
-                var lastRender = TimeSpan.MinValue;
-                var maskedFrames = 0;
-                var shownFrames = 0;
-                Exception? failure = null;
-                BitmapSource? retained = null;
-                (Rect Primary, Rect? Facing)? exposed = null;
-                bool TargetReached() => IsZoomed(hwnd) == maximize && (maximize
-                    ? stage.ActualWidth > normal.Width + 200
-                    : Math.Abs(stage.ActualWidth - normal.Width) < 1 && Math.Abs(stage.ActualHeight - normal.Height) < 1);
-
-                void Observe(object? sender, EventArgs args)
-                {
-                    if (failure != null || args is not RenderingEventArgs frame || frame.RenderingTime == lastRender) return;
-                    lastRender = frame.RenderingTime;
-                    try
-                    {
-                        if (Painted(surface))
-                        {
-                            retained ??= image.Source as BitmapSource;
-                            CheckCoveredFrame(retained);
-                            maskedFrames++;
-                        }
-                        else if (TargetReached())
-                        {
-                            var geometry = ReadExposedPaper(maximize);
-                            if (exposed is { } previous && geometry != previous)
-                                throw new InvalidOperationException("Paper geometry changed after the system resize was exposed.");
-                            exposed = geometry;
-                            shownFrames++;
-                        }
-                        else if (stage.RenderSize != before || ReadExposedPaper(!maximize) != beforePaper)
-                            throw new InvalidOperationException("A provisional paper frame was exposed before the native state change settled.");
-                    }
-                    catch (Exception error) { failure = error; }
-                }
-
-                CompositionTarget.Rendering += Observe;
+                if (failure != null || args is not RenderingEventArgs frame || frame.RenderingTime == lastRender) return;
+                lastRender = frame.RenderingTime;
                 try
                 {
-                    command();
-                    if (surface.IsVisible) retained ??= image.Source as BitmapSource;
-                    await Wait(() => failure != null || shownFrames >= 3, $"{name} reaches the actual OS state and three stable WPF frames", 8);
-                    if (failure != null) throw new InvalidOperationException(name + " composition frame", failure);
-                    Require(retained != null && TargetReached() && !Painted(surface),
-                        $"{name} retains a resize snapshot and reveals the expected paper at canonical anchor {origin}.");
+                    if (Painted(surface))
+                    {
+                        retained ??= image.Source as BitmapSource;
+                        CheckCoveredFrame(retained);
+                        maskedFrames++;
+                    }
+                    else if (targetReached())
+                    {
+                        var geometry = ReadExposedPaper(afterPaired);
+                        if (exposed is { } previous && geometry != previous)
+                            throw new InvalidOperationException("Paper geometry changed after the system resize was exposed.");
+                        exposed = geometry;
+                        shownFrames++;
+                    }
+                    else if (stage.RenderSize != before || ReadExposedPaper(beforePaired) != beforePaper)
+                        throw new InvalidOperationException("A provisional paper frame was exposed before the native state change settled.");
                 }
-                finally
-                {
-                    CompositionTarget.Rendering -= Observe;
-                    Console.WriteLine($"{name}: zoomed {IsZoomed(hwnd)}, client {before} → {stage.RenderSize}; " +
-                        $"snapshot captured {retained != null}, {maskedFrames} covered and {shownFrames} settled frames.");
-                }
+                catch (Exception error) { failure = error; }
+            }
+
+            CompositionTarget.Rendering += Observe;
+            try
+            {
+                command();
+                if (surface.IsVisible) retained ??= image.Source as BitmapSource;
+                await Wait(() => failure != null || shownFrames >= 3, $"{name} reaches the actual OS state and three stable WPF frames", 8);
+                if (failure != null) throw new InvalidOperationException(name + " composition frame", failure);
+                Require(retained != null && targetReached() && !Painted(surface),
+                    $"{name} retains a resize snapshot and reveals the expected paper at canonical anchor {origin}.");
+            }
+            finally
+            {
+                CompositionTarget.Rendering -= Observe;
+                Console.WriteLine($"{name}: zoomed {IsZoomed(hwnd)}, fullscreen {Read<bool>(reader, "IsReaderFullScreen")}, client {before} → {stage.RenderSize}; " +
+                    $"snapshot captured {retained != null}, {maskedFrames} covered and {shownFrames} settled frames.");
             }
         }
 
@@ -324,11 +360,39 @@ internal static partial class ReaderStartupSpreadSmoke
         return !glyph.IsEmpty && glyph.Top >= top - .3 && glyph.Bottom <= top + viewport.ActualHeight + .3;
     }
 
+    private static WindowRectangle ReadPhysicalRectangle(nint hwnd, bool monitor = false)
+    {
+        var previousDpi = SetThreadDpiAwarenessContext(-4); // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        try
+        {
+            if (monitor)
+            {
+                var info = new NativeMonitorInfo { Size = Marshal.SizeOf<NativeMonitorInfo>() };
+                if (!GetMonitorInfo(MonitorFromWindow(hwnd, 2), ref info)) throw new Win32Exception();
+                return info.Monitor;
+            }
+            if (!GetWindowRect(hwnd, out var window)) throw new Win32Exception();
+            return window;
+        }
+        finally
+        {
+            if (previousDpi != 0) SetThreadDpiAwarenessContext(previousDpi);
+        }
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct WindowRectangle
     {
         public int Left, Top, Right, Bottom;
         public override readonly string ToString() => $"({Left},{Top})–({Right},{Bottom})";
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMonitorInfo
+    {
+        public int Size;
+        public WindowRectangle Monitor, WorkArea;
+        public uint Flags;
     }
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
@@ -351,4 +415,14 @@ internal static partial class ReaderStartupSpreadSmoke
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsZoomed(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern nint SetThreadDpiAwarenessContext(nint context);
+
+    [DllImport("user32.dll")]
+    private static extern nint MonitorFromWindow(nint hwnd, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(nint monitor, ref NativeMonitorInfo info);
 }
