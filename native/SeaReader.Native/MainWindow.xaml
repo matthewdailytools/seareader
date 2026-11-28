@@ -1198,8 +1198,9 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Border x:Name="ReaderHeader" Grid.RowSpan="2" Panel.ZIndex="2" VerticalAlignment="Top" SizeChanged="OnReaderHeaderSizeChanged"
-                    Visibility="Collapsed" MaxWidth="744" Margin="12,10,12,0">
+            <local:ReaderRegionBorder x:Name="ReaderHeader" Grid.RowSpan="2" Panel.ZIndex="2" VerticalAlignment="Top"
+                    SizeChanged="OnReaderHeaderSizeChanged" Visibility="Collapsed" MaxWidth="744" Margin="12,10,12,0"
+                    AutomationProperties.Name="阅读工具" AutomationProperties.AcceleratorKey="F6">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition x:Name="ReaderHeaderCaptionRow" Height="Auto"/>
@@ -1406,7 +1407,7 @@
                         </Border>
                     </StackPanel>
                 </Grid>
-            </Border>
+            </local:ReaderRegionBorder>
 
             <Border x:Name="ReaderTitlePreview" Grid.RowSpan="2" Panel.ZIndex="3" Visibility="Collapsed" IsHitTestVisible="False"
                     HorizontalAlignment="Center" VerticalAlignment="Top" MaxWidth="440" Padding="12,7"
@@ -2269,10 +2270,11 @@
                 </Border>
             </Grid>
 
-            <Border x:Name="ReaderToolbar" Grid.RowSpan="2" Panel.ZIndex="2" VerticalAlignment="Bottom"
+            <local:ReaderRegionBorder x:Name="ReaderToolbar" Grid.RowSpan="2" Panel.ZIndex="2" VerticalAlignment="Bottom"
                     Visibility="Collapsed" MaxWidth="560" Margin="12,0,12,8" Padding="6,3"
                     Background="{DynamicResource FloatingReaderSurface}" BorderThickness="1" CornerRadius="10"
-                    BorderBrush="{DynamicResource BorderInk}">
+                    BorderBrush="{DynamicResource BorderInk}" AutomationProperties.Name="翻页与进度"
+                    AutomationProperties.AcceleratorKey="F6">
                 <Border.RenderTransform>
                     <TranslateTransform x:Name="ReaderToolbarShift"/>
                 </Border.RenderTransform>
@@ -2324,7 +2326,7 @@
                         </Canvas>
                     </Grid>
                 </StackPanel>
-            </Border>
+            </local:ReaderRegionBorder>
 
             <Border x:Name="PageJumpPanel" Grid.RowSpan="2" Panel.ZIndex="3" Visibility="Collapsed"
                     HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="10,8" CornerRadius="10"
@@ -2756,7 +2758,8 @@
                         Padding="6,0" Margin="0,0,5,0" Content="结束逐行" Visibility="Collapsed"
                         AutomationProperties.Name="关闭逐行辅助" ToolTip="关闭逐行辅助" Click="OnTurnOffLineGuide"/>
                 <Button x:Name="ShowControlsButton" MinHeight="22" Padding="8,0" FontSize="12"
-                        Content="显示工具" AutomationProperties.Name="显示阅读控制栏" ToolTip="显示阅读控制栏（F）"
+                        Content="显示工具" AutomationProperties.Name="显示阅读控制栏"
+                        ToolTip="显示阅读控制栏（F），按 F6 在阅读区域间切换。"
                         AutomationProperties.AcceleratorKey="F" Click="OnToggleControls"/>
             </StackPanel>
             <Canvas Grid.RowSpan="2" Panel.ZIndex="3">

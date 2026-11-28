@@ -113,7 +113,7 @@ public partial class MainWindow
 
     private void UpdateReaderHeaderVisibility()
     {
-        var tools = readerControls is ReaderControls.Header or ReaderControls.All;
+        var tools = HeaderControlsVisible;
         ReaderHeader.Visibility = tools || HasIntegratedReaderCaption ? Visibility.Visible : Visibility.Collapsed;
         ReaderHeaderToolsRow.Height = tools && splitReaderCaption ? GridLength.Auto : new GridLength(0);
         // Keep measuring the groups while hidden so hover never changes the caption layout.

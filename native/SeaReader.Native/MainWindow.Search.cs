@@ -47,7 +47,8 @@ public partial class MainWindow
         double top = anchor.Y + 7;
         double left = Math.Clamp(anchor.X - width / 2, inset, Math.Max(inset, ReaderSurface.ActualWidth - width - inset));
         SearchPanel.Width = width;
-        SearchPanel.MaxHeight = Math.Max(0, ReaderSurface.ActualHeight - top - inset);
+        var bottom = ReaderToolbar.IsVisible ? 54 : inset;
+        SearchPanel.MaxHeight = Math.Max(0, ReaderSurface.ActualHeight - top - bottom);
         SearchPanel.Margin = new Thickness(left, top, 0, 0);
     }
 

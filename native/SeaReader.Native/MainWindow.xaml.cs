@@ -32,7 +32,7 @@ public partial class MainWindow : Window
         bool BothPageEdgesAdvance = false);
     private sealed record NoteSelection(string Position, string Quotation);
     private enum Panel { Search, Encoding, Contents, PdfPages, Bookmarks, Notes, Footnote, BookInfo }
-    private enum ReaderControls { Hidden, Header, Progress, All }
+    private enum ReaderControls { Hidden, Header, Progress, Both, All }
     private static readonly JsonSerializerOptions PositionJson = new(JsonSerializerDefaults.Web);
     private const int TextWindowSize = 128;
     private const int TextWindowOverlap = 24;
@@ -78,7 +78,8 @@ public partial class MainWindow : Window
     private Point? lastPointer;
     private ReaderControls readerControls;
     private bool controlsVisible => readerControls != ReaderControls.Hidden;
-    private bool hoverVisible => readerControls is ReaderControls.Header or ReaderControls.Progress;
+    private bool hoverVisible => readerControls is ReaderControls.Header or ReaderControls.Progress or ReaderControls.Both;
+    private bool HeaderControlsVisible => readerControls is ReaderControls.Header or ReaderControls.Both or ReaderControls.All;
     private bool populating;
     private bool moving;
     private bool closing;
@@ -972,14 +973,13 @@ public partial class MainWindow : Window
         if (readerControls != mode)
         {
             readerControls = mode;
-            var header = mode is ReaderControls.Header or ReaderControls.All;
-            var progress = mode is ReaderControls.Progress or ReaderControls.All;
+            var progress = mode is ReaderControls.Progress or ReaderControls.Both or ReaderControls.All;
             UpdateReaderHeaderVisibility();
             ReaderToolbar.Visibility = progress ? Visibility.Visible : Visibility.Collapsed;
             CompactReaderControls.Visibility = progress ? Visibility.Hidden : Visibility.Visible;
             UpdateReaderFolioVisibility();
-            if (header) RefreshBookmarkWhenShown();
-            if (shownPanel == Panel.Footnote) PlaceFootnotePanel();
+            if (HeaderControlsVisible) RefreshBookmarkWhenShown();
+            if (shownPanel != null) UpdatePanelPlacement();
         }
         if (hoverVisible) RestartHoverTimer();
         else hoverTimer.Stop();
@@ -1240,6 +1240,7 @@ public partial class MainWindow : Window
             await HandleReaderEscapeAsync(e);
             return;
         }
+        if (HandleReaderAreaShortcut(e, modifiers)) return;
         if (HandleReaderNavigationShortcut(e, modifiers) || HandleReaderBookInfoShortcut(e, modifiers) ||
             HandleReaderSearchShortcut(e, modifiers)) return;
         if ((HandleBookGlossaryShortcut(e, modifiers) ?? HandleStudyCardsShortcut(e, modifiers)) is { } readerAction)
@@ -1405,7 +1406,8 @@ public partial class MainWindow : Window
         DismissInlineSelection();
         AppearancePopup.IsOpen = false;
         if (revealControls && panel != Panel.Footnote && readerControls != ReaderControls.All)
-            SetReaderControls(ReaderControls.Header);
+            SetReaderControls(returnFocus != null && ReaderToolbar.IsAncestorOf(returnFocus)
+                ? ReaderControls.Both : ReaderControls.Header);
         if (shownPanel == Panel.Search && panel != Panel.Search)
         {
             CancelReaderSearch();
@@ -1417,6 +1419,7 @@ public partial class MainWindow : Window
         if (shownPanel == Panel.Bookmarks && panel != Panel.Bookmarks) CancelBookmarkPreviews();
         if (shownPanel is { } visible) PanelContent(visible).Visibility = Visibility.Collapsed;
         if (shownPanel != panel || returnFocus != null) readerPanelReturnFocus = returnFocus;
+        if (shownPanel != panel) readerPanelKeyboardTarget = null;
         shownPanel = panel;
         bookmarksOpenedFromHeader = panel == Panel.Bookmarks && fromBookmarkListButton;
         PanelContent(panel).Visibility = Visibility.Visible;
@@ -1495,6 +1498,7 @@ public partial class MainWindow : Window
         var restoreVerticalFootnote = visible == Panel.Footnote ? verticalFootnoteAnchor : null;
         var restoreLauncher = visible == Panel.Bookmarks && bookmarksOpenedFromHeader ? HeaderBookmarksAnchor : readerPanelReturnFocus;
         readerPanelReturnFocus = null;
+        readerPanelKeyboardTarget = null;
         bookmarksOpenedFromHeader = false;
         if (visible == Panel.Search && cancelSearch)
         {
@@ -1510,12 +1514,16 @@ public partial class MainWindow : Window
         shownPanel = null;
         ReaderPanel.Visibility = Visibility.Collapsed;
         UpdatePanelPlacement();
+        if (focus && readerControls != ReaderControls.All && restoreLauncher != null && ReaderToolbar.IsAncestorOf(restoreLauncher))
+            SetReaderControls(ReaderControls.Progress);
         if (focus && restoreVerticalFootnote is { } verticalAnchor && ReadVerticalFootnoteAnchor(verticalAnchor).HasValue)
             _ = RestoreVerticalFootnoteFocusAsync(verticalAnchor);
         else if (focus && !(restoreFootnote is { } anchor && ReadFootnoteAnchor(anchor).HasValue && anchor.Link.Focus()) &&
             !(restoreFixedFootnote is { } fixedAnchor && FocusFixedFootnoteSource(fixedAnchor)) &&
             !RestoreReaderPanelLauncherFocus(restoreLauncher))
             FocusReadingSurface();
+        if (readerControls == ReaderControls.Both)
+            SetReaderControls(ReaderToolbar.IsKeyboardFocusWithin ? ReaderControls.Progress : ReaderControls.Header);
         if (visible == Panel.Bookmarks) UpdateBookmarkButton();
     }
 

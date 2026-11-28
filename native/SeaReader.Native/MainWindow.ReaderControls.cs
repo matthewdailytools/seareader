@@ -127,7 +127,7 @@ public partial class MainWindow
     private FrameworkElement? CaptureReaderShortcutLauncher()
     {
         if (ReaderToolsButton.ContextMenu.IsOpen) return ReaderToolsButton;
-        return ReaderHeader.IsKeyboardFocusWithin || ReaderToolbar.IsKeyboardFocusWithin || CompactReaderControls.IsKeyboardFocusWithin
+        return ReaderHeader.IsKeyboardFocusWithin || ReaderProgressHasFocus
             ? Keyboard.FocusedElement as FrameworkElement : null;
     }
 

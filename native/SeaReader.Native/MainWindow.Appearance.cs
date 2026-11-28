@@ -176,6 +176,7 @@ public partial class MainWindow
     private async void OnAppearancePopupKeyDown(object sender, KeyEventArgs e)
     {
         var modifiers = Keyboard.Modifiers;
+        if (HandleReaderAreaShortcut(e, modifiers)) return;
         if (e.Key == Key.F11 && modifiers == ModifierKeys.None)
         {
             e.Handled = true;
