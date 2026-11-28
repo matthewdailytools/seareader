@@ -1,0 +1,44 @@
+name: Compare the previous Windows reader first frame
+on:
+  push:
+    branches: ['codex/windows-native-opening-baseline']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.404'
+      - name: Observe the first readable frame in the previous public preview
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $name = 'SeaReader-Windows11-x64-native-preview.163.zip'
+          $archive = Join-Path $env:RUNNER_TEMP $name
+          gh release download v0.1.0-native-internal.163 --pattern $name --dir $env:RUNNER_TEMP
+          if ((Get-FileHash -LiteralPath $archive).Hash -ne '248db570253a97a0f355c8abc1332e5e984dcbaeaaf70bba443ac72fa76352ff') {
+              throw 'Unexpected archive digest'
+          }
+          $log = Join-Path $env:RUNNER_TEMP 'previous-reader-first-frame.txt'
+          try {
+              ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyStartupSpread | Tee-Object -FilePath $log
+              throw 'The previous preview unexpectedly passed the first-frame checks'
+          } catch {
+              if ($_.Exception.Message -notlike 'Reader startup spread smoke failed*') { throw }
+          }
+          $observed = Get-Content -LiteralPath $log -Raw
+          if ($observed -notmatch 'wide TXT first visible frame.*FacingPaper = ,.*Facing = ,' -or
+              $observed -notmatch 'wide TXT first presented frame contains exactly two readable paper leaves') {
+              throw 'The previous preview must fail by presenting a readable single page first.'
+          }
+          Write-Output 'Expected previous preview behavior observed: a centered single leaf was painted before the spread.'
