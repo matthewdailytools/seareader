@@ -81,7 +81,26 @@ public partial class MainWindow
         }
 
         var dark = appearance.Theme == "dark" || appearance.Theme == "system" && systemTheme.Dark;
-        WindowsReaderTheme.SetCaptionTheme(this, dark, ((SolidColorBrush)Resources["WindowSurface"]).Color,
+        var caption = ((SolidColorBrush)Resources["WindowSurface"]).Color;
+        if (HasIntegratedReaderCaption)
+        {
+            var paper = ((SolidColorBrush)Resources["ReaderPaper"]).Color;
+            caption = Color.FromRgb((byte)((caption.R + paper.R) / 2), (byte)((caption.G + paper.G) / 2),
+                (byte)((caption.B + paper.B) / 2));
+            var wash = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = new Point(0, 1),
+                GradientStops = new GradientStopCollection
+                {
+                    new(caption, 0), new(caption, .5),
+                    new(Color.FromArgb(0, caption.R, caption.G, caption.B), 1)
+                }
+            };
+            wash.Freeze();
+            ReaderCaptionBackdrop.Background = wash;
+        }
+        WindowsReaderTheme.SetCaptionTheme(this, dark, caption,
             ((SolidColorBrush)Resources["MainInk"]).Color);
     }
 
@@ -115,8 +134,8 @@ public partial class MainWindow
         BrushColor("PaperSurface", dark ? "#233237" : sepia ? "#F9F1E0" : "#F7FAF9");
         BrushColor("ToolbarSurface", dark ? "#233237" : sepia ? "#FAF2E2" : "#F7FAF9");
         BrushColor("FloatingReaderSurface", dark ? "#EB233237" : sepia ? "#EBFAF2E2" : "#EBF7FAF9");
-        BrushColor("ReaderHeaderSurface", dark ? "#CB29393D" : sepia ? "#C7FFF8EB" : "#BFFFFFFF");
-        BrushColor("ReaderHeaderOutline", dark ? "#385F777C" : sepia ? "#429C8868" : "#30819898");
+        BrushColor("ReaderHeaderSurface", dark ? "#982E3F43" : sepia ? "#9AFFF9EE" : "#91FFFFFF");
+        BrushColor("ReaderHeaderOutline", dark ? "#335F777C" : sepia ? "#2C9C8868" : "#1E718786");
         BrushColor("MainInk", dark ? "#E7F0EF" : sepia ? "#3E3222" : "#202F34");
         BrushColor("MutedInk", dark ? "#AAC0C2" : sepia ? "#6B5840" : "#53676C");
         BrushColor("BorderInk", dark ? "#41565B" : sepia ? "#D7C8AD" : "#CAD7D7");

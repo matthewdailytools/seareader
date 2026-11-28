@@ -13,8 +13,8 @@
         <SolidColorBrush x:Key="PaperSurface" Color="#F7FAF9"/>
         <SolidColorBrush x:Key="ToolbarSurface" Color="#F7FAF9"/>
         <SolidColorBrush x:Key="FloatingReaderSurface" Color="#EBF7FAF9"/>
-        <SolidColorBrush x:Key="ReaderHeaderSurface" Color="#BFFFFFFF"/>
-        <SolidColorBrush x:Key="ReaderHeaderOutline" Color="#30819898"/>
+        <SolidColorBrush x:Key="ReaderHeaderSurface" Color="#91FFFFFF"/>
+        <SolidColorBrush x:Key="ReaderHeaderOutline" Color="#1E718786"/>
         <SolidColorBrush x:Key="MainInk" Color="#202F34"/>
         <SolidColorBrush x:Key="MutedInk" Color="#53676C"/>
         <SolidColorBrush x:Key="BorderInk" Color="#CAD7D7"/>
@@ -88,7 +88,7 @@
             <Setter Property="Background" Value="{DynamicResource ReaderHeaderSurface}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource ReaderHeaderOutline}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Padding" Value="2,1"/>
         </Style>
         <Style x:Key="ReaderHeaderGlyph" TargetType="TextBlock">
@@ -1198,6 +1198,8 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
+            <Border x:Name="ReaderCaptionBackdrop" Grid.RowSpan="2" VerticalAlignment="Top"
+                    Visibility="Collapsed" IsHitTestVisible="False"/>
             <local:ReaderRegionBorder x:Name="ReaderHeader" Grid.RowSpan="2" Panel.ZIndex="2" VerticalAlignment="Top"
                     SizeChanged="OnReaderHeaderSizeChanged" Visibility="Collapsed" MaxWidth="744" Margin="12,10,12,0"
                     AutomationProperties.Name="阅读工具" AutomationProperties.AcceleratorKey="F6">
@@ -1283,7 +1285,7 @@
                     </Border>
                     <TextBlock x:Name="ReaderTitle" Grid.ColumnSpan="3" TextAlignment="Center" HorizontalAlignment="Center"
                                TextTrimming="CharacterEllipsis" Visibility="Collapsed" VerticalAlignment="Center"
-                               IsHitTestVisible="False" FontSize="13" FontWeight="SemiBold" SizeChanged="OnReaderTitleSizeChanged">
+                               IsHitTestVisible="False" FontSize="13" FontWeight="Medium" SizeChanged="OnReaderTitleSizeChanged">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>

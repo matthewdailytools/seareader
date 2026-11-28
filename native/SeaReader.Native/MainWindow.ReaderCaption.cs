@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using static SeaReader.Native.ReaderWindowGeometry;
@@ -69,6 +70,8 @@ public partial class MainWindow
         ReaderHeader.Margin = new Thickness(12, integrated ? 0 : 10, 12, 0);
         ReaderHeaderCaptionRow.Height = integrated ? new GridLength(ReaderCaptionContentHeight) : GridLength.Auto;
         ReadingLane.Margin = new Thickness(0, integrated ? ReaderCaptionHeight : 0, 0, 0);
+        ReaderCaptionBackdrop.Height = 2 * ReaderCaptionHeight;
+        ReaderCaptionBackdrop.Visibility = integrated ? Visibility.Visible : Visibility.Collapsed;
         UpdateReaderHeaderDensity(ReaderSurface.ActualWidth);
         UpdateReaderHeaderVisibility();
     }
@@ -111,14 +114,26 @@ public partial class MainWindow
         UpdateReaderHeaderVisibility();
     }
 
-    private void UpdateReaderHeaderVisibility()
+    private void UpdateReaderHeaderVisibility(bool animate = false)
     {
         var tools = HeaderControlsVisible;
+        var revealing = tools && ReaderLeadingTools.Visibility != Visibility.Visible;
         ReaderHeader.Visibility = tools || HasIntegratedReaderCaption ? Visibility.Visible : Visibility.Collapsed;
         ReaderHeaderToolsRow.Height = tools && splitReaderCaption ? GridLength.Auto : new GridLength(0);
         // Keep measuring the groups while hidden so hover never changes the caption layout.
         ReaderLeadingTools.Visibility = ReaderTrailingTools.Visibility = tools ? Visibility.Visible :
             HasIntegratedReaderCaption ? Visibility.Hidden : Visibility.Collapsed;
+        if (revealing && animate && !systemTheme.HighContrast && SystemParameters.ClientAreaAnimation)
+        {
+            var fade = new DoubleAnimation(.55, 1, TimeSpan.FromMilliseconds(125), FillBehavior.Stop);
+            ReaderLeadingTools.BeginAnimation(OpacityProperty, fade);
+            ReaderTrailingTools.BeginAnimation(OpacityProperty, fade);
+        }
+        else if (!tools)
+        {
+            ReaderLeadingTools.BeginAnimation(OpacityProperty, null);
+            ReaderTrailingTools.BeginAnimation(OpacityProperty, null);
+        }
         UpdateReaderTitleWidth();
     }
 
@@ -168,9 +183,9 @@ public partial class MainWindow
             var tracking = new MouseTrackingRequest(Marshal.SizeOf<MouseTrackingRequest>(), TrackNonClientLeave, hwnd, 0);
             TrackMouseEvent(ref tracking);
         }
-        if (overReader &&
+        if (overReader && IsActive &&
             readerControls != ReaderControls.All && !ReaderControlsInUse && Mouse.LeftButton != MouseButtonState.Pressed)
-            SetReaderControls(ReaderControls.Header);
+            SetReaderControls(ReaderControls.Header, animateHeader: true);
         if (overReader && Mouse.LeftButton != MouseButtonState.Pressed) TrackReaderTitleHover(readerPoint);
         else ClearReaderTitleHover();
         return 0;

@@ -968,13 +968,13 @@ public partial class MainWindow : Window
         else AppearanceButton.Focus();
     }
 
-    private void SetReaderControls(ReaderControls mode)
+    private void SetReaderControls(ReaderControls mode, bool animateHeader = false)
     {
         if (readerControls != mode)
         {
             readerControls = mode;
             var progress = mode is ReaderControls.Progress or ReaderControls.Both or ReaderControls.All;
-            UpdateReaderHeaderVisibility();
+            UpdateReaderHeaderVisibility(animate: animateHeader);
             ReaderToolbar.Visibility = progress ? Visibility.Visible : Visibility.Collapsed;
             CompactReaderControls.Visibility = progress ? Visibility.Hidden : Visibility.Visible;
             UpdateReaderFolioVisibility();
@@ -1051,9 +1051,9 @@ public partial class MainWindow : Window
         TrackReaderTitleHover(point);
         if (lastPointer == point) return;
         lastPointer = point;
-        if (readerControls == ReaderControls.All || ReaderControlsInUse) return;
+        if (!IsActive || readerControls == ReaderControls.All || ReaderControlsInUse) return;
         var reveal = ReadHoveredControls(point);
-        if (reveal != ReaderControls.Hidden) SetReaderControls(reveal);
+        if (reveal != ReaderControls.Hidden) SetReaderControls(reveal, animateHeader: true);
         else if (hoverVisible && PointerOverReaderControls) RestartHoverTimer();
     }
 
