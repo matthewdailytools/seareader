@@ -1,0 +1,26 @@
+name: Read failure from the SeaReader Windows title regression
+on:
+  push:
+    branches: ['codex/windows-native-title-diagnostics']
+permissions:
+  actions: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Surface the failed job lines
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run view 46197117123 --log-failed > "$RUNNER_TEMP/seareader-test.log"
+          python - "$RUNNER_TEMP/seareader-test.log" <<'PY'
+          import re, sys
+          with open(sys.argv[1], encoding="utf-8", errors="replace") as stream:
+              lines = [line.rstrip().split("\t", 2)[-1] for line in stream
+                       if re.search(r"PASS |error |error:|Exception|reader-titlebar|error CS", line, re.I)]
+          for line in lines[-44:]:
+              clean = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::notice title=Title check::{clean[:1000]}")
+          PY
