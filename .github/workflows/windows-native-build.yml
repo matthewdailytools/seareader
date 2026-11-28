@@ -1,0 +1,67 @@
+name: Build and verify Windows native SeaReader
+
+on:
+  push:
+    branches:
+      - codex/windows-native-ci
+      - 'codex/windows-native-preview.*'
+    paths:
+      - '.gitattributes'
+      - '.github/workflows/windows-native-build.yml'
+      - 'native/**'
+      - 'desktop/translation*.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      DOTNET_VERSION: '10.0.404'
+      NODE_VERSION: '26.13.1'
+      DOTNET_INSTALL_DIR: ${{ runner.temp }}/seareader-dotnet
+      NUGET_PACKAGES: ${{ runner.temp }}/seareader-nuget
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Restore native translation dependencies
+        shell: pwsh
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ --replace-registry-host=always
+      - name: Build the Windows x64 portable archive from source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          @{ sdk = @{ version = $env:DOTNET_VERSION; rollForward = 'disable' } } |
+            ConvertTo-Json | Set-Content -LiteralPath global.json -Encoding utf8NoBOM
+          if ((dotnet --version) -ne $env:DOTNET_VERSION) { throw 'Unexpected .NET SDK version' }
+          if ((node --version) -ne "v$env:NODE_VERSION") { throw 'Unexpected Node.js version' }
+          $output = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64'
+          ./native/package-win.ps1 -OutputDirectory $output -RestoreSource 'https://api.nuget.org/v3/index.json'
+      - name: Verify and launch the built package on a private desktop
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
+          ./native/tests/Test-PortablePackage.ps1 -Archive $archive
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SeaReader-Windows11-x64-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/SeaReader-Windows11-x64.zip
+            ${{ runner.temp }}/SeaReader-Windows11-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 7

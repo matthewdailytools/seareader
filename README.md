@@ -164,6 +164,8 @@ dotnet run --project native/SeaReader.Native
 
 打包脚本生成 `release/windows-native.zip`。解压后打开 `SeaReader.exe`。包内带 .NET 桌面运行时、OCR 模型和按需启动的离线翻译组件。
 
+GitHub Actions 的「Build and verify Windows native SeaReader」从当前源码恢复依赖并运行同一打包脚本。每次验证都从 ZIP 解压后启动，检查随包运行时、OCR 文件、翻译依赖的加载，以及 EPUB 和 PDF 多窗口。通过后可从运行记录下载 ZIP 与 SHA-256 文件。 [Windows 原生构建工作流](.github/workflows/windows-native-build.yml)
+
 - PDF 支持原页查看、缩放、文本选取和全文搜索。扫描页可在「工具 → OCR」识别，并保存文字供搜索。
 - OCR 自带中、英、日模型。翻译支持中、英、日互译，首次使用时按方向下载模型，下载后可离线翻译。
 - 在书库打开「订阅下载」，可查看 RSS 和 OPDS 目录，预览下载内容并导入书库。
