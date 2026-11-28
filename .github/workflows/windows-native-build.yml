@@ -24,13 +24,16 @@ jobs:
     env:
       DOTNET_VERSION: '10.0.404'
       NODE_VERSION: '26.13.1'
-      DOTNET_INSTALL_DIR: ${{ runner.temp }}/seareader-dotnet
-      NUGET_PACKAGES: ${{ runner.temp }}/seareader-nuget
     steps:
       - uses: actions/checkout@v6
         with:
           lfs: true
           persist-credentials: false
+      - name: Set fresh dependency directories
+        shell: pwsh
+        run: |
+          "DOTNET_INSTALL_DIR=$(Join-Path $env:RUNNER_TEMP 'seareader-dotnet')" >> $env:GITHUB_ENV
+          "NUGET_PACKAGES=$(Join-Path $env:RUNNER_TEMP 'seareader-nuget')" >> $env:GITHUB_ENV
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
