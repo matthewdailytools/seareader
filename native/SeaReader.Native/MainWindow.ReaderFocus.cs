@@ -19,7 +19,8 @@ public partial class MainWindow
         e.Handled = true;
         if (e.IsRepeat || closing || moving || turningPage || seekingPosition || !ReaderSurface.IsVisible ||
             AppearancePopup.IsOpen || ReaderToolsButton.ContextMenu.IsOpen || PageJumpPanel.IsVisible ||
-            InlineSelectionCard.IsKeyboardFocusWithin || previewingPosition) return true;
+            InlineSelectionCard.IsKeyboardFocusWithin || previewingPosition ||
+            shownPanel == Panel.Encoding && EncodingPicker.IsDropDownOpen) return true;
 
         var opened = shownPanel;
         var panel = opened.HasValue ? ReaderPanel.IsVisible ? ReaderPanel : PanelContent(opened.Value) : null;
