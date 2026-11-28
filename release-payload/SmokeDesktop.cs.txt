@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class SeaReaderPrivateProcessProbe
+{
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+    struct StartupInfo
+    {
+        public int Size;
+        public string Reserved, Desktop, Title;
+        public int X,Y,XSize,YSize,XChars,YChars,Fill,Flags;
+        public short Show,ReservedSize;
+        public IntPtr ReservedData, Input, Output, Error;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ProcessInfo
+    {
+        public IntPtr Handle, Thread;
+        public int Id,ThreadId;
+    }
+
+    private delegate bool SearchWindow(IntPtr target,IntPtr state);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr CreateDesktop(string name,string device,IntPtr mode,uint flags,uint access,IntPtr security);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr desktop,SearchWindow target,IntPtr state);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out int processId);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window,int command);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr window,StringBuilder title,int capacity);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window,uint message,IntPtr wp,IntPtr lp);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcess(string application,StringBuilder command,
+        IntPtr pa,IntPtr ta,bool inherit,uint flags,IntPtr environment,string directory,ref StartupInfo startup,out ProcessInfo process);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateProcess(IntPtr handle,uint code);
+    [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle,uint milliseconds);
+    [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr handle,out uint code);
+
+    public static string Run(string executable,string data,string firstFile,string secondFile)
+    {
+        var logs=new List<string>();
+        var children=new List<ProcessInfo>();
+        string name="SeaReaderWindowsSmoke-"+Guid.NewGuid().ToString("N");
+        IntPtr desktop=CreateDesktop(name,null,IntPtr.Zero,0,0x01FF,IntPtr.Zero);
+        if(desktop==IntPtr.Zero) throw new Win32Exception();
+        string previous=Environment.GetEnvironmentVariable("SEAREADER_DATA_DIR");
+        Environment.SetEnvironmentVariable("SEAREADER_DATA_DIR",data);
+        try
+        {
+            string alpha=Path.GetFileNameWithoutExtension(firstFile);
+            string beta=Path.GetFileNameWithoutExtension(secondFile);
+            var main=Launch(firstFile);
+            Wait(()=>Find(main,alpha)!=IntPtr.Zero && Library(main)!=IntPtr.Zero,"first packaged startup shows library and Alpha reader");
+            IntPtr library=Library(main), alphaWindow=Find(main,alpha);
+            Check(library!=alphaWindow&&Windows(main).Count==2,"First live process owns one canonical library and an independent startup reader.");
+            var secondary=Launch(firstFile,secondFile);
+            ExitZero(secondary,"Secondary instance");
+            Wait(()=>Find(main,beta)!=IntPtr.Zero,"new PDF/TXT replaced shell route opens in original process");
+            IntPtr betaWindow=Find(main,beta);
+            Check(Windows(main).Count==3 && Find(main,alpha)==alphaWindow && Library(main)==library && alphaWindow!=betaWindow,
+                "Second process forwards Beta and duplicate Alpha to the incumbent without a duplicate or replaced reader.");
+            ShowWindow(alphaWindow,6);
+            Wait(()=>IsIconic(alphaWindow),"isolated Alpha window becomes minimized");
+            var duplicate=Launch(firstFile);
+            ExitZero(duplicate,"Already-open title secondary instance");
+            Wait(()=>Find(main,alpha)==alphaWindow && Find(main,beta)==betaWindow && Windows(main).Count==3 && !IsIconic(alphaWindow),"duplicate shell open restores actual minimized Alpha and preserves both readers");
+            Close(library);
+            Wait(()=>Library(main)==IntPtr.Zero && Windows(main).Count==2,"WM_CLOSE canonical library leaves both reader windows");
+            Check(WaitForSingleObject(main.Handle,0)==258 && Find(main,alpha)==alphaWindow && Find(main,beta)==betaWindow,
+                "Closing only the library leaves both independent books and the original process alive.");
+            var foregroundRequest=Launch();
+            ExitZero(foregroundRequest,"No-file secondary instance");
+            Wait(()=>Library(main)!=IntPtr.Zero,"existing process recreates library from no-file launch");
+            library=Library(main);
+            Check(Windows(main).Count==3&&Find(main,alpha)==alphaWindow&&Find(main,beta)==betaWindow,
+                "Reopening the canonical library leaves both original reader HWNDs intact.");
+            Close(alphaWindow);
+            Wait(()=>Find(main,alpha)==IntPtr.Zero&&Find(main,beta)!=IntPtr.Zero&&Library(main)!=IntPtr.Zero,"closing Alpha leaves Beta and library");
+            Close(library);
+            Wait(()=>Windows(main).Count==1&&Find(main,beta)==betaWindow,"closing the reopened library leaves Beta as last window");
+            Check(WaitForSingleObject(main.Handle,0)==258,"Reader remains alive alone after all other windows close.");
+            Close(betaWindow);
+            ExitZero(main,"Last-window close");
+            var relaunched=Launch(secondFile);
+            Wait(()=>Find(relaunched,beta)!=IntPtr.Zero&&Library(relaunched)!=IntPtr.Zero,"relaunch with same SQLite and mutex identity");
+            Check(File.Exists(Path.Combine(data,"library.sqlite")) && Directory.GetFiles(Path.Combine(data,"books")).Length==2,
+                "Fresh normal launch reopens the same private library with exactly two distinct imported titles.");
+            Close(Library(relaunched));
+            Wait(()=>Library(relaunched)==IntPtr.Zero,"relaunch library closes separately");
+            Close(Find(relaunched,beta));
+            ExitZero(relaunched,"Relaunch final window");
+            return string.Join(Environment.NewLine,logs);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SEAREADER_DATA_DIR",previous);
+            foreach(var process in children)
+            {
+                if(WaitForSingleObject(process.Handle,0)==258)
+                {
+                    TerminateProcess(process.Handle,1);
+                    WaitForSingleObject(process.Handle,2000);
+                }
+                CloseHandle(process.Thread);
+                CloseHandle(process.Handle);
+            }
+            CloseDesktop(desktop);
+        }
+
+        ProcessInfo Launch(params string[] args)
+        {
+            var startup=new StartupInfo{Size=Marshal.SizeOf(typeof(StartupInfo)),Desktop=name};
+            var command=new StringBuilder().Append('"').Append(executable).Append('"');
+            foreach(var arg in args)
+            {
+                if(arg.Contains("\"")) throw new ArgumentException("Fixture path contains quote.");
+                command.Append(" \"").Append(arg).Append('"');
+            }
+            ProcessInfo process;
+            if(!CreateProcess(executable,command,IntPtr.Zero,IntPtr.Zero,false,0x08000000,IntPtr.Zero,
+                Path.GetDirectoryName(executable),ref startup,out process)) throw new Win32Exception();
+            children.Add(process);
+            return process;
+        }
+        List<KeyValuePair<IntPtr,string>> Windows(ProcessInfo process)
+        {
+            var result=new List<KeyValuePair<IntPtr,string>>();
+            EnumDesktopWindows(desktop,delegate(IntPtr window,IntPtr state)
+            {
+                int pid; GetWindowThreadProcessId(window,out pid);
+                if(pid!=process.Id || !IsWindowVisible(window)) return true;
+                var title=new StringBuilder(256);
+                if(GetWindowText(window,title,title.Capacity)>0) result.Add(new KeyValuePair<IntPtr,string>(window,title.ToString()));
+                return true;
+            },IntPtr.Zero);
+            return result;
+        }
+        IntPtr Find(ProcessInfo process,string namePart)
+        {
+            foreach(var window in Windows(process))
+                if(window.Value.IndexOf(namePart,StringComparison.Ordinal)>=0) return window.Key;
+            return IntPtr.Zero;
+        }
+        IntPtr Library(ProcessInfo process)
+        {
+            foreach(var window in Windows(process))
+                if(window.Value=="SeaReader"||window.Value.IndexOf("书库",StringComparison.Ordinal)>=0) return window.Key;
+            return IntPtr.Zero;
+        }
+        void Wait(Func<bool> condition,string phase)
+        {
+            var clock=Stopwatch.StartNew();
+            while(clock.ElapsedMilliseconds<12000)
+            {
+                if(condition()) return;
+                System.Threading.Thread.Sleep(45);
+            }
+            var hints=new List<string>();
+            foreach(var child in children)
+            foreach(var window in Windows(child)) hints.Add(child.Id+" "+window.Value);
+            throw new TimeoutException(phase+". Windows: "+string.Join(" | ",hints));
+        }
+        void Check(bool condition,string status)
+        {
+            if(!condition) throw new InvalidOperationException(status);
+            logs.Add("PASS "+status);
+        }
+        void Close(IntPtr window)
+        {
+            if(window==IntPtr.Zero || !PostMessage(window,0x0010,IntPtr.Zero,IntPtr.Zero))
+                throw new InvalidOperationException("Could not close private test window.");
+        }
+        void ExitZero(ProcessInfo process,string status)
+        {
+            uint code;
+            Check(WaitForSingleObject(process.Handle,10000)==0 && GetExitCodeProcess(process.Handle,out code) && code==0,
+                status+" exited normally with code zero.");
+        }
+    }
+}

@@ -1,0 +1,8 @@
+SeaReader Windows 11 x64 内测便携版
+0.1.0-native-navigation-preview.161
+应用未签名。请解压全部文件，保留目录结构，然后运行 SeaReader.exe。
+
+阅读时按 Ctrl+Shift+S 或从「更多」打开复习卡片，可复习已保存的高亮和笔记，以及 EPUB 原书内的术语和释义。
+按 Enter 翻面，按空格进入下一张。原文位置可用时，可从标注卡片定位，再用页角返回先前的阅读位置。
+SeaReader.dll SHA-256 9E95FF8F2A8D1A868CE8029E4F55B75338394A30DE8491CA9FC892418990F23F
+SeaReader.exe SHA-256 C8161E2C5C2A1C7F12CA7D9BA1931EAF1CC8A3805725A80E95EDE11E5FBEB639
