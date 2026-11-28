@@ -115,7 +115,8 @@ public partial class MainWindow
         BrushColor("PaperSurface", dark ? "#233237" : sepia ? "#F9F1E0" : "#F7FAF9");
         BrushColor("ToolbarSurface", dark ? "#233237" : sepia ? "#FAF2E2" : "#F7FAF9");
         BrushColor("FloatingReaderSurface", dark ? "#EB233237" : sepia ? "#EBFAF2E2" : "#EBF7FAF9");
-        BrushColor("ReaderHeaderOutline", dark ? "#70546D73" : sepia ? "#53AB9878" : "#4D91A6A6");
+        BrushColor("ReaderHeaderSurface", dark ? "#CB29393D" : sepia ? "#C7FFF8EB" : "#BFFFFFFF");
+        BrushColor("ReaderHeaderOutline", dark ? "#385F777C" : sepia ? "#429C8868" : "#30819898");
         BrushColor("MainInk", dark ? "#E7F0EF" : sepia ? "#3E3222" : "#202F34");
         BrushColor("MutedInk", dark ? "#AAC0C2" : sepia ? "#6B5840" : "#53676C");
         BrushColor("BorderInk", dark ? "#41565B" : sepia ? "#D7C8AD" : "#CAD7D7");
@@ -139,6 +140,7 @@ public partial class MainWindow
         BrushColor("PaperSurface", paper);
         BrushColor("ToolbarSurface", paper);
         BrushColor("FloatingReaderSurface", paper);
+        BrushColor("ReaderHeaderSurface", paper);
         BrushColor("ReaderHeaderOutline", ink);
         BrushColor("MainInk", ink);
         BrushColor("MutedInk", ink);

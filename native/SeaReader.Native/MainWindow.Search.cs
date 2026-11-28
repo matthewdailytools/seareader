@@ -34,7 +34,7 @@ public partial class MainWindow
 
     private void OnReaderHeaderSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        UpdateReaderTitleWidth();
+        UpdateReaderCaptionArrangement();
         if (shownPanel is Panel.Search or Panel.PdfPages or Panel.Contents or Panel.Footnote or Panel.BookInfo || bookmarksOpenedFromHeader)
             UpdatePanelPlacement();
     }

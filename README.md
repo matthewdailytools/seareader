@@ -6,7 +6,7 @@
 
 原生项目位于 `native/SeaReader.Native`，采用 C#、.NET 10 和 WPF。TXT 在后台解码和建立索引，阅读控件分段排版。控制栏默认隐藏。指针靠近书页上沿时显示目录、搜索和排版等工具，靠近下沿时显示进度。离开后临时工具会收起。点击正文中部、「显示工具」或按 `F` 可打开完整工具，按 `Esc` 可收起。字号、主题和阅读方式在对应按钮中调整。[Apple Books 阅读交互](https://support.apple.com/en-sa/guide/books/ibks5f526382/mac) · [阅读菜单交互参考](https://help.kobo.com/hc/en-us/articles/360020494854-About-the-Kobo-eReader-Reading-Menu)
 
-Windows 11 阅读窗口平时只显示居中的书名与原生窗口按钮。移到窗口顶部可唤出阅读工具，按 `F` 可同时唤出顶部工具与底部进度。宽窗把工具放在书名两侧，窄窗把工具浮放在书名下方。工具显隐时，书名、正文与页码的位置保持稳定。搜索、排版和添加书签可直接操作，标注和书签列表也可从「更多」打开。标题栏随浅色、护眼或深色主题变化。[Apple Books 页顶工具参考](https://support.apple.com/en-sa/guide/books/ibks5f526382/mac) · [Windows 原生标题栏](https://learn.microsoft.com/en-us/dotnet/api/system.windows.shell.windowchrome)
+Windows 11 阅读窗口平时只显示书名和原生窗口按钮。移到窗口顶部可唤出阅读工具，按 `F` 可同时唤出顶部工具与底部进度。工具两组按实测宽度和系统窗口按钮的位置决定是否与书名同排，空间不足时悬浮在书名下方。窄窗里的短书名仍可居中，长书名使用窗口按钮左侧的空位，悬停可查看全名。工具显隐时，书名、正文与页码的位置保持稳定。搜索、排版和添加书签可直接操作，标注和书签列表也可从「更多」打开。标题栏随浅色、护眼或深色主题变化。[Apple Books 页顶工具参考](https://support.apple.com/en-sa/guide/books/ibks5f526382/mac) · [Windows 原生标题栏](https://learn.microsoft.com/en-us/dotnet/api/system.windows.shell.windowchrome)
 
 Windows 可执行文件和应用窗口共用 SeaReader 的薄荷绿书本图标。`native/build-app-icon.ps1` 从书库使用的书本图形生成 16 到 256 像素的多尺寸 ICO。
 

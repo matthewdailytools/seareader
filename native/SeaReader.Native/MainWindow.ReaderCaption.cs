@@ -15,8 +15,9 @@ public partial class MainWindow
 {
     private const double ReaderCaptionHeight = 42;
     private const double ReaderCaptionContentHeight = 38;
-    private const double ReaderCaptionSplitWidth = 820;
-    private const double ReaderCaptionButtonGap = 8;
+    private const double ReaderCaptionTitleWidth = 256;
+    private const double ReaderCaptionTitleGap = 12;
+    private const double ReaderCaptionButtonGap = 14;
     private const int NonClientMouseMove = 0x00a0;
     private const int NonClientLeftButtonDown = 0x00a1;
     private const int NonClientRightButtonDown = 0x00a4;
@@ -72,7 +73,7 @@ public partial class MainWindow
         UpdateReaderHeaderVisibility();
     }
 
-    private void UpdateReaderCaptionArrangement(double width)
+    private void UpdateReaderCaptionButtonsInset()
     {
         var inset = 0d;
         if (readerCaptionSource is { IsDisposed: false } source)
@@ -85,12 +86,24 @@ public partial class MainWindow
                 : 3 * SystemParameters.WindowCaptionButtonWidth + SystemParameters.WindowResizeBorderThickness.Right;
         }
         readerCaptionButtonsInset = inset;
-        var split = HasIntegratedReaderCaption && width < ReaderCaptionSplitWidth;
+    }
+
+    private void UpdateReaderCaptionArrangement()
+    {
+        var integrated = HasIntegratedReaderCaption;
+        var width = ReaderHeader.ActualWidth;
+        var side = Math.Max(ReaderLeadingTools.ActualWidth,
+            ReaderTrailingTools.ActualWidth + readerCaptionButtonsInset + ReaderCaptionButtonGap);
+        var split = integrated && width - 2 * (side + ReaderCaptionTitleGap) < ReaderCaptionTitleWidth;
         var top = split ? ReaderCaptionHeight - ReaderCaptionContentHeight + 2 : 0;
-        var trailing = !split && HasIntegratedReaderCaption ? inset + ReaderCaptionButtonGap : 0;
+        var trailing = !split && integrated ? readerCaptionButtonsInset + ReaderCaptionButtonGap : 0;
         ReaderLeadingTools.Margin = new Thickness(0, top, 0, 0);
         ReaderTrailingTools.Margin = new Thickness(0, top, trailing, 0);
-        if (split == splitReaderCaption) return;
+        if (split == splitReaderCaption)
+        {
+            UpdateReaderTitleWidth();
+            return;
+        }
 
         splitReaderCaption = split;
         Grid.SetRow(ReaderLeadingTools, split ? 1 : 0);
@@ -102,21 +115,33 @@ public partial class MainWindow
     {
         var tools = readerControls is ReaderControls.Header or ReaderControls.All;
         ReaderHeader.Visibility = tools || HasIntegratedReaderCaption ? Visibility.Visible : Visibility.Collapsed;
-        // A single-row caption reserves the same space for its title in both states.
+        ReaderHeaderToolsRow.Height = tools && splitReaderCaption ? GridLength.Auto : new GridLength(0);
+        // Keep measuring the groups while hidden so hover never changes the caption layout.
         ReaderLeadingTools.Visibility = ReaderTrailingTools.Visibility = tools ? Visibility.Visible :
-            HasIntegratedReaderCaption && !splitReaderCaption ? Visibility.Hidden : Visibility.Collapsed;
+            HasIntegratedReaderCaption ? Visibility.Hidden : Visibility.Collapsed;
         UpdateReaderTitleWidth();
     }
 
     private void UpdateReaderTitleWidth()
     {
-        if (ReaderHeader.ActualWidth <= 0) return;
-        var tools = !splitReaderCaption && (HasIntegratedReaderCaption || readerControls is ReaderControls.Header or ReaderControls.All);
-        var reserved = HasIntegratedReaderCaption ? readerCaptionButtonsInset : 0;
-        if (tools && HasIntegratedReaderCaption) reserved += ReaderCaptionButtonGap;
-        var left = tools ? ReaderLeadingTools.ActualWidth : 0;
-        var right = tools ? ReaderTrailingTools.ActualWidth : 0;
-        var available = Math.Max(0, ReaderHeader.ActualWidth - 2 * (Math.Max(left, right + reserved) + 10));
+        var width = ReaderHeader.ActualWidth;
+        if (width <= 0) return;
+        var titleCenter = width / 2;
+        double available;
+        if (splitReaderCaption)
+        {
+            var end = width - readerCaptionButtonsInset - ReaderCaptionTitleGap;
+            available = Math.Clamp(end - ReaderCaptionTitleGap, 0, ReaderCaptionTitleWidth);
+            // Stay centered until the window buttons would cut into the title.
+            titleCenter = Math.Min(titleCenter, end - Math.Min(available, ReaderTitle.ActualWidth) / 2);
+        }
+        else
+        {
+            var nativeSpace = HasIntegratedReaderCaption ? readerCaptionButtonsInset + ReaderCaptionButtonGap : 0;
+            var side = Math.Max(ReaderLeadingTools.ActualWidth, ReaderTrailingTools.ActualWidth + nativeSpace);
+            available = Math.Max(0, width - 2 * (side + ReaderCaptionTitleGap));
+        }
+        ReaderTitle.Margin = new Thickness(0, 0, width - 2 * titleCenter, 0);
         ReaderTitle.MaxWidth = available;
         ReaderTitle.Visibility = (HasIntegratedReaderCaption || IsReaderFullScreen) && available >= 44
             ? Visibility.Visible : Visibility.Collapsed;
@@ -183,6 +208,7 @@ public partial class MainWindow
 
     private void OnReaderTitleSizeChanged(object sender, SizeChangedEventArgs e)
     {
+        if (splitReaderCaption) UpdateReaderTitleWidth();
         if (ReaderTitlePreview.IsVisible) ShowReaderTitlePreview();
     }
 

@@ -40,11 +40,11 @@ public partial class MainWindow
         var transform = PresentationSource.FromVisual(ReaderSurface)?.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
         var width = popupSize.Width / transform.M11;
         var margin = AppearancePopupInset;
-        var origin = ReadAppearancePopupOrigin();
+        var origin = AppearancePopup.PlacementRectangle.Location;
         var left = Math.Clamp(origin.X - width / 2, margin,
             Math.Max(margin, ReaderSurface.ActualWidth - width - margin));
-        // WPF's custom placement works in screen pixels. The button and reading area use DIPs.
-        return [new CustomPopupPlacement(transform.Transform(new Point(left, origin.Y)), PopupPrimaryAxis.None)];
+        // WPF adds the placement rectangle's screen origin to this offset in pixels.
+        return [new CustomPopupPlacement(transform.Transform(new Point(left - origin.X, 0)), PopupPrimaryAxis.None)];
     }
 
     private Point ReadAppearancePopupOrigin()
@@ -57,10 +57,12 @@ public partial class MainWindow
     private void UpdateAppearancePopupBounds()
     {
         // Keep the trigger accessible on short windows. The panel's ScrollViewer fits the settings below it.
-        var height = Math.Max(0, ReaderSurface.ActualHeight - AppearancePopupInset - ReadAppearancePopupOrigin().Y);
+        var origin = ReadAppearancePopupOrigin();
+        var height = Math.Max(0, ReaderSurface.ActualHeight - AppearancePopupInset - origin.Y);
         if (AppearancePopupFrame.MaxHeight != height) AppearancePopupFrame.MaxHeight = height;
-        var bounds = new Rect(ReaderSurface.RenderSize);
-        if (AppearancePopup.PlacementRectangle != bounds) AppearancePopup.PlacementRectangle = bounds;
+        // The toolbar can move to another row in a later layout pass during resize.
+        var anchor = new Rect(origin, new Size());
+        if (AppearancePopup.PlacementRectangle != anchor) AppearancePopup.PlacementRectangle = anchor;
     }
 
     private void OnAppearancePopupOpened(object? sender, EventArgs e)

@@ -541,7 +541,7 @@ public partial class MainWindow
     private void UpdateReaderHeaderDensity(double width)
     {
         if (width <= 0) return;
-        UpdateReaderCaptionArrangement(width);
+        UpdateReaderCaptionButtonsInset();
         var compact = width < 560;
         var hideBookmarkList = width < (HasIntegratedReaderCaption ? 900 : 560);
         ReaderLibraryButton.Tag = HasIntegratedReaderCaption && width < 520;
@@ -549,7 +549,7 @@ public partial class MainWindow
             ReaderToolsButton.Focus();
         NotesButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         BookmarkListButton.Visibility = hideBookmarkList ? Visibility.Collapsed : Visibility.Visible;
-        UpdateReaderTitleWidth();
+        UpdateReaderCaptionArrangement();
     }
 
     private Button HeaderBookmarksAnchor => BookmarkListButton.IsVisible ? BookmarkListButton : ReaderToolsButton;
