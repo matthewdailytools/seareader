@@ -109,6 +109,8 @@ foreach ($file in $workerCrt) {
     Copy-Item -LiteralPath (Join-Path $VcRuntimeDirectory $file) -Destination $workerDirectory -Force
 }
 
+& (Join-Path $PSScriptRoot 'package-kindle-win.ps1') -OutputDirectory $OutputDirectory -CacheDirectory $cache -VcRuntimeDirectory $VcRuntimeDirectory
+
 $runtimeDirectory = Join-Path $OutputDirectory 'runtime'
 foreach ($relative in @("host/fxr/$($runtime.Name)", "shared/Microsoft.NETCore.App/$($runtime.Name)",
                         "shared/Microsoft.WindowsDesktop.App/$($runtime.Name)")) {

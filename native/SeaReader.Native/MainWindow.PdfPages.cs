@@ -26,10 +26,11 @@ public partial class MainWindow
     private Task? pdfFacingTextLoad;
 
     private int DisplayedPdfMagnification => pdfZoom == "150" ? 150 : pdfMagnification;
+    private bool SupportsFixedPageMagnification => pdf is PdfBook or ComicPageBook;
 
     private void UpdatePdfZoomControls()
     {
-        PdfZoomControls.Visibility = pdf is PdfBook ? Visibility.Visible : Visibility.Collapsed;
+        PdfZoomControls.Visibility = SupportsFixedPageMagnification ? Visibility.Visible : Visibility.Collapsed;
         var percent = DisplayedPdfMagnification;
         PdfZoomLabel.Text = $"{percent}%";
         PdfZoomDecreaseButton.IsEnabled = percent > MinimumPdfMagnification;
@@ -44,7 +45,7 @@ public partial class MainWindow
 
     private async void OnStepPdfZoom(object sender, RoutedEventArgs e)
     {
-        if (pdf is not PdfBook || sender is not Button { Tag: string step } ||
+        if (!SupportsFixedPageMagnification || sender is not Button { Tag: string step } ||
             !int.TryParse(step, NumberStyles.Integer, CultureInfo.InvariantCulture, out var direction)) return;
         var percent = Math.Clamp(DisplayedPdfMagnification + direction * PdfMagnificationStep,
             MinimumPdfMagnification, MaximumPdfMagnification);
@@ -66,7 +67,7 @@ public partial class MainWindow
             return;
         }
         var chapterPosition = CaptureFixedChapterPosition();
-        var zoomAnchor = !rememberMode && pdf is PdfBook && !continuous ? CapturePdfZoomAnchor() : null;
+        var zoomAnchor = !rememberMode && SupportsFixedPageMagnification && !continuous ? CapturePdfZoomAnchor() : null;
         DismissInlineSelection();
         ResetReaderWheelGestures();
         ResetPageTransition();
@@ -244,7 +245,7 @@ public partial class MainWindow
                 pdfFacingPage = facing;
                 pdfPage = target;
                 pdfSpread = spread;
-                UpdatePdfScrollBars(document is PdfBook && magnification <= 1 && zoom is "page" or "spread");
+                UpdatePdfScrollBars((document is PdfBook or ComicPageBook) && magnification <= 1 && zoom is "page" or "spread");
                 SetAuthoredPageSpace(FixedEpubLeftSpace, blankLeft, sizes.Primary.Width);
                 SetAuthoredPageSpace(FixedEpubRightSpace, blankRight, sizes.Primary.Width);
                 PdfPrimaryBacking.Visibility = PdfFacingBacking.Visibility = authored == null ? Visibility.Visible : Visibility.Collapsed;
@@ -323,7 +324,7 @@ public partial class MainWindow
         host.Height = size.Height;
         host.Visibility = Visibility.Visible;
         AutomationProperties.SetName(image, $"第 {page + 1} 页");
-        AutomationProperties.SetName(selection, $"{(pdf is FixedEpubPageBook ? "EPUB" : "PDF")} 第 {page + 1} 页正文");
+        AutomationProperties.SetName(selection, $"{book?.FormatLabel ?? "PDF"} 第 {page + 1} 页{(pdf is ComicPageBook ? "" : "正文")}");
     }
 
     private async Task ChangePdfPageAsync(int index, CancellationToken navigationToken = default, bool savePosition = true)
@@ -444,10 +445,14 @@ public partial class MainWindow
     private async Task<string> LoadPdfViewAsync(string bookId, IPageBook document)
     {
         await pdfViewWrite;
-        var authored = document is FixedEpubPageBook;
-        var saved = await store.GetBookReaderPreferenceAsync(bookId, LibraryStore.BookPdfViewPreference,
-            authored ? FixedEpubViewPreference : PdfViewPreference);
-        return saved is "page" or "width" or "spread" or "150" ? saved : "spread";
+        var preference = document switch
+        {
+            FixedEpubPageBook => FixedEpubViewPreference,
+            ComicPageBook => "cbz-view",
+            _ => PdfViewPreference
+        };
+        var saved = await store.GetBookReaderPreferenceAsync(bookId, LibraryStore.BookPdfViewPreference, preference);
+        return saved is "page" or "width" or "spread" or "150" ? saved : document is ComicPageBook ? "page" : "spread";
     }
 
     private async Task SavePdfViewAfterAsync(Task previous, string bookId, string view)

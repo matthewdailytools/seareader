@@ -214,6 +214,10 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
         "application/fb2+xml" or "application/x-fictionbook+xml" or "text/fb2+xml" => "fb2",
         "application/xhtml+xml" or "text/html" => "html",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => "docx",
+        "application/vnd.oasis.opendocument.text" => "odt",
+        "application/vnd.comicbook+zip" or "application/x-cbz" => "cbz",
+        "application/x-mobipocket-ebook" => "mobi",
+        "application/vnd.amazon.ebook" => "azw3",
         "text/plain" => "txt",
         _ => null
     };
@@ -222,6 +226,10 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
     {
         ".epub" => "epub",
         ".pdf" => "pdf",
+        ".odt" => "odt",
+        ".cbz" => "cbz",
+        ".mobi" or ".azw" or ".prc" => "mobi",
+        ".azw3" => "azw3",
         ".fb2" => "fb2",
         ".html" or ".htm" or ".xhtml" => "html",
         ".docx" => "docx",

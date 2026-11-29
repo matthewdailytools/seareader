@@ -14,6 +14,7 @@
     <Compile Include="ReaderDisplayAwakeSmoke.cs" />
     <Compile Include="ReaderEpubSeriesSmoke.cs" />
     <Compile Include="LibrarySeriesSmoke.cs" />
+    <Compile Include="ReaderExtraFormatsSmoke.cs" />
     <Compile Include="ReaderFlowSwitchSmoke.cs" />
     <Compile Include="ReaderSinglePageFlowSmoke.cs" />
     <Compile Include="ReaderAnimatedTurnSmoke.cs" />

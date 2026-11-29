@@ -295,7 +295,7 @@ internal static class LibraryReadingDataImport
 
     private static bool IsBookId(string value) => value.Length == 64 && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
-    private static bool IsBookFormat(string value) => value is "txt" or "pdf" || BookFormats.IsChapterBook(value);
+    private static bool IsBookFormat(string value) => value == "txt" || BookFormats.IsPageBook(value) || BookFormats.IsChapterBook(value);
 
     private static bool ValidTimestamp(long value) => value is >= -62_135_596_800_000 and <= 253_402_300_799_999;
 

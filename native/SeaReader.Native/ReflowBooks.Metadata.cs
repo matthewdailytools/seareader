@@ -21,9 +21,14 @@ internal static partial class ReflowBooks
         try
         {
             ct.ThrowIfCancellationRequested();
-            if (format is not ("fb2" or "docx")) return ("", "");
+            if (format is not ("fb2" or "docx" or "odt")) return ("", "");
             using var stream = File.OpenRead(path);
-            var metadata = format == "fb2" ? ReadFictionBookLibraryMetadata(stream, ct) : ReadWordLibraryMetadata(stream);
+            var metadata = format switch
+            {
+                "fb2" => ReadFictionBookLibraryMetadata(stream, ct),
+                "docx" => ReadWordLibraryMetadata(stream),
+                _ => ReadOpenDocumentLibraryMetadata(stream, ct)
+            };
             ct.ThrowIfCancellationRequested();
             return metadata;
         }

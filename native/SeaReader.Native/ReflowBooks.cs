@@ -31,6 +31,7 @@ internal static partial class ReflowBooks
                 "fb2" => ReadFictionBook(stream, ct),
                 "html" => ReadHtml(stream, ct),
                 "docx" => ReadWordDocument(stream, ct),
+                "odt" => ReadOpenDocumentText(stream, ct),
                 _ => throw new InvalidDataException("不支持这种图书格式。")
             };
         }

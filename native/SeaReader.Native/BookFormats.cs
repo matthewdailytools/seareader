@@ -15,14 +15,26 @@ internal interface IChapterBook
 
 internal static partial class BookFormats
 {
-    internal const string FileFilter = "电子书|*.txt;*.epub;*.pdf;*.fb2;*.zip;*.htm;*.html;*.xhtml;*.docx|所有文件|*.*";
+    internal const string FileFilter = "电子书|*.txt;*.epub;*.pdf;*.fb2;*.zip;*.htm;*.html;*.xhtml;*.docx;*.odt;*.cbz;*.mobi;*.azw;*.azw3;*.prc|所有文件|*.*";
 
-    internal static bool IsChapterBook(string format) => format is "epub" or "fb2" or "html" or "docx";
-    internal static bool HasBookDetails(string format) => format is "epub" or "pdf" or "fb2" or "docx";
+    internal static bool IsKindleBook(string format) => format is "mobi" or "azw3";
+    internal static bool IsChapterBook(string format) => format is "epub" or "fb2" or "html" or "docx" or "odt" || IsKindleBook(format);
+    internal static bool IsPageBook(string format) => format is "pdf" or "cbz";
+    internal static bool HasBookDetails(string format) => format is "epub" or "fb2" or "docx" or "odt" ||
+        IsPageBook(format) || IsKindleBook(format);
+    internal static bool HasBookCover(string format) => format == "epub" || IsPageBook(format) || IsKindleBook(format);
 
     internal static async Task<IChapterBook> ReadChaptersAsync(string path, string format, CancellationToken ct = default) =>
-        format == "epub" ? await EpubDocument.LoadAsync(path, ct).ConfigureAwait(false)
-                         : await ReflowBooks.LoadAsync(path, format, ct).ConfigureAwait(false);
+        format switch
+        {
+            "epub" => await EpubDocument.LoadAsync(path, ct).ConfigureAwait(false),
+            "mobi" or "azw3" => await KindleDocument.LoadAsync(path, ct).ConfigureAwait(false),
+            _ => await ReflowBooks.LoadAsync(path, format, ct).ConfigureAwait(false)
+        };
+
+    internal static async Task<IPageBook> OpenPageBookAsync(string path, string format, CancellationToken ct) =>
+        format == "cbz" ? await ComicPageBook.OpenAsync(path, ct).ConfigureAwait(false)
+                       : await PdfBook.OpenAsync(path, ct).ConfigureAwait(false);
 
     internal static async Task<TextDocument> ReadChapterDocumentAsync(IChapterBook book, int index, CancellationToken ct)
     {
@@ -60,15 +72,18 @@ internal static partial class BookFormats
 
     private static string ReadArchiveFormat(Stream input, CancellationToken ct)
     {
+        ComicPageBook.CheckZipDirectoryBudget(input);
         using var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
         if (archive.GetEntry("META-INF/container.xml") != null) return "epub";
         if (archive.GetEntry("[Content_Types].xml") != null && archive.GetEntry("word/document.xml") != null) return "docx";
+        if (ReflowBooks.IsOpenDocumentText(archive)) return "odt";
         foreach (var entry in archive.Entries)
         {
             ct.ThrowIfCancellationRequested();
             if (entry.Length == 0 || entry.FullName.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase)) continue;
             if (entry.Name.EndsWith(".fb2", StringComparison.OrdinalIgnoreCase)) return "fb2";
         }
+        if (ComicPageBook.LooksLikeComicArchive(archive, ct)) return "cbz";
         throw new InvalidDataException("ZIP 中找不到受支持的电子书内容。");
     }
 
@@ -79,7 +94,7 @@ internal static partial class BookFormats
             bytes[pdf + 5] is (byte)'1' or (byte)'2' && bytes[pdf + 6] == '.' && bytes[pdf + 7] is >= (byte)'0' and <= (byte)'9')
             return "pdf";
         if (bytes.Length >= 68 && bytes[60..68].SequenceEqual("BOOKMOBI"u8))
-            throw new InvalidDataException("此 Kindle 电子书格式暂不支持。");
+            return KindleDocument.DetectFormat(bytes);
 
         var (encoding, bomLength) = ReadSignature(bytes);
         if (encoding == null && bytes.Contains((byte)0))

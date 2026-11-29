@@ -124,8 +124,10 @@ public sealed partial class LibraryStore(string directory)
             var (id, format) = await CopyAndHashAsync(path, temporaryPath, ct).ConfigureAwait(false);
             // A container entry identifies the format, but its package and spine must resolve before import.
             if (format == "epub") await EpubDocument.LoadAsync(temporaryPath, ct).ConfigureAwait(false);
-            ct.ThrowIfCancellationRequested();
             string finalPath = BookPath(id);
+            if (BookFormats.IsKindleBook(format))
+                await KindleDocument.PrepareAsync(temporaryPath, finalPath, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
             try { File.Move(temporaryPath, finalPath); }
             catch (IOException) when (File.Exists(finalPath)) { }
 

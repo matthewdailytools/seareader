@@ -410,7 +410,7 @@ public partial class MainWindow : Window
                 }
                 else document = await BookFormats.ReadChapterDocumentAsync(epubFile, startChapter, token);
             }
-            else if (format == "pdf") pdfFile = await PdfBook.OpenAsync(path, token);
+            else if (BookFormats.IsPageBook(format)) pdfFile = await BookFormats.OpenPageBookAsync(path, format, token);
             else throw new InvalidDataException("无法打开此格式的电子书。");
             var pdfView = pdfFile != null ? await LoadPdfViewAsync(selected.Id, pdfFile) : pdfZoom;
             var savedPdfViewport = pdfFile == null ? null : ReadSavedPdfViewport(position);
@@ -509,7 +509,7 @@ public partial class MainWindow : Window
             moving = false;
             QueueSpreadUpdate();
             SaveCurrentPosition();
-            if (!token.IsCancellationRequested && format is "fb2" or "docx" && !selected.Display.DetailsChecked)
+            if (!token.IsCancellationRequested && format is "fb2" or "docx" or "odt" && !selected.Display.DetailsChecked)
                 _ = CacheOpenedBookMetadataAsync(selected, token);
             if (!token.IsCancellationRequested && (text != null || CurrentPdfImage != null))
                 await RestoreContinueEntryAsync(selected);
@@ -571,7 +571,7 @@ public partial class MainWindow : Window
         AutomationProperties.SetAcceleratorKey(ContentsButton, "Ctrl+T");
         AppearanceButton.Content = pdf == null ? "Aa 排版" : "视图";
         System.Windows.Automation.AutomationProperties.SetName(ZoomPicker,
-            pdf is FixedEpubPageBook ? "EPUB 显示方式" : "PDF 显示方式");
+            $"{book?.FormatLabel ?? "PDF"} 显示方式");
         UpdatePaperGeometry();
         EncodingMenu.Visibility = epub == null && pdf == null ? Visibility.Visible : Visibility.Collapsed;
         TurnMotionMenu.Visibility = pdf is PdfBook ? Visibility.Collapsed : Visibility.Visible;

@@ -82,7 +82,7 @@ public sealed partial class LibraryStore
                     out long collectionId) || collectionId <= 0) return null;
             return (CollectionShelfPrefix + collectionId.ToString(CultureInfo.InvariantCulture), collectionId);
         }
-        if (shelf is "all" or "want-to-read" or "finished" or "txt" or "pdf" || BookFormats.IsChapterBook(shelf))
+        if (shelf is "all" or "want-to-read" or "finished" or "txt" || BookFormats.IsPageBook(shelf) || BookFormats.IsChapterBook(shelf))
             return (shelf, 0);
         return null;
     }

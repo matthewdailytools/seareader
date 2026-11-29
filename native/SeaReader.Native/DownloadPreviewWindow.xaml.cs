@@ -11,7 +11,7 @@ public partial class DownloadPreviewWindow : Window
     private readonly CancellationTokenSource lifetime = new();
     private TextDocument? text;
     private IChapterBook? chapterBook;
-    private PdfBook? pdf;
+    private IPageBook? pdf;
     private int chapter;
     private int page;
     private bool reading;
@@ -38,12 +38,14 @@ public partial class DownloadPreviewWindow : Window
             var format = await BookFormats.DetectFileAsync(path, token);
             if (BookFormats.IsChapterBook(format))
             {
-                chapterBook = await BookFormats.ReadChaptersAsync(path, format, token);
+                chapterBook = BookFormats.IsKindleBook(format)
+                    ? await KindleDocument.LoadPreviewAsync(path, token)
+                    : await BookFormats.ReadChaptersAsync(path, format, token);
                 await ReadChapterAsync(0, token);
             }
-            else if (format == "pdf")
+            else if (BookFormats.IsPageBook(format))
             {
-                pdf = await PdfBook.OpenAsync(path, token);
+                pdf = await BookFormats.OpenPageBookAsync(path, format, token);
                 PreviousButton.Content = "上一页";
                 NextButton.Content = "下一页";
             }
@@ -57,6 +59,7 @@ public partial class DownloadPreviewWindow : Window
         closed = true;
         lifetime.Cancel();
         lifetime.Dispose();
+        if (!reading) (chapterBook as IDisposable)?.Dispose();
     }
 
     private async void OnPrevious(object sender, RoutedEventArgs e) => await MoveAsync(-1);
@@ -134,6 +137,7 @@ public partial class DownloadPreviewWindow : Window
         {
             reading = false;
             if (!closed) UpdateControls();
+            else (chapterBook as IDisposable)?.Dispose();
         }
     }
 

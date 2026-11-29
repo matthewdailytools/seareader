@@ -60,7 +60,7 @@ internal static class LibraryThumbnail
         }
     }
 
-    private static byte[]? PrepareRaster(byte[] bytes, out (int Width, int Height) dimensions, CancellationToken ct)
+    internal static byte[]? PrepareRaster(byte[] bytes, out (int Width, int Height) dimensions, CancellationToken ct)
     {
         if ((ReadPngSize(bytes) ?? ReadJpegSize(bytes)) is { } source)
         {
@@ -70,11 +70,11 @@ internal static class LibraryThumbnail
         return ReadGifFirstFrame(bytes, out dimensions, ct);
     }
 
-    internal static Task<byte[]?> FromPdfAsync(string path, CancellationToken ct) => Task.Run(async () =>
+    internal static Task<byte[]?> FromPageBookAsync(string path, string format, CancellationToken ct) => Task.Run(async () =>
     {
         try
         {
-            var book = await PdfBook.OpenAsync(path, ct).ConfigureAwait(false);
+            var book = await BookFormats.OpenPageBookAsync(path, format, ct).ConfigureAwait(false);
             var page = await book.RenderPageAsync(0, MaximumWidth, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             return Encode(page, ct);
@@ -112,7 +112,7 @@ internal static class LibraryThumbnail
         }
     }, ct);
 
-    private static BitmapSource Decode(byte[] bytes, int width, int height, int maximumWidth = MaximumWidth,
+    internal static BitmapSource Decode(byte[] bytes, int width, int height, int maximumWidth = MaximumWidth,
         int maximumHeight = MaximumHeight)
     {
         using var stream = new MemoryStream(bytes, writable: false);
@@ -157,7 +157,7 @@ internal static class LibraryThumbnail
     private static double FitScale(int width, int height) =>
         Math.Min(1, Math.Min((double)MaximumWidth / width, (double)MaximumHeight / height));
 
-    private static bool IsAllowedSourceSize(int width, int height) =>
+    internal static bool IsAllowedSourceSize(int width, int height) =>
         width is > 0 and <= MaximumSourceSide && height is > 0 and <= MaximumSourceSide &&
         (long)width * height <= MaximumSourcePixels;
 

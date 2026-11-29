@@ -344,7 +344,7 @@ internal sealed partial class DownloadQueue
             .Trim().TrimEnd('.', ' ');
         if (name.Length == 0 || ReservedName().IsMatch(name)) name = "download-" + (name.Length == 0 ? "file" : name);
         if (!IsSafeName(name)) throw new InvalidDataException("下载文件名无效。");
-        return extension is "txt" or "pdf" || (extension is not null && BookFormats.IsChapterBook(extension))
+        return extension == "txt" || (extension != null && (BookFormats.IsPageBook(extension) || BookFormats.IsChapterBook(extension)))
             ? ApplyFormat(name, extension) : name;
     }
 

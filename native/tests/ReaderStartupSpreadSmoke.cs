@@ -45,6 +45,8 @@ internal static partial class ReaderStartupSpreadSmoke
             "display-awake" => "reader-display-awake.log",
             "epub-series" => "reader-epub-series.log",
             "library-series" => "library-series.log",
+            "extra-formats" => "reader-extra-formats.log",
+            "kindle-formats" => "reader-kindle-formats.log",
             _ => "reader-startup-spread.log"
         };
         using var log = new StreamWriter(Path.Combine(scratch, logName)) { AutoFlush = true };
@@ -150,6 +152,16 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "library-series")
         {
             await VerifyLibrarySeries(scratch);
+            return;
+        }
+        if (mode == "extra-formats")
+        {
+            await VerifyExtraFormats(scratch);
+            return;
+        }
+        if (mode == "kindle-formats")
+        {
+            await VerifyKindleFormats(scratch);
             return;
         }
 

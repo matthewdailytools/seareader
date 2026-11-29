@@ -52,7 +52,7 @@ public partial class MainWindow
     {
         // The current filter already includes all metadata received before this call.
         libraryMetadataRefreshTimer?.Stop();
-        var targets = entries.Where(entry => entry.Format is "epub" or "pdf")
+        var targets = entries.Where(entry => BookFormats.HasBookCover(entry.Format))
             .DistinctBy(entry => entry.Id).ToDictionary(entry => entry.Id, StringComparer.Ordinal);
         foreach (var entry in libraryPreviewTargets.Values)
             if (!targets.ContainsKey(entry.Id)) entry.Display.SetCover(null);
@@ -172,21 +172,23 @@ public partial class MainWindow
         string author = "";
         byte[]? thumbnail = null;
         var readCover = includeCover && cached == null;
-        if (entry.Format == "epub")
+        if (entry.Format == "epub" || BookFormats.IsKindleBook(entry.Format))
         {
             try
             {
-                var epubMetadata = await EpubDocument.ReadLibraryMetadataAsync(path, ct, readCover);
+                var epubMetadata = BookFormats.IsKindleBook(entry.Format)
+                    ? await KindleDocument.ReadLibraryMetadataAsync(path, ct, readCover)
+                    : await EpubDocument.ReadLibraryMetadataAsync(path, ct, readCover);
                 if (epubMetadata.Title.Length > 0) title = epubMetadata.Title;
                 if (epubMetadata.Author.Length > 0) author = epubMetadata.Author;
                 if (epubMetadata.Cover is { } cover) thumbnail = await LibraryThumbnail.FromEpubAsync(cover, ct);
             }
             catch (InvalidDataException) { readCover = cached == null; }
         }
-        else if (entry.Format == "pdf")
+        else if (BookFormats.IsPageBook(entry.Format))
         {
-            if (needsDetails) (title, author) = await PdfBook.ReadLibraryMetadataAsync(path, ct);
-            if (readCover) thumbnail = await LibraryThumbnail.FromPdfAsync(path, ct);
+            if (needsDetails && entry.Format == "pdf") (title, author) = await PdfBook.ReadLibraryMetadataAsync(path, ct);
+            if (readCover) thumbnail = await LibraryThumbnail.FromPageBookAsync(path, entry.Format, ct);
         }
         else if (needsDetails) (title, author) = await ReflowBooks.ReadLibraryMetadataAsync(path, entry.Format, ct);
 
