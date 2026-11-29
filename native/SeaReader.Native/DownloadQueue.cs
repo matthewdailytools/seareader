@@ -11,6 +11,7 @@ namespace SeaReader.Native;
 
 internal sealed record DownloadEntry(string Id, string Url, string Name, string Status, string Error)
 {
+    public string? BookTitle { get; init; }
     public string StatusText => Status switch
     {
         "queued" => "等待", "running" => "下载中", "completed" => "完成",
@@ -22,7 +23,7 @@ internal sealed partial class DownloadQueue
 {
     private static readonly ConditionalWeakTable<LibraryStore, DownloadQueue> Instances = new();
     private const long MaximumSize = 512L * 1024 * 1024;
-    private const string SelectFields = "SELECT id,url,name,status,COALESCE(error,'') FROM downloads";
+    private const string SelectFields = "SELECT id,url,name,status,COALESCE(error,''),book_title FROM downloads";
     private readonly LibraryStore store;
     private readonly Lazy<Task> initialized;
     private readonly SemaphoreSlim worker = new(1);
@@ -36,15 +37,19 @@ internal sealed partial class DownloadQueue
         initialized = new Lazy<Task>(() => Run(database =>
         {
             database.ExecuteScript("""
+                BEGIN IMMEDIATE;
                 CREATE TABLE IF NOT EXISTS downloads (
                     id TEXT PRIMARY KEY, url TEXT NOT NULL, name TEXT NOT NULL,
-                    status TEXT NOT NULL, error TEXT, created_at INTEGER NOT NULL);
+                    status TEXT NOT NULL, error TEXT, created_at INTEGER NOT NULL, book_title TEXT);
                 CREATE TABLE IF NOT EXISTS download_preferences (
                     id INTEGER PRIMARY KEY CHECK (id = 1), network TEXT NOT NULL);
                 INSERT OR IGNORE INTO download_preferences VALUES (1, 'any');
                 UPDATE downloads SET status='failed', error='下载已中断，可以重试'
                     WHERE status='running';
                 """);
+            if (!database.Read("PRAGMA table_info(downloads)", row => row.Text(1)).Contains("book_title"))
+                database.ExecuteScript("ALTER TABLE downloads ADD COLUMN book_title TEXT;");
+            database.ExecuteScript("COMMIT;");
             return true;
         }));
         AppDomain.CurrentDomain.ProcessExit += (_, _) => shuttingDown.Cancel();
@@ -78,10 +83,13 @@ internal sealed partial class DownloadQueue
             .ConfigureAwait(false);
     }
 
-    internal async Task<string> EnqueueAsync(string address, string? extension)
+    internal Task<string> EnqueueAsync(string address, string? extension) => EnqueueBookAsync(address, extension, null);
+
+    internal async Task<string> EnqueueBookAsync(string address, string? extension, string? bookTitle)
     {
         string url = SubscriptionCatalog.ValidateUrl(address, allowFtp: true).AbsoluteUri;
         string name = DownloadName(new Uri(url), extension);
+        string title = bookTitle?.Trim() ?? "";
         await initialized.Value.ConfigureAwait(false);
         await state.WaitAsync().ConfigureAwait(false);
         string id;
@@ -92,11 +100,17 @@ internal sealed partial class DownloadQueue
                 var previous = database.Read(SelectFields +
                     " WHERE url=? AND status IN ('queued','running','completed') ORDER BY created_at DESC LIMIT 1",
                     ReadRow, url).FirstOrDefault();
-                if (previous is not null) return previous.Id;
+                if (previous is not null)
+                {
+                    if (previous.BookTitle == null && title.Length != 0)
+                        database.Execute("UPDATE downloads SET book_title=? WHERE id=? AND book_title IS NULL", title, previous.Id);
+                    return previous.Id;
+                }
                 string nextId = Guid.NewGuid().ToString("D");
                 database.Execute("""
-                    INSERT INTO downloads(id,url,name,status,error,created_at) VALUES (?, ?, ?, 'queued', NULL, ?)
-                    """, nextId, url, name, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                    INSERT INTO downloads(id,url,name,status,error,created_at,book_title)
+                    VALUES (?, ?, ?, 'queued', NULL, ?, NULLIF(?,''))
+                    """, nextId, url, name, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), title);
                 return nextId;
             }).ConfigureAwait(false);
         }
@@ -176,7 +190,10 @@ internal sealed partial class DownloadQueue
         }
     }
 
-    internal async Task<string> CompletedPathAsync(string id, bool wait, CancellationToken ct)
+    internal async Task<string> CompletedPathAsync(string id, bool wait, CancellationToken ct) =>
+        JobPath(await CompletedEntryAsync(id, wait, ct).ConfigureAwait(false));
+
+    private async Task<DownloadEntry> CompletedEntryAsync(string id, bool wait, CancellationToken ct)
     {
         await initialized.Value.ConfigureAwait(false);
         while (true)
@@ -187,7 +204,7 @@ internal sealed partial class DownloadQueue
             {
                 var path = JobPath(job);
                 if (!File.Exists(path)) throw new FileNotFoundException("找不到下载文件。", path);
-                return path;
+                return job;
             }
             if (!wait || job.Status is not ("queued" or "running"))
                 throw new InvalidOperationException(job.Error.Length != 0 ? job.Error :
@@ -198,12 +215,12 @@ internal sealed partial class DownloadQueue
 
     internal async Task<BookEntry> ImportAsync(string id, bool wait, CancellationToken ct)
     {
-        await CompletedPathAsync(id, wait, ct).ConfigureAwait(false);
+        await CompletedEntryAsync(id, wait, ct).ConfigureAwait(false);
         await state.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            string path = await CompletedPathAsync(id, false, ct).ConfigureAwait(false);
-            return await store.ImportAsync(path, ct).ConfigureAwait(false);
+            var job = await CompletedEntryAsync(id, false, ct).ConfigureAwait(false);
+            return await store.ImportDownloadedBookAsync(JobPath(job), job.BookTitle, ct).ConfigureAwait(false);
         }
         finally { state.Release(); }
     }
@@ -323,7 +340,10 @@ internal sealed partial class DownloadQueue
     private static DownloadEntry Get(LibraryDatabase database, string id) =>
         database.Read(SelectFields + " WHERE id=?", ReadRow, id).FirstOrDefault() ?? throw new InvalidDataException("找不到下载任务。");
 
-    private static DownloadEntry ReadRow(LibraryRow row) => new(row.Text(0), row.Text(1), row.Text(2), row.Text(3), row.Text(4));
+    private static DownloadEntry ReadRow(LibraryRow row) => new(row.Text(0), row.Text(1), row.Text(2), row.Text(3), row.Text(4))
+    {
+        BookTitle = row.Text(5) is { Length: > 0 } value ? value : null
+    };
 
     private string JobDirectory(string id)
     {

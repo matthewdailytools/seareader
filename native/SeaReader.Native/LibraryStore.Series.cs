@@ -174,8 +174,8 @@ public sealed partial class LibraryStore
         {
             ct.ThrowIfCancellationRequested();
             var book = Book(row);
-            book.Display.Apply(new LibraryBookMetadata(row.Text(13), row.Text(14), false));
-            return (Entry: new LibrarySeriesBook(book, NullPosition(row.Text(11))), SortKey: NullPosition(row.Text(12)));
+            book.Display.Apply(new LibraryBookMetadata(row.Text(14), row.Text(15), false));
+            return (Entry: new LibrarySeriesBook(book, NullPosition(row.Text(12))), SortKey: NullPosition(row.Text(13)));
         }, group.Key);
         var books = InSeriesOrder(members, volume => volume.SortKey,
             volume => volume.Entry.Book.Display.Title, volume => volume.Entry.Book.Id).ToArray();

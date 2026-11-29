@@ -43,7 +43,7 @@ public sealed partial class LibraryStore(string directory)
                 WHERE reread.book_id=books.id AND reread.finished_day IS NOT NULL),
                EXISTS (SELECT 1 FROM native_book_rereads AS reread
                        WHERE reread.book_id=books.id AND reread.finished_day IS NULL),
-               progress.percent
+               progress.percent, books.has_rss_title
         FROM books
         LEFT JOIN book_activity ON book_activity.book_id=books.id
         LEFT JOIN native_library_reading_states ON native_library_reading_states.book_id=books.id
@@ -67,8 +67,10 @@ public sealed partial class LibraryStore(string directory)
         using var database = new LibraryDatabase(DatabasePath);
         database.ExecuteScript("""
             PRAGMA journal_mode=WAL;
+            BEGIN IMMEDIATE;
             CREATE TABLE IF NOT EXISTS books (
-                id TEXT PRIMARY KEY, title TEXT NOT NULL, format TEXT NOT NULL, imported_at INTEGER NOT NULL);
+                id TEXT PRIMARY KEY, title TEXT NOT NULL, format TEXT NOT NULL, imported_at INTEGER NOT NULL,
+                has_rss_title INTEGER NOT NULL DEFAULT 0 CHECK (has_rss_title IN (0, 1)));
             CREATE TABLE IF NOT EXISTS book_activity (
                 book_id TEXT PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE, opened_at INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS native_library_continue_hidden (
@@ -89,6 +91,9 @@ public sealed partial class LibraryStore(string directory)
                 book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
                 page INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (book_id, page));
             """);
+        if (!database.Read("PRAGMA table_info(books)", row => row.Text(1)).Contains("has_rss_title"))
+            database.ExecuteScript("ALTER TABLE books ADD COLUMN has_rss_title INTEGER NOT NULL DEFAULT 0 CHECK (has_rss_title IN (0, 1));");
+        database.ExecuteScript("COMMIT;");
         InitializeOrganizationTables(database);
         InitializeMetadataTable(database);
         InitializeHighlightTable(database);
@@ -116,7 +121,12 @@ public sealed partial class LibraryStore(string directory)
         else db.Execute("DELETE FROM native_library_continue_hidden WHERE book_id=?", id);
     });
 
-    public async Task<BookEntry> ImportAsync(string path, CancellationToken ct = default)
+    public Task<BookEntry> ImportAsync(string path, CancellationToken ct = default) => ImportBookAsync(path, null, ct);
+
+    internal Task<BookEntry> ImportDownloadedBookAsync(string path, string? rssTitle, CancellationToken ct) =>
+        ImportBookAsync(path, string.IsNullOrWhiteSpace(rssTitle) ? null : rssTitle.Trim(), ct);
+
+    private async Task<BookEntry> ImportBookAsync(string path, string? rssTitle, CancellationToken ct)
     {
         string temporaryPath = Path.Combine(BookDirectory, Guid.NewGuid().ToString("N") + ".tmp");
         try
@@ -134,9 +144,9 @@ public sealed partial class LibraryStore(string directory)
             return await Query(db =>
             {
                 db.Execute("""
-                    INSERT INTO books(id, title, format, imported_at) VALUES (?, ?, ?, ?)
+                    INSERT INTO books(id, title, format, imported_at, has_rss_title) VALUES (?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET format=excluded.format WHERE books.format<>excluded.format
-                    """, id, Path.GetFileNameWithoutExtension(path), format, Now());
+                    """, id, rssTitle ?? Path.GetFileNameWithoutExtension(path), format, Now(), rssTitle == null ? 0L : 1L);
                 return db.Read(SelectBooks + " WHERE id=?", Book, id).Single();
             }).ConfigureAwait(false);
         }
@@ -294,17 +304,22 @@ public sealed partial class LibraryStore(string directory)
 
     private Task Query(Action<LibraryDatabase> operation) => Query(db => { operation(db); return true; });
     private static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-    private static BookEntry Book(LibraryRow row) => new(row.Text(0), row.Text(1), row.Text(2), row.NullableInteger(3))
+    private static BookEntry Book(LibraryRow row)
     {
-        ReadingState = (LibraryReadingState)row.Integer(4),
-        ImportedAt = row.Integer(5),
-        ContinueHidden = row.Integer(6) != 0,
-        FinishedOn = row.NullableInteger(7) is long day && day >= 0 && day <= DateOnly.MaxValue.DayNumber
-            ? DateOnly.FromDayNumber((int)day) : null,
-        RereadCount = checked((int)row.Integer(8)),
-        IsRereading = row.Integer(9) != 0,
-        ReadingPercent = (int?)row.NullableInteger(10) ?? (row.Integer(9) != 0 ? 0 : null)
-    };
+        string title = row.Text(1);
+        return new BookEntry(row.Text(0), title, row.Text(2), row.NullableInteger(3))
+        {
+            ReadingState = (LibraryReadingState)row.Integer(4),
+            ImportedAt = row.Integer(5),
+            ContinueHidden = row.Integer(6) != 0,
+            FinishedOn = row.NullableInteger(7) is long day && day >= 0 && day <= DateOnly.MaxValue.DayNumber
+                ? DateOnly.FromDayNumber((int)day) : null,
+            RereadCount = checked((int)row.Integer(8)),
+            IsRereading = row.Integer(9) != 0,
+            ReadingPercent = (int?)row.NullableInteger(10) ?? (row.Integer(9) != 0 ? 0 : null),
+            Display = new BookLibraryDisplay(title, row.Integer(11) != 0)
+        };
+    }
 
     private string BookPath(string id)
     {

@@ -10,6 +10,7 @@ namespace SeaReader.Native;
 
 internal sealed record FeedLink(string Url, string? Label, string? Extension, string Action)
 {
+    public string? BookTitle { get; init; }
     public string Display => Label is not null && Label is not "下载" and not "打开目录" and not "打开网页" ? Label :
         Action == "catalog" ? "打开目录" : Action == "web" ? "打开网页" :
         Extension is null ? "下载" : Extension.ToUpperInvariant() + " 下载";
@@ -149,10 +150,7 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
         {
             var channel = Children(root, "channel").FirstOrDefault() ?? throw new InvalidDataException("RSS 书源缺少频道。");
             return new FeedCatalog(Title(channel, address.AbsoluteUri),
-                Children(channel, "item").Select(item => new FeedEntry(Title(item, "未命名条目"),
-                    Children(item, "enclosure").Select(link => Link(address, link, (string?)link.Attribute("url"), "download"))
-                        .Concat(Children(item, "link").Select(link => Link(address, link, link.Value.Trim(), "web")))
-                        .OfType<FeedLink>().ToArray())).ToArray(), null);
+                Children(channel, "item").Select(item => ReadRssEntry(address, item)).ToArray(), null);
         }
 
         if (root.Name.LocalName != "feed") throw new InvalidDataException("请输入 RSS 或 OPDS 书源地址。");
@@ -170,6 +168,32 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
     {
         string? title = Children(element, "title").FirstOrDefault()?.Value.Trim();
         return string.IsNullOrWhiteSpace(title) ? fallback : title[..Math.Min(title.Length, 4096)];
+    }
+
+    private static FeedEntry ReadRssEntry(Uri address, XElement item)
+    {
+        string title = Title(item, "");
+        var downloads = Children(item, "enclosure")
+            .Select(link => Link(address, link, (string?)link.Attribute("url"), "download"))
+            .OfType<FeedLink>().DistinctBy(link => link.Url, StringComparer.Ordinal)
+            .Select(link => link with { BookTitle = title.Length == 0 ? EnclosureTitle(link.Url) : title }).ToArray();
+        var downloadUrls = downloads.Select(link => link.Url).ToHashSet(StringComparer.Ordinal);
+        var web = Children(item, "link").Select(link => Link(address, link, link.Value.Trim(), "web"))
+            .OfType<FeedLink>().Where(link => !downloadUrls.Contains(link.Url));
+        string display = title.Length != 0 ? title : downloads.Select(link => link.BookTitle)
+            .FirstOrDefault(value => value != null) ?? "未命名条目";
+        return new FeedEntry(display, downloads.Concat(web).ToArray());
+    }
+
+    private static string? EnclosureTitle(string address)
+    {
+        string? segment = new Uri(address).Segments.LastOrDefault();
+        if (segment is null || segment.EndsWith('/')) return null;
+        string name = Uri.UnescapeDataString(segment);
+        int extension = name.EndsWith(".fb2.zip", StringComparison.OrdinalIgnoreCase) ? name.Length - 8 : name.LastIndexOf('.');
+        if (extension >= 0) name = name[..extension];
+        string stem = new string(name.Select(character => char.IsControl(character) ? ' ' : character).ToArray()).Trim();
+        return stem.Length == 0 ? null : stem;
     }
 
     private static string[] Relations(XElement element) =>
@@ -222,7 +246,8 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
         _ => null
     };
 
-    internal static string? FormatForName(string name) => Path.GetExtension(name).ToLowerInvariant() switch
+    internal static string? FormatForName(string name) => name.EndsWith(".fb2.zip", StringComparison.OrdinalIgnoreCase) ? "fb2" :
+        Path.GetExtension(name).ToLowerInvariant() switch
     {
         ".epub" => "epub",
         ".pdf" => "pdf",

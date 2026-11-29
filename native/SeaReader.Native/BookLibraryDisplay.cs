@@ -5,7 +5,13 @@ namespace SeaReader.Native;
 
 public sealed class BookLibraryDisplay : INotifyPropertyChanged
 {
-    internal BookLibraryDisplay(string fallbackTitle) => Title = fallbackTitle;
+    private readonly bool retainTitle;
+
+    internal BookLibraryDisplay(string fallbackTitle, bool retainTitle = false)
+    {
+        Title = fallbackTitle;
+        this.retainTitle = retainTitle;
+    }
 
     public string Title { get; private set; }
     public string Author { get; private set; } = "";
@@ -17,7 +23,7 @@ public sealed class BookLibraryDisplay : INotifyPropertyChanged
 
     internal bool Apply(LibraryBookMetadata metadata)
     {
-        string title = metadata.Title.Length == 0 ? Title : metadata.Title;
+        string title = retainTitle || metadata.Title.Length == 0 ? Title : metadata.Title;
         string author = metadata.Author.Length == 0 ? Author : metadata.Author;
         bool titleChanged = Title != title;
         bool authorChanged = Author != author;

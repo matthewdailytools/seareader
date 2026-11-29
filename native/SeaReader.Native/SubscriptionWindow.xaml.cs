@@ -239,7 +239,7 @@ public partial class SubscriptionWindow : Window
         bool showingDownloads = false;
         try
         {
-            var id = await queue.EnqueueAsync(link.Url, link.Extension);
+            var id = await queue.EnqueueBookAsync(link.Url, link.Extension, link.BookTitle);
             token.ThrowIfCancellationRequested();
             Sections.SelectedItem = DownloadsTab;
             showingDownloads = true;
