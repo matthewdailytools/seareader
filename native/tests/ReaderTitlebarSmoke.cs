@@ -222,7 +222,8 @@ internal static class ReaderTitlebarSmoke
             Require(systemHits.Count == 3, $"{width} DIP exposes native minimize, maximize and close targets.");
 
             SendMessage(hwnd, NonClientMove, Caption, Pack(captionPoint));
-            await Wait(ToolsShown, $"{width} DIP native caption mouse-move message reveals top toolbar");
+            await Wait(() => ToolsShown() && leading.ActualHeight >= 30 && trailing.ActualHeight >= 30,
+                $"{width} DIP native caption mouse-move message lays out the revealed toolbar");
             Require(!progress.IsVisible && Hit(hwnd, captionPoint) == Caption,
                 $"{width} DIP caption hover reveals the header and preserves its drag target.");
             var firstGroup = Bounds(stage, leading);
@@ -243,7 +244,8 @@ internal static class ReaderTitlebarSmoke
             foreach (var name in new[] { "ReaderLibraryButton", "SearchButton", "AppearanceButton", "BookmarkButton", "ReaderToolsButton" })
             {
                 var button = Element<Button>(reader, name);
-                Require(button.IsVisible && Hit(hwnd, ScreenCenter(button)) == Client,
+                Require(button.IsVisible && button.ActualWidth >= 30 && button.ActualHeight >= 28 &&
+                    Hit(hwnd, ScreenCenter(button)) == Client,
                     $"{width} DIP {name} is a visible client input target.");
             }
             CheckGeometry("revealing the toolbar");
