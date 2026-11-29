@@ -2,12 +2,15 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace SeaReader.Native;
 
 public partial class MainWindow
 {
+    private Popup? readerPageTurnMenu;
+
     private void OnSubscriptions(object sender, RoutedEventArgs e)
     {
         CloseLibraryNavigation(restoreFocus: true);
@@ -75,16 +78,64 @@ public partial class MainWindow
     {
         hoverTimer.Stop();
         ResetReaderWheelGestures();
+        PrepareReaderPageTurnMenu();
         ReaderToolsButton.LayoutUpdated += OnReaderToolsAnchorLayoutUpdated;
         await RefreshReaderFinishActionAsync();
     }
 
-    private void OnReaderToolsAnchorLayoutUpdated(object? sender, EventArgs e) => UpdateReaderToolsMenuBounds();
+    private void PrepareReaderPageTurnMenu()
+    {
+        if (TurnMotionMenu.Visibility != Visibility.Visible) return;
+        TurnMotionMenu.ApplyTemplate();
+        if (TurnMotionMenu.Template?.FindName("PART_Popup", TurnMotionMenu) is not Popup popup) return;
+        readerPageTurnMenu = popup;
+        popup.PlacementTarget = TurnMotionMenu;
+        popup.Placement = PlacementMode.Custom;
+        popup.HorizontalOffset = popup.VerticalOffset = 0;
+        popup.CustomPopupPlacementCallback = PlaceReaderPageTurnMenu;
+        UpdateReaderPageTurnMenuBounds(popup);
+    }
+
+    private void OnReaderToolsAnchorLayoutUpdated(object? sender, EventArgs e)
+    {
+        UpdateReaderToolsMenuBounds();
+        if (readerPageTurnMenu is { } popup) UpdateReaderPageTurnMenuBounds(popup);
+    }
 
     private void OnReaderToolsClosed(object sender, RoutedEventArgs e)
     {
         ReaderToolsButton.LayoutUpdated -= OnReaderToolsAnchorLayoutUpdated;
+        readerPageTurnMenu = null;
         if (hoverVisible) RestartHoverTimer();
+    }
+
+    private void UpdateReaderPageTurnMenuBounds(Popup popup)
+    {
+        if (!TurnMotionMenu.IsVisible || PresentationSource.FromVisual(TurnMotionMenu) == null) return;
+        // Express the reader's client bounds in the submenu parent's coordinates for native repositioning.
+        var topLeft = TurnMotionMenu.PointFromScreen(ReaderSurface.PointToScreen(new Point()));
+        var bottomRight = TurnMotionMenu.PointFromScreen(ReaderSurface.PointToScreen(
+            new Point(ReaderSurface.ActualWidth, ReaderSurface.ActualHeight)));
+        var bounds = new Rect(topLeft, bottomRight);
+        if (popup.PlacementRectangle != bounds) popup.PlacementRectangle = bounds;
+    }
+
+    private CustomPopupPlacement[] PlaceReaderPageTurnMenu(Size popupSize, Size targetSize, Point offset)
+    {
+        var dpi = VisualTreeHelper.GetDpi(TurnMotionMenu);
+        var item = TurnMotionMenu.PointToScreen(new Point()) - ReaderSurface.PointToScreen(new Point());
+        var insetX = ReaderHeaderPopupInset * dpi.DpiScaleX;
+        var insetY = ReaderHeaderPopupInset * dpi.DpiScaleY;
+        var overlap = 2 * dpi.DpiScaleX;
+        var leftOfItem = item.X - popupSize.Width + overlap;
+        var rightOfItem = item.X + TurnMotionMenu.ActualWidth * dpi.DpiScaleX - overlap;
+        var rightSpace = targetSize.Width - insetX - rightOfItem;
+        var leftSpace = item.X + overlap - insetX;
+        var left = rightSpace >= popupSize.Width || (leftSpace < popupSize.Width && rightSpace >= leftSpace)
+            ? rightOfItem : leftOfItem;
+        var x = Math.Clamp(left, insetX, Math.Max(insetX, targetSize.Width - insetX - popupSize.Width));
+        var y = Math.Clamp(item.Y, insetY, Math.Max(insetY, targetSize.Height - insetY - popupSize.Height));
+        return [new CustomPopupPlacement(new Point(x, y), PopupPrimaryAxis.None)];
     }
 
     private void ScrollReaderToolsFromOwnerWheel(Point screenPoint, int delta)

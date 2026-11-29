@@ -468,9 +468,90 @@ internal static class ReaderTitlebarSmoke
                 await Wait(() => menu.IsOpen && PresentationSource.FromVisual(menu) is HwndSource &&
                     SameBounds(PopupBounds(stage, menu), narrow), "The native context-menu key reopens More at the same anchor");
                 EnablePrivateMenuInput(menu);
-                QueuePress(KeyboardWindow(), Key.Escape);
-                await Wait(() => !menu.IsOpen && more.IsKeyboardFocused, "Escape closes the keyboard-opened More menu");
+                await VerifyPageTurnSubmenu();
                 Require(!progress.IsVisible, "The native context-menu key uses the same bounded menu and reader focus.");
+
+                async Task VerifyPageTurnSubmenu()
+                {
+                    var motion = menu.Items.OfType<MenuItem>().Single(item => item.Name == "TurnMotionMenu");
+                    var options = motion.Items.OfType<MenuItem>().ToArray();
+                    Require(options.Select(item => item.Tag as string).SequenceEqual(["paper", "fade", "none"]) &&
+                        options.All(item => item.IsCheckable) && options.Where(item => item.IsChecked).Select(item => item.Tag).SequenceEqual(["none"]),
+                        "The page-turn submenu exposes the three real choices and marks the seeded No Motion option.");
+                    for (var press = 0; press < menu.Items.Count && !motion.IsKeyboardFocused; press++)
+                    {
+                        QueuePress(KeyboardWindow(), Key.Down);
+                        await reader.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    }
+                    Require(motion.IsKeyboardFocused && !motion.IsSubmenuOpen,
+                        $"Native Down selects the actual Page Turn Effect row before opening it. Focus {DescribeFocus()}.");
+
+                    var parentHandle = ((HwndSource)PresentationSource.FromVisual(menu)!).Handle;
+                    var rightReceived = false;
+                    void ObserveRight(object sender, KeyEventArgs args)
+                    {
+                        if (args.Key == Key.Right && ReferenceEquals(args.OriginalSource, motion)) rightReceived = true;
+                    }
+                    motion.AddHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)ObserveRight, handledEventsToo: true);
+                    Rect shown = Rect.Empty;
+                    nint submenuHandle = 0;
+                    try
+                    {
+                        QueuePress(KeyboardWindow(), Key.Right);
+                        await Wait(() =>
+                        {
+                            if (!rightReceived || !motion.IsSubmenuOpen || !menu.IsOpen ||
+                                options.Any(item => !item.IsVisible || !item.IsEnabled || item.ActualWidth <= 0 || item.ActualHeight <= 0) ||
+                                PresentationSource.FromVisual(options[0]) is not HwndSource source ||
+                                source.RootVisual is not FrameworkElement { ActualHeight: > 0, ActualWidth: > 0 } popupRoot) return false;
+                            submenuHandle = source.Handle;
+                            shown = PopupBounds(stage, popupRoot);
+                            if (submenuHandle == 0 || submenuHandle == parentHandle || submenuHandle == hwnd || !FitsStage(shown)) return false;
+                            var visibleArea = new Rect(shown.Location, shown.Size);
+                            visibleArea.Inflate(1, 1);
+                            return options.All(item => ReferenceEquals(PresentationSource.FromVisual(item), source) &&
+                                visibleArea.Contains(PopupBounds(stage, item)));
+                        }, "Native Right opens a separate Page Turn Effect HWND with all choices inside the narrow reader", 5);
+                    }
+                    catch (TimeoutException error)
+                    {
+                        throw new InvalidOperationException($"{error.Message}: Right received {rightReceived}; submenu open {motion.IsSubmenuOpen}, " +
+                            $"parent HWND {parentHandle:X}, submenu HWND {submenuHandle:X} at {shown}, surface {stage.RenderSize}, focus {DescribeFocus()}.", error);
+                    }
+                    finally { motion.RemoveHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)ObserveRight); }
+
+                    Require(options[2].IsChecked && !options[0].IsChecked && !options[1].IsChecked,
+                        $"The separate submenu HWND {submenuHandle:X} at {shown} shows the existing checked style without changing it.");
+                    var row = PopupBounds(stage, motion);
+                    Require(Math.Abs(shown.Right - row.Left) <= 4 && Math.Abs(shown.Top - row.Top) <= 2,
+                        $"The narrow reader opens the submenu to the left of its actual row at {row}.");
+                    CheckGeometry("opening the bounded Page Turn Effect submenu");
+                    var keyWindow = FocusHandle();
+                    QueuePress(keyWindow == submenuHandle || keyWindow == parentHandle ? keyWindow : submenuHandle, Key.Escape);
+                    await Wait(() => menu.IsOpen && !motion.IsSubmenuOpen && motion.IsKeyboardFocused,
+                        "Native Escape closes only the Page Turn Effect submenu and restores its parent row", 5);
+                    Require(((HwndSource)PresentationSource.FromVisual(menu)!).Handle == parentHandle && options[2].IsChecked,
+                        "The original More HWND stays open with its prior checked page-turn style.");
+                    CheckGeometry("closing only the Page Turn Effect submenu");
+
+                    QueuePress(KeyboardWindow(), Key.Right);
+                    await Wait(() => motion.IsSubmenuOpen && options.Any(item => item.IsKeyboardFocused),
+                        "Reopening the submenu gives a real option keyboard focus");
+                    var fade = options[1];
+                    for (var press = 0; press < options.Length && !fade.IsKeyboardFocused; press++)
+                    {
+                        QueuePress(KeyboardWindow(), Key.Down);
+                        await reader.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    }
+                    Require(fade.IsKeyboardFocused, "Native Down selects the Quick Fade option.");
+                    QueuePress(KeyboardWindow(), Key.Enter);
+                    await Wait(() => !menu.IsOpen && !motion.IsSubmenuOpen && more.IsKeyboardFocused &&
+                        fade.IsChecked && !options[2].IsChecked, "Native Enter applies Quick Fade and restores the More launcher focus");
+                    CheckGeometry("applying the Quick Fade option by keyboard");
+
+                    bool FitsStage(Rect bounds) => !bounds.IsEmpty && bounds.Left >= -1 && bounds.Top >= -1 &&
+                        bounds.Right <= stage.ActualWidth + 1 && bounds.Bottom <= stage.ActualHeight + 1;
+                }
 
                 nint KeyboardWindow()
                 {
