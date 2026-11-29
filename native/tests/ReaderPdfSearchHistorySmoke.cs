@@ -998,9 +998,20 @@ internal static partial class ReaderStartupSpreadSmoke
                 thumbnails.Items.Count == 3, "The switch replaces the docked outline with thumbnails", 6);
             Require(Named<FrameworkElement>(reader, "ReaderStage").Margin.Left == dockInset && SamePdfViewport(Viewport(), dockPosition),
                 "Docked view switching preserves the lane width and original position.");
+            number.Focus();
+            number.Text = "19";
+            number.Select(1, 1);
             Invoke(Named<Button>(reader, "PageNavigatorContentsButton"));
             await Wait(() => contentsPanel.IsVisible && !pagesPanel.IsVisible && Read<bool>(reader, "contentsPinned"),
                 "Switching back restores the outline in the same dock", 6);
+            Invoke(Named<Button>(reader, "ContentsPagesButton"));
+            await Wait(() => pagesPanel.IsVisible && number.IsKeyboardFocused && number.Text == "19" &&
+                number.SelectionStart == 1 && number.SelectionLength == 1 && SamePdfViewport(Viewport(), dockPosition),
+                "The PDF switch restores the unsubmitted page number and selection without seeking", 6);
+            Console.WriteLine("PASS PDF view switching restores the pending page entry and selection.");
+            number.Text = "1";
+            Invoke(Named<Button>(reader, "PageNavigatorContentsButton"));
+            await Wait(() => contentsPanel.IsVisible && Read<bool>(reader, "contentsPinned"), "The outline returns before detaching", 5);
             Invoke(Named<Button>(reader, "ContentsDetachButton"));
             await Wait(() => Read<Window?>(reader, "detachedNavigatorWindow") is { IsVisible: true }, "The outline detaches", 6);
             var child = Read<Window>(reader, "detachedNavigatorWindow");

@@ -157,6 +157,7 @@ public partial class MainWindow
 
     private void EndContentsSession()
     {
+        pdfNavigatorDraft = null;
         CancelContentsTarget();
         if (contentsSession is { } session)
         {
