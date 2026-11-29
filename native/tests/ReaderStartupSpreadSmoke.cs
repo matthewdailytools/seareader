@@ -86,6 +86,7 @@ internal static partial class ReaderStartupSpreadSmoke
         await VerifyMixedFlowRtl(scratch);
         await VerifyNovelContents(scratch);
         await VerifyReflowContentsCancellation(scratch);
+        await VerifyPrintedPageSelection(scratch);
         await VerifyReflowSearchCancellation(scratch);
 
         const int resumeRow = 15_994;
