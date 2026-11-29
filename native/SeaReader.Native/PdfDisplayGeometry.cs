@@ -7,10 +7,8 @@ internal static class PdfDisplayGeometry
     internal const double PageInset = 12;
     internal const double FacingGap = 10;
 
-    internal static (Size Primary, Size Facing) Measure(Size primary, Size? facing, Size viewport, string zoom) =>
-        Measure(primary, facing, viewport, zoom, FacingGap);
-
-    internal static (Size Primary, Size Facing) Measure(Size primary, Size? facing, Size viewport, string zoom, double facingGap)
+    internal static (Size Primary, Size Facing) Measure(Size primary, Size? facing, Size viewport, string zoom,
+        double facingGap = FacingGap, double magnification = 1)
     {
         if (!IsPageSize(primary)) throw new ArgumentOutOfRangeException(nameof(primary));
         if (facing is Size other && !IsPageSize(other)) throw new ArgumentOutOfRangeException(nameof(facing));
@@ -20,12 +18,12 @@ internal static class PdfDisplayGeometry
         var height = Math.Max(1, Extent(viewport.Height) - 2 * PageInset);
         var widthScale = width / (primary.Width + (facing?.Width ?? 0));
         var heightScale = height / Math.Max(primary.Height, facing?.Height ?? 0);
-        var scale = zoom switch
+        var scale = magnification * (zoom switch
         {
             "width" => widthScale,
             "150" => widthScale * 1.5,
             _ => Math.Min(widthScale, heightScale)
-        };
+        });
 
         return (Scale(primary, scale), facing is Size second ? Scale(second, scale) : Size.Empty);
     }

@@ -305,7 +305,7 @@ public partial class MainWindow
     }
 
     private bool CanPanPdfHorizontally => pdf != null && PdfSurface.ScrollableWidth > ScrollEdgeTolerance;
-    private bool IsZoomedPagedPdf => pdf is PdfBook && !continuous && pdfZoom == "150" && CanPanPdfHorizontally;
+    private bool IsZoomedPagedPdf => pdf is PdfBook && !continuous && DisplayedPdfMagnification > 100 && CanPanPdfHorizontally;
 
     private bool CanPanPagedPdfInDirection(int direction) => IsZoomedPagedPdf && (direction > 0
         ? PdfSurface.HorizontalOffset < PdfSurface.ScrollableWidth - ScrollEdgeTolerance

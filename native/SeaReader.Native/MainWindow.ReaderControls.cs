@@ -78,6 +78,7 @@ public partial class MainWindow
             ClosePageJump(restoreFocus: true);
         }
         else if (shownPanel != null) ClosePanel();
+        else if (contentsPinned && ContentsPanel.IsKeyboardFocusWithin) ClosePinnedContents(focus: true);
         else if (IsReaderFullScreen || pendingReaderFullScreen?.Enter == true)
             await SetReaderFullScreenAsync(entering: false);
         else if (controlsVisible)
@@ -108,7 +109,8 @@ public partial class MainWindow
         var launcher = CaptureReaderShortcutLauncher();
         ReaderToolsButton.ContextMenu.IsOpen = false;
         ClosePageJump();
-        if (shownPanel != navigation) ShowReaderPanel(navigation, revealControls: true, focusThumbnail: thumbnails, returnFocus: launcher);
+        if (navigation == Panel.Contents && contentsPinned) ClosePinnedContents(focus: true);
+        else if (shownPanel != navigation) ShowReaderPanel(navigation, revealControls: true, focusThumbnail: thumbnails, returnFocus: launcher);
         else if (thumbnails && !PdfThumbnailList.IsKeyboardFocusWithin) FocusSelectedPdfThumbnail();
         else ClosePanel();
         return true;
@@ -510,7 +512,7 @@ public partial class MainWindow
             var maxWidth = ReaderFolio.IsVisible && paperWidth > 0 ? Math.Clamp(paperWidth, 224, 560) : 560;
             if (ReaderToolbar.MaxWidth != maxWidth) ReaderToolbar.MaxWidth = maxWidth;
         }
-        var shift = 0d;
+        var shift = PdfZoomControls.IsVisible ? -PdfZoomControls.ActualHeight - PdfZoomControls.Margin.Bottom : 0d;
         if (ReaderToolbar.IsVisible && ReaderFolio.IsVisible && ReaderToolbar.ActualHeight > 0)
         {
             const double gap = 4;
@@ -563,7 +565,7 @@ public partial class MainWindow
         if (sliderBookPages != null) AbortPositionPreview();
         UpdateReaderHeaderDensity(e.NewSize.Width);
         if (ReaderTitlePreview.IsVisible) ShowReaderTitlePreview();
-        if (shownPanel != null) UpdatePanelPlacement();
+        if (shownPanel != null || contentsPinned) UpdatePanelPlacement();
         if (AppearancePopup?.IsOpen == true) UpdateAppearancePopupBounds();
         QueueSpreadUpdate();
     }
@@ -585,6 +587,7 @@ public partial class MainWindow
 
     private void UpdatePanelPlacement()
     {
+        if (contentsPinned) PlaceContentsPanel();
         if (shownPanel == Panel.Search)
         {
             UpdateSearchPanelPlacement();

@@ -130,6 +130,69 @@ internal static partial class ReaderStartupSpreadSmoke
                 "Reopening the directory and native chapter shortcuts reuse the completed scan for this decoded TXT.");
 
             await VerifyNumericSearch();
+            await VerifyPinnedContents();
+
+            async Task VerifyPinnedContents()
+            {
+                var pin = Named<Button>(reader, "ContentsPinButton");
+                var close = Named<Button>(reader, "ContentsCloseButton");
+                var lane = Named<FrameworkElement>(reader, "ReadingLane");
+                var searchPanel = Named<FrameworkElement>(reader, "SearchPanel");
+                var header = Named<FrameworkElement>(reader, "ReaderLeadingTools");
+                var paper = Named<FrameworkElement>(reader, "SpreadPageContent");
+                reader.Width = 470;
+                await Wait(() => Settled() && lane.ActualWidth < 500 && Read<object?>(reader, "textPagination") != null,
+                    "The reading window is narrow enough for docking to resize the actual paper", 8);
+                var initialSource = CurrentSource();
+                var fullWidth = lane.ActualWidth;
+                var paperWidth = paper.ActualWidth;
+                var initialIndex = Read<object>(reader, "textPagination");
+                var current = Array.FindLastIndex(offsets, offset => offset <= initialSource);
+                var found = await OpenContents(current);
+                Require(lane.ActualWidth == fullWidth && !Read<bool>(reader, "contentsPinned"),
+                    "The initial directory stays in its usual overlay without taking reading width.");
+
+                Invoke(pin);
+                await Wait(() => Settled() && panel.IsVisible && Read<bool>(reader, "contentsPinned") &&
+                    panel.VerticalAlignment == VerticalAlignment.Stretch && lane.ActualWidth < fullWidth - 100 &&
+                    paper.ActualWidth < paperWidth - 10 &&
+                    panel.TranslatePoint(new Point(panel.ActualWidth, 0), lane).X <= 0 &&
+                    Read<object?>(reader, "textPagination") is { } index && !ReferenceEquals(index, initialIndex) &&
+                    CurrentSource() == initialSource && contents.IsKeyboardFocusWithin && !header.IsVisible,
+                    "Pinning the real list reserves a left sidebar, preserves the source across reflow and keeps reading tools quiet", 8);
+
+                SelectLibraryItem(contents, found[0]);
+                ((ListBoxItem)contents.ItemContainerGenerator.ContainerFromItem(found[0])).Focus();
+                PressKey(hwnd, 0x0d);
+                await Wait(() => Settled() && panel.IsVisible && Read<bool>(reader, "contentsPinned") &&
+                    body.IsKeyboardFocusWithin && CurrentSource() == offsets[0] && Read<bool>(found[0], "IsCurrent"),
+                    "Native Enter in pinned Contents jumps to the exact chapter and leaves the sidebar visible", 8);
+                await CheckSavedSource(offsets[0]);
+
+                Invoke(next);
+                await Wait(() => Settled() && panel.IsVisible && CurrentSource() > offsets[0] &&
+                    CurrentSource() < offsets[1] && Read<bool>(found[0], "IsCurrent"),
+                    "Turning the physical page beside the pinned list keeps its current chapter and does not cover the reader", 6);
+                var afterTurn = CurrentSource();
+                await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
+                await Wait(() => panel.IsVisible && searchPanel.IsVisible, "A temporary Search overlay coexists with pinned Contents", 4);
+                PressKey(hwnd, 0x1b);
+                await Wait(() => panel.IsVisible && !searchPanel.IsVisible, "Closing Search leaves the pinned directory open", 4);
+
+                Invoke(pin);
+                await Wait(() => Settled() && panel.IsVisible && !Read<bool>(reader, "contentsPinned") &&
+                    lane.ActualWidth == fullWidth && CurrentSource() == afterTurn,
+                    "Unpinning restores full-body width and the exact reading source while returning the list to an overlay", 8);
+                Invoke(pin);
+                await Wait(() => Settled() && panel.IsVisible && Read<bool>(reader, "contentsPinned") &&
+                    lane.ActualWidth < fullWidth - 100, "The same list can be pinned again", 5);
+                Invoke(close);
+                await Wait(() => Settled() && !panel.IsVisible && !Read<bool>(reader, "contentsPinned") &&
+                    lane.ActualWidth == fullWidth && CurrentSource() == afterTurn && body.IsKeyboardFocusWithin,
+                    "The pinned close button removes the sidebar, preserves the source and returns focus to the book", 8);
+                await OpenContents(current: 0);
+                await CloseContents();
+            }
 
             async Task VerifyNumericSearch()
             {

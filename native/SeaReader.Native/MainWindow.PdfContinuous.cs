@@ -101,18 +101,19 @@ public partial class MainWindow
         var token = navigationRender?.Token ?? renderToken;
         var viewport = new Size(Math.Max(1, PdfSurface.ActualWidth), Math.Max(1, PdfSurface.ActualHeight));
         var zoom = pdfZoom;
+        var magnification = pdfMagnification / 100d;
         var authored = document as FixedEpubPageBook;
         var gap = authored == null ? PdfDisplayGeometry.FacingGap : 0;
         var dpi = VisualTreeHelper.GetDpi(PdfSurface).DpiScaleX;
         pdfScrollRendering = true;
         try
         {
-            var window = await PhysicalPageScrollWindow.MeasureAsync(document.PageCount, target, viewport, zoom, gap, ReadSize, token);
+            var window = await PhysicalPageScrollWindow.MeasureAsync(document.PageCount, target, viewport, zoom, magnification, gap, ReadSize, token);
             if (window.Height + 2 * PdfDisplayGeometry.PageInset > viewport.Height + .1)
             {
                 // Fit Width uses the content area behind the vertical scrollbar.
                 var scrollViewport = new Size(Math.Max(1, viewport.Width - SystemParameters.VerticalScrollBarWidth), viewport.Height);
-                window = await PhysicalPageScrollWindow.MeasureAsync(document.PageCount, target, scrollViewport, zoom, gap, ReadSize, token);
+                window = await PhysicalPageScrollWindow.MeasureAsync(document.PageCount, target, scrollViewport, zoom, magnification, gap, ReadSize, token);
             }
             var center = window.Pages.First(page => page.Index == target);
             var targetBitmap = await RenderBitmap(center, token);
@@ -135,6 +136,7 @@ public partial class MainWindow
             updatingPdfPages = true;
             try
             {
+                UpdatePdfScrollBars(false);
                 if (!HasContinuousPdf)
                 {
                     ResetPdfText();

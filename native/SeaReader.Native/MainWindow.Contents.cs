@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -20,12 +21,25 @@ public partial class MainWindow
     private CancellationTokenSource? contentsTargetRequest;
     private readonly Dictionary<int, Task<IReadOnlyDictionary<string, EpubAnchor>>> contentsAnchors = [];
     private bool contentsRefreshQueued;
+    private bool contentsPinned;
+    private bool IsContentsOpen => contentsPinned || shownPanel == Panel.Contents;
+    private double ContentsDockInset => ReaderStage.Margin.Left;
     private bool HasTextNovelContents => text != null && epub == null && pdf == null;
     private bool CanShowBookContents => epub != null || HasTextNovelContents;
 
     private void PlaceContentsPanel()
     {
         const double inset = 12;
+        if (contentsPinned)
+        {
+            var sidebarWidth = Math.Clamp(Math.Round(ReaderSurface.ActualWidth * .27), 148, 272);
+            var sidebarTop = Math.Max(45, ReaderHeaderBottom() + 7);
+            var margin = new Thickness(inset, sidebarTop, 0, inset);
+            if (ContentsPanel.Width != sidebarWidth) ContentsPanel.Width = sidebarWidth;
+            if (ContentsPanel.Margin != margin) ContentsPanel.Margin = margin;
+            SetContentsDockInset(sidebarWidth + inset * 2);
+            return;
+        }
         var width = Math.Min(310, Math.Max(0, ReaderSurface.ActualWidth - inset * 2));
         var anchor = ContentsButton.TranslatePoint(new Point(ContentsButton.ActualWidth / 2, ContentsButton.ActualHeight), ReaderSurface);
         var top = anchor.Y + 7;
@@ -33,6 +47,83 @@ public partial class MainWindow
         ContentsPanel.Width = width;
         ContentsPanel.MaxHeight = Math.Clamp(ReaderSurface.ActualHeight - top - 58, 0, 440);
         ContentsPanel.Margin = new Thickness(left, top, 0, 0);
+    }
+
+    private void SetContentsDockInset(double inset)
+    {
+        if (ContentsDockInset == inset) return;
+        if (!closing && !moving && !turningPage && !seekingPosition && text != null && !continuous && !HasVerticalEpub &&
+            ReferenceEquals(text, windowDocument) && ReaderSurface.IsVisible)
+        {
+            if (HasSpread) RememberSpreadPosition();
+            else pageResizeLocation ??= CaptureLayoutLocation();
+        }
+        ReaderStage.Margin = new Thickness(inset, 0, 0, 0);
+        var toolbar = ReaderToolbar.Margin;
+        ReaderToolbar.Margin = new Thickness(inset + 12, toolbar.Top, toolbar.Right, toolbar.Bottom);
+        if (Grid.GetRow(CompactReaderControls) == 1)
+        {
+            var compact = CompactReaderControls.Margin;
+            CompactReaderControls.Margin = new Thickness(inset, compact.Top, compact.Right, compact.Bottom);
+        }
+    }
+
+    private void SetContentsPinned(bool pinned)
+    {
+        contentsPinned = pinned;
+        ContentsPanel.VerticalAlignment = pinned ? VerticalAlignment.Stretch : VerticalAlignment.Top;
+        System.Windows.Controls.Panel.SetZIndex(ContentsPanel, pinned ? 1 : 4);
+        ContentsPinButton.Content = pinned ? "取消固定" : "固定";
+        var name = pinned ? "取消固定目录" : "将目录固定到左侧";
+        ContentsPinButton.ToolTip = name;
+        AutomationProperties.SetName(ContentsPinButton, name);
+        if (pinned)
+        {
+            ContentsPanel.MaxHeight = double.PositiveInfinity;
+            PlaceContentsPanel();
+        }
+        else SetContentsDockInset(0);
+    }
+
+    private void OnToggleContentsPin(object sender, RoutedEventArgs e)
+    {
+        if (!IsContentsOpen || !CanShowBookContents || closing) return;
+        if (contentsPinned)
+        {
+            CloseReaderPanel(focus: false, cancelSearch: true);
+            SetContentsPinned(false);
+            shownPanel = Panel.Contents;
+            readerPanelReturnFocus = ContentsButton;
+            if (readerControls != ReaderControls.All) SetReaderControls(ReaderControls.Header);
+            ReaderHeader.UpdateLayout();
+            PlaceContentsPanel();
+        }
+        else
+        {
+            shownPanel = null;
+            readerPanelReturnFocus = null;
+            readerPanelKeyboardTarget = null;
+            SetContentsPinned(true);
+            if (readerControls != ReaderControls.All) SetReaderControls(ReaderControls.Hidden);
+        }
+        ContentsList.Focus();
+    }
+
+    private void OnCloseContents(object sender, RoutedEventArgs e)
+    {
+        if (contentsPinned) ClosePinnedContents(focus: true);
+        else ClosePanel();
+    }
+
+    private void ClosePinnedContents(bool focus)
+    {
+        if (!contentsPinned) return;
+        var focused = ContentsPanel.IsKeyboardFocusWithin;
+        EndContentsSession();
+        if (readerPanelKeyboardTarget is { } target && ContentsPanel.IsAncestorOf(target)) readerPanelKeyboardTarget = null;
+        ContentsPanel.Visibility = Visibility.Collapsed;
+        SetContentsPinned(false);
+        if (focus && focused) FocusReadingSurface();
     }
 
     private void DisplayContents()
@@ -126,6 +217,7 @@ public partial class MainWindow
 
     private void ResetContents()
     {
+        ClosePinnedContents(focus: false);
         EndContentsSession();
         chapterBoundaryRequest?.Cancel();
         chapterBoundaryRequest = null;
@@ -143,7 +235,7 @@ public partial class MainWindow
 
     private void QueueContentsRefresh()
     {
-        if (shownPanel != Panel.Contents || contentsSession is not { } session || contentsRefreshQueued) return;
+        if (!IsContentsOpen || contentsSession is not { } session || contentsRefreshQueued) return;
         contentsRefreshQueued = true;
         Dispatcher.InvokeAsync(() => _ = RefreshContentsAsync(session), DispatcherPriority.Background);
     }
@@ -300,7 +392,7 @@ public partial class MainWindow
 
     private async Task SelectContentsEntryAsync(ContentsEntry entry)
     {
-        if (contentsSession is not { } session || shownPanel != Panel.Contents || contentsTargetRequest != null ||
+        if (contentsSession is not { } session || !IsContentsOpen || contentsTargetRequest != null ||
             closing || moving || turningPage || seekingPosition || !entry.CanNavigate) return;
         var source = epub;
         var novel = HasTextNovelContents ? text : null;
@@ -361,7 +453,7 @@ public partial class MainWindow
             if (ReferenceEquals(contentsTargetRequest, request)) contentsTargetRequest = null;
         }
 
-        bool CanCommit() => !closing && !token.IsCancellationRequested && shownPanel == Panel.Contents &&
+        bool CanCommit() => !closing && !token.IsCancellationRequested && IsContentsOpen &&
             ReferenceEquals(contentsSession, session) && ReferenceEquals(contentsTargetRequest, request) &&
             ReferenceEquals(ContentsList.SelectedItem, entry) && ReferenceEquals(epub, source) &&
             (novel == null || ReferenceEquals(text, novel));

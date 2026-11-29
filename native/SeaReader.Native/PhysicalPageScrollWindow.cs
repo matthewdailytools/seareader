@@ -18,7 +18,7 @@ internal sealed class PhysicalPageScrollWindow
     internal double Height { get; }
 
     internal static async Task<PhysicalPageScrollWindow> MeasureAsync(int pageCount, int anchorPage, Size viewport,
-        string zoom, double gap, Func<int, CancellationToken, Task<Size>> readPageSize, CancellationToken token)
+        string zoom, double magnification, double gap, Func<int, CancellationToken, Task<Size>> readPageSize, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageCount);
         ArgumentOutOfRangeException.ThrowIfNegative(anchorPage);
@@ -46,7 +46,7 @@ internal sealed class PhysicalPageScrollWindow
             token.ThrowIfCancellationRequested();
             var size = await readPageSize(index, token);
             token.ThrowIfCancellationRequested();
-            return PdfDisplayGeometry.Measure(size, null, viewport, zoom).Primary;
+            return PdfDisplayGeometry.Measure(size, null, viewport, zoom, magnification: magnification).Primary;
         }
 
         async Task<List<(int Index, Size Size)>> MeasureNeighborsAsync(int direction)

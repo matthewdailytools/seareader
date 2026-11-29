@@ -92,7 +92,7 @@ public partial class MainWindow : Window
     private int chapter;
     private int chapterLoadVersion;
     private int pdfPage;
-    private string pdfZoom = "width";
+    private string pdfZoom = "spread";
     private ReaderJumpTarget? returnLocation;
     private CancellationTokenSource? deferredNavigationSaveSession;
 
@@ -1029,7 +1029,7 @@ public partial class MainWindow : Window
             CompactReaderControls.Visibility = progress ? Visibility.Hidden : Visibility.Visible;
             UpdateReaderFolioVisibility();
             if (HeaderControlsVisible) RefreshBookmarkWhenShown();
-            if (shownPanel != null) UpdatePanelPlacement();
+            if (shownPanel != null || contentsPinned) UpdatePanelPlacement();
         }
         if (hoverVisible) RestartHoverTimer();
         else hoverTimer.Stop();
@@ -1076,7 +1076,7 @@ public partial class MainWindow : Window
 
     private bool InOverlay =>
         PointerOverReaderHeader || CloseReaderWindowButton.IsMouseOver || ReaderToolbar.IsMouseOver ||
-        ReaderFolio.IsMouseOver || ReaderPanel.IsMouseOver || CompactReaderControls.IsMouseOver ||
+        ReaderFolio.IsMouseOver || ReaderPanel.IsMouseOver || CompactReaderControls.IsMouseOver || PdfZoomControls.IsMouseOver ||
         SearchPanel.IsMouseOver || ContentsPanel.IsMouseOver || PdfNavigationPanel.IsMouseOver || FootnotePanel.IsMouseOver ||
         PageJumpPanel.IsMouseOver ||
         InlineSelectionCard.IsMouseOver || LineGuideGrip.IsMouseOver || LeftPageEdge.IsMouseOver || RightPageEdge.IsMouseOver ||
@@ -1445,7 +1445,8 @@ public partial class MainWindow : Window
         {
             var launcher = source is MenuItem ? ReaderToolsButton : source;
             if (source is MenuItem) ReaderToolsButton.ContextMenu.IsOpen = false;
-            if (shownPanel == panel)
+            if (panel == Panel.Contents && contentsPinned) ClosePinnedContents(focus: true);
+            else if (shownPanel == panel)
             {
                 readerPanelReturnFocus = launcher;
                 ClosePanel();
@@ -1461,6 +1462,11 @@ public partial class MainWindow : Window
         bool fromBookmarkListButton = false, FrameworkElement? returnFocus = null)
     {
         if (panel == Panel.PdfPages && !CanShowPageNavigator || panel == Panel.Contents && !CanShowBookContents) return;
+        if (panel == Panel.Contents && contentsPinned)
+        {
+            ContentsList.Focus();
+            return;
+        }
         ResetReaderWheelGestures();
         StopReaderTap();
         CancelLineGuideDrag();
@@ -1856,21 +1862,6 @@ public partial class MainWindow : Window
     {
         if (FontPicker?.SelectedItem is ComboBoxItem { Tag: string value }) ChangeAppearance(appearance with { Font = value });
     }
-    private async void OnZoomChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!populating && pdf != null && ZoomPicker?.SelectedItem is ComboBoxItem { Tag: string value } && value != pdfZoom)
-        {
-            var chapterPosition = CaptureFixedChapterPosition();
-            DismissInlineSelection();
-            ResetPageTransition();
-            pdfZoom = value;
-            pdfViewWrite = SavePdfViewAfterAsync(pdfViewWrite, pdf is FixedEpubPageBook ? FixedEpubViewPreference : PdfViewPreference, value);
-            UpdatePaperGeometry();
-            PaperFrame.UpdateLayout();
-            if (await RenderPdfAsync(chapterPosition)) SetProgress();
-        }
-    }
-
     private async void OnFlowMode(object sender, RoutedEventArgs e) =>
         await SetReadingFlowAsync(!continuous, focusReader: true);
 

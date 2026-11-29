@@ -71,8 +71,6 @@ internal static partial class ReaderStartupSpreadSmoke
         WriteSearchHistoryPdf(path, query);
         var store = new LibraryStore(Path.Combine(scratch, "pdf-search-history-profile"));
         await store.InitializeAsync();
-        await store.SavePreferenceAsync("pdf-reading-mode", "page");
-        await store.SavePreferenceAsync("pdf-reading-view", "150");
         var book = await store.ImportAsync(path);
         var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
         var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
@@ -100,6 +98,7 @@ internal static partial class ReaderStartupSpreadSmoke
             var hwnd = Handle(reader);
             SetActiveWindow(hwnd);
             if (!reader.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            await VerifyDefaultPdfZoom(hwnd);
             await Wait(() => PdfReady(0) && surface.ScrollableHeight > 200,
                 "The real first PDF page is ready with a genuinely scrollable viewport", 6);
             Call(reader, "FocusReadingSurface");
@@ -189,6 +188,103 @@ internal static partial class ReaderStartupSpreadSmoke
             {
                 await ModifiedKey(reader, window, Key.F, ModifierKeys.Control);
                 await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocused, "Native Ctrl+F visibly opens the PDF search panel", 4);
+            }
+
+            async Task VerifyDefaultPdfZoom(nint readerWindow)
+            {
+                var zoomGroup = Named<Border>(reader, "PdfZoomControls");
+                var increase = Named<Button>(reader, "PdfZoomIncreaseButton");
+                var decrease = Named<Button>(reader, "PdfZoomDecreaseButton");
+                var label = Named<TextBlock>(reader, "PdfZoomLabel");
+                var controls = Named<FrameworkElement>(reader, "ReaderToolbar");
+                var compact = Named<FrameworkElement>(reader, "CompactReaderControls");
+                var readingSurface = Named<FrameworkElement>(reader, "ReaderSurface");
+                var leftHost = Named<FrameworkElement>(reader, "PdfPageHost");
+                var rightHost = Named<FrameworkElement>(reader, "PdfFacingPageHost");
+                var rightLayer = Named<PdfSelectionLayer>(reader, "PdfFacingSelection");
+                await Wait(() => PdfReady(0) && Read<string>(reader, "pdfZoom") == "spread" && label.Text == "100%" &&
+                    !Read<bool>(reader, "continuous") && !controls.IsVisible && increase.IsVisible && decrease.IsVisible &&
+                    FullyFitted(0, facing: true),
+                    "A previously unopened PDF fits two real sheets at 100% with no scrollbars and exposes direct zoom buttons", 6);
+                var firstViewport = Bounds(surface);
+                Require(Bounds(zoomGroup).Top >= firstViewport.Bottom && !Bounds(zoomGroup).IntersectsWith(Bounds(compact)),
+                    "Direct PDF zoom sits outside the fully fitted spread and the quiet reading controls.");
+
+                PressKey(readerWindow, 0x46); // F reveals the complete reader controls.
+                await Wait(() => controls.IsVisible && !Bounds(zoomGroup).IntersectsWith(Bounds(controls)),
+                    "The same PDF zoom buttons remain separate and reachable when the complete reader controls appear", 4);
+                Require(Bounds(surface) == firstViewport && increase.IsVisible && decrease.IsVisible,
+                    "Revealing controls keeps the PDF viewport and zoom targets in place.");
+                PressKey(readerWindow, 0x46);
+                Require(rightLayer.Focus(), "The right sheet can receive actual keyboard focus in the default spread.");
+                await Wait(() => FullyFitted(1, facing: true) && rightLayer.IsKeyboardFocused,
+                    "Selecting the right leaf makes PDF page two active while both sheets remain fully fitted", 6);
+                var fittedSize = Read<FrameworkElement>(reader, "ActivePdfPageHost").RenderSize;
+                var fittedBitmap = Read<ImageSource>(reader, "CurrentPdfImage");
+                Require(increase.Focus(), "The direct PDF zoom-in button accepts keyboard focus.");
+                Invoke(increase);
+                await Wait(() => PdfReady(1) && label.Text == "125%" && surface.ScrollableHeight > 10 &&
+                    increase.IsKeyboardFocused && !ReferenceEquals(Read<ImageSource>(reader, "CurrentPdfImage"), fittedBitmap),
+                    "Zoom In repaints page two at 125%, enables real panning and leaves the button focused", 6);
+                var enlargedSize = Read<FrameworkElement>(reader, "ActivePdfPageHost").RenderSize;
+                Require(Math.Abs(enlargedSize.Width / fittedSize.Width - 1.25) < .02 &&
+                    Math.Abs(enlargedSize.Height / fittedSize.Height - 1.25) < .02 && leftHost.IsVisible && rightHost.IsVisible &&
+                    Read<int>(reader, "pdfFacingPage") == 1 && Read<object?>(reader, "returnLocation") == null,
+                    "The actual PDF raster preserves its aspect ratio and page identity while increasing both dimensions by 25%.");
+                Require(decrease.Focus(), "The direct PDF zoom-out button accepts keyboard focus.");
+                Invoke(decrease);
+                await Wait(() => label.Text == "100%" && FullyFitted(1, facing: true) && decrease.IsKeyboardFocused &&
+                    Read<FrameworkElement>(reader, "ActivePdfPageHost").RenderSize == fittedSize,
+                    "Zoom Out fully fits the same spread again, removes all scrollbar ranges, and retains button focus", 6);
+                Require(await store.GetPreferenceAsync("pdf-reading-view") == null,
+                    "Temporary zoom steps preserve the saved preference for opening a PDF.");
+
+                var wideWidth = surface.ActualWidth;
+                (reader.Width, reader.Height) = (400, 370);
+                await Wait(() => surface.ActualWidth < wideWidth - 100 && FullyFitted(1, facing: true) &&
+                    rightHost.ActualHeight < fittedSize.Height - 100,
+                    "The minimum-size reader retains the selected right leaf and fits the entire spread without scrollbars", 6);
+                Require(Bounds(zoomGroup).Top >= Bounds(surface).Bottom && !Bounds(zoomGroup).IntersectsWith(Bounds(compact)),
+                    "The direct zoom controls remain outside the sheets and quiet footer at the minimum window size.");
+                (reader.Width, reader.Height) = (650, 560);
+                await Wait(() => Math.Abs(surface.ActualWidth - wideWidth) < 1 && FullyFitted(1, facing: true) &&
+                    Math.Abs(rightHost.ActualHeight - fittedSize.Height) < 1, "Restoring the wider reader keeps its original fitted spread", 6);
+
+                Call(reader, "FocusReadingSurface");
+                PressKey(readerWindow, 0x27); // Right turns the spread to the final unpaired sheet.
+                await Wait(() => FullyFitted(2, facing: false), "The final unpaired PDF sheet is visible by itself and fully fitted", 6);
+                PressKey(readerWindow, 0x25); // Left returns to the first spread.
+                await Wait(() => FullyFitted(0, facing: true), "Normal backward navigation returns to the original fully fitted spread", 6);
+                var appearance = Named<Button>(reader, "AppearanceButton");
+                var viewPopup = Named<Popup>(reader, "AppearancePopup");
+                var view = Named<ComboBox>(reader, "ZoomPicker");
+                PressKey(readerWindow, 0x46);
+                await Wait(() => appearance.IsVisible, "Reader controls reveal the independent PDF view options", 4);
+                Invoke(appearance);
+                await Wait(() => viewPopup.IsOpen && view.IsVisible, "The existing PDF view options are still available", 4);
+                view.SelectedItem = view.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "150"));
+                await Wait(() => PdfReady(0) && Read<string>(reader, "pdfZoom") == "150" && label.Text == "150%" &&
+                    surface.ScrollableHeight > 200 && surface.ScrollableWidth > 100,
+                    "Selecting the existing 150% view explicitly retains its scrollable behavior for the existing PDF tests", 6);
+                PressKey(((HwndSource)PresentationSource.FromVisual(view)!).Handle, 0x1b);
+                await Wait(() => !viewPopup.IsOpen, "The PDF view options dismiss normally", 5);
+
+                Rect Bounds(FrameworkElement element) => new(element.TranslatePoint(default, readingSurface), element.RenderSize);
+
+                bool FullyFitted(int page, bool facing)
+                {
+                    if (!PdfReady(page) || surface.ScrollableHeight > .5 || surface.ScrollableWidth > .5 ||
+                        surface.ComputedHorizontalScrollBarVisibility != Visibility.Collapsed ||
+                        surface.ComputedVerticalScrollBarVisibility != Visibility.Collapsed ||
+                        Descendants(surface).OfType<ScrollContentPresenter>().FirstOrDefault() is not { } clip ||
+                        rightHost.IsVisible != facing) return false;
+                    var visible = new Rect(clip.RenderSize);
+                    visible.Inflate(.5, .5);
+                    return Fits(leftHost) && (!facing || Fits(rightHost));
+
+                    bool Fits(FrameworkElement host) => host is { ActualWidth: > 0, ActualHeight: > 0 } &&
+                        visible.Contains(new Rect(host.TranslatePoint(default, clip), host.RenderSize));
+                }
             }
 
             async Task CheckRestored(SearchPdfViewport expected, Button corner, bool expectMatch)

@@ -89,7 +89,7 @@ public partial class MainWindow
         if (Grid.GetRow(CompactReaderControls) == row) return;
         Grid.SetRow(CompactReaderControls, row);
         CompactReaderControls.HorizontalAlignment = paged ? HorizontalAlignment.Right : HorizontalAlignment.Center;
-        CompactReaderControls.Margin = paged ? new Thickness(0, 0, 12, 4) : new Thickness(0, 0, 0, 6);
+        CompactReaderControls.Margin = paged ? new Thickness(0, 0, 12, 4) : new Thickness(ContentsDockInset, 0, 0, 6);
     }
 
     private void OnReadingLaneSizeChanged(object sender, SizeChangedEventArgs e)

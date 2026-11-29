@@ -11,7 +11,7 @@ public partial class MainWindow
     private FrameworkElement? readerPanelKeyboardTarget;
 
     private bool ReaderProgressHasFocus => ReaderToolbar.IsKeyboardFocusWithin || CompactReaderControls.IsKeyboardFocusWithin ||
-        ReaderFolio.IsKeyboardFocusWithin || ReaderJumpLayer.IsKeyboardFocusWithin;
+        ReaderFolio.IsKeyboardFocusWithin || ReaderJumpLayer.IsKeyboardFocusWithin || PdfZoomControls.IsKeyboardFocusWithin;
 
     private bool HandleReaderAreaShortcut(KeyEventArgs e, ModifierKeys modifiers)
     {
@@ -22,7 +22,7 @@ public partial class MainWindow
             InlineSelectionCard.IsKeyboardFocusWithin || previewingPosition ||
             shownPanel == Panel.Encoding && EncodingPicker.IsDropDownOpen) return true;
 
-        var opened = shownPanel;
+        var opened = shownPanel ?? (contentsPinned ? Panel.Contents : (Panel?)null);
         var panel = opened.HasValue ? ReaderPanel.IsVisible ? ReaderPanel : PanelContent(opened.Value) : null;
         var current = ReaderFocusArea.Body;
         if (panel is { IsKeyboardFocusWithin: true })
@@ -49,7 +49,7 @@ public partial class MainWindow
             case ReaderFocusArea.Body:
                 FocusReadingSurface();
                 if (readerControls != ReaderControls.All)
-                    SetReaderControls(opened.HasValue ? ReaderControls.Header : ReaderControls.Hidden);
+                    SetReaderControls(shownPanel.HasValue ? ReaderControls.Header : ReaderControls.Hidden);
                 return true;
             case ReaderFocusArea.Tools:
                 return FocusReaderToolArea(ReaderControls.Header,
@@ -61,12 +61,12 @@ public partial class MainWindow
             case ReaderFocusArea.Progress:
                 if (PositionSlider.IsEnabled || ToolbarProgressButton is { Visibility: Visibility.Visible, IsEnabled: true } ||
                     PreviousButton.IsEnabled || NextButton.IsEnabled)
-                    return FocusReaderToolArea(opened.HasValue ? ReaderControls.Both : ReaderControls.Progress,
+                    return FocusReaderToolArea(shownPanel.HasValue ? ReaderControls.Both : ReaderControls.Progress,
                         () => FocusReaderAreaControl(PositionSlider) || FocusReaderAreaControl(ToolbarProgressButton) ||
                             FocusReaderAreaControl(NextButton) || FocusReaderAreaControl(PreviousButton));
                 if (!FocusReaderAreaControl(ReaderFolio) && !FocusReaderAreaControl(CompactProgressButton)) return false;
                 if (readerControls != ReaderControls.All)
-                    SetReaderControls(opened.HasValue ? ReaderControls.Header : ReaderControls.Hidden);
+                    SetReaderControls(shownPanel.HasValue ? ReaderControls.Header : ReaderControls.Hidden);
                 return true;
             default:
                 return false;

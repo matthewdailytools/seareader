@@ -12,16 +12,82 @@ public partial class MainWindow
 {
     private const string PdfViewPreference = "pdf-reading-view";
     private const string FixedEpubViewPreference = "fixed-epub-reading-view";
+    private const int DefaultPdfMagnification = 100;
+    private const int MinimumPdfMagnification = 50;
+    private const int MaximumPdfMagnification = 300;
+    private const int PdfMagnificationStep = 25;
     private static Task pdfViewWrite = Task.CompletedTask;
     private FixedEpubRenderer? fixedEpubRenderer;
     private int pdfPrimaryPage = -1;
     private int pdfFacingPage = -1;
     private bool pdfSpread;
     private bool updatingPdfPages;
+    private int pdfMagnification = DefaultPdfMagnification;
     private Task? pdfFacingTextLoad;
 
+    private int DisplayedPdfMagnification => pdfZoom == "150" ? 150 : pdfMagnification;
+
+    private void UpdatePdfZoomControls()
+    {
+        PdfZoomControls.Visibility = pdf is PdfBook ? Visibility.Visible : Visibility.Collapsed;
+        var percent = DisplayedPdfMagnification;
+        PdfZoomLabel.Text = $"{percent}%";
+        PdfZoomDecreaseButton.IsEnabled = percent > MinimumPdfMagnification;
+        PdfZoomIncreaseButton.IsEnabled = percent < MaximumPdfMagnification;
+    }
+
+    private void UpdatePdfScrollBars(bool fitsPage)
+    {
+        PdfSurface.HorizontalScrollBarVisibility = PdfSurface.VerticalScrollBarVisibility =
+            fitsPage ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
+    }
+
+    private async void OnStepPdfZoom(object sender, RoutedEventArgs e)
+    {
+        if (pdf is not PdfBook || sender is not Button { Tag: string step } ||
+            !int.TryParse(step, NumberStyles.Integer, CultureInfo.InvariantCulture, out var direction)) return;
+        var percent = Math.Clamp(DisplayedPdfMagnification + direction * PdfMagnificationStep,
+            MinimumPdfMagnification, MaximumPdfMagnification);
+        await ChangePdfViewAsync(pdfZoom == "150" ? "width" : pdfZoom, percent, rememberMode: false);
+    }
+
+    private async void OnZoomChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (populating || pdf == null || ZoomPicker?.SelectedItem is not ComboBoxItem { Tag: string value } || value == pdfZoom) return;
+        await ChangePdfViewAsync(value, DefaultPdfMagnification, rememberMode: true);
+    }
+
+    private async Task ChangePdfViewAsync(string mode, int percent, bool rememberMode)
+    {
+        if (pdf == null || (pdfZoom == mode && pdfMagnification == percent)) return;
+        if (closing || moving || turningPage || seekingPosition || switchingReaderFullScreen)
+        {
+            if (rememberMode) SelectTag(ZoomPicker, pdfZoom);
+            return;
+        }
+        var chapterPosition = CaptureFixedChapterPosition();
+        DismissInlineSelection();
+        ResetReaderWheelGestures();
+        ResetPageTransition();
+        var modeChanged = mode != pdfZoom;
+        pdfZoom = mode;
+        pdfMagnification = percent;
+        pdfFullScreenLocation = null;
+        pdfFlowEntry = null;
+        UpdatePdfZoomControls();
+        if (modeChanged)
+        {
+            SelectTag(ZoomPicker, mode);
+            if (rememberMode)
+                pdfViewWrite = SavePdfViewAfterAsync(pdfViewWrite, pdf is FixedEpubPageBook ? FixedEpubViewPreference : PdfViewPreference, mode);
+            UpdatePaperGeometry();
+            PaperFrame.UpdateLayout();
+        }
+        if (await RenderPdfAsync(chapterPosition)) SetProgress();
+    }
+
     private bool WantsPdfSpread => pdfZoom == "spread" && !continuous &&
-        ReadingLane.ActualWidth >= 660 && ReadingLaneHeight() >= 370;
+        (pdf is PdfBook || ReadingLane.ActualWidth >= 660 && ReadingLaneHeight() >= 370);
 
     private PhysicalPageView? CurrentContinuousPdfLeaf => HasContinuousPdf ? continuousPdfLeaves.GetValueOrDefault(pdfPage) : null;
     private PdfSelectionLayer ActivePdfSelection => PdfSelectionFor(pdfPage) ?? PdfSelection;
@@ -129,6 +195,7 @@ public partial class MainWindow
         bool blankLeft = layout is { Center: null, Left: null };
         bool blankRight = layout is { Center: null, Right: null };
         var zoom = pdfZoom;
+        var magnification = pdfMagnification / 100d;
         var viewport = new Size(Math.Max(1, PdfSurface.ActualWidth), Math.Max(1, PdfSurface.ActualHeight));
         var dpi = VisualTreeHelper.GetDpi(PdfPageImage).DpiScaleX;
         try
@@ -139,7 +206,8 @@ public partial class MainWindow
             // Fit an unpaired last PDF page at spread scale while leaving the absent leaf out of the visual tree.
             if (authored == null && spread && facing < 0 && primary > 0)
                 rightSize = await document.ReadPageSizeAsync(primary - 1, token);
-            var sizes = PdfDisplayGeometry.Measure(leftSize, rightSize, viewport, zoom, authored != null ? 0 : PdfDisplayGeometry.FacingGap);
+            var sizes = PdfDisplayGeometry.Measure(leftSize, rightSize, viewport, zoom,
+                authored != null ? 0 : PdfDisplayGeometry.FacingGap, magnification);
             var left = await document.RenderPageAsync(primary, Pixels(sizes.Primary.Width, dpi), token);
             var right = facing < 0 ? null : await document.RenderPageAsync(facing, Pixels(sizes.Facing.Width, dpi), token);
             token.ThrowIfCancellationRequested();
@@ -174,6 +242,7 @@ public partial class MainWindow
                 pdfFacingPage = facing;
                 pdfPage = target;
                 pdfSpread = spread;
+                UpdatePdfScrollBars(document is PdfBook && magnification <= 1 && zoom is "page" or "spread");
                 SetAuthoredPageSpace(FixedEpubLeftSpace, blankLeft, sizes.Primary.Width);
                 SetAuthoredPageSpace(FixedEpubRightSpace, blankRight, sizes.Primary.Width);
                 PdfPrimaryBacking.Visibility = PdfFacingBacking.Visibility = authored == null ? Visibility.Visible : Visibility.Collapsed;
@@ -295,6 +364,9 @@ public partial class MainWindow
 
     private void ResetPdfSelection()
     {
+        pdfMagnification = DefaultPdfMagnification;
+        UpdatePdfZoomControls();
+        UpdatePdfScrollBars(false);
         ResetFixedChapterNavigation();
         ResetContinuousPdf();
         pdfScrollSourceSizes.Clear();
@@ -369,7 +441,7 @@ public partial class MainWindow
         await pdfViewWrite;
         var authored = document is FixedEpubPageBook;
         var saved = await store.GetPreferenceAsync(authored ? FixedEpubViewPreference : PdfViewPreference);
-        return saved is "page" or "width" or "spread" or "150" ? saved : authored ? "spread" : "width";
+        return saved is "page" or "width" or "spread" or "150" ? saved : "spread";
     }
 
     private async Task SavePdfViewAfterAsync(Task previous, string preference, string view)
