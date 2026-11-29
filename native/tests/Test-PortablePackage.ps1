@@ -99,13 +99,13 @@ function Assert-ReaderProbe([string]$Name, [string]$LogName, [string]$Title, [st
 
 if ($VerifyReaderTitlebar) { Assert-ReaderProbe 'ReaderTitlebarSmoke' 'reader-titlebar.log' 'Reader title bar smoke' }
 if ($VerifyStartupSpread) {
+    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-library-recent-focus.log' 'Library recent-order focus smoke' 'library-recent-focus'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-startup-spread.log' 'Reader startup spread smoke'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-pdf-search-history.log' 'Reader PDF search history smoke' 'pdf-search'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-search.log' 'Reader authored vertical EPUB search smoke' 'vertical-search'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-printed-search.log' 'Reader authored vertical EPUB printed page smoke' 'vertical-printed-search'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-reflow.log' 'Reader authored vertical EPUB reflow smoke' 'vertical-reflow'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-blank-page.log' 'Reader authored vertical EPUB blank-page smoke' 'vertical-blank-page'
-    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-library-recent-focus.log' 'Library recent-order focus smoke' 'library-recent-focus'
 }
 
 $checksum = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()

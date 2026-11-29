@@ -156,7 +156,9 @@ public partial class MainWindow
     private void OpenLibraryViewOptions(bool fromShortcut = false)
     {
         if (libraryViewPreferences is not { IsCompletedSuccessfully: true } || closing || !LibraryViewOptionsButton.IsVisible) return;
-        var focusedBook = (FindLibraryBookContainer(Keyboard.FocusedElement)?.DataContext as BookEntry)?.Id;
+        var focusedItem = FindLibraryBookContainer(Keyboard.FocusedElement) ??
+            (fromShortcut ? FindLibraryBookContainer(FocusManager.GetFocusedElement(this)) : null);
+        var focusedBook = (focusedItem?.DataContext as BookEntry)?.Id;
         var anchor = fromShortcut && !LibraryViewOptionsInViewport() ? (FrameworkElement)LibraryViewTitle : LibraryViewOptionsButton;
         var route = CurrentLibraryBrowseRoute;
         var query = LibrarySearch.Text;
@@ -227,7 +229,10 @@ public partial class MainWindow
             Descendant<ScrollContentPresenter>(LibraryContentScroll) is not { ActualHeight: > 0 } viewport) return;
         if (!IsLibraryBookFullyVisible(item, viewport))
         {
-            item.BringIntoView();
+            var top = item.TranslatePoint(new Point(), viewport).Y;
+            var shift = top < 0 ? top - 1 : top + item.ActualHeight + 1 - viewport.ActualHeight;
+            var offset = Math.Clamp(LibraryContentScroll.VerticalOffset + shift, 0, LibraryContentScroll.ScrollableHeight);
+            LibraryContentScroll.ScrollToVerticalOffset(offset);
             LibraryContentScroll.UpdateLayout();
         }
         LibraryList.FocusBook(item);

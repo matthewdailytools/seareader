@@ -278,7 +278,10 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => library.ActualWidth < 402 && Math.Abs(library.ActualHeight - 430) < 3 &&
                 Read<bool>(library, "libraryNarrow") && Read<object?>(library, "pendingLibraryViewport") == null,
                 "The native library lays out its actual narrow viewport", 5);
-            var viewport = Descendants(scroll).OfType<ScrollContentPresenter>().First();
+            var viewport = Descendants(scroll).OfType<ScrollContentPresenter>().Single(presenter =>
+                ReferenceEquals(presenter.TemplatedParent, scroll) && presenter.IsAncestorOf(list));
+            Require(viewport.ActualHeight > 0 && Math.Abs(viewport.ActualHeight - scroll.ViewportHeight) < 1,
+                $"The shelf uses the outer LibraryContentScroll presenter ({viewport.RenderSize}), viewport height {scroll.ViewportHeight:F2} DIP.");
             var anchoredBook = entries[50];
             var focusedBook = entries[54];
             SelectLibraryItem(list, ShelfRow(list, focusedBook.Id).DataContext);
@@ -286,49 +289,81 @@ internal static partial class ReaderStartupSpreadSmoke
             var secondSelection = new ListBoxItemAutomationPeer(ShelfRow(list, anchoredBook.Id).DataContext, new ListBoxAutomationPeer(list));
             ((ISelectionItemProvider)secondSelection.GetPattern(PatternInterface.SelectionItem)!).AddToSelection();
             await PositionBook(anchoredBook, -30);
-            var origin = ReadShelfViewport(library);
+            var origin = ReadShelfViewport(library, viewport);
             Require(origin.FirstBook == anchoredBook.Id && origin.RowTop < -20 &&
                 SelectionAndFocus(focusedBook, anchoredBook),
                 $"The narrow list has a clipped upper book and a different, fully visible focused book in two selections. {origin}.");
 
             await SwitchView("封面", rows: false);
-            await Wait(() => SelectionAndFocus(focusedBook, anchoredBook), "The actual cover view keeps both selected books and the focused book visible", 5);
-            var coverViewport = ReadShelfViewport(library);
-            Require(coverViewport.FirstBook != anchoredBook.Id && !FullyVisible(ShelfRow(list, anchoredBook.Id), viewport),
+            await ExpectShelf(() => SelectionAndFocus(focusedBook, anchoredBook), focusedBook, anchoredBook,
+                "The actual cover view keeps both selected books and the focused book visible");
+            var coverViewport = ReadShelfViewport(library, viewport);
+            Require(coverViewport.FirstBook != anchoredBook.Id && !ShelfCardFullyVisible(ShelfRow(list, anchoredBook.Id)),
                 $"Tall cover cards make the old upper list anchor distinct from the focused cover viewport {coverViewport}.");
 
             await SwitchView("列表", rows: true);
-            try
-            {
-                await Wait(() => SelectionAndFocus(focusedBook, anchoredBook) && SameViewport(origin, ReadShelfViewport(library)),
-                    "A stationary cover-to-list switch restores exact original visible book, clip, scroll offset, selections and focus", 5);
-            }
-            catch (TimeoutException error)
-            {
-                throw new InvalidOperationException($"{error.Message}. Original list {origin}; cover {coverViewport}; " +
-                    $"returned list {ReadShelfViewport(library)}; selected [{string.Join(", ", list.SelectedItems.OfType<BookEntry>().Select(entry => entry.Display.Title))}]; " +
-                    $"focus {Keyboard.FocusedElement}.", error);
-            }
+            await ExpectShelf(() => SelectionAndFocus(focusedBook, anchoredBook) && SameViewport(origin, ReadShelfViewport(library, viewport)),
+                focusedBook, anchoredBook, "A stationary cover-to-list switch restores exact original visible book, clip, scroll offset, selections and focus");
 
             await SwitchView("封面", rows: false);
-            await Wait(() => SelectionAndFocus(focusedBook, anchoredBook), "Reentering covers keeps the current group and focus", 5);
+            await ExpectShelf(() => SelectionAndFocus(focusedBook, anchoredBook), focusedBook, anchoredBook,
+                "Reentering covers keeps the current group and focus");
             var advanced = entries[58];
             SelectLibraryItem(list, ShelfRow(list, advanced.Id).DataContext);
             ShelfRow(list, advanced.Id).Focus();
             await PositionBook(advanced, 6);
-            var advancedCover = ReadShelfViewport(library);
+            var advancedCover = ReadShelfViewport(library, viewport);
             Require(SelectionAndFocus(advanced) && advancedCover.FirstBook == advanced.Id &&
                 Math.Abs(advancedCover.Offset - coverViewport.Offset) > 100,
                 $"The actual cover viewport advances to a newly selected and focused book at {advancedCover}.");
             await SwitchView("列表", rows: true);
-            await Wait(() => SelectionAndFocus(advanced) && ReadShelfViewport(library).FirstBook == advanced.Id &&
-                !SameViewport(origin, ReadShelfViewport(library)),
-                "After browsing further in covers, returning to List follows the new region and selected focus", 5);
+            await ExpectShelf(() => SelectionAndFocus(advanced) && ReadShelfViewport(library, viewport).FirstBook == advanced.Id &&
+                !SameViewport(origin, ReadShelfViewport(library, viewport)), advanced, advanced,
+                "After browsing further in covers, returning to List follows the new region and selected focus");
 
             bool SelectionAndFocus(BookEntry focused, params BookEntry[] others) =>
                 list.SelectedItems.OfType<BookEntry>().Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal)
                     .SetEquals(others.Select(entry => entry.Id).Append(focused.Id)) &&
-                ShelfRow(list, focused.Id) is { IsKeyboardFocused: true } item && FullyVisible(item, viewport);
+                ShelfRow(list, focused.Id) is { IsKeyboardFocused: true } item && ShelfCardFullyVisible(item);
+
+            bool ShelfCardFullyVisible(ListBoxItem item)
+            {
+                if (!item.IsVisible || !item.IsArrangeValid || !viewport.IsAncestorOf(item)) return false;
+                var bounds = Bounds(viewport, item);
+                return bounds.Height > 0 && bounds.Top >= -.75 && bounds.Bottom <= viewport.ActualHeight + .75;
+            }
+
+            async Task ExpectShelf(Func<bool> condition, BookEntry focused, BookEntry anchor, string phase)
+            {
+                try { await Wait(condition, phase, 5); }
+                catch (TimeoutException error)
+                {
+                    var current = ReadShelfViewport(library, viewport);
+                    var selectedIds = string.Join(", ", list.SelectedItems.OfType<BookEntry>().Select(entry => $"{entry.Display.Title}:{entry.Id}"));
+                    var handoff = library.GetType().GetField("libraryDisplayHandoff", Members)?.GetValue(library);
+                    throw new InvalidOperationException($"{error.Message}. Original list={origin}; current shelf={current}; " +
+                        $"display={list.Tag ?? "covers"}; selected=[{selectedIds}]; library active={library.IsActive}; " +
+                        $"keyboard={DescribeFocus(Keyboard.FocusedElement)}; logical window={DescribeFocus(FocusManager.GetFocusedElement(library))}; " +
+                        $"logical shelf scope={DescribeFocus(FocusManager.GetFocusedElement(FocusManager.GetFocusScope(list)))}; " +
+                        $"focused card={DescribeCard(focused)}; anchor card={DescribeCard(anchor)}; outer scroll=" +
+                        $"{scroll.VerticalOffset:F2}/{scroll.ScrollableHeight:F2} DIP, viewport={viewport.RenderSize}; " +
+                        $"pending={Read<object?>(library, "pendingLibraryViewport")}; handoff={handoff}.", error);
+                }
+            }
+
+            string DescribeCard(BookEntry entry)
+            {
+                var item = list.Items.OfType<BookEntry>().FirstOrDefault(book => book.Id == entry.Id);
+                if (item == null || list.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem card)
+                    return $"{entry.Display.Title}:{entry.Id}, container missing";
+                var bounds = viewport.IsAncestorOf(card) ? Bounds(viewport, card).ToString() : "outside outer presenter";
+                return $"{entry.Display.Title}:{entry.Id}, {bounds}, keyboard={card.IsKeyboardFocused}/{card.IsKeyboardFocusWithin}, " +
+                    $"selected={card.IsSelected}, visible={card.IsVisible}/{ShelfCardFullyVisible(card)}, arranged={card.IsArrangeValid}";
+            }
+
+            static string DescribeFocus(IInputElement? focus) => focus is FrameworkElement element
+                ? $"{element.GetType().Name}/{element.Name}/{(element.DataContext as BookEntry)?.Display.Title}"
+                : focus?.ToString() ?? "none";
 
             async Task PositionBook(BookEntry entry, double top)
             {
@@ -714,11 +749,11 @@ internal static partial class ReaderStartupSpreadSmoke
     private static ListBoxItem ShelfRow(ListBox list, string id) => (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(
         list.Items.OfType<BookEntry>().Single(entry => entry.Id == id))!;
 
-    private static ShelfViewport ReadShelfViewport(MainWindow library)
+    private static ShelfViewport ReadShelfViewport(MainWindow library, ScrollContentPresenter? shelfPresenter = null)
     {
         var list = Named<ListBox>(library, "LibraryList");
         var scroll = Named<ScrollViewer>(library, "LibraryContentScroll");
-        var viewport = Descendants(scroll).OfType<ScrollContentPresenter>().First();
+        var viewport = shelfPresenter ?? Descendants(scroll).OfType<ScrollContentPresenter>().First();
         foreach (var book in list.Items.OfType<BookEntry>())
         {
             if (list.ItemContainerGenerator.ContainerFromItem(book) is not ListBoxItem item) continue;
