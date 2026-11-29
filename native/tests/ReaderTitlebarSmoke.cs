@@ -8,7 +8,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -85,7 +87,8 @@ internal static class ReaderTitlebarSmoke
         {
             (1120, 650, entry, BookTitle, false),
             (400, 370, entry, BookTitle, true),
-            (780, 620, shortEntry, ShortBookTitle, false)
+            (780, 620, shortEntry, ShortBookTitle, false),
+            (830, 620, entry, BookTitle, false)
         })
         {
             var reader = new MainWindow(library, [])
@@ -141,6 +144,7 @@ internal static class ReaderTitlebarSmoke
             {
                 1120 => stage.ActualWidth >= 960,
                 780 => stage.ActualWidth is >= 740 and <= 800,
+                830 => stage.ActualWidth is >= 805 and <= 850,
                 _ => stage.ActualWidth is >= 360 and <= 480
             };
             try
@@ -172,6 +176,7 @@ internal static class ReaderTitlebarSmoke
                 FrameworkElementAutomationPeer.CreatePeerForElement(title)?.GetName() == expectedTitle,
                 $"{width} DIP keeps the full book name in the visible label, native window title and UI Automation.");
             var titleBounds = Bounds(stage, title);
+            var quietTitleColor = (title.Foreground as SolidColorBrush)?.Color;
             var paperBounds = Bounds(stage, paper);
             var anchor = Call(reader, "CaptureNavigationLocation");
             var painted = Call(reader, "CaptureReaderLocation");
@@ -226,6 +231,8 @@ internal static class ReaderTitlebarSmoke
                 $"{width} DIP native caption mouse-move message lays out the revealed toolbar");
             Require(!progress.IsVisible && Hit(hwnd, captionPoint) == Caption,
                 $"{width} DIP caption hover reveals the header and preserves its drag target.");
+            Require(quietTitleColor.HasValue && (title.Foreground as SolidColorBrush)?.Color == quietTitleColor,
+                $"{width} DIP hovering the active caption reveals the tools without repainting the title ink.");
             var firstGroup = Bounds(stage, leading);
             var secondGroup = Bounds(stage, trailing);
             var titleRow = Grid.GetRow(title);
@@ -236,11 +243,15 @@ internal static class ReaderTitlebarSmoke
                 : leadingRow == titleRow && trailingRow == titleRow && firstGroup.Right < titleBounds.Left && secondGroup.Left > titleBounds.Right),
                 $"{width} DIP places both tool groups {(split ? "on a row below the title" : "on the same row as the title")}. " +
                 $"Title {titleBounds}, leading {firstGroup}, trailing {secondGroup}.");
-            if (width == 780)
+            if (width is 780 or 830)
             {
                 Require(Math.Abs(titleBounds.Left + titleBounds.Width / 2 - stage.ActualWidth / 2) < 2,
-                    "The short book title remains centered between the separated tool groups at medium width.");
+                    $"The {(width == 780 ? "short" : "long")} book title remains centered between tool groups at medium width.");
             }
+            if (width == 830)
+                Require(titleBounds.Width >= 143, $"The inline long title has a readable centered slot of {titleBounds.Width:F1} DIP.");
+            if (width == 1120)
+                Require(titleBounds.Width > 256, $"The wide caption shows a natural long title slot of {titleBounds.Width:F1} DIP.");
             foreach (var name in new[] { "ReaderLibraryButton", "SearchButton", "AppearanceButton", "BookmarkButton", "ReaderToolsButton" })
             {
                 var button = Element<Button>(reader, name);
@@ -248,6 +259,9 @@ internal static class ReaderTitlebarSmoke
                     Hit(hwnd, ScreenCenter(button)) == Client,
                     $"{width} DIP {name} is a visible client input target.");
             }
+            Require(Bounds(stage, Element<Button>(reader, "AppearanceButton")).Right <=
+                Bounds(stage, Element<Button>(reader, "SearchButton")).Left,
+                $"{width} DIP puts the Aa action before Search on the same tool row.");
             CheckGeometry("revealing the toolbar");
 
             Point? narrowBridge = null;
@@ -291,6 +305,77 @@ internal static class ReaderTitlebarSmoke
                 Press(hwnd, Key.Escape);
                 await Wait(() => Quiet() && body.IsKeyboardFocusWithin, "Escape restores reading focus");
                 CheckGeometry("using keyboard reveal and dismissal");
+
+                await VerifyAppearanceResize();
+            }
+
+            async Task VerifyAppearanceResize()
+            {
+                var aa = Element<Button>(reader, "AppearanceButton");
+                var popup = Element<Popup>(reader, "AppearancePopup");
+                var frame = Element<FrameworkElement>(reader, "AppearancePopupFrame");
+                var slider = Element<Slider>(reader, "FontSizeSlider");
+                Press(hwnd, Key.F6);
+                await Wait(() => ToolsShown() && aa.IsVisible && aa.IsEnabled, "F6 reveals the actual Aa launcher for a live resize");
+                var peer = new ButtonAutomationPeer(aa);
+                ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
+                await Wait(() => popup.IsOpen && frame.IsVisible && slider.IsKeyboardFocusWithin,
+                    "The title-bar Aa action opens a real popup and focuses its size slider");
+                var popupHandle = ((HwndSource)PresentationSource.FromVisual(frame)!).Handle;
+                Require(popupHandle != hwnd, "The opened Aa settings have their own HWND.");
+
+                var narrowPosition = await ReadSettledPopup(400, splitRow: true);
+                CheckGeometry("opening Aa from the narrow title-bar action");
+                reader.Width = 830;
+                var inlinePosition = await ReadSettledPopup(830, splitRow: false);
+                Require(inlinePosition.Top + 12 < narrowPosition.Top,
+                    "The live popup follows the Aa anchor up from the extra tool row into the native title row.");
+                reader.Width = 400;
+                var returned = await ReadSettledPopup(400, splitRow: true);
+                Require(SameBounds(narrowPosition, returned), "The same popup follows Aa back to its original narrow placement.");
+                CheckGeometry("returning the open Aa popup to the narrow width");
+
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnClosed(object? sender, EventArgs e) => closed.TrySetResult();
+                popup.Closed += OnClosed;
+                try
+                {
+                    Press(popupHandle, Key.Escape);
+                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                    await Wait(() => !popup.IsOpen && aa.IsKeyboardFocusWithin && !progress.IsVisible,
+                        "Escape closes the real popup and restores the same title-bar Aa focus");
+                }
+                finally { popup.Closed -= OnClosed; }
+                CheckGeometry("closing the resized Aa popup");
+
+                async Task<Rect> ReadSettledPopup(int targetWidth, bool splitRow)
+                {
+                    Rect shown = Rect.Empty;
+                    await Wait(() =>
+                    {
+                        if (Math.Abs(reader.ActualWidth - targetWidth) > 2 ||
+                            !(splitRow ? stage.ActualWidth is >= 360 and <= 480 : stage.ActualWidth is >= 805 and <= 850) ||
+                            !popup.IsOpen || !frame.IsVisible ||
+                            !slider.IsKeyboardFocusWithin || progress.IsVisible || !ToolsShown() || preview.IsVisible ||
+                            ReadBool(reader, "moving") || ReadBool(reader, "seekingPosition") ||
+                            ReadBool(reader, "HasSpread") != ReadBool(reader, "WantsSpread") || pagination.GetValue(reader) == null ||
+                            PresentationSource.FromVisual(frame) is not HwndSource popupSource || popupSource.Handle != popupHandle ||
+                            (Grid.GetRow(leading) > Grid.GetRow(title)) != splitRow || Grid.GetRow(leading) != Grid.GetRow(trailing)) return false;
+
+                        var popupTop = stage.PointFromScreen(frame.PointToScreen(default));
+                        var popupBottom = stage.PointFromScreen(frame.PointToScreen(new Point(frame.ActualWidth, frame.ActualHeight)));
+                        shown = new Rect(popupTop, popupBottom);
+                        var button = Bounds(stage, aa);
+                        var expectedLeft = Math.Clamp(button.Left + button.Width / 2 - shown.Width / 2, 8,
+                            Math.Max(8, stage.ActualWidth - shown.Width - 8));
+                        return Math.Abs(shown.Top - button.Bottom - 7) < 2 && Math.Abs(shown.Left - expectedLeft) < 2 &&
+                            shown.Left >= 0 && shown.Top >= 0 && shown.Right <= stage.ActualWidth + 1 && shown.Bottom <= stage.ActualHeight + 1;
+                    }, $"The actual Aa HWND is aligned to its {(splitRow ? "lower" : "inline")} anchor at {targetWidth} DIP");
+                    Require(Equals(anchor, Call(reader, "CaptureNavigationLocation")) && title.IsVisible &&
+                        Hit(hwnd, ScreenCenter(title)) == Caption && Hit(hwnd, ScreenCenter(aa)) == Client,
+                        $"{targetWidth} DIP repositioning Aa to {shown} retains reading source, native title drag and client action hits.");
+                    return shown;
+                }
             }
         }
         finally { ComponentDispatcher.ThreadFilterMessage -= IgnoreQueuedLeave; }

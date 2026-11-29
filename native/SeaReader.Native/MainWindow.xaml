@@ -13,8 +13,8 @@
         <SolidColorBrush x:Key="PaperSurface" Color="#F7FAF9"/>
         <SolidColorBrush x:Key="ToolbarSurface" Color="#F7FAF9"/>
         <SolidColorBrush x:Key="FloatingReaderSurface" Color="#EBF7FAF9"/>
-        <SolidColorBrush x:Key="ReaderHeaderSurface" Color="#BCFAFCFC"/>
-        <SolidColorBrush x:Key="ReaderHeaderOutline" Color="Transparent"/>
+        <SolidColorBrush x:Key="ReaderHeaderSurface" Color="#ACFAFCFC"/>
+        <SolidColorBrush x:Key="ReaderHeaderOutline" Color="#2453676C"/>
         <SolidColorBrush x:Key="MainInk" Color="#202F34"/>
         <SolidColorBrush x:Key="MutedInk" Color="#53676C"/>
         <SolidColorBrush x:Key="BorderInk" Color="#CAD7D7"/>
@@ -88,7 +88,7 @@
             <Setter Property="Background" Value="{DynamicResource ReaderHeaderSurface}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource ReaderHeaderOutline}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="11"/>
+            <Setter Property="CornerRadius" Value="9"/>
             <Setter Property="Padding" Value="2,1"/>
         </Style>
         <Style x:Key="ReaderHeaderGlyph" TargetType="TextBlock">
@@ -1292,13 +1292,9 @@
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
                                 <Style.Triggers>
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/>
-                                            <Condition Binding="{Binding IsVisible, ElementName=ReaderLeadingTools}" Value="True"/>
-                                        </MultiDataTrigger.Conditions>
+                                    <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                         <Setter Property="Foreground" Value="{DynamicResource MainInk}"/>
-                                    </MultiDataTrigger>
+                                    </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </TextBlock.Style>
@@ -1307,11 +1303,6 @@
                                 VerticalAlignment="Center" Background="Transparent" SizeChanged="OnReaderHeaderSizeChanged">
                         <Border Style="{StaticResource ReaderHeaderGroup}">
                           <StackPanel Orientation="Horizontal">
-                            <Button x:Name="SearchButton" Style="{StaticResource ReaderHeaderAction}" Tag="Search" Click="OnPanelButton"
-                                    ToolTip="查找书中文字或跳到页码（Ctrl+F）" AutomationProperties.Name="搜索"
-                                    AutomationProperties.AcceleratorKey="Ctrl+F">
-                                <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE721;"/>
-                            </Button>
                             <Button x:Name="AppearanceButton" Style="{StaticResource ReaderHeaderAction}" Click="OnToggleAppearance" Content="排版"
                                     AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource Self}}"
                                     ToolTip="打开阅读排版和外观">
@@ -1333,6 +1324,11 @@
                                         </TextBlock>
                                     </DataTemplate>
                                 </Button.ContentTemplate>
+                            </Button>
+                            <Button x:Name="SearchButton" Style="{StaticResource ReaderHeaderAction}" Tag="Search" Click="OnPanelButton"
+                                    ToolTip="查找书中文字或跳到页码（Ctrl+F）" AutomationProperties.Name="搜索"
+                                    AutomationProperties.AcceleratorKey="Ctrl+F">
+                                <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE721;"/>
                             </Button>
                             <Button x:Name="ReaderToolsButton" Style="{StaticResource ReaderHeaderAction}" Click="OnReaderTools"
                                     ToolTip="更多阅读工具" AutomationProperties.Name="更多阅读工具">

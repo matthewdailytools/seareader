@@ -19,7 +19,7 @@ public partial class MainWindow
     private const double ReaderCaptionContentHeight = 38;
     private const double ReaderCaptionRailWidth = 1056;
     private const double ReaderCaptionMinimumTitleWidth = 64;
-    private const double ReaderCaptionTitleWidth = 256;
+    private const double ReaderCaptionInlineTitleWidth = 144;
     private const double ReaderCaptionTitleGap = 12;
     private const double ReaderCaptionButtonGap = 14;
     private const int NonClientMouseMove = 0x00a0;
@@ -98,7 +98,8 @@ public partial class MainWindow
     {
         var integrated = HasIntegratedReaderCaption;
         var width = ReaderHeader.ActualWidth;
-        var titleWidth = Math.Clamp(MeasureTitleWidth(ReaderTitle), ReaderCaptionMinimumTitleWidth, ReaderCaptionTitleWidth);
+        // Long titles can use an ellipsis on the same row when there is still room to identify the book.
+        var titleWidth = Math.Clamp(MeasureTitleWidth(ReaderTitle), ReaderCaptionMinimumTitleWidth, ReaderCaptionInlineTitleWidth);
         var split = integrated && SameRowReaderTitleWidth(width) < titleWidth;
         var top = split ? ReaderCaptionHeight - ReaderCaptionContentHeight + 2 : 0;
         var trailing = split ? 0 : ReaderHeaderNativeInset(width);
@@ -158,8 +159,10 @@ public partial class MainWindow
         if (splitReaderCaption)
         {
             var end = width - ReaderHeaderNativeInset(width) - ReaderCaptionTitleGap;
-            available = Math.Clamp(end - ReaderCaptionTitleGap, 0, ReaderCaptionTitleWidth);
-            // Stay centered until the window buttons would cut into the title.
+            var safeWidth = Math.Max(0, end - ReaderCaptionTitleGap);
+            var centeredWidth = 2 * (end - titleCenter);
+            available = Math.Min(safeWidth, Math.Max(centeredWidth, ReaderCaptionInlineTitleWidth));
+            // Shift the title only when the centered width would make the book hard to identify.
             titleCenter = Math.Min(titleCenter, end - Math.Min(available, MeasureTitleWidth(ReaderTitle)) / 2);
         }
         else available = SameRowReaderTitleWidth(width);
