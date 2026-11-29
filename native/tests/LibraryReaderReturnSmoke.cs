@@ -230,7 +230,6 @@ internal static partial class ReaderStartupSpreadSmoke
             foreach (var window in ManagedWindows()) await CloseWindow(window);
         }
         await VerifyLibraryViewRoundtrip(store, profile, entries);
-        await VerifyHomeReadingGoals(scratch);
 
         MainWindow[] ManagedWindows() => Application.Current.Windows.OfType<MainWindow>()
             .Where(window => ReferenceEquals(Read<object?>(window, "readingWindows"), manager)).ToArray();

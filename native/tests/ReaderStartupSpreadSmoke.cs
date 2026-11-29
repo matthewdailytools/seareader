@@ -37,6 +37,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "vertical-reflow" => "reader-vertical-reflow.log",
             "vertical-blank-page" => "reader-vertical-blank-page.log",
             "library-recent-focus" => "reader-library-recent-focus.log",
+            "home-reading-goals" => "reader-home-reading-goals.log",
             _ => "reader-startup-spread.log"
         };
         using var log = new StreamWriter(Path.Combine(scratch, logName)) { AutoFlush = true };
@@ -102,6 +103,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "library-recent-focus")
         {
             await VerifyLibraryRecentFocus(scratch);
+            return;
+        }
+        if (mode == "home-reading-goals")
+        {
+            await VerifyHomeReadingGoals(scratch);
             return;
         }
 
