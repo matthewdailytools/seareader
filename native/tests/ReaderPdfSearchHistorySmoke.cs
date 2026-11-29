@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using SeaReader.Native;
@@ -11,6 +12,57 @@ using SeaReader.Native;
 internal static partial class ReaderStartupSpreadSmoke
 {
     private readonly record struct SearchPdfViewport(int Page, double Horizontal, double Vertical, double X, double Y);
+
+    private sealed class PdfReaderTouch : TouchDevice, IDisposable
+    {
+        private readonly FrameworkElement paper;
+        private Point position;
+        private TouchAction action;
+
+        internal PdfReaderTouch(FrameworkElement paper, int id) : base(id)
+        {
+            this.paper = paper;
+            SetActiveSource(PresentationSource.FromVisual(paper));
+        }
+
+        internal void Down(Point point)
+        {
+            position = point;
+            action = TouchAction.Down;
+            Activate();
+            ReportDown();
+        }
+
+        internal void Move(Point point)
+        {
+            position = point;
+            action = TouchAction.Move;
+            ReportMove();
+        }
+
+        internal void Up(Point point)
+        {
+            position = point;
+            action = TouchAction.Up;
+            ReportUp();
+            Deactivate();
+        }
+
+        public override TouchPoint GetTouchPoint(IInputElement relativeTo)
+        {
+            var target = relativeTo as UIElement ?? (UIElement)ActiveSource.RootVisual;
+            var point = paper.TranslatePoint(position, target);
+            return new TouchPoint(this, point, new Rect(point, new Size(1, 1)), action);
+        }
+
+        public override TouchPointCollection GetIntermediateTouchPoints(IInputElement relativeTo) =>
+            new() { GetTouchPoint(relativeTo) };
+
+        public void Dispose()
+        {
+            if (IsActive) Deactivate();
+        }
+    }
 
     private static async Task VerifyPdfSearchHistory(string scratch)
     {
@@ -130,6 +182,7 @@ internal static partial class ReaderStartupSpreadSmoke
             Invoke(back);
             await CheckRestored(origin, forward, expectMatch: false);
             await VerifyNumericSearch();
+            await VerifyHorizontalPdfGestures();
             await VerifyContinuousFullScreen();
 
             async Task OpenSearch(nint window)
@@ -261,6 +314,95 @@ internal static partial class ReaderStartupSpreadSmoke
                         ReferenceEquals(image, Read<ImageSource>(reader, "CurrentPdfImage")) && MatchRectangles().Length == 0 && DrawnMatch().Length == 0 &&
                         await store.GetPositionAsync(book.Id) == initialPosition,
                         $"{label} preserves the actual raster, nonzero viewport, match drawing, saved page, and empty jump history.");
+                }
+
+                bool EmptyHistory() => Read<object?>(reader, "returnLocation") == null && !back.IsVisible && !forward.IsVisible;
+            }
+
+            async Task VerifyHorizontalPdfGestures()
+            {
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!,
+                    "The gesture scenario opens the real paginated PDF at its last saved first page.");
+                await Wait(() => PdfReady(0) && surface.ScrollableWidth > 120 && !Read<bool>(reader, "continuous") &&
+                    Read<string>(reader, "pdfZoom") == "150", "The real 150% sheet has a substantial horizontal pan range", 6);
+                var paper = Named<FrameworkElement>(reader, "SpreadPageContent");
+                var center = new Point(paper.ActualWidth * .65, paper.ActualHeight * .5);
+                var pageRaster = Read<ImageSource>(reader, "CurrentPdfImage");
+                await ScrollTo(surface.ScrollableWidth * .35);
+                var before = Viewport();
+
+                Tilt(36);
+                await Wait(() => PdfReady(0) && surface.HorizontalOffset > before.Horizontal + 8,
+                    "Real WM_MOUSEHWHEEL toward the right pans inside the enlarged first sheet", 5);
+                Require(surface.HorizontalOffset < surface.ScrollableWidth - 5 && Math.Abs(surface.VerticalOffset - before.Vertical) < 1 &&
+                    ReferenceEquals(pageRaster, Read<ImageSource>(reader, "CurrentPdfImage")) && EmptyHistory(),
+                    "Horizontal panning retains the displayed raster, vertical position and unused jump history.");
+
+                Tilt(960);
+                Tilt(120);
+                Tilt(120);
+                await Wait(() => PdfReady(0) && Math.Abs(surface.HorizontalOffset - surface.ScrollableWidth) < 1,
+                    "The same native wheel stroke reaches the right edge with its tail still on page one", 5);
+                await (Task)Call(reader, "FlushPositionAsync")!;
+                Require(await store.GetPositionAsync(book.Id) == "1" && EmptyHistory(),
+                    "The horizontal pan stroke commits neither a new saved page nor a jump.");
+
+                await Task.Delay(275);
+                Tilt(120);
+                Tilt(120);
+                await Wait(() => PdfReady(1), "A fresh outward horizontal wheel stroke from the right edge turns to page two", 6);
+                await Task.Delay(275);
+                Require(PdfReady(1) && EmptyHistory(), "The remainder of that same outward wheel stroke does not turn a second page.");
+
+                await ScrollTo(surface.ScrollableWidth - 25);
+                using (var touch = new PdfReaderTouch(paper, id: 1401))
+                {
+                    touch.Down(center);
+                    Require(Read<object?>(reader, "readerTouchSwipe") != null,
+                        "A simulated WPF contact enters the real reader touch route on the 150% sheet.");
+                    touch.Move(new Point(center.X - 75, center.Y));
+                    touch.Move(new Point(center.X - 105, center.Y));
+                    touch.Up(new Point(center.X - 125, center.Y));
+                }
+                await Wait(() => PdfReady(1) && Math.Abs(surface.HorizontalOffset - surface.ScrollableWidth) < 1,
+                    "One routed WPF swipe pans the second sheet to the right edge without turning on lift", 5);
+                using (var touch = new PdfReaderTouch(paper, id: 1402))
+                {
+                    touch.Down(center);
+                    touch.Move(new Point(center.X - 90, center.Y));
+                    touch.Up(new Point(center.X - 115, center.Y));
+                }
+                await Wait(() => PdfReady(2), "A fresh routed WPF swipe outward from the same right edge turns one sheet", 6);
+
+                Call(reader, "FocusReadingSurface");
+                PressKey(hwnd, 0x75); // VK_F6
+                var viewButton = Named<Button>(reader, "AppearanceButton");
+                var viewPopup = Named<Popup>(reader, "AppearancePopup");
+                var zoom = Named<ComboBox>(reader, "ZoomPicker");
+                await Wait(() => viewButton.IsVisible, "Native F6 exposes the actual PDF View button", 5);
+                Invoke(viewButton);
+                await Wait(() => viewPopup.IsOpen && zoom.IsVisible, "The actual PDF appearance popup exposes its zoom choices", 5);
+                zoom.SelectedItem = zoom.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "page"));
+                await Wait(() => PdfReady(2) && Read<string>(reader, "pdfZoom") == "page" && surface.ScrollableWidth < 1,
+                    "Fit Page fully displays the third sheet and removes the horizontal pan range", 6);
+                PressKey(((HwndSource)PresentationSource.FromVisual(zoom)!).Handle, 0x1b);
+                await Wait(() => !viewPopup.IsOpen, "Escape returns from PDF View to the fitted sheet", 5);
+                await Task.Delay(275);
+                Tilt(-120);
+                await Wait(() => PdfReady(1) && surface.ScrollableWidth < 1,
+                    "The same native wheel gesture turns a fitted PDF directly in the opposite direction", 6);
+
+                void Tilt(int delta)
+                {
+                    var screen = paper.PointToScreen(center);
+                    var packed = (int)((ushort)(int)screen.X | ((uint)(ushort)(int)screen.Y << 16));
+                    SendResizeMessage(hwnd, 0x020e, delta << 16, packed);
+                }
+
+                Task ScrollTo(double offset)
+                {
+                    surface.ScrollToHorizontalOffset(offset);
+                    return Wait(() => Math.Abs(surface.HorizontalOffset - offset) < 1, "The actual PDF viewport reaches its gesture start offset", 5);
                 }
 
                 bool EmptyHistory() => Read<object?>(reader, "returnLocation") == null && !back.IsVisible && !forward.IsVisible;

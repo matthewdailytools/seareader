@@ -31,7 +31,9 @@ public partial class MainWindow
     private HwndSource? readerGestureSource;
     private DispatcherTimer? readerWheelDecision;
     private DispatcherTimer? readerScrollWheelDecision;
-    private (IPageBook Book, int Page, double Limit, double Target, long LastInput)? pdfWheelPan;
+    private PdfWheelPan? pdfWheelPan;
+
+    private readonly record struct PdfWheelPan(IPageBook Book, int Page, double Limit, double Target, long LastInput);
 
     internal enum ReaderSwipeAxis { None, Horizontal, Vertical }
 
@@ -48,6 +50,8 @@ public partial class MainWindow
         internal int ScrollWindowStart { get; set; }
         internal int ScrollPdfPage { get; set; } = -1;
         internal int VerticalScrollBoundary { get; set; }
+        internal bool PanningPdfHorizontally { get; set; }
+        internal int PdfHorizontalBoundary { get; set; }
         internal bool Scrolled { get; set; }
     }
 
@@ -150,6 +154,12 @@ public partial class MainWindow
             }
 
             swipe.Axis = axis;
+            if (axis == ReaderSwipeAxis.Horizontal)
+            {
+                var direction = -Math.Sign(distance.X);
+                swipe.PanningPdfHorizontally = continuous ? CanPanPdfHorizontally : CanPanPagedPdfInDirection(direction);
+                if (IsZoomedPagedPdf && !swipe.PanningPdfHorizontally) swipe.PdfHorizontalBoundary = direction;
+            }
             if (verticalState is { IsContinuous: true } vertical)
             {
                 var travel = axis == ReaderSwipeAxis.Horizontal ? MapVerticalPhysicalScroll(-distance.X) : -distance.Y;
@@ -174,7 +184,7 @@ public partial class MainWindow
         }
         else if (swipe.Axis == ReaderSwipeAxis.Vertical && (continuous || pdf != null))
             ScrollWithReaderTouch(swipe, -step.Y);
-        else if (swipe.Axis == ReaderSwipeAxis.Horizontal && continuous && CanPanPdfHorizontally)
+        else if (swipe.PanningPdfHorizontally)
             PanPdfWithReaderTouch(swipe, -step.X);
         else if (swipe.Axis == ReaderSwipeAxis.Horizontal)
             PreviewTouchPageTurn(point.X - swipe.Origin.X, swipe.PageAnchorY);
@@ -208,6 +218,14 @@ public partial class MainWindow
             await ScrollVerticalByAsync(crossed ? travel : tail, allowChapterChange: crossed);
             return;
         }
+        if (active && swipe is { PanningPdfHorizontally: true })
+        {
+            // Keep panning until lift even if the gesture reaches the edge of the enlarged sheet.
+            e.Handled = true;
+            PanPdfWithReaderTouch(swipe, swipe.Last.X - point.X);
+            ReleaseReaderTouch(e.TouchDevice);
+            return;
+        }
         if (active && swipe is { Axis: ReaderSwipeAxis.Vertical } && (continuous || pdf != null))
             ScrollWithReaderTouch(swipe, swipe.Last.Y - point.Y);
 
@@ -215,19 +233,16 @@ public partial class MainWindow
         if (active && swipe is { Scrolled: false })
         {
             var movement = point - swipe.Origin;
-            if (DominantReaderAxis(movement.X, movement.Y, TouchTurnThreshold) == swipe.Axis)
-                direction = swipe.Axis == ReaderSwipeAxis.Horizontal ? MapHorizontalPageTurn(-Math.Sign(movement.X)) : -Math.Sign(movement.Y);
+            var horizontal = -Math.Sign(movement.X);
+            if (DominantReaderAxis(movement.X, movement.Y, TouchTurnThreshold) == swipe.Axis &&
+                (swipe.PdfHorizontalBoundary == 0 || swipe.PdfHorizontalBoundary == horizontal))
+                direction = swipe.Axis == ReaderSwipeAxis.Horizontal ? MapHorizontalPageTurn(horizontal) : -Math.Sign(movement.Y);
         }
         var releasedPreview = direction != 0 && !continuous && swipe?.Axis == ReaderSwipeAxis.Horizontal
             ? ReleaseTouchPageTurn(direction) : null;
         if (active) e.Handled = true;
         ReleaseReaderTouch(e.TouchDevice);
-        if (!active || swipe == null) return;
-        if (swipe.Axis == ReaderSwipeAxis.Horizontal && continuous)
-        {
-            if (CanPanPdfHorizontally) PanPdfWithReaderTouch(swipe, swipe.Last.X - point.X);
-            return;
-        }
+        if (!active || swipe == null || swipe.Axis == ReaderSwipeAxis.Horizontal && continuous) return;
         if (direction == 0) return;
         if (swipe.Axis == ReaderSwipeAxis.Vertical)
         {
@@ -290,6 +305,11 @@ public partial class MainWindow
     }
 
     private bool CanPanPdfHorizontally => pdf != null && PdfSurface.ScrollableWidth > ScrollEdgeTolerance;
+    private bool IsZoomedPagedPdf => pdf is PdfBook && !continuous && pdfZoom == "150" && CanPanPdfHorizontally;
+
+    private bool CanPanPagedPdfInDirection(int direction) => IsZoomedPagedPdf && (direction > 0
+        ? PdfSurface.HorizontalOffset < PdfSurface.ScrollableWidth - ScrollEdgeTolerance
+        : direction < 0 && PdfSurface.HorizontalOffset > ScrollEdgeTolerance);
 
     private void PanPdfWithReaderTouch(ReaderTouchSwipe swipe, double distance)
     {
@@ -303,14 +323,16 @@ public partial class MainWindow
 
     private void PanPdfWithReaderWheel(int delta, long now)
     {
-        if (pdf == null || moving || turningPage || seekingPosition) return;
+        if (pdf is not { } document || moving || turningPage || seekingPosition) return;
         var limit = PdfSurface.ScrollableWidth;
-        var start = pdfWheelPan is { } pan && ReferenceEquals(pan.Book, pdf) && pan.Page == pdfPage &&
-            pan.Limit == limit && now - pan.LastInput <= WheelBurstQuietPeriod ? pan.Target : PdfSurface.HorizontalOffset;
+        var start = ReadPdfWheelPan(now)?.Target ?? PdfSurface.HorizontalOffset;
         var target = Math.Clamp(start + delta * .8, 0, limit);
-        pdfWheelPan = (pdf, pdfPage, limit, target, now);
+        pdfWheelPan = new PdfWheelPan(document, pdfPage, limit, target, now);
         if (Math.Abs(target - start) > .01) PdfSurface.ScrollToHorizontalOffset(target);
     }
+
+    private PdfWheelPan? ReadPdfWheelPan(long now) => pdfWheelPan is { } pan && ReferenceEquals(pan.Book, pdf) &&
+        pan.Page == pdfPage && pan.Limit == PdfSurface.ScrollableWidth && now - pan.LastInput <= WheelBurstQuietPeriod ? pan : null;
 
     private void OnReaderTouchDeactivated(object? sender, EventArgs e)
     {
@@ -464,6 +486,14 @@ public partial class MainWindow
             }
             return IntPtr.Zero;
         }
+        if (IsZoomedPagedPdf && ReadPdfWheelPan(now) is { } pan)
+        {
+            if (horizontal) PanPdfWithReaderWheel(delta, now);
+            else pdfWheelPan = pan with { LastInput = now };
+            // Let a diagonal gesture scroll the sheet vertically, but consume its tail at either edge.
+            handled = horizontal || !CanScroll(PdfSurface, delta > 0 ? -1 : 1);
+            return IntPtr.Zero;
+        }
         if (!horizontal && pdf != null && CanScroll(PdfSurface, delta > 0 ? -1 : 1))
         {
             if (readerWheelSwipe.HasRecentHorizontalTurn(now))
@@ -479,7 +509,7 @@ public partial class MainWindow
 
         handled = true;
         if (readerWheelSwipe.Push(horizontal ? ReaderSwipeAxis.Horizontal : ReaderSwipeAxis.Vertical,
-            horizontal ? delta : -delta, now))
+            horizontal ? delta : -delta, now, offerHorizontalPan: horizontal && CanPanPagedPdfInDirection(delta)))
         {
             // Windows can deliver the two axes of one touchpad stroke in separate messages.
             readerWheelDecision ??= CreateTimer(WheelAxisDecisionDelay, FinishReaderWheelGesture);
@@ -490,9 +520,11 @@ public partial class MainWindow
 
     private void FinishReaderWheelGesture()
     {
-        var decision = readerWheelSwipe.Complete(Environment.TickCount64);
+        var now = Environment.TickCount64;
+        var decision = readerWheelSwipe.Complete(now, IsZoomedPagedPdf ? CanPanPagedPdfInDirection : null);
         if (closing || continuous || PageJumpPanel.IsVisible || readerContacts.Count != 0 || !ReaderSurface.IsVisible) return;
-        if (decision.Detents is { } detents)
+        if (decision.HorizontalPan != 0) PanPdfWithReaderWheel(decision.HorizontalPan, now);
+        else if (decision.Detents is { } detents)
         {
             foreach (var direction in detents) _ = TurnAsync(direction);
         }
@@ -591,7 +623,7 @@ public partial class MainWindow
         }
     }
 
-    internal readonly record struct ReaderWheelDecision(ReaderSwipeAxis Axis, int Direction, int[]? Detents = null);
+    internal readonly record struct ReaderWheelDecision(ReaderSwipeAxis Axis, int Direction, int[]? Detents = null, int HorizontalPan = 0);
 
     internal sealed class ReaderWheelSwipe
     {
@@ -606,7 +638,7 @@ public partial class MainWindow
         private bool sawFineVertical;
         private bool nativeVerticalDetents;
 
-        internal bool Push(ReaderSwipeAxis axis, int delta, long now)
+        internal bool Push(ReaderSwipeAxis axis, int delta, long now, bool offerHorizontalPan = false)
         {
             if (now - lastInput > WheelBurstQuietPeriod) Reset();
             lastInput = now;
@@ -621,10 +653,10 @@ public partial class MainWindow
                 if (Math.Abs(delta) >= WheelDetent && verticalDetents.Count < MaximumCapturedDetents)
                     verticalDetents.Add(Math.Sign(delta));
             }
-            return verticalDetents.Count > 0 || Math.Abs(horizontal) >= TurnDistance || Math.Abs(vertical) >= TurnDistance;
+            return offerHorizontalPan || verticalDetents.Count > 0 || Math.Abs(horizontal) >= TurnDistance || Math.Abs(vertical) >= TurnDistance;
         }
 
-        internal ReaderWheelDecision Complete(long now)
+        internal ReaderWheelDecision Complete(long now, Func<int, bool>? canPanHorizontally = null)
         {
             if (now - lastInput > WheelBurstQuietPeriod || completedAxis != ReaderSwipeAxis.None) return default;
             if (!sawHorizontal && !sawFineVertical && verticalDetents.Count > 0)
@@ -632,6 +664,12 @@ public partial class MainWindow
                 completedAxis = ReaderSwipeAxis.Vertical;
                 nativeVerticalDetents = true;
                 return new ReaderWheelDecision(completedAxis, 0, verticalDetents.ToArray());
+            }
+            if (canPanHorizontally != null && DominantReaderAxis(horizontal, vertical, 1) == ReaderSwipeAxis.Horizontal &&
+                canPanHorizontally(horizontal))
+            {
+                completedAxis = ReaderSwipeAxis.Horizontal;
+                return new ReaderWheelDecision(completedAxis, Math.Sign(horizontal), HorizontalPan: horizontal);
             }
             completedAxis = DominantReaderAxis(horizontal, vertical, TurnDistance);
             return new ReaderWheelDecision(completedAxis,
