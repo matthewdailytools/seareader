@@ -256,7 +256,7 @@
                 </DockPanel>
             </StackPanel>
             <CheckBox x:Name="WifiOnly" Grid.Row="1" Content="仅通过 Wi-Fi 下载" Margin="0,0,0,10"
-                      Click="OnNetworkChanged" Foreground="{DynamicResource LibraryInk}" />
+                      Click="OnNetworkChanged" Style="{DynamicResource LibraryCheckBox}" />
             <ListBox x:Name="DownloadList" Grid.Row="2" SelectionChanged="OnDownloadSelected"
                      AutomationProperties.Name="下载队列" VirtualizingPanel.VirtualizationMode="Recycling">
                 <ListBox.ItemTemplate>

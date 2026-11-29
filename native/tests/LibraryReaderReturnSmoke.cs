@@ -675,6 +675,11 @@ internal static partial class ReaderStartupSpreadSmoke
                     "Reading Goals shares the library HWND and displays the same SQLite daily goal, elapsed reading and tracking setting.");
                 if (withKeyboard)
                 {
+                    var tracking = Named<CheckBox>(goalsPage, "EnableReadingGoals");
+                    tracking.ApplyTemplate();
+                    var trackingSurface = (Border)tracking.Template.FindName("LibraryCheckSurface", tracking);
+                    Require(tracking.IsChecked == true && Equals(trackingSurface.Background, goalsPage.FindResource("LibraryAccent")),
+                        "The checked reading goal option uses the library accent surface.");
                     var routeTitle = Named<TextBlock>(library, "LibraryViewTitle");
                     var measureTitle = typeof(MainWindow).GetMethod("MeasureTitleWidth",
                         System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;

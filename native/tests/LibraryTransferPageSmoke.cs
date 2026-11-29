@@ -191,6 +191,22 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(!clearLauncher.IsEnabled && Equals(clearSurface.Background, transfer.FindResource("LibraryPaper")),
                 "Disabled download actions use the current library surface instead of a light system fill.");
             var format = Named<ComboBox>(transfer, "DownloadFormat");
+            var wifi = Named<CheckBox>(transfer, "WifiOnly");
+            wifi.ApplyTemplate();
+            var wifiSurface = (Border)wifi.Template.FindName("LibraryCheckSurface", wifi);
+            Require(wifi.IsChecked == false && Equals(wifiSurface.Background, transfer.FindResource("LibraryPaper")),
+                "The unchecked download option uses the library paper surface.");
+            Require(wifi.Focus(), "The themed Wi-Fi option accepts keyboard focus.");
+            PressKey(hwnd, 0x20); // VK_SPACE
+            var networkStatus = Named<TextBlock>(transfer, "DownloadStatus");
+            await Wait(() => wifi.IsChecked == true && wifi.IsEnabled && networkStatus.Text.Contains("仅使用 Wi-Fi"),
+                "Space enables Wi-Fi only through the actual download preference", 6);
+            var checkFocus = (Border)wifi.Template.FindName("LibraryCheckFocus", wifi);
+            Require(wifi.Focus() && checkFocus.IsVisible,
+                "The checked Wi-Fi option shows a distinct outer outline when focused.");
+            PressKey(hwnd, 0x20);
+            await Wait(() => wifi.IsChecked == false && wifi.IsEnabled && networkStatus.Text.Contains("任意网络"),
+                "Space restores the original download network setting", 6);
             Require(format.Focus(), "The themed download format selector accepts keyboard focus.");
             PressKey(hwnd, 0x28); // VK_DOWN selects EPUB.
             await Wait(() => Equals(format.SelectedValue, "epub"), "The keyboard selects EPUB in the themed picker", 5);

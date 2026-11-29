@@ -51,6 +51,9 @@ internal static partial class ReaderStartupSpreadSmoke
             }
             source.Append(newline);
         }
+        const string subsection = "第一节 港口";
+        var subsectionOffset = source.Length;
+        source.Append(subsection).Append("\n\n港口的钟响了。\n");
         var path = Path.Combine(scratch, "灯塔下的旧信.txt");
         await File.WriteAllTextAsync(path, source.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         var store = new LibraryStore(Path.Combine(scratch, "generated-txt-contents-profile"));
@@ -147,6 +150,14 @@ internal static partial class ReaderStartupSpreadSmoke
             await VerifyNumericSearch();
             await VerifyPinnedContents();
             await VerifyDetachedContents();
+            await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+            await Wait(() => contents.IsVisible && contents.Items.Count == 4, "The generated directory exposes its nested section", 6);
+            ActivateFormatListRow(contents, contents.Items[3], hwnd);
+            await Wait(() => Settled() && !panel.IsVisible && CurrentSource() == subsectionOffset &&
+                SourceOnLeaf(body, Rows(reader, "visibleRows"), subsectionOffset),
+                "The nested directory row lands at its exact source heading", 6);
+            await CheckChapterUi(2);
+            await TurnChapter(Key.Up, 2);
 
             async Task VerifyDetachedContents()
             {
@@ -824,10 +835,10 @@ internal static partial class ReaderStartupSpreadSmoke
                     $"{(useButton ? "The actual Contents button" : "Actual Ctrl+T")} opens and fills the generated TXT Contents list", 6);
                 var found = contents.Items.Cast<object>().ToArray();
                 var titles = found.Select(item => Read<string>(item, "Title")).ToArray();
-                Require(contentsHeading.Text == "自动目录" && titles.SequenceEqual(headings) &&
-                    found.Select(item => Read<int?>(item, "SourceOffset")).SequenceEqual(offsets.Select(offset => (int?)offset)) &&
+                Require(contentsHeading.Text == "自动目录" && titles.SequenceEqual(headings.Append(subsection)) &&
+                    found.Select(item => Read<int?>(item, "SourceOffset")).SequenceEqual(offsets.Append(subsectionOffset).Select(offset => (int?)offset)) &&
                     found.All(item => Read<bool>(item, "CanNavigate")),
-                    $"The generated TOC finds three body headings across CRLF, LF and CR, preserving punctuation and skipping the printed index and prose. Found: {string.Join(", ", titles)}.");
+                    $"The generated TOC finds three chapters and a section across mixed newlines, preserving punctuation and skipping the printed index and prose. Found: {string.Join(", ", titles)}.");
                 Require(contentsButton.IsVisible && contentsButton.IsEnabled && ReferenceEquals(contents.SelectedItem, found[current]) &&
                     found.Where(item => Read<bool>(item, "IsCurrent")).SequenceEqual([found[current]]),
                     $"Opening the actual Contents panel selects and marks only the current heading: {headings[current]}.");

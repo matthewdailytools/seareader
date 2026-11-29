@@ -464,6 +464,44 @@
                         </Trigger>
                     </Style.Triggers>
                 </Style>
+                <Style x:Key="LibraryCheckBox" TargetType="CheckBox">
+                    <Setter Property="Foreground" Value="{DynamicResource LibraryInk}"/>
+                    <Setter Property="VerticalContentAlignment" Value="Center"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="CheckBox">
+                                <Border Background="Transparent">
+                                    <DockPanel>
+                                        <Grid DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center">
+                                            <Border x:Name="LibraryCheckSurface" CornerRadius="4" BorderThickness="1"
+                                                    BorderBrush="{DynamicResource LibraryRule}" Background="{DynamicResource LibraryPaper}">
+                                                <Path x:Name="LibraryCheckMark" Data="M1,5 L4,8 L9,2" Width="9" Height="7"
+                                                      Stretch="Uniform" Stroke="{DynamicResource LibraryOnAccent}" StrokeThickness="1.5"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                            </Border>
+                                            <Border x:Name="LibraryCheckFocus" Margin="-2" BorderThickness="1"
+                                                    BorderBrush="{DynamicResource LibraryInk}" CornerRadius="6"
+                                                    IsHitTestVisible="False" Visibility="Collapsed"/>
+                                        </Grid>
+                                        <ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
+                                    </DockPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="LibraryCheckSurface" Property="Background" Value="{DynamicResource LibraryAccent}"/>
+                                        <Setter TargetName="LibraryCheckMark" Property="Visibility" Value="Visible"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocused" Value="True">
+                                        <Setter TargetName="LibraryCheckFocus" Property="Visibility" Value="Visible"/>
+                                    </Trigger>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource LibraryQuiet}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
                 <Style x:Key="LibraryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                     <Setter Property="Foreground" Value="{DynamicResource LibraryInk}"/>
                     <Setter Property="Background" Value="{DynamicResource LibraryPaper}"/>

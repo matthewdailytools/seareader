@@ -44,11 +44,6 @@
             <Setter Property="BorderBrush" Value="{DynamicResource LibraryRule}"/>
             <Setter Property="SelectionBrush" Value="{DynamicResource LibraryAccent}"/>
         </Style>
-        <Style x:Key="GoalOption" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource LibraryInk}"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="MinHeight" Value="28"/>
-        </Style>
         <Style x:Key="GoalButton" TargetType="Button">
             <Setter Property="MinWidth" Value="78"/>
             <Setter Property="MinHeight" Value="34"/>
@@ -114,7 +109,7 @@
                 </Border>
                 <Border Style="{StaticResource GoalsSection}">
                     <StackPanel>
-                        <CheckBox x:Name="EnableReadingGoals" Content="记录阅读时间" Style="{StaticResource GoalOption}"/>
+                        <CheckBox x:Name="EnableReadingGoals" Content="记录阅读时间" MinHeight="28" Style="{DynamicResource LibraryCheckBox}"/>
                         <TextBlock Text="启用后开始累计本机阅读时间。离开阅读窗口、最小化或连续 5 分钟未操作时暂停计时。"
                                    Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap" Margin="0,3,0,8"/>
                         <Expander x:Name="GoalsSettingsExpander" Header="目标设置" Foreground="{DynamicResource LibraryInk}">
@@ -140,7 +135,7 @@
                                              AutomationProperties.LabeledBy="{Binding ElementName=AnnualBooksLabel}"/>
                                 </Grid>
                                 <CheckBox x:Name="IncludePdfReading" Content="将 PDF 纳入阅读计时" Margin="0,6,0,0"
-                                          Style="{StaticResource GoalOption}"/>
+                                          MinHeight="28" Style="{DynamicResource LibraryCheckBox}"/>
                             </StackPanel>
                         </Expander>
                     </StackPanel>
