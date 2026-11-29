@@ -2,18 +2,15 @@ import { savePreference } from './preferences';
 import { loadPageTurning, pageKeyDelta } from './page-turning';
 import { useTranslation } from './locale';
 import { OcrPanel } from './ocr-panel';
-import { speechParts, useListening } from './listening';
 import { Annotations, type Annotation, type TextSelection } from './annotations';
 import type { Appearance } from './appearance';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReaderSearch, searchLimit, textExcerpt, type SearchHit } from './reader-search';
 import { ReaderSlot, useBookmarkLocation, useReaderPanel } from './reader-shell';
-import { NarrationContextMenu, narrationMenuKey, textCursorAtPoint, type NarrationMenuPosition } from './narration-context';
 
 type TextPosition = { encoding: string; offset: number; lineFraction?: number };
 type TextAnchor = { offset: number; lineFraction: number };
 type LocatedSelection = TextSelection & { anchor?: { x: number; y: number; below: boolean } };
-type TextNarrationPosition = NarrationMenuPosition & { offset: number; paragraphOffset: number };
 
 function scrollPageHeight(element: HTMLElement) {
   const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight) || 1;
@@ -51,14 +48,8 @@ function anchorAtScroll(element: HTMLElement): TextAnchor {
   };
 }
 
-function textLine(element: HTMLElement, node: Node | null | undefined) {
-  const line = (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('[data-offset]');
-  return line?.parentElement === element && line.textContent?.trim() ? line : undefined;
-}
-
-export function TextReader({ preview, bytes, id, initialPosition, appearance, title }: { preview?: boolean; bytes: Uint8Array; id: string; initialPosition?: string; appearance: Appearance; title: string }) {
+export function TextReader({ preview, bytes, id, initialPosition, appearance }: { preview?: boolean; bytes: Uint8Array; id: string; initialPosition?: string; appearance: Appearance }) {
   const tr = useTranslation();
-  const startListening = useListening();
   const openPanel = useReaderPanel();
   const [saved, setSaved] = useState<TextPosition>();
   const [encoding, setEncoding] = useState('');
@@ -66,7 +57,6 @@ export function TextReader({ preview, bytes, id, initialPosition, appearance, ti
   const [progress, setProgress] = useState({ page: 0, pages: 1, start: true, end: true });
   const [error, setError] = useState('');
   const [selection, setSelection] = useState<LocatedSelection>();
-  const [narrationMenu, setNarrationMenu] = useState<TextNarrationPosition>();
   const [annotationSelection, setAnnotationSelection] = useState<TextSelection>();
   const [savingHighlight, setSavingHighlight] = useState(false);
   const [translationRequest, setTranslationRequest] = useState<{ text: string; revision: number }>();
@@ -153,7 +143,6 @@ export function TextReader({ preview, bytes, id, initialPosition, appearance, ti
       lastScrollTop = element.scrollTop;
       updateProgress();
       setSelection(undefined);
-      setNarrationMenu(undefined);
       position.current = anchorAtScroll(element);
       clearTimeout(timer);
       timer = setTimeout(persist, 250);
@@ -165,7 +154,6 @@ export function TextReader({ preview, bytes, id, initialPosition, appearance, ti
       if (element.clientWidth !== viewportWidth) {
         viewportWidth = element.clientWidth;
         setSelection(undefined);
-        setNarrationMenu(undefined);
         scrollToAnchor(element, position.current);
       }
       updateProgress();
@@ -233,7 +221,6 @@ export function TextReader({ preview, bytes, id, initialPosition, appearance, ti
   }, [paged, encoding]);
 
   function captureSelection() {
-    if (narrationMenu) return;
     const selection = window.getSelection();
     const element = viewport.current;
     setSelection(undefined);
@@ -299,88 +286,6 @@ export function TextReader({ preview, bytes, id, initialPosition, appearance, ti
     }
   }
 
-  function listen(from?: number) {
-    const parts: string[] = [];
-    let startIndex: number | undefined;
-    for (const line of lines) {
-      let cursor = 0;
-      for (const part of speechParts(line.text)) {
-        const at = line.text.indexOf(part, cursor);
-        cursor = at + part.length;
-        if (from !== undefined && startIndex === undefined && from < line.offset + cursor) {
-          startIndex = parts.length;
-          parts.push(part.slice(Math.max(0, from - line.offset - at)));
-        } else {
-          parts.push(part);
-        }
-      }
-    }
-    if (from === undefined || startIndex !== undefined) {
-      startListening({ id: preview ? '' : 'txt:' + id + ':' + encoding, title, parts }, startIndex);
-    }
-  }
-
-  function listenFromSelection(paragraph: boolean) {
-    if (!selection) return;
-    const position = JSON.parse(selection.position);
-    const start = paragraph ? lines.findLast(line => line.offset <= position.offset)?.offset : position.offset;
-    if (start !== undefined) listen(start);
-  }
-
-  function openNarrationMenu(element: HTMLElement, line: HTMLElement, point: number, x: number, y: number) {
-    const paragraphOffset = Number(line.dataset.offset);
-    const offset = paragraphOffset + Math.max(0, Math.min(point, (line.textContent?.length ?? 1) - 1));
-    setSelection(undefined);
-    setNarrationMenu({ offset, paragraphOffset, x, y, restoreFocus: () => element.focus({ preventScroll: true }) });
-  }
-
-  function contextNarration(event: ReactMouseEvent<HTMLElement>) {
-    const element = event.currentTarget;
-    const line = event.target instanceof Node ? textLine(element, event.target) : undefined;
-    if (!line) return;
-    const { clientX: x, clientY: y } = event;
-    const lineRange = document.createRange();
-    lineRange.selectNodeContents(line);
-    const hitsText = Array.from(lineRange.getClientRects()).some(rect =>
-      x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
-    );
-    if (!hitsText) return;
-    const caret = textCursorAtPoint(document, x, y);
-    if (!caret || !line.contains(caret.startContainer)) return;
-    event.preventDefault();
-    openNarrationMenu(element, line, caret.startOffset, x, y);
-  }
-
-  function keyboardNarration(event: ReactKeyboardEvent<HTMLElement>) {
-    if (!narrationMenuKey(event)) return;
-    const element = event.currentTarget;
-    const nativeSelection = window.getSelection();
-    const bounds = element.getBoundingClientRect();
-    let line = textLine(element, nativeSelection?.anchorNode);
-    let point = nativeSelection?.anchorNode?.nodeType === Node.TEXT_NODE ? nativeSelection.anchorOffset : 0;
-    const visible = (candidate: HTMLElement) => {
-      const rect = candidate.getBoundingClientRect();
-      return rect.bottom > bounds.top && rect.top < bounds.bottom;
-    };
-    if (!line || !visible(line)) {
-      const { offset } = anchorAtScroll(element);
-      let candidate = element.querySelector<HTMLElement>('[data-offset="' + offset + '"]');
-      while (candidate && visible(candidate) && !candidate.textContent?.trim()) {
-        candidate = candidate.nextElementSibling as HTMLElement | null;
-      }
-      line = candidate && visible(candidate) ? candidate : undefined;
-      point = 0;
-    }
-    const text = line?.firstChild;
-    if (!line || !text) return;
-    const caret = document.createRange();
-    caret.setStart(text, point);
-    caret.collapse(true);
-    const rect = caret.getBoundingClientRect();
-    event.preventDefault();
-    openNarrationMenu(element, line, point, rect.left, Math.max(bounds.top, Math.min(bounds.bottom, rect.bottom)));
-  }
-
   if (!encoding) return <p>{tr('正在读取…', 'Loading…', '読み込み中…')}</p>;
   const progressLabel = tr('页 ', 'Page ', 'ページ ') + (progress.page + 1) + ' / ' + progress.pages;
   return <>
@@ -389,7 +294,6 @@ export function TextReader({ preview, bytes, id, initialPosition, appearance, ti
       <label>{tr('文本编码', 'Text encoding', '文字コード')} <select value={encoding} onChange={event => {
         setSaved(undefined);
         setSelection(undefined);
-        setNarrationMenu(undefined);
         setAnnotationSelection(undefined);
         setOriginalPosition(undefined);
         setEncoding(event.target.value);
@@ -398,9 +302,6 @@ export function TextReader({ preview, bytes, id, initialPosition, appearance, ti
         <option value="shift_jis">Shift_JIS</option><option value="utf-16le">UTF-16 LE</option>
         <option value="utf-16be">UTF-16 BE</option>
       </select></label>
-    </ReaderSlot>
-    <ReaderSlot name="listen">
-      <button disabled={!lines.some(line => line.text.trim())} onClick={() => listen()}>{tr('听书', 'Listen', '読み上げ')}</button>
     </ReaderSlot>
     <ReaderSlot name="flow">
       <button aria-pressed={!paged} aria-label={tr(
@@ -465,11 +366,9 @@ export function TextReader({ preview, bytes, id, initialPosition, appearance, ti
       fontFamily: appearance.font, fontSize: appearance.size,
       lineHeight: appearance.lineHeight, paddingInline: appearance.margin
     }} tabIndex={0} aria-label={tr('TXT 正文', 'TXT text', 'TXT 本文')} ref={viewport}
-      onPointerUp={captureSelection} onKeyUp={captureSelection} onContextMenu={contextNarration} onKeyDown={keyboardNarration}>
+      onPointerUp={captureSelection} onKeyUp={captureSelection}>
       {lines.map(line => <div data-offset={line.offset} key={line.offset}>{line.text || '\u00a0'}</div>)}
     </article>
-    {narrationMenu && <NarrationContextMenu position={narrationMenu} onClose={() => setNarrationMenu(undefined)}
-      onHere={() => listen(narrationMenu.offset)} onParagraph={() => listen(narrationMenu.paragraphOffset)} />}
     <ReaderSlot name="selection">
       {(selection || originalPosition) && <div className="reader-controls" role="group" aria-label={tr('正文操作', 'Reading actions', '本文の操作')}
         style={selection?.anchor ? {
@@ -484,8 +383,6 @@ export function TextReader({ preview, bytes, id, initialPosition, appearance, ti
             setTranslationRequest(current => ({ text: selection.quotation, revision: (current?.revision ?? 0) + 1 }));
             openPanel('tools');
           }}>{tr('翻译选区', 'Translate selection', '選択範囲を翻訳')}</button>
-          <button onClick={() => listenFromSelection(false)}>{tr('从这里听起', 'Read from here', 'ここから読み上げ')}</button>
-          <button onClick={() => listenFromSelection(true)}>{tr('从本段听起', 'Read from this paragraph', 'この段落から読み上げ')}</button>
           {!preview && <>
             <button disabled={savingHighlight} onClick={() => { void saveHighlight(); }}>{tr('划线', 'Highlight', 'ハイライト')}</button>
             <button onClick={() => { setAnnotationSelection({ ...selection }); openPanel('navigation'); }}>{tr('记笔记', 'Add note', 'メモを追加')}</button>

@@ -6,7 +6,7 @@
 
 原生项目位于 `native/SeaReader.Native`，采用 C#、.NET 10 和 WPF。TXT 在后台解码和建立索引，阅读控件分段排版。控制栏默认隐藏。指针靠近书页上沿时显示目录、搜索和排版等工具，靠近下沿时显示进度。离开后临时工具会收起。点击正文中部、「显示工具」或按 `F` 可打开完整工具，按 `Esc` 可收起。字号、主题和阅读方式在对应按钮中调整。[Apple Books 阅读交互](https://support.apple.com/en-sa/guide/books/ibks5f526382/mac) · [阅读菜单交互参考](https://help.kobo.com/hc/en-us/articles/360020494854-About-the-Kobo-eReader-Reading-Menu)
 
-Windows 11 阅读窗口平时只显示书名和原生窗口按钮。移到窗口顶部可唤出阅读工具，按 `F` 可同时唤出顶部工具与底部进度。工具两组按实测宽度和系统窗口按钮的位置决定是否与书名同排，空间不足时悬浮在书名下方。窄窗里的短书名仍可居中，长书名使用窗口按钮左侧的空位，悬停可查看全名。工具显隐时，书名、正文与页码的位置保持稳定。搜索、排版和添加书签可直接操作，标注和书签列表也可从「更多」打开。标题栏随浅色、护眼或深色主题变化。[Apple Books 页顶工具参考](https://support.apple.com/en-sa/guide/books/ibks5f526382/mac) · [Windows 原生标题栏](https://learn.microsoft.com/en-us/dotnet/api/system.windows.shell.windowchrome)
+Windows 11 阅读窗口平时只显示书名和原生窗口按钮。指针移到顶部或按 `F6` 可唤出阅读工具，按 `F` 可同时显示顶部工具与底部进度。左侧的返回图标打开书库，目录和标注在旁边分组。右侧是排版、搜索、更多工具和独立的当前页书签。宽度不足时工具浮在书名下方，悬停截断的书名可看全名。搜索、排版和其他面板打开时，对应按钮会带有选中状态。工具显隐时，书名、正文与页码的位置保持稳定。标题栏随浅色、护眼或深色主题变化。[Apple Books 页顶工具参考](https://support.apple.com/en-sa/guide/books/ibks5f526382/mac) · [Windows 原生标题栏](https://learn.microsoft.com/en-us/dotnet/api/system.windows.shell.windowchrome)
 
 Windows 可执行文件和应用窗口共用 SeaReader 的薄荷绿书本图标。`native/build-app-icon.ps1` 从书库使用的书本图形生成 16 到 256 像素的多尺寸 ICO。
 
@@ -172,9 +172,7 @@ GitHub Actions 的「Build and verify Windows native SeaReader」从当前源码
 
 ## 旧版 Electron 内测版
 
-- Windows 本地语音提供听书。设备缺少日语语音时，可在听书播放器内安装随软件交付的离线日语语音包。安装和朗读均可离线完成，无需更改显示语言。
-- 离线日语语音采用 Open JTalk、NAIST-JDIC 和 Mei 音色。语音包保存各组件的许可。Mei 由名古屋工业大学 MMDAgent 项目团队发布，采用 CC BY 3.0。[Open JTalk](https://open-jtalk.sourceforge.net/) · [Mei 音色许可](https://github.com/r9y9/pyopenjtalk/blob/0f0fc44e782a8134cd9a51d80b57b48a7c95bb80/pyopenjtalk/htsvoice/LICENSE_mei_normal.htsvoice)
-- 支持中、英、日图片文字识别。扫描 PDF 的识别结果可保存到对应页，并用于搜索和听书。
+- 支持中、英、日图片文字识别。扫描 PDF 的识别结果可保存到对应页，并用于搜索。
 - 翻译模型按语言方向下载并校验。加载已安装模型时无需联网。英译日模型约 640 MB，中译日会同时使用中译英模型。
 - 订阅支持 RSS 2.0 和 OPDS 1.2。下载队列支持 HTTP、HTTPS 和 FTP，以及临时阅读和导入书库。
 

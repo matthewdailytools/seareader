@@ -1,6 +1,5 @@
 import { formatOperationError, useTranslation } from './locale';
 import { TranslationPanel } from './translation-panel';
-import { speechParts, useListening } from './listening';
 import { useEffect, useRef, useState } from 'react';
 
 export function OcrPanel({ capture, saved, onSave, translationRequest }: {
@@ -10,7 +9,6 @@ export function OcrPanel({ capture, saved, onSave, translationRequest }: {
   onSave?: (text: string) => Promise<void>;
 }) {
   const tr = useTranslation();
-  const startListening = useListening();
   const [image, setImage] = useState<Blob>();
   const [preview, setPreview] = useState('');
   const [language, setLanguage] = useState('auto');
@@ -109,9 +107,6 @@ export function OcrPanel({ capture, saved, onSave, translationRequest }: {
       await navigator.clipboard.writeText(text);
       setStatus(tr('已复制。', 'Copied.', 'コピーしました。'));
     })}>{tr('复制', 'Copy', 'コピー')}</button>
-    <button disabled={!text.trim() || busy || recognizing} onClick={() => startListening({
-      id: '', title: tr('识别结果', 'Recognized text', '認識結果'), parts: speechParts(text)
-    }, 0)}>{tr('朗读识别结果', 'Read recognized text aloud', '認識結果を読み上げる')}</button>
     <button disabled={!text.trim() || busy || recognizing} onClick={() => translate(text)}>{tr('转入翻译', 'Translate result', '認識結果を翻訳')}</button>
     {onSave && <button disabled={busy} onClick={() => void run(async () => {
       await onSave(text);

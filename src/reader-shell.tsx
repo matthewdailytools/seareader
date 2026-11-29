@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from './locale';
 
 const names = [
-  'paging', 'flow', 'listen', 'navigation', 'search', 'tools', 'appearance',
+  'paging', 'flow', 'navigation', 'search', 'tools', 'appearance',
   'selection', 'bookmarks', 'bookmarkAction', 'focusProgress'
 ] as const;
 type SlotName = typeof names[number];
@@ -239,7 +239,6 @@ export function ReaderShell({ title, format, backLabel, onBack, onSettings, chil
               {extraAction ?? <div ref={refs.bookmarkAction} className="reader-action-slot" />}
               {panelButton('appearance')}
               <div ref={refs.flow} className="reader-action-slot" />
-              <div ref={refs.listen} className="reader-action-slot" />
               {panelButton('tools')}
             </div>
           </footer>

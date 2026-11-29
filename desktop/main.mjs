@@ -1,4 +1,3 @@
-import { registerSpeech } from './speech.mjs';
 import { registerTranslation } from './translation.mjs';
 import { registerFeeds } from './feeds.mjs';
 import { registerDownloads } from './downloads.mjs';
@@ -48,11 +47,6 @@ else app.whenReady().then(async () => {
     CREATE TABLE IF NOT EXISTS reading_positions (
       book_id TEXT PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
       position TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS listening_positions (
-      source TEXT PRIMARY KEY,
-      book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
-      part INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS bookmarks (
       id INTEGER PRIMARY KEY,
@@ -125,11 +119,6 @@ else app.whenReady().then(async () => {
   }
 
   registerOcr(register, database, requireBook);
-  const japaneseVoiceAssets = app.isPackaged
-    ? join(process.resourcesPath, 'japanese-voice')
-    : fileURLToPath(new URL('../voice-assets', import.meta.url));
-  registerSpeech(register, join(app.getPath('userData'), 'speech-voices'), japaneseVoiceAssets);
-  register('speech:settings', () => shell.openExternal('ms-settings:regionlanguage'));
   registerTranslation(register, join(app.getPath('userData'), 'translation-models'));
   registerFeeds(register, database, url => shell.openExternal(url));
   registerDownloads(register, database, join(app.getPath('userData'), 'downloads'), importBook);
@@ -173,27 +162,6 @@ else app.whenReady().then(async () => {
     if (!Number.isSafeInteger(bookmarkId)) throw new Error('无效的书签');
     database.prepare('DELETE FROM bookmarks WHERE book_id = ? AND id = ?').run(id, bookmarkId);
   });
-  function listeningBook(source) {
-    const match = typeof source === 'string' &&
-      /^(?:epub|pdf|txt):([a-f0-9]{64})(?::[a-z0-9_-]{1,32})?$/.exec(source);
-    if (!match) throw new Error('无效的听书来源');
-    requireBook(match[1]);
-    return match[1];
-  }
-
-  register('listening:get', source => {
-    listeningBook(source);
-    return database.prepare('SELECT part FROM listening_positions WHERE source = ?').get(source)?.part ?? null;
-  });
-  register('listening:save', (source, part) => {
-    const id = listeningBook(source);
-    if (!Number.isSafeInteger(part) || part < 0) throw new Error('无效的听书位置');
-    database.prepare(`
-      INSERT INTO listening_positions (source, book_id, part) VALUES (?, ?, ?)
-      ON CONFLICT(source) DO UPDATE SET part = excluded.part
-    `).run(source, id, part);
-  });
-
   register('positions:get', (id) => {
     requireBook(id);
     return database.prepare('SELECT position FROM reading_positions WHERE book_id = ?').get(id)?.position ?? null;
@@ -209,7 +177,7 @@ else app.whenReady().then(async () => {
     `).run(id, position);
   });
   const preferenceKeys = new Set([
-    'reading-appearance', 'listening-preferences', 'interface-language', 'library-sort',
+    'reading-appearance', 'interface-language', 'library-sort',
     'resume-on-start', 'open-after-import', 'translation-target', 'page-turning',
     'epub-reading-mode', 'pdf-reading-mode', 'txt-reading-mode'
   ]);
@@ -237,7 +205,6 @@ else app.whenReady().then(async () => {
       books: listBooks(),
       readingPositions: database.prepare('SELECT book_id AS bookId, position FROM reading_positions').all(),
       bookmarks: database.prepare('SELECT id, book_id AS bookId, position, created_at AS createdAt FROM bookmarks').all(),
-      listeningPositions: database.prepare('SELECT source, book_id AS bookId, part FROM listening_positions').all(),
       recognizedPages: database.prepare('SELECT book_id AS bookId, page, text FROM recognized_pages').all(),
       annotations: database.prepare(`SELECT ${annotationFields} FROM annotations`).all()
     };

@@ -1,11 +1,10 @@
 import { savePreference } from './preferences';
 import { loadPageTurning, pageKeyDelta } from './page-turning';
-import { useTranslation } from './locale';
-import { speechParts, useListening } from './listening';
+import { LocaleContext, translator, useTranslation, type Locale } from './locale';
 import { OcrPanel } from './ocr-panel';
 import { Annotations, type Annotation, type TextSelection } from './annotations';
 import type { Appearance } from './appearance';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ePub, { type Rendition } from 'epubjs';
 import { getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentProxy } from 'pdfjs-dist';
 import 'pdfjs-dist/web/pdf_viewer.css';
@@ -14,7 +13,6 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { Outline, type OutlineEntry } from './outline';
 import { ReaderSearch, searchLimit, textExcerpt, type SearchHit } from './reader-search';
 import { ReaderSlot, useReaderPanel } from './reader-shell';
-import { NarrationContextMenu, keyboardTextCursor, narrationMenuKey, textCursorAtPoint, type NarrationMenuPosition } from './narration-context';
 import type Section from 'epubjs/types/section';
 import type { NavItem } from 'epubjs/types/navigation';
 import type { Location } from 'epubjs/types/rendition';
@@ -43,10 +41,8 @@ function pdfOutline(items: PdfOutlineItem[]): OutlineEntry<PdfOutlineItem['dest'
   });
 }
 
-type ReaderProps = { preview?: boolean; title: string; bytes: Uint8Array; id: string; initialPosition?: string };
+type ReaderProps = { preview?: boolean; bytes: Uint8Array; id: string; initialPosition?: string };
 type TranslationRequest = { text: string; revision: number };
-const narrationBlocks = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, pre';
-const editableOrLink = 'a, button, input, textarea, select, [contenteditable]';
 
 function epubChapterTitle(entries: OutlineEntry<string>[], href: string): string | undefined {
   for (const entry of entries) {
@@ -63,8 +59,10 @@ async function saveHighlight(bookId: string, selection: TextSelection) {
   return window.seaReader.listAnnotations(bookId);
 }
 
-export function EpubReader({ preview, title, bytes, id, initialPosition, appearance }: ReaderProps & { appearance: Appearance }) {
+export function EpubReader({ preview, bytes, id, initialPosition, appearance }: ReaderProps & { appearance: Appearance }) {
   const tr = useTranslation();
+  const locale = useContext(LocaleContext);
+  const frameLocale = useRef(locale);
   const openReaderPanel = useReaderPanel();
   const container = useRef<HTMLDivElement>(null);
   const rendition = useRef<Rendition | null>(null);
@@ -74,20 +72,28 @@ export function EpubReader({ preview, title, bytes, id, initialPosition, appeara
     return localStorage.getItem('epub-reading-mode') === 'scroll';
   });
   const [error, setError] = useState('');
-  const startListening = useListening();
-  const [preparing, setPreparing] = useState(false);
-  const listeningRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => listeningRequest.current?.abort(), [id]);
   const [ready, setReady] = useState(false);
   const [selection, setSelection] = useState<TextSelection>();
   const [annotationSelection, setAnnotationSelection] = useState<TextSelection>();
   const [translationRequest, setTranslationRequest] = useState<TranslationRequest>();
-  const [narrationMenu, setNarrationMenu] = useState<NarrationMenuPosition & { cfi: string }>();
   const [returnPosition, setReturnPosition] = useState<string>();
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [contents, setContents] = useState<OutlineEntry<string>[]>([]);
   const [spine, setSpine] = useState<{ index: number; href: string }[]>([]);
   const [location, setLocation] = useState<Location>();
+
+  function labelChapter(frame: Element, chapter: string, language: Locale) {
+    frame.setAttribute('title', translator(language)(
+      'EPUB 正文 · 第 ' + chapter + ' 章', 'EPUB text · Chapter ' + chapter, 'EPUB 本文 · 第 ' + chapter + ' 章'
+    ));
+  }
+
+  useLayoutEffect(() => {
+    frameLocale.current = locale;
+    container.current?.querySelectorAll('iframe[data-reader-chapter]').forEach(frame => {
+      labelChapter(frame, frame.getAttribute('data-reader-chapter')!, locale);
+    });
+  }, [locale]);
 
   useEffect(() => {
     const key = 'epub-position:' + id;
@@ -106,6 +112,12 @@ export function EpubReader({ preview, title, bytes, id, initialPosition, appeara
     view.on('displayError', reportOpenFailure);
     rendition.current = view;
     view.hooks.content.register((contents: Contents) => {
+      const frame = contents.window.frameElement;
+      if (frame) {
+        const chapter = String(contents.sectionIndex + 1);
+        frame.setAttribute('data-reader-chapter', chapter);
+        labelChapter(frame, chapter, frameLocale.current);
+      }
       // A short last chapter needs enough room below it to reach the top of the scrolling viewport.
       if (continuous && contents.sectionIndex === book.spine.last()?.index) {
         const padding = (container.current?.clientHeight ?? 0) - contents.textHeight();
@@ -117,44 +129,8 @@ export function EpubReader({ preview, title, bytes, id, initialPosition, appeara
           contents.emit('expand');
         }
       }
-      function showNarrationAt(caret: Range, x: number, y: number) {
-        const frame = contents.window.frameElement as HTMLElement | null;
-        if (!frame || !active) return false;
-        try {
-          const box = frame.getBoundingClientRect();
-          setNarrationMenu({
-            cfi: contents.cfiFromRange(caret), x: box.left + x, y: box.top + y,
-            restoreFocus: () => (frame.isConnected ? frame : container.current)?.focus({ preventScroll: true })
-          });
-          return true;
-        } catch {
-          return false;
-        }
-      }
-
-      contents.document.addEventListener('pointerdown', () => { if (active) setNarrationMenu(undefined); });
-      contents.document.addEventListener('contextmenu', event => {
-        if (event.defaultPrevented) return;
-        const target = event.target as Element | null;
-        const block = target?.closest?.(narrationBlocks);
-        if (!block || target?.closest(editableOrLink)) return;
-        const caret = textCursorAtPoint(contents.document, event.clientX, event.clientY);
-        if (caret && block.contains(caret.startContainer) && showNarrationAt(caret, event.clientX, event.clientY)) {
-          event.preventDefault();
-        }
-      });
       contents.document.addEventListener('keydown', event => {
         if (event.defaultPrevented) return;
-        if (narrationMenuKey(event)) {
-          const target = event.target as Element | null;
-          if (target?.closest?.(editableOrLink)) return;
-          const caret = keyboardTextCursor(target?.closest?.(narrationBlocks) ?? contents.content);
-          if (caret) {
-            const box = caret.getBoundingClientRect();
-            if (showNarrationAt(caret, box.left, box.bottom)) event.preventDefault();
-          }
-          return;
-        }
         if ((event.ctrlKey && event.key.toLowerCase() === 'f') || event.key === 'Escape') {
           const forwarded = new KeyboardEvent('keydown', { key: event.key, ctrlKey: event.ctrlKey, cancelable: true });
           if (!window.dispatchEvent(forwarded)) event.preventDefault();
@@ -267,65 +243,6 @@ export function EpubReader({ preview, title, bytes, id, initialPosition, appeara
     };
   }, [annotations, ready]);
 
-  async function listen(position?: string, fromParagraph = false) {
-    const book = bookRef.current;
-    if (!book || preparing) return;
-    const request = new AbortController();
-    listeningRequest.current = request;
-    setPreparing(true);
-    setError('');
-    try {
-      const selectedRange = position ? await book.getRange(position) : undefined;
-      const sections: Section[] = [];
-      book.spine.each((section: Section) => sections.push(section));
-      const parts: string[] = [];
-      const chapters: number[] = [];
-      let startIndex: number | undefined;
-      for (const section of sections) {
-        if (request.signal.aborted) return;
-        const root = await section.load(book.load.bind(book));
-        if (request.signal.aborted) return;
-        const body = root.querySelector('body') ?? root;
-        const candidates = Array.from(body.querySelectorAll(narrationBlocks));
-        const blocks = candidates.filter(block => !candidates.some(other => other !== block && block.contains(other)));
-        const chapterStart = parts.length;
-        for (const block of blocks.length ? blocks : [body]) {
-          const text = block.textContent ?? '';
-          let from: number | undefined;
-          if (selectedRange && block.contains(selectedRange.startContainer)) {
-            const prefix = selectedRange.cloneRange();
-            prefix.selectNodeContents(block);
-            prefix.setEnd(selectedRange.startContainer, selectedRange.startOffset);
-            from = fromParagraph ? 0 : prefix.toString().length;
-          }
-          let cursor = 0;
-          for (const part of speechParts(text)) {
-            const start = text.indexOf(part, cursor);
-            cursor = start + part.length;
-            if (from !== undefined && startIndex === undefined && from < cursor) {
-              startIndex = parts.length;
-              parts.push(part.slice(Math.max(0, from - start)));
-            } else {
-              parts.push(part);
-            }
-          }
-        }
-        if (parts.length > chapterStart) chapters.push(chapterStart);
-      }
-      if (position && startIndex === undefined) {
-        setError('无法从该选区起听，请选择正文段落中的文字。');
-      } else if (parts.length) {
-        startListening({ id: preview ? '' : 'epub:' + id, title, parts, chapters }, startIndex);
-      } else {
-        setError('此 EPUB 没有可朗读的正文。');
-      }
-    } catch {
-      if (!request.signal.aborted) setError('无法准备 EPUB 听书。');
-    } finally {
-      if (!request.signal.aborted) setPreparing(false);
-    }
-  }
-
   async function search(query: string, signal: AbortSignal) {
     const book = bookRef.current;
     const results: SearchHit<string>[] = [];
@@ -404,9 +321,6 @@ export function EpubReader({ preview, title, bytes, id, initialPosition, appeara
       <Outline entries={contents} onSelect={jumpTo} />
       {ready && !preview && <Annotations bookId={id} items={annotations} selection={annotationSelection} onChange={setAnnotations} onJump={jumpTo} />}
     </ReaderSlot>
-    <ReaderSlot name="listen">
-      <button disabled={!ready || preparing} onClick={() => void listen()}>{preparing ? tr('正在准备听书…', 'Preparing narration…', '読み上げを準備中…') : tr('听书', 'Listen', '読み上げ')}</button>
-    </ReaderSlot>
     <ReaderSlot name="selection">
       {(ready && selection || returnPosition) && <div className="reader-controls">
         {ready && selection && <>
@@ -414,8 +328,6 @@ export function EpubReader({ preview, title, bytes, id, initialPosition, appeara
             setTranslationRequest(current => ({ text: selection.quotation, revision: (current?.revision ?? 0) + 1 }));
             openReaderPanel('tools');
           }}>{tr('翻译选中文字', 'Translate selection', '選択した文字を翻訳')}</button>
-          <button disabled={preparing} onClick={() => void listen(selection.position)}>{tr('从这里听起', 'Read from here', 'ここから読み上げ')}</button>
-          <button disabled={preparing} onClick={() => void listen(selection.position, true)}>{tr('从本段听起', 'Read from this paragraph', 'この段落から読み上げ')}</button>
           {!preview && <>
             <button onClick={() => void saveHighlight(id, selection).then(setAnnotations, () => setError('无法保存标注。'))}>{tr('划线', 'Highlight', 'ハイライト')}</button>
             <button onClick={() => { setAnnotationSelection(selection); openReaderPanel('navigation'); }}>{tr('笔记', 'Note', 'メモ')}</button>
@@ -426,31 +338,11 @@ export function EpubReader({ preview, title, bytes, id, initialPosition, appeara
     </ReaderSlot>
     <ReaderSlot name="tools">{ready && <OcrPanel translationRequest={translationRequest} />}</ReaderSlot>
     <ReaderSlot name="search">{ready && <ReaderSearch search={search} onSelect={jumpTo} />}</ReaderSlot>
-    {narrationMenu && <NarrationContextMenu position={narrationMenu} onClose={() => setNarrationMenu(undefined)}
-      onHere={() => void listen(narrationMenu.cfi)} onParagraph={() => void listen(narrationMenu.cfi, true)} />}
     <div ref={container} className="epub-view" tabIndex={0} aria-label={tr('EPUB 正文', 'EPUB text', 'EPUB 本文')} />
   </div>;
 }
 
-type PdfListeningPosition = { page: number; prefixCharacters: number };
-type PdfSelection = TextSelection & PdfListeningPosition;
-
-function pdfPrefixCharacters(element: HTMLElement, range: Range) {
-  const prefix = range.cloneRange();
-  prefix.selectNodeContents(element);
-  prefix.setEnd(range.startContainer, range.startOffset);
-  return prefix.toString().replace(/\s/gu, '').length;
-}
-
-function offsetForPdfSelection(text: string, prefixCharacters: number) {
-  let remaining = prefixCharacters;
-  for (let offset = 0; offset < text.length; offset++) {
-    if (/\s/u.test(text[offset])) continue;
-    if (remaining === 0) return offset;
-    remaining--;
-  }
-  return text.length;
-}
+type PdfSelection = TextSelection & { page: number };
 
 type PdfMark = { page: number; rects: number[][] };
 
@@ -463,16 +355,16 @@ function readPdfMark(position: string): PdfMark | undefined {
   } catch { /* Ignore malformed marks. */ }
 }
 
-function PdfCanvas({ document, page, zoom, size, onError, onSelection, onNarrationMenu, annotations }: {
+function PdfCanvas({ document, page, zoom, size, onError, onSelection, annotations }: {
   document: PDFDocumentProxy;
   page: number;
   zoom: string;
   size: { width: number; height: number };
   onError: (message: string) => void;
   onSelection: (selection: PdfSelection | undefined) => void;
-  onNarrationMenu: (menu: NarrationMenuPosition & PdfListeningPosition) => void;
   annotations: Annotation[];
 }) {
+  const tr = useTranslation();
   const canvas = useRef<HTMLCanvasElement>(null);
   const text = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -527,37 +419,14 @@ function PdfCanvas({ document, page, zoom, size, onError, onSelection, onNarrati
     if (position.length > 4096) {
       onError('选区过长，请分段标注。');
     } else if (quotation && rects.length) {
-      const prefixCharacters = pdfPrefixCharacters(element, range);
-      onSelection({ position, quotation, page, prefixCharacters });
+      onSelection({ position, quotation, page });
     }
   }
 
   return <div className="pdf-sheet">
-    <canvas ref={canvas} aria-label={'PDF 第 ' + page + ' 页'} />
-    <div ref={text} className="textLayer" tabIndex={0} aria-label={'第 ' + page + ' 页正文'} onPointerUp={capture} onKeyUp={capture}
-      onContextMenu={event => {
-        const target = (event.target as Element).closest('.textLayer span');
-        const layer = event.currentTarget;
-        if (!target || !layer.contains(target)) return;
-        const caret = textCursorAtPoint(layer.ownerDocument, event.clientX, event.clientY);
-        if (!caret || !target.contains(caret.startContainer)) return;
-        event.preventDefault();
-        onNarrationMenu({
-          x: event.clientX, y: event.clientY, page, prefixCharacters: pdfPrefixCharacters(layer, caret),
-          restoreFocus: () => layer.focus({ preventScroll: true })
-        });
-      }} onKeyDown={event => {
-        if (!narrationMenuKey(event)) return;
-        const layer = event.currentTarget;
-        const caret = keyboardTextCursor(layer);
-        if (!caret) return;
-        event.preventDefault();
-        const box = caret.getBoundingClientRect();
-        onNarrationMenu({
-          x: box.left, y: box.bottom, page, prefixCharacters: pdfPrefixCharacters(layer, caret),
-          restoreFocus: () => layer.focus({ preventScroll: true })
-        });
-      }} />
+    <canvas ref={canvas} role="img" aria-label={tr('PDF 第 ' + page + ' 页', 'PDF page ' + page, 'PDF ' + page + ' ページ')} />
+    <div ref={text} className="textLayer" role="group" tabIndex={0} aria-label={tr('第 ' + page + ' 页正文', 'Text on page ' + page, page + ' ページの本文')}
+      onPointerUp={capture} onKeyUp={capture} />
     <div className="pdf-marks" aria-hidden="true">
       {annotations.flatMap(item => {
         const mark = readPdfMark(item.position);
@@ -568,7 +437,7 @@ function PdfCanvas({ document, page, zoom, size, onError, onSelection, onNarrati
     </div>
   </div>;
 }
-export function PdfReader({ preview, title, bytes, id, initialPosition }: ReaderProps) {
+export function PdfReader({ preview, bytes, id, initialPosition }: ReaderProps) {
   const tr = useTranslation();
   const openReaderPanel = useReaderPanel();
   const surface = useRef<HTMLDivElement>(null);
@@ -586,7 +455,6 @@ export function PdfReader({ preview, title, bytes, id, initialPosition }: Reader
   const [selection, setSelection] = useState<PdfSelection>();
   const [annotationSelection, setAnnotationSelection] = useState<TextSelection>();
   const [translationRequest, setTranslationRequest] = useState<TranslationRequest>();
-  const [narrationMenu, setNarrationMenu] = useState<NarrationMenuPosition & PdfListeningPosition>();
   const [returnPage, setReturnPage] = useState<number>();
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   useEffect(() => {
@@ -645,10 +513,6 @@ export function PdfReader({ preview, title, bytes, id, initialPosition }: Reader
     return () => window.removeEventListener('keydown', turn);
   }, [document, continuous, page, stride]);
   const [error, setError] = useState('');
-  const startListening = useListening();
-  const [preparing, setPreparing] = useState(false);
-  const listeningRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => listeningRequest.current?.abort(), [id]);
 
   useEffect(() => {
     const task = getDocument({ data: Uint8Array.from(bytes) });
@@ -670,62 +534,6 @@ export function PdfReader({ preview, title, bytes, id, initialPosition }: Reader
     if (!document) return;
     if (!preview) void window.seaReader.savePosition(id, String(page)).catch(() => setError('无法保存阅读位置。'));
   }, [document, page, id]);
-  async function listen(from?: PdfListeningPosition, fromParagraph = false) {
-    if (!document || preparing) return;
-    const request = new AbortController();
-    listeningRequest.current = request;
-    setPreparing(true);
-    setError('');
-    try {
-      const parts: string[] = [];
-      const chapters: number[] = [];
-      let skipped = 0;
-      let startIndex: number | undefined;
-      for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
-        if (request.signal.aborted) return;
-        let text = pageNumber === from?.page ? undefined : recognized[pageNumber]?.trim();
-        if (!text) {
-          const pdfPage = await document.getPage(pageNumber);
-          const content = await pdfPage.getTextContent();
-          text = content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('');
-        }
-        const chapter = speechParts(text);
-        if (!chapter.length) {
-          skipped++;
-          continue;
-        }
-        chapters.push(parts.length);
-        if (from?.page === pageNumber) {
-          const anchor = offsetForPdfSelection(text, from.prefixCharacters);
-          const start = fromParagraph ? text.lastIndexOf('\n', Math.max(0, anchor - 1)) + 1 : anchor;
-          let cursor = 0;
-          for (const part of chapter) {
-            const at = text.indexOf(part, cursor);
-            cursor = at + part.length;
-            if (startIndex === undefined && start < cursor) {
-              startIndex = parts.length;
-              parts.push(part.slice(Math.max(0, start - at)));
-            } else {
-              parts.push(part);
-            }
-          }
-        } else {
-          for (const part of chapter) parts.push(part);
-        }
-      }
-      if (request.signal.aborted) return;
-      if (from && startIndex === undefined) {
-        setError('无法从该选区起听，请重新选择正文。');
-        return;
-      }
-      if (parts.length) startListening({ id: preview ? '' : 'pdf:' + id, title, parts, chapters }, startIndex);
-      if (skipped) setError(parts.length ? '已跳过 ' + skipped + ' 个没有文字的页面，可先识别并保存。' : '请先识别并保存扫描页文字。');
-    } catch {
-      if (!request.signal.aborted) setError('无法准备 PDF 听书。');
-    } finally {
-      if (!request.signal.aborted) setPreparing(false);
-    }
-  }
 
   const positionLabel = document
     ? tr('页', 'Page', 'ページ') + ' ' + page + ' / ' + document.numPages
@@ -734,9 +542,6 @@ export function PdfReader({ preview, title, bytes, id, initialPosition }: Reader
 
   return <>
     {error && <p role="alert">{error}</p>}
-    <ReaderSlot name="listen">
-      <button disabled={!document || preparing} onClick={() => void listen()}>{preparing ? tr('正在准备听书…', 'Preparing narration…', '読み上げを準備中…') : tr('听书', 'Listen', '読み上げ')}</button>
-    </ReaderSlot>
     <ReaderSlot name="selection">
       {(activeSelection || returnPage) && <div className="reader-controls">
         {activeSelection && <>
@@ -744,8 +549,6 @@ export function PdfReader({ preview, title, bytes, id, initialPosition }: Reader
             setTranslationRequest(current => ({ text: activeSelection.quotation, revision: (current?.revision ?? 0) + 1 }));
             openReaderPanel('tools');
           }}>{tr('翻译选中文字', 'Translate selection', '選択した文字を翻訳')}</button>
-          <button disabled={preparing} onClick={() => void listen(activeSelection)}>{tr('从这里听起', 'Read from here', 'ここから読み上げ')}</button>
-          <button disabled={preparing} onClick={() => void listen(activeSelection, true)}>{tr('从本行听起', 'Read from this line', 'この行から読み上げ')}</button>
           {!preview && <>
             <button onClick={() => void saveHighlight(id, activeSelection).then(setAnnotations, () => setError('无法保存标注。'))}>{tr('划线', 'Highlight', 'ハイライト')}</button>
             <button onClick={() => { setAnnotationSelection(activeSelection); openReaderPanel('navigation'); }}>{tr('笔记', 'Note', 'メモ')}</button>
@@ -845,9 +648,6 @@ export function PdfReader({ preview, title, bytes, id, initialPosition }: Reader
       }
       return results;
     }} />}</ReaderSlot>
-    {narrationMenu && <NarrationContextMenu position={narrationMenu} onClose={() => setNarrationMenu(undefined)}
-      onHere={() => void listen(narrationMenu)} onParagraph={() => void listen(narrationMenu, true)}
-      paragraphLabel={tr('从本行听起', 'Read from this line', 'この行から読み上げ')} />}
     <div className="pdf-view" ref={surface} tabIndex={0} style={continuous ? { overflowAnchor: 'none' } : undefined}
       aria-label={tr('PDF 阅读区', 'PDF reading area', 'PDF 読書領域')} onScroll={event => {
       if (!continuous || !document) return;
@@ -861,11 +661,11 @@ export function PdfReader({ preview, title, bytes, id, initialPosition }: Reader
           const number = Math.max(1, page - 2) + index;
           return <div className="pdf-scroll-slot" key={number} style={{ top: (number - 1) * stride, height: stride }}>
             <PdfCanvas document={document} page={number} zoom="page" size={size} onError={setError} onSelection={setSelection}
-              onNarrationMenu={setNarrationMenu} annotations={annotations} />
+              annotations={annotations} />
           </div>;
         })}
       </div> : <PdfCanvas document={document} page={page} zoom={zoom} size={size} onError={setError} onSelection={setSelection}
-        onNarrationMenu={setNarrationMenu} annotations={annotations} />)}
+        annotations={annotations} />)}
     </div>
   </>;
 }

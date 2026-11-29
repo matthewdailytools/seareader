@@ -34,14 +34,6 @@ button, input, select, .epub-view, .txt-view { background: var(--panel); }
 .pdf-marks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .pdf-marks span { position: absolute; background: #edb83055; }
 .ocr-preview { display: block; max-width: 100%; max-height: 160px; object-fit: contain; }
-.listening-player { position: sticky; bottom: 0; z-index: 5; background: var(--panel); border-top: 1px solid var(--edge); padding: 12px 28px; }
-.listening-summary { display: flex; align-items: center; gap: 8px; }
-.listening-summary div { flex: 1; min-width: 0; }
-.listening-summary strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.listening-summary small { opacity: .82; }
-.listening-expanded { margin-block: 10px 0; }
-.listening-expanded[hidden] { display: none; }
-.listening-player p { margin-block: 8px; }
 .txt-paged { overflow: hidden; }
 .book-cover img { width: 100%; height: 100%; object-fit: contain; }
 .workspace-content { min-width: 0; }
@@ -490,7 +482,6 @@ button, input, select, .epub-view, .txt-view { background: var(--panel); }
 }
 .reader-settings-page > section { max-width: 740px; margin-inline: auto; }
 .reader-settings-header { margin-bottom: 16px; }
-.reading-window ~ .listening-player { position: static; flex: none; max-height: 40dvh; overflow: auto; }
 
 @media (max-width: 720px) {
   .reader-workspace, .reader-workspace[data-panel] { grid-template-columns: minmax(0, 1fr); }

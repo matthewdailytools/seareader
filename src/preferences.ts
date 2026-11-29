@@ -1,5 +1,5 @@
 const keys = [
-  'reading-appearance', 'listening-preferences', 'interface-language', 'library-sort',
+  'reading-appearance', 'interface-language', 'library-sort',
   'resume-on-start', 'open-after-import', 'translation-target', 'page-turning',
   'epub-reading-mode', 'pdf-reading-mode', 'txt-reading-mode'
 ] as const;

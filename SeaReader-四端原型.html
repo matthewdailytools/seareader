@@ -67,8 +67,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:#9a4
 .mobile .shelf .book-cover{width:100%;font-size:14px}
 .mobile .main-nav{position:sticky;bottom:0;z-index:3}
 @media(max-width:720px){.main-nav{position:sticky;bottom:0;z-index:3}}
-.audio-player{position:sticky;bottom:0;z-index:4;background:#2c2520;color:#fff8ed;padding:10px 14px}.audio-copy{display:grid;min-width:0;overflow-wrap:anywhere}.audio-copy small{color:#e3d4c6}.audio-player button:not(.primary){color:#30251c}.audio-player .setting{display:flex;gap:6px;border:0}.audio-actions{margin-top:8px}.audio-player input[type=range]{display:block;max-width:none;width:100%;accent-color:#c47052}.audio-player label{font-size:12px}.tool-switch{margin-bottom:12px}.ocr-preview{display:block;width:100%;max-height:230px;object-fit:contain;margin:6px 0 12px}.ocr-page{margin:6px 0 12px;padding:14px;background:#f1ede4}
-.listen-context{position:fixed;z-index:20;display:grid;gap:3px;min-width:148px;padding:6px;background:#fffdf8;border:1px solid #ded4c5;border-radius:10px;box-shadow:0 10px 28px #33281f30}.listen-context button{text-align:left;border-color:transparent}.paper p:focus-visible{outline:2px solid #9a4d2f;outline-offset:3px}
+.tool-switch{margin-bottom:12px}.ocr-preview{display:block;width:100%;max-height:230px;object-fit:contain;margin:6px 0 12px}.ocr-page{margin:6px 0 12px;padding:14px;background:#f1ede4}
 .paper.continuous{height:min(64dvh,620px);min-height:280px;overflow:auto;touch-action:pan-y pinch-zoom;overscroll-behavior-y:contain;overflow-anchor:none}
 .paper.continuous section{min-height:0;padding-bottom:24px;margin-bottom:20px;border-bottom:1px solid #a3927b55}
 .paper.continuous section:last-child{min-height:min(58dvh,560px);margin-bottom:0;border-bottom:0}
@@ -230,8 +229,9 @@ function sourceAction(action,id){
 }
 
 
-const defaults={locale:'跟随系统',speechLanguage:'自动识别',ocrLanguage:'自动识别',sourceLanguage:'自动识别',theme:'系统',font:18,line:1.8,margin:32,family:'宋体',flow:'分页',pdfFlow:'分页',direction:'从左到右',start:'书库',sort:'最近阅读',afterImport:'返回书库',keys:'开启',pdf:'适宽',network:'仅 Wi-Fi',speed:'1.0×',language:'跟随界面语言'};
-let prefs={...defaults,...read('sea-preferences',{})};
+const defaults={locale:'跟随系统',ocrLanguage:'自动识别',sourceLanguage:'自动识别',theme:'系统',font:18,line:1.8,margin:32,family:'宋体',flow:'分页',pdfFlow:'分页',direction:'从左到右',start:'书库',sort:'最近阅读',afterImport:'返回书库',keys:'开启',pdf:'适宽',network:'仅 Wi-Fi',language:'跟随界面语言'};
+const savedPreferences=read('sea-preferences',{});
+let prefs=Object.fromEntries(Object.entries(defaults).map(([key,value])=>[key,savedPreferences?.[key]??value]));
 const state={platform:'iOS',focus:false,wire:false,book:null,filter:'全部',search:'',panel:'',positions:read('sea-pos',{}),marks:read('sea-marks',[]),notes:read('sea-notes',[]),last:Math.min(books.length-1,read('sea-last',0)),zoom:1,tool:'OCR',result:'',selection:'',language:defaultTarget(),settingsTab:'阅读',appearanceTab:'字体',picture:'',message:'',previous:null};
 const app=document.querySelector('#app');
 const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -239,11 +239,9 @@ const scrollOffsets=read('sea-scroll-offsets',{});
 const flowKey=()=>book()?.format==='PDF'?'pdfFlow':'flow';
 const isContinuous=()=>prefs[flowKey()]==='连续滚动';
 const book=()=>source.temp??books[state.book], page=()=>state.positions[state.book]??0;
-const listening={book:null,parts:[],index:0,offset:0,status:'paused',generation:0,expanded:false};
-const listenPositions=read('sea-listen-positions',{});
 const recognizedPages=read('sea-ocr-pages',{});
-const speechKey=b=>b.resourceId??String(books.indexOf(b));
-const scanText=(b,i)=>recognizedPages[speechKey(b)+'-'+i]??'';
+const ocrPageKey=(b,i)=>(b.resourceId??String(books.indexOf(b)))+'-'+i;
+const scanText=(b,i)=>recognizedPages[ocrPageKey(b,i)]??'';
 const button=(label,action,extra='')=>`<button data-action="${action}" ${extra}>${label}</button>`;
 function show(panel){state.focus=false;state.panel=state.panel===panel?'':panel;state.message='';render()}
 function openBook(index){resetImage();state.focus=false;source.temp=null;state.book=index;state.last=index;state.panel='';state.previous=null;state.zoom=1;state.picture='';state.selection='';state.result='';save('sea-last',index);render()}
@@ -258,88 +256,6 @@ function chooseTool(tool){
  if(tool==='翻译')state.selection=selected||state.selection||'';
  state.tool=tool;state.panel='tools';state.focus=false;render();
 }
-function player(){
- if(!listening.book)return '';
- const part=listening.parts[listening.index];
- const count=listening.parts.length;
- return '<section class="audio-player" aria-label="听书播放器"><div class="row"><div class="audio-copy spacer"><strong>'+escapeHTML(listening.book.title)+'</strong><small>'+escapeHTML(listening.message||part?.title||'')+'</small></div>'+
-  button(listening.status==='playing'?'暂停':'播放','listen-toggle','class="primary"')+
-  button(listening.expanded?'收起':'展开','listen-expand','aria-expanded="'+listening.expanded+'"')+'</div>'+
-  (listening.expanded?'<div class="row audio-actions">'+button('上一章／页','listen-chapter:-1')+button('下一章／页','listen-chapter:1')+setting('speed','倍速',['0.75×','1.0×','1.25×','1.5×','2.0×'])+button('停止','listen-stop')+'</div><label>听书进度 · '+(listening.index+1)+' / '+count+'<input id="listen-progress" type="range" min="0" max="'+(count-1)+'" value="'+listening.index+'"></label>':'')+'</section>';
-}
-function cancelSpeech(){
- listening.generation++;
- window.speechSynthesis?.cancel();
-}
-function pauseListening(){
- cancelSpeech();listening.status='paused';render();
-}
-function speakPart(){
- const generation=listening.generation;
- const part=listening.parts[listening.index];
- const synth=window.speechSynthesis;
- function fail(message){listening.status='paused';listening.message=message;render();}
- if(!synth||!window.SpeechSynthesisUtterance){fail('当前浏览器不支持系统朗读');return;}
- if(!part){fail('没有可朗读的文字');return;}
- const text=part.text.slice(listening.offset);
- const language=({'简体中文':'zh-CN','英语':'en-US','日语':'ja-JP'})[prefs.speechLanguage]??(/[\u3040-\u30ff]/.test(text)?'ja-JP':/[\u3400-\u9fff]/.test(text)?'zh-CN':'en-US');
- const voice=synth.getVoices().find(item=>item.localService&&item.lang.toLowerCase()===language.toLowerCase())||
-  synth.getVoices().find(item=>item.localService&&item.lang.toLowerCase().startsWith(language.slice(0,2)));
- if(!voice){fail('缺少此语言的离线语音，请安装系统语音后重试');return;}
- const utterance=new window.SpeechSynthesisUtterance(text);
- utterance.lang=voice.lang;utterance.voice=voice;utterance.rate=parseFloat(prefs.speed);
- utterance.onend=()=>{
-  if(generation!==listening.generation)return;
-  if(listening.index+1>=listening.parts.length){delete listenPositions[speechKey(listening.book)];save('sea-listen-positions',listenPositions);listening.status='ended';listening.message='已播放完毕';render();return;}
-  listening.index++;listening.offset=0;speakPart();
- };
- utterance.onerror=()=>{
-  if(generation===listening.generation)fail('朗读中断，请点击播放重试');
- };
- listening.status='playing';listening.message='';
- listenPositions[speechKey(listening.book)]={index:listening.index,offset:listening.offset};save('sea-listen-positions',listenPositions);
- synth.speak(utterance);render();
-}
-function startListening(b,position){
- if(!position&&listening.book===b&&listening.status!=='ended'){if(listening.status!=='playing')resumeListening();return;}
- const parts=b.text.flatMap((text,i)=>{
-  const input=b.scan&&i===1?scanText(b,i):text;
-  return [...input.matchAll(/[^。！？.!?；;]{1,180}[。！？.!?；;]*|[。！？.!?；;]+/g)].filter(match=>match[0].trim())
-   .map(match=>({chapter:i,title:b.chapters[i],text:match[0],start:match.index}));
- });
- if(!parts.length){notice('没有可朗读的文字，请先识别扫描页');return;}
- let index=0,offset=0;
- if(position){
-  index=parts.findIndex(part=>part.chapter===position.chapter&&part.start+part.text.length>position.offset);
-  if(index<0){notice('此处没有可朗读的文字');return;}
-  offset=Math.max(0,position.offset-parts[index].start);
- }else{
-  const saved=listenPositions[speechKey(b)];
-  index=Math.min(parts.length-1,saved?.index??saved??0);
-  offset=Math.min(parts[index].text.length-1,saved?.offset??0);
- }
- cancelSpeech();
- listening.book=b;listening.parts=parts;listening.index=index;listening.offset=offset;
- listening.expanded=true;
- state.panel='';
- if(b.scan&&!scanText(b,1))state.message='未识别的扫描页会跳过。识别后可重新开始听书。';
- speakPart();
-}
-function resumeListening(){
- if(listening.status==='ended'){listening.index=0;listening.offset=0;}
- cancelSpeech();speakPart();
-}
-function seekListening(index){
- cancelSpeech();listening.index=index;listening.offset=0;listening.message='';speakPart();
-}
-function chapterListening(direction){
- const chapter=listening.parts[listening.index].chapter;
- const previous=listening.parts.findLast(part=>part.chapter<chapter);
- const index=direction>0?listening.parts.findIndex(part=>part.chapter>chapter):
-  listening.parts.findIndex(part=>part.chapter===previous?.chapter);
- if(index>=0)seekListening(index);
-}
-
 function library(){
  const filtered=books.map((b,i)=>({b,i})).filter(({b})=>(state.filter==='全部'||b.format===state.filter)&&b.title.toLowerCase().includes(state.search.toLowerCase()));
  filtered.sort((a,b)=>prefs.sort==='书名'?a.b.title.localeCompare(b.b.title,'zh-CN'):prefs.sort==='格式'?a.b.format.localeCompare(b.b.format):Number(b.i===state.last)-Number(a.i===state.last));
@@ -352,9 +268,8 @@ function library(){
  '<div class="shelf">'+(filtered.map(({b,i})=>button(cover(b)+'<span class="book-meta"><strong>'+escapeHTML(b.title)+'</strong><small>'+b.format+' · '+(state.positions[i]===undefined?'未开始':escapeHTML(b.chapters[state.positions[i]]??''))+'</small></span>','open:'+i,'class="shelf-book"')).join('')||'<p>没有匹配的书籍</p>')+'</div></main>';
 
 }
-function paragraphs(text,chapter){
- const lines=text.matchAll(/[^\r\n]+/g);
- return [...lines].filter(match=>match[0].trim()).map(match=>'<p tabindex="0" data-listen-chapter="'+chapter+'" data-listen-offset="'+match.index+'">'+escapeHTML(match[0])+'</p>').join('');
+function paragraphs(text){
+ return text.split(/[\r\n]+/).filter(line=>line.trim()).map(line=>'<p>'+escapeHTML(line)+'</p>').join('');
 }
 function reader(){
  const b=book(), scan=b.scan&&page()===1;
@@ -362,7 +277,7 @@ function reader(){
  const pageLabel=(i)=>b.format==='PDF'?'第 '+(i+1)+' 页':'第 '+(i+1)+' 章';
  function chapter(i){
   const scanPage=b.scan&&i===1;
-  const text=scanPage?'<p aria-label="扫描页示意" style="user-select:none">'+escapeHTML(b.text[i])+'</p>'+paragraphs(scanText(b,i),i):paragraphs(b.text[i],i);
+  const text=scanPage?'<p aria-label="扫描页示意" style="user-select:none">'+escapeHTML(b.text[i])+'</p>'+paragraphs(scanText(b,i)):paragraphs(b.text[i]);
   return '<small>'+pageLabel(i)+'</small><h2>'+escapeHTML(b.chapters[i])+'</h2>'+text+
    (scanPage?button('识别此页图片','ocr-page:'+i,'class="primary"'):'');
  }
@@ -373,17 +288,15 @@ function reader(){
 function setting(key,label,options){return `<label class="setting"><span>${label}</span><select data-pref="${key}">${options.map(v=>`<option value="${v}" ${String(v)===String(prefs[key])?'selected':''}>${(key==='flow'||key==='pdfFlow')?({'分页':'左右翻页','连续滚动':'上下滚动'})[v]:v}</option>`).join('')}</select></label>`}
 function appearance(){return setting('theme','主题',['系统','浅色','护眼','深色'])+setting('font','字号',[14,16,18,20,22,24,28,32])+setting('line','行距',[1.4,1.6,1.8,2,2.2])+setting('margin','页边距',[16,24,32,40])+setting('family','字体',['宋体','黑体','系统字体'])}
 function settings(){
- const tabs=['阅读','书库与导入','语言与语音','订阅与下载','数据'];
+ const tabs=['阅读','书库与导入','语言','订阅与下载','数据'];
  let content='';
  switch(state.settingsTab){
  case '阅读':content=appearance()+setting('flow','电子书阅读方式',['分页','连续滚动'])+setting('direction','翻页方向',['从左到右','从右到左'])+setting('keys','键盘翻页',['开启','关闭'])+setting('pdf','PDF 默认视图',['适宽','适页'])+setting('pdfFlow','PDF 阅读方式',['分页','连续滚动']);break;
  case '书库与导入':content=setting('start','启动时打开',['书库','上次阅读'])+setting('sort','书库排序',['最近阅读','书名','格式'])+setting('afterImport','导入单个文件后',['返回书库','立即打开']);break;
- case '语言与语音':content=setting('locale','界面语言',['跟随系统','简体中文','English','日本語'])+
-  setting('speechLanguage','听书语言',['自动识别','简体中文','英语','日语'])+
+ case '语言':content=setting('locale','界面语言',['跟随系统','简体中文','English','日本語'])+
   setting('ocrLanguage','默认 OCR 语言',['自动识别','简体中文','英语','日语'])+
   setting('sourceLanguage','默认翻译源语言',['自动识别','简体中文','英语','日语'])+
-  setting('language','默认翻译目标语言',['跟随界面语言','简体中文','英语','日语'])+
-  setting('speed','默认朗读速度',['0.75×','1.0×','1.25×','1.5×','2.0×']);break;
+  setting('language','默认翻译目标语言',['跟随界面语言','简体中文','英语','日语']);break;
 
  case '订阅与下载':content=setting('network','下载网络',['仅 Wi-Fi','任意网络'])+'<p class="muted">网络偏好会保存，内置样例无需联网。</p>'+button('刷新全部订阅','refresh-all')+' '+button('清理已下载副本','clear-cache');break;
  case '数据':content='<h3>本机阅读数据</h3><p>导出阅读进度、书签、划线和设置为 JSON。</p>'+button('导出数据','backup')+' '+button('恢复默认设置','reset');break;
@@ -425,54 +338,21 @@ function panel(){
 
  return state.panel?`<aside class="side" aria-label="操作面板"><div class="row" style="justify-content:flex-end">${button('关闭','close')}</div>${body}</aside>`:'';
 }
-let listenMenu=null;
-function closeListenMenu(restore=false){
- if(!listenMenu)return;
- listenMenu.node.remove();
- if(restore)listenMenu.paragraph.focus({preventScroll:true});
- listenMenu=null;
-}
-function showListenMenu(event,paragraph){
- const rect=paragraph.getBoundingClientRect();
- const x=event.clientX||rect.left,y=event.clientY||rect.bottom;
- const caret=event.clientX?document.caretPositionFromPoint?.(x,y):null;
- const range=event.clientX&&!caret?document.caretRangeFromPoint?.(x,y):null;
- const selection=window.getSelection();
- const node=caret?.offsetNode??range?.startContainer??selection?.anchorNode;
- const point=caret?.offset??range?.startOffset??selection?.anchorOffset;
- const start=Number(paragraph.dataset.listenOffset);
- let offset=start;
- if(node&&paragraph.contains(node)){
-  const prefix=document.createRange();
-  prefix.selectNodeContents(paragraph);prefix.setEnd(node,point);
-  offset+=Math.min(prefix.toString().length,paragraph.textContent.length-1);
- }
- closeListenMenu();
- const menu=document.createElement('div');
- menu.className='listen-context';menu.setAttribute('role','group');menu.setAttribute('aria-label','听书起点');
- menu.innerHTML=button(localeText('从这里听起'),'listen-here')+button(localeText('从本段听起'),'listen-paragraph');
- document.body.append(menu);
- menu.style.left=Math.max(8,Math.min(x,window.innerWidth-menu.offsetWidth-8))+'px';
- menu.style.top=Math.max(8,Math.min(y,window.innerHeight-menu.offsetHeight-8))+'px';
- listenMenu={node:menu,paragraph,position:{chapter:Number(paragraph.dataset.listenChapter),offset},start};
- menu.querySelector('button').focus({preventScroll:true});
-}
 const uiLabels=Object.fromEntries([
  ['交互原型','Interactive prototype','操作プロトタイプ'],['SeaReader · 交互原型','SeaReader · Interactive prototype','SeaReader · 操作プロトタイプ'],
  ['线稿','Wireframe','ワイヤーフレーム'],['书库','Library','ライブラリ'],['我的书库','My library','マイライブラリ'],['订阅','Subscriptions','購読'],['下载','Downloads','ダウンロード'],['设置','Settings','設定'],['搜索','Search','検索'],['导入','Import','読み込む'],
  ['继续阅读','Continue reading','続きを読む'],['继续阅读 →','Continue reading →','続きを読む →'],['全部书籍','All books','すべての本'],['全部','All','すべて'],['书签与笔记','Bookmarks and notes','しおりとノート'],['没有匹配的书籍','No matching books','該当する本がありません'],['未开始','Not started','未読'],
  ['目录','Contents','目次'],['页码','Pages','ページ'],['书签','Bookmark','しおり'],['已书签','Bookmarked','しおり済み'],['上一页','Previous page','前のページ'],['下一页','Next page','次のページ'],['正在阅读','Current position','現在の位置'],['导入书库','Add to library','ライブラリに追加'],
  ['页面','Page view','ページ表示'],['排版','Typography','文字組み'],['沉浸','Focus','集中表示'],['显示工具','Show controls','操作を表示'],['阅读工具','Reading tools','読書ツール'],['切换阅读方式','Change reading mode','読書モードを切り替え'],['左右翻页','Page turns','ページ送り'],['上下滚动','Vertical scrolling','縦スクロール'],['分页','Paginated','ページ送り'],['连续滚动','Continuous scrolling','連続スクロール'],['返回原位置','Return to previous position','元の位置へ戻る'],
- ['听书','Listen','読み上げ'],['听书播放器','Audiobook player','読み上げプレーヤー'],['播放','Play','再生'],['暂停','Pause','一時停止'],['停止','Stop','停止'],['展开','Expand','開く'],['收起','Collapse','閉じる'],['上一章／页','Previous chapter/page','前の章／ページ'],['下一章／页','Next chapter/page','次の章／ページ'],['倍速','Playback speed','再生速度'],['从这里听起','Listen from here','ここから読み上げ'],['从本段听起','Listen from this paragraph','この段落から読み上げ'],
- ['阅读','Reading','読書'],['书库与导入','Library and import','ライブラリと読み込み'],['语言与语音','Language and speech','言語と音声'],['订阅与下载','Subscriptions and downloads','購読とダウンロード'],['数据','Data','データ'],['界面语言','Display language','表示言語'],['跟随系统','Follow system','システムに従う'],['跟随界面语言','Follow display language','表示言語に従う'],
+ ['阅读','Reading','読書'],['书库与导入','Library and import','ライブラリと読み込み'],['语言','Language','言語'],['订阅与下载','Subscriptions and downloads','購読とダウンロード'],['数据','Data','データ'],['界面语言','Display language','表示言語'],['跟随系统','Follow system','システムに従う'],['跟随界面语言','Follow display language','表示言語に従う'],
  ['返回','Back','戻る'],['操作面板','Tool panel','操作パネル'],['阅读位置','Reading position','読書位置'],['书内位置','Book location','本の中の位置'],
- ['听书起点','Listening start position','読み上げ開始位置'],['隐藏阅读工具','Hide reading controls','読書ツールを隠す'],['Aa · 阅读排版','Aa · Reading typography','Aa · 読書の文字組み'],
+ ['隐藏阅读工具','Hide reading controls','読書ツールを隠す'],['Aa · 阅读排版','Aa · Reading typography','Aa · 読書の文字組み'],
  ['从左到右','Left to right','左から右'],['从右到左','Right to left','右から左'],['翻页方向','Page turn direction','ページ送り方向'],['键盘翻页','Keyboard page turns','キーボードでページ送り'],['开启','On','オン'],['关闭','Close','閉じる'],
  ['书库排序','Library sort','ライブラリの並べ替え'],['最近阅读','Recently read','最近読んだ本'],['书名','Title','書名'],['格式','Format','形式'],['启动时打开','Open at startup','起動時に開く'],['上次阅读','Last read','最後に読んだ本'],['导入单个文件后','After importing one file','ファイルを1件読み込んだ後'],['返回书库','Return to library','ライブラリへ戻る'],['立即打开','Open now','すぐに開く'],
  ['下载网络','Download network','ダウンロード回線'],['仅 Wi-Fi','Wi-Fi only','Wi-Fi のみ'],['任意网络','Any network','すべての回線'],['刷新全部订阅','Refresh all feeds','すべてのフィードを更新'],['清理已下载副本','Clear downloaded copies','ダウンロード済みのコピーを削除'],
  ['无匹配内容','No matches','一致する内容がありません'],['请先选择图片','Choose an image first','先に画像を選択してください'],['请输入要翻译的文字','Enter text to translate','翻訳する文字を入力してください'],['样例结果','Sample result','サンプル結果'],
  ['PDF 页面','PDF page view','PDF ページ表示'],['放大','Zoom in','拡大'],['缩小','Zoom out','縮小'],['原始大小','Actual size','実際のサイズ'],['本地处理设计 · 当前结果为界面样例','On-device workflow · results are samples','端末内処理の設計 · 結果はサンプル'],
- ['已取消','Canceled','キャンセル済み'],['已下载','Downloaded','ダウンロード済み'],['已入库','In library','ライブラリに追加済み'],['下载中','Downloading','ダウンロード中'],['等待下载','Queued','待機中'],['暂无书籍更新','No book updates','本の更新がありません'],['简体中文','Simplified Chinese','簡体字中国語'],['英语','English','英語'],['日语','Japanese','日本語'],['听书语言','Reading voice language','読み上げ言語'],['默认 OCR 语言','Default OCR language','既定の OCR 言語'],['默认翻译源语言','Default source language','既定の原文言語'],['默认翻译目标语言','Default target language','既定の翻訳先言語'],['默认朗读速度','Default playback speed','既定の再生速度'],['自动识别','Auto-detect','自動検出'],
+ ['已取消','Canceled','キャンセル済み'],['已下载','Downloaded','ダウンロード済み'],['已入库','In library','ライブラリに追加済み'],['下载中','Downloading','ダウンロード中'],['等待下载','Queued','待機中'],['暂无书籍更新','No book updates','本の更新がありません'],['简体中文','Simplified Chinese','簡体字中国語'],['英语','English','英語'],['日语','Japanese','日本語'],['默认 OCR 语言','Default OCR language','既定の OCR 言語'],['默认翻译源语言','Default source language','既定の原文言語'],['默认翻译目标语言','Default target language','既定の翻訳先言語'],['自动识别','Auto-detect','自動検出'],['已保存到此页','Saved to this page','このページに保存しました'],
  ['主题','Theme','テーマ'],['字体','Font','フォント'],['字号','Font size','文字サイズ'],['布局','Layout','レイアウト'],['行距','Line spacing','行間'],['页边距','Margins','余白'],['阅读方式','Reading mode','読書モード'],['电子书阅读方式','E-book reading mode','電子書籍の読書モード'],['PDF 阅读方式','PDF reading mode','PDF の読書モード'],['PDF 默认视图','Default PDF view','既定の PDF 表示'],['系统','System','システム'],['浅色','Light','ライト'],['深色','Dark','ダーク'],['护眼','Sepia','セピア'],['适宽','Fit width','幅に合わせる'],['适页','Fit page','ページに合わせる'],
  ['图片转文字','Image to text','画像から文字へ'],['识别此页图片','Recognize this page','このページを認識'],['识别图片','Recognize image','画像を認識'],['选择图片','Choose an image','画像を選択'],['识别语言','Recognition language','認識言語'],['识别结果','Recognized text','認識結果'],['保存到本页','Save to this page','このページに保存'],['翻译','Translate','翻訳'],['翻译选区／本段','Translate selection or paragraph','選択範囲／段落を翻訳'],['翻译识别结果','Translate recognized text','認識結果を翻訳'],['源语言','Source language','原文の言語'],['目标语言','Target language','翻訳先の言語'],['原文','Original text','原文'],['译文','Translation','翻訳文'],['复制','Copy','コピー'],['清空结果','Clear results','結果を消去'],['划线','Highlight','ハイライト'],['关闭','Close','閉じる'],['取消','Cancel','キャンセル'],
  ['添加订阅','Add subscription','購読を追加'],['订阅地址','Feed URL','フィード URL'],['预览','Preview','プレビュー'],['确认订阅','Subscribe','購読する'],['刷新来源','Refresh feed','フィードを更新'],['取消订阅','Unsubscribe','購読解除'],['打开','Open','開く'],['打开已有书籍','Open in library','ライブラリで開く'],['查看详情','Details','詳細'],['浏览书源','Browse feed','フィードを見る'],['链接下载','Download from URL','URL からダウンロード'],['文件链接','File URL','ファイル URL'],['下载文件','Download file','ファイルをダウンロード'],['选择本地文档','Choose local files','ローカルファイルを選択'],['重试','Retry','再試行'],['取消下载','Cancel download','ダウンロードを中止'],['删除下载','Delete download','ダウンロードを削除'],['恢复默认设置','Reset settings','設定をリセット'],['导出数据','Export data','データを書き出す']
@@ -511,7 +391,7 @@ function localizeInterface(){
   const walker=document.createTreeWalker(root,4);
   for(let node=walker.nextNode();node;node=walker.nextNode()){
    const parent=node.parentElement;
-   if(parent.closest('[data-listen-chapter], .paper h2, .feature h2, .book-cover, .book-meta, .feature-location, .audio-copy, textarea, blockquote')&&!parent.closest('button, option'))continue;
+   if(parent.closest('.paper p, .paper h2, .feature h2, .book-cover, .book-meta, .feature-location, textarea, blockquote')&&!parent.closest('button, option'))continue;
    node.seaText??=node.data;node.data=localeText(node.seaText,locale);
   }
   for(const element of root.querySelectorAll('[aria-label]')){
@@ -521,7 +401,6 @@ function localizeInterface(){
  }
 }
 function render(){
- closeListenMenu();
  app.className='shell'+(['Android','iOS'].includes(state.platform)?' mobile':'')+(state.wire?' wire':'');
  document.querySelector('#platforms').innerHTML=['Windows','macOS','Android','iOS'].map(p=>button(p,'platform:'+p,'aria-pressed="'+(p===state.platform)+'"')).join('');
  document.querySelector('#wire').setAttribute('aria-pressed',state.wire);
@@ -540,8 +419,8 @@ function render(){
   '<input aria-label="阅读位置" id="progress" type="range" min="0" max="'+(b.chapters.length-1)+'" value="'+page()+'"><output id="position-label">'+(b.format==='PDF'?'页 ':'章 ')+(page()+1)+' / '+b.chapters.length+'</output>'+button('›','step:1','aria-label="下一页" '+(page()===b.chapters.length-1?'disabled':''))+
   '</div><div class="read-actions">'+button(b.format==='PDF'?'页码':'目录','panel:contents')+
   (source.temp?button('导入书库','acquire:'+source.temp.resourceId,'class="primary"'):button(state.marks.some(m=>m.book===state.book&&m.page===page())?'已书签':'书签','mark'))+
-  button(b.format==='PDF'?'页面':'排版','panel:appearance')+button(isContinuous()?'上下滚动':'左右翻页','toggle-flow','aria-pressed="'+isContinuous()+'" aria-label="切换阅读方式，当前'+(isContinuous()?'上下滚动':'左右翻页')+'"')+button('听书','listen')+button('阅读工具','tool:'+ (b.scan&&page()===1?'OCR':'翻译'))+'</div></footer>':reading?'<div class="focus-status"><small>'+(page()+1)+' / '+b.chapters.length+'</small>'+button('显示工具','focus')+'</div>':'';
- app.innerHTML='<header>'+header+'</header><div class="workspace">'+(!source.settings&&!b?primaryNav():'')+'<div class="layout">'+view+(source.settings?'':panel())+'</div></div><div id="notice" role="status">'+escapeHTML(state.message)+'</div>'+controls+player();
+  button(b.format==='PDF'?'页面':'排版','panel:appearance')+button(isContinuous()?'上下滚动':'左右翻页','toggle-flow','aria-pressed="'+isContinuous()+'" aria-label="切换阅读方式，当前'+(isContinuous()?'上下滚动':'左右翻页')+'"')+button('阅读工具','tool:'+ (b.scan&&page()===1?'OCR':'翻译'))+'</div></footer>':reading?'<div class="focus-status"><small>'+(page()+1)+' / '+b.chapters.length+'</small>'+button('显示工具','focus')+'</div>':'';
+ app.innerHTML='<header>'+header+'</header><div class="workspace">'+(!source.settings&&!b?primaryNav():'')+'<div class="layout">'+view+(source.settings?'':panel())+'</div></div><div id="notice" role="status">'+escapeHTML(state.message)+'</div>'+controls;
  if(focusedAction){
   const buttons=[...app.querySelectorAll('button[data-action]')];
   const focused=buttons.find(element=>element.dataset.action===focusedAction)??buttons.find(element=>element.closest('main, aside, header'));
@@ -606,16 +485,6 @@ document.addEventListener('click',event=>{
   const key=flowKey();prefs[key]=isContinuous()?'分页':'连续滚动';save('sea-preferences',prefs);render();break;
  }
  case 'ocr-page':if(page()!==Number(arg))move(Number(arg));chooseTool('OCR');break;
- case 'listen':startListening(book());break;
- case 'listen-here':case 'listen-paragraph':{
-  if(!listenMenu)break;
-  const {position,start}=listenMenu;closeListenMenu(true);
-  startListening(book(),action==='listen-here'?position:{...position,offset:start});break;
- }
- case 'listen-toggle':if(listening.status==='playing')pauseListening();else resumeListening();break;
- case 'listen-expand':listening.expanded=!listening.expanded;render();break;
- case 'listen-stop':cancelSpeech();listening.book=null;render();break;
- case 'listen-chapter':chapterListening(Number(arg));break;
  case 'run':{
   const scan=book()?.scan&&page()===1;
   if(state.tool==='OCR'){
@@ -638,16 +507,15 @@ document.addEventListener('click',event=>{
  case 'clear-result':state.result='';render();break;
  case 'save-ocr':{
   const text=document.querySelector('#result').value.trim();
-  if(text){recognizedPages[speechKey(book())+'-'+page()]=text;save('sea-ocr-pages',recognizedPages);notice('已保存到此页，下次开始听书时可朗读');}
+  if(text){recognizedPages[ocrPageKey(book(),page())]=text;save('sea-ocr-pages',recognizedPages);notice('已保存到此页');}
   break;
  }
  default:sourceAction(action,arg);
  }
 });
 app.addEventListener('change',async e=>{
- if(e.target.dataset.pref){const key=e.target.dataset.pref;prefs[key]=e.target.value;if(key==='language'||key==='locale')state.language=defaultTarget();save('sea-preferences',prefs);if((key==='speed'||key==='speechLanguage')&&listening.status==='playing'){resumeListening();return;}render();app.querySelector('[data-pref="'+key+'"]')?.focus();return;}
+ if(e.target.dataset.pref){const key=e.target.dataset.pref;prefs[key]=e.target.value;if(key==='language'||key==='locale')state.language=defaultTarget();save('sea-preferences',prefs);render();app.querySelector('[data-pref="'+key+'"]')?.focus();return;}
  if(e.target.id==='progress')move(+e.target.value,true);
- if(e.target.id==='listen-progress'){seekListening(Number(e.target.value));return;}
  if(e.target.id==='picture'){
   const file=e.target.files[0];
   if(state.imageUrl)URL.revokeObjectURL(state.imageUrl);
@@ -671,28 +539,7 @@ app.addEventListener('submit',event=>{
   event.preventDefault();status.textContent='请输入有效的 HTTP、HTTPS 或 FTP 文件链接。';
  }
 });
-app.addEventListener('contextmenu',event=>{
- const paragraph=event.target.closest('[data-listen-chapter]');
- if(!paragraph||!book())return;
- event.preventDefault();showListenMenu(event,paragraph);
-});
-document.addEventListener('pointerdown',event=>{
- if(listenMenu&&!listenMenu.node.contains(event.target))closeListenMenu();
-});
 document.addEventListener('keydown',e=>{
- if(listenMenu){
-  if(e.key==='Escape'){e.preventDefault();closeListenMenu(true);return;}
-  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
-   e.preventDefault();
-   const buttons=[...listenMenu.node.querySelectorAll('button')];
-   buttons.find(button=>button!==document.activeElement)?.focus();
-   return;
-  }
- }
- if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){
-  const paragraph=e.target.closest('[data-listen-chapter]');
-  if(paragraph){e.preventDefault();showListenMenu(e,paragraph);return;}
- }
  if(e.key==='Escape'){if(state.focus){state.focus=false;render()}else goBack();return}
  if(source.settings)return;
  if(e.key==='Enter'&&e.target.id==='feed-url'){sourceAction('preview-feed');return}

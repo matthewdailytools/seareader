@@ -4,7 +4,6 @@ import { BookCover } from './book-cover';
 import { formatOperationError, LocaleContext, loadLocalePreference, resolveLocale, translator, loadTranslationTarget, useTranslation, type LocalePreference, type TextLanguage } from './locale';
 import { Feeds, type SavedFeed } from './feeds';
 import { Downloads, type Download } from './downloads';
-import { ListeningProvider, ListeningSettings, useListeningSettings } from './listening';
 import type { Annotation } from './annotations';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -42,12 +41,6 @@ declare global {
       listBookmarks(id: string): Promise<Bookmark[]>;
       addBookmark(id: string): Promise<void>;
       removeBookmark(id: string, bookmarkId: number): Promise<void>;
-      generateSpeech(id: string, text: string, language: string): Promise<Uint8Array | null>;
-      installJapaneseVoice(): Promise<void>;
-      openVoiceSettings(): Promise<void>;
-      cancelSpeech(id: string): Promise<void>;
-      getListeningPosition(source: string): Promise<number | null>;
-      saveListeningPosition(source: string, part: number): Promise<void>;
       getPosition(id: string): Promise<string | null>;
       savePosition(id: string, position: string): Promise<void>;
       listPreferences(): Promise<{ key: string; value: string }[]>;
@@ -137,7 +130,6 @@ function App({ localePreference, setLocalePreference }: {
   localePreference: LocalePreference;
   setLocalePreference: (preference: LocalePreference) => void;
 }) {
-  const { preferences: listeningPreferences, resetListeningPreferences } = useListeningSettings();
   const tr = translator(resolveLocale(localePreference));
   const [pageTurning, setPageTurning] = useState(loadPageTurning);
   useEffect(() => {
@@ -270,7 +262,7 @@ function App({ localePreference, setLocalePreference }: {
     setExportStatus('');
     try {
       if (await window.seaReader.exportData({
-        appearance, sort, downloadNetwork, pageTurning, translationTarget, interfaceLanguage: localePreference, resumeOnStart, openAfterImport, listening: listeningPreferences, epubMode: localStorage.getItem('epub-reading-mode') ?? 'page',
+        appearance, sort, downloadNetwork, pageTurning, translationTarget, interfaceLanguage: localePreference, resumeOnStart, openAfterImport, epubMode: localStorage.getItem('epub-reading-mode') ?? 'page',
         pdfMode: localStorage.getItem('pdf-reading-mode') ?? 'page',
         txtMode: localStorage.getItem('txt-reading-mode') ?? 'scroll'
       })) setExportStatus('已导出阅读数据。');
@@ -362,7 +354,6 @@ function App({ localePreference, setLocalePreference }: {
         <option value="system">{tr('跟随系统', 'System default', 'システム設定')}</option>
         <option value="zh-CN">简体中文</option><option value="en">English</option><option value="ja">日本語</option>
       </select></label></p>
-      <ListeningSettings />
       <p><label><input type="checkbox" checked={pageTurning.keyboard}
         onChange={event => setPageTurning({ ...pageTurning, keyboard: event.target.checked })} />
         {tr('使用方向键翻页', 'Turn pages with arrow keys', '矢印キーでページをめくる')}
@@ -410,7 +401,6 @@ function App({ localePreference, setLocalePreference }: {
           if (!window.confirm(tr('恢复默认偏好？', 'Reset preferences?', '設定を初期化しますか？'))) return;
           setAppearance(defaultAppearance);
           changeSort('recent');
-          resetListeningPreferences();
           void changeDownloadNetwork('any');
           setLocalePreference('system');
           setTranslationTarget('interface');
@@ -458,11 +448,11 @@ function App({ localePreference, setLocalePreference }: {
       } />
     )}
     {readingBytes ? (
-      readingBook.format === 'txt' ? <TextReader title={readingBook.title} appearance={appearance}
+      readingBook.format === 'txt' ? <TextReader appearance={appearance}
         key={jump?.revision ?? 0} initialPosition={jump?.position} id={readingBook.id} bytes={readingBytes} preview={Boolean(preview)} /> :
-      readingBook.format === 'epub' ? <EpubReader title={readingBook.title} appearance={appearance}
+      readingBook.format === 'epub' ? <EpubReader appearance={appearance}
         key={jump?.revision ?? 0} initialPosition={jump?.position} id={readingBook.id} bytes={readingBytes} preview={Boolean(preview)} /> :
-      <PdfReader title={readingBook.title}
+      <PdfReader
         key={jump?.revision ?? 0} initialPosition={jump?.position} id={readingBook.id} bytes={readingBytes} preview={Boolean(preview)} />
     ) : <p>{tr('正在读取…', 'Loading…', '読み込み中…')}</p>}
   </ReaderShell>;
@@ -582,9 +572,7 @@ function Root() {
 
 
   return <LocaleContext.Provider value={locale}>
-    <ListeningProvider>
-      <App localePreference={localePreference} setLocalePreference={setLocalePreference} />
-    </ListeningProvider>
+    <App localePreference={localePreference} setLocalePreference={setLocalePreference} />
   </LocaleContext.Provider>;
 }
 
