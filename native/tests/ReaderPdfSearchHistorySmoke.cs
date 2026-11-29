@@ -130,6 +130,7 @@ internal static partial class ReaderStartupSpreadSmoke
             Invoke(back);
             await CheckRestored(origin, forward, expectMatch: false);
             await VerifyNumericSearch();
+            await VerifyContinuousFullScreen();
 
             async Task OpenSearch(nint window)
             {
@@ -264,6 +265,105 @@ internal static partial class ReaderStartupSpreadSmoke
 
                 bool EmptyHistory() => Read<object?>(reader, "returnLocation") == null && !back.IsVisible && !forward.IsVisible;
             }
+
+            async Task VerifyContinuousFullScreen()
+            {
+                const int terminalPage = 2;
+                const double pageInset = 12;
+                var continuousPath = Path.Combine(scratch, "Harbor landscape arrival.pdf");
+                WriteSearchHistoryPdf(continuousPath, query, landscapeEnd: true);
+                var continuousBook = await store.ImportAsync(continuousPath);
+                await store.SavePreferenceAsync("pdf-reading-mode", "scroll");
+                await store.SavePreferenceAsync("pdf-reading-view", "width");
+                await store.SavePositionAsync(continuousBook.Id, "3");
+                (reader.Width, reader.Height) = (650, 380);
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", continuousBook)!,
+                    "The same dedicated window opens a real continuous PDF on its landscape last leaf.");
+                await Wait(() => Read<bool>(reader, "HasContinuousPdf") && PdfReady(terminalPage) && !PdfRendering() &&
+                    surface.ScrollableHeight > 100, "The short continuous PDF viewport has a settled final leaf and preceding paper", 7);
+                Call(reader, "FocusReadingSurface");
+                surface.ScrollToVerticalOffset(surface.ScrollableHeight);
+                await Wait(() => PdfReady(terminalPage) && !PdfRendering() && Layer().IsKeyboardFocusWithin &&
+                    Math.Abs(surface.VerticalOffset - surface.ScrollableHeight) < 1,
+                    "The landscape PDF leaf has real reading focus at the end of its continuous scroll range", 5);
+
+                var normal = ReadPhysicalRectangle(hwnd);
+                var monitor = ReadPhysicalRectangle(hwnd, monitor: true);
+                var windowed = Viewport();
+                var oldHeight = surface.ViewportHeight;
+                var oldExtent = surface.ExtentHeight;
+                var host = Read<FrameworkElement>(reader, "ActivePdfPageHost");
+                var oldLastTop = host.TranslatePoint(new Point(), surface).Y + surface.VerticalOffset;
+                Require(!normal.Equals(monitor) && host.ActualWidth > host.ActualHeight && windowed.Y > .01,
+                    $"The original HWND is windowed and genuinely pans inside its landscape last leaf at {windowed}.");
+                Call(reader, "SaveCurrentPosition");
+                await (Task)Call(reader, "FlushPositionAsync")!;
+                var persisted = await store.GetPositionAsync(continuousBook.Id);
+                Require(persisted?.StartsWith("native-page-view:", StringComparison.Ordinal) == true,
+                    "SQLite stores a normalized last-leaf viewport before entering fullscreen.");
+
+                var observed = new List<int>();
+                void ObserveScroll(object sender, ScrollChangedEventArgs args)
+                {
+                    if (ReferenceEquals(args.OriginalSource, surface) && Switching())
+                        observed.Add(Read<int>(reader, "pdfPage"));
+                }
+                surface.ScrollChanged += ObserveScroll;
+                try
+                {
+                    var lockForRaster = Read<SemaphoreSlim>(Read<object>(reader, "pdf"), "_renderLock");
+                    Require(await lockForRaster.WaitAsync(TimeSpan.FromSeconds(4)),
+                        "The actual PDF raster lock holds the old scroll band during native fullscreen resize.");
+                    try
+                    {
+                        PressKey(hwnd, 0x7a); // VK_F11
+                        await Wait(() => FullScreen() && Switching() && PdfRendering() &&
+                            ReadPhysicalRectangle(hwnd).Equals(monitor) && surface.ViewportHeight > oldHeight + 80,
+                            "Native F11 grows the PDF viewport before the replacement raster can commit", 7);
+                        var outdatedProbe = surface.VerticalOffset + surface.ViewportHeight * .25;
+                        Require(Math.Abs(surface.ExtentHeight - oldExtent) < 1 && observed.Count > 0 &&
+                            surface.VerticalOffset + 20 < windowed.Vertical && outdatedProbe < oldLastTop - 8,
+                            $"Native scroll clamping probes the old predecessor while rendering is held. Offset {surface.VerticalOffset:F1}, " +
+                            $"viewport {surface.ViewportHeight:F1}, old last page top {oldLastTop:F1} DIP.");
+                        Require(observed.All(page => page == terminalPage) && Read<int>(reader, "pdfPage") == terminalPage,
+                            "A clamped native scroll event does not change the selected last PDF leaf.");
+                    }
+                    finally { lockForRaster.Release(); }
+
+                    await CheckFullScreenLeaf();
+                    Require(!SamePdfViewport(Viewport(), windowed),
+                        "The fullscreen viewport differs from the original narrow PDF window.");
+                    PressKey(hwnd, 0x1b);
+                    await Wait(() => !FullScreen() && !Switching() && !PdfRendering() && PdfReady(terminalPage) &&
+                        ReadPhysicalRectangle(hwnd).Equals(normal) && Layer().IsKeyboardFocusWithin && SamePdfViewport(Viewport(), windowed),
+                        "Native Escape restores the exact HWND, last-leaf normalized anchor, offsets and PDF focus", 9);
+                    Require(observed.All(page => page == terminalPage) && !back.IsVisible && !forward.IsVisible,
+                        "Both native geometry switches preserve the selected leaf without adding navigation history.");
+                    await (Task)Call(reader, "FlushPositionAsync")!;
+                    var beforeClose = await store.GetPositionAsync(continuousBook.Id);
+                    Require(beforeClose?.StartsWith("native-page-view:", StringComparison.Ordinal) == true,
+                        "The restored window keeps a normalized last-leaf position for subsequent close.");
+
+                    PressKey(hwnd, 0x7a);
+                    await CheckFullScreenLeaf();
+                    await CloseWindow(reader);
+                    Require(Handle(reader) == 0 && await store.GetPositionAsync(continuousBook.Id) == beforeClose,
+                        "Native close in unchanged fullscreen saves the original windowed PDF viewport in SQLite.");
+                }
+                finally { surface.ScrollChanged -= ObserveScroll; }
+
+                bool FullScreen() => Read<bool>(reader, "IsReaderFullScreen");
+                bool Switching() => Read<bool>(reader, "switchingReaderFullScreen");
+                bool PdfRendering() => Read<bool>(reader, "pdfScrollRendering");
+
+                Task CheckFullScreenLeaf() => Wait(() => FullScreen() && !Switching() && !PdfRendering() &&
+                    PdfReady(terminalPage) && ReadPhysicalRectangle(hwnd).Equals(monitor) && Layer().IsKeyboardFocusWithin &&
+                    Read<FrameworkElement>(reader, "ActivePdfPageHost") is { ActualHeight: > 0 } leaf &&
+                    new Rect(leaf.TranslatePoint(new Point(), surface), leaf.RenderSize)
+                        .IntersectsWith(new Rect(pageInset, pageInset,
+                            Math.Max(0, surface.ViewportWidth - 2 * pageInset), Math.Max(0, surface.ViewportHeight - 2 * pageInset))),
+                    "Fullscreen settles with the original landscape leaf visible, rendered and focused", 9);
+            }
         }
         finally
         {
@@ -338,7 +438,7 @@ internal static partial class ReaderStartupSpreadSmoke
         finally { SetPrivateKeyboardState(original); }
     }
 
-    private static void WriteSearchHistoryPdf(string path, string match)
+    private static void WriteSearchHistoryPdf(string path, string match, bool landscapeEnd = false)
     {
         string[] words = ["Departure notes", match, "Arrival notes"];
         var objects = new List<string>
@@ -349,8 +449,11 @@ internal static partial class ReaderStartupSpreadSmoke
         };
         for (var page = 0; page < words.Length; page++)
         {
-            objects.Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 430 860] /Resources << /Font << /F1 3 0 R >> >> /Contents {5 + page * 2} 0 R >>");
-            var ink = $"0 0 0 rg BT /F1 24 Tf 58 {(page == 1 ? 180 : 705)} Td ({words[page]}) Tj ET\n";
+            var lastLandscape = landscapeEnd && page == words.Length - 1;
+            var mediaBox = lastLandscape ? "860 510" : "430 860";
+            var textHeight = lastLandscape ? 355 : page == 1 ? 180 : 705;
+            objects.Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {mediaBox}] /Resources << /Font << /F1 3 0 R >> >> /Contents {5 + page * 2} 0 R >>");
+            var ink = $"0 0 0 rg BT /F1 24 Tf 58 {textHeight} Td ({words[page]}) Tj ET\n";
             objects.Add($"<< /Length {Encoding.ASCII.GetByteCount(ink)} >>\nstream\n{ink}endstream");
         }
         using var pdf = File.Create(path);

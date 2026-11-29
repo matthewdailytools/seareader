@@ -62,10 +62,15 @@ public partial class MainWindow
         PdfSurface.UpdateLayout();
     }
 
-    private string ReadPdfResumePosition() => HasContinuousPdf && CapturePdfViewportAnchor() is { } anchor &&
-        (Math.Abs(anchor.X) > .001 || Math.Abs(anchor.Y) > .001)
-        ? PdfViewportPositionPrefix + JsonSerializer.Serialize(new SavedPdfViewport(anchor.Page + 1, anchor.X, anchor.Y), PositionJson)
-        : ReadPosition();
+    private string ReadPdfResumePosition()
+    {
+        if (!HasContinuousPdf || ReadPdfFullScreenLocation() is not { } viewport) return ReadPosition();
+        var anchor = pdfFullScreenLocation is { } saved && SamePdfFullScreenLocation(viewport, saved.FullScreen)
+            ? saved.Windowed.Anchor : viewport.Anchor;
+        return Math.Abs(anchor.X) > .001 || Math.Abs(anchor.Y) > .001
+            ? PdfViewportPositionPrefix + JsonSerializer.Serialize(new SavedPdfViewport(anchor.Page + 1, anchor.X, anchor.Y), PositionJson)
+            : ReadPosition();
+    }
 
     private static PdfViewportAnchor? ReadSavedPdfViewport(string? value)
     {
@@ -250,7 +255,7 @@ public partial class MainWindow
 
     private void MoveWithinContinuousPdf(double distance)
     {
-        if (!HasContinuousPdf || moving || turningPage || seekingPosition || Math.Abs(distance) < .01) return;
+        if (!HasContinuousPdf || moving || turningPage || seekingPosition || switchingReaderFullScreen || Math.Abs(distance) < .01) return;
         var start = pdfScrollRequestedOffset ?? PdfSurface.VerticalOffset;
         var requested = start + pdfScrollOverflow + distance;
         var target = Math.Clamp(requested, 0, PdfSurface.ScrollableHeight);
@@ -269,7 +274,8 @@ public partial class MainWindow
 
     private void OnContinuousPdfScrolled()
     {
-        if (!HasContinuousPdf || updatingPdfPages || moving || seekingPosition || turningPage) return;
+        // Full-screen layout can clamp the previous scroll band before new leaves are rendered.
+        if (!HasContinuousPdf || updatingPdfPages || moving || seekingPosition || turningPage || switchingReaderFullScreen) return;
         if (pdfScrollRequestedOffset is double requested && Math.Abs(requested - PdfSurface.VerticalOffset) <= .1)
             pdfScrollRequestedOffset = null;
         var pages = pdfScrollWindow!.Pages;
@@ -288,14 +294,15 @@ public partial class MainWindow
 
     private void QueueContinuousPdfRewindow()
     {
-        if (pdfScrollRewindowQueued || pdfScrollRendering || !HasContinuousPdf || closing || !continuous) return;
+        if (pdfScrollRewindowQueued || pdfScrollRendering || !HasContinuousPdf || closing || !continuous ||
+            switchingReaderFullScreen) return;
         pdfScrollRewindowQueued = true;
         _ = Dispatcher.InvokeAsync(async () =>
         {
             var extended = false;
             try
             {
-                if (pdfScrollRendering || closing || !continuous || moving || turningPage || seekingPosition ||
+                if (pdfScrollRendering || closing || !continuous || moving || turningPage || seekingPosition || switchingReaderFullScreen ||
                     pdf is not { } document || pdfScrollWindow is not { } window) return;
                 var pages = window.Pages;
                 var reserve = PdfSurface.ViewportHeight * .55;

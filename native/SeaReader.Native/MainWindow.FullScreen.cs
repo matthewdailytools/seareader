@@ -7,7 +7,7 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
-    private readonly record struct PdfFullScreenLocation(IPageBook Document, int Page, string Zoom, double X, double Y);
+    private readonly record struct PdfFullScreenLocation(IPageBook Document, string Zoom, PdfViewportAnchor Anchor);
     private ReaderFullScreenWindow? readerFullScreen;
     private bool switchingReaderFullScreen;
     private DispatcherTimer? readerFullScreenRetry;
@@ -17,7 +17,7 @@ public partial class MainWindow
 
     private bool IsReaderFullScreen => readerFullScreen?.IsActive == true;
     private bool ReaderFullScreenChangeBlocked => readerResize != null || moving || turningPage || seekingPosition ||
-        verticalReflowing || verticalScrolling;
+        verticalReflowing || verticalScrolling || pdfScrollRendering;
 
     private async void OnReaderFullScreenMenuClick(object sender, RoutedEventArgs e) =>
         await SetReaderFullScreenAsync(entering: !IsReaderFullScreen);
@@ -105,12 +105,13 @@ public partial class MainWindow
             {
                 await RenderPdfAsync();
                 if (pdfLocation is { } pdfPosition && ReferenceEquals(pdf, pdfPosition.Document) &&
-                    pdfPage == pdfPosition.Page && pdfZoom == pdfPosition.Zoom && !closing)
+                    pdfPage == pdfPosition.Anchor.Page && pdfZoom == pdfPosition.Zoom && !closing)
                 {
                     PdfSurface.UpdateLayout();
-                    RestorePdfViewportAnchor(new PdfViewportAnchor(pdfPosition.Page, pdfPosition.X, pdfPosition.Y));
+                    RestorePdfViewportAnchor(pdfPosition.Anchor);
                     if (entering && ReadPdfFullScreenLocation() is { } displayed)
                         pdfFullScreenLocation = (pdfPosition, displayed);
+                    SaveCurrentPosition();
                 }
             }
             else if (vertical)
@@ -156,6 +157,7 @@ public partial class MainWindow
         {
             if (!finishStarted && resize != null && ReferenceEquals(readerResize, resize)) ResetNativeReaderResize();
             switchingReaderFullScreen = false;
+            QueueContinuousPdfRewindow();
             QueueSpreadUpdate();
         }
     }
@@ -207,10 +209,9 @@ public partial class MainWindow
     private PdfFullScreenLocation? ReadPdfFullScreenLocation()
     {
         return pdf is { } document && CapturePdfViewportAnchor() is { } position
-            ? new PdfFullScreenLocation(document, pdfPage, pdfZoom, position.X, position.Y) : null;
+            ? new PdfFullScreenLocation(document, pdfZoom, position) : null;
     }
 
     private static bool SamePdfFullScreenLocation(PdfFullScreenLocation a, PdfFullScreenLocation b) =>
-        ReferenceEquals(a.Document, b.Document) && a.Page == b.Page && a.Zoom == b.Zoom &&
-        Math.Abs(a.X - b.X) < .0001 && Math.Abs(a.Y - b.Y) < .0001;
+        ReferenceEquals(a.Document, b.Document) && a.Zoom == b.Zoom && SamePdfViewportAnchor(a.Anchor, b.Anchor);
 }
