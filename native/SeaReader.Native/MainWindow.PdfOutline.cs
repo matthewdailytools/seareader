@@ -46,6 +46,8 @@ public partial class MainWindow
 
     private IReadOnlyList<PdfOutlineEntry>? ActivePdfOutline => ReferenceEquals(pdf, pdfOutline?.Book) ? pdfOutline?.Entries : null;
     private bool HasPdfOutline => ActivePdfOutline != null;
+    private PdfBook? pendingPdfOutline;
+    private bool IsPdfOutlinePending => pendingPdfOutline != null && ReferenceEquals(pdf, pendingPdfOutline);
 
     private static Task<PdfOutlineIndex?> ReadPdfOutlineIndexAsync(PdfBook document, CancellationToken token) =>
         Task.Run(async () =>
@@ -70,12 +72,21 @@ public partial class MainWindow
         {
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, token);
             var outline = await ReadPdfOutlineIndexAsync(document, token);
-            if (outline == null || closing || token.IsCancellationRequested || !ReferenceEquals(reading, session) ||
+            if (closing || token.IsCancellationRequested || !ReferenceEquals(reading, session) ||
                 !ReferenceEquals(pdf, document)) return;
 
+            pendingPdfOutline = null;
             pdfOutline = outline;
             UpdateReaderNavigatorEntryPoints();
             UpdateChapterProgress();
+            if (shownPanel == Panel.Contents)
+            {
+                var focus = ContentsPanel.IsKeyboardFocusWithin;
+                if (outline != null) DisplayContents(focus);
+                else if (focus)
+                    ShowReaderPanel(Panel.PdfPages, revealControls: true, returnFocus: readerPanelReturnFocus);
+                else SetContentsStatus("此 PDF 没有可用目录。按 Ctrl+T 可打开页码导航。");
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }

@@ -28,7 +28,7 @@ public partial class MainWindow
     private bool IsContentsOpen => shownPanel == Panel.Contents || IsPersistentNavigator(Panel.Contents);
     private double ContentsDockInset => ReaderStage.Margin.Left;
     private bool HasTextNovelContents => text != null && epub == null && pdf == null;
-    private bool CanShowBookContents => epub != null || HasTextNovelContents || HasPdfOutline;
+    private bool CanShowBookContents => epub != null || HasTextNovelContents || HasPdfOutline || IsPdfOutlinePending;
 
     private void PlaceContentsPanel()
     {
@@ -67,6 +67,14 @@ public partial class MainWindow
         EndContentsSession();
         var panelSession = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
         contentsSession = panelSession;
+        ContentsPinButton.IsEnabled = ContentsDetachButton.IsEnabled = !IsPdfOutlinePending;
+        if (IsPdfOutlinePending)
+        {
+            ContentsHeading.Text = "目录";
+            SetContentsStatus("正在读取 PDF 目录…");
+            if (focus) ContentsList.Focus();
+            return;
+        }
         if (HasTextNovelContents && text is { } novel)
         {
             ContentsHeading.Text = "自动目录";
@@ -171,6 +179,7 @@ public partial class MainWindow
         contentsBook = null;
         contentsPdfBook = null;
         pdfOutline = null;
+        pendingPdfOutline = null;
         chosenPdfOutlineEntry = null;
         contentsNovel = null;
         ResetNovelContentsIndex();

@@ -654,15 +654,15 @@ public partial class MainWindow
     {
         var hasContents = CanShowBookContents;
         ContentsButton.Visibility = hasContents || pdf != null ? Visibility.Visible : Visibility.Collapsed;
-        ContentsButton.Content = hasContents ? "目录" : "页码";
+        ContentsButton.Content = IsPdfOutlinePending ? "目录…" : hasContents ? "目录" : "页码";
         ContentsButton.Tag = hasContents ? nameof(Panel.Contents) : nameof(Panel.PdfPages);
-        ContentsButton.ToolTip = HasPdfOutline || pdf is FixedEpubPageBook
+        ContentsButton.ToolTip = HasPdfOutline || IsPdfOutlinePending || pdf is FixedEpubPageBook
             ? "打开目录（Ctrl+T）。Ctrl+Shift+T 浏览页面缩略图。" : epub != null
             ? "打开目录（Ctrl+T）。Alt+← / → 切换章节，Alt+↑ / ↓ 前往章首或章末。"
             : HasTextNovelContents ? "自动识别章节并打开目录（Ctrl+T）。Alt+方向键跳到章节。"
             : "输入页码（Ctrl+T），或直接浏览缩略图（Ctrl+Shift+T）。";
         AutomationProperties.SetAcceleratorKey(ContentsButton, "Ctrl+T");
-        FixedEpubPagesMenuItem.Visibility = HasPdfOutline || pdf is FixedEpubPageBook || pdf == null && CanShowPageNavigator
+        FixedEpubPagesMenuItem.Visibility = HasPdfOutline || IsPdfOutlinePending || pdf is FixedEpubPageBook || pdf == null && CanShowPageNavigator
             ? Visibility.Visible : Visibility.Collapsed;
     }
 

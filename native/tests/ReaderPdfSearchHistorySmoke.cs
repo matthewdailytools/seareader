@@ -920,6 +920,21 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => Math.Abs(surface.VerticalOffset - 93) < 1, "The PDF outline origin has a genuine nonzero viewport", 5);
             await Wait(() => Equals(contentsLauncher.Content, "目录"),
                 "Background document outline discovery enables the visible Contents action", 8);
+            var document = Read<PdfBook>(reader, "pdf");
+            var session = Read<CancellationTokenSource>(reader, "reading");
+            reader.GetType().GetField("pdfOutline", Members)!.SetValue(reader, null);
+            reader.GetType().GetField("pendingPdfOutline", Members)!.SetValue(reader, document);
+            Call(reader, "UpdateReaderNavigatorEntryPoints");
+            await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+            Require(contentsPanel.IsVisible && !pagesPanel.IsVisible &&
+                Named<TextBlock>(reader, "ContentsStatus").Text == "正在读取 PDF 目录…" &&
+                !Named<Button>(reader, "ContentsPinButton").IsEnabled,
+                "Ctrl+T opens a clearly labeled pending outline instead of jumping to page navigation.");
+            PressKey(hwnd, 0x1b);
+            await Wait(() => !contentsPanel.IsVisible, "Escape dismisses the pending outline", 5);
+            await (Task)Call(reader, "DiscoverPdfOutlineAsync", document, session)!;
+            Require(!contentsPanel.IsVisible && !pagesPanel.IsVisible && Equals(contentsLauncher.Content, "目录"),
+                "Completing discovery after Escape does not reopen either panel.");
             var origin = Viewport();
             var entries = await OpenOutline();
             var internalEntries = entries.Where(entry => Read<bool>(entry, "CanNavigate")).ToArray();

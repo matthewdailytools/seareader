@@ -457,6 +457,7 @@ public partial class MainWindow : Window
             readerBookmarksBookId = null;
             readerBookmarkPositions.Clear();
             ResetReaderAnnotations();
+            pendingPdfOutline = navigatorDock is not { IsPages: false } ? pdf as PdfBook : null;
             RestoreBookNavigatorDock(navigatorDock);
             LibrarySurface.Visibility = Visibility.Collapsed;
             ReaderSurface.Visibility = Visibility.Visible;
