@@ -175,14 +175,14 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
         RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekPageAsync(browser, page, ct), token, seek: request);
 
     internal Task<VerticalEpubState?> SeekPagePositionAsync(VerticalEpubPagePosition position, CancellationToken token,
-        VerticalSeekRequest request) => RunLayoutAsync(async (browser, ct) =>
-    {
-        var state = await VerticalEpubBrowserLayout.SeekPagePositionAsync(browser, position, ct);
-        return state == null ? null : state with { RetainedPagePosition = position };
-    }, token, retainOnMiss: true, seek: request);
+        VerticalSeekRequest request) =>
+        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekPagePositionAsync(browser, position, ct),
+            token, retainOnMiss: true, seek: request, pagePosition: position);
 
-    internal Task<VerticalEpubState?> SeekLeafAsync(int page, VerticalEpubAnchor? anchor, CancellationToken token) =>
-        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekLeafAsync(browser, page, anchor, ct), token);
+    internal Task<VerticalEpubState?> SeekLeafAsync(int page, VerticalEpubAnchor? anchor, CancellationToken token,
+        VerticalEpubPagePosition? pagePosition = null) =>
+        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekLeafAsync(browser, page, anchor, ct),
+            token, pagePosition: pagePosition);
 
     internal Task<VerticalEpubState?> SeekAsync(VerticalEpubAnchor anchor, CancellationToken token, VerticalSeekRequest request = default) =>
         RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekAsync(browser, anchor, ct), token, retainOnMiss: true, seek: request);
@@ -273,12 +273,12 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
             // Composition bounds and zoom are delivered to the browser after the WPF layout pass.
             await Task.Delay(45, ct);
             if (!await ApplyTypographyAsync(browser, typography, ct)) return null;
-            var state = await ConfigureLayoutAsync(browser, anchor, continuous, ct, pagePosition);
-            return state != null && pagePosition.HasValue ? state with { RetainedPagePosition = pagePosition } : state;
-        }, token);
+            return await ConfigureLayoutAsync(browser, anchor, continuous, ct, pagePosition);
+        }, token, pagePosition: pagePosition);
 
     private Task<VerticalEpubState?> RunLayoutAsync(Func<CoreWebView2, CancellationToken, Task<VerticalEpubState?>> run,
-        CancellationToken token, bool retainOnMiss = false, VerticalSeekRequest seek = default) => RunAsync(async (browser, ct) =>
+        CancellationToken token, bool retainOnMiss = false, VerticalSeekRequest seek = default,
+        VerticalEpubPagePosition? pagePosition = null) => RunAsync(async (browser, ct) =>
     {
         var viewport = Surface.RenderSize;
         var previous = illustrationLayout;
@@ -291,6 +291,8 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
             if (retainOnMiss && previous is { } layout && ReferenceEquals(layout.Request, request)) illustrationLayout = previous;
             return null;
         }
+        if (!state.IsContinuous && pagePosition is { IsValid: true })
+            state = state with { RetainedPagePosition = pagePosition };
         if (state.ImageCandidates.Count == 0) return state;
         state = state with { Illustrations = ReadIllustrationBounds(state, request), ImageCandidates = [] };
         if (state.Illustrations.Count > 0) illustrationLayout = (request, state, viewport);

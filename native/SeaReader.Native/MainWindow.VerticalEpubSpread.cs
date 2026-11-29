@@ -188,7 +188,9 @@ public partial class MainWindow
             SetVerticalEpubSlots(planned.HasTwoSlots, planned.FirstOnRight, hasFacing);
         try
         {
-            var first = await verticalView!.SeekLeafAsync(planned.First, requested.Page == planned.First ? requested.Anchor : null, token);
+            var firstRequested = requested.Page == planned.First;
+            var first = await verticalView!.SeekLeafAsync(planned.First, firstRequested ? requested.Anchor : null, token,
+                firstRequested ? requested.RetainedPagePosition : null);
             if (first == null || !IsCurrentVerticalChapter(source, index, token)) return null;
             VerticalEpubState? facing = null;
             if (planned.Second is int second)
@@ -207,18 +209,15 @@ public partial class MainWindow
                 else if ((measure || changedSlots || !facingWasVisible) &&
                     await facingVerticalView.ResizeAsync(null, VerticalEpubZoom, false, typography, token) == null)
                     return null;
-                facing = await facingVerticalView.SeekLeafAsync(second, requested.Page == second ? requested.Anchor : null, token);
+                var secondRequested = requested.Page == second;
+                facing = await facingVerticalView.SeekLeafAsync(second, secondRequested ? requested.Anchor : null, token,
+                    secondRequested ? requested.RetainedPagePosition : null);
                 if (facing == null || !IsCurrentVerticalChapter(source, index, token)) return null;
                 if (first.LayoutKey != facing.LayoutKey)
                 {
                     System.Diagnostics.Trace.TraceWarning($"Vertical EPUB leaf layouts differ: primary {first.LayoutKey}, facing {facing.LayoutKey}.");
                     return null;
                 }
-            }
-            if (requested.RetainedPagePosition is { } position)
-            {
-                if (facing != null && requested.Page == facing.Page) facing = facing with { RetainedPagePosition = position };
-                else first = first with { RetainedPagePosition = position };
             }
             var active = facing != null && requested.Page == facing.Page ? facing : first;
             CommitVerticalEpubLeaves(active, first, facing);

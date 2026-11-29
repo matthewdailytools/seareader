@@ -40,7 +40,7 @@ internal sealed record VerticalEpubState(string WritingMode, int Page, int PageC
     {
         if (IsContinuous) return null;
         if (RetainedPagePosition is { } retained) return retained;
-        if (Anchor != null || !HasMeasuredPages || !double.IsFinite(ScrollProgress)) return null;
+        if (Anchor != null || !double.IsFinite(ScrollProgress)) return null;
         var progress = Page == 0 ? 0 : Page == PageCount - 1 ? 1 : Math.Clamp(ScrollProgress, 0, 1);
         var position = new VerticalEpubPagePosition(LayoutKey, Page, progress);
         return position.IsValid ? position : null;
