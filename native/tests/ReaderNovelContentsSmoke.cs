@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -120,6 +121,76 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(ReferenceEquals(indexScan, Read<Task>(Read<object>(reader, "novelContentsIndex"), "Item3")),
                 "Reopening the directory and native chapter shortcuts reuse the completed scan for this decoded TXT.");
 
+            await VerifyNumericSearch();
+
+            async Task VerifyNumericSearch()
+            {
+                var search = Named<TextBox>(reader, "ReaderSearch");
+                var searchPanel = Named<FrameworkElement>(reader, "SearchPanel");
+                var results = Named<ListBox>(reader, "SearchResults");
+                Invoke(back);
+                await Wait(() => Settled() && forward.IsVisible && !back.IsVisible && body.IsKeyboardFocusWithin &&
+                    CurrentSource() == originSource && PagedLeaf() == origin,
+                    "The real Back corner supplies the original TXT leaf and an existing Forward endpoint before numeric search", 6);
+
+                var index = Read<object>(reader, "textPagination");
+                var current = IndexedRange(index, originSource);
+                var target = current.Total - 2;
+                var expected = Read<int>(Call(index, "GetPage", target, 0)!, "SourceOffset");
+                Require(Read<int>(index, "ConfirmedCount") == current.Total && current.Page < target && expected > offsets[1] &&
+                    Read<int?>(reader, "CurrentNavigatorPage") == current.Page,
+                    "The real complete page index provides a later destination distinct from the active page and prior chapter jump.");
+                var previousHistory = Read<object>(reader, "returnLocation");
+
+                await ActivatePageResult(current.Page);
+                await Wait(() => Settled() && !searchPanel.IsVisible && body.IsKeyboardFocusWithin &&
+                    CurrentSource() == originSource && PagedLeaf() == origin && forward.IsVisible && !back.IsVisible,
+                    "Selecting the current TXT page closes Search and preserves its exact painted leaf, source and prior Forward action", 6);
+                Require(Equals(previousHistory, Read<object>(reader, "returnLocation")) && NoSearchHighlight(),
+                    "A same-page number creates no history entry or text highlight.");
+
+                await ActivatePageResult(target);
+                await Wait(() => NumericPagePainted() && back.IsVisible && !forward.IsVisible,
+                    "The real layout-number search commits the correct later TXT leaf without a word-match highlight", 6);
+                var targetLeaf = PagedLeaf();
+                await CheckSavedSource(expected);
+
+                Invoke(back);
+                await Wait(() => Settled() && forward.IsVisible && !back.IsVisible && body.IsKeyboardFocusWithin &&
+                    CurrentSource() == originSource && PagedLeaf() == origin && NoSearchHighlight(),
+                    "Back from numeric search returns to the exact original TXT leaf", 6);
+                await CheckSavedSource(originSource);
+                Invoke(forward);
+                await Wait(() => NumericPagePainted() && PagedLeaf() == targetLeaf && back.IsVisible && !forward.IsVisible,
+                    "Forward returns to the same numbered TXT page and exact first visible source", 6);
+                await CheckSavedSource(expected);
+
+                async Task ActivatePageResult(int page)
+                {
+                    await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
+                    await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocused, "Ctrl+F opens the real TXT Search field", 4);
+                    search.Clear();
+                    search.Text = (page + 1).ToString(CultureInfo.InvariantCulture);
+                    PressKey(hwnd, 0x0d);
+                    await Wait(() => Read<bool>(reader, "readerSearchFinished") && results.Items.Count > 0 &&
+                        results.SelectedItem is { } item && ReferenceEquals(item, results.Items[0]) &&
+                        Read<int?>(item, "TargetPage") == page && Read<int>(item, "Length") == 0,
+                        $"Real numeric query exposes the first layout-page result for TXT page {page + 1}", 6);
+                    Require(Read<object>(Read<object>(reader, "readerSearchPageScope"), "Kind").ToString() == "Layout",
+                        "The selected number uses TXT layout-page scope.");
+                    PressKey(hwnd, 0x28);
+                    await Wait(() => results.IsKeyboardFocusWithin, "Native Down focuses the selected numeric result row", 4);
+                    PressKey(hwnd, 0x0d);
+                }
+
+                bool NumericPagePainted() => Settled() && !searchPanel.IsVisible && body.IsKeyboardFocusWithin &&
+                    Read<int?>(reader, "CurrentNavigatorPage") == target && CurrentSource() == expected && PagedLeaf().FirstOffset == expected &&
+                    SourceOnLeaf(body, Rows(reader, "visibleRows"), expected) && NoSearchHighlight();
+
+                bool NoSearchHighlight() => Read<object?>(reader, "textSearchMatch") == null &&
+                    Read<object?>(reader, "primarySearchMatch") == null;
+            }
+
             async Task<object[]> OpenContents(int current, bool useButton = false)
             {
                 if (useButton)
@@ -165,7 +236,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 var saved = await store.GetPositionAsync(book.Id) ?? throw new InvalidOperationException("TXT position was not saved.");
                 using var position = JsonDocument.Parse(saved);
                 Require(position.RootElement.GetProperty("textPosition").GetProperty("sourceOffset").GetInt32() == expected,
-                    $"SQLite retains the exact generated heading source offset {expected}.");
+                    $"SQLite retains the exact original-source offset {expected}.");
             }
         }
         finally { await CloseWindow(reader); }
