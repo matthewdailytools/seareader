@@ -31,7 +31,11 @@ public partial class MainWindow
             if (!isDedicatedReader) Title = "SeaReader";
             return;
         }
-        ReaderTitle.SetBinding(TextBlock.TextProperty, new Binding(nameof(BookLibraryDisplay.Title)) { Source = entry.Display });
+        ReaderTitle.SetBinding(TextBlock.TextProperty, new Binding(nameof(BookLibraryDisplay.Title))
+        {
+            Source = entry.Display,
+            NotifyOnTargetUpdated = true
+        });
         if (!isDedicatedReader)
             SetBinding(TitleProperty, new Binding(nameof(BookLibraryDisplay.Title)) { Source = entry.Display });
     }

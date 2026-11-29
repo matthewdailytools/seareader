@@ -25,6 +25,7 @@ internal static class ReaderTitlebarSmoke
     private const uint NonClientMove = 0x00a0;
     private const uint NonClientLeave = 0x02a2;
     private const string BookTitle = "Harbor lights and the islands across the bay on a long evening of wind and rain";
+    private const string ShortBookTitle = "Harbor lights";
 
     [STAThread]
     private static int Main(string[] args)
@@ -73,24 +74,33 @@ internal static class ReaderTitlebarSmoke
         await File.WriteAllLinesAsync(fixture, Enumerable.Range(1, 200).Select(i =>
             $"{i:D3} The harbor lamp reflected in the water. The stone walls held a quiet memory of wind."));
         var entry = await library.ImportAsync(fixture);
+        var shortFixture = Path.Combine(scratch, ShortBookTitle + ".txt");
+        await File.WriteAllLinesAsync(shortFixture, Enumerable.Range(1, 200).Select(i =>
+            $"{i:D3} New lights appeared along the cove as the first fishing boats returned to the harbor."));
+        var shortEntry = await library.ImportAsync(shortFixture);
         var managerType = assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
         var manager = Activator.CreateInstance(managerType, Members, null, [library], null)!;
 
-        foreach (var (width, height) in new[] { (1120, 650), (400, 370) })
+        foreach (var (width, height, book, expectedTitle, split) in new[]
+        {
+            (1120, 650, entry, BookTitle, false),
+            (400, 370, entry, BookTitle, true),
+            (780, 620, shortEntry, ShortBookTitle, false)
+        })
         {
             var reader = new MainWindow(library, [])
             {
                 Left = 32, Top = 32, WindowStartupLocation = WindowStartupLocation.Manual,
                 ShowActivated = false, ShowInTaskbar = false
             };
-            Call(reader, "AttachReadingWindows", manager, entry);
+            Call(reader, "AttachReadingWindows", manager, book);
             reader.Width = width;
             reader.Height = height;
             reader.Show();
             try
             {
-                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", entry)!, $"{width} DIP opens a dedicated TXT reader.");
-                await VerifyCaption(reader, width);
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!, $"{width} DIP opens a dedicated TXT reader.");
+                await VerifyCaption(reader, width, expectedTitle, split);
             }
             finally
             {
@@ -102,10 +112,11 @@ internal static class ReaderTitlebarSmoke
         }
     }
 
-    private static async Task VerifyCaption(MainWindow reader, int width)
+    private static async Task VerifyCaption(MainWindow reader, int width, string expectedTitle, bool split)
     {
         var stage = Element<FrameworkElement>(reader, "ReaderSurface");
         var paper = Element<FrameworkElement>(reader, "SpreadPageContent");
+        var header = Element<FrameworkElement>(reader, "ReaderHeader");
         var title = Element<TextBlock>(reader, "ReaderTitle");
         var leading = Element<FrameworkElement>(reader, "ReaderLeadingTools");
         var trailing = Element<FrameworkElement>(reader, "ReaderTrailingTools");
@@ -126,10 +137,15 @@ internal static class ReaderTitlebarSmoke
         try
         {
             var pagination = reader.GetType().GetField("textPagination", Members)!;
-            var wide = width > 400;
+            bool RequestedViewport() => width switch
+            {
+                1120 => stage.ActualWidth >= 960,
+                780 => stage.ActualWidth is >= 740 and <= 800,
+                _ => stage.ActualWidth is >= 360 and <= 480
+            };
             try
             {
-                await Wait(() => (wide ? stage.ActualWidth >= 960 : stage.ActualWidth is >= 360 and <= 480) && paper.ActualWidth > 0 &&
+                await Wait(() => RequestedViewport() && paper.ActualWidth > 0 &&
                     title.IsVisible && Quiet() && pagination.GetValue(reader) != null &&
                     ReadBool(reader, "HasSpread") == ReadBool(reader, "WantsSpread") && !ReadBool(reader, "moving"),
                     $"{width} DIP quiet reader layout");
@@ -152,8 +168,8 @@ internal static class ReaderTitlebarSmoke
             await Wait(() => reader.IsActive, $"{width} DIP private reader can become active");
             var nativeTitle = new StringBuilder(256);
             GetWindowText(hwnd, nativeTitle, nativeTitle.Capacity);
-            Require(title.Text == BookTitle && nativeTitle.ToString() == BookTitle &&
-                FrameworkElementAutomationPeer.CreatePeerForElement(title)?.GetName() == BookTitle,
+            Require(title.Text == expectedTitle && nativeTitle.ToString() == expectedTitle &&
+                FrameworkElementAutomationPeer.CreatePeerForElement(title)?.GetName() == expectedTitle,
                 $"{width} DIP keeps the full book name in the visible label, native window title and UI Automation.");
             var titleBounds = Bounds(stage, title);
             var paperBounds = Bounds(stage, paper);
@@ -166,7 +182,7 @@ internal static class ReaderTitlebarSmoke
                 $"{width} DIP keeps title, paper and both source positions when {operation}.");
 
             var light = CheckBackdrop();
-            if (wide)
+            if (width == 1120)
             {
                 Call(reader, "SetReaderTheme", "dark");
                 var dark = CheckBackdrop();
@@ -211,11 +227,20 @@ internal static class ReaderTitlebarSmoke
                 $"{width} DIP caption hover reveals the header and preserves its drag target.");
             var firstGroup = Bounds(stage, leading);
             var secondGroup = Bounds(stage, trailing);
-            Require(firstGroup.Right < secondGroup.Left && (wide
-                ? firstGroup.Right < titleBounds.Left && secondGroup.Left > titleBounds.Right
-                : firstGroup.Top >= titleBounds.Bottom && secondGroup.Top >= titleBounds.Bottom),
-                $"{width} DIP fits both separate tool groups alongside or below the title.");
-            foreach (var name in new[] { "SearchButton", "AppearanceButton", "BookmarkButton", "ReaderToolsButton" })
+            var titleRow = Grid.GetRow(title);
+            var leadingRow = Grid.GetRow(leading);
+            var trailingRow = Grid.GetRow(trailing);
+            Require(firstGroup.Right < secondGroup.Left && (split
+                ? leadingRow > titleRow && trailingRow > titleRow && firstGroup.Top >= titleBounds.Bottom && secondGroup.Top >= titleBounds.Bottom
+                : leadingRow == titleRow && trailingRow == titleRow && firstGroup.Right < titleBounds.Left && secondGroup.Left > titleBounds.Right),
+                $"{width} DIP places both tool groups {(split ? "on a row below the title" : "on the same row as the title")}. " +
+                $"Title {titleBounds}, leading {firstGroup}, trailing {secondGroup}.");
+            if (width == 780)
+            {
+                Require(Math.Abs(titleBounds.Left + titleBounds.Width / 2 - stage.ActualWidth / 2) < 2,
+                    "The short book title remains centered between the separated tool groups at medium width.");
+            }
+            foreach (var name in new[] { "ReaderLibraryButton", "SearchButton", "AppearanceButton", "BookmarkButton", "ReaderToolsButton" })
             {
                 var button = Element<Button>(reader, name);
                 Require(button.IsVisible && Hit(hwnd, ScreenCenter(button)) == Client,
@@ -223,17 +248,33 @@ internal static class ReaderTitlebarSmoke
             }
             CheckGeometry("revealing the toolbar");
 
+            Point? narrowBridge = null;
             if (width == 400)
             {
                 var focus = Keyboard.FocusedElement;
                 await Wait(() => preview.IsVisible, "truncated long title preview");
                 Require(!preview.IsHitTestVisible && Hit(hwnd, captionPoint) == Caption && Keyboard.FocusedElement == focus,
                     "Long title preview keeps the non-client drag hit and leaves focus alone.");
+                var previewBounds = Bounds(stage, preview);
+                Require(previewBounds.Left >= -.5 && previewBounds.Top >= 0 && previewBounds.Right <= stage.ActualWidth + .5 &&
+                    previewBounds.Bottom <= stage.ActualHeight + .5,
+                    $"Long title preview stays inside the narrow reading surface ({previewBounds}).");
+                var headerBounds = Bounds(stage, header);
+                var bridgePoint = new Point(headerBounds.Left + 12,
+                    Element<FrameworkElement>(reader, "ReadingLane").Margin.Top + 10);
+                narrowBridge = bridgePoint;
+                Require(bridgePoint.X < paperBounds.Left && bridgePoint.X < headerBounds.Right &&
+                    Hit(hwnd, stage.PointToScreen(bridgePoint)) == Client &&
+                    Call(reader, "ReadHoveredControls", bridgePoint)?.ToString() == "Header",
+                    $"The 10-DIP client bridge retains the revealed narrow toolbar outside the paper edge ({bridgePoint}).");
                 CheckGeometry("showing the long title preview");
             }
 
             SendMessage(hwnd, NonClientLeave, 0, 0);
             await Wait(() => Quiet() && !preview.IsVisible, $"{width} DIP toolbar auto-hides after native leave");
+            if (narrowBridge is { } bridge)
+                Require(Call(reader, "ReadHoveredControls", bridge)?.ToString() == "Hidden",
+                    "The narrow client bridge is inactive after the toolbar hides.");
             CheckGeometry("auto-hiding the toolbar");
 
             if (width == 400)

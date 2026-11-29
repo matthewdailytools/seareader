@@ -13,8 +13,8 @@
         <SolidColorBrush x:Key="PaperSurface" Color="#F7FAF9"/>
         <SolidColorBrush x:Key="ToolbarSurface" Color="#F7FAF9"/>
         <SolidColorBrush x:Key="FloatingReaderSurface" Color="#EBF7FAF9"/>
-        <SolidColorBrush x:Key="ReaderHeaderSurface" Color="#91FFFFFF"/>
-        <SolidColorBrush x:Key="ReaderHeaderOutline" Color="#1E718786"/>
+        <SolidColorBrush x:Key="ReaderHeaderSurface" Color="#BCFAFCFC"/>
+        <SolidColorBrush x:Key="ReaderHeaderOutline" Color="Transparent"/>
         <SolidColorBrush x:Key="MainInk" Color="#202F34"/>
         <SolidColorBrush x:Key="MutedInk" Color="#53676C"/>
         <SolidColorBrush x:Key="BorderInk" Color="#CAD7D7"/>
@@ -88,7 +88,7 @@
             <Setter Property="Background" Value="{DynamicResource ReaderHeaderSurface}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource ReaderHeaderOutline}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="CornerRadius" Value="11"/>
             <Setter Property="Padding" Value="2,1"/>
         </Style>
         <Style x:Key="ReaderHeaderGlyph" TargetType="TextBlock">
@@ -1285,7 +1285,8 @@
                     </Border>
                     <TextBlock x:Name="ReaderTitle" Grid.ColumnSpan="3" TextAlignment="Center" HorizontalAlignment="Center"
                                TextTrimming="CharacterEllipsis" Visibility="Collapsed" VerticalAlignment="Center"
-                               IsHitTestVisible="False" FontSize="13" FontWeight="Medium" SizeChanged="OnReaderTitleSizeChanged">
+                               IsHitTestVisible="False" FontSize="13" FontWeight="Medium" SizeChanged="OnReaderTitleSizeChanged"
+                               Binding.TargetUpdated="OnReaderTitleChanged">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
@@ -1382,7 +1383,7 @@
                             </Button>
                           </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource ReaderHeaderGroup}" Margin="7,0,0,0">
+                        <Border Style="{StaticResource ReaderHeaderGroup}" Margin="9,0,0,0">
                             <Button x:Name="BookmarkButton" Style="{StaticResource ReaderHeaderAction}" Click="OnToggleBookmark"
                                     Content="书签" ToolTip="添加或移除当前位置的书签（Ctrl+D）"
                                     AutomationProperties.Name="添加当前位置为书签" AutomationProperties.AcceleratorKey="Ctrl+D">
@@ -1415,7 +1416,7 @@
                     HorizontalAlignment="Center" VerticalAlignment="Top" MaxWidth="440" Padding="12,7"
                     Background="{DynamicResource ToolbarSurface}" BorderBrush="{DynamicResource ReaderPaperBorder}"
                     BorderThickness="1" CornerRadius="6">
-                <TextBlock Text="{Binding Text, ElementName=ReaderTitle}" TextWrapping="Wrap" FontSize="13"/>
+                <TextBlock Text="{Binding Text, ElementName=ReaderTitle}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" FontSize="13"/>
             </Border>
 
             <Border x:Name="SearchPanel" Grid.RowSpan="2" Panel.ZIndex="4" Visibility="Collapsed"

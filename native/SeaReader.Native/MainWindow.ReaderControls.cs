@@ -550,6 +550,7 @@ public partial class MainWindow
     {
         if (sliderBookPages != null) AbortPositionPreview();
         UpdateReaderHeaderDensity(e.NewSize.Width);
+        if (ReaderTitlePreview.IsVisible) ShowReaderTitlePreview();
         if (shownPanel != null) UpdatePanelPlacement();
         if (AppearancePopup?.IsOpen == true) UpdateAppearancePopupBounds();
         QueueSpreadUpdate();

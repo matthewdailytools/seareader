@@ -1085,7 +1085,7 @@ public partial class MainWindow : Window
 
     private ReaderControls ReadHoveredControls(Point point)
     {
-        if (IsReaderCaptionHoverTarget(point)) return ReaderControls.Header;
+        if (IsReaderCaptionHoverTarget(point) || IsReaderCaptionToolsBridge(point)) return ReaderControls.Header;
         point = ReaderSurface.TranslatePoint(point, SpreadPageContent);
         var paper = SpreadPageContent.RenderSize;
         if (InlineSelectionCard.IsMouseOver || LeftPageEdge.IsMouseOver || RightPageEdge.IsMouseOver ||

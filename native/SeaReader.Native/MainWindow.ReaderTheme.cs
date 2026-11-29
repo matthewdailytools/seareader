@@ -134,8 +134,8 @@ public partial class MainWindow
         BrushColor("PaperSurface", dark ? "#233237" : sepia ? "#F9F1E0" : "#F7FAF9");
         BrushColor("ToolbarSurface", dark ? "#233237" : sepia ? "#FAF2E2" : "#F7FAF9");
         BrushColor("FloatingReaderSurface", dark ? "#EB233237" : sepia ? "#EBFAF2E2" : "#EBF7FAF9");
-        BrushColor("ReaderHeaderSurface", dark ? "#982E3F43" : sepia ? "#9AFFF9EE" : "#91FFFFFF");
-        BrushColor("ReaderHeaderOutline", dark ? "#335F777C" : sepia ? "#2C9C8868" : "#1E718786");
+        BrushColor("ReaderHeaderSurface", dark ? "#D028373C" : sepia ? "#D0FCF4E4" : "#BCFAFCFC");
+        BrushColor("ReaderHeaderOutline", Colors.Transparent);
         BrushColor("MainInk", dark ? "#E7F0EF" : sepia ? "#3E3222" : "#202F34");
         BrushColor("MutedInk", dark ? "#AAC0C2" : sepia ? "#6B5840" : "#53676C");
         BrushColor("BorderInk", dark ? "#41565B" : sepia ? "#D7C8AD" : "#CAD7D7");
