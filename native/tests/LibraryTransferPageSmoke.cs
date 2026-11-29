@@ -109,7 +109,9 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(Hosted(preview), "The download and temporary preview use the original library HWND.");
             Require((await store.ListAsync()).Count == books.Count, "Temporary reading leaves the file outside the library until import.");
 
-            Invoke(Named<Button>(preview, "ImportButton"));
+            var import = Named<Button>(preview, "ImportButton");
+            await Wait(() => import.IsEnabled, "The finished preview enables import", 6);
+            Invoke(import);
             await Wait(() => Named<TextBlock>(preview, "Status").Text.Contains("加入书库"), "The inline preview imports via the native queue", 8);
             var imported = (await store.ListAsync()).Single(entry => books.All(existing => existing.Id != entry.Id));
             Require(imported.Title == bookTitle, "RSS enclosure title survives the download and preview import.");
