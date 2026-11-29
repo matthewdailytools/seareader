@@ -113,7 +113,12 @@ internal static partial class ReaderStartupSpreadSmoke
                 await Wait(() => Settled() && applied() && State() is { } changed && changed.LayoutKey != before.LayoutKey,
                     $"{phase} creates a distinct measured native page layout", 12);
                 var after = State()!.Value;
-                var painted = await ReadBrowser(browser);
+                CheckBlank(after, await ReadBrowser(browser), phase);
+                return after;
+            }
+
+            void CheckBlank(BlankVerticalPage after, BlankBrowserPage painted, string phase)
+            {
                 var expectedOffset = original.Offset / original.Extent * after.Extent;
                 Require(after.Page > 0 && after.Page < after.Count - 1 && !after.Anchored && painted.Mode == "vertical-rl" &&
                     painted.FillsViewport && !painted.VisibleProse &&
@@ -121,7 +126,6 @@ internal static partial class ReaderStartupSpreadSmoke
                     Math.Abs(after.Offset - expectedOffset) <= after.Width + 2,
                     $"{phase} keeps the actual browser within one new page of the original normalized blank region. " +
                     $"Origin {original}; after {after}; expected axis {expectedOffset:F1}; browser {painted}.");
-                return after;
             }
 
             async Task VerifyReopen(BlankVerticalPage lastWindow)
@@ -155,8 +159,69 @@ internal static partial class ReaderStartupSpreadSmoke
                         resumedBrowser.FillsViewport && !resumedBrowser.VisibleProse &&
                         Math.Abs(resumedBrowser.Offset - lastBrowser.Offset) < 1,
                         $"Reopening restores the same real blank page {lastWindow.Page + 1}, with browser axis {lastBrowser.Offset:F1} in the changed layout.");
+                    await VerifyLayoutChoices(reopened, lastWindow);
                 }
                 finally { await CloseWindow(reopened); }
+            }
+
+            async Task VerifyLayoutChoices(MainWindow window, BlankVerticalPage narrow)
+            {
+                (window.Width, window.Height) = (960, 620);
+                await Wait(() => SettledReader(window) && Math.Abs(window.ActualWidth - 960) < 3 &&
+                    ReadBlankState(window) is { } layout && layout.LayoutKey != narrow.LayoutKey,
+                    "The reopened window has actual wide dimensions with its original single-page preference", 10);
+                var wideSingle = ReadBlankState(window)!.Value;
+                var primaryHost = Named<ContentControl>(window, "VerticalEpubHost");
+                var facingHost = Named<ContentControl>(window, "FacingVerticalEpubHost");
+                var primaryView = Read<object>(window, "verticalView");
+                var primarySurface = Read<FrameworkElement>(primaryView, "Surface");
+                var primaryBrowser = Read<object>(primarySurface, "CoreWebView2");
+                var wideBrowser = await ReadBrowser(primaryBrowser);
+                CheckBlank(wideSingle, wideBrowser, "Wide single page");
+
+                var wideHandle = Handle(window);
+                SetActiveWindow(wideHandle);
+                if (!window.IsActive) SendResizeMessage(wideHandle, 0x0006, 1, 0);
+                Call(window, "FocusReadingSurface");
+                await Wait(() => window.IsActive && primaryHost.IsKeyboardFocusWithin, "The wide reader body has real keyboard focus", 5);
+                PressKey(wideHandle, 0x75); // VK_F6
+                var wideAa = Named<Button>(window, "AppearanceButton");
+                var widePopup = Named<Popup>(window, "AppearancePopup");
+                var wideFont = Named<Slider>(window, "FontSizeSlider");
+                var singleChoice = Named<RadioButton>(window, "ReaderLayoutSingle");
+                var doubleChoice = Named<RadioButton>(window, "ReaderLayoutDouble");
+                await Wait(() => wideAa.IsVisible && wideAa.IsEnabled, "Actual F6 reveals the wide reader Aa button", 5);
+                Invoke(wideAa);
+                await Wait(() => widePopup.IsOpen && wideFont.IsKeyboardFocusWithin && singleChoice.IsChecked == true && doubleChoice.IsVisible,
+                    "The real Aa popup reports Single and exposes the Double layout control", 5);
+
+                Select(doubleChoice);
+                await Wait(() => widePopup.IsOpen && doubleChoice.IsChecked == true && SettledReader(window, paired: true) &&
+                    Read<object?>(window, "verticalFacingState") != null, "Choosing Double mounts two actual vertical reading leaves", 12);
+                var facingView = Read<object>(window, "facingVerticalView");
+                var facingSurface = Read<FrameworkElement>(facingView, "Surface");
+                var facingBrowser = Read<object>(facingSurface, "CoreWebView2");
+                var firstPage = Read<int>(window, "VerticalFirstPage");
+                var lastPage = Read<int>(window, "VerticalLastPage");
+                var wideDouble = ReadBlankState(window)!.Value;
+                var activeHost = Read<ContentControl>(window, "ActiveVerticalEpubHost");
+                var lane = Named<FrameworkElement>(window, "ReadingLane");
+                Require(lastPage == firstPage + 1 && wideDouble.Page >= firstPage && wideDouble.Page <= lastPage &&
+                    primaryHost.IsAncestorOf(primarySurface) && facingHost.IsAncestorOf(facingSurface) &&
+                    !ReferenceEquals(primaryBrowser, facingBrowser) && Painted(primarySurface) && Painted(facingSurface) &&
+                    Bounds(lane, facingHost).Right < Bounds(lane, primaryHost).Left,
+                    $"The actual RTL spread displays two distinct WebView2 controllers on consecutive pages {firstPage + 1} and {lastPage + 1}.");
+                CheckBlank(wideDouble, await ReadBrowser(ReferenceEquals(activeHost, facingHost) ? facingBrowser : primaryBrowser), "Aa Double");
+
+                Select(singleChoice);
+                await Wait(() => widePopup.IsOpen && singleChoice.IsChecked == true && SettledReader(window) &&
+                    Read<object?>(window, "verticalFacingState") == null && ReadBlankState(window) is { } singleAgain &&
+                    singleAgain.LayoutKey == wideSingle.LayoutKey, "Choosing Single restores the exact original wide single-leaf layout", 12);
+                var returned = ReadBlankState(window)!.Value;
+                var returnedBrowser = await ReadBrowser(primaryBrowser);
+                Require(returned.Page == wideSingle.Page && Math.Abs(returnedBrowser.Offset - wideBrowser.Offset) < 1,
+                    $"Aa Single restores the exact original wide blank page {wideSingle.Page + 1} and browser axis {wideBrowser.Offset:F1}.");
+                CheckBlank(returned, returnedBrowser, "Aa Single again");
             }
 
             async Task<BlankBrowserPage> ReadBrowser(object controller)
@@ -210,10 +275,10 @@ internal static partial class ReaderStartupSpreadSmoke
 
         bool Settled() => SettledReader(reader);
 
-        static bool SettledReader(MainWindow window) => !Read<bool>(window, "moving") && !Read<bool>(window, "turningPage") &&
+        static bool SettledReader(MainWindow window, bool paired = false) => !Read<bool>(window, "moving") && !Read<bool>(window, "turningPage") &&
             !Read<bool>(window, "seekingPosition") && !Read<bool>(window, "switchingReaderFullScreen") &&
             !Read<bool>(window, "verticalReflowing") && !Read<bool>(window, "verticalResizeQueued") &&
-            Painted(Named<FrameworkElement>(window, "VerticalEpubHost")) && !Painted(Named<FrameworkElement>(window, "FacingVerticalEpubHost")) &&
+            Painted(Named<FrameworkElement>(window, "VerticalEpubHost")) && Painted(Named<FrameworkElement>(window, "FacingVerticalEpubHost")) == paired &&
             !Painted(Named<FrameworkElement>(window, "ReaderResizeSurface"));
     }
 
