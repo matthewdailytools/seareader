@@ -218,7 +218,7 @@ public partial class MainWindow
         if (readingWindows is not { } manager || closing) return;
         SaveCurrentPosition();
         await FlushPositionAsync();
-        if (!closing) manager.ShowLibrary();
+        if (!closing) manager.ReturnToLibrary(this);
     }
 
     internal void ShowLibraryFailure(string message) => SetLibraryStatus(message);
