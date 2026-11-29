@@ -80,6 +80,30 @@ internal static partial class ReaderStartupSpreadSmoke
                     await Wait(() => !contents.IsVisible && !Read<bool>(reader, "moving") && Read<int>(reader, "chapter") == target &&
                         ExtraFormatBody(reader).Contains("Test page 2", StringComparison.Ordinal),
                         "The actual Kindle contents row navigates to its authored chapter", 8);
+                    await ModifiedKey(reader, handle, Key.T, ModifierKeys.Control);
+                    await Wait(() => contents.IsVisible && contents.HasItems, "The Kindle directory reopens", 7);
+                    Invoke(Named<Button>(reader, "ContentsPinButton"));
+                    await Wait(() => Read<bool>(reader, "contentsPinned") &&
+                        Named<FrameworkElement>(reader, "ReaderStage").Margin.Left > 0,
+                        "The Kindle directory reserves space on the left of the reader", 7);
+                    Invoke(Named<Button>(reader, "ContentsDetachButton"));
+                    Window? navigator = null;
+                    await Wait(() => (navigator = Window.GetWindow(contents)) is { IsVisible: true } &&
+                        ReferenceEquals(navigator.Owner, reader),
+                        "The Kindle directory can move into its own window", 7);
+                    await Wait(() => navigator!.IsActive && contents.IsKeyboardFocusWithin,
+                        "The detached Kindle directory receives keyboard focus", 7);
+                    var navigatorHandle = new System.Windows.Interop.WindowInteropHelper(navigator!).Handle;
+                    PressKey(navigatorHandle, 0x75); // VK_F6
+                    await Wait(() => reader.IsActive && !navigator!.IsActive,
+                        "F6 returns keyboard navigation to the reader without closing the directory", 7);
+                    await ModifiedKey(reader, handle, Key.F6, ModifierKeys.Shift);
+                    await Wait(() => navigator!.IsActive && contents.IsKeyboardFocusWithin,
+                        "Shift+F6 restores focus to the detached Kindle directory", 7);
+                    await ModifiedKey(reader, navigatorHandle, Key.T, ModifierKeys.Control);
+                    await Wait(() => !navigator!.IsVisible && !contents.IsVisible && !Read<bool>(reader, "moving") &&
+                        Read<int>(reader, "chapter") == target && ExtraFormatBody(reader).Contains("Test page 2", StringComparison.Ordinal),
+                        "Closing the detached Kindle directory preserves the current chapter and visible text", 8);
                 }
                 await CloseWindow(reader);
             }

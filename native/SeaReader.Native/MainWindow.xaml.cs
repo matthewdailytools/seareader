@@ -1518,7 +1518,8 @@ public partial class MainWindow : Window
         if (panel == Panel.PdfPages && !CanShowPageNavigator || panel == Panel.Contents && !CanShowBookContents) return;
         if (IsPersistentNavigator(panel))
         {
-            if (detachedNavigation == panel) detachedNavigatorWindow?.Activate();
+            if (detachedNavigation == panel && detachedNavigatorWindow is { } navigator)
+                ReaderWindowManager.Activate(navigator, this);
             FocusActiveReaderPanel(panel, PanelContent(panel), persistentNavigatorFocus);
             return;
         }

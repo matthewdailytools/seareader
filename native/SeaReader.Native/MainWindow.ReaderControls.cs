@@ -107,11 +107,16 @@ public partial class MainWindow
         else return false;
 
         e.Handled = true;
-        if (e.IsRepeat) return true;
+        if (e.IsRepeat || closing) return true;
         var launcher = CaptureReaderShortcutLauncher();
         ReaderToolsButton.ContextMenu.IsOpen = false;
         ClosePageJump();
-        if (DockedNavigation == navigation) ClosePersistentReaderNavigator(focus: true, remember: true);
+        if (detachedNavigation is { } detached && detachedNavigatorWindow is { IsActive: true })
+        {
+            if (detached == navigation) ClosePersistentReaderNavigator(focus: true);
+            else SwitchReaderNavigator(detached);
+        }
+        else if (DockedNavigation == navigation) ClosePersistentReaderNavigator(focus: true, remember: true);
         else if (shownPanel != navigation) ShowReaderPanel(navigation, revealControls: true, focusThumbnail: thumbnails, returnFocus: launcher);
         else if (thumbnails && !PdfThumbnailList.IsKeyboardFocusWithin) FocusSelectedPdfThumbnail();
         else ClosePanel();
@@ -653,8 +658,7 @@ public partial class MainWindow
     private void UpdateReaderNavigatorEntryPoints()
     {
         var hasContents = CanShowBookContents;
-        ContentsPagesButton.Visibility = PageNavigatorContentsButton.Visibility =
-            CanSwitchFixedPageNavigator ? Visibility.Visible : Visibility.Collapsed;
+        UpdateReaderNavigatorSwitchActions();
         ContentsButton.Visibility = hasContents || pdf != null ? Visibility.Visible : Visibility.Collapsed;
         ContentsButton.Content = IsPdfOutlinePending ? "目录…" : hasContents ? "目录" : "页码";
         ContentsButton.Tag = hasContents ? nameof(Panel.Contents) : nameof(Panel.PdfPages);

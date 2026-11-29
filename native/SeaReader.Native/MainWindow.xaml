@@ -2280,7 +2280,7 @@
                             <TextBlock x:Name="ContentsHeading" Text="目录" FontSize="15" FontWeight="SemiBold"
                                        Foreground="{DynamicResource MainInk}" AutomationProperties.HeadingLevel="Level2"/>
                             <Button x:Name="ContentsPagesButton" Content="缩略图" HorizontalAlignment="Left" Padding="4,1"
-                                    Style="{StaticResource ReaderAction}" Visibility="Collapsed" Click="OnSwitchFixedPageNavigator"/>
+                                    Style="{StaticResource ReaderAction}" Visibility="Collapsed" Click="OnSwitchReaderNavigator"/>
                         </StackPanel>
                     </DockPanel>
                     <TextBlock x:Name="ContentsStatus" Grid.Row="1" Visibility="Collapsed" Margin="2,0,2,5"
@@ -2396,7 +2396,7 @@
                             <TextBlock x:Name="PageNavigatorTitle" Text="页面" FontSize="15" FontWeight="SemiBold"
                                        Foreground="{DynamicResource MainInk}" AutomationProperties.HeadingLevel="Level2"/>
                             <Button x:Name="PageNavigatorContentsButton" Content="目录" HorizontalAlignment="Left" Padding="4,1"
-                                    Style="{StaticResource ReaderAction}" Visibility="Collapsed" Click="OnSwitchFixedPageNavigator"/>
+                                    Style="{StaticResource ReaderAction}" Visibility="Collapsed" Click="OnSwitchReaderNavigator"/>
                         </StackPanel>
                     </DockPanel>
                     <DockPanel x:Name="JumpPanel" Grid.Row="1" Margin="2,0,0,9">

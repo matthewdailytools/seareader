@@ -5,7 +5,7 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
-    private enum ReaderFocusArea { Body, Tools, DockedNavigation, Panel, Progress }
+    private enum ReaderFocusArea { Body, Tools, Navigation, Panel, Progress }
 
     private const int ReaderFocusAreaCount = (int)ReaderFocusArea.Progress + 1;
     private FrameworkElement? readerPanelKeyboardTarget;
@@ -22,6 +22,12 @@ public partial class MainWindow
             InlineSelectionCard.IsKeyboardFocusWithin || previewingPosition ||
             shownPanel == Panel.Encoding && EncodingPicker.IsDropDownOpen) return true;
 
+        MoveReaderAreaFocus(modifiers);
+        return true;
+    }
+
+    private void MoveReaderAreaFocus(ModifierKeys modifiers)
+    {
         var opened = shownPanel;
         var panel = opened is { } active ? ReaderPanel.IsVisible ? ReaderPanel : PanelContent(active) : null;
         var current = ReaderFocusArea.Body;
@@ -30,7 +36,7 @@ public partial class MainWindow
             current = ReaderFocusArea.Panel;
             readerPanelKeyboardTarget = Keyboard.FocusedElement as FrameworkElement;
         }
-        else if (ReaderDockedNavigatorHasFocus) current = ReaderFocusArea.DockedNavigation;
+        else if (ReaderDockedNavigatorHasFocus || detachedNavigatorWindow is { IsActive: true }) current = ReaderFocusArea.Navigation;
         else if (ReaderHeader.IsKeyboardFocusWithin || CloseReaderWindowButton.IsKeyboardFocusWithin) current = ReaderFocusArea.Tools;
         else if (ReaderProgressHasFocus) current = ReaderFocusArea.Progress;
 
@@ -40,11 +46,12 @@ public partial class MainWindow
             var next = (ReaderFocusArea)(((int)current + direction * distance + ReaderFocusAreaCount) % ReaderFocusAreaCount);
             if (FocusReaderArea(next, opened, panel)) break;
         }
-        return true;
     }
 
     private bool FocusReaderArea(ReaderFocusArea area, Panel? opened, FrameworkElement? panel)
     {
+        if (area != ReaderFocusArea.Navigation && !IsActive)
+            ReaderWindowManager.Activate(this, detachedNavigatorWindow);
         switch (area)
         {
             case ReaderFocusArea.Body:
@@ -55,8 +62,14 @@ public partial class MainWindow
             case ReaderFocusArea.Tools:
                 return FocusReaderToolArea(ReaderControls.Header,
                     () => FocusReaderAreaControl(SearchButton) || FocusReaderAreaControl(AppearanceButton));
-            case ReaderFocusArea.DockedNavigation:
-                return DockedNavigation is { } docked && FocusReaderPanelArea(docked, PanelContent(docked), persistentNavigatorFocus);
+            case ReaderFocusArea.Navigation:
+                if (DockedNavigation is { } docked)
+                    return FocusReaderPanelArea(docked, PanelContent(docked), persistentNavigatorFocus);
+                if (detachedNavigation is not { } detached || detachedNavigatorWindow is not { IsVisible: true } navigator)
+                    return false;
+                ReaderWindowManager.Activate(navigator, this);
+                if (!navigator.IsActive) return false;
+                return FocusReaderPanelArea(detached, PanelContent(detached), persistentNavigatorFocus) || navigator.IsActive;
             case ReaderFocusArea.Panel:
                 return opened is { } active && panel != null && FocusReaderPanelArea(active, panel, readerPanelKeyboardTarget);
             case ReaderFocusArea.Progress:

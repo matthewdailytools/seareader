@@ -43,19 +43,33 @@ public partial class MainWindow
         ChangeNavigatorPlacement(panel, detachedNavigation == panel ? NavigatorPlacement.Floating : NavigatorPlacement.Detached);
     }
 
-    private (CancellationTokenSource Session, string Text, int Start, int Length)? pdfNavigatorDraft;
+    private (CancellationTokenSource Session, int? Chapter, string Text, int Start, int Length)? pdfNavigatorDraft;
 
     private bool CanSwitchFixedPageNavigator => HasPdfOutline || pdf is FixedEpubPageBook;
+    private bool CanSwitchToContents => CanSwitchFixedPageNavigator || pdf == null && CanShowBookContents;
+    private bool CanSwitchToThumbnails => CanSwitchToContents && CanShowPageNavigator;
 
-    private void OnSwitchFixedPageNavigator(object sender, RoutedEventArgs e)
+    private void UpdateReaderNavigatorSwitchActions()
     {
-        if (!CanSwitchFixedPageNavigator || closing || sender is not Button button) return;
+        ContentsPagesButton.Visibility = CanSwitchToThumbnails ? Visibility.Visible : Visibility.Collapsed;
+        PageNavigatorContentsButton.Visibility = CanSwitchToContents ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnSwitchReaderNavigator(object sender, RoutedEventArgs e)
+    {
+        if (closing || sender is not Button button) return;
         var source = ReferenceEquals(button, ContentsPagesButton) ? Panel.Contents : Panel.PdfPages;
+        SwitchReaderNavigator(source);
+    }
+
+    private void SwitchReaderNavigator(Panel source)
+    {
+        if (source == Panel.Contents ? !CanSwitchToThumbnails : !CanSwitchToContents) return;
         var target = source == Panel.Contents ? Panel.PdfPages : Panel.Contents;
         (string Text, int Start, int Length)? outgoingDraft = source == Panel.PdfPages && JumpInput.Text != pageNavigatorNumber
             ? (JumpInput.Text, JumpInput.SelectionStart, JumpInput.SelectionLength) : null;
         var savedDraft = source == Panel.Contents && pdfNavigatorDraft is { } draft &&
-            ReferenceEquals(draft.Session, contentsSession) ? pdfNavigatorDraft : null;
+            ReferenceEquals(draft.Session, contentsSession) && draft.Chapter == PageNavigatorChapter ? pdfNavigatorDraft : null;
         pdfNavigatorDraft = null;
         var docked = DockedNavigation == source;
         var detached = detachedNavigation == source;
@@ -107,7 +121,8 @@ public partial class MainWindow
             SetPdfJumpError("");
             SetPageNavigatorInput(CurrentNavigatorPage);
             PageThumbnailStatus.Visibility = Visibility.Collapsed;
-            DisplayPdfThumbnails();
+            if (pdf != null) DisplayPdfThumbnails();
+            else RefreshReflowThumbnailPanel();
             FocusSelectedPdfThumbnail();
         }
         FinishSwitch();
@@ -115,7 +130,7 @@ public partial class MainWindow
         void FinishSwitch()
         {
             if (target == Panel.Contents && outgoingDraft is { } input && contentsSession is { } session)
-                pdfNavigatorDraft = (session, input.Text, input.Start, input.Length);
+                pdfNavigatorDraft = (session, PageNavigatorChapter, input.Text, input.Start, input.Length);
             else if (target == Panel.PdfPages && savedDraft is { } saved && PdfNavigationPanel.IsVisible)
             {
                 JumpInput.Text = saved.Text;
@@ -401,12 +416,8 @@ public partial class MainWindow
             e.Handled = true;
             ClosePersistentReaderNavigator(focus: true);
         }
-        else if (e.Key == Key.F6 && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift)
-        {
-            e.Handled = true;
-            Activate();
-            FocusReadingSurface();
-        }
+        else if (!HandleReaderAreaShortcut(e, Keyboard.Modifiers))
+            HandleReaderNavigationShortcut(e, Keyboard.Modifiers);
     }
 
     private void OnDetachedNavigatorClosing(object? sender, CancelEventArgs e)

@@ -42,6 +42,7 @@ public partial class MainWindow
 
     private void RefreshReflowThumbnailPanel()
     {
+        if (pdf == null) UpdateReaderNavigatorSwitchActions();
         if (!IsPageNavigatorOpen || pdf != null) return;
         if (!CanShowPageNavigator)
         {

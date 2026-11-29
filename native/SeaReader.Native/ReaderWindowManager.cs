@@ -233,7 +233,7 @@ internal sealed partial class ReaderWindowManager(LibraryStore store)
         _ = current.RefreshSharedLibraryAsync();
     }
 
-    private static void Activate(MainWindow window, MainWindow? origin = null)
+    internal static void Activate(Window window, Window? origin = null)
     {
         if (!window.IsVisible) return;
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
