@@ -991,6 +991,29 @@ internal static partial class ReaderStartupSpreadSmoke
                 Read<bool>(departure, "IsCurrent") && back.IsVisible,
                 "The direct root destination opens sheet one and keeps the dock visible while returning reading focus", 8);
 
+            var dockInset = Named<FrameworkElement>(reader, "ReaderStage").Margin.Left;
+            var dockPosition = Viewport();
+            Invoke(Named<Button>(reader, "ContentsPagesButton"));
+            await Wait(() => pagesPanel.IsVisible && !contentsPanel.IsVisible && Read<bool>(reader, "pageNavigatorPinned") &&
+                thumbnails.Items.Count == 3, "The switch replaces the docked outline with thumbnails", 6);
+            Require(Named<FrameworkElement>(reader, "ReaderStage").Margin.Left == dockInset && SamePdfViewport(Viewport(), dockPosition),
+                "Docked view switching preserves the lane width and original position.");
+            Invoke(Named<Button>(reader, "PageNavigatorContentsButton"));
+            await Wait(() => contentsPanel.IsVisible && !pagesPanel.IsVisible && Read<bool>(reader, "contentsPinned"),
+                "Switching back restores the outline in the same dock", 6);
+            Invoke(Named<Button>(reader, "ContentsDetachButton"));
+            await Wait(() => Read<Window?>(reader, "detachedNavigatorWindow") is { IsVisible: true }, "The outline detaches", 6);
+            var child = Read<Window>(reader, "detachedNavigatorWindow");
+            Invoke(Named<Button>(reader, "ContentsPagesButton"));
+            await Wait(() => pagesPanel.IsVisible && !contentsPanel.IsVisible && Equals(Read<object>(reader, "detachedNavigation").ToString(), "PdfPages"),
+                "The detached tool switches to thumbnails", 6);
+            Require(ReferenceEquals(child, Read<Window>(reader, "detachedNavigatorWindow")) && child.IsVisible,
+                "Switching a detached navigator keeps the same owned window.");
+            Invoke(Named<Button>(reader, "PageNavigatorContentsButton"));
+            await Wait(() => contentsPanel.IsVisible && !pagesPanel.IsVisible, "The same detached tool switches back to Contents", 6);
+            Invoke(Named<Button>(reader, "ContentsPinButton"));
+            await Wait(() => Read<bool>(reader, "contentsPinned") && !child.IsVisible, "The switched tool returns to its book's dock", 6);
+
             Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", plain)!, "The same reader opens a second PDF without an authored outline.");
             Call(reader, "FocusReadingSurface");
             await Wait(() => PdfReady(0) && Layer().IsKeyboardFocusWithin,

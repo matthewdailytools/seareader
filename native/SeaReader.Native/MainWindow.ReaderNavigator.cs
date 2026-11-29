@@ -43,6 +43,65 @@ public partial class MainWindow
         ChangeNavigatorPlacement(panel, detachedNavigation == panel ? NavigatorPlacement.Floating : NavigatorPlacement.Detached);
     }
 
+    private void OnSwitchPdfNavigator(object sender, RoutedEventArgs e)
+    {
+        if (!HasPdfOutline || closing || sender is not Button button) return;
+        var source = ReferenceEquals(button, ContentsPagesButton) ? Panel.Contents : Panel.PdfPages;
+        var target = source == Panel.Contents ? Panel.PdfPages : Panel.Contents;
+        var docked = DockedNavigation == source;
+        var detached = detachedNavigation == source;
+        if (!docked && !detached)
+        {
+            var launcher = readerPanelReturnFocus;
+            if (shownPanel == source && IsPersistentNavigator(target)) ClosePanel(focus: false);
+            ShowReaderPanel(target, revealControls: true, focusThumbnail: true, returnFocus: launcher);
+            return;
+        }
+
+        if (shownPanel == target) ClosePanel(focus: false);
+        if (source == Panel.Contents) EndContentsSession();
+        else SuspendPdfThumbnails();
+        var previous = PanelContent(source);
+        var next = PanelContent(target);
+        previous.Visibility = Visibility.Collapsed;
+        SetNavigatorViewMode(source, NavigatorPlacement.Floating);
+        persistentNavigatorFocus = null;
+        if (docked)
+        {
+            contentsPinned = target == Panel.Contents;
+            pageNavigatorPinned = target == Panel.PdfPages;
+            SetNavigatorViewMode(target, NavigatorPlacement.Docked);
+            PlaceDockedReaderNavigator(next);
+            RememberReaderNavigatorDock();
+        }
+        else if (detachedNavigatorWindow is { Content: Grid host } window)
+        {
+            if (source == Panel.PdfPages) host.UnregisterName(nameof(JumpInput));
+            host.Children.Remove(previous);
+            ReaderSurface.Children.Insert(detachedNavigatorIndex, previous);
+            detachedNavigatorIndex = ReaderSurface.Children.IndexOf(next);
+            ReaderSurface.Children.Remove(next);
+            if (target == Panel.PdfPages) host.RegisterName(nameof(JumpInput), JumpInput);
+            detachedNavigation = target;
+            SetNavigatorViewMode(target, NavigatorPlacement.Detached);
+            next.Width = double.NaN;
+            next.Margin = new Thickness(6);
+            host.Children.Add(next);
+            window.Title = $"{(target == Panel.Contents ? "目录" : "页面导航")} · {book?.Display.Title}";
+        }
+
+        next.Visibility = Visibility.Visible;
+        if (target == Panel.Contents) DisplayContents();
+        else
+        {
+            SetPdfJumpError("");
+            SetPageNavigatorInput(CurrentNavigatorPage);
+            PageThumbnailStatus.Visibility = Visibility.Collapsed;
+            DisplayPdfThumbnails();
+            FocusSelectedPdfThumbnail();
+        }
+    }
+
     private void OnCloseReaderNavigator(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string tag } && Enum.TryParse<Panel>(tag, out var panel) && IsPersistentNavigator(panel))

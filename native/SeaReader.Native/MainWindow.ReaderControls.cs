@@ -653,6 +653,8 @@ public partial class MainWindow
     private void UpdateReaderNavigatorEntryPoints()
     {
         var hasContents = CanShowBookContents;
+        ContentsPagesButton.Visibility = PageNavigatorContentsButton.Visibility =
+            HasPdfOutline ? Visibility.Visible : Visibility.Collapsed;
         ContentsButton.Visibility = hasContents || pdf != null ? Visibility.Visible : Visibility.Collapsed;
         ContentsButton.Content = IsPdfOutlinePending ? "目录…" : hasContents ? "目录" : "页码";
         ContentsButton.Tag = hasContents ? nameof(Panel.Contents) : nameof(Panel.PdfPages);

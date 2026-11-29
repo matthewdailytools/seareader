@@ -118,6 +118,8 @@ PDF 和固定版式 EPUB 在「视图」选「上下滚动」后，相邻原稿�
 
 打开 PDF 后即可按 `Ctrl+T`。如果目录仍在后台读取，面板会显示进度提示。读取完成后，仍在使用面板时即可查看目录或前往页码。按 `Esc` 可关闭正在等待的面板。
 
+PDF 有原书目录时，可用导航面板标题下的「缩略图」和「目录」来回切换。固定在左侧时沿用当前宽度，分离后在同一个导航窗口内切换。正文保持原来的阅读位置。
+
 含内置目录的 PDF 会保留作者设置的章节层级。点「目录」或按 `Ctrl+T` 可定位到原稿页及适用的页内位置。页首显示当前主章节，进度区显示章数。`Ctrl+Shift+T` 或「更多 → 页码和缩略图」可继续按物理页定位。没有可用目录的 PDF 仍可用 `Ctrl+T` 打开页码导航。 [Apple Preview PDF 导航](https://support.apple.com/en-mide/guide/preview/prvw11470/mac) · [PDF 书签与目标](https://opensource.adobe.com/dc-acrobat-sdk-docs/library/pdfmark/pdfmark_Basic.html)
 
 支持原始双指手势的 Windows 11 精确式触控板也能打开缩略图。开启系统「捏合缩放」时，将指针放在书页上，在触控板上用两指向内收拢后松开。平移和滚动由 Windows 按系统设置处理。[Windows 精确式触控板手势](https://learn.microsoft.com/en-us/windows/win32/input-precisiontouchpad/registertouchpadcapable)
