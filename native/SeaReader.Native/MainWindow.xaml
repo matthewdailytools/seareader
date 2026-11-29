@@ -2524,6 +2524,35 @@
                 </Grid>
             </Border>
 
+            <Thumb x:Name="ReaderNavigatorResizeThumb" Grid.RowSpan="2" Panel.ZIndex="1" Visibility="Collapsed"
+                   Width="12" HorizontalAlignment="Left" VerticalAlignment="Stretch" Focusable="True" Cursor="SizeWE"
+                   DragStarted="OnReaderNavigatorResizeStarted" DragDelta="OnReaderNavigatorResizeDelta"
+                   DragCompleted="OnReaderNavigatorResizeCompleted" AutomationProperties.Name="调整导航栏宽度"
+                   AutomationProperties.HelpText="按左箭头缩窄，按右箭头加宽。">
+                <Thumb.RenderTransform>
+                    <TranslateTransform x:Name="ReaderNavigatorResizeShift"/>
+                </Thumb.RenderTransform>
+                <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                        <Grid Background="Transparent">
+                            <Border x:Name="ResizeLine" Width="2" CornerRadius="1" Margin="0,6"
+                                    HorizontalAlignment="Center" Background="{DynamicResource AccentInk}" Opacity="0"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ResizeLine" Property="Opacity" Value=".56"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ResizeLine" Property="Opacity" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="ResizeLine" Property="Opacity" Value="1"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Thumb.Template>
+            </Thumb>
+
             <Grid x:Name="ReaderStage">
                 <Grid x:Name="ReadingLane" SizeChanged="OnReadingLaneSizeChanged">
                     <Grid x:Name="PaperFrame" Margin="24,16" MaxWidth="680">

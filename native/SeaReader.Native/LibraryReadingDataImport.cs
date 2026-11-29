@@ -224,6 +224,7 @@ internal static class LibraryReadingDataImport
         "epub-reading-mode" or LibraryStore.BookReadingModePreference => value is "auto" or "page" or "scroll",
         "pdf-reading-view" or "fixed-epub-reading-view" or LibraryStore.BookPdfViewPreference =>
             value is "page" or "width" or "spread" or "150",
+        LibraryStore.BookNavigatorDockPreference => BookNavigatorDock.TryParse(value, out _),
         _ => value is "page" or "scroll"
     };
 

@@ -845,12 +845,16 @@ internal static partial class ReaderStartupSpreadSmoke
         Leaf PagedLeaf() => ReadLeaf(body, 0, Rows(reader, "visibleRows"));
     }
 
-    private static void ClickReaderControl(FrameworkElement target)
+    private static void ClickReaderControl(FrameworkElement target) => SendReaderPointerGesture(target, default, null);
+
+    private static void SendReaderPointerGesture(FrameworkElement target, Vector movement, Action? whileDragging)
     {
         var source = (HwndSource)PresentationSource.FromVisual(target)!;
         var root = (UIElement)source.RootVisual!;
-        var midpoint = target.PointToScreen(new Point(target.ActualWidth / 2, target.ActualHeight / 2));
-        var client = source.CompositionTarget!.TransformToDevice.Transform(root.PointFromScreen(midpoint));
+        var center = new Point(target.ActualWidth / 2, target.ActualHeight / 2);
+        var transform = source.CompositionTarget!.TransformToDevice;
+        var start = transform.Transform(root.PointFromScreen(target.PointToScreen(center)));
+        var end = transform.Transform(root.PointFromScreen(target.PointToScreen(center + movement)));
         var input = typeof(InputManager).Assembly;
         var reportType = input.GetType("System.Windows.Input.RawMouseInputReport", throwOnError: true)!;
         var actions = input.GetType("System.Windows.Input.RawMouseActions", throwOnError: true)!;
@@ -869,16 +873,24 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             // The private desktop has no native capture. Preserve WPF's normal logical button capture.
             privateCapture.SetValue(provider, true);
-            Report("Activate, AbsoluteMove");
+            Report("Activate, AbsoluteMove", start);
             var hit = root.InputHitTest(Mouse.GetPosition(root)) as DependencyObject;
             while (hit is ContentElement content)
                 hit = ContentOperations.GetParent(content) ?? (content as FrameworkContentElement)?.Parent;
             Require(hit != null && (ReferenceEquals(hit, target) || target.IsAncestorOf(hit)),
                 $"The isolated pointer is over the actual {target.Name} hit target.");
             Require(SetPrivateKeyboardState(pressed), "Records the actual pressed-button state.");
-            Report("Button1Press");
-            Require(SetPrivateKeyboardState(state), "Records the released-button state.");
-            Report("Button1Release");
+            Report("Button1Press", start);
+            try
+            {
+                if (movement != default) Report("AbsoluteMove", end);
+                whileDragging?.Invoke();
+            }
+            finally
+            {
+                Require(SetPrivateKeyboardState(state), "Records the released-button state.");
+                Report("Button1Release", end);
+            }
         }
         finally
         {
@@ -886,11 +898,11 @@ internal static partial class ReaderStartupSpreadSmoke
             SetPrivateKeyboardState(state);
         }
 
-        void Report(string action)
+        void Report(string action, Point point)
         {
             var report = Activator.CreateInstance(reportType, Members, null,
                 [Enum.Parse(inputMode, "Foreground"), timestamp++, source, Enum.Parse(actions, action),
-                    (int)Math.Round(client.X), (int)Math.Round(client.Y), 0, (nint)0], null)!;
+                    (int)Math.Round(point.X), (int)Math.Round(point.Y), 0, (nint)0], null)!;
             var args = (InputEventArgs)Activator.CreateInstance(argsType, Members, null, [null, report], null)!;
             args.RoutedEvent = route;
             InputManager.Current.ProcessInput(args);

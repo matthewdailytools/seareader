@@ -32,6 +32,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var logName = mode switch
         {
             "novel-contents" => "reader-novel-contents.log",
+            "reader-navigator-dock" => "reader-navigator-dock.log",
             "search-continuation" => "reader-search-continuation.log",
             "pdf-search" => "reader-pdf-search-history.log",
             "vertical-search" => "reader-vertical-search.log",
@@ -89,6 +90,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "novel-contents")
         {
             await VerifyNovelContents(scratch);
+            return;
+        }
+        if (mode == "reader-navigator-dock")
+        {
+            await VerifyRememberedReaderNavigator(scratch);
             return;
         }
         if (mode == "search-continuation")

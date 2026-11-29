@@ -24,6 +24,7 @@
     <Compile Include="ReaderLibraryRecentFocusSmoke.cs" />
     <Compile Include="ReaderMixedFlowRtlSmoke.cs" />
     <Compile Include="ReaderNovelContentsSmoke.cs" />
+    <Compile Include="ReaderNavigatorDockSmoke.cs" />
     <Compile Include="ReaderReflowContentsCancellationSmoke.cs" />
     <Compile Include="ReaderPrintedPageSelectionSmoke.cs" />
     <Compile Include="ReaderReflowSearchCancellationSmoke.cs" />

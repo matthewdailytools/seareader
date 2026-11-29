@@ -80,7 +80,7 @@ public partial class MainWindow
         else if (shownPanel != null) ClosePanel();
         else if (searchStepContinuation != null) CancelReaderSearch();
         else if (searchLocationRequest != null) CancelSearchLocation();
-        else if (ActiveDockedNavigator is { IsKeyboardFocusWithin: true }) ClosePersistentReaderNavigator(focus: true);
+        else if (ReaderDockedNavigatorHasFocus) ClosePersistentReaderNavigator(focus: true, remember: true);
         else if (IsReaderFullScreen || pendingReaderFullScreen?.Enter == true)
             await SetReaderFullScreenAsync(entering: false);
         else if (controlsVisible)
@@ -111,7 +111,7 @@ public partial class MainWindow
         var launcher = CaptureReaderShortcutLauncher();
         ReaderToolsButton.ContextMenu.IsOpen = false;
         ClosePageJump();
-        if (DockedNavigation == navigation) ClosePersistentReaderNavigator(focus: true);
+        if (DockedNavigation == navigation) ClosePersistentReaderNavigator(focus: true, remember: true);
         else if (shownPanel != navigation) ShowReaderPanel(navigation, revealControls: true, focusThumbnail: thumbnails, returnFocus: launcher);
         else if (thumbnails && !PdfThumbnailList.IsKeyboardFocusWithin) FocusSelectedPdfThumbnail();
         else ClosePanel();
@@ -134,8 +134,7 @@ public partial class MainWindow
     private FrameworkElement? CaptureReaderShortcutLauncher()
     {
         if (ReaderToolsButton.ContextMenu.IsOpen) return ReaderToolsButton;
-        return ReaderHeader.IsKeyboardFocusWithin || ReaderProgressHasFocus ||
-            ActiveDockedNavigator is { IsKeyboardFocusWithin: true }
+        return ReaderHeader.IsKeyboardFocusWithin || ReaderProgressHasFocus || ReaderDockedNavigatorHasFocus
             ? Keyboard.FocusedElement as FrameworkElement : null;
     }
 

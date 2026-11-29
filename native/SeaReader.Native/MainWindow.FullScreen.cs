@@ -153,7 +153,7 @@ public partial class MainWindow
             if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session) && !closing)
             {
                 if (shownPanel != null || DockedNavigation != null) UpdatePanelPlacement();
-                if (!controlsVisible && shownPanel == null && ActiveDockedNavigator?.IsKeyboardFocusWithin != true)
+                if (!controlsVisible && shownPanel == null && !ReaderDockedNavigatorHasFocus)
                     FocusReadingSurface();
             }
         }

@@ -228,6 +228,7 @@ public partial class MainWindow : Window
         await FlushAppearanceAsync();
         await readerLayoutWrite;
         await readerFlowWrite;
+        await readerNavigatorWrite;
         await pdfViewWrite;
         await libraryPreferenceWrite;
         await libraryManualOrderWrite;
@@ -343,6 +344,7 @@ public partial class MainWindow : Window
         await FlushPositionAsync();
         await readingStateWrite;
         await readerFlowWrite;
+        await readerNavigatorWrite;
         if (closing) return;
         ResetReaderFlowSwitch();
         ResetNativeReaderResize();
@@ -370,6 +372,7 @@ public partial class MainWindow : Window
             var saved = ParsePosition(position);
             var mode = await store.GetBookReaderPreferenceAsync(selected.Id, LibraryStore.BookReadingModePreference,
                 selected.Format.ToLowerInvariant() + "-reading-mode");
+            var navigatorDock = await store.GetBookNavigatorDockAsync(selected.Id);
             token.ThrowIfCancellationRequested();
             TextDocument? document = null;
             IChapterBook? epubFile = null;
@@ -417,6 +420,7 @@ public partial class MainWindow : Window
             var savedPdfViewport = pdfFile == null ? null : ReadSavedPdfViewport(position);
             token.ThrowIfCancellationRequested();
 
+            ClosePanel(false);
             ResetPdfThumbnails();
             ResetContents();
             ResetBookGlossary();
@@ -450,6 +454,7 @@ public partial class MainWindow : Window
             readerBookmarksBookId = null;
             readerBookmarkPositions.Clear();
             ResetReaderAnnotations();
+            RestoreBookNavigatorDock(navigatorDock);
             LibrarySurface.Visibility = Visibility.Collapsed;
             ReaderSurface.Visibility = Visibility.Visible;
             UpdateCompactControlsPlacement(text != null && !continuous);
@@ -462,7 +467,6 @@ public partial class MainWindow : Window
                 ReaderLoadingSurface.Visibility = Visibility.Visible;
             }
             else ReaderLoadingSurface.Visibility = Visibility.Collapsed;
-            ClosePanel(false);
             SetControls(false);
             UpdateReaderControls();
             ShowStatus("");
@@ -474,6 +478,7 @@ public partial class MainWindow : Window
                     sourcePosition = text.ResolveIllustrationPosition(illustrated);
                 MoveToText(saved?.Offset ?? 0, saved?.LineFraction ?? 0,
                     page: sourcePosition, preserveSource: sourcePosition != null);
+                PopulateRestoredReaderNavigator();
                 if (sourcePosition is { SourceOffset: >= 0 } source)
                 {
                     var location = new ReaderLocation(epub == null ? null : chapter, source.Offset, source.Fraction, source);
@@ -500,6 +505,7 @@ public partial class MainWindow : Window
                 ClearTextWindow();
                 PdfPageImage.Source = null;
                 PdfSurface.UpdateLayout();
+                PopulateRestoredReaderNavigator();
                 if (await RenderPdfAsync())
                 {
                     if (savedPdfViewport is { } pdfViewport) RestorePdfViewportAnchor(pdfViewport);
@@ -1103,7 +1109,7 @@ public partial class MainWindow : Window
         PointerOverReaderHeader || CloseReaderWindowButton.IsMouseOver || ReaderToolbar.IsMouseOver ||
         ReaderFolio.IsMouseOver || ReaderPanel.IsMouseOver || CompactReaderControls.IsMouseOver || PdfZoomControls.IsMouseOver ||
         SearchPanel.IsMouseOver || ContentsPanel.IsMouseOver || PdfNavigationPanel.IsMouseOver || FootnotePanel.IsMouseOver ||
-        PageJumpPanel.IsMouseOver ||
+        PageJumpPanel.IsMouseOver || ReaderNavigatorResizeThumb.IsMouseOver ||
         InlineSelectionCard.IsMouseOver || LineGuideGrip.IsMouseOver || LeftPageEdge.IsMouseOver || RightPageEdge.IsMouseOver ||
         JumpCornerUnderPointer;
 
@@ -1324,6 +1330,7 @@ public partial class MainWindow : Window
             if (!e.IsRepeat) await ToggleReaderFullScreenAsync();
             return;
         }
+        if (HandleReaderNavigatorResizeKey(e, modifiers)) return;
         if (e.Key == Key.Escape)
         {
             await HandleReaderEscapeAsync(e);
@@ -1493,7 +1500,7 @@ public partial class MainWindow : Window
         {
             var launcher = source is MenuItem ? ReaderToolsButton : source;
             if (source is MenuItem) ReaderToolsButton.ContextMenu.IsOpen = false;
-            if (DockedNavigation == panel) ClosePersistentReaderNavigator(focus: true);
+            if (DockedNavigation == panel) ClosePersistentReaderNavigator(focus: true, remember: true);
             else if (shownPanel == panel)
             {
                 readerPanelReturnFocus = launcher;
@@ -2047,11 +2054,12 @@ public partial class MainWindow : Window
             token.ThrowIfCancellationRequested();
             moving = true;
             text = changed;
-            ResetContents();
+            ResetContents(closeNavigator: DockedNavigation == null);
             ForgetLayoutLocation();
             ClearSearchResults();
             ResetTextPageNumbers();
             MoveToText(saved.Offset, saved.Fraction);
+            PopulateRestoredReaderNavigator();
             moving = false;
             SaveCurrentPosition();
         }

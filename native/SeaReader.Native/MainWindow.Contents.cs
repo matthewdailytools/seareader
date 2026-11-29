@@ -62,7 +62,7 @@ public partial class MainWindow
         }
     }
 
-    private void DisplayContents()
+    private void DisplayContents(bool focus = true)
     {
         if (!CanShowBookContents || reading is not { } session) return;
         EndContentsSession();
@@ -71,7 +71,7 @@ public partial class MainWindow
         if (HasTextNovelContents && text is { } novel)
         {
             ContentsHeading.Text = "自动目录";
-            ContentsList.Focus();
+            if (focus) ContentsList.Focus();
             if (ReferenceEquals(contentsNovel, novel)) ShowNovelContents();
             else
             {
@@ -93,7 +93,7 @@ public partial class MainWindow
         }
         SetContentsStatus("");
         UpdateCurrentContentsEntry(FindCurrentContentsEntry(CaptureContentsLocation(), null), initialize: true);
-        ContentsList.Focus();
+        if (focus) ContentsList.Focus();
         QueueContentsRefresh();
     }
 
@@ -151,9 +151,9 @@ public partial class MainWindow
         contentsRefreshQueued = false;
     }
 
-    private void ResetContents()
+    private void ResetContents(bool closeNavigator = true)
     {
-        ClosePersistentReaderNavigator(focus: false);
+        if (closeNavigator) ClosePersistentReaderNavigator(focus: false);
         EndContentsSession();
         chapterBoundaryRequest?.Cancel();
         chapterBoundaryRequest = null;

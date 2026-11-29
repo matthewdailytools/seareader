@@ -16,7 +16,10 @@ internal static partial class ReaderStartupSpreadSmoke
         const string first = "REPLICA FIRST HARBOR";
         const string second = "REPLICA SECOND BEACON";
         var fixtures = Path.Combine(scratch, "print-replica-fixtures");
-        var profile = Path.Combine(scratch, "print-replica-library");
+        var profile = Path.GetFullPath(Path.Combine(scratch, "print-replica-library"));
+        const int profileLength = 190;
+        if (profile.Length + 1 < profileLength)
+            profile = Path.Combine(profile, new string('p', profileLength - profile.Length - 1));
         Directory.CreateDirectory(fixtures);
         var originalPdf = Path.Combine(fixtures, "Original two-page PDF.pdf");
         WriteContinuationPdf(originalPdf,
@@ -41,11 +44,13 @@ internal static partial class ReaderStartupSpreadSmoke
         var extracted = (string)container.GetMethod("PrintReplicaCachePath",
             BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!
             .Invoke(null, [stored])!;
+        Require(extracted.Length > 260, "The actual Print Replica cache file exceeds the legacy Win32 path limit.");
         var originalDigest = SHA256.HashData(pdf);
         Require(File.Exists(extracted) && SHA256.HashData(await File.ReadAllBytesAsync(extracted)).SequenceEqual(originalDigest),
             $"The derivative preserves the original PDF bytes and SHA-256 {Convert.ToHexString(originalDigest)}.");
         Require(SHA256.HashData(await File.ReadAllBytesAsync(stored)).SequenceEqual(SHA256.HashData(replica)),
             "The library retains the original Print Replica container alongside the PDF derivative.");
+        await VerifyLongPdfStream(extracted);
 
         var manager = ShowExtraFormatLibrary(store);
         try
@@ -113,6 +118,42 @@ internal static partial class ReaderStartupSpreadSmoke
             try { await store.ImportAsync(path); }
             catch (InvalidDataException error) when (expected(error.Message)) { rejected = true; }
             Require(rejected, description);
+        }
+    }
+
+    private static async Task VerifyLongPdfStream(string extracted)
+    {
+        var copy = Path.ChangeExtension(extracted, ".stream-source.pdf");
+        var moved = Path.ChangeExtension(extracted, ".stream-moved.pdf");
+        File.Copy(extracted, copy);
+        try
+        {
+            var document = await PdfBook.OpenAsync(copy);
+            Require(document.PageCount == 2 && HasInk(await document.RenderPageAsync(0, 320)),
+                "The direct native PDF stream opens the long path and renders actual ink on page one.");
+            File.Move(copy, moved);
+            Require(HasInk(await document.RenderPageAsync(1, 320)),
+                "The loaded PDF can read and render uncached page two after its file is atomically renamed.");
+            File.Delete(moved);
+            Require(!File.Exists(moved), "The long-path renderer allows removal after the rename.");
+        }
+        finally
+        {
+            File.Delete(copy);
+            File.Delete(moved);
+        }
+
+        static bool HasInk(BitmapSource image)
+        {
+            var bitmap = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+            var stride = bitmap.PixelWidth * 4;
+            var pixels = new byte[stride * bitmap.PixelHeight];
+            bitmap.CopyPixels(pixels, stride, 0);
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                if (pixels[i + 3] > 224 && pixels[i] + pixels[i + 1] + pixels[i + 2] < 384) return true;
+            }
+            return false;
         }
     }
 

@@ -18,6 +18,7 @@ public sealed class PdfBook : IPageBook
     private const int MaximumPageDimension = 4096;
     private const int ThumbnailWidth = 192;
     private const int ThumbnailHeight = 256;
+    private const int LegacyWindowsPathLimit = 260;
     private readonly PdfDocument _document;
     private readonly string _path;
     private readonly SemaphoreSlim _renderLock = new(1, 1);
@@ -37,8 +38,21 @@ public sealed class PdfBook : IPageBook
         try
         {
             var fullPath = Path.GetFullPath(path);
-            var file = await StorageFile.GetFileFromPathAsync(fullPath).AsTask(ct).ConfigureAwait(false);
-            var document = await PdfDocument.LoadFromFileAsync(file).AsTask(ct).ConfigureAwait(false);
+            PdfDocument document;
+            if (fullPath.Length >= LegacyWindowsPathLimit)
+            {
+                // Open the shell stream in the MTA used for native page rendering.
+                document = await Task.Run(async () =>
+                {
+                    using var stream = OpenLongPathStream(fullPath);
+                    return await PdfDocument.LoadFromStreamAsync(stream).AsTask(ct).ConfigureAwait(false);
+                }, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                var file = await StorageFile.GetFileFromPathAsync(fullPath).AsTask(ct).ConfigureAwait(false);
+                document = await PdfDocument.LoadFromFileAsync(file).AsTask(ct).ConfigureAwait(false);
+            }
             if (document.PageCount == 0) throw new InvalidDataException("PDF 不含可阅读的页面。");
             return new PdfBook(document, fullPath);
         }
@@ -46,6 +60,25 @@ public sealed class PdfBook : IPageBook
         {
             throw new InvalidDataException("无法打开 PDF。文件可能损坏或需要密码。", ex);
         }
+    }
+
+    private static IRandomAccessStream OpenLongPathStream(string fullPath)
+    {
+        const uint readAndShare = 0x40; // STGM_READ | STGM_SHARE_DENY_NONE.
+        const uint normalFile = 0x80;
+        var extendedPath = fullPath;
+        if (!fullPath.StartsWith(@"\\?\", StringComparison.Ordinal) && !fullPath.StartsWith(@"\\.\", StringComparison.Ordinal))
+            extendedPath = fullPath.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + fullPath[2..] : @"\\?\" + fullPath;
+        Marshal.ThrowExceptionForHR(SHCreateStreamOnFileEx(extendedPath, readAndShare, normalFile, false, IntPtr.Zero, out var file));
+        try
+        {
+            // Windows.Data.Pdf can clone this file-backed stream to read pages after loading.
+            var iid = typeof(IRandomAccessStream).GUID;
+            Marshal.ThrowExceptionForHR(CreateRandomAccessStreamOverStream(file, 0, in iid, out var stream));
+            try { return WinRT.MarshalInterface<IRandomAccessStream>.FromAbi(stream); }
+            finally { Marshal.Release(stream); }
+        }
+        finally { Marshal.Release(file); }
     }
 
     internal Task<PdfTextPage> ReadTextPageAsync(int index, CancellationToken ct) => Task.Run(() =>
@@ -191,4 +224,11 @@ public sealed class PdfBook : IPageBook
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForSystem();
+
+    [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHCreateStreamOnFileEx(string path, uint mode, uint attributes,
+        [MarshalAs(UnmanagedType.Bool)] bool create, IntPtr template, out IntPtr stream);
+
+    [DllImport("shcore.dll", ExactSpelling = true)]
+    private static extern int CreateRandomAccessStreamOverStream(IntPtr source, uint options, in Guid iid, out IntPtr stream);
 }

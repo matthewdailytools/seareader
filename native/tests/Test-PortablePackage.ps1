@@ -125,6 +125,7 @@ if ($VerifyStartupSpread) {
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-home-reading-goals.log' 'Home modules and themes smoke' 'home-reading-goals'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-mixed-flow.log' 'Reader mixed and per-book flow smoke' 'mixed-flow'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-novel-contents.log' 'Reader TXT chapter navigation smoke' 'novel-contents'
+    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-navigator-dock.log' 'Reader remembered navigator dock smoke' 'reader-navigator-dock'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-fullscreen-navigation.log' 'Reader fullscreen navigation smoke' 'fullscreen-navigation'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-display-awake.log' 'Reader display awake smoke' 'display-awake'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-epub-series.log' 'Reader EPUB series smoke' 'epub-series'
