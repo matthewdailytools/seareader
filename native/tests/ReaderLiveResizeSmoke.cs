@@ -69,9 +69,9 @@ internal static partial class ReaderStartupSpreadSmoke
         await Resize(prefix + "wide-to-narrow", false, (460, wide.Height + 64));
         if (!crossChapter)
         {
-            await VerifyAaSettings(narrowLayoutOnly: true);
             await VerifyMaximizeAndRestore();
             await VerifyFullScreenRoundTrip("narrow TXT F11", windowedPaired: false);
+            await VerifyAaSettings(narrowLayoutOnly: true);
         }
         await Resize(prefix + "narrow-to-wide", true, wide);
         if (crossChapter) await VerifyFullScreenRoundTrip("wide EPUB F11", windowedPaired: true);
