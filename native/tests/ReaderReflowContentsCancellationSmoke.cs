@@ -166,14 +166,14 @@ internal static partial class ReaderStartupSpreadSmoke
         bool Busy() => Read<bool>(reader, "moving") || Read<bool>(reader, "turningPage") ||
             Read<bool>(reader, "seekingPosition") || Read<object?>(reader, "chapterLoadPending") != null;
         Leaf PagedLeaf() => ReadLeaf(body, 0, Rows(reader, "visibleRows"));
+    }
 
-        static int PositionChapter(string position)
-        {
-            const string epubPrefix = "native-epub:";
-            if (!position.StartsWith(epubPrefix, StringComparison.Ordinal))
-                throw new InvalidOperationException("A saved EPUB position must have the native EPUB prefix.");
-            using var json = JsonDocument.Parse(position[epubPrefix.Length..]);
-            return json.RootElement.GetProperty("chapter").GetInt32();
-        }
+    private static int PositionChapter(string position)
+    {
+        const string epubPrefix = "native-epub:";
+        if (!position.StartsWith(epubPrefix, StringComparison.Ordinal))
+            throw new InvalidOperationException("A saved EPUB position must have the native EPUB prefix.");
+        using var json = JsonDocument.Parse(position[epubPrefix.Length..]);
+        return json.RootElement.GetProperty("chapter").GetInt32();
     }
 }

@@ -23,6 +23,7 @@ public partial class MainWindow
     }
 
     private CancellationTokenSource? finding;
+    private CancellationTokenSource? searchLocationRequest;
     private string? lastSearchQuery;
     private ObservableCollection<SearchResult>? readerSearchItems;
     private int? readerSearchPage;
@@ -71,10 +72,24 @@ public partial class MainWindow
 
     private void CancelReaderSearch()
     {
+        CancelSearchLocation();
         if (finding is not { } pending) return;
         finding = null;
         pending.Cancel();
         SetSearchMessage(readerSearchItems is { Count: > 0 } ? "查找已停止，保留已显示的结果。" : "");
+    }
+
+    private void CancelSearchLocation()
+    {
+        var request = searchLocationRequest;
+        searchLocationRequest = null;
+        request?.Cancel();
+    }
+
+    private void OnSearchResultSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        CancelSearchLocation();
+        if (shownPanel == Panel.Search) CancelPrintedPageRequest();
     }
 
     private void ClearSearchResults()
@@ -383,10 +398,21 @@ public partial class MainWindow
 
         async Task<bool> LocateMatchAsync(ReaderLocation location, PdfTextHit? match = null)
         {
-            var found = await NavigateReaderLocationAsync(location, match: match,
-                preservePanelsUntilLocated: true, canCommit: IsCurrentSearchResult);
-            if (!found) SetResultFeedback("无法定位这条查找结果。");
-            return found;
+            if (reading is not { IsCancellationRequested: false } session) return false;
+            using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+            searchLocationRequest = request;
+            try
+            {
+                var found = await NavigateReaderLocationAsync(location, match: match,
+                    preservePanelsUntilLocated: true, canCommit: () => ReferenceEquals(searchLocationRequest, request) && IsCurrentSearchResult(),
+                    navigationToken: request.Token);
+                if (!found && !request.IsCancellationRequested) SetResultFeedback("无法定位这条查找结果。");
+                return found;
+            }
+            finally
+            {
+                if (ReferenceEquals(searchLocationRequest, request)) searchLocationRequest = null;
+            }
         }
 
         bool IsCurrentSearchResult() => shownPanel == Panel.Search && ReferenceEquals(book, opened) &&

@@ -85,7 +85,7 @@ internal sealed partial class FixedEpubPageBook(EpubDocument publication, FixedE
                     text = await ReadTextPageAsync(index, token);
             }
             IReadOnlyList<PdfTextHit> matches = text == null ? [] :
-                PdfTextPage.Find(text.Text, query, index, limit - hits.Count, canonical: true);
+                text.FindMatches(query, index, limit - hits.Count, canonical: true);
             if (matches.Count == 0 && recognized.TryGetValue(index + 1, out var recognizedText))
                 matches = PdfTextPage.Find(recognizedText, query, index, limit - hits.Count, fromOcr: true, canonical: true);
             if (matches.Count == 0) continue;

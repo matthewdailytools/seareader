@@ -65,6 +65,30 @@ internal static partial class ReaderStartupSpreadSmoke
                 "A real PDF text search finds the unique native glyph result on page 2", 7);
             PressKey(hwnd, 0x28);
             await Wait(() => results.IsKeyboardFocusWithin, "Native Down focuses the result row from the real query box", 4);
+
+            Call(reader, "SaveCurrentPosition");
+            await (Task)Call(reader, "FlushPositionAsync")!;
+            var savedOrigin = await store.GetPositionAsync(book.Id);
+            var renderGate = Read<SemaphoreSlim>(Read<object>(reader, "pdf"), "_renderLock");
+            await renderGate.WaitAsync();
+            try
+            {
+                PressKey(hwnd, 0x0d);
+                Require(Read<bool>(reader, "seekingPosition") && searchPanel.IsVisible && SamePdfViewport(Viewport(), origin),
+                    "The PDF result begins its real target raster request while the original sheet is still displayed.");
+                PressKey(hwnd, 0x1b);
+                await Wait(() => PdfReady(0) && !searchPanel.IsVisible && Layer().IsKeyboardFocusWithin,
+                    "Escape cancels the queued PDF raster request while the actual renderer is still occupied", 5);
+                await (Task)Call(reader, "FlushPositionAsync")!;
+                Require(SamePdfViewport(origin, Viewport()) && MatchRectangles().Length == 0 &&
+                    !back.IsVisible && !forward.IsVisible && Equals(savedOrigin, await store.GetPositionAsync(book.Id)),
+                    "Cancelling the PDF search result keeps its original viewport, empty history, and saved reading point.");
+            }
+            finally { renderGate.Release(); }
+
+            await OpenSearch(hwnd);
+            PressKey(hwnd, 0x28);
+            await Wait(() => results.IsKeyboardFocusWithin, "The same PDF search result is still available after cancellation", 4);
             PressKey(hwnd, 0x0d);
             await Wait(() => PdfReady(1) && !searchPanel.IsVisible && back.IsVisible && Layer().IsKeyboardFocusWithin &&
                 MatchRectangles().Length > 0 && DrawnMatch().Length > 0, "Enter lands on page 2 and paints the native PDF search highlight", 7);

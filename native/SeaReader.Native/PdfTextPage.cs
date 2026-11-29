@@ -8,7 +8,10 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.WordExtractor;
 
 namespace SeaReader.Native;
 
-internal sealed record PdfTextHit(int Page, int Offset, int Length, string Excerpt, bool FromOcr);
+internal sealed record PdfTextHit(int Page, int Offset, int Length, string Excerpt, bool FromOcr)
+{
+    internal IReadOnlyList<Rect> HighlightBounds { get; init; } = [];
+}
 
 internal sealed class PdfTextPage(string text, IReadOnlyList<PdfTextPage.Glyph> glyphs)
 {
@@ -156,6 +159,10 @@ internal sealed class PdfTextPage(string text, IReadOnlyList<PdfTextPage.Glyph> 
         }
         return bounds;
     }
+
+    internal IReadOnlyList<PdfTextHit> FindMatches(string query, int page, int limit, bool canonical = false) =>
+        Find(Text, query, page, limit, canonical: canonical).Select(hit =>
+            hit with { HighlightBounds = Bounds(hit.Offset, hit.Offset + hit.Length) }).ToArray();
 
     internal static IReadOnlyList<PdfTextHit> Find(string text, string query, int page, int limit, bool fromOcr = false,
         bool canonical = false)

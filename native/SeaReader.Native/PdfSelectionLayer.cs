@@ -135,7 +135,7 @@ public sealed class PdfSelectionLayer : FrameworkElement
 
     internal void ShowMatch(PdfTextHit hit, bool bringIntoView = true)
     {
-        matches = hit.FromOcr ? [] : page?.Bounds(hit.Offset, hit.Offset + hit.Length) ?? [];
+        matches = hit.HighlightBounds;
         InvalidateVisual();
         if (bringIntoView && matches.Count != 0) BringIntoView(Scale(matches[0]));
     }

@@ -94,7 +94,7 @@ public sealed class PdfBook : IPageBook
         {
             ct.ThrowIfCancellationRequested();
             var page = PdfTextPage.Read(source.GetPage(index + 1), ct);
-            var matches = PdfTextPage.Find(page.Text, query, index, limit - results.Count);
+            var matches = page.FindMatches(query, index, limit - results.Count);
             if (matches.Count == 0 && recognized.TryGetValue(index + 1, out var ocrText))
                 matches = PdfTextPage.Find(ocrText, query, index, limit - results.Count, fromOcr: true);
             if (matches.Count == 0) continue;

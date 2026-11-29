@@ -180,7 +180,7 @@ public partial class MainWindow
                 VerticalFragment = fragment
             };
             if (await NavigateReaderLocationAsync(destination, showTransientAnnotation: false, jumpOrigin: origin,
-                preservePanelsUntilLocated: true, canCommit: CanCommit)) return true;
+                preservePanelsUntilLocated: true, canCommit: CanCommit, navigationToken: request.Token)) return true;
             if (IsCurrent()) feedback("找不到这个原书页码在正文中的位置。");
             return false;
         }

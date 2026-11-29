@@ -166,7 +166,7 @@ internal static partial class ReaderStartupSpreadSmoke
         finally { SetPrivateKeyboardState(state); }
     }
 
-    private static void WriteMixedFlowRtlEpub(string path, int scrollingRows = 110)
+    private static void WriteMixedFlowRtlEpub(string path, int scrollingRows = 110, string? scrollSearchPhrase = null)
     {
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
         Put("mimetype", "application/epub+zip", CompressionLevel.NoCompression);
@@ -196,12 +196,13 @@ internal static partial class ReaderStartupSpreadSmoke
             </body></html>
             """);
         Chapter("one", "C1-PAGE", 80);
-        Chapter("two", "C2-SCROLL", scrollingRows);
+        Chapter("two", "C2-SCROLL", scrollingRows, scrollSearchPhrase);
         Chapter("three", "C3-PAGE", 60);
 
-        void Chapter(string name, string label, int count) => Put(name + ".xhtml",
+        void Chapter(string name, string label, int count, string? phrase = null) => Put(name + ".xhtml",
             $"<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>{label}</title></head><body>" +
-            string.Concat(Enumerable.Range(1, count).Select(index => $"<p>{label} {index:D3} {SampleLine}</p>")) + "</body></html>");
+            string.Concat(Enumerable.Range(1, count).Select(index =>
+                $"<p>{label} {index:D3} {(index == 8 && phrase != null ? System.Security.SecurityElement.Escape(phrase) : SampleLine)}</p>")) + "</body></html>");
 
         void Put(string name, string content, CompressionLevel level = CompressionLevel.Optimal)
         {

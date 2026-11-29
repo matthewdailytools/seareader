@@ -16,6 +16,7 @@
     <Compile Include="LibraryReaderReturnSmoke.cs" />
     <Compile Include="ReaderMixedFlowRtlSmoke.cs" />
     <Compile Include="ReaderReflowContentsCancellationSmoke.cs" />
+    <Compile Include="ReaderReflowSearchCancellationSmoke.cs" />
     <Compile Include="ReaderPdfSearchHistorySmoke.cs" />
     <Reference Include="SeaReader" HintPath="$(SeaReaderPackage)/SeaReader.dll" Private="false" />
   </ItemGroup>

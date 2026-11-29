@@ -1461,7 +1461,8 @@
                     <ListBox x:Name="SearchResults" Grid.Row="2" MaxHeight="282" Padding="0" BorderThickness="0"
                              Background="Transparent" Foreground="{DynamicResource MainInk}" Visibility="Collapsed"
                              AutomationProperties.Name="查找结果" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             PreviewMouseLeftButtonUp="OnSearchResultClick" KeyDown="OnSearchResultKey">
+                             PreviewMouseLeftButtonUp="OnSearchResultClick" KeyDown="OnSearchResultKey"
+                             SelectionChanged="OnSearchResultSelectionChanged">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="AutomationProperties.Name" Value="{Binding SpokenLabel}"/>

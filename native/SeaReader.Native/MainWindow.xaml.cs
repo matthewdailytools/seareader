@@ -1633,15 +1633,11 @@ public partial class MainWindow : Window
         {
             if (!await RestoreNavigationLocationAsync(saved.Location) ||
                 !ReferenceEquals(book, open) || !ReferenceEquals(reading, session)) return;
-            if (document != null && saved.Match is { } match && saved.SearchVersion == readerSearchVersion)
+            if (document != null && saved.Match is { } match && saved.SearchVersion == readerSearchVersion &&
+                IsRenderedPdfPage(document, match.Page))
             {
-                if (ActivePdfTextLoad is { } loading) await loading;
-                if (!ReferenceEquals(book, open) || !ReferenceEquals(reading, session) || !IsRenderedPdfPage(document, match.Page)) return;
-                if (saved.SearchVersion == readerSearchVersion)
-                {
-                    pdfMatch = match;
-                    ActivePdfSelection.ShowMatch(match, bringIntoView: false);
-                }
+                pdfMatch = match;
+                ActivePdfSelection.ShowMatch(match, bringIntoView: false);
             }
             restored = true;
             returnLocation = jumpOrigin;
@@ -2052,7 +2048,7 @@ public partial class MainWindow : Window
             }
             if (!await RestoreNavigationLocationAsync(destination, navigationToken, savePhysicalPosition: false) ||
                 !ReferenceEquals(book, opened) || !ReferenceEquals(reading, session)) return false;
-            if (source != null && (marks != null || match != null) && ActivePdfTextLoad is { } loading) await loading;
+            if (source != null && marks != null && ActivePdfTextLoad is { } loading) await loading;
             if (navigationToken.IsCancellationRequested || canCommit?.Invoke() == false ||
                 !ReferenceEquals(book, opened) || !ReferenceEquals(reading, session) ||
                 source != null && !IsRenderedPdfPage(source, destination.Offset)) return false;
