@@ -14,6 +14,8 @@ internal static partial class ReaderStartupSpreadSmoke
         const string seriesName = "Harbor Letters";
         const string mainId = "urn:seareader:library-smoke:harbor";
         const string alternateId = "urn:seareader:library-smoke:alternate";
+        var fixtures = Path.Combine(scratch, "library-series-fixtures");
+        Directory.CreateDirectory(fixtures);
         var store = new LibraryStore(Path.Combine(scratch, "library-series"));
         await store.InitializeAsync();
         var tenth = await Import("Harbor volume ten", mainId, "10", "Ada East");
@@ -22,7 +24,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var first = await Import("Harbor volume one", mainId, "1", "Ada East");
         var alternateFirst = await Import("Other harbor volume one", alternateId, "1", "Zara West");
         var standalone = await Import("Standalone publication", null, null, "Other Author");
-        var textPath = Path.Combine(scratch, "Standalone notes.txt");
+        var textPath = Path.Combine(fixtures, "Standalone notes.txt");
         await File.WriteAllTextAsync(textPath, SampleLine);
         var text = await store.ImportAsync(textPath);
         var allIds = new[] { first.Id, second.Id, tenth.Id, alternateFirst.Id, alternateSecond.Id, standalone.Id, text.Id }
@@ -206,7 +208,7 @@ internal static partial class ReaderStartupSpreadSmoke
                     <meta refines="#series" property="group-position">{{position}}</meta>
                     <meta refines="#series" property="dcterms:identifier">{{series}}</meta>
                     """;
-            var path = Path.Combine(scratch, title + ".epub");
+            var path = Path.Combine(fixtures, title + ".epub");
             WriteSeriesEpub(path, title, metadata);
             return await store.ImportAsync(path);
         }
