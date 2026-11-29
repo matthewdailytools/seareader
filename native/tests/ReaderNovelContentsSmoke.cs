@@ -152,6 +152,20 @@ internal static partial class ReaderStartupSpreadSmoke
                 var target = currentEntries[targetIndex];
                 SelectLibraryItem(contents, target);
                 var row = (ListBoxItem)contents.ItemContainerGenerator.ContainerFromItem(target);
+                row.ApplyTemplate();
+                var rowSurface = (Border)row.Template.FindName("ContentsEntrySurface", row);
+                Call(reader, "ApplyContrastReaderColors");
+                try
+                {
+                    Require(row.IsSelected && !Read<bool>(target, "IsCurrent") &&
+                        rowSurface.BorderBrush is System.Windows.Media.SolidColorBrush selection &&
+                        selection.Color == SystemColors.HighlightColor,
+                        "A selected destination outside the current chapter uses the Windows contrast highlight outline.");
+                }
+                finally
+                {
+                    Call(reader, "ApplyReaderPalette", Read<object>(reader, "systemTheme"));
+                }
                 Require(row.Focus(), "The selected TXT destination has real keyboard focus before detaching.");
                 var detach = Named<Button>(reader, "ContentsDetachButton");
                 Invoke(detach);

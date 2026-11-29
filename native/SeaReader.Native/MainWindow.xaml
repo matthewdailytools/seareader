@@ -20,6 +20,7 @@
         <SolidColorBrush x:Key="BorderInk" Color="#CAD7D7"/>
         <SolidColorBrush x:Key="AccentInk" Color="#276864"/>
         <SolidColorBrush x:Key="HoverSurface" Color="#E0ECEA"/>
+        <SolidColorBrush x:Key="ReaderNavigatorSelectionOutline" Color="#CAD7D7"/>
         <Thickness x:Key="ReaderInsets">32,30</Thickness>
         <Thickness x:Key="FacingReaderInsets">32,30</Thickness>
         <SolidColorBrush x:Key="ReaderPaper" Color="#FFFFFF"/>
@@ -2320,6 +2321,7 @@
                                                 </MultiTrigger>
                                                 <Trigger Property="IsSelected" Value="True">
                                                     <Setter TargetName="ContentsEntrySurface" Property="Background" Value="{DynamicResource HoverSurface}"/>
+                                                    <Setter TargetName="ContentsEntrySurface" Property="BorderBrush" Value="{DynamicResource ReaderNavigatorSelectionOutline}"/>
                                                 </Trigger>
                                                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                                                     <Setter TargetName="ContentsEntrySurface" Property="Background" Value="{DynamicResource HoverSurface}"/>
@@ -2463,7 +2465,7 @@
                                                     <Setter TargetName="PageEntrySurface" Property="Background" Value="{DynamicResource HoverSurface}"/>
                                                 </Trigger>
                                                 <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="PageEntrySurface" Property="BorderBrush" Value="{DynamicResource BorderInk}"/>
+                                                    <Setter TargetName="PageEntrySurface" Property="BorderBrush" Value="{DynamicResource ReaderNavigatorSelectionOutline}"/>
                                                     <Setter TargetName="PageEntrySurface" Property="Background" Value="{DynamicResource HoverSurface}"/>
                                                 </Trigger>
                                                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">

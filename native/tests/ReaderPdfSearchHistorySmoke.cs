@@ -1186,6 +1186,30 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => panel.IsVisible && input.IsKeyboardFocused && thumbnails.Items.Count == 3,
                 "Ctrl+T opens the existing page navigator and targets the actual numeric input", 5);
             var items = thumbnails.ItemsSource;
+            thumbnails.ScrollIntoView(thumbnails.Items[1]);
+            await Wait(() => thumbnails.ItemContainerGenerator.ContainerFromIndex(0) is ListBoxItem &&
+                thumbnails.ItemContainerGenerator.ContainerFromIndex(1) is ListBoxItem,
+                "The first two PDF thumbnails have realized containers", 5);
+            var currentThumbnail = (ListBoxItem)thumbnails.ItemContainerGenerator.ContainerFromIndex(0);
+            var selectedThumbnail = (ListBoxItem)thumbnails.ItemContainerGenerator.ContainerFromIndex(1);
+            currentThumbnail.ApplyTemplate();
+            selectedThumbnail.ApplyTemplate();
+            var currentOutline = (Border)currentThumbnail.Template.FindName("PageEntrySurface", currentThumbnail);
+            var selectionOutline = (Border)selectedThumbnail.Template.FindName("PageEntrySurface", selectedThumbnail);
+            var previousSelection = thumbnails.SelectedIndex;
+            Call(reader, "ApplyContrastReaderColors");
+            try
+            {
+                thumbnails.SelectedIndex = 1;
+                Require(selectionOutline.BorderBrush is SolidColorBrush selected && selected.Color == SystemColors.HighlightColor &&
+                    currentOutline.BorderBrush is SolidColorBrush current && current.Color == SystemColors.WindowTextColor &&
+                    PdfSettled(0), "High contrast distinguishes the selected thumbnail from the current PDF page.");
+            }
+            finally
+            {
+                thumbnails.SelectedIndex = previousSelection;
+                Call(reader, "ApplyReaderPalette", Read<object>(reader, "systemTheme"));
+            }
             input.Text = "19";
             input.Select(1, 1);
             Invoke(pin);

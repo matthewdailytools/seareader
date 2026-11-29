@@ -144,6 +144,7 @@ public partial class MainWindow
         BrushColor("BorderInk", dark ? "#41565B" : sepia ? "#D7C8AD" : "#CAD7D7");
         BrushColor("AccentInk", dark ? "#8DD3C6" : "#276864");
         BrushColor("HoverSurface", dark ? "#30484C" : sepia ? "#EEE4CE" : "#E0ECEA");
+        BrushColor("ReaderNavigatorSelectionOutline", dark ? "#41565B" : sepia ? "#D7C8AD" : "#CAD7D7");
         BrushColor("ReaderPaper", dark ? "#202C31" : sepia ? "#F7EEDE" : "#FFFFFF");
         BrushColor("ReaderLinkInk", dark ? "#9AD4CA" : sepia ? "#315E57" : "#276864");
         BrushColor("ReaderPaperBorder", dark ? "#39494E" : sepia ? "#DCCDB0" : "#D5DEDF");
@@ -169,6 +170,7 @@ public partial class MainWindow
         BrushColor("BorderInk", ink);
         BrushColor("AccentInk", ink);
         BrushColor("HoverSurface", paper);
+        BrushColor("ReaderNavigatorSelectionOutline", SystemColors.HighlightColor);
         BrushColor("ReaderPaper", paper);
         BrushColor("ReaderLinkInk", SystemColors.HotTrackColor);
         BrushColor("ReaderPaperBorder", ink);
