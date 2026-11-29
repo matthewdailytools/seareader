@@ -11,6 +11,34 @@ $archiveName = "libmobi-$version.tar.gz"
 $archive = Join-Path $CacheDirectory $archiveName
 $cmakeFiles = Join-Path $PSScriptRoot 'kindle/upstream-cmake'
 
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+if (!(Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'Visual Studio Installer (vswhere.exe) is required to build the Kindle reader.' }
+$installationsJson = & $vswhere -products '*' -version '[17.0,19.0)' `
+    -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -format json
+if ($LASTEXITCODE -ne 0) { throw 'vswhere could not find the Visual Studio x64 C++ build tools.' }
+$installations = $installationsJson | ConvertFrom-Json | Sort-Object { [version]$_.installationVersion } -Descending
+if (!$installations) { throw 'Install Visual Studio 2026 or 2022 with the x64 C++ build tools to build the Kindle reader.' }
+
+$generatorNames = @{ 18 = 'Visual Studio 18 2026'; 17 = 'Visual Studio 17 2022' }
+$cmakeOnPath = Get-Command cmake.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+$toolchain = $null
+foreach ($installation in $installations) {
+    $generator = $generatorNames[([version]$installation.installationVersion).Major]
+    $bundledCmake = Join-Path $installation.installationPath 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'
+    foreach ($cmake in @($cmakeOnPath, $bundledCmake)) {
+        if (!$cmake -or !(Test-Path -LiteralPath $cmake -PathType Leaf)) { continue }
+        $capabilitiesJson = & $cmake -E capabilities
+        if ($LASTEXITCODE -ne 0) { throw "Could not inspect CMake capabilities: $cmake" }
+        $capabilities = $capabilitiesJson | ConvertFrom-Json
+        if ($generator -notin $capabilities.generators.name) { continue }
+        $toolchain = @{ Path = $cmake; Version = $capabilities.version.string; Generator = $generator; Instance = $installation.installationPath }
+        break
+    }
+    if ($toolchain) { break }
+}
+if (!$toolchain) { throw 'No installed CMake supports an available Visual Studio x64 C++ toolchain. Use CMake 4.2 or later for VS 2026, or CMake 3.21 or later for VS 2022.' }
+Write-Output "Using CMake $($toolchain.Version) and $($toolchain.Generator) at $($toolchain.Instance)"
+
 New-Item -ItemType Directory -Path $CacheDirectory -Force | Out-Null
 if (!(Test-Path -LiteralPath $archive) -or (Get-FileHash -LiteralPath $archive).Hash -ne $digest) {
     $partial = "$archive.$PID.part"
@@ -38,11 +66,12 @@ try {
         Copy-Item -LiteralPath (Join-Path $cmakeFiles $file) -Destination (Join-Path $source $file)
     }
     $build = Join-Path $work 'build'
-    & cmake -S $source -B $build -G 'Visual Studio 17 2022' -A x64 -DUSE_ENCRYPTION=OFF -DUSE_LIBXML2=OFF `
+    & $toolchain.Path -S $source -B $build -G $toolchain.Generator -A x64 `
+        "-DCMAKE_GENERATOR_INSTANCE=$($toolchain.Instance)" -DUSE_ENCRYPTION=OFF -DUSE_LIBXML2=OFF `
         -DUSE_ZLIB=OFF -DUSE_MINIZ=ON -DUSE_XMLWRITER=ON -DBUILD_SHARED_LIBS=ON `
         -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL
     if ($LASTEXITCODE -ne 0) { throw 'Could not configure the x64 Kindle reader.' }
-    & cmake --build $build --config Release --target mobitool --parallel
+    & $toolchain.Path --build $build --config Release --target mobitool --parallel
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the x64 Kindle reader.' }
 
     $reader = Join-Path $OutputDirectory 'kindle'

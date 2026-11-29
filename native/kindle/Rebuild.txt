@@ -15,9 +15,13 @@ getopt source to the tools target, matching the upstream autotools build.
 
 Extract libmobi-0.12.tar.gz. Copy all three CMakeLists.txt files from
 upstream-cmake into the matching paths inside the extracted libmobi-0.12
-folder. With CMake and Visual Studio 2022 Build Tools for x64, run
+folder. Install the Visual Studio x64 C++ build tools and matching CMake.
+For Visual Studio 2026, use CMake 4.2 or later and select the generator
+"Visual Studio 18 2026". For Visual Studio 2022, use CMake 3.21 or later
+and select "Visual Studio 17 2022". Set $generator to that name in PowerShell,
+then run
 
-  cmake -S libmobi-0.12 -B build -G "Visual Studio 17 2022" -A x64 -DUSE_ENCRYPTION=OFF -DUSE_LIBXML2=OFF -DUSE_ZLIB=OFF -DUSE_MINIZ=ON -DUSE_XMLWRITER=ON -DBUILD_SHARED_LIBS=ON -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL
+  cmake -S libmobi-0.12 -B build -G $generator -A x64 -DUSE_ENCRYPTION=OFF -DUSE_LIBXML2=OFF -DUSE_ZLIB=OFF -DUSE_MINIZ=ON -DUSE_XMLWRITER=ON -DBUILD_SHARED_LIBS=ON -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL
   cmake --build build --config Release --target mobitool --parallel
 
 The built mobitool.exe and its independently replaceable mobi.dll are in
