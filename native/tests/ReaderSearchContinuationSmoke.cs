@@ -116,23 +116,31 @@ internal static partial class ReaderStartupSpreadSmoke
                     "Opening result 101 creates a Back corner for the original reading location", 10);
                 await StepMatch(originalRows[^1], backwards: true);
                 await StepMatch(firstNew, backwards: false);
-                if (expectedCount > 101)
-                {
-                    await StepMatch(results.Items[101], backwards: false);
-                    await StepMatch(firstNew, backwards: true);
-                }
+                if (expectedCount > 101) await StepMatch(results.Items[101], backwards: false);
+                var finalMatch = results.SelectedItem;
+                var finalPosition = Position();
+                PressKey(hwnd, 0x72);
+                await reader.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                Require(!panel.IsVisible && !Busy() && Position() == finalPosition &&
+                    ReferenceEquals(Read<object?>(reader, "lastOpenedSearchMatch"), finalMatch) &&
+                    ReferenceEquals(results.SelectedItem, finalMatch) && back.IsVisible,
+                    "F3 leaves the last match and the original Back action in place at the end of the results.");
+                if (expectedCount > 101) await StepMatch(firstNew, backwards: true);
                 Invoke(back);
                 await Wait(() => !Busy() && Position() == origin,
                     "Back restores the same reading origin after visiting several search matches", 8);
+                Console.WriteLine($"PASS Back restores the original {book.Format} position after keyboard search steps.");
 
                 async Task StepMatch(object expected, bool backwards)
                 {
                     if (backwards) await ModifiedKey(reader, hwnd, Key.F3, ModifierKeys.Shift);
                     else PressKey(hwnd, 0x72);
+                    var shortcut = backwards ? "Shift+F3" : "F3";
                     await Wait(() => !panel.IsVisible && !Busy() &&
                         ReferenceEquals(Read<object?>(reader, "lastOpenedSearchMatch"), expected) &&
                         ReferenceEquals(results.SelectedItem, expected) && back.IsVisible,
-                        $"{(backwards ? "Shift+F3" : "F3")} opens the adjacent loaded match directly from the reading surface", 10);
+                        $"{shortcut} opens the adjacent loaded match directly from the reading surface", 10);
+                    Console.WriteLine($"PASS {shortcut} opens the adjacent loaded {book.Format} match from the reading surface.");
                 }
 
                 async Task OpenSearch()
