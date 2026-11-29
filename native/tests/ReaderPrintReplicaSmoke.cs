@@ -81,9 +81,22 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => thumbnails.IsVisible && thumbnails.Items.Count == 2 &&
                 thumbnails.Items.Cast<object>().All(item => Read<BitmapSource?>(item, "Image") is { PixelWidth: > 0 }),
                 "The actual page navigator renders both original PDF thumbnails", 8);
-            ActivateFormatListRow(thumbnails, thumbnails.Items[0], handle);
-            await Wait(() => !thumbnails.IsVisible && ReplicaPageReady(reader, 0, first),
+            Invoke(Named<Button>(reader, "PageNavigatorPinButton"));
+            await Wait(() => Read<bool>(reader, "pageNavigatorPinned") &&
+                Named<FrameworkElement>(reader, "ReaderStage").Margin.Left > 0 && ReplicaPageReady(reader, 1, second),
+                "The AZW4 thumbnails dock without changing the visible original page", 7);
+            Invoke(Named<Button>(reader, "PageNavigatorDetachButton"));
+            Window? navigator = null;
+            await Wait(() => (navigator = Window.GetWindow(thumbnails)) is { IsVisible: true } &&
+                ReferenceEquals(navigator.Owner, reader) && ReplicaPageReady(reader, 1, second),
+                "The AZW4 thumbnails detach in a separate owned window", 7);
+            var navigatorHandle = new System.Windows.Interop.WindowInteropHelper(navigator!).Handle;
+            ActivateFormatListRow(thumbnails, thumbnails.Items[0], navigatorHandle);
+            await Wait(() => navigator!.IsVisible && ReplicaPageReady(reader, 0, first),
                 "Enter on the first thumbnail returns to the original first sheet", 8);
+            Invoke(Named<Button>(reader, "PageNavigatorCloseButton"));
+            await Wait(() => !navigator!.IsVisible && !thumbnails.IsVisible && ReplicaPageReady(reader, 0, first),
+                "Closing the AZW4 navigator preserves the chosen original sheet", 7);
             Call(reader, "FocusReadingSurface");
             PressKey(handle, 0x27);
             await Wait(() => ReplicaPageReady(reader, 1, second), "A second genuine page turn returns to page two", 8);

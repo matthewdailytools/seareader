@@ -23,6 +23,14 @@ internal static partial class ReaderStartupSpreadSmoke
             mixedChapters.Cast<object>().Select(entry => Read<string>(entry, "Title"))
                 .SequenceEqual(new[] { "第一章 出航", "第二章 返航", "第一节 渡口" }),
             "TXT nests sections under chapters, with standalone sections still counted as reading chapters.");
+        var englishOutline = (Array)scanner.GetMethod("Scan", scanMethods)!.Invoke(null,
+            ["# Part I — Harbour\nChapter I. Arrival\nSection 1: The Dock\nSection 2 was rewritten last week.\nChapter II. Passage",
+                CancellationToken.None])!;
+        var englishChapters = (Array)scanner.GetMethod("Chapters", scanMethods)!.Invoke(null, [englishOutline])!;
+        Require(englishOutline.Cast<object>().Select(entry => Read<int>(entry, "Depth")).SequenceEqual(new[] { 0, 1, 2, 1 }) &&
+            englishChapters.Cast<object>().Select(entry => Read<string>(entry, "Title"))
+                .SequenceEqual(new[] { "Chapter I. Arrival", "Chapter II. Passage" }),
+            "English parts, Roman-numbered chapters and sections make a hierarchy without counting prose references.");
 
         string[] headings = ["第一章 海边的清晨", "第2章 你回来了，师兄！", "第三章 渡口旧信"];
         var source = new StringBuilder("## 目录\r\n");
