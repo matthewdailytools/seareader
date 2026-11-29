@@ -521,7 +521,7 @@ public partial class MainWindow
     private void FinishReaderWheelGesture()
     {
         var now = Environment.TickCount64;
-        var decision = readerWheelSwipe.Complete(now, IsZoomedPagedPdf ? CanPanPagedPdfInDirection : null);
+        var decision = readerWheelSwipe.Complete(IsZoomedPagedPdf ? CanPanPagedPdfInDirection : null);
         if (closing || continuous || PageJumpPanel.IsVisible || readerContacts.Count != 0 || !ReaderSurface.IsVisible) return;
         if (decision.HorizontalPan != 0) PanPdfWithReaderWheel(decision.HorizontalPan, now);
         else if (decision.Detents is { } detents)
@@ -656,9 +656,10 @@ public partial class MainWindow
             return offerHorizontalPan || verticalDetents.Count > 0 || Math.Abs(horizontal) >= TurnDistance || Math.Abs(vertical) >= TurnDistance;
         }
 
-        internal ReaderWheelDecision Complete(long now, Func<int, bool>? canPanHorizontally = null)
+        internal ReaderWheelDecision Complete(Func<int, bool>? canPanHorizontally = null)
         {
-            if (now - lastInput > WheelBurstQuietPeriod || completedAxis != ReaderSwipeAxis.None) return default;
+            // The quiet period separates arriving bursts. It cannot invalidate a queued decision when the UI is busy.
+            if (completedAxis != ReaderSwipeAxis.None) return default;
             if (!sawHorizontal && !sawFineVertical && verticalDetents.Count > 0)
             {
                 completedAxis = ReaderSwipeAxis.Vertical;

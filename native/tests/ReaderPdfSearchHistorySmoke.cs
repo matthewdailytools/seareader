@@ -394,6 +394,10 @@ internal static partial class ReaderStartupSpreadSmoke
                     "The actual fitted sheet has unobstructed reading focus before the next wheel stroke", 5);
                 await Task.Delay(275);
                 var fittedPoint = Tilt(-120);
+                var wheelTimer = Read<DispatcherTimer>(reader, "readerWheelDecision");
+                Require(wheelTimer.IsEnabled, "The fitted sheet queues its lone native horizontal wheel input for axis selection.");
+                // Hold the isolated dispatcher beyond the gesture's quiet interval after the wheel packet was accepted.
+                System.Threading.Thread.Sleep(230);
                 try
                 {
                     await Wait(() => PdfReady(1) && surface.ScrollableWidth < 1,
@@ -406,6 +410,7 @@ internal static partial class ReaderStartupSpreadSmoke
                         $"horizontal range {surface.ScrollableWidth:F1}, paper {paper.RenderSize}, point {fittedPoint}, " +
                         $"overlay {Read<bool>(reader, "InOverlay")}, contacts {Read<IReadOnlyCollection<TouchDevice>>(reader, "readerContacts").Count}, " +
                         $"wheel axis {Read<object>(swipe, "completedAxis")}, delta {Read<int>(swipe, "horizontal")}, " +
+                        $"vertical delta {Read<int>(swipe, "vertical")}, timer active {wheelTimer.IsEnabled}, " +
                         $"focus {Keyboard.FocusedElement}, over {Mouse.DirectlyOver}, modifiers {Keyboard.Modifiers}.", error);
                 }
 
