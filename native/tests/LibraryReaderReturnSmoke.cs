@@ -415,9 +415,13 @@ internal static partial class ReaderStartupSpreadSmoke
                 .ThenBy(book => book.Id, StringComparer.Ordinal).Select(book => book.Id).ToArray();
             await Wait(() => Annual("7 / 4 本", 100, ordered[..6]) && more.IsVisible,
                 "Seven books finished on one date sort by title, with six Home cards initially and a capped progress bar", 6);
-            Invoke(more);
-            await Wait(() => section.IsVisible && Annual("7 / 4 本", 100, ordered) && !more.IsVisible,
-                "The actual Show More button reveals the remaining annual book in place", 5);
+            Require(more.Focus(), "The actual Show More button accepts keyboard focus.");
+            PressKey(hwnd, 0x0d);
+            await Wait(() => section.IsVisible && Annual("7 / 4 本", 100, ordered) && !more.IsVisible &&
+                Keyboard.FocusedElement is Button { DataContext: BookEntry visible } && visible.Id == ordered[6],
+                "Enter reveals the final annual book and transfers focus from the disappearing button to that book", 5);
+            var newCard = await FindFinishedBookButton(ordered[6]);
+            await CheckAnnualActions(newCard);
 
             var light = await ChooseTheme("浅色", palette => Brightness(palette.Canvas) > 180);
             var paper = await ChooseTheme("纸色", palette => palette.Canvas != light.Canvas && palette.Canvas.R > palette.Canvas.B);
@@ -464,6 +468,77 @@ internal static partial class ReaderStartupSpreadSmoke
                     return result != null;
                 }, "The annual list realizes the actual finished book button", 5);
                 return result!;
+            }
+
+            async Task CheckAnnualActions(Button card)
+            {
+                var entry = (BookEntry)card.DataContext;
+                Require(card.IsKeyboardFocused, "The last newly revealed book tile holds keyboard focus.");
+                var modal = library.Dispatcher.InvokeAsync(async () =>
+                {
+                    Window? info = null;
+                    await Wait(() =>
+                    {
+                        info = Application.Current.Windows.OfType<Window>().FirstOrDefault(window =>
+                            window.Owner == library && window.GetType().Name == "LibraryBookInfoWindow" && window.IsVisible);
+                        return info != null;
+                    }, "Ctrl+I opens the real book-information dialog from the annual tile", 5);
+                    info!.Close();
+                }, DispatcherPriority.Background).Task.Unwrap();
+                await ModifiedKey(library, hwnd, Key.I, ModifierKeys.Control);
+                await modal;
+                await Wait(() => card.IsKeyboardFocused, "Closing annual book information restores the actual card focus", 5);
+
+                var original = new byte[256];
+                Require(GetPrivateKeyboardState(original), "The native private keyboard can provide Shift+F10.");
+                var shift = (byte[])original.Clone();
+                shift[0x10] |= 0x80;
+                shift[0xa0] |= 0x80;
+                Require(SetPrivateKeyboardState(shift), "The actual WPF menu shortcut receives Shift.");
+                try { PressKey(hwnd, 0x79); }
+                finally { SetPrivateKeyboardState(original); }
+                await CheckOrganizer("Shift+F10 opens the annual cover's actual organizer");
+                card.ContextMenu!.IsOpen = false;
+                await Wait(() => card.IsKeyboardFocused, "Dismissing the annual organizer returns focus to its cover", 5);
+
+                card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Right)
+                    { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+                var menu = await CheckOrganizer("The routed right-click opens the same annual cover organizer");
+                if (today > yearStart)
+                {
+                    var edited = today.AddDays(-1);
+                    var date = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "编辑完成日期…"));
+                    var edit = library.Dispatcher.InvokeAsync(async () =>
+                    {
+                        Window? window = null;
+                        await Wait(() =>
+                        {
+                            window = Application.Current.Windows.OfType<Window>().FirstOrDefault(candidate =>
+                                candidate.Owner == library && candidate.GetType().Name == "LibraryFinishedDateWindow" && candidate.IsVisible);
+                            return window != null;
+                        }, "The real organizer opens the completion date editor", 5);
+                        var field = (TextBox)window!.FindName("FinishedDateInput");
+                        field.Text = edited.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                        Invoke((Button)window.FindName("FinishedDateSaveButton"));
+                    }, DispatcherPriority.Background).Task.Unwrap();
+                    date.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, date));
+                    await edit;
+                    await Wait(() => Keyboard.FocusedElement is Button { DataContext: BookEntry focused } &&
+                        focused.Id == entry.Id && focused.FinishedOn == edited, "Saving a completion date retains focus on the rebuilt annual tile", 6);
+                    await DateFinish(entry, today);
+                    Call(manager, "NotifyReaderPositionSaved");
+                    await Wait(() => Annual("7 / 4 本", 100, ordered) &&
+                        Keyboard.FocusedElement is Button { DataContext: BookEntry restored } && restored.Id == entry.Id &&
+                        restored.FinishedOn == today, "A later data refresh keeps the annual tile focused by book identity", 6);
+                }
+                else menu.IsOpen = false;
+
+                async Task<ContextMenu> CheckOrganizer(string phase)
+                {
+                    await Wait(() => card.ContextMenu is { IsOpen: true } candidate &&
+                        candidate.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "编辑完成日期…")), phase, 5);
+                    return card.ContextMenu!;
+                }
             }
 
             async Task<(Color Canvas, Color Paper, Color Home)> ChooseTheme(string label,

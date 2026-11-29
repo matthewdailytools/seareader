@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -157,6 +158,7 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             foreach (var window in Application.Current.Windows.OfType<MainWindow>().ToArray()) await CloseWindow(window);
         }
+        await VerifyReopeningLiveReader(scratch);
 
         async Task<MainWindow> WaitForReader(string bookId)
         {
@@ -171,5 +173,139 @@ internal static partial class ReaderStartupSpreadSmoke
         static string DescribeFocus(IInputElement? element) => element is FrameworkElement control
             ? $"{control.GetType().Name}/{control.Name}/{(control.DataContext as BookEntry)?.Title}"
             : element?.ToString() ?? "none";
+    }
+
+    private static async Task VerifyReopeningLiveReader(string scratch)
+    {
+        var store = new LibraryStore(Path.Combine(scratch, "library-existing-reader"));
+        await store.InitializeAsync();
+        await store.SavePreferenceAsync("reading-page-layout", "single");
+        await store.SavePreferenceAsync("txt-reading-mode", "page");
+        await store.SavePreferenceAsync("reading-appearance",
+            """{"font":"serif","theme":"light","size":18,"lineHeight":1.6,"margin":32,"pageTurnStyle":"none"}""");
+        var first = await Import("Tidal notes");
+        var second = await Import("Lighthouse journals");
+        var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var library = (MainWindow)Call(manager, "ShowLibrary")!;
+        MainWindow[] Managed() => Application.Current.Windows.OfType<MainWindow>()
+            .Where(window => ReferenceEquals(Read<object?>(window, "readingWindows"), manager)).ToArray();
+        try
+        {
+            var libraryHandle = Handle(library);
+            SetActiveWindow(libraryHandle);
+            if (!library.IsActive) SendResizeMessage(libraryHandle, 0x0006, 1, 0);
+            var sections = Named<ListBox>(library, "LibrarySections");
+            var list = Named<ListBox>(library, "LibraryList");
+            var rail = Named<ItemsControl>(library, "LibraryContinueList");
+            var railSection = Named<FrameworkElement>(library, "LibraryContinueSection");
+            await Wait(() => library.IsActive && sections.Items.Count >= 3, "The actual library is active and exposes its real shelves", 5);
+
+            var firstReader = await OpenFromShelf(first);
+            var firstHandle = Handle(firstReader);
+            var origin = ReaderSource(firstReader);
+            Invoke(Named<Button>(firstReader, "RightPageEdge"));
+            await Wait(() => !Read<bool>(firstReader, "turningPage") && ReaderSource(firstReader) > origin,
+                "The first reader turns a real page before switching books", 6);
+            var position = ReaderSource(firstReader) ?? throw new InvalidOperationException("The first reader has no committed source.");
+            await ReturnFrom(firstReader);
+            var firstOpened = (await StoredEntry(first)).OpenedAt;
+            var secondReader = await OpenFromShelf(second);
+            await ReturnFrom(secondReader);
+            await CheckHomeOrder(second.Id, first.Id);
+            var initialOrder = await store.ListAsync();
+            Require(initialOrder[0].Id == second.Id && firstOpened.HasValue && initialOrder[0].OpenedAt > firstOpened,
+                "Opening the second title puts it above the older first title in real SQLite and the Continue rail.");
+
+            CheckSameReader(await OpenFromShelf(first));
+            await ReturnFrom(firstReader);
+            await CheckHomeOrder(first.Id, second.Id);
+            var repeatedOrder = await store.ListAsync();
+            Require(repeatedOrder[0].Id == first.Id && repeatedOrder[0].OpenedAt > initialOrder[0].OpenedAt &&
+                !Read<bool>(repeatedOrder[0], "ContinueHidden"),
+                $"Explicitly reselecting the already-open first book makes its actual timestamp {repeatedOrder[0].OpenedAt} the newest.");
+            var savedPosition = await store.GetPositionAsync(first.Id);
+            using (var saved = JsonDocument.Parse(savedPosition ?? throw new InvalidOperationException("The first reader did not save its position.")))
+                Require(saved.RootElement.GetProperty("textPosition").GetProperty("sourceOffset").GetInt32() == position &&
+                    SourceOnLeaf(Named<RichTextBox>(firstReader, "TextList"), Rows(firstReader, "visibleRows"), position),
+                    "Returning from the reused HWND flushes its exact painted reading position.");
+
+            await (Task)Call(store, "SetContinueHiddenAsync", first.Id, true)!;
+            Call(manager, "NotifyReaderPositionSaved");
+            await CheckHomeOrder(second.Id);
+            Require(Read<bool>(await StoredEntry(first), "ContinueHidden"), "The first book is hidden from Continue while its reader remains open.");
+
+            CheckSameReader(await OpenFromShelf(first, hidden: true));
+            await ReturnFrom(firstReader);
+            await CheckHomeOrder(first.Id, second.Id);
+            var restored = (await store.ListAsync())[0];
+            Require(restored.Id == first.Id && restored.OpenedAt > repeatedOrder[0].OpenedAt &&
+                !Read<bool>(restored, "ContinueHidden") && await store.GetPositionAsync(first.Id) == savedPosition,
+                "Explicitly reopening the hidden live reader restores its Continue card and latest activity without changing position.");
+
+            async Task<MainWindow> OpenFromShelf(BookEntry expected, bool hidden = false)
+            {
+                ChooseShelf("all");
+                await Wait(() => !Read<bool>(library, "refreshingSharedLibrary") && Read<object?>(library, "pendingLibraryViewport") == null &&
+                    list.Items.OfType<BookEntry>().Any(entry => entry.Id == expected.Id && Read<bool>(entry, "ContinueHidden") == hidden),
+                    $"The real All Books shelf shows {expected.Title} with its current Continue visibility", 6);
+                var item = list.Items.OfType<BookEntry>().Single(entry => entry.Id == expected.Id);
+                SelectLibraryItem(list, item);
+                var row = ShelfRow(list, expected.Id);
+                Require(row.Focus() && row.IsKeyboardFocused, $"The actual {expected.Title} shelf row is keyboard-focused.");
+                PressKey(libraryHandle, 0x0d); // VK_RETURN
+                MainWindow? opened = null;
+                await Wait(() => (opened = Managed().SingleOrDefault(window => Read<BookEntry?>(window, "book")?.Id == expected.Id))
+                    is { IsActive: true } && Named<FrameworkElement>(opened, "ReaderSurface").IsVisible && !Read<bool>(opened, "moving"),
+                    $"Library Enter opens or activates the actual {expected.Title} HWND", 7);
+                Call(opened!, "FocusReadingSurface");
+                return opened!;
+            }
+
+            void CheckSameReader(MainWindow opened) => Require(ReferenceEquals(opened, firstReader) && Handle(opened) == firstHandle &&
+                ReaderSource(opened) == position && Managed().Length == 3,
+                $"Real library Enter reuses the original first reader HWND and its exact source {position}.");
+
+            async Task ReturnFrom(MainWindow reader)
+            {
+                await ModifiedKey(reader, Handle(reader), Key.L, ModifierKeys.Control);
+                await Wait(() => library.IsActive && !Read<bool>(library, "refreshingSharedLibrary") &&
+                    Read<object?>(library, "pendingLibraryViewport") == null,
+                    "Reader Ctrl+L restores the same native library HWND", 7);
+            }
+
+            async Task CheckHomeOrder(params string[] expected)
+            {
+                ChooseShelf("home");
+                var titles = new List<string>();
+                try
+                {
+                    await Wait(() =>
+                    {
+                        titles = rail.Items.Cast<object>().Select(card => Read<BookEntry>(card, "Book").Id).ToList();
+                        return railSection.IsVisible && titles.SequenceEqual(expected);
+                    }, "Home Continue Reading displays the expected order after real reader activation", 6);
+                }
+                catch (TimeoutException error)
+                {
+                    var rows = await store.ListAsync();
+                    throw new InvalidOperationException($"{error.Message}. Actual card IDs=[{string.Join(", ", titles)}]; " +
+                        $"expected=[{string.Join(", ", expected)}]; SQLite={string.Join(", ", rows.Select(book => $"{book.Title}:{book.OpenedAt}"))}.", error);
+                }
+            }
+
+            void ChooseShelf(string key) =>
+                SelectLibraryItem(sections, sections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == key));
+        }
+        finally { foreach (var window in Managed()) await CloseWindow(window); }
+
+        async Task<BookEntry> Import(string title)
+        {
+            var path = Path.Combine(scratch, title + ".txt");
+            await File.WriteAllLinesAsync(path, Enumerable.Range(1, 100).Select(line => $"{title} {line:D3}. {SampleLine}"));
+            return await store.ImportAsync(path);
+        }
+
+        async Task<BookEntry> StoredEntry(BookEntry book) => (await store.ListAsync()).Single(entry => entry.Id == book.Id);
     }
 }

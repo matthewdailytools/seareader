@@ -311,6 +311,22 @@ public partial class MainWindow
             OnContinueBookOrganizer(e.OriginalSource as Button ?? sender, e);
     }
 
+    private void OnHomeAnnualBookOrganizer(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: BookEntry entry } tile) return;
+        e.Handled = true;
+        if (tile.ContextMenu is { IsOpen: true }) return;
+        tile.Focus();
+        ShowBookOrganizer(tile, entry);
+    }
+
+    private void OnHomeAnnualBookKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not Button { DataContext: BookEntry entry } tile || HandleLibraryBookInfoShortcut(e, tile, entry)) return;
+        if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift)
+            OnHomeAnnualBookOrganizer(tile, e);
+    }
+
     private async void OnLibraryBookKeyDown(object sender, KeyEventArgs e)
     {
         var container = FindLibraryBookContainer(e.OriginalSource);
@@ -377,7 +393,11 @@ public partial class MainWindow
         if (entry.ReadingState == LibraryReadingState.Finished)
         {
             var date = new MenuItem { Header = "编辑完成日期…" };
-            date.Click += async (_, _) => await EditLibraryFinishedDateAsync(entry);
+            date.Click += async (_, _) =>
+            {
+                menu.IsOpen = false;
+                await EditLibraryFinishedDateAsync(entry, origin);
+            };
             menu.Items.Add(date);
         }
 
@@ -457,10 +477,11 @@ public partial class MainWindow
         }, DispatcherPriority.Loaded);
     }
 
-    private async Task EditLibraryFinishedDateAsync(BookEntry entry)
+    private async Task EditLibraryFinishedDateAsync(BookEntry entry, FrameworkElement origin)
     {
         var route = CurrentLibraryBrowseRoute;
         var query = LibrarySearch.Text;
+        var annualIndex = LibraryHomeAnnualBooks.IsAncestorOf(origin) ? LibraryHomeAnnualBooks.Items.IndexOf(entry) : -1;
         var dialog = new LibraryFinishedDateWindow(this, entry);
         if (dialog.ShowDialog() != true || dialog.Date is not { } date || date == entry.FinishedOn) return;
         var label = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -469,8 +490,13 @@ public partial class MainWindow
 
         await Dispatcher.InvokeAsync(() =>
         {
-            if (closing || !LibrarySurface.IsVisible || route != CurrentLibraryBrowseRoute || query != LibrarySearch.Text ||
-                LibraryList.SelectedItem is not BookEntry selected || selected.Id != entry.Id ||
+            if (closing || !LibrarySurface.IsVisible || route != CurrentLibraryBrowseRoute || query != LibrarySearch.Text) return;
+            if (annualIndex >= 0)
+            {
+                if (IsActive && LibraryHomeGoalsSection.IsVisible) RestoreHomeAnnualFocus(entry.Id, annualIndex);
+                return;
+            }
+            if (LibraryList.SelectedItem is not BookEntry selected || selected.Id != entry.Id ||
                 LibraryList.ItemContainerGenerator.ContainerFromItem(selected) is not ListBoxItem item) return;
             LibraryList.FocusBook(item);
             item.BringIntoView();

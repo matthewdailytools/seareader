@@ -1401,7 +1401,9 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Button Click="OnOpenLibraryBook" ToolTip="{Binding Display.Title}" Width="94"
+                                                    <Button x:Name="HomeAnnualBookOpenButton" Click="OnOpenLibraryBook"
+                                                            PreviewMouseRightButtonUp="OnHomeAnnualBookOrganizer"
+                                                            PreviewKeyDown="OnHomeAnnualBookKeyDown" ToolTip="{Binding Display.Title}" Width="94"
                                                             Style="{StaticResource LibraryRailButton}" Padding="6,5"
                                                             AutomationProperties.Name="{Binding Display.Title, StringFormat='打开《{0}》'}"
                                                             AutomationProperties.HelpText="{Binding FinishDateLabel, StringFormat='读完日期 {0}'}">

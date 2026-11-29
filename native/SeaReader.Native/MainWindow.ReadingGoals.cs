@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -77,9 +78,17 @@ public partial class MainWindow
             .ThenBy(entry => entry.Id, StringComparer.Ordinal).ToArray();
         homeAnnualBookCount = finished.Length;
         var visibleBooks = finished.Take(homeAnnualLimit).ToArray();
-        if (!LibraryHomeAnnualBooks.Items.OfType<BookEntry>().Select(entry => (entry.Id, entry.FinishedOn))
+        var existing = LibraryHomeAnnualBooks.Items.OfType<BookEntry>().ToArray();
+        if (!existing.Select(entry => (entry.Id, entry.FinishedOn))
             .SequenceEqual(visibleBooks.Select(entry => (entry.Id, entry.FinishedOn))))
+        {
+            var focus = Keyboard.FocusedElement as FrameworkElement;
+            var focusedId = focus != null && LibraryHomeAnnualBooks.IsAncestorOf(focus) && focus.DataContext is BookEntry focused
+                ? focused.Id : null;
             LibraryHomeAnnualBooks.ItemsSource = visibleBooks;
+            if (focusedId != null)
+                QueueHomeAnnualFocus(focusedId, Array.FindIndex(existing, entry => entry.Id == focusedId));
+        }
 
         LibraryHomeAnnualBooks.Visibility = visibleBooks.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         LibraryHomeAnnualEmpty.Visibility = visibleBooks.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -98,8 +107,45 @@ public partial class MainWindow
     private void OnShowMoreHomeAnnualBooks(object sender, RoutedEventArgs e)
     {
         if (LibraryHomeGoalsSection.Visibility != Visibility.Visible || homeAnnualLimit >= homeAnnualBookCount) return;
+        var focused = LibraryHomeAnnualMoreButton.IsKeyboardFocusWithin;
+        var firstAdded = LibraryHomeAnnualBooks.Items.Count;
         homeAnnualLimit += Math.Min(HomeAnnualPageSize, homeAnnualBookCount - homeAnnualLimit);
         FilterLibrary(preserveSelection: true);
+        if (focused && LibraryHomeAnnualMoreButton.Visibility == Visibility.Collapsed)
+            QueueHomeAnnualFocus(null, firstAdded);
+    }
+
+    private void QueueHomeAnnualFocus(string? bookId, int fallbackIndex)
+    {
+        var route = CurrentLibraryBrowseRoute;
+        var query = LibrarySearch.Text;
+        var previous = Keyboard.FocusedElement;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (closing || !IsActive || !LibraryHomeGoalsSection.IsVisible || route != CurrentLibraryBrowseRoute ||
+                query != LibrarySearch.Text ||
+                Keyboard.FocusedElement is FrameworkElement { IsVisible: true } current &&
+                !ReferenceEquals(current, previous) && !ReferenceEquals(current, this)) return;
+            RestoreHomeAnnualFocus(bookId, fallbackIndex);
+        }, DispatcherPriority.Background);
+    }
+
+    private void RestoreHomeAnnualFocus(string? bookId, int fallbackIndex)
+    {
+        var visible = LibraryHomeAnnualBooks.Items.OfType<BookEntry>().ToArray();
+        if (visible.Length != 0)
+        {
+            var entry = visible.FirstOrDefault(item => item.Id == bookId) ??
+                visible[Math.Clamp(fallbackIndex, 0, visible.Length - 1)];
+            LibraryHomeAnnualBooks.UpdateLayout();
+            if (LibraryHomeAnnualBooks.ItemContainerGenerator.ContainerFromItem(entry) is ContentPresenter container &&
+                container.ContentTemplate?.FindName("HomeAnnualBookOpenButton", container) is Button button && button.Focus())
+            {
+                button.BringIntoView();
+                return;
+            }
+        }
+        LibraryHomeGoalsButton.Focus();
     }
 
     internal void RequestHomeReadingGoalProgress()

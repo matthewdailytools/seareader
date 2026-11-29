@@ -77,7 +77,7 @@ internal sealed class ReaderWindowManager(LibraryStore store)
             }
             Activate(known.Window);
             var alreadyOpened = await known.Opened.Task;
-            if (alreadyOpened && await known.Window.RestoreContinueEntryAsync(book)) NotifyReaderPositionSaved();
+            if (alreadyOpened && await known.Window.RecordReaderReactivationAsync(book.Id)) NotifyReaderPositionSaved();
             return alreadyOpened;
         }
 

@@ -207,6 +207,21 @@ public partial class MainWindow
         }
     }
 
+    internal async Task<bool> RecordReaderReactivationAsync(string id)
+    {
+        if (closing || book?.Id != id) return false;
+        try
+        {
+            await store.RecordReaderReactivationAsync(id);
+            return true;
+        }
+        catch (Exception error)
+        {
+            if (!closing && book?.Id == id) ShowStatus(error.Message);
+            return false;
+        }
+    }
+
     private Task OpenLibraryBookAsync(BookEntry entry)
     {
         if (closing) return Task.CompletedTask;

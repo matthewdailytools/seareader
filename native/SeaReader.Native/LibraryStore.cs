@@ -127,12 +127,24 @@ public sealed partial class LibraryStore(string directory)
         string path = BookPath(id);
         if (!File.Exists(path) || db.Read("SELECT id FROM books WHERE id=?", row => row.Text(0), id).Count == 0)
             throw new FileNotFoundException("无法找到该书的本地文件。", path);
-        db.Execute("""
-            INSERT INTO book_activity(book_id, opened_at) VALUES (?, ?)
-            ON CONFLICT(book_id) DO UPDATE SET opened_at=excluded.opened_at
-            """, id, Now());
+        RecordBookOpen(db, id);
         return path;
     });
+
+    internal Task RecordReaderReactivationAsync(string id) => Query(db =>
+    {
+        db.ExecuteScript("BEGIN IMMEDIATE;");
+        RecordBookOpen(db, id);
+        db.Execute("DELETE FROM native_library_continue_hidden WHERE book_id=?", id);
+        db.ExecuteScript("COMMIT;");
+    });
+
+    private static void RecordBookOpen(LibraryDatabase db, string id) =>
+        db.Execute("""
+            INSERT INTO book_activity(book_id, opened_at)
+            SELECT id, ? FROM books WHERE id = ?
+            ON CONFLICT(book_id) DO UPDATE SET opened_at=excluded.opened_at
+            """, Now(), id);
 
     public Task<string?> GetPositionAsync(string id) => Query(db =>
         db.Read("""
