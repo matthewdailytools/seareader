@@ -162,13 +162,19 @@ public partial class MainWindow
             if (closing || version != homeReadingGoalsVersion || !LibraryHomeGoalsSection.IsVisible ||
                 today != ReadingGoalsToday()) return;
 
-            LibraryHomeDailyValue.Text = settings.Enabled ? ReadingGoalsWindow.ReadingDuration(milliseconds) : "未开启";
+            var duration = ReadingGoalsWindow.ReadingDuration(milliseconds);
+            var progress = settings.Enabled ? HomeGoalPercentage(milliseconds, settings.DailyMinutes * ReadingMinuteMilliseconds) : 0;
+            LibraryHomeDailyValue.Text = settings.Enabled ? duration : "未开启";
             LibraryHomeDailyDetail.Text = settings.Enabled ? $"每日目标 {settings.DailyMinutes} 分钟" : "开启后记录阅读时长";
-            LibraryHomeDailyProgress.Value = settings.Enabled
-                ? HomeGoalPercentage(milliseconds, settings.DailyMinutes * ReadingMinuteMilliseconds) : 0;
+            LibraryHomeDailyProgress.Value = progress;
             LibraryHomeDailyProgress.Visibility = settings.Enabled ? Visibility.Visible : Visibility.Hidden;
             AutomationProperties.SetHelpText(LibraryHomeDailyProgress,
                 $"{LibraryHomeDailyValue.Text}，{LibraryHomeDailyDetail.Text}");
+            LibraryHomeGoalsShortcutProgress.Value = progress;
+            LibraryHomeGoalsShortcutValue.Text = settings.Enabled ? $"{Math.Floor(progress)}%" : "目标";
+            var shortcutStatus = settings.Enabled ? $"今日阅读 {duration}，每日目标 {settings.DailyMinutes} 分钟" : "时长统计未开启";
+            LibraryHomeGoalsShortcut.ToolTip = $"阅读目标 · {shortcutStatus}";
+            AutomationProperties.SetItemStatus(LibraryHomeGoalsShortcut, shortcutStatus);
             UpdateHomeAnnualProgress(settings.AnnualBooks, today.Year);
         }
         catch (Exception error)
@@ -282,16 +288,21 @@ public partial class MainWindow
     private async void OnShowReadingGoals(object sender, RoutedEventArgs e)
     {
         if (closing || openingReadingGoals) return;
+        var fromShortcut = ReferenceEquals(sender, LibraryHomeGoalsShortcut);
+        var restoreShortcutFocus = fromShortcut && LibraryHomeGoalsShortcut.IsKeyboardFocused;
         CloseLibraryNavigation(restoreFocus: true);
         openingReadingGoals = true;
         try
         {
             await FlushReadingGoalTimeWithRetryAsync();
             var snapshot = await store.GetReadingGoalsSnapshotAsync(ReadingGoalsToday());
-            if (closing || !LibrarySurface.IsVisible) return;
+            if (closing || !LibrarySurface.IsVisible || fromShortcut && !LibraryHomeGoalsShortcut.IsVisible) return;
             ApplyReadingGoalsSettings(snapshot.Settings);
             var goals = new ReadingGoalsWindow(snapshot, this);
-            if (goals.ShowDialog() != true || goals.Settings is not { } settings || settings == snapshot.Settings) return;
+            var result = goals.ShowDialog();
+            if (restoreShortcutFocus && IsActive && !closing && LibraryHomeGoalsShortcut.IsVisible)
+                LibraryHomeGoalsShortcut.Focus();
+            if (result != true || goals.Settings is not { } settings || settings == snapshot.Settings) return;
             savingReadingGoals = true;
             RefreshReadingGoalsTracking();
             readingGoalsWrite = SaveReadingGoalsAfterAsync(readingGoalsWrite, settings);

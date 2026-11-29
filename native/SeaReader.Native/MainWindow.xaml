@@ -1094,6 +1094,58 @@
                                 </TextBlock>
                             </StackPanel>
                         </Button>
+                        <Button x:Name="LibraryHomeGoalsShortcut" DockPanel.Dock="Right" Click="OnShowReadingGoals"
+                                MinHeight="32" Padding="5,4" HorizontalContentAlignment="Stretch" VerticalAlignment="Center"
+                                ToolTip="阅读目标" ToolTipService.ShowsToolTipOnKeyboardFocus="True"
+                                AutomationProperties.Name="阅读目标">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource LibraryRailButton}">
+                                    <Setter Property="Width" Value="100"/>
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Background" Value="{DynamicResource LibraryRecent}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource LibraryRule}"/>
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding Tag, ElementName=LibraryContentScroll}" Value="home"/>
+                                                <Condition Binding="{Binding Visibility, ElementName=LibrarySearchPanel}" Value="Collapsed"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </MultiDataTrigger>
+                                        <DataTrigger Binding="{Binding Visibility, ElementName=LibraryMoreToolsButton}" Value="Visible">
+                                            <Setter Property="Width" Value="50"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Path Width="13" Height="13" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center"
+                                      Stroke="{DynamicResource LibraryAccent}" StrokeThickness="1.45"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M8,1 A7,7 0 0 1 8,15 A7,7 0 0 1 8,1 M8,4 L8,8 L11,10"/>
+                                <ProgressBar x:Name="LibraryHomeGoalsShortcutProgress" Grid.Column="1"
+                                             Style="{StaticResource LibraryHomeGoalProgress}" Focusable="False" IsHitTestVisible="False"
+                                             Height="4" Margin="0" VerticalAlignment="Center" AutomationProperties.Name="今日阅读进度"/>
+                                <TextBlock x:Name="LibraryHomeGoalsShortcutValue" Grid.Column="2" Text="目标"
+                                           Width="31" Margin="5,0,0,0" FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource LibraryInk}" VerticalAlignment="Center" TextAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Visibility, ElementName=LibraryMoreToolsButton}" Value="Visible">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </Button>
                         <Button x:Name="LibraryWorkflowButton" DockPanel.Dock="Right" Click="OnLibraryWorkflowSettings"
                                 Style="{StaticResource LibraryButton}" Content="设置" AutomationProperties.Name="书库设置"/>
                         <TextBlock x:Name="LibraryViewTitle" Text="首页" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"

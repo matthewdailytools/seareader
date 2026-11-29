@@ -290,6 +290,9 @@ internal static partial class ReaderStartupSpreadSmoke
             var daily = Named<TextBlock>(library, "LibraryHomeDailyValue");
             var dailyDetail = Named<TextBlock>(library, "LibraryHomeDailyDetail");
             var dailyProgress = Named<ProgressBar>(library, "LibraryHomeDailyProgress");
+            var shortcut = Named<Button>(library, "LibraryHomeGoalsShortcut");
+            var shortcutProgress = Named<ProgressBar>(library, "LibraryHomeGoalsShortcutProgress");
+            var shortcutValue = Named<TextBlock>(library, "LibraryHomeGoalsShortcutValue");
             var annual = Named<TextBlock>(library, "LibraryHomeAnnualValue");
             var annualProgress = Named<ProgressBar>(library, "LibraryHomeAnnualProgress");
             var annualBooks = Named<ItemsControl>(library, "LibraryHomeAnnualBooks");
@@ -297,17 +300,24 @@ internal static partial class ReaderStartupSpreadSmoke
             var goalsButton = Named<Button>(library, "LibraryHomeGoalsButton");
             var more = Named<Button>(library, "LibraryHomeAnnualMoreButton");
             var sections = Named<ListBox>(library, "LibrarySections");
+            var shelf = Named<ListBox>(library, "LibraryList");
             var search = Named<TextBox>(library, "LibrarySearch");
             var searchPanel = Named<FrameworkElement>(library, "LibrarySearchPanel");
             var libraryScroll = Named<ScrollViewer>(library, "LibraryContentScroll");
             var ids = today == yearStart ? new[] { earlier.Id, latest.Id } : new[] { latest.Id, earlier.Id };
             await Wait(() => library.IsActive && section.IsVisible && daily.Text == "6 分钟" &&
                 dailyDetail.Text == "每日目标 10 分钟" && Math.Abs(dailyProgress.Value - 60) < .01 &&
+                ShortcutReflects("60%", "今日阅读 6 分钟，每日目标 10 分钟") &&
                 Annual("2 / 4 本", 50, ids) && ContinueProgress(library, unfinished.Id) != null,
                 "Home shows real daily and annual goal progress, and dated books in completion order without removing Continue Reading", 7);
             Require(dailyProgress.Maximum == 100 && annualProgress.Maximum == 100 && !annualEmpty.IsVisible && !more.IsVisible &&
                 goalsButton.IsVisible && new ButtonAutomationPeer(goalsButton).GetPattern(PatternInterface.Invoke) != null,
                 "Both Home meters use percentages. Reading Goals settings are accessible, and a two-book list needs no More button.");
+            var shortcutPeer = new ButtonAutomationPeer(shortcut);
+            Require(shortcutValue.IsVisible && shortcutProgress.IsVisible && shortcutProgress.Minimum == 0 &&
+                shortcutProgress.Maximum == 100 && shortcutPeer.GetName() == "阅读目标" &&
+                shortcutPeer.GetPattern(PatternInterface.Invoke) != null,
+                "The wide Home header displays and exposes its daily percentage and Reading Goals action.");
             var shelfFrame = Named<Border>(library, "LibraryHomeShelfFrame");
             var goalFrame = Named<Border>(library, "LibraryHomeGoalsFrame");
             var annualBridge = Named<Border>(library, "LibraryHomeGoalsCardBridge");
@@ -322,16 +332,18 @@ internal static partial class ReaderStartupSpreadSmoke
                 "Both outer and inner Home transitions paint a directional shadow that fades toward its lower edge.");
 
             SelectShelf("all");
-            await Wait(() => !section.IsVisible && shelfFrame.CornerRadius.TopLeft == 0,
-                "A collection-wide book shelf keeps the Home dashboard and rounded Home frame out of the reading list", 5);
+            await Wait(() => !section.IsVisible && !shortcut.IsVisible && shelfFrame.CornerRadius.TopLeft == 0,
+                "All Books hides both the Home dashboard and its header shortcut", 5);
             SelectShelf("home");
-            await Wait(() => section.IsVisible && Annual("2 / 4 本", 50, ids), "Returning Home restores the same reading dashboard", 5);
+            await Wait(() => section.IsVisible && ShortcutReflects("60%", "今日阅读 6 分钟，每日目标 10 分钟") && Annual("2 / 4 本", 50, ids),
+                "Returning Home restores the same reading dashboard and header shortcut", 5);
             await ModifiedKey(library, hwnd, Key.F, ModifierKeys.Control);
-            await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocusWithin, "Actual Ctrl+F opens the Home library query", 4);
+            await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocusWithin && !shortcut.IsVisible,
+                "Actual Ctrl+F opens the Home query and clears the goal shortcut from the header", 4);
             search.Text = "harbor";
-            await Wait(() => !section.IsVisible, "The Home dashboard gives way to the actual library search results", 5);
+            await Wait(() => !section.IsVisible && !shortcut.IsVisible, "Actual library search results hide the Home goal UI", 5);
             PressKey(hwnd, 0x1b);
-            await Wait(() => !searchPanel.IsVisible && section.IsVisible && Annual("2 / 4 本", 50, ids),
+            await Wait(() => !searchPanel.IsVisible && section.IsVisible && shortcut.IsVisible && Annual("2 / 4 本", 50, ids),
                 "Escape from a Home search returns to the same goal progress and finished entries", 5);
 
             await DateFinish(latest, lastYear);
@@ -342,8 +354,10 @@ internal static partial class ReaderStartupSpreadSmoke
             (library.Width, library.Height) = (400, 430);
             await Wait(() => Math.Abs(library.ActualWidth - 400) < 3 && Math.Abs(library.ActualHeight - 430) < 3 &&
                 section.IsVisible && Annual("1 / 4 本", 25, [earlier.Id]) &&
+                shortcut.IsVisible && shortcutProgress.IsVisible && !shortcutValue.IsVisible &&
                 Read<object?>(library, "pendingLibraryViewport") == null && !Read<bool>(library, "refreshingSharedLibrary"),
-                "The goal progress and annual books survive a genuine narrow library resize", 6);
+                "At 400 DIP the compact shortcut keeps its icon and meter while hiding only the percentage text", 6);
+            SelectLibraryItem(shelf, shelf.Items.OfType<BookEntry>().Single(entry => entry.Id == earlier.Id));
             await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
             var finishedCard = await FindFinishedBookButton(earlier.Id);
             var viewport = Descendants(libraryScroll).OfType<ScrollContentPresenter>().Single(presenter =>
@@ -369,6 +383,7 @@ internal static partial class ReaderStartupSpreadSmoke
                     $"horizontal bar={libraryScroll.ComputedHorizontalScrollBarVisibility}; " +
                     $"pending browse restore={Read<object?>(library, "pendingLibraryViewport")}.", error);
             }
+            await VerifyShortcutDialog(withKeyboard: true, enabled: true, reading: "6 分钟 / 10 分钟", progress: .6);
             Invoke(finishedCard);
             MainWindow? reader = null;
             await Wait(() =>
@@ -390,13 +405,15 @@ internal static partial class ReaderStartupSpreadSmoke
                 "Returning from a finished title keeps the same Home dashboard and annual count", 5);
 
             await (Task)Call(opened, "WriteReadingGoalTimeAsync", Task.CompletedTask, DayBatch((today, minute)))!;
-            await Wait(() => daily.Text == "7 分钟" && dailyProgress.Value >= 70 && dailyProgress.Value < 80,
-                "A reader's persisted goal-time write refreshes the same active Home dashboard", 6);
+            await Wait(() => daily.Text == "7 分钟" && dailyProgress.Value >= 70 && dailyProgress.Value < 80 &&
+                ShortcutReflects($"{Math.Floor(dailyProgress.Value)}%", "今日阅读 7 分钟，每日目标 10 分钟"),
+                "A reader's persisted goal-time write refreshes the same active Home card and header meter", 6);
 
             await SaveGoals(enabled: false);
             Call(manager, "NotifyReaderPositionSaved");
-            await Wait(() => daily.Text == "未开启" && Annual("1 / 4 本", 25, [earlier.Id]),
-                "Turning off activity tracking leaves the real annual completion progress available on Home", 6);
+            await Wait(() => daily.Text == "未开启" && ShortcutReflects("目标", "时长统计未开启") &&
+                shortcutProgress.Value == 0 && Annual("1 / 4 本", 25, [earlier.Id]),
+                "Turning off activity tracking leaves the header settings action and annual completion progress available", 6);
             await DateFinish(earlier, lastYear);
             Call(manager, "NotifyReaderPositionSaved");
             await Wait(() => Annual("0 / 4 本", 0, []) && annualEmpty.IsVisible,
@@ -429,14 +446,71 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(dark.Home != paper.Home && dark.Home != light.Home && light.Canvas != paper.Canvas &&
                 section.IsVisible && Annual("7 / 4 本", 100, ordered),
                 "Theme changes repaint the actual Home goal card and leave Home progress and books in place.");
+            Require(ShortcutReflects("目标", "时长统计未开启") && shortcutProgress.IsVisible && !shortcutValue.IsVisible,
+                "The compact goal shortcut remains available in the actual dark Home theme.");
+            await VerifyShortcutDialog(withKeyboard: false, enabled: false, reading: "7 分钟 / 10 分钟", progress: .7);
             await Read<Task>(library, "libraryPreferenceWrite");
             Require(await store.GetPreferenceAsync("library-theme") == "dark", "The real appearance choice commits the dark theme to SQLite.");
             var originalWindow = library;
             await CloseWindow(originalWindow);
             library = (MainWindow)Call(manager, "ShowLibrary")!;
             await Wait(() => !ReferenceEquals(originalWindow, library) && Handle(library) != hwnd &&
-                Named<FrameworkElement>(library, "LibraryHomeGoalsSection").IsVisible && ReadPalette(library) == dark,
+                Named<FrameworkElement>(library, "LibraryHomeGoalsSection").IsVisible && ReadPalette(library) == dark &&
+                Named<Button>(library, "LibraryHomeGoalsShortcut").IsVisible &&
+                Named<TextBlock>(library, "LibraryHomeGoalsShortcutValue").Text == "目标" &&
+                Named<ProgressBar>(library, "LibraryHomeGoalsShortcutProgress").Value == 0,
                 "A fresh native library window restores the saved dark Home palette with no settings dialog", 6);
+
+            bool ShortcutReflects(string display, string status) => shortcut.IsVisible && shortcut.IsEnabled &&
+                shortcutValue.Text == display && AutomationProperties.GetItemStatus(shortcut) == status &&
+                Math.Abs(shortcutProgress.Value - dailyProgress.Value) < .01;
+
+            async Task VerifyShortcutDialog(bool withKeyboard, bool enabled, string reading, double progress)
+            {
+                var header = Named<FrameworkElement>(library, "LibraryHeader");
+                var rect = Bounds(header, shortcut);
+                var center = rect.Location + new Vector(rect.Width / 2, rect.Height / 2);
+                Require(new Rect(header.RenderSize).Contains(rect) && rect.Width >= 28 && rect.Height >= 28 &&
+                    header.InputHitTest(center) is DependencyObject hit &&
+                    (ReferenceEquals(hit, shortcut) || shortcut.IsAncestorOf(hit)),
+                    $"The compact goal shortcut is fully visible and directly hit-testable at {rect}.");
+                Require(shortcut.Focus() && shortcut.IsKeyboardFocused, "The actual header goal shortcut accepts keyboard focus.");
+                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                var offset = libraryScroll.VerticalOffset;
+                var selection = shelf.SelectedItems.OfType<BookEntry>().Select(book => book.Id).ToArray();
+                Require(offset > 0 && selection.Length > 0, "The shortcut is invoked while the Home shelf retains a selected book and nonzero scroll.");
+                var closeModal = library.Dispatcher.InvokeAsync(async () =>
+                {
+                    ReadingGoalsWindow? dialog = null;
+                    try
+                    {
+                        await Wait(() => (dialog = Application.Current.Windows.OfType<ReadingGoalsWindow>().SingleOrDefault(window =>
+                            ReferenceEquals(window.Owner, library) && window.IsVisible)) != null &&
+                            PresentationSource.FromVisual(dialog) is HwndSource,
+                            "The header shortcut opens the actual owned Reading Goals dialog", 5);
+                        var dialogHandle = ((HwndSource)PresentationSource.FromVisual(dialog!)!).Handle;
+                        Require(dialogHandle != 0 && dialogHandle != Handle(library) && Named<CheckBox>(dialog!, "EnableReadingGoals").IsChecked == enabled &&
+                            Named<TextBlock>(dialog!, "TodayReading").Text == reading &&
+                            Math.Abs(Named<ProgressBar>(dialog!, "TodayProgress").Value - progress) < .1,
+                            "The real dialog uses the same SQLite daily goal, elapsed reading and tracking setting.");
+                        Named<Button>(dialog!, "CancelReadingGoalsButton").Focus();
+                        PressKey(dialogHandle, 0x1b); // VK_ESCAPE on the actual modal HWND.
+                        await Wait(() => !dialog!.IsVisible, "Native Escape cancels the actual Reading Goals modal", 4);
+                    }
+                    finally
+                    {
+                        if (dialog is { IsVisible: true }) dialog.Close();
+                    }
+                }, DispatcherPriority.Background).Task.Unwrap();
+                if (withKeyboard) PressKey(hwnd, 0x0d); // VK_RETURN on the focused actual button.
+                else Invoke(shortcut);
+                await closeModal;
+                await Wait(() => library.IsActive && shortcut.IsKeyboardFocused,
+                    "Closing the goal dialog restores focus to the exact header shortcut", 5);
+                Require(Math.Abs(libraryScroll.VerticalOffset - offset) < 1 &&
+                    shelf.SelectedItems.OfType<BookEntry>().Select(book => book.Id).SequenceEqual(selection),
+                    "Opening and canceling the header goal dialog preserves the exact Home scroll offset and shelf selection.");
+            }
 
             bool Annual(string value, double percent, string[] expectedIds) => annual.Text == value &&
                 Math.Abs(annualProgress.Value - percent) < .01 &&
