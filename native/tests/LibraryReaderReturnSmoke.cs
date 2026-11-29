@@ -8,6 +8,7 @@ using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using SeaReader.Native;
 
 internal static partial class ReaderStartupSpreadSmoke
@@ -152,7 +153,7 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(ManagedWindows().Length == 2 && Handle(opened) == readerHandle && ReaderSource(opened) == here.FirstOffset,
                 $"Continue Reading now displays {percent}% for the same title at original-source offset {here.FirstOffset}.");
 
-            await VerifyHomeContinueRail(fresh, store, manager, entries[4], entries[5], entries[6]);
+            await VerifyHomeContinueRail(fresh, opened, here.FirstOffset, store, manager, entries[4], entries[5], entries[6]);
         }
         finally
         {
@@ -166,8 +167,8 @@ internal static partial class ReaderStartupSpreadSmoke
             Named<TextBlock>(library, "LibraryViewTitle").Text == collectionName;
     }
 
-    private static async Task VerifyHomeContinueRail(MainWindow library, LibraryStore store, object manager,
-        BookEntry first, BookEntry anchor, BookEntry last)
+    private static async Task VerifyHomeContinueRail(MainWindow library, MainWindow reader, int source, LibraryStore store,
+        object manager, BookEntry first, BookEntry anchor, BookEntry last)
     {
         const double leftClip = 18;
         var rail = Named<ScrollViewer>(library, "LibraryContinueScroll");
@@ -189,13 +190,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var outerViewport = Descendants(outer).OfType<ScrollContentPresenter>().First();
         var outerOffset = outer.VerticalOffset;
         var railTop = rail.TranslatePoint(default, outerViewport).Y;
-        var anchorCard = Cards().Single(item => Id(item) == anchor.Id);
-        var anchorPresenter = (ContentPresenter)list.ItemContainerGenerator.ContainerFromItem(anchorCard)!;
-        rail.ScrollToHorizontalOffset(rail.HorizontalOffset + anchorPresenter.TranslatePoint(default, railViewport).X + leftClip);
-        await Wait(() => FirstVisible() is { } current && ReferenceEquals(current.Card, anchorCard) &&
-            Math.Abs(current.Left + leftClip) < 1 && current.Offset > 200,
-            "The second Continue card has the specified left clip in the real scrolled viewport", 4);
-        var before = FirstVisible()!.Value;
+        var before = await ClipMiddleCard();
 
         await Promote(anchor, first, last);
         try
@@ -221,10 +216,91 @@ internal static partial class ReaderStartupSpreadSmoke
             "At the leading edge, Continue Reading follows the newly most recent card", 4);
         Require(SameOuterViewport(), "The leading-edge refresh keeps the actual outer viewport and Home shelf focus.");
 
+        var parked = await ClipMiddleCard();
+        library.Width = 1120;
+        await WaitForWideRail(library, "Widening the Home window fits all three Continue cards with no horizontal offset");
+        library.Width = 400;
+        await WaitForNarrowRail(library, () => RestoredAnchor(FirstVisible(), parked, sameWindow: true),
+            "Narrowing the same Home window recovers the clipped card and scroll offset");
+        Console.WriteLine($"Continue rail width round trip restores {FirstVisible()!.Value.Offset:F2} DIP at {FirstVisible()!.Value.Left:F2} DIP.");
+
+        rail.ScrollToLeftEnd();
+        await Wait(() => LeadingHead(FirstVisible()), "An explicit leading scroll changes the actual first visible card", 4);
+        library.Width = 1120;
+        await WaitForWideRail(library, "The wide Continue rail fits after explicitly returning to its start");
+        library.Width = 400;
+        await WaitForNarrowRail(library, () => LeadingHead(FirstVisible()),
+            "After a new width cycle the explicit leading scroll stays at the leading card");
+
+        parked = await ClipMiddleCard();
+        library.Width = 1120;
+        await WaitForWideRail(library, "The scrolled Continue viewport is parked while the old Home HWND displays every card");
+        var closedLibraryHandle = Handle(library);
+        var readerHandle = Handle(reader);
+        await CloseWindow(library);
+        Require(Handle(library) == 0 && Handle(reader) == readerHandle && ReaderSource(reader) == source,
+            "Closing the wide Home window leaves the original reader and exact source open.");
+
+        reader.Activate();
+        if (!reader.IsActive) SetActiveWindow(readerHandle);
+        await Wait(() => reader.IsActive, "The surviving reader accepts actual Library toolbar input", 4);
+        var returnButton = Named<Button>(reader, "ReaderLibraryButton");
+        if (!returnButton.IsVisible) PressKey(readerHandle, 0x46);
+        await Wait(() => returnButton.IsVisible && returnButton.IsEnabled, "The reader exposes the real Library button after Home closes", 4);
+        Invoke(returnButton);
+        MainWindow? replacement = null;
+        await Wait(() => (replacement = Application.Current.MainWindow as MainWindow) is { IsActive: true } &&
+            !ReferenceEquals(replacement, library) && Read<string>(replacement, "librarySectionKey") == "home" &&
+            Read<long?>(replacement, "activeLibraryCollectionId") == null && ContinuationOrder(replacement),
+            "The surviving reader recreates Home in a new active library window", 8);
+        var recreated = replacement!;
+        Require(Handle(recreated) != 0 && Handle(recreated) != closedLibraryHandle,
+            "Home recovery uses a different native window handle.");
+        await WaitForWideRail(recreated, "The recreated Home first loads at its default width with all three Continue cards visible");
+        (recreated.Width, recreated.Height) = (400, 610);
+        await WaitForNarrowRail(recreated, () => RestoredAnchor(ReadFirstContinueCard(recreated), parked, sameWindow: false),
+            "Narrowing the recreated Home restores the card's saved book identity, clip and horizontal offset");
+        Require(Handle(reader) == readerHandle && ReaderSource(reader) == source,
+            "The parked Continue card survives window recreation while the same reader retains its original-source position.");
+
         object[] Cards() => list.Items.Cast<object>().ToArray();
         static string Id(object item) => Read<BookEntry>(item, "Book").Id;
 
         bool Ordered(params BookEntry[] expected) => Cards().Select(Id).SequenceEqual(expected.Select(entry => entry.Id));
+
+        bool ContinuationOrder(MainWindow window) => Named<ItemsControl>(window, "LibraryContinueList").Items.Cast<object>()
+            .Select(Id).SequenceEqual([last.Id, anchor.Id, first.Id]);
+
+        bool LeadingHead(ContinueRailViewport? position) => position is { } current && Id(current.Card) == last.Id &&
+            Math.Abs(current.Left) < 1 && current.Offset < .5;
+
+        static bool RestoredAnchor(ContinueRailViewport? actual, ContinueRailViewport saved, bool sameWindow) =>
+            actual is { } current && Id(current.Card) == Id(saved.Card) && ReferenceEquals(current.Card, saved.Card) == sameWindow &&
+            Math.Abs(current.Left - saved.Left) < 1 && Math.Abs(current.Offset - saved.Offset) < 1;
+
+        async Task<ContinueRailViewport> ClipMiddleCard()
+        {
+            var card = Cards().Single(item => Id(item) == anchor.Id);
+            var presenter = (ContentPresenter)list.ItemContainerGenerator.ContainerFromItem(card)!;
+            rail.ScrollToHorizontalOffset(rail.HorizontalOffset + presenter.TranslatePoint(default, railViewport).X + leftClip);
+            await Wait(() => FirstVisible() is { } current && ReferenceEquals(current.Card, card) &&
+                Math.Abs(current.Left + leftClip) < 1 && current.Offset > 200,
+                "The second Continue card has the specified left clip in the real scrolled viewport", 4);
+            return FirstVisible()!.Value;
+        }
+
+        async Task WaitForWideRail(MainWindow window, string phase) => await Wait(() =>
+            Math.Abs(window.ActualWidth - 1120) < 2 && ContinuationOrder(window) && AllContinueCardsFit(window), phase, 6);
+
+        async Task WaitForNarrowRail(MainWindow window, Func<bool> correct, string phase)
+        {
+            bool Measured() => Math.Abs(window.ActualWidth - 400) < 2 &&
+                Named<ScrollViewer>(window, "LibraryContinueScroll").ScrollableWidth > 200 && ContinuationOrder(window) && correct();
+
+            await Wait(Measured, phase, 6);
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            Require(Measured(), phase + " after queued layout work.");
+        }
 
         async Task OpenLater(BookEntry entry)
         {
@@ -243,19 +319,40 @@ internal static partial class ReaderStartupSpreadSmoke
         bool SameOuterViewport() => library.IsActive && view.IsKeyboardFocused && !rail.IsKeyboardFocusWithin &&
             Math.Abs(outer.VerticalOffset - outerOffset) < 1 && Math.Abs(rail.TranslatePoint(default, outerViewport).Y - railTop) < 1;
 
-        ContinueRailViewport? FirstVisible()
+        ContinueRailViewport? FirstVisible() => ReadFirstContinueCard(library);
+    }
+
+    private static ContinueRailViewport? ReadFirstContinueCard(MainWindow library)
+    {
+        var rail = Named<ScrollViewer>(library, "LibraryContinueScroll");
+        var list = Named<ItemsControl>(library, "LibraryContinueList");
+        var viewport = Descendants(rail).OfType<ScrollContentPresenter>().FirstOrDefault();
+        if (viewport is not { ActualWidth: > 0 }) return null;
+        foreach (var card in list.Items)
         {
-            if (railViewport.ActualWidth <= 0) return null;
-            foreach (var card in Cards())
-            {
-                if (list.ItemContainerGenerator.ContainerFromItem(card) is not ContentPresenter { ActualWidth: > 0, IsArrangeValid: true } presenter)
-                    continue;
-                var left = presenter.TranslatePoint(default, railViewport).X;
-                if (left < railViewport.ActualWidth && left + presenter.ActualWidth > 0)
-                    return new ContinueRailViewport(card, left, rail.HorizontalOffset);
-            }
-            return null;
+            if (list.ItemContainerGenerator.ContainerFromItem(card) is not ContentPresenter { ActualWidth: > 0, IsArrangeValid: true } presenter)
+                continue;
+            var left = presenter.TranslatePoint(default, viewport).X;
+            if (left < viewport.ActualWidth && left + presenter.ActualWidth > 0)
+                return new ContinueRailViewport(card, left, rail.HorizontalOffset);
         }
+        return null;
+    }
+
+    private static bool AllContinueCardsFit(MainWindow library)
+    {
+        var rail = Named<ScrollViewer>(library, "LibraryContinueScroll");
+        var list = Named<ItemsControl>(library, "LibraryContinueList");
+        if (!rail.IsVisible || rail.HorizontalOffset > .5 || rail.ScrollableWidth > .5 || list.Items.Count != 3 ||
+            Descendants(rail).OfType<ScrollContentPresenter>().FirstOrDefault() is not { ActualWidth: > 0 } viewport) return false;
+        foreach (var card in list.Items)
+        {
+            if (list.ItemContainerGenerator.ContainerFromItem(card) is not ContentPresenter { ActualWidth: > 0, IsArrangeValid: true } presenter)
+                return false;
+            var left = presenter.TranslatePoint(default, viewport).X;
+            if (left < -1 || left + presenter.ActualWidth > viewport.ActualWidth + 1) return false;
+        }
+        return true;
     }
 
     private static async Task ChooseView(MainWindow library, string label, Func<bool> applied)

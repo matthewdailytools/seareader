@@ -981,6 +981,7 @@
                             </DockPanel>
                             <ScrollViewer x:Name="LibraryContinueScroll" HorizontalScrollBarVisibility="Auto"
                                           VerticalScrollBarVisibility="Disabled" Focusable="False" PanningMode="HorizontalOnly"
+                                          ScrollChanged="OnContinueRailScrollChanged" IsVisibleChanged="OnContinueRailVisibilityChanged"
                                           AutomationProperties.Name="继续阅读书卡" PreviewMouseWheel="OnLibraryContinueWheel">
                                 <ItemsControl x:Name="LibraryContinueList">
                                     <ItemsControl.ItemsPanel>
