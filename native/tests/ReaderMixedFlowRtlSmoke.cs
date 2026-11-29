@@ -91,6 +91,29 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(ReadLeaf(body, 0, Rows(reader, "visibleRows")).FirstOffset == origin.FirstOffset,
                 "The RTL Alt-arrow chapter round trip returns to the original first paginated glyph.");
 
+            var directory = Named<FrameworkElement>(reader, "ContentsPanel");
+            var chapterList = Named<ListBox>(reader, "ContentsList");
+            var lane = Named<FrameworkElement>(reader, "ReadingLane");
+            var surface = Named<FrameworkElement>(reader, "ReaderSurface");
+            await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+            await Wait(() => directory.IsVisible && chapterList.Items.Count == chapterTitles.Length,
+                "Actual Ctrl+T opens the book's authored EPUB directory", 5);
+            Invoke(Named<Button>(reader, "ContentsPinButton"));
+            await Wait(() => directory.IsVisible && Read<bool>(reader, "contentsPinned") &&
+                directory.TranslatePoint(new Point(directory.ActualWidth, 0), surface).X < lane.TranslatePoint(default, surface).X,
+                "The RTL EPUB directory is docked to the left of the reading lane", 6);
+            var scrollingChapter = chapterList.Items[1];
+            SelectLibraryItem(chapterList, scrollingChapter);
+            ((ListBoxItem)chapterList.ItemContainerGenerator.ContainerFromItem(scrollingChapter)).Focus();
+            PressKey(hwnd, 0x0d);
+            await CheckChapter(1, "C2-SCROLL", scroll: true);
+            Require(directory.IsVisible && Read<bool>(reader, "contentsPinned"),
+                "The left EPUB directory stays visible after Enter changes to the authored scrolling chapter.");
+            Invoke(Named<Button>(reader, "ContentsCloseButton"));
+            await Wait(() => !directory.IsVisible && !Read<bool>(reader, "contentsPinned") &&
+                Read<int>(reader, "chapter") == 1 && chapterTitle.Text == chapterTitles[1],
+                "Closing the left EPUB directory keeps the selected chapter and its heading", 6);
+
             async Task PlainTurn(Key key, int source)
             {
                 await FocusBody();

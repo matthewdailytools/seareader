@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 
 namespace SeaReader.Native;
 
@@ -42,6 +44,16 @@ internal sealed class ReaderWindowManager(LibraryStore store)
         var window = EnsureLibrary();
         Activate(window);
         return window;
+    }
+
+    internal void ReturnToLibrary(MainWindow reader)
+    {
+        var window = ShowLibrary();
+        if (window.IsActive || !reader.IsActive || window.Dispatcher != reader.Dispatcher) return;
+        var source = new WindowInteropHelper(reader).Handle;
+        var target = new WindowInteropHelper(window).Handle;
+        // This is a transfer between windows on the same input queue initiated by the active reader.
+        if (source != 0 && target != 0 && GetActiveWindow() == source) SetActiveWindow(target);
     }
 
     internal void RememberLibraryBrowse(MainWindow window)
@@ -160,4 +172,10 @@ internal sealed class ReaderWindowManager(LibraryStore store)
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         window.Activate();
     }
+
+    [DllImport("user32.dll")]
+    private static extern nint GetActiveWindow();
+
+    [DllImport("user32.dll")]
+    private static extern nint SetActiveWindow(nint window);
 }

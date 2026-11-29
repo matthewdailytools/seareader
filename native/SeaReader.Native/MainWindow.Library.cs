@@ -122,7 +122,8 @@ public partial class MainWindow
             UIElementAutomationPeer.CreatePeerForElement(LibraryStatusText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    private void FilterLibrary(bool preserveSelection = false, LibraryBrowsePosition? restore = null)
+    private void FilterLibrary(bool preserveSelection = false, LibraryBrowsePosition? restore = null,
+        Action? afterViewportRestored = null)
     {
         if (LibraryList == null || LibrarySearch == null || LibrarySections == null) return;
 
@@ -150,7 +151,13 @@ public partial class MainWindow
             !LibraryList.Items.OfType<BookEntry>().SequenceEqual(shown);
         LibraryList.ShowFinishedDates = IsFinishedLibraryShelf;
         LibraryList.ShowResumeProgress = IsContinueLibraryShelf;
-        if (replaced) UpdateLibraryCards(shown, anchor, preserveSelection, timeline);
+        if (replaced)
+        {
+            if (preserveSelection && anchor is { FocusedBook: null } browse &&
+                ReadLibraryFocusedBook()?.DataContext is BookEntry focusedBook)
+                anchor = browse with { FocusedBook = focusedBook.Id };
+            UpdateLibraryCards(shown, anchor, timeline);
+        }
         else if (restore is { } saved) RestoreLibrarySelection(shown, saved);
         if (IsContinueLibraryShelf) RequestContinueShelfProgress(shown, replaced);
         LibraryContinueSection.Visibility = homeShelf && LibraryContinueList.HasItems ? Visibility.Visible : Visibility.Collapsed;
@@ -181,12 +188,12 @@ public partial class MainWindow
                 _ when books.Count == 0 => "将电子书拖入窗口，或从文件导入。",
                 _ => $"书库中还没有 {section?.Label} 书籍。"
             };
-        if ((replaced || restore.HasValue || displayChanged) && anchor is { } position) QueueLibraryViewportRestore(position);
+        if ((replaced || restore.HasValue || displayChanged) && anchor is { } position)
+            QueueLibraryViewportRestore(position, afterViewportRestored: afterViewportRestored);
     }
 
-    private void UpdateLibraryCards(BookEntry[] shown, LibraryBrowsePosition? selection, bool preserveFocus, bool timeline)
+    private void UpdateLibraryCards(BookEntry[] shown, LibraryBrowsePosition? selection, bool timeline)
     {
-        var focusedId = preserveFocus ? (FindLibraryBookContainer(Keyboard.FocusedElement)?.DataContext as BookEntry)?.Id : null;
         if (timeline)
         {
             var view = new ListCollectionView(shown);
@@ -194,11 +201,6 @@ public partial class MainWindow
             LibraryList.ItemsSource = view;
         }
         else LibraryList.ItemsSource = shown;
-        if (focusedId != null && shown.FirstOrDefault(entry => entry.Id == focusedId) is { } item)
-        {
-            LibraryList.UpdateLayout();
-            if (LibraryList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem container) container.Focus();
-        }
         if (selection is { } saved) RestoreLibrarySelection(shown, saved);
     }
 
@@ -224,6 +226,7 @@ public partial class MainWindow
     private void OnLibrarySearchChanged(object sender, TextChangedEventArgs e)
     {
         if (changingLibrarySearch || LibraryList == null || LibraryContentScroll == null) return;
+        libraryDisplayHandoff = null;
         if (string.IsNullOrWhiteSpace(LibrarySearch.Text))
         {
             if (librarySearchOrigin is { } origin)
