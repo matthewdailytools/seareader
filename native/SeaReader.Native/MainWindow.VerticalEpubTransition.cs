@@ -37,21 +37,24 @@ public partial class MainWindow
         }
     }
 
-    private VerticalTurnKey? ReadVerticalSnapshotKey() =>
+    private VerticalTurnKey? ReadVerticalSnapshotKey() => ReadVerticalPaperKey(includeContinuous: false);
+
+    private VerticalTurnKey? ReadVerticalPaperKey(bool includeContinuous) =>
         !closing &&
         verticalView is { PaletteIsCurrent: true } &&
         (verticalFacingState == null || facingVerticalView is { PaletteIsCurrent: true }) &&
-        reading is { IsCancellationRequested: false } session && verticalPrimaryState is { IsContinuous: false } primary
+        reading is { IsCancellationRequested: false } session && verticalPrimaryState is { } primary &&
+        (includeContinuous || !primary.IsContinuous)
             ? new VerticalTurnKey(session, chapter, primary, verticalFacingState, PaperFrame.RenderSize, verticalTurnRevision) : null;
 
-    private async Task<BitmapSource?> RetainVerticalReaderPaperAsync()
+    private async Task<BitmapSource?> RetainVerticalReaderPaperAsync(bool includeContinuous = false)
     {
-        if (ReadVerticalSnapshotKey() is not { } key) return null;
+        if (ReadVerticalPaperKey(includeContinuous) is not { } key) return null;
         // The viewport may have resized while the displayed browser leaves still contain the old layout.
         var snapshot = verticalTurnSnapshot is { } previous && (previous.Key with { Size = key.Size }) == key &&
             previous.Snapshot.IsCompletedSuccessfully && previous.Snapshot.Result is { } cached
             ? cached : await ReadVerticalTurnSnapshotAsync(key);
-        if (snapshot == null || ReadVerticalSnapshotKey() is not { } current || (current with { Size = key.Size }) != key)
+        if (snapshot == null || ReadVerticalPaperKey(includeContinuous) is not { } current || (current with { Size = key.Size }) != key)
             return null;
         ShowRetainedReaderPaper(snapshot);
         return snapshot;
@@ -88,7 +91,7 @@ public partial class MainWindow
             var rasters = facing is { } leaf
                 ? await Task.WhenAll(firstCapture, ReadRasterAsync(leaf, time.Token))
                 : [await firstCapture];
-            if (rasters.Any(raster => !raster.HasValue) || ReadVerticalSnapshotKey() != key) return null;
+            if (rasters.Any(raster => !raster.HasValue) || ReadVerticalPaperKey(key.Primary.IsContinuous) != key) return null;
 
             var veil = Resources["ReaderBrightnessVeil"] as Brush;
             return PageTurnSurface.Capture(PaperFrame, ReaderSurface.Background,

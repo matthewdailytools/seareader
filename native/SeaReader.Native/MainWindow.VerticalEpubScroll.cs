@@ -1,4 +1,6 @@
 using System.IO;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace SeaReader.Native;
 
@@ -11,7 +13,7 @@ public partial class MainWindow
         internal bool IsValid => LayoutKey is { Length: > 0 and <= 512 } && double.IsFinite(Progress) && Progress is >= 0 and <= 1;
     }
     private readonly record struct VerticalFlowPosition(string LayoutKey, int Page, double Offset,
-        VerticalEpubAnchor? Anchor, VerticalScrollPosition? Scroll);
+        VerticalEpubAnchor? Anchor, VerticalScrollPosition? Scroll, VerticalEpubPagePosition? PagePosition);
     private sealed record VerticalFlowEntry(int Chapter, string PreviousPreference, VerticalFlowPosition Previous,
         VerticalFlowPosition Displayed);
     private VerticalFlowEntry? verticalFlowEntry;
@@ -33,7 +35,7 @@ public partial class MainWindow
         state.IsContinuous && saved is { IsValid: true } && (saved.LayoutKey == state.LayoutKey || !anchor.HasValue);
 
     private static VerticalFlowPosition CaptureVerticalFlowPosition(VerticalEpubState state) =>
-        new(state.LayoutKey, state.Page, state.ScrollOffset, state.Anchor, CaptureVerticalScroll(state));
+        new(state.LayoutKey, state.Page, state.ScrollOffset, state.Anchor, CaptureVerticalScroll(state), state.CaptureUnanchoredPosition());
 
     private void ForgetMovedVerticalFlowPosition(VerticalEpubState state)
     {
@@ -68,10 +70,16 @@ public partial class MainWindow
         seekingPosition = true;
         readerFlowPreference = preference;
         continuous = IsScrollingFlow(EffectiveReadingFlow(index));
+        BitmapSource? retained = null;
+        var covered = false;
         try
         {
             if (continuous != original.IsContinuous)
             {
+                retained = await RetainVerticalReaderPaperAsync(includeContinuous: true);
+                if (!IsCurrentVerticalChapter(source, index, token)) return;
+                if (retained == null) ShowRetainedReaderPaper(null);
+                covered = true;
                 // Compact controls move between the paper and the lower bar with the flow.
                 UpdatePaperGeometry();
                 ReaderSurface.UpdateLayout();
@@ -86,22 +94,25 @@ public partial class MainWindow
                     destination != CaptureVerticalFlowPosition(displayed))
                 {
                     var restored = displayed.IsContinuous
-                        ? destination.Scroll is { IsValid: true } scroll
-                            ? await verticalView!.SeekProgressAsync(scroll.Progress, token)
-                            : null
-                        : await verticalView!.SeekLeafAsync(destination.Page, destination.Anchor, token);
+                        ? destination.PagePosition is { } page
+                            ? await verticalView!.SeekPagePositionAsync(page, token, default)
+                            : destination.Scroll is { IsValid: true } scroll
+                                ? await verticalView!.SeekProgressAsync(scroll.Progress, token)
+                                : null
+                        : await verticalView!.SeekLeafAsync(destination.Page, destination.Anchor, token, destination.PagePosition);
                     if (!IsCurrentVerticalChapter(source, index, token)) return;
                     if (restored != null && await ShowVerticalEpubLeavesAsync(restored, source, index, viewport.Typography, token) == null &&
                         IsCurrentVerticalChapter(source, index, token) &&
                         await ReflowVerticalLeavesAsync(displayed, source, index, viewport.Typography, token) == null)
                         throw new IOException("暂时无法切换竖排阅读方式。");
                 }
+                await Dispatcher.InvokeAsync(ReadingLane.UpdateLayout, DispatcherPriority.Loaded);
                 if (!IsCurrentVerticalChapter(source, index, token)) return;
                 verticalViewport = viewport;
                 verticalFlowEntry = new(index, previous, originalPosition, CaptureVerticalFlowPosition(verticalState!));
             }
             SaveCurrentPosition();
-            await store.SavePreferenceAsync(opened.Format.ToLowerInvariant() + "-reading-mode", preference);
+            readerFlowWrite = SaveReaderFlowAfterAsync(readerFlowWrite, opened.Format, preference);
             if (focusReader && !AppearancePopup.IsOpen) FocusReadingSurface();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -116,12 +127,14 @@ public partial class MainWindow
         }
         finally
         {
+            if (covered && ReferenceEquals(ReaderResizeSnapshot.Source, retained)) ReleaseReaderPaper();
             if (IsCurrentVerticalChapter(source, index, token))
             {
                 seekingPosition = false;
                 FlowButton.IsEnabled = true;
                 UpdateFlowButton();
                 SetProgress();
+                QueueVerticalTurnSnapshot();
             }
         }
     }

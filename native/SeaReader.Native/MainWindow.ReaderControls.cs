@@ -464,7 +464,7 @@ public partial class MainWindow
     {
         if (verticalState is { } original)
         {
-            var unanchoredPage = original.CaptureUnanchoredPage();
+            var unanchoredPage = original.CaptureUnanchoredPosition();
             return new ReaderLocation(chapter, 0, 0)
             {
                 VerticalAnchor = unanchoredPage.HasValue ? null : original.Anchor,

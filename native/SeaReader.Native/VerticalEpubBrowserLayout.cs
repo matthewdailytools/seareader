@@ -36,11 +36,10 @@ internal sealed record VerticalEpubState(string WritingMode, int Page, int PageC
     internal double ScrollProgress => ScrollExtent > 0 ? ScrollOffset / ScrollExtent : 0;
     internal VerticalEpubPagePosition? RetainedPagePosition { get; init; }
 
-    internal VerticalEpubPagePosition? CaptureUnanchoredPage()
+    internal VerticalEpubPagePosition? CaptureUnanchoredPosition()
     {
-        if (IsContinuous) return null;
         if (RetainedPagePosition is { } retained) return retained;
-        if (Anchor != null || !double.IsFinite(ScrollProgress)) return null;
+        if (IsContinuous || Anchor != null || !double.IsFinite(ScrollProgress)) return null;
         var progress = Page == 0 ? 0 : Page == PageCount - 1 ? 1 : Math.Clamp(ScrollProgress, 0, 1);
         var position = new VerticalEpubPagePosition(LayoutKey, Page, progress);
         return position.IsValid ? position : null;
@@ -62,10 +61,11 @@ internal static class VerticalEpubBrowserLayout
 
     internal static Task<VerticalEpubState?> ConfigureAsync(CoreWebView2 browser, VerticalEpubAnchor? anchor,
         bool continuous, bool interactive, bool includeIllustrations, CancellationToken token,
-        VerticalEpubPagePosition? pagePosition = null) =>
+        VerticalEpubPagePosition? pagePosition = null, double? fallbackProgress = null) =>
         EvaluateAsync(browser, "configure", Valid(anchor) ? anchor : null, null, 0, null, token, continuous,
             interactive: interactive, maximumVisibleImages: includeIllustrations ? MaximumVisibleImages : 0,
-            pagePosition: !continuous && pagePosition is { IsValid: true } ? pagePosition : null);
+            pagePosition: pagePosition is { IsValid: true } ? pagePosition : null,
+            fallbackProgress: fallbackProgress is >= 0 and <= 1 ? fallbackProgress : null);
 
     /// <summary>Scrolls the authored strip in CSS pixels, positive in the reading direction.</summary>
     internal static Task<VerticalEpubState?> ScrollAsync(CoreWebView2 browser, double delta, CancellationToken token) =>
@@ -156,13 +156,13 @@ internal static class VerticalEpubBrowserLayout
     private static async Task<VerticalEpubState?> EvaluateAsync(CoreWebView2 browser, string operation,
         VerticalEpubAnchor? anchor, string? fragment, int direction, int? targetPage, CancellationToken token,
         bool continuous = false, double distance = 0, bool interactive = false, int maximumVisibleImages = 0,
-        VerticalEpubPagePosition? pagePosition = null)
+        VerticalEpubPagePosition? pagePosition = null, double? fallbackProgress = null)
     {
         token.ThrowIfCancellationRequested();
         // The publication's scripts are disabled. Only this trusted operation runs through DevTools.
         var arguments = JsonSerializer.Serialize(new
             { operation, anchor, fragment, direction, targetPage, continuous, distance, interactive, maximumVisibleImages, pagePosition,
-                graphicOffsetResolution = GraphicOffsetResolution });
+                fallbackProgress, graphicOffsetResolution = GraphicOffsetResolution });
         var request = JsonSerializer.Serialize(new { expression = LayoutExpression + "(" + arguments + ")", awaitPromise = true, returnByValue = true });
         var response = await browser.CallDevToolsProtocolMethodAsync("Runtime.evaluate", request).WaitAsync(token);
         token.ThrowIfCancellationRequested();
@@ -190,7 +190,7 @@ internal static class VerticalEpubBrowserLayout
 
     private const string LayoutExpression = """
         (async ({ operation, anchor, fragment, direction, targetPage, continuous, distance, interactive,
-            maximumVisibleImages, graphicOffsetResolution, pagePosition }) => {
+            maximumVisibleImages, graphicOffsetResolution, pagePosition, fallbackProgress }) => {
             const root = document.documentElement;
             const body = document.body;
             if (!root || !body) return null;
@@ -289,11 +289,16 @@ internal static class VerticalEpubBrowserLayout
             const pageStart = page => page === count - 1 && page > 0 ? edge : stops ? stops[page] : width * page;
             const pageAt = position => edge - position < .01 ? count - 1 : pageContaining(position);
 
+            function restoreProgress(progress) {
+                const position = edge * progress;
+                scrollTo(active.continuous ? position : pageStart(pageAt(position)));
+            }
+
             function restorePagePosition(position) {
-                const page = position.LayoutKey === layoutKey && position.Page < count
-                    ? position.Page : pageAt(edge * position.Progress);
                 active.retained = null;
-                scrollTo(pageStart(page));
+                if (!active.continuous && position.LayoutKey === layoutKey && position.Page < count)
+                    scrollTo(pageStart(position.Page));
+                else restoreProgress(position.Progress);
             }
 
             function leafClip(page, position) {
@@ -721,10 +726,11 @@ internal static class VerticalEpubBrowserLayout
                 const found = locateAnchor(anchor);
                 if (found) reveal(found);
                 else if (operation === 'seek') return null;
-                else if (pagePosition && !active.continuous) restorePagePosition(pagePosition);
+                else if (pagePosition) restorePagePosition(pagePosition);
+                else if (fallbackProgress !== null) restoreProgress(fallbackProgress);
                 else scrollTo(0);
             } else if (operation === 'page-position') {
-                if (!pagePosition || active.continuous) return null;
+                if (!pagePosition) return null;
                 restorePagePosition(pagePosition);
             } else if (operation === 'fragment') {
                 if (fragment === '') {
@@ -764,8 +770,7 @@ internal static class VerticalEpubBrowserLayout
                 const position = logical();
                 active.scrollRemainder = target > 0 && target < edge ? { position, delta: target - position } : null;
             } else if (operation === 'progress') {
-                if (!active.continuous) return null;
-                scrollTo(edge * distance);
+                restoreProgress(distance);
             } else if (operation === 'move' && direction !== 0) {
                 if (active.continuous) return null;
                 const page = pageAt(logical());

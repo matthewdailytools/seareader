@@ -124,9 +124,9 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
     }, token);
 
     private Task<VerticalEpubState?> ConfigureLayoutAsync(CoreWebView2 browser, VerticalEpubAnchor? anchor, bool continuous,
-        CancellationToken token, VerticalEpubPagePosition? pagePosition = null) =>
+        CancellationToken token, VerticalEpubPagePosition? pagePosition = null, double? fallbackProgress = null) =>
         VerticalEpubBrowserLayout.ConfigureAsync(browser, anchor, continuous, !measurementOnly,
-            !measurementOnly && Surface.Focusable, token, pagePosition);
+            !measurementOnly && Surface.Focusable, token, pagePosition, fallbackProgress);
 
     internal async Task SetPaletteAsync(VerticalReadingPalette palette, CancellationToken token)
     {
@@ -266,14 +266,15 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
     }
 
     internal Task<VerticalEpubState?> ResizeAsync(VerticalEpubAnchor? anchor, double zoom, bool continuous,
-        VerticalEpubTypographyStyle? typography, CancellationToken token, VerticalEpubPagePosition? pagePosition = null) =>
+        VerticalEpubTypographyStyle? typography, CancellationToken token, VerticalEpubPagePosition? pagePosition = null,
+        double? fallbackProgress = null) =>
         RunLayoutAsync(async (browser, ct) =>
         {
             ApplyViewport(zoom);
             // Composition bounds and zoom are delivered to the browser after the WPF layout pass.
             await Task.Delay(45, ct);
             if (!await ApplyTypographyAsync(browser, typography, ct)) return null;
-            return await ConfigureLayoutAsync(browser, anchor, continuous, ct, pagePosition);
+            return await ConfigureLayoutAsync(browser, anchor, continuous, ct, pagePosition, fallbackProgress);
         }, token, pagePosition: pagePosition);
 
     private Task<VerticalEpubState?> RunLayoutAsync(Func<CoreWebView2, CancellationToken, Task<VerticalEpubState?>> run,
@@ -291,7 +292,7 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
             if (retainOnMiss && previous is { } layout && ReferenceEquals(layout.Request, request)) illustrationLayout = previous;
             return null;
         }
-        if (!state.IsContinuous && pagePosition is { IsValid: true })
+        if (pagePosition is { IsValid: true })
             state = state with { RetainedPagePosition = pagePosition };
         if (state.ImageCandidates.Count == 0) return state;
         state = state with { Illustrations = ReadIllustrationBounds(state, request), ImageCandidates = [] };

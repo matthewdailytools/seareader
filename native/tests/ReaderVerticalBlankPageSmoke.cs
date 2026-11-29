@@ -98,6 +98,18 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => aa.IsVisible && aa.IsEnabled, "The real reader toolbar exposes Aa", 5);
             Invoke(aa);
             await Wait(() => popup.IsOpen && font.IsKeyboardFocusWithin && larger.IsEnabled, "Actual Aa takes focus and offers a font increase", 5);
+            var scrollFlow = Named<RadioButton>(reader, "ReaderScrollingChoice");
+            var pageFlow = Named<RadioButton>(reader, "ReaderPagedChoice");
+            Require(pageFlow.IsChecked == true, "The authored blank page starts in the actual Aa Page mode.");
+            var scrolling = await SelectBlankFlow(reader, popup, scrollFlow, continuous: true);
+            CheckContinuous(scrolling, await ReadBrowser(browser), original.Offset / original.Extent, "Aa Scroll");
+            var paged = await SelectBlankFlow(reader, popup, pageFlow, continuous: false);
+            var pagedBrowser = await ReadBrowser(browser);
+            CheckBlank(paged, pagedBrowser, "Aa Page");
+            Require(paged.LayoutKey == original.LayoutKey && paged.Page == original.Page &&
+                Math.Abs(pagedBrowser.Offset - originalBrowser.Offset) < 1,
+                $"A stationary Aa Page–Scroll–Page roundtrip restores exact page {original.Page + 1} and browser axis {originalBrowser.Offset:F1}.");
+
             var oldFont = font.Value;
             Invoke(larger);
             var enlarged = await CheckReflow(original, () => popup.IsOpen && font.Value > oldFont, "Aa font size");
@@ -118,15 +130,35 @@ internal static partial class ReaderStartupSpreadSmoke
                 return after;
             }
 
-            void CheckBlank(BlankVerticalPage after, BlankBrowserPage painted, string phase)
+            void CheckBlank(BlankVerticalPage after, BlankBrowserPage painted, string phase, double? progress = null)
             {
-                var expectedOffset = original.Offset / original.Extent * after.Extent;
+                var expectedOffset = (progress ?? original.Offset / original.Extent) * after.Extent;
                 Require(after.Page > 0 && after.Page < after.Count - 1 && !after.Anchored && painted.Mode == "vertical-rl" &&
                     painted.FillsViewport && !painted.VisibleProse &&
                     Math.Abs(after.Offset - painted.Offset) < 2 && Math.Abs(after.Width - painted.Width) < 2 &&
                     Math.Abs(after.Offset - expectedOffset) <= after.Width + 2,
-                    $"{phase} keeps the actual browser within one new page of the original normalized blank region. " +
+                    $"{phase} keeps the actual browser within one page of the expected normalized blank region. " +
                     $"Origin {original}; after {after}; expected axis {expectedOffset:F1}; browser {painted}.");
+            }
+
+            static void CheckContinuous(BlankVerticalPage position, BlankBrowserPage painted, double progress, string phase)
+            {
+                var expectedOffset = progress * position.Extent;
+                Require(position.Offset > 0 && position.Offset < position.Extent && !position.Anchored &&
+                    painted.Mode == "vertical-rl" && painted.FillsViewport && !painted.VisibleProse &&
+                    Math.Abs(position.Offset - expectedOffset) < 2 && Math.Abs(position.Offset - painted.Offset) < 2 &&
+                    Math.Abs(position.Width - painted.Width) < 2,
+                    $"{phase} shows the authored blank strip at its expected continuous browser offset {expectedOffset:F1}. " +
+                    $"State {position}; browser {painted}.");
+            }
+
+            static async Task<BlankVerticalPage> SelectBlankFlow(MainWindow window, Popup settings, RadioButton choice, bool continuous)
+            {
+                Select(choice);
+                await Wait(() => SettledReader(window) && settings.IsOpen && choice.IsChecked == true &&
+                    ReadBlankState(window, continuous) != null,
+                    $"Actual Aa {choice.Tag} commits the selected flow with its settings popup still open", 10);
+                return ReadBlankState(window, continuous)!.Value;
             }
 
             async Task VerifyReopen(BlankVerticalPage lastWindow)
@@ -254,6 +286,66 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(returned.Page == wideSingle.Page && Math.Abs(returnedBrowser.Offset - wideBrowser.Offset) < 1,
                     $"Aa Single restores the exact original wide blank page {wideSingle.Page + 1} and browser axis {wideBrowser.Offset:F1}.");
                 CheckBlank(returned, returnedBrowser, "Aa Single again");
+
+                var scrollChoice = Named<RadioButton>(window, "ReaderScrollingChoice");
+                var pageChoice = Named<RadioButton>(window, "ReaderPagedChoice");
+                var unmoved = await SelectBlankFlow(window, widePopup, scrollChoice, continuous: true);
+                var settingsHandle = ((HwndSource)PresentationSource.FromVisual(wideFont)!).Handle;
+                PressKey(settingsHandle, 0x1b);
+                await Wait(() => !widePopup.IsOpen, "The wide Aa closes before real continuous reader input", 5);
+                Call(window, "FocusReadingSurface");
+                await Wait(() => primaryHost.IsKeyboardFocusWithin, "The continuous WebView2 reading body accepts native input", 5);
+                var moved = unmoved;
+                for (var i = 0; i < 2; i++)
+                {
+                    var former = moved.Offset;
+                    PressKey(wideHandle, 0x22); // VK_NEXT
+                    await Wait(() => SettledReader(window) && ReadBlankState(window, continuous: true) is { } step &&
+                        step.Offset > former + step.Width / 2,
+                        "Native Page Down genuinely scrolls more than half a leaf through the authored blank strip", 5);
+                    moved = ReadBlankState(window, continuous: true)!.Value;
+                }
+                var movedProgress = moved.Offset / moved.Extent;
+                CheckContinuous(moved, await ReadBrowser(primaryBrowser), movedProgress, "After two real Page Down inputs");
+
+                if (!wideAa.IsVisible) PressKey(wideHandle, 0x75); // VK_F6
+                await Wait(() => wideAa.IsVisible && wideAa.IsEnabled, "The continuous reader can reveal Aa after scrolling", 5);
+                Invoke(wideAa);
+                await Wait(() => widePopup.IsOpen && wideFont.IsKeyboardFocusWithin, "The real continuous reader can change Aa flow", 5);
+                var newPage = await SelectBlankFlow(window, widePopup, pageChoice, continuous: false);
+                CheckBlank(newPage, await ReadBrowser(primaryBrowser), "Aa Page after scrolling", movedProgress);
+                Require(newPage.LayoutKey == returned.LayoutKey && newPage.Page > returned.Page,
+                    $"Switching to Page after scrolling chooses the new blank leaf {newPage.Page + 1} instead of prior page {returned.Page + 1}.");
+                var newScroll = await SelectBlankFlow(window, widePopup, scrollChoice, continuous: true);
+                CheckContinuous(newScroll, await ReadBrowser(primaryBrowser), movedProgress, "Returning to the moved scroll bookmark");
+
+                await CloseWindow(window);
+                await VerifyScrollReopen(movedProgress);
+            }
+
+            async Task VerifyScrollReopen(double movedProgress)
+            {
+                var savedScroll = await store.GetPositionAsync(book.Id);
+                const string prefix = "native-epub:";
+                Require(savedScroll?.StartsWith(prefix, StringComparison.Ordinal) == true &&
+                    await store.GetPreferenceAsync("epub-reading-mode") == "scroll", "SQLite saves continuous reading mode and its authored source.");
+                using (var stored = JsonDocument.Parse(savedScroll![prefix.Length..]))
+                    Require(Math.Abs(stored.RootElement.GetProperty("verticalScroll").GetProperty("progress").GetDouble() - movedProgress) < .001,
+                        "The stored scroll bookmark records the newly reached continuous position.");
+
+                var scrollWindow = CreateReader(960, 620);
+                scrollWindow.Show();
+                try
+                {
+                    Require(await (Task<bool>)Call(scrollWindow, "OpenDedicatedBookAsync", book)!,
+                        "A fresh reader opens the same EPUB from the moved continuous bookmark.");
+                    await Wait(() => SettledReader(scrollWindow) && ReadBlankState(scrollWindow, continuous: true) != null,
+                        "The reopened WebView2 measures the actual saved scroll view", 12);
+                    var scrollView = Read<FrameworkElement>(Read<object>(scrollWindow, "verticalView"), "Surface");
+                    CheckContinuous(ReadBlankState(scrollWindow, continuous: true)!.Value,
+                        await ReadBrowser(Read<object>(scrollView, "CoreWebView2")), movedProgress, "Reopening continuous EPUB");
+                }
+                finally { await CloseWindow(scrollWindow); }
             }
 
             async Task<BlankBrowserPage> ReadBrowser(object controller)
@@ -300,8 +392,9 @@ internal static partial class ReaderStartupSpreadSmoke
 
         BlankVerticalPage? State() => ReadBlankState(reader);
 
-        static BlankVerticalPage? ReadBlankState(MainWindow window) => Read<object?>(window, "verticalState") is { } value && Read<bool>(value, "HasMeasuredPages") &&
-            !Read<bool>(value, "IsContinuous") ? new BlankVerticalPage(Read<int>(value, "Page"), Read<int>(value, "PageCount"),
+        static BlankVerticalPage? ReadBlankState(MainWindow window, bool continuous = false) =>
+            Read<object?>(window, "verticalState") is { } value && Read<bool>(value, "IsContinuous") == continuous &&
+            (continuous || Read<bool>(value, "HasMeasuredPages")) ? new BlankVerticalPage(Read<int>(value, "Page"), Read<int>(value, "PageCount"),
                 Read<string>(value, "LayoutKey"), Read<double>(value, "ScrollOffset"), Read<double>(value, "ScrollExtent"),
                 Read<double>(value, "ViewportWidth"), Read<object?>(value, "Anchor") != null) : null;
 
@@ -309,7 +402,7 @@ internal static partial class ReaderStartupSpreadSmoke
 
         static bool SettledReader(MainWindow window, bool paired = false) => !Read<bool>(window, "moving") && !Read<bool>(window, "turningPage") &&
             !Read<bool>(window, "seekingPosition") && !Read<bool>(window, "switchingReaderFullScreen") &&
-            !Read<bool>(window, "verticalReflowing") && !Read<bool>(window, "verticalResizeQueued") &&
+            !Read<bool>(window, "verticalReflowing") && !Read<bool>(window, "verticalResizeQueued") && !Read<bool>(window, "verticalScrolling") &&
             Painted(Named<FrameworkElement>(window, "VerticalEpubHost")) && Painted(Named<FrameworkElement>(window, "FacingVerticalEpubHost")) == paired &&
             !Painted(Named<FrameworkElement>(window, "ReaderResizeSurface"));
     }

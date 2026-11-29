@@ -117,8 +117,10 @@ public partial class MainWindow
             ClearTextPageOverlay();
             TextList.Visibility = Visibility.Collapsed;
             var viewport = MeasureVerticalViewport();
+            var savedScroll = anchor == null && pagePosition is not { IsValid: true } && scrollPosition is { IsValid: true }
+                ? scrollPosition : null;
             var reflowed = await ReflowVerticalLeavesAsync(state, source, index, viewport.Typography, token,
-                anchor == null ? pagePosition : null);
+                anchor == null ? pagePosition : null, savedScroll);
             token.ThrowIfCancellationRequested();
             if (!IsCurrentVerticalChapter(source, index, token)) return;
             if (reflowed == null) throw new InvalidDataException("无法稳定排版 EPUB 原书页面。");
@@ -130,7 +132,7 @@ public partial class MainWindow
                 if (final != null && IsCurrentVerticalChapter(source, index, token))
                     await ShowVerticalEpubLeavesAsync(final, source, index, viewport.Typography, token);
             }
-            else if (CanRestoreVerticalScroll(reflowed, scrollPosition, anchor))
+            else if (savedScroll == null && reflowed.RetainedPagePosition == null && CanRestoreVerticalScroll(reflowed, scrollPosition, anchor))
             {
                 var exact = await verticalView.SeekProgressAsync(scrollPosition!.Progress, token);
                 if (exact != null && IsCurrentVerticalChapter(source, index, token))
@@ -349,12 +351,14 @@ public partial class MainWindow
         if (verticalState is not { } state || verticalView is not { } view) return changedChapter;
         var token = session.Token;
         Task<VerticalEpubState?> operation;
-        if (CanRestoreVerticalScroll(state, location.VerticalScroll, location.VerticalAnchor))
+        if (location.UnanchoredVerticalPage is { IsValid: true } page)
+            operation = view.SeekPagePositionAsync(page, token, request);
+        else if (CanRestoreVerticalScroll(state, location.VerticalScroll, location.VerticalAnchor))
             operation = view.SeekProgressAsync(location.VerticalScroll!.Progress, token, request);
         else if (location.VerticalAnchor is { } anchor)
             operation = view.SeekAsync(anchor, token, request);
-        else if (location.UnanchoredVerticalPage is { IsValid: true } page && !state.IsContinuous)
-            operation = view.SeekPagePositionAsync(page, token, request);
+        else if (location.VerticalScroll is { IsValid: true } scroll)
+            operation = view.SeekProgressAsync(scroll.Progress, token, request);
         else if (location.VerticalFragment is { Length: > 0 } fragment)
             operation = view.SeekFragmentAsync(fragment, token, request);
         else if (location.VerticalQuery is { Length: > 0 } query)
