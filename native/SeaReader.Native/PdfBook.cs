@@ -12,7 +12,7 @@ using Windows.Storage.Streams;
 
 namespace SeaReader.Native;
 
-public sealed class PdfBook : IPageBook
+public sealed partial class PdfBook : IPageBook
 {
     private sealed record DocumentDetails(string Title, string Author);
     private const int MaximumPageDimension = 4096;

@@ -116,6 +116,8 @@ PDF 和固定版式 EPUB 在「视图」选「上下滚动」后，相邻原稿�
 
 拖动固定导航与正文之间的分隔线可调整宽度，也可聚焦分隔线后按左右方向键。每本书会记住自己固定的目录或页导航及宽度，从首屏起按保存的宽度排版。关闭面板或取消固定后，重开时回到未固定状态。
 
+含内置目录的 PDF 会保留作者设置的章节层级。点「目录」或按 `Ctrl+T` 可定位到原稿页及适用的页内位置。页首显示当前主章节，进度区显示章数。`Ctrl+Shift+T` 或「更多 → 页码和缩略图」可继续按物理页定位。没有可用目录的 PDF 仍可用 `Ctrl+T` 打开页码导航。 [Apple Preview PDF 导航](https://support.apple.com/en-mide/guide/preview/prvw11470/mac) · [PDF 书签与目标](https://opensource.adobe.com/dc-acrobat-sdk-docs/library/pdfmark/pdfmark_Basic.html)
+
 支持原始双指手势的 Windows 11 精确式触控板也能打开缩略图。开启系统「捏合缩放」时，将指针放在书页上，在触控板上用两指向内收拢后松开。平移和滚动由 Windows 按系统设置处理。[Windows 精确式触控板手势](https://learn.microsoft.com/en-us/windows/win32/input-precisiontouchpad/registertouchpadcapable)
 
 从搜索、目录或页码连续跳转时，书页左下角保留最初阅读位置。可点击左下角或按 `Alt+Page Up` 回到原处，点击右下角或按 `Alt+Page Down` 回到刚才查看的位置。控制栏收起时也可往返。顺序翻页抵达返回目标时，页角按钮会收起。目录仍在定位时，关闭目录或切换到搜索会取消该次跳转。[Apple Books 阅读定位参考](https://support.apple.com/en-sa/guide/books/ibks5f526382/mac)

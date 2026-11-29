@@ -148,7 +148,11 @@ public partial class MainWindow
         OnContinuousPdfScrolled();
         if (moving || turningPage || seekingPosition || previewingPosition) return;
         if (PdfSurface.IsMouseCaptureWithin) readingWindows?.RenewReadingDisplay(this);
-        if (pdf is FixedEpubPageBook && !updatingPdfPages) UpdateChapterProgress();
+        if (!updatingPdfPages && (pdf is FixedEpubPageBook || HasPdfOutline))
+        {
+            UpdateChapterProgress();
+            if (HasPdfOutline) QueueContentsRefresh();
+        }
         if (returnLocation.HasValue) UpdateJumpHistoryControls();
     }
 

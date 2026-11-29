@@ -14,6 +14,7 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private IChapterBook? contentsBook;
+    private PdfBook? contentsPdfBook;
     private TextDocument? contentsNovel;
     private (TextDocument Document, CancellationTokenSource Lifetime, Task<NovelContentsEntry[]> Scan)? novelContentsIndex;
     private ContentsEntry[] contentsEntries = [];
@@ -27,15 +28,13 @@ public partial class MainWindow
     private bool IsContentsOpen => shownPanel == Panel.Contents || IsPersistentNavigator(Panel.Contents);
     private double ContentsDockInset => ReaderStage.Margin.Left;
     private bool HasTextNovelContents => text != null && epub == null && pdf == null;
-    private bool CanShowBookContents => epub != null || HasTextNovelContents;
+    private bool CanShowBookContents => epub != null || HasTextNovelContents || HasPdfOutline;
 
     private void PlaceContentsPanel()
     {
-        const double inset = 12;
-        var width = Math.Min(310, Math.Max(0, ReaderSurface.ActualWidth - inset * 2));
         var anchor = ContentsButton.TranslatePoint(new Point(ContentsButton.ActualWidth / 2, ContentsButton.ActualHeight), ReaderSurface);
         var top = anchor.Y + 7;
-        var left = Math.Clamp(anchor.X - width / 2, inset, Math.Max(inset, ReaderSurface.ActualWidth - width - inset));
+        var (left, width) = NavigationPanelBounds(anchor.X, preferredWidth: 310);
         ContentsPanel.Width = width;
         ContentsPanel.MaxHeight = Math.Clamp(ReaderSurface.ActualHeight - top - 58, 0, 440);
         ContentsPanel.Margin = new Thickness(left, top, 0, 0);
@@ -80,9 +79,18 @@ public partial class MainWindow
             }
             return;
         }
-        if (epub is not { } source) return;
         ContentsHeading.Text = "目录";
-        if (!ReferenceEquals(contentsBook, source))
+        if (ActivePdfOutline is { } outline && pdf is PdfBook pdfBook)
+        {
+            if (!ReferenceEquals(contentsPdfBook, pdfBook))
+            {
+                contentsPdfBook = pdfBook;
+                contentsEntries = outline.Select(entry => new ContentsEntry(entry.Title, null, null, entry.Depth,
+                    pdfDestination: entry)).ToArray();
+                ContentsList.ItemsSource = contentsEntries;
+            }
+        }
+        else if (epub is { } source && !ReferenceEquals(contentsBook, source))
         {
             contentsBook = source;
             contentsEntries = source is EpubDocument { Navigation.Count: > 0 } document
@@ -161,6 +169,9 @@ public partial class MainWindow
         ResetChapterProgress();
         contentsAnchors.Clear();
         contentsBook = null;
+        contentsPdfBook = null;
+        pdfOutline = null;
+        chosenPdfOutlineEntry = null;
         contentsNovel = null;
         ResetNovelContentsIndex();
         contentsEntries = [];
@@ -242,7 +253,7 @@ public partial class MainWindow
             {
                 contentsRefreshQueued = false;
                 var latest = CaptureContentsLocation();
-                if (positionChanged || (vertical || fixedBook != null || HasTextNovelContents
+                if (positionChanged || (vertical || fixedBook != null || HasTextNovelContents || HasPdfOutline
                     ? !SameReaderLocation(location, latest) : latest.Chapter != location.Chapter))
                     QueueContentsRefresh();
             }
@@ -287,6 +298,8 @@ public partial class MainWindow
     private ContentsEntry? FindCurrentContentsEntry(ReaderLocation location, IReadOnlyDictionary<string, EpubAnchor>? anchors)
     {
         if (chosenContentsEntry is { } chosen && SameReaderLocation(chosen.Location, location)) return chosen.Entry;
+        if (HasPdfOutline) return ReadCurrentPdfOutlineEntry(location) is { } target
+            ? contentsEntries.FirstOrDefault(entry => ReferenceEquals(entry.PdfDestination, target)) : null;
         if (pdf is FixedEpubPageBook fixedBook) return fixedBook.Publication.Navigation.Count == 0
             ? contentsEntries.FirstOrDefault(entry => entry.Chapter == location.Offset) :
             location.FixedChapter is { } chapterStart ? FindContentsTarget(chapterStart.Chapter.Page, chapterStart.Chapter.Fragment) : null;
@@ -365,6 +378,7 @@ public partial class MainWindow
         if (contentsSession is not { } session || !IsContentsOpen || contentsTargetRequest != null ||
             closing || moving || turningPage || seekingPosition || switchingReaderFullScreen || !entry.CanNavigate) return;
         var source = epub;
+        var physical = pdf;
         var novel = HasTextNovelContents ? text : null;
         using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
         contentsTargetRequest = request;
@@ -373,6 +387,12 @@ public partial class MainWindow
         SetContentsStatus("");
         try
         {
+            if (entry.PdfDestination is { Page: not null } pdfTarget)
+            {
+                if (!await NavigatePdfOutlineTargetAsync(pdfTarget, origin, token, CanCommit) && CanCommit())
+                    SetContentsStatus("暂时无法前往此目录项。");
+                return;
+            }
             if (entry.SourceOffset is int offset && novel != null)
             {
                 if (!await NavigateReaderLocationAsync(NovelChapterLocation(offset), jumpOrigin: origin,
@@ -427,7 +447,7 @@ public partial class MainWindow
 
         bool CanCommit() => !closing && !token.IsCancellationRequested && IsContentsOpen &&
             ReferenceEquals(contentsSession, session) && ReferenceEquals(contentsTargetRequest, request) &&
-            ReferenceEquals(ContentsList.SelectedItem, entry) && ReferenceEquals(epub, source) &&
+            ReferenceEquals(ContentsList.SelectedItem, entry) && ReferenceEquals(epub, source) && ReferenceEquals(pdf, physical) &&
             (novel == null || ReferenceEquals(text, novel));
     }
 
@@ -449,15 +469,18 @@ public partial class MainWindow
             UIElementAutomationPeer.CreatePeerForElement(ContentsStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    private sealed class ContentsEntry(string title, int? chapter, string? fragment, int depth, int? sourceOffset = null) : INotifyPropertyChanged
+    private sealed class ContentsEntry(string title, int? chapter, string? fragment, int depth, int? sourceOffset = null,
+        PdfOutlineEntry? pdfDestination = null) : INotifyPropertyChanged
     {
         private bool isCurrent;
         public string Title { get; } = title;
         public int? Chapter { get; } = chapter;
         public string? Fragment { get; } = fragment;
         public int? SourceOffset { get; } = sourceOffset;
+        public PdfOutlineEntry? PdfDestination { get; } = pdfDestination;
+        public int? PdfPage => PdfDestination?.Page;
         public Thickness Indent { get; } = new(Math.Clamp(depth, 0, 8) * 13, 0, 0, 0);
-        public bool CanNavigate => Chapter.HasValue || SourceOffset.HasValue;
+        public bool CanNavigate => Chapter.HasValue || SourceOffset.HasValue || PdfPage.HasValue;
         public bool IsCurrent
         {
             get => isCurrent;

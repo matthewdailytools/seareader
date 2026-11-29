@@ -61,6 +61,7 @@ public partial class MainWindow
     private CancellationTokenSource? fixedChapterProgressRequest;
     private (int Page, Point Point, FixedChapterPosition? Retained)? fixedChapterProgressPosition;
     private ReaderChapterProgress? fixedChapterProgress;
+    private (IReadOnlyList<PdfOutlineEntry> Outline, Dictionary<PdfOutlineEntry, ReaderChapterProgress> Progress)? pdfChapterProgress;
     private (string Full, string Count)? paperChapterFolio;
     private ((string Full, string Count) Label, double Dpi, double FullWidth, double CountWidth)? paperChapterFolioSize;
 
@@ -85,6 +86,7 @@ public partial class MainWindow
         fixedChapterProgressRequest = null;
         fixedChapterProgressPosition = null;
         fixedChapterProgress = null;
+        pdfChapterProgress = null;
         PublishChapterProgress(null, null);
     }
 
@@ -102,6 +104,8 @@ public partial class MainWindow
             if (ReadReaderChapterOrder(fixedBook.Publication, session) is { Targets.Count: > 0 } order)
                 progress = ReadFixedChapterProgress(fixedBook, session, order);
         }
+        else if (pdf is PdfBook)
+            progress = ReadPdfChapterProgress();
         else if (HasTextNovelContents && text is { } novel)
             progress = ReadNovelChapterProgress(novel, session);
         else if (pdf == null && epub is { } publication && text != null)
@@ -130,6 +134,27 @@ public partial class MainWindow
             }
         }
         PublishChapterProgress(progress, remaining);
+    }
+
+    private ReaderChapterProgress? ReadPdfChapterProgress()
+    {
+        if (ActivePdfOutline is not { Count: > 0 } outline || ReadCurrentPdfOutlineEntry() is not { } current) return null;
+        if (pdfChapterProgress is not { } cached || !ReferenceEquals(cached.Outline, outline))
+        {
+            int total = 1 + outline.Skip(1).Count(entry => entry.Depth == 0);
+            var positions = new Dictionary<PdfOutlineEntry, ReaderChapterProgress>(outline.Count, ReferenceEqualityComparer.Instance);
+            var chapterProgress = new ReaderChapterProgress(1, total, outline[0].Title);
+            for (int index = 0; index < outline.Count; index++)
+            {
+                var entry = outline[index];
+                if (index != 0 && entry.Depth == 0)
+                    chapterProgress = new ReaderChapterProgress(chapterProgress.Number + 1, total, entry.Title);
+                positions.Add(entry, chapterProgress);
+            }
+            cached = (outline, positions);
+            pdfChapterProgress = cached;
+        }
+        return cached.Progress.TryGetValue(current, out var progress) ? progress : null;
     }
 
     private ReaderChapterProgress? ReadNovelChapterProgress(TextDocument novel, CancellationTokenSource session)

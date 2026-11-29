@@ -650,6 +650,22 @@ public partial class MainWindow
         ReaderPanel.Margin = new Thickness(left, top, 0, 0);
     }
 
+    private void UpdateReaderNavigatorEntryPoints()
+    {
+        var hasContents = CanShowBookContents;
+        ContentsButton.Visibility = hasContents || pdf != null ? Visibility.Visible : Visibility.Collapsed;
+        ContentsButton.Content = hasContents ? "目录" : "页码";
+        ContentsButton.Tag = hasContents ? nameof(Panel.Contents) : nameof(Panel.PdfPages);
+        ContentsButton.ToolTip = HasPdfOutline || pdf is FixedEpubPageBook
+            ? "打开目录（Ctrl+T）。Ctrl+Shift+T 浏览页面缩略图。" : epub != null
+            ? "打开目录（Ctrl+T）。Alt+← / → 切换章节，Alt+↑ / ↓ 前往章首或章末。"
+            : HasTextNovelContents ? "自动识别章节并打开目录（Ctrl+T）。Alt+方向键跳到章节。"
+            : "输入页码（Ctrl+T），或直接浏览缩略图（Ctrl+Shift+T）。";
+        AutomationProperties.SetAcceleratorKey(ContentsButton, "Ctrl+T");
+        FixedEpubPagesMenuItem.Visibility = HasPdfOutline || pdf is FixedEpubPageBook || pdf == null && CanShowPageNavigator
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void UpdateFlowButton()
     {
         BookFontOption.Content = HasVerticalEpub ? "原书字体" : "书籍衬线";
@@ -660,8 +676,7 @@ public partial class MainWindow
         BothPageEdgesAdvanceCheckBox.Visibility = continuous ? Visibility.Collapsed : Visibility.Visible;
         PageTurnEffectSection.Visibility = !continuous && pdf is not PdfBook
             ? Visibility.Visible : Visibility.Collapsed;
-        FixedEpubPagesMenuItem.Visibility = pdf is FixedEpubPageBook || pdf == null && CanShowPageNavigator
-            ? Visibility.Visible : Visibility.Collapsed;
+        UpdateReaderNavigatorEntryPoints();
         TextList.UseViewportTextRanges = !continuous || UsesContinuousReflow;
         FlowButton.Header = continuous ? "切换到左右翻页" : HasVerticalEpub ? "切换到横向滚动" : "切换到上下滚动";
         FlowButton.ToolTip = FollowsAuthoredReaderFlow && EffectiveReadingFlow(chapter) == EpubReadingFlow.ScrolledDocument

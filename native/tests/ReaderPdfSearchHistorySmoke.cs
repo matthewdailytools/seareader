@@ -850,6 +850,7 @@ internal static partial class ReaderStartupSpreadSmoke
 
         await VerifyPerBookPdfView(scratch);
         await VerifyPersistentPdfNavigator(scratch);
+        await VerifyAuthoredPdfOutline(scratch);
 
         PdfSelectionLayer Layer() => Read<PdfSelectionLayer>(reader, "ActivePdfSelection");
 
@@ -870,13 +871,229 @@ internal static partial class ReaderStartupSpreadSmoke
             return boxes.Length > 0 && boxes.All(box => clip.Contains(new Rect(layer.TranslatePoint(box.TopLeft, viewport), box.Size)));
         }
 
-        SearchPdfViewport Viewport()
+        SearchPdfViewport Viewport() => ReadPdfSearchViewport(reader, surface);
+    }
+
+    private static async Task VerifyAuthoredPdfOutline(string scratch)
+    {
+        var outlinePath = Path.Combine(scratch, "Authored harbor outline.pdf");
+        var plainPath = Path.Combine(scratch, "Unoutlined harbor survey.pdf");
+        WriteSearchHistoryPdf(outlinePath, "Harbor annex", authoredOutline: true);
+        WriteSearchHistoryPdf(plainPath, "Plain harbor survey");
+        var store = new LibraryStore(Path.Combine(scratch, "pdf-outline-profile"));
+        await store.InitializeAsync();
+        await store.SavePreferenceAsync("pdf-reading-view", "width");
+        await store.SavePreferenceAsync("pdf-reading-mode", "page");
+        var outlined = await store.ImportAsync(outlinePath);
+        var plain = await store.ImportAsync(plainPath);
+        var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var reader = new MainWindow(store, [])
         {
-            var position = Call(reader, "CaptureReaderLocation")!;
-            var projected = Read<object?>(position, "PdfViewport");
-            return new SearchPdfViewport(Read<int>(reader, "pdfPage"), surface.HorizontalOffset, surface.VerticalOffset,
-                projected == null ? double.NaN : Read<double>(projected, "X"), projected == null ? double.NaN : Read<double>(projected, "Y"));
+            Left = 42, Top = 42, WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false, ShowInTaskbar = false
+        };
+        Call(reader, "AttachReadingWindows", manager, outlined);
+        (reader.Width, reader.Height) = (650, 560);
+        var surface = Named<ScrollViewer>(reader, "PdfSurface");
+        var contentsPanel = Named<FrameworkElement>(reader, "ContentsPanel");
+        var contents = Named<ListBox>(reader, "ContentsList");
+        var contentsLauncher = Named<Button>(reader, "ContentsButton");
+        var pagesPanel = Named<FrameworkElement>(reader, "PdfNavigationPanel");
+        var thumbnails = Named<ListBox>(reader, "PdfThumbnailList");
+        var number = Named<TextBox>(reader, "JumpInput");
+        var back = Named<Button>(reader, "ReaderJumpBackButton");
+        var forward = Named<Button>(reader, "ReaderJumpForwardButton");
+        var chapterTitle = Named<TextBlock>(reader, "ReaderChapterTitle");
+        var chapterProgress = Named<TextBlock>(reader, "ScrollChapterRemainingText");
+        reader.Show();
+        try
+        {
+            Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", outlined)!, "The packaged PDF reader opens the actual outlined document.");
+            var hwnd = Handle(reader);
+            SetActiveWindow(hwnd);
+            if (!reader.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            Call(reader, "FocusReadingSurface");
+            await Wait(() => PdfReady(0) && Layer().IsKeyboardFocusWithin && surface.ScrollableHeight > 140,
+                "The initial PDF sheet is ready to scroll with native body focus", 7);
+            surface.ScrollToVerticalOffset(93);
+            await Wait(() => Math.Abs(surface.VerticalOffset - 93) < 1, "The PDF outline origin has a genuine nonzero viewport", 5);
+            await Wait(() => Equals(contentsLauncher.Content, "目录"),
+                "Background document outline discovery enables the visible Contents action", 8);
+            var origin = Viewport();
+            var entries = await OpenOutline();
+            var internalEntries = entries.Where(entry => Read<bool>(entry, "CanNavigate")).ToArray();
+            Require(internalEntries.Select(entry => Read<string>(entry, "Title")).SequenceEqual(["I. Departure", "Harbor annex", "II. Arrival"]) &&
+                internalEntries.Select(entry => Read<Thickness>(entry, "Indent").Left).SequenceEqual([0, 13, 0]),
+                "The actual PDF directory preserves root/child order and depth, with no navigable URI or unresolved target.");
+            Require(Read<bool>(internalEntries[0], "IsCurrent"), "The authored departure entry marks the current physical sheet.");
+            await CheckChapter("章 1 / 2", "I. Departure");
+            FocusRow(contents, internalEntries[1]);
+            Require(SamePdfViewport(Viewport(), origin) && !back.IsVisible && !forward.IsVisible && Read<bool>(internalEntries[0], "IsCurrent"),
+                "Focusing the nested outline row leaves the rendered sheet, viewport and current marker intact until activation.");
+            PressKey(hwnd, 0x0d);
+            await Wait(() => PdfReady(1) && !contentsPanel.IsVisible && Layer().IsKeyboardFocusWithin && back.IsVisible && !forward.IsVisible,
+                "Native Enter opens the child's named destination on physical sheet two", 8);
+            await CheckChapter("章 1 / 2");
+            var destination = Viewport();
+            Require(destination.Vertical > 100 && Math.Abs(destination.Y - 360d / 860) < .02,
+                $"The named /XYZ destination restores its authored position on the real PDF sheet. Viewport {destination}.");
+            await (Task)Call(reader, "FlushPositionAsync")!;
+            Require(await store.GetPositionAsync(outlined.Id) == "2",
+                "The named outline destination commits actual PDF page 2 to SQLite.");
+
+            Invoke(back);
+            await Wait(() => PdfReady(0) && SamePdfViewport(Viewport(), origin) && forward.IsVisible && Layer().IsKeyboardFocusWithin,
+                "The real Back corner restores the original PDF page, nonzero viewport and focus", 8);
+            Invoke(forward);
+            await Wait(() => PdfReady(1) && SamePdfViewport(Viewport(), destination) && back.IsVisible && Layer().IsKeyboardFocusWithin,
+                "The real Forward corner returns to the named physical destination", 8);
+            entries = await OpenOutline();
+            var annex = entries.Single(entry => Read<string>(entry, "Title") == "Harbor annex");
+            Require(Read<bool>(annex, "IsCurrent"), "The active outline marker follows the physical PDF destination after history navigation.");
+            PressKey(hwnd, 0x1b);
+            await Wait(() => !contentsPanel.IsVisible && Layer().IsKeyboardFocusWithin, "Escape from the shared outline restores PDF reading focus", 5);
+
+            await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control | ModifierKeys.Shift);
+            await Wait(() => pagesPanel.IsVisible && !contentsPanel.IsVisible && thumbnails.Items.Count == 3 &&
+                thumbnails.IsKeyboardFocusWithin && thumbnails.SelectedIndex == 1,
+                "Ctrl+Shift+T still opens the separate real thumbnail list for the current PDF sheet", 7);
+            FocusRow(thumbnails, thumbnails.Items[2]);
+            PressKey(hwnd, 0x0d);
+            await Wait(() => PdfReady(2) && !pagesPanel.IsVisible && Layer().IsKeyboardFocusWithin,
+                "Selecting a real thumbnail still reaches physical sheet three", 7);
+            await CheckChapter("章 2 / 2", "II. Arrival");
+
+            entries = await OpenOutline();
+            var departure = entries.Single(entry => Read<string>(entry, "Title") == "I. Departure");
+            Invoke(Named<Button>(reader, "ContentsPinButton"));
+            await Wait(() => contentsPanel.IsVisible && Read<bool>(reader, "contentsPinned") && contents.IsKeyboardFocusWithin &&
+                Named<FrameworkElement>(reader, "ReaderStage").Margin.Left > 100 && PdfReady(2),
+                "The authored PDF uses the shared left-dock controls without changing its sheet", 8);
+            FocusRow(contents, departure);
+            PressKey(hwnd, 0x0d);
+            await Wait(() => PdfReady(0) && contentsPanel.IsVisible && Layer().IsKeyboardFocusWithin &&
+                Read<bool>(departure, "IsCurrent") && back.IsVisible,
+                "The direct root destination opens sheet one and keeps the dock visible while returning reading focus", 8);
+
+            Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", plain)!, "The same reader opens a second PDF without an authored outline.");
+            Call(reader, "FocusReadingSurface");
+            await Wait(() => PdfReady(0) && Layer().IsKeyboardFocusWithin,
+                "The plain PDF replaces the outlined publication with a rendered first sheet", 7);
+            Require(chapterTitle.Text.Length == 0 && chapterProgress.Visibility == Visibility.Collapsed,
+                "A plain PDF clears the previous publication's chapter title and progress.");
+            await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+            await Wait(() => pagesPanel.IsVisible && !contentsPanel.IsVisible && number.IsKeyboardFocused &&
+                thumbnails.Items.Count == 3 && number.Text == "1", "Ctrl+T on plain PDF still opens its page navigator and numeric input", 7);
+            Require(!contents.HasItems, "Changing publications clears the previous PDF's authored directory.");
+            number.Text = "3";
+            PressKey(hwnd, 0x0d);
+            await Wait(() => PdfReady(2) && !pagesPanel.IsVisible && Layer().IsKeyboardFocusWithin,
+                "The actual page-number input still navigates the plain PDF", 7);
+            Console.WriteLine("PASS Authored PDF outline, PDF history, thumbnail navigation and plain PDF page-number fallback.");
+
+            async Task<object[]> OpenOutline()
+            {
+                await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+                try
+                {
+                    await Wait(() => contentsPanel.IsVisible && !pagesPanel.IsVisible && contents.IsKeyboardFocusWithin &&
+                        contents.Items.Cast<object>().Count(entry => Read<bool>(entry, "CanNavigate")) == 3,
+                        "Ctrl+T opens the shared authored PDF directory and its supported entries", 8);
+                }
+                catch (TimeoutException error)
+                {
+                    throw new InvalidOperationException($"{error.Message}. Contents visible={contentsPanel.IsVisible}, " +
+                        $"Pages visible={pagesPanel.IsVisible}, focused={Keyboard.FocusedElement}, " +
+                        $"entries=[{string.Join(", ", contents.Items.Cast<object>().Select(entry => Read<string>(entry, "Title")))}].", error);
+                }
+                return contents.Items.Cast<object>().ToArray();
+            }
+
+            Task CheckChapter(string label, string? title = null) => Wait(() => chapterProgress.Text == label &&
+                chapterProgress.Visibility == Visibility.Visible && chapterTitle.Text.Length > 0 && (title == null || chapterTitle.Text == title),
+                $"The PDF shows {label} for the current authored root{(title == null ? "" : $" {title}")}", 5);
+
+            PdfSelectionLayer Layer() => Read<PdfSelectionLayer>(reader, "ActivePdfSelection");
+
+            bool PdfReady(int page) => Read<int>(reader, "pdfPage") == page && !Read<bool>(reader, "moving") &&
+                !Read<bool>(reader, "seekingPosition") && Read<ImageSource?>(reader, "CurrentPdfImage") != null &&
+                Read<object?>(Layer(), "TextPage") != null;
+
+            SearchPdfViewport Viewport() => ReadPdfSearchViewport(reader, surface);
         }
+        finally { await CloseWindow(reader); }
+        await VerifyRestoredOutlineDock();
+
+        async Task VerifyRestoredOutlineDock()
+        {
+            Require(await store.GetPreferenceAsync($"reader-book:{outlined.Id}:navigator-dock") == "contents",
+                "The earlier PDF retains its Contents placement after switching to a different publication.");
+            MainWindow? reopened = null;
+            (bool Docked, double Inset, Rect Sheet, int Page)? first = null;
+            int frames = 0;
+            Exception? paintError = null;
+            var lastFrame = TimeSpan.MinValue;
+            CompositionTarget.Rendering += Observe;
+            try
+            {
+                Require(await ((Task<bool>)Call(manager, "OpenReaderAsync", outlined)!).WaitAsync(TimeSpan.FromSeconds(12)),
+                    "The window manager reopens the outlined PDF in a fresh native reader.");
+                await Wait(() => frames >= 3 || paintError != null, "The restored outlined PDF exposes its first native raster frames", 7);
+                if (paintError != null) throw new InvalidOperationException("The authored PDF changed visible geometry at startup.", paintError);
+                var raster = first ?? throw new InvalidOperationException("The reopened PDF never exposed an actual raster.");
+                Require(raster.Docked && raster.Inset > 100 && raster.Sheet.Left >= raster.Inset && raster.Page == 0 &&
+                    reopened!.OwnedWindows.Count == 0, $"The first visible PDF frame has its authored contents dock and restored sheet. {raster}");
+                await Wait(() => Named<ListBox>(reopened!, "ContentsList").Items.Count >= 3 &&
+                    Read<PdfSelectionLayer>(reopened!, "ActivePdfSelection").IsKeyboardFocusWithin,
+                    "The restored dock populates authored entries without taking focus from the PDF", 7);
+            }
+            finally
+            {
+                CompositionTarget.Rendering -= Observe;
+                if (reopened != null) await CloseWindow(reopened);
+            }
+
+            void Observe(object? sender, EventArgs args)
+            {
+                if (paintError != null || args is not RenderingEventArgs rendering || rendering.RenderingTime == lastFrame) return;
+                lastFrame = rendering.RenderingTime;
+                try
+                {
+                    reopened ??= Application.Current.Windows.OfType<MainWindow>().SingleOrDefault(window =>
+                        !ReferenceEquals(window, reader) && ReferenceEquals(Read<object?>(window, "readingWindows"), manager) &&
+                        Read<BookEntry?>(window, "book")?.Id == outlined.Id);
+                    if (reopened == null) return;
+                    var stage = Named<FrameworkElement>(reopened, "ReaderSurface");
+                    var image = Named<Image>(reopened, "PdfPageImage");
+                    if (!Painted(image) || image.Source == null || CoveredByLoading(Named<Panel>(reopened, "ReaderLoadingSurface"), stage, image) ||
+                        Painted(Named<FrameworkElement>(reopened, "ReaderResizeSurface"))) return;
+                    var frame = (Read<bool>(reopened, "contentsPinned") && Named<FrameworkElement>(reopened, "ContentsPanel").IsVisible &&
+                        !Named<FrameworkElement>(reopened, "PdfNavigationPanel").IsVisible,
+                        Named<FrameworkElement>(reopened, "ReaderStage").Margin.Left,
+                        Bounds(stage, image), Read<int>(reopened, "pdfPage"));
+                    first ??= frame;
+                    if (first != frame) throw new InvalidOperationException($"First {first}, later {frame}.");
+                    frames++;
+                }
+                catch (Exception error) { paintError = error; }
+            }
+        }
+
+        static void FocusRow(ListBox list, object item)
+        {
+            SelectLibraryItem(list, item);
+            Require(list.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem row && row.Focus(),
+                "The selected native navigation row accepts the actual keyboard focus.");
+        }
+    }
+
+    private static SearchPdfViewport ReadPdfSearchViewport(MainWindow reader, ScrollViewer surface)
+    {
+        var position = Call(reader, "CaptureReaderLocation")!;
+        var projected = Read<object?>(position, "PdfViewport");
+        return new SearchPdfViewport(Read<int>(reader, "pdfPage"), surface.HorizontalOffset, surface.VerticalOffset,
+            projected == null ? double.NaN : Read<double>(projected, "X"), projected == null ? double.NaN : Read<double>(projected, "Y"));
     }
 
     private static async Task VerifyPersistentPdfNavigator(string scratch)
@@ -1152,7 +1369,8 @@ internal static partial class ReaderStartupSpreadSmoke
         finally { SetPrivateKeyboardState(original); }
     }
 
-    private static void WriteSearchHistoryPdf(string path, string match, bool landscapeEnd = false, bool landscapeStart = false)
+    private static void WriteSearchHistoryPdf(string path, string match, bool landscapeEnd = false, bool landscapeStart = false,
+        bool authoredOutline = false)
     {
         string[] words = ["Departure notes", match, "Arrival notes"];
         var objects = new List<string>
@@ -1169,6 +1387,18 @@ internal static partial class ReaderStartupSpreadSmoke
             objects.Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {mediaBox}] /Resources << /Font << /F1 3 0 R >> >> /Contents {5 + page * 2} 0 R >>");
             var ink = $"0 0 0 rg BT /F1 24 Tf 58 {textHeight} Td ({words[page]}) Tj ET\n";
             objects.Add($"<< /Length {Encoding.ASCII.GetByteCount(ink)} >>\nstream\n{ink}endstream");
+        }
+        if (authoredOutline)
+        {
+            objects[0] = "<< /Type /Catalog /Pages 2 0 R /Outlines 10 0 R /Names << /Dests << /Names [(harbor-destination) [6 0 R /XYZ null 500 null]] >> >> >>";
+            objects.AddRange([
+                "<< /Type /Outlines /First 11 0 R /Last 15 0 R /Count 5 >>",
+                "<< /Title (I. Departure) /Parent 10 0 R /First 12 0 R /Last 12 0 R /Count 1 /Next 13 0 R /Dest [4 0 R /Fit] >>",
+                "<< /Title (Harbor annex) /Parent 11 0 R /A << /S /GoTo /D (harbor-destination) >> >>",
+                "<< /Title (II. Arrival) /Parent 10 0 R /Prev 11 0 R /Next 14 0 R /Dest [8 0 R /Fit] >>",
+                "<< /Title (External reference) /Parent 10 0 R /Prev 13 0 R /Next 15 0 R /A << /S /URI /URI (https://example.invalid/) >> >>",
+                "<< /Title (Unresolved reference) /Parent 10 0 R /Prev 14 0 R /Dest (missing-destination) >>"
+            ]);
         }
         using var pdf = File.Create(path);
         void Put(string value) => pdf.Write(Encoding.ASCII.GetBytes(value));
