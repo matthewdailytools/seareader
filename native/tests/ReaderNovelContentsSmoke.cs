@@ -138,6 +138,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 var close = Named<Button>(reader, "ContentsCloseButton");
                 var lane = Named<FrameworkElement>(reader, "ReadingLane");
                 var searchPanel = Named<FrameworkElement>(reader, "SearchPanel");
+                var search = Named<TextBox>(reader, "ReaderSearch");
                 var header = Named<FrameworkElement>(reader, "ReaderLeadingTools");
                 var paper = Named<FrameworkElement>(reader, "SpreadPageContent");
                 reader.Width = 470;
@@ -174,10 +175,31 @@ internal static partial class ReaderStartupSpreadSmoke
                     CurrentSource() < offsets[1] && Read<bool>(found[0], "IsCurrent"),
                     "Turning the physical page beside the pinned list keeps its current chapter and does not cover the reader", 6);
                 var afterTurn = CurrentSource();
+                Call(reader, "FocusReadingSurface");
+                await Wait(() => body.IsKeyboardFocusWithin, "The text body owns focus before opening Search", 4);
                 await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
-                await Wait(() => panel.IsVisible && searchPanel.IsVisible, "A temporary Search overlay coexists with pinned Contents", 4);
+                await Wait(() => panel.IsVisible && searchPanel.IsVisible && search.IsKeyboardFocused,
+                    "A temporary Search overlay coexists with pinned Contents", 4);
                 PressKey(hwnd, 0x1b);
-                await Wait(() => panel.IsVisible && !searchPanel.IsVisible, "Closing Search leaves the pinned directory open", 4);
+                await Wait(() => panel.IsVisible && !searchPanel.IsVisible && body.IsKeyboardFocusWithin,
+                    "Closing Search opened from the body focuses the body and leaves the pinned directory open", 4);
+
+                SelectLibraryItem(contents, found[1]);
+                var chapterRow = (ListBoxItem)contents.ItemContainerGenerator.ContainerFromItem(found[1]);
+                Require(chapterRow.Focus(), "A real pinned chapter row owns keyboard focus without navigating.");
+                var history = Read<object?>(reader, "returnLocation");
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
+                    await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocused,
+                        "The native Search shortcut focuses the Search field over the pinned directory", 4);
+                }
+                PressKey(hwnd, 0x1b);
+                await Wait(() => panel.IsVisible && !searchPanel.IsVisible && chapterRow.IsKeyboardFocused,
+                    "Escape from Search restores the same chapter row after opening and reopening Search from it", 4);
+                Require(ReferenceEquals(contents.SelectedItem, found[1]) && Read<bool>(found[0], "IsCurrent") &&
+                    CurrentSource() == afterTurn && Equals(history, Read<object?>(reader, "returnLocation")),
+                    "Search restores the directory's exact focused selection, current chapter, reading source and jump history.");
 
                 Invoke(pin);
                 await Wait(() => Settled() && panel.IsVisible && !Read<bool>(reader, "contentsPinned") &&
