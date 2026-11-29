@@ -110,9 +110,9 @@ public partial class MainWindow
 
     private Task SeekEnteredPrintedPageAsync()
     {
-        if (PrintedPageMatches.SelectedItem is PrintedPageChoice selected) return SeekPrintedPageAsync(selected.Page);
+        if (PrintedPageMatches.SelectedItem is PrintedPageChoice selected) return SeekPrintedPageChoiceAsync(selected);
         if (PrintedPageMatches.Items.Count == 1 && PrintedPageMatches.Items[0] is PrintedPageChoice only)
-            return SeekPrintedPageAsync(only.Page);
+            return SeekPrintedPageChoiceAsync(only);
         if (!FocusPrintedPageMatches())
         {
             SetPageJumpFeedback("找不到这个原书页码。");
@@ -134,11 +134,22 @@ public partial class MainWindow
         if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject element ||
             ItemsControl.ContainerFromElement(PrintedPageMatches, element) is not ListBoxItem { DataContext: PrintedPageChoice choice }) return;
         e.Handled = true;
-        await SeekPrintedPageAsync(choice.Page);
+        await SeekPrintedPageChoiceAsync(choice);
     }
 
-    private Task SeekPrintedPageAsync(EpubPrintedPage page) =>
-        SeekPrintedPageAsync(page, () => enteringPrintedPage && PageJumpPanel.IsVisible, SetPageJumpFeedback);
+    private Task SeekPrintedPageChoiceAsync(PrintedPageChoice choice)
+    {
+        PrintedPageMatches.SelectedItem = choice;
+        return SeekPrintedPageAsync(choice.Page, () => enteringPrintedPage && PageJumpPanel.IsVisible &&
+            ReferenceEquals(PrintedPageMatches.SelectedItem, choice), SetPageJumpFeedback);
+    }
+
+    private void OnPrintedPageSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!enteringPrintedPage || !PageJumpPanel.IsVisible) return;
+        CancelPrintedPageRequest();
+        SetPageJumpFeedback("");
+    }
 
     private async Task<bool> SeekPrintedPageAsync(EpubPrintedPage page, Func<bool> isVisible, Action<string> feedback)
     {

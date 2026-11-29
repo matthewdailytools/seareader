@@ -17,9 +17,9 @@ public partial class MainWindow
     private ContentsEntry? currentContentsEntry;
     private (ContentsEntry Entry, ReaderLocation Location)? chosenContentsEntry;
     private CancellationTokenSource? contentsSession;
+    private CancellationTokenSource? contentsTargetRequest;
     private readonly Dictionary<int, Task<IReadOnlyDictionary<string, EpubAnchor>>> contentsAnchors = [];
     private bool contentsRefreshQueued;
-    private bool contentsResolvingTarget;
     private bool HasTextNovelContents => text != null && epub == null && pdf == null;
     private bool CanShowBookContents => epub != null || HasTextNovelContents;
 
@@ -114,13 +114,13 @@ public partial class MainWindow
 
     private void EndContentsSession()
     {
+        CancelContentsTarget();
         if (contentsSession is { } session)
         {
             contentsSession = null;
             session.Cancel();
             session.Dispose();
         }
-        contentsResolvingTarget = false;
         contentsRefreshQueued = false;
     }
 
@@ -276,7 +276,8 @@ public partial class MainWindow
         if (previous != null) previous.IsCurrent = false;
         if (entry != null) entry.IsCurrent = true;
         currentContentsEntry = entry;
-        if (!initialize && ContentsList.SelectedItem != null && !ReferenceEquals(ContentsList.SelectedItem, previous)) return;
+        if (!initialize && (contentsTargetRequest != null ||
+            ContentsList.SelectedItem != null && !ReferenceEquals(ContentsList.SelectedItem, previous))) return;
         ContentsList.SelectedItem = entry;
         if (entry != null) ContentsList.ScrollIntoView(entry);
     }
@@ -286,6 +287,7 @@ public partial class MainWindow
         if (e.OriginalSource is not DependencyObject element ||
             ItemsControl.ContainerFromElement(ContentsList, element) is not ListBoxItem { DataContext: ContentsEntry entry }) return;
         e.Handled = true;
+        ContentsList.SelectedItem = entry;
         await SelectContentsEntryAsync(entry);
     }
 
@@ -298,13 +300,14 @@ public partial class MainWindow
 
     private async Task SelectContentsEntryAsync(ContentsEntry entry)
     {
-        if (contentsSession is not { } session || shownPanel != Panel.Contents || contentsResolvingTarget ||
+        if (contentsSession is not { } session || shownPanel != Panel.Contents || contentsTargetRequest != null ||
             closing || moving || turningPage || seekingPosition || !entry.CanNavigate) return;
         var source = epub;
         var novel = HasTextNovelContents ? text : null;
-        var token = session.Token;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+        contentsTargetRequest = request;
+        var token = request.Token;
         var origin = CaptureContentsLocation();
-        contentsResolvingTarget = true;
         SetContentsStatus("");
         try
         {
@@ -355,12 +358,22 @@ public partial class MainWindow
         }
         finally
         {
-            if (ReferenceEquals(contentsSession, session)) contentsResolvingTarget = false;
+            if (ReferenceEquals(contentsTargetRequest, request)) contentsTargetRequest = null;
         }
 
         bool CanCommit() => !closing && !token.IsCancellationRequested && shownPanel == Panel.Contents &&
-            ReferenceEquals(contentsSession, session) && ReferenceEquals(epub, source) &&
+            ReferenceEquals(contentsSession, session) && ReferenceEquals(contentsTargetRequest, request) &&
+            ReferenceEquals(ContentsList.SelectedItem, entry) && ReferenceEquals(epub, source) &&
             (novel == null || ReferenceEquals(text, novel));
+    }
+
+    private void OnContentsSelectionChanged(object sender, SelectionChangedEventArgs e) => CancelContentsTarget();
+
+    private void CancelContentsTarget()
+    {
+        var pending = contentsTargetRequest;
+        contentsTargetRequest = null;
+        pending?.Cancel();
     }
 
     private void SetContentsStatus(string message)

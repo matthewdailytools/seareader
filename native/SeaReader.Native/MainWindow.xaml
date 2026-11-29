@@ -1686,7 +1686,7 @@
                              ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.PanningMode="VerticalOnly"
                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                              VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="1" VirtualizingPanel.CacheLengthUnit="Item"
-                             PreviewMouseLeftButtonUp="OnContentsClick" KeyDown="OnContentsKey">
+                             PreviewMouseLeftButtonUp="OnContentsClick" KeyDown="OnContentsKey" SelectionChanged="OnContentsSelectionChanged">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
@@ -2453,7 +2453,8 @@
                              Background="{DynamicResource ToolbarSurface}" Foreground="{DynamicResource MainInk}"
                              Margin="0,6,0,0" Padding="2" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="原书页码结果"
-                             PreviewKeyDown="OnPrintedPageListKeyDown" MouseDoubleClick="OnPrintedPageDoubleClick">
+                             PreviewKeyDown="OnPrintedPageListKeyDown" MouseDoubleClick="OnPrintedPageDoubleClick"
+                             SelectionChanged="OnPrintedPageSelectionChanged">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Display}"/>

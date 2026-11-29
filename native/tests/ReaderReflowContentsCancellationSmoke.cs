@@ -114,12 +114,26 @@ internal static partial class ReaderStartupSpreadSmoke
                 await Wait(() => !search.IsKeyboardFocusWithin && body.IsKeyboardFocusWithin,
                     "Escape from Search restores the original reader focus");
 
+                await OpenContentsAndSelect();
+                var nextEntry = contents.Items[2];
+                Require(Read<string>(nextEntry, "Title") == "Last chapter" && Read<bool>(nextEntry, "CanNavigate"),
+                    "The next actual Contents row is available for the native Down key.");
+                PressKey(hwnd, 0x0d);
+                Require(Read<bool>(reader, "seekingPosition") && Read<object?>(reader, "chapterLoadPending") != null &&
+                    panel.IsVisible && PagedLeaf() == origin, "The scrolling chapter starts loading before the Contents selection changes.");
+                PressKey(hwnd, 0x28);
+                await Wait(() => !Busy() && panel.IsVisible && ReferenceEquals(contents.SelectedItem, nextEntry) &&
+                    contents.ItemContainerGenerator.ContainerFromItem(nextEntry) is ListBoxItem { IsKeyboardFocused: true },
+                    "Native Down cancels the old load and keeps the newly selected Contents row focused in the open panel", 8);
+
                 var drainedFrames = observedFrames;
-                await Wait(() => observedFrames >= drainedFrames + 3, "Three real frames paint after the cancelled TOC load drains", 4);
+                await Wait(() => observedFrames >= drainedFrames + 3, "Three real frames paint after the superseded Contents load drains", 4);
                 await (Task)Call(reader, "FlushPositionAsync")!;
-                Require(exposedTarget == null && PagedLeaf() == origin && Painted(paper) &&
+                Require(exposedTarget == null && panel.IsVisible && ReferenceEquals(contents.SelectedItem, nextEntry) &&
+                    contents.ItemContainerGenerator.ContainerFromItem(nextEntry) is ListBoxItem { IsKeyboardFocused: true } &&
+                    PagedLeaf() == origin && Painted(paper) &&
                     Equals(Call(reader, "CaptureNavigationLocation"), savedLocation) && await store.GetPositionAsync(book.Id) == savedPosition,
-                    $"Cancelled TOC work never installs chapter two or its history; glyph {origin.FirstOffset} and the saved location remain unchanged. Observed: {exposedTarget ?? "origin only"}.");
+                    $"The replacement row keeps its selection and focus while the old chapter never reaches the paper, history or saved source {origin.FirstOffset}. Observed: {exposedTarget ?? "origin only"}.");
             }
             finally
             {
@@ -127,6 +141,19 @@ internal static partial class ReaderStartupSpreadSmoke
                 CompositionTarget.Rendering -= Rendered;
                 body.TextChanged -= TextChanged;
             }
+
+            PressKey(hwnd, 0x0d);
+            await Wait(() => !Busy() && !panel.IsVisible && body.IsKeyboardFocusWithin && Read<int>(reader, "chapter") == 2 &&
+                !Read<bool>(reader, "continuous") && back.IsVisible && !forward.IsVisible &&
+                ReadLeaf(body, 2, Rows(reader, "visibleRows")).Text.StartsWith("C3-PAGE", StringComparison.Ordinal),
+                "Native Enter then activates the still-focused alternative row and paints its real paginated chapter", 8);
+            await (Task)Call(reader, "FlushPositionAsync")!;
+            Require(await store.GetPositionAsync(book.Id) is { } alternate && PositionChapter(alternate) == 2,
+                "Only explicit activation of the replacement row commits its chapter to SQLite.");
+            Invoke(back);
+            await Wait(() => !Busy() && Read<int>(reader, "chapter") == 0 && PagedLeaf() == origin &&
+                Equals(Call(reader, "CaptureNavigationLocation"), savedLocation) && body.IsKeyboardFocusWithin && forward.IsVisible && !back.IsVisible,
+                "Back from the replacement chapter restores the original leaf before a new independent Contents attempt", 8);
 
             await OpenContentsAndSelect();
             PressKey(hwnd, 0x0d);

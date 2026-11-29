@@ -156,7 +156,7 @@ public partial class MainWindow
             IReadOnlyList<Rect>? bounds = anchor is { } position ? [position] : null;
             return await NavigateReaderLocationAsync(new ReaderLocation(null, target.Page, 0), bounds,
                 showTransientAnnotation: false, jumpOrigin: origin, preservePanelsUntilLocated: preservePanelsUntilLocated,
-                canCommit: canCommit);
+                canCommit: canCommit, navigationToken: request.Token);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { return false; }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
