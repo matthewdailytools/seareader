@@ -134,6 +134,53 @@ internal static partial class ReaderStartupSpreadSmoke
 
             await VerifyNumericSearch();
             await VerifyPinnedContents();
+            await VerifyDetachedContents();
+
+            async Task VerifyDetachedContents()
+            {
+                if (panel.IsVisible)
+                {
+                    Invoke(Named<Button>(reader, "ContentsCloseButton"));
+                    await Wait(() => !panel.IsVisible && Settled(), "The existing Contents presentation is closed", 6);
+                }
+                Call(reader, "FocusReadingSurface");
+                var before = CurrentSource();
+                var paper = PagedLeaf();
+                var chapterIndex = Math.Max(0, Array.FindLastIndex(offsets, offset => offset <= before));
+                var targetIndex = (chapterIndex + 1) % offsets.Length;
+                var currentEntries = await OpenContents(chapterIndex);
+                var target = currentEntries[targetIndex];
+                SelectLibraryItem(contents, target);
+                var row = (ListBoxItem)contents.ItemContainerGenerator.ContainerFromItem(target);
+                Require(row.Focus(), "The selected TXT destination has real keyboard focus before detaching.");
+                var detach = Named<Button>(reader, "ContentsDetachButton");
+                Invoke(detach);
+                await Wait(() => Window.GetWindow(panel) is { IsVisible: true } owned && !ReferenceEquals(owned, reader) &&
+                    new WindowInteropHelper(owned).Handle != 0 && contents.IsKeyboardFocusWithin,
+                    "The same TXT directory opens in a distinct nonmodal owned HWND and keeps keyboard focus", 6);
+                var detached = Window.GetWindow(panel)!;
+                var detachedHwnd = new WindowInteropHelper(detached);
+                Require(ReferenceEquals(detached.Owner, reader) && detachedHwnd.Owner == hwnd && detachedHwnd.Handle != hwnd &&
+                    reader.OwnedWindows.Cast<Window>().Contains(detached) && ReferenceEquals(contents.SelectedItem, target) &&
+                    CurrentSource() == before && PagedLeaf() == paper,
+                    "Detaching TXT keeps the same chapter list, selection, exact text leaf and owner HWND.");
+
+                PressKey(detachedHwnd.Handle, 0x0d);
+                await Wait(() => Settled() && CurrentSource() == offsets[targetIndex] && back.IsVisible && detached.IsVisible &&
+                    contents.IsKeyboardFocusWithin && Read<bool>(target, "IsCurrent"),
+                    "Enter in the detached TXT directory navigates its owner, preserves Back and keeps child focus", 8);
+                PressKey(detachedHwnd.Handle, 0x75);
+                await Wait(() => body.IsKeyboardFocusWithin && detached.IsVisible,
+                    "F6 in the detached directory returns to the owner reader without closing the directory", 5);
+                await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+                await Wait(() => contents.IsKeyboardFocusWithin && detached.IsVisible,
+                    "Ctrl+T brings an already detached directory forward without creating another window", 5);
+                Require(ReferenceEquals(Window.GetWindow(panel), detached) && reader.OwnedWindows.Cast<Window>().Count() == 1,
+                    "The same reader reuses its previously detached navigator.");
+                PressKey(detachedHwnd.Handle, 0x1b);
+                await Wait(() => !detached.IsVisible && !panel.IsVisible && body.IsKeyboardFocusWithin &&
+                    CurrentSource() == offsets[targetIndex], "Escape closes the child and returns focus at the same TXT source", 6);
+            }
 
             async Task VerifyPinnedContents()
             {

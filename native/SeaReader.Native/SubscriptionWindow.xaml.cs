@@ -6,61 +6,162 @@ using System.Windows.Threading;
 
 namespace SeaReader.Native;
 
-public partial class SubscriptionWindow : Window
+public partial class LibraryTransferPage : UserControl, IDisposable
 {
-    internal void SelectSection(bool downloads) => Sections.SelectedItem = downloads ? DownloadsTab : SubscriptionsTab;
-
+    private const double CompactFeedWidth = 620;
     private readonly SubscriptionCatalog subscriptions;
     private readonly DownloadQueue queue;
     private readonly Func<string, Task> openBook;
-    private readonly Func<string, Task>? previewBook;
     private readonly Func<Task>? refreshLibrary;
     private readonly CancellationTokenSource lifetime = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private readonly SemaphoreSlim downloadRefresh = new(1);
     private readonly Stack<FeedCatalog> previousCatalogs = new();
     private FeedCatalog? currentCatalog;
+    private DownloadPreviewPage? preview;
+    private int navigationRevision;
+    private bool showingDownloads;
+    private bool downloadsReady;
+    private bool compactFeeds;
     private bool refreshingFeeds;
     private bool settingFeedList;
     private bool changingQueue;
     private bool downloadActionPending;
     private bool closed;
 
-    public SubscriptionWindow(LibraryStore store, Func<string, Task> openBook, Func<string, Task>? previewBook = null,
-        Func<Task>? refreshLibrary = null)
+    internal event Action<bool>? SectionChanged;
+
+    internal LibraryTransferPage(LibraryStore store, Func<string, Task> openBook, Func<Task>? refreshLibrary = null)
     {
         subscriptions = new SubscriptionCatalog(store);
         queue = DownloadQueue.For(store);
         this.openBook = openBook;
-        this.previewBook = previewBook;
         this.refreshLibrary = refreshLibrary;
         InitializeComponent();
         UpdateFeedControls();
         UpdateDownloadControls();
         Loaded += OnLoaded;
-        Closed += OnClosed;
+        IsVisibleChanged += OnPageVisibilityChanged;
+        SizeChanged += OnPageSizeChanged;
         timer.Tick += OnTimer;
+    }
+
+    internal void SelectSection(bool downloads)
+    {
+        if (closed || showingDownloads == downloads) return;
+        navigationRevision++;
+        showingDownloads = downloads;
+        ClosePreview(restoreFocus: false);
+        CloseClearDownloads(restoreFocus: false);
+        UpdateSectionVisibility();
+    }
+
+    internal void FocusSection() => FocusAfterNavigation(() =>
+    {
+        if (preview != null) preview.FocusBack();
+        else if (showingDownloads)
+        {
+            if (!DownloadAddress.Focus()) DownloadContent.Focus();
+        }
+        else if (!FeedAddress.Focus()) SubscriptionContent.Focus();
+    });
+
+    private void FocusAfterNavigation(Action focus)
+    {
+        var requestedFrom = navigationRevision;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (!closed && IsVisible && navigationRevision == requestedFrom) focus();
+        }, DispatcherPriority.Input);
+    }
+
+    internal bool TryHandleEscape()
+    {
+        if (DownloadFormat.IsDropDownOpen)
+        {
+            DownloadFormat.IsDropDownOpen = false;
+            return true;
+        }
+        if (preview != null)
+        {
+            ClosePreview(restoreFocus: true);
+            return true;
+        }
+        if (ClearDownloadsConfirmation.Visibility != Visibility.Visible) return false;
+        if (!changingQueue) CloseClearDownloads(restoreFocus: true);
+        return true;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
+        if (IsKeyboardFocusWithin) (showingDownloads ? DownloadContent : SubscriptionContent).Focus();
         await Task.WhenAll(RunFeedAsync(async () => await ReloadFeedsAsync()),
             RunDownloadAsync(async () =>
             {
                 await queue.StartAsync();
-                WifiOnly.IsChecked = await queue.GetNetworkAsync() == "wifi";
+                var network = await queue.GetNetworkAsync();
+                if (closed) return;
+                WifiOnly.IsChecked = network == "wifi";
                 await LoadDownloadsAsync();
-                if (!closed) timer.Start();
+                if (closed) return;
+                downloadsReady = true;
+                UpdateDownloadTimer();
             }));
+        if (IsVisible && (showingDownloads ? DownloadContent : SubscriptionContent).IsKeyboardFocused) FocusSection();
     }
 
-    private void OnClosed(object? sender, EventArgs e)
+    public void Dispose()
     {
+        if (closed) return;
         closed = true;
+        Loaded -= OnLoaded;
+        IsVisibleChanged -= OnPageVisibilityChanged;
+        SizeChanged -= OnPageSizeChanged;
         timer.Stop();
+        timer.Tick -= OnTimer;
+        ClosePreview(restoreFocus: false);
         lifetime.Cancel();
         lifetime.Dispose();
+    }
+
+    private void OnPageVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!IsVisible)
+        {
+            navigationRevision++;
+            ClosePreview(restoreFocus: false);
+            CloseClearDownloads(restoreFocus: false);
+        }
+        UpdateDownloadTimer();
+    }
+
+    private void OnPageSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = e.NewSize.Width < CompactFeedWidth;
+        if (compactFeeds == compact) return;
+        compactFeeds = compact;
+        FeedSourcesColumn.Width = new GridLength(compact ? 0 : 194);
+        FeedSourcesRow.Height = compact ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+        FeedCatalogRow.Height = compact ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Grid.SetColumn(FeedSources, compact ? 1 : 0);
+        Grid.SetRow(FeedCatalogPane, compact ? 1 : 0);
+        FeedSources.Margin = compact ? new Thickness(0, 0, 0, 8) : new Thickness(0, 0, 12, 0);
+        FeedList.MaxHeight = compact ? 74 : double.PositiveInfinity;
+    }
+
+    private void UpdateSectionVisibility()
+    {
+        SubscriptionContent.Visibility = !showingDownloads ? Visibility.Visible : Visibility.Collapsed;
+        DownloadContent.Visibility = showingDownloads && preview == null ? Visibility.Visible : Visibility.Collapsed;
+        PreviewHost.Visibility = preview != null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateDownloadTimer();
+    }
+
+    private void UpdateDownloadTimer()
+    {
+        if (closed || !downloadsReady || !IsVisible || !showingDownloads || preview != null) timer.Stop();
+        else if (!timer.IsEnabled) timer.Start();
     }
 
     private void OnBack(object sender, RoutedEventArgs e)
@@ -213,17 +314,14 @@ public partial class SubscriptionWindow : Window
     private async void OnFeedPreview(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: FeedLink link })
-            await QueueFromFeedAsync(link, async (id, token) =>
-            {
-                await ShowPreviewAsync(id, true, token);
-                if (!closed) DownloadStatus.Text = "";
-            }, "下载完成后会打开临时阅读，可在队列中取消下载。");
+            await QueueFromFeedAsync(link, (id, token, revision) => ShowPreviewAsync(id, true, token, revision),
+                "下载完成后可临时阅读，可在队列中取消下载。");
     }
 
     private async void OnFeedImport(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: FeedLink link })
-            await QueueFromFeedAsync(link, async (id, token) =>
+            await QueueFromFeedAsync(link, async (id, token, _) =>
             {
                 await queue.CompletedPathAsync(id, true, token);
                 var book = await ImportAsync(id, token);
@@ -231,26 +329,34 @@ public partial class SubscriptionWindow : Window
             }, "下载完成后会加入书库，可在队列中取消下载。");
     }
 
-    private async Task QueueFromFeedAsync(FeedLink link, Func<string, CancellationToken, Task>? afterDownload, string message)
+    private async Task QueueFromFeedAsync(FeedLink link, Func<string, CancellationToken, int?, Task>? afterDownload, string message)
     {
         if (closed || (afterDownload is not null && downloadActionPending)) return;
         if (afterDownload is not null) downloadActionPending = true;
         var token = lifetime.Token;
-        bool showingDownloads = false;
+        var requestedFrom = navigationRevision;
+        bool queued = false;
         try
         {
             var id = await queue.EnqueueBookAsync(link.Url, link.Extension, link.BookTitle);
             token.ThrowIfCancellationRequested();
-            Sections.SelectedItem = DownloadsTab;
-            showingDownloads = true;
+            queued = true;
+            int? previewRevision = null;
+            if (IsVisible && !showingDownloads && navigationRevision == requestedFrom)
+            {
+                SelectSection(downloads: true);
+                previewRevision = navigationRevision;
+                SectionChanged?.Invoke(true);
+                FocusSection();
+            }
             DownloadStatus.Text = message;
-            await LoadDownloadsAsync(id);
-            if (afterDownload is not null) await afterDownload(id, token);
+            await LoadDownloadsAsync(previewRevision.HasValue ? id : null);
+            if (afterDownload is not null) await afterDownload(id, token, previewRevision);
         }
         catch (OperationCanceledException) when (closed) { }
         catch (Exception ex)
         {
-            if (!closed) (showingDownloads ? DownloadStatus : FeedStatus).Text = ex.Message;
+            if (!closed) (queued ? DownloadStatus : FeedStatus).Text = ex.Message;
         }
         finally { if (afterDownload is not null) downloadActionPending = false; }
     }
@@ -281,14 +387,16 @@ public partial class SubscriptionWindow : Window
 
     private async void OnTimer(object? sender, EventArgs e)
     {
-        if (changingQueue || downloadRefresh.CurrentCount == 0 || !ReferenceEquals(Sections.SelectedItem, DownloadsTab)) return;
+        if (closed || !IsVisible || !showingDownloads || preview != null || changingQueue || downloadRefresh.CurrentCount == 0) return;
         try { await LoadDownloadsAsync(); }
+        catch (OperationCanceledException) when (closed) { }
         catch (Exception ex) { if (!closed) DownloadStatus.Text = ex.Message; }
     }
 
     private async Task LoadDownloadsAsync(string? selectId = null)
     {
-        await downloadRefresh.WaitAsync();
+        if (closed) return;
+        await downloadRefresh.WaitAsync(lifetime.Token);
         try
         {
             var jobs = await queue.ListAsync();
@@ -296,7 +404,7 @@ public partial class SubscriptionWindow : Window
             var selected = selectId ?? (DownloadList.SelectedItem as DownloadEntry)?.Id;
             if (DownloadList.ItemsSource is not IEnumerable<DownloadEntry> existing || !existing.SequenceEqual(jobs))
                 DownloadList.ItemsSource = jobs;
-            if (selected is not null) DownloadList.SelectedItem = jobs.FirstOrDefault(job => job.Id == selected);
+            if (selected is not null) DownloadList.SelectedItem = DownloadList.Items.OfType<DownloadEntry>().FirstOrDefault(job => job.Id == selected);
             UpdateDownloadControls();
         }
         finally { downloadRefresh.Release(); }
@@ -305,7 +413,7 @@ public partial class SubscriptionWindow : Window
     private void OnDownloadSelected(object sender, SelectionChangedEventArgs e) => UpdateDownloadControls();
 
     private async void OnPreviewDownload(object sender, RoutedEventArgs e) =>
-        await WithSelectedAsync(async job => await ShowPreviewAsync(job.Id, false, lifetime.Token));
+        await WithSelectedAsync(job => ShowPreviewAsync(job.Id, false, lifetime.Token, navigationRevision));
 
     private async void OnImportDownload(object sender, RoutedEventArgs e) => await WithSelectedAsync(async job =>
     {
@@ -315,10 +423,9 @@ public partial class SubscriptionWindow : Window
 
     private async void OnOpenDownload(object sender, RoutedEventArgs e) => await WithSelectedAsync(async job =>
     {
+        var requestedFrom = navigationRevision;
         var book = await ImportAsync(job.Id, lifetime.Token);
-        if (closed) return;
-        await openBook(book.Id);
-        if (!closed) Close();
+        if (!closed && IsVisible && navigationRevision == requestedFrom) await openBook(book.Id);
     });
 
     private async void OnCancelDownload(object sender, RoutedEventArgs e) =>
@@ -330,26 +437,79 @@ public partial class SubscriptionWindow : Window
     private async void OnRemoveDownload(object sender, RoutedEventArgs e) =>
         await WithSelectedAsync(async job => { await queue.RemoveAsync(job.Id); await LoadDownloadsAsync(); });
 
-    private async void OnClearDownloads(object sender, RoutedEventArgs e) => await RunDownloadAsync(async () =>
+    private void OnClearDownloads(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, "清除已完成的下载文件？已加入书库的书籍仍可阅读。", "清除已完成",
-            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        await queue.ClearCompletedAsync();
-        await LoadDownloadsAsync();
-    });
+        if (closed || changingQueue) return;
+        ClearDownloadsConfirmation.Visibility = Visibility.Visible;
+        DownloadActions.Visibility = Visibility.Collapsed;
+        CancelClearDownloadsButton.Focus();
+    }
 
-    private async Task ShowPreviewAsync(string id, bool wait, CancellationToken token)
+    private void OnCancelClearDownloads(object sender, RoutedEventArgs e) => CloseClearDownloads(restoreFocus: true);
+
+    private async void OnConfirmClearDownloads(object sender, RoutedEventArgs e)
+    {
+        if (closed || changingQueue || !ClearDownloadsConfirmation.IsVisible) return;
+        await RunDownloadAsync(async () =>
+        {
+            await queue.ClearCompletedAsync();
+            await LoadDownloadsAsync();
+            if (!closed) DownloadStatus.Text = "已清除完成的下载文件。";
+        });
+        CloseClearDownloads(restoreFocus: true);
+    }
+
+    private void CloseClearDownloads(bool restoreFocus)
+    {
+        if (ClearDownloadsConfirmation.Visibility != Visibility.Visible) return;
+        ClearDownloadsConfirmation.Visibility = Visibility.Collapsed;
+        DownloadActions.Visibility = Visibility.Visible;
+        if (restoreFocus) RestoreDownloadFocus(ClearButton);
+    }
+
+    private async Task ShowPreviewAsync(string id, bool wait, CancellationToken token, int? requestedFrom)
     {
         string path = await queue.CompletedPathAsync(id, wait, token);
         token.ThrowIfCancellationRequested();
-        if (previewBook is not null)
+        if (CanOpenPreview()) await LoadDownloadsAsync(id);
+        token.ThrowIfCancellationRequested();
+        if (!CanOpenPreview())
         {
-            await previewBook(path);
+            DownloadStatus.Text = "下载已完成，可在列表中临时阅读。";
             return;
         }
-        var preview = new DownloadPreviewWindow(path, async ct => await ImportAsync(id, ct)) { Owner = this };
-        preview.ShowDialog();
+        var entry = DownloadList.Items.OfType<DownloadEntry>().FirstOrDefault(job => job.Id == id);
+        var view = new DownloadPreviewPage(path, entry?.BookTitle ?? entry?.Name ?? "", ct => ImportAsync(id, ct));
+        view.BackRequested += OnPreviewBack;
+        preview = view;
+        PreviewHost.Content = view;
+        DownloadStatus.Text = "";
+        UpdateSectionVisibility();
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (IsVisible && ReferenceEquals(preview, view)) view.FocusBack();
+        }, DispatcherPriority.Input);
+
+        bool CanOpenPreview() => IsVisible && showingDownloads && requestedFrom == navigationRevision && preview == null;
     }
+
+    private void OnPreviewBack() => ClosePreview(restoreFocus: true);
+
+    private void ClosePreview(bool restoreFocus)
+    {
+        if (preview is not { } view) return;
+        preview = null;
+        view.BackRequested -= OnPreviewBack;
+        PreviewHost.Content = null;
+        view.Dispose();
+        UpdateSectionVisibility();
+        if (restoreFocus) RestoreDownloadFocus(PreviewButton);
+    }
+
+    private void RestoreDownloadFocus(Button launcher) => FocusAfterNavigation(() =>
+    {
+        if (showingDownloads && preview == null && !launcher.Focus()) DownloadList.Focus();
+    });
 
     private async Task<BookEntry> ImportAsync(string id, CancellationToken ct)
     {
@@ -410,5 +570,7 @@ public partial class SubscriptionWindow : Window
         RetryButton.IsEnabled = !changingQueue && status is "failed" or "cancelled";
         RemoveButton.IsEnabled = !changingQueue && status is "completed" or "failed" or "cancelled";
         ClearButton.IsEnabled = !changingQueue && DownloadList.Items.OfType<DownloadEntry>().Any(job => job.Status == "completed");
+        if (ConfirmClearDownloadsButton != null && CancelClearDownloadsButton != null)
+            ConfirmClearDownloadsButton.IsEnabled = CancelClearDownloadsButton.IsEnabled = !changingQueue;
     }
 }

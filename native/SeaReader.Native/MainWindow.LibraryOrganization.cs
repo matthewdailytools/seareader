@@ -44,8 +44,9 @@ public partial class MainWindow
             if (!LibraryCollectionRail.Items.OfType<LibraryCollection>().SequenceEqual(collections))
                 LibraryCollectionRail.ItemsSource = collections;
             var hasPending = pendingSection != null || pendingCollection != null;
-            LibrarySections.SelectedItem = hasPending ? pendingSection : selectedCollection == null ? selectedSection : null;
-            LibraryCollectionRail.SelectedItem = hasPending ? pendingCollection : selectedCollection;
+            var browsing = libraryUtilityPage == LibraryUtilityPage.None;
+            LibrarySections.SelectedItem = hasPending ? pendingSection : browsing && selectedCollection == null ? selectedSection : null;
+            LibraryCollectionRail.SelectedItem = hasPending ? pendingCollection : browsing ? selectedCollection : null;
         }
         finally { refreshingLibrarySections = false; }
     }
@@ -53,8 +54,9 @@ public partial class MainWindow
     private void OnLibraryCollectionSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (refreshingLibrarySections || sender is not ListBox list || DeferLibraryDrawerRoute(list) ||
-            list.SelectedItem is not LibraryCollection selected ||
-            selected.Id == activeLibraryCollectionId) return;
+            list.SelectedItem is not LibraryCollection selected) return;
+        CloseLibraryUtilityPage(restoreFocus: false);
+        if (selected.Id == activeLibraryCollectionId) return;
         activeLibraryCollectionId = selected.Id;
         RefreshLibraryRoutes();
         RefreshLibraryRouteContent();

@@ -5,11 +5,10 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
-    private enum ReaderFocusArea { Body, Tools, PinnedContents, Panel, Progress }
+    private enum ReaderFocusArea { Body, Tools, DockedNavigation, Panel, Progress }
 
     private const int ReaderFocusAreaCount = (int)ReaderFocusArea.Progress + 1;
     private FrameworkElement? readerPanelKeyboardTarget;
-    private FrameworkElement? pinnedContentsKeyboardTarget;
 
     private bool ReaderProgressHasFocus => ReaderToolbar.IsKeyboardFocusWithin || CompactReaderControls.IsKeyboardFocusWithin ||
         ReaderFolio.IsKeyboardFocusWithin || ReaderJumpLayer.IsKeyboardFocusWithin || PdfZoomControls.IsKeyboardFocusWithin;
@@ -31,7 +30,7 @@ public partial class MainWindow
             current = ReaderFocusArea.Panel;
             readerPanelKeyboardTarget = Keyboard.FocusedElement as FrameworkElement;
         }
-        else if (contentsPinned && ContentsPanel.IsKeyboardFocusWithin) current = ReaderFocusArea.PinnedContents;
+        else if (ActiveDockedNavigator is { IsKeyboardFocusWithin: true }) current = ReaderFocusArea.DockedNavigation;
         else if (ReaderHeader.IsKeyboardFocusWithin || CloseReaderWindowButton.IsKeyboardFocusWithin) current = ReaderFocusArea.Tools;
         else if (ReaderProgressHasFocus) current = ReaderFocusArea.Progress;
 
@@ -56,8 +55,8 @@ public partial class MainWindow
             case ReaderFocusArea.Tools:
                 return FocusReaderToolArea(ReaderControls.Header,
                     () => FocusReaderAreaControl(SearchButton) || FocusReaderAreaControl(AppearanceButton));
-            case ReaderFocusArea.PinnedContents:
-                return contentsPinned && FocusReaderPanelArea(Panel.Contents, ContentsPanel, pinnedContentsKeyboardTarget);
+            case ReaderFocusArea.DockedNavigation:
+                return DockedNavigation is { } docked && FocusReaderPanelArea(docked, PanelContent(docked), persistentNavigatorFocus);
             case ReaderFocusArea.Panel:
                 return opened is { } active && panel != null && FocusReaderPanelArea(active, panel, readerPanelKeyboardTarget);
             case ReaderFocusArea.Progress:
@@ -73,11 +72,6 @@ public partial class MainWindow
             default:
                 return false;
         }
-    }
-
-    private void OnContentsGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-    {
-        if (contentsPinned) pinnedContentsKeyboardTarget = e.NewFocus as FrameworkElement;
     }
 
     private bool FocusReaderPanelArea(Panel active, FrameworkElement panel, FrameworkElement? remembered)

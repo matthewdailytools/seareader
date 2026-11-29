@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -9,6 +10,15 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
+    private string pageNavigatorNumber = "";
+    private bool HasPageNavigatorDraft => IsPersistentNavigator(Panel.PdfPages) && JumpInput.Text != pageNavigatorNumber;
+
+    private void SetPageNavigatorInput(int? page)
+    {
+        pageNavigatorNumber = page is >= 0 ? (page.Value + 1).ToString(CultureInfo.InvariantCulture) : "";
+        if (JumpInput.Text != pageNavigatorNumber) JumpInput.Text = pageNavigatorNumber;
+    }
+
     private void FocusSelectedPdfThumbnail()
     {
         if (PdfThumbnailList.SelectedItem is not { } selected)
@@ -22,7 +32,7 @@ public partial class MainWindow
         // ScrollIntoView may defer generating a distant row until the popup is laid out.
         Dispatcher.InvokeAsync(() =>
         {
-            if (shownPanel == Panel.PdfPages && PdfThumbnailList.IsKeyboardFocused &&
+            if (IsPageNavigatorOpen && PdfThumbnailList.IsKeyboardFocused &&
                 ReferenceEquals(PdfThumbnailList.SelectedItem, selected)) FocusRealizedThumbnail(selected);
         }, DispatcherPriority.Loaded);
     }
@@ -45,6 +55,7 @@ public partial class MainWindow
 
     private void PlacePdfNavigationPanel()
     {
+        if (IsPersistentNavigator(Panel.PdfPages)) return;
         const double bottomClearance = 58;
         const double rowHeight = 121;
         var button = ContentsButton.IsVisible ? ContentsButton : ReaderToolsButton;
@@ -88,11 +99,13 @@ public partial class MainWindow
 
     private async Task SelectPdfNavigationPageAsync(int target)
     {
-        if (shownPanel != Panel.PdfPages || !CanShowPageNavigator ||
+        if (!IsPageNavigatorOpen || !CanShowPageNavigator ||
             moving || turningPage || seekingPosition || switchingReaderFullScreen || target < 0 || target >= NavigationPageCount) return;
         if (UsesChapterPageNumbers && (verticalReflowing || !HasCurrentReflowThumbnails)) return;
-        ClosePanel(false);
-        await SeekPageAsync(target);
+        var persistent = IsPersistentNavigator(Panel.PdfPages);
+        if (!persistent) ClosePanel(false);
+        if (await SeekPageAsync(target, focusReader: !persistent) && IsPageNavigatorOpen)
+            SetPageNavigatorInput(CurrentNavigatorPage);
     }
 
     private void OnPdfJumpTextChanged(object sender, TextChangedEventArgs e) => SetPdfJumpError("");

@@ -211,13 +211,13 @@ public partial class MainWindow
     private bool HandlePageJumpOutsidePress(Point point, object? source)
     {
         if (!PageJumpPanel.IsVisible || new Rect(PageJumpPanel.RenderSize).Contains(point)) return false;
-        var pinnedContentsPress = contentsPinned && (ReferenceEquals(source, ContentsPanel) ||
-            source is System.Windows.Media.Visual visual && ContentsPanel.IsAncestorOf(visual));
+        var dockedPress = ActiveDockedNavigator is { } docked && (ReferenceEquals(source, docked) ||
+            source is System.Windows.Media.Visual visual && docked.IsAncestorOf(visual));
 
         StopReaderTap();
         // The dock has its own controls and gives the outside press a destination.
-        ClosePageJump(restoreFocus: !pinnedContentsPress);
-        return !pinnedContentsPress;
+        ClosePageJump(restoreFocus: !dockedPress);
+        return !dockedPress;
     }
 
     private void OnPageJumpPointerDown(object sender, MouseButtonEventArgs e)

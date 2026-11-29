@@ -11,6 +11,8 @@ public partial class MainWindow
 {
     private sealed record ReaderTypography(string Font, double LineHeight, double Margin, bool Bold, string Alignment,
         int WordSpacing = TextPagination.DefaultWordSpacing);
+    private ContextMenu? readerFontSizeMenu;
+
     private sealed class ReaderTypographyEdits
     {
         internal readonly Dictionary<string, ReaderTypography?> Latest = new(StringComparer.Ordinal);
@@ -230,6 +232,49 @@ public partial class MainWindow
         if (sender is not Button { Tag: string step } || step is not ("-1" or "1")) return;
         var delta = step == "1" ? 1 : -1;
         SetReaderFontSize(FontSizeSlider.Value + delta);
+    }
+
+    private void OnReaderFontSizeMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (!AppearancePopup.IsOpen || text == null || closing ||
+            sender is not FrameworkElement { ContextMenu: { } menu } || menu.Items[0] is not MenuItem reset)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        reset.IsEnabled = FontSizeSlider.Value != DefaultReaderFontSize;
+        readerFontSizeMenu = menu;
+        // Let the nested native menu take mouse capture without dismissing Aa.
+        if (!AppearancePopup.StaysOpen)
+        {
+            AppearancePopup.StaysOpen = true;
+            AppearancePopup.Closed += OnReaderFontSizeOwnerClosed;
+        }
+    }
+
+    private void OnReaderFontSizeOwnerClosed(object? sender, EventArgs e)
+    {
+        if (readerFontSizeMenu is not { } menu) return;
+        RestoreReaderFontSizePopupCapture();
+        menu.IsOpen = false;
+    }
+
+    private void OnReaderFontSizeMenuClosed(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(sender, readerFontSizeMenu)) RestoreReaderFontSizePopupCapture();
+    }
+
+    private void RestoreReaderFontSizePopupCapture()
+    {
+        readerFontSizeMenu = null;
+        AppearancePopup.Closed -= OnReaderFontSizeOwnerClosed;
+        AppearancePopup.StaysOpen = false;
+    }
+
+    private void OnResetReaderFontSize(object sender, RoutedEventArgs e)
+    {
+        if (AppearancePopup.IsOpen && text != null && !closing) SetReaderFontSize(DefaultReaderFontSize);
     }
 
     private bool HandleFontSizeShortcut(KeyEventArgs e, ModifierKeys modifiers)

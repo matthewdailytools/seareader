@@ -1,9 +1,10 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace SeaReader.Native;
 
-public partial class DownloadPreviewWindow : Window
+public partial class DownloadPreviewPage : UserControl, IDisposable
 {
     private const int RowsPerScreen = 36;
     private readonly string path;
@@ -19,16 +20,21 @@ public partial class DownloadPreviewWindow : Window
     private bool imported;
     private bool closed;
 
-    internal DownloadPreviewWindow(string path, Func<CancellationToken, Task<BookEntry>> import)
+    internal event Action? BackRequested;
+
+    internal DownloadPreviewPage(string path, string title, Func<CancellationToken, Task<BookEntry>> import)
     {
         this.path = path;
         this.import = import;
         InitializeComponent();
-        Title = $"临时阅读 · {Path.GetFileName(path)}";
+        Caption.Text = string.IsNullOrWhiteSpace(title) ? Path.GetFileName(path) : title;
         UpdateControls();
         Loaded += OnLoaded;
-        Closed += OnClosed;
     }
+
+    internal void FocusBack() => BackButton.Focus();
+
+    private void OnBack(object sender, RoutedEventArgs e) => BackRequested?.Invoke();
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -55,9 +61,11 @@ public partial class DownloadPreviewWindow : Window
         });
     }
 
-    private void OnClosed(object? sender, EventArgs e)
+    public void Dispose()
     {
+        if (closed) return;
         closed = true;
+        Loaded -= OnLoaded;
         lifetime.Cancel();
         lifetime.Dispose();
         if (!reading) DisposePreviewBooks();

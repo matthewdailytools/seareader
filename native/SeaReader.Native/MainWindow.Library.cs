@@ -114,7 +114,7 @@ public partial class MainWindow
         bool homeShelf = home && !searching;
         var series = ActiveLibrarySeries;
         bool showSeriesOverview = IsLibrarySeriesShelf && series == null;
-        LibraryContentScroll.Tag = homeShelf ? "home" : null;
+        LibraryContentScroll.Tag = libraryUtilityPage != LibraryUtilityPage.None ? "utility" : homeShelf ? "home" : null;
 
         IEnumerable<BookEntry> matches = showSeriesOverview ? [] :
             series != null ? BooksInLibrarySeries(series) : EntriesOnLibraryShelf(LibraryOrderShelf);
@@ -164,7 +164,7 @@ public partial class MainWindow
             ? Visibility.Visible : Visibility.Collapsed;
         LibraryMoreButton.Visibility = !homeShelf && results.Length > visible ? Visibility.Visible : Visibility.Collapsed;
         var section = LibrarySections.Items.OfType<LibrarySection>().FirstOrDefault(item => item.Key == librarySectionKey);
-        LibraryViewTitle.Text = series?.Name ?? collection?.Name ??
+        LibraryViewTitle.Text = LibraryUtilityTitle ?? series?.Name ?? collection?.Name ??
             (searching && !showSeriesOverview ? "搜索结果" : section?.Label ?? "首页");
         LibraryCollectionTitle.Text = searching && (collection != null || series != null) ? "搜索结果" :
             series != null ? "系列卷册" : homeShelf ? "书架" : "书目";
@@ -210,8 +210,9 @@ public partial class MainWindow
 
     private void OnLibrarySectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (refreshingLibrarySections || DeferLibraryDrawerRoute(LibrarySections) || LibrarySections.SelectedItem is not LibrarySection section ||
-            section.Key == librarySectionKey && activeLibraryCollectionId == null) return;
+        if (refreshingLibrarySections || DeferLibraryDrawerRoute(LibrarySections) || LibrarySections.SelectedItem is not LibrarySection section) return;
+        CloseLibraryUtilityPage(restoreFocus: false);
+        if (section.Key == librarySectionKey && activeLibraryCollectionId == null) return;
         librarySectionKey = section.Key;
         activeLibraryCollectionId = null;
         activeLibrarySeriesKey = null;
@@ -266,6 +267,7 @@ public partial class MainWindow
 
     private void FocusLibrarySearch()
     {
+        CloseLibraryUtilityPage(restoreFocus: false);
         CloseLibraryNavigation();
         if (LibrarySearchPanel.Visibility != Visibility.Visible)
         {

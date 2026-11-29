@@ -849,6 +849,7 @@ internal static partial class ReaderStartupSpreadSmoke
         }
 
         await VerifyPerBookPdfView(scratch);
+        await VerifyPersistentPdfNavigator(scratch);
 
         PdfSelectionLayer Layer() => Read<PdfSelectionLayer>(reader, "ActivePdfSelection");
 
@@ -875,6 +876,143 @@ internal static partial class ReaderStartupSpreadSmoke
             var projected = Read<object?>(position, "PdfViewport");
             return new SearchPdfViewport(Read<int>(reader, "pdfPage"), surface.HorizontalOffset, surface.VerticalOffset,
                 projected == null ? double.NaN : Read<double>(projected, "X"), projected == null ? double.NaN : Read<double>(projected, "Y"));
+        }
+    }
+
+    private static async Task VerifyPersistentPdfNavigator(string scratch)
+    {
+        var path = Path.Combine(scratch, "Persistent PDF navigator.pdf");
+        WriteSearchHistoryPdf(path, "Harbor survey");
+        var store = new LibraryStore(Path.Combine(scratch, "persistent-pdf-navigator-profile"));
+        await store.InitializeAsync();
+        var book = await store.ImportAsync(path);
+        var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var reader = new MainWindow(store, [])
+        {
+            Left = 32, Top = 32, WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false, ShowInTaskbar = false
+        };
+        Call(reader, "AttachReadingWindows", manager, book);
+        var panel = Named<FrameworkElement>(reader, "PdfNavigationPanel");
+        var pin = Named<Button>(reader, "PageNavigatorPinButton");
+        var detach = Named<Button>(reader, "PageNavigatorDetachButton");
+        var close = Named<Button>(reader, "PageNavigatorCloseButton");
+        var stage = Named<FrameworkElement>(reader, "ReaderStage");
+        var surface = Named<FrameworkElement>(reader, "ReaderSurface");
+        var thumbnails = Named<ListBox>(reader, "PdfThumbnailList");
+        var input = Named<TextBox>(reader, "JumpInput");
+        var back = Named<Button>(reader, "ReaderJumpBackButton");
+        var searchPanel = Named<FrameworkElement>(reader, "SearchPanel");
+        var search = Named<TextBox>(reader, "ReaderSearch");
+        reader.Show();
+        try
+        {
+            Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!, "The isolated reader opens the real PDF navigator fixture.");
+            (reader.Width, reader.Height) = (670, 560);
+            var hwnd = Handle(reader);
+            SetActiveWindow(hwnd);
+            if (!reader.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            Call(reader, "FocusReadingSurface");
+            await Wait(() => reader.IsActive && PdfSettled(0), "The first actual PDF page has painted", 6);
+            var zoom = Read<string>(reader, "pdfZoom");
+            await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+            await Wait(() => panel.IsVisible && input.IsKeyboardFocused && thumbnails.Items.Count == 3,
+                "Ctrl+T opens the existing page navigator and targets the actual numeric input", 5);
+            var items = thumbnails.ItemsSource;
+            input.Text = "19";
+            input.Select(1, 1);
+            Invoke(pin);
+            await Wait(() => Read<bool>(reader, "pageNavigatorPinned") && stage.Margin.Left > 100 && PdfSettled(0) && input.IsKeyboardFocused,
+                "Pinning the PDF navigator reserves a left rail and keeps its live input", 7);
+            var dockBounds = panel.TransformToVisual(surface).TransformBounds(new Rect(panel.RenderSize));
+            Require(dockBounds.Right <= stage.Margin.Left && input.Text == "19" && input.SelectionStart == 1 && input.SelectionLength == 1 &&
+                ReferenceEquals(items, thumbnails.ItemsSource) && Read<string>(reader, "pdfZoom") == zoom && !back.IsVisible,
+                "Docking preserves the PDF page, view, list identity, input draft and jump history.");
+            Invoke(detach);
+            await Wait(() => Window.GetWindow(panel) is { IsVisible: true } owned && !ReferenceEquals(owned, reader) &&
+                stage.Margin.Left <= .1 && input.IsKeyboardFocused && PdfSettled(0),
+                "Detaching releases the rail and presents the live controls in another window", 7);
+            var detached = Window.GetWindow(panel)!;
+            var detachedHwnd = new WindowInteropHelper(detached);
+            Require(detachedHwnd.Handle != 0 && detachedHwnd.Handle != hwnd && detachedHwnd.Owner == hwnd &&
+                ReferenceEquals(detached.Owner, reader) && input.Text == "19" && input.SelectionStart == 1 && input.SelectionLength == 1 &&
+                ReferenceEquals(items, thumbnails.ItemsSource) && Read<string>(reader, "pdfZoom") == zoom && !back.IsVisible,
+                "The nonmodal window has its own HWND and keeps the same owned page view, draft, selection and PDF zoom.");
+            CheckWindowPlacement(hwnd, detachedHwnd.Handle);
+
+            input.Text = "3";
+            PressKey(detachedHwnd.Handle, 0x0d);
+            await Wait(() => PdfSettled(2) && input.IsKeyboardFocused && detached.IsVisible && back.IsVisible &&
+                thumbnails.SelectedIndex == 2, "Enter in the detached navigator shows the owner's real third page and records Back", 6);
+            Invoke(pin);
+            await Wait(() => !detached.IsVisible && Window.GetWindow(panel) == reader && Read<bool>(reader, "pageNavigatorPinned") &&
+                stage.Margin.Left > 100 && PdfSettled(2) && input.IsKeyboardFocused,
+                "The same navigator returns to a left rail without changing the selected page", 7);
+            input.Text = "2";
+            PressKey(hwnd, 0x0d);
+            await Wait(() => PdfSettled(1) && panel.IsVisible && input.IsKeyboardFocused && thumbnails.SelectedIndex == 1 && back.IsVisible,
+                "The actual docked input commits a second PDF page jump in place", 6);
+            await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
+            await Wait(() => panel.IsVisible && searchPanel.IsVisible && search.IsKeyboardFocused && PdfSettled(1),
+                "The dock remains visible while normal PDF Search opens in the owner", 6);
+            PressKey(hwnd, 0x1b);
+            await Wait(() => !searchPanel.IsVisible && panel.IsVisible, "Escape closes Search independently of the PDF dock", 5);
+            Invoke(close);
+            await Wait(() => !panel.IsVisible && stage.Margin.Left <= .1 && PdfSettled(1),
+                "Closing the dock restores paper width and preserves its current page", 7);
+
+            await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+            await Wait(() => panel.IsVisible && input.IsKeyboardFocused && input.Text == "2", "Reopening the navigator reflects the actual active page", 5);
+            Invoke(detach);
+            await Wait(() => Window.GetWindow(panel) is { IsVisible: true } reopened && !ReferenceEquals(reopened, reader),
+                "The reopened view detaches independently of its retired window", 5);
+            var nextWindow = Window.GetWindow(panel)!;
+            Require(!ReferenceEquals(detached, nextWindow), "A retired native Window is never reused after closing.");
+            var nextHwnd = new WindowInteropHelper(nextWindow).Handle;
+            SetActiveWindow(nextHwnd);
+            if (!nextWindow.IsActive) SendResizeMessage(nextHwnd, 0x0006, 1, 0);
+            Require(nextWindow.IsActive, "The detached window owns activation before using its system close command.");
+            SendResizeMessage(nextHwnd, 0x0010, 0, 0); // WM_CLOSE.
+            await Wait(() => !nextWindow.IsVisible && !panel.IsVisible && reader.IsVisible && PdfSettled(1) && back.IsVisible &&
+                Read<PdfSelectionLayer>(reader, "ActivePdfSelection").IsKeyboardFocusWithin,
+                "Closing the active detached HWND with the system close command restores owner focus and leaves history alive", 6);
+
+            await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+            await Wait(() => panel.IsVisible, "The owner can still reopen its navigator after a system window close", 5);
+            Invoke(detach);
+            await Wait(() => Window.GetWindow(panel) is { IsVisible: true } owned && !ReferenceEquals(owned, reader),
+                "The final navigator is detached before closing its owner", 5);
+            var finalChild = Window.GetWindow(panel)!;
+            await CloseWindow(reader);
+            Require(!finalChild.IsVisible && new WindowInteropHelper(finalChild).Handle == 0,
+                "Closing the real parent reading window retires its detached native navigator.");
+        }
+        finally { await CloseWindow(reader); }
+
+        bool PdfSettled(int page) => Read<int>(reader, "pdfPage") == page &&
+            !Read<bool>(reader, "moving") && !Read<bool>(reader, "seekingPosition") && Read<ImageSource?>(reader, "CurrentPdfImage") != null;
+
+        void CheckWindowPlacement(nint owner, nint tool)
+        {
+            var previousDpi = SetThreadDpiAwarenessContext(-4);
+            try
+            {
+                var monitor = new NativeMonitorInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<NativeMonitorInfo>() };
+                if (!GetMonitorInfo(MonitorFromWindow(owner, 2), ref monitor)) return;
+                var readerBounds = ReadPhysicalRectangle(owner);
+                var toolBounds = ReadPhysicalRectangle(tool);
+                var gap = (int)Math.Ceiling(12 * VisualTreeHelper.GetDpi(reader).DpiScaleX);
+                var width = toolBounds.Right - toolBounds.Left;
+                var height = toolBounds.Bottom - toolBounds.Top;
+                var work = monitor.WorkArea;
+                if (height <= work.Bottom - work.Top &&
+                    (readerBounds.Left - work.Left >= width + gap || work.Right - readerBounds.Right >= width + gap))
+                    Require((toolBounds.Right <= readerBounds.Left || toolBounds.Left >= readerBounds.Right) &&
+                        toolBounds.Left >= work.Left && toolBounds.Right <= work.Right && toolBounds.Top >= work.Top && toolBounds.Bottom <= work.Bottom,
+                        "The detached tool opens beside its owner when the native monitor work area has room.");
+            }
+            finally { if (previousDpi != 0) SetThreadDpiAwarenessContext(previousDpi); }
         }
     }
 

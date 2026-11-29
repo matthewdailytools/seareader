@@ -6,25 +6,24 @@ using System.Windows.Controls;
 
 namespace SeaReader.Native;
 
-public partial class ReadingGoalsWindow : Window
+public partial class ReadingGoalsPage : UserControl
 {
     private const long MillisecondsPerMinute = 60_000;
-    private static readonly string[] GoalBrushes =
-        ["LibraryCanvas", "LibraryPaper", "LibraryInk", "LibraryQuiet", "LibraryRule", "LibraryAccent", "LibrarySelection", "LibraryOnAccent"];
     private static readonly string[] WeekdayLabels = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    private readonly Func<ReadingGoalsSettings, Task<ReadingGoalsSnapshot?>> save;
+    private readonly Action back;
 
-    internal ReadingGoalsWindow(ReadingGoalsSnapshot snapshot, MainWindow owner)
+    internal ReadingGoalsPage(Func<ReadingGoalsSettings, Task<ReadingGoalsSnapshot?>> save, Action back)
     {
+        this.save = save;
+        this.back = back;
         InitializeComponent();
-        Owner = owner;
-        foreach (string key in GoalBrushes)
-        {
-            if (owner.LibrarySurface.TryFindResource(key) is { } brush) Resources[key] = brush;
-        }
+    }
 
-        var workArea = SystemParameters.WorkArea;
-        Height = Math.Clamp(workArea.Height - 24, MinHeight, Height);
-
+    internal void DisplaySnapshot(ReadingGoalsSnapshot snapshot)
+    {
+        GoalsContent.IsEnabled = SaveReadingGoalsButton.IsEnabled = true;
+        SetStatus("");
         var settings = snapshot.Settings;
         EnableReadingGoals.IsChecked = settings.Enabled;
         IncludePdfReading.IsChecked = settings.IncludePdf;
@@ -42,34 +41,52 @@ public partial class ReadingGoalsWindow : Window
         AutomationProperties.SetHelpText(AnnualProgress, AnnualReading.Text);
     }
 
-    internal ReadingGoalsSettings? Settings { get; private set; }
+    private void OnBack(object sender, RoutedEventArgs e) => back();
 
-    private void OnSave(object sender, RoutedEventArgs e)
+    private async void OnSave(object sender, RoutedEventArgs e)
     {
         if (!TryReadGoal(DailyMinutesInput, 1440, "每日目标请输入 1 到 1440 分钟。", out int minutes)) return;
         if (!TryReadGoal(AnnualBooksInput, 9999, "年度目标请输入 1 到 9999 本。", out int books)) return;
 
-        Settings = new ReadingGoalsSettings(EnableReadingGoals.IsChecked == true, minutes, books, IncludePdfReading.IsChecked == true);
-        DialogResult = true;
+        var settings = new ReadingGoalsSettings(EnableReadingGoals.IsChecked == true, minutes, books, IncludePdfReading.IsChecked == true);
+        GoalsContent.IsEnabled = SaveReadingGoalsButton.IsEnabled = false;
+        try
+        {
+            if (await save(settings) is { } current)
+            {
+                DisplaySnapshot(current);
+                SetStatus("已保存阅读目标。");
+            }
+            else SetStatus("未能保存阅读目标，请重试。");
+        }
+        finally { GoalsContent.IsEnabled = SaveReadingGoalsButton.IsEnabled = true; }
     }
 
     private bool TryReadGoal(TextBox input, int maximum, string error, out int value)
     {
-        string text = string.Concat(input.Text.Trim().Select(character =>
-            character is >= '０' and <= '９' ? (char)('0' + character - '０') : character));
-        if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value) && value >= 1 && value <= maximum)
-            return true;
+        if (TryParseGoal(input.Text, maximum, out value)) return true;
 
-        SettingsStatus.Text = error;
-        SettingsStatus.Visibility = Visibility.Visible;
+        SetStatus(error);
         GoalsSettingsExpander.IsExpanded = true;
         GoalsSettingsExpander.UpdateLayout();
         input.Focus();
         input.SelectAll();
-        SettingsStatus.BringIntoView();
-        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
-            UIElementAutomationPeer.CreatePeerForElement(SettingsStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         return false;
+    }
+
+    internal void SetStatus(string message)
+    {
+        SettingsStatus.Text = message;
+        SettingsStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (SettingsStatus.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(SettingsStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    internal static bool TryParseGoal(string input, int maximum, out int value)
+    {
+        string text = string.Concat(input.Trim().Select(character =>
+            character is >= '０' and <= '９' ? (char)('0' + character - '０') : character));
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value) && value >= 1 && value <= maximum;
     }
 
     private static double Progress(long count, long target) => Math.Clamp((double)count / target, 0, 1);

@@ -43,6 +43,7 @@ public partial class MainWindow
         var route = list.ItemContainerGenerator.ItemFromContainer(item);
         if (route is not (LibrarySection or LibraryCollection)) return false;
         CloseLibraryNavigation();
+        CloseLibraryUtilityPage(restoreFocus: false);
         if (route is LibrarySection { Key: LibrarySeriesKey } && IsLibrarySeriesShelf && activeLibrarySeriesKey != null)
         {
             ReturnToLibrarySeries();

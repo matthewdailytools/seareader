@@ -1,0 +1,268 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace SeaReader.Native;
+
+public partial class MainWindow
+{
+    private enum NavigatorPlacement { Floating, Docked, Detached }
+
+    private bool pageNavigatorPinned;
+    private Panel? detachedNavigation;
+    private Window? detachedNavigatorWindow;
+    private int detachedNavigatorIndex;
+    private bool detachedNavigatorClosingActive;
+    private FrameworkElement? persistentNavigatorFocus;
+
+    private Panel? DockedNavigation => contentsPinned ? Panel.Contents : pageNavigatorPinned ? Panel.PdfPages : null;
+    private FrameworkElement? ActiveDockedNavigator => DockedNavigation is { } panel ? PanelContent(panel) : null;
+    private bool IsPageNavigatorOpen => shownPanel == Panel.PdfPages || IsPersistentNavigator(Panel.PdfPages);
+    private bool IsPersistentNavigator(Panel panel) => DockedNavigation == panel || detachedNavigation == panel;
+
+    private void OnToggleReaderNavigatorPin(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag } || !Enum.TryParse<Panel>(tag, out var panel)) return;
+        ChangeNavigatorPlacement(panel, DockedNavigation == panel ? NavigatorPlacement.Floating : NavigatorPlacement.Docked);
+    }
+
+    private void OnToggleDetachedReaderNavigator(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag } || !Enum.TryParse<Panel>(tag, out var panel)) return;
+        ChangeNavigatorPlacement(panel, detachedNavigation == panel ? NavigatorPlacement.Floating : NavigatorPlacement.Detached);
+    }
+
+    private void OnCloseReaderNavigator(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag } && Enum.TryParse<Panel>(tag, out var panel) && IsPersistentNavigator(panel))
+            ClosePersistentReaderNavigator(focus: true);
+        else ClosePanel();
+    }
+
+    private void ChangeNavigatorPlacement(Panel panel, NavigatorPlacement placement)
+    {
+        if (book == null || closing || panel is not (Panel.Contents or Panel.PdfPages) ||
+            shownPanel != panel && !IsPersistentNavigator(panel)) return;
+
+        var view = PanelContent(panel);
+        var focus = Keyboard.FocusedElement is FrameworkElement currentFocus && currentFocus is not Button && view.IsAncestorOf(currentFocus)
+            ? currentFocus : persistentNavigatorFocus is { } element && view.IsAncestorOf(element) ? element : readerPanelKeyboardTarget;
+        if (DockedNavigation is { } docked && docked != panel || detachedNavigation is { } detached && detached != panel)
+            ClosePersistentReaderNavigator(focus: false);
+        if (shownPanel is { } current && current != panel) ClosePanel(false);
+        if (shownPanel == panel)
+        {
+            // Move the existing controls without ending their navigation session or clearing edits.
+            shownPanel = null;
+            readerPanelReturnFocus = null;
+            readerPanelKeyboardTarget = null;
+        }
+        if (detachedNavigation == panel) ReattachReaderNavigator(panel, closeWindow: true);
+        contentsPinned = placement == NavigatorPlacement.Docked && panel == Panel.Contents;
+        pageNavigatorPinned = placement == NavigatorPlacement.Docked && panel == Panel.PdfPages;
+        persistentNavigatorFocus = placement == NavigatorPlacement.Floating ? null : focus;
+        if (placement != NavigatorPlacement.Docked) SetContentsDockInset(0);
+
+        SetNavigatorViewMode(panel, placement);
+        switch (placement)
+        {
+            case NavigatorPlacement.Floating:
+                shownPanel = panel;
+                readerPanelReturnFocus = ContentsButton;
+                if (readerControls != ReaderControls.All) SetReaderControls(ReaderControls.Header);
+                ReaderHeader.UpdateLayout();
+                UpdatePanelPlacement();
+                Activate();
+                break;
+            case NavigatorPlacement.Docked:
+                PlaceDockedReaderNavigator(view);
+                if (readerControls != ReaderControls.All) SetReaderControls(ReaderControls.Hidden);
+                Activate();
+                break;
+            case NavigatorPlacement.Detached:
+                if (readerControls != ReaderControls.All) SetReaderControls(ReaderControls.Hidden);
+                ShowDetachedReaderNavigator(panel, view);
+                break;
+        }
+        view.UpdateLayout();
+        FocusActiveReaderPanel(panel, view, focus);
+    }
+
+    private void SetNavigatorViewMode(Panel panel, NavigatorPlacement placement)
+    {
+        var view = PanelContent(panel);
+        var pin = panel == Panel.Contents ? ContentsPinButton : PageNavigatorPinButton;
+        var detach = panel == Panel.Contents ? ContentsDetachButton : PageNavigatorDetachButton;
+        var label = panel == Panel.Contents ? "目录" : "页面导航";
+        var docked = placement == NavigatorPlacement.Docked;
+        var detached = placement == NavigatorPlacement.Detached;
+        view.VerticalAlignment = placement == NavigatorPlacement.Floating ? VerticalAlignment.Top : VerticalAlignment.Stretch;
+        view.HorizontalAlignment = detached ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+        if (!docked) view.Tag = null;
+        System.Windows.Controls.Panel.SetZIndex(view, docked ? 1 : 4);
+        if (placement != NavigatorPlacement.Floating) view.MaxHeight = double.PositiveInfinity;
+        pin.Content = docked ? "取消固定" : "固定";
+        pin.ToolTip = docked ? $"取消固定{label}" : $"将{label}固定到左侧";
+        AutomationProperties.SetName(pin, (string)pin.ToolTip);
+        detach.Content = detached ? "收回" : "分离";
+        detach.ToolTip = detached ? $"将{label}收回阅读窗口" : $"在独立窗口中打开{label}";
+        AutomationProperties.SetName(detach, (string)detach.ToolTip);
+    }
+
+    private void PlaceDockedReaderNavigator(FrameworkElement view)
+    {
+        const double inset = 12;
+        var width = Math.Clamp(Math.Round(ReaderSurface.ActualWidth * .27), 148, 272);
+        var top = Math.Max(45, ReaderHeaderBottom() + 7);
+        var margins = new Thickness(inset, top, 0, inset);
+        if (view.Width != width) view.Width = width;
+        var density = width < 190 ? "compact" : null;
+        if (!Equals(view.Tag, density)) view.Tag = density;
+        if (view.Margin != margins) view.Margin = margins;
+        SetContentsDockInset(width + inset * 2);
+    }
+
+    private void ShowDetachedReaderNavigator(Panel panel, FrameworkElement view)
+    {
+        detachedNavigation = panel;
+        var label = panel == Panel.Contents ? "目录" : "页面导航";
+        var host = new Grid();
+        NameScope.SetNameScope(host, new NameScope());
+        if (panel == Panel.PdfPages) host.RegisterName(nameof(JumpInput), JumpInput);
+        detachedNavigatorIndex = ReaderSurface.Children.IndexOf(view);
+        ReaderSurface.Children.Remove(view);
+        view.Width = double.NaN;
+        view.Margin = new Thickness(6);
+        host.Children.Add(view);
+        var navigator = new Window
+        {
+            Owner = this, Content = host, Title = $"{label} · {book?.Display.Title}", Icon = Icon,
+            Width = 340, Height = Math.Clamp(ActualHeight, 340, 620), MinWidth = 290, MinHeight = 240,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+            FontFamily = FontFamily, FontSize = FontSize, Language = Language, UseLayoutRounding = UseLayoutRounding
+        };
+        navigator.Resources.MergedDictionaries.Add(Resources);
+        navigator.SetResourceReference(BackgroundProperty, "WindowSurface");
+        navigator.SetResourceReference(ForegroundProperty, "MainInk");
+        navigator.SourceInitialized += OnDetachedNavigatorSourceInitialized;
+        navigator.PreviewKeyDown += OnDetachedNavigatorKeyDown;
+        navigator.Closing += OnDetachedNavigatorClosing;
+        navigator.Closed += OnDetachedNavigatorClosed;
+        detachedNavigatorWindow = navigator;
+        navigator.Show();
+    }
+
+    private void OnDetachedNavigatorSourceInitialized(object? sender, EventArgs e)
+    {
+        if (sender is not Window navigator) return;
+        navigator.SourceInitialized -= OnDetachedNavigatorSourceInitialized;
+        using var coordinates = new ReaderWindowGeometry.PhysicalCoordinates();
+        var owner = new WindowInteropHelper(this).Handle;
+        var child = new WindowInteropHelper(navigator).Handle;
+        var monitor = ReaderWindowGeometry.MonitorFromWindow(owner, ReaderWindowGeometry.DefaultToNearestMonitor);
+        if (!ReaderWindowGeometry.TryGetMonitorInfo(monitor, out var screen) ||
+            !ReaderWindowGeometry.GetWindowRect(owner, out var bounds) ||
+            !ReaderWindowGeometry.GetWindowRect(child, out var tool) || tool.Width <= 0 || tool.Height <= 0 ||
+            tool.Width > screen.Work.Width || tool.Height > screen.Work.Height) return;
+
+        var gap = (int)Math.Ceiling(12 * VisualTreeHelper.GetDpi(this).DpiScaleX);
+        var left = bounds.Left - tool.Width - gap;
+        if (left < screen.Work.Left || left + tool.Width > screen.Work.Right) left = bounds.Right + gap;
+        if (left < screen.Work.Left || left + tool.Width > screen.Work.Right) return;
+        var top = Math.Clamp(bounds.Top, screen.Work.Top, screen.Work.Bottom - tool.Height);
+        ReaderWindowGeometry.SetWindowPos(child, 0, left, top, tool.Width, tool.Height,
+            ReaderWindowGeometry.NoZOrder | ReaderWindowGeometry.NoActivate);
+    }
+
+    private void ReattachReaderNavigator(Panel panel, bool closeWindow)
+    {
+        if (detachedNavigatorWindow is not { Content: Grid host } navigator) return;
+        var view = PanelContent(panel);
+        detachedNavigation = null;
+        detachedNavigatorWindow = null;
+        navigator.PreviewKeyDown -= OnDetachedNavigatorKeyDown;
+        navigator.Closing -= OnDetachedNavigatorClosing;
+        navigator.Closed -= OnDetachedNavigatorClosed;
+        detachedNavigatorClosingActive = false;
+        host.Children.Remove(view);
+        navigator.Resources.MergedDictionaries.Remove(Resources);
+        ReaderSurface.Children.Insert(detachedNavigatorIndex, view);
+        if (closeWindow) navigator.Close();
+    }
+
+    private void OnDetachedNavigatorKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            e.Handled = true;
+            ClosePersistentReaderNavigator(focus: true);
+        }
+        else if (e.Key == Key.F6 && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift)
+        {
+            e.Handled = true;
+            Activate();
+            FocusReadingSurface();
+        }
+    }
+
+    private void OnDetachedNavigatorClosing(object? sender, CancelEventArgs e)
+    {
+        if (sender is Window window && ReferenceEquals(window, detachedNavigatorWindow))
+            detachedNavigatorClosingActive = window.IsActive || window.IsKeyboardFocusWithin;
+    }
+
+    private void OnDetachedNavigatorClosed(object? sender, EventArgs e)
+    {
+        if (sender != detachedNavigatorWindow || detachedNavigation is not { } panel) return;
+        var returnToOwner = detachedNavigatorClosingActive;
+        ReattachReaderNavigator(panel, closeWindow: false);
+        EndPersistentNavigator(panel);
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+        {
+            if (closing || !ReaderSurface.IsVisible) return;
+            if (returnToOwner && !IsActive) Activate();
+            if (returnToOwner || IsActive) FocusReadingSurface();
+        }));
+    }
+
+    private void ClosePersistentReaderNavigator(bool focus)
+    {
+        if ((DockedNavigation ?? detachedNavigation) is not { } panel) return;
+        var restoreFocus = focus && (PanelContent(panel).IsKeyboardFocusWithin || detachedNavigatorWindow?.IsActive == true);
+        if (detachedNavigation == panel) ReattachReaderNavigator(panel, closeWindow: true);
+        EndPersistentNavigator(panel);
+        if (restoreFocus && !closing && ReaderSurface.IsVisible)
+        {
+            Activate();
+            FocusReadingSurface();
+        }
+    }
+
+    private void EndPersistentNavigator(Panel panel)
+    {
+        if (panel == Panel.Contents) EndContentsSession();
+        else SuspendPdfThumbnails();
+        PanelContent(panel).Visibility = Visibility.Collapsed;
+        contentsPinned = false;
+        pageNavigatorPinned = false;
+        persistentNavigatorFocus = null;
+        SetContentsDockInset(0);
+        SetNavigatorViewMode(panel, NavigatorPlacement.Floating);
+        UpdatePanelPlacement();
+    }
+
+    private void OnReaderNavigatorGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (e.NewFocus is FrameworkElement target && target is not Button)
+        {
+            if (ReferenceEquals(sender, ActiveDockedNavigator) || detachedNavigation is { } detached && ReferenceEquals(sender, PanelContent(detached)))
+                persistentNavigatorFocus = target;
+            else readerPanelKeyboardTarget = target;
+        }
+    }
+}

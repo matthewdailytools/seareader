@@ -113,7 +113,7 @@ public partial class MainWindow
 
     private async Task<bool> NavigateFixedEpubTargetAsync(FixedEpubPageBook document, FixedEpubTarget target,
         CancellationToken selectionToken = default, bool chapterReference = false, Action<string>? feedback = null,
-        bool preservePanelsUntilLocated = false, Func<bool>? canCommit = null)
+        bool preservePanelsUntilLocated = false, Func<bool>? canCommit = null, bool focusReader = true)
     {
         if (book is not { } opened || reading is not { } session || !ReferenceEquals(document, pdf) ||
             target.Page < 0 || target.Page >= document.PageCount || closing || moving || turningPage || seekingPosition) return false;
@@ -144,19 +144,19 @@ public partial class MainWindow
                 if (origin.Offset == target.Page && SameFixedChapterPosition(origin.FixedChapter, chapterPosition))
                 {
                     ClosePanel(false);
-                    FocusReadingSurface();
+                    if (focusReader) FocusReadingSurface();
                     return true;
                 }
                 var located = await NavigateReaderLocationAsync(new ReaderLocation(null, target.Page, 0) { FixedChapter = chapterPosition },
                     jumpOrigin: origin, preservePanelsUntilLocated: preservePanelsUntilLocated, canCommit: canCommit,
-                    navigationToken: request.Token);
+                    navigationToken: request.Token, focusReader: focusReader);
                 if (!located && canCommit?.Invoke() != false) feedback?.Invoke("暂时无法读取此目录项的正文位置。");
                 return located;
             }
             IReadOnlyList<Rect>? bounds = anchor is { } position ? [position] : null;
             return await NavigateReaderLocationAsync(new ReaderLocation(null, target.Page, 0), bounds,
                 showTransientAnnotation: false, jumpOrigin: origin, preservePanelsUntilLocated: preservePanelsUntilLocated,
-                canCommit: canCommit, navigationToken: request.Token);
+                canCommit: canCommit, navigationToken: request.Token, focusReader: focusReader);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { return false; }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)

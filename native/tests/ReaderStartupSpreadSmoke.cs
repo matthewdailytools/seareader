@@ -39,6 +39,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "vertical-reflow" => "reader-vertical-reflow.log",
             "vertical-blank-page" => "reader-vertical-blank-page.log",
             "library-recent-focus" => "reader-library-recent-focus.log",
+            "library-transfer" => "library-transfer.log",
             "home-reading-goals" => "reader-home-reading-goals.log",
             "mixed-flow" => "reader-mixed-flow.log",
             "fullscreen-navigation" => "reader-fullscreen-navigation.log",
@@ -123,6 +124,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "library-recent-focus")
         {
             await VerifyLibraryRecentFocus(scratch);
+            return;
+        }
+        if (mode == "library-transfer")
+        {
+            await VerifyLibraryTransferPages(scratch);
             return;
         }
         if (mode == "home-reading-goals")

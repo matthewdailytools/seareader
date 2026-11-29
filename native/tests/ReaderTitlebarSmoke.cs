@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
@@ -90,6 +91,8 @@ internal static class ReaderTitlebarSmoke
         var managerType = assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
         var manager = Activator.CreateInstance(managerType, Members, null, [library], null)!;
 
+        await VerifySharedAppearanceEdits(scratch, managerType, fixture, shortFixture);
+
         foreach (var (width, height, book, expectedTitle, split) in new[]
         {
             (1120, 650, entry, BookTitle, false),
@@ -123,7 +126,6 @@ internal static class ReaderTitlebarSmoke
                 await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
             }
         }
-        await VerifySharedAppearanceEdits(scratch, managerType, fixture, shortFixture);
     }
 
     private static async Task VerifySharedAppearanceEdits(string scratch, Type managerType, string firstFile, string secondFile)
@@ -191,6 +193,10 @@ internal static class ReaderTitlebarSmoke
             Require(settled.Value == 29 && Element<Panel>(reopened, "ThemeChoices").Children.OfType<RadioButton>()
                 .Single(button => Equals(button.Tag, "dark")).IsChecked == true,
                 "A newly opened reader shows both shared appearance edits.");
+            await VerifyFontSizeReset(reopened, settled);
+            await Close(reopened);
+            var restored = await ShowAppearance(await Open(first));
+            Require(restored.Value == 18, "Reopening the reader applies the restored default size from the library.");
         }
         finally
         {
@@ -225,6 +231,74 @@ internal static class ReaderTitlebarSmoke
             var slider = Element<Slider>(reader, "FontSizeSlider");
             await Wait(() => popup.IsOpen && slider.IsKeyboardFocusWithin, "Aa opens with its real size slider focused");
             return slider;
+        }
+
+        async Task VerifyFontSizeReset(MainWindow reader, Slider slider)
+        {
+            var popup = Element<Popup>(reader, "AppearancePopup");
+            var larger = Element<Button>(reader, "FontSizeIncreaseButton");
+            var smaller = Element<Button>(reader, "FontSizeDecreaseButton");
+            var paper = Element<RichTextBox>(reader, "TextList");
+            var before = await ReadSaved();
+            var initialSource = ReaderSource();
+            popup.IsOpen = false;
+            Call(reader, "FocusReadingSurface");
+            Press(((HwndSource)PresentationSource.FromVisual(reader)!).Handle, Key.Right);
+            await Wait(() => ReaderSource() > initialSource && !ReadBool(reader, "turningPage") && !ReadBool(reader, "moving"),
+                "The reset fixture advances to a settled noninitial reading location", 6);
+            await ShowAppearance(reader);
+            var anchor = ReaderSource();
+            var aaSource = (HwndSource)PresentationSource.FromVisual(slider)!;
+            Require(anchor > 0 && ContextMenuService.GetShowOnDisabled(larger) && ContextMenuService.GetShowOnDisabled(smaller),
+                "The reset fixture has a noninitial source and both size buttons expose their menu at disabled size limits.");
+
+            Require(larger.Focus(), "A+ can take focus inside the opened Aa popup before the pointer action.");
+            var root = aaSource.RootVisual!;
+            var client = aaSource.CompositionTarget.TransformToDevice.Transform(root.PointFromScreen(ScreenCenter(larger)));
+            RightClickPrivatePopup(aaSource, client);
+            await UseResetItem(larger, "Right-click on A+");
+
+            Require(slider.Focus(), "The actual Aa slider can take focus for the next reset.");
+            Press(aaSource.Handle, Key.Right);
+            await Wait(() => slider.Value == 19 && Math.Abs(paper.Document.FontSize - 19) < .05,
+                "The real slider increases the rendered size before the keyboard reset", 6);
+            Require(smaller.Focus(), "A− takes keyboard focus before Shift+F10.");
+            PressShiftF10(aaSource.Handle);
+            await UseResetItem(smaller, "Shift+F10 on A−");
+
+            await Flush(reader);
+            var after = await ReadSaved();
+            Require(after.GetProperty("size").GetDouble() == 18 &&
+                before.EnumerateObject().Count() == after.EnumerateObject().Count() &&
+                before.EnumerateObject().Where(property => property.Name != "size").All(property =>
+                    after.TryGetProperty(property.Name, out var value) && JsonElement.DeepEquals(property.Value, value)),
+                "Restoring the size preserves the saved theme, active typography preset and its independent settings.");
+
+            int ReaderSource()
+            {
+                var saved = Call(reader, "CaptureNavigationLocation")!;
+                var start = saved.GetType().GetProperty("TextPosition", Members)!.GetValue(saved);
+                return (int)(start?.GetType().GetProperty("SourceOffset", Members)!.GetValue(start) ??
+                    saved.GetType().GetProperty("Offset", Members)!.GetValue(saved))!;
+            }
+
+            async Task UseResetItem(Button opener, string route)
+            {
+                var menu = opener.ContextMenu ?? throw new InvalidOperationException($"{route} has no context menu.");
+                await Wait(() => menu.IsOpen && popup.IsOpen && popup.StaysOpen && PresentationSource.FromVisual(menu) is HwndSource,
+                    $"{route} opens the actual font-size context menu while Aa remains open", 5);
+                var reset = menu.Items.OfType<MenuItem>().Single(item => AutomationProperties.GetAutomationId(item) == "ReaderResetFontSizeMenuItem");
+                Require(Equals(reset.Header, "恢复默认字号") && reset.IsEnabled, $"{route} exposes an enabled restore-size action.");
+                EnablePrivateMenuInput(menu);
+                var menuHwnd = ((HwndSource)PresentationSource.FromVisual(menu)!).Handle;
+                if (!reset.IsKeyboardFocused) QueuePress(menuHwnd, Key.Down);
+                await Wait(() => reset.IsKeyboardFocused, $"{route} lets the native menu select the restore-size action", 4);
+                QueuePress(menuHwnd, Key.Enter);
+                await Wait(() => !menu.IsOpen && popup.IsOpen && !popup.StaysOpen && opener.IsKeyboardFocusWithin &&
+                    slider.Value == 18 && Math.Abs(paper.Document.FontSize - 18) < .05 && ReaderSource() == anchor,
+                    $"{route} restores 18 DIP at the original source and returns focus inside the open Aa popup", 7);
+                Require(popup.IsOpen && ReaderSource() == anchor, $"{route} preserves the open Aa popup and reading anchor {anchor}.");
+            }
         }
 
         static Task Flush(MainWindow reader) => (Task)Call(reader, "FlushAppearanceAsync")!;
@@ -963,6 +1037,45 @@ internal static class ReaderTitlebarSmoke
         SendMessage(window, 0x0101, code, unchecked((int)0xC0000001));
     }
 
+    private static void PressShiftF10(nint window)
+    {
+        var original = new byte[256];
+        Require(GetKeyboardState(original), "The private input queue exposes its original modifier state.");
+        var shifted = (byte[])original.Clone();
+        shifted[0x10] |= 0x80; // VK_SHIFT.
+        shifted[0xa0] |= 0x80; // VK_LSHIFT.
+        Require(SetKeyboardState(shifted), "The private input queue receives Shift for the context-menu chord.");
+        try
+        {
+            SendMessage(window, 0x0104, 0x79, 0x00440001); // WM_SYSKEYDOWN, VK_F10.
+            SendMessage(window, 0x0105, 0x79, unchecked((int)0xC0440001)); // WM_SYSKEYUP.
+        }
+        finally { SetKeyboardState(original); }
+    }
+
+    private static void RightClickPrivatePopup(HwndSource source, Point client)
+    {
+        // Feed the WPF mouse provider directly because the private desktop has no system cursor.
+        var provider = typeof(HwndSource).GetMethod("GetInputProvider", Members)!.Invoke(source, [typeof(MouseDevice)])!;
+        var site = provider.GetType().GetField("_site", Members)!.GetValue(provider)!;
+        var report = typeof(MouseDevice).Assembly.GetType("System.Windows.Input.RawMouseInputReport", true)!;
+        var constructor = report.GetConstructors(Members).Single();
+        var parameters = constructor.GetParameters();
+        var foreground = Enum.Parse(parameters[0].ParameterType, "Foreground");
+        var reportInput = site.GetType().GetMethod("ReportInput", Members)!;
+        Send("Activate", (int)client.X - 1);
+        Send("AbsoluteMove", (int)client.X);
+        Send("Button2Press", (int)client.X);
+        Send("Button2Release", (int)client.X);
+
+        void Send(string actions, int x)
+        {
+            var flags = Enum.Parse(parameters[3].ParameterType, actions);
+            reportInput.Invoke(site, [constructor.Invoke([
+                foreground, Environment.TickCount, source, flags, x, (int)client.Y, 0, IntPtr.Zero])]);
+        }
+    }
+
     private static void QueuePress(nint window, Key key)
     {
         var code = KeyInterop.VirtualKeyFromKey(key);
@@ -1007,6 +1120,14 @@ internal static class ReaderTitlebarSmoke
 
     [DllImport("user32.dll")]
     private static extern nint GetFocus();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetKeyboardState([Out] byte[] state);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetKeyboardState(byte[] state);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRectangle

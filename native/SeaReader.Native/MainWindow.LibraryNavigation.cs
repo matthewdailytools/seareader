@@ -122,6 +122,7 @@ public partial class MainWindow
     private void OnLibraryVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is not false) return;
+        CloseLibraryUtilityPage(restoreFocus: false);
         CloseLibraryNavigation();
         InvalidateLibrarySeriesLookup();
     }

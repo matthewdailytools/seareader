@@ -86,7 +86,6 @@ public partial class MainWindow : Window
     private bool moving;
     private bool closing;
     private bool closeReady;
-    private SubscriptionWindow? subscriptionsWindow;
     private bool windowReady;
     private Task? readerAppearanceLoad;
     private bool continuous;
@@ -194,6 +193,7 @@ public partial class MainWindow : Window
         readingWindows?.RememberLibraryBrowse(this);
         SaveCurrentPosition();
         closing = true;
+        DisposeLibraryUtilityPages();
         readingWindows?.ReleaseReadingDisplay(this);
         ClearReaderBookSeries();
         InvalidateLibrarySeriesLookup();
@@ -1054,7 +1054,7 @@ public partial class MainWindow : Window
             CompactReaderControls.Visibility = progress ? Visibility.Hidden : Visibility.Visible;
             UpdateReaderFolioVisibility();
             if (HeaderControlsVisible) RefreshBookmarkWhenShown();
-            if (shownPanel != null || contentsPinned) UpdatePanelPlacement();
+            if (shownPanel != null || DockedNavigation != null) UpdatePanelPlacement();
         }
         if (hoverVisible) RestartHoverTimer();
         else hoverTimer.Stop();
@@ -1275,7 +1275,8 @@ public partial class MainWindow : Window
         }
         if (book == null)
         {
-            if (e.Key == Key.Escape && libraryCollectionMenu is { IsOpen: true } menu)
+            if (e.Key == Key.Escape && !e.IsRepeat && HandleLibraryUtilityEscape()) e.Handled = true;
+            else if (e.Key == Key.Escape && libraryCollectionMenu is { IsOpen: true } menu)
             {
                 e.Handled = true;
                 if (!e.IsRepeat) menu.IsOpen = false;
@@ -1492,7 +1493,7 @@ public partial class MainWindow : Window
         {
             var launcher = source is MenuItem ? ReaderToolsButton : source;
             if (source is MenuItem) ReaderToolsButton.ContextMenu.IsOpen = false;
-            if (panel == Panel.Contents && contentsPinned) ClosePinnedContents(focus: true);
+            if (DockedNavigation == panel) ClosePersistentReaderNavigator(focus: true);
             else if (shownPanel == panel)
             {
                 readerPanelReturnFocus = launcher;
@@ -1509,9 +1510,10 @@ public partial class MainWindow : Window
         bool fromBookmarkListButton = false, FrameworkElement? returnFocus = null)
     {
         if (panel == Panel.PdfPages && !CanShowPageNavigator || panel == Panel.Contents && !CanShowBookContents) return;
-        if (panel == Panel.Contents && contentsPinned)
+        if (IsPersistentNavigator(panel))
         {
-            ContentsList.Focus();
+            if (detachedNavigation == panel) detachedNavigatorWindow?.Activate();
+            FocusActiveReaderPanel(panel, PanelContent(panel), persistentNavigatorFocus);
             return;
         }
         ResetReaderWheelGestures();
@@ -1565,7 +1567,7 @@ public partial class MainWindow : Window
                 ReaderHeader.UpdateLayout();
                 PlacePdfNavigationPanel();
                 SetPdfJumpError("");
-                JumpInput.Text = CurrentNavigatorPage is int page ? (page + 1).ToString(CultureInfo.InvariantCulture) : "";
+                SetPageNavigatorInput(CurrentNavigatorPage);
                 if (pdf != null)
                 {
                     PageThumbnailStatus.Visibility = Visibility.Collapsed;
@@ -1655,7 +1657,7 @@ public partial class MainWindow : Window
 
     private async Task JumpToPageAsync()
     {
-        if (shownPanel != Panel.PdfPages || !CanShowPageNavigator) return;
+        if (!IsPageNavigatorOpen || !CanShowPageNavigator) return;
         var count = NavigationPageCount;
         if (!int.TryParse(JumpInput.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var target) ||
             target < 1 || target > count)
@@ -2061,7 +2063,7 @@ public partial class MainWindow : Window
     private async Task<bool> NavigateReaderLocationAsync(ReaderLocation destination, IReadOnlyList<Rect>? marks = null,
         PdfTextHit? match = null, bool showTransientAnnotation = true, string? storedPosition = null,
         ReaderLocation? jumpOrigin = null, bool preservePanelsUntilLocated = false, Func<bool>? canCommit = null,
-        CancellationToken navigationToken = default)
+        CancellationToken navigationToken = default, bool focusReader = true)
     {
         if (book is not { } opened || moving || turningPage || seekingPosition || navigationToken.IsCancellationRequested ||
             canCommit?.Invoke() == false) return false;
@@ -2126,7 +2128,7 @@ public partial class MainWindow : Window
                 ClosePageJump();
             }
             RecordReaderJump(jump);
-            FocusReadingSurface();
+            if (focusReader) FocusReadingSurface();
             return true;
         }
         catch (OperationCanceledException) when (navigationToken.IsCancellationRequested) { return false; }

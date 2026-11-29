@@ -43,7 +43,7 @@ public partial class MainWindow
     private void OnReaderHeaderSizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateReaderCaptionArrangement();
-        if (contentsPinned || shownPanel is Panel.Search or Panel.PdfPages or Panel.Contents or Panel.Footnote or Panel.BookInfo || bookmarksOpenedFromHeader)
+        if (DockedNavigation != null || shownPanel is Panel.Search or Panel.PdfPages or Panel.Contents or Panel.Footnote or Panel.BookInfo || bookmarksOpenedFromHeader)
             UpdatePanelPlacement();
     }
 

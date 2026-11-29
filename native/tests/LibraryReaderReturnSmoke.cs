@@ -345,6 +345,7 @@ internal static partial class ReaderStartupSpreadSmoke
             PressKey(hwnd, 0x1b);
             await Wait(() => !searchPanel.IsVisible && section.IsVisible && shortcut.IsVisible && Annual("2 / 4 本", 50, ids),
                 "Escape from a Home search returns to the same goal progress and finished entries", 5);
+            await VerifyDailyGoalEditor();
 
             var continueOpen = ContinueProgress(library, unfinished.Id)!.Value.Open;
             var continueMore = Descendants((FrameworkElement)continueOpen.Parent).OfType<Button>()
@@ -428,7 +429,7 @@ internal static partial class ReaderStartupSpreadSmoke
                     $"horizontal bar={libraryScroll.ComputedHorizontalScrollBarVisibility}; " +
                     $"pending browse restore={Read<object?>(library, "pendingLibraryViewport")}.", error);
             }
-            await VerifyShortcutDialog(withKeyboard: true, enabled: true, reading: "6 分钟 / 10 分钟", progress: .6);
+            await VerifyShortcutPage(withKeyboard: true, enabled: true, reading: "6 分钟 / 10 分钟", progress: .6);
             Invoke(finishedCard);
             MainWindow? reader = null;
             await Wait(() =>
@@ -493,7 +494,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 "Theme changes repaint the actual Home goal card and leave Home progress and books in place.");
             Require(ShortcutReflects("目标", "时长统计未开启") && shortcutProgress.IsVisible && !shortcutValue.IsVisible,
                 "The compact goal shortcut remains available in the actual dark Home theme.");
-            await VerifyShortcutDialog(withKeyboard: false, enabled: false, reading: "7 分钟 / 10 分钟", progress: .7);
+            await VerifyShortcutPage(withKeyboard: false, enabled: false, reading: "7 分钟 / 10 分钟", progress: .7);
+            await VerifyAnnualGoalEditor(ordered);
             await Read<Task>(library, "libraryPreferenceWrite");
             Require(await store.GetPreferenceAsync("library-theme") == "dark", "The real appearance choice commits the dark theme to SQLite.");
             var originalWindow = library;
@@ -503,14 +505,144 @@ internal static partial class ReaderStartupSpreadSmoke
                 Named<FrameworkElement>(library, "LibraryHomeGoalsSection").IsVisible && ReadPalette(library) == dark &&
                 Named<Button>(library, "LibraryHomeGoalsShortcut").IsVisible &&
                 Named<TextBlock>(library, "LibraryHomeGoalsShortcutValue").Text == "目标" &&
-                Named<ProgressBar>(library, "LibraryHomeGoalsShortcutProgress").Value == 0,
-                "A fresh native library window restores the saved dark Home palette with no settings dialog", 6);
+                Named<ProgressBar>(library, "LibraryHomeGoalsShortcutProgress").Value == 0 &&
+                Named<TextBlock>(library, "LibraryHomeAnnualValue").Text == "7 / 14 本" &&
+                Math.Abs(Named<ProgressBar>(library, "LibraryHomeAnnualProgress").Value - 50) < .01,
+                "A fresh native library window restores the saved dark Home palette and edited annual goal", 6);
 
             bool ShortcutReflects(string display, string status) => shortcut.IsVisible && shortcut.IsEnabled &&
                 shortcutValue.Text == display && AutomationProperties.GetItemStatus(shortcut) == status &&
                 Math.Abs(shortcutProgress.Value - dailyProgress.Value) < .01;
 
-            async Task VerifyShortcutDialog(bool withKeyboard, bool enabled, string reading, double progress)
+            async Task VerifyDailyGoalEditor()
+            {
+                var original = await GoalSnapshot();
+                Require(original == (true, dailyTarget, annualTarget, true, 6 * minute, dailyTarget, 12 * minute, dailyTarget, 2),
+                    "The direct daily editor starts with the seeded settings, reading time and completion history.");
+                var card = library.FindName("LibraryHomeDailyGoalButton") as Button ??
+                    throw new InvalidOperationException("The Home daily card has no direct target action.");
+                var opened = await OpenGoalEditor(card, "10", byKey: true);
+                PressKey(hwnd, 0x0d);
+                await CheckGoalEditorClosed(opened.Editor, card, opened.Selection, () =>
+                    ShortcutReflects("60%", "今日阅读 6 分钟，每日目标 10 分钟"));
+                Require(await GoalSnapshot() == original, "Saving the unchanged daily target closes the editor and preserves all stored data.");
+
+                opened = await OpenGoalEditor(card, "10", byKey: true);
+                opened.Field.Text = "0";
+                PressKey(hwnd, 0x0d);
+                var status = Named<TextBlock>(library, "LibraryHomeGoalStatus");
+                await Wait(() => opened.Editor.IsVisible && opened.Field.IsKeyboardFocused && status.IsVisible &&
+                    !string.IsNullOrWhiteSpace(status.Text) && AutomationProperties.GetLiveSetting(status) == AutomationLiveSetting.Polite,
+                    "The direct daily editor rejects zero with feedback accessible from the same field", 5);
+                Require(await GoalSnapshot() == original && dailyDetail.Text == "每日目标 10 分钟" &&
+                    Math.Abs(dailyProgress.Value - 60) < .01, "An invalid target does not write SQLite or change Home progress.");
+
+                opened.Field.Text = "１５";
+                PressKey(hwnd, 0x0d);
+                await CheckGoalEditorClosed(opened.Editor, card, opened.Selection, () => daily.Text == "6 分钟" &&
+                    dailyDetail.Text == "每日目标 15 分钟" && Math.Abs(dailyProgress.Value - 40) < .01 &&
+                    ShortcutReflects("40%", "今日阅读 6 分钟，每日目标 15 分钟") && Annual("2 / 4 本", 50, ids));
+                Require(await GoalSnapshot() == (true, 15, annualTarget, true, 6 * minute, 15, 12 * minute, dailyTarget, 2),
+                    "Saving the full-width daily target updates only today's target, preserving other settings and both days' reading time.");
+
+                opened = await OpenGoalEditor(card, "15", byKey: true);
+                opened.Field.Text = "18";
+                PressKey(hwnd, 0x1b);
+                await CheckGoalEditorClosed(opened.Editor, card, opened.Selection, () => dailyDetail.Text == "每日目标 15 分钟");
+                Require((await GoalSnapshot()).Daily == 15, "Native Escape discards the changed daily input without saving it.");
+
+                opened = await OpenGoalEditor(card, "15", byKey: false);
+                opened.Field.Text = "10";
+                Invoke(Named<Button>(library, "LibraryHomeGoalSaveButton"));
+                await CheckGoalEditorClosed(opened.Editor, card, opened.Selection, () =>
+                    ShortcutReflects("60%", "今日阅读 6 分钟，每日目标 10 分钟"));
+                Require(await GoalSnapshot() == original, "The real Save button restores the original daily target and leaves all other data intact.");
+            }
+
+            async Task VerifyAnnualGoalEditor(string[] finishedIds)
+            {
+                var original = await GoalSnapshot();
+                Require(!original.Enabled && original.IncludePdf && original.Daily == dailyTarget && original.Annual == annualTarget &&
+                    original.Finished == finishedIds.Length, "The annual editor starts on the disabled activity-tracking setup without losing completions.");
+                var card = library.FindName("LibraryHomeAnnualGoalButton") as Button ??
+                    throw new InvalidOperationException("The Home annual card has no direct target action.");
+                var opened = await OpenGoalEditor(card, "4", byKey: false);
+                var editor = opened.Editor;
+                var palette = ReadPalette(library);
+                Require(Math.Abs(library.ActualWidth - 400) < 3 && (SystemParameters.HighContrast ||
+                    Brightness(palette.Canvas) < 140 && editor.Background is SolidColorBrush editorPaper && editorPaper.Color == palette.Paper &&
+                    opened.Field.Background is SolidColorBrush fieldCanvas && fieldCanvas.Color == palette.Canvas),
+                    "The annual target is directly editable at 400 DIP in the actual dark Home window.");
+                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                var editorBounds = Bounds(section, editor);
+                Require(editorBounds.Width > 0 && editorBounds.Left >= -1 && editorBounds.Right <= section.ActualWidth + 1,
+                    $"The dark 400-DIP annual editor fits inside the Home dashboard at {editorBounds}.");
+                opened.Field.Text = "14";
+                Invoke(Named<Button>(library, "LibraryHomeGoalCancelButton"));
+                await CheckGoalEditorClosed(editor, card, opened.Selection, () => Annual("7 / 4 本", 100, finishedIds));
+                Require(await GoalSnapshot() == original, "The real Cancel button leaves both settings and history intact.");
+
+                opened = await OpenGoalEditor(card, "4", byKey: true);
+                opened.Field.Text = "14";
+                PressKey(hwnd, 0x0d);
+                await CheckGoalEditorClosed(opened.Editor, card, opened.Selection, () =>
+                    Annual("7 / 14 本", 50, finishedIds) && daily.Text == "未开启" && ShortcutReflects("目标", "时长统计未开启"));
+                Require(await GoalSnapshot() == (false, dailyTarget, 14, true, original.TodayTime, original.TodayTarget,
+                    original.PreviousTime, original.PreviousTarget, original.Finished),
+                    "Saving the annual target recalculates progress, preserving the exact finished books, elapsed time and all daily settings.");
+            }
+
+            async Task<(Border Editor, TextBox Field, string[] Selection)> OpenGoalEditor(
+                Button anchor, string current, bool byKey)
+            {
+                var host = Named<FrameworkElement>(library, anchor.Name == "LibraryHomeDailyGoalButton"
+                    ? "LibraryHomeDailyGoalEditorHost" : "LibraryHomeAnnualGoalEditorHost");
+                var editor = Named<Border>(library, "LibraryHomeGoalEditor");
+                var field = Named<TextBox>(library, "LibraryHomeGoalInput");
+                var visible = VisibleWindows();
+                Require(anchor.IsVisible && anchor.IsEnabled && new ButtonAutomationPeer(anchor).GetPattern(PatternInterface.Invoke) != null &&
+                    anchor.Focus(), $"The actual {anchor.Name} card action accepts focus and exposes Invoke.");
+                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                var selection = shelf.SelectedItems.OfType<BookEntry>().Select(book => book.Id).ToArray();
+                if (byKey) PressKey(hwnd, 0x0d);
+                else Invoke(anchor);
+                await Wait(() => editor.IsVisible && host.IsAncestorOf(editor) && field.IsKeyboardFocused &&
+                    field.Text == current && field.SelectedText == current,
+                    $"The actual {anchor.Name} expands its Home card and selects the existing target", 5);
+                Require(HasLibraryHandle(field) && VisibleWindows().SequenceEqual(visible) && section.IsAncestorOf(host) &&
+                    section.IsVisible && !searchPanel.IsVisible,
+                    "The target editor and Home card share the existing library HWND and visible windows.");
+                return (editor, field, selection);
+            }
+
+            async Task CheckGoalEditorClosed(Border editor, Button anchor, string[] selection, Func<bool> viewUpdated)
+            {
+                await Wait(() => !editor.IsVisible && anchor.IsKeyboardFocused && section.IsVisible && viewUpdated(),
+                    $"Closing the card editor returns focus to {anchor.Name} and displays the expected Home progress", 6);
+                Require(HasLibraryHandle(anchor) &&
+                    shelf.SelectedItems.OfType<BookEntry>().Select(book => book.Id).SequenceEqual(selection),
+                    "The direct goal action preserves the native Home window and shelf selection.");
+            }
+
+            bool HasLibraryHandle(Visual control) => PresentationSource.FromVisual(control) is HwndSource source && source.Handle == hwnd;
+            static Window[] VisibleWindows() => Application.Current.Windows.OfType<Window>().Where(window => window.IsVisible).ToArray();
+
+            async Task<(bool Enabled, int Daily, int Annual, bool IncludePdf, long TodayTime, int TodayTarget, long PreviousTime,
+                int PreviousTarget, int Finished)> GoalSnapshot()
+            {
+                var query = (Task)Call(store, "GetReadingGoalsSnapshotAsync", today)!;
+                await query;
+                var snapshot = Read<object>(query, "Result");
+                var settings = Read<object>(snapshot, "Settings");
+                var week = Read<IEnumerable>(snapshot, "Week").Cast<object>().ToArray();
+                var todayRow = week.Single(day => Read<DateOnly>(day, "Day") == today);
+                var yesterday = week.Single(day => Read<DateOnly>(day, "Day") == today.AddDays(-1));
+                return (Read<bool>(settings, "Enabled"), Read<int>(settings, "DailyMinutes"), Read<int>(settings, "AnnualBooks"),
+                    Read<bool>(settings, "IncludePdf"), Read<long>(todayRow, "Milliseconds"), Read<int>(todayRow, "TargetMinutes"),
+                    Read<long>(yesterday, "Milliseconds"), Read<int>(yesterday, "TargetMinutes"), Read<int>(snapshot, "BooksFinished"));
+            }
+
+            async Task VerifyShortcutPage(bool withKeyboard, bool enabled, string reading, double progress)
             {
                 var header = Named<FrameworkElement>(library, "LibraryHeader");
                 var rect = Bounds(header, shortcut);
@@ -524,37 +656,44 @@ internal static partial class ReaderStartupSpreadSmoke
                 var offset = libraryScroll.VerticalOffset;
                 var selection = shelf.SelectedItems.OfType<BookEntry>().Select(book => book.Id).ToArray();
                 Require(offset > 0 && selection.Length > 0, "The shortcut is invoked while the Home shelf retains a selected book and nonzero scroll.");
-                var closeModal = library.Dispatcher.InvokeAsync(async () =>
-                {
-                    ReadingGoalsWindow? dialog = null;
-                    try
-                    {
-                        await Wait(() => (dialog = Application.Current.Windows.OfType<ReadingGoalsWindow>().SingleOrDefault(window =>
-                            ReferenceEquals(window.Owner, library) && window.IsVisible)) != null &&
-                            PresentationSource.FromVisual(dialog) is HwndSource,
-                            "The header shortcut opens the actual owned Reading Goals dialog", 5);
-                        var dialogHandle = ((HwndSource)PresentationSource.FromVisual(dialog!)!).Handle;
-                        Require(dialogHandle != 0 && dialogHandle != Handle(library) && Named<CheckBox>(dialog!, "EnableReadingGoals").IsChecked == enabled &&
-                            Named<TextBlock>(dialog!, "TodayReading").Text == reading &&
-                            Math.Abs(Named<ProgressBar>(dialog!, "TodayProgress").Value - progress) < .1,
-                            "The real dialog uses the same SQLite daily goal, elapsed reading and tracking setting.");
-                        Named<Button>(dialog!, "CancelReadingGoalsButton").Focus();
-                        PressKey(dialogHandle, 0x1b); // VK_ESCAPE on the actual modal HWND.
-                        await Wait(() => !dialog!.IsVisible, "Native Escape cancels the actual Reading Goals modal", 4);
-                    }
-                    finally
-                    {
-                        if (dialog is { IsVisible: true }) dialog.Close();
-                    }
-                }, DispatcherPriority.Background).Task.Unwrap();
+                var original = await GoalSnapshot();
+                var visible = VisibleWindows();
+                var host = Named<ContentControl>(library, "LibraryUtilityPageHost");
+                var back = Named<Button>(library, "LibraryUtilityBackButton");
                 if (withKeyboard) PressKey(hwnd, 0x0d); // VK_RETURN on the focused actual button.
                 else Invoke(shortcut);
-                await closeModal;
-                await Wait(() => library.IsActive && shortcut.IsKeyboardFocused,
-                    "Closing the goal dialog restores focus to the exact header shortcut", 5);
+                UserControl? page = null;
+                await Wait(() => host.IsVisible && (page = host.Content as UserControl) is { IsVisible: true } &&
+                    page.GetType().Name == "ReadingGoalsPage" && back.IsVisible && !section.IsVisible &&
+                    Named<Button>(page, "SaveReadingGoalsButton").IsEnabled,
+                    "The Home shortcut replaces the shelf with the loaded in-window Reading Goals page", 5);
+                var goalsPage = page!;
+                Require(HasLibraryHandle(goalsPage) && HasLibraryHandle(back) && VisibleWindows().SequenceEqual(visible) &&
+                    Named<CheckBox>(goalsPage, "EnableReadingGoals").IsChecked == enabled &&
+                    Named<TextBlock>(goalsPage, "TodayReading").Text == reading &&
+                    Math.Abs(Named<ProgressBar>(goalsPage, "TodayProgress").Value - progress) < .1,
+                    "Reading Goals shares the library HWND and displays the same SQLite daily goal, elapsed reading and tracking setting.");
+                if (withKeyboard)
+                {
+                    Require(Named<Button>(goalsPage, "CancelReadingGoalsButton").Focus(), "The in-window Cancel control accepts focus.");
+                    PressKey(hwnd, 0x1b);
+                }
+                else
+                {
+                    Invoke(Named<Button>(goalsPage, "SaveReadingGoalsButton"));
+                    var status = Named<TextBlock>(goalsPage, "SettingsStatus");
+                    await Wait(() => status.IsVisible && status.Text == "已保存阅读目标。" &&
+                        ReferenceEquals(host.Content, goalsPage) && HasLibraryHandle(goalsPage),
+                        "The real Save button confirms the update and leaves Reading Goals open in the library", 5);
+                    Invoke(back);
+                }
+                await Wait(() => library.IsActive && shortcut.IsKeyboardFocused && !host.IsVisible && section.IsVisible,
+                    "Returning from Reading Goals restores Home and focus to the exact header shortcut", 5);
+                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
                 Require(Math.Abs(libraryScroll.VerticalOffset - offset) < 1 &&
-                    shelf.SelectedItems.OfType<BookEntry>().Select(book => book.Id).SequenceEqual(selection),
-                    "Opening and canceling the header goal dialog preserves the exact Home scroll offset and shelf selection.");
+                    shelf.SelectedItems.OfType<BookEntry>().Select(book => book.Id).SequenceEqual(selection) &&
+                    VisibleWindows().SequenceEqual(visible) && await GoalSnapshot() == original,
+                    "Returning from the in-window page preserves Home scroll, shelf selection, visible windows and goal data.");
             }
 
             bool Annual(string value, double percent, string[] expectedIds) => annual.Text == value &&
@@ -685,7 +824,7 @@ internal static partial class ReaderStartupSpreadSmoke
         Task DateFinish(BookEntry entry, DateOnly day) => (Task)Call(store, "SetBookFinishedDateAsync", entry.Id, day)!;
 
         Task SaveGoals(bool enabled) => (Task)Call(store, "SaveReadingGoalsSettingsAsync",
-            Activator.CreateInstance(settingsType, Members, null, [enabled, dailyTarget, annualTarget, false], null)!, today)!;
+            Activator.CreateInstance(settingsType, Members, null, [enabled, dailyTarget, annualTarget, true], null)!, today)!;
 
         Array DayBatch(params (DateOnly Date, long Milliseconds)[] durations)
         {

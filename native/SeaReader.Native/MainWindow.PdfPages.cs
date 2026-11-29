@@ -124,9 +124,9 @@ public partial class MainWindow
 
     private void UpdateActivePdfPage()
     {
-        if (shownPanel == Panel.PdfPages)
+        if (IsPageNavigatorOpen)
         {
-            if (!switchingReaderFullScreen) JumpInput.Text = (pdfPage + 1).ToString(CultureInfo.InvariantCulture);
+            if (!switchingReaderFullScreen && !HasPageNavigatorDraft) SetPageNavigatorInput(pdfPage);
             UpdatePdfThumbnailSelection();
         }
     }
@@ -297,7 +297,7 @@ public partial class MainWindow
         catch (Exception error) { if (!token.IsCancellationRequested) ShowStatus(error.Message); }
         finally
         {
-            if (!token.IsCancellationRequested && shownPanel == Panel.PdfPages) UpdatePdfThumbnailSelection();
+            if (!token.IsCancellationRequested && IsPageNavigatorOpen) UpdatePdfThumbnailSelection();
         }
         return false;
 

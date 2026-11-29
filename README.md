@@ -42,6 +42,8 @@ Windows 可执行文件和应用窗口共用 SeaReader 的薄荷绿书本图标�
 
 「已读完」默认按完成月份从新到旧分组，每本书显示完成日期。未保存日期的旧书目列在「未记录日期」中。可从书卡菜单选择「编辑完成日期…」，输入 `YYYY-MM-DD` 或用日历选择。保存后，书目归入对应月份，年度阅读目标按修改后的日期统计。此书架的排序单独保存。[Apple Books 已读完收藏](https://support.apple.com/en-kw/guide/books/ibks33867842/mac)
 
+首页的「今日阅读」和「今年已读」可分别点「调整目标」，在卡片内设置分钟数或本数。按 `Enter` 保存，按 `Esc` 取消并回到原按钮。保存后立即按新目标计算进度，累计阅读时长和读完记录继续参与统计。完整的「阅读目标」页面在同一书库窗口内，可用标题旁的返回按钮回到书架。 [Apple Books 首页阅读目标](https://support.apple.com/en-lamr/guide/books/ibks7c41beea/mac)
+
 在书库顶部的「设置」或窄窗「更多」里，可选择启动时打开书库或上次阅读，以及导入单个文件后返回书库或立即打开。默认进入书库，单文件和批量导入后留在书库。选择上次阅读时会打开最近仍在继续阅读中的一本，沿用它已保存的位置。Windows 的「打开方式」和文件启动参数会直接打开指定文件。点书架上的书打开阅读窗口后，返回书库会保留该书的选中位置。[Apple Books 首页与继续阅读](https://support.apple.com/en-sa/guide/books/ibks5f526382/mac)
 
 同一书库窗口内，切回首页、分类或自建收藏时，会恢复之前浏览的书卡、选中项和已展开的书目。窗口宽度改变封面列数时，可接着浏览原书卡。从书卡按 `Ctrl+F` 搜索，按 `Esc` 回到之前的书卡和键盘焦点。各书架分别保存封面或列表模式与排序，旧版偏好作为首次进入的默认值。[Apple Books 书库显示和排序](https://support.apple.com/en-euro/guide/books/ibks4b6d6f7a/mac)
@@ -110,6 +112,8 @@ PDF 和固定版式 EPUB 在「视图」选「上下滚动」后，相邻原稿�
 
 `Ctrl+T` 打开电子书目录，PDF 用此键打开页码输入。分页阅读时，按 `Ctrl+Shift+T` 打开页码和缩略图，再用方向键和 `Enter` 跳转。触屏上也可用双指从纸面向内捏合，松开两指后打开缩略图，选中页面再跳转。TXT、可重排电子书和固定版式 EPUB 也可从「更多」打开。可重排正文的缩略图按当前字号、纸页和主题从已排好的页生成，后台继续确认页数时可浏览已出现的缩略图。PDF 和固定版式 EPUB 的预览使用原稿页。[Apple Books 快捷键和手势参考](https://support.apple.com/my-mm/guide/books/ibk0a716cf4-9a70-485b-9835-72e3c7ed6c29/mac)
 
+章节目录和页面导航都提供「固定」「分离」和关闭。固定后停在阅读窗口左侧。分离后可将导航窗口移到一旁并继续操作正文，或用「收回」返回阅读窗口。每本打开的书管理自己的导航，独立导航随所属阅读窗口关闭。
+
 支持原始双指手势的 Windows 11 精确式触控板也能打开缩略图。开启系统「捏合缩放」时，将指针放在书页上，在触控板上用两指向内收拢后松开。平移和滚动由 Windows 按系统设置处理。[Windows 精确式触控板手势](https://learn.microsoft.com/en-us/windows/win32/input-precisiontouchpad/registertouchpadcapable)
 
 从搜索、目录或页码连续跳转时，书页左下角保留最初阅读位置。可点击左下角或按 `Alt+Page Up` 回到原处，点击右下角或按 `Alt+Page Down` 回到刚才查看的位置。控制栏收起时也可往返。顺序翻页抵达返回目标时，页角按钮会收起。目录仍在定位时，关闭目录或切换到搜索会取消该次跳转。[Apple Books 阅读定位参考](https://support.apple.com/en-sa/guide/books/ibks5f526382/mac)
@@ -127,6 +131,8 @@ EPUB 含有原书页码表时，点击页码或按 `Ctrl+G`，再选择「原书
 阅读时点页顶「书签」或按 `Ctrl+D` 添加或取消当前页书签。点旁边的列表图标可查看本书书签，列表浮在按钮下方，按 `Esc` 关闭后焦点回到该按钮。`Ctrl+Shift+D` 和「更多 → 书签列表」也可打开列表。字号或单双页布局变化后，当前页仍能识别落在本页的原书签。列表显示对应的原文片段和当前排版的页码，PDF 显示原始页码。可重排正文支持 `Ctrl++` 和 `Ctrl+−` 调整字号，`Ctrl+0` 恢复默认字号。[Apple Books 书签操作](https://support.apple.com/en-gb/guide/books/ibks5f526382/8.0/mac/26) · [Apple Books 快捷键参考](https://support.apple.com/en-asia/guide/books/ibk0a716cf4-9a70-485b-9835-72e3c7ed6c29/mac)
 
 书签跳转会等待目标页就绪，再关闭列表并记录页角返回位置。定位期间按 `Esc`、切换阅读工具或选中另一条书签，可以取消这次跳转并保留正在读的页面和续读位置。
+
+在「Aa 排版」右击字号按钮或滑块可选择「恢复默认字号」。也可聚焦字号控件后按 `Shift+F10` 打开菜单。字号恢复为 18 DIP，随后可在同一个浮层继续调整排版。 [Apple Books 字号菜单](https://support.apple.com/en-tj/guide/books/ibks8923126d/mac)
 
 EPUB 声明从右向左翻页时，双页从右页读起，点左页边缘或按左方向键前进。页码、目录和续读仍按书籍的章节顺序计算。[Apple Books 资产指南](https://help.apple.com/itc/booksassetguide/en.lproj/itc078b6673e.html)
 
@@ -176,7 +182,7 @@ GitHub Actions 的「Build and verify Windows native SeaReader」从当前源码
 
 - PDF 支持原页查看、缩放、文本选取和全文搜索。扫描页可在「工具 → OCR」识别，并保存文字供搜索。
 - OCR 自带中、英、日模型。翻译支持中、英、日互译，首次使用时按方向下载模型，下载后可离线翻译。
-- 在书库打开「订阅下载」，可查看 RSS 和 OPDS 目录，预览下载内容并导入书库。
+- 从书库导航可进入「订阅」和「下载」。RSS、OPDS、下载任务、临时预览及清理确认都在同一个书库窗口内。返回可继续浏览此前的书架和选中书目。
 
 ## 旧版 Electron 内测版
 

@@ -23,7 +23,7 @@ public partial class MainWindow
     private bool pdfThumbnailsEnabled;
     private bool pdfThumbnailRefreshQueued;
 
-    private bool CanLoadPdfThumbnails => !closing && pdfThumbnailsEnabled && shownPanel == Panel.PdfPages &&
+    private bool CanLoadPdfThumbnails => !closing && pdfThumbnailsEnabled && IsPageNavigatorOpen &&
         PdfThumbnailList is { IsVisible: true } && reading is { IsCancellationRequested: false } &&
         (pdfThumbnailBook != null && ReferenceEquals(pdfThumbnailBook, pdf) ||
             HasCurrentReflowThumbnails && (!verticalThumbnailIndex.HasValue || ReadVerticalThumbnailSource().HasValue));
@@ -34,7 +34,7 @@ public partial class MainWindow
 
     private void DisplayPdfThumbnails()
     {
-        if (pdf is not { } source || shownPanel != Panel.PdfPages) return;
+        if (pdf is not { } source || !IsPageNavigatorOpen) return;
         if (!ReferenceEquals(pdfThumbnailBook, source))
         {
             ResetPdfThumbnails();
@@ -44,6 +44,7 @@ public partial class MainWindow
         }
 
         SetPageNavigatorScope(chapterLocal: false);
+        JumpInput.IsEnabled = PdfThumbnailList.IsEnabled = true;
         pdfThumbnailsEnabled = true;
         SetCurrentPdfThumbnail(scroll: true);
         QueuePdfThumbnailRefresh();
@@ -79,7 +80,7 @@ public partial class MainWindow
 
     private void UpdatePdfThumbnailSelection()
     {
-        if (shownPanel != Panel.PdfPages || pdf == null || !ReferenceEquals(pdfThumbnailBook, pdf)) return;
+        if (!IsPageNavigatorOpen || pdf == null || !ReferenceEquals(pdfThumbnailBook, pdf)) return;
         pdfThumbnailsEnabled = true;
         SetCurrentPdfThumbnail(scroll: pdfThumbnailCurrent != pdfPage);
         QueuePdfThumbnailRefresh();

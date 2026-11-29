@@ -1,7 +1,9 @@
 using Microsoft.Win32;
 using System.Diagnostics;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -21,6 +23,7 @@ public partial class MainWindow
     private bool readingGoalsOpeningBook;
     private bool readingGoalsSettingsLoaded;
     private bool savingReadingGoals;
+    private Button? homeGoalLauncher;
     private bool watchingReadingGoalsSession;
     private bool readingGoalsSessionAvailable = true;
     private int readingGoalsTicks;
@@ -164,7 +167,7 @@ public partial class MainWindow
             if (closing || version != homeReadingGoalsVersion || !LibraryHomeGoalsSection.IsVisible ||
                 today != ReadingGoalsToday()) return;
 
-            var duration = ReadingGoalsWindow.ReadingDuration(milliseconds);
+            var duration = ReadingGoalsPage.ReadingDuration(milliseconds);
             var progress = settings.Enabled ? HomeGoalPercentage(milliseconds, settings.DailyMinutes * ReadingMinuteMilliseconds) : 0;
             LibraryHomeDailyValue.Text = settings.Enabled ? duration : "未开启";
             LibraryHomeDailyDetail.Text = settings.Enabled ? $"每日目标 {settings.DailyMinutes} 分钟" : "开启后记录阅读时长";
@@ -289,57 +292,201 @@ public partial class MainWindow
 
     private async void OnShowReadingGoals(object sender, RoutedEventArgs e)
     {
-        if (closing || openingReadingGoals) return;
-        var fromShortcut = ReferenceEquals(sender, LibraryHomeGoalsShortcut);
-        var restoreShortcutFocus = fromShortcut && LibraryHomeGoalsShortcut.IsKeyboardFocused;
-        CloseLibraryNavigation(restoreFocus: true);
+        if (closing || openingReadingGoals || savingReadingGoals) return;
+        if (LibraryUtilityPageHost.Content is ReadingGoalsPage)
+        {
+            CloseLibraryNavigation();
+            LibraryUtilityBackButton.Focus();
+            return;
+        }
+
+        var page = new ReadingGoalsPage(SaveReadingGoalsPageAsync, () => CloseLibraryUtilityPage());
+        ShowLibraryUtilityPage(LibraryUtilityPage.ReadingGoals, page, sender as FrameworkElement);
         openingReadingGoals = true;
         try
         {
             await FlushReadingGoalTimeWithRetryAsync();
             var snapshot = await store.GetReadingGoalsSnapshotAsync(ReadingGoalsToday());
-            if (closing || !LibrarySurface.IsVisible || fromShortcut && !LibraryHomeGoalsShortcut.IsVisible) return;
+            if (closing || !ReferenceEquals(LibraryUtilityPageHost.Content, page)) return;
             ApplyReadingGoalsSettings(snapshot.Settings);
-            var goals = new ReadingGoalsWindow(snapshot, this);
-            var result = goals.ShowDialog();
-            if (restoreShortcutFocus && IsActive && !closing && LibraryHomeGoalsShortcut.IsVisible)
-                LibraryHomeGoalsShortcut.Focus();
-            if (result != true || goals.Settings is not { } settings || settings == snapshot.Settings) return;
-            savingReadingGoals = true;
-            RefreshReadingGoalsTracking();
-            readingGoalsWrite = SaveReadingGoalsAfterAsync(readingGoalsWrite, settings);
-            await readingGoalsWrite;
+            page.DisplaySnapshot(snapshot);
         }
-        catch (Exception error) { if (!closing) SetLibraryStatus(error.Message); }
+        catch (Exception error) { if (!closing && ReferenceEquals(LibraryUtilityPageHost.Content, page)) page.SetStatus(error.Message); }
+        finally { openingReadingGoals = false; }
+    }
+
+    private async Task<ReadingGoalsSnapshot?> SaveReadingGoalsPageAsync(ReadingGoalsSettings settings)
+    {
+        if (closing || savingReadingGoals) return null;
+        savingReadingGoals = true;
+        try
+        {
+            var save = SaveReadingGoalsAfterAsync(readingGoalsWrite, settings);
+            readingGoalsWrite = save;
+            return await save;
+        }
         finally
         {
-            openingReadingGoals = false;
-            if (savingReadingGoals)
-            {
-                savingReadingGoals = false;
-                RefreshReadingGoalsTracking();
-            }
+            savingReadingGoals = false;
+            RefreshReadingGoalsTracking();
         }
     }
 
-    private async Task SaveReadingGoalsAfterAsync(Task prior, ReadingGoalsSettings settings)
+    private async void OnOpenHomeGoalEditor(object sender, RoutedEventArgs e)
+    {
+        if (closing || openingReadingGoals || savingReadingGoals || sender is not Button launcher) return;
+        if (ReferenceEquals(homeGoalLauncher, launcher))
+        {
+            CloseHomeGoalEditor();
+            return;
+        }
+        CloseHomeGoalEditor(restoreFocus: false);
+        openingReadingGoals = true;
+        try
+        {
+            var settings = await store.LoadReadingGoalsSettingsAsync();
+            if (closing || !IsActive || !launcher.IsVisible) return;
+
+            bool daily = ReferenceEquals(launcher, LibraryHomeDailyGoalButton);
+            var host = daily ? LibraryHomeDailyGoalEditorHost : LibraryHomeAnnualGoalEditorHost;
+            if (!ReferenceEquals(LibraryHomeGoalEditor.Parent, host))
+            {
+                ((Grid)LibraryHomeGoalEditor.Parent).Children.Remove(LibraryHomeGoalEditor);
+                host.Children.Add(LibraryHomeGoalEditor);
+            }
+            homeGoalLauncher = launcher;
+            LibraryHomeGoalHeading.Text = daily ? "每日阅读目标" : "年度阅读目标";
+            LibraryHomeGoalUnit.Text = daily ? "分钟" : "本";
+            LibraryHomeGoalInput.Text = (daily ? settings.DailyMinutes : settings.AnnualBooks).ToString(CultureInfo.InvariantCulture);
+            AutomationProperties.SetName(LibraryHomeGoalInput, daily ? "每日目标分钟数" : "年度目标本数");
+            SetHomeGoalStatus("");
+            LibraryHomeGoalEditor.Visibility = Visibility.Visible;
+            LibraryHomeGoalEditor.UpdateLayout();
+            LibraryHomeGoalInput.Focus();
+            LibraryHomeGoalInput.SelectAll();
+            LibraryHomeGoalEditor.BringIntoView();
+        }
+        catch (Exception error) { if (!closing) SetLibraryStatus(error.Message); }
+        finally { openingReadingGoals = false; }
+    }
+
+    private void OnHomeGoalsVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false) CloseHomeGoalEditor(restoreFocus: false);
+    }
+
+    private void OnCancelHomeGoalEditor(object sender, RoutedEventArgs e) => CloseHomeGoalEditor();
+
+    private void CloseHomeGoalEditor(bool restoreFocus = true)
+    {
+        if (homeGoalLauncher is not { } launcher) return;
+        homeGoalLauncher = null;
+        LibraryHomeGoalEditor.Visibility = Visibility.Collapsed;
+        if (restoreFocus && !closing && IsActive && launcher.IsVisible) launcher.Focus();
+    }
+
+    private async void OnHomeGoalEditorKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            if (!savingReadingGoals) CloseHomeGoalEditor();
+        }
+        else if (e.Key == Key.Enter && LibraryHomeGoalInput.IsKeyboardFocusWithin)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) await SaveHomeGoalEditorAsync();
+        }
+    }
+
+    private async void OnSaveHomeGoalEditor(object sender, RoutedEventArgs e) => await SaveHomeGoalEditorAsync();
+
+    private async Task SaveHomeGoalEditorAsync()
+    {
+        if (closing || savingReadingGoals || homeGoalLauncher is not { } launcher) return;
+        bool daily = ReferenceEquals(launcher, LibraryHomeDailyGoalButton);
+        if (!ReadingGoalsPage.TryParseGoal(LibraryHomeGoalInput.Text, daily ? 1440 : 9999, out int target))
+        {
+            SetHomeGoalStatus(daily ? "请输入 1 到 1440 分钟。" : "请输入 1 到 9999 本。");
+            LibraryHomeGoalInput.Focus();
+            LibraryHomeGoalInput.SelectAll();
+            return;
+        }
+
+        savingReadingGoals = true;
+        LibraryHomeGoalSaveButton.IsEnabled = LibraryHomeGoalCancelButton.IsEnabled = false;
+        LibraryHomeGoalInput.IsReadOnly = true;
+        SetHomeGoalStatus("");
+        try
+        {
+            var save = SaveHomeGoalAfterAsync(readingGoalsWrite, daily, target);
+            readingGoalsWrite = save;
+            if (await save) CloseHomeGoalEditor();
+        }
+        finally
+        {
+            savingReadingGoals = false;
+            LibraryHomeGoalSaveButton.IsEnabled = LibraryHomeGoalCancelButton.IsEnabled = true;
+            LibraryHomeGoalInput.IsReadOnly = false;
+        }
+    }
+
+    private async Task<bool> SaveHomeGoalAfterAsync(Task prior, bool daily, int target)
     {
         await prior;
         try
         {
-            await store.SaveReadingGoalsSettingsAsync(settings, ReadingGoalsToday());
-            if (!closing)
-            {
-                ApplyReadingGoalsSettings(settings);
-                RequestHomeReadingGoalProgress();
-            }
-            readingWindows?.ApplySharedReadingGoalsSettings(this, settings);
+            var settings = await store.SaveHomeReadingGoalAsync(daily, target, ReadingGoalsToday());
+            ApplySavedReadingGoals(settings);
+            return true;
         }
-        catch (Exception error) { if (!closing) SetLibraryStatus(error.Message); }
+        catch (Exception error)
+        {
+            if (homeGoalLauncher != null) SetHomeGoalStatus(error.Message);
+            else if (!closing) SetLibraryStatus(error.Message);
+            return false;
+        }
+    }
+
+    private void SetHomeGoalStatus(string message)
+    {
+        if (LibraryHomeGoalStatus.Text == message) return;
+        LibraryHomeGoalStatus.Text = message;
+        LibraryHomeGoalStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (LibraryHomeGoalStatus.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(LibraryHomeGoalStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    private async Task<ReadingGoalsSnapshot?> SaveReadingGoalsAfterAsync(Task prior, ReadingGoalsSettings settings)
+    {
+        await prior;
+        try
+        {
+            var today = ReadingGoalsToday();
+            await store.SaveReadingGoalsSettingsAsync(settings, today);
+            ApplySavedReadingGoals(settings);
+            return await store.GetReadingGoalsSnapshotAsync(today);
+        }
+        catch (Exception error)
+        {
+            Trace.TraceWarning($"Unable to save reading goals: {error.Message}");
+            return null;
+        }
+    }
+
+    private void ApplySavedReadingGoals(ReadingGoalsSettings settings)
+    {
+        if (!closing)
+        {
+            ApplyReadingGoalsSettings(settings);
+            RequestHomeReadingGoalProgress();
+        }
+        readingWindows?.ApplySharedReadingGoalsSettings(this, settings);
     }
 
     private async Task FinishReadingGoalsAsync()
     {
+        CloseHomeGoalEditor(restoreFocus: false);
         homeReadingGoalsDayTimer?.Stop();
         RefreshReadingGoalsTracking();
         if (watchingReadingGoalsSession)

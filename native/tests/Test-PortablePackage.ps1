@@ -121,6 +121,7 @@ function Assert-ReaderProbe([string]$Name, [string]$LogName, [string]$Title, [st
 if ($VerifyReaderTitlebar) { Assert-ReaderProbe 'ReaderTitlebarSmoke' 'reader-titlebar.log' 'Reader title bar smoke' }
 if ($VerifyStartupSpread) {
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-library-recent-focus.log' 'Library recent-order focus smoke' 'library-recent-focus'
+    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'library-transfer.log' 'Library subscriptions and downloads smoke' 'library-transfer'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-home-reading-goals.log' 'Home modules and themes smoke' 'home-reading-goals'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-mixed-flow.log' 'Reader mixed and per-book flow smoke' 'mixed-flow'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-novel-contents.log' 'Reader TXT chapter navigation smoke' 'novel-contents'

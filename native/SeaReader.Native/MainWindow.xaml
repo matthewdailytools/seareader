@@ -126,6 +126,16 @@
             <Setter Property="CornerRadius" Value="9"/>
             <Setter Property="Padding" Value="2,1"/>
         </Style>
+        <Style x:Key="ReaderNavigatorActions" TargetType="StackPanel">
+            <Setter Property="DockPanel.Dock" Value="Right"/>
+            <Setter Property="Orientation" Value="Horizontal"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Border}}" Value="compact">
+                    <Setter Property="DockPanel.Dock" Value="Bottom"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="ReaderHeaderGlyph" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
             <Setter Property="FontSize" Value="16"/>
@@ -1095,6 +1105,13 @@
                             <Path Width="15" Height="13" Stretch="Uniform" StrokeThickness="1.4" StrokeLineJoin="Round"
                                   Stroke="{DynamicResource LibraryInk}" Data="M1,1 H15 V13 H1 Z M6,1 V13 M2.5,4 H4.5 M2.5,7 H4.5"/>
                         </Button>
+                        <Button x:Name="LibraryUtilityBackButton" DockPanel.Dock="Left" Width="34" Padding="0" Margin="0,0,8,0"
+                                Visibility="Collapsed" Style="{StaticResource LibraryButton}" Click="OnBackFromLibraryUtility"
+                                ToolTip="返回书库（Esc）" ToolTipService.ShowsToolTipOnKeyboardFocus="True"
+                                AutomationProperties.Name="返回书库">
+                            <Path Width="14" Height="13" Stretch="Uniform" StrokeThickness="1.5" StrokeLineJoin="Round"
+                                  Stroke="{DynamicResource LibraryInk}" Data="M13,7 H2 M7,2 L2,7 L7,12"/>
+                        </Button>
                         <Button DockPanel.Dock="Right" Click="OnImport" Style="{StaticResource LibraryPrimaryButton}" Content="导入"
                                 ToolTip="导入文件（Ctrl+O）" AutomationProperties.AcceleratorKey="Ctrl+O"/>
                         <Button x:Name="LibraryMoreToolsButton" DockPanel.Dock="Right" Click="OnLibraryWorkflowSettings"
@@ -1629,7 +1646,7 @@
                                 Visibility="{Binding Visibility, ElementName=LibraryHomeGoalsSection}"/>
                         <Border x:Name="LibraryHomeGoalsFrame" Style="{StaticResource LibraryHomeSectionFrame}"
                                 Visibility="{Binding Visibility, ElementName=LibraryHomeGoalsSection}">
-                            <StackPanel x:Name="LibraryHomeGoalsSection" Visibility="Collapsed">
+                            <StackPanel x:Name="LibraryHomeGoalsSection" Visibility="Collapsed" IsVisibleChanged="OnHomeGoalsVisibilityChanged">
                                 <DockPanel Margin="0,0,0,9">
                                     <Button x:Name="LibraryHomeGoalsButton" DockPanel.Dock="Right" Click="OnShowReadingGoals"
                                             Style="{StaticResource LibraryRailButton}" Content="目标设置" AutomationProperties.Name="阅读目标设置"/>
@@ -1638,19 +1655,52 @@
                                 </DockPanel>
                                 <Border Style="{StaticResource LibraryHomeGoalCard}" Background="{DynamicResource LibraryRecent}">
                                     <StackPanel>
-                                        <TextBlock Text="今日阅读" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"/>
+                                        <DockPanel>
+                                            <Button x:Name="LibraryHomeDailyGoalButton" DockPanel.Dock="Right" Content="调整目标"
+                                                    Style="{StaticResource LibraryRailButton}" Margin="0" Padding="6,2"
+                                                    AutomationProperties.Name="调整每日阅读目标" Click="OnOpenHomeGoalEditor"/>
+                                            <TextBlock Text="今日阅读" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                       AutomationProperties.HeadingLevel="Level3"/>
+                                        </DockPanel>
                                         <TextBlock x:Name="LibraryHomeDailyValue" FontSize="23" FontWeight="SemiBold" Margin="0,4,0,0"
                                                    TextWrapping="Wrap"/>
                                         <TextBlock x:Name="LibraryHomeDailyDetail" Foreground="{DynamicResource LibraryQuiet}" FontSize="12"
                                                    TextWrapping="Wrap" Margin="0,2,0,0"/>
                                         <ProgressBar x:Name="LibraryHomeDailyProgress" Style="{StaticResource LibraryHomeGoalProgress}"
                                                      AutomationProperties.Name="今日阅读目标完成比例"/>
+                                        <Grid x:Name="LibraryHomeDailyGoalEditorHost">
+                                            <Border x:Name="LibraryHomeGoalEditor" Visibility="Collapsed" Margin="0,9,0,0" Padding="13"
+                                                    CornerRadius="9" Background="{DynamicResource LibraryPaper}" BorderBrush="{DynamicResource LibraryRule}"
+                                                    BorderThickness="1" TextElement.Foreground="{DynamicResource LibraryInk}"
+                                                    PreviewKeyDown="OnHomeGoalEditorKeyDown">
+                                                <StackPanel MaxWidth="340" HorizontalAlignment="Left" MinWidth="200">
+                                                    <TextBlock x:Name="LibraryHomeGoalHeading" FontWeight="SemiBold"/>
+                                                    <DockPanel Margin="0,6,0,0">
+                                                        <TextBlock x:Name="LibraryHomeGoalUnit" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                        <TextBox x:Name="LibraryHomeGoalInput" MaxLength="12" Padding="6,3"
+                                                                 Background="{DynamicResource LibraryCanvas}" BorderBrush="{DynamicResource LibraryRule}"
+                                                                 Foreground="{DynamicResource LibraryInk}"/>
+                                                    </DockPanel>
+                                                    <TextBlock x:Name="LibraryHomeGoalStatus" Visibility="Collapsed" Margin="0,6,0,0" TextWrapping="Wrap"
+                                                               AutomationProperties.LiveSetting="Polite"/>
+                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                                                        <Button x:Name="LibraryHomeGoalCancelButton" Content="取消" Style="{StaticResource LibraryButton}"
+                                                                Click="OnCancelHomeGoalEditor"/>
+                                                        <Button x:Name="LibraryHomeGoalSaveButton" Content="保存" Style="{StaticResource LibraryPrimaryButton}"
+                                                                Click="OnSaveHomeGoalEditor"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
                                     </StackPanel>
                                 </Border>
                                 <Border x:Name="LibraryHomeGoalsCardBridge" Style="{StaticResource LibraryHomeGutter}" Height="11"/>
                                 <Border Style="{StaticResource LibraryHomeGoalCard}">
                                     <StackPanel>
                                         <DockPanel>
+                                            <Button x:Name="LibraryHomeAnnualGoalButton" DockPanel.Dock="Right" Content="调整目标"
+                                                    Style="{StaticResource LibraryRailButton}" Margin="4,0,0,0" Padding="6,2"
+                                                    AutomationProperties.Name="调整年度阅读目标" Click="OnOpenHomeGoalEditor"/>
                                             <Button x:Name="LibraryHomeAnnualMoreButton" DockPanel.Dock="Right" Visibility="Collapsed"
                                                     Click="OnShowMoreHomeAnnualBooks" Content="显示更多" Style="{StaticResource LibraryRailButton}"
                                                     Margin="0" Padding="6,2" AutomationProperties.Name="显示更多今年读完的书"/>
@@ -1663,6 +1713,7 @@
                                                    TextWrapping="Wrap" Margin="0,2,0,0"/>
                                         <ProgressBar x:Name="LibraryHomeAnnualProgress" Style="{StaticResource LibraryHomeGoalProgress}"
                                                      AutomationProperties.Name="年度读完目标完成比例"/>
+                                        <Grid x:Name="LibraryHomeAnnualGoalEditorHost"/>
                                         <TextBlock x:Name="LibraryHomeAnnualEmpty" Visibility="Collapsed" Text="今年还没有读完的书"
                                                    Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap" Margin="0,11,0,0"/>
                                         <ItemsControl x:Name="LibraryHomeAnnualBooks" Visibility="Collapsed" Margin="0,8,0,0"
@@ -1724,6 +1775,8 @@
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+                <ContentControl x:Name="LibraryUtilityPageHost" Grid.Row="3" Visibility="Collapsed"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
             </Grid>
         </Grid>
 
@@ -2204,7 +2257,7 @@
                     HorizontalAlignment="Left" VerticalAlignment="Top" Width="310" MaxHeight="440" Margin="12,52,0,0"
                     Padding="10" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource BorderInk}"
                     Background="{DynamicResource ToolbarSurface}" AutomationProperties.Name="本书目录"
-                    GotKeyboardFocus="OnContentsGotKeyboardFocus">
+                    GotKeyboardFocus="OnReaderNavigatorGotKeyboardFocus">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -2212,12 +2265,17 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <DockPanel Margin="2,0,0,6">
-                        <Button x:Name="ContentsCloseButton" DockPanel.Dock="Right" Style="{StaticResource ReaderAction}"
-                                Content="×" FontSize="17" Padding="7,1" ToolTip="关闭目录"
-                                AutomationProperties.Name="关闭目录" Click="OnCloseContents"/>
-                        <Button x:Name="ContentsPinButton" DockPanel.Dock="Right" Style="{StaticResource ReaderAction}"
-                                Content="固定" FontSize="12" Padding="6,2" Margin="0,0,3,0" ToolTip="将目录固定到左侧"
-                                AutomationProperties.Name="将目录固定到左侧" Click="OnToggleContentsPin"/>
+                        <StackPanel Style="{StaticResource ReaderNavigatorActions}">
+                            <Button x:Name="ContentsPinButton" Tag="Contents" Style="{StaticResource ReaderAction}"
+                                    Content="固定" ToolTip="将目录固定到左侧"
+                                    AutomationProperties.Name="将目录固定到左侧" Click="OnToggleReaderNavigatorPin"/>
+                            <Button x:Name="ContentsDetachButton" Tag="Contents" Style="{StaticResource ReaderAction}"
+                                    Content="分离" ToolTip="在独立窗口中打开目录"
+                                    AutomationProperties.Name="在独立窗口中打开目录" Click="OnToggleDetachedReaderNavigator"/>
+                            <Button x:Name="ContentsCloseButton" Tag="Contents" Style="{StaticResource ReaderAction}"
+                                    Content="×" FontSize="17" Padding="7,1" ToolTip="关闭目录"
+                                    AutomationProperties.Name="关闭目录" Click="OnCloseReaderNavigator"/>
+                        </StackPanel>
                         <TextBlock x:Name="ContentsHeading" Text="目录" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
                                    Foreground="{DynamicResource MainInk}" AutomationProperties.HeadingLevel="Level2"/>
                     </DockPanel>
@@ -2309,7 +2367,8 @@
             <Border x:Name="PdfNavigationPanel" Grid.RowSpan="2" Panel.ZIndex="4" Visibility="Collapsed"
                     HorizontalAlignment="Left" VerticalAlignment="Top" Width="236" MaxHeight="360" Margin="12,52,0,0"
                     Padding="10" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource BorderInk}"
-                    Background="{DynamicResource ToolbarSurface}" AutomationProperties.Name="页面导航">
+                    Background="{DynamicResource ToolbarSurface}" AutomationProperties.Name="页面导航"
+                    GotKeyboardFocus="OnReaderNavigatorGotKeyboardFocus">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -2318,14 +2377,24 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <DockPanel Margin="2,0,0,6">
-                        <Button DockPanel.Dock="Right" Style="{StaticResource ReaderAction}" Content="×" FontSize="17"
-                                Padding="7,1" AutomationProperties.Name="关闭页面导航" Click="OnClosePanel"/>
+                        <StackPanel Style="{StaticResource ReaderNavigatorActions}">
+                            <Button x:Name="PageNavigatorPinButton" Tag="PdfPages" Style="{StaticResource ReaderAction}"
+                                    Content="固定" ToolTip="将页面导航固定到左侧"
+                                    AutomationProperties.Name="将页面导航固定到左侧" Click="OnToggleReaderNavigatorPin"/>
+                            <Button x:Name="PageNavigatorDetachButton" Tag="PdfPages" Style="{StaticResource ReaderAction}"
+                                    Content="分离" ToolTip="在独立窗口中打开页面导航"
+                                    AutomationProperties.Name="在独立窗口中打开页面导航" Click="OnToggleDetachedReaderNavigator"/>
+                            <Button x:Name="PageNavigatorCloseButton" Tag="PdfPages" Style="{StaticResource ReaderAction}"
+                                    Content="×" FontSize="17" Padding="7,1" ToolTip="关闭页面导航"
+                                    AutomationProperties.Name="关闭页面导航" Click="OnCloseReaderNavigator"/>
+                        </StackPanel>
                         <TextBlock x:Name="PageNavigatorTitle" Text="页面" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
                                    Foreground="{DynamicResource MainInk}" AutomationProperties.HeadingLevel="Level2"/>
                     </DockPanel>
                     <DockPanel x:Name="JumpPanel" Grid.Row="1" Margin="2,0,0,9">
                         <Button DockPanel.Dock="Right" Style="{StaticResource ReaderAction}" Content="前往"
-                                Margin="5,0,0,0" ToolTip="前往输入的页码" Click="OnJump"/>
+                                Margin="5,0,0,0" ToolTip="前往输入的页码" Click="OnJump"
+                                IsEnabled="{Binding IsEnabled, ElementName=JumpInput}"/>
                         <Grid>
                             <TextBox x:Name="JumpInput" AutomationProperties.Name="前往页码" PreviewKeyDown="OnJumpKey"
                                      VerticalContentAlignment="Center" MaxLength="10" InputScope="Digits"
@@ -3052,6 +3121,10 @@
                             <ResourceDictionary.MergedDictionaries>
                                 <ResourceDictionary Source="ReaderAppearanceControls.xaml"/>
                             </ResourceDictionary.MergedDictionaries>
+                            <ContextMenu x:Key="ReaderFontSizeContextMenu" x:Shared="False" Closed="OnReaderFontSizeMenuClosed">
+                                <MenuItem Header="恢复默认字号" InputGestureText="Ctrl+0" Click="OnResetReaderFontSize"
+                                          AutomationProperties.AutomationId="ReaderResetFontSizeMenuItem"/>
+                            </ContextMenu>
                             <Style TargetType="Slider" BasedOn="{StaticResource ReaderProgressSlider}">
                                 <Setter Property="Background" Value="{DynamicResource ReaderFieldBorder}"/>
                                 <Setter Property="FocusVisualStyle" Value="{StaticResource ReaderAppearanceFocus}"/>
@@ -3123,17 +3196,23 @@
                                     <Button x:Name="FontSizeDecreaseButton" Grid.Column="1" Content="−" Tag="-1"
                                             Style="{StaticResource ReaderAction}" Width="30" MinHeight="30" Padding="0"
                                             FontSize="16" Margin="0" AutomationProperties.Name="减小字号"
-                                            ToolTip="减小字号（Ctrl+−）" Click="OnStepFontSize"/>
+                                            ToolTip="减小字号（Ctrl+−），右键可恢复默认字号" Click="OnStepFontSize"
+                                            ContextMenu="{StaticResource ReaderFontSizeContextMenu}" ContextMenuService.ShowOnDisabled="True"
+                                            ContextMenuOpening="OnReaderFontSizeMenuOpening"/>
                                     <Slider x:Name="FontSizeSlider" Grid.Column="2" VerticalAlignment="Center" Margin="8,0,4,0"
                                             Minimum="12" Maximum="44" TickFrequency="1" IsSnapToTickEnabled="True"
                                             AutomationProperties.Name="字号" AutomationProperties.HelpText="Ctrl+加号增大，Ctrl+减号缩小，Ctrl+0 恢复默认字号。"
+                                            ContextMenu="{StaticResource ReaderFontSizeContextMenu}" ContextMenuService.ShowOnDisabled="True"
+                                            ContextMenuOpening="OnReaderFontSizeMenuOpening"
                                             ValueChanged="OnFontSizeChanged"/>
                                     <TextBlock x:Name="FontSizeLabel" Grid.Column="3" MinWidth="27" VerticalAlignment="Center"
                                                TextAlignment="Center" Foreground="{DynamicResource MutedInk}" Text="18"/>
                                     <Button x:Name="FontSizeIncreaseButton" Grid.Column="4" Content="+" Tag="1"
                                             Style="{StaticResource ReaderAction}" Width="30" MinHeight="30" Padding="0"
                                             FontSize="16" Margin="0" AutomationProperties.Name="增大字号"
-                                            ToolTip="增大字号（Ctrl+加号）" Click="OnStepFontSize"/>
+                                            ToolTip="增大字号（Ctrl+加号），右键可恢复默认字号" Click="OnStepFontSize"
+                                            ContextMenu="{StaticResource ReaderFontSizeContextMenu}" ContextMenuService.ShowOnDisabled="True"
+                                            ContextMenuOpening="OnReaderFontSizeMenuOpening"/>
                                 </Grid>
                                 <StackPanel x:Name="PdfAppearancePanel" Visibility="Collapsed" Margin="0,0,0,7">
                                     <DockPanel>

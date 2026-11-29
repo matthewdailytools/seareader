@@ -11,32 +11,12 @@ public partial class MainWindow
 {
     private Popup? readerPageTurnMenu;
 
-    private void OnSubscriptions(object sender, RoutedEventArgs e)
-    {
-        CloseLibraryNavigation(restoreFocus: true);
-        bool downloads = sender is Button { Tag: "Downloads" };
-        if (subscriptionsWindow != null)
-        {
-            subscriptionsWindow.SelectSection(downloads);
-            subscriptionsWindow.Activate();
-            return;
-        }
-
-        var window = new SubscriptionWindow(store, OpenDownloadedBookAsync, refreshLibrary: ReloadLibraryAsync)
-        {
-            Owner = this
-        };
-        window.SelectSection(downloads);
-        subscriptionsWindow = window;
-        window.Closed += (_, _) => subscriptionsWindow = null;
-        window.Show();
-    }
-
     private async Task OpenDownloadedBookAsync(string id)
     {
         await ReloadLibraryAsync();
         var downloaded = books.FirstOrDefault(entry => entry.Id == id);
         if (downloaded == null) throw new InvalidOperationException("书库中找不到这本书。");
+        CloseLibraryUtilityPage(restoreFocus: false);
         await OpenLibraryBookAsync(downloaded);
         if (readingWindows == null) Activate();
     }

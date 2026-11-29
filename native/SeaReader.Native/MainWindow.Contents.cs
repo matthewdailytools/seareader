@@ -24,7 +24,7 @@ public partial class MainWindow
     private readonly Dictionary<int, Task<IReadOnlyDictionary<string, EpubAnchor>>> contentsAnchors = [];
     private bool contentsRefreshQueued;
     private bool contentsPinned;
-    private bool IsContentsOpen => contentsPinned || shownPanel == Panel.Contents;
+    private bool IsContentsOpen => shownPanel == Panel.Contents || IsPersistentNavigator(Panel.Contents);
     private double ContentsDockInset => ReaderStage.Margin.Left;
     private bool HasTextNovelContents => text != null && epub == null && pdf == null;
     private bool CanShowBookContents => epub != null || HasTextNovelContents;
@@ -32,16 +32,6 @@ public partial class MainWindow
     private void PlaceContentsPanel()
     {
         const double inset = 12;
-        if (contentsPinned)
-        {
-            var sidebarWidth = Math.Clamp(Math.Round(ReaderSurface.ActualWidth * .27), 148, 272);
-            var sidebarTop = Math.Max(45, ReaderHeaderBottom() + 7);
-            var margin = new Thickness(inset, sidebarTop, 0, inset);
-            if (ContentsPanel.Width != sidebarWidth) ContentsPanel.Width = sidebarWidth;
-            if (ContentsPanel.Margin != margin) ContentsPanel.Margin = margin;
-            SetContentsDockInset(sidebarWidth + inset * 2);
-            return;
-        }
         var width = Math.Min(310, Math.Max(0, ReaderSurface.ActualWidth - inset * 2));
         var anchor = ContentsButton.TranslatePoint(new Point(ContentsButton.ActualWidth / 2, ContentsButton.ActualHeight), ReaderSurface);
         var top = anchor.Y + 7;
@@ -70,68 +60,6 @@ public partial class MainWindow
             var compact = CompactReaderControls.Margin;
             CompactReaderControls.Margin = new Thickness(inset, compact.Top, compact.Right, compact.Bottom);
         }
-    }
-
-    private void SetContentsPinned(bool pinned)
-    {
-        contentsPinned = pinned;
-        ContentsPanel.VerticalAlignment = pinned ? VerticalAlignment.Stretch : VerticalAlignment.Top;
-        System.Windows.Controls.Panel.SetZIndex(ContentsPanel, pinned ? 1 : 4);
-        ContentsPinButton.Content = pinned ? "取消固定" : "固定";
-        var name = pinned ? "取消固定目录" : "将目录固定到左侧";
-        ContentsPinButton.ToolTip = name;
-        AutomationProperties.SetName(ContentsPinButton, name);
-        if (pinned)
-        {
-            ContentsPanel.MaxHeight = double.PositiveInfinity;
-            PlaceContentsPanel();
-        }
-        else
-        {
-            pinnedContentsKeyboardTarget = null;
-            SetContentsDockInset(0);
-        }
-    }
-
-    private void OnToggleContentsPin(object sender, RoutedEventArgs e)
-    {
-        if (!IsContentsOpen || !CanShowBookContents || closing) return;
-        if (contentsPinned)
-        {
-            CloseReaderPanel(focus: false, cancelSearch: true);
-            SetContentsPinned(false);
-            shownPanel = Panel.Contents;
-            readerPanelReturnFocus = ContentsButton;
-            if (readerControls != ReaderControls.All) SetReaderControls(ReaderControls.Header);
-            ReaderHeader.UpdateLayout();
-            PlaceContentsPanel();
-        }
-        else
-        {
-            shownPanel = null;
-            readerPanelReturnFocus = null;
-            readerPanelKeyboardTarget = null;
-            SetContentsPinned(true);
-            if (readerControls != ReaderControls.All) SetReaderControls(ReaderControls.Hidden);
-        }
-        ContentsList.Focus();
-    }
-
-    private void OnCloseContents(object sender, RoutedEventArgs e)
-    {
-        if (contentsPinned) ClosePinnedContents(focus: true);
-        else ClosePanel();
-    }
-
-    private void ClosePinnedContents(bool focus)
-    {
-        if (!contentsPinned) return;
-        var focused = ContentsPanel.IsKeyboardFocusWithin;
-        EndContentsSession();
-        ContentsPanel.Visibility = Visibility.Collapsed;
-        SetContentsPinned(false);
-        if (shownPanel is Panel.Search or Panel.PdfPages) UpdatePanelPlacement();
-        if (focus && focused) FocusReadingSurface();
     }
 
     private void DisplayContents()
@@ -225,7 +153,7 @@ public partial class MainWindow
 
     private void ResetContents()
     {
-        ClosePinnedContents(focus: false);
+        ClosePersistentReaderNavigator(focus: false);
         EndContentsSession();
         chapterBoundaryRequest?.Cancel();
         chapterBoundaryRequest = null;
@@ -448,7 +376,8 @@ public partial class MainWindow
             if (entry.SourceOffset is int offset && novel != null)
             {
                 if (!await NavigateReaderLocationAsync(NovelChapterLocation(offset), jumpOrigin: origin,
-                    preservePanelsUntilLocated: true, canCommit: CanCommit, navigationToken: token) && CanCommit())
+                    preservePanelsUntilLocated: true, canCommit: CanCommit, navigationToken: token,
+                    focusReader: detachedNavigation != Panel.Contents) && CanCommit())
                     SetContentsStatus("暂时无法定位到此章。");
                 return;
             }
@@ -456,7 +385,8 @@ public partial class MainWindow
             if (pdf is FixedEpubPageBook fixedBook)
             {
                 if (await NavigateFixedEpubTargetAsync(fixedBook, new FixedEpubTarget(index, entry.Fragment ?? ""), token,
-                    chapterReference: true, feedback: SetContentsStatus, preservePanelsUntilLocated: true, canCommit: CanCommit) &&
+                    chapterReference: true, feedback: SetContentsStatus, preservePanelsUntilLocated: true, canCommit: CanCommit,
+                    focusReader: detachedNavigation != Panel.Contents) &&
                     ReferenceEquals(epub, source))
                     chosenContentsEntry = (entry, CaptureContentsLocation());
                 return;
@@ -479,7 +409,7 @@ public partial class MainWindow
                 VerticalFragment = entry.Fragment
             };
             if (await NavigateReaderLocationAsync(destination, jumpOrigin: origin, preservePanelsUntilLocated: true,
-                canCommit: CanCommit, navigationToken: token))
+                canCommit: CanCommit, navigationToken: token, focusReader: detachedNavigation != Panel.Contents))
             {
                 if (ReferenceEquals(epub, source)) chosenContentsEntry = (entry, CaptureContentsLocation());
             }

@@ -20,6 +20,7 @@
     <Compile Include="ReaderSinglePageFlowSmoke.cs" />
     <Compile Include="ReaderAnimatedTurnSmoke.cs" />
     <Compile Include="LibraryReaderReturnSmoke.cs" />
+    <Compile Include="LibraryTransferPageSmoke.cs" />
     <Compile Include="ReaderLibraryRecentFocusSmoke.cs" />
     <Compile Include="ReaderMixedFlowRtlSmoke.cs" />
     <Compile Include="ReaderNovelContentsSmoke.cs" />

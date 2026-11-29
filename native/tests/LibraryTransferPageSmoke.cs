@@ -1,0 +1,220 @@
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using SeaReader.Native;
+
+internal static partial class ReaderStartupSpreadSmoke
+{
+    private static async Task VerifyLibraryTransferPages(string scratch)
+    {
+        const string bookTitle = "Harbor inline transfer fixture";
+        const string bookText = "Harbor preview from a real queued RSS enclosure.";
+        var store = new LibraryStore(Path.Combine(scratch, "transfer-profile"));
+        await store.InitializeAsync();
+        await store.SavePreferenceAsync("library-theme", "dark");
+        var books = new List<BookEntry>();
+        for (int index = 0; index < 24; index++)
+        {
+            var bookPath = Path.Combine(scratch, $"Harbor catalog {index:D2}.txt");
+            await File.WriteAllTextAsync(bookPath, $"{index:D2} {SampleLine}");
+            books.Add(await store.ImportAsync(bookPath));
+        }
+
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        using var lifetime = new CancellationTokenSource();
+        var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var server = Task.CompletedTask;
+        try
+        {
+            listener.Start();
+            var origin = new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/");
+            server = ServeTransferFixtureAsync(listener, origin, bookTitle, bookText, lifetime.Token);
+
+            var owner = (MainWindow)Call(manager, "ShowLibrary")!;
+            var hwnd = Handle(owner);
+            SetActiveWindow(hwnd);
+            if (!owner.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            var rail = Named<WrapPanel>(owner, "LibraryServiceLinks");
+            var host = Named<ContentControl>(owner, "LibraryUtilityPageHost");
+            var back = Named<Button>(owner, "LibraryUtilityBackButton");
+            var heading = Named<TextBlock>(owner, "LibraryViewTitle");
+            var subscriptions = rail.Children.OfType<Button>().Single(button => Equals(button.Tag, "Subscriptions"));
+            var downloads = rail.Children.OfType<Button>().Single(button => Equals(button.Tag, "Downloads"));
+            var sections = Named<ListBox>(owner, "LibrarySections");
+            var shelf = Named<ListBox>(owner, "LibraryList");
+            var scroll = Named<ScrollViewer>(owner, "LibraryContentScroll");
+
+            await Wait(() => owner.IsActive && subscriptions.IsVisible && heading.Text == "首页" &&
+                sections.Items.Cast<object>().Any(item => Read<string>(item, "Key") == "all"),
+                "The native Home is active and its library rail is ready", 7);
+            SelectLibraryItem(sections, sections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == "all"));
+            await Wait(() => shelf.Items.Count == books.Count, "All Books displays the seeded shelf", 7);
+            await ChooseView(owner, "列表", () => Equals(shelf.Tag, "rows"));
+            var selectedBook = books[12];
+            SelectLibraryItem(shelf, shelf.Items.OfType<BookEntry>().Single(entry => entry.Id == selectedBook.Id));
+            var row = ShelfRow(shelf, selectedBook.Id);
+            row.Focus();
+            row.BringIntoView();
+            await Wait(() => scroll.VerticalOffset > 100 && OriginalBookSelected(),
+                "A real selected row is visible in the scrolled All Books route", 7);
+            var shelfViewport = ReadShelfViewport(owner);
+            var shelfTitle = heading.Text;
+
+            Invoke(subscriptions);
+            await Wait(() => host.IsVisible && heading.Text == "订阅", "The library rail opens Subscriptions", 6);
+            Invoke(downloads);
+            await Wait(() => host.IsVisible && heading.Text == "下载", "The library rail opens Downloads", 6);
+            Invoke(back);
+            await Wait(() => !host.IsVisible && heading.Text == shelfTitle &&
+                SameViewport(ReadShelfViewport(owner), shelfViewport) && OriginalBookSelected(),
+                "Back restores the exact original shelf selection and viewport", 7);
+            Console.WriteLine("PASS Switching between utility pages and going back retains the original shelf viewport and selected book.");
+
+            Invoke(subscriptions);
+            await Wait(() => host.IsVisible && host.Content is LibraryTransferPage && heading.Text == "订阅",
+                "The library rail shows the hosted native transfer view", 6);
+            var transfer = (LibraryTransferPage)host.Content;
+            var feedAddress = Named<TextBox>(transfer, "FeedAddress");
+            var feedList = Named<ListBox>(transfer, "FeedList");
+            var catalog = Named<ListBox>(transfer, "CatalogList");
+            var queue = Named<ListBox>(transfer, "DownloadList");
+            var previewHost = Named<ContentControl>(transfer, "PreviewHost");
+            var previewLauncher = Named<Button>(transfer, "PreviewButton");
+            var clearLauncher = Named<Button>(transfer, "ClearButton");
+            var confirmation = Named<FrameworkElement>(transfer, "ClearDownloadsConfirmation");
+            Require(Hosted(transfer), "The Subscriptions page uses the original library HWND.");
+            await Wait(() => feedAddress.IsKeyboardFocused && feedAddress.IsEnabled,
+                "The RSS/OPDS address box receives keyboard focus after the actual route loads", 6);
+            feedAddress.Text = new Uri(origin, "feed.xml").AbsoluteUri;
+            PressKey(hwnd, 0x0d);
+            await Wait(() => feedList.Items.Count == 1 && feedList.SelectedItem != null && catalog.Items.Count == 1 &&
+                Named<TextBlock>(transfer, "CatalogTitle").Text == bookTitle, "Native Enter subscribes to the loopback RSS feed", 7);
+            var savedFeed = feedList.SelectedItem;
+            Button? downloadAndPreview = null;
+            await Wait(() => (downloadAndPreview = Descendants(catalog).OfType<Button>().SingleOrDefault(button =>
+                button.IsVisible && Equals(button.Content, "下载并预览"))) != null, "The live RSS catalog exposes Download and Preview", 5);
+            Invoke(downloadAndPreview!);
+            await Wait(() => heading.Text == "下载" && ReferenceEquals(host.Content, transfer) &&
+                previewHost.Content is DownloadPreviewPage && previewHost.IsVisible, "The real RSS download opens inline temporary reading", 12);
+            var preview = (DownloadPreviewPage)previewHost.Content;
+            var text = Named<TextBox>(preview, "PreviewText");
+            await Wait(() => text.IsVisible && text.Text.Contains(bookText) && Named<Button>(preview, "BackButton").IsKeyboardFocused,
+                "The downloaded bytes appear as text and inline Back receives focus", 6);
+            Require(Hosted(preview), "The download and temporary preview use the original library HWND.");
+            Require((await store.ListAsync()).Count == books.Count, "Temporary reading leaves the file outside the library until import.");
+
+            Invoke(Named<Button>(preview, "ImportButton"));
+            await Wait(() => Named<TextBlock>(preview, "Status").Text.Contains("加入书库"), "The inline preview imports via the native queue", 8);
+            var imported = (await store.ListAsync()).Single(entry => books.All(existing => existing.Id != entry.Id));
+            Require(imported.Title == bookTitle, "RSS enclosure title survives the download and preview import.");
+            PressKey(hwnd, 0x1b);
+            await Wait(() => previewHost.Content == null && queue.IsVisible && queue.SelectedItem is { } active &&
+                Read<string>(active, "Status") == "completed" && previewLauncher.IsKeyboardFocused && heading.Text == "下载",
+                "Escape restores the completed queue item and the focused Preview button", 6);
+            var selectedJob = Read<string>(queue.SelectedItem, "Id");
+            Console.WriteLine("PASS Escape restores the selected completed download and keyboard focus on Preview.");
+
+            Invoke(clearLauncher);
+            await Wait(() => confirmation.IsVisible && Hosted(confirmation), "The destructive confirmation is displayed inline", 5);
+            PressKey(hwnd, 0x1b);
+            await Wait(() => !confirmation.IsVisible && queue.SelectedItem is { } current &&
+                Read<string>(current, "Id") == selectedJob && clearLauncher.IsKeyboardFocused,
+                "Escape cancels clearing the download and restores focus to the launcher", 5);
+            Invoke(Named<Button>(transfer, "OpenButton"));
+            MainWindow? reader = null;
+            await Wait(() => (reader = ManagedWindows().SingleOrDefault(window => !ReferenceEquals(owner, window) &&
+                    Read<BookEntry?>(window, "book")?.Id == imported.Id)) != null &&
+                Named<FrameworkElement>(reader, "ReaderSurface").IsVisible && !Read<bool>(reader, "moving"),
+                "The explicit Open action opens the imported book in a dedicated reader", 10);
+            Require(Handle(reader!) != hwnd && (await store.ListAsync()).Count == books.Count + 1,
+                "The dedicated reader reuses the imported book in its own HWND.");
+            await CloseWindow(reader!);
+            SetActiveWindow(hwnd);
+            if (!owner.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+
+            if (heading.Text != "下载") Invoke(downloads);
+            await Wait(() => heading.Text == "下载" && queue.IsVisible && queue.SelectedItem is { } active &&
+                Read<string>(active, "Id") == selectedJob, "Reopening Downloads restores the same queue entry", 6);
+            Invoke(clearLauncher);
+            await Wait(() => confirmation.IsVisible, "The confirm action becomes available before clearing", 4);
+            Invoke(Named<Button>(transfer, "ConfirmClearDownloadsButton"));
+            await Wait(() => queue.Items.Count == 0 && !confirmation.IsVisible, "The inline confirmation clears completed downloads", 6);
+            Require((await store.ListAsync()).Any(entry => entry.Id == imported.Id), "Clearing downloads preserves the imported library book.");
+
+            Invoke(subscriptions);
+            await Wait(() => heading.Text == "订阅" && ReferenceEquals(host.Content, transfer) &&
+                ReferenceEquals(savedFeed, feedList.SelectedItem) && catalog.Items.Count == 1,
+                "Changing pages preserves the selected subscription and its catalog", 6);
+            (owner.Width, owner.Height) = (400, 430);
+            await Wait(() => Math.Abs(owner.ActualWidth - 400) < 3 && host.ActualWidth > 350 &&
+                Grid.GetRow(Named<Grid>(transfer, "FeedCatalogPane")) == 1 && catalog.ActualHeight > 25,
+                "The real 400-DIP layout stacks the catalog below its source list", 6);
+            Require(SystemParameters.HighContrast || transfer.Background is SolidColorBrush brush &&
+                brush.Color.R < 140 && brush.Color.G < 140 && brush.Color.B < 140,
+                "The compact transfer page follows the dark library theme.");
+            PressKey(hwnd, 0x1b);
+            await Wait(() => !host.IsVisible && heading.Text == shelfTitle && OriginalBookSelected(),
+                "Escape restores the previous All Books route and selected book after resizing", 6);
+
+            bool OriginalBookSelected() => shelf.SelectedItems.OfType<BookEntry>().SingleOrDefault()?.Id == selectedBook.Id;
+            bool Hosted(FrameworkElement element) => PresentationSource.FromVisual(element) is HwndSource source &&
+                source.Handle == hwnd && Application.Current.Windows.Count == 1;
+        }
+        finally
+        {
+            lifetime.Cancel();
+            listener.Stop();
+            try
+            {
+                foreach (var window in ManagedWindows()) await CloseWindow(window);
+            }
+            finally { await server.WaitAsync(TimeSpan.FromSeconds(5)); }
+        }
+
+        MainWindow[] ManagedWindows() => Application.Current.Windows.OfType<MainWindow>()
+            .Where(window => ReferenceEquals(Read<object?>(window, "readingWindows"), manager)).ToArray();
+    }
+
+    private static async Task ServeTransferFixtureAsync(TcpListener listener, Uri origin, string title, string book,
+        CancellationToken token)
+    {
+        var bookBody = Encoding.UTF8.GetBytes(book);
+        var feed = $"""
+            <rss version="2.0"><channel><title>{title}</title><link>{origin}</link>
+            <description>Local download fixture</description><item><title>{title}</title>
+            <enclosure url="{new Uri(origin, "book.txt")}" length="{bookBody.Length}" type="text/plain"/>
+            </item></channel></rss>
+            """;
+        var feedBody = Encoding.UTF8.GetBytes(feed);
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                using var client = await listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                using var stream = client.GetStream();
+                using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+                var request = await reader.ReadLineAsync(token).ConfigureAwait(false);
+                while (!string.IsNullOrEmpty(await reader.ReadLineAsync(token).ConfigureAwait(false))) { }
+                var path = request?.Split(' ', 3).ElementAtOrDefault(1);
+                (string status, string type, byte[] body) = path switch
+                {
+                    "/feed.xml" => ("200 OK", "application/rss+xml", feedBody),
+                    "/book.txt" => ("200 OK", "text/plain", bookBody),
+                    _ => ("404 Not Found", "text/plain", [])
+                };
+                var headers = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: {type}; charset=utf-8\r\n" +
+                    $"Content-Length: {body.Length}\r\nConnection: close\r\n\r\n");
+                await stream.WriteAsync(headers, token).ConfigureAwait(false);
+                await stream.WriteAsync(body, token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (SocketException) when (token.IsCancellationRequested) { }
+    }
+}

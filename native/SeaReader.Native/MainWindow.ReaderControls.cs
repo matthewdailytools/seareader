@@ -80,7 +80,7 @@ public partial class MainWindow
         else if (shownPanel != null) ClosePanel();
         else if (searchStepContinuation != null) CancelReaderSearch();
         else if (searchLocationRequest != null) CancelSearchLocation();
-        else if (contentsPinned && ContentsPanel.IsKeyboardFocusWithin) ClosePinnedContents(focus: true);
+        else if (ActiveDockedNavigator is { IsKeyboardFocusWithin: true }) ClosePersistentReaderNavigator(focus: true);
         else if (IsReaderFullScreen || pendingReaderFullScreen?.Enter == true)
             await SetReaderFullScreenAsync(entering: false);
         else if (controlsVisible)
@@ -111,7 +111,7 @@ public partial class MainWindow
         var launcher = CaptureReaderShortcutLauncher();
         ReaderToolsButton.ContextMenu.IsOpen = false;
         ClosePageJump();
-        if (navigation == Panel.Contents && contentsPinned) ClosePinnedContents(focus: true);
+        if (DockedNavigation == navigation) ClosePersistentReaderNavigator(focus: true);
         else if (shownPanel != navigation) ShowReaderPanel(navigation, revealControls: true, focusThumbnail: thumbnails, returnFocus: launcher);
         else if (thumbnails && !PdfThumbnailList.IsKeyboardFocusWithin) FocusSelectedPdfThumbnail();
         else ClosePanel();
@@ -135,7 +135,7 @@ public partial class MainWindow
     {
         if (ReaderToolsButton.ContextMenu.IsOpen) return ReaderToolsButton;
         return ReaderHeader.IsKeyboardFocusWithin || ReaderProgressHasFocus ||
-            contentsPinned && ContentsPanel.IsKeyboardFocusWithin
+            ActiveDockedNavigator is { IsKeyboardFocusWithin: true }
             ? Keyboard.FocusedElement as FrameworkElement : null;
     }
 
@@ -568,7 +568,7 @@ public partial class MainWindow
         if (sliderBookPages != null) AbortPositionPreview();
         UpdateReaderHeaderDensity(e.NewSize.Width);
         if (ReaderTitlePreview.IsVisible) ShowReaderTitlePreview();
-        if (shownPanel != null || contentsPinned) UpdatePanelPlacement();
+        if (shownPanel != null || DockedNavigation != null) UpdatePanelPlacement();
         if (AppearancePopup?.IsOpen == true) UpdateAppearancePopupBounds();
         QueueSpreadUpdate();
     }
@@ -598,7 +598,7 @@ public partial class MainWindow
 
     private void UpdatePanelPlacement()
     {
-        if (contentsPinned) PlaceContentsPanel();
+        if (ActiveDockedNavigator is { } docked) PlaceDockedReaderNavigator(docked);
         if (shownPanel == Panel.Search)
         {
             UpdateSearchPanelPlacement();

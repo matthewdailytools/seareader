@@ -61,21 +61,41 @@ public sealed partial class LibraryStore
         ValidateDailyMinutes(settings.DailyMinutes);
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.AnnualBooks, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.AnnualBooks, 9999);
-        string json = JsonSerializer.Serialize(settings, ReadingGoalsJson);
         return Query(db =>
         {
             db.ExecuteScript("BEGIN IMMEDIATE;");
-            db.Execute("""
-                INSERT INTO application_preferences(key, value) VALUES (?, ?)
-                ON CONFLICT(key) DO UPDATE SET value=excluded.value
-                """, ReadingGoalsPreference, json);
-            // Persist the new target even before the first interval. A delayed write may still carry the old target.
-            db.Execute("""
-                INSERT INTO native_reading_goal_days(day_number, milliseconds, target_minutes) VALUES (?, 0, ?)
-                ON CONFLICT(day_number) DO UPDATE SET target_minutes=excluded.target_minutes
-                """, (long)today.DayNumber, (long)settings.DailyMinutes);
+            WriteReadingGoalsSettings(db, settings, today, updateDailyTarget: true);
             db.ExecuteScript("COMMIT;");
         });
+    }
+
+    internal Task<ReadingGoalsSettings> SaveHomeReadingGoalAsync(bool daily, int target, DateOnly today)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(target, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(target, daily ? 1440 : 9999);
+        return Query(db =>
+        {
+            db.ExecuteScript("BEGIN IMMEDIATE;");
+            var current = ReadReadingGoalsSettings(db);
+            var settings = daily ? current with { DailyMinutes = target } : current with { AnnualBooks = target };
+            if (settings != current) WriteReadingGoalsSettings(db, settings, today, updateDailyTarget: daily);
+            db.ExecuteScript("COMMIT;");
+            return settings;
+        });
+    }
+
+    private static void WriteReadingGoalsSettings(LibraryDatabase db, ReadingGoalsSettings settings, DateOnly today, bool updateDailyTarget)
+    {
+        db.Execute("""
+            INSERT INTO application_preferences(key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value
+            """, ReadingGoalsPreference, JsonSerializer.Serialize(settings, ReadingGoalsJson));
+        if (!updateDailyTarget) return;
+        // Persist the new target even before the first interval. A delayed write may still carry the old target.
+        db.Execute("""
+            INSERT INTO native_reading_goal_days(day_number, milliseconds, target_minutes) VALUES (?, 0, ?)
+            ON CONFLICT(day_number) DO UPDATE SET target_minutes=excluded.target_minutes
+            """, (long)today.DayNumber, (long)settings.DailyMinutes);
     }
 
     internal Task AddReadingGoalTimeAsync(IReadOnlyList<ReadingGoalDay> durations)

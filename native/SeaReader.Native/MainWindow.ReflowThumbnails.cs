@@ -42,10 +42,17 @@ public partial class MainWindow
 
     private void RefreshReflowThumbnailPanel()
     {
-        if (shownPanel != Panel.PdfPages || pdf != null) return;
+        if (!IsPageNavigatorOpen || pdf != null) return;
         if (!CanShowPageNavigator)
         {
-            ClosePanel();
+            if (!IsPersistentNavigator(Panel.PdfPages)) ClosePanel();
+            else
+            {
+                SuspendPdfThumbnails();
+                JumpInput.IsEnabled = PdfThumbnailList.IsEnabled = false;
+                PageThumbnailStatus.Text = continuous ? "切换到分页阅读后可浏览页面。" : PageNavigationWaitingMessage();
+                PageThumbnailStatus.Visibility = Visibility.Visible;
+            }
             return;
         }
 
@@ -82,8 +89,8 @@ public partial class MainWindow
 
         var current = CurrentNavigatorPage is int page && page < count ? page : -1;
         SetPageNavigatorScope(activeChapter.HasValue);
-        if (scopeChanged)
-            JumpInput.Text = current >= 0 ? (current + 1).ToString(CultureInfo.InvariantCulture) : "";
+        if (scopeChanged || IsPersistentNavigator(Panel.PdfPages) && !HasPageNavigatorDraft)
+            SetPageNavigatorInput(current);
         SetCurrentThumbnail(current, scroll: newIndex || current != pdfThumbnailCurrent);
         if (!newIndex && countChanged)
         {
@@ -99,6 +106,7 @@ public partial class MainWindow
         PageThumbnailStatus.Visibility = Visibility.Visible;
         if (PageThumbnailStatus.Text != status) PageThumbnailStatus.Text = status;
         pdfThumbnailsEnabled = count > 0;
+        JumpInput.IsEnabled = PdfThumbnailList.IsEnabled = !IsPersistentNavigator(Panel.PdfPages) || count > 0;
         if (newIndex || countChanged)
         {
             SetPdfJumpError("");
