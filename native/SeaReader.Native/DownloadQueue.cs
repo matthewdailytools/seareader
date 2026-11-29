@@ -448,6 +448,10 @@ internal sealed partial class DownloadQueue
             }
             await process.WaitForExitAsync(ct).ConfigureAwait(false);
             var contentType = (await errors.ConfigureAwait(false)).Trim();
+            if (process.ExitCode == 28)
+                throw new IOException(wifi is null
+                    ? "下载连接超时。请检查链接和网络后重试。"
+                    : "仅通过 Wi-Fi 下载时连接超时。请检查无线网络能否访问该链接后重试。");
             if (process.ExitCode != 0) throw new IOException($"下载失败，请检查地址和网络。（{process.ExitCode}）");
             if (file.Length == 0) throw new IOException("下载文件为空。");
             return contentType;

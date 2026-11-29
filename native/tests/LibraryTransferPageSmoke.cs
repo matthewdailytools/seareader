@@ -303,6 +303,19 @@ internal static partial class ReaderStartupSpreadSmoke
             PressKey(hwnd, 0x0d);
             await Wait(() => queue.Items.Cast<object>().Any(job => Read<string>(job, "DisplayTitle") == "book.txt" &&
                 Read<string>(job, "Status") == "completed"), "A manually queued download without RSS metadata completes using its file name", 10);
+            Require(downloadAddress.Focus(), "The address field accepts the retry fixture link.");
+            downloadAddress.Text = new Uri(origin, "retry-book.txt").AbsoluteUri;
+            PressKey(hwnd, 0x0d);
+            var retry = Named<Button>(transfer, "RetryButton");
+            await Wait(() => retry.IsEnabled && queue.SelectedItem is { } failed &&
+                Read<string>(failed, "Status") == "failed" && Read<string>(failed, "Name") == "retry-book.txt",
+                "A failed direct download exposes its retry action in the queue", 10);
+            var retryId = Read<string>(queue.SelectedItem, "Id");
+            Invoke(retry);
+            await Wait(() => queue.SelectedItem is { } recovered && Read<string>(recovered, "Id") == retryId &&
+                Read<string>(recovered, "Status") == "completed" &&
+                queue.Items.Cast<object>().Count(job => Read<string>(job, "Id") == retryId) == 1,
+                "Retry completes the original download task in place", 10);
 
             bool OriginalBookSelected() => shelf.SelectedItems.OfType<BookEntry>().SingleOrDefault()?.Id == selectedBook.Id;
             bool Hosted(FrameworkElement element) => PresentationSource.FromVisual(element) is HwndSource source &&
@@ -334,6 +347,7 @@ internal static partial class ReaderStartupSpreadSmoke
             </item></channel></rss>
             """;
         var feedBody = Encoding.UTF8.GetBytes(feed);
+        int retryRequests = 0;
         var unnamedBook = Encoding.UTF8.GetBytes("A second ebook with no RSS item title.");
         var unnamedFeed = Encoding.UTF8.GetBytes($"""
             <rss version="2.0"><channel><title>Untitled book fixture</title><link>{origin}</link>
@@ -355,6 +369,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 {
                     "/feed.xml" => ("200 OK", "application/rss+xml", feedBody),
                     "/book.txt" => ("200 OK", "text/plain", bookBody),
+                    "/retry-book.txt" when retryRequests++ == 0 => ("503 Service Unavailable", "text/plain", []),
+                    "/retry-book.txt" => ("200 OK", "text/plain", bookBody),
                     "/untitled.xml" => ("200 OK", "application/rss+xml", unnamedFeed),
                     "/Harbor%20Notes.txt?edition=1" => ("200 OK", "text/plain", unnamedBook),
                     _ => ("404 Not Found", "text/plain", [])
