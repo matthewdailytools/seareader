@@ -101,6 +101,7 @@ public partial class MainWindow
 
         if (displayedLibraryRoute is { } old)
             libraryBrowsePositions[old] = librarySearchOrigin ?? CaptureLibraryBrowsePosition();
+        libraryDisplayHandoff = null;
         displayedLibraryRoute = route;
         CloseLibrarySearchField();
         var position = libraryBrowsePositions.GetValueOrDefault(route, new LibraryBrowsePosition(LibraryPageSize, 0));
@@ -168,7 +169,8 @@ public partial class MainWindow
         return position;
     }
 
-    private void QueueLibraryViewportRestore(LibraryBrowsePosition position, ListBoxItem? focusedBook = null)
+    private void QueueLibraryViewportRestore(LibraryBrowsePosition position, ListBoxItem? focusedBook = null,
+        Action? afterViewportRestored = null)
     {
         pendingLibraryViewport = position;
         var version = ++libraryViewportVersion;
@@ -204,22 +206,39 @@ public partial class MainWindow
             if (focusedBook is { IsVisible: true, IsKeyboardFocusWithin: true }) focusedBook.BringIntoView();
             else if (position.FocusedBook is { } bookId && IsActive && Keyboard.FocusedElement == focusBeforeRestore)
                 RestoreVisibleLibraryBookFocus(bookId);
-            if (version == libraryViewportVersion) pendingLibraryViewport = null;
+            if (version != libraryViewportVersion) return;
+            pendingLibraryViewport = null;
+            afterViewportRestored?.Invoke();
         }, DispatcherPriority.Loaded);
     }
 
     private void RestoreVisibleLibraryBookFocus(string bookId)
     {
-        var entry = LibraryList.Items.OfType<BookEntry>().FirstOrDefault(book => book.Id == bookId);
-        if (entry == null || LibraryList.ItemContainerGenerator.ContainerFromItem(entry) is not ListBoxItem { IsVisible: true } item ||
-            Descendant<ScrollContentPresenter>(LibraryContentScroll) is not { ActualHeight: > 0 } viewport) return;
-        var top = item.TranslatePoint(new Point(), viewport).Y;
-        if (top >= -.5 && top + item.ActualHeight <= viewport.ActualHeight + .5) LibraryList.FocusBook(item);
+        if (Descendant<ScrollContentPresenter>(LibraryContentScroll) is not { ActualHeight: > 0 } viewport) return;
+        ListBoxItem? target = null;
+        foreach (var book in LibraryList.Items.OfType<BookEntry>())
+        {
+            if (LibraryList.ItemContainerGenerator.ContainerFromItem(book) is not ListBoxItem item ||
+                !IsLibraryBookFullyVisible(item, viewport)) continue;
+
+            target ??= item;
+            if (book.Id != bookId) continue;
+            target = item;
+            break;
+        }
+        if (target is { IsKeyboardFocusWithin: false }) LibraryList.FocusBook(target);
     }
 
     private void CancelPendingLibraryViewport()
     {
         pendingLibraryViewport = null;
         libraryViewportVersion++;
+    }
+
+    private static bool IsLibraryBookFullyVisible(ListBoxItem item, ScrollContentPresenter viewport)
+    {
+        if (!item.IsVisible || !item.IsArrangeValid || item.ActualHeight <= 0) return false;
+        var top = item.TranslatePoint(new Point(), viewport).Y;
+        return top >= -.5 && top + item.ActualHeight <= viewport.ActualHeight + .5;
     }
 }

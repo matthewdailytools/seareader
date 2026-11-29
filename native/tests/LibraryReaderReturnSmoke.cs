@@ -227,12 +227,151 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             foreach (var window in ManagedWindows()) await CloseWindow(window);
         }
+        await VerifyLibraryViewRoundtrip(store, profile, entries);
 
         MainWindow[] ManagedWindows() => Application.Current.Windows.OfType<MainWindow>()
             .Where(window => ReferenceEquals(Read<object?>(window, "readingWindows"), manager)).ToArray();
 
         bool CollectionVisible(MainWindow library) => Read<long?>(library, "activeLibraryCollectionId") == collection &&
             Named<TextBlock>(library, "LibraryViewTitle").Text == collectionName;
+    }
+
+    private static async Task VerifyLibraryViewRoundtrip(LibraryStore store, string profile, IReadOnlyList<BookEntry> existing)
+    {
+        const string collectionName = "Deep harbor shelf layout";
+        var entries = existing.ToList();
+        for (var index = entries.Count; index < 64; index++)
+        {
+            var path = Path.Combine(profile, $"Harbor volume {index:D2}.txt");
+            await File.WriteAllTextAsync(path, $"{index:D2} {SampleLine}");
+            entries.Add(await store.ImportAsync(path));
+        }
+        string[] members = entries.Select(entry => entry.Id).ToArray();
+        var create = typeof(LibraryStore).GetMethod("CreateCollectionAsync", Members, null,
+            [typeof(string), typeof(IReadOnlyList<string>)], null)!;
+        var collection = await (Task<long>)create.Invoke(store, [collectionName, members])!;
+        var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var library = (MainWindow)Call(manager, "ShowLibrary")!;
+        try
+        {
+            var hwnd = Handle(library);
+            SetActiveWindow(hwnd);
+            if (!library.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            var rail = Named<ListBox>(library, "LibraryCollectionRail");
+            var list = Named<ListBox>(library, "LibraryList");
+            var scroll = Named<ScrollViewer>(library, "LibraryContentScroll");
+            var more = Named<Button>(library, "LibraryMoreButton");
+            var title = Named<TextBlock>(library, "LibraryViewTitle");
+            var viewOptions = Named<Button>(library, "LibraryViewOptionsButton");
+            await Wait(() => library.IsActive && rail.Items.Cast<object>().Any(item => Read<long>(item, "Id") == collection),
+                "The isolated native library loads the 64-book collection", 6);
+            SelectLibraryItem(rail, rail.Items.Cast<object>().Single(item => Read<long>(item, "Id") == collection));
+            await Wait(() => title.Text == collectionName && list.Items.Count == 48 && more.IsVisible,
+                "The actual collection initially shows its first batch of books", 5);
+            await ChooseView(library, "列表", () => Equals(list.Tag, "rows"));
+            await ChooseView(library, "书名", () => Read<string>(library, "CurrentLibrarySort") == "title");
+            Invoke(more);
+            await Wait(() => list.Items.OfType<BookEntry>().Select(entry => entry.Id).SequenceEqual(members) && !more.IsVisible,
+                "The actual Show More action expands the title-sorted shelf past the first 48 books", 5);
+            (library.Width, library.Height) = (400, 430);
+            await Wait(() => library.ActualWidth < 402 && Math.Abs(library.ActualHeight - 430) < 3 &&
+                Read<bool>(library, "libraryNarrow") && Read<object?>(library, "pendingLibraryViewport") == null,
+                "The native library lays out its actual narrow viewport", 5);
+            var viewport = Descendants(scroll).OfType<ScrollContentPresenter>().First();
+            var anchoredBook = entries[50];
+            var focusedBook = entries[54];
+            SelectLibraryItem(list, ShelfRow(list, focusedBook.Id).DataContext);
+            ShelfRow(list, focusedBook.Id).Focus();
+            var secondSelection = new ListBoxItemAutomationPeer(ShelfRow(list, anchoredBook.Id).DataContext, new ListBoxAutomationPeer(list));
+            ((ISelectionItemProvider)secondSelection.GetPattern(PatternInterface.SelectionItem)!).AddToSelection();
+            await PositionBook(anchoredBook, -30);
+            var origin = ReadShelfViewport(library);
+            Require(origin.FirstBook == anchoredBook.Id && origin.RowTop < -20 &&
+                SelectionAndFocus(focusedBook, anchoredBook),
+                $"The narrow list has a clipped upper book and a different, fully visible focused book in two selections. {origin}.");
+
+            await SwitchView("封面", rows: false);
+            await Wait(() => SelectionAndFocus(focusedBook, anchoredBook), "The actual cover view keeps both selected books and the focused book visible", 5);
+            var coverViewport = ReadShelfViewport(library);
+            Require(coverViewport.FirstBook != anchoredBook.Id && !FullyVisible(ShelfRow(list, anchoredBook.Id), viewport),
+                $"Tall cover cards make the old upper list anchor distinct from the focused cover viewport {coverViewport}.");
+
+            await SwitchView("列表", rows: true);
+            try
+            {
+                await Wait(() => SelectionAndFocus(focusedBook, anchoredBook) && SameViewport(origin, ReadShelfViewport(library)),
+                    "A stationary cover-to-list switch restores exact original visible book, clip, scroll offset, selections and focus", 5);
+            }
+            catch (TimeoutException error)
+            {
+                throw new InvalidOperationException($"{error.Message}. Original list {origin}; cover {coverViewport}; " +
+                    $"returned list {ReadShelfViewport(library)}; selected [{string.Join(", ", list.SelectedItems.OfType<BookEntry>().Select(entry => entry.Display.Title))}]; " +
+                    $"focus {Keyboard.FocusedElement}.", error);
+            }
+
+            await SwitchView("封面", rows: false);
+            await Wait(() => SelectionAndFocus(focusedBook, anchoredBook), "Reentering covers keeps the current group and focus", 5);
+            var advanced = entries[58];
+            SelectLibraryItem(list, ShelfRow(list, advanced.Id).DataContext);
+            ShelfRow(list, advanced.Id).Focus();
+            await PositionBook(advanced, 6);
+            var advancedCover = ReadShelfViewport(library);
+            Require(SelectionAndFocus(advanced) && advancedCover.FirstBook == advanced.Id &&
+                Math.Abs(advancedCover.Offset - coverViewport.Offset) > 100,
+                $"The actual cover viewport advances to a newly selected and focused book at {advancedCover}.");
+            await SwitchView("列表", rows: true);
+            await Wait(() => SelectionAndFocus(advanced) && ReadShelfViewport(library).FirstBook == advanced.Id &&
+                !SameViewport(origin, ReadShelfViewport(library)),
+                "After browsing further in covers, returning to List follows the new region and selected focus", 5);
+
+            bool SelectionAndFocus(BookEntry focused, params BookEntry[] others) =>
+                list.SelectedItems.OfType<BookEntry>().Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal)
+                    .SetEquals(others.Select(entry => entry.Id).Append(focused.Id)) &&
+                ShelfRow(list, focused.Id) is { IsKeyboardFocused: true } item && FullyVisible(item, viewport);
+
+            async Task PositionBook(BookEntry entry, double top)
+            {
+                library.UpdateLayout();
+                var row = ShelfRow(list, entry.Id);
+                var requested = scroll.VerticalOffset + row.TranslatePoint(default, viewport).Y - top;
+                scroll.ScrollToVerticalOffset(requested);
+                await Wait(() => Math.Abs(row.TranslatePoint(default, viewport).Y - top) < 1 &&
+                    Read<object?>(library, "pendingLibraryViewport") == null,
+                    $"The actual scroll viewport places {entry.Display.Title} at {top:F0} DIP", 5);
+                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
+            }
+
+            async Task SwitchView(string label, bool rows)
+            {
+                var initial = new byte[256];
+                Require(GetPrivateKeyboardState(initial), "Read the actual private Windows keyboard state for Alt+V.");
+                var alt = (byte[])initial.Clone();
+                alt[0x12] |= 0x80; // VK_MENU
+                alt[0xa4] |= 0x80; // VK_LMENU
+                alt[0xa5] &= 0x7f;
+                Require(SetPrivateKeyboardState(alt), "Stage Alt in the isolated Windows input queue.");
+                try
+                {
+                    Require(Keyboard.Modifiers == ModifierKeys.Alt, "WPF observes Alt before sending V.");
+                    SendResizeMessage(hwnd, 0x0104, 0x56, 0x202f0001); // WM_SYSKEYDOWN, VK_V, scan 0x2F.
+                    SendResizeMessage(hwnd, 0x0105, 0x56, unchecked((int)0xe02f0001));
+                }
+                finally { SetPrivateKeyboardState(initial); }
+                ContextMenu? popup = null;
+                await Wait(() => (popup = title.ContextMenu ?? viewOptions.ContextMenu) is { IsOpen: true } &&
+                    PresentationSource.FromVisual(popup) is HwndSource source && source.Handle != hwnd,
+                    $"Native Alt+V opens the actual View menu for {label} from the scrolled shelf", 5);
+                var choice = popup!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, label));
+                Require(choice.IsVisible && choice.IsEnabled && !choice.IsChecked, $"The real View menu offers {label}.");
+                choice.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, choice));
+                popup.IsOpen = false;
+                await Wait(() => Equals(list.Tag, "rows") == rows && Read<object?>(library, "pendingLibraryViewport") == null,
+                    $"Applying actual View menu choice {label} settles its shelf layout", 5);
+                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
+            }
+        }
+        finally { await CloseWindow(library); }
     }
 
     private static async Task VerifyDedicatedReaderClose(MainWindow library, MainWindow reader, BookEntry target,

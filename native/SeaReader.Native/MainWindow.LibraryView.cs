@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Threading;
 
 namespace SeaReader.Native;
 
@@ -22,9 +21,12 @@ public partial class MainWindow
         [("完成日期", FinishDateOrder), .. LibrarySortOptions];
     private static readonly (string Label, string Value)[] ContinueLibrarySortOptions = LibrarySortOptions[..^1];
     private sealed record LibraryShelfView(string? Display = null, string? Sort = null);
+    private sealed record LibraryDisplayHandoff(LibraryBrowseRoute Route, string Query, string Sort, string PriorDisplay,
+        LibraryBrowsePosition Prior, LibraryBrowsePosition Current);
     private Task? libraryViewPreferences;
     private Task libraryPreferenceWrite = Task.CompletedTask;
     private Dictionary<string, LibraryShelfView> libraryShelfViews = new(StringComparer.Ordinal);
+    private LibraryDisplayHandoff? libraryDisplayHandoff;
     private string legacyLibraryDisplay = "grid";
     private string legacyLibrarySort = "recent";
     private string legacyFinishedLibrarySort = FinishDateOrder;
@@ -185,21 +187,51 @@ public partial class MainWindow
 
         void CommitLibraryViewChoice(string value, bool changeDisplay)
         {
-            var browse = CaptureLibraryBrowsePosition();
+            var browse = CaptureLibraryBrowsePosition() with { FocusedBook = focusedBook };
+            var priorDisplay = CurrentLibraryDisplay;
+            var sort = CurrentLibrarySort;
+            var position = changeDisplay && libraryDisplayHandoff is { } prior && prior.Route == route &&
+                prior.Query == query && prior.Sort == sort && prior.PriorDisplay == value &&
+                SameLibraryDisplayPosition(browse, prior.Current) ? prior.Prior : browse;
+            libraryDisplayHandoff = null;
             var shelf = LibraryViewShelf;
             SetLibraryShelfChoice(libraryShelfViews, shelf, changeDisplay, value);
-            FilterLibrary(restore: browse);
+            libraryVisibleLimit = position.Limit;
+            FilterLibrary(restore: position with { FocusedBook = null }, afterViewportRestored: CompleteChoice);
             libraryPreferenceWrite = SaveLibraryShelfChoiceAsync(libraryPreferenceWrite, shelf, changeDisplay, value);
-            if (focusedBook == null) return;
-            _ = Dispatcher.InvokeAsync(() =>
+
+            void CompleteChoice()
             {
                 if (!IsCurrent()) return;
-                var book = LibraryList.Items.OfType<BookEntry>().FirstOrDefault(item => item.Id == focusedBook);
-                if (book == null || LibraryList.ItemContainerGenerator.ContainerFromItem(book) is not ListBoxItem item) return;
-                LibraryList.FocusBook(item);
-                item.BringIntoView();
-            }, DispatcherPriority.Loaded);
+                if (focusedBook != null) FocusLibraryViewBook(focusedBook);
+                if (!changeDisplay || CurrentLibraryDisplay != value || CurrentLibrarySort != sort) return;
+                var current = CaptureLibraryBrowsePosition() with
+                {
+                    FocusedBook = (FindLibraryBookContainer(Keyboard.FocusedElement)?.DataContext as BookEntry)?.Id
+                };
+                libraryDisplayHandoff = new LibraryDisplayHandoff(route, query, sort, priorDisplay, browse, current);
+            }
         }
+    }
+
+    private static bool SameLibraryDisplayPosition(LibraryBrowsePosition first, LibraryBrowsePosition second) =>
+        first.Limit == second.Limit && first.FirstBook == second.FirstBook && Math.Abs(first.Offset - second.Offset) <= .5 &&
+        Math.Abs(first.FirstBookTop - second.FirstBookTop) <= .5 && first.FocusedBook == second.FocusedBook &&
+        first.SelectionAnchor == second.SelectionAnchor &&
+        (first.SelectedBooks ?? []).SequenceEqual(second.SelectedBooks ?? []);
+
+    private void FocusLibraryViewBook(string bookId)
+    {
+        var book = LibraryList.Items.OfType<BookEntry>().FirstOrDefault(item => item.Id == bookId);
+        if (book == null || LibraryList.ItemContainerGenerator.ContainerFromItem(book) is not ListBoxItem item ||
+            Descendant<ScrollContentPresenter>(LibraryContentScroll) is not { ActualHeight: > 0 } viewport) return;
+        if (!IsLibraryBookFullyVisible(item, viewport))
+        {
+            item.BringIntoView();
+            LibraryContentScroll.UpdateLayout();
+        }
+        LibraryList.FocusBook(item);
+        LibraryContentScroll.UpdateLayout();
     }
 
     private bool LibraryViewOptionsInViewport()
