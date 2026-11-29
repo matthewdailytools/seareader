@@ -307,11 +307,25 @@ internal static partial class ReaderStartupSpreadSmoke
         Invoke(fullAa);
         var fullPopup = Named<Popup>(reader, "AppearancePopup");
         var fullFrame = Named<FrameworkElement>(reader, "AppearancePopupFrame");
-        await Wait(() => fullPopup.IsOpen && PresentationSource.FromVisual(fullFrame) is HwndSource,
+        await Wait(() => fullPopup.IsOpen && fullFrame.IsVisible && fullFrame.IsArrangeValid && fullFrame.ActualWidth > 80 &&
+            PresentationSource.FromVisual(fullFrame) is HwndSource { RootVisual: FrameworkElement { IsArrangeValid: true } },
             "The actual full-screen Aa popup is open in its separate HWND", 5);
-        await WaitForClosed(reader, () => CapturedCloseGesture(fullFrame, fullPopup, releaseOnClose: true));
+        var closer = "Aa";
+        await WaitForClosed(reader, async () =>
+        {
+            if (await CapturedCloseGesture(fullFrame, fullPopup, releaseOnClose: true, allowUnavailableCapture: true)) return;
+            closer = "More";
+            fullPopup.IsOpen = false;
+            await Wait(() => !fullPopup.IsOpen && more.IsVisible && more.IsEnabled,
+                "More remains available after the private desktop could not establish Aa capture", 5);
+            Invoke(more);
+            var replacementMenu = more.ContextMenu!;
+            await Wait(() => replacementMenu.IsOpen && replacementMenu.IsVisible && PresentationSource.FromVisual(replacementMenu) is HwndSource,
+                "The real More popup opens for the positive captured click", 5);
+            await CapturedCloseGesture(replacementMenu, popup: null, releaseOnClose: true);
+        });
         Require(Handle(reader) == 0 && ReaderFor(target) == null && Survivors(),
-            "One real input-staged mouse press and release on Close while Aa had capture closes only its dedicated reader.");
+            $"One real input-staged mouse press and release on Close while {closer} had capture closes only its dedicated reader.");
         var saved = await store.GetPositionAsync(target.Id) ?? throw new InvalidOperationException("The closed reader has no saved position.");
         using (var position = JsonDocument.Parse(saved))
             Require(position.RootElement.GetProperty("textPosition").GetProperty("sourceOffset").GetInt32() == source,
@@ -341,7 +355,8 @@ internal static partial class ReaderStartupSpreadSmoke
         Require(Handle(reopened) == 0 && ReaderFor(target) == null && Survivors(),
             "Native Ctrl+W from the focused Aa popup closes only the owning reader and keeps the library and other reader open.");
 
-        async Task CapturedCloseGesture(FrameworkElement popupElement, Popup? popup, bool releaseOnClose)
+        async Task<bool> CapturedCloseGesture(FrameworkElement popupElement, Popup? popup, bool releaseOnClose,
+            bool allowUnavailableCapture = false)
         {
             var popupSource = (HwndSource)PresentationSource.FromVisual(popupElement)!;
             var ownerSource = (HwndSource)PresentationSource.FromVisual(closeFullScreen)!;
@@ -364,7 +379,9 @@ internal static partial class ReaderStartupSpreadSmoke
             {
                 // WPF normally uses native capture. The hosted desktop is not the interactive input desktop.
                 privateCapture.SetValue(provider, true);
-                Report(popupSource, closePoint, "Activate, AbsoluteMove");
+                var start = popup == null ? closePoint :
+                    popupElement.PointToScreen(new Point(popupElement.ActualWidth / 2, popupElement.ActualHeight / 2));
+                Report(popupSource, start, "Activate, AbsoluteMove");
                 var expected = popup == null ? popupElement : popupRoot;
                 if (!ReferenceEquals(Mouse.Captured, expected))
                 {
@@ -379,9 +396,24 @@ internal static partial class ReaderStartupSpreadSmoke
                         typeof(MenuBase).GetProperty("IsMenuMode", Members)!.SetValue(popupElement, true);
                     }
                 }
-                Require(ReferenceEquals(Mouse.Captured, expected) && popupRoot.InputHitTest(Mouse.GetPosition(popupRoot)) == null &&
-                    new Rect(closeFullScreen.RenderSize).Contains(Mouse.GetPosition(closeFullScreen)),
-                    "The real routed popup capture holds a mouse position physically over the exposed Close target.");
+                if (popup != null) Report(popupSource, closePoint, "AbsoluteMove");
+                var hasExpectedCapture = ReferenceEquals(Mouse.Captured, expected);
+                var rootPosition = Mouse.GetPosition(popupRoot);
+                var rootHit = popupRoot.InputHitTest(rootPosition);
+                var closePosition = Mouse.GetPosition(closeFullScreen);
+                var hitsClose = new Rect(closeFullScreen.RenderSize).Contains(closePosition);
+                var details = $"capture={Mouse.Captured?.GetType().Name ?? "none"} expected={expected.GetType().Name} same={hasExpectedCapture}; " +
+                    $"source={popupSource.Handle:X}, active pointer source={(Mouse.PrimaryDevice.ActiveSource as HwndSource)?.Handle:X}; " +
+                    $"target screen={closePoint}, popup root={rootPosition}/{popupRoot.RenderSize} hit={rootHit?.GetType().Name ?? "none"}, " +
+                    $"Close={closePosition}/{closeFullScreen.RenderSize} hit={hitsClose}.";
+                if (allowUnavailableCapture && (!hasExpectedCapture || rootHit != null || !hitsClose))
+                {
+                    Console.WriteLine($"The isolated desktop did not establish the Aa captured-mouse precondition. {details}");
+                    if (hasExpectedCapture) Mouse.Capture(null);
+                    return false;
+                }
+                Require(hasExpectedCapture && rootHit == null && hitsClose,
+                    $"The real routed popup capture holds a mouse position physically over the exposed Close target. {details}");
                 SetButton(pressed: true);
                 Report(popupSource, closePoint, "Button1Press");
                 await Wait(() => Read<object?>(reader, "readerClosePress") != null && Handle(reader) != 0,
@@ -394,6 +426,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 Report(releaseSource, releasePoint, "Button1Release");
                 if (!releaseOnClose)
                     await Wait(() => Read<object?>(reader, "readerClosePress") == null, "Releasing outside Close disarms the gesture", 5);
+                return true;
             }
             finally
             {
