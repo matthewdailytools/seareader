@@ -1814,6 +1814,10 @@
                                             <MenuItem x:Name="NoPageTurnMenuItem" Header="无动效" Tag="none"
                                                       IsCheckable="True" Click="OnPageTurnEffectChanged"/>
                                         </MenuItem>
+                                        <MenuItem x:Name="ReaderKeepDisplayMenuItem" Header="阅读时暂缓熄屏"
+                                                  IsCheckable="True" IsEnabled="False" Click="OnKeepReaderDisplay"
+                                                  ToolTip="阅读窗口在前台时暂缓自动熄屏，最长 10 分钟。"
+                                                  AutomationProperties.HelpText="每次回到阅读窗口、翻页或滚动后，暂缓自动熄屏，最长 10 分钟。"/>
                                         <Separator/>
                                         <MenuItem x:Name="ReaderBookInfoMenuItem" Header="书籍信息" Tag="BookInfo" Click="OnPanelButton"
                                                   InputGestureText="Ctrl+I" AutomationProperties.AcceleratorKey="Ctrl+I"/>

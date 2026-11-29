@@ -42,6 +42,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "home-reading-goals" => "reader-home-reading-goals.log",
             "mixed-flow" => "reader-mixed-flow.log",
             "fullscreen-navigation" => "reader-fullscreen-navigation.log",
+            "display-awake" => "reader-display-awake.log",
             _ => "reader-startup-spread.log"
         };
         using var log = new StreamWriter(Path.Combine(scratch, logName)) { AutoFlush = true };
@@ -132,6 +133,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "fullscreen-navigation")
         {
             await VerifyReaderFullScreenNavigation(scratch);
+            return;
+        }
+        if (mode == "display-awake")
+        {
+            await VerifyReaderDisplayAwake(scratch);
             return;
         }
 

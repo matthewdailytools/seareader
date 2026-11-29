@@ -193,6 +193,7 @@ public partial class MainWindow : Window
         readingWindows?.RememberLibraryBrowse(this);
         SaveCurrentPosition();
         closing = true;
+        readingWindows?.ReleaseReadingDisplay(this);
         CancelPendingReaderFullScreen();
         ResetReaderFlowSwitch();
         ResetNativeReaderResize();
@@ -227,6 +228,7 @@ public partial class MainWindow : Window
         await pdfViewWrite;
         await libraryPreferenceWrite;
         await libraryManualOrderWrite;
+        if (readingWindows is { } manager) await manager.PendingReaderDisplayPreference;
         await bookmarkWrite;
         await annotationWrite;
         await pageIndexCacheWrite;

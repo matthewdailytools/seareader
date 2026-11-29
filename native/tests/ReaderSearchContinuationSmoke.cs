@@ -131,6 +131,72 @@ internal static partial class ReaderStartupSpreadSmoke
                     "Back restores the same reading origin after visiting several search matches", 8);
                 Console.WriteLine($"PASS Back restores the original {book.Format} position after keyboard search steps.");
 
+                await OpenSearch();
+                queryBox.Clear();
+                await Search(query);
+                Require(results.Items.Count == 100 && more.IsVisible, "A fresh query is bounded to the first 100 rows.");
+                var firstBatch = results.Items.Cast<object>().ToArray();
+                var boundary = firstBatch[^1];
+                results.SelectedItem = boundary;
+                Require((bool)Call(reader, "FocusSearchResult", boundary)!, "The last loaded search row accepts keyboard focus.");
+                PressKey(hwnd, 0x0d);
+                await Wait(() => !panel.IsVisible && !Busy() && back.IsVisible &&
+                    ReferenceEquals(Read<object?>(reader, "lastOpenedSearchMatch"), boundary),
+                    "Result 100 is active before loading the next batch from the reading surface", 10);
+                var boundaryPosition = Position();
+                if (expectedChapter.HasValue)
+                {
+                    PressKey(hwnd, 0x72);
+                    Require(Read<object?>(reader, "searchStepContinuation") != null,
+                        "F3 starts loading the next chapter with the search panel hidden.");
+                    PressKey(hwnd, 0x1b);
+                    await Wait(() => Read<object?>(reader, "finding") == null &&
+                        Read<object?>(reader, "searchStepContinuation") == null,
+                        "Escape cancels the background keyboard search continuation", 5);
+                    await reader.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    Require(!panel.IsVisible && results.Items.Count == 100 && Position() == boundaryPosition &&
+                        ReferenceEquals(results.SelectedItem, boundary) && back.IsVisible,
+                        "Canceling F3 preserves the loaded matches, reading position and original Back action.");
+
+                    PressKey(hwnd, 0x72);
+                    Require(Read<object?>(reader, "searchStepContinuation") != null,
+                        "F3 resumes using the same search cursor after Escape.");
+                    await OpenSearch();
+                    Require(Read<object?>(reader, "finding") == null && Read<object?>(reader, "searchStepContinuation") == null &&
+                        queryBox.Text == query && results.Items.Count == 100 && Position() == boundaryPosition &&
+                        ReferenceEquals(results.SelectedItem, boundary) && back.IsVisible,
+                        "Moving focus to the search field stops the pending F3 without jumping or appending any rows.");
+                    PressKey(hwnd, 0x1b);
+                    await Wait(() => !panel.IsVisible, "Escape closes the search panel before trying F3 again", 5);
+
+                    PressKey(hwnd, 0x72);
+                    Require(Read<object?>(reader, "searchStepContinuation") != null,
+                        "F3 is waiting for the next batch before direction changes.");
+                    await StepMatch(firstBatch[^2], backwards: true);
+                    Require(Read<object?>(reader, "finding") == null && Read<object?>(reader, "searchStepContinuation") == null &&
+                        results.Items.Count == 100 && queryBox.Text == query,
+                        "Shift+F3 cancels the pending forward search and opens the previous loaded match.");
+                    await StepMatch(boundary, backwards: false);
+                }
+
+                PressKey(hwnd, 0x72);
+                await Wait(() => results.Items.Count == expectedCount && !panel.IsVisible && !Busy() && back.IsVisible &&
+                    ReferenceEquals(Read<object?>(reader, "lastOpenedSearchMatch"), results.Items[100]) &&
+                    ReferenceEquals(results.SelectedItem, results.Items[100]),
+                    "A single F3 loads the next batch and opens result 101 from the reading surface", 10);
+                var continued = results.Items[100];
+                Require(queryBox.Text == query && results.Items.Cast<object>().Take(100).SequenceEqual(firstBatch) &&
+                    Read<int>(continued, "Offset") == Read<int>(firstNew, "Offset") &&
+                    Read<int?>(continued, "Chapter") == Read<int?>(firstNew, "Chapter") &&
+                    Read<string>(continued, "Excerpt") == Read<string>(firstNew, "Excerpt"),
+                    "The automatic batch preserves the query and prefix and opens the same result as Continue.");
+                await StepMatch(boundary, backwards: true);
+                await StepMatch(continued, backwards: false);
+                Invoke(back);
+                await Wait(() => !Busy() && Position() == origin,
+                    "Back restores the reading position before stepping across the batch boundary", 8);
+                Console.WriteLine($"PASS F3 crosses the {book.Format} batch boundary, Shift+F3 steps back, and Back restores the origin.");
+
                 async Task StepMatch(object expected, bool backwards)
                 {
                     if (backwards) await ModifiedKey(reader, hwnd, Key.F3, ModifierKeys.Shift);

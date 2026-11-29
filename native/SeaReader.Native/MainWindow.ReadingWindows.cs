@@ -25,6 +25,9 @@ public partial class MainWindow
     internal bool IsClosingWindow => closing;
     internal string ReaderOpenFailure => StatusText.Text;
     internal bool CanRememberWindowedBounds => !IsReaderFullScreen && !switchingReaderFullScreen;
+    internal bool CanConfigureReadingDisplay => isDedicatedReader && readerOpenedForPlacement && !closing;
+    internal bool CanHoldReadingDisplay => CanConfigureReadingDisplay && IsActive &&
+        WindowState != WindowState.Minimized && ReaderSurface.IsVisible;
 
     private void BindReaderTitle(BookEntry? entry)
     {
@@ -226,6 +229,7 @@ public partial class MainWindow
     {
         if (!isDedicatedReader || closing || !IsActive || WindowState == WindowState.Minimized || !ReaderSurface.IsVisible) return;
         pendingReadingActivity = store.NextBookActivityTime();
+        readingWindows?.RenewReadingDisplay(this);
         SaveCurrentPosition();
     }
 

@@ -104,6 +104,7 @@ if ($VerifyStartupSpread) {
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-mixed-flow.log' 'Reader mixed and per-book flow smoke' 'mixed-flow'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-novel-contents.log' 'Reader TXT chapter navigation smoke' 'novel-contents'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-fullscreen-navigation.log' 'Reader fullscreen navigation smoke' 'fullscreen-navigation'
+    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-display-awake.log' 'Reader display awake smoke' 'display-awake'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-startup-spread.log' 'Reader startup spread smoke'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-pdf-search-history.log' 'Reader PDF search history smoke' 'pdf-search'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-search-continuation.log' 'Reader book-wide search continuation smoke' 'search-continuation'

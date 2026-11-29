@@ -81,7 +81,26 @@ public partial class MainWindow
         UpdateReaderClosePointerRouting();
         PrepareReaderPageTurnMenu();
         ReaderToolsButton.LayoutUpdated += OnReaderToolsAnchorLayoutUpdated;
+        var display = RefreshReaderDisplayMenuAsync();
         await RefreshReaderFinishActionAsync();
+        await display;
+    }
+
+    private async Task RefreshReaderDisplayMenuAsync()
+    {
+        ReaderKeepDisplayMenuItem.IsEnabled = false;
+        if (readingWindows is not { } manager || !CanConfigureReadingDisplay) return;
+        await manager.EnsureReaderDisplayPreferenceAsync();
+        if (closing) return;
+        ReaderKeepDisplayMenuItem.IsChecked = manager.ReaderDisplayEnabled;
+        ReaderKeepDisplayMenuItem.IsEnabled = true;
+    }
+
+    private async void OnKeepReaderDisplay(object sender, RoutedEventArgs e)
+    {
+        if (readingWindows is not { } manager || !CanConfigureReadingDisplay) return;
+        if (!await manager.SetReaderDisplayEnabledAsync(this, ReaderKeepDisplayMenuItem.IsChecked) && !closing)
+            ShowStatus("无法保存暂缓熄屏设置。本次使用期间仍生效。");
     }
 
     private void PrepareReaderPageTurnMenu()

@@ -4,7 +4,7 @@ using System.Windows.Interop;
 
 namespace SeaReader.Native;
 
-internal sealed class ReaderWindowManager(LibraryStore store)
+internal sealed partial class ReaderWindowManager(LibraryStore store)
 {
     private sealed class ReaderRegistration(MainWindow window)
     {
@@ -129,10 +129,21 @@ internal sealed class ReaderWindowManager(LibraryStore store)
 
         var window = new MainWindow(store, []) { ShowInTaskbar = true };
         window.AttachReadingWindows(this, book);
+        window.Activated += (_, _) => RenewReadingDisplay(window);
+        window.Deactivated += (_, _) => ReleaseReadingDisplay(window);
+        window.StateChanged += (_, _) =>
+        {
+            if (window.WindowState == WindowState.Minimized) ReleaseReadingDisplay(window);
+        };
+        window.IsVisibleChanged += (_, _) =>
+        {
+            if (!window.IsVisible) ReleaseReadingDisplay(window);
+        };
         var reader = new ReaderRegistration(window);
         readers.Add(book.Id, reader);
         window.Closed += (_, _) =>
         {
+            ReleaseReadingDisplay(window);
             readers.Remove(book.Id);
             reader.Opened.TrySetResult(false);
             reader.Closed.SetResult();
@@ -148,7 +159,10 @@ internal sealed class ReaderWindowManager(LibraryStore store)
                 window.Show();
                 opened = await window.OpenDedicatedBookAsync(book);
                 if (opened)
+                {
+                    _ = PrepareReadingDisplayAsync(window);
                     NotifyReaderPositionSaved();
+                }
                 else if (!window.IsClosingWindow)
                     CloseFailedReader(window, window.ReaderOpenFailure);
             }

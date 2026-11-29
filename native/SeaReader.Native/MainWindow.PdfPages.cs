@@ -146,6 +146,7 @@ public partial class MainWindow
         if (e.VerticalChange == 0 && e.HorizontalChange == 0) return;
         OnContinuousPdfScrolled();
         if (moving || turningPage || seekingPosition || previewingPosition) return;
+        if (PdfSurface.IsMouseCaptureWithin) readingWindows?.RenewReadingDisplay(this);
         if (pdf is FixedEpubPageBook && !updatingPdfPages) UpdateChapterProgress();
         if (returnLocation.HasValue) UpdateJumpHistoryControls();
     }

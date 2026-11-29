@@ -318,7 +318,7 @@ public partial class MainWindow
         var target = Math.Clamp(start + distance, 0, PdfSurface.ScrollableWidth);
         swipe.ScrollPdfPage = pdfPage;
         swipe.ScrollTarget = target;
-        if (Math.Abs(target - start) > .01) PdfSurface.ScrollToHorizontalOffset(target);
+        PanPdfReadingViewport(start, target);
     }
 
     private void PanPdfWithReaderWheel(int delta, long now)
@@ -328,7 +328,14 @@ public partial class MainWindow
         var start = ReadPdfWheelPan(now)?.Target ?? PdfSurface.HorizontalOffset;
         var target = Math.Clamp(start + delta * .8, 0, limit);
         pdfWheelPan = new PdfWheelPan(document, pdfPage, limit, target, now);
-        if (Math.Abs(target - start) > .01) PdfSurface.ScrollToHorizontalOffset(target);
+        PanPdfReadingViewport(start, target);
+    }
+
+    private void PanPdfReadingViewport(double start, double target)
+    {
+        if (Math.Abs(target - start) <= .01) return;
+        PdfSurface.ScrollToHorizontalOffset(target);
+        readingWindows?.RenewReadingDisplay(this);
     }
 
     private PdfWheelPan? ReadPdfWheelPan(long now) => pdfWheelPan is { } pan && ReferenceEquals(pan.Book, pdf) &&

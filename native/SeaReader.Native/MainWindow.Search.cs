@@ -24,6 +24,7 @@ public partial class MainWindow
     }
 
     private CancellationTokenSource? finding;
+    private CancellationTokenSource? searchStepContinuation;
     private CancellationTokenSource? searchLocationRequest;
     private string? lastSearchQuery;
     private ObservableCollection<SearchResult>? readerSearchItems;
@@ -77,6 +78,9 @@ public partial class MainWindow
     private void CancelReaderSearch()
     {
         CancelSearchLocation();
+        var continuation = searchStepContinuation;
+        searchStepContinuation = null;
+        continuation?.Cancel();
         if (finding is not { } pending) return;
         finding = null;
         pending.Cancel();
@@ -185,7 +189,7 @@ public partial class MainWindow
 
     private Task FindAsync() => SearchBookAsync(continuing: false);
 
-    private async Task SearchBookAsync(bool continuing)
+    private async Task SearchBookAsync(bool continuing, CancellationToken cancellationToken = default)
     {
         string query = ReaderSearch.Text.Trim();
         var opened = book;
@@ -224,7 +228,8 @@ public partial class MainWindow
             RefreshSearchResultVisibility(items);
         }
 
-        using var work = new CancellationTokenSource();
+        using var work = cancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : new CancellationTokenSource();
         finding = work;
         var token = work.Token;
         readerSearchFinished = false;
@@ -456,11 +461,7 @@ public partial class MainWindow
             readerSearchItems is not { Count: > 0 } items || lastSearchQuery != ReaderSearch.Text.Trim())
             return null;
 
-        var hasFocus = shownPanel == Panel.Search ? SearchResults.IsKeyboardFocusWithin :
-            HasVerticalEpub ? ActiveVerticalEpubHost.IsKeyboardFocusWithin :
-            pdf != null ? ActivePdfSelection.IsKeyboardFocusWithin :
-            TextList.IsKeyboardFocusWithin || FacingTextList.IsKeyboardFocusWithin;
-        if (!hasFocus || !items.Any(item => item.IsTextMatch)) return null;
+        if (!HasReaderSearchStepFocus() || !items.Any(item => item.IsTextMatch)) return null;
 
         e.Handled = true;
         return e.IsRepeat ? Task.CompletedTask :
@@ -470,26 +471,78 @@ public partial class MainWindow
     private bool CanStepSearchInCurrentOverlay() => !AppearancePopup.IsOpen && !PageJumpPanel.IsVisible &&
         !InlineSelectionCard.IsVisible && ReaderToolsButton.ContextMenu?.IsOpen != true && illustrationWindow == null;
 
-    private Task StepReaderSearchAsync(ObservableCollection<SearchResult> items, int direction)
-    {
-        if (book is not { } opened || moving || turningPage || seekingPosition || previewingPosition || switchingReaderFullScreen)
-            return Task.CompletedTask;
+    private bool HasReaderSearchStepFocus() => shownPanel == Panel.Search ? SearchResults.IsKeyboardFocusWithin :
+        HasVerticalEpub ? ActiveVerticalEpubHost.IsKeyboardFocusWithin :
+        pdf != null ? ActivePdfSelection.IsKeyboardFocusWithin :
+        TextList.IsKeyboardFocusWithin || FacingTextList.IsKeyboardFocusWithin;
 
-        var current = lastOpenedSearchMatch is { } previous ? items.IndexOf(previous) : -1;
-        var start = current >= 0 ? current + direction : direction > 0 ? 0 : items.Count - 1;
-        for (var index = start; index >= 0 && index < items.Count; index += direction)
+    private async Task StepReaderSearchAsync(ObservableCollection<SearchResult> items, int direction)
+    {
+        if (book is not { } opened || !ReaderIsIdle()) return;
+        if (searchStepContinuation != null)
         {
-            var match = items[index];
-            if (!match.IsTextMatch) continue;
+            if (direction > 0) return;
+            CancelReaderSearch();
+        }
+
+        var previous = lastOpenedSearchMatch;
+        var match = AdjacentTextMatch();
+        if (match == null && direction > 0 && readerSearchResumeAfter != null && finding == null &&
+            reading is { IsCancellationRequested: false } session && Keyboard.FocusedElement is UIElement focused)
+        {
+            var origin = CaptureNavigationLocation();
+            var panel = shownPanel;
+            var selected = SearchResults.SelectedItem;
+            using var continuation = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+            searchStepContinuation = continuation;
+            focused.LostKeyboardFocus += OnFocusLost;
+            try
+            {
+                if (panel == null) _ = AnnounceReaderActionAsync(opened, "正在查找更多结果…");
+                await SearchBookAsync(continuing: true, cancellationToken: continuation.Token);
+                if (continuation.IsCancellationRequested || closing || !ReaderIsIdle() || !ReaderSurface.IsVisible ||
+                    !ReferenceEquals(reading, session) || !ReferenceEquals(book, opened) ||
+                    !ReferenceEquals(readerSearchItems, items) || !ReferenceEquals(lastOpenedSearchMatch, previous) ||
+                    !ReferenceEquals(SearchResults.SelectedItem, selected) || lastSearchQuery != ReaderSearch.Text.Trim() ||
+                    shownPanel != panel || !CanStepSearchInCurrentOverlay() || !HasReaderSearchStepFocus() ||
+                    !SameReaderLocation(origin, CaptureNavigationLocation())) return;
+                match = AdjacentTextMatch();
+            }
+            finally
+            {
+                focused.LostKeyboardFocus -= OnFocusLost;
+                if (ReferenceEquals(searchStepContinuation, continuation)) searchStepContinuation = null;
+            }
+
+            void OnFocusLost(object sender, KeyboardFocusChangedEventArgs e)
+            {
+                if (ReferenceEquals(searchStepContinuation, continuation)) CancelReaderSearch();
+            }
+        }
+        if (match != null)
+        {
             SearchResults.SelectedItem = match;
-            return OpenSearchResultCoreAsync(stepping: true);
+            await OpenSearchResultCoreAsync(stepping: true);
+            return;
         }
 
         var message = direction < 0 ? "已到第一个查找结果。" :
             finding != null ? "正在查找更多结果。" :
-            readerSearchResumeAfter != null ? "按 Ctrl+F 打开查找，再选择「继续查找」。" : "已到最后一个查找结果。";
+            readerSearchResumeAfter != null ? readerSearchMessage : "已到最后一个查找结果。";
         _ = AnnounceReaderActionAsync(opened, message);
-        return Task.CompletedTask;
+
+        bool ReaderIsIdle() => !moving && !turningPage && !seekingPosition && !previewingPosition && !switchingReaderFullScreen;
+
+        SearchResult? AdjacentTextMatch()
+        {
+            var current = previous != null ? items.IndexOf(previous) : -1;
+            var start = current >= 0 ? current + direction : direction > 0 ? 0 : items.Count - 1;
+            for (var index = start; index >= 0 && index < items.Count; index += direction)
+            {
+                if (items[index].IsTextMatch) return items[index];
+            }
+            return null;
+        }
     }
 
     private Task OpenSearchResultAsync() => OpenSearchResultCoreAsync(stepping: false);
