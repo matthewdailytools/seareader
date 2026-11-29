@@ -239,9 +239,15 @@ public partial class MainWindow
     private TextPageStart ReadTextPagePosition()
     {
         var first = FirstTextVisualLine();
-        var paragraph = first?.Paragraph;
-        if (first == null || paragraph == null || text == null)
+        if (first?.Paragraph == null || text == null)
             return new TextPageStart(anchor.Offset, anchor.Fraction, anchor.Fraction == 0 ? anchor.Offset : -1);
+        return ReadVisualTextPageStart(first) ?? new TextPageStart(anchor.Offset, anchor.Fraction, -1);
+    }
+
+    private TextPageStart? ReadVisualTextPageStart(TextPointer first)
+    {
+        var paragraph = first.Paragraph;
+        if (paragraph == null || text == null) return null;
         if (ReferenceEquals(paragraph, chapterHeading))
         {
             var top = TextWindowTop();
@@ -253,7 +259,7 @@ public partial class MainWindow
         var index = text.FindLine(anchor.Offset) - windowStart;
         if (index < 0 || index >= visibleRows.Count || !ReferenceEquals(paragraph, visibleRows[index].Paragraph))
             index = visibleRows.FindIndex(row => ReferenceEquals(row.Paragraph, paragraph));
-        if (index < 0) return new TextPageStart(anchor.Offset, anchor.Fraction, -1);
+        if (index < 0) return null;
         var line = visibleRows[index].Line;
         if (text.HasIllustrations && EpubIllustrationLayout.AtLine(first) is { } figure)
             return new TextPageStart(line.Offset, anchor.Fraction, figure.Offset, figure.Index);

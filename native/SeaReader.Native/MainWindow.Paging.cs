@@ -56,7 +56,7 @@ public partial class MainWindow
             var next = NextIndexedPage(pages, direction);
             return doublePage ? CanDisplaySpread(pages, next) : next >= 0 && next < pages.Count;
         }
-        if (!continuous && !doublePage && textPagePrefix is { } prefix &&
+        if (UsesIndexedPageTurns && !doublePage && textPagePrefix is { } prefix &&
             NextConfirmedSinglePage(prefix, direction).HasValue) return true;
         if (epub != null && chapter + direction >= 0 && chapter + direction < epub.Chapters.Count) return true;
         if (!ReferenceEquals(windowDocument, text)) return direction > 0;
@@ -159,7 +159,7 @@ public partial class MainWindow
 
         if (!continuous && ReadingPageIndex is { } pages)
             return await TurnIndexedTextPageAsync(pages, direction);
-        if (!continuous && !doublePage && textPagePrefix is { } prefix &&
+        if (UsesIndexedPageTurns && !doublePage && textPagePrefix is { } prefix &&
             NextConfirmedSinglePage(prefix, direction) is int next)
             return await MoveToIndexedTextPageAsync(prefix, next);
 
@@ -221,6 +221,34 @@ public partial class MainWindow
         // turning by visible lines without being snapped backward when a prefix arrives.
         return current < pages.ConfirmedCount && next >= 0 && next < pages.ConfirmedCount &&
             SameTextPageStart(pages.GetPage(current, out _), position) ? next : null;
+    }
+
+    private void TryResumeIndexedSinglePage()
+    {
+        if (!openingSinglePageLane.HasValue || doublePage || continuous || !TextList.IsVisible ||
+            textPagination is not { } pages || !pages.ContainsChapter(chapter) || text is not { } document ||
+            !ReferenceEquals(windowDocument, document) || textScroll is not { ViewportHeight: > 0 } viewport ||
+            FirstTextVisualLine() is not { } first || ReadVisualTextPageStart(first) is not { } position) return;
+
+        var page = FindTextPage(pages, chapter, position);
+        if (!SameTextPageStart(pages.GetPage(page, out var visibleChapter), position) || visibleChapter != chapter) return;
+        var bottom = TextList.Padding.Top + viewport.ViewportHeight;
+        var overflow = FirstOverflowLine(first, bottom, AlignedPrimaryPageTop ?? TextList.Padding.Top);
+        var nextChapter = -1;
+        var next = page + 1 < pages.Count ? pages.GetPage(page + 1, out nextChapter) : default;
+        if (nextChapter == chapter)
+        {
+            if (overflow == null || ReadVisualTextPageStart(overflow) is not { } nextLine || !SameTextPageStart(next, nextLine)) return;
+        }
+        else
+        {
+            if (overflow != null || windowEnd != document.Lines.Count || visibleRows.Count == 0) return;
+            var last = visibleRows[^1].Paragraph.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+            if (last.IsEmpty || last.Bottom > bottom + .1) return;
+        }
+
+        // Match both boundaries before letting the complete index drive turns and selections.
+        openingSinglePageLane = null;
     }
 
     private async Task<bool> TurnTextChapterAsync(ScrollViewer viewport, int direction)

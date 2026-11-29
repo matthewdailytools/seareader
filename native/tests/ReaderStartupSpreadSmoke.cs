@@ -71,7 +71,7 @@ internal static partial class ReaderStartupSpreadSmoke
         await Check(scratch, "wide TXT", text, wide: true, paired: true, verifyResize: true);
         await Check(scratch, "default reading window TXT", text, wide: true, paired: true, windowSize: (980, 770));
         await Check(scratch, "wide EPUB", epub, wide: true, paired: true, verifyResize: true);
-        await Check(scratch, "narrow TXT", text, wide: false, paired: false);
+        await Check(scratch, "narrow TXT", text, wide: false, paired: false, verifySinglePageFlow: true);
         await Check(scratch, "wide one-page TXT", shortText, wide: true, paired: false);
 
         const int resumeRow = 15_994;
@@ -92,7 +92,8 @@ internal static partial class ReaderStartupSpreadSmoke
     }
 
     private static async Task Check(string scratch, string label, string path, bool wide, bool paired, int? blockLimit = null,
-        (int Width, int Height)? windowSize = null, int? resumeOffset = null, bool verifyResize = false)
+        (int Width, int Height)? windowSize = null, int? resumeOffset = null, bool verifyResize = false,
+        bool verifySinglePageFlow = false)
     {
         var store = new LibraryStore(Path.Combine(scratch, "spread-profile-" + label));
         await store.InitializeAsync();
@@ -241,12 +242,13 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(Read<object>(state, "Result").ToString() == "Finished",
                     $"{label} marks the book finished after reaching the retained single-page end.");
             }
+            if (verifyResize || verifySinglePageFlow) CompositionTarget.Rendering -= Observe;
             if (verifyResize)
             {
-                CompositionTarget.Rendering -= Observe;
                 await VerifyLiveResize(reader, stage, paper, facingPaper, primary, facing, crossChapter: epub);
                 await VerifyFlowSwitch(reader, stage, paper, facingPaper, primary, facing, crossChapter: epub);
             }
+            if (verifySinglePageFlow) await VerifySinglePageFlow(reader, stage, paper, facingPaper, primary);
         }
         finally
         {

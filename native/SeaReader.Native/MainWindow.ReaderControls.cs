@@ -161,6 +161,7 @@ public partial class MainWindow
     private void SetProgress()
     {
         QueueTextPagination();
+        if (!moving && !turningPage && !seekingPosition && readerResize == null) TryResumeIndexedSinglePage();
         if (epub is EpubDocument && !continuous) QueueEpubBookPagination();
         var previous = populating;
         populating = true;
