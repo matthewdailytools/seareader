@@ -85,11 +85,13 @@ internal static partial class ReaderStartupSpreadSmoke
             try
             {
                 PressKey(hwnd, 0x0d);
+                var pending = Read<CancellationTokenSource?>(reader, "printedPageRequest");
                 Require(Read<bool>(reader, "seekingPosition") && Read<object?>(reader, "chapterLoadPending") != null &&
-                    Read<object?>(reader, "printedPageRequest") != null && panel.IsVisible && CurrentLeaf(0) == originLeaf,
+                    pending is { IsCancellationRequested: false } && panel.IsVisible && CurrentLeaf(0) == originLeaf,
                     "Native Enter starts loading the first printed result while the actual editor and origin leaf remain visible.");
                 PressKey(hwnd, 0x28);
-                Require(SelectedAndFocused(second), "Native Down changes the actual selection before the previous chapter load can commit.");
+                Require(SelectedAndFocused(second) && pending is { IsCancellationRequested: true },
+                    "Native Down changes the actual selection and cancels the previous chapter load on the same dispatcher turn.");
                 await Wait(() => !Busy() && Read<object?>(reader, "printedPageRequest") == null,
                     "The superseded original-page request drains", 8);
                 await (Task)Call(reader, "FlushPositionAsync")!;
