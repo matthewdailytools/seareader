@@ -387,16 +387,35 @@ internal static partial class ReaderStartupSpreadSmoke
                     "Fit Page fully displays the third sheet and removes the horizontal pan range", 6);
                 PressKey(((HwndSource)PresentationSource.FromVisual(zoom)!).Handle, 0x1b);
                 await Wait(() => !viewPopup.IsOpen, "Escape returns from PDF View to the fitted sheet", 5);
+                PressKey(hwnd, 0x1b);
+                Call(reader, "FocusReadingSurface");
+                await Wait(() => Layer().IsKeyboardFocusWithin && !Read<bool>(reader, "controlsVisible") &&
+                    !Read<bool>(reader, "InOverlay") && Read<IReadOnlyCollection<TouchDevice>>(reader, "readerContacts").Count == 0,
+                    "The actual fitted sheet has unobstructed reading focus before the next wheel stroke", 5);
                 await Task.Delay(275);
-                Tilt(-120);
-                await Wait(() => PdfReady(1) && surface.ScrollableWidth < 1,
-                    "The same native wheel gesture turns a fitted PDF directly in the opposite direction", 6);
-
-                void Tilt(int delta)
+                var fittedPoint = Tilt(-120);
+                try
                 {
-                    var screen = paper.PointToScreen(center);
+                    await Wait(() => PdfReady(1) && surface.ScrollableWidth < 1,
+                        "The same native wheel gesture turns a fitted PDF directly in the opposite direction", 6);
+                }
+                catch (TimeoutException error)
+                {
+                    var swipe = Read<object>(reader, "readerWheelSwipe");
+                    throw new InvalidOperationException($"{error.Message}. PDF page {Read<int>(reader, "pdfPage")}, " +
+                        $"horizontal range {surface.ScrollableWidth:F1}, paper {paper.RenderSize}, point {fittedPoint}, " +
+                        $"overlay {Read<bool>(reader, "InOverlay")}, contacts {Read<IReadOnlyCollection<TouchDevice>>(reader, "readerContacts").Count}, " +
+                        $"wheel axis {Read<object>(swipe, "completedAxis")}, delta {Read<int>(swipe, "horizontal")}, " +
+                        $"focus {Keyboard.FocusedElement}, over {Mouse.DirectlyOver}, modifiers {Keyboard.Modifiers}.", error);
+                }
+
+                Point Tilt(int delta)
+                {
+                    var centerNow = new Point(paper.ActualWidth / 2, paper.ActualHeight / 2);
+                    var screen = paper.PointToScreen(centerNow);
                     var packed = (int)((ushort)(int)screen.X | ((uint)(ushort)(int)screen.Y << 16));
                     SendResizeMessage(hwnd, 0x020e, delta << 16, packed);
+                    return centerNow;
                 }
 
                 Task ScrollTo(double offset)

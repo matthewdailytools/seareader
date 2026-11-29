@@ -132,7 +132,17 @@ internal static partial class ReaderStartupSpreadSmoke
             PressKey(libraryHandle, 0x1b);
             await Wait(() => list.SelectedItems.Count == 0 && oldRow.IsKeyboardFocused && SameViewport(searchViewport, ReadShelfViewport(oldLibrary)),
                 "A separate Escape outside Search still clears the shelf multiselection without moving focus or viewport", 5);
-            oldViewport = ReadShelfViewport(oldLibrary);
+
+            // Start the reader/window roundtrip from its original selected and scrolled shelf fixture.
+            SelectLibraryItem(list, oldRow.DataContext);
+            oldRow.Focus();
+            oldLibrary.UpdateLayout();
+            var openerAnchor = ShelfRow(list, oldViewport.FirstBook);
+            scroll.ScrollToVerticalOffset(scroll.VerticalOffset + openerAnchor.TranslatePoint(default, viewport).Y - oldViewport.RowTop);
+            await Wait(() => list.SelectedItems.Count == 1 && (list.SelectedItem as BookEntry)?.Id == selected.Id &&
+                oldRow.IsKeyboardFocused && FullyVisible(oldRow, viewport) &&
+                Read<object?>(oldLibrary, "pendingLibraryViewport") == null && SameViewport(oldViewport, ReadShelfViewport(oldLibrary)),
+                "The reader-opening phase starts with one selected, focused and visible row at the original shelf viewport", 5);
 
             var opener = Descendants(oldRow).OfType<Button>().Single(button => !button.Focusable &&
                 AutomationProperties.GetName(button) == ((BookEntry)oldRow.DataContext).Display.Title);
@@ -144,9 +154,13 @@ internal static partial class ReaderStartupSpreadSmoke
                 Read<object?>(reader, "textPagination") != null, "The actual row opener creates a dedicated TXT reader", 8);
             var opened = reader!;
             var readerHandle = Handle(opened);
+            await oldLibrary.Dispatcher.InvokeAsync(oldLibrary.UpdateLayout, DispatcherPriority.ApplicationIdle);
+            var openedViewport = ReadShelfViewport(oldLibrary);
             Require(readerHandle != libraryHandle && !oldLibrary.IsActive && (list.SelectedItem as BookEntry)?.Id == selected.Id &&
-                SameViewport(oldViewport, ReadShelfViewport(oldLibrary)),
-                "Opening a dedicated book selects its row with the original shelf anchor intact.");
+                SameViewport(oldViewport, openedViewport),
+                $"Opening a dedicated book selects its row with the original shelf anchor intact. Library active={oldLibrary.IsActive}, " +
+                $"reader HWND={readerHandle}, library HWND={libraryHandle}, selected={(list.SelectedItem as BookEntry)?.Display.Title}, " +
+                $"expected viewport={oldViewport}, actual viewport={openedViewport}, pending={Read<object?>(oldLibrary, "pendingLibraryViewport")}.");
 
             var readText = Named<RichTextBox>(opened, "TextList");
             var forward = Named<Button>(opened, "RightPageEdge");
