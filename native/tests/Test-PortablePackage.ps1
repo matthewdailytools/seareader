@@ -130,6 +130,7 @@ if ($VerifyStartupSpread) {
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'library-series.log' 'Library series browse smoke' 'library-series'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-extra-formats.log' 'Reader ODT and comic smoke' 'extra-formats'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-kindle-formats.log' 'Reader Kindle formats smoke' 'kindle-formats'
+    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-print-replica.log' 'Reader Print Replica smoke' 'print-replica'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-startup-spread.log' 'Reader startup spread smoke'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-pdf-search-history.log' 'Reader PDF search history smoke' 'pdf-search'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-search-continuation.log' 'Reader book-wide search continuation smoke' 'search-continuation'

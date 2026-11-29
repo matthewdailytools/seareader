@@ -20,6 +20,7 @@ import zlib
 
 TITLE = "Harbor Notes"
 AUTHOR = "SeaReader Test Library"
+PRINT_REPLICA_TITLE = "Soundings at Low Tide"
 EPUB_TYPE = "application/epub+zip"
 ODT_TYPE = "application/vnd.oasis.opendocument.text"
 DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -196,10 +197,10 @@ def pdf_string(text: str) -> str:
     return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
-def pdf_book() -> bytes:
+def pdf_book(title: str = TITLE, contents: list[tuple[str, tuple[str, ...]]] | None = None) -> bytes:
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
-    for index, (heading, body) in enumerate(chapters("PDF"), 1):
+    for index, (heading, body) in enumerate(chapters("PDF") if contents is None else contents, 1):
         lines = [f"BT /F1 23 Tf 54 704 Td ({pdf_string(heading)}) Tj /F1 13 Tf 0 -36 Td"]
         for paragraph in body:
             lines.extend(f"({pdf_string(line)}) Tj 0 -18 Td" for line in wrap(paragraph, 68))
@@ -209,7 +210,7 @@ def pdf_book() -> bytes:
         objects.append((f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
                         f"/Resources << /Font << /F1 3 0 R >> >> /Contents {3 + index * 2} 0 R >>").encode("ascii"))
         objects.append(f"<< /Length {len(content)} >>\nstream\n".encode("ascii") + content + b"\nendstream")
-    objects.append(f"<< /Title ({TITLE}) /Author ({AUTHOR}) >>".encode("ascii"))
+    objects.append(f"<< /Title ({pdf_string(title)}) /Author ({AUTHOR}) >>".encode("ascii"))
     result = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offsets = [0]
     for index, entry in enumerate(objects, 1):
@@ -220,6 +221,58 @@ def pdf_book() -> bytes:
     result.extend("".join(f"{offset:010d} 00000 n \n" for offset in offsets[1:]).encode("ascii"))
     result.extend(f"trailer\n<< /Size {len(offsets)} /Root 1 0 R /Info 8 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode("ascii"))
     return bytes(result)
+
+
+def print_replica_pdf() -> bytes:
+    return pdf_book(PRINT_REPLICA_TITLE, [
+        ("Page 1: The Sounding Line", (
+            "Print Replica marker AZW4 1. This fixed page keeps the text and its physical position together.",
+            "After a cold night, Elin crossed the empty beach with a sounding pole and a pencil. Fresh bands of sand stretched between the stone steps and the water.",
+            "She set the pole against the first marker and wrote down the depth. A small current moved under its base, so she repeated the reading before marking the first square.",
+            "Near the wooden piling, a loose rope had caught on a rib of the old landing. She untied it and made a loop above the reach of the smallest waves.",
+            "A keeper had once painted a black line across the piling. After several tides the paint had grown thin, but its lower edge was still straight enough to measure.",
+            "Elin recorded the distance between the line and the present water level. Each measurement went on a separate line so a later keeper could see where it was taken.",
+            "Before leaving the beach she copied the boat names from the schedule pinned outside the shed. The names would help someone match her readings to the day's traffic.",
+            "When the clouds lifted, the channel became easier to trace. A darker strip of water curved around the far bank while a wider strip continued toward the harbor.",
+            "She kept the first measurements untouched and drew a light arrow across the blank part of the page. The arrow was a guide for her walk, separate from the numbers.",
+        )),
+        ("Page 2: Across the Bar", (
+            "Print Replica marker AZW4 2. Search for this line to verify the second physical page.",
+            "Across the bar, a small tug waited for enough depth to turn. Elin could hear the engine as she compared her sketch with the pilings on the opposite shore.",
+            "The later measurements had risen a little. She checked that the pencil marks did not mistake the line of the wake for the line made by water standing against the bank.",
+            "She left spaces between the morning and afternoon observations. Those spaces would let the next keeper add a note without crossing through a number.",
+            "The watch bell rang once. Along the outside wall of the cottage, the tide calendar and the row of spare keys were sheltered underneath a narrow board.",
+            "Elin drew the two bearings again, this time looking from the doorway. A wedge of light fell across the notebook and made both pencil strokes easier to compare.",
+            "She folded a separate copy for the crew, with the first observation marked in dark ink. The longer notebook stayed dry in a drawer beneath the spare lines.",
+            "Later, another keeper could start at a single page, identify the calm water marks, and return to the other page without losing the place of either measurement.",
+            "The day ended quietly. The tug moved out, the clouds darkened again, and Elin put the sounding pole beside the cottage door for the next person to carry.",
+        )),
+    ])
+
+
+def print_replica_book() -> bytes:
+    pdf = print_replica_pdf()
+    # The replica directory lists one table, one section, then its PDF offset and length.
+    payload = b"%MOP" + struct.pack(">IIII", 1, 1, 20, len(pdf)) + pdf
+    record_size = 4096
+    text_records = [payload[offset:offset + record_size] for offset in range(0, len(payload), record_size)]
+    # The PalmDOC header declares uncompressed, unencrypted records followed by a MOBI v6 header.
+    palm_doc = struct.pack(">HHIHHHH", 1, 0, len(payload), len(text_records), record_size, 0, 0)
+    mobi = struct.pack(">4sIIIII", b"MOBI", 24, 2, 65001, 0, 6)
+    records = [palm_doc + mobi, *text_records]
+
+    header = bytearray(78)
+    name = PRINT_REPLICA_TITLE.encode("ascii")
+    header[:len(name)] = name
+    header[60:68] = b"BOOKMOBI"
+    struct.pack_into(">I", header, 68, len(records) + 1)
+    struct.pack_into(">H", header, 76, len(records))
+    directory = bytearray()
+    offset = len(header) + len(records) * 8 + 2
+    for record_id, record in enumerate(records, 1):
+        directory.extend(struct.pack(">II", offset, record_id))
+        offset += len(record)
+    return bytes(header + directory + b"\0\0") + b"".join(records)
 
 
 # Small 5×7 dot-matrix glyphs for the original image-only CBZ test pages.
@@ -359,6 +412,9 @@ def generate(destination: Path) -> list[tuple[str, str, str]]:
         path = destination / filename
         write_fixture(path, kindle_fixture(path, asset, digest))
         rows.append((filename, title, media_type))
+    filename = "kindle-print-replica.azw4"
+    write_fixture(destination / filename, print_replica_book())
+    rows.append((filename, "Kindle Print Replica (AZW4)", "application/vnd.amazon.ebook"))
     return rows
 
 

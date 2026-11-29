@@ -156,7 +156,7 @@ EPUB 的有效书内链接可跳到同章段落、其他章节的指定位置或
 
 导入时按内容识别 TXT、EPUB、PDF、FB2、FB2.ZIP、HTML、XHTML、DOCX、ODT 和 CBZ。ODT 及其他可重排文档支持按章查找和续读。CBZ 按文件名自然排序，支持页码、缩略图、缩放、续读和已保存 OCR 文字的查找。
 
-可离线阅读无 DRM 的 Kindle MOBI、AZW 和 AZW3（KF8）。便携包包含 Kindle 解析组件，原始书籍与续读记录保留在本机。KFX 和 Print Replica 尚未接入。
+可离线阅读无 DRM 的 Kindle MOBI、AZW、AZW3（KF8）和单册 PDF 版 Print Replica（AZW4）。AZW4 交给固定版式阅读器显示原稿页。便携包包含 Kindle 解析组件，原始书籍与续读记录保留在本机。KFX 尚未接入。
 
 EPUB 正文可显示书内 PNG、JPEG 和 GIF 首帧，包括 XHTML 内嵌 SVG 引用的位图。指向插图的链接、目录和原书页码会定位到实际图片。横排与竖排的普通书内插图可通过替代文字查找，打开结果后在图边显示描边。若目标图片无法定位，搜索仍显示结果，正文保留原阅读位置。插图参与单页、双页和连续阅读排版，可点击或用 `Tab` 聚焦后按 `Enter` 打开放大视图。作为链接的图片继续打开书中指定的目标。放大视图按需载入清晰版插图，最长边可达 3200 像素。触屏可用双指张合缩放、单指拖动平移，触控板可通过 Windows 的捏合和横向滚动手势查看插图。插图放大后，调整窗口尺寸仍可沿原图的同一位置继续看。按 `Esc` 回到原页和插图焦点。[Apple Books 插图缩放参考](https://support.apple.com/en-by/guide/books/ibksda067bed/9.0/mac/27)
 

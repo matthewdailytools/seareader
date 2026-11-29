@@ -19,12 +19,18 @@ internal static partial class KindleDocument
     private const string NormalizedName = "normalized.epub";
     private static readonly SemaphoreSlim ConversionGate = new(1);
 
-    internal static string DetectFormat(ReadOnlySpan<byte> prefix)
+    internal static async Task<string> DetectFormatAsync(Stream input, CancellationToken ct)
     {
-        int firstRecord = ReadFirstRecordOffset(prefix);
-        // Large Palm databases can place the first record beyond the format probe.
-        return firstRecord <= prefix.Length - KindleHeaderSize
-            ? ReadKindleHeader(prefix.Slice(firstRecord, KindleHeaderSize)) : "mobi";
+        ct.ThrowIfCancellationRequested();
+        if (input.Length > SourceLimit) throw new InvalidDataException("Kindle 文件超过 256 MB 的阅读限制。");
+        long position = input.Position;
+        try
+        {
+            input.Position = 0;
+            return await ReadSourceFormatAsync(input, ct).ConfigureAwait(false);
+        }
+        catch (EndOfStreamException error) { throw new InvalidDataException("Kindle 文件的记录头不完整。", error); }
+        finally { input.Position = position; }
     }
 
     internal static Task<EpubDocument> LoadAsync(string bookPath, CancellationToken ct = default) =>
@@ -76,7 +82,11 @@ internal static partial class KindleDocument
 
     internal static void DeleteCache(string bookPath)
     {
-        try { File.Delete(CachePath(bookPath)); }
+        try
+        {
+            File.Delete(CachePath(bookPath));
+            File.Delete(PrintReplicaCachePath(bookPath));
+        }
         catch (DirectoryNotFoundException) { }
     }
 
@@ -97,12 +107,17 @@ internal static partial class KindleDocument
         return Path.Combine(profile.FullName, "kindle-cache-v1", original.Name + ".epub");
     }
 
-    private static async Task<EpubDocument> ConvertAsync(string sourcePath, string cached, CancellationToken ct)
+    private static string ConverterPath()
     {
         string assemblyDirectory = Path.GetDirectoryName(typeof(KindleDocument).Assembly.Location) ?? AppContext.BaseDirectory;
         string converter = Path.Combine(assemblyDirectory, "kindle", "mobitool.exe");
         if (!File.Exists(converter)) throw new InvalidDataException("此安装缺少 Kindle 阅读组件。");
+        return converter;
+    }
 
+    private static async Task<EpubDocument> ConvertAsync(string sourcePath, string cached, CancellationToken ct)
+    {
+        string converter = ConverterPath();
         string work = Path.Combine(Path.GetDirectoryName(cached)!, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         string staged = Path.Combine(work, StagedSourceName);
@@ -110,9 +125,9 @@ internal static partial class KindleDocument
         string normalized = Path.Combine(work, NormalizedName);
         try
         {
-            await CopyKindleSourceAsync(sourcePath, staged, ct).ConfigureAwait(false);
-            await RunConverterAsync(converter, work, ct).ConfigureAwait(false);
-            if (!File.Exists(converted)) throw new InvalidDataException("此 Kindle 文件没有可阅读的重排正文。Print Replica 和 KFX 暂不支持。");
+            await CopyKindleSourceAsync(sourcePath, staged, printReplica: false, ct).ConfigureAwait(false);
+            await RunConverterAsync(converter, work, "-e", ct).ConfigureAwait(false);
+            if (!File.Exists(converted)) throw new InvalidDataException("此 Kindle 文件没有可阅读的重排正文。");
             string ready = await NormalizeChaptersAsync(converted, normalized, ct).ConfigureAwait(false);
             await EpubDocument.LoadAsync(ready, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
@@ -128,42 +143,39 @@ internal static partial class KindleDocument
         }
     }
 
-    private static async Task CopyKindleSourceAsync(string source, string staged, CancellationToken ct)
+    private static async Task CopyKindleSourceAsync(string source, string staged, bool printReplica, CancellationToken ct)
     {
         await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
-        if (input.Length > SourceLimit) throw new InvalidDataException("Kindle 文件超过 256 MB 的阅读限制。");
-        try
-        {
-            await ValidateSourceHeadersAsync(input, ct).ConfigureAwait(false);
-        }
-        catch (EndOfStreamException error) { throw new InvalidDataException("Kindle 文件的记录头不完整。", error); }
+        string format = await DetectFormatAsync(input, ct).ConfigureAwait(false);
+        if ((format == "azw4") != printReplica)
+            throw new InvalidDataException(printReplica ? "此文件没有 Kindle Print Replica 正文。" : "此文件需要使用固定页面阅读器打开。");
 
-        input.Position = 0;
         await using var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous);
         await input.CopyToAsync(output, ct).ConfigureAwait(false);
     }
 
-    private static async Task ValidateSourceHeadersAsync(FileStream input, CancellationToken ct)
+    private static async Task<string> ReadSourceFormatAsync(Stream input, CancellationToken ct)
     {
         var prefix = new byte[FirstRecordOffset + 4];
         await input.ReadExactlyAsync(prefix, ct).ConfigureAwait(false);
         int firstRecord = ReadFirstRecordOffset(prefix);
         int recordCount = BinaryPrimitives.ReadUInt16BigEndian(prefix.AsSpan(76));
-        if (recordCount < 2 || firstRecord < FirstRecordOffset + recordCount * 8)
+        if (recordCount == 0 || firstRecord < FirstRecordOffset + recordCount * 8)
             throw new InvalidDataException("Kindle 文件的记录目录无效。");
 
         var records = new byte[recordCount * 8];
         input.Position = FirstRecordOffset;
         await input.ReadExactlyAsync(records, ct).ConfigureAwait(false);
         var firstHeader = await ReadMetadataRecordAsync(0).ConfigureAwait(false);
-        ReadKindleHeader(firstHeader);
+        string format = ReadKindleHeader(firstHeader);
+        if (recordCount < 2) throw new InvalidDataException("Kindle 文件没有正文记录。");
         var marker = new byte[8];
         if (BinaryPrimitives.ReadUInt16BigEndian(firstHeader) == 1 && RecordOffset(1) <= input.Length - 4)
         {
             input.Position = RecordOffset(1);
             await input.ReadExactlyAsync(marker.AsMemory(0, 4), ct).ConfigureAwait(false);
             if (marker.AsSpan(0, 4).SequenceEqual("%MOP"u8))
-                throw new InvalidDataException("此文件是 Kindle Print Replica，暂不支持该格式。");
+                format = "azw4";
         }
 
         if (FindKf8HeaderIndex(firstHeader) is int kf8 && kf8 < recordCount && RecordOffset(kf8 - 1) <= input.Length - marker.Length)
@@ -173,6 +185,7 @@ internal static partial class KindleDocument
             if (marker.AsSpan().SequenceEqual("BOUNDARY"u8))
                 ReadKindleHeader(await ReadMetadataRecordAsync(kf8).ConfigureAwait(false));
         }
+        return format;
 
         long RecordOffset(int index) => BinaryPrimitives.ReadUInt32BigEndian(records.AsSpan(index * 8));
 
@@ -243,7 +256,7 @@ internal static partial class KindleDocument
         return version >= 8 ? "azw3" : "mobi";
     }
 
-    private static async Task RunConverterAsync(string executable, string workingDirectory, CancellationToken ct)
+    private static async Task RunConverterAsync(string executable, string workingDirectory, string option, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(executable)
@@ -255,7 +268,7 @@ internal static partial class KindleDocument
             RedirectStandardError = true
         };
         // The native tool uses ANSI file APIs. Relative ASCII names also work in Unicode profiles.
-        start.ArgumentList.Add("-e");
+        start.ArgumentList.Add(option);
         start.ArgumentList.Add(StagedSourceName);
         using var process = new Process { StartInfo = start };
         try { process.Start(); }

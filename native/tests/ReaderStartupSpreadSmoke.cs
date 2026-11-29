@@ -47,6 +47,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "library-series" => "library-series.log",
             "extra-formats" => "reader-extra-formats.log",
             "kindle-formats" => "reader-kindle-formats.log",
+            "print-replica" => "reader-print-replica.log",
             _ => "reader-startup-spread.log"
         };
         using var log = new StreamWriter(Path.Combine(scratch, logName)) { AutoFlush = true };
@@ -162,6 +163,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "kindle-formats")
         {
             await VerifyKindleFormats(scratch);
+            return;
+        }
+        if (mode == "print-replica")
+        {
+            await VerifyPrintReplica(scratch);
             return;
         }
 

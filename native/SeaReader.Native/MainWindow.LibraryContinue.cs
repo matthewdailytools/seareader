@@ -57,7 +57,8 @@ public partial class MainWindow
 
     private static string? LibraryResumeLocation(BookEntry entry, BookResumePosition position)
     {
-        if (entry.Format is "pdf" or "epub" && ReadSavedPdfViewport(position.Position) is { } viewport)
+        if ((BookFormats.IsPageBook(entry.Format) || entry.Format == "epub") &&
+            ReadSavedPdfViewport(position.Position) is { } viewport)
             return $"第 {viewport.Page + 1} 页";
         if (entry.Format == "pdf" && int.TryParse(position.Position, NumberStyles.None, CultureInfo.InvariantCulture, out int page) && page > 0)
             return $"第 {page} 页";

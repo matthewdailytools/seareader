@@ -227,7 +227,8 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
         catch (InvalidDataException) { return null; }
         var nameFormat = FormatForName(Uri.UnescapeDataString(target.AbsolutePath));
         var extension = FormatForMime((string?)element.Attribute("type"));
-        if (extension is null || (extension == "html" && nameFormat is not null)) extension = nameFormat;
+        if (extension is null || (extension == "html" && nameFormat is not null) ||
+            (extension == "azw3" && nameFormat == "azw4")) extension = nameFormat;
         return new FeedLink(target.AbsoluteUri, (string?)element.Attribute("title"), extension, action);
     }
 
@@ -255,6 +256,7 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
         ".cbz" => "cbz",
         ".mobi" or ".azw" or ".prc" => "mobi",
         ".azw3" => "azw3",
+        ".azw4" => "azw4",
         ".fb2" => "fb2",
         ".html" or ".htm" or ".xhtml" => "html",
         ".docx" => "docx",

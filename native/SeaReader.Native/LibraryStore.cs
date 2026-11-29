@@ -137,6 +137,8 @@ public sealed partial class LibraryStore(string directory)
             string finalPath = BookPath(id);
             if (BookFormats.IsKindleBook(format))
                 await KindleDocument.PrepareAsync(temporaryPath, finalPath, ct).ConfigureAwait(false);
+            else if (format == "azw4")
+                await KindleDocument.PreparePrintReplicaAsync(temporaryPath, finalPath, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             try { File.Move(temporaryPath, finalPath); }
             catch (IOException) when (File.Exists(finalPath)) { }

@@ -15,11 +15,13 @@ internal interface IChapterBook
 
 internal static partial class BookFormats
 {
-    internal const string FileFilter = "电子书|*.txt;*.epub;*.pdf;*.fb2;*.zip;*.htm;*.html;*.xhtml;*.docx;*.odt;*.cbz;*.mobi;*.azw;*.azw3;*.prc|所有文件|*.*";
+    internal const string FileFilter = "电子书|*.txt;*.epub;*.pdf;*.fb2;*.zip;*.htm;*.html;*.xhtml;*.docx;*.odt;*.cbz;*.mobi;*.azw;*.azw3;*.azw4;*.prc|所有文件|*.*";
 
     internal static bool IsKindleBook(string format) => format is "mobi" or "azw3";
     internal static bool IsChapterBook(string format) => format is "epub" or "fb2" or "html" or "docx" or "odt" || IsKindleBook(format);
-    internal static bool IsPageBook(string format) => format is "pdf" or "cbz";
+    internal static bool HasPdfPages(string format) => format.Equals("pdf", StringComparison.OrdinalIgnoreCase) ||
+        format.Equals("azw4", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsPageBook(string format) => HasPdfPages(format) || format.Equals("cbz", StringComparison.OrdinalIgnoreCase);
     internal static bool HasBookDetails(string format) => format is "epub" or "fb2" or "docx" or "odt" ||
         IsPageBook(format) || IsKindleBook(format);
     internal static bool HasBookCover(string format) => format == "epub" || IsPageBook(format) || IsKindleBook(format);
@@ -33,8 +35,13 @@ internal static partial class BookFormats
         };
 
     internal static async Task<IPageBook> OpenPageBookAsync(string path, string format, CancellationToken ct) =>
-        format == "cbz" ? await ComicPageBook.OpenAsync(path, ct).ConfigureAwait(false)
-                       : await PdfBook.OpenAsync(path, ct).ConfigureAwait(false);
+        format switch
+        {
+            "cbz" => await ComicPageBook.OpenAsync(path, ct).ConfigureAwait(false),
+            "azw4" => await KindleDocument.LoadPrintReplicaAsync(path, ct).ConfigureAwait(false),
+            "pdf" => await PdfBook.OpenAsync(path, ct).ConfigureAwait(false),
+            _ => throw new InvalidDataException("无法打开此格式的固定版式电子书。")
+        };
 
     internal static async Task<TextDocument> ReadChapterDocumentAsync(IChapterBook book, int index, CancellationToken ct)
     {
@@ -53,9 +60,9 @@ internal static partial class BookFormats
     internal static async Task<string> DetectAsync(Stream input, CancellationToken ct)
     {
         const int probeSize = 16384;
-        byte[] bytes = new byte[(int)Math.Min(input.Length, probeSize)];
-        if (bytes.Length == 0) throw new InvalidDataException("文件为空。");
         long start = input.Position;
+        if (input.Length <= start) throw new InvalidDataException("文件为空。");
+        byte[] bytes = new byte[(int)Math.Min(input.Length - start, probeSize)];
         try
         {
             await input.ReadExactlyAsync(bytes, ct).ConfigureAwait(false);
@@ -64,6 +71,11 @@ internal static partial class BookFormats
             {
                 input.Position = start;
                 return ReadArchiveFormat(input, ct);
+            }
+            if (bytes.Length >= 68 && bytes.AsSpan(60, 8).SequenceEqual("BOOKMOBI"u8))
+            {
+                input.Position = start;
+                return await KindleDocument.DetectFormatAsync(input, ct).ConfigureAwait(false);
             }
             return ReadPrefixFormat(bytes);
         }
@@ -93,9 +105,6 @@ internal static partial class BookFormats
         if (pdf >= 0 && pdf + 8 <= bytes.Length && IsPdfPreamble(bytes[..pdf]) &&
             bytes[pdf + 5] is (byte)'1' or (byte)'2' && bytes[pdf + 6] == '.' && bytes[pdf + 7] is >= (byte)'0' and <= (byte)'9')
             return "pdf";
-        if (bytes.Length >= 68 && bytes[60..68].SequenceEqual("BOOKMOBI"u8))
-            return KindleDocument.DetectFormat(bytes);
-
         var (encoding, bomLength) = ReadSignature(bytes);
         if (encoding == null && bytes.Contains((byte)0))
             throw new InvalidDataException("无法识别此文件的电子书格式。");

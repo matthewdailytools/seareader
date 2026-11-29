@@ -172,7 +172,7 @@ public sealed partial class LibraryStore
         foreach (var page in data.RecognizedPages)
         {
             token.ThrowIfCancellationRequested();
-            if (matched.TryGetValue(page.BookId, out var local) && local.Format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
+            if (matched.TryGetValue(page.BookId, out var local) && BookFormats.IsPageBook(local.Format))
                 db.Execute("""
                     INSERT INTO recognized_pages(book_id, page, text) VALUES (?, ?, ?) ON CONFLICT(book_id, page) DO NOTHING
                     """, page.BookId, page.Page, page.Text);

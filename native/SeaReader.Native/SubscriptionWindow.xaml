@@ -126,6 +126,11 @@
                         <ComboBoxItem Tag="fb2">FB2</ComboBoxItem>
                         <ComboBoxItem Tag="html">HTML</ComboBoxItem>
                         <ComboBoxItem Tag="docx">DOCX</ComboBoxItem>
+                        <ComboBoxItem Tag="odt">ODT</ComboBoxItem>
+                        <ComboBoxItem Tag="cbz">CBZ</ComboBoxItem>
+                        <ComboBoxItem Tag="mobi">MOBI</ComboBoxItem>
+                        <ComboBoxItem Tag="azw3">AZW3</ComboBoxItem>
+                        <ComboBoxItem Tag="azw4">AZW4</ComboBoxItem>
                     </ComboBox>
                     <Label DockPanel.Dock="Left" Target="{Binding ElementName=DownloadAddress}">文件地址</Label>
                     <TextBox x:Name="DownloadAddress" Margin="0,0,8,6" Padding="5" MaxLength="4096"

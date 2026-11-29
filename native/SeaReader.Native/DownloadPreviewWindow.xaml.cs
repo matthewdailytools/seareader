@@ -45,7 +45,8 @@ public partial class DownloadPreviewWindow : Window
             }
             else if (BookFormats.IsPageBook(format))
             {
-                pdf = await BookFormats.OpenPageBookAsync(path, format, token);
+                pdf = format == "azw4" ? await KindleDocument.LoadPrintReplicaPreviewAsync(path, token) :
+                    await BookFormats.OpenPageBookAsync(path, format, token);
                 PreviousButton.Content = "上一页";
                 NextButton.Content = "下一页";
             }
@@ -59,7 +60,13 @@ public partial class DownloadPreviewWindow : Window
         closed = true;
         lifetime.Cancel();
         lifetime.Dispose();
-        if (!reading) (chapterBook as IDisposable)?.Dispose();
+        if (!reading) DisposePreviewBooks();
+    }
+
+    private void DisposePreviewBooks()
+    {
+        (chapterBook as IDisposable)?.Dispose();
+        (pdf as IDisposable)?.Dispose();
     }
 
     private async void OnPrevious(object sender, RoutedEventArgs e) => await MoveAsync(-1);
@@ -137,7 +144,7 @@ public partial class DownloadPreviewWindow : Window
         {
             reading = false;
             if (!closed) UpdateControls();
-            else (chapterBook as IDisposable)?.Dispose();
+            else DisposePreviewBooks();
         }
     }
 

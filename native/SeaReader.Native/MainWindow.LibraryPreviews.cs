@@ -187,7 +187,13 @@ public partial class MainWindow
         }
         else if (BookFormats.IsPageBook(entry.Format))
         {
-            if (needsDetails && entry.Format == "pdf") (title, author) = await PdfBook.ReadLibraryMetadataAsync(path, ct);
+            if (needsDetails && BookFormats.HasPdfPages(entry.Format))
+            {
+                var pdfPath = entry.Format == "azw4" ? KindleDocument.PrintReplicaCachePath(path) : path;
+                if (entry.Format == "azw4" && !File.Exists(pdfPath))
+                    await KindleDocument.LoadPrintReplicaAsync(path, ct);
+                (title, author) = await PdfBook.ReadLibraryMetadataAsync(pdfPath, ct);
+            }
             if (readCover) thumbnail = await LibraryThumbnail.FromPageBookAsync(path, entry.Format, ct);
         }
         else if (needsDetails) (title, author) = await ReflowBooks.ReadLibraryMetadataAsync(path, entry.Format, ct);

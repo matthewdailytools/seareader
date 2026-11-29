@@ -64,7 +64,7 @@ public partial class MainWindow
         };
         CloseReaderWindowButton.Visibility = Visibility.Visible;
         ReaderCloseWindowMenu.Visibility = Visibility.Visible;
-        if (!dedicatedBook.Format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
+        if (!BookFormats.HasPdfPages(dedicatedBook.Format))
             Width = ReaderPageGeometry.DefaultReaderWindowWidth;
         var display = dedicatedBook.Display;
         SetBinding(TitleProperty, new Binding(nameof(BookLibraryDisplay.Title)) { Source = display });
