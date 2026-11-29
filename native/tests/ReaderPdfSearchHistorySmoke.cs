@@ -50,7 +50,7 @@ internal static partial class ReaderStartupSpreadSmoke
 
         public override TouchPoint GetTouchPoint(IInputElement relativeTo)
         {
-            var target = relativeTo ?? (IInputElement)ActiveSource.RootVisual;
+            var target = relativeTo as UIElement ?? (UIElement)ActiveSource.RootVisual;
             var point = paper.TranslatePoint(position, target);
             return new TouchPoint(this, point, new Rect(point, new Size(1, 1)), action);
         }
