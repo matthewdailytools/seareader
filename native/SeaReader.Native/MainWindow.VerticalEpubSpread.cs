@@ -140,11 +140,12 @@ public partial class MainWindow
         var focused = ActiveVerticalEpubHost.IsKeyboardFocusWithin;
         var atTextStart = continuous && previous.IsContinuous && previous.ScrollOffset <= .01 &&
             previous.Anchor is not { IsGraphic: true };
-        var pagePosition = savedPage is { IsValid: true } ? savedPage : previous.CaptureUnanchoredPosition();
-        var anchor = atTextStart || pagePosition.HasValue || savedScroll is { IsValid: true } ? null : previous.Anchor;
+        var savedProgress = savedScroll is { IsValid: true } ? savedScroll.Progress : (double?)null;
+        var pagePosition = savedPage is { IsValid: true } ? savedPage :
+            savedProgress.HasValue ? null : previous.CaptureUnanchoredPosition();
+        var anchor = atTextStart || pagePosition.HasValue || savedProgress.HasValue ? null : previous.Anchor;
         double? progress = anchor.HasValue || pagePosition.HasValue ? null :
-            savedScroll is { IsValid: true } ? savedScroll.Progress :
-            previous.IsContinuous && !atTextStart ? previous.ScrollProgress : null;
+            savedProgress ?? (previous.IsContinuous && !atTextStart ? previous.ScrollProgress : null);
         var firstOnRight = PlanVerticalSpread(previous).FirstOnRight;
         for (var attempt = 0; attempt < 3; attempt++)
         {

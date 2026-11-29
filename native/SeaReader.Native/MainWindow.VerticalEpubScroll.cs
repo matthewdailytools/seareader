@@ -59,6 +59,8 @@ public partial class MainWindow
         VerticalFlowPosition? remembered = verticalFlowEntry is { } entry && entry.Chapter == index &&
             entry.PreviousPreference == preference && entry.Displayed == originalPosition &&
             verticalViewport == MeasureVerticalViewport() ? entry.Previous : null;
+        SaveCurrentPosition();
+        deferredNavigationSaveSession = session;
         verticalFlowEntry = null;
         AbortPositionPreview();
         ResetVerticalSelection();
@@ -111,6 +113,7 @@ public partial class MainWindow
                 verticalViewport = viewport;
                 verticalFlowEntry = new(index, previous, originalPosition, CaptureVerticalFlowPosition(verticalState!));
             }
+            deferredNavigationSaveSession = null;
             SaveCurrentPosition();
             readerFlowWrite = SaveReaderFlowAfterAsync(readerFlowWrite, opened.Format, preference);
             if (focusReader && !AppearancePopup.IsOpen) FocusReadingSurface();
@@ -121,12 +124,14 @@ public partial class MainWindow
             if (!IsCurrentVerticalChapter(source, index, token)) return;
             readerFlowPreference = previous;
             continuous = original.IsContinuous;
+            verticalState = original;
             verticalViewport = null;
             ShowStatus(error.Message);
             QueueVerticalEpubResize();
         }
         finally
         {
+            if (ReferenceEquals(deferredNavigationSaveSession, session)) deferredNavigationSaveSession = null;
             if (covered && ReferenceEquals(ReaderResizeSnapshot.Source, retained)) ReleaseReaderPaper();
             if (IsCurrentVerticalChapter(source, index, token))
             {
