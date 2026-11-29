@@ -139,7 +139,7 @@ public partial class MainWindow
         try
         {
             RefreshTextPageEdgeClip();
-            PageTurnLayer.Reveal(() => FinishPageTransition(transition));
+            PageTurnLayer.Reveal(() => FinishPageTransition(transition), anotherTurnQueued: pendingTurns.Count > 0);
         }
         catch (Exception error) when (IsPageTransitionError(error)) { ResetPageTransition(); }
     }

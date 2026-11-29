@@ -1348,14 +1348,14 @@ public partial class MainWindow : Window
                 key is Key.Left or Key.Right or Key.Up or Key.Down or Key.PageDown or Key.PageUp)
             {
                 e.Handled = true;
-                if (key is Key.PageUp or Key.PageDown) await TurnAsync(key == Key.PageDown ? 1 : -1);
+                if (key is Key.PageUp or Key.PageDown) await TurnAsync(key == Key.PageDown ? 1 : -1, keyRepeat: e.IsRepeat);
                 else await ScrollVerticalByAsync(key is Key.Right or Key.Down ? VerticalArrowDistance : -VerticalArrowDistance);
             }
             else if (HasVerticalEpub && modifiers == ModifierKeys.None &&
                 key is Key.Left or Key.Right or Key.PageDown or Key.PageUp)
             {
                 e.Handled = true;
-                await TurnAsync(key is Key.Right or Key.PageDown ? 1 : -1);
+                await TurnAsync(key is Key.Right or Key.PageDown ? 1 : -1, keyRepeat: e.IsRepeat);
             }
             else if (continuous && pdf != null && modifiers == ModifierKeys.None &&
                      key is Key.PageDown or Key.PageUp or Key.Down or Key.Up)
@@ -1377,7 +1377,7 @@ public partial class MainWindow : Window
                          (pdf == null || PdfSurface is { ViewportHeight: > 0, ScrollableHeight: <= ScrollEdgeTolerance }))))
             {
                 e.Handled = true;
-                await TurnAsync(key is Key.PageDown or Key.Right or Key.Down ? 1 : -1);
+                await TurnAsync(key is Key.PageDown or Key.Right or Key.Down ? 1 : -1, keyRepeat: e.IsRepeat);
             }
             else if (!continuous && pdf != null && modifiers == ModifierKeys.None && key is Key.Up or Key.Down &&
                      PdfSurface.IsKeyboardFocusWithin && PdfSurface.ScrollableHeight > ScrollEdgeTolerance)

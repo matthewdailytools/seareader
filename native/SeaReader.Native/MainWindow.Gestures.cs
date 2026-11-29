@@ -588,6 +588,7 @@ public partial class MainWindow
     internal sealed class ReaderWheelSwipe
     {
         private const int TurnDistance = 100;
+        private const int MaximumCapturedDetents = 5;
         private readonly List<int> verticalDetents = [];
         private long lastInput = -WheelBurstQuietPeriod - 1;
         private int horizontal;
@@ -609,7 +610,7 @@ public partial class MainWindow
             else
             {
                 vertical += delta;
-                if (Math.Abs(delta) >= WheelDetent && verticalDetents.Count <= MaximumPendingTurns)
+                if (Math.Abs(delta) >= WheelDetent && verticalDetents.Count < MaximumCapturedDetents)
                     verticalDetents.Add(Math.Sign(delta));
             }
             return verticalDetents.Count > 0 || Math.Abs(horizontal) >= TurnDistance || Math.Abs(vertical) >= TurnDistance;

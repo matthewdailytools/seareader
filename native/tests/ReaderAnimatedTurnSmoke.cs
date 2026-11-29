@@ -4,6 +4,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -175,6 +176,7 @@ internal static partial class ReaderStartupSpreadSmoke
                     $"turn busy {Read<bool>(reader, "turningPage")}, source {CurrentSource()}.");
             }
             await VerifyTurnAfterUnchangedResize();
+            await VerifyBurstAndHeldKey();
         }
         finally { animationCache?.SetValue(null, systemAnimations); }
 
@@ -278,6 +280,127 @@ internal static partial class ReaderStartupSpreadSmoke
                 CompositionTarget.Rendering -= ObserveFrame;
                 Console.WriteLine($"Unchanged native resize: interrupted {interrupted != null}, exited {resizeReleased}, resumed {resumed}, " +
                     $"settled frames {finalFrames}, pending {Read<int>(pending, "Count")}, source {CurrentSource()}.");
+            }
+        }
+
+        async Task VerifyBurstAndHeldKey()
+        {
+            const int pageDown = 0x22;
+            const int keyDown = 0x0100;
+            const int keyUp = 0x0101;
+            int[] requested = [-1, 1, 1, 1, 1, 1, 1, 1];
+            var belowCapacity = requested[..5];
+            var origin = ReadDestination();
+            var destinations = new List<Leaf>(requested.Length + 1);
+            var keyRepeats = new List<bool>(3);
+            DrawingGroup? active = null;
+            var submitted = false;
+            var finalFrames = 0;
+            var lastFrame = TimeSpan.MinValue;
+            Exception? failure = null;
+
+            primary.Focus();
+            await Wait(() => reader.IsActive && primary.IsKeyboardFocusWithin, "Animated TXT body accepts the native Page Down burst", 4);
+
+            void ObserveKey(object sender, KeyEventArgs args)
+            {
+                if (args.Key == Key.PageDown) keyRepeats.Add(args.IsRepeat);
+            }
+
+            void AfterDispatch(object? sender, DispatcherHookEventArgs args)
+            {
+                if (failure != null || !Read<bool>(surface, "animating") || Read<double>(surface, "animationTarget") != 1 ||
+                    Read<DrawingGroup?>(surface, "outgoing") is not { } drawing || ReferenceEquals(active, drawing)) return;
+                try
+                {
+                    var step = destinations.Count;
+                    if (step > requested.Length || (step > 0 && !submitted))
+                        throw new InvalidOperationException("A burst turn appeared outside the accepted input sequence.");
+                    var direction = step == 0 ? 1 : requested[step - 1];
+                    var before = step == 0 ? origin : destinations[^1];
+                    var expected = direction > 0 ? before.FollowingOffset : origin.FirstOffset;
+                    var landed = ReadDestination();
+                    Require(landed.FirstOffset == expected && drawing.ClipGeometry?.Transform.Value.M11 == direction &&
+                        (direction > 0 || landed == origin),
+                        $"Animated TXT burst turn {step + 1} commits source {landed.FirstOffset}, expected {expected}, with direction {direction}.");
+                    active = drawing;
+                    destinations.Add(landed);
+                    if (step == 0) _ = reader.Dispatcher.InvokeAsync(() => SubmitBurst(drawing, landed), DispatcherPriority.Send);
+                }
+                catch (Exception error) { failure = error; }
+            }
+
+            void SubmitBurst(DrawingGroup drawing, Leaf firstDestination)
+            {
+                if (failure != null) return;
+                try
+                {
+                    Require(ReferenceEquals(drawing, Read<DrawingGroup?>(surface, "outgoing")) && previous.IsEnabled && next.IsEnabled,
+                        "Both actual page edges are available during the original fold.");
+                    previous.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, previous));
+                    for (var turn = 0; turn < 3; turn++) next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, next));
+                    try
+                    {
+                        SendResizeMessage(hwnd, keyDown, pageDown, 1);
+                        Require(((IEnumerable<int>)pending).SequenceEqual(belowCapacity) && keyRepeats.SequenceEqual([false]) &&
+                            ReferenceEquals(drawing, Read<DrawingGroup?>(surface, "outgoing")) && ReadDestination() == firstDestination,
+                            "The same live fold retains all five requested turns in order, including the first reverse and fresh Page Down.");
+                        SendResizeMessage(hwnd, keyDown, pageDown, 0x40000001);
+                        SendResizeMessage(hwnd, keyDown, pageDown, 0x40000001);
+                        Require(keyRepeats.SequenceEqual([false, true, true]) && ((IEnumerable<int>)pending).SequenceEqual(belowCapacity) &&
+                            ReferenceEquals(drawing, Read<DrawingGroup?>(surface, "outgoing")) && ReadDestination() == firstDestination,
+                            "WPF recognizes both native held-key repeats and neither changes the accepted queue or visible destination.");
+                    }
+                    finally { SendResizeMessage(hwnd, keyUp, pageDown, unchecked((int)0xc0000001)); }
+                    for (var turn = belowCapacity.Length; turn < requested.Length; turn++)
+                        next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, next));
+                    Require(((IEnumerable<int>)pending).SequenceEqual(requested) && previous.IsEnabled,
+                        "Eight distinct page requests remain in arrival order before the overflowing reverse click.");
+                    previous.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, previous));
+                    Require(((IEnumerable<int>)pending).SequenceEqual(requested) &&
+                        ReferenceEquals(drawing, Read<DrawingGroup?>(surface, "outgoing")) && ReadDestination() == firstDestination,
+                        "The ninth request leaves all eight accepted turns and the visible fold intact.");
+                    submitted = true;
+                }
+                catch (Exception error) { failure = error; }
+            }
+
+            void ObserveFrame(object? sender, EventArgs args)
+            {
+                if (failure != null || destinations.Count != requested.Length + 1 || args is not RenderingEventArgs timing ||
+                    timing.RenderingTime == lastFrame || Read<bool>(surface, "HasFrame") || Read<bool>(reader, "turningPage")) return;
+                lastFrame = timing.RenderingTime;
+                try
+                {
+                    var visual = (DrawingVisual)VisualTreeHelper.GetChild(surface, 0);
+                    if (ReadDestination() != destinations[^1] || Read<int>(pending, "Count") != 0 ||
+                        Read<double>(surface, "Progress") != 0 || visual.Clip != null || visual.Drawing is { Children.Count: > 0 })
+                        throw new InvalidOperationException("The held key or an old drawing changed the settled burst destination.");
+                    finalFrames++;
+                }
+                catch (Exception error) { failure = error; }
+            }
+
+            reader.AddHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)ObserveKey, true);
+            reader.Dispatcher.Hooks.OperationCompleted += AfterDispatch;
+            CompositionTarget.Rendering += ObserveFrame;
+            try
+            {
+                Invoke(next);
+                await Wait(() => failure != null || finalFrames >= 3, "Animated TXT eight queued turns settle in input order", 8);
+                if (failure != null) throw new InvalidOperationException("Animated TXT burst failed.", failure);
+                await Task.Delay(200);
+                if (failure != null) throw new InvalidOperationException("Animated TXT moved again after its burst cleared.", failure);
+                Require(submitted && ReadDestination() == destinations[^1] && Read<int>(pending, "Count") == 0 && !Read<bool>(surface, "HasFrame"),
+                    "Nine actual animated turns preserve the reversal and forward glyph seams. The terminal page stays put after key release.");
+            }
+            finally
+            {
+                reader.RemoveHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)ObserveKey);
+                reader.Dispatcher.Hooks.OperationCompleted -= AfterDispatch;
+                CompositionTarget.Rendering -= ObserveFrame;
+                Console.WriteLine($"Animated TXT burst from {origin.FirstOffset}: " + string.Join(" → ", destinations.Select(leaf => leaf.FirstOffset)) +
+                    $". Repeats [{string.Join(", ", keyRepeats)}], pending [{string.Join(", ", (IEnumerable<int>)pending)}], settled frames {finalFrames}.");
             }
         }
 

@@ -124,7 +124,7 @@ public sealed class PageTurnSurface : FrameworkElement
         SetCurrentValue(ProgressProperty, Math.Clamp(progress, 0, 1));
     }
 
-    internal void Reveal(Action completed) => AnimateTo(1, completed);
+    internal void Reveal(Action completed, bool anotherTurnQueued) => AnimateTo(1, completed, anotherTurnQueued);
 
     internal void Rewind(Action completed) => AnimateTo(0, completed);
 
@@ -159,7 +159,7 @@ public sealed class PageTurnSurface : FrameworkElement
         BeginAnimation(ProgressProperty, null);
     }
 
-    private void AnimateTo(double target, Action completed)
+    private void AnimateTo(double target, Action completed, bool anotherTurnQueued = false)
     {
         if (!HasFrame)
         {
@@ -178,7 +178,7 @@ public sealed class PageTurnSurface : FrameworkElement
             return;
         }
 
-        var full = paper == null ? 125 : 260;
+        var full = paper == null ? 125 : anotherTurnQueued ? 155 : 260;
         var milliseconds = Math.Max(paper == null ? 35 : 55, full * Math.Pow(distance, .72));
         if (target == 0) milliseconds *= .8;
         var animation = new DoubleAnimation(start, target, TimeSpan.FromMilliseconds(milliseconds))

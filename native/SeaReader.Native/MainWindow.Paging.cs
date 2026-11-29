@@ -9,7 +9,7 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private const double ScrollEdgeTolerance = 1;
-    private const int MaximumPendingTurns = 4;
+    private const int MaximumPendingTurns = 8;
     private const int MaximumChapterPageAnchors = 32;
     private readonly record struct ChapterPageLayout(double Width, double Height, string Font, double Size, double LineHeight,
         bool Bold, string Alignment, int WordSpacing);
@@ -64,12 +64,15 @@ public partial class MainWindow
         return textScroll != null && CanStepTextViewport(textScroll, direction);
     }
 
-    private Task TurnAsync(int direction)
+    private Task TurnAsync(int direction, bool keyRepeat = false)
     {
         if (closing || readerResize != null || moving || seekingPosition || book == null || chapterLoadPending != null && !turningPage)
             return Task.CompletedTask;
+        if (keyRepeat && !continuous && (turningPage || PageTurnLayer.IsRevealing || pendingTurns.Count > 0))
+            return Task.CompletedTask;
+        // Keep room to retry the active turn if its page index changes during an asynchronous chapter load.
+        if (pendingTurns.Count + (turningPage ? 1 : 0) >= MaximumPendingTurns) return Task.CompletedTask;
         CancelLineGuideDrag();
-        if (pendingTurns.Count == MaximumPendingTurns) pendingTurns.RemoveFirst();
         pendingTurns.AddLast(direction);
         return RunPendingTurnsAsync();
     }
@@ -121,7 +124,6 @@ public partial class MainWindow
                     (chapterTurnInvalidated || pages != null && WaitingForSpreadTurn(direction)))
                 {
                     // Resizing can invalidate the index while the next EPUB chapter is loading.
-                    if (pendingTurns.Count == MaximumPendingTurns) pendingTurns.RemoveLast();
                     pendingTurns.AddFirst(direction);
                     break;
                 }
