@@ -78,7 +78,8 @@ public partial class MainWindow
             ClosePageJump(restoreFocus: true);
         }
         else if (shownPanel != null) ClosePanel();
-        else if (IsReaderFullScreen) await ToggleReaderFullScreenAsync();
+        else if (IsReaderFullScreen || pendingReaderFullScreen?.Enter == true)
+            await SetReaderFullScreenAsync(entering: false);
         else if (controlsVisible)
         {
             SetControls(false);

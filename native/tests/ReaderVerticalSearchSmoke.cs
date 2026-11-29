@@ -145,6 +145,54 @@ internal static partial class ReaderStartupSpreadSmoke
             PressKey(hwnd, 0x1b);
             await Wait(() => !panel.IsVisible && host.IsKeyboardFocusWithin, "Escape returns focus to the original vertical body", 5);
 
+            await VerifyWebViewWindowCommands();
+
+            async Task VerifyWebViewWindowCommands()
+            {
+                var normal = ReadPhysicalRectangle(hwnd);
+                var monitor = ReadPhysicalRectangle(hwnd, monitor: true);
+                Require(!normal.Equals(monitor), "The actual vertical reader starts in its ordinary saved window rectangle.");
+                surface.Focus();
+                await Wait(() => surface.IsKeyboardFocusWithin && reader.IsActive, "The actual WebView2 control owns keyboard focus before F11", 5);
+                Require(await gate.WaitAsync(TimeSpan.FromSeconds(6)), "The real browser reflow command gate is held for the fullscreen race.");
+                try
+                {
+                    PressKey(hwnd, 0x7a); // VK_F11
+                    await Wait(() => Read<bool>(reader, "IsReaderFullScreen") && Read<bool>(reader, "switchingReaderFullScreen") &&
+                        ReadPhysicalRectangle(hwnd).Equals(monitor), "Native F11 expands the actual HWND while asynchronous WebView reflow is still held", 8);
+                    Require(gate.CurrentCount == 0, "The transition still owns a deliberately blocked reader browser when Escape is pressed.");
+                    PressKey(hwnd, 0x1b);
+                    Require(Read<object?>(reader, "pendingReaderFullScreen") is { } exit && !Read<bool>(exit, "Item2") &&
+                        Read<bool>(reader, "switchingReaderFullScreen"), "The actual Escape queues an exit without executing multiple native transitions at once.");
+                }
+                finally { gate.Release(); }
+
+                await Wait(() => !Read<bool>(reader, "IsReaderFullScreen") && !Read<bool>(reader, "switchingReaderFullScreen") &&
+                    !Busy() && ReadPhysicalRectangle(hwnd).Equals(normal) && host.IsKeyboardFocusWithin,
+                    "Escape sent during the native fullscreen transition eventually restores normal Windows geometry and reading focus", 14);
+                Require(Page() == 1 && Equals(source, Call(reader, "CaptureNavigationLocation")) && SameViewport(original, await Viewport()),
+                    "Exiting the in-flight WebView fullscreen transition preserves the actual original browser page and source.");
+
+                surface.Focus();
+                await Wait(() => surface.IsKeyboardFocusWithin, "The original browser control owns actual keyboard focus after restoration", 5);
+                PressKey(hwnd, 0x7a);
+                await Wait(() => Read<bool>(reader, "IsReaderFullScreen") && !Read<bool>(reader, "switchingReaderFullScreen") && !Busy() &&
+                    ReadPhysicalRectangle(hwnd).Equals(monitor), "A subsequent native F11 enters and settles in the real full-screen WebView reader", 12);
+                surface.Focus();
+                await Wait(() => surface.IsKeyboardFocusWithin, "The actual fullscreen WebView control owns keyboard focus before Ctrl+W", 5);
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnClosed(object? sender, EventArgs args) => closed.TrySetResult();
+                reader.Closed += OnClosed;
+                try
+                {
+                    await ModifiedKey(reader, hwnd, Key.W, ModifierKeys.Control);
+                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(9));
+                }
+                finally { reader.Closed -= OnClosed; }
+                Require(Handle(reader) == 0 && await store.GetPositionAsync(book.Id) == saved,
+                    "Native Ctrl+W from the focused fullscreen WebView closes its reading window and saves the same authored source.");
+            }
+
             Task FocusResult(int page) => FocusSearchResult((page + 1).ToString(CultureInfo.InvariantCulture), result =>
                 Read<int?>(result, "TargetPage") == page && Read<int>(result, "Length") == 0, $"numbered result for authored page {page + 1}");
 

@@ -11,7 +11,7 @@ public partial class MainWindow
     private ReaderFullScreenWindow? readerFullScreen;
     private bool switchingReaderFullScreen;
     private DispatcherTimer? readerFullScreenRetry;
-    private CancellationTokenSource? pendingReaderFullScreen;
+    private (CancellationTokenSource Session, bool Enter)? pendingReaderFullScreen;
     private (ReaderLocation Windowed, ReaderLocation FullScreen)? continuousFullScreenLocation;
     private (PdfFullScreenLocation Windowed, PdfFullScreenLocation FullScreen)? pdfFullScreenLocation;
 
@@ -21,18 +21,28 @@ public partial class MainWindow
 
     private async void OnToggleReaderFullScreen(object sender, RoutedEventArgs e) => await ToggleReaderFullScreenAsync();
 
-    private async Task ToggleReaderFullScreenAsync()
+    private async void OnExitReaderFullScreen(object sender, RoutedEventArgs e) =>
+        await SetReaderFullScreenAsync(entering: false);
+
+    private Task ToggleReaderFullScreenAsync() =>
+        SetReaderFullScreenAsync(!(pendingReaderFullScreen?.Enter ?? IsReaderFullScreen));
+
+    private async Task SetReaderFullScreenAsync(bool entering)
     {
-        if (book is not { } opened || reading is not { } session || closing || switchingReaderFullScreen) return;
-        if (ReaderFullScreenChangeBlocked)
+        if (book is not { } opened || reading is not { } session || closing) return;
+        if (entering == IsReaderFullScreen)
         {
-            pendingReaderFullScreen = session;
+            CancelPendingReaderFullScreen();
+            return;
+        }
+        if (switchingReaderFullScreen || ReaderFullScreenChangeBlocked)
+        {
+            pendingReaderFullScreen = (session, entering);
             (readerFullScreenRetry ??= CreateTimer(80, RetryReaderFullScreen)).Start();
             return;
         }
         CancelPendingReaderFullScreen();
 
-        var entering = !IsReaderFullScreen;
         var vertical = HasVerticalEpub;
         var textLocation = text == null ? (ReaderLocation?)null : vertical ? CaptureReaderLocation() :
             continuous ? CaptureContinuousLocation() : CaptureLayoutLocation();
@@ -160,13 +170,13 @@ public partial class MainWindow
 
     private async void RetryReaderFullScreen()
     {
-        if (pendingReaderFullScreen == null || !ReferenceEquals(pendingReaderFullScreen, reading) || closing)
+        if (pendingReaderFullScreen is not { } request || !ReferenceEquals(request.Session, reading) || closing)
         {
             CancelPendingReaderFullScreen();
             return;
         }
         if (ReaderFullScreenChangeBlocked || switchingReaderFullScreen) readerFullScreenRetry?.Start();
-        else await ToggleReaderFullScreenAsync();
+        else await SetReaderFullScreenAsync(request.Enter);
     }
 
     private void CancelPendingReaderFullScreen()
@@ -187,6 +197,7 @@ public partial class MainWindow
         ReaderFullScreenMenu.Header = label;
         AutomationProperties.SetName(ReaderFullScreenMenu, label);
         ExitReaderFullScreenButton.Visibility = IsReaderFullScreen ? Visibility.Visible : Visibility.Collapsed;
+        CloseReaderFullScreenButton.Visibility = IsReaderFullScreen && isDedicatedReader ? Visibility.Visible : Visibility.Collapsed;
         if (!IsReaderFullScreen) UpdateNativeReaderCaption();
         UpdateReaderHeaderVisibility();
         UpdateReaderHeaderDensity(ReaderSurface.ActualWidth);

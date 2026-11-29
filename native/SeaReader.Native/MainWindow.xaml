@@ -1455,7 +1455,8 @@
                                         <MenuItem Header="OCR…" Click="OnOcr"/>
                                         <MenuItem x:Name="EncodingMenu" Header="文本编码" Tag="Encoding" Click="OnPanelButton"/>
                                         <Separator/>
-                                        <MenuItem x:Name="ReaderFullScreenMenu" Header="全屏阅读" InputGestureText="F11" Click="OnToggleReaderFullScreen"/>
+                                        <MenuItem x:Name="ReaderFullScreenMenu" Header="全屏阅读" InputGestureText="F11"
+                                                  AutomationProperties.AcceleratorKey="F11" Click="OnToggleReaderFullScreen"/>
                                         <MenuItem x:Name="ReaderCloseWindowMenu" Header="关闭阅读窗口" InputGestureText="Ctrl+W"
                                                   AutomationProperties.AcceleratorKey="Ctrl+W" Visibility="Collapsed" Click="OnCloseReaderWindow"/>
                                         <MenuItem Header="隐藏工具" Click="OnHideControls"/>
@@ -1466,8 +1467,13 @@
                             <Button x:Name="ExitReaderFullScreenButton" Style="{StaticResource ReaderHeaderAction}" Visibility="Collapsed"
                                     ToolTip="退出全屏（F11）" AutomationProperties.Name="退出全屏"
                                     AutomationProperties.AcceleratorKey="F11"
-                                    Click="OnToggleReaderFullScreen">
+                                    Click="OnExitReaderFullScreen">
                                 <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE73F;"/>
+                            </Button>
+                            <Button x:Name="CloseReaderFullScreenButton" Style="{StaticResource ReaderHeaderAction}" Visibility="Collapsed"
+                                    ToolTip="关闭阅读窗口（Ctrl+W）" AutomationProperties.Name="关闭阅读窗口"
+                                    AutomationProperties.AcceleratorKey="Ctrl+W" Click="OnCloseReaderWindow">
+                                <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE711;"/>
                             </Button>
                           </StackPanel>
                         </Border>

@@ -186,9 +186,15 @@ internal static partial class ReaderStartupSpreadSmoke
         var normalBounds = ReadPhysicalRectangle(handle);
         var monitor = ReadPhysicalRectangle(handle, monitor: true);
         Require(!normalBounds.Equals(monitor), "The original reader placement is an ordinary window smaller than the monitor.");
+        var closeFullScreen = Named<Button>(reader, "CloseReaderFullScreenButton");
+        var exitFullScreen = Named<Button>(reader, "ExitReaderFullScreenButton");
+        Require(!closeFullScreen.IsVisible && !exitFullScreen.IsVisible,
+            "Dedicated full-screen actions are hidden in the normal reading window.");
         PressKey(handle, 0x7a); // VK_F11
         await Wait(() => Read<bool>(reader, "IsReaderFullScreen") && !Read<bool>(reader, "switchingReaderFullScreen") &&
             ReadPhysicalRectangle(handle).Equals(monitor), "The actual target window enters monitor-sized full-screen before closing", 8);
+        Require(!closeFullScreen.IsVisible && !exitFullScreen.IsVisible && Call(reader, "ReadHoveredControls", new Point(3, 3))?.ToString() == "Header",
+            "Full-screen keeps both actions quiet until the top-edge or keyboard tool reveal.");
 
         var beforeTurn = ReaderSource(reader);
         var edge = Named<Button>(reader, "RightPageEdge");
@@ -200,7 +206,17 @@ internal static partial class ReaderStartupSpreadSmoke
 
         var more = Named<Button>(reader, "ReaderToolsButton");
         if (!more.IsVisible) PressKey(handle, 0x75); // VK_F6
-        await Wait(() => more.IsVisible && more.IsEnabled, "Reading controls reveal the real More launcher in full-screen", 5);
+        await Wait(() => more.IsVisible && more.IsEnabled && exitFullScreen.IsVisible && exitFullScreen.IsEnabled &&
+            closeFullScreen.IsVisible && closeFullScreen.IsEnabled, "Actual F6 reveals distinct Exit and Close actions beside the More launcher", 5);
+        var stage = Named<FrameworkElement>(reader, "ReaderSurface");
+        var closeBounds = Bounds(stage, closeFullScreen);
+        var exitBounds = Bounds(stage, exitFullScreen);
+        var closePeer = new ButtonAutomationPeer(closeFullScreen);
+        Require(closePeer.GetName() == "关闭阅读窗口" && closePeer.GetAcceleratorKey() == "Ctrl+W" &&
+            new Rect(stage.RenderSize).Contains(closeBounds) && closeBounds.Width >= 28 && closeBounds.Height >= 28 &&
+            Math.Abs(closeBounds.Top + closeBounds.Height / 2 - exitBounds.Top - exitBounds.Height / 2) < 2 &&
+            Math.Abs(closeBounds.Left - exitBounds.Right) < 12,
+            $"The full-screen close action has a distinct accessible name, Ctrl+W and a visible target beside Exit ({closeBounds}, {exitBounds}).");
         Invoke(more);
         var menu = more.ContextMenu!;
         await Wait(() => menu.IsOpen && menu.IsVisible && PresentationSource.FromVisual(menu) is HwndSource,
@@ -208,10 +224,11 @@ internal static partial class ReaderStartupSpreadSmoke
         var close = menu.Items.OfType<MenuItem>().Single(item => item.Name == "ReaderCloseWindowMenu");
         Require(close.IsEnabled && close.IsVisible && close.InputGestureText == "Ctrl+W",
             "More exposes its dedicated reader Close Window action and Ctrl+W shortcut during full-screen.");
-        var closeInvoke = (IInvokeProvider)new MenuItemAutomationPeer(close).GetPattern(PatternInterface.Invoke)!;
-        await WaitForClosed(reader, () => { closeInvoke.Invoke(); return Task.CompletedTask; });
+        menu.IsOpen = false;
+        await Wait(() => !menu.IsOpen && closeFullScreen.IsVisible, "Closing More leaves the direct full-screen target available", 5);
+        await WaitForClosed(reader, () => { Invoke(closeFullScreen); return Task.CompletedTask; });
         Require(Handle(reader) == 0 && ReaderFor(target) == null && Survivors(),
-            "Invoking the full-screen Close Window action closes only its dedicated reader and keeps the other two original HWNDs alive.");
+            "Invoking the direct full-screen Close Window button closes only its dedicated reader and keeps the other two original HWNDs alive.");
         var saved = await store.GetPositionAsync(target.Id) ?? throw new InvalidOperationException("The closed reader has no saved position.");
         using (var position = JsonDocument.Parse(saved))
             Require(position.RootElement.GetProperty("textPosition").GetProperty("sourceOffset").GetInt32() == source,
