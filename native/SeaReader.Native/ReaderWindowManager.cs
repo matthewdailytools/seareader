@@ -46,15 +46,7 @@ internal sealed class ReaderWindowManager(LibraryStore store)
         return window;
     }
 
-    internal void ReturnToLibrary(MainWindow reader)
-    {
-        var window = ShowLibrary();
-        if (window.IsActive || !reader.IsActive || window.Dispatcher != reader.Dispatcher) return;
-        var source = new WindowInteropHelper(reader).Handle;
-        var target = new WindowInteropHelper(window).Handle;
-        // This is a transfer between windows on the same input queue initiated by the active reader.
-        if (source != 0 && target != 0 && GetActiveWindow() == source) SetActiveWindow(target);
-    }
+    internal void ReturnToLibrary(MainWindow reader) => Activate(EnsureLibrary(), reader);
 
     internal void RememberLibraryBrowse(MainWindow window)
     {
@@ -75,7 +67,7 @@ internal sealed class ReaderWindowManager(LibraryStore store)
                 if (Application.Current.Dispatcher.HasShutdownStarted) return false;
                 continue;
             }
-            Activate(known.Window);
+            Activate(known.Window, library);
             var alreadyOpened = await known.Opened.Task;
             if (alreadyOpened && await known.Window.RecordReaderReactivationAsync(book.Id)) NotifyReaderPositionSaved();
             return alreadyOpened;
@@ -168,11 +160,16 @@ internal sealed class ReaderWindowManager(LibraryStore store)
         _ = current.RefreshSharedLibraryAsync();
     }
 
-    private static void Activate(MainWindow window)
+    private static void Activate(MainWindow window, MainWindow? origin = null)
     {
         if (!window.IsVisible) return;
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         window.Activate();
+        if (window.IsActive || origin is not { IsActive: true } || window.Dispatcher != origin.Dispatcher) return;
+        var source = new WindowInteropHelper(origin).Handle;
+        var target = new WindowInteropHelper(window).Handle;
+        // A user action in our active native window can transfer activation within the same input queue.
+        if (source != 0 && target != 0 && GetActiveWindow() == source) SetActiveWindow(target);
     }
 
     [DllImport("user32.dll")]

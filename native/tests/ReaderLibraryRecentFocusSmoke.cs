@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -252,14 +253,44 @@ internal static partial class ReaderStartupSpreadSmoke
                 var item = list.Items.OfType<BookEntry>().Single(entry => entry.Id == expected.Id);
                 SelectLibraryItem(list, item);
                 var row = ShelfRow(list, expected.Id);
-                Require(row.Focus() && row.IsKeyboardFocused, $"The actual {expected.Title} shelf row is keyboard-focused.");
-                PressKey(libraryHandle, 0x0d); // VK_RETURN
+                Require(library.IsActive && row.Focus() && row.IsKeyboardFocused,
+                    $"The actual {expected.Title} shelf row is focused in the active library.");
+                var nativeActiveBefore = GetRecentProbeActiveWindow();
+                var nativeFocusBefore = GetRecentProbeWindowFocus();
+                var existing = Managed().SingleOrDefault(window => Read<BookEntry?>(window, "book")?.Id == expected.Id);
+                var keys = new List<(Key Key, bool Repeat, bool Handled, bool FromRow)>();
+                void ObserveEnter(object sender, KeyEventArgs e) => keys.Add((e.Key, e.IsRepeat, e.Handled,
+                    e.OriginalSource is DependencyObject source && (ReferenceEquals(source, row) || row.IsAncestorOf(source))));
+                library.AddHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)ObserveEnter, handledEventsToo: true);
+                try { PressKey(libraryHandle, 0x0d); } // VK_RETURN
+                finally { library.RemoveHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)ObserveEnter); }
+                Require(keys.Contains((Key.Enter, false, true, true)),
+                    $"The native Enter reached the actual shelf row and the library handled it. {DescribeActivation()}");
                 MainWindow? opened = null;
-                await Wait(() => (opened = Managed().SingleOrDefault(window => Read<BookEntry?>(window, "book")?.Id == expected.Id))
-                    is { IsActive: true } && Named<FrameworkElement>(opened, "ReaderSurface").IsVisible && !Read<bool>(opened, "moving"),
-                    $"Library Enter opens or activates the actual {expected.Title} HWND", 7);
+                try
+                {
+                    await Wait(() => (opened = Managed().SingleOrDefault(window => Read<BookEntry?>(window, "book")?.Id == expected.Id))
+                        is { IsActive: true } && Named<FrameworkElement>(opened, "ReaderSurface").IsVisible && !Read<bool>(opened, "moving"),
+                        $"Library Enter opens or activates the actual {expected.Title} HWND", 7);
+                }
+                catch (TimeoutException error)
+                {
+                    var stored = await StoredEntry(expected);
+                    throw new InvalidOperationException($"{error.Message}. {DescribeActivation()} " +
+                        $"SQLite activity before/after={item.OpenedAt}/{stored.OpenedAt}, " +
+                        $"Continue hidden before/after={hidden}/{Read<bool>(stored, "ContinueHidden")}.", error);
+                }
                 Call(opened!, "FocusReadingSurface");
                 return opened!;
+
+                string DescribeActivation() =>
+                    $"Native active before/now={nativeActiveBefore:X}/{GetRecentProbeActiveWindow():X}, " +
+                    $"native focus before/now={nativeFocusBefore:X}/{GetRecentProbeWindowFocus():X}, " +
+                    $"library={libraryHandle:X}:{library.IsActive}, existing reader={(existing == null ? 0 : Handle(existing)):X}; " +
+                    $"WPF focus={(Keyboard.FocusedElement as FrameworkElement)?.GetType().Name}/" +
+                    $"{(Keyboard.FocusedElement as FrameworkElement)?.Name}, key events=[{string.Join(", ", keys)}], live=[" +
+                    string.Join(", ", Managed().Select(window => $"{Handle(window):X}:{window.Title}:" +
+                        $"active={window.IsActive}:reader={Named<FrameworkElement>(window, "ReaderSurface").IsVisible}:moving={Read<bool>(window, "moving")}")) + "].";
             }
 
             void CheckSameReader(MainWindow opened) => Require(ReferenceEquals(opened, firstReader) && Handle(opened) == firstHandle &&
@@ -268,6 +299,8 @@ internal static partial class ReaderStartupSpreadSmoke
 
             async Task ReturnFrom(MainWindow reader)
             {
+                Require(reader.IsActive && !library.IsActive && Named<RichTextBox>(reader, "TextList").IsKeyboardFocusWithin,
+                    "The real reader body owns keyboard focus before handing control back to the library.");
                 await ModifiedKey(reader, Handle(reader), Key.L, ModifierKeys.Control);
                 await Wait(() => library.IsActive && !Read<bool>(library, "refreshingSharedLibrary") &&
                     Read<object?>(library, "pendingLibraryViewport") == null,
@@ -308,4 +341,10 @@ internal static partial class ReaderStartupSpreadSmoke
 
         async Task<BookEntry> StoredEntry(BookEntry book) => (await store.ListAsync()).Single(entry => entry.Id == book.Id);
     }
+
+    [DllImport("user32.dll", EntryPoint = "GetActiveWindow")]
+    private static extern nint GetRecentProbeActiveWindow();
+
+    [DllImport("user32.dll", EntryPoint = "GetFocus")]
+    private static extern nint GetRecentProbeWindowFocus();
 }
