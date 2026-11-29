@@ -28,6 +28,7 @@ public partial class LibraryTransferPage : UserControl, IDisposable
     private bool refreshingFeeds;
     private bool settingFeedList;
     private bool changingQueue;
+    private bool? savingWifiPreference;
     private bool downloadActionPending;
     private bool closed;
 
@@ -382,11 +383,31 @@ public partial class LibraryTransferPage : UserControl, IDisposable
         await LoadDownloadsAsync(id);
     });
 
-    private async void OnNetworkChanged(object sender, RoutedEventArgs e) => await RunDownloadAsync(async () =>
+    private async void OnNetworkChanged(object sender, RoutedEventArgs e)
     {
-        await queue.SetNetworkAsync(WifiOnly.IsChecked == true ? "wifi" : "any");
-        if (!closed) DownloadStatus.Text = WifiOnly.IsChecked == true ? "接下来的下载仅使用 Wi-Fi。" : "接下来的下载可使用任意网络。";
-    });
+        if (savingWifiPreference is { } pending)
+        {
+            WifiOnly.IsChecked = pending;
+            return;
+        }
+        if (changingQueue || closed) return;
+        var wifiOnly = WifiOnly.IsChecked == true;
+        savingWifiPreference = wifiOnly;
+        try
+        {
+            await RunDownloadAsync(async () =>
+            {
+                try { await queue.SetNetworkAsync(wifiOnly ? "wifi" : "any"); }
+                catch
+                {
+                    if (!closed) WifiOnly.IsChecked = !wifiOnly;
+                    throw;
+                }
+                if (!closed) DownloadStatus.Text = wifiOnly ? "接下来的下载仅使用 Wi-Fi。" : "接下来的下载可使用任意网络。";
+            });
+        }
+        finally { savingWifiPreference = null; }
+    }
 
     private async void OnTimer(object? sender, EventArgs e)
     {
@@ -590,7 +611,8 @@ public partial class LibraryTransferPage : UserControl, IDisposable
     {
         if (ClearButton is null) return;
         var status = (DownloadList.SelectedItem as DownloadEntry)?.Status;
-        DownloadForm.IsEnabled = WifiOnly.IsEnabled = !changingQueue;
+        DownloadForm.IsEnabled = !changingQueue;
+        WifiOnly.IsEnabled = !changingQueue || savingWifiPreference.HasValue;
         PreviewButton.IsEnabled = ImportButton.IsEnabled = OpenButton.IsEnabled = !changingQueue && status == "completed";
         CancelButton.IsEnabled = !changingQueue && status is "queued" or "running";
         RetryButton.IsEnabled = !changingQueue && status is "failed" or "cancelled";

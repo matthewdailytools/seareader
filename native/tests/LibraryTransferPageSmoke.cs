@@ -202,8 +202,8 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => wifi.IsChecked == true && wifi.IsEnabled && networkStatus.Text.Contains("仅使用 Wi-Fi"),
                 "Space enables Wi-Fi only through the actual download preference", 6);
             var checkFocus = (Border)wifi.Template.FindName("LibraryCheckFocus", wifi);
-            Require(wifi.Focus() && checkFocus.IsVisible,
-                "The checked Wi-Fi option shows a distinct outer outline when focused.");
+            Require(wifi.IsKeyboardFocused && checkFocus.IsVisible,
+                "The checked Wi-Fi option retains focus and shows a distinct outline after saving.");
             PressKey(hwnd, 0x20);
             await Wait(() => wifi.IsChecked == false && wifi.IsEnabled && networkStatus.Text.Contains("任意网络"),
                 "Space restores the original download network setting", 6);
@@ -231,6 +231,20 @@ internal static partial class ReaderStartupSpreadSmoke
             PressKey(formatHandle, 0x0d);
             await Wait(() => !format.IsDropDownOpen && Equals(format.SelectedValue, "pdf"),
                 "Enter commits PDF and closes the dropdown", 5);
+            await Wait(() => format.IsKeyboardFocused, "The format picker retains focus after committing PDF", 5);
+            PressKey(hwnd, 0x73);
+            await Wait(() => format.IsDropDownOpen && popup.Child is { IsVisible: true } child &&
+                PresentationSource.FromVisual(child) is HwndSource &&
+                format.ItemContainerGenerator.ContainerFromIndex(2) is ComboBoxItem { IsKeyboardFocusWithin: true },
+                "The picker reopens on the committed PDF option", 5);
+            formatHandle = ((HwndSource)PresentationSource.FromVisual(popup.Child)!).Handle;
+            PressKey(formatHandle, 0x28);
+            await Wait(() => format.ItemContainerGenerator.ContainerFromIndex(3) is ComboBoxItem { IsKeyboardFocusWithin: true },
+                "Down highlights TXT before cancelling the format change", 5);
+            PressKey(formatHandle, 0x1b);
+            await Wait(() => !format.IsDropDownOpen && format.IsKeyboardFocused && Equals(format.SelectedValue, "pdf") &&
+                heading.Text == "下载" && ReferenceEquals(host.Content, transfer),
+                "Escape cancels the uncommitted format change and stays in Downloads", 5);
 
             Invoke(subscriptions);
             await Wait(() => heading.Text == "订阅" && ReferenceEquals(host.Content, transfer) &&
