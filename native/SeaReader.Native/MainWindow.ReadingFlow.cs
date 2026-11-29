@@ -17,10 +17,10 @@ public partial class MainWindow
         FlowButton.IsEnabled = true;
     }
 
-    private async Task SaveReaderFlowAfterAsync(Task previous, string format, string preference)
+    private async Task SaveReaderFlowAfterAsync(Task previous, string bookId, string preference)
     {
         await previous;
-        try { await store.SavePreferenceAsync(format.ToLowerInvariant() + "-reading-mode", preference); }
+        try { await store.SaveBookReaderPreferenceAsync(bookId, LibraryStore.BookReadingModePreference, preference); }
         catch (Exception error) { if (!closing) ShowStatus(error.Message); }
     }
 

@@ -775,6 +775,8 @@ internal static partial class ReaderStartupSpreadSmoke
             await CloseWindow(reader);
         }
 
+        await VerifyPerBookPdfView(scratch);
+
         PdfSelectionLayer Layer() => Read<PdfSelectionLayer>(reader, "ActivePdfSelection");
 
         bool PdfReady(int page) => Read<int>(reader, "pdfPage") == page && !Read<bool>(reader, "moving") &&
@@ -801,6 +803,90 @@ internal static partial class ReaderStartupSpreadSmoke
             return new SearchPdfViewport(Read<int>(reader, "pdfPage"), surface.HorizontalOffset, surface.VerticalOffset,
                 projected == null ? double.NaN : Read<double>(projected, "X"), projected == null ? double.NaN : Read<double>(projected, "Y"));
         }
+    }
+
+    private static async Task VerifyPerBookPdfView(string scratch)
+    {
+        var profile = Path.Combine(scratch, "pdf-view-per-book");
+        var store = new LibraryStore(profile);
+        await store.InitializeAsync();
+        await store.SavePreferenceAsync("pdf-reading-view", "width");
+        var first = await Import("Harbor guide");
+        var second = await Import("Island chart");
+        var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = NewManager(store);
+        var windows = new List<MainWindow>();
+        try
+        {
+            var firstReader = await Open(manager, first);
+            Require(View(firstReader) == "width" && !Read<bool>(firstReader, "pdfSpread"),
+                "An unconfigured PDF starts with the legacy Fit Width preference.");
+
+            var hwnd = Handle(firstReader);
+            SetActiveWindow(hwnd);
+            if (!firstReader.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            PressKey(hwnd, 0x46); // F reveals the actual Aa controls.
+            var appearance = Named<Button>(firstReader, "AppearanceButton");
+            await Wait(() => appearance.IsVisible, "The first PDF exposes its view selector", 4);
+            Invoke(appearance);
+            var popup = Named<Popup>(firstReader, "AppearancePopup");
+            var picker = Named<ComboBox>(firstReader, "ZoomPicker");
+            await Wait(() => popup.IsOpen && picker.IsVisible, "The PDF view selector opens through the actual appearance button", 4);
+            picker.SelectedItem = picker.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "spread"));
+            await Wait(() => View(firstReader) == "spread" && ShowsFirstSpread(firstReader),
+                "Choosing Fit Spread explicitly renders the first PDF as two pages", 6);
+            PressKey(((HwndSource)PresentationSource.FromVisual(picker)!).Handle, 0x1b);
+            await Wait(() => !popup.IsOpen, "Escape dismisses the PDF view selector", 4);
+            var fitted = Read<ImageSource>(firstReader, "CurrentPdfImage");
+            Invoke(Named<Button>(firstReader, "PdfZoomIncreaseButton"));
+            await Wait(() => ShowsFirstSpread(firstReader) && Zoom(firstReader) == "125%" &&
+                Read<ImageSource?>(firstReader, "CurrentPdfImage") is { } enlarged && !ReferenceEquals(fitted, enlarged),
+                "The temporary zoom button magnifies the first PDF within its chosen spread", 6);
+            await CloseWindow(firstReader);
+
+            var secondReader = await Open(manager, second);
+            Require(View(secondReader) == "width" && !Read<bool>(secondReader, "pdfSpread") && Zoom(secondReader) == "100%",
+                $"Changing the first PDF does not override the second PDF's Fit Width default. Actual mode: {View(secondReader)}.");
+            await CloseWindow(secondReader);
+
+            var reopenedStore = new LibraryStore(profile);
+            await reopenedStore.InitializeAsync();
+            var reopened = await Open(NewManager(reopenedStore), first);
+            Require(View(reopened) == "spread" && ShowsFirstSpread(reopened) && Zoom(reopened) == "100%",
+                "A fresh store and reader window restore the first PDF's explicit spread at 100%, without the temporary zoom.");
+            Require(await reopenedStore.GetPreferenceAsync("pdf-reading-view") == "width",
+                "The older format-level default remains available for other PDFs.");
+        }
+        finally
+        {
+            foreach (var window in windows) await CloseWindow(window);
+        }
+
+        object NewManager(LibraryStore library) => Activator.CreateInstance(managerType, Members, null, [library], null)!;
+
+        async Task<BookEntry> Import(string title)
+        {
+            var path = Path.Combine(profile, title + ".pdf");
+            WriteSearchHistoryPdf(path, title);
+            return await store.ImportAsync(path);
+        }
+
+        async Task<MainWindow> Open(object owner, BookEntry book)
+        {
+            Require(await (Task<bool>)Call(owner, "OpenReaderAsync", book)!, $"The window manager opens {book.Title} as a dedicated reader.");
+            var window = Application.Current.Windows.OfType<MainWindow>()
+                .Single(candidate => ReferenceEquals(Read<object?>(candidate, "readingWindows"), owner) &&
+                    Read<BookEntry?>(candidate, "book")?.Id == book.Id);
+            windows.Add(window);
+            await Wait(() => !Read<bool>(window, "moving") && Read<ImageSource?>(window, "CurrentPdfImage") != null,
+                $"The dedicated reader renders {book.Title}", 6);
+            return window;
+        }
+
+        static string View(MainWindow window) => Read<string>(window, "pdfZoom");
+        static string Zoom(MainWindow window) => Named<TextBlock>(window, "PdfZoomLabel").Text;
+        static bool ShowsFirstSpread(MainWindow window) => Read<bool>(window, "pdfSpread") &&
+            Read<int>(window, "pdfPrimaryPage") == 0 && Read<int>(window, "pdfFacingPage") == 1;
     }
 
     private static bool SamePdfViewport(SearchPdfViewport first, SearchPdfViewport second) => first.Page == second.Page &&

@@ -108,17 +108,23 @@ public sealed partial class LibraryStore
                     """, row => new ReadingDataGoalDay(row.Integer(0), row.Integer(1), row.Integer(2))),
                 ReadRows("SELECT book_id, day_number FROM native_reading_goal_finishes ORDER BY day_number, book_id",
                     row => new ReadingDataGoalFinish(row.Text(0), row.Integer(1))));
+            var bookIds = books.Select(book => book.Id).ToHashSet(StringComparer.Ordinal);
             var preferences = ReadRows("""
                 SELECT key, value FROM application_preferences
                 WHERE key IN ('reading-appearance', 'reading-page-layout', 'reading-goals', 'library-display-mode',
                               'library-sort-order', 'library-finished-sort-order', 'txt-reading-mode', 'epub-reading-mode', 'pdf-reading-mode',
-                              'fb2-reading-mode', 'html-reading-mode', 'docx-reading-mode')
+                              'fb2-reading-mode', 'html-reading-mode', 'docx-reading-mode', 'pdf-reading-view',
+                              'fixed-epub-reading-view')
                    OR (key = ? AND value IN (?, ?))
                    OR (key = ? AND value IN (?, ?))
+                   OR key GLOB ?
                 ORDER BY key
                 """, row => (Key: row.Text(0), Value: row.Text(1)),
                 LibraryWorkflowSettings.StartupPreference, LibraryWorkflowSettings.Library, LibraryWorkflowSettings.LastRead,
-                LibraryWorkflowSettings.ImportPreference, LibraryWorkflowSettings.Library, LibraryWorkflowSettings.Open)
+                LibraryWorkflowSettings.ImportPreference, LibraryWorkflowSettings.Library, LibraryWorkflowSettings.Open,
+                BookReaderPreferencePrefix + "*")
+                .Where(entry => !entry.Key.StartsWith(BookReaderPreferencePrefix, StringComparison.Ordinal) ||
+                    ParseBookReaderPreference(entry.Key) is { } scoped && bookIds.Contains(scoped.BookId))
                 .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
 
             token.ThrowIfCancellationRequested();

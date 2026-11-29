@@ -114,6 +114,7 @@ public partial class MainWindow
                         spreadReflowLocation = null;
                         ForgetLayoutLocation();
                         if (hadReflowLocation) SaveCurrentPosition();
+                        RecordCommittedReadingActivity();
                         if (direction > 0) FinishBookAfterForwardReading();
                     }
                 }
@@ -442,7 +443,7 @@ public partial class MainWindow
             // Preserve native scrolling within the page before crossing a boundary.
             if (CanScroll(PdfSurface, direction))
             {
-                ObserveReaderEndScroll(PdfSurface, direction);
+                ObserveReaderScroll(PdfSurface, direction);
                 return;
             }
             e.Handled = true;
@@ -473,7 +474,7 @@ public partial class MainWindow
             await TurnAsync(direction);
             return;
         }
-        ObserveReaderEndScroll(viewport, direction);
+        ObserveReaderScroll(viewport, direction);
         viewport.ScrollToVerticalOffset(viewport.VerticalOffset - e.Delta * .8);
     }
 }

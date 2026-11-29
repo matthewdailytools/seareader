@@ -34,21 +34,23 @@ public partial class MainWindow
         return IsLastTextWindow && textScroll is { ViewportHeight: > 0 } viewport && !CanStepTextViewport(viewport, 1);
     }
 
-    private void ObserveReaderEndScroll(ScrollViewer viewport, int direction)
+    private void ObserveReaderScroll(ScrollViewer viewport, int direction)
     {
-        if (!continuous) return;
-        if (direction < 0) readingScrollRevision++;
-        if (direction <= 0 || closing || moving || turningPage || seekingPosition || book is not { } opened ||
-            !CanScroll(viewport, 1) || !(pdf != null ? IsLastRenderedPhysicalPage : IsLastTextWindow)) return;
+        if (direction < 0 && continuous) readingScrollRevision++;
+        if (direction == 0 || closing || moving || turningPage || seekingPosition ||
+            book is not { } opened || !CanScroll(viewport, direction)) return;
 
-        var revision = ++readingScrollRevision;
+        var canFinish = continuous && direction > 0 && (pdf != null ? IsLastRenderedPhysicalPage : IsLastTextWindow);
+        var revision = canFinish ? ++readingScrollRevision : readingScrollRevision;
+        var wasContinuous = continuous;
         var offset = viewport.VerticalOffset;
         // The native wheel command and the reader's explicit scroll both apply their offsets during layout.
         _ = Dispatcher.InvokeAsync(() =>
         {
-            if (revision != readingScrollRevision || !ReferenceEquals(book, opened) ||
-                !continuous || moving || turningPage || seekingPosition || viewport.VerticalOffset <= offset + .01) return;
-            FinishBookAfterForwardReading();
+            if (revision != readingScrollRevision || !ReferenceEquals(book, opened) || continuous != wasContinuous ||
+                moving || turningPage || seekingPosition || (viewport.VerticalOffset - offset) * direction <= .01) return;
+            RecordCommittedReadingActivity();
+            if (canFinish) FinishBookAfterForwardReading();
         }, DispatcherPriority.ContextIdle);
     }
 

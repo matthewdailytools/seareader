@@ -300,7 +300,7 @@ public partial class MainWindow
         swipe.ScrollTarget = target;
         if (Math.Abs(target - start) < .01) return;
         swipe.Scrolled = true;
-        ObserveReaderEndScroll(viewport, Math.Sign(target - start));
+        ObserveReaderScroll(viewport, Math.Sign(target - start));
         viewport.ScrollToVerticalOffset(target);
     }
 

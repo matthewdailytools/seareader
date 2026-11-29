@@ -79,8 +79,8 @@ public partial class MainWindow
         if (modeChanged)
         {
             SelectTag(ZoomPicker, mode);
-            if (rememberMode)
-                pdfViewWrite = SavePdfViewAfterAsync(pdfViewWrite, pdf is FixedEpubPageBook ? FixedEpubViewPreference : PdfViewPreference, mode);
+            if (rememberMode && book is { } opened)
+                pdfViewWrite = SavePdfViewAfterAsync(pdfViewWrite, opened.Id, mode);
             UpdatePaperGeometry();
             PaperFrame.UpdateLayout();
         }
@@ -440,18 +440,19 @@ public partial class MainWindow
         PdfLayoutStatus.Visibility = PdfLayoutStatus.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private async Task<string> LoadPdfViewAsync(IPageBook document)
+    private async Task<string> LoadPdfViewAsync(string bookId, IPageBook document)
     {
         await pdfViewWrite;
         var authored = document is FixedEpubPageBook;
-        var saved = await store.GetPreferenceAsync(authored ? FixedEpubViewPreference : PdfViewPreference);
+        var saved = await store.GetBookReaderPreferenceAsync(bookId, LibraryStore.BookPdfViewPreference,
+            authored ? FixedEpubViewPreference : PdfViewPreference);
         return saved is "page" or "width" or "spread" or "150" ? saved : "spread";
     }
 
-    private async Task SavePdfViewAfterAsync(Task previous, string preference, string view)
+    private async Task SavePdfViewAfterAsync(Task previous, string bookId, string view)
     {
         await previous;
-        try { await store.SavePreferenceAsync(preference, view); }
+        try { await store.SaveBookReaderPreferenceAsync(bookId, LibraryStore.BookPdfViewPreference, view); }
         catch (Exception error) { if (!closing) ShowStatus(error.Message); }
     }
 }

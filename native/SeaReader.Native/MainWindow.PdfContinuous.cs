@@ -287,7 +287,7 @@ public partial class MainWindow
         if (Math.Abs(target - start) > .01)
         {
             pdfScrollRequestedOffset = target;
-            ObserveReaderEndScroll(PdfSurface, Math.Sign(distance));
+            ObserveReaderScroll(PdfSurface, Math.Sign(distance));
             PdfSurface.ScrollToVerticalOffset(target);
         }
         QueueContinuousPdfRewindow();

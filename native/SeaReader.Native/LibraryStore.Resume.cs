@@ -12,7 +12,10 @@ public sealed partial class LibraryStore
 
     public Task SavePositionAsync(string id, string position) => SavePositionAsync(id, position, percent: null);
 
-    internal Task SavePositionAsync(string id, string position, int? percent)
+    internal Task SavePositionAsync(string id, string position, int? percent) =>
+        SavePositionAsync(id, position, percent, activityAt: null);
+
+    internal Task SavePositionAsync(string id, string position, int? percent, long? activityAt)
     {
         if (percent is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(percent));
         return Query(db =>
@@ -37,6 +40,7 @@ public sealed partial class LibraryStore
                     """, id, position, (long)progress);
             else
                 db.Execute("DELETE FROM native_book_resume_progress WHERE book_id=? AND position<>?", id, position);
+            if (activityAt is long activity) RecordBookActivity(db, id, activity);
             db.ExecuteScript("COMMIT;");
         });
     }

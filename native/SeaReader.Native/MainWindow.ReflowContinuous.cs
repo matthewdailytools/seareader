@@ -305,7 +305,9 @@ public partial class MainWindow
             AdjacentReflowChapter(direction) is int next)
         {
             await ChangeChapterAsync(next, direction < 0 ? int.MaxValue : 0);
-            return chapter == next;
+            if (chapter != next) return false;
+            RecordCommittedReadingActivity();
+            return true;
         }
         var changed = ScrollContinuousReflow(distance);
         var work = QueueContinuousReflowUpdate();
@@ -326,7 +328,7 @@ public partial class MainWindow
         reflowScrollOverflow = requested < 0 && HasMoreContinuousReflow(-1) ||
             requested > target && HasMoreContinuousReflow(1) ? requested - target : 0;
         if (Math.Abs(target - start) <= .01) return false;
-        ObserveReaderEndScroll(viewport, Math.Sign(distance));
+        ObserveReaderScroll(viewport, Math.Sign(distance));
         viewport.ScrollToVerticalOffset(target);
         TextList.UpdateLayout();
         return true;

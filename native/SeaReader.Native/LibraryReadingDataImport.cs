@@ -53,7 +53,7 @@ internal static class LibraryReadingDataImport
     internal static bool IsSupportedPreference(string key) => key is
         "reading-appearance" or "reading-page-layout" or "reading-goals" or "library-display-mode" or
         "library-sort-order" or "library-finished-sort-order" or "txt-reading-mode" or "epub-reading-mode" or "pdf-reading-mode" or
-        "fb2-reading-mode" or "html-reading-mode" or "docx-reading-mode" or
+        "fb2-reading-mode" or "html-reading-mode" or "docx-reading-mode" or "pdf-reading-view" or "fixed-epub-reading-view" or
         LibraryWorkflowSettings.StartupPreference or LibraryWorkflowSettings.ImportPreference;
 
     private static LibraryReadingData Validate(LibraryReadingData data, CancellationToken token)
@@ -129,10 +129,11 @@ internal static class LibraryReadingDataImport
         foreach (var (key, value) in data.Preferences)
         {
             token.ThrowIfCancellationRequested();
-            Require(IsSupportedPreference(key), "阅读偏好项");
+            var scoped = LibraryStore.ParseBookReaderPreference(key);
+            Require(scoped is { } bookPreference ? bookIds.Contains(bookPreference.BookId) : IsSupportedPreference(key), "阅读偏好项");
             CheckText(value, MaximumPreferenceLength, "阅读偏好", allowEmpty: true);
             // Earlier versions exported the raw value, including settings the reader would ignore.
-            if (ValidPreferenceValue(key, value))
+            if (ValidPreferenceValue(scoped?.Preference ?? key, value))
                 preferences.Add(key, key == "library-display-mode" && value == "list" ? "rows" : value);
         }
         token.ThrowIfCancellationRequested();
@@ -220,7 +221,9 @@ internal static class LibraryReadingDataImport
         "library-finished-sort-order" => value is "finished" or "recent" or "title" or "author" or "format" or "manual",
         LibraryWorkflowSettings.StartupPreference => value is LibraryWorkflowSettings.Library or LibraryWorkflowSettings.LastRead,
         LibraryWorkflowSettings.ImportPreference => value is LibraryWorkflowSettings.Library or LibraryWorkflowSettings.Open,
-        "epub-reading-mode" => value is "auto" or "page" or "scroll",
+        "epub-reading-mode" or LibraryStore.BookReadingModePreference => value is "auto" or "page" or "scroll",
+        "pdf-reading-view" or "fixed-epub-reading-view" or LibraryStore.BookPdfViewPreference =>
+            value is "page" or "width" or "spread" or "150",
         _ => value is "page" or "scroll"
     };
 

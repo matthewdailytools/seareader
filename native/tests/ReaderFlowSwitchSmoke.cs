@@ -31,6 +31,10 @@ internal static partial class ReaderStartupSpreadSmoke
         var edge = Named<Button>(reader, "RightPageEdge");
         var folio = Named<Button>(reader, "ReaderFolio");
         var hwnd = ((HwndSource)PresentationSource.FromVisual(reader)!).Handle;
+        var store = Read<LibraryStore>(reader, "store");
+        var book = Read<BookEntry>(reader, "book");
+        var formatDefaultKey = crossChapter ? "epub-reading-mode" : "txt-reading-mode";
+        var formatDefault = await store.GetPreferenceAsync(formatDefaultKey);
 
         facing.Focus();
         await Wait(() => facing.IsKeyboardFocusWithin && Read<bool>(reader, "facingSelected"),
@@ -68,9 +72,9 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         await CloseAa();
         await Read<Task>(reader, "readerFlowWrite").WaitAsync(TimeSpan.FromSeconds(4));
-        var preference = crossChapter ? "epub-reading-mode" : "txt-reading-mode";
-        Require(await Read<LibraryStore>(reader, "store").GetPreferenceAsync(preference) == "page",
-            $"{fixture} persists the last selected paged preference.");
+        Require(await (Task<string?>)Call(store, "GetBookReaderPreferenceAsync", book.Id, "reading-mode", formatDefaultKey)! == "page" &&
+            await store.GetPreferenceAsync(formatDefaultKey) == formatDefault,
+            $"{fixture} persists the book's last paged preference and leaves the format default intact.");
 
         async Task OpenAa()
         {

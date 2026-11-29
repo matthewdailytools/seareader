@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
@@ -220,6 +221,49 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(initialOrder[0].Id == second.Id && firstOpened.HasValue && initialOrder[0].OpenedAt > firstOpened,
                 "Opening the second title puts it above the older first title in real SQLite and the Continue rail.");
 
+            await ActivateReader(firstReader);
+            await ReturnFrom(firstReader);
+            Require((await StoredEntry(first)).OpenedAt == firstOpened,
+                "A native focus change alone does not promote a book.");
+
+            await ActivateReader(firstReader);
+            await TurnForward(firstReader);
+            position = ReaderSource(firstReader)!.Value;
+            await ReturnFrom(firstReader);
+            await CheckHomeOrder(first.Id, second.Id);
+            var resumed = await StoredEntry(first);
+            using (var saved = JsonDocument.Parse((await store.GetPositionAsync(first.Id))!))
+                Require(resumed.OpenedAt > initialOrder[0].OpenedAt &&
+                    saved.RootElement.GetProperty("textPosition").GetProperty("sourceOffset").GetInt32() == position,
+                    "Reading the directly activated book saves its new activity and exact source together.");
+            await store.SavePreferenceAsync("library-startup-mode", "last-read");
+            var resolveResume = typeof(App).GetMethod("ReadStartupBookAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var startup = await (Task<BookEntry?>)resolveResume.Invoke(null, [store])!;
+            Require(startup?.Id == first.Id, "Startup Last Read selects the book actually read after switching windows.");
+
+            await ActivateReader(secondReader);
+            await (Task)Call(secondReader, "SetReadingFlowAsync", true, true)!;
+            var scroll = Read<ScrollViewer>(secondReader, "textScroll");
+            Require(Read<bool>(secondReader, "continuous"), "The second book can scroll continuously.");
+            await ReturnFrom(secondReader);
+            Require((await StoredEntry(second)).OpenedAt == initialOrder[0].OpenedAt,
+                "A reading layout change only preserves position and does not reorder the two books.");
+
+            await ActivateReader(secondReader);
+            var offset = scroll.VerticalOffset;
+            var body = Named<RichTextBox>(secondReader, "TextList");
+            ClickReaderControl(body);
+            body.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120)
+            {
+                RoutedEvent = Mouse.PreviewMouseWheelEvent
+            });
+            await Wait(() => scroll.VerticalOffset > offset + .01, "The actual continuous book scrolls on a routed wheel event", 5);
+            await secondReader.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            await ReturnFrom(secondReader);
+            await CheckHomeOrder(second.Id, first.Id);
+            Require((await StoredEntry(second)).OpenedAt > resumed.OpenedAt,
+                "A real continuous scroll in the directly activated second window updates recent reading.");
+
             CheckSameReader(await OpenFromShelf(first));
             await ReturnFrom(firstReader);
             await CheckHomeOrder(first.Id, second.Id);
@@ -238,13 +282,48 @@ internal static partial class ReaderStartupSpreadSmoke
             await CheckHomeOrder(second.Id);
             Require(Read<bool>(await StoredEntry(first), "ContinueHidden"), "The first book is hidden from Continue while its reader remains open.");
 
+            await ActivateReader(firstReader);
+            await TurnForward(firstReader);
+            position = ReaderSource(firstReader)!.Value;
+            await ReturnFrom(firstReader);
+            await CheckHomeOrder(second.Id);
+            var hiddenRead = await StoredEntry(first);
+            savedPosition = await store.GetPositionAsync(first.Id);
+            Require(Read<bool>(hiddenRead, "ContinueHidden") && hiddenRead.OpenedAt > repeatedOrder[0].OpenedAt &&
+                savedPosition != null, "A real page turn preserves the user's hidden Continue setting.");
+
             CheckSameReader(await OpenFromShelf(first, hidden: true));
             await ReturnFrom(firstReader);
             await CheckHomeOrder(first.Id, second.Id);
             var restored = (await store.ListAsync())[0];
-            Require(restored.Id == first.Id && restored.OpenedAt > repeatedOrder[0].OpenedAt &&
+            Require(restored.Id == first.Id && restored.OpenedAt > hiddenRead.OpenedAt &&
                 !Read<bool>(restored, "ContinueHidden") && await store.GetPositionAsync(first.Id) == savedPosition,
                 "Explicitly reopening the hidden live reader restores its Continue card and latest activity without changing position.");
+
+            var secondBeforeClose = (await StoredEntry(second)).OpenedAt;
+            await CloseWindow(secondReader);
+            Require((await StoredEntry(second)).OpenedAt == secondBeforeClose &&
+                (await store.ListAsync())[0].Id == first.Id,
+                "Closing the unrelated reader does not reorder recent reading.");
+
+            async Task ActivateReader(MainWindow reader)
+            {
+                var hwnd = Handle(reader);
+                SetActiveWindow(hwnd);
+                if (!reader.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+                Call(reader, "FocusReadingSurface");
+                await Wait(() => reader.IsActive && !library.IsActive &&
+                    Named<RichTextBox>(reader, "TextList").IsKeyboardFocusWithin,
+                    "Native switching activates the existing book HWND and its real reading surface", 5);
+            }
+
+            async Task TurnForward(MainWindow reader)
+            {
+                var previous = ReaderSource(reader);
+                Invoke(Named<Button>(reader, "RightPageEdge"));
+                await Wait(() => !Read<bool>(reader, "turningPage") && ReaderSource(reader) > previous,
+                    "A real page turn commits a new source in the directly activated window", 6);
+            }
 
             async Task<MainWindow> OpenFromShelf(BookEntry expected, bool hidden = false)
             {

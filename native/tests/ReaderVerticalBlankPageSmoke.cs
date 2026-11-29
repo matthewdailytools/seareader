@@ -401,7 +401,9 @@ internal static partial class ReaderStartupSpreadSmoke
                 var savedScroll = await store.GetPositionAsync(book.Id);
                 const string prefix = "native-epub:";
                 Require(savedScroll?.StartsWith(prefix, StringComparison.Ordinal) == true &&
-                    await store.GetPreferenceAsync("epub-reading-mode") == "scroll", "SQLite saves continuous reading mode and its authored source.");
+                    await (Task<string?>)Call(store, "GetBookReaderPreferenceAsync", book.Id, "reading-mode", "epub-reading-mode")! == "scroll" &&
+                    await store.GetPreferenceAsync("epub-reading-mode") == "page",
+                    "SQLite saves this book's continuous reading mode and authored source without changing the EPUB default.");
                 using (var stored = JsonDocument.Parse(savedScroll![prefix.Length..]))
                     Require(Math.Abs(stored.RootElement.GetProperty("verticalScroll").GetProperty("progress").GetDouble() - movedProgress) < .001,
                         "The stored scroll bookmark records the newly reached continuous position.");

@@ -4,7 +4,9 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using SeaReader.Native;
 
@@ -143,6 +145,103 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             reader.RemoveHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)OnKey);
             await CloseWindow(reader);
+        }
+
+        await VerifyBookFlowIsolation();
+
+        async Task VerifyBookFlowIsolation()
+        {
+            const string formatDefault = "epub-reading-mode";
+            await store.SavePreferenceAsync(formatDefault, "page");
+            var secondPath = Path.Combine(scratch, "Another right binding.epub");
+            WriteMixedFlowRtlEpub(secondPath, scrollingRows: 97);
+            var second = await store.ImportAsync(secondPath);
+            Require(second.Id != book.Id, "The authored preferences exercise two different EPUBs.");
+
+            await WithOpenedReader(book, async opened =>
+            {
+                Require(Read<int>(opened, "chapter") == 1 && Read<string>(opened, "readerFlowPreference") == "page" &&
+                    !Read<bool>(opened, "continuous"),
+                    "The unconfigured first book opens its saved chapter using the legacy EPUB paged default.");
+                await ChooseFlow(opened, "ReaderBookFlowChoice", "auto", scroll: true);
+            });
+            await WithOpenedReader(second, async opened =>
+            {
+                Require(Read<int>(opened, "chapter") == 0 && Read<string>(opened, "readerFlowPreference") == "page" &&
+                    !Read<bool>(opened, "continuous"),
+                    "The second EPUB still uses the paged format default after the first book changes.");
+                await ChooseFlow(opened, "ReaderScrollingChoice", "scroll", scroll: true);
+            });
+            Require(await store.GetPreferenceAsync(formatDefault) == "page" &&
+                await (Task<string?>)Call(store, "GetBookReaderPreferenceAsync", book.Id, "reading-mode", formatDefault)! == "auto" &&
+                await (Task<string?>)Call(store, "GetBookReaderPreferenceAsync", second.Id, "reading-mode", formatDefault)! == "scroll",
+                "SQLite distinguishes the authored and scrolling choices while retaining the old format default.");
+
+            await WithOpenedReader(book, async opened =>
+            {
+                Require(Read<bool>(opened, "FollowsAuthoredReaderFlow") && Read<int>(opened, "chapter") == 1 &&
+                    Read<bool>(opened, "continuous"), "A new window for the first EPUB resumes the authored scrolling chapter.");
+                var hwnd = Handle(opened);
+                Call(opened, "FocusReadingSurface");
+                await SendAltArrow(opened, hwnd, Key.Left);
+                await Wait(() => Read<int>(opened, "chapter") == 2 && !Read<bool>(opened, "continuous") &&
+                    !Read<bool>(opened, "seekingPosition") && Read<object?>(opened, "chapterBoundaryRequest") == null,
+                    "After reopening, the first book's authored preference turns its next chapter back into pages", 7);
+            });
+            await WithOpenedReader(second, opened =>
+            {
+                Require(Read<int>(opened, "chapter") == 0 && Read<string>(opened, "readerFlowPreference") == "scroll" &&
+                    Read<bool>(opened, "continuous") && !Read<bool>(opened, "FollowsAuthoredReaderFlow"),
+                    "A new window for the second EPUB still scrolls its authored paged opening chapter.");
+                return Task.CompletedTask;
+            });
+        }
+
+        async Task WithOpenedReader(BookEntry entry, Func<MainWindow, Task> verify)
+        {
+            var opened = new MainWindow(store, [])
+            {
+                Left = 32, Top = 32, WindowStartupLocation = WindowStartupLocation.Manual,
+                ShowActivated = false, ShowInTaskbar = false
+            };
+            Call(opened, "AttachReadingWindows", manager, entry);
+            (opened.Width, opened.Height) = (720, 630);
+            opened.Show();
+            try
+            {
+                Require(await (Task<bool>)Call(opened, "OpenDedicatedBookAsync", entry)!,
+                    "A fresh reader opens the EPUB when verifying book-specific reading mode.");
+                var hwnd = Handle(opened);
+                SetActiveWindow(hwnd);
+                if (!opened.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+                Call(opened, "FocusReadingSurface");
+                await Wait(() => opened.IsActive && Named<RichTextBox>(opened, "TextList").IsKeyboardFocusWithin &&
+                    Painted(Named<Border>(opened, "Paper")) && !Read<bool>(opened, "moving"),
+                    "The new reader presents its paper and accepts keyboard focus", 7);
+                await verify(opened);
+            }
+            finally { await CloseWindow(opened); }
+        }
+
+        async Task ChooseFlow(MainWindow opened, string choiceName, string preference, bool scroll)
+        {
+            var hwnd = Handle(opened);
+            var aa = Named<Button>(opened, "AppearanceButton");
+            var popup = Named<Popup>(opened, "AppearancePopup");
+            var font = Named<Slider>(opened, "FontSizeSlider");
+            var choice = Named<RadioButton>(opened, choiceName);
+            if (!aa.IsVisible) PressKey(hwnd, 0x75); // VK_F6
+            await Wait(() => aa.IsVisible && aa.IsEnabled, "F6 makes the reader appearance button reachable", 5);
+            Invoke(aa);
+            await Wait(() => popup.IsOpen && font.IsKeyboardFocusWithin && choice.IsVisible && choice.IsEnabled,
+                "The actual appearance popup exposes the reading mode choice", 5);
+            Select(choice);
+            await Wait(() => choice.IsChecked == true && Read<string>(opened, "readerFlowPreference") == preference &&
+                Read<bool>(opened, "continuous") == scroll && !Read<bool>(opened, "seekingPosition"),
+                "Selecting a real appearance control applies the requested book-local reading mode", 7);
+            await Read<Task>(opened, "readerFlowWrite").WaitAsync(TimeSpan.FromSeconds(4));
+            PressKey(((HwndSource)PresentationSource.FromVisual(font)!).Handle, 0x1b);
+            await Wait(() => !popup.IsOpen, "Escape closes the real appearance popup", 5);
         }
 
         async Task FocusBody()

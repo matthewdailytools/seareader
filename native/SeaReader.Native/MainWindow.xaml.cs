@@ -70,6 +70,7 @@ public partial class MainWindow : Window
     private int windowOverlap = TextWindowOverlap;
     private bool rewindowQueued;
     private (string Id, string Position, int? Percent)? pendingPosition;
+    private long? pendingReadingActivity;
     private (int Offset, double Fraction) anchor;
     private NoteSelection? noteSelection;
     private ReaderAppearance appearance = new();
@@ -355,7 +356,8 @@ public partial class MainWindow : Window
             var path = await store.OpenAsync(selected.Id);
             var position = await store.GetPositionAsync(selected.Id);
             var saved = ParsePosition(position);
-            var mode = await store.GetPreferenceAsync(selected.Format.ToLowerInvariant() + "-reading-mode");
+            var mode = await store.GetBookReaderPreferenceAsync(selected.Id, LibraryStore.BookReadingModePreference,
+                selected.Format.ToLowerInvariant() + "-reading-mode");
             token.ThrowIfCancellationRequested();
             TextDocument? document = null;
             IChapterBook? epubFile = null;
@@ -399,7 +401,7 @@ public partial class MainWindow : Window
             }
             else if (format == "pdf") pdfFile = await PdfBook.OpenAsync(path, token);
             else throw new InvalidDataException("无法打开此格式的电子书。");
-            var pdfView = pdfFile != null ? await LoadPdfViewAsync(pdfFile) : pdfZoom;
+            var pdfView = pdfFile != null ? await LoadPdfViewAsync(selected.Id, pdfFile) : pdfZoom;
             var savedPdfViewport = pdfFile == null ? null : ReadSavedPdfViewport(position);
             token.ThrowIfCancellationRequested();
 
@@ -920,15 +922,17 @@ public partial class MainWindow : Window
         saveTimer.Stop();
         if (pendingPosition is not { } save) return positionWrite;
         pendingPosition = null;
-        return positionWrite = SavePositionAfterAsync(positionWrite, save);
+        var activity = pendingReadingActivity;
+        pendingReadingActivity = null;
+        return positionWrite = SavePositionAfterAsync(positionWrite, save, activity);
     }
 
-    private async Task SavePositionAfterAsync(Task prior, (string Id, string Position, int? Percent) save)
+    private async Task SavePositionAfterAsync(Task prior, (string Id, string Position, int? Percent) save, long? activity)
     {
         await prior;
         try
         {
-            await store.SavePositionAsync(save.Id, save.Position, save.Percent);
+            await store.SavePositionAsync(save.Id, save.Position, save.Percent, activity);
             readingWindows?.NotifyReaderPositionSaved();
         }
         catch (Exception error) { ShowStatus(error.Message); }
@@ -1444,7 +1448,7 @@ public partial class MainWindow : Window
             else if (continuous && modifiers == ModifierKeys.None && key is Key.Down or Key.Up &&
                      (pdf == null ? TextList.IsKeyboardFocusWithin : PdfSurface.IsKeyboardFocusWithin) &&
                      (pdf == null ? textScroll : PdfSurface) is { } viewport)
-                ObserveReaderEndScroll(viewport, key == Key.Down ? 1 : -1);
+                ObserveReaderScroll(viewport, key == Key.Down ? 1 : -1);
         }
     }
 
@@ -1986,7 +1990,7 @@ public partial class MainWindow : Window
                 if (HasContinuousReflow) reflowStableViewport = location;
             }
             if (focusReader && !AppearancePopup.IsOpen) FocusReadingSurface();
-            preferenceWrite = readerFlowWrite = SaveReaderFlowAfterAsync(readerFlowWrite, open.Format, preference);
+            preferenceWrite = readerFlowWrite = SaveReaderFlowAfterAsync(readerFlowWrite, open.Id, preference);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) { if (IsCurrent()) ShowStatus(error.Message); }

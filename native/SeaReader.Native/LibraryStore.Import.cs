@@ -28,8 +28,10 @@ public sealed partial class LibraryStore
             RestoreLibraryOrganization(db, data, matched, token);
             RestoreGoalsAndPreferences(db, data, matched, token);
             var added = checked((int)db.Read("SELECT total_changes()", row => row.Integer(0)).Single());
+            var latestActivity = db.Read("SELECT COALESCE(MAX(opened_at), 0) FROM book_activity", row => row.Integer(0)).Single();
             token.ThrowIfCancellationRequested();
             db.ExecuteScript("COMMIT;");
+            RememberBookActivityTime(latestActivity);
             return new ReadingDataRestoreResult(matched.Count, data.Books.Count - matched.Count, added);
         }
         catch
@@ -296,7 +298,9 @@ public sealed partial class LibraryStore
         foreach (var (key, value) in data.Preferences)
         {
             token.ThrowIfCancellationRequested();
-            if (LibraryReadingDataImport.IsSupportedPreference(key))
+            if (LibraryStore.ParseBookReaderPreference(key) is { } scoped
+                ? matched.ContainsKey(scoped.BookId)
+                : LibraryReadingDataImport.IsSupportedPreference(key))
                 db.Execute("INSERT INTO application_preferences(key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING", key, value);
         }
     }

@@ -57,6 +57,8 @@ public sealed partial class LibraryStore(string directory)
     internal string DataDirectory => directory;
     private string DatabasePath => Path.Combine(directory, "library.sqlite");
     private string BookDirectory => Path.Combine(directory, "books");
+    private readonly object bookActivityClock = new();
+    private long latestBookActivity;
 
     public Task InitializeAsync() => Task.Run(() =>
     {
@@ -93,6 +95,8 @@ public sealed partial class LibraryStore(string directory)
         InitializeReadingGoalsTables(database);
         InitializeResumeTable(database);
         InitializeRereadTable(database);
+        var savedActivity = database.Read("SELECT COALESCE(MAX(opened_at), 0) FROM book_activity", row => row.Integer(0)).Single();
+        RememberBookActivityTime(savedActivity);
     });
 
     public Task<IReadOnlyList<BookEntry>> ListAsync() => Query<IReadOnlyList<BookEntry>>(db =>
@@ -139,29 +143,49 @@ public sealed partial class LibraryStore(string directory)
         }
     }
 
-    public Task<string> OpenAsync(string id) => Query(db =>
+    public Task<string> OpenAsync(string id)
     {
-        string path = BookPath(id);
-        if (!File.Exists(path) || db.Read("SELECT id FROM books WHERE id=?", row => row.Text(0), id).Count == 0)
-            throw new FileNotFoundException("无法找到该书的本地文件。", path);
-        RecordBookOpen(db, id);
-        return path;
-    });
+        var openedAt = NextBookActivityTime();
+        return Query(db =>
+        {
+            string path = BookPath(id);
+            if (!File.Exists(path) || db.Read("SELECT id FROM books WHERE id=?", row => row.Text(0), id).Count == 0)
+                throw new FileNotFoundException("无法找到该书的本地文件。", path);
+            RecordBookActivity(db, id, openedAt);
+            return path;
+        });
+    }
 
-    internal Task RecordReaderReactivationAsync(string id) => Query(db =>
+    internal Task RecordReaderReactivationAsync(string id)
     {
-        db.ExecuteScript("BEGIN IMMEDIATE;");
-        RecordBookOpen(db, id);
-        db.Execute("DELETE FROM native_library_continue_hidden WHERE book_id=?", id);
-        db.ExecuteScript("COMMIT;");
-    });
+        var openedAt = NextBookActivityTime();
+        return Query(db =>
+        {
+            db.ExecuteScript("BEGIN IMMEDIATE;");
+            RecordBookActivity(db, id, openedAt);
+            db.Execute("DELETE FROM native_library_continue_hidden WHERE book_id=?", id);
+            db.ExecuteScript("COMMIT;");
+        });
+    }
 
-    private static void RecordBookOpen(LibraryDatabase db, string id) =>
-        db.Execute("""
-            INSERT INTO book_activity(book_id, opened_at)
-            SELECT id, ? FROM books WHERE id = ?
-            ON CONFLICT(book_id) DO UPDATE SET opened_at=excluded.opened_at
-            """, Now(), id);
+    internal long NextBookActivityTime()
+    {
+        lock (bookActivityClock)
+            return latestBookActivity = Math.Max(Now(), latestBookActivity + 1);
+    }
+
+    private void RememberBookActivityTime(long activity)
+    {
+        lock (bookActivityClock)
+            latestBookActivity = Math.Max(latestBookActivity, activity);
+    }
+
+    private static void RecordBookActivity(LibraryDatabase db, string id, long openedAt) => db.Execute("""
+        INSERT INTO book_activity(book_id, opened_at)
+        SELECT id, ? FROM books WHERE id = ?
+        ON CONFLICT(book_id) DO UPDATE SET opened_at=excluded.opened_at
+        WHERE excluded.opened_at>book_activity.opened_at
+        """, openedAt, id);
 
     public Task<string?> GetPositionAsync(string id) => Query(db =>
         db.Read("""

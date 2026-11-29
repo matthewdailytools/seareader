@@ -115,7 +115,7 @@ public partial class MainWindow
             }
             deferredNavigationSaveSession = null;
             SaveCurrentPosition();
-            readerFlowWrite = SaveReaderFlowAfterAsync(readerFlowWrite, opened.Format, preference);
+            readerFlowWrite = SaveReaderFlowAfterAsync(readerFlowWrite, opened.Id, preference);
             if (focusReader && !AppearancePopup.IsOpen) FocusReadingSurface();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -163,7 +163,8 @@ public partial class MainWindow
                 var mayCross = verticalScrollCanChangeChapter;
                 pendingVerticalScroll = 0;
                 verticalScrollCanChangeChapter = false;
-                await StepVerticalScrollAsync(next, mayCross);
+                if (await StepVerticalScrollAsync(next, mayCross) && ReferenceEquals(reading, session))
+                    RecordCommittedReadingActivity();
             }
         }
         finally

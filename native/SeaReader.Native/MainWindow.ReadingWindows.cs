@@ -222,6 +222,13 @@ public partial class MainWindow
         }
     }
 
+    private void RecordCommittedReadingActivity()
+    {
+        if (!isDedicatedReader || closing || !IsActive || WindowState == WindowState.Minimized || !ReaderSurface.IsVisible) return;
+        pendingReadingActivity = store.NextBookActivityTime();
+        SaveCurrentPosition();
+    }
+
     private Task OpenLibraryBookAsync(BookEntry entry)
     {
         if (closing) return Task.CompletedTask;
