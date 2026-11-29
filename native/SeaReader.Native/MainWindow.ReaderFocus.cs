@@ -36,7 +36,7 @@ public partial class MainWindow
             current = ReaderFocusArea.Panel;
             readerPanelKeyboardTarget = Keyboard.FocusedElement as FrameworkElement;
         }
-        else if (ReaderDockedNavigatorHasFocus || detachedNavigatorWindow is { IsActive: true }) current = ReaderFocusArea.Navigation;
+        else if (ReaderDockedNavigatorHasFocus) current = ReaderFocusArea.Navigation;
         else if (ReaderHeader.IsKeyboardFocusWithin || CloseReaderWindowButton.IsKeyboardFocusWithin) current = ReaderFocusArea.Tools;
         else if (ReaderProgressHasFocus) current = ReaderFocusArea.Progress;
 

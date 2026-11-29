@@ -95,11 +95,14 @@ internal static partial class ReaderStartupSpreadSmoke
                         "The detached Kindle directory receives keyboard focus", 7);
                     var navigatorHandle = new System.Windows.Interop.WindowInteropHelper(navigator!).Handle;
                     PressKey(navigatorHandle, 0x75); // VK_F6
-                    await Wait(() => reader.IsActive && !navigator!.IsActive,
-                        "F6 returns keyboard navigation to the reader without closing the directory", 7);
-                    await ModifiedKey(reader, handle, Key.F6, ModifierKeys.Shift);
+                    await Wait(() => reader.IsActive && !navigator!.IsActive && Body(reader).IsKeyboardFocusWithin,
+                        "F6 returns keyboard focus directly to the body without closing the directory", 7);
+                    PressKey(handle, 0x75);
+                    await Wait(() => Named<Button>(reader, "SearchButton").IsKeyboardFocused,
+                        "F6 from the body moves to the reading tools", 7);
+                    PressKey(handle, 0x75);
                     await Wait(() => navigator!.IsActive && contents.IsKeyboardFocusWithin,
-                        "Shift+F6 restores focus to the detached Kindle directory", 7);
+                        "F6 from the reading tools restores focus to the detached Kindle directory", 7);
                     await ModifiedKey(reader, navigatorHandle, Key.T, ModifierKeys.Control);
                     await Wait(() => !navigator!.IsVisible && !contents.IsVisible && !Read<bool>(reader, "moving") &&
                         Read<int>(reader, "chapter") == target && ExtraFormatBody(reader).Contains("Test page 2", StringComparison.Ordinal),

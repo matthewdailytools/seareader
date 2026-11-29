@@ -416,8 +416,13 @@ public partial class MainWindow
             e.Handled = true;
             ClosePersistentReaderNavigator(focus: true);
         }
-        else if (!HandleReaderAreaShortcut(e, Keyboard.Modifiers))
-            HandleReaderNavigationShortcut(e, Keyboard.Modifiers);
+        else if (e.Key == Key.F6 && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat && !closing)
+                FocusReaderArea(ReaderFocusArea.Body, null, null);
+        }
+        else HandleReaderNavigationShortcut(e, Keyboard.Modifiers);
     }
 
     private void OnDetachedNavigatorClosing(object? sender, CancelEventArgs e)
