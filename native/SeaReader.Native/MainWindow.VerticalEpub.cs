@@ -1,6 +1,7 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
@@ -218,11 +219,32 @@ public partial class MainWindow
         DismissVerticalFootnote(focusReader: true);
         if (VerticalPageSliderState != null) AbortPositionPreview();
         var index = chapter;
+        BitmapSource? retained = null;
+        var covered = false;
         verticalReflowing = true;
         try
         {
+            if (!previous.IsContinuous)
+            {
+                retained = await RetainVerticalReaderPaperAsync();
+                covered = retained != null;
+            }
+            if (!IsCurrentVerticalChapter(source, index, session.Token)) return;
+            if (MeasureVerticalViewport() != viewport)
+            {
+                QueueVerticalEpubResize();
+                return;
+            }
+            if (!previous.IsContinuous && !covered)
+            {
+                // A failed raster capture must not expose one old leaf beside a new one.
+                ShowRetainedReaderPaper(null);
+                covered = true;
+            }
             ResetVerticalSelection();
             if (await ReflowVerticalLeavesAsync(previous, source, index, viewport.Typography, session.Token) == null) return;
+            if (covered) await Dispatcher.InvokeAsync(ReadingLane.UpdateLayout, DispatcherPriority.Loaded);
+            if (!IsCurrentVerticalChapter(source, index, session.Token)) return;
             verticalViewport = viewport;
             SetProgress();
             SaveCurrentPosition();
@@ -234,6 +256,7 @@ public partial class MainWindow
         }
         finally
         {
+            if (covered && ReferenceEquals(ReaderResizeSnapshot.Source, retained)) ReleaseReaderPaper();
             verticalReflowing = false;
             QueuePendingTurns();
         }

@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace SeaReader.Native;
@@ -211,9 +212,14 @@ public partial class MainWindow
         RefreshTextPageEdgeClip();
         var snapshot = PageTurnSurface.Capture(SpreadPageContent, ReaderSurface.Background);
         if (snapshot == null) return false;
+        ShowRetainedReaderPaper(snapshot);
+        return true;
+    }
+
+    private void ShowRetainedReaderPaper(ImageSource? snapshot)
+    {
         ReaderResizeSnapshot.Source = snapshot;
         ReaderResizeSurface.Visibility = Visibility.Visible;
-        return true;
     }
 
     private void ReleaseReaderPaper()

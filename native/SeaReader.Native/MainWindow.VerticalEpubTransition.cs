@@ -25,9 +25,9 @@ public partial class MainWindow
 
     private async Task<bool> HoldVerticalPageTurnAsync(long version, int direction, PageTurnEffect effect, double anchorY)
     {
-        if (ReadVerticalTurnKey() is not { } key) return false;
+        if (verticalReflowing || ReadVerticalSnapshotKey() is not { } key) return false;
         var snapshot = await ReadVerticalTurnSnapshotAsync(key);
-        if (snapshot == null || pageTransitionVersion != version || ReadVerticalTurnKey() != key ||
+        if (snapshot == null || pageTransitionVersion != version || ReadVerticalSnapshotKey() != key ||
             PageTurnEffectFor(direction) != effect) return false;
         try { return PageTurnLayer.Hold(snapshot, MapHorizontalPageTurn(direction), effect, Paper.Background, anchorY); }
         catch (Exception error) when (IsPageTransitionError(error))
@@ -37,12 +37,25 @@ public partial class MainWindow
         }
     }
 
-    private VerticalTurnKey? ReadVerticalTurnKey() =>
-        !closing && !verticalReflowing && AvailablePageTurnEffect != PageTurnEffect.None &&
+    private VerticalTurnKey? ReadVerticalSnapshotKey() =>
+        !closing &&
         verticalView is { PaletteIsCurrent: true } &&
         (verticalFacingState == null || facingVerticalView is { PaletteIsCurrent: true }) &&
         reading is { IsCancellationRequested: false } session && verticalPrimaryState is { IsContinuous: false } primary
             ? new VerticalTurnKey(session, chapter, primary, verticalFacingState, PaperFrame.RenderSize, verticalTurnRevision) : null;
+
+    private async Task<BitmapSource?> RetainVerticalReaderPaperAsync()
+    {
+        if (ReadVerticalSnapshotKey() is not { } key) return null;
+        // The viewport may have resized while the displayed browser leaves still contain the old layout.
+        var snapshot = verticalTurnSnapshot is { } previous && (previous.Key with { Size = key.Size }) == key &&
+            previous.Snapshot.IsCompletedSuccessfully && previous.Snapshot.Result is { } cached
+            ? cached : await ReadVerticalTurnSnapshotAsync(key);
+        if (snapshot == null || ReadVerticalSnapshotKey() is not { } current || (current with { Size = key.Size }) != key)
+            return null;
+        ShowRetainedReaderPaper(snapshot);
+        return snapshot;
+    }
 
     private Task<BitmapSource?> ReadVerticalTurnSnapshotAsync(VerticalTurnKey key)
     {
@@ -75,7 +88,7 @@ public partial class MainWindow
             var rasters = facing is { } leaf
                 ? await Task.WhenAll(firstCapture, ReadRasterAsync(leaf, time.Token))
                 : [await firstCapture];
-            if (rasters.Any(raster => !raster.HasValue) || ReadVerticalTurnKey() != key) return null;
+            if (rasters.Any(raster => !raster.HasValue) || ReadVerticalSnapshotKey() != key) return null;
 
             var veil = Resources["ReaderBrightnessVeil"] as Brush;
             return PageTurnSurface.Capture(PaperFrame, ReaderSurface.Background,
@@ -96,7 +109,7 @@ public partial class MainWindow
 
     private void QueueVerticalTurnSnapshot()
     {
-        if (AvailablePageTurnEffect != PageTurnEffect.None && reading is { IsCancellationRequested: false } session)
+        if (verticalPrimaryState is { IsContinuous: false } && reading is { IsCancellationRequested: false } session)
             _ = PrimeVerticalTurnSnapshotAsync(session, chapter, verticalPrimaryState, verticalFacingState);
     }
 
@@ -106,10 +119,10 @@ public partial class MainWindow
         try
         {
             await Task.Delay(65, session.Token);
-            if (moving || turningPage || seekingPosition || PageTurnLayer.HasFrame ||
+            if (moving || turningPage || seekingPosition || verticalReflowing || PageTurnLayer.HasFrame ||
                 !ReferenceEquals(session, reading) || chapter != index ||
                 !ReferenceEquals(primary, verticalPrimaryState) || !ReferenceEquals(facing, verticalFacingState) ||
-                ReadVerticalTurnKey() is not { } key) return;
+                ReadVerticalSnapshotKey() is not { } key) return;
             await ReadVerticalTurnSnapshotAsync(key);
         }
         catch (OperationCanceledException) when (session.IsCancellationRequested) { }
