@@ -10,6 +10,7 @@
   <ItemGroup>
     <Compile Include="ReaderStartupSpreadSmoke.cs" />
     <Compile Include="ReaderLiveResizeSmoke.cs" />
+    <Compile Include="ReaderFlowSwitchSmoke.cs" />
     <Reference Include="SeaReader" HintPath="$(SeaReaderPackage)/SeaReader.dll" Private="false" />
   </ItemGroup>
 </Project>

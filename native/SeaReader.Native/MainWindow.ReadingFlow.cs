@@ -3,6 +3,18 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private string readerFlowPreference = "auto";
+    private CancellationTokenSource? readerFlowSwitch;
+
+    private bool PreparingTextReaderFlow => readerFlowSwitch != null && text != null && pdf == null;
+
+    private void ResetReaderFlowSwitch()
+    {
+        if (readerFlowSwitch == null) return;
+        if (PreparingTextReaderFlow) ReleaseReaderPaper();
+        readerFlowSwitch = null;
+        seekingPosition = false;
+        FlowButton.IsEnabled = true;
+    }
 
     private bool HasAuthoredReaderFlow => pdf == null && epub is EpubDocument { HasAuthoredReadingFlow: true };
     private bool FollowsAuthoredReaderFlow => readerFlowPreference == "auto" && HasAuthoredReaderFlow;

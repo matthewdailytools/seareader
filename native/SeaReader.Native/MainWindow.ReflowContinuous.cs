@@ -334,8 +334,34 @@ public partial class MainWindow
 
     private Task? QueueContinuousReflowUpdate()
     {
-        if (!HasContinuousReflow || closing || reflowViewportRestoreQueued || !NeedsContinuousReflowUpdate()) return null;
-        return reflowScrollWork ??= Dispatcher.InvokeAsync(UpdateContinuousReflowAsync, DispatcherPriority.Background).Task.Unwrap();
+        if (!HasContinuousReflow || closing || PreparingTextReaderFlow || reflowViewportRestoreQueued ||
+            !NeedsContinuousReflowUpdate()) return null;
+        return reflowScrollWork ??= Dispatcher.InvokeAsync(() => UpdateContinuousReflowAsync(), DispatcherPriority.Background).Task.Unwrap();
+    }
+
+    private async Task PrepareContinuousReaderFlowAsync(CancellationToken token)
+    {
+        if (!HasContinuousReflow) return;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(OpeningSpreadWait);
+        try
+        {
+            if (reflowScrollWork is { } previous) await previous.WaitAsync(deadline.Token);
+            while (reflowPendingPlacement.HasValue || reflowScrollBootstrap &&
+                textScroll is { ViewportHeight: > 0 } viewport && viewport.ScrollableHeight < viewport.ViewportHeight)
+            {
+                var bands = reflowScrollBands;
+                await UpdateContinuousReflowAsync(deadline.Token);
+                deadline.Token.ThrowIfCancellationRequested();
+                if (ReferenceEquals(bands, reflowScrollBands)) break;
+            }
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+
+        token.ThrowIfCancellationRequested();
+        // A cold neighbor can leave the selected line below the top of the visible strip. Preserve this viewport
+        // during later prefetch and keep the precise page anchor for the round trip.
+        reflowPendingPlacement = null;
     }
 
     private bool NeedsContinuousReflowUpdate()
@@ -347,7 +373,7 @@ public partial class MainWindow
             HasMoreContinuousReflow(1) && viewport.ScrollableHeight - viewport.VerticalOffset < reserve;
     }
 
-    private async Task UpdateContinuousReflowAsync()
+    private async Task UpdateContinuousReflowAsync(CancellationToken? preparation = null)
     {
         var opened = reflowScrollBook;
         var session = reading;
@@ -356,7 +382,7 @@ public partial class MainWindow
         try
         {
             if (opened == null || session == null || !IsCurrent()) return;
-            var token = session.Token;
+            var token = preparation ?? session.Token;
             if (!await CheckWritingModeAsync(chapter, token)) return;
             for (var reads = 0; ; reads++)
             {
@@ -381,9 +407,9 @@ public partial class MainWindow
                 reflowScrollBootstrap = target >= 0;
                 if (Math.Abs(reflowScrollOverflow) > .01 && !HasMoreContinuousReflow(Math.Sign(reflowScrollOverflow)))
                     reflowScrollOverflow = 0;
-                if (plan.Count == reflowScrollBands.Count && plan.Zip(reflowScrollBands).All(pair =>
-                    pair.First.Chapter == pair.Second.Chapter && pair.First.Start == pair.Second.Start && pair.First.End == pair.Second.End))
-                    return;
+                var samePlan = plan.Count == reflowScrollBands.Count && plan.Zip(reflowScrollBands).All(pair =>
+                    pair.First.Chapter == pair.Second.Chapter && pair.First.Start == pair.Second.Start && pair.First.End == pair.Second.End);
+                if (samePlan && (!placement.HasValue || HasMoreContinuousReflow(1))) return;
 
                 var saved = FirstTextVisualLine();
                 if (ReflowBandFor(saved)?.Chapter != chapter)
@@ -392,7 +418,7 @@ public partial class MainWindow
                 moving = true;
                 try
                 {
-                    MountContinuousReflow(plan, replace: false);
+                    if (!samePlan) MountContinuousReflow(plan, replace: false);
                     if (placement is { } requested)
                     {
                         if (AlignContinuousReflow(line, requested.Offset, requested.Fraction, requested.TextPosition))
@@ -422,7 +448,7 @@ public partial class MainWindow
                 return;
             }
         }
-        catch (OperationCanceledException) when (session?.IsCancellationRequested == true) { }
+        catch (OperationCanceledException) when (session?.IsCancellationRequested == true || preparation?.IsCancellationRequested == true) { }
         catch (Exception error)
         {
             if (IsCurrent())
@@ -434,13 +460,18 @@ public partial class MainWindow
         }
         finally
         {
-            reflowScrollWork = null;
-            if (revision != reflowScrollRevision || continued &&
-                (reflowScrollBootstrap || reflowPendingPlacement.HasValue || Math.Abs(reflowScrollOverflow) > .01))
-                _ = QueueContinuousReflowUpdate();
+            if (!preparation.HasValue)
+            {
+                reflowScrollWork = null;
+                if (revision != reflowScrollRevision || continued &&
+                    (reflowScrollBootstrap || reflowPendingPlacement.HasValue || Math.Abs(reflowScrollOverflow) > .01))
+                    _ = QueueContinuousReflowUpdate();
+            }
         }
 
-        bool IsCurrent() => !closing && !moving && !seekingPosition && !reflowViewportRestoreQueued && HasContinuousReflow &&
+        bool IsCurrent() => !closing && !moving && !reflowViewportRestoreQueued && HasContinuousReflow &&
+            (preparation is { IsCancellationRequested: false } ? ReferenceEquals(readerFlowSwitch, session) :
+                !preparation.HasValue && !seekingPosition && !PreparingTextReaderFlow) &&
             ReferenceEquals(reflowScrollBook, opened) && ReferenceEquals(reading, session) &&
             reflowScrollRevision == revision && session?.IsCancellationRequested == false;
 

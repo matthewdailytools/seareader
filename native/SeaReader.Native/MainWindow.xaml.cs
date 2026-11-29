@@ -183,6 +183,7 @@ public partial class MainWindow : Window
         if (closing) return;
         SaveCurrentPosition();
         closing = true;
+        ResetReaderFlowSwitch();
         ResetNativeReaderResize();
         var windowPlacementWrite = SaveReaderWindowPlacementAsync();
         libraryDataExport?.Cancel();
@@ -325,6 +326,7 @@ public partial class MainWindow : Window
         await FlushPositionAsync();
         await readingStateWrite;
         if (closing) return;
+        ResetReaderFlowSwitch();
         ResetNativeReaderResize();
         reading?.Cancel();
         reading?.Dispose();
@@ -571,6 +573,7 @@ public partial class MainWindow : Window
         await FlushPositionAsync();
         await readingStateWrite;
         reading?.Cancel();
+        ResetReaderFlowSwitch();
         ResetNativeReaderResize();
         if (openingSpread is { } opening) EndOpeningSpread(opening);
         ResetReaderSearch();
@@ -790,7 +793,7 @@ public partial class MainWindow : Window
 
     private void OnTextScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (moving || updatingSpread || readerResize != null || text == null || pdf != null ||
+        if (moving || updatingSpread || readerResize != null || PreparingTextReaderFlow || text == null || pdf != null ||
             textScroll != null && !ReferenceEquals(e.OriginalSource, textScroll)) return;
         if (Math.Abs(e.VerticalChange) < .01 && Math.Abs(e.ViewportHeightChange) < .01 &&
             Math.Abs(e.ViewportWidthChange) < .01) return;
@@ -875,7 +878,7 @@ public partial class MainWindow : Window
 
     private void SaveCurrentPosition()
     {
-        if (book == null || text == null && pdf == null || moving) return;
+        if (book == null || text == null && pdf == null || moving || PreparingTextReaderFlow) return;
         if (pdf != null) pendingPosition = (book.Id, ReadPdfResumePosition(), CurrentPdfImage != null
             ? ResumePercent(pdfPage + 1, pdf.PageCount) : null);
         else
@@ -1705,6 +1708,11 @@ public partial class MainWindow : Window
     private void ChangeAppearance(ReaderAppearance value, bool trackTypography = true, bool replaceTypography = false)
     {
         if (populating || value == appearance) return;
+        if (PreparingTextReaderFlow)
+        {
+            UpdateAppearanceControls();
+            return;
+        }
         var requested = value;
         var priorTypography = ReadTypography(appearance);
         if (trackTypography && priorTypography != ReadTypography(value)) value = StageTypographyOverride(value, replaceTypography);
@@ -1827,7 +1835,9 @@ public partial class MainWindow : Window
     private async Task SetReaderFlowPreferenceAsync(string preference, bool focusReader)
     {
         if (readerFlowPreference == preference) return;
-        if (book is not { } open || !FlowButton.IsEnabled || readerResize != null || moving || turningPage || seekingPosition)
+        if (book is not { } open || reading is not { IsCancellationRequested: false } session || closing ||
+            !FlowButton.IsEnabled || readerResize != null || moving || turningPage || seekingPosition ||
+            chapterLoadPending != null || openingSpread != null)
         {
             SelectCurrentReadingFlow();
             return;
@@ -1839,52 +1849,95 @@ public partial class MainWindow : Window
         }
         var location = CaptureReadingFlowLocation();
         var followedBook = FollowsAuthoredReaderFlow;
-        ForgetLayoutLocation();
-        FlowButton.IsEnabled = false;
-        seekingPosition = true;
-        readerFlowPreference = preference;
-        continuous = IsScrollingFlow(EffectiveReadingFlow(location.Chapter ?? chapter));
-        ResetReaderGestures();
-        if (continuous)
-        {
-            ResetPageTransition();
-            if (text != null) TextList.Document.PagePadding = TextPagination.DocumentPadding;
-        }
-        UpdateFlowButton();
-        UpdateReaderLayoutStatus();
-        ClosePanel(false);
-        if (followedBook != FollowsAuthoredReaderFlow) ResetTextPageNumbers();
-        UpdatePaperGeometry();
-        TextList.UpdateLayout();
+        var token = session.Token;
+        SaveCurrentPosition();
+        readerFlowSwitch = session;
+        var stageText = PreparingTextReaderFlow;
+        OpeningSpread? opening = null;
+        bool IsCurrent() => !closing && !token.IsCancellationRequested && ReferenceEquals(book, open) &&
+            ReferenceEquals(readerFlowSwitch, session);
+
         try
         {
+            if (stageText)
+            {
+                try { RetainReaderPaper(); }
+                catch (Exception error) when (IsPageTransitionError(error)) { }
+            }
+            FlowButton.IsEnabled = false;
+            seekingPosition = true;
+            ForgetLayoutLocation();
+            readerFlowPreference = preference;
+            continuous = IsScrollingFlow(EffectiveReadingFlow(location.Chapter ?? chapter));
+            ResetReaderGestures();
+            if (stageText)
+            {
+                openingSinglePageLane = !continuous && !WantsSpread ? ReadingLane.RenderSize : null;
+                if (!continuous && WantsSpread) openingSpread = opening = new OpeningSpread();
+            }
+            if (continuous)
+            {
+                ResetPageTransition();
+                if (text != null) TextList.Document.PagePadding = TextPagination.DocumentPadding;
+            }
+            UpdateFlowButton();
+            UpdateReaderLayoutStatus();
+            ClosePanel(false);
+            if (stageText || followedBook != FollowsAuthoredReaderFlow) ResetTextPageNumbers();
+            UpdatePaperGeometry();
+            TextList.UpdateLayout();
+
             var restored = false;
             if (pdf != null)
             {
                 PaperFrame.UpdateLayout();
-                restored = await RestoreReaderLocationAsync(location);
+                restored = await RestoreReaderLocationAsync(location, token);
             }
             else if (doublePage != WantsSpread) restored = await ApplySpreadLayoutAsync(location);
             else if (text != null)
             {
                 if (!continuous) pageResizeLocation = location;
-                restored = await RestoreReaderLocationAsync(location);
+                restored = await RestoreReaderLocationAsync(location, token);
             }
-            if (!ReferenceEquals(book, open)) return;
+            if (!IsCurrent()) return;
+            if (restored && stageText && !HasVerticalEpub)
+            {
+                if (continuous) await PrepareContinuousReaderFlowAsync(token);
+                else
+                {
+                    RetainNavigationTextLocation(location);
+                    if (opening != null) await PrepareOpeningSpreadAsync(opening, token);
+                    if (!IsCurrent()) return;
+                    if (!doublePage) openingSinglePageLane = ReadingLane.RenderSize;
+                }
+                if (!IsCurrent()) return;
+                ReadingLane.UpdateLayout();
+            }
             if (restored && location.PdfViewport is { } original && CapturePdfViewportAnchor() is { } displayed &&
                 !SamePdfViewportAnchor(original, displayed))
                 pdfFlowEntry = (original, displayed);
-            if (continuous && restored && text != null) scrollFlowEntry = (location, CaptureReaderLocation());
+            if (continuous && restored && text != null)
+            {
+                scrollFlowEntry = (location, CaptureReaderLocation());
+                if (HasContinuousReflow) reflowStableViewport = location;
+            }
             if (focusReader && !AppearancePopup.IsOpen) FocusReadingSurface();
-            SaveCurrentPosition();
-            await store.SavePreferenceAsync(open.Format.ToLowerInvariant() + "-reading-mode", readerFlowPreference);
+            await store.SavePreferenceAsync(open.Format.ToLowerInvariant() + "-reading-mode", preference);
         }
-        catch (Exception error) { ShowStatus(error.Message); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) { if (IsCurrent()) ShowStatus(error.Message); }
         finally
         {
-            seekingPosition = false;
-            FlowButton.IsEnabled = true;
-            if (ReferenceEquals(book, open)) SetProgress();
+            if (opening != null) EndOpeningSpread(opening);
+            if (ReferenceEquals(readerFlowSwitch, session))
+            {
+                ResetReaderFlowSwitch();
+                if (ReferenceEquals(book, open) && !closing)
+                {
+                    SetProgress();
+                    SaveCurrentPosition();
+                }
+            }
         }
     }
 

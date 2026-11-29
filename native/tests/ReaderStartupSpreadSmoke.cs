@@ -245,6 +245,7 @@ internal static partial class ReaderStartupSpreadSmoke
             {
                 CompositionTarget.Rendering -= Observe;
                 await VerifyLiveResize(reader, stage, paper, facingPaper, primary, facing, crossChapter: epub);
+                await VerifyFlowSwitch(reader, stage, paper, facingPaper, primary, facing, crossChapter: epub);
             }
         }
         finally

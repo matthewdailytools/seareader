@@ -65,9 +65,7 @@ public partial class MainWindow
         try
         {
             var location = CaptureLayoutLocation();
-            RefreshTextPageEdgeClip();
-            var snapshot = PageTurnSurface.Capture(SpreadPageContent, ReaderSurface.Background);
-            if (snapshot == null) return;
+            if (!RetainReaderPaper()) return;
 
             readerResize = new NativeReaderResize(opened, reading.Token, location,
                 TextList.IsKeyboardFocusWithin || FacingTextList.IsKeyboardFocusWithin);
@@ -75,8 +73,6 @@ public partial class MainWindow
             pageResizeLocation = location;
             SaveCurrentPosition();
             ResetPageTransition();
-            ReaderResizeSnapshot.Source = snapshot;
-            ReaderResizeSurface.Visibility = Visibility.Visible;
         }
         catch (Exception error) when (IsPageTransitionError(error)) { ResetNativeReaderResize(); }
     }
@@ -205,6 +201,21 @@ public partial class MainWindow
         readerResize = null;
         readerSettingsReflowTimer?.Stop();
         resize.Layout?.Cancel();
+        ReleaseReaderPaper();
+    }
+
+    private bool RetainReaderPaper()
+    {
+        RefreshTextPageEdgeClip();
+        var snapshot = PageTurnSurface.Capture(SpreadPageContent, ReaderSurface.Background);
+        if (snapshot == null) return false;
+        ReaderResizeSnapshot.Source = snapshot;
+        ReaderResizeSurface.Visibility = Visibility.Visible;
+        return true;
+    }
+
+    private void ReleaseReaderPaper()
+    {
         if (closing) return;
         ReaderResizeSurface.Visibility = Visibility.Collapsed;
         ReaderResizeSnapshot.Source = null;
