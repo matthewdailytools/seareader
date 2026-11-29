@@ -16,6 +16,7 @@ public partial class MainWindow
     {
         if (!e.WidthChanged || LibraryMoreToolsButton == null) return;
         var compact = e.NewSize.Width < LibraryCompactHeaderWidth;
+        UpdateLibraryUtilitySearchButton(compact);
         if (compact == (LibraryMoreToolsButton.Visibility == Visibility.Visible)) return;
 
         var outgoing = compact ? LibraryWorkflowButton : LibraryMoreToolsButton;
@@ -27,6 +28,14 @@ public partial class MainWindow
         LibraryOcrButton.Visibility = LibraryWorkflowButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         LibrarySearchToggle.Tag = compact ? "compact" : null;
         if (restoreFocus) incoming.Focus();
+    }
+
+    private void UpdateLibraryUtilitySearchButton(bool compact)
+    {
+        var showSearch = !compact || libraryUtilityPage == LibraryUtilityPage.None;
+        var searchHadFocus = !showSearch && LibrarySearchToggle.IsKeyboardFocused;
+        LibrarySearchToggle.Visibility = showSearch ? Visibility.Visible : Visibility.Collapsed;
+        if (searchHadFocus) LibraryUtilityBackButton.Focus();
     }
 
     private void OnLibraryTitleToolTipOpening(object sender, ToolTipEventArgs e)

@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
-using System.Windows.Input;
 
 namespace SeaReader.Native;
 
@@ -13,6 +12,7 @@ public partial class ReadingGoalsPage : UserControl
     private static readonly string[] WeekdayLabels = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
     private readonly Func<ReadingGoalsSettings, Task<ReadingGoalsSnapshot?>> save;
     private readonly Action back;
+    private bool saving;
 
     internal ReadingGoalsPage(Func<ReadingGoalsSettings, Task<ReadingGoalsSnapshot?>> save, Action back)
     {
@@ -46,13 +46,14 @@ public partial class ReadingGoalsPage : UserControl
 
     private async void OnSave(object sender, RoutedEventArgs e)
     {
+        if (saving) return;
         if (!TryReadGoal(DailyMinutesInput, 1440, "每日目标请输入 1 到 1440 分钟。", out int minutes)) return;
         if (!TryReadGoal(AnnualBooksInput, 9999, "年度目标请输入 1 到 9999 本。", out int books)) return;
 
         var settings = new ReadingGoalsSettings(EnableReadingGoals.IsChecked == true, minutes, books, IncludePdfReading.IsChecked == true);
-        var returnToSave = SaveReadingGoalsButton.IsKeyboardFocused;
-        GoalsContent.IsEnabled = SaveReadingGoalsButton.IsEnabled = false;
-        var pendingFocus = Keyboard.FocusedElement;
+        saving = true;
+        GoalsContent.IsEnabled = false;
+        SetStatus("正在保存阅读目标…");
         try
         {
             if (await save(settings) is { } current)
@@ -64,10 +65,8 @@ public partial class ReadingGoalsPage : UserControl
         }
         finally
         {
-            GoalsContent.IsEnabled = SaveReadingGoalsButton.IsEnabled = true;
-            if (returnToSave && IsVisible && Window.GetWindow(this)?.IsActive == true &&
-                ReferenceEquals(pendingFocus, Keyboard.FocusedElement))
-                SaveReadingGoalsButton.Focus();
+            GoalsContent.IsEnabled = true;
+            saving = false;
         }
     }
 

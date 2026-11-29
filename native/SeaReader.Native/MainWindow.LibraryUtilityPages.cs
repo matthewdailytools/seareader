@@ -60,6 +60,7 @@ public partial class MainWindow
         LibraryUtilityPageHost.Content = content;
         LibraryUtilityPageHost.Visibility = Visibility.Visible;
         LibraryUtilityBackButton.Visibility = Visibility.Visible;
+        UpdateLibraryUtilitySearchButton(LibraryHeader.ActualWidth < LibraryCompactHeaderWidth);
         LibraryContentScroll.Tag = "utility";
         LibraryViewTitle.Text = LibraryUtilityTitle!;
         RefreshLibraryRoutes();
@@ -77,6 +78,7 @@ public partial class MainWindow
         LibraryUtilityPageHost.Visibility = Visibility.Collapsed;
         LibraryUtilityPageHost.Content = null;
         LibraryUtilityBackButton.Visibility = Visibility.Collapsed;
+        UpdateLibraryUtilitySearchButton(LibraryHeader.ActualWidth < LibraryCompactHeaderWidth);
         LibraryContentScroll.Visibility = Visibility.Visible;
         LibrarySearchPanel.Visibility = utilityPreviousSearch;
         RefreshLibraryRoutes();

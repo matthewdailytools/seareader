@@ -5,6 +5,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using SeaReader.Native;
@@ -253,6 +254,14 @@ internal static partial class ReaderStartupSpreadSmoke
                 "The untitled preview imports through the normal UI", 8);
             Require((await store.ListAsync()).Any(entry => entry.Title == unnamedTitle),
                 "The decoded filename is the title of the newly imported untitled RSS book.");
+            owner.Width = 400;
+            await Wait(() => Math.Abs(owner.ActualWidth - 400) < 3 && heading.Text == "下载" &&
+                !Named<Button>(owner, "LibrarySearchToggle").IsVisible,
+                "The compact download header prioritizes its page title", 6);
+            await ModifiedKey(owner, hwnd, Key.F, ModifierKeys.Control);
+            await Wait(() => !host.IsVisible && heading.Text == shelfTitle &&
+                Named<TextBox>(owner, "LibrarySearch").IsKeyboardFocused && OriginalBookSelected(),
+                "Ctrl+F from the compact utility page restores the original shelf and focuses its search field", 6);
 
             bool OriginalBookSelected() => shelf.SelectedItems.OfType<BookEntry>().SingleOrDefault()?.Id == selectedBook.Id;
             bool Hosted(FrameworkElement element) => PresentationSource.FromVisual(element) is HwndSource source &&

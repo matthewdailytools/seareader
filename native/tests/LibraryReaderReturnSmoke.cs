@@ -675,6 +675,12 @@ internal static partial class ReaderStartupSpreadSmoke
                     "Reading Goals shares the library HWND and displays the same SQLite daily goal, elapsed reading and tracking setting.");
                 if (withKeyboard)
                 {
+                    var routeTitle = Named<TextBlock>(library, "LibraryViewTitle");
+                    var measureTitle = typeof(MainWindow).GetMethod("MeasureTitleWidth",
+                        System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+                    Require(routeTitle.Text == "阅读目标" && routeTitle.ActualWidth + .5 >= (double)measureTitle.Invoke(null, [routeTitle])! &&
+                        !Named<Button>(library, "LibrarySearchToggle").IsVisible,
+                        "The compact utility header displays the complete Reading Goals title.");
                     var dailyInput = Named<TextBox>(goalsPage, "DailyMinutesInput");
                     var goalScroll = Named<ScrollViewer>(goalsPage, "GoalsContent");
                     dailyInput.Text = "0";
@@ -696,7 +702,8 @@ internal static partial class ReaderStartupSpreadSmoke
                         "Keyboard Save confirms the update and restores focus inside the in-window Reading Goals page", 5);
                     Invoke(back);
                 }
-                await Wait(() => library.IsActive && shortcut.IsKeyboardFocused && !host.IsVisible && section.IsVisible,
+                await Wait(() => library.IsActive && shortcut.IsKeyboardFocused && !host.IsVisible && section.IsVisible &&
+                    Named<Button>(library, "LibrarySearchToggle").IsVisible,
                     "Returning from Reading Goals restores Home and focus to the exact header shortcut", 5);
                 await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
                 Require(Math.Abs(libraryScroll.VerticalOffset - offset) < 1 &&
