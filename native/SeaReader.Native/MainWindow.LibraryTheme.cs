@@ -28,10 +28,11 @@ public partial class MainWindow
     ];
 
     private string libraryTheme = "system";
+    private bool UsesDarkLibraryTheme => libraryTheme == "dark" || libraryTheme == "system" && systemTheme.Dark;
 
     private void UpdateLibraryColors(bool animate = false)
     {
-        var dark = libraryTheme == "dark" || libraryTheme == "system" && systemTheme.Dark;
+        var dark = UsesDarkLibraryTheme;
         var paper = libraryTheme == "paper";
         var highContrast = systemTheme.HighContrast;
         animate &= !highContrast && SystemParameters.ClientAreaAnimation;
@@ -53,6 +54,7 @@ public partial class MainWindow
         var choice = LibraryThemeOptions.First(option => option.Value == libraryTheme).Label;
         AutomationProperties.SetItemStatus(LibraryThemeButton, choice);
         LibraryThemeButton.ToolTip = $"书库外观 · {choice}";
+        if (!isDedicatedReader && book == null) UpdateNativeLibraryCaption();
     }
 
     private void UpdateLibraryHomeWash(Color canvas, Color top, bool highContrast, bool animate)
@@ -83,6 +85,19 @@ public partial class MainWindow
 
     private static ColorAnimation LibraryThemeFade(Color from, Color to) =>
         new(from, to, TimeSpan.FromMilliseconds(160), FillBehavior.Stop);
+
+    private void UpdateNativeLibraryCaption()
+    {
+        if (systemTheme.HighContrast)
+        {
+            WindowsReaderTheme.SetDarkCaption(this, false);
+            return;
+        }
+        WindowsReaderTheme.SetCaptionTheme(this, UsesDarkLibraryTheme, BaseColor("LibraryCanvas"), BaseColor("LibraryInk"));
+
+        Color BaseColor(string key) => (Color)((SolidColorBrush)LibrarySurface.Resources[key])
+            .GetAnimationBaseValue(SolidColorBrush.ColorProperty);
+    }
 
     private void OnLibraryThemeOptions(object sender, RoutedEventArgs e)
     {

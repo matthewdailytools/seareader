@@ -74,9 +74,14 @@ public partial class MainWindow
     private void UpdateNativeReaderCaption()
     {
         SetReaderCaptionIntegration(!IsReaderFullScreen && !systemTheme.HighContrast && (isDedicatedReader || book != null));
-        if (systemTheme.HighContrast || !isDedicatedReader && book == null)
+        if (!isDedicatedReader && book == null)
         {
-            WindowsReaderTheme.SetDarkCaption(this, systemTheme.Dark && !systemTheme.HighContrast);
+            UpdateNativeLibraryCaption();
+            return;
+        }
+        if (systemTheme.HighContrast)
+        {
+            WindowsReaderTheme.SetDarkCaption(this, false);
             return;
         }
 
