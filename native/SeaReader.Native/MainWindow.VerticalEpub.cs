@@ -78,7 +78,8 @@ public partial class MainWindow
     }
 
     private async Task OpenVerticalEpubAsync(VerticalEpubAnchor? anchor, CancellationToken token, string? fragment = null,
-        int sourceOffset = 0, bool end = false, VerticalScrollPosition? scrollPosition = null)
+        int sourceOffset = 0, bool end = false, VerticalScrollPosition? scrollPosition = null,
+        VerticalEpubPagePosition? pagePosition = null)
     {
         if (pdf != null || epub is not EpubDocument source || !await source.MightUseVerticalLayoutAsync(chapter, token)) return;
         var index = chapter;
@@ -116,7 +117,8 @@ public partial class MainWindow
             ClearTextPageOverlay();
             TextList.Visibility = Visibility.Collapsed;
             var viewport = MeasureVerticalViewport();
-            var reflowed = await ReflowVerticalLeavesAsync(state, source, index, viewport.Typography, token);
+            var reflowed = await ReflowVerticalLeavesAsync(state, source, index, viewport.Typography, token,
+                anchor == null ? pagePosition : null);
             token.ThrowIfCancellationRequested();
             if (!IsCurrentVerticalChapter(source, index, token)) return;
             if (reflowed == null) throw new InvalidDataException("无法稳定排版 EPUB 原书页面。");
@@ -351,9 +353,8 @@ public partial class MainWindow
             operation = view.SeekProgressAsync(location.VerticalScroll!.Progress, token, request);
         else if (location.VerticalAnchor is { } anchor)
             operation = view.SeekAsync(anchor, token, request);
-        else if (location.UnanchoredVerticalPage is { } page && !state.IsContinuous && page.LayoutKey == state.LayoutKey &&
-            page.Page < state.PageCount)
-            operation = view.SeekPageAsync(page.Page, token, request);
+        else if (location.UnanchoredVerticalPage is { IsValid: true } page && !state.IsContinuous)
+            operation = view.SeekPagePositionAsync(page, token, request);
         else if (location.VerticalFragment is { Length: > 0 } fragment)
             operation = view.SeekFragmentAsync(fragment, token, request);
         else if (location.VerticalQuery is { Length: > 0 } query)

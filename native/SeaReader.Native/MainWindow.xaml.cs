@@ -21,7 +21,8 @@ public partial class MainWindow : Window
     private sealed record TextLocation(string? Encoding, int Offset, double LineFraction = 0, int? Chapter = null, int? End = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TextPageStart? TextPosition = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerticalEpubAnchor? Vertical = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerticalScrollPosition? VerticalScroll = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerticalScrollPosition? VerticalScroll = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerticalEpubPagePosition? VerticalPage = null);
     private sealed record ReaderAppearance(string Theme = "system", string Font = "book", double Size = DefaultReaderFontSize, double LineHeight = 1.8,
         double Margin = 32, bool AnimatePageTurns = true, string LineGuide = "off", string Layout = "auto",
         string Alignment = "left", bool Bold = false, bool Hyphenation = false, string? PageTurnStyle = null,
@@ -468,7 +469,8 @@ public partial class MainWindow : Window
                 var openingFragment = position == null && epub is EpubDocument { ReadingStart: { } first } &&
                     first.Chapter == chapter ? first.Fragment : null;
                 await OpenVerticalEpubAsync(saved?.Vertical, token, openingFragment,
-                    LegacyVerticalSourceOffset(saved?.Offset ?? 0, sourcePosition), scrollPosition: saved?.VerticalScroll);
+                    LegacyVerticalSourceOffset(saved?.Offset ?? 0, sourcePosition), scrollPosition: saved?.VerticalScroll,
+                    pagePosition: saved?.VerticalPage);
                 if (opening != null)
                 {
                     await PrepareOpeningSpreadAsync(opening, token);
@@ -862,8 +864,12 @@ public partial class MainWindow : Window
     private string ReadPosition()
     {
         if (pdf != null) return (pdfPage + 1).ToString(CultureInfo.InvariantCulture);
-        if (verticalState is { } original)
-            return SerializeTextPosition(0, locationChapter: chapter, vertical: original.Anchor, verticalScroll: CaptureVerticalScroll(original));
+        if (HasVerticalEpub)
+        {
+            var vertical = CaptureReaderLocation();
+            return SerializeTextPosition(0, locationChapter: chapter, vertical: vertical.VerticalAnchor,
+                verticalScroll: vertical.VerticalScroll, verticalPage: vertical.UnanchoredVerticalPage);
+        }
         if (HasSpread)
         {
             var location = CurrentSpreadLocation();
@@ -877,10 +883,11 @@ public partial class MainWindow : Window
     }
 
     private string SerializeTextPosition(int offset, double fraction = 0, int? end = null, TextPageStart? textPosition = null,
-        int? locationChapter = null, VerticalEpubAnchor? vertical = null, VerticalScrollPosition? verticalScroll = null)
+        int? locationChapter = null, VerticalEpubAnchor? vertical = null, VerticalScrollPosition? verticalScroll = null,
+        VerticalEpubPagePosition? verticalPage = null)
     {
         var value = JsonSerializer.Serialize(new TextLocation(text?.EncodingName, offset, fraction,
-            epub == null ? null : locationChapter ?? chapter, end, textPosition, vertical, verticalScroll), PositionJson);
+            epub == null ? null : locationChapter ?? chapter, end, textPosition, vertical, verticalScroll, verticalPage), PositionJson);
         return book?.Format == "epub" ? "native-epub:" + value : value;
     }
 
@@ -892,11 +899,11 @@ public partial class MainWindow : Window
             ? ResumePercent(pdfPage + 1, pdf.PageCount) : null);
         else
         {
-            var location = !continuous ? pageResizeLocation ?? ReadRetainedLayoutLocation() ?? CaptureReaderLocation()
-                : CaptureContinuousLocation();
+            var location = continuous ? CaptureContinuousLocation() : HasVerticalEpub ? CaptureReaderLocation() :
+                pageResizeLocation ?? ReadRetainedLayoutLocation() ?? CaptureReaderLocation();
             pendingPosition = (book.Id, SerializeTextPosition(location.Offset, location.Fraction,
                 textPosition: location.TextPosition, locationChapter: location.Chapter, vertical: location.VerticalAnchor,
-                verticalScroll: location.VerticalScroll),
+                verticalScroll: location.VerticalScroll, verticalPage: location.UnanchoredVerticalPage),
                 ReadTextResumePercent(location));
         }
         saveTimer.Stop();
@@ -2146,7 +2153,8 @@ public partial class MainWindow : Window
         if (first.VerticalAnchor.HasValue || second.VerticalAnchor.HasValue)
             return first.VerticalAnchor == second.VerticalAnchor;
         if (first.UnanchoredVerticalPage.HasValue || second.UnanchoredVerticalPage.HasValue)
-            return first.UnanchoredVerticalPage == second.UnanchoredVerticalPage;
+            return first.UnanchoredVerticalPage is { } aPage && second.UnanchoredVerticalPage is { } bPage &&
+                aPage.LayoutKey == bPage.LayoutKey && aPage.Page == bPage.Page;
         if (!continuous && pdf == null && first.TextPosition is { } start && second.TextPosition is { } end)
         {
             if (start.Illustration != null || end.Illustration != null) return start.Illustration == end.Illustration;

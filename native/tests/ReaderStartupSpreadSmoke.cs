@@ -35,6 +35,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "vertical-search" => "reader-vertical-search.log",
             "vertical-printed-search" => "reader-vertical-printed-search.log",
             "vertical-reflow" => "reader-vertical-reflow.log",
+            "vertical-blank-page" => "reader-vertical-blank-page.log",
             _ => "reader-startup-spread.log"
         };
         using var log = new StreamWriter(Path.Combine(scratch, logName)) { AutoFlush = true };
@@ -90,6 +91,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "vertical-reflow")
         {
             await VerifyVerticalReflow(scratch);
+            return;
+        }
+        if (mode == "vertical-blank-page")
+        {
+            await VerifyVerticalBlankPage(scratch);
             return;
         }
 

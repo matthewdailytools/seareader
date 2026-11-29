@@ -130,6 +130,11 @@ public partial class MainWindow
         var source = saved?.TextPosition ?? (atHeading
             ? new TextPageStart(-1, 0, -1)
             : new TextPageStart(offset, fraction, fraction == 0 ? offset : -1));
-        return new ReaderLocation(chapter, offset, fraction, source) { VerticalAnchor = saved?.Vertical, VerticalScroll = saved?.VerticalScroll };
+        return new ReaderLocation(chapter, offset, fraction, source)
+        {
+            VerticalAnchor = saved?.Vertical,
+            VerticalScroll = saved?.VerticalScroll,
+            UnanchoredVerticalPage = saved?.VerticalPage is { IsValid: true } page ? page : null
+        };
     }
 }

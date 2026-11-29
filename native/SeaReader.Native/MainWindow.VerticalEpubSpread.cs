@@ -130,7 +130,8 @@ public partial class MainWindow
     }
 
     private async Task<VerticalEpubState?> ReflowVerticalLeavesAsync(VerticalEpubState previous, EpubDocument source,
-        int index, VerticalEpubTypographyStyle? typography, CancellationToken token)
+        int index, VerticalEpubTypographyStyle? typography, CancellationToken token,
+        VerticalEpubPagePosition? savedPage = null)
     {
         var primary = verticalView!;
         verticalSpreadFit = CanFitVerticalEpubSpread;
@@ -139,12 +140,13 @@ public partial class MainWindow
         var focused = ActiveVerticalEpubHost.IsKeyboardFocusWithin;
         var atTextStart = continuous && previous.IsContinuous && previous.ScrollOffset <= .01 &&
             previous.Anchor is not { IsGraphic: true };
-        var anchor = atTextStart ? null : previous.Anchor;
+        var pagePosition = continuous ? null : savedPage is { IsValid: true } ? savedPage : previous.CaptureUnanchoredPage();
+        var anchor = atTextStart || pagePosition.HasValue ? null : previous.Anchor;
         var firstOnRight = PlanVerticalSpread(previous).FirstOnRight;
         for (var attempt = 0; attempt < 3; attempt++)
         {
             SetVerticalEpubSlots(verticalSpreadLayout, firstOnRight, verticalFacingState != null);
-            var next = await primary.ResizeAsync(anchor, VerticalEpubZoom, continuous, typography, token);
+            var next = await primary.ResizeAsync(anchor, VerticalEpubZoom, continuous, typography, token, pagePosition);
             if (next == null || !IsCurrentVerticalChapter(source, index, token)) return null;
             if (verticalSpreadLayout && !next.HasMeasuredPages) break;
             var display = await ShowVerticalEpubLeavesAsync(next, source, index, typography, token, measure: true);
@@ -158,7 +160,7 @@ public partial class MainWindow
         verticalSpreadUnavailable = true;
         verticalSpreadLayout = false;
         SetVerticalEpubSlots(false, false);
-        var single = await primary.ResizeAsync(anchor, VerticalEpubZoom, continuous, typography, token);
+        var single = await primary.ResizeAsync(anchor, VerticalEpubZoom, continuous, typography, token, pagePosition);
         if (single == null || !IsCurrentVerticalChapter(source, index, token)) return null;
         CommitVerticalEpubLeaves(single, single, null);
         if (focused) FocusReadingSurface();
@@ -212,6 +214,11 @@ public partial class MainWindow
                     System.Diagnostics.Trace.TraceWarning($"Vertical EPUB leaf layouts differ: primary {first.LayoutKey}, facing {facing.LayoutKey}.");
                     return null;
                 }
+            }
+            if (requested.RetainedPagePosition is { } position)
+            {
+                if (facing != null && requested.Page == facing.Page) facing = facing with { RetainedPagePosition = position };
+                else first = first with { RetainedPagePosition = position };
             }
             var active = facing != null && requested.Page == facing.Page ? facing : first;
             CommitVerticalEpubLeaves(active, first, facing);

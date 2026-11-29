@@ -12,6 +12,11 @@ internal readonly record struct VerticalEpubAnchor(string Path, int Offset)
     public bool IsGraphic { get; init; }
 }
 
+internal readonly record struct VerticalEpubPagePosition(string LayoutKey, int Page, double Progress)
+{
+    internal bool IsValid => LayoutKey is { Length: > 0 and <= 512 } && Page >= 0 && Progress is >= 0 and <= 1;
+}
+
 internal sealed record VerticalEpubImageCandidate(string Address, string AlternativeText, double X, double Y,
     double Width, double Height);
 
@@ -29,6 +34,17 @@ internal sealed record VerticalEpubState(string WritingMode, int Page, int PageC
     internal IReadOnlyList<VerticalEpubImageCandidate> ImageCandidates { get; init; } = [];
     internal IReadOnlyList<VerticalEpubImage> Illustrations { get; init; } = [];
     internal double ScrollProgress => ScrollExtent > 0 ? ScrollOffset / ScrollExtent : 0;
+    internal VerticalEpubPagePosition? RetainedPagePosition { get; init; }
+
+    internal VerticalEpubPagePosition? CaptureUnanchoredPage()
+    {
+        if (IsContinuous) return null;
+        if (RetainedPagePosition is { } retained) return retained;
+        if (Anchor != null || !HasMeasuredPages || !double.IsFinite(ScrollProgress)) return null;
+        var progress = Page == 0 ? 0 : Page == PageCount - 1 ? 1 : Math.Clamp(ScrollProgress, 0, 1);
+        var position = new VerticalEpubPagePosition(LayoutKey, Page, progress);
+        return position.IsValid ? position : null;
+    }
 
     internal Rect GetLeafClip(Size viewport) =>
         new(viewport.Width * LeafClipStart, 0, viewport.Width * (LeafClipEnd - LeafClipStart), viewport.Height);
@@ -45,9 +61,11 @@ internal static class VerticalEpubBrowserLayout
     private const int GraphicOffsetResolution = 65_536;
 
     internal static Task<VerticalEpubState?> ConfigureAsync(CoreWebView2 browser, VerticalEpubAnchor? anchor,
-        bool continuous, bool interactive, bool includeIllustrations, CancellationToken token) =>
+        bool continuous, bool interactive, bool includeIllustrations, CancellationToken token,
+        VerticalEpubPagePosition? pagePosition = null) =>
         EvaluateAsync(browser, "configure", Valid(anchor) ? anchor : null, null, 0, null, token, continuous,
-            interactive: interactive, maximumVisibleImages: includeIllustrations ? MaximumVisibleImages : 0);
+            interactive: interactive, maximumVisibleImages: includeIllustrations ? MaximumVisibleImages : 0,
+            pagePosition: !continuous && pagePosition is { IsValid: true } ? pagePosition : null);
 
     /// <summary>Scrolls the authored strip in CSS pixels, positive in the reading direction.</summary>
     internal static Task<VerticalEpubState?> ScrollAsync(CoreWebView2 browser, double delta, CancellationToken token) =>
@@ -69,6 +87,11 @@ internal static class VerticalEpubBrowserLayout
 
     internal static Task<VerticalEpubState?> SeekPageAsync(CoreWebView2 browser, int zeroBasedPage, CancellationToken token) =>
         EvaluateAsync(browser, "page", null, null, 0, zeroBasedPage, token);
+
+    internal static Task<VerticalEpubState?> SeekPagePositionAsync(CoreWebView2 browser, VerticalEpubPagePosition position,
+        CancellationToken token) => position.IsValid
+        ? EvaluateAsync(browser, "page-position", null, null, 0, null, token, pagePosition: position)
+        : Task.FromResult<VerticalEpubState?>(null);
 
     internal static Task<VerticalEpubState?> SeekLeafAsync(CoreWebView2 browser, int zeroBasedPage,
         VerticalEpubAnchor? retainedAnchor, CancellationToken token) =>
@@ -132,12 +155,13 @@ internal static class VerticalEpubBrowserLayout
 
     private static async Task<VerticalEpubState?> EvaluateAsync(CoreWebView2 browser, string operation,
         VerticalEpubAnchor? anchor, string? fragment, int direction, int? targetPage, CancellationToken token,
-        bool continuous = false, double distance = 0, bool interactive = false, int maximumVisibleImages = 0)
+        bool continuous = false, double distance = 0, bool interactive = false, int maximumVisibleImages = 0,
+        VerticalEpubPagePosition? pagePosition = null)
     {
         token.ThrowIfCancellationRequested();
         // The publication's scripts are disabled. Only this trusted operation runs through DevTools.
         var arguments = JsonSerializer.Serialize(new
-            { operation, anchor, fragment, direction, targetPage, continuous, distance, interactive, maximumVisibleImages,
+            { operation, anchor, fragment, direction, targetPage, continuous, distance, interactive, maximumVisibleImages, pagePosition,
                 graphicOffsetResolution = GraphicOffsetResolution });
         var request = JsonSerializer.Serialize(new { expression = LayoutExpression + "(" + arguments + ")", awaitPromise = true, returnByValue = true });
         var response = await browser.CallDevToolsProtocolMethodAsync("Runtime.evaluate", request).WaitAsync(token);
@@ -166,7 +190,7 @@ internal static class VerticalEpubBrowserLayout
 
     private const string LayoutExpression = """
         (async ({ operation, anchor, fragment, direction, targetPage, continuous, distance, interactive,
-            maximumVisibleImages, graphicOffsetResolution }) => {
+            maximumVisibleImages, graphicOffsetResolution, pagePosition }) => {
             const root = document.documentElement;
             const body = document.body;
             if (!root || !body) return null;
@@ -254,6 +278,9 @@ internal static class VerticalEpubBrowserLayout
             const edge = currentLayout ? active.terminal : readTerminal(scroller, sign);
             const stops = currentLayout ? active.stops : null;
             const count = stops?.length ?? (1 + Math.max(0, Math.ceil((edge - .5) / width)));
+            const typography = globalThis[Symbol.for('SeaReader.VerticalEpubTypography')]?.signature;
+            const layoutKey = [active.mode, width, height, window.devicePixelRatio, edge, count, currentLayout ? active.stopHash : null].join('/') +
+                (typography ? '/type/' + typography : '');
             const scale = window.devicePixelRatio || 1;
             const pixelTolerance = Math.max(.5, 1 / scale + .02);
             const clamp = position => Math.max(0, Math.min(edge, position));
@@ -261,6 +288,13 @@ internal static class VerticalEpubBrowserLayout
             const scrollTo = position => scroller.scrollLeft = sign * clamp(position);
             const pageStart = page => page === count - 1 && page > 0 ? edge : stops ? stops[page] : width * page;
             const pageAt = position => edge - position < .01 ? count - 1 : pageContaining(position);
+
+            function restorePagePosition(position) {
+                const page = position.LayoutKey === layoutKey && position.Page < count
+                    ? position.Page : pageAt(edge * position.Progress);
+                active.retained = null;
+                scrollTo(pageStart(page));
+            }
 
             function leafClip(page, position) {
                 const start = Math.max(0, Math.min(width, pageStart(page) - position));
@@ -687,7 +721,11 @@ internal static class VerticalEpubBrowserLayout
                 const found = locateAnchor(anchor);
                 if (found) reveal(found);
                 else if (operation === 'seek') return null;
+                else if (pagePosition && !active.continuous) restorePagePosition(pagePosition);
                 else scrollTo(0);
+            } else if (operation === 'page-position') {
+                if (!pagePosition || active.continuous) return null;
+                restorePagePosition(pagePosition);
             } else if (operation === 'fragment') {
                 if (fragment === '') {
                     active.retained = null;
@@ -830,9 +868,6 @@ internal static class VerticalEpubBrowserLayout
                 return images;
             }
 
-            const typography = globalThis[Symbol.for('SeaReader.VerticalEpubTypography')]?.signature;
-            const layoutKey = [active.mode, width, height, window.devicePixelRatio, edge, count, currentLayout ? active.stopHash : null].join('/') +
-                (typography ? '/type/' + typography : '');
             return { WritingMode: active.mode, Page: page, PageCount: count,
                 Anchor: active.retained?.source ?? (active.leaf ? firstVisible(left, right) : firstVisible()) ??
                     (active.continuous ? firstVisible(0, width, true) : null) ??

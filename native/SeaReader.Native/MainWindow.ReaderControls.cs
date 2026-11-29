@@ -17,7 +17,7 @@ public partial class MainWindow
         internal PdfViewportAnchor? PdfViewport { get; init; }
         internal VerticalEpubAnchor? VerticalAnchor { get; init; }
         internal VerticalScrollPosition? VerticalScroll { get; init; }
-        internal (string LayoutKey, int Page)? UnanchoredVerticalPage { get; init; }
+        internal VerticalEpubPagePosition? UnanchoredVerticalPage { get; init; }
         internal string? VerticalFragment { get; init; }
         internal string? VerticalQuery { get; init; }
         internal int VerticalOccurrence { get; init; }
@@ -463,13 +463,15 @@ public partial class MainWindow
     private ReaderLocation CaptureReaderLocation()
     {
         if (verticalState is { } original)
+        {
+            var unanchoredPage = original.CaptureUnanchoredPage();
             return new ReaderLocation(chapter, 0, 0)
             {
-                VerticalAnchor = original.Anchor,
+                VerticalAnchor = unanchoredPage.HasValue ? null : original.Anchor,
                 VerticalScroll = CaptureVerticalScroll(original),
-                UnanchoredVerticalPage = !original.IsContinuous && original.Anchor == null && original.HasMeasuredPages
-                    ? (original.LayoutKey, original.Page) : null
+                UnanchoredVerticalPage = unanchoredPage
             };
+        }
         if (pdf != null) return new ReaderLocation(null, pdfPage, PdfSurface.VerticalOffset,
             PdfHorizontalOffset: PdfSurface.HorizontalOffset)
             { FixedChapter = CaptureFixedChapterPosition(), PdfViewport = CapturePdfViewportAnchor() };
