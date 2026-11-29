@@ -110,7 +110,7 @@ public partial class MainWindow
                     changed = await TurnOnePageAsync(direction) && ReferenceEquals(reading, session) && ReferenceEquals(book, opened);
                     if (changed)
                     {
-                        var hadReflowLocation = pageResizeLocation.HasValue || spreadReflowLocation.HasValue;
+                        var hadReflowLocation = pageResizeLocation.HasValue || spreadReflowLocation.HasValue || retainedLayoutLocation.HasValue;
                         spreadReflowLocation = null;
                         ForgetLayoutLocation();
                         if (hadReflowLocation) SaveCurrentPosition();
@@ -175,7 +175,12 @@ public partial class MainWindow
             var latest = ReadAnchor();
             MoveToText(latest.Offset, latest.Fraction, recenter: true);
         }
-        if (CanStepTextViewport(viewport, direction) && TurnTextViewport(viewport, direction)) return true;
+        if (CanStepTextViewport(viewport, direction) && TurnTextViewport(viewport, direction))
+        {
+            // An arriving index can drive turns once both boundaries match the leaf the reader reached.
+            if (!continuous && !doublePage) openingSinglePageLane = ReadingLane.RenderSize;
+            return true;
+        }
         return epub != null && await TurnTextChapterAsync(viewport, direction);
     }
 

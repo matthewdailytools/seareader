@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SeaReader.Native;
 
 internal sealed record LibraryReadingData(
@@ -14,12 +16,21 @@ internal sealed record LibraryReadingData(
     IReadOnlyList<ReadingDataCollectionMembership> CollectionMemberships,
     IReadOnlyList<ReadingDataManualOrder> ManualOrder,
     ReadingDataGoals ReadingGoals,
-    IReadOnlyDictionary<string, string> Preferences);
+    IReadOnlyDictionary<string, string> Preferences)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ReadingDataReread>? Rereads { get; init; }
+}
 
 // ImportedAt, OpenedAt, CreatedAt and UpdatedAt are Unix timestamps in milliseconds.
 internal sealed record ReadingDataBook(string Id, string OriginalTitle, string Title, string Author, string Format,
     long ImportedAt, long? OpenedAt, string ReadingState, bool ContinueHidden);
-internal sealed record ReadingDataPosition(string BookId, string Position);
+internal sealed record ReadingDataPosition(string BookId, string Position)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Percent { get; init; }
+}
+internal sealed record ReadingDataReread(string BookId, string RoundId, long StartedAt, long? FinishedDay);
 internal sealed record ReadingDataBookmark(long Id, string BookId, string Position, long CreatedAt);
 internal sealed record ReadingDataAnnotation(long Id, string BookId, string Position, string Quotation, string Note,
     long UpdatedAt, string Highlight);
@@ -55,10 +66,23 @@ public sealed partial class LibraryStore
                 row.Integer(5), row.NullableInteger(6), ReadingStateName(row.Integer(7)), row.Integer(8) != 0), BookMetadataVersion);
 
             // The original table still holds TXT/PDF positions and may also contain a legacy EPUB CFI.
-            var positions = ReadRows("SELECT book_id, position FROM reading_positions ORDER BY book_id",
-                row => new ReadingDataPosition(row.Text(0), row.Text(1)));
-            var epubPositions = ReadRows("SELECT book_id, position FROM native_epub_positions ORDER BY book_id",
-                row => new ReadingDataPosition(row.Text(0), row.Text(1)));
+            var positions = ReadRows("""
+                SELECT position.book_id, position.position, progress.percent FROM reading_positions AS position
+                LEFT JOIN native_epub_positions AS epub ON epub.book_id=position.book_id
+                LEFT JOIN native_book_resume_progress AS progress
+                    ON progress.book_id=position.book_id AND progress.position=position.position AND epub.book_id IS NULL
+                ORDER BY position.book_id
+                """, ReadDataPosition);
+            var epubPositions = ReadRows("""
+                SELECT position.book_id, position.position, progress.percent FROM native_epub_positions AS position
+                LEFT JOIN native_book_resume_progress AS progress
+                    ON progress.book_id=position.book_id AND progress.position=position.position
+                ORDER BY position.book_id
+                """, ReadDataPosition);
+            var rereads = ReadRows("""
+                SELECT book_id, round_id, started_at, finished_day FROM native_book_rereads
+                ORDER BY book_id, started_at, round_id
+                """, row => new ReadingDataReread(row.Text(0), row.Text(1), row.Integer(2), row.NullableInteger(3)));
             var bookmarks = ReadRows("SELECT id, book_id, position, created_at FROM bookmarks ORDER BY book_id, id",
                 row => new ReadingDataBookmark(row.Integer(0), row.Text(1), row.Text(2), row.Integer(3)));
             var annotations = ReadRows("""
@@ -101,7 +125,7 @@ public sealed partial class LibraryStore
             db.ExecuteScript("COMMIT;");
             return new LibraryReadingData("seareader.windows.reading-data", 1, DateTimeOffset.UtcNow, books,
                 positions, epubPositions, bookmarks, annotations, recognizedPages, collections, memberships,
-                manualOrder, goals, preferences);
+                manualOrder, goals, preferences) { Rereads = rereads.Count == 0 ? null : rereads };
 
             List<T> ReadRows<T>(string sql, Func<LibraryRow, T> map, params object[] arguments)
             {
@@ -114,6 +138,11 @@ public sealed partial class LibraryStore
             }
         });
     }
+
+    private static ReadingDataPosition ReadDataPosition(LibraryRow row) => new(row.Text(0), row.Text(1))
+    {
+        Percent = (int?)row.NullableInteger(2)
+    };
 
     private static string ReadingStateName(long state) => (LibraryReadingState)state switch
     {

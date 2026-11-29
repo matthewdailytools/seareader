@@ -66,7 +66,12 @@ public sealed partial class LibraryStore
     private static void RestoreBookData(LibraryDatabase db, LibraryReadingData data, Dictionary<string, RestoreBook> matched,
         CancellationToken token)
     {
-        var existingPositions = db.Read("SELECT book_id FROM reading_positions UNION SELECT book_id FROM native_epub_positions", row =>
+        // An active local round with no position is a fresh start. Keep an older backup from supplying its resume point.
+        var protectedPositions = db.Read("""
+            SELECT book_id FROM reading_positions
+            UNION SELECT book_id FROM native_epub_positions
+            UNION SELECT book_id FROM native_book_rereads WHERE finished_day IS NULL
+            """, row =>
         {
             token.ThrowIfCancellationRequested();
             return row.Text(0);
@@ -98,11 +103,13 @@ public sealed partial class LibraryStore
                     """, book.Id, BookMetadataVersion, LimitMetadata(book.Title), LimitMetadata(book.Author));
         }
 
+        RestoreRereads(db, data.Rereads, matched, protectedPositions, token);
+
         // Either existing position protects the local resume point. On a fresh EPUB restore both forms.
         foreach (var position in data.ReadingPositions)
         {
             token.ThrowIfCancellationRequested();
-            if (matched.ContainsKey(position.BookId) && !existingPositions.Contains(position.BookId))
+            if (matched.ContainsKey(position.BookId) && !protectedPositions.Contains(position.BookId))
                 db.Execute("INSERT INTO reading_positions(book_id, position) VALUES (?, ?) ON CONFLICT(book_id) DO NOTHING",
                     position.BookId, position.Position);
         }
@@ -110,9 +117,24 @@ public sealed partial class LibraryStore
         {
             token.ThrowIfCancellationRequested();
             if (matched.TryGetValue(position.BookId, out var local) && local.Format.Equals("epub", StringComparison.OrdinalIgnoreCase) &&
-                !existingPositions.Contains(position.BookId))
+                !protectedPositions.Contains(position.BookId))
                 db.Execute("INSERT INTO native_epub_positions(book_id, position) VALUES (?, ?) ON CONFLICT(book_id) DO NOTHING",
                     position.BookId, position.Position);
+        }
+
+        foreach (var position in data.NativeEpubPositions.Concat(data.ReadingPositions))
+        {
+            token.ThrowIfCancellationRequested();
+            if (position.Percent is not int percent || !matched.ContainsKey(position.BookId) ||
+                protectedPositions.Contains(position.BookId)) continue;
+
+            db.Execute("""
+                INSERT INTO native_book_resume_progress(book_id, position, percent)
+                SELECT ?, ?, ? WHERE ?=COALESCE(
+                    (SELECT position FROM native_epub_positions WHERE book_id=?),
+                    (SELECT position FROM reading_positions WHERE book_id=?))
+                ON CONFLICT(book_id) DO NOTHING
+                """, position.BookId, position.Position, (long)percent, position.Position, position.BookId, position.BookId);
         }
 
         foreach (var bookmark in data.Bookmarks)
@@ -152,6 +174,38 @@ public sealed partial class LibraryStore
                 db.Execute("""
                     INSERT INTO recognized_pages(book_id, page, text) VALUES (?, ?, ?) ON CONFLICT(book_id, page) DO NOTHING
                     """, page.BookId, page.Page, page.Text);
+        }
+    }
+
+    private static void RestoreRereads(LibraryDatabase db, IReadOnlyList<ReadingDataReread>? rereads,
+        Dictionary<string, RestoreBook> matched, HashSet<string> protectedPositions, CancellationToken token)
+    {
+        if (rereads == null) return;
+        foreach (var round in rereads)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!matched.TryGetValue(round.BookId, out var local)) continue;
+            if (round.FinishedDay is long day)
+            {
+                db.Execute("""
+                    INSERT INTO native_book_rereads(book_id, round_id, started_at, finished_day) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(book_id, round_id) DO NOTHING
+                    """, round.BookId, round.RoundId, round.StartedAt, day);
+                continue;
+            }
+
+            if (!local.WasOpened && !protectedPositions.Contains(round.BookId))
+            {
+                db.Execute("""
+                    INSERT INTO native_book_rereads(book_id, round_id, started_at)
+                    SELECT book_id, ?, ? FROM native_library_reading_states WHERE book_id=? AND state=?
+                    ON CONFLICT DO NOTHING
+                    """, round.RoundId, round.StartedAt, round.BookId, (long)LibraryReadingState.Finished);
+                if (db.Read("SELECT changes()", row => row.Integer(0)).Single() != 0) continue;
+            }
+
+            // This resume point belongs to the incoming active round, which the current record supersedes.
+            protectedPositions.Add(round.BookId);
         }
     }
 

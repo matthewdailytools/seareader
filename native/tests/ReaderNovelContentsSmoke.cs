@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using SeaReader.Native;
 
 internal static partial class ReaderStartupSpreadSmoke
@@ -195,6 +196,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 var history = Read<object?>(reader, "returnLocation");
                 var historyCorners = (back.IsVisible, forward.IsVisible);
                 var readingLeaf = PagedLeaf();
+                var originalViewport = Read<ScrollViewer>(reader, "textScroll");
+                var originalMeasure = new Size(originalViewport.ViewportWidth, originalViewport.ViewportHeight);
                 for (int attempt = 0; attempt < 2; attempt++)
                 {
                     await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
@@ -226,9 +229,13 @@ internal static partial class ReaderStartupSpreadSmoke
 
                 await VerifyPaneResize(680);
                 await VerifyPaneResize(400);
-                var restoredLeaf = PagedLeaf();
-                Console.WriteLine($"Docked 400→680→400 retains painted canonical source {afterTurn}; " +
-                    $"original leaf {readingLeaf.FirstOffset}–{readingLeaf.FollowingOffset}, returned leaf {restoredLeaf.FirstOffset}–{restoredLeaf.FollowingOffset}.");
+                await Wait(() => Read<object?>(reader, "textPagination") != null &&
+                    Read<object?>(reader, "paginationLayout") is { } measure && Read<double>(measure, "Width") == originalMeasure.Width &&
+                    Read<double>(measure, "Height") == originalMeasure.Height && Settled() && PagedLeaf() == readingLeaf,
+                    "The complete narrow index restores the exact original leaf at the same physical text measure", 8);
+                Require(CurrentSource() == afterTurn && SameSearchInput() && search.IsKeyboardFocused,
+                    $"The original measured {originalMeasure} viewport restores source {afterTurn} and leaf " +
+                    $"{readingLeaf.FirstOffset}–{readingLeaf.FollowingOffset} with both panes intact.");
 
                 PressKey(hwnd, 0x1b);
                 await Wait(() => panel.IsVisible && !searchPanel.IsVisible && chapterRow.IsKeyboardFocused,
@@ -236,6 +243,17 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(ReferenceEquals(contents.SelectedItem, found[1]) && Read<bool>(found[0], "IsCurrent") &&
                     CurrentSource() == afterTurn && Equals(history, Read<object?>(reader, "returnLocation")),
                     "Search restores the directory's exact focused selection, current chapter, reading source and jump history.");
+                await VerifyPageJumpBesideDock();
+                var firstUnread = readingLeaf.FollowingOffset ?? throw new InvalidOperationException("No forward leaf follows the original.");
+                Invoke(next);
+                await Wait(() => Settled() && CurrentSource() == firstUnread && PagedLeaf().FirstOffset == firstUnread,
+                    "The actual next page starts at the exact first unread source after restoring the old narrow width", 6);
+                Invoke(Named<Button>(reader, "LeftPageEdge"));
+                await Wait(() => Settled() && CurrentSource() == afterTurn && PagedLeaf() == readingLeaf,
+                    "The actual previous page returns to the same restored leaf beside the dock", 6);
+                Require(panel.IsVisible && Equals(history, Read<object?>(reader, "returnLocation")),
+                    $"After settled resize, real next/previous edges visit first unread source {firstUnread} and return to {afterTurn}.");
+                await CheckSavedSource(afterTurn);
 
                 Invoke(pin);
                 await Wait(() => Settled() && panel.IsVisible && !Read<bool>(reader, "contentsPinned") &&
@@ -252,6 +270,30 @@ internal static partial class ReaderStartupSpreadSmoke
                 await OpenContents(current: 0);
                 await CloseContents();
                 await VerifySearchAfterClosingDock();
+                await VerifyPhysicalTurnsWhileIndexing();
+
+                async Task VerifyPageJumpBesideDock()
+                {
+                    var jump = Named<FrameworkElement>(reader, "PageJumpPanel");
+                    var pageField = Named<TextBox>(reader, "GoToPageBox");
+                    Require(chapterRow.IsKeyboardFocused, "The exact pinned directory row owns focus before Ctrl+G.");
+                    await ModifiedKey(reader, hwnd, Key.G, ModifierKeys.Control);
+                    await Wait(() => jump.IsVisible && pageField.IsKeyboardFocused && pageField.IsEnabled,
+                        "Native Ctrl+G opens the real page-number input with the pinned directory still visible", 5);
+                    var dock = Bounds(surface, panel);
+                    var card = Bounds(surface, jump);
+                    Require(card.Left >= dock.Right + 1 && new Rect(surface.RenderSize).Contains(card) &&
+                        HitsOwnControl(pageField) && HitsOwnControl(chapterRow) && CurrentSource() == afterTurn,
+                        $"The 400-DIP page input and pinned chapter are independently hit-testable. Contents {dock}, jump {card}.");
+                    pageField.Text = "9";
+                    PressKey(hwnd, 0x1b);
+                    await Wait(() => !jump.IsVisible && panel.IsVisible && chapterRow.IsKeyboardFocused && CurrentSource() == afterTurn,
+                        "Native Escape dismisses the unsubmitted page input and restores the exact pinned row", 5);
+                    Require(ReferenceEquals(contents.SelectedItem, found[1]) && PagedLeaf() == readingLeaf &&
+                        SameSearchInput() && Equals(history, Read<object?>(reader, "returnLocation")) &&
+                        (back.IsVisible, forward.IsVisible) == historyCorners,
+                        "The page jump cancellation preserves the selected chapter, existing Search query and result, paper and original jump history.");
+                }
 
                 async Task VerifyPageNavigatorBesideDock()
                 {
@@ -307,6 +349,69 @@ internal static partial class ReaderStartupSpreadSmoke
                     PressKey(hwnd, 0x1b);
                     await Wait(() => !searchPanel.IsVisible && body.IsKeyboardFocusWithin,
                         "Closing Search after the dock is gone returns focus to the book", 4);
+                }
+
+                async Task VerifyPhysicalTurnsWhileIndexing()
+                {
+                    await OpenContents(current: 0);
+                    Invoke(pin);
+                    await Wait(() => Settled() && panel.IsVisible && Read<bool>(reader, "contentsPinned") &&
+                        lane.ActualWidth < fullWidth - 100 && CurrentSource() == afterTurn && Read<object?>(reader, "textPagination") != null,
+                        "The original docked text measure is fully indexed before simulating a quick resize and turn", 8);
+                    SelectLibraryItem(contents, found[1]);
+                    await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
+                    await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocused, "Search remains the actual active pane for this resize", 4);
+                    search.Select(1, 2);
+                    await VerifyPaneResize(680);
+                    await Wait(() => Read<object?>(reader, "textPagination") != null &&
+                        Read<object?>(reader, "paginationLayout") is { } measure && Read<double>(measure, "Width") > originalMeasure.Width,
+                        "The wider actual page index is complete before returning to the narrow measure", 7);
+
+                    DispatcherOperation? heldIndex = null;
+                    void HoldNarrowIndex(object? sender, DispatcherHookEventArgs e)
+                    {
+                        if (heldIndex != null || e.Operation.Priority != DispatcherPriority.ContextIdle ||
+                            Read<object?>(reader, "textPagination") != null ||
+                            Read<object?>(reader, "paginationLayout") is not { } measure ||
+                            Read<double>(measure, "Width") != originalMeasure.Width ||
+                            Read<double>(measure, "Height") != originalMeasure.Height) return;
+                        // Hold the real worker's start until a normal page command has reached the screen.
+                        heldIndex = e.Operation;
+                        heldIndex.Priority = DispatcherPriority.Inactive;
+                    }
+
+                    reader.Dispatcher.Hooks.OperationPosted += HoldNarrowIndex;
+                    try
+                    {
+                        await VerifyPaneResize(400);
+                        Require(heldIndex is { Status: DispatcherOperationStatus.Pending } && Read<object?>(reader, "textPagination") == null,
+                            "The real new narrow index is still outstanding while the measured paper is visible.");
+                        PressKey(hwnd, 0x1b);
+                        await Wait(() => !searchPanel.IsVisible, "Search closes before turning the actual page", 4);
+                        var shown = PagedLeaf();
+                        var firstUnread = shown.FollowingOffset ?? throw new InvalidOperationException("The paging fixture has no next visible line.");
+                        Invoke(next);
+                        await Wait(() => Settled() && CurrentSource() == firstUnread && PagedLeaf().FirstOffset == firstUnread,
+                            "An actual next command before indexing finishes follows the visible first unread line", 6);
+                        var first = PagedLeaf();
+                        await CheckSavedSource(firstUnread);
+                        heldIndex!.Priority = DispatcherPriority.ContextIdle;
+                        await Wait(() => Settled() && Read<object?>(reader, "textPagination") != null,
+                            "The held actual worker now publishes the full narrow index", 8);
+                        Require(PagedLeaf() == first && CurrentSource() == firstUnread,
+                            $"Publishing the full index keeps the committed physical leaf {first.FirstOffset}–{first.FollowingOffset} on screen.");
+                        var following = first.FollowingOffset ?? throw new InvalidOperationException("The second paging step has no unread line.");
+                        Invoke(next);
+                        await Wait(() => Settled() && CurrentSource() == following && PagedLeaf().FirstOffset == following,
+                            "The next real page after index publication continues directly from that leaf's first unread source", 6);
+                        await CheckSavedSource(following);
+                    }
+                    finally
+                    {
+                        reader.Dispatcher.Hooks.OperationPosted -= HoldNarrowIndex;
+                        if (heldIndex?.Status == DispatcherOperationStatus.Pending)
+                            heldIndex.Priority = DispatcherPriority.ContextIdle;
+                    }
                 }
 
                 void VerifyBothPaneHits(string phase)

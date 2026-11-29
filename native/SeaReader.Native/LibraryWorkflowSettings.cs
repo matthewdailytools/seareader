@@ -9,5 +9,5 @@ internal static class LibraryWorkflowSettings
     internal const string Open = "open";
 
     internal static bool CanContinue(BookEntry book, LibraryReadingState state) =>
-        book.OpenedAt.HasValue && !book.ContinueHidden && state != LibraryReadingState.Finished;
+        book.OpenedAt.HasValue && !book.ContinueHidden && (state != LibraryReadingState.Finished || book.IsRereading);
 }

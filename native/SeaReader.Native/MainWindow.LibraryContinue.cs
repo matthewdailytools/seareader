@@ -25,8 +25,8 @@ public partial class MainWindow
     private sealed class LibraryResumeCard(BookEntry book) : INotifyPropertyChanged
     {
         public BookEntry Book { get; private set; } = book;
-        public string Detail { get; private set; } = book.FormatLabel;
-        public int? Percent { get; private set; }
+        public string Detail { get; private set; } = book.IsRereading || book.ReadingPercent.HasValue ? book.ReadingLabel : book.FormatLabel;
+        public int? Percent { get; private set; } = book.ReadingPercent ?? (book.IsRereading ? 0 : (int?)null);
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -39,12 +39,14 @@ public partial class MainWindow
 
         internal void UpdatePosition(BookResumePosition position)
         {
-            var location = LibraryResumeLocation(Book, position) ?? Book.FormatLabel;
-            var detail = position.Percent is int value ? $"{value}% · {location}" :
-                location == Book.FormatLabel ? location : $"{location} · {Book.FormatLabel}";
-            if (Percent != position.Percent)
+            var location = LibraryResumeLocation(Book, position);
+            var percent = position.Percent ?? Book.ReadingPercent ?? (Book.IsRereading ? 0 : (int?)null);
+            var detail = percent is int value ? $"{value}% · {location ?? Book.FormatLabel}" :
+                location == null ? Book.FormatLabel : $"{location} · {Book.FormatLabel}";
+            if (Book.IsRereading) detail = $"重读中 · {detail}";
+            if (Percent != percent)
             {
-                Percent = position.Percent;
+                Percent = percent;
                 PropertyChanged?.Invoke(this, new(nameof(Percent)));
             }
             if (Detail == detail) return;
@@ -144,8 +146,10 @@ public partial class MainWindow
             foreach (var entry in shown)
             {
                 var position = positions.GetValueOrDefault(entry.Id);
-                var detail = position.Percent is int percent ? $"{percent}%" : LibraryResumeLocation(entry, position);
-                entry.Display.SetResumeLabel(detail ?? "在读");
+                var percent = position.Percent ?? entry.ReadingPercent;
+                var label = entry.IsRereading ? $"重读中 · {percent ?? 0}%" :
+                    percent is int value ? $"{value}%" : LibraryResumeLocation(entry, position) ?? entry.ReadingLabel;
+                entry.Display.SetResumeLabel(label);
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)

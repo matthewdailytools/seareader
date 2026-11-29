@@ -384,7 +384,8 @@ public partial class MainWindow
         };
         menu.Items.Add(info);
         menu.Items.Add(new Separator());
-        if (inContinue || entry.ContinueHidden && entry.OpenedAt.HasValue && entry.ReadingState != LibraryReadingState.Finished)
+        if (inContinue || entry.ContinueHidden && entry.OpenedAt.HasValue &&
+            (entry.ReadingState != LibraryReadingState.Finished || entry.IsRereading))
         {
             var item = new MenuItem { Header = inContinue ? "移出继续阅读" : "恢复到继续阅读" };
             item.Click += async (_, _) =>
@@ -398,6 +399,18 @@ public partial class MainWindow
 
         if (entry.ReadingState == LibraryReadingState.Finished)
         {
+            if (readingWindows is { } manager)
+            {
+                var reread = new MenuItem { Header = entry.IsRereading ? "继续重读" : "开始重读" };
+                reread.Click += async (_, _) =>
+                {
+                    menu.IsOpen = false;
+                    if (entry.IsRereading) await manager.OpenReaderAsync(entry);
+                    else await manager.StartReaderRereadAsync(entry);
+                };
+                menu.Items.Add(reread);
+            }
+
             var date = new MenuItem { Header = "编辑完成日期…" };
             date.Click += async (_, _) =>
             {
@@ -410,7 +423,7 @@ public partial class MainWindow
         var clear = new MenuItem
         {
             Header = entry.ReadingState == LibraryReadingState.Finished ? "标为仍在阅读" : "清除阅读状态",
-            IsEnabled = entry.ReadingState != LibraryReadingState.None
+            IsEnabled = entry.ReadingState != LibraryReadingState.None && !entry.IsRereading
         };
         clear.Click += async (_, _) => await ChangeLibraryOrganizationAsync(() => store.SetReadingStateAsync(entry.Id, LibraryReadingState.None));
         menu.Items.Add(clear);
@@ -439,7 +452,13 @@ public partial class MainWindow
 
         void AddReadingState(string label, LibraryReadingState state)
         {
-            var item = new MenuItem { Header = label, IsCheckable = true, IsChecked = entry.ReadingState == state };
+            var item = new MenuItem
+            {
+                Header = label,
+                IsCheckable = true,
+                IsChecked = entry.ReadingState == state,
+                IsEnabled = !entry.IsRereading
+            };
             item.Click += async (_, _) => await ChangeLibraryOrganizationAsync(() => store.SetReadingStateAsync(entry.Id, state));
             menu.Items.Add(item);
         }

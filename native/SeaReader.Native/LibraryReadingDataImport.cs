@@ -72,13 +72,29 @@ internal static class LibraryReadingDataImport
         ValidateRows(data.ReadingPositions, position => position.BookId, position =>
         {
             Require(bookFormats.TryGetValue(position.BookId, out var format), "阅读位置的书籍引用");
+            Require(position.Percent is null or >= 0 and <= 100, "阅读进度");
             CheckPosition(position.Position, checkEncoding: format == "txt");
         }, "阅读位置", token);
         ValidateRows(data.NativeEpubPositions, position => position.BookId, position =>
         {
             Require(bookFormats.GetValueOrDefault(position.BookId) == "epub", "EPUB 阅读位置的书籍引用");
+            Require(position.Percent is null or >= 0 and <= 100, "EPUB 阅读进度");
             CheckPosition(position.Position);
         }, "EPUB 阅读位置", token);
+
+        if (data.Rereads is { Count: > 0 } rereads)
+        {
+            var finishedBooks = data.Books.Where(book => book.ReadingState == "finished")
+                .Select(book => book.Id).ToHashSet(StringComparer.Ordinal);
+            var activeBooks = new HashSet<string>(StringComparer.Ordinal);
+            ValidateRows(rereads, round => (round.BookId, round.RoundId), round =>
+            {
+                Require(bookIds.Contains(round.BookId) && Guid.TryParseExact(round.RoundId, "N", out var roundId) &&
+                    round.RoundId == roundId.ToString("N") && ValidTimestamp(round.StartedAt) &&
+                    (round.FinishedDay is long day ? ValidDay(day) : finishedBooks.Contains(round.BookId) && activeBooks.Add(round.BookId)),
+                    "重读记录");
+            }, "重读记录", token);
+        }
 
         var bookmarkIds = new HashSet<long>();
         ValidateRows(data.Bookmarks, bookmark => (bookmark.BookId, bookmark.Position), bookmark =>

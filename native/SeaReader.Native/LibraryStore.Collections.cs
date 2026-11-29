@@ -207,6 +207,7 @@ public sealed partial class LibraryStore
         var today = DateOnly.FromDateTime(DateTime.Now);
         return WriteAsync(db =>
         {
+            if (TryFinishReread(db, bookId, today)) return true;
             var eligible = db.Read("""
                 SELECT 1 FROM books
                 JOIN book_activity ON book_activity.book_id=books.id
@@ -228,6 +229,9 @@ public sealed partial class LibraryStore
         return WriteAsync(db =>
         {
             if (state != LibraryReadingState.None) EnsureBookExists(db, bookId);
+            if (state == LibraryReadingState.Finished && TryFinishReread(db, bookId, today)) return true;
+            if (state != LibraryReadingState.Finished && HasActiveReread(db, bookId))
+                throw new InvalidOperationException("请完成本轮重读后再更改阅读状态。");
             WriteReadingState(db, bookId, state, today);
             return true;
         });

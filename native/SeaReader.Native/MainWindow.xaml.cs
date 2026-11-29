@@ -895,8 +895,13 @@ public partial class MainWindow : Window
     {
         if (book == null || text == null && pdf == null || moving || PreparingTextReaderFlow ||
             deferredNavigationSaveSession != null && ReferenceEquals(deferredNavigationSaveSession, reading)) return;
-        if (pdf != null) pendingPosition = (book.Id, ReadPdfResumePosition(), CurrentPdfImage != null
-            ? ResumePercent(pdfPage + 1, pdf.PageCount) : null);
+        if (pdf != null)
+        {
+            var percent = CurrentPdfImage == null ? null : book.IsRereading
+                ? ResumePercent(pdfPage, Math.Max(1, pdf.PageCount - 1))
+                : ResumePercent(pdfPage + 1, pdf.PageCount);
+            pendingPosition = (book.Id, ReadPdfResumePosition(), percent);
+        }
         else
         {
             var location = continuous ? CaptureContinuousLocation() : HasVerticalEpub ? CaptureReaderLocation() :

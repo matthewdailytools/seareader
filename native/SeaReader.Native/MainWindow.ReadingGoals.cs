@@ -79,8 +79,7 @@ public partial class MainWindow
         homeAnnualBookCount = finished.Length;
         var visibleBooks = finished.Take(homeAnnualLimit).ToArray();
         var existing = LibraryHomeAnnualBooks.Items.OfType<BookEntry>().ToArray();
-        if (!existing.Select(entry => (entry.Id, entry.FinishedOn))
-            .SequenceEqual(visibleBooks.Select(entry => (entry.Id, entry.FinishedOn))))
+        if (!existing.Select(AnnualBookDisplay).SequenceEqual(visibleBooks.Select(AnnualBookDisplay)))
         {
             var focus = Keyboard.FocusedElement as FrameworkElement;
             var focusedId = focus != null && LibraryHomeAnnualBooks.IsAncestorOf(focus) && focus.DataContext is BookEntry focused
@@ -103,6 +102,9 @@ public partial class MainWindow
         homeReadingGoalsDayTimer.Start();
         return visibleBooks;
     }
+
+    private static (string Id, DateOnly? FinishedOn, bool IsRereading, int RereadCount, int? ReadingPercent)
+        AnnualBookDisplay(BookEntry entry) => (entry.Id, entry.FinishedOn, entry.IsRereading, entry.RereadCount, entry.ReadingPercent);
 
     private void OnShowMoreHomeAnnualBooks(object sender, RoutedEventArgs e)
     {

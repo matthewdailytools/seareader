@@ -11,14 +11,18 @@ public sealed record BookEntry(string Id, string Title, string Format, long? Ope
     internal long ImportedAt { get; init; }
     internal bool ContinueHidden { get; init; }
     public DateOnly? FinishedOn { get; init; }
+    public int RereadCount { get; init; }
+    public bool IsRereading { get; init; }
+    public int? ReadingPercent { get; init; }
     public string FinishedMonth => FinishedOn?.ToString("yyyy年M月", CultureInfo.InvariantCulture) ?? "未记录日期";
     public string FinishDateLabel => FinishedOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "未记录日期";
     public BookLibraryDisplay Display { get; init; } = new(Title);
     public string FormatLabel => Format.ToUpperInvariant();
-    public string ReadingLabel => ReadingState switch
+    public string ReadingLabel => IsRereading ? $"重读中 · {ReadingPercent ?? 0}%" : ReadingState switch
     {
         LibraryReadingState.WantToRead => "想读",
-        LibraryReadingState.Finished => "已读完",
+        LibraryReadingState.Finished => "已读完 · 100%",
+        _ when ReadingPercent is int percent => $"在读 · {percent}%",
         _ => OpenedAt.HasValue ? "在读" : "未开始"
     };
 }
@@ -33,13 +37,22 @@ public sealed partial class LibraryStore(string directory)
 {
     private const string SelectBooks = """
         SELECT id, title, format, opened_at, COALESCE(native_library_reading_states.state, 0), imported_at,
-               native_library_continue_hidden.book_id IS NOT NULL, finish.day_number
+               native_library_continue_hidden.book_id IS NOT NULL, finish.day_number,
+               (SELECT COUNT(*) FROM native_book_rereads AS reread
+                WHERE reread.book_id=books.id AND reread.finished_day IS NOT NULL),
+               EXISTS (SELECT 1 FROM native_book_rereads AS reread
+                       WHERE reread.book_id=books.id AND reread.finished_day IS NULL),
+               progress.percent
         FROM books
         LEFT JOIN book_activity ON book_activity.book_id=books.id
         LEFT JOIN native_library_reading_states ON native_library_reading_states.book_id=books.id
         LEFT JOIN native_library_continue_hidden ON native_library_continue_hidden.book_id=books.id
         LEFT JOIN native_reading_goal_finishes AS finish
             ON finish.book_id=books.id AND native_library_reading_states.state=2 AND typeof(finish.day_number)='integer'
+        LEFT JOIN native_epub_positions ON native_epub_positions.book_id=books.id
+        LEFT JOIN reading_positions ON reading_positions.book_id=books.id
+        LEFT JOIN native_book_resume_progress AS progress
+            ON progress.book_id=books.id AND progress.position=COALESCE(native_epub_positions.position, reading_positions.position)
         """;
     internal string DataDirectory => directory;
     private string DatabasePath => Path.Combine(directory, "library.sqlite");
@@ -79,10 +92,14 @@ public sealed partial class LibraryStore(string directory)
         InitializeManualOrderTable(database);
         InitializeReadingGoalsTables(database);
         InitializeResumeTable(database);
+        InitializeRereadTable(database);
     });
 
     public Task<IReadOnlyList<BookEntry>> ListAsync() => Query<IReadOnlyList<BookEntry>>(db =>
         db.Read(SelectBooks + " ORDER BY opened_at DESC, imported_at DESC, id", Book));
+
+    internal Task<BookEntry?> GetBookEntryAsync(string bookId) => Query(db =>
+        db.Read(SelectBooks + " WHERE id=?", Book, bookId).SingleOrDefault());
 
     internal Task SetContinueHiddenAsync(string id, bool hidden) => Query(db =>
     {
@@ -256,7 +273,10 @@ public sealed partial class LibraryStore(string directory)
         ImportedAt = row.Integer(5),
         ContinueHidden = row.Integer(6) != 0,
         FinishedOn = row.NullableInteger(7) is long day && day >= 0 && day <= DateOnly.MaxValue.DayNumber
-            ? DateOnly.FromDayNumber((int)day) : null
+            ? DateOnly.FromDayNumber((int)day) : null,
+        RereadCount = checked((int)row.Integer(8)),
+        IsRereading = row.Integer(9) != 0,
+        ReadingPercent = (int?)row.NullableInteger(10) ?? (row.Integer(9) != 0 ? 0 : null)
     };
 
     private string BookPath(string id)

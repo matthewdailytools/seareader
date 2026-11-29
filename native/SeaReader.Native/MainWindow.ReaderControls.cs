@@ -586,9 +586,8 @@ public partial class MainWindow
 
     private Button HeaderBookmarksAnchor => BookmarkListButton.IsVisible ? BookmarkListButton : ReaderToolsButton;
 
-    private (double Left, double Width) NavigationPanelBounds(double anchorX, double preferredWidth)
+    private (double Left, double Width) NavigationPanelBounds(double anchorX, double preferredWidth, double inset = 12)
     {
-        const double inset = 12;
         var start = Math.Max(inset, ContentsDockInset);
         var end = Math.Max(start, ReaderSurface.ActualWidth - inset);
         var width = Math.Min(preferredWidth, end - start);

@@ -188,11 +188,12 @@ public partial class MainWindow
             ToolbarProgressButton.IsVisible ? ToolbarProgressButton : CompactProgressButton;
         var origin = anchor.TranslatePoint(new Point(anchor.ActualWidth / 2, 0), ReaderSurface);
         const double edge = 8;
-        var width = Math.Min(320, Math.Max(0, ReaderSurface.ActualWidth - edge * 2));
-        var left = Math.Clamp(origin.X - width / 2, edge, Math.Max(edge, ReaderSurface.ActualWidth - width - edge));
+        var (left, width) = NavigationPanelBounds(origin.X, preferredWidth: 320, inset: edge);
+        var density = width < 256 ? "compact" : null;
         var bottom = Math.Max(edge, ReaderSurface.ActualHeight - origin.Y + 6);
         var margin = new Thickness(left, 0, 0, bottom);
         if (PageJumpPanel.Width != width) PageJumpPanel.Width = width;
+        if (!Equals(PageJumpPanel.Tag, density)) PageJumpPanel.Tag = density;
         if (PageJumpPanel.Margin != margin) PageJumpPanel.Margin = margin;
     }
 

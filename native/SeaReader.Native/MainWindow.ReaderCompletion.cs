@@ -54,7 +54,7 @@ public partial class MainWindow
 
     private void FinishBookAfterForwardReading()
     {
-        if (!closing && book is { } opened && HasReachedReaderEnd()) QueueReaderReadingState(opened, null);
+        if (!closing && book is { } opened && HasReachedReaderEnd()) QueueReaderFinish(opened);
     }
 
     private async Task RefreshReaderFinishActionAsync()
@@ -64,49 +64,55 @@ public partial class MainWindow
         try
         {
             await readingStateWrite;
-            var state = await store.GetReadingStateAsync(opened.Id);
-            if (!closing && ReferenceEquals(book, opened) && ReaderToolsButton.ContextMenu.IsOpen)
-                UpdateReaderFinishAction(state);
+            var entry = await store.GetBookEntryAsync(opened.Id);
+            if (entry != null && !closing && ReferenceEquals(book, opened) && ReaderToolsButton.ContextMenu.IsOpen)
+                UpdateReaderFinishAction(entry);
         }
         catch (Exception error) { if (!closing && ReferenceEquals(book, opened)) ShowStatus(error.Message); }
     }
 
-    private void UpdateReaderFinishAction(LibraryReadingState state)
+    private void UpdateReaderFinishAction(BookEntry entry)
     {
-        var finished = state == LibraryReadingState.Finished;
-        ReaderFinishMenuItem.Header = finished ? "标为仍在阅读" : "标记已读完";
-        ReaderFinishMenuItem.Tag = finished ? LibraryReadingState.None : LibraryReadingState.Finished;
-        ReaderFinishMenuItem.IsEnabled = true;
+        var startReread = entry.ReadingState == LibraryReadingState.Finished && !entry.IsRereading;
+        ReaderFinishMenuItem.Header = startReread ? "开始重读" : entry.IsRereading ? "完成本轮重读" : "标记已读完";
+        ReaderFinishMenuItem.Tag = startReread;
+        ReaderFinishMenuItem.IsEnabled = !startReread || readingWindows != null;
     }
 
-    private void OnReaderFinishAction(object sender, RoutedEventArgs e)
+    private async void OnReaderFinishAction(object sender, RoutedEventArgs e)
     {
         if (book is not { } opened || closing || !ReaderFinishMenuItem.IsEnabled ||
-            ReaderFinishMenuItem.Tag is not LibraryReadingState state) return;
+            ReaderFinishMenuItem.Tag is not bool startReread) return;
         ReaderFinishMenuItem.IsEnabled = false;
-        QueueReaderReadingState(opened, state);
+        if (startReread)
+        {
+            if (readingWindows is { } manager) await manager.StartReaderRereadAsync(opened);
+            return;
+        }
+        QueueReaderFinish(opened);
     }
 
-    private void QueueReaderReadingState(BookEntry opened, LibraryReadingState? state)
+    private void QueueReaderFinish(BookEntry opened)
     {
         SaveCurrentPosition();
         var position = FlushPositionAsync();
-        readingStateWrite = WriteReaderReadingStateAsync(readingStateWrite, position, opened, state);
+        readingStateWrite = WriteReaderFinishAsync(readingStateWrite, position, opened);
     }
 
-    private async Task WriteReaderReadingStateAsync(Task previous, Task position, BookEntry opened, LibraryReadingState? state)
+    private async Task WriteReaderFinishAsync(Task previous, Task position, BookEntry opened)
     {
         try
         {
             await previous;
             await position;
-            if (state.HasValue) await store.SetReadingStateAsync(opened.Id, state.Value);
-            else if (!await store.TryMarkBookFinishedAsync(opened.Id)) return;
+            if (!await store.TryMarkBookFinishedAsync(opened.Id)) return;
 
             readingWindows?.NotifyReaderPositionSaved();
             if (closing || !ReferenceEquals(book, opened)) return;
-            UpdateReaderFinishAction(state ?? LibraryReadingState.Finished);
-            _ = AnnounceReaderActionAsync(opened, state == LibraryReadingState.None ? "已标为仍在阅读" : "已加入「已读完」");
+            var entry = await store.GetBookEntryAsync(opened.Id);
+            if (entry == null || closing || !ReferenceEquals(book, opened)) return;
+            UpdateReaderFinishAction(entry);
+            _ = AnnounceReaderActionAsync(opened, opened.IsRereading ? "已完成本轮重读" : "已加入「已读完」");
         }
         catch (Exception error) { if (!closing && ReferenceEquals(book, opened)) ShowStatus(error.Message); }
     }

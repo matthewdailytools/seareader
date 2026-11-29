@@ -14,6 +14,7 @@ internal sealed class ReaderWindowManager(LibraryStore store)
     }
 
     private readonly Dictionary<string, ReaderRegistration> readers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TaskCompletionSource<bool>> rereadStarts = new(StringComparer.Ordinal);
     private MainWindow? library;
     private MainWindow.LibraryWindowBrowseState? libraryBrowse;
     private bool libraryNeedsRefresh;
@@ -57,10 +58,58 @@ internal sealed class ReaderWindowManager(LibraryStore store)
     internal void ApplySharedBookMetadata(BookEntry entry, LibraryBookMetadata metadata) =>
         library?.ApplyLibraryBookMetadata(entry, metadata);
 
-    internal async Task<bool> OpenReaderAsync(BookEntry book)
+    internal Task<bool> OpenReaderAsync(BookEntry book) => OpenReaderCoreAsync(book, startingReread: false);
+
+    internal async Task<bool> StartReaderRereadAsync(BookEntry book)
     {
-        while (readers.TryGetValue(book.Id, out var known))
+        if (rereadStarts.TryGetValue(book.Id, out var pending)) return await pending.Task;
+
+        var start = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        rereadStarts.Add(book.Id, start);
+        var opened = false;
+        try
         {
+            var current = await store.GetBookEntryAsync(book.Id);
+            if (current is not { ReadingState: LibraryReadingState.Finished }) return false;
+            if (!current.IsRereading)
+            {
+                if (readers.TryGetValue(book.Id, out var previous))
+                {
+                    // The closing window saves its final position before the new round resets it.
+                    if (Application.Current.Windows.Count == 1) EnsureLibrary();
+                    if (!previous.Window.IsClosingWindow) previous.Window.Close();
+                    await previous.Closed.Task;
+                }
+
+                if (Application.Current.Dispatcher.HasShutdownStarted) return false;
+                await store.TryStartRereadAsync(book.Id);
+                current = await store.GetBookEntryAsync(book.Id);
+                if (current is not { IsRereading: true }) return false;
+                NotifyReaderPositionSaved();
+            }
+
+            opened = await OpenReaderCoreAsync(current with { Display = book.Display }, startingReread: true);
+            return opened;
+        }
+        catch (Exception error)
+        {
+            if (!Application.Current.Dispatcher.HasShutdownStarted) ShowLibrary().ShowLibraryFailure(error.Message);
+            return false;
+        }
+        finally
+        {
+            rereadStarts.Remove(book.Id);
+            start.SetResult(opened);
+        }
+    }
+
+    private async Task<bool> OpenReaderCoreAsync(BookEntry book, bool startingReread)
+    {
+        while (true)
+        {
+            if (!startingReread && rereadStarts.TryGetValue(book.Id, out var start))
+                return await start.Task;
+            if (!readers.TryGetValue(book.Id, out var known)) break;
             if (known.Window.IsClosingWindow)
             {
                 await known.Closed.Task;

@@ -613,6 +613,14 @@
                     <Setter Property="Padding" Value="0"/>
                     <Setter Property="Margin" Value="0"/>
                     <Setter Property="Foreground" Value="{DynamicResource LibraryInk}"/>
+                    <Setter Property="AutomationProperties.HelpText">
+                        <Setter.Value>
+                            <MultiBinding StringFormat="{}{0}。已完成重读 {1} 次">
+                                <Binding Path="FormatLabel"/>
+                                <Binding Path="RereadCount"/>
+                            </MultiBinding>
+                        </Setter.Value>
+                    </Setter>
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="Button">
@@ -620,6 +628,11 @@
                             </ControlTemplate>
                         </Setter.Value>
                     </Setter>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding RereadCount}" Value="0">
+                            <Setter Property="AutomationProperties.HelpText" Value="{Binding FormatLabel}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
                 </Style>
                 <Style x:Key="LibraryBookOrganizerButton" TargetType="Button" BasedOn="{StaticResource LibraryRailButton}">
                     <Setter Property="Content" Value="···"/>
@@ -752,36 +765,55 @@
                         </Grid>
                     </Border>
                 </DataTemplate>
+                <Style x:Key="LibraryShelfReadingStatus" TargetType="TextBlock">
+                    <Setter Property="Text" Value="{Binding ReadingLabel}"/>
+                    <Setter Property="FontSize" Value="11"/>
+                    <Setter Property="Foreground" Value="{DynamicResource LibraryQuiet}"/>
+                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ShowResumeProgress, RelativeSource={RelativeSource AncestorType={x:Type local:LibraryBookList}}}" Value="True">
+                            <Setter Property="Text" Value="{Binding Display.ResumeLabel}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
                 <DataTemplate x:Key="LibraryShelfGridItem">
                     <Grid Width="133">
                         <Button Click="OnOpenLibraryBook" Style="{StaticResource LibraryBookOpenButton}"
-                                AutomationProperties.Name="{Binding Display.Title}">
+                                AutomationProperties.Name="{Binding Display.Title}"
+                                AutomationProperties.ItemStatus="{Binding ReadingLabel}">
                             <StackPanel Width="111" Margin="10,10,0,9">
                                 <ContentControl Width="111" Height="139" HorizontalAlignment="Left"
                                                 Content="{Binding}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
                                 <TextBlock Text="{Binding Display.Title}" Margin="0,6,0,2" TextWrapping="NoWrap"
                                            FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding Display.Author}" FontSize="11" MinHeight="15"
-                                           Foreground="{DynamicResource LibraryQuiet}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock FontSize="11" Foreground="{DynamicResource LibraryQuiet}" MinHeight="16"
-                                           Margin="0,0,25,0" TextTrimming="CharacterEllipsis">
-                                    <Run Text="{Binding FormatLabel, Mode=OneWay}"/><Run Text=" · "/>
-                                    <Run>
-                                        <Run.Style>
-                                            <Style TargetType="Run">
-                                                <Setter Property="Text" Value="{Binding ReadingLabel, Mode=OneWay}"/>
+                                <DockPanel MinHeight="15">
+                                    <TextBlock DockPanel.Dock="Right" FontSize="11" Margin="3,0,0,0"
+                                               Foreground="{DynamicResource LibraryQuiet}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="{Binding RereadCount, StringFormat='重读 {0} 次'}"/>
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ShowFinishedDates, RelativeSource={RelativeSource AncestorType={x:Type local:LibraryBookList}}}" Value="True">
-                                                        <Setter Property="Text" Value="{Binding FinishDateLabel, Mode=OneWay}"/>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding ShowResumeProgress, RelativeSource={RelativeSource AncestorType={x:Type local:LibraryBookList}}}" Value="True">
-                                                        <Setter Property="Text" Value="{Binding Display.ResumeLabel, Mode=OneWay}"/>
+                                                    <DataTrigger Binding="{Binding RereadCount}" Value="0">
+                                                        <Setter Property="Text" Value="{Binding FormatLabel}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </Run.Style>
-                                    </Run>
-                                </TextBlock>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock FontSize="11" Foreground="{DynamicResource LibraryQuiet}" TextTrimming="CharacterEllipsis">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="{Binding Display.Author}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ShowFinishedDates, RelativeSource={RelativeSource AncestorType={x:Type local:LibraryBookList}}}" Value="True">
+                                                        <Setter Property="Text" Value="{Binding FinishDateLabel}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource LibraryShelfReadingStatus}" MinHeight="16" Margin="0,0,25,0"/>
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource LibraryBookOrganizerButton}" Click="OnShowBookOrganizer"
@@ -795,28 +827,38 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <Button Click="OnOpenLibraryBook" Style="{StaticResource LibraryBookOpenButton}"
-                                AutomationProperties.Name="{Binding Display.Title}">
+                                AutomationProperties.Name="{Binding Display.Title}"
+                                AutomationProperties.ItemStatus="{Binding ReadingLabel}">
                             <DockPanel LastChildFill="True" Margin="8,5,0,5">
                                 <ContentControl DockPanel.Dock="Left" Width="34" Height="46" Margin="0,0,12,0"
                                                 Content="{Binding}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
                                 <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" MinWidth="55" Margin="12,0,3,0">
-                                    <TextBlock Text="{Binding FormatLabel}" FontSize="11" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource LibraryAccent}"/>
                                     <TextBlock FontSize="11" Foreground="{DynamicResource LibraryQuiet}">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="{Binding ReadingLabel}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ShowFinishedDates, RelativeSource={RelativeSource AncestorType={x:Type local:LibraryBookList}}}" Value="True">
-                                                        <Setter Property="Text" Value="{Binding FinishDateLabel}"/>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding ShowResumeProgress, RelativeSource={RelativeSource AncestorType={x:Type local:LibraryBookList}}}" Value="True">
-                                                        <Setter Property="Text" Value="{Binding Display.ResumeLabel}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
+                                        <Run>
+                                            <Run.Style>
+                                                <Style TargetType="Run">
+                                                    <Setter Property="Text" Value="{Binding FormatLabel, Mode=OneWay}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ShowFinishedDates, RelativeSource={RelativeSource AncestorType={x:Type local:LibraryBookList}}}" Value="True">
+                                                            <Setter Property="Text" Value="{Binding FinishDateLabel, Mode=OneWay}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Run.Style>
+                                        </Run><Run>
+                                            <Run.Style>
+                                                <Style TargetType="Run">
+                                                    <Setter Property="Text" Value="{Binding RereadCount, Mode=OneWay, StringFormat=' · 重读 {0} 次'}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding RereadCount}" Value="0">
+                                                            <Setter Property="Text" Value=""/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Run.Style>
+                                        </Run>
                                     </TextBlock>
+                                    <TextBlock Style="{StaticResource LibraryShelfReadingStatus}"/>
                                 </StackPanel>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Display.Title}" FontWeight="SemiBold"
@@ -1253,6 +1295,7 @@
                                                 <Grid PreviewMouseRightButtonUp="OnContinueBookOrganizer" PreviewKeyDown="OnContinueBookKeyDown">
                                                     <Button x:Name="ContinueBookOpenButton" Click="OnOpenLibraryBook" Style="{StaticResource LibraryResumeButton}"
                                                             AutomationProperties.Name="{Binding Book.Display.Title, StringFormat='继续阅读 {0}'}"
+                                                            AutomationProperties.ItemStatus="{Binding Book.ReadingLabel}"
                                                             AutomationProperties.HelpText="{Binding Detail}">
                                                         <DockPanel Margin="0,0,27,0">
                                                             <ContentControl DockPanel.Dock="Left" Width="44" Height="62" Margin="0,0,10,0"
@@ -1494,16 +1537,45 @@
                                                 <DataTemplate>
                                                     <Button x:Name="HomeAnnualBookOpenButton" Click="OnOpenLibraryBook"
                                                             PreviewMouseRightButtonUp="OnHomeAnnualBookOrganizer"
-                                                            PreviewKeyDown="OnHomeAnnualBookKeyDown" ToolTip="{Binding Display.Title}" Width="94"
+                                                            PreviewKeyDown="OnHomeAnnualBookKeyDown" Width="94"
                                                             Style="{StaticResource LibraryRailButton}" Padding="6,5"
                                                             AutomationProperties.Name="{Binding Display.Title, StringFormat='打开《{0}》'}"
-                                                            AutomationProperties.HelpText="{Binding FinishDateLabel, StringFormat='读完日期 {0}'}">
+                                                            AutomationProperties.ItemStatus="{Binding ReadingLabel}">
+                                                        <AutomationProperties.HelpText>
+                                                            <MultiBinding StringFormat="读完日期 {0}。已完成重读 {1} 次">
+                                                                <Binding Path="FinishDateLabel"/>
+                                                                <Binding Path="RereadCount"/>
+                                                            </MultiBinding>
+                                                        </AutomationProperties.HelpText>
+                                                        <Button.ToolTip>
+                                                            <ToolTip DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                                <StackPanel>
+                                                                    <TextBlock Text="{Binding Display.Title}"/>
+                                                                    <TextBlock Text="{Binding FinishDateLabel, StringFormat='读完日期 {0}'}"/>
+                                                                    <TextBlock Text="{Binding ReadingLabel}"/>
+                                                                </StackPanel>
+                                                            </ToolTip>
+                                                        </Button.ToolTip>
                                                         <StackPanel Width="78">
                                                             <ContentControl Width="64" Height="84" HorizontalAlignment="Left"
                                                                             Content="{Binding}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
                                                             <TextBlock Text="{Binding Display.Title}" FontSize="12" FontWeight="SemiBold"
                                                                        TextTrimming="CharacterEllipsis" Margin="0,5,0,1"/>
-                                                            <TextBlock Text="{Binding FinishDateLabel}" FontSize="11" Foreground="{DynamicResource LibraryQuiet}"/>
+                                                            <TextBlock FontSize="11" Foreground="{DynamicResource LibraryQuiet}" TextTrimming="CharacterEllipsis">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Text" Value="{Binding RereadCount, StringFormat='重读 {0} 次'}"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding RereadCount}" Value="0">
+                                                                                <Setter Property="Text" Value="{Binding FinishDateLabel}"/>
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding IsRereading}" Value="True">
+                                                                                <Setter Property="Text" Value="{Binding ReadingLabel}"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
                                                         </StackPanel>
                                                     </Button>
                                                 </DataTemplate>
@@ -2770,8 +2842,24 @@
                     AutomationProperties.Name="前往页码" LayoutUpdated="OnPageJumpLayoutUpdated">
                 <StackPanel>
                     <DockPanel LastChildFill="True">
-                        <Label x:Name="GoToPageLabel" DockPanel.Dock="Left" Target="{Binding ElementName=GoToPageBox}" Content="前往页码"
-                               FontSize="12" Padding="0,0,8,0" Foreground="{DynamicResource MutedInk}" VerticalAlignment="Center"/>
+                        <Label x:Name="GoToPageLabel" Target="{Binding ElementName=GoToPageBox}" Content="前往页码"
+                               FontSize="12" Padding="0,0,8,0" Foreground="{DynamicResource MutedInk}" VerticalAlignment="Center">
+                            <Label.Style>
+                                <Style TargetType="Label">
+                                    <Setter Property="DockPanel.Dock" Value="Left"/>
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding Tag, ElementName=PageJumpPanel}" Value="compact"/>
+                                                <Condition Binding="{Binding Visibility, ElementName=PageJumpModeButton}" Value="Visible"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="DockPanel.Dock" Value="Top"/>
+                                            <Setter Property="Margin" Value="0,0,0,4"/>
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Label.Style>
+                        </Label>
                         <Button x:Name="ClosePageJumpButton" DockPanel.Dock="Right" Style="{StaticResource ReaderAction}" Content="×" Click="OnClosePageJump"
                                 AutomationProperties.Name="关闭页码跳转" ToolTip="关闭（Esc）" KeyboardNavigation.TabIndex="3"/>
                         <Button x:Name="PageJumpModeButton" DockPanel.Dock="Right" Style="{StaticResource ReaderAction}" Content="原书页码"
