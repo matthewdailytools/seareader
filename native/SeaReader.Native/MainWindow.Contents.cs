@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -246,6 +248,7 @@ public partial class MainWindow
         var token = session.Token;
         var location = CaptureContentsLocation();
         var fixedBook = pdf as FixedEpubPageBook;
+        var vertical = HasVerticalEpub;
         var positionChanged = false;
         try
         {
@@ -256,6 +259,17 @@ public partial class MainWindow
                 if (ReferenceEquals(pdf, fixedBook) && SameReaderLocation(location, CaptureContentsLocation()))
                     UpdateCurrentContentsEntry(chosenContentsEntry is { } chosen && SameReaderLocation(chosen.Location, location)
                         ? chosen.Entry : target is { } chapterStart ? FindContentsTarget(chapterStart.Page, chapterStart.Fragment) : null);
+                return;
+            }
+            if (vertical && contentsBook is EpubDocument verticalBook)
+            {
+                var view = IsFacingVerticalPage ? facingVerticalView : verticalView;
+                var entry = await FindVerticalContentsEntryAsync(verticalBook, location, view, token);
+                token.ThrowIfCancellationRequested();
+                positionChanged = !HasVerticalEpub ||
+                    !ReferenceEquals(view, IsFacingVerticalPage ? facingVerticalView : verticalView) ||
+                    !SameReaderLocation(location, CaptureContentsLocation());
+                if (!positionChanged && ReferenceEquals(contentsBook, verticalBook)) UpdateCurrentContentsEntry(entry);
                 return;
             }
             IReadOnlyDictionary<string, EpubAnchor>? anchors = null;
@@ -282,7 +296,8 @@ public partial class MainWindow
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) when (error is IOException or InvalidDataException)
+        catch (Exception error) when (error is IOException or InvalidDataException ||
+            vertical && (error is COMException or InvalidOperationException or JsonException))
         {
             if (!token.IsCancellationRequested)
                 UpdateCurrentContentsEntry(FindCurrentContentsEntry(CaptureContentsLocation(), null));
@@ -293,7 +308,8 @@ public partial class MainWindow
             {
                 contentsRefreshQueued = false;
                 var latest = CaptureContentsLocation();
-                if (positionChanged || (fixedBook != null || HasTextNovelContents ? !SameReaderLocation(location, latest) : latest.Chapter != location.Chapter))
+                if (positionChanged || (vertical || fixedBook != null || HasTextNovelContents
+                    ? !SameReaderLocation(location, latest) : latest.Chapter != location.Chapter))
                     QueueContentsRefresh();
             }
         }
@@ -303,6 +319,25 @@ public partial class MainWindow
 
     private ContentsEntry? FindContentsTarget(int chapterIndex, string? fragment) =>
         contentsEntries.FirstOrDefault(entry => entry.Chapter == chapterIndex && (entry.Fragment ?? "") == (fragment ?? ""));
+
+    private async Task<ContentsEntry?> FindVerticalContentsEntryAsync(EpubDocument document, ReaderLocation location,
+        VerticalEpubView? view, CancellationToken token)
+    {
+        if (chosenContentsEntry is { } chosen && SameReaderLocation(chosen.Location, location)) return chosen.Entry;
+        if (location.Chapter is not int spine) return null;
+        if (view != null && location.VerticalAnchor is { } anchor)
+        {
+            // A WebView glyph's DOM position is independent from offsets in the flattened horizontal text.
+            var fragments = contentsEntries.Where(entry => entry.Chapter == spine)
+                .Select(entry => entry.Fragment).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+            if (await view.ReadCurrentChapterFragmentAsync(anchor, fragments, token) is { } fragment)
+                return FindContentsTarget(spine, fragment);
+        }
+        if (FindContentsTarget(spine, null) is { } wholeSpine) return wholeSpine;
+        var previous = await FindReflowChapterBoundaryAsync(document, GetReflowChapterTargets(document), spine - 1, int.MaxValue,
+            forward: false, inclusive: true, token);
+        return previous is { } boundary ? FindContentsTarget(boundary.Spine, boundary.Entry.Fragment) : null;
+    }
 
     private Task<IReadOnlyDictionary<string, EpubAnchor>> LookupContentsAnchorsAsync(EpubDocument document, int index, CancellationToken token)
     {
@@ -321,6 +356,7 @@ public partial class MainWindow
         if (pdf is FixedEpubPageBook fixedBook) return fixedBook.Publication.Navigation.Count == 0
             ? contentsEntries.FirstOrDefault(entry => entry.Chapter == location.Offset) :
             location.FixedChapter is { } chapterStart ? FindContentsTarget(chapterStart.Chapter.Page, chapterStart.Chapter.Fragment) : null;
+        if (HasVerticalEpub) return location.Chapter is int spine ? FindContentsTarget(spine, null) : null;
         var sourceOffset = ChapterSourceOffset(location);
         if (HasTextNovelContents && contentsNovel != null && ReferenceEquals(contentsNovel, text) &&
             novelContentsIndex is { Scan.IsCompletedSuccessfully: true } indexedNovel)

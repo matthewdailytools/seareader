@@ -292,7 +292,7 @@ internal static partial class ReaderStartupSpreadSmoke
             Math.Abs(first.Left - second.Left) <= 1 && Math.Abs(first.Top - second.Top) <= 1 && Math.Abs(first.Extent - second.Extent) <= 1;
     }
 
-    private static void WriteVerticalSearchEpub(string path)
+    private static void WriteVerticalSearchEpub(string path, bool includeChapterFragments = false)
     {
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         Put("mimetype", "application/epub+zip", CompressionLevel.NoCompression);
@@ -306,18 +306,30 @@ internal static partial class ReaderStartupSpreadSmoke
               <spine page-progression-direction="rtl"><itemref idref="chapter"/></spine>
             </package>
             """);
-        Put("nav.xhtml", """
+        var contents = includeChapterFragments
+            ? """<li><a href="chapter.xhtml#lighthouse">灯台への道</a></li><li><a href="chapter.xhtml#harbor">港の手紙</a></li>"""
+            : """<li><a href="chapter.xhtml">灯台への道</a></li>""";
+        Put("nav.xhtml", $$"""
             <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="ja" lang="ja">
-              <head><title>目次</title></head><body><nav epub:type="toc"><ol><li><a href="chapter.xhtml">灯台への道</a></li></ol></nav></body>
+              <head><title>目次</title></head><body><nav epub:type="toc"><ol>{{contents}}</ol></nav></body>
             </html>
             """);
         Put("chapter.xhtml", """
             <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="ja" lang="ja"><head><title>灯台への道</title>
             <style>html,body{writing-mode:vertical-rl;-epub-writing-mode:vertical-rl;margin:0;padding:0} body{font:20px serif} p{margin:0;inline-size:360px}</style>
             </head><body>
-            """ + string.Concat(Enumerable.Range(1, 100).Select(row => row == 72
-                ? $"<p>{VerticalTextQuery}を胸に、静かな港を見渡した。</p>"
-                : $"<p>{row:D3} 港の向こうに小さな舟が見えた。夕暮れの波間を渡り、灯台を見ながら古い手紙を開いた。</p>")) + "</body></html>");
+            """ + string.Concat(Enumerable.Range(1, 100).Select(row =>
+            {
+                var heading = includeChapterFragments ? row switch
+                {
+                    1 => """<h1 id="lighthouse">灯台への道</h1>""",
+                    45 => """<h2 id="harbor">港の手紙</h2>""",
+                    _ => ""
+                } : "";
+                var paragraph = row == 72 ? $"{VerticalTextQuery}を胸に、静かな港を見渡した。" :
+                    $"{row:D3} 港の向こうに小さな舟が見えた。夕暮れの波間を渡り、灯台を見ながら古い手紙を開いた。";
+                return $"{heading}<p>{paragraph}</p>";
+            })) + "</body></html>");
 
         void Put(string entry, string content, CompressionLevel level = CompressionLevel.Optimal)
         {

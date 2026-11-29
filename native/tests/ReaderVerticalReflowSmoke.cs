@@ -200,6 +200,8 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         finally { await CloseWindow(reader); }
 
+        await VerifyVerticalPinnedContents(scratch);
+
         bool DisplayedPair() => Read<bool>(reader, "verticalSpreadLayout") && Read<object?>(reader, "verticalFacingState") != null &&
             Painted(primary) && Painted(facing) && Painted(paper) && Painted(facingPaper);
 
@@ -207,6 +209,100 @@ internal static partial class ReaderStartupSpreadSmoke
             Read<bool>(reader, "verticalReflowing") || Read<bool>(reader, "verticalScrolling");
 
         object? Anchor() => Read<object?>(Call(reader, "CaptureNavigationLocation")!, "VerticalAnchor");
+    }
+
+    private static async Task VerifyVerticalPinnedContents(string scratch)
+    {
+        const string firstTitle = "灯台への道";
+        const string secondTitle = "港の手紙";
+        var path = Path.Combine(scratch, "Vertical docked chapters.epub");
+        WriteVerticalSearchEpub(path, includeChapterFragments: true);
+        var store = new LibraryStore(Path.Combine(scratch, "vertical-docked-contents-profile"));
+        await store.InitializeAsync();
+        await store.SavePreferenceAsync("reading-page-layout", "single");
+        await store.SavePreferenceAsync("epub-reading-mode", "scroll");
+        await store.SavePreferenceAsync("reading-appearance",
+            """{"font":"serif","theme":"light","size":18,"lineHeight":1.6,"margin":32,"pageTurnStyle":"none"}""");
+        var book = await store.ImportAsync(path);
+        var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var reader = new MainWindow(store, [])
+        {
+            Left = 32, Top = 32, Width = 800, Height = 640, WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false, ShowInTaskbar = false
+        };
+        Call(reader, "AttachReadingWindows", manager, book);
+        var contents = Named<FrameworkElement>(reader, "ContentsPanel");
+        var entries = Named<ListBox>(reader, "ContentsList");
+        var pin = Named<Button>(reader, "ContentsPinButton");
+        var lane = Named<FrameworkElement>(reader, "ReadingLane");
+        var title = Named<TextBlock>(reader, "ReaderChapterTitle");
+        var chapterProgress = Named<TextBlock>(reader, "ScrollChapterRemainingText");
+        reader.Show();
+        try
+        {
+            Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!, "The reader opens the scrollable Japanese EPUB with two TOC fragments in one file.");
+            var hwnd = Handle(reader);
+            SetActiveWindow(hwnd);
+            if (!reader.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            Call(reader, "FocusReadingSurface");
+            await Wait(() => Settled() && Read<bool>(reader, "HasVerticalScroll") && title.Text == firstTitle,
+                "The actual vertical strip is ready on its first logical chapter", 14);
+
+            var startingWidth = lane.ActualWidth;
+            await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+            await Wait(() => contents.IsVisible && entries.Items.Count == 2 && IsCurrent(0), "The actual TOC marks the first fragment", 6);
+            Invoke(pin);
+            await Wait(() => Settled() && contents.IsVisible && Read<bool>(reader, "contentsPinned") &&
+                lane.ActualWidth < startingWidth - 100 && IsCurrent(0),
+                "The left sidebar reduces the vertical strip width and keeps the first chapter marker", 9);
+            Call(reader, "FocusReadingSurface");
+            for (var step = 0; step < 12 && title.Text != secondTitle; step++)
+            {
+                var previous = ScrollOffset();
+                PressKey(hwnd, 0x22); // VK_NEXT / Page Down uses the real vertical reading path.
+                await Wait(() => Settled() && ScrollOffset() > previous + .5 &&
+                    Read<object?>(reader, "verticalChapterProgressRequest") == null,
+                    "Page Down advances the actual vertical strip and refreshes the chapter caption", 6);
+            }
+            Require(title.Text == secondTitle && Read<int>(reader, "chapter") == 0,
+                "The second logical heading is reached by scrolling the same XHTML, without invoking a TOC row.");
+            await CheckSecondChapter("Crossing the authored fragment updates the pinned row alongside the caption and chapter count");
+
+            var original = Anchor() ?? throw new InvalidOperationException("The second authored section has no visible DOM anchor.");
+            var glyph = await ReadVerticalReflowGlyph(Read<ContentControl>(reader, "ActiveVerticalEpubHost"), original);
+            Require(glyph.Visible, "The original second-section glyph is visible in the composition control.");
+            var pinnedWidth = lane.ActualWidth;
+            reader.Width = 585;
+            await Wait(() => Settled() && lane.ActualWidth < pinnedWidth - 80 && Equals(Anchor(), original),
+                "Resizing with the pinned directory preserves the original DOM position", 9);
+            await CheckSecondChapter("The pinned row and caption still identify chapter two after native reflow");
+            var afterResize = await ReadVerticalReflowGlyph(Read<ContentControl>(reader, "ActiveVerticalEpubHost"), original);
+            Require(afterResize.Visible && afterResize.Text == glyph.Text,
+                "Native reflow paints the same original glyph beside the left directory.");
+
+            var resizedWidth = lane.ActualWidth;
+            Invoke(pin);
+            await Wait(() => Settled() && contents.IsVisible && !Read<bool>(reader, "contentsPinned") &&
+                lane.ActualWidth > resizedWidth + 100 && Equals(Anchor(), original),
+                "Unpinning restores full reading width and keeps the exact second-section DOM anchor", 9);
+            await CheckSecondChapter("The floating TOC retains its chapter-two marker after unpinning");
+        }
+        finally { await CloseWindow(reader); }
+
+        bool Settled() => !Read<bool>(reader, "moving") && !Read<bool>(reader, "seekingPosition") &&
+            !Read<bool>(reader, "turningPage") && !Read<bool>(reader, "verticalReflowing") &&
+            !Read<bool>(reader, "verticalResizeQueued") && !Read<bool>(reader, "verticalScrolling");
+        object? Anchor() => Read<object?>(Call(reader, "CaptureNavigationLocation")!, "VerticalAnchor");
+        bool IsCurrent(int index) => Read<bool>(entries.Items[index], "IsCurrent");
+        double ScrollOffset() => Read<double>(Read<object>(reader, "verticalState"), "ScrollOffset");
+
+        async Task CheckSecondChapter(string reason)
+        {
+            await Wait(() => IsCurrent(1) && !IsCurrent(0) && title.Text == secondTitle &&
+                chapterProgress.Text == "章 2 / 2", reason, 6);
+            Console.WriteLine($"PASS {reason}.");
+        }
     }
 
     private static bool HasVerticalInk(BitmapSource source, bool paired)
