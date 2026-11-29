@@ -9,7 +9,6 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
-    private const double AppearancePopupInset = 8;
     private const string ReaderLayoutPreference = "reading-page-layout";
     private static Task readerLayoutWrite = Task.CompletedTask;
     private (ReaderLocation Page, ReaderLocation Scroll)? scrollFlowEntry;
@@ -35,30 +34,14 @@ public partial class MainWindow
         AppearancePopup.IsOpen = true;
     }
 
-    private CustomPopupPlacement[] PlaceReaderAppearance(Size popupSize, Size targetSize, Point offset)
-    {
-        var transform = PresentationSource.FromVisual(ReaderSurface)?.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
-        var width = popupSize.Width / transform.M11;
-        var margin = AppearancePopupInset;
-        var origin = AppearancePopup.PlacementRectangle.Location;
-        var left = Math.Clamp(origin.X - width / 2, margin,
-            Math.Max(margin, ReaderSurface.ActualWidth - width - margin));
-        // WPF adds the placement rectangle's screen origin to this offset in pixels.
-        return [new CustomPopupPlacement(transform.Transform(new Point(left - origin.X, 0)), PopupPrimaryAxis.None)];
-    }
-
-    private Point ReadAppearancePopupOrigin()
-    {
-        var button = AppearanceButton.TranslatePoint(new Point(AppearanceButton.ActualWidth / 2, AppearanceButton.ActualHeight),
-            ReaderSurface);
-        return new Point(button.X, Math.Max(AppearancePopupInset, button.Y + 7));
-    }
+    private CustomPopupPlacement[] PlaceReaderAppearance(Size popupSize, Size targetSize, Point offset) =>
+        PlaceReaderHeaderPopup(popupSize, AppearancePopup.PlacementRectangle.Location);
 
     private void UpdateAppearancePopupBounds()
     {
         // Keep the trigger accessible on short windows. The panel's ScrollViewer fits the settings below it.
-        var origin = ReadAppearancePopupOrigin();
-        var height = Math.Max(0, ReaderSurface.ActualHeight - AppearancePopupInset - origin.Y);
+        var origin = ReaderHeaderPopupOrigin(AppearanceButton);
+        var height = Math.Max(0, ReaderSurface.ActualHeight - ReaderHeaderPopupInset - origin.Y);
         if (AppearancePopupFrame.MaxHeight != height) AppearancePopupFrame.MaxHeight = height;
         // The toolbar can move to another row in a later layout pass during resize.
         var anchor = new Rect(origin, new Size());

@@ -14,6 +14,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using SeaReader.Native;
 
 internal static class ReaderTitlebarSmoke
@@ -307,6 +308,7 @@ internal static class ReaderTitlebarSmoke
                 CheckGeometry("using keyboard reveal and dismissal");
 
                 await VerifyAppearanceResize();
+                await VerifyMoreMenu();
             }
 
             async Task VerifyAppearanceResize()
@@ -362,9 +364,7 @@ internal static class ReaderTitlebarSmoke
                             PresentationSource.FromVisual(frame) is not HwndSource popupSource || popupSource.Handle != popupHandle ||
                             (Grid.GetRow(leading) > Grid.GetRow(title)) != splitRow || Grid.GetRow(leading) != Grid.GetRow(trailing)) return false;
 
-                        var popupTop = stage.PointFromScreen(frame.PointToScreen(default));
-                        var popupBottom = stage.PointFromScreen(frame.PointToScreen(new Point(frame.ActualWidth, frame.ActualHeight)));
-                        shown = new Rect(popupTop, popupBottom);
+                        shown = PopupBounds(stage, frame);
                         var button = Bounds(stage, aa);
                         var expectedLeft = Math.Clamp(button.Left + button.Width / 2 - shown.Width / 2, 8,
                             Math.Max(8, stage.ActualWidth - shown.Width - 8));
@@ -374,6 +374,116 @@ internal static class ReaderTitlebarSmoke
                     Require(Equals(anchor, Call(reader, "CaptureNavigationLocation")) && title.IsVisible &&
                         Hit(hwnd, ScreenCenter(title)) == Caption && Hit(hwnd, ScreenCenter(aa)) == Client,
                         $"{targetWidth} DIP repositioning Aa to {shown} retains reading source, native title drag and client action hits.");
+                    return shown;
+                }
+            }
+
+            async Task VerifyMoreMenu()
+            {
+                var more = Element<Button>(reader, "ReaderToolsButton");
+                var menu = more.ContextMenu!;
+                more.Focus();
+                await Wait(() => more.IsKeyboardFocused && more.IsVisible && ToolsShown() && !progress.IsVisible,
+                    "The title-bar More button is focused without exposing progress");
+                var peer = new ButtonAutomationPeer(more);
+                ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
+                await Wait(() => menu.IsOpen && menu.IsVisible && PresentationSource.FromVisual(menu) is HwndSource,
+                    "The real title-bar More button opens its native menu window");
+                var menuHandle = ((HwndSource)PresentationSource.FromVisual(menu)!).Handle;
+                Require(menuHandle != hwnd && menuHandle != 0, "More uses a separate native window without replacing the reader HWND.");
+
+                var narrow = await ReadMenuAt(400, splitRow: true);
+                CheckGeometry("opening the More menu below the narrow title bar");
+                reader.Width = 830;
+                var inline = await ReadMenuAt(830, splitRow: false);
+                Require(inline.Top + 12 < narrow.Top, "During live resize the open More menu follows its trigger to the inline title row.");
+                reader.Width = 400;
+                var restored = await ReadMenuAt(400, splitRow: true);
+                Require(SameBounds(narrow, restored), "The same More HWND returns to the original narrow placement.");
+                CheckGeometry("returning the open More menu to the narrow width");
+
+                var scroll = VisualChildren<ScrollViewer>(menu).FirstOrDefault(viewer => viewer.ScrollableHeight > 0) ??
+                    throw new InvalidOperationException("The clipped More menu has no actual vertical ScrollViewer.");
+                var viewport = VisualChildren<ScrollContentPresenter>(scroll).First(presenter => presenter.ActualHeight > 0);
+                var target = menu.Items.OfType<MenuItem>().Single(item => item.Name == "ReaderFullScreenMenu");
+                Require(scroll.VerticalOffset < .5 && !ItemFits(), "At the top of the narrow menu, the bottom action requires genuine scrolling.");
+
+                var wheelPoint = ScreenCenter(viewport);
+                SendMessage(hwnd, 0x020a, -120 << 16, Pack(wheelPoint)); // Owner WM_MOUSEWHEEL addressed to the actual menu viewport.
+                await Wait(() => menu.IsOpen && scroll.VerticalOffset > .5, "The reader forwards a real screen-positioned wheel message into its More menu");
+                await Task.Delay(200); // Also allow any incorrectly routed reader wheel decision to execute.
+                Require(menu.IsOpen, "Scrolling does not dismiss the More menu.");
+                CheckGeometry("scrolling More through the owner HWND");
+                scroll.ScrollToTop();
+                await Wait(() => scroll.VerticalOffset < .5, "The native menu returns to the top before keyboard navigation");
+
+                for (var press = 0; press < menu.Items.Count && !target.IsKeyboardFocused; press++)
+                {
+                    Press(menuHandle, Key.Down);
+                    await reader.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                }
+                Require(menu.IsOpen && target.IsKeyboardFocused && scroll.VerticalOffset > .5 && ItemFits(),
+                    "Native menu Down keys scroll the near-bottom Full Screen action completely into view without opening it.");
+                CheckGeometry("navigating to the bottom of More");
+
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnClosed(object sender, RoutedEventArgs e) => closed.TrySetResult();
+                menu.Closed += OnClosed;
+                try
+                {
+                    Press(menuHandle, Key.Escape);
+                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                    await Wait(() => !menu.IsOpen && more.IsKeyboardFocused && !progress.IsVisible,
+                        "Escape in the actual More HWND restores focus to the title bar button");
+                }
+                finally { menu.Closed -= OnClosed; }
+                CheckGeometry("closing More and restoring its launcher focus");
+
+                Press(hwnd, Key.Apps);
+                await Wait(() => menu.IsOpen && PresentationSource.FromVisual(menu) is HwndSource &&
+                    SameBounds(PopupBounds(stage, menu), narrow), "The native context-menu key reopens More at the same anchor");
+                var keyboardMenu = ((HwndSource)PresentationSource.FromVisual(menu)!).Handle;
+                Press(keyboardMenu, Key.Escape);
+                await Wait(() => !menu.IsOpen && more.IsKeyboardFocused, "Escape closes the keyboard-opened More menu");
+                Require(!progress.IsVisible, "The native context-menu key uses the same bounded menu and reader focus.");
+
+                bool ItemFits()
+                {
+                    if (target.ActualHeight <= 0 || !viewport.IsAncestorOf(target)) return false;
+                    var item = Bounds(viewport, target);
+                    return item.Top >= -1 && item.Bottom <= viewport.ActualHeight + 1;
+                }
+
+                async Task<Rect> ReadMenuAt(int targetWidth, bool splitRow)
+                {
+                    Rect shown = Rect.Empty;
+                    Rect trigger = Rect.Empty;
+                    try
+                    {
+                        await Wait(() =>
+                        {
+                            if (Math.Abs(reader.ActualWidth - targetWidth) > 2 || !menu.IsOpen || !menu.IsVisible ||
+                                menu.ActualWidth <= 0 || menu.ActualHeight <= 0 || progress.IsVisible || !ToolsShown() || preview.IsVisible ||
+                                ReadBool(reader, "moving") || ReadBool(reader, "seekingPosition") ||
+                                ReadBool(reader, "HasSpread") != ReadBool(reader, "WantsSpread") || pagination.GetValue(reader) == null ||
+                                PresentationSource.FromVisual(menu) is not HwndSource popupSource || popupSource.Handle != menuHandle ||
+                                (Grid.GetRow(trailing) > Grid.GetRow(title)) != splitRow) return false;
+                            shown = PopupBounds(stage, menu);
+                            trigger = Bounds(stage, more);
+                            var expectedLeft = Math.Clamp(trigger.Left + trigger.Width / 2 - shown.Width / 2, 8,
+                                Math.Max(8, stage.ActualWidth - shown.Width - 8));
+                            return Math.Abs(shown.Top - trigger.Bottom - 7) < 2 && Math.Abs(shown.Left - expectedLeft) < 2 &&
+                                shown.Left >= 7 && shown.Right <= stage.ActualWidth - 7 && shown.Bottom <= stage.ActualHeight - 6;
+                        }, $"More follows its {(splitRow ? "lower" : "inline")} title-bar trigger at {targetWidth} DIP");
+                    }
+                    catch (TimeoutException error)
+                    {
+                        throw new InvalidOperationException($"{error.Message}: actual menu {shown}, trigger {trigger}, surface {stage.RenderSize}, " +
+                            $"open {menu.IsOpen}, native source {PresentationSource.FromVisual(menu) is HwndSource}.", error);
+                    }
+                    Require(Equals(anchor, Call(reader, "CaptureNavigationLocation")) && Hit(hwnd, ScreenCenter(title)) == Caption &&
+                        Hit(hwnd, ScreenCenter(more)) == Client,
+                        $"{targetWidth} DIP now shows the More HWND at {shown} below {trigger}, with the current source and native title hit intact.");
                     return shown;
                 }
             }
@@ -398,6 +508,18 @@ internal static class ReaderTitlebarSmoke
         window.GetType().GetMethod(name, Members)!.Invoke(window, args);
     private static Rect Bounds(FrameworkElement root, FrameworkElement element) =>
         element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
+    private static Rect PopupBounds(FrameworkElement owner, FrameworkElement popup) => new(
+        owner.PointFromScreen(popup.PointToScreen(default)),
+        owner.PointFromScreen(popup.PointToScreen(new Point(popup.ActualWidth, popup.ActualHeight))));
+    private static IEnumerable<T> VisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T found) yield return found;
+            foreach (var descendant in VisualChildren<T>(child)) yield return descendant;
+        }
+    }
     private static bool SameBounds(Rect first, Rect second) => Math.Abs(first.X - second.X) < .1 &&
         Math.Abs(first.Y - second.Y) < .1 && Math.Abs(first.Width - second.Width) < .1 &&
         Math.Abs(first.Height - second.Height) < .1;

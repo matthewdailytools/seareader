@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -22,6 +23,7 @@ public partial class MainWindow
     private const double ReaderCaptionInlineTitleWidth = 144;
     private const double ReaderCaptionTitleGap = 12;
     private const double ReaderCaptionButtonGap = 14;
+    private const double ReaderHeaderPopupInset = 8;
     private const int NonClientMouseMove = 0x00a0;
     private const int NonClientLeftButtonDown = 0x00a1;
     private const int NonClientRightButtonDown = 0x00a4;
@@ -214,6 +216,22 @@ public partial class MainWindow
         var headerBottom = ReaderHeader.IsVisible
             ? ReaderHeader.TranslatePoint(new Point(0, ReaderHeader.ActualHeight), ReaderSurface).Y : 0;
         return Math.Max(headerBottom, HasIntegratedReaderCaption ? ReaderCaptionHeight : 0);
+    }
+
+    private Point ReaderHeaderPopupOrigin(Button button)
+    {
+        var bottom = button.TranslatePoint(new Point(button.ActualWidth / 2, button.ActualHeight), ReaderSurface);
+        return new Point(bottom.X, Math.Max(ReaderHeaderPopupInset, bottom.Y + 7));
+    }
+
+    private CustomPopupPlacement[] PlaceReaderHeaderPopup(Size popupSize, Point origin)
+    {
+        var transform = PresentationSource.FromVisual(ReaderSurface)?.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
+        var width = popupSize.Width / transform.M11;
+        var inset = ReaderHeaderPopupInset;
+        var left = Math.Clamp(origin.X - width / 2, inset, Math.Max(inset, ReaderSurface.ActualWidth - width - inset));
+        // WPF adds the placement rectangle's screen origin to this offset in pixels.
+        return [new CustomPopupPlacement(transform.Transform(new Point(left - origin.X, 0)), PopupPrimaryAxis.None)];
     }
 
     private bool IsReaderTitleHoverTarget(Point point) => IsActive && ReaderTitle.IsVisible &&

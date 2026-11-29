@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 
@@ -39,21 +40,64 @@ public partial class MainWindow
 
     private void OnReaderTools(object sender, RoutedEventArgs e)
     {
+        PrepareReaderToolsMenu();
+        ReaderToolsButton.ContextMenu.IsOpen = true;
+    }
+
+    private void OnReaderToolsOpening(object sender, ContextMenuEventArgs e) => PrepareReaderToolsMenu();
+
+    private void PrepareReaderToolsMenu()
+    {
         ClosePageJump();
-        var button = (Button)sender;
-        button.ContextMenu.PlacementTarget = button;
-        button.ContextMenu.IsOpen = true;
+        var menu = ReaderToolsButton.ContextMenu;
+        menu.Placement = PlacementMode.Custom;
+        menu.PlacementTarget = ReaderSurface;
+        menu.CustomPopupPlacementCallback = PlaceReaderToolsMenu;
+        UpdateReaderToolsMenuBounds();
+    }
+
+    private CustomPopupPlacement[] PlaceReaderToolsMenu(Size popupSize, Size targetSize, Point offset) =>
+        PlaceReaderHeaderPopup(popupSize, ReaderToolsButton.ContextMenu.PlacementRectangle.Location);
+
+    private void UpdateReaderToolsMenuBounds()
+    {
+        var menu = ReaderToolsButton.ContextMenu;
+        var origin = ReaderHeaderPopupOrigin(ReaderToolsButton);
+        var width = Math.Max(0, ReaderSurface.ActualWidth - 2 * ReaderHeaderPopupInset);
+        var height = Math.Max(0, ReaderSurface.ActualHeight - ReaderHeaderPopupInset - origin.Y);
+        var anchor = new Rect(origin, new Size());
+        if (menu.MaxWidth != width) menu.MaxWidth = width;
+        if (menu.MaxHeight != height) menu.MaxHeight = height;
+        if (menu.PlacementRectangle != anchor) menu.PlacementRectangle = anchor;
     }
 
     private async void OnReaderToolsOpened(object sender, RoutedEventArgs e)
     {
         hoverTimer.Stop();
+        ResetReaderWheelGestures();
+        ReaderToolsButton.LayoutUpdated += OnReaderToolsAnchorLayoutUpdated;
         await RefreshReaderFinishActionAsync();
     }
 
+    private void OnReaderToolsAnchorLayoutUpdated(object? sender, EventArgs e) => UpdateReaderToolsMenuBounds();
+
     private void OnReaderToolsClosed(object sender, RoutedEventArgs e)
     {
+        ReaderToolsButton.LayoutUpdated -= OnReaderToolsAnchorLayoutUpdated;
         if (hoverVisible) RestartHoverTimer();
+    }
+
+    private void ScrollReaderToolsFromOwnerWheel(Point screenPoint, int delta)
+    {
+        var menu = ReaderToolsButton.ContextMenu;
+        if (delta == 0 || PresentationSource.FromVisual(menu) == null) return;
+        var point = menu.PointFromScreen(screenPoint);
+        // Start at the corresponding item so the native menu's ScrollViewer handles the wheel.
+        if (menu.InputHitTest(point) is UIElement item)
+            item.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta)
+            {
+                RoutedEvent = Mouse.MouseWheelEvent
+            });
     }
 
     private async void OnReaderToolsKeyDown(object sender, KeyEventArgs e)

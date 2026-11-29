@@ -1331,9 +1331,12 @@
                                 <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE721;"/>
                             </Button>
                             <Button x:Name="ReaderToolsButton" Style="{StaticResource ReaderHeaderAction}" Click="OnReaderTools"
+                                    ContextMenuOpening="OnReaderToolsOpening" ContextMenuService.Placement="Custom"
+                                    ContextMenuService.PlacementTarget="{Binding ElementName=ReaderSurface}"
                                     ToolTip="更多阅读工具" AutomationProperties.Name="更多阅读工具">
                                 <Button.ContextMenu>
-                                    <ContextMenu Placement="Bottom" Opened="OnReaderToolsOpened" Closed="OnReaderToolsClosed"
+                                    <ContextMenu Opened="OnReaderToolsOpened" Closed="OnReaderToolsClosed"
+                                                 AutomationProperties.Name="更多阅读工具"
                                                  PreviewKeyDown="OnReaderToolsKeyDown">
                                         <MenuItem x:Name="FlowButton" Header="切换到上下滚动" Click="OnFlowMode"/>
                                         <MenuItem x:Name="ThemeButton" Header="切换背景" Click="OnCycleTheme"/>

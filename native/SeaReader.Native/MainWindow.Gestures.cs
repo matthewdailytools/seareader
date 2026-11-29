@@ -410,6 +410,14 @@ public partial class MainWindow
         if ((wheelState & MouseControlFlag) == 0) readerTouchpad?.Cancel();
         var position = lParam.ToInt64();
         var cursor = new Point((short)position, (short)(position >> 16));
+        if (ReaderToolsButton.ContextMenu.IsOpen)
+        {
+            if (message == MouseWheelMessage && (wheelState & (MouseShiftFlag | MouseControlFlag)) == 0 &&
+                Keyboard.Modifiers == ModifierKeys.None)
+                ScrollReaderToolsFromOwnerWheel(cursor, (short)(wheelState >> 16));
+            handled = true;
+            return IntPtr.Zero;
+        }
         if (AppearancePopup.IsOpen)
         {
             var pickerOpen = AppearanceDropDownIsOpen;
