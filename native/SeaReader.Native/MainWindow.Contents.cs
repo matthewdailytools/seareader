@@ -84,7 +84,11 @@ public partial class MainWindow
             ContentsPanel.MaxHeight = double.PositiveInfinity;
             PlaceContentsPanel();
         }
-        else SetContentsDockInset(0);
+        else
+        {
+            pinnedContentsKeyboardTarget = null;
+            SetContentsDockInset(0);
+        }
     }
 
     private void OnToggleContentsPin(object sender, RoutedEventArgs e)
@@ -122,7 +126,6 @@ public partial class MainWindow
         if (!contentsPinned) return;
         var focused = ContentsPanel.IsKeyboardFocusWithin;
         EndContentsSession();
-        if (readerPanelKeyboardTarget is { } target && ContentsPanel.IsAncestorOf(target)) readerPanelKeyboardTarget = null;
         ContentsPanel.Visibility = Visibility.Collapsed;
         SetContentsPinned(false);
         if (focus && focused) FocusReadingSurface();

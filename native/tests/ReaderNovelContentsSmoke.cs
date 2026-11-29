@@ -140,6 +140,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 var searchPanel = Named<FrameworkElement>(reader, "SearchPanel");
                 var search = Named<TextBox>(reader, "ReaderSearch");
                 var header = Named<FrameworkElement>(reader, "ReaderLeadingTools");
+                var searchButton = Named<Button>(reader, "SearchButton");
+                var progress = Named<Slider>(reader, "PositionSlider");
                 var paper = Named<FrameworkElement>(reader, "SpreadPageContent");
                 reader.Width = 470;
                 await Wait(() => Settled() && lane.ActualWidth < 500 && Read<object?>(reader, "textPagination") != null,
@@ -188,12 +190,28 @@ internal static partial class ReaderStartupSpreadSmoke
                 var chapterRow = (ListBoxItem)contents.ItemContainerGenerator.ContainerFromItem(found[1]);
                 Require(chapterRow.Focus(), "A real pinned chapter row owns keyboard focus without navigating.");
                 var history = Read<object?>(reader, "returnLocation");
+                var historyCorners = (back.IsVisible, forward.IsVisible);
+                var readingLeaf = PagedLeaf();
                 for (int attempt = 0; attempt < 2; attempt++)
                 {
                     await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
                     await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocused,
                         "The native Search shortcut focuses the Search field over the pinned directory", 4);
                 }
+                const string query = "海上手记";
+                search.Text = query;
+                search.Select(1, 2);
+                await Traverse(progress, "progress slider");
+                await Traverse(body, "book body");
+                await Traverse(searchButton, "header Search button");
+                await Traverse(chapterRow, "pinned chapter row");
+                await Traverse(search, "floating Search query");
+                await Traverse(chapterRow, "pinned chapter row", reverse: true);
+                await Traverse(searchButton, "header Search button", reverse: true);
+                await Traverse(body, "book body", reverse: true);
+                await Traverse(progress, "progress slider", reverse: true);
+                await Traverse(search, "floating Search query", reverse: true);
+
                 PressKey(hwnd, 0x1b);
                 await Wait(() => panel.IsVisible && !searchPanel.IsVisible && chapterRow.IsKeyboardFocused,
                     "Escape from Search restores the same chapter row after opening and reopening Search from it", 4);
@@ -214,6 +232,42 @@ internal static partial class ReaderStartupSpreadSmoke
                     "The pinned close button removes the sidebar, preserves the source and returns focus to the book", 8);
                 await OpenContents(current: 0);
                 await CloseContents();
+
+                async Task Traverse(FrameworkElement expected, string area, bool reverse = false)
+                {
+                    var original = new byte[256];
+                    if (reverse)
+                    {
+                        Require(GetPrivateKeyboardState(original), "Reads the isolated keyboard state for Shift+F6.");
+                        var shifted = (byte[])original.Clone();
+                        shifted[0x10] |= 0x80; // VK_SHIFT
+                        shifted[0xa0] |= 0x80; // VK_LSHIFT
+                        Require(SetPrivateKeyboardState(shifted), "Stages Shift in the isolated Windows keyboard queue.");
+                    }
+                    try
+                    {
+                        Require(Keyboard.Modifiers == (reverse ? ModifierKeys.Shift : ModifierKeys.None),
+                            "WPF observes the modifier for the native focus-cycle shortcut.");
+                        PressKey(hwnd, 0x75); // VK_F6
+                    }
+                    finally
+                    {
+                        if (reverse) SetPrivateKeyboardState(original);
+                    }
+
+                    var shortcut = reverse ? "Shift+F6" : "F6";
+                    await Wait(() => ReferenceEquals(Keyboard.FocusedElement, expected) ||
+                        ReferenceEquals(expected, body) && body.IsKeyboardFocusWithin,
+                        $"Native {shortcut} focuses the {area}", 4);
+                    Require(panel.IsVisible && searchPanel.IsVisible && ReferenceEquals(contents.SelectedItem, found[1]) &&
+                        Read<bool>(found[0], "IsCurrent") && CurrentSource() == afterTurn && PagedLeaf() == readingLeaf &&
+                        Equals(history, Read<object?>(reader, "returnLocation")) && (back.IsVisible, forward.IsVisible) == historyCorners,
+                        $"{shortcut} at the {area} keeps both panes, the selected chapter, the exact paper and the jump endpoints.");
+                    if (ReferenceEquals(expected, search))
+                        Require(search.Text == query && search.SelectionStart == 1 && search.SelectionLength == 2 &&
+                            search.SelectedText == query.Substring(1, 2),
+                            $"{shortcut} restores the same Search field and its original text selection.");
+                }
             }
 
             async Task VerifyNumericSearch()

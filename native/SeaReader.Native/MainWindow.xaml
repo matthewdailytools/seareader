@@ -1684,7 +1684,8 @@
             <Border x:Name="ContentsPanel" Grid.RowSpan="2" Panel.ZIndex="4" Visibility="Collapsed"
                     HorizontalAlignment="Left" VerticalAlignment="Top" Width="310" MaxHeight="440" Margin="12,52,0,0"
                     Padding="10" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource BorderInk}"
-                    Background="{DynamicResource ToolbarSurface}" AutomationProperties.Name="本书目录">
+                    Background="{DynamicResource ToolbarSurface}" AutomationProperties.Name="本书目录"
+                    GotKeyboardFocus="OnContentsGotKeyboardFocus">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>

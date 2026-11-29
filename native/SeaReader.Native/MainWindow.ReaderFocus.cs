@@ -5,10 +5,11 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
-    private enum ReaderFocusArea { Body, Tools, Panel, Progress }
+    private enum ReaderFocusArea { Body, Tools, PinnedContents, Panel, Progress }
 
     private const int ReaderFocusAreaCount = (int)ReaderFocusArea.Progress + 1;
     private FrameworkElement? readerPanelKeyboardTarget;
+    private FrameworkElement? pinnedContentsKeyboardTarget;
 
     private bool ReaderProgressHasFocus => ReaderToolbar.IsKeyboardFocusWithin || CompactReaderControls.IsKeyboardFocusWithin ||
         ReaderFolio.IsKeyboardFocusWithin || ReaderJumpLayer.IsKeyboardFocusWithin || PdfZoomControls.IsKeyboardFocusWithin;
@@ -22,15 +23,16 @@ public partial class MainWindow
             InlineSelectionCard.IsKeyboardFocusWithin || previewingPosition ||
             shownPanel == Panel.Encoding && EncodingPicker.IsDropDownOpen) return true;
 
-        var opened = shownPanel ?? (contentsPinned ? Panel.Contents : (Panel?)null);
-        var panel = opened.HasValue ? ReaderPanel.IsVisible ? ReaderPanel : PanelContent(opened.Value) : null;
+        var opened = shownPanel;
+        var panel = opened is { } active ? ReaderPanel.IsVisible ? ReaderPanel : PanelContent(active) : null;
         var current = ReaderFocusArea.Body;
         if (panel is { IsKeyboardFocusWithin: true })
         {
             current = ReaderFocusArea.Panel;
             readerPanelKeyboardTarget = Keyboard.FocusedElement as FrameworkElement;
         }
-        else if (ReaderHeader.IsKeyboardFocusWithin) current = ReaderFocusArea.Tools;
+        else if (contentsPinned && ContentsPanel.IsKeyboardFocusWithin) current = ReaderFocusArea.PinnedContents;
+        else if (ReaderHeader.IsKeyboardFocusWithin || CloseReaderWindowButton.IsKeyboardFocusWithin) current = ReaderFocusArea.Tools;
         else if (ReaderProgressHasFocus) current = ReaderFocusArea.Progress;
 
         var direction = modifiers == ModifierKeys.Shift ? -1 : 1;
@@ -54,10 +56,10 @@ public partial class MainWindow
             case ReaderFocusArea.Tools:
                 return FocusReaderToolArea(ReaderControls.Header,
                     () => FocusReaderAreaControl(SearchButton) || FocusReaderAreaControl(AppearanceButton));
+            case ReaderFocusArea.PinnedContents:
+                return contentsPinned && FocusReaderPanelArea(Panel.Contents, ContentsPanel, pinnedContentsKeyboardTarget);
             case ReaderFocusArea.Panel:
-                if (opened is not { } active || panel == null || !FocusActiveReaderPanel(active, panel)) return false;
-                if (readerControls == ReaderControls.Both) SetReaderControls(ReaderControls.Header);
-                return true;
+                return opened is { } active && panel != null && FocusReaderPanelArea(active, panel, readerPanelKeyboardTarget);
             case ReaderFocusArea.Progress:
                 if (PositionSlider.IsEnabled || ToolbarProgressButton is { Visibility: Visibility.Visible, IsEnabled: true } ||
                     PreviousButton.IsEnabled || NextButton.IsEnabled)
@@ -71,6 +73,18 @@ public partial class MainWindow
             default:
                 return false;
         }
+    }
+
+    private void OnContentsGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (contentsPinned) pinnedContentsKeyboardTarget = e.NewFocus as FrameworkElement;
+    }
+
+    private bool FocusReaderPanelArea(Panel active, FrameworkElement panel, FrameworkElement? remembered)
+    {
+        if (!FocusActiveReaderPanel(active, panel, remembered)) return false;
+        if (readerControls == ReaderControls.Both) SetReaderControls(ReaderControls.Header);
+        return true;
     }
 
     private bool FocusReaderToolArea(ReaderControls requested, Func<bool> focus)
@@ -87,9 +101,9 @@ public partial class MainWindow
         return movedFocus;
     }
 
-    private bool FocusActiveReaderPanel(Panel active, FrameworkElement panel)
+    private bool FocusActiveReaderPanel(Panel active, FrameworkElement panel, FrameworkElement? remembered)
     {
-        if (readerPanelKeyboardTarget is { } remembered && panel.IsAncestorOf(remembered) &&
+        if (remembered != null && panel.IsAncestorOf(remembered) &&
             FocusReaderAreaControl(remembered)) return true;
 
         FrameworkElement target = active switch
