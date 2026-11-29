@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace SeaReader.Native;
 
@@ -49,11 +52,72 @@ public partial class MainWindow
     }
 
     private CancellationTokenSource? bookmarkPreviews;
+    private CancellationTokenSource? bookmarkTargetRequest;
 
-    private async void OnGoToBookmark(object sender, RoutedEventArgs e)
+    private async void OnGoToBookmark(object sender, RoutedEventArgs e) => await GoToSelectedBookmarkAsync();
+
+    private async void OnBookmarkDoubleClick(object sender, MouseButtonEventArgs e) => await GoToSelectedBookmarkAsync();
+
+    private async void OnBookmarkKey(object sender, KeyEventArgs e)
     {
-        if (BookmarksList.SelectedItem is BookmarkLocation { CanNavigate: true } selected)
-            await RelocateAsync(selected.Entry.Position);
+        if (e.Key != Key.Enter || BookmarksList.SelectedItem is not BookmarkLocation) return;
+        e.Handled = true;
+        await GoToSelectedBookmarkAsync();
+    }
+
+    private async Task GoToSelectedBookmarkAsync()
+    {
+        if (closing || moving || turningPage || seekingPosition || switchingReaderFullScreen ||
+            bookmarkTargetRequest != null || shownPanel != Panel.Bookmarks ||
+            reading is not { IsCancellationRequested: false } session ||
+            BookmarksList.SelectedItem is not BookmarkLocation { CanNavigate: true } selected ||
+            ReadStoredDestination(selected.Entry.Position) is not { } target) return;
+
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+        bookmarkTargetRequest = request;
+        SetBookmarkStatus("正在定位书签…");
+        try
+        {
+            if (!await NavigateReaderLocationAsync(target.Location, target.Marks,
+                showTransientAnnotation: AnnotationAt(selected.Entry.Position) is not { } annotation ||
+                    !ReaderHighlightPalette.IsVisibleAnnotation(annotation),
+                storedPosition: selected.Entry.Position, preservePanelsUntilLocated: true,
+                canCommit: CanCommit, navigationToken: request.Token) && CanCommit())
+                SetBookmarkStatus("暂时无法读取所选书签的位置。");
+        }
+        finally
+        {
+            if (ReferenceEquals(bookmarkTargetRequest, request)) bookmarkTargetRequest = null;
+        }
+
+        bool CanCommit() => !closing && !request.IsCancellationRequested && shownPanel == Panel.Bookmarks &&
+            ReferenceEquals(reading, session) && ReferenceEquals(bookmarkTargetRequest, request) &&
+            ReferenceEquals(BookmarksList.SelectedItem, selected);
+    }
+
+    private void OnBookmarkSelectionChanged(object sender, SelectionChangedEventArgs e) => CancelBookmarkTarget();
+
+    private void CancelBookmarkTarget()
+    {
+        var request = bookmarkTargetRequest;
+        bookmarkTargetRequest = null;
+        request?.Cancel();
+        SetBookmarkStatus("");
+    }
+
+    private void EndBookmarksSession()
+    {
+        CancelBookmarkTarget();
+        CancelBookmarkPreviews();
+    }
+
+    private void SetBookmarkStatus(string message)
+    {
+        if (BookmarkStatus.Text == message) return;
+        BookmarkStatus.Text = message;
+        BookmarkStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (message.Length != 0 && BookmarkStatus.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(BookmarkStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private BookmarkPageSelection CaptureBookmarkPage(string position)

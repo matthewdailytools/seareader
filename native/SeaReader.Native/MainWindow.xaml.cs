@@ -207,7 +207,7 @@ public partial class MainWindow : Window
         var goalsWrite = FinishReadingGoalsAsync();
         StopLibraryPreviews();
         EndFootnoteSession();
-        CancelBookmarkPreviews();
+        EndBookmarksSession();
         ResetPdfThumbnails();
         ResetContents();
         ClearSavedReaderMarks();
@@ -346,6 +346,7 @@ public partial class MainWindow : Window
         if (closing) return;
         ResetReaderFlowSwitch();
         ResetNativeReaderResize();
+        EndBookmarksSession();
         reading?.Cancel();
         reading?.Dispose();
         if (openingSpread is { } previousOpening) EndOpeningSpread(previousOpening);
@@ -1530,7 +1531,7 @@ public partial class MainWindow : Window
         if (shownPanel == Panel.PdfPages && panel != Panel.PdfPages) SuspendPdfThumbnails();
         if (shownPanel == Panel.Contents && panel != Panel.Contents) EndContentsSession();
         if (shownPanel == Panel.Footnote && panel != Panel.Footnote) EndFootnoteSession();
-        if (shownPanel == Panel.Bookmarks && panel != Panel.Bookmarks) CancelBookmarkPreviews();
+        if (shownPanel == Panel.Bookmarks && panel != Panel.Bookmarks) EndBookmarksSession();
         if (shownPanel == Panel.BookInfo && panel != Panel.BookInfo) ClearReaderBookSeries();
         if (shownPanel is { } visible) PanelContent(visible).Visibility = Visibility.Collapsed;
         if (shownPanel != panel || returnFocus != null) readerPanelReturnFocus = returnFocus;
@@ -1624,7 +1625,7 @@ public partial class MainWindow : Window
         if (visible == Panel.PdfPages) SuspendPdfThumbnails();
         if (visible == Panel.Contents) EndContentsSession();
         if (visible == Panel.Footnote) EndFootnoteSession();
-        if (visible == Panel.Bookmarks) CancelBookmarkPreviews();
+        if (visible == Panel.Bookmarks) EndBookmarksSession();
         if (visible == Panel.BookInfo) ClearReaderBookSeries();
         if (visible == Panel.Notes) annotationJumpVersion++;
         PanelContent(visible).Visibility = Visibility.Collapsed;
@@ -2057,14 +2058,6 @@ public partial class MainWindow : Window
         finally { if (!token.IsCancellationRequested) moving = false; }
     }
 
-    private async Task RelocateAsync(string position)
-    {
-        if (ReadStoredDestination(position) is { } target)
-            await NavigateReaderLocationAsync(target.Location, target.Marks,
-                showTransientAnnotation: AnnotationAt(position) is not { } annotation || !ReaderHighlightPalette.IsVisibleAnnotation(annotation),
-                storedPosition: position);
-    }
-
     private async Task<bool> NavigateReaderLocationAsync(ReaderLocation destination, IReadOnlyList<Rect>? marks = null,
         PdfTextHit? match = null, bool showTransientAnnotation = true, string? storedPosition = null,
         ReaderLocation? jumpOrigin = null, bool preservePanelsUntilLocated = false, Func<bool>? canCommit = null,
@@ -2099,8 +2092,10 @@ public partial class MainWindow : Window
             if (epub is EpubDocument publication && destination.Chapter is int index && session != null &&
                 storedPosition != null && IsLegacyEpubPosition(storedPosition))
             {
-                var offset = await publication.ResolveLegacyPositionAsync(index, storedPosition, session.Token);
-                if (!ReferenceEquals(book, opened) || !ReferenceEquals(reading, session)) return false;
+                var token = navigationToken.CanBeCanceled ? navigationToken : session.Token;
+                var offset = await publication.ResolveLegacyPositionAsync(index, storedPosition, token);
+                if (token.IsCancellationRequested || canCommit?.Invoke() == false ||
+                    !ReferenceEquals(book, opened) || !ReferenceEquals(reading, session)) return false;
                 if (offset is int exact)
                     destination = new ReaderLocation(index, exact, 0, new TextPageStart(exact, 0, exact));
             }
@@ -2245,19 +2240,6 @@ public partial class MainWindow : Window
         }
         catch (Exception error) { ShowStatus(error.Message); }
     }
-    private async void OnBookmarkDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (BookmarksList.SelectedItem is BookmarkLocation selected) await RelocateAsync(selected.Entry.Position);
-    }
-    private async void OnBookmarkKey(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter && BookmarksList.SelectedItem is BookmarkLocation selected)
-        {
-            e.Handled = true;
-            await RelocateAsync(selected.Entry.Position);
-        }
-    }
-
     private void OnTextSelectionChanged(object sender, RoutedEventArgs e)
     {
         if (sender is not RichTextBox source || moving || updatingSpread || book == null) return;

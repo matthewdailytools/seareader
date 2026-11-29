@@ -648,26 +648,99 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require((await store.ListBookmarksAsync(book.Id)).Count == 1,
                     "The actual Ctrl+D chord saves the current PDF page as a bookmark.");
                 await store.AddBookmarkAsync(book.Id, "broken-bookmark");
+                await store.AddBookmarkAsync(book.Id, "1");
                 PressKey(hwnd, 0x22); // VK_NEXT
                 await Wait(() => PdfReady(2), "A real Page Down turns beyond the bookmark", 5);
                 var before = Viewport();
+                var raster = Read<ImageSource>(reader, "CurrentPdfImage");
+                Call(reader, "SaveCurrentPosition");
+                await (Task)Call(reader, "FlushPositionAsync")!;
+                var saved = await store.GetPositionAsync(book.Id);
+                Require(saved == "3" && NoJump(), "The bookmark origin is committed as page 3, with empty jump history.");
+                var renderLock = Read<SemaphoreSlim>(Read<object>(reader, "pdf"), "_renderLock");
 
-                await ModifiedKey(reader, hwnd, Key.D, ModifierKeys.Control | ModifierKeys.Shift);
-                await Wait(() => panel.IsVisible && list.IsKeyboardFocusWithin && list.Items.Count == 2,
-                    "The bookmark panel shows both saved entries", 5);
+                await OpenBookmarks();
                 var entries = list.Items.Cast<object>().ToArray();
                 SelectLibraryItem(list, entries.Single(entry => !Read<bool>(entry, "CanNavigate")));
                 await Wait(() => !go.IsEnabled && SamePdfViewport(Viewport(), before),
                     "Selecting the invalid row disables Go and leaves the current page in place", 5);
-                SelectLibraryItem(list, entries.Single(entry => Read<bool>(entry, "CanNavigate")));
+                var markedPosition = (marked.Page + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                Require(markedPosition == "2", "The real Ctrl+D bookmark targets page 2, independently of the alternate page 1.");
+                await SelectBookmark(markedPosition);
+                await CancelHeldJump("Escape dismisses the pending bookmark", () => PressKey(hwnd, 0x1b),
+                    () => !panel.IsVisible && Layer().IsKeyboardFocusWithin);
+
+                await OpenBookmarks();
+                await SelectBookmark(markedPosition);
+                var alternative = list.Items.Cast<object>().Single(entry => BookmarkPosition(entry) == "1");
+                await CancelHeldJump("Selecting another saved bookmark revokes the old destination", () => SelectLibraryItem(list, alternative),
+                    () => panel.IsVisible && list.IsKeyboardFocusWithin && ReferenceEquals(list.SelectedItem, alternative));
+
+                await SelectBookmark(markedPosition);
                 await Wait(() => go.IsVisible && go.IsEnabled && SamePdfViewport(Viewport(), before),
                     "Selecting a valid bookmark enables Go without opening the row", 5);
                 Invoke(go);
                 await Wait(() => PdfReady(marked.Page) && !panel.IsVisible && back.IsVisible && SamePdfViewport(Viewport(), marked),
                     "The actual bookmark Go action restores the saved PDF page and exposes the Back corner", 7);
                 Require(Layer().IsKeyboardFocusWithin, "The bookmark Go action returns keyboard focus to the restored PDF page.");
+                await (Task)Call(reader, "FlushPositionAsync")!;
+                Require(await store.GetPositionAsync(book.Id) == markedPosition, "Only the accepted bookmark writes page 2 to SQLite.");
                 Invoke(back);
                 await CheckRestored(before, forward, expectMatch: false);
+                await (Task)Call(reader, "FlushPositionAsync")!;
+                Require(await store.GetPositionAsync(book.Id) == saved, "The real Back corner restores the exact saved bookmark origin.");
+
+                async Task OpenBookmarks()
+                {
+                    await ModifiedKey(reader, hwnd, Key.D, ModifierKeys.Control | ModifierKeys.Shift);
+                    await Wait(() => panel.IsVisible && list.IsKeyboardFocusWithin && list.Items.Count == 3,
+                        "The actual bookmark list loads both saved PDF pages and the invalid entry", 5);
+                }
+
+                async Task SelectBookmark(string position)
+                {
+                    var entry = list.Items.Cast<object>().Single(item => BookmarkPosition(item) == position);
+                    SelectLibraryItem(list, entry);
+                    Require(list.ItemContainerGenerator.ContainerFromItem(entry) is ListBoxItem row && row.Focus(),
+                        $"The actual bookmark row for page {position} takes keyboard focus.");
+                    await Wait(() => list.IsKeyboardFocusWithin && ReferenceEquals(list.SelectedItem, entry),
+                        $"Page {position} is the focused saved bookmark", 5);
+                }
+
+                async Task CancelHeldJump(string label, Action cancel, Func<bool> expectedFocus)
+                {
+                    Require(await renderLock.WaitAsync(TimeSpan.FromSeconds(4)), "The real PDF renderer is occupied before activating the bookmark.");
+                    try
+                    {
+                        PressKey(hwnd, 0x0d);
+                        var seeking = Read<bool>(reader, "seekingPosition");
+                        Require(seeking && panel.IsVisible && list.IsKeyboardFocusWithin && OriginalPaper() && NoJump(),
+                            $"Native Enter starts a real PDF bookmark seek with the original paper and list still visible. " +
+                            $"Seeking={seeking}, panel={panel.IsVisible}, list focus={list.IsKeyboardFocusWithin}, viewport={Viewport()}.");
+                        var status = Named<TextBlock>(reader, "BookmarkStatus");
+                        Require(status.IsVisible && status.Text == "正在定位书签…" &&
+                            System.Windows.Automation.AutomationProperties.GetLiveSetting(status) == System.Windows.Automation.AutomationLiveSetting.Polite,
+                            "The visible bookmark request announces that the actual destination is being located.");
+                        cancel();
+                        await Wait(() => PdfReady(before.Page) && expectedFocus() && status.Text.Length == 0 && !status.IsVisible,
+                            $"{label} and clears its status while the renderer is still occupied", 6);
+                        await CheckOrigin(label);
+                    }
+                    finally { renderLock.Release(); }
+                    await reader.Dispatcher.InvokeAsync(reader.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                    await CheckOrigin(label + " after releasing the renderer");
+                }
+
+                async Task CheckOrigin(string label)
+                {
+                    await (Task)Call(reader, "FlushPositionAsync")!;
+                    Require(PdfReady(before.Page) && OriginalPaper() && NoJump() && await store.GetPositionAsync(book.Id) == saved,
+                        $"{label} preserves the exact original raster, viewport, empty history, and SQLite location.");
+                }
+
+                bool NoJump() => Read<object?>(reader, "returnLocation") == null && !back.IsVisible && !forward.IsVisible;
+                bool OriginalPaper() => SamePdfViewport(Viewport(), before) && ReferenceEquals(raster, Read<ImageSource>(reader, "CurrentPdfImage"));
+                static string BookmarkPosition(object entry) => Read<BookmarkEntry>(entry, "Entry").Position;
             }
 
             async Task VerifyContinuousFullScreen()

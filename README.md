@@ -126,6 +126,8 @@ EPUB 含有原书页码表时，点击页码或按 `Ctrl+G`，再选择「原书
 
 阅读时点页顶「书签」或按 `Ctrl+D` 添加或取消当前页书签。点旁边的列表图标可查看本书书签，列表浮在按钮下方，按 `Esc` 关闭后焦点回到该按钮。`Ctrl+Shift+D` 和「更多 → 书签列表」也可打开列表。字号或单双页布局变化后，当前页仍能识别落在本页的原书签。列表显示对应的原文片段和当前排版的页码，PDF 显示原始页码。可重排正文支持 `Ctrl++` 和 `Ctrl+−` 调整字号，`Ctrl+0` 恢复默认字号。[Apple Books 书签操作](https://support.apple.com/en-gb/guide/books/ibks5f526382/8.0/mac/26) · [Apple Books 快捷键参考](https://support.apple.com/en-asia/guide/books/ibk0a716cf4-9a70-485b-9835-72e3c7ed6c29/mac)
 
+书签跳转会等待目标页就绪，再关闭列表并记录页角返回位置。定位期间按 `Esc`、切换阅读工具或选中另一条书签，可以取消这次跳转并保留正在读的页面和续读位置。
+
 EPUB 声明从右向左翻页时，双页从右页读起，点左页边缘或按左方向键前进。页码、目录和续读仍按书籍的章节顺序计算。[Apple Books 资产指南](https://help.apple.com/itc/booksassetguide/en.lproj/itc078b6673e.html)
 
 可重排 EPUB 在原书的 `html` 或 `body` 声明竖排时，阅读窗口使用书内 XHTML 和样式，保留竖排标点、注音和横排数字组合。右起与左起竖排按各自的方向翻页。宽窗可展开真实双页，窄窗切回单页，末尾只剩一页时居中显示。竖排选字可复制、查找、翻译、添加高亮或笔记，选区以原书文字为准。[Apple Books 文字方向](https://help.apple.com/itc/booksassetguide/en.lproj/itc7e9ec52f7.html)

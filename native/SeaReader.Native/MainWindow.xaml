@@ -2676,6 +2676,7 @@
                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                                  ScrollViewer.PanningMode="VerticalOnly"
                                                  VirtualizingPanel.VirtualizationMode="Recycling"
+                                                 SelectionChanged="OnBookmarkSelectionChanged"
                                                  MouseDoubleClick="OnBookmarkDoubleClick" KeyDown="OnBookmarkKey">
                                             <ListBox.ItemContainerStyle>
                                                 <Style TargetType="ListBoxItem">
@@ -2764,6 +2765,9 @@
                                         <Button Content="添加当前位置" Click="OnAddBookmark" Padding="6,5"/>
                                         <Button Content="删除所选书签" Click="OnRemoveBookmark" Padding="6,5"/>
                                     </WrapPanel>
+                                    <TextBlock x:Name="BookmarkStatus" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12"
+                                               Foreground="{DynamicResource MutedInk}" Margin="6,5,6,0"
+                                               AutomationProperties.LiveSetting="Polite"/>
                                 </StackPanel>
                                 <StackPanel x:Name="NotesPanel" Visibility="Collapsed">
                                     <Grid Margin="0,0,0,7">
