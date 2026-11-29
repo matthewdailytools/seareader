@@ -331,7 +331,7 @@ public partial class MainWindow
             layer.SetPage(textPage);
             if (page != pdfPage) return;
             if (selection is { } saved) layer.RestoreSelection(saved);
-            if (pdfMatch is { } hit) layer.ShowMatch(hit);
+            if (pdfMatch is { } hit && hit.Page == page) layer.ShowMatch(hit, bringIntoView: false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error)

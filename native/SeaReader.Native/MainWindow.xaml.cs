@@ -92,7 +92,7 @@ public partial class MainWindow : Window
     private int chapterLoadVersion;
     private int pdfPage;
     private string pdfZoom = "width";
-    private ReaderLocation? returnLocation;
+    private ReaderJumpTarget? returnLocation;
 
     public MainWindow(LibraryStore store, IEnumerable<string> startupPaths)
     {
@@ -1603,11 +1603,13 @@ public partial class MainWindow : Window
             returnLocation is not { } saved) return;
         var session = reading;
         var origin = CaptureNavigationLocation();
-        if (SameReaderLocation(origin, saved))
+        if (SameReaderLocation(origin, saved.Location))
         {
             UpdateJumpHistoryControls();
             return;
         }
+        var jumpOrigin = ReaderJumpAt(origin);
+        var document = pdf;
         var previousView = CaptureJumpView();
         var restored = false;
         pendingTurns.Clear();
@@ -1619,9 +1621,20 @@ public partial class MainWindow : Window
         SetProgress();
         try
         {
-            if (!await RestoreNavigationLocationAsync(saved) || !ReferenceEquals(book, open) || !ReferenceEquals(reading, session)) return;
+            if (!await RestoreNavigationLocationAsync(saved.Location) ||
+                !ReferenceEquals(book, open) || !ReferenceEquals(reading, session)) return;
+            if (document != null && saved.Match is { } match && saved.SearchVersion == readerSearchVersion)
+            {
+                if (ActivePdfTextLoad is { } loading) await loading;
+                if (!ReferenceEquals(book, open) || !ReferenceEquals(reading, session) || !IsRenderedPdfPage(document, match.Page)) return;
+                if (saved.SearchVersion == readerSearchVersion)
+                {
+                    pdfMatch = match;
+                    ActivePdfSelection.ShowMatch(match, bringIntoView: false);
+                }
+            }
             restored = true;
-            returnLocation = origin;
+            returnLocation = jumpOrigin;
             returnLeadsToDestination = !returnLeadsToDestination;
             UpdateJumpHistoryControls();
             FocusReadingSurface();
@@ -1999,6 +2012,7 @@ public partial class MainWindow : Window
         var session = reading;
         var source = pdf;
         var origin = CaptureNavigationLocation();
+        var jump = ReaderJumpAt(jumpOrigin ?? origin);
         var previousView = CaptureJumpView();
         var restored = false;
         pendingTurns.Clear();
@@ -2023,11 +2037,12 @@ public partial class MainWindow : Window
             }
             if (!await RestoreNavigationLocationAsync(destination, navigationToken, savePhysicalPosition: false) ||
                 !ReferenceEquals(book, opened) || !ReferenceEquals(reading, session)) return false;
+            if (source != null && (marks != null || match != null) && ActivePdfTextLoad is { } loading) await loading;
+            if (navigationToken.IsCancellationRequested || canCommit?.Invoke() == false ||
+                !ReferenceEquals(book, opened) || !ReferenceEquals(reading, session) ||
+                source != null && !IsRenderedPdfPage(source, destination.Offset)) return false;
             if (source != null)
             {
-                if ((marks != null || match != null) && ActivePdfTextLoad is { } loading) await loading;
-                if (!ReferenceEquals(reading, session) || !ReferenceEquals(pdf, source) ||
-                    !IsRenderedPdfPage(source, destination.Offset)) return false;
                 if (marks != null) ActivePdfSelection.ShowAnnotation(marks, showTransientAnnotation);
                 if (match != null)
                 {
@@ -2037,7 +2052,6 @@ public partial class MainWindow : Window
                 PdfSurface.UpdateLayout();
             }
 
-            if (navigationToken.IsCancellationRequested || canCommit?.Invoke() == false) return false;
             restored = true;
             if (source != null) SaveCurrentPosition();
             if (preservePanelsUntilLocated)
@@ -2045,7 +2059,7 @@ public partial class MainWindow : Window
                 CloseReaderPanel(focus: false, cancelSearch: false);
                 ClosePageJump();
             }
-            RecordReaderJump(jumpOrigin ?? origin);
+            RecordReaderJump(jump);
             FocusReadingSurface();
             return true;
         }

@@ -322,6 +322,7 @@ public partial class MainWindow
         pendingTurns.Clear();
         var session = reading;
         var origin = CaptureNavigationLocation();
+        var jumpOrigin = ReaderJumpAt(origin);
         var previousView = CaptureJumpView();
         var moved = false;
         ForgetLayoutLocation();
@@ -333,7 +334,7 @@ public partial class MainWindow
             moved = await move();
             if (!ReferenceEquals(book, opened) || !ReferenceEquals(reading, session) || !moved) return;
 
-            RecordReaderJump(origin);
+            RecordReaderJump(jumpOrigin);
             ClosePageJump();
             if (focusReader) FocusReadingSurface();
         }
@@ -364,11 +365,15 @@ public partial class MainWindow
             RetainNavigationTextLocation(origin);
     }
 
-    private void RecordReaderJump(ReaderLocation origin)
+    private ReaderJumpTarget ReaderJumpAt(ReaderLocation location) => new(location,
+        pdfMatch is { FromOcr: false } match && match.Page == location.Offset && pdf != null ? match : null,
+        readerSearchVersion);
+
+    private void RecordReaderJump(ReaderJumpTarget origin)
     {
         var destination = CaptureNavigationLocation();
-        if (SameReaderLocation(origin, destination)) return;
-        if (returnLocation is { } saved && SameReaderLocation(saved, destination))
+        if (SameReaderLocation(origin.Location, destination)) return;
+        if (returnLocation is { } saved && SameReaderLocation(saved.Location, destination))
         {
             // A deliberate jump to the same endpoint is equivalent to using its corner button.
             returnLocation = origin;
@@ -446,7 +451,7 @@ public partial class MainWindow
         {
             await ChangePdfPageAsync(location.Offset, navigationToken, savePosition: false);
             if (navigationToken.IsCancellationRequested || !IsRenderedPdfPage(document, location.Offset)) return false;
-            pdfMatch = null;
+            ClearPdfSearchMatch();
             ActivePdfSelection.ShowAnnotation([]);
             PdfSurface.UpdateLayout();
             if (location.PdfViewport is { } normalized) RestorePdfViewportAnchor(normalized);

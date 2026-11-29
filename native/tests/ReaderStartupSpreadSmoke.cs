@@ -74,6 +74,7 @@ internal static partial class ReaderStartupSpreadSmoke
         await Check(scratch, "narrow TXT", text, wide: false, paired: false, verifySinglePageFlow: true);
         await Check(scratch, "wide one-page TXT", shortText, wide: true, paired: false);
         await VerifyMixedFlowRtl(scratch);
+        await VerifyPdfSearchHistory(scratch);
 
         const int resumeRow = 15_994;
         var deepText = Path.Combine(scratch, "Deep reading position.txt");

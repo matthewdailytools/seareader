@@ -133,11 +133,11 @@ public sealed class PdfSelectionLayer : FrameworkElement
         return hit is { } saved ? (saved.Entry, bounds) : null;
     }
 
-    internal void ShowMatch(PdfTextHit hit)
+    internal void ShowMatch(PdfTextHit hit, bool bringIntoView = true)
     {
         matches = hit.FromOcr ? [] : page?.Bounds(hit.Offset, hit.Offset + hit.Length) ?? [];
         InvalidateVisual();
-        if (matches.Count != 0) BringIntoView(Scale(matches[0]));
+        if (bringIntoView && matches.Count != 0) BringIntoView(Scale(matches[0]));
     }
 
     internal void ShowAnnotation(IReadOnlyList<Rect> bounds, bool showTransient = true)

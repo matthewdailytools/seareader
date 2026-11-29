@@ -21,6 +21,7 @@ public partial class MainWindow
         internal string? VerticalQuery { get; init; }
         internal int VerticalOccurrence { get; init; }
     }
+    private readonly record struct ReaderJumpTarget(ReaderLocation Location, PdfTextHit? Match, int SearchVersion);
     private bool previewingPosition;
     private CancellationTokenSource? positionPreviewSession;
     private Track? positionDragTrack;
@@ -473,7 +474,7 @@ public partial class MainWindow
     private void UpdateJumpHistoryControls()
     {
         var show = returnLocation is { } destination && book != null && PageJumpPanel.Visibility != Visibility.Visible &&
-            !SameReaderLocation(destination, CaptureNavigationLocation());
+            !SameReaderLocation(destination.Location, CaptureNavigationLocation());
         ReaderJumpBackButton.Visibility = show && !returnLeadsToDestination ? Visibility.Visible : Visibility.Collapsed;
         ReaderJumpForwardButton.Visibility = show && returnLeadsToDestination ? Visibility.Visible : Visibility.Collapsed;
     }

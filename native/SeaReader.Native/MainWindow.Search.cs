@@ -29,6 +29,7 @@ public partial class MainWindow
     private NumericPageScope readerSearchPageScope;
     private int readerSearchPrintedPageCount;
     private bool readerSearchFinished;
+    private int readerSearchVersion;
     private string readerSearchMessage = "";
     private string? readerSearchResultFeedback;
 
@@ -78,6 +79,7 @@ public partial class MainWindow
 
     private void ClearSearchResults()
     {
+        readerSearchVersion++;
         CancelPrintedPageRequest();
         readerSearchResultFeedback = null;
         CancelReaderSearch();
@@ -108,9 +110,9 @@ public partial class MainWindow
 
     private void ClearPdfSearchMatch()
     {
-        if (pdfMatch == null) return;
+        if (pdfMatch is not { } match) return;
         pdfMatch = null;
-        ActivePdfSelection.ShowAnnotation([]);
+        PdfSelectionFor(match.Page)?.ShowAnnotation([]);
     }
 
     private void ResetReaderSearch()
