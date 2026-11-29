@@ -98,7 +98,8 @@ internal static partial class ReaderStartupSpreadSmoke
             var savedFeed = feedList.SelectedItem;
             Button? downloadAndPreview = null;
             await Wait(() => (downloadAndPreview = Descendants(catalog).OfType<Button>().SingleOrDefault(button =>
-                button.IsVisible && Equals(button.Content, "下载并预览"))) != null, "The live RSS catalog exposes Download and Preview", 5);
+                button.IsVisible && button.IsEnabled && Equals(button.Content, "下载并预览"))) != null,
+                "The live RSS catalog enables Download and Preview", 5);
             Invoke(downloadAndPreview!);
             await Wait(() => heading.Text == "下载" && ReferenceEquals(host.Content, transfer) &&
                 previewHost.Content is DownloadPreviewPage && previewHost.IsVisible, "The real RSS download opens inline temporary reading", 12);
@@ -211,7 +212,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 "The RSS catalog derives an untitled item's name from the decoded enclosure filename", 7);
             downloadAndPreview = null;
             await Wait(() => (downloadAndPreview = Descendants(catalog).OfType<Button>().SingleOrDefault(button =>
-                button.IsVisible && Equals(button.Content, "下载并预览"))) != null, "The untitled catalog item exposes its actual download link", 5);
+                button.IsVisible && button.IsEnabled && Equals(button.Content, "下载并预览"))) != null,
+                "The untitled catalog item enables its actual download link", 5);
             Invoke(downloadAndPreview!);
             await Wait(() => previewHost.Content is DownloadPreviewPage unnamedPreview &&
                 Named<Button>(unnamedPreview, "ImportButton").IsEnabled,
