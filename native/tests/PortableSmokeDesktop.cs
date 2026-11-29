@@ -31,12 +31,12 @@ public static class SeaReaderPackageSmoke
 
     private delegate bool WindowCallback(IntPtr window, IntPtr state);
 
-    public static int RunManagedProbe(string executable, string probe, string package, string scratch)
+    public static int RunManagedProbe(string executable, string probe, params string[] arguments)
     {
         var desktop = OpenPrivateDesktop(out var name);
         try
         {
-            var process = StartOnDesktop(executable, name, probe, package, scratch);
+            var process = StartOnDesktop(executable, name, new[] { probe }.Concat(arguments).ToArray());
             try
             {
                 if (WaitForSingleObject(process.Handle, 90000) != 0)

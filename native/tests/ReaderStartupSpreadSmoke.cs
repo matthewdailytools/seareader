@@ -28,7 +28,9 @@ internal static partial class ReaderStartupSpreadSmoke
     private static int Main(string[] args)
     {
         var (package, scratch) = (args[0], args[1]);
-        using var log = new StreamWriter(Path.Combine(scratch, "reader-startup-spread.log")) { AutoFlush = true };
+        var pdfSearch = args.Length > 2 && args[2] == "pdf-search";
+        var logName = pdfSearch ? "reader-pdf-search-history.log" : "reader-startup-spread.log";
+        using var log = new StreamWriter(Path.Combine(scratch, logName)) { AutoFlush = true };
         Console.SetOut(log);
         AssemblyLoadContext.Default.Resolving += (_, name) =>
         {
@@ -40,7 +42,7 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             try
             {
-                await Verify(package, scratch);
+                await Verify(package, scratch, pdfSearch);
                 app.Shutdown(0);
             }
             catch (Exception error)
@@ -49,17 +51,25 @@ internal static partial class ReaderStartupSpreadSmoke
                 app.Shutdown(1);
             }
         };
-        return app.Run();
+        var code = app.Run();
+        Console.WriteLine($"The probe dispatcher exited with code {code}.");
+        return code;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task Verify(string package, string scratch)
+    private static async Task Verify(string package, string scratch, bool pdfSearch)
     {
         var assembly = typeof(MainWindow).Assembly;
         Require(string.Equals(assembly.Location, Path.Combine(package, "SeaReader.dll"), StringComparison.OrdinalIgnoreCase),
             "Managed smoke loads SeaReader.dll from the exact extracted portable package.");
         using (var dll = File.OpenRead(assembly.Location))
             Console.WriteLine("SeaReader.dll SHA-256 " + Convert.ToHexString(SHA256.HashData(dll)));
+
+        if (pdfSearch)
+        {
+            await VerifyPdfSearchHistory(scratch);
+            return;
+        }
 
         var text = Path.Combine(scratch, "Harbor letters.txt");
         await File.WriteAllLinesAsync(text, Enumerable.Range(1, 1800).Select(i => $"{i:D5} {SampleLine}"));
@@ -74,7 +84,6 @@ internal static partial class ReaderStartupSpreadSmoke
         await Check(scratch, "narrow TXT", text, wide: false, paired: false, verifySinglePageFlow: true);
         await Check(scratch, "wide one-page TXT", shortText, wide: true, paired: false);
         await VerifyMixedFlowRtl(scratch);
-        await VerifyPdfSearchHistory(scratch);
 
         const int resumeRow = 15_994;
         var deepText = Path.Combine(scratch, "Deep reading position.txt");

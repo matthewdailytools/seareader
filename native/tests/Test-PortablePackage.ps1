@@ -73,14 +73,16 @@ Add-Type -Path (Join-Path $PSScriptRoot 'PortableSmokeDesktop.cs')
 [SeaReaderPackageSmoke]::Run($executable, (Join-Path $scratch 'library'),
     (Join-Path $scratch $samples[0].Name), (Join-Path $scratch $samples[1].Name))
 
-function Assert-ReaderProbe([string]$Name, [string]$LogName, [string]$Title) {
+function Assert-ReaderProbe([string]$Name, [string]$LogName, [string]$Title, [string]$Mode) {
     $probe = Join-Path $scratch $Name
     $project = Join-Path $PSScriptRoot "$Name.csproj"
     $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
     & $dotnet build $project -c Release -o $probe "-p:BaseIntermediateOutputPath=$probe/obj/" "-p:SeaReaderPackage=$package"
     $log = Join-Path $scratch $LogName
     try {
-        $code = [SeaReaderPackageSmoke]::RunManagedProbe($dotnet, (Join-Path $probe "$Name.dll"), $package, $scratch)
+        $probeArguments = @($package, $scratch)
+        if ($Mode) { $probeArguments += $Mode }
+        $code = [SeaReaderPackageSmoke]::RunManagedProbe($dotnet, (Join-Path $probe "$Name.dll"), [string[]]$probeArguments)
         if ($code -ne 0) { throw "$Title failed with code $code" }
     } catch {
         if ($env:GITHUB_ACTIONS -eq 'true' -and (Test-Path -LiteralPath $log)) {
@@ -96,7 +98,10 @@ function Assert-ReaderProbe([string]$Name, [string]$LogName, [string]$Title) {
 }
 
 if ($VerifyReaderTitlebar) { Assert-ReaderProbe 'ReaderTitlebarSmoke' 'reader-titlebar.log' 'Reader title bar smoke' }
-if ($VerifyStartupSpread) { Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-startup-spread.log' 'Reader startup spread smoke' }
+if ($VerifyStartupSpread) {
+    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-startup-spread.log' 'Reader startup spread smoke'
+    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-pdf-search-history.log' 'Reader PDF search history smoke' 'pdf-search'
+}
 
 $checksum = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
 $size = (Get-Item -LiteralPath $zip).Length
