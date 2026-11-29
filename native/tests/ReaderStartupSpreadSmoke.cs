@@ -38,6 +38,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "vertical-blank-page" => "reader-vertical-blank-page.log",
             "library-recent-focus" => "reader-library-recent-focus.log",
             "home-reading-goals" => "reader-home-reading-goals.log",
+            "mixed-flow" => "reader-mixed-flow.log",
             "fullscreen-navigation" => "reader-fullscreen-navigation.log",
             _ => "reader-startup-spread.log"
         };
@@ -112,6 +113,11 @@ internal static partial class ReaderStartupSpreadSmoke
             return;
         }
 
+        if (mode == "mixed-flow")
+        {
+            await VerifyMixedFlowRtl(scratch);
+            return;
+        }
         if (mode == "fullscreen-navigation")
         {
             await VerifyReaderFullScreenNavigation(scratch);
@@ -130,7 +136,6 @@ internal static partial class ReaderStartupSpreadSmoke
         await Check(scratch, "wide EPUB", epub, wide: true, paired: true, verifyResize: true);
         await Check(scratch, "narrow TXT", text, wide: false, paired: false, verifySinglePageFlow: true);
         await Check(scratch, "wide one-page TXT", shortText, wide: true, paired: false);
-        await VerifyMixedFlowRtl(scratch);
         await VerifyNovelContents(scratch);
         await VerifyReflowContentsCancellation(scratch);
         await VerifyPrintedPageSelection(scratch);
