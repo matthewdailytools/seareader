@@ -136,6 +136,7 @@ public partial class MainWindow
         {
             ResetNativeReaderResize();
             if (resize.ApplySettings) SetProgress();
+            else QueuePendingTurns();
             return;
         }
 

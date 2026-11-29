@@ -174,8 +174,112 @@ internal static partial class ReaderStartupSpreadSmoke
                     $". Pending {Read<int>(pending, "Count")}, has frame {Read<bool>(surface, "HasFrame")}, " +
                     $"turn busy {Read<bool>(reader, "turningPage")}, source {CurrentSource()}.");
             }
+            await VerifyTurnAfterUnchangedResize();
         }
         finally { animationCache?.SetValue(null, systemAnimations); }
+
+        async Task VerifyTurnAfterUnchangedResize()
+        {
+            var origin = ReadDestination();
+            var forward = origin.FollowingOffset ?? throw new InvalidOperationException("No forward glyph in the unchanged resize fixture.");
+            var window = ReadPhysicalRectangle(hwnd);
+            var client = stage.RenderSize;
+            var resizeSurface = Named<FrameworkElement>(reader, "ReaderResizeSurface");
+            var resizeImage = Named<Image>(reader, "ReaderResizeSnapshot");
+            DrawingGroup? interrupted = null;
+            var resizeReleased = false;
+            var resumed = false;
+            var finalFrames = 0;
+            var lastFrame = TimeSpan.MinValue;
+            Exception? failure = null;
+
+            void AfterDispatch(object? sender, DispatcherHookEventArgs args)
+            {
+                if (failure != null || !Read<bool>(surface, "animating") || Read<double>(surface, "animationTarget") != 1 ||
+                    Read<DrawingGroup?>(surface, "outgoing") is not { } drawing) return;
+                try
+                {
+                    if (interrupted == null)
+                    {
+                        Require(ReadDestination().FirstOffset == forward, $"The active paper fold has committed the forward glyph {forward}.");
+                        interrupted = drawing;
+                        _ = reader.Dispatcher.InvokeAsync(() => Interrupt(drawing), DispatcherPriority.Send);
+                    }
+                    else if (resizeReleased && !resumed)
+                    {
+                        Require(!ReferenceEquals(drawing, interrupted) && drawing.ClipGeometry?.Transform.Value.M11 == -1 &&
+                            ReadDestination() == origin, $"The queued reverse turn acquires its own fold and returns to source {origin.FirstOffset}.");
+                        resumed = true;
+                    }
+                }
+                catch (Exception error) { failure = error; }
+            }
+
+            void Interrupt(DrawingGroup drawing)
+            {
+                if (failure != null) return;
+                try
+                {
+                    Require(ReferenceEquals(drawing, Read<DrawingGroup?>(surface, "outgoing")) && previous.IsEnabled,
+                        "The reverse page edge is available during the same live fold.");
+                    previous.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, previous));
+                    Require(ReferenceEquals(drawing, Read<DrawingGroup?>(surface, "outgoing")) && Read<int>(pending, "Count") == 1 &&
+                        Read<object?>(pending, "First") is { } request && Read<int>(request, "Value") == -1 && CurrentSource() == forward,
+                        "The real reverse page edge is queued before Windows enters a size move.");
+
+                    SendResizeMessage(hwnd, EnterSizeMove, 0, 0);
+                    try
+                    {
+                        var unchanged = window;
+                        SendSizingMessage(hwnd, Sizing, 8, ref unchanged);
+                        Require(Read<object?>(reader, "readerResize") is { } resize && Read<bool>(resize, "Dragging") &&
+                            !Read<bool>(resize, "Changed") && ReadPhysicalRectangle(hwnd).Equals(window) && stage.RenderSize == client &&
+                            resizeSurface.Visibility == Visibility.Visible && resizeImage.Source is BitmapSource { PixelWidth: > 0, PixelHeight: > 0 } &&
+                            !Read<bool>(surface, "HasFrame") &&
+                            CurrentSource() == forward && Read<int>(pending, "Count") == 1,
+                            "WM_SIZING preserves the exact HWND and client size, retains the forward paper, and interrupts only its reveal.");
+                    }
+                    finally { SendResizeMessage(hwnd, ExitSizeMove, 0, 0); }
+                    resizeReleased = true;
+                }
+                catch (Exception error) { failure = error; }
+            }
+
+            void ObserveFrame(object? sender, EventArgs args)
+            {
+                if (failure != null || !resumed || args is not RenderingEventArgs timing || timing.RenderingTime == lastFrame ||
+                    Read<bool>(surface, "HasFrame") || Read<bool>(reader, "turningPage")) return;
+                lastFrame = timing.RenderingTime;
+                try
+                {
+                    var visual = (DrawingVisual)VisualTreeHelper.GetChild(surface, 0);
+                    if (ReadDestination() != origin || Read<int>(pending, "Count") != 0 || Read<object?>(reader, "readerResize") != null ||
+                        Painted(resizeSurface) || resizeImage.Source != null || Read<double>(surface, "Progress") != 0 ||
+                        visual.Clip != null || visual.Drawing is { Children.Count: > 0 } || stage.RenderSize != client)
+                        throw new InvalidOperationException("After an unchanged size move, a stale page or drawing remained after the queued reverse turn.");
+                    finalFrames++;
+                }
+                catch (Exception error) { failure = error; }
+            }
+
+            CompositionTarget.Rendering += ObserveFrame;
+            reader.Dispatcher.Hooks.OperationCompleted += AfterDispatch;
+            try
+            {
+                Invoke(next);
+                await Wait(() => failure != null || finalFrames >= 3, "Queued reverse turn resumes after an unchanged native size move", 8);
+                if (failure != null) throw new InvalidOperationException("Unchanged native resize interrupted page-turn sequencing.", failure);
+                Require(ReadPhysicalRectangle(hwnd).Equals(window),
+                    $"Unchanged native resize leaves the exact HWND bounds and three clean frames at source {origin.FirstOffset}.");
+            }
+            finally
+            {
+                reader.Dispatcher.Hooks.OperationCompleted -= AfterDispatch;
+                CompositionTarget.Rendering -= ObserveFrame;
+                Console.WriteLine($"Unchanged native resize: interrupted {interrupted != null}, exited {resizeReleased}, resumed {resumed}, " +
+                    $"settled frames {finalFrames}, pending {Read<int>(pending, "Count")}, source {CurrentSource()}.");
+            }
+        }
 
         async Task ChoosePaperTurn()
         {
