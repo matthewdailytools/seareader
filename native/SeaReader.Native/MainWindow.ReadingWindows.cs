@@ -54,11 +54,12 @@ public partial class MainWindow
         Activated += (_, _) => UpdateReaderClosePointerRouting();
         Deactivated += (_, _) => StopReaderClosePointerRouting();
         Closed += (_, _) => StopReaderClosePointerRouting();
-        CloseReaderFullScreenButton.IsVisibleChanged += (_, _) =>
+        CloseReaderWindowButton.IsVisibleChanged += (_, _) =>
         {
-            if (CloseReaderFullScreenButton.IsVisible) UpdateReaderClosePointerRouting();
+            if (CloseReaderWindowButton.IsVisible) UpdateReaderClosePointerRouting();
             else StopReaderClosePointerRouting();
         };
+        CloseReaderWindowButton.Visibility = Visibility.Visible;
         ReaderCloseWindowMenu.Visibility = Visibility.Visible;
         if (!dedicatedBook.Format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
             Width = ReaderPageGeometry.DefaultReaderWindowWidth;
@@ -81,11 +82,11 @@ public partial class MainWindow
 
     private void OnCloseReaderWindow(object sender, RoutedEventArgs e) => CloseActiveReaderWindow();
 
-    private bool IsReaderCloseControl(object? source) => ReferenceEquals(source, CloseReaderFullScreenButton) ||
-        source is Visual element && CloseReaderFullScreenButton.IsAncestorOf(element);
+    private bool IsReaderCloseControl(object? source) => ReferenceEquals(source, CloseReaderWindowButton) ||
+        source is Visual element && CloseReaderWindowButton.IsAncestorOf(element);
 
-    private bool CanRouteReaderClosePointer => isDedicatedReader && IsActive && !closing && IsReaderFullScreen &&
-        CloseReaderFullScreenButton.IsVisible && CloseReaderFullScreenButton.IsEnabled;
+    private bool CanRouteReaderClosePointer => isDedicatedReader && IsActive && !closing &&
+        CloseReaderWindowButton.IsVisible && CloseReaderWindowButton.IsEnabled;
 
     private void UpdateReaderClosePointerRouting()
     {

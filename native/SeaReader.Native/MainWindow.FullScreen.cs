@@ -200,7 +200,6 @@ public partial class MainWindow
         ReaderFullScreenMenu.Header = label;
         AutomationProperties.SetName(ReaderFullScreenMenu, label);
         ExitReaderFullScreenButton.Visibility = IsReaderFullScreen ? Visibility.Visible : Visibility.Collapsed;
-        CloseReaderFullScreenButton.Visibility = IsReaderFullScreen && isDedicatedReader ? Visibility.Visible : Visibility.Collapsed;
         if (!IsReaderFullScreen) UpdateNativeReaderCaption();
         UpdateReaderHeaderVisibility();
         UpdateReaderHeaderDensity(ReaderSurface.ActualWidth);

@@ -24,7 +24,8 @@ public partial class MainWindow
     private const double ReaderCaptionTitleGap = 10;
     private const double ReaderCaptionButtonGap = 10;
     private const double ReaderHeaderPopupInset = 8;
-    private const double FullScreenCloseInset = 52;
+    private const double ReaderCloseButtonInset = 52;
+    private const double ReaderCloseButtonGap = 8;
     private const int NonClientMouseMove = 0x00a0;
     private const int NonClientLeftButtonDown = 0x00a1;
     private const int NonClientRightButtonDown = 0x00a4;
@@ -95,6 +96,9 @@ public partial class MainWindow
                 : 3 * SystemParameters.WindowCaptionButtonWidth + SystemParameters.WindowResizeBorderThickness.Right;
         }
         readerCaptionButtonsInset = inset;
+        CloseReaderWindowButton.HorizontalAlignment = IsReaderFullScreen ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        CloseReaderWindowButton.Margin = IsReaderFullScreen ? new Thickness(0, 10, 12, 0) :
+            new Thickness(12, HasIntegratedReaderCaption ? 5 : 10, 0, 0);
     }
 
     private void UpdateReaderCaptionArrangement()
@@ -104,8 +108,9 @@ public partial class MainWindow
         var titleWidth = Math.Clamp(MeasureTitleWidth(ReaderTitle), ReaderCaptionMinimumTitleWidth, ReaderCaptionInlineTitleWidth);
         var split = HasPersistentReaderTitle && SameRowReaderTitleWidth(width) < titleWidth;
         var top = split ? ReaderCaptionHeight - ReaderCaptionContentHeight + 2 : 0;
+        var leading = split ? 0 : ReaderLeadingCloseInset;
         var trailing = split ? 0 : ReaderHeaderNativeInset(width);
-        ReaderLeadingTools.Margin = new Thickness(0, top, 0, 0);
+        ReaderLeadingTools.Margin = new Thickness(leading, top, 0, 0);
         ReaderTrailingTools.Margin = new Thickness(0, top, trailing, 0);
         if (split == splitReaderCaption)
         {
@@ -123,9 +128,13 @@ public partial class MainWindow
         ? Math.Max(0, readerCaptionButtonsInset + ReaderCaptionButtonGap - (ReaderSurface.ActualWidth - headerWidth) / 2)
         : 0;
 
+    private double ReaderLeadingCloseInset => HasIntegratedReaderCaption && isDedicatedReader
+        ? CloseReaderWindowButton.Width + ReaderCloseButtonGap : 0;
+
     private double SameRowReaderTitleWidth(double headerWidth)
     {
-        var side = Math.Max(ReaderLeadingTools.ActualWidth, ReaderTrailingTools.ActualWidth + ReaderHeaderNativeInset(headerWidth));
+        var side = Math.Max(ReaderLeadingTools.ActualWidth + ReaderLeadingCloseInset,
+            ReaderTrailingTools.ActualWidth + ReaderHeaderNativeInset(headerWidth));
         return Math.Max(0, headerWidth - 2 * (side + ReaderCaptionTitleGap));
     }
 
@@ -134,7 +143,7 @@ public partial class MainWindow
         var tools = HeaderControlsVisible;
         var revealing = tools && ReaderLeadingTools.Visibility != Visibility.Visible;
         var persistentTitle = HasPersistentReaderTitle;
-        var headerInset = IsReaderFullScreen && isDedicatedReader ? FullScreenCloseInset : 12;
+        var headerInset = !HasIntegratedReaderCaption && isDedicatedReader ? ReaderCloseButtonInset : 12;
         ReaderHeader.Margin = new Thickness(headerInset, HasIntegratedReaderCaption ? 0 : 10, headerInset, 0);
         ReaderHeader.Visibility = tools || persistentTitle ? Visibility.Visible : Visibility.Collapsed;
         ReaderHeaderToolsRow.Height = tools && splitReaderCaption ? GridLength.Auto : new GridLength(0);

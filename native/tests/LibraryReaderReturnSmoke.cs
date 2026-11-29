@@ -253,26 +253,26 @@ internal static partial class ReaderStartupSpreadSmoke
         var normalBounds = ReadPhysicalRectangle(handle);
         var monitor = ReadPhysicalRectangle(handle, monitor: true);
         Require(!normalBounds.Equals(monitor), "The original reader placement is an ordinary window smaller than the monitor.");
-        var closeFullScreen = Named<Button>(reader, "CloseReaderFullScreenButton");
+        var closeWindow = Named<Button>(reader, "CloseReaderWindowButton");
         var exitFullScreen = Named<Button>(reader, "ExitReaderFullScreenButton");
         var more = Named<Button>(reader, "ReaderToolsButton");
         var stage = Named<FrameworkElement>(reader, "ReaderSurface");
-        Require(!closeFullScreen.IsVisible && !exitFullScreen.IsVisible,
-            "Dedicated full-screen actions are hidden in the normal reading window.");
+        Require(!exitFullScreen.IsVisible, "Exit Full Screen stays hidden in an ordinary reader window.");
+        CheckWindowedClose(reader, handle);
         PressKey(handle, 0x7a); // VK_F11
         await Wait(() => Read<bool>(reader, "IsReaderFullScreen") && !Read<bool>(reader, "switchingReaderFullScreen") &&
             ReadPhysicalRectangle(handle).Equals(monitor), "The actual target window enters monitor-sized full-screen before closing", 8);
-        Require(closeFullScreen.IsVisible && closeFullScreen.IsEnabled && !exitFullScreen.IsVisible && !more.IsVisible &&
+        Require(closeWindow.IsVisible && closeWindow.IsEnabled && !exitFullScreen.IsVisible && !more.IsVisible &&
             Call(reader, "ReadHoveredControls", new Point(3, 3))?.ToString() == "Header",
             "The full-screen reader has a direct Close Window target before revealing its tools.");
-        var quietBounds = Bounds(stage, closeFullScreen);
-        var closePeer = new ButtonAutomationPeer(closeFullScreen);
+        var quietBounds = Bounds(stage, closeWindow);
+        var closePeer = new ButtonAutomationPeer(closeWindow);
         var center = quietBounds.Location + new Vector(quietBounds.Width / 2, quietBounds.Height / 2);
         var quietHit = stage.InputHitTest(center) as DependencyObject;
         Require(closePeer.GetName() == "关闭阅读窗口" && closePeer.GetAcceleratorKey() == "Ctrl+W" &&
             new Rect(stage.RenderSize).Contains(quietBounds) && quietBounds.Width >= 28 && quietBounds.Height >= 28 &&
             quietBounds.Top <= 24 && quietBounds.Right >= stage.ActualWidth - 28 &&
-            quietHit != null && (ReferenceEquals(quietHit, closeFullScreen) || closeFullScreen.IsAncestorOf(quietHit)),
+            quietHit != null && (ReferenceEquals(quietHit, closeWindow) || closeWindow.IsAncestorOf(quietHit)),
             $"The quiet Close Window control exposes Ctrl+W and a directly clickable target at the top right {quietBounds}.");
 
         var beforeTurn = ReaderSource(reader);
@@ -285,8 +285,8 @@ internal static partial class ReaderStartupSpreadSmoke
 
         if (!more.IsVisible) PressKey(handle, 0x75); // VK_F6
         await Wait(() => more.IsVisible && more.IsEnabled && exitFullScreen.IsVisible && exitFullScreen.IsEnabled &&
-            closeFullScreen.IsVisible && closeFullScreen.IsEnabled, "Actual F6 reveals Exit and More while the direct Close stays visible", 5);
-        var closeBounds = Bounds(stage, closeFullScreen);
+            closeWindow.IsVisible && closeWindow.IsEnabled, "Actual F6 reveals Exit and More while the direct Close stays visible", 5);
+        var closeBounds = Bounds(stage, closeWindow);
         var exitBounds = Bounds(stage, exitFullScreen);
         Require(new Rect(stage.RenderSize).Contains(closeBounds) && !closeBounds.IntersectsWith(exitBounds) && closeBounds == quietBounds,
             $"Revealing the toolbar leaves the direct Close target stationary and separate from Exit ({closeBounds}, {exitBounds}).");
@@ -341,27 +341,133 @@ internal static partial class ReaderStartupSpreadSmoke
             "The new reader restores its last windowed rectangle and visibly resumes the page saved at full-screen close", 8);
         await ActivateReader(reopened, reopenedHandle);
 
-        var aa = Named<Button>(reopened, "AppearanceButton");
-        if (!aa.IsVisible) PressKey(reopenedHandle, 0x75);
+        (reopened.Width, reopened.Height) = (400, 540);
+        await Wait(() => Math.Abs(reopened.ActualWidth - 400) < 3 && Math.Abs(reopened.ActualHeight - 540) < 3 &&
+            !Named<FrameworkElement>(reopened, "ReaderResizeSurface").IsVisible && !Read<bool>(reopened, "moving") &&
+            !Read<bool>(reopened, "turningPage") && !Named<Button>(reopened, "ReaderToolsButton").IsVisible,
+            "The reopened reader is genuinely narrow and its ordinary toolbar remains quiet", 6);
+        var ordinaryClose = CheckWindowedClose(reopened, reopenedHandle);
+        var ordinarySource = ReaderSource(reopened) ?? throw new InvalidOperationException("Cannot capture the ordinary window's reading point.");
+        await WaitForClosed(reopened, () => ClickOrdinaryClose(reopened, ordinaryClose));
+        Require(Handle(reopened) == 0 && ReaderFor(target) == null && Survivors(),
+            "One direct mouse click on the quiet ordinary Close control closes only its owning reader.");
+        using (var position = JsonDocument.Parse(await store.GetPositionAsync(target.Id) ?? throw new InvalidOperationException("The ordinary close did not save progress.")))
+            Require(position.RootElement.GetProperty("textPosition").GetProperty("sourceOffset").GetInt32() == ordinarySource,
+                $"The ordinary Close button flushes its latest original source {ordinarySource} to SQLite.");
+
+        Require(await (Task<bool>)Call(manager, "OpenReaderAsync", target)!, "The same title reopens after the ordinary button closes its reader.");
+        var reopenedForShortcut = ReaderFor(target) ?? throw new InvalidOperationException("The title did not reopen for the existing popup shortcut check.");
+        var shortcutHandle = Handle(reopenedForShortcut);
+        await ActivateReader(reopenedForShortcut, shortcutHandle);
+        var aa = Named<Button>(reopenedForShortcut, "AppearanceButton");
+        if (!aa.IsVisible) PressKey(shortcutHandle, 0x75);
         await Wait(() => aa.IsVisible && aa.IsEnabled, "The reopened reader has its normal Aa title-bar action", 5);
         Invoke(aa);
-        var popup = Named<Popup>(reopened, "AppearancePopup");
-        var slider = Named<Slider>(reopened, "FontSizeSlider");
+        var popup = Named<Popup>(reopenedForShortcut, "AppearancePopup");
+        var slider = Named<Slider>(reopenedForShortcut, "FontSizeSlider");
         await Wait(() => popup.IsOpen && slider.IsKeyboardFocusWithin && PresentationSource.FromVisual(slider) is HwndSource,
             "The opened Aa popup owns real keyboard focus on its separate HWND", 5);
         var popupHandle = ((HwndSource)PresentationSource.FromVisual(slider)!).Handle;
-        Require(popupHandle != reopenedHandle, "The close shortcut is sent to the actual settings-popup HWND.");
-        await WaitForClosed(reopened, () => ModifiedKey(reopened, popupHandle, Key.W, ModifierKeys.Control));
-        Require(Handle(reopened) == 0 && ReaderFor(target) == null && Survivors(),
+        Require(popupHandle != shortcutHandle, "The close shortcut is sent to the actual settings-popup HWND.");
+        await WaitForClosed(reopenedForShortcut, () => ModifiedKey(reopenedForShortcut, popupHandle, Key.W, ModifierKeys.Control));
+        Require(Handle(reopenedForShortcut) == 0 && ReaderFor(target) == null && Survivors(),
             "Native Ctrl+W from the focused Aa popup closes only the owning reader and keeps the library and other reader open.");
+
+        static Button CheckWindowedClose(MainWindow window, nint hwnd)
+        {
+            var view = Named<FrameworkElement>(window, "ReaderSurface");
+            var button = Named<Button>(window, "CloseReaderWindowButton");
+            var bounds = Bounds(view, button);
+            var center = bounds.Location + new Vector(bounds.Width / 2, bounds.Height / 2);
+            var hit = view.InputHitTest(center) as DependencyObject;
+            var peer = new ButtonAutomationPeer(button);
+            Require(button.IsVisible && button.IsEnabled && new Rect(view.RenderSize).Contains(bounds) &&
+                bounds.Width >= 28 && bounds.Height >= 28 && bounds.Left <= 25 && bounds.Top <= 24 &&
+                peer.GetName() == "关闭阅读窗口" && peer.GetAcceleratorKey() == "Ctrl+W" &&
+                hit != null && (ReferenceEquals(hit, button) || button.IsAncestorOf(hit)) && Hit(center) == 1,
+                $"Ordinary Close is a visible, accessible WPF client target at {bounds} in {view.RenderSize}.");
+
+            var nativeButtons = new HashSet<int>();
+            double leftmostNative = double.PositiveInfinity;
+            for (var y = 5; y < 42; y += 4)
+            for (var x = (int)view.ActualWidth - 4; x >= Math.Max(0, view.ActualWidth - 250); x -= 4)
+            {
+                var role = Hit(new Point(x, y));
+                if (role is not (8 or 9 or 20)) continue;
+                nativeButtons.Add(role);
+                leftmostNative = Math.Min(leftmostNative, x);
+            }
+            Require(nativeButtons.SetEquals([8, 9, 20]) && bounds.Right < leftmostNative,
+                $"The left ordinary action coexists with separate right-side native Minimize, Maximize and Close hits. Button right {bounds.Right:F1}, " +
+                $"first native hit {leftmostNative:F1}, roles [{string.Join(", ", nativeButtons)}].");
+            return button;
+
+            int Hit(Point point)
+            {
+                var screen = view.PointToScreen(point);
+                var packed = unchecked((int)((uint)(ushort)(int)screen.X | (uint)(ushort)(int)screen.Y << 16));
+                return (int)SendResizeMessage(hwnd, 0x0084, 0, packed); // WM_NCHITTEST
+            }
+        }
+
+        static Task ClickOrdinaryClose(MainWindow window, Button button)
+        {
+            var hwnd = Handle(window);
+            var input = (HwndSource)PresentationSource.FromVisual(button)!;
+            var root = (UIElement)input.RootVisual!;
+            var point = button.TranslatePoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2), root);
+            var client = input.CompositionTarget!.TransformToDevice.Transform(point);
+            var assembly = typeof(InputManager).Assembly;
+            var reportType = assembly.GetType("System.Windows.Input.RawMouseInputReport", throwOnError: true)!;
+            var actions = assembly.GetType("System.Windows.Input.RawMouseActions", throwOnError: true)!;
+            var inputMode = assembly.GetType("System.Windows.Input.InputMode", throwOnError: true)!;
+            var argsType = assembly.GetType("System.Windows.Input.InputReportEventArgs", throwOnError: true)!;
+            var route = (RoutedEvent)typeof(InputManager).GetField("PreviewInputReportEvent", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+            var provider = typeof(HwndSource).GetMethod("GetInputProvider", Members)!.Invoke(input, [typeof(MouseDevice)])!;
+            var privateCapture = provider.GetType().GetField("_isDwmProcess", Members)!;
+            var originalCapture = privateCapture.GetValue(provider);
+            var keyboard = new byte[256];
+            Require(GetPrivateKeyboardState(keyboard), "The ordinary-click probe reads its isolated input state.");
+            var timestamp = Environment.TickCount;
+            try
+            {
+                privateCapture.SetValue(provider, true);
+                Report("Activate, AbsoluteMove");
+                var state = (byte[])keyboard.Clone();
+                state[0x01] |= 0x80;
+                Require(SetPrivateKeyboardState(state), "The isolated queue records the left mouse press.");
+                Report("Button1Press");
+                Require(button.IsPressed && Handle(window) == hwnd,
+                    "The ordinary WPF Close button receives the actual mouse press and waits for release.");
+                state[0x01] &= 0x7f;
+                Require(SetPrivateKeyboardState(state), "The isolated queue records the left mouse release.");
+                Report("Button1Release");
+                return Task.CompletedTask;
+            }
+            finally
+            {
+                privateCapture.SetValue(provider, originalCapture);
+                SetPrivateKeyboardState(keyboard);
+            }
+
+            void Report(string action)
+            {
+                var report = Activator.CreateInstance(reportType, Members, null,
+                    [Enum.Parse(inputMode, "Foreground"), timestamp++, input, Enum.Parse(actions, action),
+                        (int)Math.Round(client.X), (int)Math.Round(client.Y), 0, (nint)0], null)!;
+                var args = (InputEventArgs)Activator.CreateInstance(argsType, Members, null, [null, report], null)!;
+                args.RoutedEvent = route;
+                InputManager.Current.ProcessInput(args);
+            }
+        }
 
         async Task<bool> CapturedCloseGesture(FrameworkElement popupElement, Popup? popup, bool releaseOnClose,
             bool allowUnavailableCapture = false)
         {
             var popupSource = (HwndSource)PresentationSource.FromVisual(popupElement)!;
-            var ownerSource = (HwndSource)PresentationSource.FromVisual(closeFullScreen)!;
+            var ownerSource = (HwndSource)PresentationSource.FromVisual(closeWindow)!;
             var popupRoot = (UIElement)popupSource.RootVisual!;
-            var closePoint = closeFullScreen.PointToScreen(new Point(closeFullScreen.ActualWidth / 2, closeFullScreen.ActualHeight / 2));
+            var closePoint = closeWindow.PointToScreen(new Point(closeWindow.ActualWidth / 2, closeWindow.ActualHeight / 2));
             var releasePoint = releaseOnClose ? closePoint : stage.PointToScreen(new Point(stage.ActualWidth / 2, stage.ActualHeight / 2));
             var assembly = typeof(InputManager).Assembly;
             var reportType = assembly.GetType("System.Windows.Input.RawMouseInputReport", throwOnError: true)!;
@@ -400,12 +506,12 @@ internal static partial class ReaderStartupSpreadSmoke
                 var hasExpectedCapture = ReferenceEquals(Mouse.Captured, expected);
                 var rootPosition = Mouse.GetPosition(popupRoot);
                 var rootHit = popupRoot.InputHitTest(rootPosition);
-                var closePosition = Mouse.GetPosition(closeFullScreen);
-                var hitsClose = new Rect(closeFullScreen.RenderSize).Contains(closePosition);
+                var closePosition = Mouse.GetPosition(closeWindow);
+                var hitsClose = new Rect(closeWindow.RenderSize).Contains(closePosition);
                 var details = $"capture={Mouse.Captured?.GetType().Name ?? "none"} expected={expected.GetType().Name} same={hasExpectedCapture}; " +
                     $"source={popupSource.Handle:X}, active pointer source={(Mouse.PrimaryDevice.ActiveSource as HwndSource)?.Handle:X}; " +
                     $"target screen={closePoint}, popup root={rootPosition}/{popupRoot.RenderSize} hit={rootHit?.GetType().Name ?? "none"}, " +
-                    $"Close={closePosition}/{closeFullScreen.RenderSize} hit={hitsClose}.";
+                    $"Close={closePosition}/{closeWindow.RenderSize} hit={hitsClose}.";
                 if (allowUnavailableCapture && (!hasExpectedCapture || rootHit != null || !hitsClose))
                 {
                     Console.WriteLine($"The isolated desktop did not establish the Aa captured-mouse precondition. {details}");
