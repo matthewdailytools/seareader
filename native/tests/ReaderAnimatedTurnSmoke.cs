@@ -116,7 +116,7 @@ internal static partial class ReaderStartupSpreadSmoke
                         throw new InvalidOperationException($"Paper bitmap, live destination or progress changed before the fold completed at {progress:F3}.");
                     active.Progress = progress;
                     active.Frames++;
-                    if (turns.Count < 3 && !active.InputSubmitted && progress is >= .12 and < .72)
+                    if (turns.Count < 3 && !active.InputSubmitted && progress < .94)
                         QueueDuringAnimation(active, turns.Count == 1 ? next : previous, turns.Count == 1 ? 1 : -1);
                 }
                 catch (Exception error) { failure = error; }
@@ -137,6 +137,7 @@ internal static partial class ReaderStartupSpreadSmoke
                             Read<int>(firstRequest, "Value") != direction || CurrentSource() != active.Destination.FirstOffset)
                             throw new InvalidOperationException($"The accepted {edge.Name} request did not wait behind the old fold at {active.Progress:F3}.");
                         active.InputQueued = true;
+                        Console.WriteLine($"Animated TXT accepted {edge.Name} behind the current fold at {active.Progress:F3}.");
                     }
                     catch (Exception error) { failure = error; }
                 }, DispatcherPriority.Input);
@@ -152,7 +153,15 @@ internal static partial class ReaderStartupSpreadSmoke
                     $"Animated TXT kept each outgoing frame through its fold and exact source sequence {first.FirstOffset} → " +
                     string.Join(" → ", turns.Select(turn => turn.Destination.FirstOffset)) + ".");
             }
-            finally { CompositionTarget.Rendering -= Observe; }
+            finally
+            {
+                CompositionTarget.Rendering -= Observe;
+                Console.WriteLine("Animated TXT frames: " + string.Join("; ", turns.Select(turn =>
+                    $"{turn.Destination.FirstOffset}: {turn.Frames} frames, max {turn.Progress:F3}, " +
+                    $"submitted {turn.InputSubmitted}, queued {turn.InputQueued}")) +
+                    $". Pending {Read<int>(pending, "Count")}, has frame {Read<bool>(surface, "HasFrame")}, " +
+                    $"turn busy {Read<bool>(reader, "turningPage")}, source {CurrentSource()}.");
+            }
         }
         finally { animationCache?.SetValue(null, systemAnimations); }
 
