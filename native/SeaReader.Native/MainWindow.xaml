@@ -81,8 +81,43 @@
             <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
             <Setter Property="MinWidth" Value="32"/>
             <Setter Property="MinHeight" Value="30"/>
-            <Setter Property="Padding" Value="6,2"/>
-            <Setter Property="Margin" Value="1,0"/>
+            <Setter Property="Padding" Value="5,2"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ToolSurface" Background="{TemplateBinding Background}" CornerRadius="6"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ToolSurface" Property="Background" Value="{DynamicResource HoverSurface}"/>
+                                <Setter TargetName="ToolSurface" Property="BorderBrush" Value="{DynamicResource ReaderHeaderOutline}"/>
+                            </Trigger>
+                            <Trigger Property="AutomationProperties.ItemStatus" Value="已打开">
+                                <Setter TargetName="ToolSurface" Property="BorderBrush" Value="{DynamicResource AccentInk}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ToolSurface" Property="BorderBrush" Value="{DynamicResource AccentInk}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ToolSurface" Property="BorderBrush" Value="{DynamicResource AccentInk}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ToolSurface" Property="Opacity" Value=".5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="AutomationProperties.ItemStatus" Value="已打开">
+                    <Setter Property="Background" Value="{DynamicResource HoverSurface}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentInk}"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="ReaderHeaderGroup" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource ReaderHeaderSurface}"/>
@@ -1214,33 +1249,49 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Border x:Name="ReaderLeadingTools" Style="{StaticResource ReaderHeaderGroup}" HorizontalAlignment="Left"
-                            VerticalAlignment="Center" SizeChanged="OnReaderHeaderSizeChanged">
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="ReaderLibraryButton" Style="{StaticResource ReaderHeaderAction}" Click="OnBack" Content="书库"
+                    <StackPanel x:Name="ReaderLeadingTools" Orientation="Horizontal" HorizontalAlignment="Left"
+                                VerticalAlignment="Center" SizeChanged="OnReaderHeaderSizeChanged">
+                        <Border Style="{StaticResource ReaderHeaderGroup}">
+                            <Button x:Name="ReaderLibraryButton" Style="{StaticResource ReaderHeaderAction}" Click="OnBack"
                                     AutomationProperties.Name="打开书库" ToolTip="返回书库">
-                                <Button.ContentTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE72B;"/>
-                                            <TextBlock Text="{Binding}" VerticalAlignment="Center" Margin="5,0,0,0">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
-                                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </Button.ContentTemplate>
+                                <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE72B;"/>
                             </Button>
-                            <Button x:Name="ContentsButton" Style="{StaticResource ReaderHeaderAction}" Tag="Contents"
+                        </Border>
+                        <Border x:Name="ReaderNavigationTools" Margin="6,0,0,0">
+                          <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource ReaderHeaderGroup}">
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Visibility, ElementName=ContentsButton}" Value="Collapsed"/>
+                                            <Condition Binding="{Binding Visibility, ElementName=BookmarkListButton}" Value="Collapsed"/>
+                                            <Condition Binding="{Binding Visibility, ElementName=NotesButton}" Value="Collapsed"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                          </Border.Style>
+                          <StackPanel Orientation="Horizontal">
+                            <Button x:Name="ContentsButton" Tag="Contents"
                                     Click="OnPanelButton" Content="目录"
                                     AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource Self}}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource ReaderHeaderAction}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsVisible, ElementName=ContentsPanel}" Value="True">
+                                                <Setter Property="AutomationProperties.ItemStatus" Value="已打开"/>
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="PdfPages"/>
+                                                    <Condition Binding="{Binding IsVisible, ElementName=PdfNavigationPanel}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="AutomationProperties.ItemStatus" Value="已打开"/>
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <Button.ContentTemplate>
                                     <DataTemplate>
                                         <TextBlock>
@@ -1265,8 +1316,6 @@
                                     <Style TargetType="Button" BasedOn="{StaticResource ReaderHeaderAction}">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsVisible, ElementName=BookmarksPanel}" Value="True">
-                                                <Setter Property="Background" Value="{DynamicResource HoverSurface}"/>
-                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentInk}"/>
                                                 <Setter Property="AutomationProperties.ItemStatus" Value="已打开"/>
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -1277,16 +1326,26 @@
                                       StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       Data="M1.5,2.5 H7.5 V13.5 L4.5,11 L1.5,13.5 Z M10,4 H14.5 M10,7.5 H14.5 M10,11 H14.5"/>
                             </Button>
-                            <Button x:Name="NotesButton" Style="{StaticResource ReaderHeaderAction}"
+                            <Button x:Name="NotesButton"
                                     Tag="Notes" Click="OnPanelButton" ToolTip="查看本书的标注与笔记（Ctrl+Shift+N）"
                                     AutomationProperties.Name="标注与笔记" AutomationProperties.AcceleratorKey="Ctrl+Shift+N">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource ReaderHeaderAction}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsVisible, ElementName=NotesPanel}" Value="True">
+                                                <Setter Property="AutomationProperties.ItemStatus" Value="已打开"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE70B;"/>
                             </Button>
-                        </StackPanel>
-                    </Border>
+                          </StackPanel>
+                        </Border>
+                    </StackPanel>
                     <TextBlock x:Name="ReaderTitle" Grid.ColumnSpan="3" TextAlignment="Center" HorizontalAlignment="Center"
                                TextTrimming="CharacterEllipsis" Visibility="Collapsed" VerticalAlignment="Center"
-                               IsHitTestVisible="False" FontSize="13" FontWeight="Medium" SizeChanged="OnReaderTitleSizeChanged"
+                               IsHitTestVisible="False" FontSize="13.5" FontWeight="SemiBold" SizeChanged="OnReaderTitleSizeChanged"
                                Binding.TargetUpdated="OnReaderTitleChanged">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -1303,9 +1362,18 @@
                                 VerticalAlignment="Center" Background="Transparent" SizeChanged="OnReaderHeaderSizeChanged">
                         <Border Style="{StaticResource ReaderHeaderGroup}">
                           <StackPanel Orientation="Horizontal">
-                            <Button x:Name="AppearanceButton" Style="{StaticResource ReaderHeaderAction}" Click="OnToggleAppearance" Content="排版"
+                            <Button x:Name="AppearanceButton" Click="OnToggleAppearance" Content="排版"
                                     AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource Self}}"
                                     ToolTip="打开阅读排版和外观">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource ReaderHeaderAction}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsOpen, ElementName=AppearancePopup}" Value="True">
+                                                <Setter Property="AutomationProperties.ItemStatus" Value="已打开"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <Button.ContentTemplate>
                                     <DataTemplate>
                                         <TextBlock FontWeight="SemiBold" IsHitTestVisible="False">
@@ -1325,15 +1393,33 @@
                                     </DataTemplate>
                                 </Button.ContentTemplate>
                             </Button>
-                            <Button x:Name="SearchButton" Style="{StaticResource ReaderHeaderAction}" Tag="Search" Click="OnPanelButton"
+                            <Button x:Name="SearchButton" Tag="Search" Click="OnPanelButton"
                                     ToolTip="查找书中文字或跳到页码（Ctrl+F）" AutomationProperties.Name="搜索"
                                     AutomationProperties.AcceleratorKey="Ctrl+F">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource ReaderHeaderAction}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsVisible, ElementName=SearchPanel}" Value="True">
+                                                <Setter Property="AutomationProperties.ItemStatus" Value="已打开"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE721;"/>
                             </Button>
-                            <Button x:Name="ReaderToolsButton" Style="{StaticResource ReaderHeaderAction}" Click="OnReaderTools"
+                            <Button x:Name="ReaderToolsButton" Click="OnReaderTools"
                                     ContextMenuOpening="OnReaderToolsOpening" ContextMenuService.Placement="Custom"
                                     ContextMenuService.PlacementTarget="{Binding ElementName=ReaderSurface}"
                                     ToolTip="更多阅读工具" AutomationProperties.Name="更多阅读工具">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource ReaderHeaderAction}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource Self}}" Value="True">
+                                                <Setter Property="AutomationProperties.ItemStatus" Value="已打开"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <Button.ContextMenu>
                                     <ContextMenu Opened="OnReaderToolsOpened" Closed="OnReaderToolsClosed"
                                                  AutomationProperties.Name="更多阅读工具"
@@ -1383,7 +1469,7 @@
                             </Button>
                           </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource ReaderHeaderGroup}" Margin="9,0,0,0">
+                        <Border Style="{StaticResource ReaderHeaderGroup}" Margin="6,0,0,0">
                             <Button x:Name="BookmarkButton" Style="{StaticResource ReaderHeaderAction}" Click="OnToggleBookmark"
                                     Content="书签" ToolTip="添加或移除当前位置的书签（Ctrl+D）"
                                     AutomationProperties.Name="添加当前位置为书签" AutomationProperties.AcceleratorKey="Ctrl+D">

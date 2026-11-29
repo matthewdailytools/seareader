@@ -21,8 +21,8 @@ public partial class MainWindow
     private const double ReaderCaptionRailWidth = 1056;
     private const double ReaderCaptionMinimumTitleWidth = 64;
     private const double ReaderCaptionInlineTitleWidth = 144;
-    private const double ReaderCaptionTitleGap = 12;
-    private const double ReaderCaptionButtonGap = 14;
+    private const double ReaderCaptionTitleGap = 10;
+    private const double ReaderCaptionButtonGap = 10;
     private const double ReaderHeaderPopupInset = 8;
     private const int NonClientMouseMove = 0x00a0;
     private const int NonClientLeftButtonDown = 0x00a1;

@@ -89,6 +89,7 @@ internal static class ReaderTitlebarSmoke
             (1120, 650, entry, BookTitle, false),
             (400, 370, entry, BookTitle, true),
             (780, 620, shortEntry, ShortBookTitle, false),
+            (800, 620, entry, BookTitle, false),
             (830, 620, entry, BookTitle, false)
         })
         {
@@ -123,6 +124,8 @@ internal static class ReaderTitlebarSmoke
         var header = Element<FrameworkElement>(reader, "ReaderHeader");
         var title = Element<TextBlock>(reader, "ReaderTitle");
         var leading = Element<FrameworkElement>(reader, "ReaderLeadingTools");
+        var library = Element<Button>(reader, "ReaderLibraryButton");
+        var navigation = Element<FrameworkElement>(reader, "ReaderNavigationTools");
         var trailing = Element<FrameworkElement>(reader, "ReaderTrailingTools");
         var progress = Element<FrameworkElement>(reader, "ReaderToolbar");
         var preview = Element<FrameworkElement>(reader, "ReaderTitlePreview");
@@ -145,6 +148,7 @@ internal static class ReaderTitlebarSmoke
             {
                 1120 => stage.ActualWidth >= 960,
                 780 => stage.ActualWidth is >= 740 and <= 800,
+                800 => stage.ActualWidth is >= 776 and <= 820,
                 830 => stage.ActualWidth is >= 805 and <= 850,
                 _ => stage.ActualWidth is >= 360 and <= 480
             };
@@ -244,15 +248,28 @@ internal static class ReaderTitlebarSmoke
                 : leadingRow == titleRow && trailingRow == titleRow && firstGroup.Right < titleBounds.Left && secondGroup.Left > titleBounds.Right),
                 $"{width} DIP places both tool groups {(split ? "on a row below the title" : "on the same row as the title")}. " +
                 $"Title {titleBounds}, leading {firstGroup}, trailing {secondGroup}.");
-            if (width is 780 or 830)
+            if (width is 780 or 800 or 830)
             {
                 Require(Math.Abs(titleBounds.Left + titleBounds.Width / 2 - stage.ActualWidth / 2) < 2,
                     $"The {(width == 780 ? "short" : "long")} book title remains centered between tool groups at medium width.");
             }
-            if (width == 830)
+            if (width is 800 or 830)
                 Require(titleBounds.Width >= 143, $"The inline long title has a readable centered slot of {titleBounds.Width:F1} DIP.");
             if (width == 1120)
                 Require(titleBounds.Width > 256, $"The wide caption shows a natural long title slot of {titleBounds.Width:F1} DIP.");
+            Require(leading.IsAncestorOf(library) && leading.IsAncestorOf(navigation) && !navigation.IsAncestorOf(library) &&
+                new ButtonAutomationPeer(library).GetName() == "打开书库" &&
+                !VisualChildren<TextBlock>(library).Any(label => label.IsVisible && label.Text.Contains("书库", StringComparison.Ordinal)),
+                $"{width} DIP keeps an icon-only Library action outside the navigation pill with its accessible name.");
+            if (width > 400)
+            {
+                var libraryBounds = Bounds(stage, library);
+                var navigationBounds = Bounds(stage, navigation);
+                Require(navigation.IsVisible && navigation.IsAncestorOf(Element<Button>(reader, "NotesButton")) &&
+                    navigationBounds.Left > libraryBounds.Right &&
+                    Math.Abs(navigationBounds.Top + navigationBounds.Height / 2 - libraryBounds.Top - libraryBounds.Height / 2) < 2,
+                    $"{width} DIP separates the visible Library and navigation targets on one row ({libraryBounds}, {navigationBounds}).");
+            }
             foreach (var name in new[] { "ReaderLibraryButton", "SearchButton", "AppearanceButton", "BookmarkButton", "ReaderToolsButton" })
             {
                 var button = Element<Button>(reader, name);
@@ -303,12 +320,39 @@ internal static class ReaderTitlebarSmoke
                 Press(hwnd, Key.F6);
                 await Wait(() => search.IsKeyboardFocused && ToolsShown(), "F6 moves focus from body to search");
                 Require(!progress.IsVisible, "F6 reveals only the focused toolbar from a quiet reader.");
+                await VerifySearch(search);
                 Press(hwnd, Key.Escape);
                 await Wait(() => Quiet() && body.IsKeyboardFocusWithin, "Escape restores reading focus");
                 CheckGeometry("using keyboard reveal and dismissal");
 
                 await VerifyAppearanceResize();
                 await VerifyMoreMenu();
+            }
+
+            async Task VerifySearch(Button search)
+            {
+                var panel = Element<FrameworkElement>(reader, "SearchPanel");
+                var query = Element<TextBox>(reader, "ReaderSearch");
+                Press(hwnd, Key.Enter);
+                await Wait(() => panel.IsVisible && query.IsKeyboardFocused,
+                    "The actual Search title-bar action opens its query panel and takes keyboard focus");
+                CheckHeaderAction(search, open: true);
+                CheckGeometry("opening Search from the title bar");
+                Press(hwnd, Key.Escape);
+                await Wait(() => !panel.IsVisible && search.IsKeyboardFocused,
+                    "Escape closes Search and restores the actual title-bar launcher focus");
+                CheckHeaderAction(search, open: false);
+                CheckGeometry("closing Search and restoring title-bar focus");
+            }
+
+            void CheckHeaderAction(Button button, bool open)
+            {
+                var status = new ButtonAutomationPeer(button).GetItemStatus();
+                var highlight = ((SolidColorBrush)reader.Resources["HoverSurface"]).Color;
+                var highlighted = button.Background is SolidColorBrush fill && fill.Color == highlight;
+                Require(open ? status == "已打开" && highlighted : string.IsNullOrEmpty(status) && !highlighted,
+                    $"{button.Name} {(open ? "advertises its open panel and uses the themed fill" : "clears its open status and fill")}. " +
+                    $"UI Automation status '{status}', fill {button.Background}.");
             }
 
             async Task VerifyAppearanceResize()
@@ -323,6 +367,7 @@ internal static class ReaderTitlebarSmoke
                 ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
                 await Wait(() => popup.IsOpen && frame.IsVisible && slider.IsKeyboardFocusWithin,
                     "The title-bar Aa action opens a real popup and focuses its size slider");
+                CheckHeaderAction(aa, open: true);
                 var popupHandle = ((HwndSource)PresentationSource.FromVisual(frame)!).Handle;
                 Require(popupHandle != hwnd, "The opened Aa settings have their own HWND.");
 
@@ -349,6 +394,7 @@ internal static class ReaderTitlebarSmoke
                         "Escape closes the real popup and restores the same title-bar Aa focus");
                 }
                 finally { popup.Closed -= OnClosed; }
+                CheckHeaderAction(aa, open: false);
                 CheckGeometry("closing the resized Aa popup");
 
                 async Task<Rect> ReadSettledPopup(int targetWidth, bool splitRow)
@@ -390,6 +436,7 @@ internal static class ReaderTitlebarSmoke
                 ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
                 await Wait(() => menu.IsOpen && menu.IsVisible && PresentationSource.FromVisual(menu) is HwndSource,
                     "The real title-bar More button opens its native menu window");
+                CheckHeaderAction(more, open: true);
                 EnablePrivateMenuInput(menu);
                 Require(menu.IsKeyboardFocusWithin, "More has keyboard focus before resizing the reader.");
                 var menuHandle = ((HwndSource)PresentationSource.FromVisual(menu)!).Handle;
@@ -464,6 +511,7 @@ internal static class ReaderTitlebarSmoke
                         "Escape in the actual More HWND restores focus to the title bar button");
                 }
                 finally { menu.Closed -= OnClosed; }
+                CheckHeaderAction(more, open: false);
                 CheckGeometry("closing More and restoring its launcher focus");
 
                 QueuePress(hwnd, Key.Apps);
@@ -471,6 +519,7 @@ internal static class ReaderTitlebarSmoke
                     SameBounds(PopupBounds(stage, menu), narrow), "The native context-menu key reopens More at the same anchor");
                 EnablePrivateMenuInput(menu);
                 await VerifyPageTurnSubmenu();
+                CheckHeaderAction(more, open: false);
                 Require(!progress.IsVisible, "The native context-menu key uses the same bounded menu and reader focus.");
 
                 async Task VerifyPageTurnSubmenu()

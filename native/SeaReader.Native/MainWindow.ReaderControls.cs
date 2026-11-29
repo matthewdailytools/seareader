@@ -564,7 +564,6 @@ public partial class MainWindow
         UpdateReaderCaptionButtonsInset();
         var compact = width < 560;
         var hideBookmarkList = width < (HasIntegratedReaderCaption ? 900 : 560);
-        ReaderLibraryButton.Tag = HasIntegratedReaderCaption && width < 520;
         if ((compact && NotesButton.IsKeyboardFocusWithin) || (hideBookmarkList && BookmarkListButton.IsKeyboardFocusWithin))
             ReaderToolsButton.Focus();
         NotesButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;

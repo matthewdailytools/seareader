@@ -53,7 +53,6 @@ public partial class MainWindow
         ReaderLoadingText.Text = $"正在打开《{display.Title}》…";
         ReaderLoadingSurface.Visibility = Visibility.Visible;
         LibrarySurface.Visibility = Visibility.Collapsed;
-        ReaderLibraryButton.Content = "书库";
         ReaderLibraryButton.ToolTip = "打开书库窗口（Ctrl+L）";
         AutomationProperties.SetAcceleratorKey(ReaderLibraryButton, "Ctrl+L");
     }
