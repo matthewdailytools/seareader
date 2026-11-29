@@ -258,7 +258,7 @@ public partial class MainWindow
         if (appearance.Layout == layout) return;
         ChangeAppearance(appearance with { Layout = layout });
         UpdateReaderLayoutStatus();
-        readerLayoutWrite = SaveReaderLayoutAfterAsync(readerLayoutWrite, layout);
+        if (appearance.Layout == layout) readerLayoutWrite = SaveReaderLayoutAfterAsync(readerLayoutWrite, layout);
     }
 
     private void SelectCurrentReaderLayout()

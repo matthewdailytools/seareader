@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -12,7 +13,7 @@ using SeaReader.Native;
 internal static partial class ReaderStartupSpreadSmoke
 {
     private readonly record struct FlowSource(int? Chapter, int Offset);
-    private readonly record struct FlowPaper(Rect Primary, Rect? Facing);
+    private readonly record struct FlowPaper(Rect Primary, Rect? Facing, double? SourceTop = null);
 
     private static async Task VerifyFlowSwitch(MainWindow reader, Grid stage, Border paper, Border facingPaper,
         RichTextBox primary, RichTextBox facing, bool crossChapter)
@@ -40,8 +41,6 @@ internal static partial class ReaderStartupSpreadSmoke
         var pagedGeometry = ReadPaper(continuous: false, origin);
         await OpenAa();
         await SwitchFlow(scroll, continuous: true, origin);
-        await Wait(() => Read<ScrollViewer>(reader, "textScroll").ScrollableHeight > 1,
-            $"{fixture} activates a real scrolling viewport", 5);
         await SwitchFlow(page, continuous: false, origin);
         Require(ReadPaper(continuous: false, origin) == pagedGeometry && Read<bool>(reader, "facingSelected"),
             $"{fixture} has the original facing leaf, paper and glyph after an unscrolled round trip.");
@@ -68,6 +67,10 @@ internal static partial class ReaderStartupSpreadSmoke
                 $"Paging after real scrolling keeps the new visible source {moved} in place of the original {origin}.");
         }
         await CloseAa();
+        await Read<Task>(reader, "readerFlowWrite").WaitAsync(TimeSpan.FromSeconds(4));
+        var preference = crossChapter ? "epub-reading-mode" : "txt-reading-mode";
+        Require(await Read<LibraryStore>(reader, "store").GetPreferenceAsync(preference) == "page",
+            $"{fixture} persists the last selected paged preference.");
 
         async Task OpenAa()
         {
@@ -131,12 +134,18 @@ internal static partial class ReaderStartupSpreadSmoke
                     else if (choice.IsChecked == true && Read<bool>(reader, "continuous") == continuous && !Read<bool>(reader, "seekingPosition"))
                     {
                         var current = ReadPaper(continuous, expected);
-                        if (exposed is { } first && first != current)
-                            throw new InvalidOperationException("Reader paper geometry moved after the new flow was first exposed.");
-                        exposed = current;
+                        if (exposed is { } first && !SameVisibleFrame(first, current))
+                            throw new InvalidOperationException($"Reader paper or selected glyph moved after the new flow was first exposed: {first} → {current}.");
+                        if (exposed == null && crossChapter && continuous)
+                        {
+                            var viewport = Read<ScrollViewer>(reader, "textScroll");
+                            Console.WriteLine($"{name} first exposed frame mounts chapter 3 after chapter 2; viewport {viewport.ViewportHeight:F1}, " +
+                                $"extent {viewport.ExtentHeight:F1}, original glyph Y {current.SourceTop:F2} DIP.");
+                        }
+                        exposed ??= current;
                         exposedFrames++;
                     }
-                    else if (ReadPaper(!continuous, expected) != previous)
+                    else if (!SameVisibleFrame(ReadPaper(!continuous, expected), previous))
                         throw new InvalidOperationException("A provisional flow layout was exposed between committed frames.");
                 }
                 catch (Exception error) { failure = error; }
@@ -173,17 +182,24 @@ internal static partial class ReaderStartupSpreadSmoke
             {
                 var viewport = Read<ScrollViewer>(reader, "textScroll");
                 var primaryRows = Rows(reader, "visibleRows");
+                double? sourceTop = null;
                 if (crossChapter)
                 {
-                    var band = Read<IEnumerable>(reader, "DisplayedReflowBands").Cast<object>()
-                        .SingleOrDefault(candidate => Read<int>(candidate, "Chapter") == chapter);
-                    if (band == null) throw new InvalidOperationException("The actual continuous EPUB viewport did not mount the original chapter.");
-                    primaryRows = Rows(band, "Rows");
+                    var bands = Read<IEnumerable>(reader, "DisplayedReflowBands").Cast<object>().ToArray();
+                    var original = Array.FindIndex(bands, candidate => Read<int>(candidate, "Chapter") == chapter);
+                    if (original < 0 || original + 1 >= bands.Length || Read<int>(bands[original + 1], "Chapter") != chapter + 1 ||
+                        !Rows(bands[original + 1], "Rows").Any(row => ReferenceEquals(row.Paragraph.Parent, primary.Document) &&
+                            row.Line.Text.StartsWith("C3-00001", StringComparison.Ordinal)))
+                        throw new InvalidOperationException("The exposed continuous EPUB viewport must already mount chapter 3 adjacent to chapter 2.");
+                    primaryRows = Rows(bands[original], "Rows");
+                    var row = primaryRows.FirstOrDefault(item => item.Line.Offset == expected.Offset);
+                    var glyph = row.Paragraph?.ContentStart.GetCharacterRect(LogicalDirection.Forward) ?? Rect.Empty;
+                    if (glyph.IsEmpty) throw new InvalidOperationException("The original chapter-2 glyph has no visible position.");
+                    sourceTop = primary.TranslatePoint(glyph.TopLeft, stage).Y;
                 }
-                if (viewport.ViewportHeight <= 0 || !SourceOnLeaf(primary, primaryRows, expected.Offset) ||
-                    !crossChapter && viewport.ScrollableHeight <= 1)
+                if (viewport.ViewportHeight <= 0 || viewport.ScrollableHeight <= 1 || !SourceOnLeaf(primary, primaryRows, expected.Offset))
                     throw new InvalidOperationException($"The true continuous viewport does not paint original source {expected}.");
-                return new FlowPaper(Bounds(stage, paper), null);
+                return new FlowPaper(Bounds(stage, paper), null, sourceTop);
             }
 
             var facingPage = Read<object>(reader, "facingPage");
@@ -211,4 +227,8 @@ internal static partial class ReaderStartupSpreadSmoke
             return new FlowSource(Read<int?>(location, "Chapter"), offset is >= 0 ? offset.Value : Read<int>(location, "Offset"));
         }
     }
+
+    private static bool SameVisibleFrame(FlowPaper first, FlowPaper current) =>
+        first.Primary == current.Primary && first.Facing == current.Facing &&
+        (first.SourceTop is double a && current.SourceTop is double b ? Math.Abs(a - b) < 4 : first.SourceTop == current.SourceTop);
 }

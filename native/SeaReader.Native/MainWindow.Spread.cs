@@ -210,6 +210,7 @@ public partial class MainWindow
         if (doublePage == WantsSpread) return false;
         var previous = seekingPosition;
         var opened = book;
+        var session = reading;
         seekingPosition = true;
         try
         {
@@ -225,8 +226,11 @@ public partial class MainWindow
         }
         finally
         {
-            seekingPosition = previous;
-            if (ReferenceEquals(book, opened)) SetProgress();
+            if (ReferenceEquals(reading, session) && session?.IsCancellationRequested != true)
+            {
+                seekingPosition = previous;
+                if (ReferenceEquals(book, opened)) SetProgress();
+            }
         }
     }
 

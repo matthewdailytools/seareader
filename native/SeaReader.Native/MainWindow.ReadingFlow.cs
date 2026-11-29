@@ -4,6 +4,7 @@ public partial class MainWindow
 {
     private string readerFlowPreference = "auto";
     private CancellationTokenSource? readerFlowSwitch;
+    private Task readerFlowWrite = Task.CompletedTask;
 
     private bool PreparingTextReaderFlow => readerFlowSwitch != null && text != null && pdf == null;
 
@@ -14,6 +15,13 @@ public partial class MainWindow
         readerFlowSwitch = null;
         seekingPosition = false;
         FlowButton.IsEnabled = true;
+    }
+
+    private async Task SaveReaderFlowAfterAsync(Task previous, string format, string preference)
+    {
+        await previous;
+        try { await store.SavePreferenceAsync(format.ToLowerInvariant() + "-reading-mode", preference); }
+        catch (Exception error) { if (!closing) ShowStatus(error.Message); }
     }
 
     private bool HasAuthoredReaderFlow => pdf == null && epub is EpubDocument { HasAuthoredReadingFlow: true };

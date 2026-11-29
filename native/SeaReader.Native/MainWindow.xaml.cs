@@ -212,6 +212,7 @@ public partial class MainWindow : Window
         await readingStateWrite;
         await FlushAppearanceAsync();
         await readerLayoutWrite;
+        await readerFlowWrite;
         await pdfViewWrite;
         await libraryPreferenceWrite;
         await libraryManualOrderWrite;
@@ -325,6 +326,7 @@ public partial class MainWindow : Window
         SaveCurrentPosition();
         await FlushPositionAsync();
         await readingStateWrite;
+        await readerFlowWrite;
         if (closing) return;
         ResetReaderFlowSwitch();
         ResetNativeReaderResize();
@@ -833,7 +835,7 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {
                 rewindowQueued = false;
-                if (moving || text == null || !ReferenceEquals(windowDocument, text)) return;
+                if (moving || PreparingTextReaderFlow || text == null || !ReferenceEquals(windowDocument, text)) return;
                 var latest = ReadAnchor();
                 if (NeedsTextWindow(e.VerticalChange)) MoveToText(latest.Offset, latest.Fraction, recenter: true);
             });
@@ -1854,6 +1856,7 @@ public partial class MainWindow : Window
         readerFlowSwitch = session;
         var stageText = PreparingTextReaderFlow;
         OpeningSpread? opening = null;
+        Task? preferenceWrite = null;
         bool IsCurrent() => !closing && !token.IsCancellationRequested && ReferenceEquals(book, open) &&
             ReferenceEquals(readerFlowSwitch, session);
 
@@ -1905,6 +1908,12 @@ public partial class MainWindow : Window
                 if (continuous) await PrepareContinuousReaderFlowAsync(token);
                 else
                 {
+                    ReadingLane.UpdateLayout();
+                    if (doublePage != WantsSpread)
+                    {
+                        if (opening == null && WantsSpread) openingSpread = opening = new OpeningSpread();
+                        if (!await ApplySpreadLayoutAsync(location) || !IsCurrent()) return;
+                    }
                     RetainNavigationTextLocation(location);
                     if (opening != null) await PrepareOpeningSpreadAsync(opening, token);
                     if (!IsCurrent()) return;
@@ -1922,7 +1931,7 @@ public partial class MainWindow : Window
                 if (HasContinuousReflow) reflowStableViewport = location;
             }
             if (focusReader && !AppearancePopup.IsOpen) FocusReadingSurface();
-            await store.SavePreferenceAsync(open.Format.ToLowerInvariant() + "-reading-mode", preference);
+            preferenceWrite = readerFlowWrite = SaveReaderFlowAfterAsync(readerFlowWrite, open.Format, preference);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) { if (IsCurrent()) ShowStatus(error.Message); }
@@ -1939,6 +1948,7 @@ public partial class MainWindow : Window
                 }
             }
         }
+        if (preferenceWrite != null) await preferenceWrite;
     }
 
     private async void OnEncodingChanged(object sender, SelectionChangedEventArgs e)
