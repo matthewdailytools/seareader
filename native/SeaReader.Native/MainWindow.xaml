@@ -355,6 +355,12 @@
                 <SolidColorBrush x:Key="LibraryRecent" Color="#EEF3EA"/>
                 <SolidColorBrush x:Key="LibraryOnAccent" Color="White"/>
                 <SolidColorBrush x:Key="LibraryHomeRule" Color="#CEDBD2"/>
+                <SolidColorBrush x:Key="LibraryHomeSectionSurface" Color="#F9FAF4"/>
+                <LinearGradientBrush x:Key="LibraryHomeSectionBridge" StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Offset="0" Color="#00D0DFD3"/>
+                    <GradientStop Offset=".5" Color="#60D0DFD3"/>
+                    <GradientStop Offset="1" Color="#00D0DFD3"/>
+                </LinearGradientBrush>
                 <LinearGradientBrush x:Key="LibraryHomeCanvasWash" StartPoint="0,0" EndPoint="0,1">
                     <GradientStop Offset="0" Color="#EEF4ED"/>
                     <GradientStop Offset=".8" Color="#F8F7F3"/>
@@ -545,12 +551,28 @@
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
+                <Style x:Key="LibraryHomeSectionFrame" TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Tag, ElementName=LibraryContentScroll}" Value="home">
+                            <Setter Property="Background" Value="{DynamicResource LibraryHomeSectionSurface}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource LibraryHomeRule}"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="Padding" Value="11,9"/>
+                            <Setter Property="CornerRadius" Value="15"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+                <Style x:Key="LibraryHomeBridge" TargetType="Border">
+                    <Setter Property="Height" Value="12"/>
+                    <Setter Property="Margin" Value="14,1"/>
+                    <Setter Property="Background" Value="{DynamicResource LibraryHomeSectionBridge}"/>
+                    <Setter Property="CornerRadius" Value="6"/>
+                    <Setter Property="IsHitTestVisible" Value="False"/>
+                </Style>
                 <Style x:Key="LibraryHomeGoalCard" TargetType="Border">
-                    <Setter Property="Padding" Value="16,13"/>
-                    <Setter Property="BorderThickness" Value="1"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource LibraryHomeRule}"/>
+                    <Setter Property="Padding" Value="17,14"/>
                     <Setter Property="Background" Value="{DynamicResource LibraryPaper}"/>
-                    <Setter Property="CornerRadius" Value="10"/>
+                    <Setter Property="CornerRadius" Value="11"/>
                 </Style>
                 <Style x:Key="LibraryHomeGoalProgress" TargetType="ProgressBar">
                     <Setter Property="Maximum" Value="100"/>
@@ -1091,280 +1113,313 @@
                     </ScrollViewer>
                 </Border>
                 <ScrollViewer Grid.Row="3" x:Name="LibraryContentScroll" HorizontalScrollBarVisibility="Disabled"
-                              VerticalScrollBarVisibility="Auto" Padding="23,18,23,19" Focusable="False">
+                              VerticalScrollBarVisibility="Auto" Focusable="False">
                     <ScrollViewer.Resources>
                         <Style TargetType="ScrollBar" BasedOn="{StaticResource LibraryScrollBar}"/>
                     </ScrollViewer.Resources>
-                    <StackPanel x:Name="LibraryShelf" MaxWidth="1140" HorizontalAlignment="Stretch">
-                        <StackPanel x:Name="LibraryContinueSection" Visibility="Collapsed" Margin="0,0,0,16">
-                            <DockPanel Margin="0,0,0,9">
-                                <Button x:Name="LibraryContinueSeeAll" DockPanel.Dock="Right" Click="OnLibraryContinueSeeAll"
-                                        Style="{StaticResource LibraryRailButton}" Content="查看全部" Visibility="Collapsed"
-                                        AutomationProperties.Name="查看全部继续阅读书籍"/>
-                                <TextBlock Text="继续阅读" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"
-                                           AutomationProperties.HeadingLevel="Level2"/>
-                            </DockPanel>
-                            <ScrollViewer x:Name="LibraryContinueScroll" HorizontalScrollBarVisibility="Auto"
-                                          VerticalScrollBarVisibility="Disabled" Focusable="False" PanningMode="HorizontalOnly"
-                                          ScrollChanged="OnContinueRailScrollChanged" IsVisibleChanged="OnContinueRailVisibilityChanged"
-                                          AutomationProperties.Name="继续阅读书卡" PreviewMouseWheel="OnLibraryContinueWheel">
-                                <ItemsControl x:Name="LibraryContinueList">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid PreviewMouseRightButtonUp="OnContinueBookOrganizer" PreviewKeyDown="OnContinueBookKeyDown">
-                                                <Button x:Name="ContinueBookOpenButton" Click="OnOpenLibraryBook" Style="{StaticResource LibraryResumeButton}"
-                                                        AutomationProperties.Name="{Binding Book.Display.Title, StringFormat='继续阅读 {0}'}"
-                                                        AutomationProperties.HelpText="{Binding Detail}">
-                                                    <DockPanel Margin="0,0,27,0">
-                                                        <ContentControl DockPanel.Dock="Left" Width="44" Height="62" Margin="0,0,10,0"
-                                                                        Content="{Binding Book}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
-                                                        <StackPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Book.Display.Title}" FontWeight="SemiBold" FontSize="14"
-                                                                       TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="42"/>
-                                                            <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource LibraryQuiet}"
-                                                                       TextTrimming="CharacterEllipsis" FontSize="12" Margin="0,3,0,0"/>
-                                                            <ProgressBar x:Name="ContinueBookProgress" Maximum="100"
-                                                                         Value="{Binding Percent, Mode=OneWay, TargetNullValue=0}"
-                                                                         Style="{StaticResource LibraryResumeProgress}" AutomationProperties.Name="阅读进度"/>
-                                                        </StackPanel>
-                                                    </DockPanel>
-                                                </Button>
-                                                <Button x:Name="ContinueBookMoreButton" Click="OnContinueBookOrganizer"
-                                                        Style="{StaticResource LibraryBookOrganizerButton}" ToolTip="继续阅读选项（Shift+F10）"
-                                                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,13,0"
-                                                        AutomationProperties.Name="{Binding Book.Display.Title, StringFormat='《{0}》的继续阅读选项'}"/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </StackPanel>
-                        <Border Height="1" Background="{DynamicResource LibraryHomeRule}" Margin="0,0,0,16"
-                                Visibility="{Binding Visibility, ElementName=LibraryContinueSection}"/>
-                        <Grid Margin="0,0,0,9">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock x:Name="LibraryCollectionTitle" Text="书架" FontSize="19" FontWeight="SemiBold"
-                                           TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level2"/>
-                                <TextBlock x:Name="LibraryCount" Foreground="{DynamicResource LibraryQuiet}" FontSize="12"
-                                           Margin="8,3,0,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="LibrarySelectedCount" Foreground="{DynamicResource LibraryQuiet}" FontSize="12"
-                                           Margin="8,3,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button x:Name="LibrarySeeAll" Click="OnLibrarySeeAll" Style="{StaticResource LibraryRailButton}"
-                                        Content="查看全部" Visibility="Collapsed"/>
-                                <Button x:Name="LibraryBatchCollectionButton" Click="OnLibraryBatchCollection" Style="{StaticResource LibraryRailButton}"
-                                        Padding="6,4" Content="加入收藏" Visibility="Collapsed"/>
-                                <Button x:Name="LibraryViewOptionsButton" Click="OnLibraryViewOptions" Style="{StaticResource LibraryButton}"
-                                        Padding="9,4" Margin="0,1,0,1" MinWidth="50" MinHeight="30" Visibility="Collapsed"
-                                        AutomationProperties.Name="书目显示与排序" AutomationProperties.AcceleratorKey="Alt+V">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="视图"/>
-                                        <Path Width="6" Height="4" Margin="6,0,0,0" VerticalAlignment="Center" Stretch="Fill"
-                                              Stroke="{DynamicResource LibraryQuiet}" StrokeThickness="1.3" StrokeLineJoin="Round"
-                                              Data="M0,0 L3,3 L6,0"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button x:Name="LibraryCollectionActions" Style="{StaticResource LibraryButton}"
-                                        Click="OnLibraryCollectionActions" Visibility="Collapsed" Padding="9,4"
-                                        Margin="5,1,0,1" MinHeight="30" Content="收藏管理"
-                                        AutomationProperties.Name="当前收藏管理"/>
-                            </StackPanel>
-                        </Grid>
-                        <TextBlock x:Name="LibraryManualHint" Visibility="Collapsed" Margin="0,0,0,8" FontSize="12"
-                                   Text="拖动书卡，或选中后按 Ctrl+↑／↓ 调整顺序。" Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap"/>
-                        <local:LibraryBookList x:Name="LibraryList" BorderThickness="0" Background="Transparent" SelectionMode="Extended"
-                                 SelectionChanged="OnLibraryBookSelectionChanged"
-                                 PreviewMouseRightButtonUp="OnLibraryBookMenuPointer"
-                                 PreviewMouseLeftButtonDown="OnLibraryDragPointerDown" PreviewMouseLeftButtonUp="OnLibraryDragPointerUp"
-                                 PreviewMouseMove="OnLibraryDragPointerMove" PreviewDragLeave="OnLibraryBookDragLeave"
-                                 AutomationProperties.Name="书目" KeyboardNavigation.DirectionalNavigation="Contained"
-                                 Foreground="{DynamicResource LibraryInk}" PreviewKeyDown="OnLibraryBookKeyDown">
-                            <ListBox.Template>
-                                <ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate>
-                            </ListBox.Template>
-                            <ListBox.Style>
-                                <Style TargetType="ListBox">
-                                    <Setter Property="ItemsPanel" Value="{StaticResource LibraryShelfGridPanel}"/>
-                                    <Setter Property="ItemTemplate" Value="{StaticResource LibraryShelfGridItem}"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="rows">
-                                            <Setter Property="ItemsPanel" Value="{StaticResource LibraryShelfRowsPanel}"/>
-                                            <Setter Property="ItemTemplate" Value="{StaticResource LibraryShelfRowItem}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ListBox.Style>
-                            <ListBox.GroupStyle>
-                                <GroupStyle>
-                                    <GroupStyle.HeaderTemplate>
-                                        <DataTemplate>
-                                            <DockPanel Margin="0,7,10,8">
-                                                <TextBlock Text="{Binding Name}" DockPanel.Dock="Left" Margin="0,0,12,0"
-                                                           Foreground="{DynamicResource LibraryQuiet}" FontWeight="SemiBold"
-                                                           AutomationProperties.HeadingLevel="Level3"/>
-                                                <Border Background="{DynamicResource LibraryRule}" Height="1" VerticalAlignment="Center"/>
-                                            </DockPanel>
-                                        </DataTemplate>
-                                    </GroupStyle.HeaderTemplate>
-                                    <GroupStyle.ContainerStyle>
-                                        <Style TargetType="GroupItem">
-                                            <Setter Property="Focusable" Value="False"/>
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="GroupItem">
-                                                        <StackPanel>
-                                                            <ContentPresenter/>
-                                                            <ItemsPresenter/>
-                                                        </StackPanel>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                    </GroupStyle.ContainerStyle>
-                                </GroupStyle>
-                            </ListBox.GroupStyle>
-                            <ListBox.ItemContainerStyle>
-                                <Style TargetType="ListBoxItem">
-                                    <Setter Property="AutomationProperties.Name" Value="{Binding Display.Title}"/>
-                                    <Setter Property="Margin" Value="0,0,10,11"/>
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ListBoxItem">
-                                                <Border x:Name="LibraryTile" BorderThickness="1" BorderBrush="{DynamicResource LibraryRule}"
-                                                        Background="{DynamicResource LibraryPaper}" CornerRadius="10">
-                                                    <Grid>
-                                                        <ContentPresenter/>
-                                                        <Border x:Name="ColumnDropMark" Width="3" Margin="0,4" HorizontalAlignment="Left"
-                                                                Background="{DynamicResource LibraryAccent}" CornerRadius="1.5" Visibility="Collapsed"
-                                                                IsHitTestVisible="False"/>
-                                                        <Border x:Name="RowDropMark" Height="3" Margin="4,0" VerticalAlignment="Top"
-                                                                Background="{DynamicResource LibraryAccent}" CornerRadius="1.5" Visibility="Collapsed"
-                                                                IsHitTestVisible="False"/>
-                                                    </Grid>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="Tag" Value="column-before">
-                                                        <Setter TargetName="ColumnDropMark" Property="Visibility" Value="Visible"/>
-                                                    </Trigger>
-                                                    <Trigger Property="Tag" Value="column-after">
-                                                        <Setter TargetName="ColumnDropMark" Property="Visibility" Value="Visible"/>
-                                                        <Setter TargetName="ColumnDropMark" Property="HorizontalAlignment" Value="Right"/>
-                                                    </Trigger>
-                                                    <Trigger Property="Tag" Value="row-before">
-                                                        <Setter TargetName="RowDropMark" Property="Visibility" Value="Visible"/>
-                                                    </Trigger>
-                                                    <Trigger Property="Tag" Value="row-after">
-                                                        <Setter TargetName="RowDropMark" Property="Visibility" Value="Visible"/>
-                                                        <Setter TargetName="RowDropMark" Property="VerticalAlignment" Value="Bottom"/>
-                                                    </Trigger>
-                                                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="rows">
-                                                        <Setter TargetName="LibraryTile" Property="CornerRadius" Value="6"/>
-                                                    </DataTrigger>
-                                                    <Trigger Property="IsSelected" Value="True">
-                                                        <Setter TargetName="LibraryTile" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
-                                                        <Setter TargetName="LibraryTile" Property="Background" Value="{DynamicResource LibrarySelection}"/>
-                                                    </Trigger>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="LibraryTile" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
-                                                    </Trigger>
-                                                    <Trigger Property="IsKeyboardFocused" Value="True">
-                                                        <Setter TargetName="LibraryTile" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="rows">
-                                            <Setter Property="Margin" Value="0,0,0,5"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding ShowFinishedDates, RelativeSource={RelativeSource AncestorType={x:Type local:LibraryBookList}}}" Value="True">
-                                            <Setter Property="AutomationProperties.HelpText" Value="{Binding FinishDateLabel}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ListBox.ItemContainerStyle>
-                        </local:LibraryBookList>
-                        <Button x:Name="LibraryMoreButton" Content="显示更多" HorizontalAlignment="Left" Visibility="Collapsed"
-                                Style="{StaticResource LibraryButton}" Click="OnLibraryMore" Margin="0,3,0,0"/>
-                        <Border x:Name="EmptyLibrary" Visibility="Collapsed" CornerRadius="10" Padding="18,17"
-                                Background="{DynamicResource LibraryPaper}" BorderBrush="{DynamicResource LibraryRule}" BorderThickness="1">
-                            <StackPanel HorizontalAlignment="Center">
-                                <TextBlock x:Name="LibraryEmptyMessage" TextWrapping="Wrap" TextAlignment="Center"
-                                           Foreground="{DynamicResource LibraryQuiet}"/>
-                                <Button x:Name="LibraryEmptyImport" Click="OnImport" Content="导入文件" Style="{StaticResource LibraryPrimaryButton}"
-                                        Margin="0,8,0,0" HorizontalAlignment="Center"/>
-                            </StackPanel>
-                        </Border>
-                        <StackPanel x:Name="LibraryHomeGoalsSection" Visibility="Collapsed" Margin="0,21,0,0">
-                            <Border Height="1" Background="{DynamicResource LibraryHomeRule}" Margin="0,0,0,17"/>
-                            <DockPanel Margin="0,0,0,9">
-                                <Button x:Name="LibraryHomeGoalsButton" DockPanel.Dock="Right" Click="OnShowReadingGoals"
-                                        Style="{StaticResource LibraryRailButton}" Content="目标设置" AutomationProperties.Name="阅读目标设置"/>
-                                <TextBlock Text="阅读目标" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"
-                                           AutomationProperties.HeadingLevel="Level2"/>
-                            </DockPanel>
-                            <Border Style="{StaticResource LibraryHomeGoalCard}" Background="{DynamicResource LibraryRecent}" Margin="0,0,0,8">
-                                <StackPanel>
-                                    <TextBlock Text="今日阅读" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"/>
-                                    <TextBlock x:Name="LibraryHomeDailyValue" FontSize="23" FontWeight="SemiBold" Margin="0,4,0,0"
-                                               TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="LibraryHomeDailyDetail" Foreground="{DynamicResource LibraryQuiet}" FontSize="12"
-                                               TextWrapping="Wrap" Margin="0,2,0,0"/>
-                                    <ProgressBar x:Name="LibraryHomeDailyProgress" Style="{StaticResource LibraryHomeGoalProgress}"
-                                                 AutomationProperties.Name="今日阅读目标完成比例"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource LibraryHomeGoalCard}">
-                                <StackPanel>
-                                    <DockPanel>
-                                        <Button x:Name="LibraryHomeAnnualMoreButton" DockPanel.Dock="Right" Visibility="Collapsed"
-                                                Click="OnShowMoreHomeAnnualBooks" Content="显示更多" Style="{StaticResource LibraryRailButton}"
-                                                Margin="0" Padding="6,2" AutomationProperties.Name="显示更多今年读完的书"/>
-                                        <TextBlock Text="今年已读" FontWeight="SemiBold" VerticalAlignment="Center"
-                                                   AutomationProperties.HeadingLevel="Level3"/>
-                                    </DockPanel>
-                                    <TextBlock x:Name="LibraryHomeAnnualValue" FontSize="23" FontWeight="SemiBold" Margin="0,4,0,0"
-                                               TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="LibraryHomeAnnualDetail" Foreground="{DynamicResource LibraryQuiet}" FontSize="12"
-                                               TextWrapping="Wrap" Margin="0,2,0,0"/>
-                                    <ProgressBar x:Name="LibraryHomeAnnualProgress" Style="{StaticResource LibraryHomeGoalProgress}"
-                                                 AutomationProperties.Name="年度读完目标完成比例"/>
-                                    <TextBlock x:Name="LibraryHomeAnnualEmpty" Visibility="Collapsed" Text="今年还没有读完的书"
-                                               Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap" Margin="0,11,0,0"/>
-                                    <ItemsControl x:Name="LibraryHomeAnnualBooks" Visibility="Collapsed" Margin="0,8,0,0"
-                                                  AutomationProperties.Name="今年读完的书">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer">
+                            <Setter Property="Padding" Value="23,18,23,19"/>
+                            <Style.Triggers>
+                                <Trigger Property="Tag" Value="home">
+                                    <Setter Property="Padding" Value="11,8,11,9"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <StackPanel x:Name="LibraryShelf" HorizontalAlignment="Stretch">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="MaxWidth" Value="1140"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Tag, ElementName=LibraryContentScroll}" Value="home">
+                                        <Setter Property="MaxWidth" Value="1164"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <Border x:Name="LibraryHomeContinueFrame" Style="{StaticResource LibraryHomeSectionFrame}"
+                                Visibility="{Binding Visibility, ElementName=LibraryContinueSection}">
+                            <StackPanel x:Name="LibraryContinueSection" Visibility="Collapsed">
+                                <DockPanel Margin="0,0,0,9">
+                                    <Button x:Name="LibraryContinueSeeAll" DockPanel.Dock="Right" Click="OnLibraryContinueSeeAll"
+                                            Style="{StaticResource LibraryRailButton}" Content="查看全部" Visibility="Collapsed"
+                                            AutomationProperties.Name="查看全部继续阅读书籍"/>
+                                    <TextBlock Text="继续阅读" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               AutomationProperties.HeadingLevel="Level2"/>
+                                </DockPanel>
+                                <ScrollViewer x:Name="LibraryContinueScroll" HorizontalScrollBarVisibility="Auto"
+                                              VerticalScrollBarVisibility="Disabled" Focusable="False" PanningMode="HorizontalOnly"
+                                              ScrollChanged="OnContinueRailScrollChanged" IsVisibleChanged="OnContinueRailVisibilityChanged"
+                                              AutomationProperties.Name="继续阅读书卡" PreviewMouseWheel="OnLibraryContinueWheel">
+                                    <ItemsControl x:Name="LibraryContinueList">
                                         <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Button Click="OnOpenLibraryBook" ToolTip="{Binding Display.Title}" Width="94"
-                                                        Style="{StaticResource LibraryRailButton}" Padding="6,5"
-                                                        AutomationProperties.Name="{Binding Display.Title, StringFormat='打开《{0}》'}"
-                                                        AutomationProperties.HelpText="{Binding FinishDateLabel, StringFormat='读完日期 {0}'}">
-                                                    <StackPanel Width="78">
-                                                        <ContentControl Width="64" Height="84" HorizontalAlignment="Left"
-                                                                        Content="{Binding}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
-                                                        <TextBlock Text="{Binding Display.Title}" FontSize="12" FontWeight="SemiBold"
-                                                                   TextTrimming="CharacterEllipsis" Margin="0,5,0,1"/>
-                                                        <TextBlock Text="{Binding FinishDateLabel}" FontSize="11" Foreground="{DynamicResource LibraryQuiet}"/>
-                                                    </StackPanel>
-                                                </Button>
+                                                <Grid PreviewMouseRightButtonUp="OnContinueBookOrganizer" PreviewKeyDown="OnContinueBookKeyDown">
+                                                    <Button x:Name="ContinueBookOpenButton" Click="OnOpenLibraryBook" Style="{StaticResource LibraryResumeButton}"
+                                                            AutomationProperties.Name="{Binding Book.Display.Title, StringFormat='继续阅读 {0}'}"
+                                                            AutomationProperties.HelpText="{Binding Detail}">
+                                                        <DockPanel Margin="0,0,27,0">
+                                                            <ContentControl DockPanel.Dock="Left" Width="44" Height="62" Margin="0,0,10,0"
+                                                                            Content="{Binding Book}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Book.Display.Title}" FontWeight="SemiBold" FontSize="14"
+                                                                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="42"/>
+                                                                <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource LibraryQuiet}"
+                                                                           TextTrimming="CharacterEllipsis" FontSize="12" Margin="0,3,0,0"/>
+                                                                <ProgressBar x:Name="ContinueBookProgress" Maximum="100"
+                                                                             Value="{Binding Percent, Mode=OneWay, TargetNullValue=0}"
+                                                                             Style="{StaticResource LibraryResumeProgress}" AutomationProperties.Name="阅读进度"/>
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </Button>
+                                                    <Button x:Name="ContinueBookMoreButton" Click="OnContinueBookOrganizer"
+                                                            Style="{StaticResource LibraryBookOrganizerButton}" ToolTip="继续阅读选项（Shift+F10）"
+                                                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,13,0"
+                                                            AutomationProperties.Name="{Binding Book.Display.Title, StringFormat='《{0}》的继续阅读选项'}"/>
+                                                </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="LibraryHomeContinueBridge" Style="{StaticResource LibraryHomeBridge}"
+                                Visibility="{Binding Visibility, ElementName=LibraryContinueSection}"/>
+                        <Border x:Name="LibraryHomeShelfFrame" Style="{StaticResource LibraryHomeSectionFrame}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,9">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="LibraryCollectionTitle" Text="书架" FontSize="19" FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level2"/>
+                                        <TextBlock x:Name="LibraryCount" Foreground="{DynamicResource LibraryQuiet}" FontSize="12"
+                                                   Margin="8,3,0,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="LibrarySelectedCount" Foreground="{DynamicResource LibraryQuiet}" FontSize="12"
+                                                   Margin="8,3,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button x:Name="LibrarySeeAll" Click="OnLibrarySeeAll" Style="{StaticResource LibraryRailButton}"
+                                                Content="查看全部" Visibility="Collapsed"/>
+                                        <Button x:Name="LibraryBatchCollectionButton" Click="OnLibraryBatchCollection" Style="{StaticResource LibraryRailButton}"
+                                                Padding="6,4" Content="加入收藏" Visibility="Collapsed"/>
+                                        <Button x:Name="LibraryViewOptionsButton" Click="OnLibraryViewOptions" Style="{StaticResource LibraryButton}"
+                                                Padding="9,4" Margin="0,1,0,1" MinWidth="50" MinHeight="30" Visibility="Collapsed"
+                                                AutomationProperties.Name="书目显示与排序" AutomationProperties.AcceleratorKey="Alt+V">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="视图"/>
+                                                <Path Width="6" Height="4" Margin="6,0,0,0" VerticalAlignment="Center" Stretch="Fill"
+                                                      Stroke="{DynamicResource LibraryQuiet}" StrokeThickness="1.3" StrokeLineJoin="Round"
+                                                      Data="M0,0 L3,3 L6,0"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="LibraryCollectionActions" Style="{StaticResource LibraryButton}"
+                                                Click="OnLibraryCollectionActions" Visibility="Collapsed" Padding="9,4"
+                                                Margin="5,1,0,1" MinHeight="30" Content="收藏管理"
+                                                AutomationProperties.Name="当前收藏管理"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="LibraryManualHint" Visibility="Collapsed" Margin="0,0,0,8" FontSize="12"
+                                           Text="拖动书卡，或选中后按 Ctrl+↑／↓ 调整顺序。" Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap"/>
+                                <local:LibraryBookList x:Name="LibraryList" BorderThickness="0" Background="Transparent" SelectionMode="Extended"
+                                         SelectionChanged="OnLibraryBookSelectionChanged"
+                                         PreviewMouseRightButtonUp="OnLibraryBookMenuPointer"
+                                         PreviewMouseLeftButtonDown="OnLibraryDragPointerDown" PreviewMouseLeftButtonUp="OnLibraryDragPointerUp"
+                                         PreviewMouseMove="OnLibraryDragPointerMove" PreviewDragLeave="OnLibraryBookDragLeave"
+                                         AutomationProperties.Name="书目" KeyboardNavigation.DirectionalNavigation="Contained"
+                                         Foreground="{DynamicResource LibraryInk}" PreviewKeyDown="OnLibraryBookKeyDown">
+                                    <ListBox.Template>
+                                        <ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate>
+                                    </ListBox.Template>
+                                    <ListBox.Style>
+                                        <Style TargetType="ListBox">
+                                            <Setter Property="ItemsPanel" Value="{StaticResource LibraryShelfGridPanel}"/>
+                                            <Setter Property="ItemTemplate" Value="{StaticResource LibraryShelfGridItem}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="rows">
+                                                    <Setter Property="ItemsPanel" Value="{StaticResource LibraryShelfRowsPanel}"/>
+                                                    <Setter Property="ItemTemplate" Value="{StaticResource LibraryShelfRowItem}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ListBox.Style>
+                                    <ListBox.GroupStyle>
+                                        <GroupStyle>
+                                            <GroupStyle.HeaderTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,7,10,8">
+                                                        <TextBlock Text="{Binding Name}" DockPanel.Dock="Left" Margin="0,0,12,0"
+                                                                   Foreground="{DynamicResource LibraryQuiet}" FontWeight="SemiBold"
+                                                                   AutomationProperties.HeadingLevel="Level3"/>
+                                                        <Border Background="{DynamicResource LibraryRule}" Height="1" VerticalAlignment="Center"/>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </GroupStyle.HeaderTemplate>
+                                            <GroupStyle.ContainerStyle>
+                                                <Style TargetType="GroupItem">
+                                                    <Setter Property="Focusable" Value="False"/>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="GroupItem">
+                                                                <StackPanel>
+                                                                    <ContentPresenter/>
+                                                                    <ItemsPresenter/>
+                                                                </StackPanel>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </GroupStyle.ContainerStyle>
+                                        </GroupStyle>
+                                    </ListBox.GroupStyle>
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding Display.Title}"/>
+                                            <Setter Property="Margin" Value="0,0,10,11"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border x:Name="LibraryTile" BorderThickness="1" BorderBrush="{DynamicResource LibraryRule}"
+                                                                Background="{DynamicResource LibraryPaper}" CornerRadius="10">
+                                                            <Grid>
+                                                                <ContentPresenter/>
+                                                                <Border x:Name="ColumnDropMark" Width="3" Margin="0,4" HorizontalAlignment="Left"
+                                                                        Background="{DynamicResource LibraryAccent}" CornerRadius="1.5" Visibility="Collapsed"
+                                                                        IsHitTestVisible="False"/>
+                                                                <Border x:Name="RowDropMark" Height="3" Margin="4,0" VerticalAlignment="Top"
+                                                                        Background="{DynamicResource LibraryAccent}" CornerRadius="1.5" Visibility="Collapsed"
+                                                                        IsHitTestVisible="False"/>
+                                                            </Grid>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="Tag" Value="column-before">
+                                                                <Setter TargetName="ColumnDropMark" Property="Visibility" Value="Visible"/>
+                                                            </Trigger>
+                                                            <Trigger Property="Tag" Value="column-after">
+                                                                <Setter TargetName="ColumnDropMark" Property="Visibility" Value="Visible"/>
+                                                                <Setter TargetName="ColumnDropMark" Property="HorizontalAlignment" Value="Right"/>
+                                                            </Trigger>
+                                                            <Trigger Property="Tag" Value="row-before">
+                                                                <Setter TargetName="RowDropMark" Property="Visibility" Value="Visible"/>
+                                                            </Trigger>
+                                                            <Trigger Property="Tag" Value="row-after">
+                                                                <Setter TargetName="RowDropMark" Property="Visibility" Value="Visible"/>
+                                                                <Setter TargetName="RowDropMark" Property="VerticalAlignment" Value="Bottom"/>
+                                                            </Trigger>
+                                                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="rows">
+                                                                <Setter TargetName="LibraryTile" Property="CornerRadius" Value="6"/>
+                                                            </DataTrigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="LibraryTile" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
+                                                                <Setter TargetName="LibraryTile" Property="Background" Value="{DynamicResource LibrarySelection}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="LibraryTile" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                <Setter TargetName="LibraryTile" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="rows">
+                                                    <Setter Property="Margin" Value="0,0,0,5"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding ShowFinishedDates, RelativeSource={RelativeSource AncestorType={x:Type local:LibraryBookList}}}" Value="True">
+                                                    <Setter Property="AutomationProperties.HelpText" Value="{Binding FinishDateLabel}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                </local:LibraryBookList>
+                                <Button x:Name="LibraryMoreButton" Content="显示更多" HorizontalAlignment="Left" Visibility="Collapsed"
+                                        Style="{StaticResource LibraryButton}" Click="OnLibraryMore" Margin="0,3,0,0"/>
+                                <Border x:Name="EmptyLibrary" Visibility="Collapsed" CornerRadius="10" Padding="18,17"
+                                        Background="{DynamicResource LibraryPaper}" BorderBrush="{DynamicResource LibraryRule}" BorderThickness="1">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock x:Name="LibraryEmptyMessage" TextWrapping="Wrap" TextAlignment="Center"
+                                                   Foreground="{DynamicResource LibraryQuiet}"/>
+                                        <Button x:Name="LibraryEmptyImport" Click="OnImport" Content="导入文件" Style="{StaticResource LibraryPrimaryButton}"
+                                                Margin="0,8,0,0" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="LibraryHomeGoalsBridge" Style="{StaticResource LibraryHomeBridge}"
+                                Visibility="{Binding Visibility, ElementName=LibraryHomeGoalsSection}"/>
+                        <Border x:Name="LibraryHomeGoalsFrame" Style="{StaticResource LibraryHomeSectionFrame}"
+                                Visibility="{Binding Visibility, ElementName=LibraryHomeGoalsSection}">
+                            <StackPanel x:Name="LibraryHomeGoalsSection" Visibility="Collapsed">
+                                <DockPanel Margin="0,0,0,9">
+                                    <Button x:Name="LibraryHomeGoalsButton" DockPanel.Dock="Right" Click="OnShowReadingGoals"
+                                            Style="{StaticResource LibraryRailButton}" Content="目标设置" AutomationProperties.Name="阅读目标设置"/>
+                                    <TextBlock Text="阅读目标" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               AutomationProperties.HeadingLevel="Level2"/>
+                                </DockPanel>
+                                <Border Style="{StaticResource LibraryHomeGoalCard}" Background="{DynamicResource LibraryRecent}">
+                                    <StackPanel>
+                                        <TextBlock Text="今日阅读" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"/>
+                                        <TextBlock x:Name="LibraryHomeDailyValue" FontSize="23" FontWeight="SemiBold" Margin="0,4,0,0"
+                                                   TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="LibraryHomeDailyDetail" Foreground="{DynamicResource LibraryQuiet}" FontSize="12"
+                                                   TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        <ProgressBar x:Name="LibraryHomeDailyProgress" Style="{StaticResource LibraryHomeGoalProgress}"
+                                                     AutomationProperties.Name="今日阅读目标完成比例"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="LibraryHomeGoalsCardBridge" Style="{StaticResource LibraryHomeBridge}"
+                                        Height="9" Margin="18,1"/>
+                                <Border Style="{StaticResource LibraryHomeGoalCard}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Button x:Name="LibraryHomeAnnualMoreButton" DockPanel.Dock="Right" Visibility="Collapsed"
+                                                    Click="OnShowMoreHomeAnnualBooks" Content="显示更多" Style="{StaticResource LibraryRailButton}"
+                                                    Margin="0" Padding="6,2" AutomationProperties.Name="显示更多今年读完的书"/>
+                                            <TextBlock Text="今年已读" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                       AutomationProperties.HeadingLevel="Level3"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="LibraryHomeAnnualValue" FontSize="23" FontWeight="SemiBold" Margin="0,4,0,0"
+                                                   TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="LibraryHomeAnnualDetail" Foreground="{DynamicResource LibraryQuiet}" FontSize="12"
+                                                   TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        <ProgressBar x:Name="LibraryHomeAnnualProgress" Style="{StaticResource LibraryHomeGoalProgress}"
+                                                     AutomationProperties.Name="年度读完目标完成比例"/>
+                                        <TextBlock x:Name="LibraryHomeAnnualEmpty" Visibility="Collapsed" Text="今年还没有读完的书"
+                                                   Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap" Margin="0,11,0,0"/>
+                                        <ItemsControl x:Name="LibraryHomeAnnualBooks" Visibility="Collapsed" Margin="0,8,0,0"
+                                                      AutomationProperties.Name="今年读完的书">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Click="OnOpenLibraryBook" ToolTip="{Binding Display.Title}" Width="94"
+                                                            Style="{StaticResource LibraryRailButton}" Padding="6,5"
+                                                            AutomationProperties.Name="{Binding Display.Title, StringFormat='打开《{0}》'}"
+                                                            AutomationProperties.HelpText="{Binding FinishDateLabel, StringFormat='读完日期 {0}'}">
+                                                        <StackPanel Width="78">
+                                                            <ContentControl Width="64" Height="84" HorizontalAlignment="Left"
+                                                                            Content="{Binding}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
+                                                            <TextBlock Text="{Binding Display.Title}" FontSize="12" FontWeight="SemiBold"
+                                                                       TextTrimming="CharacterEllipsis" Margin="0,5,0,1"/>
+                                                            <TextBlock Text="{Binding FinishDateLabel}" FontSize="11" Foreground="{DynamicResource LibraryQuiet}"/>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

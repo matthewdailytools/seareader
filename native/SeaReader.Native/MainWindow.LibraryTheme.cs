@@ -49,38 +49,52 @@ public partial class MainWindow
         }
 
         var canvas = (SolidColorBrush)LibrarySurface.Resources["LibraryCanvas"];
-        UpdateLibraryHomeWash((Color)canvas.GetAnimationBaseValue(SolidColorBrush.ColorProperty),
-            (Color)ColorConverter.ConvertFromString(dark ? "#2A3632" : paper ? "#F3E6D7" : "#EEF4ED"), highContrast, animate);
+        UpdateLibraryHomePalette((Color)canvas.GetAnimationBaseValue(SolidColorBrush.ColorProperty), dark, paper, highContrast, animate);
         var choice = LibraryThemeOptions.First(option => option.Value == libraryTheme).Label;
         AutomationProperties.SetItemStatus(LibraryThemeButton, choice);
         LibraryThemeButton.ToolTip = $"书库外观 · {choice}";
         if (!isDedicatedReader && book == null) UpdateNativeLibraryCaption();
     }
 
-    private void UpdateLibraryHomeWash(Color canvas, Color top, bool highContrast, bool animate)
+    private void UpdateLibraryHomePalette(Color canvas, bool dark, bool paper, bool highContrast, bool animate)
     {
-        var existing = LibrarySurface.Resources["LibraryHomeCanvasWash"];
         if (highContrast)
         {
             LibrarySurface.Resources["LibraryHomeCanvasWash"] = LibrarySurface.Resources["LibraryCanvas"];
+            LibrarySurface.Resources["LibraryHomeSectionSurface"] = LibrarySurface.Resources["LibraryPaper"];
+            LibrarySurface.Resources["LibraryHomeSectionBridge"] = LibrarySurface.Resources["LibraryCanvas"];
             return;
         }
 
+        var top = Parse(dark ? "#2A3632" : paper ? "#F3E6D7" : "#EEF4ED");
+        var sectionTop = Parse(dark ? "#2B3934" : paper ? "#F9F1E4" : "#F6F9F3");
+        var sectionBottom = Parse(dark ? "#25302D" : paper ? "#EFE3D3" : "#F0F5ED");
+        var transition = Parse(dark ? "#4B655A" : paper ? "#E6D3B9" : "#DFECE2");
+        var transEnd = Color.FromArgb(0, transition.R, transition.G, transition.B);
+        var transCenter = Color.FromArgb(128, transition.R, transition.G, transition.B);
+        PutGradient("LibraryHomeCanvasWash", [top, canvas, canvas], [0, .8, 1], animate);
+        PutGradient("LibraryHomeSectionSurface", [sectionTop, sectionBottom], [0, 1], animate);
+        PutGradient("LibraryHomeSectionBridge", [transEnd, transCenter, transEnd], [0, .5, 1], animate);
+
+        static Color Parse(string value) => (Color)ColorConverter.ConvertFromString(value);
+    }
+
+    private void PutGradient(string key, Color[] colors, double[] offsets, bool animate)
+    {
+        var existing = LibrarySurface.Resources[key];
         var previous = (existing as LinearGradientBrush)?.GradientStops;
-        var colors = new[] { top, canvas, canvas };
-        if (previous is { Count: 3 } && previous.Select(stop => (Color)stop.GetAnimationBaseValue(GradientStop.ColorProperty))
+        if (previous?.Count == colors.Length && previous.Select(stop => (Color)stop.GetAnimationBaseValue(GradientStop.ColorProperty))
             .SequenceEqual(colors)) return;
         var wash = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-        double[] offsets = [0, .8, 1];
         for (int index = 0; index < colors.Length; index++)
         {
             var stop = new GradientStop(colors[index], offsets[index]);
-            if (animate && previous is { Count: 3 })
+            if (animate && previous?.Count == colors.Length)
                 stop.BeginAnimation(GradientStop.ColorProperty, LibraryThemeFade(previous[index].Color, colors[index]));
             wash.GradientStops.Add(stop);
         }
         if (!animate) wash.Freeze();
-        LibrarySurface.Resources["LibraryHomeCanvasWash"] = wash;
+        LibrarySurface.Resources[key] = wash;
     }
 
     private static ColorAnimation LibraryThemeFade(Color from, Color to) =>

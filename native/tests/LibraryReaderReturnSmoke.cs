@@ -413,6 +413,8 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(dark.Home != paper.Home && dark.Home != light.Home && light.Canvas != paper.Canvas &&
                 section.IsVisible && Annual("7 / 4 本", 100, ordered),
                 "Theme changes repaint the actual Home goal card and leave Home progress and books in place.");
+            await Read<Task>(library, "libraryPreferenceWrite");
+            Require(await store.GetPreferenceAsync("library-theme") == "dark", "The real appearance choice commits the dark theme to SQLite.");
             var originalWindow = library;
             await CloseWindow(originalWindow);
             library = (MainWindow)Call(manager, "ShowLibrary")!;
@@ -446,13 +448,13 @@ internal static partial class ReaderStartupSpreadSmoke
                 Invoke(theme);
                 await Wait(() => theme.ContextMenu is { IsOpen: true }, $"The actual library appearance button opens its {label} menu", 4);
                 var menu = theme.ContextMenu!;
-                var choices = menu.Items.OfType<MenuItem>().ToArray();
+                var choices = menu.Items.OfType<MenuItem>().Where(item => item.IsCheckable).ToArray();
                 Require(choices.Select(item => item.Header as string).SequenceEqual(["跟随系统", "浅色", "纸色", "深色"]),
                     "The library offers system, light, paper and dark themes in its own appearance menu.");
                 var target = choices.Single(item => Equals(item.Header, label));
                 target.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, target));
                 menu.IsOpen = false;
-                await Wait(() => applied(ReadPalette(library)), $"Choosing {label} updates the actual library palette", 5);
+                await Wait(() => AutomationProperties.GetItemStatus(theme) == label && ReadPalette(library) == ReadPalette(library, baseColors: true) && applied(ReadPalette(library)), $"Choosing {label} updates the actual library palette", 5);
                 return ReadPalette(library);
             }
         }
@@ -477,14 +479,15 @@ internal static partial class ReaderStartupSpreadSmoke
             return entries;
         }
 
-        static (Color Canvas, Color Paper, Color Home) ReadPalette(MainWindow window)
+        static (Color Canvas, Color Paper, Color Home) ReadPalette(MainWindow window, bool baseColors = false)
         {
             var surface = Named<FrameworkElement>(window, "LibrarySurface");
             var todayValue = Named<TextBlock>(window, "LibraryHomeDailyValue");
-            Color Shade(string key) => ((SolidColorBrush)surface.FindResource(key)).Color;
+            Color SampleBrush(SolidColorBrush brush) => baseColors ? (Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty) : brush.Color;
+            Color Shade(string key) => SampleBrush((SolidColorBrush)surface.FindResource(key));
             for (DependencyObject? parent = todayValue; parent != null; parent = VisualTreeHelper.GetParent(parent))
                 if (parent is Border { Background: SolidColorBrush background })
-                    return (Shade("LibraryCanvas"), Shade("LibraryPaper"), background.Color);
+                    return (Shade("LibraryCanvas"), Shade("LibraryPaper"), SampleBrush(background));
             return (Shade("LibraryCanvas"), Shade("LibraryPaper"), default);
         }
 
