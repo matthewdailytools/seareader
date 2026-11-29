@@ -2281,6 +2281,7 @@
                             <TextBlock x:Name="ContentsHeading" Text="目录" FontSize="15" FontWeight="SemiBold"
                                        Foreground="{DynamicResource MainInk}" AutomationProperties.HeadingLevel="Level2"/>
                             <Button x:Name="ContentsPagesButton" Content="缩略图" HorizontalAlignment="Left" Padding="4,1"
+                                    AutomationProperties.Name="切换到页面缩略图"
                                     Style="{StaticResource ReaderAction}" Visibility="Collapsed" Click="OnSwitchReaderNavigator"/>
                         </StackPanel>
                     </DockPanel>
@@ -2398,6 +2399,7 @@
                             <TextBlock x:Name="PageNavigatorTitle" Text="页面" FontSize="15" FontWeight="SemiBold"
                                        Foreground="{DynamicResource MainInk}" AutomationProperties.HeadingLevel="Level2"/>
                             <Button x:Name="PageNavigatorContentsButton" Content="目录" HorizontalAlignment="Left" Padding="4,1"
+                                    AutomationProperties.Name="切换到章节目录"
                                     Style="{StaticResource ReaderAction}" Visibility="Collapsed" Click="OnSwitchReaderNavigator"/>
                         </StackPanel>
                     </DockPanel>

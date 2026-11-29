@@ -283,7 +283,7 @@ public partial class MainWindow
         var divider = new Thickness(width + inset, top, 0, inset);
         if (ReaderNavigatorResizeThumb.Margin != divider) ReaderNavigatorResizeThumb.Margin = divider;
         ReaderNavigatorResizeThumb.Visibility = Visibility.Visible;
-        var widthStatus = $"{width} 像素";
+        var widthStatus = $"宽度 {width} 逻辑像素";
         if (AutomationProperties.GetItemStatus(ReaderNavigatorResizeThumb) != widthStatus)
             AutomationProperties.SetItemStatus(ReaderNavigatorResizeThumb, widthStatus);
         SetContentsDockInset(width + inset * 2);

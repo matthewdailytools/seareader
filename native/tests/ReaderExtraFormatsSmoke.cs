@@ -188,9 +188,22 @@ internal static partial class ReaderStartupSpreadSmoke
         await ModifiedKey(reader, handle, Key.T, ModifierKeys.Control);
         var contents = Named<ListBox>(reader, "ContentsList");
         await Wait(() => contents.IsVisible && contents.Items.Count == 3, "Ctrl+T opens the three real heading entries", 6);
-        ActivateFormatListRow(contents, contents.Items[1], handle);
+        Invoke(Named<Button>(reader, "ContentsPinButton"));
+        await Wait(() => Read<bool>(reader, "contentsPinned") &&
+            Named<FrameworkElement>(reader, "ReaderStage").Margin.Left > 0 && !Read<bool>(reader, "moving") &&
+            Read<int>(reader, "chapter") == 0, "The ODT directory docks without moving the reading position", 7);
+        Invoke(Named<Button>(reader, "ContentsDetachButton"));
+        Window? navigator = null;
+        await Wait(() => (navigator = Window.GetWindow(contents)) is { IsVisible: true } &&
+            ReferenceEquals(navigator.Owner, reader) && contents.HasItems,
+            "The ODT directory detaches into a separate window with the same chapter entries", 7);
+        var navigatorHandle = new System.Windows.Interop.WindowInteropHelper(navigator!).Handle;
+        ActivateFormatListRow(contents, contents.Items[1], navigatorHandle);
         await Wait(() => Read<int>(reader, "chapter") == 1 && ExtraFormatBody(reader).Contains("ODT-MID-CHAPTER", StringComparison.Ordinal),
             "Entering a native ODT contents row displays the second chapter", 6);
+        Invoke(Named<Button>(reader, "ContentsCloseButton"));
+        await Wait(() => !navigator!.IsVisible && !contents.IsVisible && Read<int>(reader, "chapter") == 1,
+            "Closing the detached ODT directory preserves the chosen chapter", 7);
 
         var result = await FindExtraFormatMatch(reader, query);
         Require(Read<int?>(result, "Chapter") == 2, "Full-book search locates ODT text in a later chapter.");
@@ -242,8 +255,21 @@ internal static partial class ReaderStartupSpreadSmoke
         await Wait(() => thumbnails.IsVisible && thumbnails.Items.Count == 3 &&
             Read<BitmapSource?>(thumbnails.Items[2], "Image") is { } thumbnail && ColorMatches(thumbnail, blue),
             "The page navigator renders 10.png as the third thumbnail", 8);
-        ActivateFormatListRow(thumbnails, thumbnails.Items[2], handle);
+        Invoke(Named<Button>(reader, "PageNavigatorPinButton"));
+        await Wait(() => Read<bool>(reader, "pageNavigatorPinned") &&
+            Named<FrameworkElement>(reader, "ReaderStage").Margin.Left > 0 && PageReady(1, green),
+            "The comic thumbnails pin on the left without changing the painted page", 7);
+        Invoke(Named<Button>(reader, "PageNavigatorDetachButton"));
+        Window? navigator = null;
+        await Wait(() => (navigator = Window.GetWindow(thumbnails)) is { IsVisible: true } &&
+            ReferenceEquals(navigator.Owner, reader) && PageReady(1, green),
+            "The comic thumbnails detach into a live window without moving the book", 7);
+        var navigatorHandle = new System.Windows.Interop.WindowInteropHelper(navigator!).Handle;
+        ActivateFormatListRow(thumbnails, thumbnails.Items[2], navigatorHandle);
         await Wait(() => PageReady(2, blue), "Activating the third native thumbnail paints 10.png", 7);
+        Invoke(Named<Button>(reader, "PageNavigatorCloseButton"));
+        await Wait(() => !navigator!.IsVisible && !thumbnails.IsVisible && PageReady(2, blue),
+            "Closing detached comic navigation preserves the newly selected page", 7);
         await CloseWindow(reader);
         reader = await OpenExtraFormatReader(manager, book);
         handle = Handle(reader);

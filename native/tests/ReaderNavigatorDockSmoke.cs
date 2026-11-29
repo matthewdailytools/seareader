@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -49,12 +50,18 @@ internal static partial class ReaderStartupSpreadSmoke
             var resize = first.FindName("ReaderNavigatorResizeThumb") as Thumb ??
                 throw new InvalidOperationException("The dock has no width separator.");
             Require(resize.IsVisible && resize.IsEnabled && resize.Focus(), "The dock width separator accepts keyboard focus.");
+            Require(AutomationProperties.GetName(resize) == "调整导航栏宽度" &&
+                AutomationProperties.GetHelpText(resize).Contains("左箭头") &&
+                AutomationProperties.GetItemStatus(resize) == $"宽度 {oldDockWidth:0} 逻辑像素",
+                "The focused separator exposes its name, arrow-key instructions and logical width.");
             PressKey(Handle(first), 0x25); // VK_LEFT, a single deliberate width step.
             await Wait(() => Settled(first) && Math.Abs(panel.ActualWidth - (oldDockWidth - 16)) < 1 &&
                 TextSource(first) == source && SourceOnLeaf(Body(first), Rows(first, "visibleRows"), source),
                 "Native Left changes the dock width by 16 DIP and preserves the painted reading source", 9);
             Require(resize.IsKeyboardFocused, "The width adjustment keeps keyboard focus on the actual separator.");
             var keyboardWidth = panel.ActualWidth;
+            Require(AutomationProperties.GetItemStatus(resize) == $"宽度 {keyboardWidth:0} 逻辑像素",
+                "The accessible width follows the committed keyboard resize.");
             SendReaderPointerGesture(resize, new Vector(24, 0), () =>
             {
                 Require(resize.IsDragging && Read<TranslateTransform>(first, "ReaderNavigatorResizeShift").X > 12 &&

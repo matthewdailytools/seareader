@@ -993,7 +993,10 @@ internal static partial class ReaderStartupSpreadSmoke
 
             var dockInset = Named<FrameworkElement>(reader, "ReaderStage").Margin.Left;
             var dockPosition = Viewport();
-            Invoke(Named<Button>(reader, "ContentsPagesButton"));
+            var showThumbnails = Named<Button>(reader, "ContentsPagesButton");
+            Require(new System.Windows.Automation.Peers.ButtonAutomationPeer(showThumbnails).GetName() == "切换到页面缩略图",
+                "The directory switch action names the thumbnail destination for accessibility.");
+            Invoke(showThumbnails);
             await Wait(() => pagesPanel.IsVisible && !contentsPanel.IsVisible && Read<bool>(reader, "pageNavigatorPinned") &&
                 thumbnails.Items.Count == 3, "The switch replaces the docked outline with thumbnails", 6);
             Require(Named<FrameworkElement>(reader, "ReaderStage").Margin.Left == dockInset && SamePdfViewport(Viewport(), dockPosition),
@@ -1001,7 +1004,10 @@ internal static partial class ReaderStartupSpreadSmoke
             number.Focus();
             number.Text = "19";
             number.Select(1, 1);
-            Invoke(Named<Button>(reader, "PageNavigatorContentsButton"));
+            var showContents = Named<Button>(reader, "PageNavigatorContentsButton");
+            Require(new System.Windows.Automation.Peers.ButtonAutomationPeer(showContents).GetName() == "切换到章节目录",
+                "The thumbnail switch action names the directory destination for accessibility.");
+            Invoke(showContents);
             await Wait(() => contentsPanel.IsVisible && !pagesPanel.IsVisible && Read<bool>(reader, "contentsPinned"),
                 "Switching back restores the outline in the same dock", 6);
             Invoke(Named<Button>(reader, "ContentsPagesButton"));
