@@ -280,22 +280,11 @@ public partial class MainWindow
 
     private void OnCloseLibrarySearch(object sender, RoutedEventArgs e)
     {
-        var origin = librarySearchOrigin;
+        var origin = librarySearchOrigin ?? CaptureLibraryBrowsePosition();
         var returnBook = librarySearchReturnBook;
-        var route = CurrentLibraryBrowseRoute;
         CloseLibrarySearchField();
-        if (origin is { } saved) RestoreLibraryBrowse(saved);
-        else FilterLibrary(preserveSelection: true);
         LibrarySearchToggle.Focus();
-        if (returnBook == null) return;
-        _ = Dispatcher.InvokeAsync(() =>
-        {
-            if (closing || !LibrarySearchToggle.IsKeyboardFocused || CurrentLibraryBrowseRoute != route ||
-                LibrarySearchPanel.IsVisible) return;
-            var entry = LibraryList.Items.OfType<BookEntry>().FirstOrDefault(book => book.Id == returnBook);
-            if (entry != null && LibraryList.ItemContainerGenerator.ContainerFromItem(entry) is ListBoxItem item)
-                LibraryList.FocusBook(item);
-        }, System.Windows.Threading.DispatcherPriority.Loaded);
+        RestoreLibraryBrowse(origin with { FocusedBook = returnBook });
     }
 
     private async void OnLibrarySearchKey(object sender, KeyEventArgs e)

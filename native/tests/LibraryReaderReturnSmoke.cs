@@ -87,9 +87,11 @@ internal static partial class ReaderStartupSpreadSmoke
             SelectLibraryItem(list, oldRow.DataContext);
             var anchorPeer = new ListBoxItemAutomationPeer(anchor.DataContext, new ListBoxAutomationPeer(list));
             ((ISelectionItemProvider)anchorPeer.GetPattern(PatternInterface.SelectionItem)!).AddToSelection();
+            await oldLibrary.Dispatcher.InvokeAsync(oldLibrary.UpdateLayout, DispatcherPriority.ApplicationIdle);
+            var searchViewport = ReadShelfViewport(oldLibrary);
             var beforeSearch = list.SelectedItems.OfType<BookEntry>().Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
-            Require(beforeSearch.SetEquals([selected.Id, entries[14].Id]) && oldRow.IsKeyboardFocused,
-                "The real shelf keeps its focused row and a second selected book before searching.");
+            Require(beforeSearch.SetEquals([selected.Id, entries[14].Id]) && oldRow.IsKeyboardFocused && FullyVisible(oldRow, viewport),
+                $"The real shelf keeps its focused row and a second selected book at settled pre-search viewport {searchViewport}.");
             var search = Named<TextBox>(oldLibrary, "LibrarySearch");
             var searchPanel = Named<FrameworkElement>(oldLibrary, "LibrarySearchPanel");
             await ModifiedKey(oldLibrary, libraryHandle, Key.F, ModifierKeys.Control);
@@ -102,16 +104,35 @@ internal static partial class ReaderStartupSpreadSmoke
                 list.SelectedItems.Count == 1 && ((BookEntry)list.SelectedItem).Id == entries[0].Id,
                 "Native Enter moves actual keyboard focus from the query to its first result", 5);
 
+            var savedSearch = Read<object?>(oldLibrary, "librarySearchOrigin");
             PressKey(libraryHandle, 0x1b); // VK_ESCAPE
-            await Wait(() => !searchPanel.IsVisible && search.Text.Length == 0 && CollectionVisible(oldLibrary) &&
-                Equals(list.Tag, "rows") && list.Items.OfType<BookEntry>().Select(entry => entry.Id).SequenceEqual(members) &&
-                beforeSearch.SetEquals(list.SelectedItems.OfType<BookEntry>().Select(entry => entry.Id)) &&
-                ShelfRow(list, selected.Id).IsKeyboardFocused && SameViewport(oldViewport, ReadShelfViewport(oldLibrary)),
-                "Escape from a result restores the collection, exact shelf viewport, both selections and original row focus", 5);
+            try
+            {
+                await Wait(() => !searchPanel.IsVisible && search.Text.Length == 0 && CollectionVisible(oldLibrary) &&
+                    Equals(list.Tag, "rows") && list.Items.OfType<BookEntry>().Select(entry => entry.Id).SequenceEqual(members) &&
+                    beforeSearch.SetEquals(list.SelectedItems.OfType<BookEntry>().Select(entry => entry.Id)) &&
+                    ShelfRow(list, selected.Id).IsKeyboardFocused && SameViewport(searchViewport, ReadShelfViewport(oldLibrary)),
+                    "Escape from a result restores the collection, exact shelf viewport, both selections and original row focus", 5);
+            }
+            catch (TimeoutException error)
+            {
+                var focus = Keyboard.FocusedElement as FrameworkElement;
+                var ordered = list.Items.OfType<BookEntry>().Select(entry => entry.Id).SequenceEqual(members);
+                var selectedTitles = string.Join(", ", list.SelectedItems.OfType<BookEntry>().Select(entry => entry.Display.Title));
+                string currentViewport;
+                try { currentViewport = ReadShelfViewport(oldLibrary).ToString(); }
+                catch (InvalidOperationException) { currentViewport = "no visible row"; }
+                throw new InvalidOperationException($"{error.Message}. Search visible={searchPanel.IsVisible}, query='{search.Text}', " +
+                    $"collection={Read<long?>(oldLibrary, "activeLibraryCollectionId")}, display={list.Tag}, count={list.Items.Count}, ordered={ordered}, " +
+                    $"selected=[{selectedTitles}], focus={focus?.GetType().Name}/{focus?.Name}/{(focus?.DataContext as BookEntry)?.Display.Title}, " +
+                    $"expected viewport={searchViewport}, current viewport={currentViewport}, saved search={savedSearch}, " +
+                    $"pending viewport={Read<object?>(oldLibrary, "pendingLibraryViewport")}.", error);
+            }
             oldRow = ShelfRow(list, selected.Id);
             PressKey(libraryHandle, 0x1b);
-            await Wait(() => list.SelectedItems.Count == 0 && oldRow.IsKeyboardFocused && SameViewport(oldViewport, ReadShelfViewport(oldLibrary)),
+            await Wait(() => list.SelectedItems.Count == 0 && oldRow.IsKeyboardFocused && SameViewport(searchViewport, ReadShelfViewport(oldLibrary)),
                 "A separate Escape outside Search still clears the shelf multiselection without moving focus or viewport", 5);
+            oldViewport = ReadShelfViewport(oldLibrary);
 
             var opener = Descendants(oldRow).OfType<Button>().Single(button => !button.Focusable &&
                 AutomationProperties.GetName(button) == ((BookEntry)oldRow.DataContext).Display.Title);
