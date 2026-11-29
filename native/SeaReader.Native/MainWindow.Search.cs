@@ -26,6 +26,8 @@ public partial class MainWindow
     private CancellationTokenSource? searchLocationRequest;
     private string? lastSearchQuery;
     private ObservableCollection<SearchResult>? readerSearchItems;
+    private SearchResult? readerSearchResumeAfter;
+    private IReadOnlyDictionary<int, string>? readerSearchRecognized;
     private int? readerSearchPage;
     private NumericPageScope readerSearchPageScope;
     private int readerSearchPrintedPageCount;
@@ -77,6 +79,7 @@ public partial class MainWindow
         finding = null;
         pending.Cancel();
         SetSearchMessage(readerSearchItems is { Count: > 0 } ? "查找已停止，保留已显示的结果。" : "");
+        UpdateMoreSearchResults();
     }
 
     private void CancelSearchLocation()
@@ -97,6 +100,8 @@ public partial class MainWindow
         readerSearchVersion++;
         CancelPrintedPageRequest();
         readerSearchResultFeedback = null;
+        readerSearchResumeAfter = null;
+        readerSearchRecognized = null;
         CancelReaderSearch();
         lastSearchQuery = null;
         readerSearchItems = null;
@@ -107,6 +112,7 @@ public partial class MainWindow
         SetSearchMessage("");
         SearchResults.ItemsSource = null;
         SearchResults.Visibility = Visibility.Collapsed;
+        UpdateMoreSearchResults();
         ClearTextSearchMatch();
         ClearPdfSearchMatch();
         _ = ClearVerticalSearchMatchAsync();
@@ -174,7 +180,9 @@ public partial class MainWindow
         await FindAsync();
     }
 
-    private async Task FindAsync()
+    private Task FindAsync() => SearchBookAsync(continuing: false);
+
+    private async Task SearchBookAsync(bool continuing)
     {
         string query = ReaderSearch.Text.Trim();
         var opened = book;
@@ -185,45 +193,67 @@ public partial class MainWindow
         if (query.Length == 0 || opened == null || document == null && pdfSource == null ||
             finding != null && lastSearchQuery == query) return;
 
-        ClearSearchResults();
+        SearchResult? resumeAfter = null;
+        ObservableCollection<SearchResult> items;
+        if (continuing)
+        {
+            if (lastSearchQuery != query || readerSearchItems is not { } current ||
+                readerSearchResumeAfter is not { } previous) return;
+            resumeAfter = previous;
+            items = current;
+            readerSearchResultFeedback = null;
+        }
+        else
+        {
+            ClearSearchResults();
+            PrintedPageChoice[] printed = source is EpubDocument publication
+                ? ReadPrintedPageChoices(publication, query, allowPrefix: false) : [];
+            items = new ObservableCollection<SearchResult>(printed.Select(choice =>
+                new SearchResult(null, 0, $"原书页码「{choice.Page.Label}」",
+                    Location: choice.Location, PrintedPage: choice.Page)));
+            readerSearchPrintedPageCount = printed.Length;
+            readerSearchItems = items;
+            lastSearchQuery = query;
+            readerSearchPage = ParseSearchPage(query);
+            if (readerSearchPage.HasValue) readerSearchPageScope = CaptureNumericPageScope();
+            SearchResults.ItemsSource = items;
+            UpdateSearchPageResult();
+            RefreshSearchResultVisibility(items);
+        }
+
         using var work = new CancellationTokenSource();
         finding = work;
         var token = work.Token;
-        PrintedPageChoice[] printed = source is EpubDocument publication
-            ? ReadPrintedPageChoices(publication, query, allowPrefix: false) : [];
-        var items = new ObservableCollection<SearchResult>(printed.Select(choice =>
-            new SearchResult(null, 0, $"原书页码「{choice.Page.Label}」",
-                Location: choice.Location, PrintedPage: choice.Page)));
-        readerSearchPrintedPageCount = printed.Length;
-        readerSearchItems = items;
-        lastSearchQuery = query;
-        readerSearchPage = ParseSearchPage(query);
-        if (readerSearchPage.HasValue) readerSearchPageScope = CaptureNumericPageScope();
-        SearchResults.ItemsSource = items;
-        SetSearchMessage("正在查找…");
-        UpdateSearchPageResult();
-        RefreshSearchResultVisibility(items);
+        readerSearchFinished = false;
+        SetSearchMessage(continuing ? "正在查找更多结果…" : "正在查找…");
         var matches = 0;
+        var hasMore = false;
+        SearchResult? firstAdded = null;
         try
         {
             if (pdfSource != null)
             {
-                var recognized = await store.ListRecognizedPagesAsync(opened.Id);
+                var recognized = readerSearchRecognized ?? await store.ListRecognizedPagesAsync(opened.Id);
                 token.ThrowIfCancellationRequested();
-                await pdfSource.SearchAsync(query, recognized, ReaderSearchLimit, token, hits => Dispatcher.InvokeAsync(() =>
+                readerSearchRecognized = recognized;
+                PageSearchCursor? cursor = resumeAfter?.PdfHit is { } last
+                    ? new PageSearchCursor(last.Page, last.NextSearchOffset, last.FromOcr) : null;
+                await pdfSource.SearchAsync(query, recognized, ReaderSearchLimit + 1, token, hits => Dispatcher.InvokeAsync(() =>
                 {
                     AppendMatches(hits.Select(hit => new SearchResult(null, hit.Offset, hit.Excerpt, hit,
                         Location: $"第 {hit.Page + 1} 页{(hit.FromOcr ? "（OCR）" : "")}")));
-                }, DispatcherPriority.Background, token).Task);
+                }, DispatcherPriority.Background, token).Task, cursor);
             }
             else if (source == null)
             {
-                var hits = await document!.SearchAsync(query, ReaderSearchLimit, token);
+                var offset = resumeAfter is { } last ? last.Offset + last.Length : 0;
+                var hits = await document!.SearchAsync(query, ReaderSearchLimit + 1, token, offset);
                 AppendMatches(hits.Select(hit => new SearchResult(null, hit.Offset, hit.Excerpt, Length: query.Length)));
             }
             else
             {
-                for (int index = 0; index < source.Chapters.Count && matches < ReaderSearchLimit; index++)
+                var firstChapter = resumeAfter?.Chapter ?? 0;
+                for (int index = firstChapter; index < source.Chapters.Count && !hasMore; index++)
                 {
                     var candidate = document!;
                     if (index != documentChapter)
@@ -231,7 +261,8 @@ public partial class MainWindow
                         var chapterText = await source.ReadChapterAsync(index, token);
                         candidate = await Task.Run(() => TextDocument.FromText(chapterText, [], token), token);
                     }
-                    var hits = await candidate.SearchAsync(query, ReaderSearchLimit - matches, token);
+                    var offset = resumeAfter is { } last && index == firstChapter ? last.Offset + last.Length : 0;
+                    var hits = await candidate.SearchAsync(query, ReaderSearchLimit + 1 - matches, token, offset);
                     string title = source.Chapters[index].Title;
                     string location = string.IsNullOrWhiteSpace(title) ? $"第 {index + 1} 章" : title;
                     AppendMatches(hits.Select(hit => new SearchResult(index, hit.Offset, hit.Excerpt,
@@ -241,17 +272,35 @@ public partial class MainWindow
 
             token.ThrowIfCancellationRequested();
             if (!IsCurrentSearch()) return;
+            if (!hasMore)
+            {
+                readerSearchResumeAfter = null;
+                readerSearchRecognized = null;
+            }
             UpdateSearchPageResult();
             readerSearchFinished = true;
             ShowSearchSummary(items);
+            if (continuing && shownPanel == Panel.Search && MoreSearchResultsButton.IsKeyboardFocusWithin &&
+                firstAdded is { } first)
+            {
+                SearchResults.SelectedItem = first;
+                FocusSearchResult(first);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error)
         {
             if (!token.IsCancellationRequested && IsCurrentSearch())
-                SetSearchMessage(matches == 0 ? error.Message : $"查找中断，保留已找到的 {matches} 个文字匹配。");
+                SetSearchMessage(readerSearchResumeAfter == null ? error.Message : "查找中断，保留已显示的结果。");
         }
-        finally { if (ReferenceEquals(finding, work)) finding = null; }
+        finally
+        {
+            if (ReferenceEquals(finding, work))
+            {
+                finding = null;
+                UpdateMoreSearchResults();
+            }
+        }
 
         bool IsCurrentSearch() => ReferenceEquals(readerSearchItems, items) && ReferenceEquals(book, opened) && !closing;
 
@@ -262,6 +311,14 @@ public partial class MainWindow
             var previous = matches;
             foreach (var hit in batch)
             {
+                // One extra hit determines whether the current result was the final match in the book.
+                if (matches == ReaderSearchLimit)
+                {
+                    hasMore = true;
+                    break;
+                }
+                firstAdded ??= hit;
+                readerSearchResumeAfter = hit;
                 items.Add(hit);
                 matches++;
             }
@@ -269,6 +326,14 @@ public partial class MainWindow
             RefreshSearchResultVisibility(items);
             if (previous == 0) SetSearchMessage("已找到匹配，正在继续查找…");
         }
+    }
+
+    private void UpdateMoreSearchResults()
+    {
+        if (MoreSearchResultsButton == null) return;
+        if (readerSearchResumeAfter == null && MoreSearchResultsButton.IsKeyboardFocusWithin)
+            ReaderSearch.Focus();
+        MoreSearchResultsButton.Visibility = readerSearchResumeAfter == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void UpdateSearchPageResult()
@@ -306,7 +371,7 @@ public partial class MainWindow
         {
             0 when pageAvailable || readerSearchPrintedPageCount > 0 => "",
             0 => "没有匹配结果。",
-            ReaderSearchLimit => $"显示前 {ReaderSearchLimit} 个文字匹配",
+            _ when readerSearchResumeAfter != null => $"已显示 {matches} 个文字匹配",
             _ => $"{matches} 个文字匹配"
         };
         if (readerSearchPage is int page && !pageAvailable)
@@ -340,6 +405,7 @@ public partial class MainWindow
         page >= 1 ? page - 1 : null;
 
     private async void OnFind(object sender, RoutedEventArgs e) => await FindAsync();
+    private async void OnMoreSearchResults(object sender, RoutedEventArgs e) => await SearchBookAsync(continuing: true);
 
     private async void OnReaderSearchKey(object sender, KeyEventArgs e)
     {
@@ -353,9 +419,14 @@ public partial class MainWindow
     private void OnReaderSearchPreviewKey(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Down || Keyboard.Modifiers != ModifierKeys.None || SearchResults.SelectedItem is not { } selected) return;
+        e.Handled = FocusSearchResult(selected);
+    }
+
+    private bool FocusSearchResult(object selected)
+    {
         SearchResults.ScrollIntoView(selected);
         SearchResults.UpdateLayout();
-        e.Handled = SearchResults.ItemContainerGenerator.ContainerFromItem(selected) is ListBoxItem row && row.Focus();
+        return SearchResults.ItemContainerGenerator.ContainerFromItem(selected) is ListBoxItem row && row.Focus();
     }
 
     private async void OnSearchResultClick(object sender, MouseButtonEventArgs e)

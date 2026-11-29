@@ -1910,6 +1910,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -1993,6 +1994,9 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+                    <Button x:Name="MoreSearchResultsButton" Grid.Row="3" HorizontalAlignment="Right"
+                            Margin="0,5,0,0" Style="{StaticResource ReaderAction}" Content="继续查找"
+                            Visibility="Collapsed" Click="OnMoreSearchResults"/>
                 </Grid>
             </Border>
 

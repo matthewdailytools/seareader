@@ -31,6 +31,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var mode = args.Length > 2 ? args[2] : "";
         var logName = mode switch
         {
+            "search-continuation" => "reader-search-continuation.log",
             "pdf-search" => "reader-pdf-search-history.log",
             "vertical-search" => "reader-vertical-search.log",
             "vertical-printed-search" => "reader-vertical-printed-search.log",
@@ -77,6 +78,11 @@ internal static partial class ReaderStartupSpreadSmoke
         using (var dll = File.OpenRead(assembly.Location))
             Console.WriteLine("SeaReader.dll SHA-256 " + Convert.ToHexString(SHA256.HashData(dll)));
 
+        if (mode == "search-continuation")
+        {
+            await VerifySearchContinuation(scratch);
+            return;
+        }
         if (mode == "pdf-search")
         {
             await VerifyPdfSearchHistory(scratch);

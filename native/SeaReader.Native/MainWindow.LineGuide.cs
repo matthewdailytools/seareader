@@ -65,10 +65,11 @@ public partial class MainWindow
     private void SetLineGuideMode(string mode)
     {
         if (appearance.LineGuide == mode) return;
+        var previous = appearance;
         appearance = appearance with { LineGuide = mode };
         SelectTag(LineGuidePicker, mode);
         UpdateLineGuideActivation();
-        QueueAppearanceSave();
+        QueueAppearanceSave(previous);
     }
 
     private void UpdateLineGuideActivation()

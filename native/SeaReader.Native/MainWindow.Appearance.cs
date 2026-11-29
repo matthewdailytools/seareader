@@ -99,12 +99,10 @@ public partial class MainWindow
     {
         if (populating || closing || sender is not CheckBox { IsChecked: bool enabled } || appearance.BothPageEdgesAdvance == enabled)
             return;
-        var edits = TypographyEdits;
-        edits.LatestBothPageEdgesAdvance = enabled;
-        edits.PageEdgeAdvanceDirty = true;
+        var previous = appearance;
         ApplySharedPageEdgeAdvance(enabled);
         readingWindows?.ApplySharedPageEdgeAdvance(this, enabled);
-        QueueAppearanceSave();
+        QueueAppearanceSave(previous);
     }
 
     internal void ApplySharedPageEdgeAdvance(bool enabled)
@@ -225,9 +223,10 @@ public partial class MainWindow
     private void SetReaderTheme(string theme)
     {
         if (appearance.Theme == theme) return;
+        var previous = appearance;
         appearance = appearance with { Theme = theme };
         ApplyReaderTheme();
-        QueueAppearanceSave();
+        QueueAppearanceSave(previous);
     }
 
     private void OnResetTypography(object sender, RoutedEventArgs e)
@@ -323,8 +322,9 @@ public partial class MainWindow
         if (ReadPageTurnStyle(appearance) != style)
         {
             ResetPageTransition();
+            var previous = appearance;
             appearance = appearance with { PageTurnStyle = style, AnimatePageTurns = style != "none" };
-            QueueAppearanceSave();
+            QueueAppearanceSave(previous);
         }
         UpdatePageTurnEffectControls();
     }
@@ -344,8 +344,10 @@ public partial class MainWindow
         if (sender is CheckBox { IsChecked: bool enabled }) ChangeAppearance(appearance with { Hyphenation = enabled });
     }
 
-    private void QueueAppearanceSave()
+    private void QueueAppearanceSave(ReaderAppearance previous)
     {
+        StageAppearanceChanges(previous);
+        if (!TypographyEdits.HasPending) return;
         appearanceTimer.Stop();
         appearanceTimer.Start();
     }

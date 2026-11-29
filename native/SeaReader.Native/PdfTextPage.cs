@@ -11,6 +11,7 @@ namespace SeaReader.Native;
 internal sealed record PdfTextHit(int Page, int Offset, int Length, string Excerpt, bool FromOcr)
 {
     internal IReadOnlyList<Rect> HighlightBounds { get; init; } = [];
+    internal int NextSearchOffset { get; init; }
 }
 
 internal sealed class PdfTextPage(string text, IReadOnlyList<PdfTextPage.Glyph> glyphs)
@@ -160,12 +161,25 @@ internal sealed class PdfTextPage(string text, IReadOnlyList<PdfTextPage.Glyph> 
         return bounds;
     }
 
-    internal IReadOnlyList<PdfTextHit> FindMatches(string query, int page, int limit, bool canonical = false) =>
-        Find(Text, query, page, limit, canonical: canonical).Select(hit =>
+    internal static IReadOnlyList<PdfTextHit> SearchPage(PdfTextPage? text, string? recognized, string query,
+        int page, int limit, PageSearchCursor? cursor, bool canonical = false)
+    {
+        var start = cursor?.Offset ?? 0;
+        if (cursor is not { FromOcr: true })
+        {
+            var matches = text?.FindMatches(query, page, limit, canonical, start) ?? [];
+            // An already-started text layer retains ownership of the page, including at its final match.
+            if (matches.Count != 0 || cursor.HasValue) return matches;
+        }
+        return recognized == null ? [] : Find(recognized, query, page, limit, fromOcr: true, canonical: canonical, startOffset: start);
+    }
+
+    internal IReadOnlyList<PdfTextHit> FindMatches(string query, int page, int limit, bool canonical = false, int startOffset = 0) =>
+        Find(Text, query, page, limit, canonical: canonical, startOffset: startOffset).Select(hit =>
             hit with { HighlightBounds = Bounds(hit.Offset, hit.Offset + hit.Length) }).ToArray();
 
     internal static IReadOnlyList<PdfTextHit> Find(string text, string query, int page, int limit, bool fromOcr = false,
-        bool canonical = false)
+        bool canonical = false, int startOffset = 0)
     {
         var term = Regex.Replace(query.Trim(), @"\s+", " ");
         if (term.Length == 0) return [];
@@ -191,7 +205,7 @@ internal sealed class PdfTextPage(string text, IReadOnlyList<PdfTextPage.Glyph> 
             }
         }
         var results = new List<PdfTextHit>();
-        var start = 0;
+        var start = startOffset;
         while (start <= searchable.Length - term.Length && results.Count < limit)
         {
             var offset = searchable.IndexOf(term, start, StringComparison.OrdinalIgnoreCase);
@@ -201,8 +215,8 @@ internal sealed class PdfTextPage(string text, IReadOnlyList<PdfTextPage.Glyph> 
             var excerpt = $"{(left > 0 ? "…" : "")}{searchable[left..right].Trim()}{(right < searchable.Length ? "…" : "")}";
             var sourceStart = sourceOffsets == null ? offset : sourceOffsets[offset].Start;
             var sourceEnd = sourceOffsets == null ? offset + term.Length : sourceOffsets[offset + term.Length - 1].End;
-            results.Add(new PdfTextHit(page, sourceStart, sourceEnd - sourceStart, excerpt, fromOcr));
             start = offset + term.Length;
+            results.Add(new PdfTextHit(page, sourceStart, sourceEnd - sourceStart, excerpt, fromOcr) { NextSearchOffset = start });
         }
         return results;
     }

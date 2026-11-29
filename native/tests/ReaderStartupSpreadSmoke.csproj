@@ -21,6 +21,7 @@
     <Compile Include="ReaderReflowContentsCancellationSmoke.cs" />
     <Compile Include="ReaderPrintedPageSelectionSmoke.cs" />
     <Compile Include="ReaderReflowSearchCancellationSmoke.cs" />
+    <Compile Include="ReaderSearchContinuationSmoke.cs" />
     <Compile Include="ReaderPdfSearchHistorySmoke.cs" />
     <Compile Include="ReaderVerticalSearchSmoke.cs" />
     <Compile Include="ReaderVerticalPrintedSearchSmoke.cs" />

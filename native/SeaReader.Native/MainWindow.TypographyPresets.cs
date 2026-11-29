@@ -14,16 +14,14 @@ public partial class MainWindow
     private sealed class ReaderTypographyEdits
     {
         internal readonly Dictionary<string, ReaderTypography?> Latest = new(StringComparer.Ordinal);
-        internal int? LatestBrightness;
-        internal bool BrightnessDirty;
-        internal bool? LatestBothPageEdgesAdvance;
-        internal bool PageEdgeAdvanceDirty;
+        internal readonly Dictionary<string, ReaderTypography?> PendingTypography = new(StringComparer.Ordinal);
+        internal readonly Dictionary<string, Func<ReaderAppearance, ReaderAppearance>> PendingSettings = new(StringComparer.Ordinal);
+        internal bool HasPending => PendingTypography.Count != 0 || PendingSettings.Count != 0;
         internal Task Write = Task.CompletedTask;
     }
 
     private const string DefaultTypographyPreset = "classic";
     private static readonly ConditionalWeakTable<LibraryStore, ReaderTypographyEdits> SharedTypographyEdits = new();
-    private readonly Dictionary<string, ReaderTypography?> pendingTypographyOverrides = new(StringComparer.Ordinal);
     private ReaderTypographyEdits TypographyEdits => SharedTypographyEdits.GetValue(store, static _ => new());
 
     private static readonly Dictionary<string, ReaderTypography> TypographyStyles = new(StringComparer.Ordinal)
@@ -110,51 +108,77 @@ public partial class MainWindow
                 typography.WordSpacing != shown.WordSpacing ? typography.WordSpacing : latest.WordSpacing);
         }
         var change = typography == TypographyStyles[preset] ? null : typography;
-        TypographyEdits.Latest[preset] = pendingTypographyOverrides[preset] = change;
+        var edits = TypographyEdits;
+        edits.Latest[preset] = edits.PendingTypography[preset] = change;
         return WithTypography(value, typography);
+    }
+
+    private void StageAppearanceChanges(ReaderAppearance previous)
+    {
+        var pending = TypographyEdits.PendingSettings;
+        Stage(nameof(ReaderAppearance.Theme), previous.Theme, appearance.Theme, static (saved, value) => saved with { Theme = value });
+        Stage(nameof(ReaderAppearance.Size), previous.Size, appearance.Size, static (saved, value) => saved with { Size = value });
+        Stage(nameof(ReaderAppearance.LineGuide), previous.LineGuide, appearance.LineGuide, static (saved, value) => saved with { LineGuide = value });
+        Stage(nameof(ReaderAppearance.Layout), previous.Layout, appearance.Layout, static (saved, value) => saved with { Layout = value });
+        Stage(nameof(ReaderAppearance.Hyphenation), previous.Hyphenation, appearance.Hyphenation,
+            static (saved, value) => saved with { Hyphenation = value });
+        Stage(nameof(ReaderAppearance.PageTurnStyle), ReadPageTurnStyle(previous), ReadPageTurnStyle(appearance),
+            static (saved, value) => saved with { PageTurnStyle = value, AnimatePageTurns = value != "none" });
+        Stage(nameof(ReaderAppearance.TypographyPreset), SelectedTypographyPreset(previous), SelectedTypographyPreset(appearance),
+            static (saved, value) => saved with { TypographyPreset = value });
+        Stage(nameof(ReaderAppearance.Brightness), previous.Brightness, appearance.Brightness,
+            static (saved, value) => saved with { Brightness = value });
+        Stage(nameof(ReaderAppearance.BothPageEdgesAdvance), previous.BothPageEdgesAdvance, appearance.BothPageEdgesAdvance,
+            static (saved, value) => saved with { BothPageEdgesAdvance = value });
+
+        void Stage<T>(string key, T before, T after, Func<ReaderAppearance, T, ReaderAppearance> apply)
+        {
+            if (!EqualityComparer<T>.Default.Equals(before, after))
+                pending[key] = saved => apply(saved, after);
+        }
+    }
+
+    private static ReaderAppearance ApplyStagedAppearance(ReaderAppearance saved,
+        IEnumerable<Func<ReaderAppearance, ReaderAppearance>> settings,
+        IEnumerable<KeyValuePair<string, ReaderTypography?>> typography)
+    {
+        foreach (var apply in settings) saved = apply(saved);
+        var overrides = saved.TypographyOverrides ?? new(StringComparer.Ordinal);
+        foreach (var (preset, value) in typography)
+        {
+            if (value == null) overrides.Remove(preset);
+            else overrides[preset] = value;
+        }
+        var active = SelectedTypographyPreset(saved);
+        return WithTypography(saved, SavedTypography(overrides, active)) with
+        {
+            TypographyPreset = active,
+            TypographyOverrides = overrides.Count == 0 ? null : overrides
+        };
     }
 
     private Task SaveAppearanceAsync()
     {
         var edits = TypographyEdits;
-        var pending = pendingTypographyOverrides.ToArray();
-        var changes = pending.ToDictionary(entry => entry.Key, entry => edits.Latest[entry.Key], StringComparer.Ordinal);
-        return edits.Write = SaveAppearanceAfterAsync(edits.Write, appearance, pending, changes);
+        return edits.HasPending ? edits.Write = SaveAppearanceAfterAsync(edits.Write, edits) : edits.Write;
     }
 
-    private async Task SaveAppearanceAfterAsync(Task prior, ReaderAppearance snapshot,
-        KeyValuePair<string, ReaderTypography?>[] pending, Dictionary<string, ReaderTypography?> changes)
+    private async Task SaveAppearanceAfterAsync(Task prior, ReaderTypographyEdits edits)
     {
         await prior;
+        if (!edits.HasPending) return;
+        var settings = edits.PendingSettings.ToArray();
+        var typography = edits.PendingTypography.ToArray();
         try
         {
-            var edits = TypographyEdits;
-            var brightness = edits.BrightnessDirty ? edits.LatestBrightness : null;
-            var edgeAdvance = edits.PageEdgeAdvanceDirty ? edits.LatestBothPageEdgesAdvance : null;
-            await store.UpdatePreferenceAsync("reading-appearance", saved =>
-            {
-                var previous = ReadSavedAppearance(saved);
-                var overrides = previous.TypographyOverrides ?? new(StringComparer.Ordinal);
-                foreach (var (preset, value) in changes)
-                {
-                    if (value == null) overrides.Remove(preset);
-                    else overrides[preset] = value;
-                }
-                var active = SelectedTypographyPreset(snapshot);
-                var current = WithTypography(snapshot, SavedTypography(overrides, active)) with
-                {
-                    Brightness = brightness ?? previous.Brightness,
-                    BothPageEdgesAdvance = edgeAdvance ?? previous.BothPageEdgesAdvance,
-                    TypographyPreset = active,
-                    TypographyOverrides = overrides.Count == 0 ? null : overrides
-                };
-                return JsonSerializer.Serialize(current, PositionJson);
-            });
-            if (brightness != null && edits.LatestBrightness == brightness) edits.BrightnessDirty = false;
-            if (edgeAdvance != null && edits.LatestBothPageEdgesAdvance == edgeAdvance) edits.PageEdgeAdvanceDirty = false;
-            foreach (var (preset, value) in pending)
-                if (pendingTypographyOverrides.TryGetValue(preset, out var staged) && staged == value)
-                    pendingTypographyOverrides.Remove(preset);
+            await store.UpdatePreferenceAsync("reading-appearance", saved => JsonSerializer.Serialize(
+                ApplyStagedAppearance(ReadSavedAppearance(saved), settings.Select(edit => edit.Value), typography), PositionJson));
+            foreach (var (key, apply) in settings)
+                if (edits.PendingSettings.TryGetValue(key, out var staged) && staged == apply)
+                    edits.PendingSettings.Remove(key);
+            foreach (var (preset, value) in typography)
+                if (edits.PendingTypography.TryGetValue(preset, out var staged) && staged == value)
+                    edits.PendingTypography.Remove(preset);
         }
         catch (Exception error) { if (!closing) ShowStatus(error.Message); }
     }

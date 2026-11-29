@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -121,6 +122,126 @@ internal static class ReaderTitlebarSmoke
                 reader.Close();
                 await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
             }
+        }
+        await VerifySharedAppearanceEdits(scratch, managerType, fixture, shortFixture);
+    }
+
+    private static async Task VerifySharedAppearanceEdits(string scratch, Type managerType, string firstFile, string secondFile)
+    {
+        var store = new LibraryStore(Path.Combine(scratch, "shared-appearance-library"));
+        await store.InitializeAsync();
+        await store.SavePreferenceAsync("reading-appearance", """{"theme":"light","size":18,"typographyPreset":"classic"}""");
+        var first = await store.ImportAsync(firstFile);
+        var second = await store.ImportAsync(secondFile);
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var readers = new List<MainWindow>();
+        try
+        {
+            var a = await Open(first);
+            var b = await Open(second);
+            await ShowAppearance(a);
+            var themes = Element<Panel>(a, "ThemeChoices");
+            themes.Children.OfType<RadioButton>().Single(button => Equals(button.Tag, "dark")).IsChecked = true;
+            await Flush(a);
+            Require((await ReadSaved()).GetProperty("theme").GetString() == "dark", "The first reader saves its dark theme.");
+            Element<Popup>(a, "AppearancePopup").IsOpen = false;
+
+            var size = await ShowAppearance(b);
+            var popupHandle = ((HwndSource)PresentationSource.FromVisual(size)!).Handle;
+            Press(popupHandle, Key.Right);
+            await Wait(() => size.Value > 18, "The actual size slider responds to native keyboard input");
+            await Flush(b);
+            var afterSize = await ReadSaved();
+            Require(afterSize.GetProperty("size").GetDouble() == size.Value &&
+                afterSize.GetProperty("theme").GetString() == "dark",
+                "Changing size from the second reader preserves the first reader's saved dark theme.");
+            Element<Popup>(b, "AppearancePopup").IsOpen = false;
+
+            await ShowAppearance(a);
+            Element<Expander>(a, "TypographyDetails").IsExpanded = true;
+            Element<Panel>(a, "TypographyPresets").Children.OfType<RadioButton>()
+                .Single(button => Equals(button.Tag, "airy")).IsChecked = true;
+            await Flush(a);
+            Element<Popup>(a, "AppearancePopup").IsOpen = false;
+            await ShowAppearance(b);
+            Element<Expander>(b, "TypographyDetails").IsExpanded = true;
+            var bold = Element<CheckBox>(b, "ReaderBoldToggle");
+            bold.IsChecked = true;
+            await Flush(b);
+            var afterPreset = await ReadSaved();
+            Require(afterPreset.GetProperty("typographyPreset").GetString() == "airy" &&
+                afterPreset.GetProperty("typographyOverrides").GetProperty("classic").GetProperty("bold").GetBoolean(),
+                "Editing the older window's classic typography preserves the active airy preset and its separate override.");
+            Element<Popup>(b, "AppearancePopup").IsOpen = false;
+
+            Element<Slider>(a, "FontSizeSlider").Value = 27;
+            size.Value = 29;
+            await Flush(b);
+            await Flush(a);
+            var final = await store.GetPreferenceAsync("reading-appearance");
+            Require((await ReadSaved()).GetProperty("size").GetDouble() == 29,
+                "The last size edit wins even when the older window flushes last.");
+            await Close(a);
+            await Close(b);
+            Require(await store.GetPreferenceAsync("reading-appearance") == final,
+                "Closing the two idle readers preserves the committed shared settings.");
+
+            var reopened = await Open(first);
+            var settled = await ShowAppearance(reopened);
+            Require(settled.Value == 29 && Element<Panel>(reopened, "ThemeChoices").Children.OfType<RadioButton>()
+                .Single(button => Equals(button.Tag, "dark")).IsChecked == true,
+                "A newly opened reader shows both shared appearance edits.");
+        }
+        finally
+        {
+            foreach (var reader in readers.ToArray()) await Close(reader);
+        }
+
+        async Task<MainWindow> Open(BookEntry book)
+        {
+            var reader = new MainWindow(store, [])
+            {
+                Left = 32, Top = 32, Width = 830, Height = 640, WindowStartupLocation = WindowStartupLocation.Manual,
+                ShowActivated = false, ShowInTaskbar = false
+            };
+            readers.Add(reader);
+            Call(reader, "AttachReadingWindows", manager, book);
+            reader.Show();
+            Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!, "The private appearance fixture opens a real book window.");
+            return reader;
+        }
+
+        async Task<Slider> ShowAppearance(MainWindow reader)
+        {
+            var hwnd = ((HwndSource)PresentationSource.FromVisual(reader)!).Handle;
+            SetActiveWindow(hwnd);
+            if (!reader.IsActive) SendMessage(hwnd, 0x0006, 1, 0);
+            Call(reader, "FocusReadingSurface");
+            var aa = Element<Button>(reader, "AppearanceButton");
+            if (!aa.IsVisible) Press(hwnd, Key.F6);
+            await Wait(() => aa.IsVisible && aa.IsEnabled, "The actual Aa launcher is available for shared appearance editing");
+            ((IInvokeProvider)new ButtonAutomationPeer(aa).GetPattern(PatternInterface.Invoke)!).Invoke();
+            var popup = Element<Popup>(reader, "AppearancePopup");
+            var slider = Element<Slider>(reader, "FontSizeSlider");
+            await Wait(() => popup.IsOpen && slider.IsKeyboardFocusWithin, "Aa opens with its real size slider focused");
+            return slider;
+        }
+
+        static Task Flush(MainWindow reader) => (Task)Call(reader, "FlushAppearanceAsync")!;
+
+        async Task<JsonElement> ReadSaved()
+        {
+            using var json = JsonDocument.Parse((await store.GetPreferenceAsync("reading-appearance"))!);
+            return json.RootElement.Clone();
+        }
+
+        async Task Close(MainWindow reader)
+        {
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            reader.Closed += (_, _) => closed.TrySetResult();
+            reader.Close();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            readers.Remove(reader);
         }
     }
 

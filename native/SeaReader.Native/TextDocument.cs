@@ -239,9 +239,13 @@ public sealed class TextDocument
         return index >= 0 ? index : ~index - 1;
     }
 
-    public Task<IReadOnlyList<TextSearchHit>> SearchAsync(string query, int limit = 100, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<TextSearchHit>> SearchAsync(string query, int limit = 100, CancellationToken cancellationToken = default) =>
+        SearchAsync(query, limit, cancellationToken, startOffset: 0);
+
+    internal Task<IReadOnlyList<TextSearchHit>> SearchAsync(string query, int limit, CancellationToken cancellationToken, int startOffset)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        ArgumentOutOfRangeException.ThrowIfNegative(startOffset);
         var needle = query.Trim();
         if (needle.Length == 0 || limit == 0)
             return Task.FromResult<IReadOnlyList<TextSearchHit>>([]);
@@ -249,7 +253,7 @@ public sealed class TextDocument
         return Task.Run<IReadOnlyList<TextSearchHit>>(() =>
         {
             var results = new List<TextSearchHit>(Math.Min(limit, 100));
-            var position = 0;
+            var position = startOffset;
             while (position <= Text.Length - needle.Length && results.Count < limit)
             {
                 cancellationToken.ThrowIfCancellationRequested();

@@ -68,26 +68,25 @@ internal sealed partial class FixedEpubPageBook(EpubDocument publication, FixedE
     }
 
     public async Task<IReadOnlyList<PdfTextHit>> SearchAsync(string query, IReadOnlyDictionary<int, string> recognized,
-        int limit, CancellationToken token, Func<IReadOnlyList<PdfTextHit>, Task>? publish = null)
+        int limit, CancellationToken token, Func<IReadOnlyList<PdfTextHit>, Task>? publish = null, PageSearchCursor? start = null)
     {
         var hits = new List<PdfTextHit>();
         var term = WhiteSpace().Replace(query, "").Normalize();
         if (term.Length == 0) return hits;
-        for (var index = 0; index < PageCount && hits.Count < limit; index++)
+        for (var index = start?.Page ?? 0; index < PageCount && hits.Count < limit; index++)
         {
             token.ThrowIfCancellationRequested();
+            var cursor = start?.Page == index ? start : null;
             var text = GetCachedPage(index)?.Text;
-            if (text == null)
+            if (text == null && cursor is not { FromOcr: true })
             {
                 // Interleaved markup can split a single displayed word across multiple nodes.
                 var source = await ReadPageTextAsync(index, token);
                 if (WhiteSpace().Replace(source, "").Normalize().Contains(term, StringComparison.OrdinalIgnoreCase))
                     text = await ReadTextPageAsync(index, token);
             }
-            IReadOnlyList<PdfTextHit> matches = text == null ? [] :
-                text.FindMatches(query, index, limit - hits.Count, canonical: true);
-            if (matches.Count == 0 && recognized.TryGetValue(index + 1, out var recognizedText))
-                matches = PdfTextPage.Find(recognizedText, query, index, limit - hits.Count, fromOcr: true, canonical: true);
+            var matches = PdfTextPage.SearchPage(text, recognized.GetValueOrDefault(index + 1), query,
+                index, limit - hits.Count, cursor, canonical: true);
             if (matches.Count == 0) continue;
             hits.AddRange(matches);
             if (publish != null) await publish(matches);

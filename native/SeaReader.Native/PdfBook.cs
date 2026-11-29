@@ -86,17 +86,18 @@ public sealed class PdfBook : IPageBook
         new(source.Information.Title ?? "", source.Information.Author ?? "");
 
     internal Task<IReadOnlyList<PdfTextHit>> SearchAsync(string query, IReadOnlyDictionary<int, string> recognized,
-        int limit, CancellationToken ct, Func<IReadOnlyList<PdfTextHit>, Task>? publish = null) => Task.Run<IReadOnlyList<PdfTextHit>>(async () =>
+        int limit, CancellationToken ct, Func<IReadOnlyList<PdfTextHit>, Task>? publish = null, PageSearchCursor? start = null) =>
+        Task.Run<IReadOnlyList<PdfTextHit>>(async () =>
     {
         var results = new List<PdfTextHit>();
         using var source = UglyToad.PdfPig.PdfDocument.Open(_path);
-        for (int index = 0; index < PageCount && results.Count < limit; index++)
+        for (int index = start?.Page ?? 0; index < PageCount && results.Count < limit; index++)
         {
             ct.ThrowIfCancellationRequested();
-            var page = PdfTextPage.Read(source.GetPage(index + 1), ct);
-            var matches = page.FindMatches(query, index, limit - results.Count);
-            if (matches.Count == 0 && recognized.TryGetValue(index + 1, out var ocrText))
-                matches = PdfTextPage.Find(ocrText, query, index, limit - results.Count, fromOcr: true);
+            var cursor = start?.Page == index ? start : null;
+            var page = cursor is { FromOcr: true } ? null : PdfTextPage.Read(source.GetPage(index + 1), ct);
+            var matches = PdfTextPage.SearchPage(page, recognized.GetValueOrDefault(index + 1), query,
+                index, limit - results.Count, cursor);
             if (matches.Count == 0) continue;
 
             ct.ThrowIfCancellationRequested();
@@ -117,7 +118,8 @@ public sealed class PdfBook : IPageBook
     Task<BitmapSource> IPageBook.RenderThumbnailAsync(int index, CancellationToken token) => RenderThumbnailAsync(index, token);
     Task<PdfTextPage> IPageBook.ReadTextPageAsync(int index, CancellationToken token) => ReadTextPageAsync(index, token);
     Task<IReadOnlyList<PdfTextHit>> IPageBook.SearchAsync(string query, IReadOnlyDictionary<int, string> recognized,
-        int limit, CancellationToken token, Func<IReadOnlyList<PdfTextHit>, Task>? publish) => SearchAsync(query, recognized, limit, token, publish);
+        int limit, CancellationToken token, Func<IReadOnlyList<PdfTextHit>, Task>? publish, PageSearchCursor? start) =>
+        SearchAsync(query, recognized, limit, token, publish, start);
 
     internal async Task<System.Windows.Size> ReadPageSizeAsync(int index, CancellationToken token)
     {

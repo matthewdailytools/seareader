@@ -113,13 +113,11 @@ public partial class MainWindow
     {
         var brightness = (int)e.NewValue;
         if (populating || closing || systemTheme.HighContrast || brightness == appearance.Brightness) return;
+        var previous = appearance;
         appearance = appearance with { Brightness = brightness };
-        var edits = TypographyEdits;
-        edits.LatestBrightness = brightness;
-        edits.BrightnessDirty = true;
         if (PageTurnLayer.HasFrame) ResetPageTransition();
         ApplyReaderBrightness();
-        QueueAppearanceSave();
+        QueueAppearanceSave(previous);
     }
 
     private void ApplyReaderBrightness()

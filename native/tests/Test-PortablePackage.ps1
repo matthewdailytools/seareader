@@ -105,6 +105,7 @@ if ($VerifyStartupSpread) {
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-fullscreen-navigation.log' 'Reader fullscreen navigation smoke' 'fullscreen-navigation'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-startup-spread.log' 'Reader startup spread smoke'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-pdf-search-history.log' 'Reader PDF search history smoke' 'pdf-search'
+    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-search-continuation.log' 'Reader book-wide search continuation smoke' 'search-continuation'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-search.log' 'Reader authored vertical EPUB search smoke' 'vertical-search'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-printed-search.log' 'Reader authored vertical EPUB printed page smoke' 'vertical-printed-search'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-reflow.log' 'Reader authored vertical EPUB reflow smoke' 'vertical-reflow'

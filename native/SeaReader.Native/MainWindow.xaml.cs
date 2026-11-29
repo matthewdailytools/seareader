@@ -160,16 +160,22 @@ public partial class MainWindow : Window
 
     private async Task LoadReaderAppearanceAsync()
     {
-        await TypographyEdits.Write;
-        appearance = ReadSavedAppearance(await store.GetPreferenceAsync("reading-appearance"));
-        var preset = SelectedTypographyPreset(appearance);
-        appearance = WithTypography(appearance, EffectiveTypography(preset));
+        var edits = TypographyEdits;
+        Task write;
+        string? saved;
+        do
+        {
+            // A newer write can commit while the independent SQLite read is in flight.
+            write = edits.Write;
+            await write;
+            saved = await store.GetPreferenceAsync("reading-appearance");
+        }
+        while (!ReferenceEquals(write, edits.Write));
+        appearance = ApplyStagedAppearance(ReadSavedAppearance(saved), edits.PendingSettings.Values, edits.PendingTypography);
         var turnStyle = ReadPageTurnStyle(appearance);
         var layout = await LoadReaderLayoutPreferenceAsync(appearance.Layout);
         appearance = appearance with
         {
-            Brightness = TypographyEdits.LatestBrightness ?? appearance.Brightness,
-            BothPageEdgesAdvance = TypographyEdits.LatestBothPageEdgesAdvance ?? appearance.BothPageEdgesAdvance,
             Layout = layout,
             PageTurnStyle = turnStyle,
             AnimatePageTurns = turnStyle != "none"
@@ -1789,6 +1795,7 @@ public partial class MainWindow : Window
             UpdateAppearanceControls();
             return;
         }
+        var previous = appearance;
         var requested = value;
         var priorTypography = ReadTypography(appearance);
         if (trackTypography && priorTypography != ReadTypography(value)) value = StageTypographyOverride(value, replaceTypography);
@@ -1810,14 +1817,14 @@ public partial class MainWindow : Window
             if (requested != value) UpdateAppearanceControls();
             else UpdateTypographyPresets();
             QueueVerticalEpubResize();
-            QueueAppearanceSave();
+            QueueAppearanceSave(previous);
             return;
         }
         if ((reflow || layoutChanged) && QueueReaderSettingsReflow(value, applyTypography: reflow, rebuildText: rebuildText))
         {
             if (requested != value) UpdateAppearanceControls();
             else UpdateTypographyPresets();
-            QueueAppearanceSave();
+            QueueAppearanceSave(previous);
             return;
         }
         if (!reflow)
@@ -1826,7 +1833,7 @@ public partial class MainWindow : Window
             if (layoutChanged && doublePage) openingSinglePageLane = null;
             UpdateTypographyPresets();
             QueueSpreadUpdate();
-            QueueAppearanceSave();
+            QueueAppearanceSave(previous);
             return;
         }
 
@@ -1859,14 +1866,11 @@ public partial class MainWindow : Window
         if (requested != value) UpdateAppearanceControls();
         else UpdateTypographyPresets();
         SaveCurrentPosition();
-        QueueAppearanceSave();
+        QueueAppearanceSave(previous);
     }
 
     private Task FlushAppearanceAsync()
     {
-        var edits = TypographyEdits;
-        if (!appearanceTimer.IsEnabled && pendingTypographyOverrides.Count == 0 && !edits.BrightnessDirty && !edits.PageEdgeAdvanceDirty)
-            return edits.Write;
         appearanceTimer.Stop();
         return SaveAppearanceAsync();
     }
