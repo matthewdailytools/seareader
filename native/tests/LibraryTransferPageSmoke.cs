@@ -122,6 +122,37 @@ internal static partial class ReaderStartupSpreadSmoke
             var selectedJob = Read<string>(queue.SelectedItem, "Id");
             Console.WriteLine("PASS Escape restores the selected completed download and keyboard focus on Preview.");
 
+            var originalJob = queue.SelectedItem;
+            var jobType = originalJob.GetType();
+            var snapshot = Array.CreateInstance(jobType, 2);
+            snapshot.SetValue(originalJob, 0);
+            snapshot.SetValue(OtherJob("running"), 1);
+            Call(transfer, "RefreshDownloadRows", snapshot, selectedJob);
+            queue.SelectedItem = originalJob;
+            queue.UpdateLayout();
+            var source = queue.ItemsSource;
+            var originalRow = queue.ItemContainerGenerator.ContainerFromItem(originalJob);
+            Require(originalRow is ListBoxItem downloadRow && downloadRow.Focus(), "The selected download row accepts keyboard focus.");
+            snapshot.SetValue(OtherJob("completed"), 1);
+            Call(transfer, "RefreshDownloadRows", snapshot, selectedJob);
+            queue.UpdateLayout();
+            Require(ReferenceEquals(source, queue.ItemsSource) && ReferenceEquals(originalJob, queue.SelectedItem) &&
+                originalRow is ListBoxItem { IsKeyboardFocused: true } &&
+                ReferenceEquals(originalRow, queue.ItemContainerGenerator.ContainerFromItem(originalJob)) &&
+                Read<string>(queue.Items[1], "Status") == "completed",
+                "A background status update preserves the unrelated download's selected and focused native row.");
+            var updatedJob = Activator.CreateInstance(jobType, selectedJob, Read<string>(originalJob, "Url"),
+                Read<string>(originalJob, "Name"), "failed", "Test status update")!;
+            snapshot.SetValue(updatedJob, 0);
+            Call(transfer, "RefreshDownloadRows", snapshot, selectedJob);
+            Require(ReferenceEquals(updatedJob, queue.SelectedItem) &&
+                queue.ItemContainerGenerator.ContainerFromItem(updatedJob) is ListBoxItem { IsKeyboardFocused: true },
+                "Updating the selected download retains its selection and restores its keyboard focus.");
+            await (Task)Call(transfer, "LoadDownloadsAsync", selectedJob)!;
+
+            object OtherJob(string status) =>
+                Activator.CreateInstance(jobType, "test-id", "https://example.invalid/other.txt", "Other book", status, "")!;
+
             Invoke(clearLauncher);
             await Wait(() => confirmation.IsVisible && Hosted(confirmation), "The destructive confirmation is displayed inline", 5);
             PressKey(hwnd, 0x1b);

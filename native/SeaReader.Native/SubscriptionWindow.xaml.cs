@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,6 +18,7 @@ public partial class LibraryTransferPage : UserControl, IDisposable
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private readonly SemaphoreSlim downloadRefresh = new(1);
     private readonly Stack<FeedCatalog> previousCatalogs = new();
+    private ObservableCollection<DownloadEntry> downloadRows = new();
     private FeedCatalog? currentCatalog;
     private DownloadPreviewPage? preview;
     private int navigationRevision;
@@ -38,6 +40,7 @@ public partial class LibraryTransferPage : UserControl, IDisposable
         this.openBook = openBook;
         this.refreshLibrary = refreshLibrary;
         InitializeComponent();
+        DownloadList.ItemsSource = downloadRows;
         UpdateFeedControls();
         UpdateDownloadControls();
         Loaded += OnLoaded;
@@ -401,13 +404,36 @@ public partial class LibraryTransferPage : UserControl, IDisposable
         {
             var jobs = await queue.ListAsync();
             if (closed) return;
-            var selected = selectId ?? (DownloadList.SelectedItem as DownloadEntry)?.Id;
-            if (DownloadList.ItemsSource is not IEnumerable<DownloadEntry> existing || !existing.SequenceEqual(jobs))
-                DownloadList.ItemsSource = jobs;
-            if (selected is not null) DownloadList.SelectedItem = DownloadList.Items.OfType<DownloadEntry>().FirstOrDefault(job => job.Id == selected);
+            RefreshDownloadRows(jobs, selectId);
             UpdateDownloadControls();
         }
         finally { downloadRefresh.Release(); }
+    }
+
+    private void RefreshDownloadRows(IReadOnlyList<DownloadEntry> jobs, string? selectId)
+    {
+        var previous = DownloadList.SelectedItem as DownloadEntry;
+        var selectedId = selectId ?? previous?.Id;
+        var restoreFocus = previous != null && previous.Id == selectedId &&
+            DownloadList.ItemContainerGenerator.ContainerFromItem(previous) is ListBoxItem { IsKeyboardFocusWithin: true };
+        if (downloadRows.Count != jobs.Count || downloadRows.Where((row, index) => row.Id != jobs[index].Id).Any())
+        {
+            downloadRows = new ObservableCollection<DownloadEntry>(jobs);
+            DownloadList.ItemsSource = downloadRows;
+        }
+        else
+        {
+            for (int index = 0; index < jobs.Count; index++)
+                if (downloadRows[index] != jobs[index])
+                    downloadRows[index] = jobs[index];
+        }
+        if (selectedId == null || (DownloadList.SelectedItem as DownloadEntry)?.Id == selectedId) return;
+        var updated = downloadRows.FirstOrDefault(job => job.Id == selectedId);
+        DownloadList.SelectedItem = updated;
+        if (!restoreFocus || updated == null) return;
+        DownloadList.ScrollIntoView(updated);
+        DownloadList.UpdateLayout();
+        (DownloadList.ItemContainerGenerator.ContainerFromItem(updated) as ListBoxItem)?.Focus();
     }
 
     private void OnDownloadSelected(object sender, SelectionChangedEventArgs e) => UpdateDownloadControls();
