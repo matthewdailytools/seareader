@@ -91,7 +91,7 @@ public partial class MainWindow
     private async Task SelectPdfNavigationPageAsync(int target)
     {
         if (shownPanel != Panel.PdfPages || !CanShowPageNavigator ||
-            moving || turningPage || seekingPosition || target < 0 || target >= NavigationPageCount) return;
+            moving || turningPage || seekingPosition || switchingReaderFullScreen || target < 0 || target >= NavigationPageCount) return;
         if (UsesChapterPageNumbers && (verticalReflowing || !HasCurrentReflowThumbnails)) return;
         ClosePanel(false);
         await SeekPageAsync(target);

@@ -377,7 +377,7 @@ public partial class MainWindow
 
     private async Task OpenSearchResultAsync()
     {
-        if (book is not { } opened || moving || turningPage || seekingPosition ||
+        if (book is not { } opened || moving || turningPage || seekingPosition || switchingReaderFullScreen ||
             SearchResults.SelectedItem is not SearchResult selected) return;
 
         var items = readerSearchItems;

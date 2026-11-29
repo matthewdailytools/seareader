@@ -1003,19 +1003,23 @@ public partial class MainWindow : Window
 
     private void SetControls(bool visible, bool focus = false)
     {
-        if (!visible)
-        {
-            AppearancePopup.IsOpen = false;
-            ReaderToolsButton.ContextMenu.IsOpen = false;
-            ClosePageJump();
-            ClosePanel(false);
-            AbortPositionPreview();
-        }
-        SetReaderControls(visible ? ReaderControls.All : ReaderControls.Hidden);
+        if (visible) SetReaderControls(ReaderControls.All);
+        else HideReaderControls();
         if (!focus) return;
         if (!visible) ShowControlsButton.Focus();
         else if (SearchButton.Visibility == Visibility.Visible) SearchButton.Focus();
         else AppearanceButton.Focus();
+    }
+
+    private void HideReaderControls(bool keepNavigationPanel = false)
+    {
+        AppearancePopup.IsOpen = false;
+        ReaderToolsButton.ContextMenu.IsOpen = false;
+        ClosePageJump();
+        var keepHeader = keepNavigationPanel && ReaderNavigationPanelOpen;
+        if (!keepHeader) ClosePanel(false);
+        AbortPositionPreview();
+        SetReaderControls(keepHeader ? ReaderControls.Header : ReaderControls.Hidden);
     }
 
     private void SetReaderControls(ReaderControls mode, bool animateHeader = false)

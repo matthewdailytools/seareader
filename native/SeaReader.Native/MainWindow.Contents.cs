@@ -432,7 +432,7 @@ public partial class MainWindow
     private async Task SelectContentsEntryAsync(ContentsEntry entry)
     {
         if (contentsSession is not { } session || !IsContentsOpen || contentsTargetRequest != null ||
-            closing || moving || turningPage || seekingPosition || !entry.CanNavigate) return;
+            closing || moving || turningPage || seekingPosition || switchingReaderFullScreen || !entry.CanNavigate) return;
         var source = epub;
         var novel = HasTextNovelContents ? text : null;
         using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);

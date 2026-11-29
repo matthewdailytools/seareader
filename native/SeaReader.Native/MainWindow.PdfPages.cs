@@ -125,7 +125,7 @@ public partial class MainWindow
     {
         if (shownPanel == Panel.PdfPages)
         {
-            JumpInput.Text = (pdfPage + 1).ToString(CultureInfo.InvariantCulture);
+            if (!switchingReaderFullScreen) JumpInput.Text = (pdfPage + 1).ToString(CultureInfo.InvariantCulture);
             UpdatePdfThumbnailSelection();
         }
     }

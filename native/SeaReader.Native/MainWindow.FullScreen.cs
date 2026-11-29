@@ -17,7 +17,8 @@ public partial class MainWindow
 
     private bool IsReaderFullScreen => readerFullScreen?.IsActive == true;
     private bool ReaderFullScreenChangeBlocked => readerResize != null || moving || turningPage || seekingPosition ||
-        verticalReflowing || verticalScrolling || pdfScrollRendering;
+        verticalReflowing || verticalScrolling || pdfScrollRendering || contentsTargetRequest != null ||
+        searchLocationRequest != null || printedPageRequest != null;
 
     private async void OnReaderFullScreenMenuClick(object sender, RoutedEventArgs e) =>
         await SetReaderFullScreenAsync(entering: !IsReaderFullScreen);
@@ -96,7 +97,7 @@ public partial class MainWindow
 
             ResetFullScreenLocations();
             ResetReaderWheelGestures();
-            SetControls(false);
+            HideReaderControls(keepNavigationPanel: true);
             ResetPageTransition();
             await Dispatcher.InvokeAsync(UpdateLayout, DispatcherPriority.Loaded);
             if (!ReferenceEquals(book, opened) || !ReferenceEquals(reading, session) || closing) return;
@@ -149,8 +150,12 @@ public partial class MainWindow
                     spreadReflowLocation = previousSpread;
                 }
             }
-            if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session) && !closing &&
-                !controlsVisible && shownPanel == null) FocusReadingSurface();
+            if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session) && !closing)
+            {
+                if (shownPanel != null || contentsPinned) UpdatePanelPlacement();
+                if (!controlsVisible && shownPanel == null && !ContentsPanel.IsKeyboardFocusWithin)
+                    FocusReadingSurface();
+            }
         }
         catch (Exception error) { if (ReferenceEquals(book, opened) && !closing) ShowStatus(error.Message); }
         finally

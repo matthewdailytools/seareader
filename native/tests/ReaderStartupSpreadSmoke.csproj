@@ -10,6 +10,7 @@
   <ItemGroup>
     <Compile Include="ReaderStartupSpreadSmoke.cs" />
     <Compile Include="ReaderLiveResizeSmoke.cs" />
+    <Compile Include="ReaderFullScreenNavigationSmoke.cs" />
     <Compile Include="ReaderFlowSwitchSmoke.cs" />
     <Compile Include="ReaderSinglePageFlowSmoke.cs" />
     <Compile Include="ReaderAnimatedTurnSmoke.cs" />

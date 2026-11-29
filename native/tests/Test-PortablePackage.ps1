@@ -101,6 +101,7 @@ if ($VerifyReaderTitlebar) { Assert-ReaderProbe 'ReaderTitlebarSmoke' 'reader-ti
 if ($VerifyStartupSpread) {
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-library-recent-focus.log' 'Library recent-order focus smoke' 'library-recent-focus'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-home-reading-goals.log' 'Home modules and themes smoke' 'home-reading-goals'
+    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-fullscreen-navigation.log' 'Reader fullscreen navigation smoke' 'fullscreen-navigation'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-startup-spread.log' 'Reader startup spread smoke'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-pdf-search-history.log' 'Reader PDF search history smoke' 'pdf-search'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-search.log' 'Reader authored vertical EPUB search smoke' 'vertical-search'

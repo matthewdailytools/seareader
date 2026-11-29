@@ -38,6 +38,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "vertical-blank-page" => "reader-vertical-blank-page.log",
             "library-recent-focus" => "reader-library-recent-focus.log",
             "home-reading-goals" => "reader-home-reading-goals.log",
+            "fullscreen-navigation" => "reader-fullscreen-navigation.log",
             _ => "reader-startup-spread.log"
         };
         using var log = new StreamWriter(Path.Combine(scratch, logName)) { AutoFlush = true };
@@ -108,6 +109,12 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "home-reading-goals")
         {
             await VerifyHomeReadingGoals(scratch);
+            return;
+        }
+
+        if (mode == "fullscreen-navigation")
+        {
+            await VerifyReaderFullScreenNavigation(scratch);
             return;
         }
 
