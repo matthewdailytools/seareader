@@ -145,15 +145,15 @@ internal static partial class ReaderStartupSpreadSmoke
             PressKey(hwnd, 0x1b);
             await Wait(() => !panel.IsVisible && host.IsKeyboardFocusWithin, "Escape returns focus to the original vertical body", 5);
 
-            await VerifyWebViewWindowCommands();
+            await VerifyVerticalWindowCommands();
 
-            async Task VerifyWebViewWindowCommands()
+            async Task VerifyVerticalWindowCommands()
             {
                 var normal = ReadPhysicalRectangle(hwnd);
                 var monitor = ReadPhysicalRectangle(hwnd, monitor: true);
                 Require(!normal.Equals(monitor), "The actual vertical reader starts in its ordinary saved window rectangle.");
-                surface.Focus();
-                await Wait(() => surface.IsKeyboardFocusWithin && reader.IsActive, "The actual WebView2 control owns keyboard focus before F11", 5);
+                Call(reader, "FocusReadingSurface");
+                await Wait(() => host.IsKeyboardFocusWithin && reader.IsActive, "The real vertical reading body has keyboard focus before F11", 5);
                 Require(await gate.WaitAsync(TimeSpan.FromSeconds(6)), "The real browser reflow command gate is held for the fullscreen race.");
                 try
                 {
@@ -173,13 +173,10 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(Page() == 1 && Equals(source, Call(reader, "CaptureNavigationLocation")) && SameViewport(original, await Viewport()),
                     "Exiting the in-flight WebView fullscreen transition preserves the actual original browser page and source.");
 
-                surface.Focus();
-                await Wait(() => surface.IsKeyboardFocusWithin, "The original browser control owns actual keyboard focus after restoration", 5);
                 PressKey(hwnd, 0x7a);
                 await Wait(() => Read<bool>(reader, "IsReaderFullScreen") && !Read<bool>(reader, "switchingReaderFullScreen") && !Busy() &&
-                    ReadPhysicalRectangle(hwnd).Equals(monitor), "A subsequent native F11 enters and settles in the real full-screen WebView reader", 12);
-                surface.Focus();
-                await Wait(() => surface.IsKeyboardFocusWithin, "The actual fullscreen WebView control owns keyboard focus before Ctrl+W", 5);
+                    ReadPhysicalRectangle(hwnd).Equals(monitor) && host.IsKeyboardFocusWithin,
+                    "A subsequent native F11 enters the fullscreen vertical reader and restores reading-body focus", 12);
                 var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 void OnClosed(object? sender, EventArgs args) => closed.TrySetResult();
                 reader.Closed += OnClosed;
@@ -190,7 +187,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 }
                 finally { reader.Closed -= OnClosed; }
                 Require(Handle(reader) == 0 && await store.GetPositionAsync(book.Id) == saved,
-                    "Native Ctrl+W from the focused fullscreen WebView closes its reading window and saves the same authored source.");
+                    "Native Ctrl+W from the focused fullscreen vertical reading body closes its window and saves the same authored source.");
             }
 
             Task FocusResult(int page) => FocusSearchResult((page + 1).ToString(CultureInfo.InvariantCulture), result =>
