@@ -1455,6 +1455,7 @@ public partial class MainWindow : Window
         bool fromBookmarkListButton = false, FrameworkElement? returnFocus = null)
     {
         if (panel == Panel.PdfPages && !CanShowPageNavigator || panel == Panel.Contents && !CanShowBookContents) return;
+        ResetReaderWheelGestures();
         StopReaderTap();
         CancelLineGuideDrag();
         ClosePageJump();

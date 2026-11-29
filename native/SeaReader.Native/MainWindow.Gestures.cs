@@ -70,7 +70,7 @@ public partial class MainWindow
     private void OnReaderTouchDown(object sender, TouchEventArgs e)
     {
         if (book == null || !ReaderSurface.IsVisible) return;
-        ResetReaderScrollWheel();
+        ResetReaderWheelGestures();
         readerTouchpad?.Cancel();
         if (readerContacts.Count == 0) readerPagePinch = null;
         if (readerPagePinch != null)
@@ -522,7 +522,8 @@ public partial class MainWindow
     {
         var now = Environment.TickCount64;
         var decision = readerWheelSwipe.Complete(IsZoomedPagedPdf ? CanPanPagedPdfInDirection : null);
-        if (closing || continuous || PageJumpPanel.IsVisible || readerContacts.Count != 0 || !ReaderSurface.IsVisible) return;
+        if (closing || continuous || switchingReaderFullScreen || PageJumpPanel.IsVisible ||
+            readerContacts.Count != 0 || !ReaderSurface.IsVisible) return;
         if (decision.HorizontalPan != 0) PanPdfWithReaderWheel(decision.HorizontalPan, now);
         else if (decision.Detents is { } detents)
         {

@@ -95,7 +95,7 @@ public partial class MainWindow
             }
 
             ResetFullScreenLocations();
-            ResetReaderScrollWheel();
+            ResetReaderWheelGestures();
             SetControls(false);
             ResetPageTransition();
             await Dispatcher.InvokeAsync(UpdateLayout, DispatcherPriority.Loaded);
