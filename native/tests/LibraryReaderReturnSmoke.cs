@@ -329,19 +329,34 @@ internal static partial class ReaderStartupSpreadSmoke
 
             (library.Width, library.Height) = (400, 430);
             await Wait(() => Math.Abs(library.ActualWidth - 400) < 3 && Math.Abs(library.ActualHeight - 430) < 3 &&
-                section.IsVisible && Annual("1 / 4 本", 25, [earlier.Id]),
+                section.IsVisible && Annual("1 / 4 本", 25, [earlier.Id]) &&
+                Read<object?>(library, "pendingLibraryViewport") == null && !Read<bool>(library, "refreshingSharedLibrary"),
                 "The goal progress and annual books survive a genuine narrow library resize", 6);
+            await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
             var finishedCard = await FindFinishedBookButton(earlier.Id);
-            finishedCard.BringIntoView();
-            await Wait(() =>
+            var viewport = Descendants(libraryScroll).OfType<ScrollContentPresenter>().Single(presenter =>
+                ReferenceEquals(presenter.TemplatedParent, libraryScroll) && presenter.IsAncestorOf(finishedCard));
+            var card = Bounds(viewport, finishedCard);
+            var top = Math.Max(0, (viewport.ActualHeight - card.Height) / 2);
+            libraryScroll.ScrollToVerticalOffset(Math.Clamp(libraryScroll.VerticalOffset + card.Top - top, 0, libraryScroll.ScrollableHeight));
+            try
             {
-                var view = Descendants(libraryScroll).OfType<ScrollContentPresenter>().FirstOrDefault(presenter =>
-                    ReferenceEquals(presenter.TemplatedParent, libraryScroll));
-                if (view == null) return false;
-                var cardBounds = new Rect(finishedCard.TranslatePoint(new Point(), view), finishedCard.RenderSize);
-                return cardBounds.Width >= 28 && cardBounds.Height >= 28 && cardBounds.Left >= -1 && cardBounds.Right <= view.ActualWidth + 1 &&
-                    cardBounds.Bottom > 0 && cardBounds.Top < view.ActualHeight && libraryScroll.ScrollableWidth < 1;
-            }, "The finished book is usable in the viewport at 400 DIP with no horizontal scrolling", 5);
+                await Wait(() =>
+                {
+                    card = Bounds(viewport, finishedCard);
+                    return card.Width >= 28 && card.Height >= 28 && card.Left >= -1 && card.Right <= viewport.ActualWidth + 1 &&
+                        card.Top >= -1 && card.Bottom <= viewport.ActualHeight + 1 &&
+                        libraryScroll.HorizontalOffset < 1 && libraryScroll.ComputedHorizontalScrollBarVisibility != Visibility.Visible;
+                }, "The finished book fully fits the actual 400-DIP viewport with no horizontal scrolling", 5);
+            }
+            catch (TimeoutException error)
+            {
+                throw new InvalidOperationException($"{error.Message}. Card={card}; viewport={viewport.RenderSize}; " +
+                    $"vertical offset/max={libraryScroll.VerticalOffset:F1}/{libraryScroll.ScrollableHeight:F1}; " +
+                    $"horizontal offset/max={libraryScroll.HorizontalOffset:F1}/{libraryScroll.ScrollableWidth:F1}; " +
+                    $"horizontal bar={libraryScroll.ComputedHorizontalScrollBarVisibility}; " +
+                    $"pending browse restore={Read<object?>(library, "pendingLibraryViewport")}.", error);
+            }
             Invoke(finishedCard);
             MainWindow? reader = null;
             await Wait(() =>
