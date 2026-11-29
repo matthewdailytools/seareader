@@ -84,7 +84,11 @@ public partial class MainWindow
                 var focus = ContentsPanel.IsKeyboardFocusWithin;
                 if (outline != null) DisplayContents(focus);
                 else if (focus)
-                    ShowReaderPanel(Panel.PdfPages, revealControls: true, returnFocus: readerPanelReturnFocus);
+                {
+                    var launcher = readerPanelReturnFocus;
+                    ClosePanel(focus: false);
+                    ShowReaderPanel(Panel.PdfPages, revealControls: true, returnFocus: launcher);
+                }
                 else SetContentsStatus("此 PDF 没有可用目录。按 Ctrl+T 可打开页码导航。");
             }
         }
