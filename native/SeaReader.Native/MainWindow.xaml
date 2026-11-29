@@ -529,6 +529,21 @@
                     <Setter Property="Background" Value="{DynamicResource LibraryRecent}"/>
                     <Setter Property="BorderBrush" Value="{DynamicResource LibraryRule}"/>
                 </Style>
+                <Style x:Key="LibraryContinueStepButton" TargetType="Button" BasedOn="{StaticResource LibraryRailButton}">
+                    <Setter Property="Width" Value="28"/>
+                    <Setter Property="Height" Value="26"/>
+                    <Setter Property="Margin" Value="0,0,3,0"/>
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                    <Setter Property="Background" Value="{DynamicResource LibraryRecent}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource LibraryRule}"/>
+                    <Style.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.42"/>
+                            <Setter Property="Cursor" Value="Arrow"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
                 <Style x:Key="LibraryResumeProgress" TargetType="ProgressBar">
                     <Setter Property="Height" Value="3"/>
                     <Setter Property="Margin" Value="0,6,0,0"/>
@@ -1146,6 +1161,30 @@
                                     <Button x:Name="LibraryContinueSeeAll" DockPanel.Dock="Right" Click="OnLibraryContinueSeeAll"
                                             Style="{StaticResource LibraryRailButton}" Content="查看全部" Visibility="Collapsed"
                                             AutomationProperties.Name="查看全部继续阅读书籍"/>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
+                                        <StackPanel.Style>
+                                            <Style TargetType="StackPanel">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ComputedHorizontalScrollBarVisibility, ElementName=LibraryContinueScroll}" Value="Visible">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
+                                        <Button x:Name="ContinueRailPreviousButton" Style="{StaticResource LibraryContinueStepButton}"
+                                                Click="OnStepContinueRail" Tag="-1" IsEnabled="False"
+                                                AutomationProperties.Name="向左浏览继续阅读" ToolTip="向左浏览">
+                                            <Path Data="M 8,2 L 4,6 L 8,10" Stroke="{DynamicResource LibraryInk}"
+                                                  StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                        </Button>
+                                        <Button x:Name="ContinueRailNextButton" Style="{StaticResource LibraryContinueStepButton}"
+                                                Click="OnStepContinueRail" Tag="1" IsEnabled="False"
+                                                AutomationProperties.Name="向右浏览继续阅读" ToolTip="向右浏览">
+                                            <Path Data="M 4,2 L 8,6 L 4,10" Stroke="{DynamicResource LibraryInk}"
+                                                  StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                        </Button>
+                                    </StackPanel>
                                     <TextBlock Text="继续阅读" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"
                                                AutomationProperties.HeadingLevel="Level2"/>
                                 </DockPanel>

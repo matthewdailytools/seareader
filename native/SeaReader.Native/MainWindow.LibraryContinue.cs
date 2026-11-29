@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace SeaReader.Native;
@@ -18,6 +19,8 @@ public partial class MainWindow
     private ContinueRailViewport continueRailViewport;
     private bool continueRailRestoreQueued;
     private bool restoringContinueRail;
+    private double pendingContinueWheelDistance;
+    private bool continueWheelQueued;
 
     private sealed class LibraryResumeCard(BookEntry book) : INotifyPropertyChanged
     {
@@ -64,7 +67,7 @@ public partial class MainWindow
         e.Handled = true;
         if (Keyboard.Modifiers == ModifierKeys.Shift && LibraryContinueScroll.ScrollableWidth > 0)
         {
-            LibraryContinueScroll.ScrollToHorizontalOffset(LibraryContinueScroll.HorizontalOffset - e.Delta / 2.0);
+            QueueContinueRailWheel(-e.Delta / 2.0);
             return;
         }
 
@@ -72,6 +75,57 @@ public partial class MainWindow
         {
             RoutedEvent = Mouse.MouseWheelEvent
         });
+    }
+
+    private bool HandleContinueRailHorizontalWheel(long state, Point screenPoint)
+    {
+        var delta = (short)(state >> 16);
+        if (closing || delta == 0 || !LibrarySurface.IsVisible || !LibraryContinueScroll.IsVisible ||
+            LibraryContinueScroll.ScrollableWidth <= .5 || (state & (MouseShiftFlag | MouseControlFlag)) != 0 ||
+            Keyboard.Modifiers != ModifierKeys.None || Mouse.Captured != null) return false;
+        if (LibrarySurface.InputHitTest(LibrarySurface.PointFromScreen(screenPoint)) is not Visual hit ||
+            (!ReferenceEquals(hit, LibraryContinueScroll) && !LibraryContinueScroll.IsAncestorOf(hit))) return false;
+        QueueContinueRailWheel(delta / 2.0);
+        return true;
+    }
+
+    private void QueueContinueRailWheel(double distance)
+    {
+        pendingContinueWheelDistance += distance;
+        if (continueWheelQueued) return;
+        continueWheelQueued = true;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            var displacement = pendingContinueWheelDistance;
+            pendingContinueWheelDistance = 0;
+            continueWheelQueued = false;
+            if (!closing && LibraryContinueScroll.IsVisible)
+                ScrollContinueRailTo(LibraryContinueScroll.HorizontalOffset + displacement);
+        }, DispatcherPriority.Input);
+    }
+
+    private void OnStepContinueRail(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string direction } || !LibraryContinueScroll.IsVisible) return;
+        var current = LibraryContinueScroll.HorizontalOffset;
+        var starts = LibraryContinueList.Items.OfType<LibraryResumeCard>()
+            .Select(card => FindContinueCardButton(card)).OfType<Button>()
+            .Select(button => button.TranslatePoint(new Point(), LibraryContinueList).X);
+        var target = direction == "1" ? starts.FirstOrDefault(x => x > current + .5, LibraryContinueScroll.ScrollableWidth) :
+            starts.LastOrDefault(x => x < current - .5, 0);
+        ScrollContinueRailTo(target);
+    }
+
+    private void ScrollContinueRailTo(double offset) => LibraryContinueScroll.ScrollToHorizontalOffset(
+        Math.Clamp(offset, 0, LibraryContinueScroll.ScrollableWidth));
+
+    private void FocusAdjacentContinueCard(LibraryResumeCard card, Key direction)
+    {
+        var items = LibraryContinueList.Items;
+        var index = items.IndexOf(card);
+        var next = index + (direction == Key.Right ? 1 : -1);
+        if (index >= 0 && next >= 0 && next < items.Count && items[next] is LibraryResumeCard neighbor &&
+            FindContinueCardButton(neighbor) is { } button && button.Focus()) button.BringIntoView();
     }
 
     private void RequestContinueShelfProgress(BookEntry[] shown, bool replaced)
@@ -157,8 +211,15 @@ public partial class MainWindow
 
     private void OnContinueRailScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (!ReferenceEquals(e.OriginalSource, LibraryContinueScroll) || restoringContinueRail || closing ||
-            !LibraryContinueScroll.IsVisible) return;
+        if (!ReferenceEquals(e.OriginalSource, LibraryContinueScroll) || closing || !LibraryContinueScroll.IsVisible) return;
+        var left = LibraryContinueScroll.HorizontalOffset;
+        var moveFocusRight = ContinueRailPreviousButton.IsKeyboardFocused && left <= .5;
+        var moveFocusLeft = ContinueRailNextButton.IsKeyboardFocused && LibraryContinueScroll.ScrollableWidth - left <= .5;
+        ContinueRailPreviousButton.IsEnabled = left > .5;
+        ContinueRailNextButton.IsEnabled = LibraryContinueScroll.ScrollableWidth - left > .5;
+        if (moveFocusRight && ContinueRailNextButton.IsEnabled) ContinueRailNextButton.Focus();
+        if (moveFocusLeft && ContinueRailPreviousButton.IsEnabled) ContinueRailPreviousButton.Focus();
+        if (restoringContinueRail) return;
         if (e.ViewportWidthChange != 0 || e.ExtentWidthChange != 0)
         {
             QueueContinueRailViewportRestore();
@@ -172,6 +233,7 @@ public partial class MainWindow
     private void OnContinueRailVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is true) QueueContinueRailViewportRestore();
+        else pendingContinueWheelDistance = 0;
     }
 
     private void QueueContinueRailViewportRestore()

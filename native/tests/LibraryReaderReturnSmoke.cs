@@ -1117,6 +1117,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var outerViewport = Descendants(outer).OfType<ScrollContentPresenter>().First();
         var outerOffset = outer.VerticalOffset;
         var railTop = rail.TranslatePoint(default, outerViewport).Y;
+        await VerifyContinueRailInput();
         var before = await ClipMiddleCard();
 
         await Promote(anchor, first, last);
@@ -1220,7 +1221,9 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             try
             {
-                await Wait(() => ContinuationOrder(window) && AllContinueCardsFit(window), phase, 6);
+                await Wait(() => ContinuationOrder(window) && AllContinueCardsFit(window) &&
+                    !Named<Button>(window, "ContinueRailPreviousButton").IsVisible &&
+                    !Named<Button>(window, "ContinueRailNextButton").IsVisible, phase, 6);
             }
             finally
             {
@@ -1252,6 +1255,86 @@ internal static partial class ReaderStartupSpreadSmoke
             Call(manager, "NotifyReaderPositionSaved");
             await Wait(() => Ordered(promoted, next, third) && !Read<bool>(library, "refreshingSharedLibrary") &&
                 Read<object?>(library, "pendingLibraryViewport") == null, "The real active-library refresh publishes new recency order", 5);
+        }
+
+        async Task VerifyContinueRailInput()
+        {
+            const int horizontalWheel = 0x020e; // WM_MOUSEHWHEEL
+            const int wheelStep = 120;
+            var previous = Named<Button>(library, "ContinueRailPreviousButton");
+            var next = Named<Button>(library, "ContinueRailNextButton");
+            var libraryHandle = Handle(library);
+            var readerHandle = Handle(reader);
+            var liveWindows = Application.Current.Windows.OfType<MainWindow>().Count();
+            var header = Named<FrameworkElement>(library, "LibraryHeader");
+            rail.ScrollToLeftEnd();
+            await Wait(() => previous.IsVisible && next.IsVisible && !previous.IsEnabled && next.IsEnabled && rail.HorizontalOffset < .5,
+                "An overflowing Continue rail presents both controls and disables Previous at its leading edge", 5);
+
+            var middle = (ContentPresenter)list.ItemContainerGenerator.ContainerFromItem(Cards()[1])!;
+            var middleOffset = middle.TranslatePoint(default, railViewport).X + rail.HorizontalOffset;
+            Invoke(next);
+            await Wait(() => Math.Abs(rail.HorizontalOffset - middleOffset) < 1 && previous.IsEnabled && next.IsEnabled &&
+                FirstVisible() is { } card && Id(card.Card) == anchor.Id && Math.Abs(card.Left) < 1,
+                "One actual Next click places the next book at the viewport leading edge", 5);
+            Invoke(next);
+            await Wait(() => Math.Abs(rail.HorizontalOffset - rail.ScrollableWidth) < 1 && previous.IsEnabled && !next.IsEnabled,
+                "Continue Next reaches the trailing clamp and disables its boundary action", 5);
+            Invoke(previous);
+            await Wait(() => Math.Abs(rail.HorizontalOffset - middleOffset) < 1 && previous.IsEnabled && next.IsEnabled,
+                "One actual Previous click returns to the next inner book boundary", 5);
+            Invoke(previous);
+            await Wait(() => rail.HorizontalOffset < .5 && !previous.IsEnabled && next.IsEnabled,
+                "Continue Previous returns to its leading clamp", 5);
+
+            var inRail = new Point(railViewport.ActualWidth / 2, railViewport.ActualHeight / 3);
+            var outside = new Point(header.ActualWidth / 2, header.ActualHeight / 2);
+            Require(!new Rect(railViewport.RenderSize).Contains(railViewport.PointFromScreen(header.PointToScreen(outside))),
+                "The outside wheel test targets a real client point beyond the Continue rail.");
+            Tilt(header, outside, wheelStep);
+            await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
+            Require(rail.HorizontalOffset < .5, "Native horizontal wheel outside Continue Reading leaves its scroll position alone.");
+            Tilt(railViewport, inRail, wheelStep);
+            await Wait(() => rail.HorizontalOffset > 1 && previous.IsEnabled,
+                "Native WM_MOUSEHWHEEL at the real Continue rail scrolls toward later cards", 5);
+            Tilt(railViewport, inRail, -wheelStep);
+            await Wait(() => rail.HorizontalOffset < .5 && !previous.IsEnabled,
+                "The opposite native WM_MOUSEHWHEEL returns to the leading boundary", 5);
+
+            var firstCard = ContinueProgress(library, first.Id)!.Value.Open;
+            var middleCard = ContinueProgress(library, anchor.Id)!.Value.Open;
+            var lastCard = ContinueProgress(library, last.Id)!.Value.Open;
+            Require(firstCard.Focus() && firstCard.IsKeyboardFocused, "The first real Continue book button takes keyboard focus.");
+            await FocusAdjacent(0x27, middleCard, "Right focuses the next Continue book");
+            await FocusAdjacent(0x27, lastCard, "A second Right focuses and reveals the last Continue book");
+            await FocusAdjacent(0x27, lastCard, "Right at the trailing boundary leaves focus on the last book");
+            await FocusAdjacent(0x25, middleCard, "Left focuses the previous Continue book");
+            await FocusAdjacent(0x25, firstCard, "A second Left returns focus to the first Continue book");
+            await FocusAdjacent(0x25, firstCard, "Left at the leading boundary leaves focus on the first book");
+            view.Focus();
+            await Wait(() => rail.HorizontalOffset < .5 && SameOuterViewport(),
+                "Continue controls and keys leave the vertical Home viewport and shelf launcher unchanged", 4);
+            Require(Handle(reader) == readerHandle && ReaderSource(reader) == source &&
+                Application.Current.Windows.OfType<MainWindow>().Count() == liveWindows,
+                "Continue navigation does not open another reader or change the live reader's position.");
+
+            async Task FocusAdjacent(int key, Button expected, string phase)
+            {
+                PressKey(libraryHandle, key);
+                await Wait(() =>
+                {
+                    var target = Bounds(railViewport, expected);
+                    return expected.IsKeyboardFocused && library.IsActive && target.Left >= -1 &&
+                        target.Right <= railViewport.ActualWidth + 1;
+                }, phase, 4);
+            }
+
+            void Tilt(FrameworkElement target, Point local, int delta)
+            {
+                var screen = target.PointToScreen(local);
+                var packed = unchecked((int)((uint)(ushort)(int)screen.X | (uint)(ushort)(int)screen.Y << 16));
+                SendResizeMessage(libraryHandle, horizontalWheel, delta << 16, packed);
+            }
         }
 
         bool SameOuterViewport() => library.IsActive && view.IsKeyboardFocused && !rail.IsKeyboardFocusWithin &&

@@ -305,8 +305,14 @@ public partial class MainWindow
 
     private void OnContinueBookKeyDown(object sender, KeyEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: LibraryResumeCard card } target &&
-            HandleLibraryBookInfoShortcut(e, e.OriginalSource as Button ?? target, card.Book)) return;
+        if (sender is not FrameworkElement { DataContext: LibraryResumeCard card } target) return;
+        if (HandleLibraryBookInfoShortcut(e, e.OriginalSource as Button ?? target, card.Book)) return;
+        if (Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.Left or Key.Right)
+        {
+            e.Handled = true;
+            FocusAdjacentContinueCard(card, e.Key);
+            return;
+        }
         if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift)
             OnContinueBookOrganizer(e.OriginalSource as Button ?? sender, e);
     }

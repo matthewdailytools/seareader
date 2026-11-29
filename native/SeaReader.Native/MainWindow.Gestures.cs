@@ -426,12 +426,17 @@ public partial class MainWindow
             // Forward the complete stream so Windows still provides legacy pan and wheel events.
             return IntPtr.Zero;
         }
-        if (message is not (MouseWheelMessage or HorizontalMouseWheelMessage) || book == null || !ReaderSurface.IsVisible)
-            return IntPtr.Zero;
+        if (message is not (MouseWheelMessage or HorizontalMouseWheelMessage)) return IntPtr.Zero;
         var wheelState = wParam.ToInt64();
-        if ((wheelState & MouseControlFlag) == 0) readerTouchpad?.Cancel();
         var position = lParam.ToInt64();
         var cursor = new Point((short)position, (short)(position >> 16));
+        if (!ReaderSurface.IsVisible)
+        {
+            if (message == HorizontalMouseWheelMessage) handled = HandleContinueRailHorizontalWheel(wheelState, cursor);
+            return IntPtr.Zero;
+        }
+        if (book == null) return IntPtr.Zero;
+        if ((wheelState & MouseControlFlag) == 0) readerTouchpad?.Cancel();
         if (ReaderToolsButton.ContextMenu.IsOpen)
         {
             if (message == MouseWheelMessage && (wheelState & (MouseShiftFlag | MouseControlFlag)) == 0 &&
