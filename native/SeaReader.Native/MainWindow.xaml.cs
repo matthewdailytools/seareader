@@ -181,6 +181,7 @@ public partial class MainWindow : Window
         if (closeReady) return;
         e.Cancel = true;
         if (closing) return;
+        readingWindows?.RememberLibraryBrowse(this);
         SaveCurrentPosition();
         closing = true;
         ResetReaderFlowSwitch();

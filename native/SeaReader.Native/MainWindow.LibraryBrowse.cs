@@ -1,21 +1,27 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace SeaReader.Native;
 
 public partial class MainWindow
 {
-    private readonly record struct LibraryBrowseRoute(string Section, long? Collection);
+    internal readonly record struct LibraryBrowseRoute(string Section, long? Collection);
 
-    private readonly record struct LibraryBrowsePosition(int Limit, double Offset, string? FirstBook = null,
-        int FirstIndex = -1, double FirstBookTop = 0, string[]? SelectedBooks = null, string? SelectionAnchor = null);
+    internal readonly record struct LibraryBrowsePosition(int Limit, double Offset, string? FirstBook = null,
+        int FirstIndex = -1, double FirstBookTop = 0, string[]? SelectedBooks = null, string? SelectionAnchor = null,
+        string? FocusedBook = null);
+
+    internal sealed record LibraryWindowBrowseState(LibraryBrowseRoute Route,
+        IReadOnlyDictionary<LibraryBrowseRoute, LibraryBrowsePosition> Positions);
 
     private sealed record LibraryResizeSnapshot(LibraryBrowseRoute Route, object Items, object? Presentation,
         double Width, double Offset, double Extent, LibraryBrowsePosition Position);
 
     private readonly Dictionary<LibraryBrowseRoute, LibraryBrowsePosition> libraryBrowsePositions = [];
+    private LibraryWindowBrowseState? initialLibraryBrowse;
     private LibraryBrowseRoute? displayedLibraryRoute;
     private LibraryBrowsePosition? librarySearchOrigin;
     private bool changingLibrarySearch;
@@ -26,6 +32,32 @@ public partial class MainWindow
 
     private LibraryBrowseRoute CurrentLibraryBrowseRoute => activeLibraryCollectionId is long collection
         ? new LibraryBrowseRoute("", collection) : new LibraryBrowseRoute(librarySectionKey, null);
+
+    internal LibraryWindowBrowseState? CaptureLibraryWindowBrowse()
+    {
+        if (!LibrarySurface.IsVisible || displayedLibraryRoute is not { } route) return null;
+        var positions = new Dictionary<LibraryBrowseRoute, LibraryBrowsePosition>(libraryBrowsePositions);
+        var focusedItem = FindLibraryBookContainer(Keyboard.FocusedElement) ??
+            FindLibraryBookContainer(FocusManager.GetFocusedElement(this));
+        var focus = focusedItem?.DataContext as BookEntry;
+        positions[route] = librarySearchOrigin ?? (CaptureLibraryBrowsePosition() with { FocusedBook = focus?.Id });
+        return new LibraryWindowBrowseState(route, positions);
+    }
+
+    internal void SetInitialLibraryBrowse(LibraryWindowBrowseState? saved) => initialLibraryBrowse = saved;
+
+    private void RestoreInitialLibraryBrowse(IReadOnlyList<LibrarySection> sections)
+    {
+        var saved = initialLibraryBrowse;
+        initialLibraryBrowse = null;
+        if (saved == null || displayedLibraryRoute.HasValue) return;
+
+        foreach (var (route, position) in saved.Positions) libraryBrowsePositions[route] = position;
+        PruneLibraryBrowsePositions(sections);
+        if (!libraryBrowsePositions.ContainsKey(saved.Route)) return;
+        activeLibraryCollectionId = saved.Route.Collection;
+        if (activeLibraryCollectionId == null) librarySectionKey = saved.Route.Section;
+    }
 
     private void TrackLibraryResize()
     {
@@ -70,7 +102,9 @@ public partial class MainWindow
             libraryBrowsePositions[old] = librarySearchOrigin ?? CaptureLibraryBrowsePosition();
         displayedLibraryRoute = route;
         CloseLibrarySearchField();
-        RestoreLibraryBrowse(libraryBrowsePositions.GetValueOrDefault(route, new LibraryBrowsePosition(LibraryPageSize, 0)));
+        var position = libraryBrowsePositions.GetValueOrDefault(route, new LibraryBrowsePosition(LibraryPageSize, 0));
+        if (position.FocusedBook != null) libraryBrowsePositions[route] = position with { FocusedBook = null };
+        RestoreLibraryBrowse(position);
     }
 
     private void PruneLibraryBrowsePositions(IReadOnlyList<LibrarySection> sections)
@@ -137,6 +171,7 @@ public partial class MainWindow
     {
         pendingLibraryViewport = position;
         var version = ++libraryViewportVersion;
+        var focusBeforeRestore = position.FocusedBook == null ? null : Keyboard.FocusedElement;
         _ = Dispatcher.InvokeAsync(() =>
         {
             if (version != libraryViewportVersion || closing) return;
@@ -164,9 +199,21 @@ public partial class MainWindow
             }
             LibraryContentScroll.ScrollToVerticalOffset(Math.Clamp(target, 0, LibraryContentScroll.ScrollableHeight));
             LibraryContentScroll.UpdateLayout();
+            if (version != libraryViewportVersion) return;
             if (focusedBook is { IsVisible: true, IsKeyboardFocusWithin: true }) focusedBook.BringIntoView();
+            else if (position.FocusedBook is { } bookId && IsActive && Keyboard.FocusedElement == focusBeforeRestore)
+                RestoreVisibleLibraryBookFocus(bookId);
             if (version == libraryViewportVersion) pendingLibraryViewport = null;
         }, DispatcherPriority.Loaded);
+    }
+
+    private void RestoreVisibleLibraryBookFocus(string bookId)
+    {
+        var entry = LibraryList.Items.OfType<BookEntry>().FirstOrDefault(book => book.Id == bookId);
+        if (entry == null || LibraryList.ItemContainerGenerator.ContainerFromItem(entry) is not ListBoxItem { IsVisible: true } item ||
+            Descendant<ScrollContentPresenter>(LibraryContentScroll) is not { ActualHeight: > 0 } viewport) return;
+        var top = item.TranslatePoint(new Point(), viewport).Y;
+        if (top >= -.5 && top + item.ActualHeight <= viewport.ActualHeight + .5) LibraryList.FocusBook(item);
     }
 
     private void CancelPendingLibraryViewport()

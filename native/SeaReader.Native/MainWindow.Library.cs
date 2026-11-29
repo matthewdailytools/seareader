@@ -84,6 +84,7 @@ public partial class MainWindow
                 format.ToLowerInvariant(), format.ToUpperInvariant(),
                 MainLibrarySections[^1].Glyph));
         LibrarySection[] sections = [.. MainLibrarySections, .. additional];
+        RestoreInitialLibraryBrowse(sections);
         RefreshLibraryRoutes(sections);
 
         var snapshot = books;

@@ -13,6 +13,7 @@ internal sealed class ReaderWindowManager(LibraryStore store)
 
     private readonly Dictionary<string, ReaderRegistration> readers = new(StringComparer.Ordinal);
     private MainWindow? library;
+    private MainWindow.LibraryWindowBrowseState? libraryBrowse;
     private bool libraryNeedsRefresh;
 
     internal MainWindow EnsureLibrary()
@@ -21,6 +22,7 @@ internal sealed class ReaderWindowManager(LibraryStore store)
 
         var window = new MainWindow(store, []) { ShowInTaskbar = true };
         window.AttachReadingWindows(this);
+        window.SetInitialLibraryBrowse(libraryBrowse);
         library = window;
         libraryNeedsRefresh = false;
         Application.Current.MainWindow = window;
@@ -40,6 +42,12 @@ internal sealed class ReaderWindowManager(LibraryStore store)
         var window = EnsureLibrary();
         Activate(window);
         return window;
+    }
+
+    internal void RememberLibraryBrowse(MainWindow window)
+    {
+        if (ReferenceEquals(library, window) && window.CaptureLibraryWindowBrowse() is { } browse)
+            libraryBrowse = browse;
     }
 
     internal void ApplySharedBookMetadata(BookEntry entry, LibraryBookMetadata metadata) =>

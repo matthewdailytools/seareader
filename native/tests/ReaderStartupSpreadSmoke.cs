@@ -79,6 +79,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var deepOffset = resumeRow * ($"{0:D5} {SampleLine}".Length + 1);
         await File.WriteAllTextAsync(deepText, string.Join("\n", Enumerable.Range(0, 16_000).Select(i => $"{i:D5} {SampleLine}")));
         await Check(scratch, "deep cold TXT resume", deepText, wide: true, paired: true, resumeOffset: deepOffset);
+        await VerifyLibraryReaderReturn(scratch);
 
         if (Environment.GetEnvironmentVariable("SEAREADER_VERIFY_LARGE_TXT") == "1")
         {
