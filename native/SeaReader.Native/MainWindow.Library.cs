@@ -300,12 +300,7 @@ public partial class MainWindow
 
     private async void OnLibrarySearchKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
-        {
-            OnCloseLibrarySearch(sender, e);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Enter && LibraryList.HasItems)
+        if (e.Key == Key.Enter && LibraryList.HasItems)
         {
             e.Handled = true;
             if (LibraryList.Items.Count == 1 && LibraryList.Items[0] is BookEntry result)

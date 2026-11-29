@@ -1254,6 +1254,11 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 if (!e.IsRepeat) CloseLibraryNavigation(restoreFocus: true);
             }
+            else if (e.Key == Key.Escape && LibrarySearchPanel.IsVisible)
+            {
+                e.Handled = true;
+                if (!e.IsRepeat) OnCloseLibrarySearch(sender, e);
+            }
             else if (modifiers == ModifierKeys.Control && e.Key == Key.F) { FocusLibrarySearch(); e.Handled = true; }
             else if (modifiers == ModifierKeys.Alt && (e.Key == Key.V || e.SystemKey == Key.V))
             {
@@ -1262,8 +1267,8 @@ public partial class MainWindow : Window
             }
             else if (e.Key == Key.Escape && LibraryList.IsKeyboardFocusWithin && LibraryList.SelectedItems.Count > 1)
             {
-                LibraryList.SelectBooks([]);
                 e.Handled = true;
+                if (!e.IsRepeat) LibraryList.SelectBooks([]);
             }
             else if (e.Key == Key.Enter && LibraryList.IsKeyboardFocusWithin &&
                      !Within<Button>(e.OriginalSource as DependencyObject) &&

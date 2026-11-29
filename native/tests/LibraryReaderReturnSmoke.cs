@@ -83,6 +83,36 @@ internal static partial class ReaderStartupSpreadSmoke
             var oldViewport = ReadShelfViewport(oldLibrary);
             Require(oldViewport.FirstBook == entries[14].Id && FullyVisible(anchor, viewport) && FullyVisible(oldRow, viewport),
                 $"The chosen row is fully visible below the first shelf row at offset {oldViewport.Offset:F2}.");
+
+            SelectLibraryItem(list, oldRow.DataContext);
+            var anchorPeer = new ListBoxItemAutomationPeer(anchor.DataContext, new ListBoxAutomationPeer(list));
+            ((ISelectionItemProvider)anchorPeer.GetPattern(PatternInterface.SelectionItem)!).AddToSelection();
+            var beforeSearch = list.SelectedItems.OfType<BookEntry>().Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+            Require(beforeSearch.SetEquals([selected.Id, entries[14].Id]) && oldRow.IsKeyboardFocused,
+                "The real shelf keeps its focused row and a second selected book before searching.");
+            var search = Named<TextBox>(oldLibrary, "LibrarySearch");
+            var searchPanel = Named<FrameworkElement>(oldLibrary, "LibrarySearchPanel");
+            await ModifiedKey(oldLibrary, libraryHandle, Key.F, ModifierKeys.Control);
+            await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocused, "Native Ctrl+F opens Search from the scrolled collection", 5);
+            search.Text = "Harbor volume 0";
+            await Wait(() => list.Items.Count == 10 && list.Items.OfType<BookEntry>().All(entry => !beforeSearch.Contains(entry.Id)),
+                "A real query shows ten different books in the active collection", 5);
+            PressKey(libraryHandle, 0x0d); // VK_RETURN
+            await Wait(() => searchPanel.IsVisible && ShelfRow(list, entries[0].Id).IsKeyboardFocused &&
+                list.SelectedItems.Count == 1 && ((BookEntry)list.SelectedItem).Id == entries[0].Id,
+                "Native Enter moves actual keyboard focus from the query to its first result", 5);
+
+            PressKey(libraryHandle, 0x1b); // VK_ESCAPE
+            await Wait(() => !searchPanel.IsVisible && search.Text.Length == 0 && CollectionVisible(oldLibrary) &&
+                Equals(list.Tag, "rows") && list.Items.OfType<BookEntry>().Select(entry => entry.Id).SequenceEqual(members) &&
+                beforeSearch.SetEquals(list.SelectedItems.OfType<BookEntry>().Select(entry => entry.Id)) &&
+                ShelfRow(list, selected.Id).IsKeyboardFocused && SameViewport(oldViewport, ReadShelfViewport(oldLibrary)),
+                "Escape from a result restores the collection, exact shelf viewport, both selections and original row focus", 5);
+            oldRow = ShelfRow(list, selected.Id);
+            PressKey(libraryHandle, 0x1b);
+            await Wait(() => list.SelectedItems.Count == 0 && oldRow.IsKeyboardFocused && SameViewport(oldViewport, ReadShelfViewport(oldLibrary)),
+                "A separate Escape outside Search still clears the shelf multiselection without moving focus or viewport", 5);
+
             var opener = Descendants(oldRow).OfType<Button>().Single(button => !button.Focusable &&
                 AutomationProperties.GetName(button) == ((BookEntry)oldRow.DataContext).Display.Title);
             Invoke(opener);
