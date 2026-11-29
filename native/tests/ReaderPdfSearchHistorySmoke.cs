@@ -182,6 +182,7 @@ internal static partial class ReaderStartupSpreadSmoke
             await CheckRestored(origin, forward, expectMatch: false);
             await VerifyNumericSearch();
             await VerifyHorizontalPdfGestures();
+            await VerifyBookmarkNavigation();
             await VerifyContinuousFullScreen();
 
             async Task OpenSearch(nint window)
@@ -630,6 +631,45 @@ internal static partial class ReaderStartupSpreadSmoke
                 bool EmptyHistory() => Read<object?>(reader, "returnLocation") == null && !back.IsVisible && !forward.IsVisible;
             }
 
+            async Task VerifyBookmarkNavigation()
+            {
+                var panel = Named<FrameworkElement>(reader, "BookmarksPanel");
+                var list = Named<ListBox>(reader, "BookmarksList");
+                var go = Named<Button>(reader, "ReaderBookmarkGoButton");
+                await ModifiedKey(reader, hwnd, Key.D, ModifierKeys.Control | ModifierKeys.Shift);
+                await Wait(() => panel.IsVisible && list.IsKeyboardFocusWithin && !list.HasItems && !go.IsEnabled,
+                    "The real empty bookmark panel disables its Go action", 5);
+                PressKey(hwnd, 0x1b);
+                await Wait(() => !panel.IsVisible && Layer().IsKeyboardFocusWithin, "Escape returns from empty bookmarks to the sheet", 5);
+
+                var marked = Viewport();
+                await ModifiedKey(reader, hwnd, Key.D, ModifierKeys.Control);
+                await Read<Task>(reader, "bookmarkWrite");
+                Require((await store.ListBookmarksAsync(book.Id)).Count == 1,
+                    "The actual Ctrl+D chord saves the current PDF page as a bookmark.");
+                await store.AddBookmarkAsync(book.Id, "broken-bookmark");
+                PressKey(hwnd, 0x22); // VK_NEXT
+                await Wait(() => PdfReady(2), "A real Page Down turns beyond the bookmark", 5);
+                var before = Viewport();
+
+                await ModifiedKey(reader, hwnd, Key.D, ModifierKeys.Control | ModifierKeys.Shift);
+                await Wait(() => panel.IsVisible && list.IsKeyboardFocusWithin && list.Items.Count == 2,
+                    "The bookmark panel shows both saved entries", 5);
+                var entries = list.Items.Cast<object>().ToArray();
+                SelectLibraryItem(list, entries.Single(entry => !Read<bool>(entry, "CanNavigate")));
+                await Wait(() => !go.IsEnabled && SamePdfViewport(Viewport(), before),
+                    "Selecting the invalid row disables Go and leaves the current page in place", 5);
+                SelectLibraryItem(list, entries.Single(entry => Read<bool>(entry, "CanNavigate")));
+                await Wait(() => go.IsVisible && go.IsEnabled && SamePdfViewport(Viewport(), before),
+                    "Selecting a valid bookmark enables Go without opening the row", 5);
+                Invoke(go);
+                await Wait(() => PdfReady(marked.Page) && !panel.IsVisible && back.IsVisible && SamePdfViewport(Viewport(), marked),
+                    "The actual bookmark Go action restores the saved PDF page and exposes the Back corner", 7);
+                Require(Layer().IsKeyboardFocusWithin, "The bookmark Go action returns keyboard focus to the restored PDF page.");
+                Invoke(back);
+                await CheckRestored(before, forward, expectMatch: false);
+            }
+
             async Task VerifyContinuousFullScreen()
             {
                 const int terminalPage = 2;
@@ -785,6 +825,11 @@ internal static partial class ReaderStartupSpreadSmoke
         var alt = modifier == ModifierKeys.Alt;
         pressed[alt ? 0x12 : 0x11] |= 0x80;
         pressed[alt ? 0xa4 : 0xa2] |= 0x80;
+        if ((modifier & ModifierKeys.Shift) != 0)
+        {
+            pressed[0x10] |= 0x80;
+            pressed[0xa0] |= 0x80;
+        }
         Require(SetPrivateKeyboardState(pressed), "Stages the requested modifier in the isolated Windows input queue.");
         try
         {

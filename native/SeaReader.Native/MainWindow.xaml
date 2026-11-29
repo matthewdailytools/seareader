@@ -2452,7 +2452,7 @@
                                                  BorderThickness="0" Background="Transparent"
                                                  Foreground="{DynamicResource MainInk}" HorizontalContentAlignment="Stretch"
                                                  AutomationProperties.Name="本书的书签"
-                                                 AutomationProperties.HelpText="选中书签后按 Enter 前往原文。"
+                                                 AutomationProperties.HelpText="选中书签后点击前往或按 Enter 定位。"
                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                                  ScrollViewer.PanningMode="VerticalOnly"
                                                  VirtualizingPanel.VirtualizationMode="Recycling"
@@ -2538,6 +2538,9 @@
                                         </TextBlock>
                                     </Grid>
                                     <WrapPanel>
+                                        <Button x:Name="ReaderBookmarkGoButton" Content="前往" Click="OnGoToBookmark"
+                                                IsEnabled="{Binding SelectedItem.CanNavigate, ElementName=BookmarksList, FallbackValue=False}"
+                                                AutomationProperties.Name="前往所选书签"/>
                                         <Button Content="添加当前位置" Click="OnAddBookmark"/>
                                         <Button Content="删除所选书签" Click="OnRemoveBookmark"/>
                                     </WrapPanel>

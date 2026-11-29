@@ -296,6 +296,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(Equals(previousHistory, Read<object>(reader, "returnLocation")) && NoSearchHighlight(),
                     "A same-page number creates no history entry or text highlight.");
 
+                await VerifyProgressSliderHistory();
                 await ActivatePageResult(target);
                 await Wait(() => NumericPagePainted() && back.IsVisible && !forward.IsVisible,
                     "The real layout-number search commits the correct later TXT leaf without a word-match highlight", 6);
@@ -311,6 +312,50 @@ internal static partial class ReaderStartupSpreadSmoke
                 await Wait(() => NumericPagePainted() && PagedLeaf() == targetLeaf && back.IsVisible && !forward.IsVisible,
                     "Forward returns to the same numbered TXT page and exact first visible source", 6);
                 await CheckSavedSource(expected);
+
+                async Task VerifyProgressSliderHistory()
+                {
+                    var launcher = Named<Button>(reader, "SearchButton");
+                    var slider = Named<Slider>(reader, "PositionSlider");
+                    var nextPage = current.Page + 1;
+                    var nextSource = Read<int>(Call(index, "GetPage", nextPage, 0)!, "SourceOffset");
+                    await FocusProgress();
+                    Require(slider.Value == current.Page && slider.SmallChange == 1 && nextSource > originSource,
+                        "The real progress slider is on the original page with one-page keyboard steps.");
+                    PressKey(hwnd, 0x27); // VK_RIGHT delivers an ordinary Slider step.
+                    await Wait(() => Settled() && slider.IsKeyboardFocused && slider.Value == nextPage &&
+                        CurrentSource() == nextSource && back.IsVisible && !forward.IsVisible,
+                        "Right on the actual focused progress slider seeks one page and leaves the Back shortcut available", 6);
+                    var sliderLeaf = PagedLeaf();
+                    await ModifiedKey(reader, hwnd, Key.PageUp, ModifierKeys.Alt);
+                    await Wait(() => Settled() && body.IsKeyboardFocusWithin && CurrentSource() == originSource &&
+                        PagedLeaf() == origin && !back.IsVisible && forward.IsVisible,
+                        "Alt+Page Up from the still-focused slider returns to the exact original paper and gives focus to reading", 6);
+                    await CheckSavedSource(originSource);
+
+                    await FocusProgress();
+                    await ModifiedKey(reader, hwnd, Key.PageUp, ModifierKeys.Alt);
+                    Require(slider.IsKeyboardFocused && CurrentSource() == originSource && forward.IsVisible && !back.IsVisible,
+                        "The unavailable direction from the progress slider leaves the current paper and focus untouched.");
+                    await ModifiedKey(reader, hwnd, Key.PageDown, ModifierKeys.Alt);
+                    await Wait(() => Settled() && body.IsKeyboardFocusWithin && CurrentSource() == nextSource &&
+                        PagedLeaf() == sliderLeaf && back.IsVisible && !forward.IsVisible,
+                        "Alt+Page Down from the focused slider restores the exact looked-up page and reading focus", 6);
+                    await CheckSavedSource(nextSource);
+                    Invoke(back);
+                    await Wait(() => Settled() && body.IsKeyboardFocusWithin && CurrentSource() == originSource &&
+                        PagedLeaf() == origin && forward.IsVisible,
+                        "The real Back corner still restores the originating paper after slider keyboard history", 6);
+
+                    async Task FocusProgress()
+                    {
+                        Require(body.IsKeyboardFocusWithin, "The actual reader body is the starting focus area.");
+                        PressKey(hwnd, 0x75); // VK_F6
+                        await Wait(() => launcher.IsKeyboardFocused, "F6 reaches the real reader header", 4);
+                        PressKey(hwnd, 0x75);
+                        await Wait(() => slider.IsKeyboardFocused && slider.IsEnabled, "The next F6 reaches the actual progress slider", 4);
+                    }
+                }
 
                 async Task ActivatePageResult(int page)
                 {

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.Windows;
 
 namespace SeaReader.Native;
 
@@ -12,6 +13,7 @@ public partial class MainWindow
         public ReaderLocation? Destination { get; private set; } = destination;
         public ReaderLocation? MatchDestination { get; private set; } = matchDestination;
         public bool LegacyPositionPending { get; private set; } = legacyPositionPending;
+        public bool CanNavigate => Destination.HasValue;
         public string Section { get; } = section;
         public string LocationLabel { get; private set; } = section;
         public string? Excerpt { get; private set; }
@@ -23,7 +25,10 @@ public partial class MainWindow
         {
             LegacyPositionPending = false;
             MatchDestination = location;
-            if (location.HasValue) Destination = location;
+            if (!location.HasValue) return;
+            var wasNavigable = CanNavigate;
+            Destination = location;
+            if (!wasNavigable) PropertyChanged?.Invoke(this, new(nameof(CanNavigate)));
         }
 
         public void Update(string label, string? excerpt)
@@ -44,6 +49,12 @@ public partial class MainWindow
     }
 
     private CancellationTokenSource? bookmarkPreviews;
+
+    private async void OnGoToBookmark(object sender, RoutedEventArgs e)
+    {
+        if (BookmarksList.SelectedItem is BookmarkLocation { CanNavigate: true } selected)
+            await RelocateAsync(selected.Entry.Position);
+    }
 
     private BookmarkPageSelection CaptureBookmarkPage(string position)
     {
