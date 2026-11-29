@@ -19,12 +19,13 @@ public partial class MainWindow
         ("LibraryPaper", "#FDFCF8", "#FCF6EA", "#2C3733", SystemColors.WindowBrushKey),
         ("LibraryInk", "#233733", "#3C3329", "#E4EFEA", SystemColors.WindowTextBrushKey),
         ("LibraryQuiet", "#576862", "#665747", "#AFC3BA", SystemColors.WindowTextBrushKey),
-        ("LibraryRule", "#D6DED4", "#DCCDB9", "#455750", SystemColors.WindowBrushKey),
+        ("LibraryRule", "#D6DED4", "#DCCDB9", "#455750", SystemColors.WindowTextBrushKey),
         ("LibraryAccent", "#2E6A5E", "#526750", "#A0D3BF", SystemColors.WindowTextBrushKey),
         ("LibrarySelection", "#DCEBE2", "#E7DCC5", "#354D44", SystemColors.WindowBrushKey),
         ("LibraryRecent", "#EEF3EA", "#F4EADA", "#2B3B34", SystemColors.WindowBrushKey),
         ("LibraryOnAccent", "#FFFFFF", "#FFFFFF", "#192D27", SystemColors.WindowBrushKey),
         ("LibraryHomeRule", "#CEDBD2", "#DCCBB7", "#43554D", SystemColors.WindowTextBrushKey),
+        ("LibraryHomeProgressTrack", "#D6DED4", "#DCCDB9", "#455750", SystemColors.GrayTextBrushKey),
     ];
 
     private string libraryTheme = "system";

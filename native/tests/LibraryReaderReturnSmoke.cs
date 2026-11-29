@@ -309,9 +309,24 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(dailyProgress.Maximum == 100 && annualProgress.Maximum == 100 && !annualEmpty.IsVisible && !more.IsVisible &&
                 goalsButton.IsVisible && new ButtonAutomationPeer(goalsButton).GetPattern(PatternInterface.Invoke) != null,
                 "Both Home meters use percentages. Reading Goals settings are accessible, and a two-book list needs no More button.");
+            var shelfFrame = Named<Border>(library, "LibraryHomeShelfFrame");
+            var goalFrame = Named<Border>(library, "LibraryHomeGoalsFrame");
+            var annualBridge = Named<Border>(library, "LibraryHomeGoalsCardBridge");
+            var shelfBridge = Named<Border>(library, "LibraryHomeGoalsBridge");
+            await Wait(() => shelfFrame.CornerRadius.TopLeft >= 12 && goalFrame.CornerRadius.TopLeft >= 12 &&
+                annualBridge.IsVisible && shelfBridge.IsVisible,
+                "Home frames and both kinds of rounded transitions are applied to the visible sections", 4);
+            Require(SystemParameters.HighContrast ||
+                shelfFrame.Background is LinearGradientBrush && goalFrame.Background is LinearGradientBrush &&
+                new[] { shelfBridge, annualBridge }.All(bridge => bridge is
+                    { CornerRadius.TopLeft: > 0, Background: LinearGradientBrush { GradientStops.Count: 3 } gradient } &&
+                    gradient.GradientStops[0].Color.A == 0 && gradient.GradientStops[1].Color.A > 0 &&
+                    gradient.GradientStops[2].Color.A == 0),
+                "The actual Home frames and bridges paint the rounded, feathered transitions.");
 
             SelectShelf("all");
-            await Wait(() => !section.IsVisible, "A collection-wide book shelf keeps the Home dashboard out of its reading list", 5);
+            await Wait(() => !section.IsVisible && shelfFrame.CornerRadius.TopLeft == 0,
+                "A collection-wide book shelf keeps the Home dashboard and rounded Home frame out of the reading list", 5);
             SelectShelf("home");
             await Wait(() => section.IsVisible && Annual("2 / 4 本", 50, ids), "Returning Home restores the same reading dashboard", 5);
             await ModifiedKey(library, hwnd, Key.F, ModifierKeys.Control);

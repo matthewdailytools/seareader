@@ -355,6 +355,7 @@
                 <SolidColorBrush x:Key="LibraryRecent" Color="#EEF3EA"/>
                 <SolidColorBrush x:Key="LibraryOnAccent" Color="White"/>
                 <SolidColorBrush x:Key="LibraryHomeRule" Color="#CEDBD2"/>
+                <SolidColorBrush x:Key="LibraryHomeProgressTrack" Color="#D6DED4"/>
                 <SolidColorBrush x:Key="LibraryHomeSectionSurface" Color="#F9FAF4"/>
                 <LinearGradientBrush x:Key="LibraryHomeSectionBridge" StartPoint="0,0" EndPoint="0,1">
                     <GradientStop Offset="0" Color="#00D0DFD3"/>
@@ -578,7 +579,7 @@
                     <Setter Property="Maximum" Value="100"/>
                     <Setter Property="Height" Value="5"/>
                     <Setter Property="Margin" Value="0,8,0,0"/>
-                    <Setter Property="Background" Value="{DynamicResource LibraryRule}"/>
+                    <Setter Property="Background" Value="{DynamicResource LibraryHomeProgressTrack}"/>
                     <Setter Property="Foreground" Value="{DynamicResource LibraryAccent}"/>
                     <Setter Property="Template">
                         <Setter.Value>
