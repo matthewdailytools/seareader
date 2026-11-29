@@ -301,6 +301,44 @@ internal static partial class ReaderStartupSpreadSmoke
                         $"At 200% the active facing sheet stays substantially visible even though the left sheet alone spans the viewport. " +
                         $"Viewport {clip.RenderSize}, left width {leftHost.ActualWidth:F2}, active intersection {activeVisible}, offset {surface.HorizontalOffset:F2}.");
 
+                    var originalPan = Viewport();
+                    var zoomedRaster = Read<ImageSource>(reader, "CurrentPdfImage");
+                    PressKey(readerWindow, 0x27); // VK_RIGHT pans even while Zoom In has focus.
+                    await Wait(() => PdfReady(1) && increase.IsKeyboardFocused && surface.HorizontalOffset > originalPan.Horizontal + 3,
+                        "Right Arrow pans the active facing sheet from the focused zoom control", 5);
+                    Call(reader, "FocusReadingSurface");
+                    await Wait(() => rightLayer.IsKeyboardFocused, "The active right PDF sheet receives document keyboard focus", 5);
+                    PressKey(readerWindow, 0x25); // VK_LEFT pans back while the document has focus.
+                    await Wait(() => PdfReady(1) && rightLayer.IsKeyboardFocused && Math.Abs(surface.HorizontalOffset - originalPan.Horizontal) < 1,
+                        "Left Arrow reverses the pan without changing the active facing sheet or its focus", 5);
+                    Require(Math.Abs(surface.VerticalOffset - originalPan.Vertical) < 1 &&
+                        ReferenceEquals(zoomedRaster, Read<ImageSource>(reader, "CurrentPdfImage")) &&
+                        Read<object?>(reader, "returnLocation") == null,
+                        "Both horizontal keys retain the PDF raster, vertical reading point and empty jump history.");
+
+                    surface.ScrollToRightEnd();
+                    await Wait(() => Math.Abs(surface.HorizontalOffset - surface.ScrollableWidth) < 1,
+                        "The enlarged spread reaches its real right edge", 5);
+                    PressKey(readerWindow, 0x27);
+                    await reader.Dispatcher.InvokeAsync(reader.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                    Require(PdfReady(1) && !Read<bool>(reader, "turningPage") && rightLayer.IsKeyboardFocused &&
+                        ReferenceEquals(zoomedRaster, Read<ImageSource>(reader, "CurrentPdfImage")) &&
+                        Math.Abs(surface.HorizontalOffset - surface.ScrollableWidth) < 1,
+                        "Right Arrow at the zoomed edge stays on the facing page even when the next spread is available.");
+
+                    PressKey(readerWindow, 0x22); // VK_NEXT (Page Down) turns the spread.
+                    await Wait(() => PdfReady(2) && !Read<bool>(reader, "turningPage") && !rightHost.IsVisible && label.Text == "200%",
+                        "Page Down explicitly turns the enlarged spread to the remaining single sheet", 6);
+                    PressKey(readerWindow, 0x21); // VK_PRIOR (Page Up) turns back.
+                    await Wait(() => PdfReady(0) && !Read<bool>(reader, "turningPage") && rightHost.IsVisible && label.Text == "200%",
+                        "Page Up explicitly turns back to the enlarged two-page spread", 6);
+                    Require(rightLayer.Focus(), "The returned spread still accepts focus on its facing sheet.");
+                    surface.ScrollToHorizontalOffset(originalPan.Horizontal);
+                    surface.ScrollToVerticalOffset(originalPan.Vertical);
+                    await Wait(() => PdfReady(1) && Math.Abs(surface.HorizontalOffset - originalPan.Horizontal) < 1 &&
+                        Math.Abs(surface.VerticalOffset - originalPan.Vertical) < 1,
+                        "The actual right sheet and its earlier pan are ready for the zoom-out round trip", 5);
+
                     Require(decrease.Focus(), "The persistent Zoom Out button receives real keyboard focus.");
                     foreach (int percent in new[] { 175, 150, 125, 100 })
                         await Step(decrease, percent);
@@ -479,6 +517,17 @@ internal static partial class ReaderStartupSpreadSmoke
                 var pageRaster = Read<ImageSource>(reader, "CurrentPdfImage");
                 await ScrollTo(surface.ScrollableWidth * .35);
                 var before = Viewport();
+
+                Call(reader, "FocusReadingSurface");
+                await Wait(() => Layer().IsKeyboardFocusWithin, "The existing 150% view gives keyboard focus to its PDF text layer", 4);
+                PressKey(hwnd, 0x27);
+                await Wait(() => PdfReady(0) && surface.HorizontalOffset > before.Horizontal + 3,
+                    "Right Arrow also pans the existing explicit 150% display mode", 5);
+                PressKey(hwnd, 0x25);
+                await Wait(() => PdfReady(0) && Math.Abs(surface.HorizontalOffset - before.Horizontal) < 1,
+                    "Left Arrow restores the same explicit 150% viewport without turning the sheet", 5);
+                Require(ReferenceEquals(pageRaster, Read<ImageSource>(reader, "CurrentPdfImage")) && EmptyHistory(),
+                    "The explicit 150% keyboard panning retains the raster and jump history.");
 
                 Tilt(36);
                 await Wait(() => PdfReady(0) && surface.HorizontalOffset > before.Horizontal + 8,

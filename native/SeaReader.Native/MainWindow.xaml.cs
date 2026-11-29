@@ -1405,6 +1405,16 @@ public partial class MainWindow : Window
                     ReaderTextLineHeight;
                 await ScrollContinuousReflowByAsync(key is Key.PageDown or Key.Down ? distance : -distance);
             }
+            else if (modifiers == ModifierKeys.None && key is (Key.Left or Key.Right) && IsZoomedPagedPdf &&
+                     (PdfSurface.IsKeyboardFocusWithin || PdfZoomControls.IsKeyboardFocusWithin))
+            {
+                e.Handled = true;
+                if (!closing && !moving && !turningPage && !seekingPosition && !switchingReaderFullScreen && !previewingPosition)
+                {
+                    if (key == Key.Left) PdfSurface.LineLeft();
+                    else PdfSurface.LineRight();
+                }
+            }
             else if (modifiers == ModifierKeys.None && (key is Key.PageDown or Key.PageUp || !continuous &&
                      (key is Key.Left or Key.Right || (key is Key.Up or Key.Down) &&
                          (pdf == null || PdfSurface is { ViewportHeight: > 0, ScrollableHeight: <= ScrollEdgeTolerance }))))
