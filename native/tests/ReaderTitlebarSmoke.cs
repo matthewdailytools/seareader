@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -29,6 +30,7 @@ internal static class ReaderTitlebarSmoke
     private const uint NonClientLeave = 0x02a2;
     private const string BookTitle = "Harbor lights and the islands across the bay on a long evening of wind and rain";
     private const string ShortBookTitle = "Harbor lights";
+    private const string EpubBookTitle = "Harbor atlas between two shores and three distant lighthouses";
 
     [STAThread]
     private static int Main(string[] args)
@@ -81,6 +83,9 @@ internal static class ReaderTitlebarSmoke
         await File.WriteAllLinesAsync(shortFixture, Enumerable.Range(1, 200).Select(i =>
             $"{i:D3} New lights appeared along the cove as the first fishing boats returned to the harbor."));
         var shortEntry = await library.ImportAsync(shortFixture);
+        var epubFixture = Path.Combine(scratch, EpubBookTitle + ".epub");
+        WriteTitlebarEpub(epubFixture);
+        var epubEntry = await library.ImportAsync(epubFixture);
         var managerType = assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
         var manager = Activator.CreateInstance(managerType, Members, null, [library], null)!;
 
@@ -90,7 +95,8 @@ internal static class ReaderTitlebarSmoke
             (400, 370, entry, BookTitle, true),
             (780, 620, shortEntry, ShortBookTitle, false),
             (800, 620, entry, BookTitle, false),
-            (830, 620, entry, BookTitle, false)
+            (830, 620, entry, BookTitle, false),
+            (940, 620, epubEntry, EpubBookTitle, false)
         })
         {
             var reader = new MainWindow(library, [])
@@ -104,7 +110,8 @@ internal static class ReaderTitlebarSmoke
             reader.Show();
             try
             {
-                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!, $"{width} DIP opens a dedicated TXT reader.");
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!,
+                    $"{width} DIP opens a dedicated {book.Format.ToUpperInvariant()} reader.");
                 await VerifyCaption(reader, width, expectedTitle, split);
             }
             finally
@@ -150,6 +157,7 @@ internal static class ReaderTitlebarSmoke
                 780 => stage.ActualWidth is >= 740 and <= 800,
                 800 => stage.ActualWidth is >= 776 and <= 820,
                 830 => stage.ActualWidth is >= 805 and <= 850,
+                940 => stage.ActualWidth is >= 915 and <= 960,
                 _ => stage.ActualWidth is >= 360 and <= 480
             };
             try
@@ -320,7 +328,7 @@ internal static class ReaderTitlebarSmoke
                 Press(hwnd, Key.F6);
                 await Wait(() => search.IsKeyboardFocused && ToolsShown(), "F6 moves focus from body to search");
                 Require(!progress.IsVisible, "F6 reveals only the focused toolbar from a quiet reader.");
-                await VerifySearch(search);
+                await VerifyHeaderPanel(search, Element<FrameworkElement>(reader, "SearchPanel"), Element<TextBox>(reader, "ReaderSearch"));
                 Press(hwnd, Key.Escape);
                 await Wait(() => Quiet() && body.IsKeyboardFocusWithin, "Escape restores reading focus");
                 CheckGeometry("using keyboard reveal and dismissal");
@@ -328,21 +336,36 @@ internal static class ReaderTitlebarSmoke
                 await VerifyAppearanceResize();
                 await VerifyMoreMenu();
             }
-
-            async Task VerifySearch(Button search)
+            if (expectedTitle == EpubBookTitle)
             {
-                var panel = Element<FrameworkElement>(reader, "SearchPanel");
-                var query = Element<TextBox>(reader, "ReaderSearch");
+                var contents = Element<Button>(reader, "ContentsButton");
+                var list = Element<ListBox>(reader, "ContentsList");
+                var body = Element<RichTextBox>(reader, "TextList");
+                Call(reader, "FocusReadingSurface");
+                await Wait(() => body.IsKeyboardFocusWithin, "The horizontal EPUB body takes native reading focus");
+                Press(hwnd, Key.F6);
+                await Wait(() => ToolsShown() && contents.IsVisible, "F6 reveals the actual EPUB Contents action");
+                Require(navigation.IsAncestorOf(contents) && new ButtonAutomationPeer(contents).GetName() == "目录" &&
+                    Hit(hwnd, ScreenCenter(contents)) == Client,
+                    "The actual EPUB Contents action stays in the navigation pill and remains a native client hit target.");
+                contents.Focus();
+                await Wait(() => contents.IsKeyboardFocused, "The actual EPUB Contents launcher takes focus");
+                await VerifyHeaderPanel(contents, Element<FrameworkElement>(reader, "ContentsPanel"), list);
+                Require(list.Items.Count == 1, "The real Contents panel displays the authored EPUB navigation entry.");
+            }
+
+            async Task VerifyHeaderPanel(Button button, FrameworkElement panel, FrameworkElement panelFocus)
+            {
                 Press(hwnd, Key.Enter);
-                await Wait(() => panel.IsVisible && query.IsKeyboardFocused,
-                    "The actual Search title-bar action opens its query panel and takes keyboard focus");
-                CheckHeaderAction(search, open: true);
-                CheckGeometry("opening Search from the title bar");
+                await Wait(() => panel.IsVisible && panelFocus.IsKeyboardFocusWithin,
+                    $"The actual {button.Name} title-bar action opens its panel and takes keyboard focus");
+                CheckHeaderAction(button, open: true);
+                CheckGeometry($"opening {panel.Name} from the title bar");
                 Press(hwnd, Key.Escape);
-                await Wait(() => !panel.IsVisible && search.IsKeyboardFocused,
-                    "Escape closes Search and restores the actual title-bar launcher focus");
-                CheckHeaderAction(search, open: false);
-                CheckGeometry("closing Search and restoring title-bar focus");
+                await Wait(() => !panel.IsVisible && button.IsKeyboardFocused,
+                    $"Escape closes {panel.Name} and restores the actual title-bar launcher focus");
+                CheckHeaderAction(button, open: false);
+                CheckGeometry($"closing {panel.Name} and restoring title-bar focus");
             }
 
             void CheckHeaderAction(Button button, bool open)
@@ -729,6 +752,40 @@ internal static class ReaderTitlebarSmoke
             }
         }
         finally { ComponentDispatcher.ThreadFilterMessage -= IgnoreQueuedLeave; }
+    }
+
+    private static void WriteTitlebarEpub(string path)
+    {
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        Add("mimetype", "application/epub+zip", CompressionLevel.NoCompression);
+        Add("META-INF/container.xml", """<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""");
+        Add("book.opf", $$"""
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:title>{{EpubBookTitle}}</dc:title><dc:identifier id="book-id">title-bar-harbor</dc:identifier>
+                <dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
+              </metadata>
+              <manifest>
+                <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+                <item id="book" href="harbor.xhtml" media-type="application/xhtml+xml"/>
+              </manifest>
+              <spine><itemref idref="book"/></spine>
+            </package>
+            """);
+        Add("nav.xhtml", """
+            <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+              <head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="harbor.xhtml">First landing</a></li></ol></nav></body>
+            </html>
+            """);
+        Add("harbor.xhtml", """
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>First landing</title></head><body>
+            """ + string.Concat(Enumerable.Range(1, 160).Select(row => $"<p>{row:D3} From the lighthouse, we could see boats crossing the bay.</p>")) + "</body></html>");
+
+        void Add(string name, string content, CompressionLevel level = CompressionLevel.Optimal)
+        {
+            using var writer = new StreamWriter(archive.CreateEntry(name, level).Open());
+            writer.Write(content);
+        }
     }
 
     private static async Task Wait(Func<bool> condition, string phase, int seconds = 12)
