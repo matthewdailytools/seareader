@@ -233,7 +233,7 @@ public partial class MainWindow
         if (HasTextNovelContents && contentsNovel != null && ReferenceEquals(contentsNovel, text) &&
             novelContentsIndex is { Scan.IsCompletedSuccessfully: true } indexedNovel)
         {
-            var index = FindNovelChapter(indexedNovel.Scan.Result, sourceOffset);
+            var index = FindNovelChapter(indexedNovel.Document, indexedNovel.Scan.Result, sourceOffset);
             return index >= 0 ? contentsEntries[index] : null;
         }
         ContentsEntry? best = null;
@@ -254,7 +254,7 @@ public partial class MainWindow
         return best;
     }
 
-    private static int FindNovelChapter(NovelContentsEntry[] entries, int offset)
+    private static int FindNovelChapter(TextDocument novel, NovelContentsEntry[] entries, int offset)
     {
         int first = 0, end = entries.Length;
         while (first < end)
@@ -263,7 +263,8 @@ public partial class MainWindow
             if (entries[middle].Offset <= offset) first = middle + 1;
             else end = middle;
         }
-        return first - 1;
+        // A reading position at the start of an indented heading is already in that chapter.
+        return first < entries.Length && novel.FindLine(entries[first].Offset) == novel.FindLine(offset) ? first : first - 1;
     }
 
     private static ReaderLocation NovelChapterLocation(int offset) => new(null, offset, 0, new TextPageStart(offset, 0, offset));

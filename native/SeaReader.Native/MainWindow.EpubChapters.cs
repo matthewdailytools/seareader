@@ -142,7 +142,7 @@ public partial class MainWindow
                 return;
             }
             var offset = ChapterSourceOffset(origin);
-            var current = FindNovelChapter(entries, offset);
+            var current = FindNovelChapter(novel, entries, offset);
             var next = current + 1;
             int? destination = key switch
             {

@@ -10,13 +10,16 @@ internal static partial class ReaderStartupSpreadSmoke
 {
     private static async Task VerifyNovelContents(string scratch)
     {
-        string[] headings = ["第一章 海边的清晨", "第2章 风中的灯塔", "第三章 渡口旧信"];
-        var source = new StringBuilder();
+        string[] headings = ["第一章 海边的清晨", "第2章 你回来了，师兄！", "第三章 渡口旧信"];
+        var source = new StringBuilder("目录\r\n");
+        foreach (var heading in headings) source.Append(heading.Replace(' ', '　')).Append("\r\n");
+        source.Append("\r\n正文\r\n\r\n");
         var offsets = new int[headings.Length];
         string[] newlines = ["\r\n", "\n", "\r"];
         for (var chapter = 0; chapter < headings.Length; chapter++)
         {
             var newline = newlines[chapter];
+            if (chapter == 1) source.Append("　　");
             offsets[chapter] = source.Length;
             source.Append(headings[chapter]).Append(newline).Append(newline);
             for (var paragraph = 1; paragraph <= 48; paragraph++)
@@ -133,7 +136,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(contentsHeading.Text == "自动目录" && titles.SequenceEqual(headings) &&
                     found.Select(item => Read<int?>(item, "SourceOffset")).SequenceEqual(offsets.Select(offset => (int?)offset)) &&
                     found.All(item => Read<bool>(item, "CanNavigate")),
-                    $"The generated TOC presents the three exact headings and source offsets across CRLF, LF and CR, excluding ordinary prose. Found: {string.Join(", ", titles)}.");
+                    $"The generated TOC finds three body headings across CRLF, LF and CR, preserving punctuation and skipping the printed index and prose. Found: {string.Join(", ", titles)}.");
                 Require(contentsButton.IsVisible && contentsButton.IsEnabled && ReferenceEquals(contents.SelectedItem, found[current]) &&
                     found.Where(item => Read<bool>(item, "IsCurrent")).SequenceEqual([found[current]]),
                     $"Opening the actual Contents panel selects and marks only the current heading: {headings[current]}.");

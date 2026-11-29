@@ -51,7 +51,7 @@ internal static partial class NovelContents
                 var title = line.ToString();
                 if (readingPrintedContents)
                 {
-                    if (printedTitles!.Add(title)) printedCount++;
+                    if (printedTitles!.Add(ContentsKey(title))) printedCount++;
                     else readingPrintedContents = false;
                 }
                 headings.Add(new Heading(offset + raw.Length - leading.Length, title, group));
@@ -66,7 +66,7 @@ internal static partial class NovelContents
 
         token.ThrowIfCancellationRequested();
         // Keep ordinary repeated chapter titles. Only omit a dense front index with a contents label and matching body headings.
-        if (printedCount >= 2 && headings.Skip(printedCount).Any(heading => printedTitles!.Contains(heading.Title)))
+        if (printedCount >= 2 && headings.Skip(printedCount).Any(heading => printedTitles!.Contains(ContentsKey(heading.Title))))
             headings.RemoveRange(0, printedCount);
 
         var result = new NovelContentsEntry[headings.Count];
@@ -101,9 +101,9 @@ internal static partial class NovelContents
         }
 
         foreach (var name in CjkSpecialHeadings)
-            if (line.StartsWith(name, StringComparison.Ordinal) && IsSpecialHeading(line[name.Length..])) return true;
+            if (line.StartsWith(name, StringComparison.Ordinal) && IsSpecialHeading(line[name.Length..], english: false)) return true;
         foreach (var name in EnglishSpecialHeadings)
-            if (line.StartsWith(name, StringComparison.OrdinalIgnoreCase) && IsSpecialHeading(line[name.Length..])) return true;
+            if (line.StartsWith(name, StringComparison.OrdinalIgnoreCase) && IsSpecialHeading(line[name.Length..], english: true)) return true;
 
         foreach (var name in EnglishNumberedHeadings)
         {
@@ -124,18 +124,19 @@ internal static partial class NovelContents
         if (suffix.IsEmpty) return true;
         var title = suffix.TrimStart();
         if (title.IsEmpty || IsSeparator(title[0])) return true;
-        if (title.IndexOfAny("。！？；，.!?;,") >= 0) return false;
-        if (english) return title.Length < suffix.Length && !char.IsAsciiLetterLower(title[0]);
+        var separated = title.Length < suffix.Length;
+        if (english) return separated && !char.IsAsciiLetterLower(title[0]);
         if (title[0] is '的' or '中' or '里' or '裡' or '内' or '內' or '是') return false;
         foreach (var beginning in ProseBeginnings)
             if (title.StartsWith(beginning, StringComparison.Ordinal)) return false;
-        return title.Length < suffix.Length || title.Length <= 18 && title[0] is >= '\u3040' and <= '\u9fff';
+        return separated || title.Length <= 18 && title[0] is >= '\u3040' and <= '\u9fff' &&
+            title.IndexOfAny("。！？；，.!?;,") < 0;
     }
 
-    private static bool IsSpecialHeading(ReadOnlySpan<char> suffix)
+    private static bool IsSpecialHeading(ReadOnlySpan<char> suffix, bool english)
     {
         var title = suffix.TrimStart();
-        return title.IsEmpty || IsSeparator(title[0]);
+        return title.IsEmpty || IsSeparator(title[0]) || title.Length < suffix.Length && IsTitleSuffix(suffix, english);
     }
 
     private static bool IsEnglishNumber(ReadOnlySpan<char> value)
@@ -153,6 +154,9 @@ internal static partial class NovelContents
     private static bool HasDotLeaders(ReadOnlySpan<char> line) => line.Contains("...", StringComparison.Ordinal) ||
         line.Contains("……", StringComparison.Ordinal) || line.Contains("···", StringComparison.Ordinal) ||
         line.Contains("．．．", StringComparison.Ordinal);
+
+    private static string ContentsKey(string title) =>
+        string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static bool IsContentsLabel(ReadOnlySpan<char> line) => line.SequenceEqual("目录") || line.SequenceEqual("目錄") ||
         line.SequenceEqual("目次") || line.Equals("Contents", StringComparison.OrdinalIgnoreCase) ||
