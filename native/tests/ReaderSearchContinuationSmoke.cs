@@ -71,6 +71,10 @@ internal static partial class ReaderStartupSpreadSmoke
                 await Search(query);
                 Require(results.Items.Count == 100 && more.IsVisible,
                     "The search exposes its next batch only when a 101st match exists.");
+                PressKey(hwnd, 0x72);
+                await reader.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                Require(panel.IsVisible && queryBox.IsKeyboardFocusWithin && Position() == origin,
+                    "F3 leaves the search text box and reading location in their current state while editing the query.");
                 var originalRows = results.Items.Cast<object>().ToArray();
                 var originalSelection = results.SelectedItem;
                 Require(more.Focus(), "The actual continue-search control can take keyboard focus.");
@@ -110,8 +114,26 @@ internal static partial class ReaderStartupSpreadSmoke
                 PressKey(hwnd, 0x0d);
                 await Wait(() => !panel.IsVisible && !Busy() && back.IsVisible && Position() != origin,
                     "Opening result 101 creates a Back corner for the original reading location", 10);
+                await StepMatch(originalRows[^1], backwards: true);
+                await StepMatch(firstNew, backwards: false);
+                if (expectedCount > 101)
+                {
+                    await StepMatch(results.Items[101], backwards: false);
+                    await StepMatch(firstNew, backwards: true);
+                }
                 Invoke(back);
-                await Wait(() => !Busy() && Position() == origin, "Back restores the same reading origin", 8);
+                await Wait(() => !Busy() && Position() == origin,
+                    "Back restores the same reading origin after visiting several search matches", 8);
+
+                async Task StepMatch(object expected, bool backwards)
+                {
+                    if (backwards) await ModifiedKey(reader, hwnd, Key.F3, ModifierKeys.Shift);
+                    else PressKey(hwnd, 0x72);
+                    await Wait(() => !panel.IsVisible && !Busy() &&
+                        ReferenceEquals(Read<object?>(reader, "lastOpenedSearchMatch"), expected) &&
+                        ReferenceEquals(results.SelectedItem, expected) && back.IsVisible,
+                        $"{(backwards ? "Shift+F3" : "F3")} opens the adjacent loaded match directly from the reading surface", 10);
+                }
 
                 async Task OpenSearch()
                 {

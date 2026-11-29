@@ -274,6 +274,70 @@ internal static partial class ReaderStartupSpreadSmoke
                 await VerifySearchAfterClosingDock();
                 await VerifyPinnedContentsClickWhileJumpIsOpen();
                 await VerifyPhysicalTurnsWhileIndexing();
+                await VerifyDockedChapterShortcuts();
+
+                async Task VerifyDockedChapterShortcuts()
+                {
+                    var originalSource = CurrentSource();
+                    Require(panel.IsVisible && Read<bool>(reader, "contentsPinned") &&
+                        originalSource > offsets[0] && originalSource < offsets[1],
+                        "The docked chapter shortcut fixture begins partway through the first chapter.");
+
+                    FocusChapter(0);
+                    PressKey(hwnd, 0x28); // VK_DOWN moves the list selection without reading the selected chapter.
+                    await Wait(() => ReferenceEquals(contents.SelectedItem, contents.Items[1]) &&
+                        contents.IsKeyboardFocusWithin && CurrentSource() == originalSource,
+                        "Native Down still browses the pinned directory without moving the text", 4);
+                    await Seek(Key.Right, offsets[1], 1);
+
+                    FocusChapter(2);
+                    var end = source.ToString(0, offsets[2]).TrimEnd().Length - 1;
+                    await Seek(Key.Down, end, 1);
+                    FocusChapter(2);
+                    await Seek(Key.Up, offsets[1], 1);
+                    FocusChapter(2);
+                    await Seek(Key.Left, offsets[0], 0);
+
+                    var saved = Read<object>(reader, "returnLocation");
+                    var returnSource = SourceOffset(Read<object>(saved, "Location"));
+                    var corner = back.IsVisible ? back : forward;
+                    Require(corner.IsVisible && returnSource is >= 0,
+                        "Chapter shortcuts from the dock keep an actionable return location.");
+                    Invoke(corner);
+                    await Wait(() => Settled() && panel.IsVisible && body.IsKeyboardFocusWithin &&
+                        CurrentSource() == returnSource,
+                        "The real return corner still restores the stored source with the dock visible", 6);
+
+                    Invoke(pin);
+                    await Wait(() => Settled() && panel.IsVisible && !Read<bool>(reader, "contentsPinned"),
+                        "Unpinning restores an independent floating directory", 6);
+                    FocusChapter(1);
+                    await SendAltArrow(reader, hwnd, Key.Right);
+                    Require(panel.IsVisible && contents.IsKeyboardFocusWithin && CurrentSource() == returnSource,
+                        "Alt+Right leaves floating directory browsing and the reading source intact.");
+                    PressKey(hwnd, 0x1b);
+                    await Wait(() => !panel.IsVisible && contentsButton.IsKeyboardFocused && CurrentSource() == returnSource,
+                        "Escape releases the floating directory and restores its header launcher", 5);
+
+                    void FocusChapter(int index)
+                    {
+                        var item = contents.Items[index];
+                        SelectLibraryItem(contents, item);
+                        Require(contents.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem row &&
+                            row.Focus() && row.IsKeyboardFocused, "The actual directory row receives keyboard focus.");
+                    }
+
+                    async Task Seek(Key key, int expected, int current)
+                    {
+                        await SendAltArrow(reader, hwnd, key);
+                        await Wait(() => Settled() && panel.IsVisible && Read<bool>(reader, "contentsPinned") &&
+                            body.IsKeyboardFocusWithin && CurrentSource() == expected &&
+                            SourceOnLeaf(body, Rows(reader, "visibleRows"), expected) &&
+                            Read<bool>(contents.Items[current], "IsCurrent"),
+                            $"Native Alt+{key} from the pinned directory paints source {expected} and returns focus to reading", 6);
+                        await CheckSavedSource(expected);
+                    }
+                }
 
                 async Task VerifyPageJumpBesideDock()
                 {

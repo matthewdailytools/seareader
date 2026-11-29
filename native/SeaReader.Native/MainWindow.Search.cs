@@ -20,12 +20,14 @@ public partial class MainWindow
         int Length = 0, int? TargetPage = null, string? Location = null, EpubPrintedPage? PrintedPage = null)
     {
         public string SpokenLabel => Location == null ? Excerpt : $"{Location}，{Excerpt}";
+        internal bool IsTextMatch => Length > 0 || PdfHit != null;
     }
 
     private CancellationTokenSource? finding;
     private CancellationTokenSource? searchLocationRequest;
     private string? lastSearchQuery;
     private ObservableCollection<SearchResult>? readerSearchItems;
+    private SearchResult? lastOpenedSearchMatch;
     private SearchResult? readerSearchResumeAfter;
     private IReadOnlyDictionary<int, string>? readerSearchRecognized;
     private int? readerSearchPage;
@@ -105,6 +107,7 @@ public partial class MainWindow
         CancelReaderSearch();
         lastSearchQuery = null;
         readerSearchItems = null;
+        lastOpenedSearchMatch = null;
         readerSearchPage = null;
         readerSearchPageScope = default;
         readerSearchPrintedPageCount = 0;
@@ -445,11 +448,58 @@ public partial class MainWindow
         await OpenSearchResultAsync();
     }
 
-    private async Task OpenSearchResultAsync()
+    private Task? HandleReaderSearchStepShortcut(KeyEventArgs e, ModifierKeys modifiers)
+    {
+        if (e.Key != Key.F3 || modifiers is not (ModifierKeys.None or ModifierKeys.Shift) ||
+            book == null || closing || !ReaderSurface.IsVisible || !CanStepSearchInCurrentOverlay() ||
+            shownPanel is not (null or Panel.Search) ||
+            readerSearchItems is not { Count: > 0 } items || lastSearchQuery != ReaderSearch.Text.Trim())
+            return null;
+
+        var hasFocus = shownPanel == Panel.Search ? SearchResults.IsKeyboardFocusWithin :
+            HasVerticalEpub ? ActiveVerticalEpubHost.IsKeyboardFocusWithin :
+            pdf != null ? ActivePdfSelection.IsKeyboardFocusWithin :
+            TextList.IsKeyboardFocusWithin || FacingTextList.IsKeyboardFocusWithin;
+        if (!hasFocus || !items.Any(item => item.IsTextMatch)) return null;
+
+        e.Handled = true;
+        return e.IsRepeat ? Task.CompletedTask :
+            StepReaderSearchAsync(items, modifiers == ModifierKeys.Shift ? -1 : 1);
+    }
+
+    private bool CanStepSearchInCurrentOverlay() => !AppearancePopup.IsOpen && !PageJumpPanel.IsVisible &&
+        !InlineSelectionCard.IsVisible && ReaderToolsButton.ContextMenu?.IsOpen != true && illustrationWindow == null;
+
+    private Task StepReaderSearchAsync(ObservableCollection<SearchResult> items, int direction)
+    {
+        if (book is not { } opened || moving || turningPage || seekingPosition || previewingPosition || switchingReaderFullScreen)
+            return Task.CompletedTask;
+
+        var current = lastOpenedSearchMatch is { } previous ? items.IndexOf(previous) : -1;
+        var start = current >= 0 ? current + direction : direction > 0 ? 0 : items.Count - 1;
+        for (var index = start; index >= 0 && index < items.Count; index += direction)
+        {
+            var match = items[index];
+            if (!match.IsTextMatch) continue;
+            SearchResults.SelectedItem = match;
+            return OpenSearchResultCoreAsync(stepping: true);
+        }
+
+        var message = direction < 0 ? "已到第一个查找结果。" :
+            finding != null ? "正在查找更多结果。" :
+            readerSearchResumeAfter != null ? "按 Ctrl+F 打开查找，再选择「继续查找」。" : "已到最后一个查找结果。";
+        _ = AnnounceReaderActionAsync(opened, message);
+        return Task.CompletedTask;
+    }
+
+    private Task OpenSearchResultAsync() => OpenSearchResultCoreAsync(stepping: false);
+
+    private async Task OpenSearchResultCoreAsync(bool stepping)
     {
         if (book is not { } opened || moving || turningPage || seekingPosition || switchingReaderFullScreen ||
             SearchResults.SelectedItem is not SearchResult selected) return;
 
+        var panel = shownPanel;
         var items = readerSearchItems;
         SetResultFeedback("");
         if (selected.PrintedPage is { } original)
@@ -473,7 +523,7 @@ public partial class MainWindow
             }
             else if (selected.PdfHit is { } match)
             {
-                await LocateMatchAsync(new ReaderLocation(null, match.Page, 0), match);
+                await LocateTextMatchAsync(new ReaderLocation(null, match.Page, 0), match);
             }
             else
             {
@@ -486,7 +536,7 @@ public partial class MainWindow
                     VerticalOccurrence = items?.Count(item => item.Chapter == selected.Chapter &&
                         item.Offset < selected.Offset && item.Length > 0) ?? 0
                 };
-                if (await LocateMatchAsync(destination) && ReferenceEquals(book, opened) &&
+                if (await LocateTextMatchAsync(destination) && ReferenceEquals(book, opened) &&
                     ReferenceEquals(readerSearchItems, items))
                 {
                     if (HasVerticalEpub && destination.VerticalQuery is { } query)
@@ -502,18 +552,22 @@ public partial class MainWindow
             if (selected.TargetPage.HasValue && ReferenceEquals(readerSearchItems, items)) UpdateSearchPageResult();
         }
 
-        async Task<bool> LocateMatchAsync(ReaderLocation location, PdfTextHit? match = null)
+        async Task<bool> LocateTextMatchAsync(ReaderLocation location, PdfTextHit? match = null)
         {
             var found = await NavigateReaderLocationAsync(location, match: match,
                 preservePanelsUntilLocated: true, canCommit: CanCommit, navigationToken: request.Token);
             if (!found && CanCommit()) SetResultFeedback("无法定位这条查找结果。");
+            if (found && ReferenceEquals(book, opened) && ReferenceEquals(readerSearchItems, items) &&
+                ReferenceEquals(SearchResults.SelectedItem, selected)) lastOpenedSearchMatch = selected;
             return found;
         }
 
         bool CanCommit() => !request.IsCancellationRequested && ReferenceEquals(searchLocationRequest, request) &&
             ReferenceEquals(reading, session) && IsCurrentSearchResult();
 
-        bool IsCurrentSearchResult() => shownPanel == Panel.Search && ReferenceEquals(book, opened) &&
+        bool IsCurrentSearchResult() => shownPanel == panel &&
+            (panel == Panel.Search || stepping && panel == null && CanStepSearchInCurrentOverlay()) &&
+            ReferenceEquals(book, opened) &&
             ReferenceEquals(readerSearchItems, items) && ReferenceEquals(SearchResults.SelectedItem, selected);
 
         void SetResultFeedback(string message)
@@ -521,6 +575,7 @@ public partial class MainWindow
             if (!IsCurrentSearchResult()) return;
             readerSearchResultFeedback = message.Length == 0 ? null : message;
             RefreshSearchMessage();
+            if (stepping && panel == null && message.Length > 0) _ = AnnounceReaderActionAsync(opened, message);
         }
     }
 }

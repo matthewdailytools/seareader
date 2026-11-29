@@ -78,6 +78,7 @@ public partial class MainWindow
             ClosePageJump(restoreFocus: true);
         }
         else if (shownPanel != null) ClosePanel();
+        else if (searchLocationRequest != null) CancelSearchLocation();
         else if (contentsPinned && ContentsPanel.IsKeyboardFocusWithin) ClosePinnedContents(focus: true);
         else if (IsReaderFullScreen || pendingReaderFullScreen?.Enter == true)
             await SetReaderFullScreenAsync(entering: false);

@@ -1919,7 +1919,8 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="ReaderSearch" AutomationProperties.Name="查找书中文字或页码" MaxLength="1024"
-                                 ToolTip="输入关键词或页码" TextChanged="OnReaderSearchChanged"
+                                 AutomationProperties.HelpText="返回正文后，按 F3 查看下一处文字匹配，按 Shift+F3 查看上一处。"
+                                 ToolTip="正文中用 F3 或 Shift+F3 切换文字匹配" TextChanged="OnReaderSearchChanged"
                                  PreviewKeyDown="OnReaderSearchPreviewKey" KeyDown="OnReaderSearchKey"/>
                         <TextBlock Text="关键词或页码" Margin="7,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                    Foreground="{DynamicResource MutedInk}">

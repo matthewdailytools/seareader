@@ -31,6 +31,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var mode = args.Length > 2 ? args[2] : "";
         var logName = mode switch
         {
+            "novel-contents" => "reader-novel-contents.log",
             "search-continuation" => "reader-search-continuation.log",
             "pdf-search" => "reader-pdf-search-history.log",
             "vertical-search" => "reader-vertical-search.log",
@@ -78,6 +79,11 @@ internal static partial class ReaderStartupSpreadSmoke
         using (var dll = File.OpenRead(assembly.Location))
             Console.WriteLine("SeaReader.dll SHA-256 " + Convert.ToHexString(SHA256.HashData(dll)));
 
+        if (mode == "novel-contents")
+        {
+            await VerifyNovelContents(scratch);
+            return;
+        }
         if (mode == "search-continuation")
         {
             await VerifySearchContinuation(scratch);
@@ -118,7 +124,6 @@ internal static partial class ReaderStartupSpreadSmoke
             await VerifyHomeReadingGoals(scratch);
             return;
         }
-
         if (mode == "mixed-flow")
         {
             await VerifyMixedFlowRtl(scratch);
@@ -142,7 +147,6 @@ internal static partial class ReaderStartupSpreadSmoke
         await Check(scratch, "wide EPUB", epub, wide: true, paired: true, verifyResize: true);
         await Check(scratch, "narrow TXT", text, wide: false, paired: false, verifySinglePageFlow: true);
         await Check(scratch, "wide one-page TXT", shortText, wide: true, paired: false);
-        await VerifyNovelContents(scratch);
         await VerifyReflowContentsCancellation(scratch);
         await VerifyPrintedPageSelection(scratch);
         await VerifyReflowSearchCancellation(scratch);

@@ -908,9 +908,17 @@ internal static partial class ReaderStartupSpreadSmoke
         var original = new byte[256];
         Require(GetPrivateKeyboardState(original), "Reads the isolated Windows keyboard flags.");
         var pressed = (byte[])original.Clone();
-        var alt = modifier == ModifierKeys.Alt;
-        pressed[alt ? 0x12 : 0x11] |= 0x80;
-        pressed[alt ? 0xa4 : 0xa2] |= 0x80;
+        var alt = (modifier & ModifierKeys.Alt) != 0;
+        if (alt)
+        {
+            pressed[0x12] |= 0x80;
+            pressed[0xa4] |= 0x80;
+        }
+        if ((modifier & ModifierKeys.Control) != 0)
+        {
+            pressed[0x11] |= 0x80;
+            pressed[0xa2] |= 0x80;
+        }
         if ((modifier & ModifierKeys.Shift) != 0)
         {
             pressed[0x10] |= 0x80;

@@ -1318,7 +1318,8 @@ public partial class MainWindow : Window
         if (HandleReaderAreaShortcut(e, modifiers)) return;
         if (HandleReaderNavigationShortcut(e, modifiers) || HandleReaderBookInfoShortcut(e, modifiers) ||
             HandleReaderSearchShortcut(e, modifiers)) return;
-        if ((HandleBookGlossaryShortcut(e, modifiers) ?? HandleStudyCardsShortcut(e, modifiers)) is { } readerAction)
+        if ((HandleReaderSearchStepShortcut(e, modifiers) ?? HandleBookGlossaryShortcut(e, modifiers) ??
+             HandleStudyCardsShortcut(e, modifiers)) is { } readerAction)
         {
             await readerAction;
             return;
@@ -1371,10 +1372,14 @@ public partial class MainWindow : Window
         }
         else if (!AppearancePopup.IsOpen && ReaderToolsButton.ContextMenu?.IsOpen != true &&
                  !InlineSelectionCard.IsKeyboardFocusWithin && !ReaderPanel.IsKeyboardFocusWithin && !SearchPanel.IsKeyboardFocusWithin &&
-                 !ContentsPanel.IsKeyboardFocusWithin && !PdfNavigationPanel.IsKeyboardFocusWithin &&
+                 !PdfNavigationPanel.IsKeyboardFocusWithin &&
                  !FootnotePanel.IsKeyboardFocusWithin && !PageJumpPanel.IsKeyboardFocusWithin)
         {
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            var chapterShortcut = modifiers == ModifierKeys.Alt &&
+                key is (Key.Left or Key.Right or Key.Up or Key.Down) && CanSeekChapterBoundary;
+            if (ContentsPanel.IsKeyboardFocusWithin && (!contentsPinned || !chapterShortcut)) return;
+
             if (modifiers == ModifierKeys.Alt && key is Key.PageUp or Key.PageDown &&
                 shownPanel == null && !PageJumpPanel.IsVisible && !InlineSelectionCard.IsVisible &&
                 illustrationWindow == null &&
@@ -1386,8 +1391,6 @@ public partial class MainWindow : Window
             }
             if (Within<Slider>(e.OriginalSource as DependencyObject)) return;
 
-            var chapterShortcut = modifiers == ModifierKeys.Alt &&
-                key is (Key.Left or Key.Right or Key.Up or Key.Down) && CanSeekChapterBoundary;
             // An EPUB can alternate between paginated and scrolling chapters in the same reading order.
             var reverse = chapterShortcut && pdf == null && !HasVerticalEpub
                 ? UsesRightToLeftPageProgression : ReverseHorizontalPageTurns;
