@@ -391,6 +391,7 @@ internal static class ReaderTitlebarSmoke
                     "The real title-bar More button opens its native menu window");
                 var menuHandle = ((HwndSource)PresentationSource.FromVisual(menu)!).Handle;
                 Require(menuHandle != hwnd && menuHandle != 0, "More uses a separate native window without replacing the reader HWND.");
+                Console.WriteLine($"More opened HWND {menuHandle:X}; initial keyboard focus {DescribeFocus()}, Win32 focus {GetFocus():X}.");
 
                 var narrow = await ReadMenuAt(400, splitRow: true);
                 CheckGeometry("opening the More menu below the narrow title bar");
@@ -416,14 +417,36 @@ internal static class ReaderTitlebarSmoke
                 CheckGeometry("scrolling More through the owner HWND");
                 scroll.ScrollToTop();
                 await Wait(() => scroll.VerticalOffset < .5, "The native menu returns to the top before keyboard navigation");
-
-                for (var press = 0; press < menu.Items.Count && !target.IsKeyboardFocused; press++)
+                var receivedDown = new List<string>();
+                var keyboardTrace = new List<string> { $"Before Down: {MenuState()}" };
+                void OnMenuKey(object sender, KeyEventArgs e)
                 {
-                    Press(menuHandle, Key.Down);
-                    await reader.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    if (e.Key == Key.Down) receivedDown.Add($"{e.OriginalSource}; handled={e.Handled}");
                 }
-                Require(menu.IsOpen && target.IsKeyboardFocused && scroll.VerticalOffset > .5 && ItemFits(),
-                    "Native menu Down keys scroll the near-bottom Full Screen action completely into view without opening it.");
+                menu.AddHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)OnMenuKey, handledEventsToo: true);
+                try
+                {
+                    Console.WriteLine($"More HWND {menuHandle:X} before queued Down input. {MenuState()}");
+                    for (var press = 0; press < menu.Items.Count && !target.IsKeyboardFocused; press++)
+                    {
+                        var before = receivedDown.Count;
+                        QueuePress(KeyboardWindow(), Key.Down);
+                        await Wait(() => receivedDown.Count > before, "Queued Down reached the menu's WPF key route", 3);
+                        await reader.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                        keyboardTrace.Add($"Down {press + 1}: {MenuState()}");
+                    }
+                    Require(receivedDown.Count > 0, "At least one actual HWND Down reached the More menu's WPF PreviewKeyDown route.");
+                    await Wait(() => menu.IsOpen && target.IsKeyboardFocused && scroll.VerticalOffset > .5 && ItemFits(),
+                        "Native menu Down keys scroll the near-bottom Full Screen action completely into view without opening it", 3);
+                }
+                catch (Exception error) when (error is TimeoutException or InvalidOperationException)
+                {
+                    throw new InvalidOperationException($"{error.Message}. Final {MenuState()} Routed events [{string.Join(", ", receivedDown)}]. " +
+                        string.Join(" | ", keyboardTrace), error);
+                }
+                finally { menu.RemoveHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)OnMenuKey); }
+                Require(menu.IsOpen && target.IsKeyboardFocused && ItemFits(),
+                    $"The focused near-bottom Full Screen action fits wholly in the real scroll viewport. {MenuState()}");
                 CheckGeometry("navigating to the bottom of More");
 
                 var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -431,7 +454,7 @@ internal static class ReaderTitlebarSmoke
                 menu.Closed += OnClosed;
                 try
                 {
-                    Press(menuHandle, Key.Escape);
+                    QueuePress(KeyboardWindow(), Key.Escape);
                     await closed.Task.WaitAsync(TimeSpan.FromSeconds(4));
                     await Wait(() => !menu.IsOpen && more.IsKeyboardFocused && !progress.IsVisible,
                         "Escape in the actual More HWND restores focus to the title bar button");
@@ -439,20 +462,36 @@ internal static class ReaderTitlebarSmoke
                 finally { menu.Closed -= OnClosed; }
                 CheckGeometry("closing More and restoring its launcher focus");
 
-                Press(hwnd, Key.Apps);
+                QueuePress(hwnd, Key.Apps);
                 await Wait(() => menu.IsOpen && PresentationSource.FromVisual(menu) is HwndSource &&
                     SameBounds(PopupBounds(stage, menu), narrow), "The native context-menu key reopens More at the same anchor");
-                var keyboardMenu = ((HwndSource)PresentationSource.FromVisual(menu)!).Handle;
-                Press(keyboardMenu, Key.Escape);
+                QueuePress(KeyboardWindow(), Key.Escape);
                 await Wait(() => !menu.IsOpen && more.IsKeyboardFocused, "Escape closes the keyboard-opened More menu");
                 Require(!progress.IsVisible, "The native context-menu key uses the same bounded menu and reader focus.");
 
-                bool ItemFits()
+                nint KeyboardWindow()
                 {
-                    if (target.ActualHeight <= 0 || !viewport.IsAncestorOf(target)) return false;
-                    var item = Bounds(viewport, target);
-                    return item.Top >= -1 && item.Bottom <= viewport.ActualHeight + 1;
+                    var nativeFocus = GetFocus();
+                    return nativeFocus == 0 ? hwnd : nativeFocus;
                 }
+
+                Rect TargetBounds() => target.ActualHeight > 0 && viewport.IsAncestorOf(target) ? Bounds(viewport, target) : Rect.Empty;
+
+                bool ItemFits() => TargetBounds() is { IsEmpty: false } item && item.Top >= -1 && item.Bottom <= viewport.ActualHeight + 1;
+
+                string MenuState() => $"focus {DescribeFocus()}, Win32 focus {GetFocus():X}, menu focus {menu.IsKeyboardFocusWithin}, " +
+                    $"offset {scroll.VerticalOffset:F2}/{scroll.ScrollableHeight:F2}, target {TargetBounds()}, viewport {viewport.RenderSize}, " +
+                    $"target focused {target.IsKeyboardFocused}, received Down {receivedDown.Count}.";
+
+                static nint FocusHandle() => Keyboard.FocusedElement is Visual focus &&
+                    PresentationSource.FromVisual(focus) is HwndSource source ? source.Handle : 0;
+
+                static string DescribeFocus() => Keyboard.FocusedElement switch
+                {
+                    MenuItem item => $"{item.GetType().Name}/{item.Name}/{item.Header} HWND={FocusHandle():X}",
+                    FrameworkElement element => $"{element.GetType().Name}/{element.Name} HWND={FocusHandle():X}",
+                    var focus => $"{focus} HWND={FocusHandle():X}"
+                };
 
                 async Task<Rect> ReadMenuAt(int targetWidth, bool splitRow)
                 {
@@ -491,12 +530,12 @@ internal static class ReaderTitlebarSmoke
         finally { ComponentDispatcher.ThreadFilterMessage -= IgnoreQueuedLeave; }
     }
 
-    private static async Task Wait(Func<bool> condition, string phase)
+    private static async Task Wait(Func<bool> condition, string phase, int seconds = 12)
     {
         var timeout = Stopwatch.StartNew();
         while (!condition())
         {
-            if (timeout.Elapsed >= TimeSpan.FromSeconds(12)) throw new TimeoutException(phase);
+            if (timeout.Elapsed >= TimeSpan.FromSeconds(seconds)) throw new TimeoutException(phase);
             await Task.Delay(35);
         }
     }
@@ -535,6 +574,14 @@ internal static class ReaderTitlebarSmoke
         SendMessage(window, 0x0101, code, unchecked((int)0xC0000001));
     }
 
+    private static void QueuePress(nint window, Key key)
+    {
+        var code = KeyInterop.VirtualKeyFromKey(key);
+        if (!PostMessage(window, 0x0100, code, 1) ||
+            !PostMessage(window, 0x0101, code, unchecked((int)0xC0000001)))
+            throw new InvalidOperationException($"Could not queue {key} on the private desktop.");
+    }
+
     private static void Require(bool condition, string status)
     {
         if (!condition) throw new InvalidOperationException(status);
@@ -544,8 +591,15 @@ internal static class ReaderTitlebarSmoke
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint window, uint message, nint wParam, nint lParam);
 
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(nint window, uint message, nint wParam, nint lParam);
+
     [DllImport("user32.dll")]
     private static extern nint SetActiveWindow(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetFocus();
 
     [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(nint window, StringBuilder text, int capacity);
