@@ -70,13 +70,14 @@ public partial class MainWindow
         var top = Parse(dark ? "#2A3632" : paper ? "#F3E6D7" : "#EEF4ED");
         var sectionTop = Parse(dark ? "#2B3934" : paper ? "#F9F1E4" : "#F6F9F3");
         var sectionBottom = Parse(dark ? "#25302D" : paper ? "#EFE3D3" : "#F0F5ED");
-        var transition = Parse(dark ? "#4B655A" : paper ? "#E6D3B9" : "#DFECE2");
-        var transEnd = Color.FromArgb(0, transition.R, transition.G, transition.B);
-        var transCenter = Color.FromArgb(128, transition.R, transition.G, transition.B);
+        var shadow = Parse(dark ? "#0C1412" : paper ? "#896C4C" : "#61766A");
+        var (upperEdge, shadowDepth, recessedFloor, lowerEdge) = dark ? (112, 73, 43, 18) : (62, 37, 20, 8);
         PutGradient("LibraryHomeCanvasWash", [top, canvas, canvas], [0, .8, 1], animate);
         PutGradient("LibraryHomeSectionSurface", [sectionTop, sectionBottom], [0, 1], animate);
-        PutGradient("LibraryHomeSectionBridge", [transEnd, transCenter, transEnd], [0, .5, 1], animate);
+        PutGradient("LibraryHomeSectionBridge", [Shadow(upperEdge), Shadow(shadowDepth), Shadow(recessedFloor), Shadow(lowerEdge)],
+            [0, .18, .64, 1], animate);
 
+        Color Shadow(int alpha) => Color.FromArgb((byte)alpha, shadow.R, shadow.G, shadow.B);
         static Color Parse(string value) => (Color)ColorConverter.ConvertFromString(value);
     }
 

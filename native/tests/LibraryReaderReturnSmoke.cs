@@ -312,16 +312,14 @@ internal static partial class ReaderStartupSpreadSmoke
             var goalFrame = Named<Border>(library, "LibraryHomeGoalsFrame");
             var annualBridge = Named<Border>(library, "LibraryHomeGoalsCardBridge");
             var shelfBridge = Named<Border>(library, "LibraryHomeGoalsBridge");
+            var continueBridge = Named<Border>(library, "LibraryHomeContinueBridge");
             await Wait(() => shelfFrame.CornerRadius.TopLeft >= 12 && goalFrame.CornerRadius.TopLeft >= 12 &&
-                annualBridge.IsVisible && shelfBridge.IsVisible,
-                "Home frames and both kinds of rounded transitions are applied to the visible sections", 4);
+                IsRecessedBand(continueBridge, 14) && IsRecessedBand(shelfBridge, 14) && IsRecessedBand(annualBridge, 11),
+                "Home sections are separated by full-width recessed bands without extra margin or rounded pills", 4);
             Require(SystemParameters.HighContrast ||
                 shelfFrame.Background is LinearGradientBrush && goalFrame.Background is LinearGradientBrush &&
-                new[] { shelfBridge, annualBridge }.All(bridge => bridge is
-                    { CornerRadius.TopLeft: > 0, Background: LinearGradientBrush { GradientStops.Count: 3 } gradient } &&
-                    gradient.GradientStops[0].Color.A == 0 && gradient.GradientStops[1].Color.A > 0 &&
-                    gradient.GradientStops[2].Color.A == 0),
-                "The actual Home frames and bridges paint the rounded, feathered transitions.");
+                new[] { continueBridge, shelfBridge, annualBridge }.All(HasContactShadow),
+                "Both outer and inner Home transitions paint a directional shadow that fades toward its lower edge.");
 
             SelectShelf("all");
             await Wait(() => !section.IsVisible && shelfFrame.CornerRadius.TopLeft == 0,
@@ -439,6 +437,19 @@ internal static partial class ReaderStartupSpreadSmoke
             bool Annual(string value, double percent, string[] expectedIds) => annual.Text == value &&
                 Math.Abs(annualProgress.Value - percent) < .01 &&
                 annualBooks.Items.OfType<BookEntry>().Select(entry => entry.Id).SequenceEqual(expectedIds);
+
+            static bool IsRecessedBand(Border band, double height) =>
+                band.IsVisible && !band.IsHitTestVisible && band.Margin == new Thickness(0) &&
+                band.CornerRadius == new CornerRadius(0) && band.HorizontalAlignment == HorizontalAlignment.Stretch &&
+                Math.Abs(band.ActualHeight - height) < 1 &&
+                band.Parent is FrameworkElement parent && Math.Abs(band.ActualWidth - parent.ActualWidth) < 1;
+
+            static bool HasContactShadow(Border band) =>
+                band.Background is LinearGradientBrush { GradientStops.Count: 4 } shadow &&
+                shadow.StartPoint.X == shadow.EndPoint.X && shadow.StartPoint.Y < shadow.EndPoint.Y &&
+                shadow.GradientStops.Select(stop => stop.Offset).SequenceEqual([0, .18, .64, 1]) &&
+                shadow.GradientStops.Zip(shadow.GradientStops.Skip(1), (upper, lower) => upper.Color.A > lower.Color.A).All(fades => fades) &&
+                band.OpacityMask == null;
 
             void SelectShelf(string key) =>
                 SelectLibraryItem(sections, sections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == key));
