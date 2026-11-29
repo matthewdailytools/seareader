@@ -68,17 +68,20 @@ public partial class MainWindow
         string? order = null;
         string? finishedOrder = null;
         string? shelfViews = null;
+        string? themeChoice = null;
         try
         {
             var display = store.GetPreferenceAsync(LibraryDisplayPreference);
             var sort = store.GetPreferenceAsync(LibrarySortPreference);
             var finishedSort = store.GetPreferenceAsync(FinishedLibrarySortPreference);
             var shelves = store.GetPreferenceAsync(LibraryShelfViewsPreference);
-            await Task.WhenAll(display, sort, finishedSort, shelves);
+            var theme = store.GetPreferenceAsync(LibraryThemePreference);
+            await Task.WhenAll(display, sort, finishedSort, shelves, theme);
             presentation = await display;
             order = await sort;
             finishedOrder = await finishedSort;
             shelfViews = await shelves;
+            themeChoice = await theme;
         }
         catch (InvalidOperationException error) { Trace.TraceWarning("SeaReader library preferences: {0}", error.Message); }
         if (closing) return;
@@ -87,6 +90,7 @@ public partial class MainWindow
         legacyLibrarySort = LibrarySortOptions.Any(option => option.Value == order) ? order! : "recent";
         legacyFinishedLibrarySort = FinishedLibrarySortOptions.Any(option => option.Value == finishedOrder) ? finishedOrder! : FinishDateOrder;
         libraryShelfViews = ReadLibraryShelfViews(shelfViews);
+        libraryTheme = LibraryThemeOptions.Any(option => option.Value == themeChoice) ? themeChoice! : "system";
     }
 
     private bool ApplyLibraryShelfDisplay()

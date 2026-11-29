@@ -152,6 +152,8 @@ internal sealed class ReaderWindowManager(LibraryStore store)
         RefreshLibraryIfActive();
     }
 
+    internal void NotifyReadingGoalTimeSaved() => library?.RequestHomeReadingGoalProgress();
+
     private void CloseFailedReader(MainWindow window, string message)
     {
         ShowLibrary().ShowLibraryFailure(string.IsNullOrWhiteSpace(message) ? "无法打开这本书。" : message);

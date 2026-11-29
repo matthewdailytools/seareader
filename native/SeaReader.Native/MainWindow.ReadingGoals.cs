@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -8,6 +9,9 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
+    private const int HomeAnnualPreviewCount = 6;
+    private const int HomeAnnualPageSize = 12;
+    private const long ReadingMinuteMilliseconds = 60_000;
     private readonly ReadingSessionTimer readingSessionTimer = new(TimeProvider.System);
     private ReadingGoalsSettings readingGoalsSettings = new();
     private Task readingGoalsWrite = Task.CompletedTask;
@@ -19,6 +23,10 @@ public partial class MainWindow
     private bool watchingReadingGoalsSession;
     private bool readingGoalsSessionAvailable = true;
     private int readingGoalsTicks;
+    private int homeAnnualLimit = HomeAnnualPreviewCount;
+    private int homeReadingGoalsVersion;
+    private int homeAnnualBookCount;
+    private DispatcherTimer? homeReadingGoalsDayTimer;
 
     private void InitializeReadingGoals()
     {
@@ -49,6 +57,89 @@ public partial class MainWindow
     }
 
     private static DateOnly ReadingGoalsToday() => DateOnly.FromDateTime(DateTime.Now);
+
+    private BookEntry[] UpdateLibraryHomeReadingGoals(bool visible)
+    {
+        LibraryHomeGoalsSection.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        homeReadingGoalsDayTimer?.Stop();
+        if (!visible)
+        {
+            homeReadingGoalsVersion++;
+            return [];
+        }
+
+        var today = ReadingGoalsToday();
+        var firstOfYear = new DateOnly(today.Year, 1, 1);
+        var finished = books.Where(entry => entry.ReadingState == LibraryReadingState.Finished &&
+                entry.FinishedOn is { } date && date >= firstOfYear && date <= today)
+            .OrderByDescending(entry => entry.FinishedOn)
+            .ThenBy(entry => entry.Display.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(entry => entry.Id, StringComparer.Ordinal).ToArray();
+        homeAnnualBookCount = finished.Length;
+        var visibleBooks = finished.Take(homeAnnualLimit).ToArray();
+        if (!LibraryHomeAnnualBooks.Items.OfType<BookEntry>().Select(entry => (entry.Id, entry.FinishedOn))
+            .SequenceEqual(visibleBooks.Select(entry => (entry.Id, entry.FinishedOn))))
+            LibraryHomeAnnualBooks.ItemsSource = visibleBooks;
+
+        LibraryHomeAnnualBooks.Visibility = visibleBooks.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LibraryHomeAnnualEmpty.Visibility = visibleBooks.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        LibraryHomeAnnualMoreButton.Visibility = visibleBooks.Length < finished.Length ? Visibility.Visible : Visibility.Collapsed;
+        UpdateHomeAnnualProgress(readingGoalsSettings.AnnualBooks, today.Year);
+        RequestHomeReadingGoalProgress();
+
+        homeReadingGoalsDayTimer ??= new DispatcherTimer(TimeSpan.FromDays(1), DispatcherPriority.Background,
+            (_, _) => FilterLibrary(preserveSelection: true), Dispatcher);
+        var now = DateTime.Now;
+        homeReadingGoalsDayTimer.Interval = now.Date.AddDays(1) - now;
+        homeReadingGoalsDayTimer.Start();
+        return visibleBooks;
+    }
+
+    private void OnShowMoreHomeAnnualBooks(object sender, RoutedEventArgs e)
+    {
+        if (LibraryHomeGoalsSection.Visibility != Visibility.Visible || homeAnnualLimit >= homeAnnualBookCount) return;
+        homeAnnualLimit += Math.Min(HomeAnnualPageSize, homeAnnualBookCount - homeAnnualLimit);
+        FilterLibrary(preserveSelection: true);
+    }
+
+    internal void RequestHomeReadingGoalProgress()
+    {
+        if (closing || !LibraryHomeGoalsSection.IsVisible) return;
+        _ = RefreshHomeReadingGoalProgressAsync(ReadingGoalsToday(), ++homeReadingGoalsVersion);
+    }
+
+    private async Task RefreshHomeReadingGoalProgressAsync(DateOnly today, int version)
+    {
+        try
+        {
+            var (settings, milliseconds) = await store.GetHomeReadingGoalsAsync(today);
+            if (closing || version != homeReadingGoalsVersion || !LibraryHomeGoalsSection.IsVisible ||
+                today != ReadingGoalsToday()) return;
+
+            LibraryHomeDailyValue.Text = settings.Enabled ? ReadingGoalsWindow.ReadingDuration(milliseconds) : "未开启";
+            LibraryHomeDailyDetail.Text = settings.Enabled ? $"每日目标 {settings.DailyMinutes} 分钟" : "开启后记录阅读时长";
+            LibraryHomeDailyProgress.Value = settings.Enabled
+                ? HomeGoalPercentage(milliseconds, settings.DailyMinutes * ReadingMinuteMilliseconds) : 0;
+            LibraryHomeDailyProgress.Visibility = settings.Enabled ? Visibility.Visible : Visibility.Hidden;
+            AutomationProperties.SetHelpText(LibraryHomeDailyProgress,
+                $"{LibraryHomeDailyValue.Text}，{LibraryHomeDailyDetail.Text}");
+            UpdateHomeAnnualProgress(settings.AnnualBooks, today.Year);
+        }
+        catch (Exception error)
+        {
+            Trace.TraceWarning($"Unable to update the home reading goals: {error.Message}");
+        }
+    }
+
+    private void UpdateHomeAnnualProgress(int target, int year)
+    {
+        LibraryHomeAnnualValue.Text = $"{homeAnnualBookCount} / {target} 本";
+        LibraryHomeAnnualDetail.Text = $"{year} 年";
+        LibraryHomeAnnualProgress.Value = HomeGoalPercentage(homeAnnualBookCount, target);
+        AutomationProperties.SetHelpText(LibraryHomeAnnualProgress, LibraryHomeAnnualValue.Text);
+    }
+
+    private static double HomeGoalPercentage(long value, long target) => Math.Clamp((double)value / target, 0, 1) * 100;
 
     internal void ApplySharedReadingGoalsSettings(ReadingGoalsSettings settings)
     {
@@ -123,7 +214,11 @@ public partial class MainWindow
     private async Task WriteReadingGoalTimeAsync(Task prior, ReadingGoalDay[] durations)
     {
         await prior;
-        try { await store.AddReadingGoalTimeAsync(durations); }
+        try
+        {
+            await store.AddReadingGoalTimeAsync(durations);
+            readingWindows?.NotifyReadingGoalTimeSaved();
+        }
         catch (Exception error)
         {
             readingSessionTimer.ReturnPending(durations);
@@ -174,7 +269,11 @@ public partial class MainWindow
         try
         {
             await store.SaveReadingGoalsSettingsAsync(settings, ReadingGoalsToday());
-            if (!closing) ApplyReadingGoalsSettings(settings);
+            if (!closing)
+            {
+                ApplyReadingGoalsSettings(settings);
+                RequestHomeReadingGoalProgress();
+            }
             readingWindows?.ApplySharedReadingGoalsSettings(this, settings);
         }
         catch (Exception error) { if (!closing) SetLibraryStatus(error.Message); }
@@ -182,6 +281,7 @@ public partial class MainWindow
 
     private async Task FinishReadingGoalsAsync()
     {
+        homeReadingGoalsDayTimer?.Stop();
         RefreshReadingGoalsTracking();
         if (watchingReadingGoalsSession)
         {

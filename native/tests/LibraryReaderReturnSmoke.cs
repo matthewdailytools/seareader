@@ -230,12 +230,250 @@ internal static partial class ReaderStartupSpreadSmoke
             foreach (var window in ManagedWindows()) await CloseWindow(window);
         }
         await VerifyLibraryViewRoundtrip(store, profile, entries);
+        await VerifyHomeReadingGoals(scratch);
 
         MainWindow[] ManagedWindows() => Application.Current.Windows.OfType<MainWindow>()
             .Where(window => ReferenceEquals(Read<object?>(window, "readingWindows"), manager)).ToArray();
 
         bool CollectionVisible(MainWindow library) => Read<long?>(library, "activeLibraryCollectionId") == collection &&
             Named<TextBlock>(library, "LibraryViewTitle").Text == collectionName;
+    }
+
+    private static async Task VerifyHomeReadingGoals(string scratch)
+    {
+        const long minute = 60_000;
+        const int dailyTarget = 10;
+        const int annualTarget = 4;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var yearStart = new DateOnly(today.Year, 1, 1);
+        var lastYear = yearStart.AddDays(-1);
+        var profile = Path.Combine(scratch, "library-home-goals");
+        var store = new LibraryStore(profile);
+        await store.InitializeAsync();
+        var assembly = typeof(MainWindow).Assembly;
+        var settingsType = assembly.GetType("SeaReader.Native.ReadingGoalsSettings", throwOnError: true)!;
+        var dayType = assembly.GetType("SeaReader.Native.ReadingGoalDay", throwOnError: true)!;
+        var managerType = assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var stateType = assembly.GetType("SeaReader.Native.LibraryReadingState", throwOnError: true)!;
+        var finished = Enum.Parse(stateType, "Finished");
+
+        async Task<BookEntry> Import(string title, int lines)
+        {
+            var path = Path.Combine(profile, title + ".txt");
+            await File.WriteAllLinesAsync(path, Enumerable.Range(1, lines).Select(line => $"{title} {line:D3}. {SampleLine}"));
+            return await store.ImportAsync(path);
+        }
+
+        var latest = await Import("Beacon journal", 32);
+        var earlier = await Import("Almanac journal", 24);
+        var past = await Import("Winter journal", 3);
+        var unfinished = await Import("Reading in the harbor", 16);
+        await store.OpenAsync(unfinished.Id);
+
+        foreach (var (entry, date) in new[] { (latest, today), (earlier, yearStart), (past, lastYear) })
+        {
+            await (Task)Call(store, "SetReadingStateAsync", entry.Id, finished)!;
+            await DateFinish(entry, date);
+        }
+        await SaveGoals(enabled: true);
+        await (Task)Call(store, "AddReadingGoalTimeAsync", DayBatch((today, 6 * minute), (today.AddDays(-1), 12 * minute)))!;
+
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var library = (MainWindow)Call(manager, "ShowLibrary")!;
+        MainWindow[] ManagedWindows() => Application.Current.Windows.OfType<MainWindow>()
+            .Where(window => ReferenceEquals(Read<object?>(window, "readingWindows"), manager)).ToArray();
+        try
+        {
+            var hwnd = Handle(library);
+            SetActiveWindow(hwnd);
+            if (!library.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            var section = Named<FrameworkElement>(library, "LibraryHomeGoalsSection");
+            var daily = Named<TextBlock>(library, "LibraryHomeDailyValue");
+            var dailyDetail = Named<TextBlock>(library, "LibraryHomeDailyDetail");
+            var dailyProgress = Named<ProgressBar>(library, "LibraryHomeDailyProgress");
+            var annual = Named<TextBlock>(library, "LibraryHomeAnnualValue");
+            var annualProgress = Named<ProgressBar>(library, "LibraryHomeAnnualProgress");
+            var annualBooks = Named<ItemsControl>(library, "LibraryHomeAnnualBooks");
+            var annualEmpty = Named<FrameworkElement>(library, "LibraryHomeAnnualEmpty");
+            var goalsButton = Named<Button>(library, "LibraryHomeGoalsButton");
+            var more = Named<Button>(library, "LibraryHomeAnnualMoreButton");
+            var sections = Named<ListBox>(library, "LibrarySections");
+            var search = Named<TextBox>(library, "LibrarySearch");
+            var searchPanel = Named<FrameworkElement>(library, "LibrarySearchPanel");
+            var libraryScroll = Named<ScrollViewer>(library, "LibraryContentScroll");
+            var ids = today == yearStart ? new[] { earlier.Id, latest.Id } : new[] { latest.Id, earlier.Id };
+            await Wait(() => library.IsActive && section.IsVisible && daily.Text == "6 分钟" &&
+                dailyDetail.Text == "每日目标 10 分钟" && Math.Abs(dailyProgress.Value - 60) < .01 &&
+                Annual("2 / 4 本", 50, ids) && ContinueProgress(library, unfinished.Id) != null,
+                "Home shows real daily and annual goal progress, and dated books in completion order without removing Continue Reading", 7);
+            Require(dailyProgress.Maximum == 100 && annualProgress.Maximum == 100 && !annualEmpty.IsVisible && !more.IsVisible &&
+                goalsButton.IsVisible && new ButtonAutomationPeer(goalsButton).GetPattern(PatternInterface.Invoke) != null,
+                "Both Home meters use percentages. Reading Goals settings are accessible, and a two-book list needs no More button.");
+
+            SelectShelf("all");
+            await Wait(() => !section.IsVisible, "A collection-wide book shelf keeps the Home dashboard out of its reading list", 5);
+            SelectShelf("home");
+            await Wait(() => section.IsVisible && Annual("2 / 4 本", 50, ids), "Returning Home restores the same reading dashboard", 5);
+            await ModifiedKey(library, hwnd, Key.F, ModifierKeys.Control);
+            await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocusWithin, "Actual Ctrl+F opens the Home library query", 4);
+            search.Text = "harbor";
+            await Wait(() => !section.IsVisible, "The Home dashboard gives way to the actual library search results", 5);
+            PressKey(hwnd, 0x1b);
+            await Wait(() => !searchPanel.IsVisible && section.IsVisible && Annual("2 / 4 本", 50, ids),
+                "Escape from a Home search returns to the same goal progress and finished entries", 5);
+
+            await DateFinish(latest, lastYear);
+            Call(manager, "NotifyReaderPositionSaved");
+            await Wait(() => Annual("1 / 4 本", 25, [earlier.Id]) && !annualEmpty.IsVisible,
+                "Correcting a real finish to December 31 last year refreshes count and cards on the same Home window", 6);
+
+            (library.Width, library.Height) = (400, 430);
+            await Wait(() => Math.Abs(library.ActualWidth - 400) < 3 && Math.Abs(library.ActualHeight - 430) < 3 &&
+                section.IsVisible && Annual("1 / 4 本", 25, [earlier.Id]),
+                "The goal progress and annual books survive a genuine narrow library resize", 6);
+            var finishedCard = await FindFinishedBookButton(earlier.Id);
+            finishedCard.BringIntoView();
+            await Wait(() =>
+            {
+                var view = Descendants(libraryScroll).OfType<ScrollContentPresenter>().FirstOrDefault(presenter =>
+                    ReferenceEquals(presenter.TemplatedParent, libraryScroll));
+                if (view == null) return false;
+                var cardBounds = new Rect(finishedCard.TranslatePoint(new Point(), view), finishedCard.RenderSize);
+                return cardBounds.Width >= 28 && cardBounds.Height >= 28 && cardBounds.Left >= -1 && cardBounds.Right <= view.ActualWidth + 1 &&
+                    cardBounds.Bottom > 0 && cardBounds.Top < view.ActualHeight && libraryScroll.ScrollableWidth < 1;
+            }, "The finished book is usable in the viewport at 400 DIP with no horizontal scrolling", 5);
+            Invoke(finishedCard);
+            MainWindow? reader = null;
+            await Wait(() =>
+            {
+                reader = ManagedWindows().SingleOrDefault(window => !ReferenceEquals(window, library));
+                return reader != null && Read<BookEntry?>(reader, "book")?.Id == earlier.Id &&
+                    Named<FrameworkElement>(reader, "ReaderSurface").IsVisible && !Read<bool>(reader, "moving");
+            }, "The actual annual finished book action opens that exact title in a dedicated reading window", 8);
+            var opened = reader!;
+            var readerHandle = Handle(opened);
+            SetActiveWindow(readerHandle);
+            if (!opened.IsActive) SendResizeMessage(readerHandle, 0x0006, 1, 0);
+            Call(opened, "FocusReadingSurface");
+            var libraryButton = Named<Button>(opened, "ReaderLibraryButton");
+            if (!libraryButton.IsVisible) PressKey(readerHandle, 0x75); // VK_F6
+            await Wait(() => libraryButton.IsVisible && libraryButton.IsEnabled, "The dedicated reader can return to Home", 5);
+            Invoke(libraryButton);
+            await Wait(() => library.IsActive && section.IsVisible && Annual("1 / 4 本", 25, [earlier.Id]),
+                "Returning from a finished title keeps the same Home dashboard and annual count", 5);
+
+            await (Task)Call(opened, "WriteReadingGoalTimeAsync", Task.CompletedTask, DayBatch((today, minute)))!;
+            await Wait(() => daily.Text == "7 分钟" && dailyProgress.Value >= 70 && dailyProgress.Value < 80,
+                "A reader's persisted goal-time write refreshes the same active Home dashboard", 6);
+
+            await SaveGoals(enabled: false);
+            Call(manager, "NotifyReaderPositionSaved");
+            await Wait(() => daily.Text == "未开启" && Annual("1 / 4 本", 25, [earlier.Id]),
+                "Turning off activity tracking leaves the real annual completion progress available on Home", 6);
+            await DateFinish(earlier, lastYear);
+            Call(manager, "NotifyReaderPositionSaved");
+            await Wait(() => Annual("0 / 4 本", 0, []) && annualEmpty.IsVisible,
+                "With no completion this year, Home shows the annual empty state despite older completed books", 6);
+
+            var sameDay = new List<BookEntry> { latest, earlier, past };
+            foreach (var title in new[] { "Chart journal", "Drift journal", "Estuary journal", "Ferry journal" })
+            {
+                var book = await Import(title, 3);
+                await (Task)Call(store, "SetReadingStateAsync", book.Id, finished)!;
+                sameDay.Add(book);
+            }
+            foreach (var book in sameDay) await DateFinish(book, today);
+            Call(manager, "NotifyReaderPositionSaved");
+            var ordered = sameDay.OrderBy(book => book.Display.Title, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(book => book.Id, StringComparer.Ordinal).Select(book => book.Id).ToArray();
+            await Wait(() => Annual("7 / 4 本", 100, ordered[..6]) && more.IsVisible,
+                "Seven books finished on one date sort by title, with six Home cards initially and a capped progress bar", 6);
+            Invoke(more);
+            await Wait(() => section.IsVisible && Annual("7 / 4 本", 100, ordered) && !more.IsVisible,
+                "The actual Show More button reveals the remaining annual book in place", 5);
+
+            var light = await ChooseTheme("浅色", palette => Brightness(palette.Canvas) > 180);
+            var paper = await ChooseTheme("纸色", palette => palette.Canvas != light.Canvas && palette.Canvas.R > palette.Canvas.B);
+            var dark = await ChooseTheme("深色", palette => Brightness(palette.Canvas) < 140 && Brightness(palette.Paper) < 160);
+            Require(dark.Home != paper.Home && dark.Home != light.Home && light.Canvas != paper.Canvas &&
+                section.IsVisible && Annual("7 / 4 本", 100, ordered),
+                "Theme changes repaint the actual Home goal card and leave Home progress and books in place.");
+            var originalWindow = library;
+            await CloseWindow(originalWindow);
+            library = (MainWindow)Call(manager, "ShowLibrary")!;
+            await Wait(() => !ReferenceEquals(originalWindow, library) && Handle(library) != hwnd &&
+                Named<FrameworkElement>(library, "LibraryHomeGoalsSection").IsVisible && ReadPalette(library) == dark,
+                "A fresh native library window restores the saved dark Home palette with no settings dialog", 6);
+
+            bool Annual(string value, double percent, string[] expectedIds) => annual.Text == value &&
+                Math.Abs(annualProgress.Value - percent) < .01 &&
+                annualBooks.Items.OfType<BookEntry>().Select(entry => entry.Id).SequenceEqual(expectedIds);
+
+            void SelectShelf(string key) =>
+                SelectLibraryItem(sections, sections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == key));
+
+            async Task<Button> FindFinishedBookButton(string id)
+            {
+                Button? result = null;
+                await Wait(() =>
+                {
+                    result = Descendants(annualBooks).OfType<Button>().FirstOrDefault(button =>
+                        button.IsVisible && button.IsEnabled && button.DataContext is BookEntry entry && entry.Id == id);
+                    return result != null;
+                }, "The annual list realizes the actual finished book button", 5);
+                return result!;
+            }
+
+            async Task<(Color Canvas, Color Paper, Color Home)> ChooseTheme(string label,
+                Func<(Color Canvas, Color Paper, Color Home), bool> applied)
+            {
+                var theme = Named<Button>(library, "LibraryThemeButton");
+                Invoke(theme);
+                await Wait(() => theme.ContextMenu is { IsOpen: true }, $"The actual library appearance button opens its {label} menu", 4);
+                var menu = theme.ContextMenu!;
+                var choices = menu.Items.OfType<MenuItem>().ToArray();
+                Require(choices.Select(item => item.Header as string).SequenceEqual(["跟随系统", "浅色", "纸色", "深色"]),
+                    "The library offers system, light, paper and dark themes in its own appearance menu.");
+                var target = choices.Single(item => Equals(item.Header, label));
+                target.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, target));
+                menu.IsOpen = false;
+                await Wait(() => applied(ReadPalette(library)), $"Choosing {label} updates the actual library palette", 5);
+                return ReadPalette(library);
+            }
+        }
+        finally
+        {
+            foreach (var window in ManagedWindows()) await CloseWindow(window);
+        }
+
+        Task DateFinish(BookEntry entry, DateOnly day) => (Task)Call(store, "SetBookFinishedDateAsync", entry.Id, day)!;
+
+        Task SaveGoals(bool enabled) => (Task)Call(store, "SaveReadingGoalsSettingsAsync",
+            Activator.CreateInstance(settingsType, Members, null, [enabled, dailyTarget, annualTarget, false], null)!, today)!;
+
+        Array DayBatch(params (DateOnly Date, long Milliseconds)[] durations)
+        {
+            var entries = Array.CreateInstance(dayType, durations.Length);
+            for (var index = 0; index < durations.Length; index++)
+            {
+                var (day, milliseconds) = durations[index];
+                entries.SetValue(Activator.CreateInstance(dayType, Members, null, [day, milliseconds, dailyTarget], null), index);
+            }
+            return entries;
+        }
+
+        static (Color Canvas, Color Paper, Color Home) ReadPalette(MainWindow window)
+        {
+            var surface = Named<FrameworkElement>(window, "LibrarySurface");
+            var todayValue = Named<TextBlock>(window, "LibraryHomeDailyValue");
+            Color Shade(string key) => ((SolidColorBrush)surface.FindResource(key)).Color;
+            for (DependencyObject? parent = todayValue; parent != null; parent = VisualTreeHelper.GetParent(parent))
+                if (parent is Border { Background: SolidColorBrush background })
+                    return (Shade("LibraryCanvas"), Shade("LibraryPaper"), background.Color);
+            return (Shade("LibraryCanvas"), Shade("LibraryPaper"), default);
+        }
+
+        static double Brightness(Color color) => (color.R * 299 + color.G * 587 + color.B * 114) / 1000d;
     }
 
     private static async Task VerifyLibraryViewRoundtrip(LibraryStore store, string profile, IReadOnlyList<BookEntry> existing)

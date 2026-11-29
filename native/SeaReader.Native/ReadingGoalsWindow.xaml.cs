@@ -74,7 +74,7 @@ public partial class ReadingGoalsWindow : Window
 
     private static double Progress(long count, long target) => Math.Clamp((double)count / target, 0, 1);
 
-    private static string ReadingDuration(long milliseconds) => milliseconds >= MillisecondsPerMinute
+    internal static string ReadingDuration(long milliseconds) => milliseconds >= MillisecondsPerMinute
         ? $"{milliseconds / MillisecondsPerMinute} 分钟"
         : $"{milliseconds / 1000} 秒";
 

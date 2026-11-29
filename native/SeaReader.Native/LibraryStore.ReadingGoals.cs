@@ -25,6 +25,16 @@ public sealed partial class LibraryStore
 
     internal Task<ReadingGoalsSettings> LoadReadingGoalsSettingsAsync() => Query(ReadReadingGoalsSettings);
 
+    internal Task<(ReadingGoalsSettings Settings, long TodayMilliseconds)> GetHomeReadingGoalsAsync(DateOnly today) => Query(db =>
+    {
+        db.ExecuteScript("BEGIN;");
+        var settings = ReadReadingGoalsSettings(db);
+        var milliseconds = db.Read("SELECT milliseconds FROM native_reading_goal_days WHERE day_number=?",
+            row => row.Integer(0), (long)today.DayNumber).SingleOrDefault();
+        db.ExecuteScript("COMMIT;");
+        return (Settings: settings, TodayMilliseconds: milliseconds);
+    });
+
     internal Task SetBookFinishedDateAsync(string bookId, DateOnly date)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(bookId);

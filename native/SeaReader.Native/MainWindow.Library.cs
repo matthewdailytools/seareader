@@ -30,20 +30,6 @@ public partial class MainWindow
         new("pdf", "PDF", Geometry.Parse("M3,2 L9,2 L13,6 L13,14 L3,14 Z M9,2 L9,6 L13,6 M5,10 L11,10")),
     ];
 
-    private static readonly (string Key, string Light, string Dark, ResourceKey Contrast)[] LibraryPalette =
-    [
-        ("LibraryCanvas", "#F8F7F3", "#222827", SystemColors.WindowBrushKey),
-        ("LibraryRail", "#EEEFE8", "#252F2D", SystemColors.WindowBrushKey),
-        ("LibraryPaper", "#FDFCF8", "#2C3733", SystemColors.WindowBrushKey),
-        ("LibraryInk", "#233733", "#E4EFEA", SystemColors.WindowTextBrushKey),
-        ("LibraryQuiet", "#576862", "#AFC3BA", SystemColors.WindowTextBrushKey),
-        ("LibraryRule", "#D6DED4", "#455750", SystemColors.WindowTextBrushKey),
-        ("LibraryAccent", "#2E6A5E", "#A0D3BF", SystemColors.WindowTextBrushKey),
-        ("LibrarySelection", "#DCEBE2", "#354D44", SystemColors.WindowBrushKey),
-        ("LibraryRecent", "#EEF3EA", "#2B3B34", SystemColors.WindowBrushKey),
-        ("LibraryOnAccent", "#FFFFFF", "#192D27", SystemColors.WindowBrushKey),
-    ];
-
     private string librarySectionKey = LibraryHomeKey;
     private bool refreshingLibrarySections;
     private int libraryVisibleLimit = LibraryPageSize;
@@ -100,19 +86,6 @@ public partial class MainWindow
 
     private static bool CanContinueLibraryBook(BookEntry entry) => LibraryWorkflowSettings.CanContinue(entry, entry.ReadingState);
 
-    private void UpdateLibraryColors()
-    {
-        var dark = systemTheme.Dark;
-        foreach (var (key, light, night, contrast) in LibraryPalette)
-        {
-            var color = systemTheme.HighContrast && TryFindResource(contrast) is SolidColorBrush systemBrush
-                ? systemBrush.Color
-                : (Color)ColorConverter.ConvertFromString(dark ? night : light);
-            if (LibrarySurface.Resources[key] is not SolidColorBrush existing || existing.Color != color)
-                LibrarySurface.Resources[key] = new SolidColorBrush(color);
-        }
-    }
-
     private void SetLibraryStatus(string message)
     {
         if (message.Length != 0 && LibrarySurface.Visibility != Visibility.Visible) return;
@@ -132,6 +105,7 @@ public partial class MainWindow
         var collection = ActiveLibraryCollection;
         bool home = collection == null && librarySectionKey == LibraryHomeKey;
         bool homeShelf = home && !searching;
+        LibraryContentScroll.Tag = homeShelf ? "home" : null;
 
         IEnumerable<BookEntry> matches = EntriesOnLibraryShelf(LibraryOrderShelf);
         if (searching) matches = matches.Where(entry =>
@@ -163,7 +137,8 @@ public partial class MainWindow
         LibraryContinueSection.Visibility = homeShelf && LibraryContinueList.HasItems ? Visibility.Visible : Visibility.Collapsed;
         LibraryContinueSeeAll.Visibility = homeShelf && libraryContinueCount > LibraryContinueHomeLimit ? Visibility.Visible : Visibility.Collapsed;
         var resume = homeShelf ? LibraryContinueList.Items.OfType<LibraryResumeCard>().Select(card => card.Book) : [];
-        SetLibraryPreviewTargets(resume.Concat(shown));
+        var annual = UpdateLibraryHomeReadingGoals(homeShelf);
+        SetLibraryPreviewTargets(resume.Concat(shown).Concat(annual));
         LibrarySeeAll.Visibility = homeShelf && results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         LibraryViewOptionsButton.Visibility = results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         LibraryViewOptionsButton.ToolTip = !homeShelf && results.Length > 1 ? "显示方式与排序（Alt+V）" : "显示方式（Alt+V）";
