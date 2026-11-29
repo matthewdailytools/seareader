@@ -19,7 +19,8 @@ public partial class MainWindow
     private bool ReaderFullScreenChangeBlocked => readerResize != null || moving || turningPage || seekingPosition ||
         verticalReflowing || verticalScrolling;
 
-    private async void OnToggleReaderFullScreen(object sender, RoutedEventArgs e) => await ToggleReaderFullScreenAsync();
+    private async void OnReaderFullScreenMenuClick(object sender, RoutedEventArgs e) =>
+        await SetReaderFullScreenAsync(entering: !IsReaderFullScreen);
 
     private async void OnExitReaderFullScreen(object sender, RoutedEventArgs e) =>
         await SetReaderFullScreenAsync(entering: false);
