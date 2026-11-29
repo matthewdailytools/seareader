@@ -257,6 +257,8 @@ public partial class MainWindow
         if (readerSearchItems is not { } items || readerSearchPage is not int target) return;
         var visible = items.Count > 0 && items[0].TargetPage.HasValue;
         var available = target < NumericPageCount(readerSearchPageScope);
+        // A whole-book seek can briefly lose its page count while the next chapter is installing.
+        if (!available && visible && searchLocationRequest != null && ReferenceEquals(SearchResults.SelectedItem, items[0])) return;
         if (available != visible)
         {
             if (available)
@@ -363,57 +365,58 @@ public partial class MainWindow
         if (selected.PrintedPage is { } original)
         {
             await SeekPrintedPageAsync(original, IsCurrentSearchResult, SetResultFeedback);
+            return;
         }
-        else if (selected.TargetPage is { } target)
+        if (!IsCurrentSearchResult() || reading is not { IsCancellationRequested: false } session) return;
+
+        CancelSearchLocation();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+        searchLocationRequest = request;
+        try
         {
-            var scope = readerSearchPageScope;
-            if (scope.Kind != NumericPageKind.Layout && verticalReflowing) return;
-            if (target >= NumericPageCount(scope))
+            if (selected.TargetPage is { } target)
             {
-                UpdateSearchPageResult();
-                return;
+                var scope = readerSearchPageScope;
+                if (scope.Kind != NumericPageKind.Layout && verticalReflowing || target >= NumericPageCount(scope)) return;
+                if (!await SeekNumericPageAsync(scope, target, new SearchPageRequest(request.Token, CanCommit)) && CanCommit())
+                    SetResultFeedback("无法定位这个页码。");
             }
-            CloseSearchForNavigation();
-            await SeekNumericPageAsync(scope, target);
-        }
-        else if (selected.PdfHit is { } match)
-        {
-            await LocateMatchAsync(new ReaderLocation(null, match.Page, 0), match);
-        }
-        else
-        {
-            var source = epub;
-            var document = text;
-            var position = new TextPageStart(selected.Offset, 0, selected.Offset);
-            var destination = new ReaderLocation(selected.Chapter, selected.Offset, 0, position)
+            else if (selected.PdfHit is { } match)
             {
-                VerticalQuery = lastSearchQuery,
-                VerticalOccurrence = items?.Count(item => item.Chapter == selected.Chapter &&
-                    item.Offset < selected.Offset && item.Length > 0) ?? 0
-            };
-            if (await LocateMatchAsync(destination) && !HasVerticalEpub && ReferenceEquals(book, opened) &&
-                ReferenceEquals(readerSearchItems, items))
-                ShowTextSearchMatch(document, source, selected.Chapter, selected.Offset, selected.Length);
+                await LocateMatchAsync(new ReaderLocation(null, match.Page, 0), match);
+            }
+            else
+            {
+                var source = epub;
+                var document = text;
+                var position = new TextPageStart(selected.Offset, 0, selected.Offset);
+                var destination = new ReaderLocation(selected.Chapter, selected.Offset, 0, position)
+                {
+                    VerticalQuery = lastSearchQuery,
+                    VerticalOccurrence = items?.Count(item => item.Chapter == selected.Chapter &&
+                        item.Offset < selected.Offset && item.Length > 0) ?? 0
+                };
+                if (await LocateMatchAsync(destination) && !HasVerticalEpub && ReferenceEquals(book, opened) &&
+                    ReferenceEquals(readerSearchItems, items))
+                    ShowTextSearchMatch(document, source, selected.Chapter, selected.Offset, selected.Length);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(searchLocationRequest, request)) searchLocationRequest = null;
+            if (selected.TargetPage.HasValue && ReferenceEquals(readerSearchItems, items)) UpdateSearchPageResult();
         }
 
         async Task<bool> LocateMatchAsync(ReaderLocation location, PdfTextHit? match = null)
         {
-            if (reading is not { IsCancellationRequested: false } session) return false;
-            using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
-            searchLocationRequest = request;
-            try
-            {
-                var found = await NavigateReaderLocationAsync(location, match: match,
-                    preservePanelsUntilLocated: true, canCommit: () => ReferenceEquals(searchLocationRequest, request) && IsCurrentSearchResult(),
-                    navigationToken: request.Token);
-                if (!found && !request.IsCancellationRequested) SetResultFeedback("无法定位这条查找结果。");
-                return found;
-            }
-            finally
-            {
-                if (ReferenceEquals(searchLocationRequest, request)) searchLocationRequest = null;
-            }
+            var found = await NavigateReaderLocationAsync(location, match: match,
+                preservePanelsUntilLocated: true, canCommit: CanCommit, navigationToken: request.Token);
+            if (!found && CanCommit()) SetResultFeedback("无法定位这条查找结果。");
+            return found;
         }
+
+        bool CanCommit() => !request.IsCancellationRequested && ReferenceEquals(searchLocationRequest, request) &&
+            ReferenceEquals(reading, session) && IsCurrentSearchResult();
 
         bool IsCurrentSearchResult() => shownPanel == Panel.Search && ReferenceEquals(book, opened) &&
             ReferenceEquals(readerSearchItems, items) && ReferenceEquals(SearchResults.SelectedItem, selected);
@@ -424,10 +427,5 @@ public partial class MainWindow
             readerSearchResultFeedback = message.Length == 0 ? null : message;
             RefreshSearchMessage();
         }
-    }
-
-    private void CloseSearchForNavigation()
-    {
-        if (shownPanel == Panel.Search) CloseReaderPanel(focus: false, cancelSearch: false);
     }
 }

@@ -337,6 +337,8 @@ public partial class MainWindow : Window
         reading?.Dispose();
         if (openingSpread is { } previousOpening) EndOpeningSpread(previousOpening);
         reading = new CancellationTokenSource();
+        seekingPosition = false;
+        deferredNavigationSaveSession = null;
         var token = reading.Token;
         pageRender?.Cancel();
         CancelReaderSearch();

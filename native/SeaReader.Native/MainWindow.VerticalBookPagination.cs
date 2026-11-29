@@ -102,18 +102,17 @@ public partial class MainWindow
             bookPages.TryGetBookPage(spine, index - pages.FirstPageOfChapter(spine), out var absolute) ? absolute : null;
     }
 
-    private Task SeekMixedHorizontalPageAsync(int local, bool focusReader = true)
+    private Task<bool> SeekMixedHorizontalPageAsync(int local, bool focusReader, SearchPageRequest? search)
     {
         if (ReadMixedHorizontalPagination() is not { } pages || MixedHorizontalWpfPage(local) is not int target)
-            return Task.CompletedTask;
+            return Task.FromResult(false);
         if (CurrentMixedHorizontalPage == local)
         {
             pendingTurns.Clear();
-            ClosePageJump();
-            if (focusReader) FocusReadingSurface();
-            return Task.CompletedTask;
+            FinishPageSeek(focusReader, search);
+            return Task.FromResult(true);
         }
-        return SeekWithHistoryAsync(() => MoveToIndexedTextPageAsync(pages, target), focusReader);
+        return SeekWithHistoryAsync(() => MoveToIndexedTextPageAsync(pages, target, search?.Token ?? default), focusReader, search);
     }
 
     private VerticalBookLayout? ReadVerticalBookLayout()
@@ -311,31 +310,33 @@ public partial class MainWindow
         return new(width, height);
     }
 
-    private Task SeekVerticalBookPageAsync(int target, bool focusReader = true)
+    private Task<bool> SeekVerticalBookPageAsync(int target, bool focusReader = true, SearchPageRequest? search = null)
     {
         if (ReadVerticalBookPagination() is not { } pages || !pages.TryResolvePage(target, out var index, out var localPage) ||
             moving || turningPage || seekingPosition || verticalReflowing || reading is not { IsCancellationRequested: false } session)
-            return Task.CompletedTask;
-        if (index == ActiveMixedChapter) return SeekPageAsync(localPage, focusReader);
+            return Task.FromResult(false);
+        if (index == ActiveMixedChapter) return SeekPageAsync(localPage, focusReader, search);
 
         var origin = CaptureNavigationLocation();
-        return SeekWithHistoryAsync(MoveAcrossChaptersAsync, focusReader);
+        return SeekWithHistoryAsync(MoveAcrossChaptersAsync, focusReader, search);
 
         async Task<bool> MoveAcrossChaptersAsync()
         {
+            var token = search?.Token ?? default;
             if (!pages.IsVerticalChapter(index) && mixedProjection is { } horizontal)
             {
-                if (await MoveToMixedHorizontalPageAsync(horizontal, index, horizontal.FirstPageOfChapter(index) + localPage) &&
+                if (await MoveToMixedHorizontalPageAsync(horizontal, index, horizontal.FirstPageOfChapter(index) + localPage, token) &&
                     ReferenceEquals(reading, session) && !session.IsCancellationRequested && ReferenceEquals(pages, verticalBookPagination))
                     return true;
             }
-            else await ChangeChapterAsync(index);
-            if (!ReferenceEquals(reading, session) || session.IsCancellationRequested) return false;
+            else await ChangeChapterAsync(index, navigationToken: token);
+            if (token.IsCancellationRequested || !ReferenceEquals(reading, session) || session.IsCancellationRequested) return false;
             if (pages.IsVerticalChapter(index) && chapter == index && HasVerticalEpub && verticalView is { } view &&
                 ReferenceEquals(pages, ReadVerticalBookPagination()) &&
-                await ApplyVerticalEpubStateAsync(view.SeekPageAsync(localPage, session.Token), session, index)) return true;
+                await ApplyVerticalEpubStateAsync(view.SeekPageAsync(localPage, session.Token), session, index, token) &&
+                (search == null || verticalState?.Page == localPage && ReferenceEquals(pages, verticalBookPagination))) return true;
 
-            if (chapter != origin.Chapter) await RestoreNavigationLocationAsync(origin);
+            if (search == null && chapter != origin.Chapter) await RestoreNavigationLocationAsync(origin);
             return false;
         }
     }

@@ -70,7 +70,7 @@ internal static partial class ReaderStartupSpreadSmoke
             await (Task)Call(reader, "FlushPositionAsync")!;
             var savedOrigin = await store.GetPositionAsync(book.Id);
             var renderGate = Read<SemaphoreSlim>(Read<object>(reader, "pdf"), "_renderLock");
-            await renderGate.WaitAsync();
+            Require(await renderGate.WaitAsync(TimeSpan.FromSeconds(4)), "The PDF raster lock can be held before activating a glyph hit.");
             try
             {
                 PressKey(hwnd, 0x0d);
@@ -127,6 +127,10 @@ internal static partial class ReaderStartupSpreadSmoke
             await CheckRestored(destination, back, expectMatch: false);
             Require(input.Contains((Key.F, ModifierKeys.Control)), "The real PDF used Ctrl+F and native keyboard history plus the actual WPF corners.");
 
+            Invoke(back);
+            await CheckRestored(origin, forward, expectMatch: false);
+            await VerifyNumericSearch();
+
             async Task OpenSearch(nint window)
             {
                 await ModifiedKey(reader, window, Key.F, ModifierKeys.Control);
@@ -149,6 +153,116 @@ internal static partial class ReaderStartupSpreadSmoke
                         $"expected drawn search {expectMatch}, matches {MatchRectangles().Length}, drawing {DrawnMatch().Length}, focus {Keyboard.FocusedElement}.", error);
                 }
                 Require(corner.IsVisible, $"PDF restored page {expected.Page + 1} at {Viewport()} with {DrawnMatch().Length} drawn search rectangles.");
+            }
+
+            async Task VerifyNumericSearch()
+            {
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!,
+                    "Reopening the actual PDF starts a fresh numeric-navigation history on the saved first page.");
+                await Wait(() => PdfReady(0) && EmptyHistory() && surface.ScrollableHeight > 200,
+                    "The reopened first sheet is ready with no jump actions", 6);
+                Call(reader, "FocusReadingSurface");
+                surface.ScrollToVerticalOffset(128);
+                await Wait(() => Math.Abs(surface.VerticalOffset - 128) < 1 && Layer().IsKeyboardFocusWithin,
+                    "The original PDF is panned to a nonzero viewport", 4);
+                await reader.Dispatcher.InvokeAsync(reader.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                Require(!Read<bool>(reader, "continuous") && !Read<bool>(reader, "pdfSpread") && Read<string>(reader, "pdfZoom") == "150",
+                    "The numeric scenario uses one paginated PDF sheet at 150%, so persisted positions are simple page numbers.");
+                var original = Viewport();
+                var image = Read<ImageSource>(reader, "CurrentPdfImage");
+                var gate = Read<SemaphoreSlim>(Read<object>(reader, "pdf"), "_renderLock");
+                Call(reader, "SaveCurrentPosition");
+                await (Task)Call(reader, "FlushPositionAsync")!;
+                var initialPosition = await store.GetPositionAsync(book.Id);
+                Require(initialPosition == "1", "The numeric search origin is actually saved as PDF page 1 in SQLite.");
+
+                await FocusNumericResult("1", 0);
+                Require(await gate.WaitAsync(TimeSpan.FromSeconds(4)), "The actual PDF renderer is held while selecting the current page.");
+                try
+                {
+                    PressKey(hwnd, 0x0d);
+                    await Wait(() => PdfReady(0) && !searchPanel.IsVisible && Layer().IsKeyboardFocusWithin,
+                        "Numeric selection of the already-active page needs no raster request and returns reading focus", 6);
+                    await AssertOrigin("Selecting the current PDF page");
+                }
+                finally { gate.Release(); }
+
+                await FocusNumericResult("2", 1);
+                await CancelWhenRendering("Escape", () => PressKey(hwnd, 0x1b),
+                    () => !searchPanel.IsVisible && Layer().IsKeyboardFocusWithin);
+
+                await FocusNumericResult("2", 1);
+                const string replacement = "another query";
+                await CancelWhenRendering("Editing the numeric query", () =>
+                {
+                    search.Focus();
+                    search.Text = replacement;
+                    Require(searchPanel.IsVisible && search.IsKeyboardFocused && results.Items.Count == 0,
+                        "The actual query edit leaves Search open and removes the old numeric row.");
+                }, () => searchPanel.IsVisible && search.IsKeyboardFocused && search.Text == replacement && results.Items.Count == 0);
+                PressKey(hwnd, 0x1b);
+                await Wait(() => !searchPanel.IsVisible && Layer().IsKeyboardFocusWithin,
+                    "Closing the edited query returns focus to the unchanged original PDF page", 4);
+
+                await FocusNumericResult("2", 1);
+                PressKey(hwnd, 0x0d);
+                await Wait(() => PdfReady(1) && !searchPanel.IsVisible && Layer().IsKeyboardFocusWithin && back.IsVisible && !forward.IsVisible,
+                    "A new numeric request commits the real second PDF page and exposes its Back action", 8);
+                Require(!ReferenceEquals(image, Read<ImageSource>(reader, "CurrentPdfImage")) && MatchRectangles().Length == 0,
+                    "Numeric search displays the target raster with no glyph-search highlight.");
+                await (Task)Call(reader, "FlushPositionAsync")!;
+                Require(await store.GetPositionAsync(book.Id) == "2", "The accepted numeric jump commits page 2 to SQLite.");
+                Invoke(back);
+                await CheckRestored(original, forward, expectMatch: false);
+                await (Task)Call(reader, "FlushPositionAsync")!;
+                Require(await store.GetPositionAsync(book.Id) == initialPosition,
+                    "The real Back corner restores the original nonzero PDF viewport and saved page after numeric search.");
+
+                async Task FocusNumericResult(string queryText, int target)
+                {
+                    await OpenSearch(hwnd);
+                    search.Clear();
+                    search.Text = queryText;
+                    PressKey(hwnd, 0x0d);
+                    await Wait(() => Read<bool>(reader, "readerSearchFinished") && results.Items.Count == 1 &&
+                        results.SelectedItem is { } item && Read<int?>(item, "TargetPage") == target && Read<object?>(item, "PdfHit") == null,
+                        $"Real query {queryText} resolves to the actual numeric result for PDF page {target + 1}", 7);
+                    PressKey(hwnd, 0x28);
+                    await Wait(() => results.IsKeyboardFocusWithin, $"Native Down moves focus to numeric result {queryText}", 4);
+                }
+
+                async Task CancelWhenRendering(string label, Action cancel, Func<bool> expectedFocus)
+                {
+                    Require(await gate.WaitAsync(TimeSpan.FromSeconds(4)), "The actual PDF renderer is held before selecting page 2.");
+                    try
+                    {
+                        PressKey(hwnd, 0x0d);
+                        var seeking = Read<bool>(reader, "seekingPosition");
+                        var visible = searchPanel.IsVisible;
+                        var viewport = Viewport();
+                        var retainedRaster = ReferenceEquals(image, Read<ImageSource>(reader, "CurrentPdfImage"));
+                        Require(gate.CurrentCount == 0 && seeking && visible && retainedRaster && SamePdfViewport(original, viewport),
+                            $"Native Enter starts a real numeric seek with Search and the original PDF still visible. " +
+                            $"Seeking {seeking}, Search visible {visible}, retained raster {retainedRaster}, viewport {viewport}.");
+                        cancel();
+                        await Wait(() => PdfReady(0) && expectedFocus(), $"{label} cancels the seek while the real renderer remains held", 6);
+                        await AssertOrigin(label);
+                    }
+                    finally { gate.Release(); }
+                    await reader.Dispatcher.InvokeAsync(reader.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                    await AssertOrigin(label + " after releasing the renderer");
+                }
+
+                async Task AssertOrigin(string label)
+                {
+                    await (Task)Call(reader, "FlushPositionAsync")!;
+                    Require(PdfReady(0) && SamePdfViewport(original, Viewport()) && EmptyHistory() &&
+                        ReferenceEquals(image, Read<ImageSource>(reader, "CurrentPdfImage")) && MatchRectangles().Length == 0 && DrawnMatch().Length == 0 &&
+                        await store.GetPositionAsync(book.Id) == initialPosition,
+                        $"{label} preserves the actual raster, nonzero viewport, match drawing, saved page, and empty jump history.");
+                }
+
+                bool EmptyHistory() => Read<object?>(reader, "returnLocation") == null && !back.IsVisible && !forward.IsVisible;
             }
         }
         finally

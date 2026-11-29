@@ -23,6 +23,7 @@ public partial class MainWindow
     private enum NumericPageKind { Layout, Chapter, Book }
 
     private readonly record struct NumericPageScope(NumericPageKind Kind, EpubDocument? Book, int Chapter = -1);
+    private sealed record SearchPageRequest(CancellationToken Token, Func<bool> CanCommit);
 
     private bool UsesChapterPageNumbers => HasVerticalEpub || HasMixedEpubPagination;
 
@@ -56,8 +57,8 @@ public partial class MainWindow
     private int NumericPageCount(NumericPageScope scope) => !IsNumericPageScopeCurrent(scope) ? 0 :
         scope.Kind == NumericPageKind.Book ? VerticalBookPageCount : NavigationPageCount;
 
-    private Task SeekNumericPageAsync(NumericPageScope scope, int target) => scope.Kind == NumericPageKind.Book
-        ? SeekVerticalBookPageAsync(target) : SeekPageAsync(target);
+    private Task<bool> SeekNumericPageAsync(NumericPageScope scope, int target, SearchPageRequest? search = null) =>
+        scope.Kind == NumericPageKind.Book ? SeekVerticalBookPageAsync(target, search: search) : SeekPageAsync(target, search: search);
 
     private void UpdateGoToPageAvailability()
     {
@@ -256,11 +257,11 @@ public partial class MainWindow
         await SeekNumericPageAsync(scope, page - 1);
     }
 
-    private Task SeekPageAsync(int target, bool focusReader = true)
+    private Task<bool> SeekPageAsync(int target, bool focusReader = true, SearchPageRequest? search = null)
     {
-        if (book == null || moving || turningPage || seekingPosition || target < 0 || target >= NavigationPageCount)
-            return Task.CompletedTask;
-        if (HasMixedEpubPagination && !HasVerticalEpub) return SeekMixedHorizontalPageAsync(target, focusReader);
+        if (book == null || moving || turningPage || seekingPosition || target < 0 || target >= NavigationPageCount ||
+            search?.CanCommit() == false) return Task.FromResult(false);
+        if (HasMixedEpubPagination && !HasVerticalEpub) return SeekMixedHorizontalPageAsync(target, focusReader, search);
         var document = pdf;
         var pages = NavigationTextPages;
         var current = verticalState?.Page ?? (document != null ? pdfPage : CurrentConfirmedTextPage(pages!));
@@ -268,19 +269,21 @@ public partial class MainWindow
         {
             pendingTurns.Clear();
             ShowStatus("");
-            ClosePageJump();
-            if (focusReader) FocusReadingSurface();
-            return Task.CompletedTask;
+            FinishPageSeek(focusReader, search);
+            return Task.FromResult(true);
         }
 
-        return SeekWithHistoryAsync(MoveToTargetAsync, focusReader);
+        return SeekWithHistoryAsync(MoveToTargetAsync, focusReader, search);
 
         async Task<bool> MoveToTargetAsync()
         {
+            var token = search?.Token ?? default;
+            if (token.IsCancellationRequested) return false;
             if (HasVerticalEpub && verticalView is { } original && reading is { } session)
-                return await ApplyVerticalEpubStateAsync(original.SeekPageAsync(target, session.Token), session, chapter);
-            if (document == null) return await MoveToIndexedTextPageAsync(pages!, target);
-            await ChangePdfPageAsync(target);
+                return await ApplyVerticalEpubStateAsync(original.SeekPageAsync(target, session.Token), session, chapter, token) &&
+                    (search == null || verticalState?.Page == target);
+            if (document == null) return await MoveToIndexedTextPageAsync(pages!, target, token);
+            await ChangePdfPageAsync(target, token, savePosition: search == null);
             return IsRenderedPdfPage(document, target);
         }
     }
@@ -316,41 +319,71 @@ public partial class MainWindow
         return NavigateReaderLocationAsync(new ReaderLocation(target, Math.Max(0, position.Offset), position.Fraction, position));
     }
 
-    private async Task SeekWithHistoryAsync(Func<Task<bool>> move, bool focusReader)
+    private async Task<bool> SeekWithHistoryAsync(Func<Task<bool>> move, bool focusReader, SearchPageRequest? search = null)
     {
-        if (book is not { } opened || moving || turningPage || seekingPosition) return;
+        if (book is not { } opened || moving || turningPage || seekingPosition || search?.CanCommit() == false) return false;
         pendingTurns.Clear();
         var session = reading;
         var origin = CaptureNavigationLocation();
         var jumpOrigin = ReaderJumpAt(origin);
         var previousView = CaptureJumpView();
-        var moved = false;
+        var startedInVerticalEpub = HasVerticalEpub;
+        var committed = false;
+        if (search != null)
+        {
+            SaveCurrentPosition();
+            deferredNavigationSaveSession = session;
+        }
         ForgetLayoutLocation();
         seekingPosition = true;
         ResetPageTransition();
-        SetProgress();
         try
         {
-            moved = await move();
-            if (!ReferenceEquals(book, opened) || !ReferenceEquals(reading, session) || !moved) return;
+            SetProgress();
+            if (!await move() || !CurrentSession() || search?.CanCommit() == false) return false;
 
+            committed = true;
+            if (search != null)
+            {
+                deferredNavigationSaveSession = null;
+                SaveCurrentPosition();
+            }
             RecordReaderJump(jumpOrigin);
-            ClosePageJump();
-            if (focusReader) FocusReadingSurface();
+            FinishPageSeek(focusReader, search);
+            return true;
         }
+        catch (OperationCanceledException) when (search?.Token.IsCancellationRequested == true) { return false; }
         catch (Exception error)
         {
-            if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session)) ShowStatus(error.Message);
+            if (CurrentSession()) ShowStatus(error.Message);
+            return false;
         }
         finally
         {
-            seekingPosition = false;
-            if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session))
+            // The authored vertical browser can move before the new managed location is installed.
+            if (search != null && !committed && CurrentSession() &&
+                (startedInVerticalEpub || !SameReaderLocation(origin, CaptureNavigationLocation())))
             {
-                if (!moved) RetainFailedJumpLocation(origin, previousView);
+                try { await RestoreNavigationLocationAsync(origin); }
+                catch (Exception error) { if (CurrentSession()) ShowStatus(error.Message); }
+            }
+            if (search != null && ReferenceEquals(deferredNavigationSaveSession, session)) deferredNavigationSaveSession = null;
+            if (CurrentSession())
+            {
+                seekingPosition = false;
+                if (!committed) RetainFailedJumpLocation(origin, previousView);
                 SetProgress();
             }
         }
+
+        bool CurrentSession() => !closing && ReferenceEquals(book, opened) && ReferenceEquals(reading, session);
+    }
+
+    private void FinishPageSeek(bool focusReader, SearchPageRequest? search)
+    {
+        if (search != null) CloseReaderPanel(focus: false, cancelSearch: false);
+        ClosePageJump();
+        if (focusReader) FocusReadingSurface();
     }
 
     private ReaderLocation CaptureNavigationLocation() => text == null || HasVerticalEpub ? CaptureReaderLocation() :

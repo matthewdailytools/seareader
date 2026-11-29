@@ -240,22 +240,23 @@ public partial class MainWindow
     }
 
     private async Task<bool> ApplyVerticalEpubStateAsync(Task<VerticalEpubState?> operation,
-        CancellationTokenSource session, int index)
+        CancellationTokenSource session, int index, CancellationToken navigationToken = default)
     {
         try
         {
             var state = await operation;
-            if (state == null || epub is not EpubDocument source || !ReferenceEquals(reading, session) ||
+            if (navigationToken.IsCancellationRequested || state == null || epub is not EpubDocument source || !ReferenceEquals(reading, session) ||
                 !IsCurrentVerticalChapter(source, index, session.Token)) return false;
             DismissVerticalFootnote(focusReader: true);
             ResetVerticalSelection();
             var typography = verticalViewport is { } viewport ? viewport.Typography : ReadVerticalTypography();
             if (await ShowVerticalEpubLeavesAsync(state, source, index, typography, session.Token) == null)
             {
-                if (!IsCurrentVerticalChapter(source, index, session.Token)) return false;
+                if (navigationToken.IsCancellationRequested || !IsCurrentVerticalChapter(source, index, session.Token)) return false;
                 verticalSpreadUnavailable = true;
                 if (await ReflowVerticalLeavesAsync(state, source, index, typography, session.Token) == null) return false;
             }
+            if (navigationToken.IsCancellationRequested) return false;
             SetProgress();
             SaveCurrentPosition();
             return true;
