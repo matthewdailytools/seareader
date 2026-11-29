@@ -387,8 +387,8 @@ internal static class ReaderTitlebarSmoke
                     "The title-bar More button is focused without exposing progress");
                 var peer = new ButtonAutomationPeer(more);
                 ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
-                await Wait(() => menu.IsOpen && menu.IsVisible && PresentationSource.FromVisual(menu) is HwndSource,
-                    "The real title-bar More button opens its native menu window");
+                await Wait(() => menu.IsOpen && menu.IsVisible && menu.IsKeyboardFocusWithin &&
+                    PresentationSource.FromVisual(menu) is HwndSource, "The real title-bar More button opens and focuses its native menu window");
                 var menuHandle = ((HwndSource)PresentationSource.FromVisual(menu)!).Handle;
                 Require(menuHandle != hwnd && menuHandle != 0, "More uses a separate native window without replacing the reader HWND.");
                 Console.WriteLine($"More opened HWND {menuHandle:X}; initial keyboard focus {DescribeFocus()}, Win32 focus {GetFocus():X}.");
@@ -501,7 +501,7 @@ internal static class ReaderTitlebarSmoke
                     {
                         await Wait(() =>
                         {
-                            if (Math.Abs(reader.ActualWidth - targetWidth) > 2 || !menu.IsOpen || !menu.IsVisible ||
+                            if (Math.Abs(reader.ActualWidth - targetWidth) > 2 || !menu.IsOpen || !menu.IsVisible || !menu.IsKeyboardFocusWithin ||
                                 menu.ActualWidth <= 0 || menu.ActualHeight <= 0 || progress.IsVisible || !ToolsShown() || preview.IsVisible ||
                                 ReadBool(reader, "moving") || ReadBool(reader, "seekingPosition") ||
                                 ReadBool(reader, "HasSpread") != ReadBool(reader, "WantsSpread") || pagination.GetValue(reader) == null ||

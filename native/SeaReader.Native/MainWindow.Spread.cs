@@ -221,7 +221,8 @@ public partial class MainWindow
             PaperFrame.UpdateLayout();
             if (!await RestoreReaderLocationAsync(location) || !ReferenceEquals(book, opened)) return false;
             if (!continuous) RetainNavigationTextLocation(location);
-            if (!AppearancePopup.IsOpen && !PageJumpPanel.IsVisible && shownPanel == null) FocusReadingSurface();
+            if (!AppearancePopup.IsOpen && !ReaderToolsButton.ContextMenu.IsOpen && !PageJumpPanel.IsVisible && shownPanel == null)
+                FocusReadingSurface();
             return true;
         }
         finally

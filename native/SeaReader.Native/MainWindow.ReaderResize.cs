@@ -188,7 +188,8 @@ public partial class MainWindow
                     {
                         SetProgress();
                         SaveCurrentPosition();
-                        if (resize.RestoreFocus && shownPanel == null && !AppearancePopup.IsOpen && !PageJumpPanel.IsVisible)
+                        if (resize.RestoreFocus && shownPanel == null && !AppearancePopup.IsOpen &&
+                            !ReaderToolsButton.ContextMenu.IsOpen && !PageJumpPanel.IsVisible)
                             FocusReadingSurface();
                     }
                 }

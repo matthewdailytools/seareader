@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace SeaReader.Native;
 
@@ -76,6 +77,11 @@ public partial class MainWindow
         hoverTimer.Stop();
         ResetReaderWheelGestures();
         ReaderToolsButton.LayoutUpdated += OnReaderToolsAnchorLayoutUpdated;
+        var menu = (ContextMenu)sender;
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (menu.IsOpen && !menu.IsKeyboardFocusWithin) FlowButton.Focus();
+        }, DispatcherPriority.Loaded);
         await RefreshReaderFinishActionAsync();
     }
 
