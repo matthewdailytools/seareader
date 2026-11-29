@@ -129,13 +129,13 @@ public partial class MainWindow
         }
         finally { changingLibrarySearch = false; }
         librarySearchOrigin = null;
-        librarySearchReturnBook = null;
+        librarySearchReturnFocus = null;
     }
 
-    private void RestoreLibraryBrowse(LibraryBrowsePosition position)
+    private void RestoreLibraryBrowse(LibraryBrowsePosition position, Action? afterViewportRestored = null)
     {
         libraryVisibleLimit = position.Limit;
-        FilterLibrary(restore: position);
+        FilterLibrary(restore: position, afterViewportRestored: afterViewportRestored);
     }
 
     private void IncludeSavedLibraryBooks(BookEntry[] results, LibraryBrowsePosition position)

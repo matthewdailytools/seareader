@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using SeaReader.Native;
 
@@ -270,6 +272,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 await OpenContents(current: 0);
                 await CloseContents();
                 await VerifySearchAfterClosingDock();
+                await VerifyPinnedContentsClickWhileJumpIsOpen();
                 await VerifyPhysicalTurnsWhileIndexing();
 
                 async Task VerifyPageJumpBesideDock()
@@ -349,6 +352,54 @@ internal static partial class ReaderStartupSpreadSmoke
                     PressKey(hwnd, 0x1b);
                     await Wait(() => !searchPanel.IsVisible && body.IsKeyboardFocusWithin,
                         "Closing Search after the dock is gone returns focus to the book", 4);
+                }
+
+                async Task VerifyPinnedContentsClickWhileJumpIsOpen()
+                {
+                    await OpenContents(current: 0);
+                    Invoke(pin);
+                    await Wait(() => Settled() && panel.IsVisible && Read<bool>(reader, "contentsPinned") &&
+                        CurrentSource() == afterTurn, "Contents is pinned beside the paper before testing jump light dismissal", 6);
+                    var jump = Named<FrameworkElement>(reader, "PageJumpPanel");
+                    var field = Named<TextBox>(reader, "GoToPageBox");
+                    Call(reader, "FocusReadingSurface");
+                    await OpenJump();
+                    var controls = Read<object>(reader, "readerControls");
+                    var source = CurrentSource();
+                    ClickReaderControl(body);
+                    await Wait(() => !jump.IsVisible && panel.IsVisible && body.IsKeyboardFocusWithin,
+                        "A real click on the paper dismisses the jump editor and returns to reading", 5);
+                    Require(Equals(controls, Read<object>(reader, "readerControls")) &&
+                        !Read<DispatcherTimer>(reader, "tapTimer").IsEnabled && CurrentSource() == source,
+                        "A paper click that dismisses the jump editor does not also toggle tools or turn the page.");
+
+                    var currentRow = (ListBoxItem)contents.ItemContainerGenerator.ContainerFromItem(contents.SelectedItem);
+                    Require(currentRow.Focus(), "A pinned chapter is focused before Ctrl+G and the close-button click.");
+                    await OpenJump();
+                    var invoked = false;
+                    void ObserveClose(object _, RoutedEventArgs args) => invoked = true;
+                    close.AddHandler(Button.ClickEvent, (RoutedEventHandler)ObserveClose, handledEventsToo: true);
+                    try
+                    {
+                        ClickReaderControl(close);
+                        await Wait(() => invoked && !jump.IsVisible && !panel.IsVisible && Settled() &&
+                            body.IsKeyboardFocusWithin && CurrentSource() == source,
+                            "The first actual click on the visible pinned-directory Close button dismisses Ctrl+G and closes the dock", 6);
+                        Require(!Read<bool>(reader, "contentsPinned"),
+                            "One real pinned-directory Close click dismisses Ctrl+G, closes the dock and returns keyboard focus at the unchanged reading source.");
+                    }
+                    catch (TimeoutException error)
+                    {
+                        throw new InvalidOperationException($"{error.Message}. Click routed={invoked}, page jump visible={jump.IsVisible}, " +
+                            $"contents visible={panel.IsVisible}, reading source={CurrentSource()}/{source}.", error);
+                    }
+                    finally { close.RemoveHandler(Button.ClickEvent, (RoutedEventHandler)ObserveClose); }
+
+                    async Task OpenJump()
+                    {
+                        await ModifiedKey(reader, hwnd, Key.G, ModifierKeys.Control);
+                        await Wait(() => jump.IsVisible && field.IsKeyboardFocused, "Ctrl+G focuses the numeric jump field", 5);
+                    }
                 }
 
                 async Task VerifyPhysicalTurnsWhileIndexing()
@@ -681,5 +732,57 @@ internal static partial class ReaderStartupSpreadSmoke
         bool Settled() => !Read<bool>(reader, "moving") && !Read<bool>(reader, "turningPage") && !Read<bool>(reader, "seekingPosition");
         int CurrentSource() => SourceOffset(Call(reader, "CaptureNavigationLocation")) ?? -1;
         Leaf PagedLeaf() => ReadLeaf(body, 0, Rows(reader, "visibleRows"));
+    }
+
+    private static void ClickReaderControl(FrameworkElement target)
+    {
+        var source = (HwndSource)PresentationSource.FromVisual(target)!;
+        var root = (UIElement)source.RootVisual!;
+        var midpoint = target.PointToScreen(new Point(target.ActualWidth / 2, target.ActualHeight / 2));
+        var client = source.CompositionTarget!.TransformToDevice.Transform(root.PointFromScreen(midpoint));
+        var input = typeof(InputManager).Assembly;
+        var reportType = input.GetType("System.Windows.Input.RawMouseInputReport", throwOnError: true)!;
+        var actions = input.GetType("System.Windows.Input.RawMouseActions", throwOnError: true)!;
+        var inputMode = input.GetType("System.Windows.Input.InputMode", throwOnError: true)!;
+        var argsType = input.GetType("System.Windows.Input.InputReportEventArgs", throwOnError: true)!;
+        var route = (RoutedEvent)typeof(InputManager).GetField("PreviewInputReportEvent", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        var provider = typeof(HwndSource).GetMethod("GetInputProvider", Members)!.Invoke(source, [typeof(MouseDevice)])!;
+        var privateCapture = provider.GetType().GetField("_isDwmProcess", Members)!;
+        var originalCapture = privateCapture.GetValue(provider);
+        var state = new byte[256];
+        Require(GetPrivateKeyboardState(state), "Reads the private desktop's pointer key state.");
+        var pressed = (byte[])state.Clone();
+        pressed[0x01] |= 0x80; // VK_LBUTTON
+        var timestamp = Environment.TickCount;
+        try
+        {
+            // The private desktop has no native capture. Preserve WPF's normal logical button capture.
+            privateCapture.SetValue(provider, true);
+            Report("Activate, AbsoluteMove");
+            var hit = root.InputHitTest(Mouse.GetPosition(root)) as DependencyObject;
+            while (hit is ContentElement content)
+                hit = ContentOperations.GetParent(content) ?? (content as FrameworkContentElement)?.Parent;
+            Require(hit != null && (ReferenceEquals(hit, target) || target.IsAncestorOf(hit)),
+                $"The isolated pointer is over the actual {target.Name} hit target.");
+            Require(SetPrivateKeyboardState(pressed), "Records the actual pressed-button state.");
+            Report("Button1Press");
+            Require(SetPrivateKeyboardState(state), "Records the released-button state.");
+            Report("Button1Release");
+        }
+        finally
+        {
+            privateCapture.SetValue(provider, originalCapture);
+            SetPrivateKeyboardState(state);
+        }
+
+        void Report(string action)
+        {
+            var report = Activator.CreateInstance(reportType, Members, null,
+                [Enum.Parse(inputMode, "Foreground"), timestamp++, source, Enum.Parse(actions, action),
+                    (int)Math.Round(client.X), (int)Math.Round(client.Y), 0, (nint)0], null)!;
+            var args = (InputEventArgs)Activator.CreateInstance(argsType, Members, null, [null, report], null)!;
+            args.RoutedEvent = route;
+            InputManager.Current.ProcessInput(args);
+        }
     }
 }

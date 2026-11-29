@@ -346,6 +346,28 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => !searchPanel.IsVisible && section.IsVisible && shortcut.IsVisible && Annual("2 / 4 本", 50, ids),
                 "Escape from a Home search returns to the same goal progress and finished entries", 5);
 
+            var continueOpen = ContinueProgress(library, unfinished.Id)!.Value.Open;
+            var continueMore = Descendants((FrameworkElement)continueOpen.Parent).OfType<Button>()
+                .Single(button => button.Name == "ContinueBookMoreButton");
+            foreach (var origin in new[] { continueOpen, continueMore, await FindFinishedBookButton(earlier.Id) })
+            {
+                origin.BringIntoView();
+                Require(origin.Focus(), $"The actual {origin.Name} takes focus before library search.");
+                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                var previousOffset = libraryScroll.VerticalOffset;
+                await ModifiedKey(library, hwnd, Key.F, ModifierKeys.Control);
+                await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocusWithin,
+                    "Ctrl+F from a Home card opens actual library search", 5);
+                search.Text = "harbor";
+                await Wait(() => !section.IsVisible && !continueOpen.IsVisible, "Filtering hides the Home cards", 5);
+
+                PressKey(hwnd, 0x1b);
+                await Wait(() => !searchPanel.IsVisible && section.IsVisible && origin.IsKeyboardFocused,
+                    $"Escape restores focus to the exact Home action {origin.Name}", 5);
+                Require(Math.Abs(libraryScroll.VerticalOffset - previousOffset) < 1,
+                    $"Returning to {origin.Name} also restores the prior vertical Home viewport.");
+            }
+
             await DateFinish(latest, lastYear);
             Call(manager, "NotifyReaderPositionSaved");
             await Wait(() => Annual("1 / 4 本", 25, [earlier.Id]) && !annualEmpty.IsVisible,

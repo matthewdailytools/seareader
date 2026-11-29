@@ -82,7 +82,7 @@ public partial class MainWindow
         }
         if (PageJumpPanel.IsVisible)
         {
-            if (DismissPageJumpOutside(e.GetTouchPoint(PageJumpPanel).Position)) e.Handled = true;
+            if (HandlePageJumpOutsidePress(e.GetTouchPoint(PageJumpPanel).Position, e.OriginalSource)) e.Handled = true;
             return;
         }
         TrackReaderContact(e.TouchDevice);

@@ -208,18 +208,23 @@ public partial class MainWindow
 
     private void OnClosePageJump(object sender, RoutedEventArgs e) => ClosePageJump(restoreFocus: true);
 
-    private bool DismissPageJumpOutside(Point point)
+    private bool HandlePageJumpOutsidePress(Point point, object? source)
     {
         if (!PageJumpPanel.IsVisible || new Rect(PageJumpPanel.RenderSize).Contains(point)) return false;
+        var pinnedContentsPress = contentsPinned && (ReferenceEquals(source, ContentsPanel) ||
+            source is System.Windows.Media.Visual visual && ContentsPanel.IsAncestorOf(visual));
+
         StopReaderTap();
-        ClosePageJump(restoreFocus: true);
-        return true;
+        // The dock has its own controls and gives the outside press a destination.
+        ClosePageJump(restoreFocus: !pinnedContentsPress);
+        return !pinnedContentsPress;
     }
 
     private void OnPageJumpPointerDown(object sender, MouseButtonEventArgs e)
     {
         if (IsReaderCloseControl(e.OriginalSource)) return;
-        if (PageJumpPanel.IsVisible && DismissPageJumpOutside(e.GetPosition(PageJumpPanel))) e.Handled = true;
+        if (PageJumpPanel.IsVisible && HandlePageJumpOutsidePress(e.GetPosition(PageJumpPanel), e.OriginalSource))
+            e.Handled = true;
     }
 
     private async void OnGoToPageKeyDown(object sender, KeyEventArgs e)

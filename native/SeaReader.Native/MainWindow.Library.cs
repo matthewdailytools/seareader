@@ -35,9 +35,10 @@ public partial class MainWindow
     private int libraryVisibleLimit = LibraryPageSize;
     private int libraryReloadVersion;
     private int libraryContinueCount;
-    private string? librarySearchReturnBook;
+    private LibrarySearchFocus? librarySearchReturnFocus;
 
     private sealed record LibrarySection(string Key, string Label, Geometry Glyph);
+    private readonly record struct LibrarySearchFocus(string BookId, ItemsControl? HomeCards = null, string? ActionName = null);
 
     private async Task ReloadLibraryAsync()
     {
@@ -244,10 +245,23 @@ public partial class MainWindow
     {
         CloseLibraryNavigation();
         if (LibrarySearchPanel.Visibility != Visibility.Visible)
-            librarySearchReturnBook = (FindLibraryBookContainer(Keyboard.FocusedElement)?.DataContext as BookEntry)?.Id;
+            librarySearchReturnFocus = CaptureLibrarySearchFocus();
         LibrarySearchPanel.Visibility = Visibility.Visible;
         LibrarySearch.Focus();
         LibrarySearch.SelectAll();
+    }
+
+    private LibrarySearchFocus? CaptureLibrarySearchFocus()
+    {
+        var focused = Keyboard.FocusedElement;
+        if (focused is Button button)
+        {
+            if (button.DataContext is LibraryResumeCard recent && LibraryContinueList.IsAncestorOf(button))
+                return new(recent.Book.Id, LibraryContinueList, button.Name);
+            if (button.DataContext is BookEntry annual && LibraryHomeAnnualBooks.IsAncestorOf(button))
+                return new(annual.Id, LibraryHomeAnnualBooks, button.Name);
+        }
+        return FindLibraryBookContainer(focused)?.DataContext is BookEntry book ? new(book.Id) : null;
     }
 
     private void FocusLibraryAfterClosingReader()
@@ -259,10 +273,27 @@ public partial class MainWindow
     private void OnCloseLibrarySearch(object sender, RoutedEventArgs e)
     {
         var origin = librarySearchOrigin ?? CaptureLibraryBrowsePosition();
-        var returnBook = librarySearchReturnBook;
+        var focus = librarySearchReturnFocus;
         CloseLibrarySearchField();
         LibrarySearchToggle.Focus();
-        RestoreLibraryBrowse(origin with { FocusedBook = returnBook });
+        RestoreLibraryBrowse(origin with { FocusedBook = focus?.HomeCards == null ? focus?.BookId : null },
+            focus is { HomeCards: not null } home ? () => RestoreHomeSearchFocus(home) : null);
+    }
+
+    private void RestoreHomeSearchFocus(LibrarySearchFocus focus)
+    {
+        if (closing || !IsActive || !LibrarySearchToggle.IsKeyboardFocused ||
+            focus.HomeCards is not { IsVisible: true } cards || focus.ActionName is not { Length: > 0 } action) return;
+        var current = cards.Items.Cast<object>().FirstOrDefault(item => item switch
+        {
+            LibraryResumeCard recent => recent.Book.Id == focus.BookId,
+            BookEntry annual => annual.Id == focus.BookId,
+            _ => false
+        });
+        if (current != null && cards.ItemContainerGenerator.ContainerFromItem(current) is ContentPresenter container &&
+            container.ContentTemplate?.FindName(action, container) is Button { IsVisible: true, IsEnabled: true } button &&
+            button.Focus())
+            button.BringIntoView();
     }
 
     private async void OnLibrarySearchKey(object sender, KeyEventArgs e)
