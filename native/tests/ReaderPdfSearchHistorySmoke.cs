@@ -255,6 +255,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 await Wait(() => FullyFitted(2, facing: false), "The final unpaired PDF sheet is visible by itself and fully fitted", 6);
                 PressKey(readerWindow, 0x25); // Left returns to the first spread.
                 await Wait(() => FullyFitted(0, facing: true), "Normal backward navigation returns to the original fully fitted spread", 6);
+                await VerifyMixedPdfZoom();
                 var appearance = Named<Button>(reader, "AppearanceButton");
                 var viewPopup = Named<Popup>(reader, "AppearancePopup");
                 var view = Named<ComboBox>(reader, "ZoomPicker");
@@ -270,6 +271,58 @@ internal static partial class ReaderStartupSpreadSmoke
                 await Wait(() => !viewPopup.IsOpen, "The PDF view options dismiss normally", 5);
 
                 Rect Bounds(FrameworkElement element) => new(element.TranslatePoint(default, readingSurface), element.RenderSize);
+
+                async Task VerifyMixedPdfZoom()
+                {
+                    var mixedPath = Path.Combine(scratch, "Mixed landscape and portrait spread.pdf");
+                    WriteSearchHistoryPdf(mixedPath, query, landscapeStart: true);
+                    var mixedBook = await store.ImportAsync(mixedPath);
+                    Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", mixedBook)!,
+                        "The same native reader opens a real spread with a landscape left sheet and portrait right sheet.");
+                    await Wait(() => FullyFitted(0, facing: true) && leftHost.ActualWidth > leftHost.ActualHeight &&
+                        rightHost.ActualHeight > rightHost.ActualWidth && label.Text == "100%",
+                        "A mixed-aspect PDF opens with both whole sheets fitted at 100%", 6);
+                    Require(rightLayer.Focus(), "The portrait sheet in the actual mixed spread accepts keyboard focus.");
+                    await Wait(() => FullyFitted(1, facing: true) && rightLayer.IsKeyboardFocused,
+                        "The portrait facing page is the active reading sheet before zooming", 6);
+                    var original = new Rect(rightHost.TranslatePoint(default, surface), rightHost.RenderSize);
+
+                    Require(increase.Focus(), "The persistent Zoom In button receives real keyboard focus.");
+                    foreach (int percent in new[] { 125, 150, 175, 200 })
+                        await Step(increase, percent);
+
+                    var clip = Descendants(surface).OfType<ScrollContentPresenter>().First();
+                    var activeVisible = Rect.Intersect(new Rect(clip.RenderSize),
+                        new Rect(rightHost.TranslatePoint(default, clip), rightHost.RenderSize));
+                    Require(leftHost.ActualWidth > clip.ActualWidth && surface.HorizontalOffset > 30 &&
+                        !activeVisible.IsEmpty && activeVisible.Width >= Math.Min(rightHost.ActualWidth, clip.ActualWidth) * .5 &&
+                        activeVisible.Height >= Math.Min(rightHost.ActualHeight, clip.ActualHeight) * .5 &&
+                        Read<int>(reader, "pdfFacingPage") == 1,
+                        $"At 200% the active facing sheet stays substantially visible even though the left sheet alone spans the viewport. " +
+                        $"Viewport {clip.RenderSize}, left width {leftHost.ActualWidth:F2}, active intersection {activeVisible}, offset {surface.HorizontalOffset:F2}.");
+
+                    Require(decrease.Focus(), "The persistent Zoom Out button receives real keyboard focus.");
+                    foreach (int percent in new[] { 175, 150, 125, 100 })
+                        await Step(decrease, percent);
+                    await Wait(() => FullyFitted(1, facing: true), "Returning to 100% shows the same two sheets without scrollbars", 6);
+                    var restored = new Rect(rightHost.TranslatePoint(default, surface), rightHost.RenderSize);
+                    Require(Math.Abs(original.X - restored.X) < .5 && Math.Abs(original.Y - restored.Y) < .5 &&
+                        Math.Abs(original.Width - restored.Width) < .5 && Math.Abs(original.Height - restored.Height) < .5 &&
+                        Read<object?>(reader, "returnLocation") == null,
+                        "Zooming the same facing leaf back to fit restores its original geometry without creating navigation history.");
+
+                    Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!, "The original search fixture reopens after the mixed-spread regression.");
+                    await Wait(() => FullyFitted(0, facing: true), "The original PDF still starts its remaining checks on the first fitted spread", 6);
+
+                    async Task Step(Button button, int percent)
+                    {
+                        var previous = Read<ImageSource>(reader, "CurrentPdfImage");
+                        Invoke(button);
+                        await Wait(() => PdfReady(1) && label.Text == $"{percent}%" && button.IsKeyboardFocused &&
+                            !ReferenceEquals(previous, Read<ImageSource>(reader, "CurrentPdfImage")),
+                            $"The direct PDF button renders the same active facing sheet at {percent}%", 6);
+                    }
+                }
 
                 bool FullyFitted(int page, bool facing)
                 {
@@ -700,7 +753,7 @@ internal static partial class ReaderStartupSpreadSmoke
         finally { SetPrivateKeyboardState(original); }
     }
 
-    private static void WriteSearchHistoryPdf(string path, string match, bool landscapeEnd = false)
+    private static void WriteSearchHistoryPdf(string path, string match, bool landscapeEnd = false, bool landscapeStart = false)
     {
         string[] words = ["Departure notes", match, "Arrival notes"];
         var objects = new List<string>
@@ -711,9 +764,9 @@ internal static partial class ReaderStartupSpreadSmoke
         };
         for (var page = 0; page < words.Length; page++)
         {
-            var lastLandscape = landscapeEnd && page == words.Length - 1;
-            var mediaBox = lastLandscape ? "860 510" : "430 860";
-            var textHeight = lastLandscape ? 355 : page == 1 ? 180 : 705;
+            var landscape = landscapeStart && page == 0 || landscapeEnd && page == words.Length - 1;
+            var mediaBox = landscape ? "860 510" : "430 860";
+            var textHeight = landscape ? 355 : page == 1 ? 180 : 705;
             objects.Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {mediaBox}] /Resources << /Font << /F1 3 0 R >> >> /Contents {5 + page * 2} 0 R >>");
             var ink = $"0 0 0 rg BT /F1 24 Tf 58 {textHeight} Td ({words[page]}) Tj ET\n";
             objects.Add($"<< /Length {Encoding.ASCII.GetByteCount(ink)} >>\nstream\n{ink}endstream");

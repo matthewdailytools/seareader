@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -10,6 +11,7 @@ public partial class MainWindow
 {
     private const string PdfViewportPositionPrefix = "native-page-view:";
     private readonly record struct PdfViewportAnchor(int Page, double X, double Y);
+    private readonly record struct PdfZoomAnchor(PdfViewportAnchor Paper, Point ViewportPoint);
     private readonly record struct SavedPdfViewport(int Page, double X, double Y);
 
     private static bool SamePdfViewportAnchor(PdfViewportAnchor first, PdfViewportAnchor second) =>
@@ -51,14 +53,31 @@ public partial class MainWindow
             (PdfDisplayGeometry.PageInset - origin.Y) / host.ActualHeight);
     }
 
-    private void RestorePdfViewportAnchor(PdfViewportAnchor anchor)
+    private PdfZoomAnchor? CapturePdfZoomAnchor()
+    {
+        if (CurrentPdfImage == null || ActivePdfPageHost is not { ActualWidth: > 0, ActualHeight: > 0, IsArrangeValid: true } host ||
+            Descendant<ScrollContentPresenter>(PdfSurface) is not { ActualWidth: > 0, ActualHeight: > 0 } viewport) return null;
+
+        var page = new Rect(host.TranslatePoint(new Point(), PdfSurface), host.RenderSize);
+        var clip = new Rect(viewport.TranslatePoint(new Point(), PdfSurface), viewport.RenderSize);
+        var visible = Rect.Intersect(page, clip);
+        if (visible.IsEmpty || visible.Width <= 0 || visible.Height <= 0)
+            return new PdfZoomAnchor(new PdfViewportAnchor(pdfPage, .5, .5),
+                new Point(clip.Left + clip.Width / 2, clip.Top + clip.Height / 2));
+
+        // A facing leaf can be far from the viewport origin. Keep an actual point on that leaf visible as it grows.
+        var point = new Point(visible.Left + visible.Width / 2, visible.Top + visible.Height / 2);
+        return new PdfZoomAnchor(new PdfViewportAnchor(pdfPage, (point.X - page.Left) / page.Width,
+            (point.Y - page.Top) / page.Height), point);
+    }
+
+    private void RestorePdfViewportAnchor(PdfViewportAnchor anchor, Point? viewportPoint = null)
     {
         if (pdfPage != anchor.Page || ActivePdfPageHost is not { ActualWidth: > 0, ActualHeight: > 0 } host) return;
+        var point = viewportPoint ?? new Point(PdfDisplayGeometry.PageInset, PdfDisplayGeometry.PageInset);
         var origin = host.TranslatePoint(new Point(), PdfSurface);
-        PdfSurface.ScrollToHorizontalOffset(PdfSurface.HorizontalOffset + origin.X + anchor.X * host.ActualWidth -
-            PdfDisplayGeometry.PageInset);
-        PdfSurface.ScrollToVerticalOffset(PdfSurface.VerticalOffset + origin.Y + anchor.Y * host.ActualHeight -
-            PdfDisplayGeometry.PageInset);
+        PdfSurface.ScrollToHorizontalOffset(PdfSurface.HorizontalOffset + origin.X + anchor.X * host.ActualWidth - point.X);
+        PdfSurface.ScrollToVerticalOffset(PdfSurface.VerticalOffset + origin.Y + anchor.Y * host.ActualHeight - point.Y);
         PdfSurface.UpdateLayout();
     }
 

@@ -66,6 +66,7 @@ public partial class MainWindow
             return;
         }
         var chapterPosition = CaptureFixedChapterPosition();
+        var zoomAnchor = !rememberMode && pdf is PdfBook && !continuous ? CapturePdfZoomAnchor() : null;
         DismissInlineSelection();
         ResetReaderWheelGestures();
         ResetPageTransition();
@@ -83,7 +84,7 @@ public partial class MainWindow
             UpdatePaperGeometry();
             PaperFrame.UpdateLayout();
         }
-        if (await RenderPdfAsync(chapterPosition)) SetProgress();
+        if (await RenderPdfPageAsync(pdfPage, resetScroll: false, chapterPosition, zoomAnchor: zoomAnchor)) SetProgress();
     }
 
     private bool WantsPdfSpread => pdfZoom == "spread" && !continuous &&
@@ -175,7 +176,7 @@ public partial class MainWindow
     }
 
     private async Task<bool> RenderPdfPageAsync(int target, bool resetScroll, FixedChapterPosition? preservedChapter = null,
-        CancellationToken navigationToken = default)
+        CancellationToken navigationToken = default, PdfZoomAnchor? zoomAnchor = null)
     {
         if (pdf is not { } document || reading is not { } session) return false;
         if (continuous) return await RenderPdfContinuousAsync(target, resetScroll, preservedChapter, navigationToken);
@@ -256,8 +257,11 @@ public partial class MainWindow
                     ClearFixedChapterPosition();
                     PdfSurface.ScrollToHome();
                 }
-                if (resetScroll || savedMatch != null || chapterPosition.HasValue || viewportAnchor.HasValue) PdfSurface.UpdateLayout();
-                if (viewportAnchor.HasValue) RestorePdfViewportAnchor(viewportAnchor.Value);
+                if (resetScroll || savedMatch != null || chapterPosition.HasValue || viewportAnchor.HasValue || zoomAnchor.HasValue)
+                    PdfSurface.UpdateLayout();
+                if (zoomAnchor is { } focalPoint && focalPoint.Paper.Page == target)
+                    RestorePdfViewportAnchor(focalPoint.Paper, focalPoint.ViewportPoint);
+                else if (viewportAnchor.HasValue) RestorePdfViewportAnchor(viewportAnchor.Value);
                 if (chapterPosition.HasValue)
                     RestoreFixedChapterPosition(new ReaderLocation(null, target, 0) { FixedChapter = chapterPosition });
                 RefreshSavedPdfMarks();
