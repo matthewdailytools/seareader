@@ -56,7 +56,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var chapter = origin.Chapter ?? 0;
         Require((crossChapter ? origin is { Chapter: 1, Offset: 0 } : origin is { Chapter: null, Offset: > 0 }) &&
             FacingContains(chapter, origin.Offset), $"The active facing leaf contains canonical anchor {origin}.");
-        await VerifyAaTypography();
+        await VerifyAaSettings();
         var wide = (Width: (int)Math.Round(stage.ActualWidth), Height: (int)Math.Round(stage.ActualHeight));
         if (!crossChapter)
         {
@@ -69,13 +69,14 @@ internal static partial class ReaderStartupSpreadSmoke
         await Resize(prefix + "wide-to-narrow", false, (460, wide.Height + 64));
         if (!crossChapter)
         {
+            await VerifyAaSettings(narrowLayoutOnly: true);
             await VerifyMaximizeAndRestore();
             await VerifyFullScreenRoundTrip("narrow TXT F11", windowedPaired: false);
         }
         await Resize(prefix + "narrow-to-wide", true, wide);
         if (crossChapter) await VerifyFullScreenRoundTrip("wide EPUB F11", windowedPaired: true);
 
-        async Task VerifyAaTypography()
+        async Task VerifyAaSettings(bool narrowLayoutOnly = false)
         {
             var aa = Named<Button>(reader, "AppearanceButton");
             var popup = Named<Popup>(reader, "AppearancePopup");
@@ -86,10 +87,26 @@ internal static partial class ReaderStartupSpreadSmoke
             var folio = Named<Button>(reader, "ReaderFolio");
             var pageBox = Named<TextBox>(reader, "GoToPageBox");
             var pagePanel = Named<FrameworkElement>(reader, "PageJumpPanel");
+            var auto = Named<RadioButton>(reader, "ReaderLayoutAuto");
+            var single = Named<RadioButton>(reader, "ReaderLayoutSingle");
+            var doublePage = Named<RadioButton>(reader, "ReaderLayoutDouble");
             var fixture = crossChapter ? "EPUB Aa" : "TXT Aa";
-            var initialGeometry = ReadExposedPaper(true);
             await OpenAa();
             var initialSize = slider.Value;
+            if (narrowLayoutOnly)
+            {
+                await SelectLayout(doublePage, false, false, expectSnapshot: null);
+                Require(Named<TextBlock>(reader, "ReaderLayoutStatus").Text == "窗口空间不足，暂用单页",
+                    "Narrow Aa keeps an actual single leaf and reports why requested Double does not fit.");
+                await CheckFolio(initialSize, paired: false);
+                await SelectLayout(auto, false, false, expectSnapshot: null);
+                Require(Named<TextBlock>(reader, "ReaderLayoutStatus").Text == "当前显示单页",
+                    "Returning narrow Aa layout to Auto retains a single leaf and clears the explicit Double fallback status.");
+                await CloseAa();
+                Call(reader, "FocusReadingSurface");
+                return;
+            }
+            var initialGeometry = ReadExposedPaper(true);
             Require(FontApplied(initialSize), $"{fixture} slider starts at the font size of both original leaves.");
 
             var steps = crossChapter ? 2 : 3;
@@ -107,9 +124,10 @@ internal static partial class ReaderStartupSpreadSmoke
             await OpenAa();
             await Step(smaller, steps, targetSize, initialSize);
             await CheckFolio(initialSize);
-            await CloseAa();
             Require(ReadExposedPaper(true) == initialGeometry,
                 $"{fixture} increasing and decreasing restores the original paper and visible source {origin}.");
+            await VerifyLayoutOptions(initialSize);
+            await CloseAa();
             Call(reader, "FocusReadingSurface");
 
             bool FontApplied(double size) => Math.Abs(primary.Document.FontSize - size) < .05 &&
@@ -134,24 +152,13 @@ internal static partial class ReaderStartupSpreadSmoke
 
             async Task Step(Button button, int count, double previous, double target)
             {
-                var sourceChanges = DependencyPropertyDescriptor.FromProperty(Image.SourceProperty, typeof(Image));
-                var captured = new List<BitmapSource>();
                 var focused = Keyboard.FocusedElement;
-                void OnSnapshotChanged(object? sender, EventArgs args)
+                var captured = await TrackSnapshotChanges(snapshots => ObserveWindowTransition($"{fixture} {previous:0}→{target:0}", true, true,
+                    () => FontApplied(target), () =>
                 {
-                    if (image.Source is BitmapSource bitmap) captured.Add(bitmap);
-                }
-
-                sourceChanges.AddValueChanged(image, OnSnapshotChanged);
-                try
-                {
-                    await ObserveWindowTransition($"{fixture} {previous:0}→{target:0}", true, true, () => FontApplied(target), () =>
-                    {
-                        Require(button.IsVisible && button.IsEnabled, $"{fixture} real font size button accepts input.");
-                        for (var index = 0; index < count; index++) Invoke(button);
-                    }, () => FontApplied(previous));
-                }
-                finally { sourceChanges.RemoveValueChanged(image, OnSnapshotChanged); }
+                    Require(button.IsVisible && button.IsEnabled, $"{fixture} real font size button accepts input.");
+                    for (var index = 0; index < count; index++) Invoke(button);
+                }, () => FontApplied(previous), snapshotObserved: () => snapshots.Count > 0));
                 Require(captured.Count > 0 && captured.All(bitmap => ReferenceEquals(bitmap, captured[0])),
                     $"{fixture} {count} rapid button presses retain one bitmap until the last size is ready.");
                 Require(slider.Value == target && label.Text == target.ToString("0", CultureInfo.CurrentCulture) &&
@@ -159,27 +166,106 @@ internal static partial class ReaderStartupSpreadSmoke
                     $"{fixture} applies only the latest size to both exposed leaves and keeps the settings focus.");
             }
 
-            async Task<int> CheckFolio(double size)
+            async Task VerifyLayoutOptions(double size)
+            {
+                Require(auto.IsChecked == true, $"{fixture} begins with Auto selecting a settled wide spread.");
+                await SelectLayout(single, true, false);
+                await CheckFolio(size, paired: false);
+                await SelectLayout(doublePage, false, true);
+                await CheckFolio(size);
+                var index = Read<object>(reader, "textPagination");
+                var generation = Read<object?>(reader, "paginating");
+                var geometry = ReadExposedPaper(true);
+                await SelectLayout(auto, true, true, expectSnapshot: false);
+                Require(ReferenceEquals(index, Read<object?>(reader, "textPagination")) &&
+                    ReferenceEquals(generation, Read<object?>(reader, "paginating")) && ReadExposedPaper(true) == geometry,
+                    $"{fixture} equivalent wide Double to Auto retains the same layout and pagination generation.");
+                await CheckFolio(size);
+
+                if (crossChapter) return;
+                var changes = new List<RadioButton>();
+                var settingsFocus = Keyboard.FocusedElement;
+                RadioButton[] sequence = [single, doublePage, auto];
+                void RecordChoice(object sender, RoutedEventArgs args) => changes.Add((RadioButton)sender);
+
+                foreach (var option in sequence) option.Checked += RecordChoice;
+                try
+                {
+                    var snapshots = await TrackSnapshotChanges(captured => ObserveWindowTransition("TXT Aa rapid Single→Double→Auto", true, true,
+                        () => changes.Count == sequence.Length && SelectedLayout(auto, paired: true), () =>
+                        {
+                            foreach (var option in sequence) Select(option);
+                        }, snapshotObserved: () => captured.Count > 0));
+                    Require(changes.SequenceEqual(sequence) && snapshots.Count > 0 &&
+                        snapshots.All(bitmap => ReferenceEquals(bitmap, snapshots[0])) &&
+                        popup.IsOpen && ReferenceEquals(settingsFocus, Keyboard.FocusedElement),
+                        "Three rapid native Aa radio selections retain one snapshot and only expose the final Auto spread.");
+                }
+                finally
+                {
+                    foreach (var option in sequence) option.Checked -= RecordChoice;
+                }
+                await CheckFolio(size);
+            }
+
+            async Task SelectLayout(RadioButton option, bool beforePaired, bool afterPaired, bool? expectSnapshot = true)
+            {
+                var focus = Keyboard.FocusedElement;
+                var snapshots = await TrackSnapshotChanges(captured => ObserveWindowTransition($"{fixture} {option.Tag}", beforePaired, afterPaired,
+                    () => SelectedLayout(option, afterPaired), () => Select(option), expectSnapshot: expectSnapshot,
+                    snapshotObserved: () => captured.Count > 0));
+                Require(snapshots.Count == 0 || snapshots.All(bitmap => ReferenceEquals(bitmap, snapshots[0])),
+                    $"{fixture} {option.Tag} does not replace its snapshot during reflow.");
+                Require(popup.IsOpen && ReferenceEquals(focus, Keyboard.FocusedElement) &&
+                    new[] { auto, single, doublePage }.Count(choice => choice.IsChecked == true) == 1,
+                    $"{fixture} keeps the settings focus and only the requested layout checked.");
+            }
+
+            bool SelectedLayout(RadioButton option, bool paired) => option.IsChecked == true &&
+                Equals(Read<string>(Read<object>(reader, "appearance"), "Layout"), option.Tag) &&
+                Read<bool>(reader, "HasSpread") == paired && !Read<bool>(reader, "moving") &&
+                Read<object?>(reader, "readerResize") == null;
+
+            async Task<List<BitmapSource>> TrackSnapshotChanges(Func<List<BitmapSource>, Task> run)
+            {
+                var sourceChanges = DependencyPropertyDescriptor.FromProperty(Image.SourceProperty, typeof(Image));
+                var captured = new List<BitmapSource>();
+                void OnSnapshotChanged(object? sender, EventArgs args)
+                {
+                    if (image.Source is BitmapSource bitmap) captured.Add(bitmap);
+                }
+                sourceChanges.AddValueChanged(image, OnSnapshotChanged);
+                try { await run(captured); }
+                finally { sourceChanges.RemoveValueChanged(image, OnSnapshotChanged); }
+                return captured;
+            }
+
+            async Task<int> CheckFolio(double size, bool paired = true)
             {
                 await Wait(() => Read<object?>(reader, "textPagination") is { } pages &&
-                    ReferenceEquals(pages, Read<object?>(reader, "spreadPagination")) &&
+                    (!paired || ReferenceEquals(pages, Read<object?>(reader, "spreadPagination"))) &&
                     Read<object?>(reader, "paginationLayout") is { } layout && Math.Abs(Read<double>(layout, "Size") - size) < .05,
                     $"{fixture} final page count is ready at {size:0} DIP", 8);
-                ReadExposedPaper(true);
+                ReadExposedPaper(paired);
                 var pages = Read<object>(reader, "textPagination");
-                var spread = Read<object>(reader, "displayedTextSpread");
-                var firstPage = Read<int>(spread, "First");
-                var secondPage = Read<int?>(spread, "Second") ?? throw new InvalidOperationException("No second folio page.");
                 var total = Read<int>(pages, "Count");
-                var facingPage = Read<object>(reader, "facingPage");
-                CheckPageSource(firstPage, ReadLeaf(primary, Read<int>(reader, "chapter"), Rows(reader, "visibleRows")));
-                CheckPageSource(secondPage, ReadLeaf(facing, Read<int>(facingPage, "Chapter"), Rows(facingPage, "Rows")));
-
                 var savedPosition = Read<object>(Call(reader, "CaptureNavigationLocation")!, "TextPosition");
                 var findPage = pages.GetType().GetMethod("FindPage", Members, null, [typeof(int), savedPosition.GetType()], null)!;
                 var current = (int)findPage.Invoke(pages, [chapter, savedPosition])!;
-                var expectedLabel = $"页 {firstPage + 1}–{secondPage + 1} / {total}";
-                Require((current == firstPage || current == secondPage) && Read<int?>(reader, "CurrentNavigatorPage") == current &&
+                var range = (current + 1).ToString(CultureInfo.InvariantCulture);
+                if (paired)
+                {
+                    var spread = Read<object>(reader, "displayedTextSpread");
+                    var firstPage = Read<int>(spread, "First");
+                    var secondPage = Read<int?>(spread, "Second") ?? throw new InvalidOperationException("No second folio page.");
+                    var facingPage = Read<object>(reader, "facingPage");
+                    CheckPageSource(firstPage, ReadLeaf(primary, Read<int>(reader, "chapter"), Rows(reader, "visibleRows")));
+                    CheckPageSource(secondPage, ReadLeaf(facing, Read<int>(facingPage, "Chapter"), Rows(facingPage, "Rows")));
+                    Require(current == firstPage || current == secondPage, $"{fixture} canonical source belongs to the two displayed pages.");
+                    range = $"{firstPage + 1}–{secondPage + 1}";
+                }
+                var expectedLabel = $"页 {range} / {total}";
+                Require(Read<int?>(reader, "CurrentNavigatorPage") == current &&
                     folio.IsVisible && Equals(folio.Content, expectedLabel) &&
                     AutomationProperties.GetName(folio) == $"{expectedLabel}，前往页码",
                     $"{fixture} at {size:0} DIP shows folio '{expectedLabel}' and keeps original glyph on active page {current + 1}.");
@@ -257,7 +343,7 @@ internal static partial class ReaderStartupSpreadSmoke
         }
 
         async Task ObserveWindowTransition(string name, bool beforePaired, bool afterPaired, Func<bool> targetReached, Action command,
-            Func<bool>? beforeContentUnchanged = null)
+            Func<bool>? beforeContentUnchanged = null, bool? expectSnapshot = true, Func<bool>? snapshotObserved = null)
         {
             var before = stage.RenderSize;
             var beforePaper = ReadExposedPaper(beforePaired);
@@ -301,8 +387,11 @@ internal static partial class ReaderStartupSpreadSmoke
                 if (surface.IsVisible) retained ??= image.Source as BitmapSource;
                 await Wait(() => failure != null || shownFrames >= 3, $"{name} reaches the actual OS state and three stable WPF frames", 8);
                 if (failure != null) throw new InvalidOperationException(name + " composition frame", failure);
-                Require(retained != null && targetReached() && !Painted(surface),
-                    $"{name} retains a resize snapshot and reveals the expected paper at canonical anchor {origin}.");
+                var snapshotSeen = retained != null || snapshotObserved?.Invoke() == true;
+                if (expectSnapshot.HasValue && snapshotSeen != expectSnapshot.Value)
+                    throw new InvalidOperationException($"{name}: expected snapshot {expectSnapshot.Value}, observed {snapshotSeen}.");
+                Require(targetReached() && !Painted(surface),
+                    $"{name} {(snapshotSeen ? "retains a snapshot through reflow" : "preserves committed paper")} and shows canonical anchor {origin}.");
             }
             finally
             {
@@ -486,6 +575,13 @@ internal static partial class ReaderStartupSpreadSmoke
 
     private static void Invoke(Button button) =>
         ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)!).Invoke();
+
+    private static void Select(RadioButton choice)
+    {
+        Require(choice.IsVisible && choice.IsEnabled, $"Aa layout option {choice.Tag} can be selected in the actual popup.");
+        var peer = new RadioButtonAutomationPeer(choice);
+        ((ISelectionItemProvider)peer.GetPattern(PatternInterface.SelectionItem)!).Select();
+    }
 
     private static void PressKey(nint hwnd, int key)
     {

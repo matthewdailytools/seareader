@@ -134,7 +134,9 @@ public partial class MainWindow
             return;
         }
         var wide = CanUseSpread(ReadingLane.RenderSize, showingDouble: doublePage);
-        if (!resize.Changed && (!resize.ApplySettings || !resize.ApplyTypography && doublePage == wide && (!wide || HasSpread)))
+        var layoutReady = doublePage == wide && (!wide || HasSpread);
+        var settingsNeedReflow = resize.ApplySettings && (resize.ApplyTypography || !layoutReady);
+        if (!resize.Changed && !settingsNeedReflow)
         {
             ResetNativeReaderResize();
             if (resize.ApplySettings) SetProgress();
