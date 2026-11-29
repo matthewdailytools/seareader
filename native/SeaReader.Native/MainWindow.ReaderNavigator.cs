@@ -45,9 +45,11 @@ public partial class MainWindow
 
     private (CancellationTokenSource Session, string Text, int Start, int Length)? pdfNavigatorDraft;
 
-    private void OnSwitchPdfNavigator(object sender, RoutedEventArgs e)
+    private bool CanSwitchFixedPageNavigator => HasPdfOutline || pdf is FixedEpubPageBook;
+
+    private void OnSwitchFixedPageNavigator(object sender, RoutedEventArgs e)
     {
-        if (!HasPdfOutline || closing || sender is not Button button) return;
+        if (!CanSwitchFixedPageNavigator || closing || sender is not Button button) return;
         var source = ReferenceEquals(button, ContentsPagesButton) ? Panel.Contents : Panel.PdfPages;
         var target = source == Panel.Contents ? Panel.PdfPages : Panel.Contents;
         (string Text, int Start, int Length)? outgoingDraft = source == Panel.PdfPages && JumpInput.Text != pageNavigatorNumber
