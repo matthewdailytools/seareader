@@ -278,6 +278,17 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => !host.IsVisible && heading.Text == shelfTitle &&
                 Named<TextBox>(owner, "LibrarySearch").IsKeyboardFocused && OriginalBookSelected(),
                 "Ctrl+F from the compact utility page restores the original shelf and focuses its search field", 6);
+            owner.Width = 900;
+            await Wait(() => downloads.IsVisible, "The wide library rail shows Downloads again", 6);
+            Invoke(downloads);
+            var downloadAddress = Named<TextBox>(transfer, "DownloadAddress");
+            await Wait(() => downloadAddress.IsKeyboardFocused && downloadAddress.IsEnabled,
+                "The manual download address is available after switching from the shelf", 6);
+            format.SelectedIndex = 0;
+            downloadAddress.Text = new Uri(origin, "book.txt").AbsoluteUri;
+            PressKey(hwnd, 0x0d);
+            await Wait(() => queue.Items.Cast<object>().Any(job => Read<string>(job, "DisplayTitle") == "book.txt" &&
+                Read<string>(job, "Status") == "completed"), "A manually queued download without RSS metadata completes using its file name", 10);
 
             bool OriginalBookSelected() => shelf.SelectedItems.OfType<BookEntry>().SingleOrDefault()?.Id == selectedBook.Id;
             bool Hosted(FrameworkElement element) => PresentationSource.FromVisual(element) is HwndSource source &&

@@ -24,7 +24,7 @@ internal sealed partial class DownloadQueue
 {
     private static readonly ConditionalWeakTable<LibraryStore, DownloadQueue> Instances = new();
     private const long MaximumSize = 512L * 1024 * 1024;
-    private const string SelectFields = "SELECT id,url,name,status,COALESCE(error,''),book_title FROM downloads";
+    private const string SelectFields = "SELECT id,url,name,status,COALESCE(error,''),COALESCE(book_title,'') FROM downloads";
     private readonly LibraryStore store;
     private readonly Lazy<Task> initialized;
     private readonly SemaphoreSlim worker = new(1);
