@@ -1,0 +1,200 @@
+using System.Reflection;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using SeaReader.Native;
+
+internal static partial class ReaderStartupSpreadSmoke
+{
+    private sealed class PaintedTurn(DrawingGroup drawing, BitmapSource bitmap, Leaf destination)
+    {
+        internal DrawingGroup Drawing { get; } = drawing;
+        internal BitmapSource Bitmap { get; } = bitmap;
+        internal Leaf Destination { get; } = destination;
+        internal double Progress { get; set; }
+        internal int Frames { get; set; }
+        internal bool InputSubmitted { get; set; }
+        internal bool InputQueued { get; set; }
+    }
+
+    private static async Task VerifyAnimatedTurns(MainWindow reader, Grid stage, Border paper, Border facingPaper, RichTextBox primary)
+    {
+        var surface = Named<PageTurnSurface>(reader, "PageTurnLayer");
+        var next = Named<Button>(reader, "RightPageEdge");
+        var previous = Named<Button>(reader, "LeftPageEdge");
+        var aa = Named<Button>(reader, "AppearanceButton");
+        var popup = Named<Popup>(reader, "AppearancePopup");
+        var details = Named<Expander>(reader, "TypographyDetails");
+        var choice = Named<RadioButton>(reader, "PageTurnPaperChoice");
+        var hwnd = ((HwndSource)PresentationSource.FromVisual(reader)!).Handle;
+        var pending = Read<object>(reader, "pendingTurns");
+        var paperBounds = Bounds(stage, paper);
+        var first = ReadDestination();
+        Require(first is { FirstOffset: >= 0, FollowingOffset: > 0 } && surface.IsVisible && !surface.IsHitTestVisible,
+            "Animated TXT starts on readable single paper with a hit-test-transparent animation layer.");
+
+        await ChoosePaperTurn();
+        var systemAnimations = SystemParameters.ClientAreaAnimation;
+        FieldInfo? animationCache = null;
+        try
+        {
+            if (!systemAnimations)
+            {
+                Require(Equals(Read<object>(reader, "AvailablePageTurnEffect").ToString(), "None"),
+                    "The real Windows animation preference overrides the selected paper effect.");
+                Invoke(next);
+                await Wait(() => !Read<bool>(reader, "turningPage") && CurrentSource() == first.FollowingOffset,
+                    "Windows reduced-motion page edge still advances to the next source", 4);
+                Require(!Read<bool>(surface, "HasFrame"), "Windows reduced motion leaves no page animation frame.");
+                first = ReadDestination();
+
+                // WPF reads the OS setting once into this cache. Only the isolated probe process is changed.
+                animationCache = typeof(SystemParameters).GetField("_clientAreaAnimation", BindingFlags.Static | BindingFlags.NonPublic) ??
+                    throw new InvalidOperationException("Cannot enable a deterministic animation exercise in the private WPF process.");
+                animationCache.SetValue(null, true);
+            }
+            Require(SystemParameters.ClientAreaAnimation && Equals(Read<object>(reader, "AvailablePageTurnEffect").ToString(), "Paper"),
+                $"Actual WPF paper effects are available (isolated cache override: {!systemAnimations}).");
+
+            var turns = new List<PaintedTurn>(3);
+            var lastFrame = TimeSpan.MinValue;
+            var finalFrames = 0;
+            Exception? failure = null;
+
+            void Observe(object? sender, EventArgs args)
+            {
+                if (failure != null || args is not RenderingEventArgs timing || timing.RenderingTime == lastFrame) return;
+                lastFrame = timing.RenderingTime;
+                try
+                {
+                    var drawing = Read<DrawingGroup?>(surface, "outgoing");
+                    if (drawing == null)
+                    {
+                        if (turns.Count == 3 && !Read<bool>(reader, "turningPage") && Read<int>(pending, "Count") == 0)
+                        {
+                            var visual = (DrawingVisual)VisualTreeHelper.GetChild(surface, 0);
+                            Require(ReadDestination() == turns[0].Destination && !Read<bool>(surface, "HasFrame") &&
+                                Read<double>(surface, "Progress") == 0 && visual.Clip == null && visual.Drawing is not { Children.Count: > 0 },
+                                "The last reverse turn recovers the exact prior glyphs and removes the old drawing and clip.");
+                            finalFrames++;
+                        }
+                        return;
+                    }
+                    var progress = Read<double>(surface, "Progress");
+                    // A held outgoing bitmap may precede the data commit. Process the rendered fold only once it is moving.
+                    if (progress <= 0 || progress >= 1) return;
+                    if (drawing.Children.SingleOrDefault() is not ImageDrawing { ImageSource: BitmapSource bitmap } ||
+                        !bitmap.IsFrozen || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1 || drawing.ClipGeometry == null)
+                        throw new InvalidOperationException("A real paper fold must have its captured outgoing bitmap and clip.");
+
+                    var painted = ReadDestination();
+                    var active = turns.LastOrDefault();
+                    if (active == null || !ReferenceEquals(active.Drawing, drawing))
+                    {
+                        if (active != null && (!active.InputQueued || active.Progress < .65 || ReferenceEquals(active.Bitmap, bitmap)))
+                            throw new InvalidOperationException($"An outgoing paper frame was replaced early at {active.Progress:F3} or reused for a different source.");
+                        var expected = turns.Count switch
+                        {
+                            0 => first.FollowingOffset,
+                            1 => turns[0].Destination.FollowingOffset,
+                            2 => turns[0].Destination.FirstOffset,
+                            _ => throw new InvalidOperationException("The three input actions produced an extra animated page.")
+                        };
+                        if (painted.FirstOffset != expected || drawing.ClipGeometry.Transform.Value.M11 != (turns.Count == 2 ? -1 : 1))
+                            throw new InvalidOperationException($"Unexpected animated source or fold direction; expected {expected}, painted {painted}.");
+                        active = new PaintedTurn(drawing, bitmap, painted);
+                        turns.Add(active);
+                        Console.WriteLine($"Animated TXT turn {turns.Count}: first glyph {painted.FirstOffset}, next unread {painted.FollowingOffset}.");
+                    }
+                    if (!ReferenceEquals(active.Bitmap, bitmap) || active.Destination != painted || progress + .001 < active.Progress)
+                        throw new InvalidOperationException($"Paper bitmap, live destination or progress changed before the fold completed at {progress:F3}.");
+                    active.Progress = progress;
+                    active.Frames++;
+                    if (turns.Count < 3 && !active.InputSubmitted && progress is >= .12 and < .72)
+                        QueueDuringAnimation(active, turns.Count == 1 ? next : previous, turns.Count == 1 ? 1 : -1);
+                }
+                catch (Exception error) { failure = error; }
+            }
+
+            void QueueDuringAnimation(PaintedTurn active, Button edge, int direction)
+            {
+                active.InputSubmitted = true;
+                Invoke(edge);
+                // The WPF automation peer posts the real Button.Click at Input priority. Observe the queue immediately after it.
+                _ = reader.Dispatcher.InvokeAsync(() =>
+                {
+                    if (failure != null) return;
+                    try
+                    {
+                        if (!ReferenceEquals(active.Drawing, Read<DrawingGroup?>(surface, "outgoing")) ||
+                            Read<int>(pending, "Count") != 1 || Read<object?>(pending, "First") is not { } firstRequest ||
+                            Read<int>(firstRequest, "Value") != direction || CurrentSource() != active.Destination.FirstOffset)
+                            throw new InvalidOperationException($"The accepted {edge.Name} request did not wait behind the old fold at {active.Progress:F3}.");
+                        active.InputQueued = true;
+                    }
+                    catch (Exception error) { failure = error; }
+                }, DispatcherPriority.Input);
+            }
+
+            CompositionTarget.Rendering += Observe;
+            try
+            {
+                Invoke(next);
+                await Wait(() => failure != null || finalFrames >= 3, "Three ordered paper turns settle on their original-source seams", 8);
+                if (failure != null) throw new InvalidOperationException("Animated TXT turn sequencing failed.", failure);
+                Require(turns.Count == 3 && turns.All(turn => turn.Frames >= 2) && turns[0].InputQueued && turns[1].InputQueued,
+                    $"Animated TXT kept each outgoing frame through its fold and exact source sequence {first.FirstOffset} → " +
+                    string.Join(" → ", turns.Select(turn => turn.Destination.FirstOffset)) + ".");
+            }
+            finally { CompositionTarget.Rendering -= Observe; }
+        }
+        finally { animationCache?.SetValue(null, systemAnimations); }
+
+        async Task ChoosePaperTurn()
+        {
+            if (!aa.IsVisible) PressKey(hwnd, 0x46);
+            await Wait(() => aa.IsVisible && aa.IsEnabled, "Animated TXT can reach Aa", 4);
+            Invoke(aa);
+            await Wait(() => popup.IsOpen && popup.Child is { IsVisible: true }, "Animated TXT opens the actual Aa popup", 4);
+            if (!details.IsExpanded)
+            {
+                var peer = new ExpanderAutomationPeer(details);
+                ((IExpandCollapseProvider)peer.GetPattern(PatternInterface.ExpandCollapse)!).Expand();
+            }
+            await Wait(() => choice.IsVisible && choice.IsEnabled, "Paper animation choice is available in Aa", 4);
+            choice.BringIntoView();
+            Select(choice);
+            await Wait(() => choice.IsChecked == true && Equals(Read<object>(reader, "ConfiguredPageTurnEffect").ToString(), "Paper"),
+                "The actual Aa control selects paper animation", 4);
+
+            var popupWindow = ((HwndSource)PresentationSource.FromVisual(popup.Child)!).Handle;
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnClosed(object? sender, EventArgs args) => closed.TrySetResult();
+            popup.Closed += OnClosed;
+            try
+            {
+                PressKey(popupWindow, 0x1b);
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                await Wait(() => !popup.IsOpen && aa.IsKeyboardFocusWithin, "Animated TXT restores owner focus after Aa", 4);
+            }
+            finally { popup.Closed -= OnClosed; }
+        }
+
+        Leaf ReadDestination()
+        {
+            var leaf = ReadLeaf(primary, 0, Rows(reader, "visibleRows"));
+            if (leaf.FirstOffset < 0 || CurrentSource() != leaf.FirstOffset || !Painted(paper) || Painted(facingPaper) ||
+                Bounds(stage, paper) != paperBounds)
+                throw new InvalidOperationException($"The animated single page has unexpected geometry or actual glyphs: {leaf}.");
+            return leaf;
+        }
+
+        int CurrentSource() => SourceOffset(Call(reader, "CaptureReaderLocation")) ?? -1;
+    }
+}

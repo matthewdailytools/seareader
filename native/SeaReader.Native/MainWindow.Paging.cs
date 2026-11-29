@@ -75,7 +75,7 @@ public partial class MainWindow
     }
 
     private bool CanRunPendingTurns() => !closing && book != null && readerResize == null && !moving && !turningPage && !seekingPosition &&
-        !verticalReflowing && !verticalScrolling &&
+        !verticalReflowing && !verticalScrolling && !PageTurnLayer.IsRevealing &&
         chapterLoadPending == null && pendingTurns.First is { } next && !WaitingForSpreadTurn(next.Value);
 
     private async Task RunPendingTurnsAsync()
@@ -87,6 +87,7 @@ public partial class MainWindow
         try
         {
             while (ReferenceEquals(reading, session) && ReferenceEquals(book, opened) && !moving && !seekingPosition &&
+                   !PageTurnLayer.IsRevealing &&
                    pendingTurns.First is { } next && !WaitingForSpreadTurn(next.Value))
             {
                 int direction = next.Value;

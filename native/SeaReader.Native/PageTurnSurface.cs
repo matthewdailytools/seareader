@@ -33,6 +33,7 @@ public sealed class PageTurnSurface : FrameworkElement
 
     internal double Progress => displayedProgress;
     internal bool HasFrame => outgoing != null;
+    internal bool IsRevealing => animating && animationTarget == 1;
     internal double PaperBrightness { get; set; } = 1;
 
     protected override int VisualChildrenCount => 1;

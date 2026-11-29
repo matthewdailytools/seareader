@@ -80,6 +80,7 @@ public partial class MainWindow
     {
         var direction = MapHorizontalPageTurn(-Math.Sign(horizontal));
         if (direction == 0 || PageTurnEffectFor(direction) != PageTurnEffect.Paper || moving || turningPage || seekingPosition ||
+            PageTurnLayer.IsRevealing ||
             chapterLoadPending != null || !CanTurnPage(direction))
         {
             if (draggedPageTurn is { Released: false } || verticalTouchTurn != null) ResetPageTransition();
@@ -167,6 +168,7 @@ public partial class MainWindow
             PageTurnLayer.ClearValue(MinHeightProperty);
             PageTurnLayer.ClearValue(MaxHeightProperty);
         }
+        QueuePendingTurns();
     }
 
     private void OnPageTurnSurfaceSizeChanged(object sender, SizeChangedEventArgs e) => ResetPageTransition();

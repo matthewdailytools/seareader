@@ -248,7 +248,11 @@ internal static partial class ReaderStartupSpreadSmoke
                 await VerifyLiveResize(reader, stage, paper, facingPaper, primary, facing, crossChapter: epub);
                 await VerifyFlowSwitch(reader, stage, paper, facingPaper, primary, facing, crossChapter: epub);
             }
-            if (verifySinglePageFlow) await VerifySinglePageFlow(reader, stage, paper, facingPaper, primary);
+            if (verifySinglePageFlow)
+            {
+                await VerifySinglePageFlow(reader, stage, paper, facingPaper, primary);
+                await VerifyAnimatedTurns(reader, stage, paper, facingPaper, primary);
+            }
         }
         finally
         {

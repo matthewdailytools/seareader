@@ -12,6 +12,7 @@
     <Compile Include="ReaderLiveResizeSmoke.cs" />
     <Compile Include="ReaderFlowSwitchSmoke.cs" />
     <Compile Include="ReaderSinglePageFlowSmoke.cs" />
+    <Compile Include="ReaderAnimatedTurnSmoke.cs" />
     <Reference Include="SeaReader" HintPath="$(SeaReaderPackage)/SeaReader.dll" Private="false" />
   </ItemGroup>
 </Project>
