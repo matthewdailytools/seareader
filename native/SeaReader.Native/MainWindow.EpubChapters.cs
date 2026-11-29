@@ -132,7 +132,7 @@ public partial class MainWindow
         var panel = shownPanel;
         try
         {
-            var entries = await ReadNovelContentsIndex(novel, session.Token).WaitAsync(token);
+            var entries = NovelContents.Chapters(await ReadNovelContentsIndex(novel, session.Token).WaitAsync(token));
             if (token.IsCancellationRequested || !ReferenceEquals(chapterBoundaryRequest, request) ||
                 !ReferenceEquals(reading, session) || !ReferenceEquals(text, novel) || shownPanel != panel ||
                 closing || moving || turningPage || seekingPosition || !SameReaderLocation(origin, CaptureNavigationLocation())) return;

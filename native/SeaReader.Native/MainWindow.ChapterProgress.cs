@@ -180,10 +180,7 @@ public partial class MainWindow
         {
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle, token);
             var entries = await ReadNovelContentsIndex(novel, session.Token).WaitAsync(token);
-            // Volume headings with nested entries organize the TOC but do not advance the chapter count.
-            var chapters = entries.Where((entry, index) =>
-                index + 1 == entries.Length || entry.Depth >= entries[index + 1].Depth).ToArray();
-            novelChapterProgress = (novel, chapters);
+            novelChapterProgress = (novel, NovelContents.Chapters(entries));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         finally

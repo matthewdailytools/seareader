@@ -14,8 +14,18 @@ internal static partial class ReaderStartupSpreadSmoke
 {
     private static async Task VerifyNovelContents(string scratch)
     {
+        var scanner = typeof(MainWindow).Assembly.GetType("SeaReader.Native.NovelContents", throwOnError: true)!;
+        const BindingFlags scanMethods = BindingFlags.Static | BindingFlags.NonPublic;
+        var mixedOutline = (Array)scanner.GetMethod("Scan", scanMethods)!.Invoke(null,
+            ["第一卷 海上\n第一章 出航\n第一節 风起\n第二章 返航\n第二卷 陆上\n第一节 渡口", CancellationToken.None])!;
+        var mixedChapters = (Array)scanner.GetMethod("Chapters", scanMethods)!.Invoke(null, [mixedOutline])!;
+        Require(mixedOutline.Cast<object>().Select(entry => Read<int>(entry, "Depth")).SequenceEqual(new[] { 0, 1, 2, 1, 0, 1 }) &&
+            mixedChapters.Cast<object>().Select(entry => Read<string>(entry, "Title"))
+                .SequenceEqual(new[] { "第一章 出航", "第二章 返航", "第一节 渡口" }),
+            "TXT nests sections under chapters, with standalone sections still counted as reading chapters.");
+
         string[] headings = ["第一章 海边的清晨", "第2章 你回来了，师兄！", "第三章 渡口旧信"];
-        var source = new StringBuilder("目录\r\n");
+        var source = new StringBuilder("## 目录\r\n");
         foreach (var heading in headings) source.Append(heading.Replace(' ', '　')).Append("\r\n");
         source.Append("\r\n正文\r\n\r\n");
         var offsets = new int[headings.Length];
@@ -25,7 +35,9 @@ internal static partial class ReaderStartupSpreadSmoke
             var newline = newlines[chapter];
             if (chapter == 1) source.Append("　　");
             offsets[chapter] = source.Length;
-            source.Append(headings[chapter]).Append(newline).Append(newline);
+            if (chapter == 1) source.Append("### ").Append(headings[chapter]).Append(" ###");
+            else source.Append(headings[chapter]);
+            source.Append(newline).Append(newline);
             for (var paragraph = 1; paragraph <= 48; paragraph++)
             {
                 var line = (chapter, paragraph) switch

@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace SeaReader.Native;
 
-internal readonly record struct NovelContentsEntry(int Offset, string Title, int Depth);
+internal readonly record struct NovelContentsEntry(int Offset, string Title, int Depth, bool IsSubsection);
 
 internal static partial class NovelContents
 {
@@ -17,7 +17,8 @@ internal static partial class NovelContents
     private static readonly string[] EnglishNumberedHeadings = ["Chapter", "Part", "Book"];
     private static readonly string[] ProseBeginnings = ["讲述", "講述", "介绍", "介紹", "主要", "写到", "寫到", "提到", "还有", "還有", "的内容", "的內容"];
 
-    private readonly record struct Heading(int Offset, string Title, bool IsGroup);
+    private enum HeadingKind { Chapter, Volume, Section }
+    private readonly record struct Heading(int Offset, string Title, HeadingKind Kind);
 
     internal static NovelContentsEntry[] Scan(string content, CancellationToken token)
     {
@@ -44,9 +45,9 @@ internal static partial class NovelContents
 
             var leading = raw.TrimStart();
             if (offset == 0 && leading.StartsWith("\uFEFF", StringComparison.Ordinal)) leading = leading[1..].TrimStart();
-            var line = leading.TrimEnd();
+            var line = UnwrapMarkdownHeading(leading.TrimEnd());
             if (line.IsEmpty) continue;
-            if (line.Length <= MaximumHeadingLength && TryReadHeading(line, out var group))
+            if (line.Length <= MaximumHeadingLength && TryReadHeading(line, out var kind))
             {
                 var title = line.ToString();
                 if (readingPrintedContents)
@@ -54,7 +55,7 @@ internal static partial class NovelContents
                     if (printedTitles!.Add(ContentsKey(title))) printedCount++;
                     else readingPrintedContents = false;
                 }
-                headings.Add(new Heading(offset + raw.Length - leading.Length, title, group));
+                headings.Add(new Heading(offset + raw.Length - leading.Length, title, kind));
             }
             else if (offset < FrontMatterLength && headings.Count == 0 && IsContentsLabel(line))
             {
@@ -70,19 +71,46 @@ internal static partial class NovelContents
             headings.RemoveRange(0, printedCount);
 
         var result = new NovelContentsEntry[headings.Count];
-        var insideGroup = false;
+        var insideVolume = false;
+        var insideChapter = false;
         for (var index = 0; index < result.Length; index++)
         {
             var heading = headings[index];
-            if (heading.IsGroup) insideGroup = true;
-            result[index] = new NovelContentsEntry(heading.Offset, heading.Title, insideGroup && !heading.IsGroup ? 1 : 0);
+            if (heading.Kind == HeadingKind.Volume)
+            {
+                insideVolume = true;
+                insideChapter = false;
+            }
+            else if (heading.Kind == HeadingKind.Chapter)
+                insideChapter = true;
+            var subsection = heading.Kind == HeadingKind.Section && insideChapter;
+            var depth = heading.Kind == HeadingKind.Volume ? 0 : (insideVolume ? 1 : 0) + (subsection ? 1 : 0);
+            result[index] = new NovelContentsEntry(heading.Offset, heading.Title, depth, subsection);
         }
         return result;
     }
 
-    private static bool TryReadHeading(ReadOnlySpan<char> line, out bool group)
+    private static ReadOnlySpan<char> UnwrapMarkdownHeading(ReadOnlySpan<char> line)
     {
-        group = false;
+        if (line.IsEmpty || line[0] != '#') return line;
+        int opening = 1;
+        while (opening < line.Length && line[opening] == '#') opening++;
+        if (opening > 6 || opening == line.Length || !char.IsWhiteSpace(line[opening])) return line;
+
+        var text = line[opening..].TrimStart();
+        var closing = text.TrimEnd('#');
+        return closing.Length != text.Length && !closing.IsEmpty && char.IsWhiteSpace(closing[^1])
+            ? closing.TrimEnd()
+            : text;
+    }
+
+    internal static NovelContentsEntry[] Chapters(NovelContentsEntry[] entries) =>
+        entries.Where((entry, index) => !entry.IsSubsection &&
+            (index + 1 == entries.Length || entries[index + 1].IsSubsection || entry.Depth >= entries[index + 1].Depth)).ToArray();
+
+    private static bool TryReadHeading(ReadOnlySpan<char> line, out HeadingKind kind)
+    {
+        kind = HeadingKind.Chapter;
         if (line.Length < 2 || !HeadingInitials.Contains(line[0]) || HasDotLeaders(line) ||
             line.Contains("://", StringComparison.Ordinal) || line.Contains("](", StringComparison.Ordinal) ||
             line.Contains("www.", StringComparison.OrdinalIgnoreCase) || line.Contains("href=", StringComparison.OrdinalIgnoreCase)) return false;
@@ -96,7 +124,12 @@ internal static partial class NovelContents
             var body = counter[digits..].TrimStart();
             if (body.IsEmpty || body[0] is not ('章' or '节' or '節' or '回' or '话' or '話' or '卷' or '巻' or '部' or '篇' or '編'))
                 return false;
-            group = body[0] is '卷' or '巻' or '部';
+            kind = body[0] switch
+            {
+                '卷' or '巻' or '部' => HeadingKind.Volume,
+                '节' or '節' => HeadingKind.Section,
+                _ => HeadingKind.Chapter
+            };
             return IsTitleSuffix(body[1..], english: false);
         }
 
@@ -113,7 +146,7 @@ internal static partial class NovelContents
             var length = 0;
             while (length < body.Length && (IsDecimal(body[length]) || char.IsAsciiLetter(body[length]))) length++;
             if (!IsEnglishNumber(body[..length])) return false;
-            group = name != "Chapter";
+            kind = name == "Chapter" ? HeadingKind.Chapter : HeadingKind.Volume;
             return IsTitleSuffix(body[length..], english: true);
         }
         return false;
