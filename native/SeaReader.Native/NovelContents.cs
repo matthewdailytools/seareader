@@ -11,7 +11,7 @@ internal static partial class NovelContents
     private const int FrontMatterLength = 16 * 1024;
     private const int MaximumEntries = 20_000;
     private const string HeadingInitials = "第序楔引番尾终終后後CPBEcpbe";
-    private const string CjkNumerals = "〇零一二两兩三四五六七八九十百千万萬亿億壹贰貳叁參壱弐参肆伍陆陸柒捌玖拾佰仟廿卅卌";
+    private const string CjkNumerals = "〇○零一二两兩三四五六七八九十百千万萬亿億壹贰貳叁參壱弐参肆伍陆陸柒捌玖拾佰仟廿卅卌";
     private static readonly string[] CjkSpecialHeadings = ["序章", "序言", "楔子", "引子", "番外", "尾声", "尾聲", "终章", "終章", "后记", "後記"];
     private static readonly string[] EnglishSpecialHeadings = ["Prologue", "Epilogue"];
     private static readonly string[] EnglishNumberedHeadings = ["Chapter", "Part", "Book"];

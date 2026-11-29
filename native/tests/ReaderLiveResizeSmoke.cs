@@ -71,6 +71,8 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             await VerifyMaximizeAndRestore();
             await VerifyFullScreenRoundTrip("narrow TXT F11", windowedPaired: false);
+            await VerifyFullScreenRoundTrip("narrow TXT visible full-screen exit", windowedPaired: false, exitWithButton: true);
+            await VerifyFullScreenRoundTrip("narrow TXT Escape full-screen exit", windowedPaired: false, exitWithEscape: true);
             await VerifyAaSettings(narrowLayoutOnly: true);
         }
         await Resize(prefix + "narrow-to-wide", true, wide);
@@ -313,10 +315,12 @@ internal static partial class ReaderStartupSpreadSmoke
                 "Caption double-click restores the original native window rectangle and single-page paper.");
         }
 
-        async Task VerifyFullScreenRoundTrip(string name, bool windowedPaired)
+        async Task VerifyFullScreenRoundTrip(string name, bool windowedPaired, bool exitWithButton = false, bool exitWithEscape = false)
         {
+            var exit = Named<Button>(reader, "ExitReaderFullScreenButton");
             Require(reader.IsActive && !Read<bool>(reader, "IsReaderFullScreen") && Read<bool>(reader, "HasIntegratedReaderCaption"),
                 $"{name} starts in the active native windowed reader.");
+            Require(!exit.IsVisible, $"{name} has no exit-full-screen action in an ordinary reader window.");
             var priorClient = stage.RenderSize;
             var priorPaper = ReadExposedPaper(windowedPaired);
             var priorWindow = ReadPhysicalRectangle(hwnd);
@@ -328,11 +332,29 @@ internal static partial class ReaderStartupSpreadSmoke
                     reader.WindowStyle == WindowStyle.None && reader.ResizeMode == ResizeMode.NoResize &&
                     !Read<bool>(reader, "HasIntegratedReaderCaption") && ReadPhysicalRectangle(hwnd).Equals(monitor), PressF11);
             Require(ReadPhysicalRectangle(hwnd).Equals(monitor), $"{name} fullscreen HWND exactly fills native monitor {monitor}.");
+            if (exitWithButton || exitWithEscape)
+            {
+                Require(!exit.IsVisible, "The full-screen reader begins with quiet controls after entry.");
+                var topGap = new Point(3, 3);
+                Require(!Bounds(stage, paper).Contains(topGap) && !Bounds(stage, facingPaper).Contains(topGap) &&
+                    Call(reader, "ReadHoveredControls", topGap)?.ToString() == "Header",
+                    "The top edge outside both paper leaves is included in the full-screen header reveal area.");
+                Require(primary.IsKeyboardFocusWithin || facing.IsKeyboardFocusWithin,
+                    "Quiet full-screen entry leaves reading focus ready for F6.");
+                PressKey(hwnd, 0x75); // VK_F6
+                await Wait(() => exit.IsVisible && exit.IsEnabled && exit.ActualWidth >= 28 && exit.ActualHeight >= 28,
+                    "Native F6 reveals the direct Exit Full Screen action from quiet full-screen reading", 4);
+                var exitBounds = Bounds(stage, exit);
+                var peer = new ButtonAutomationPeer(exit);
+                Require(new Rect(stage.RenderSize).Contains(exitBounds) && peer.GetName() == "退出全屏" && peer.GetAcceleratorKey() == "F11",
+                    $"The visible exit target is inside the monitor canvas and exposes the exit name and F11 to UI Automation: {exitBounds}.");
+            }
             await ObserveWindowTransition(name + " exit", true, windowedPaired,
                 () => !Read<bool>(reader, "IsReaderFullScreen") && !Read<bool>(reader, "switchingReaderFullScreen") &&
                     Read<bool>(reader, "HasIntegratedReaderCaption") && IsZoomed(hwnd) == zoomed &&
-                    stage.RenderSize == priorClient && ReadPhysicalRectangle(hwnd).Equals(priorWindow), PressF11);
-            Require(ReadExposedPaper(windowedPaired) == priorPaper,
+                    stage.RenderSize == priorClient && ReadPhysicalRectangle(hwnd).Equals(priorWindow),
+                exitWithButton ? () => Invoke(exit) : exitWithEscape ? () => PressKey(hwnd, 0x1b) : PressF11);
+            Require(!exit.IsVisible && ReadExposedPaper(windowedPaired) == priorPaper,
                 $"{name} returns to the latest window rectangle {priorWindow}, paper and visible source {origin}.");
         }
 

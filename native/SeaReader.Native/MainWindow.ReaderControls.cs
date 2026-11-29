@@ -77,12 +77,12 @@ public partial class MainWindow
             ClosePageJump(restoreFocus: true);
         }
         else if (shownPanel != null) ClosePanel();
+        else if (IsReaderFullScreen) await ToggleReaderFullScreenAsync();
         else if (controlsVisible)
         {
             SetControls(false);
             FocusReadingSurface();
         }
-        else if (IsReaderFullScreen) await ToggleReaderFullScreenAsync();
         else if (LineGuideActive && LineGuideHasFocus)
         {
             SetLineGuideMode("off");

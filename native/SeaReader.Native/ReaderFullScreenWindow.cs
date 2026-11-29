@@ -61,10 +61,15 @@ internal sealed class ReaderFullScreenWindow(Window window)
         if (savedWindow is not { } snapshot || source is not { IsDisposed: false } hwndSource) return false;
 
         var handle = hwndSource.Handle;
+        if (!RestoreWindow(handle, snapshot))
+        {
+            window.SetCurrentValue(Window.WindowStyleProperty, WindowStyle.None);
+            window.SetCurrentValue(Window.ResizeModeProperty, ResizeMode.NoResize);
+            return false;
+        }
         Detach();
-        var restored = RestoreWindow(handle, snapshot);
         SetShellFullScreen(handle, false);
-        return restored;
+        return true;
     }
 
     private bool RestoreWindow(nint handle, WindowSnapshot snapshot)
@@ -96,7 +101,11 @@ internal sealed class ReaderFullScreenWindow(Window window)
         finally { pendingFit = null; }
     }
 
-    private void OnWindowClosed(object? sender, EventArgs e) => Detach();
+    private void OnWindowClosed(object? sender, EventArgs e)
+    {
+        if (source is { IsDisposed: false } hwndSource) SetShellFullScreen(hwndSource.Handle, false);
+        Detach();
+    }
 
     private void Detach()
     {

@@ -7,6 +7,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using SeaReader.Native;
@@ -154,6 +155,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 $"Continue Reading now displays {percent}% for the same title at original-source offset {here.FirstOffset}.");
 
             await VerifyHomeContinueRail(fresh, opened, here.FirstOffset, store, manager, entries[4], entries[5], entries[6]);
+            await VerifyDedicatedReaderClose(ManagedWindows().Single(window => !ReferenceEquals(window, opened)),
+                opened, selected, entries[25], store, manager);
         }
         finally
         {
@@ -165,6 +168,107 @@ internal static partial class ReaderStartupSpreadSmoke
 
         bool CollectionVisible(MainWindow library) => Read<long?>(library, "activeLibraryCollectionId") == collection &&
             Named<TextBlock>(library, "LibraryViewTitle").Text == collectionName;
+    }
+
+    private static async Task VerifyDedicatedReaderClose(MainWindow library, MainWindow reader, BookEntry target,
+        BookEntry otherBook, LibraryStore store, object manager)
+    {
+        Require(await (Task<bool>)Call(manager, "OpenReaderAsync", otherBook)!, "A separate book opens in its own dedicated reader window.");
+        var other = ReaderFor(otherBook) ?? throw new InvalidOperationException("The other reader has no live HWND.");
+        var otherHandle = Handle(other);
+        var libraryHandle = Handle(library);
+        var handle = Handle(reader);
+        Require(handle != 0 && otherHandle != 0 && libraryHandle != 0 &&
+            new[] { handle, otherHandle, libraryHandle }.Distinct().Count() == 3,
+            "The target, surviving reader, and library start as three real Windows windows.");
+        var otherSource = ReaderSource(other);
+        await ActivateReader(reader, handle);
+        var normalBounds = ReadPhysicalRectangle(handle);
+        var monitor = ReadPhysicalRectangle(handle, monitor: true);
+        Require(!normalBounds.Equals(monitor), "The original reader placement is an ordinary window smaller than the monitor.");
+        PressKey(handle, 0x7a); // VK_F11
+        await Wait(() => Read<bool>(reader, "IsReaderFullScreen") && !Read<bool>(reader, "switchingReaderFullScreen") &&
+            ReadPhysicalRectangle(handle).Equals(monitor), "The actual target window enters monitor-sized full-screen before closing", 8);
+
+        var beforeTurn = ReaderSource(reader);
+        var edge = Named<Button>(reader, "RightPageEdge");
+        Require(edge.IsEnabled && edge.IsVisible, "The full-screen reader still has an actual forward page edge.");
+        Invoke(edge);
+        await Wait(() => !Read<bool>(reader, "turningPage") && ReaderSource(reader) > beforeTurn,
+            "The real full-screen reader advances to a new source before its window is closed", 6);
+        var source = ReaderSource(reader) ?? throw new InvalidOperationException("Cannot capture the full-screen reading point.");
+
+        var more = Named<Button>(reader, "ReaderToolsButton");
+        if (!more.IsVisible) PressKey(handle, 0x75); // VK_F6
+        await Wait(() => more.IsVisible && more.IsEnabled, "Reading controls reveal the real More launcher in full-screen", 5);
+        Invoke(more);
+        var menu = more.ContextMenu!;
+        await Wait(() => menu.IsOpen && menu.IsVisible && PresentationSource.FromVisual(menu) is HwndSource,
+            "The full-screen reader opens its actual More menu in a private HWND", 5);
+        var close = menu.Items.OfType<MenuItem>().Single(item => item.Name == "ReaderCloseWindowMenu");
+        Require(close.IsEnabled && close.IsVisible && close.InputGestureText == "Ctrl+W",
+            "More exposes its dedicated reader Close Window action and Ctrl+W shortcut during full-screen.");
+        var closeInvoke = (IInvokeProvider)new MenuItemAutomationPeer(close).GetPattern(PatternInterface.Invoke)!;
+        await WaitForClosed(reader, () => { closeInvoke.Invoke(); return Task.CompletedTask; });
+        Require(Handle(reader) == 0 && ReaderFor(target) == null && Survivors(),
+            "Invoking the full-screen Close Window action closes only its dedicated reader and keeps the other two original HWNDs alive.");
+        var saved = await store.GetPositionAsync(target.Id) ?? throw new InvalidOperationException("The closed reader has no saved position.");
+        using (var position = JsonDocument.Parse(saved))
+            Require(position.RootElement.GetProperty("textPosition").GetProperty("sourceOffset").GetInt32() == source,
+                $"Closing the full-screen window flushes its latest source {source} to SQLite.");
+
+        Require(await (Task<bool>)Call(manager, "OpenReaderAsync", target)!, "The real reader manager reopens the closed title from the library session.");
+        var reopened = ReaderFor(target) ?? throw new InvalidOperationException("The closed title did not reopen in a dedicated HWND.");
+        var reopenedHandle = Handle(reopened);
+        var body = Named<RichTextBox>(reopened, "TextList");
+        await Wait(() => !ReferenceEquals(reopened, reader) && reopenedHandle != 0 && !Read<bool>(reopened, "IsReaderFullScreen") &&
+            ReadPhysicalRectangle(reopenedHandle).Equals(normalBounds) && SourceOffset(Call(reopened, "CaptureNavigationLocation")) == source &&
+            SourceOnLeaf(body, Rows(reopened, "visibleRows"), source),
+            "The new reader restores its last windowed rectangle and visibly resumes the page saved at full-screen close", 8);
+        await ActivateReader(reopened, reopenedHandle);
+
+        var aa = Named<Button>(reopened, "AppearanceButton");
+        if (!aa.IsVisible) PressKey(reopenedHandle, 0x75);
+        await Wait(() => aa.IsVisible && aa.IsEnabled, "The reopened reader has its normal Aa title-bar action", 5);
+        Invoke(aa);
+        var popup = Named<Popup>(reopened, "AppearancePopup");
+        var slider = Named<Slider>(reopened, "FontSizeSlider");
+        await Wait(() => popup.IsOpen && slider.IsKeyboardFocusWithin && PresentationSource.FromVisual(slider) is HwndSource,
+            "The opened Aa popup owns real keyboard focus on its separate HWND", 5);
+        var popupHandle = ((HwndSource)PresentationSource.FromVisual(slider)!).Handle;
+        Require(popupHandle != reopenedHandle, "The close shortcut is sent to the actual settings-popup HWND.");
+        await WaitForClosed(reopened, () => ModifiedKey(reopened, popupHandle, Key.W, ModifierKeys.Control));
+        Require(Handle(reopened) == 0 && ReaderFor(target) == null && Survivors(),
+            "Native Ctrl+W from the focused Aa popup closes only the owning reader and keeps the library and other reader open.");
+
+        MainWindow? ReaderFor(BookEntry book) => Application.Current.Windows.OfType<MainWindow>().SingleOrDefault(window =>
+            ReferenceEquals(Read<object?>(window, "readingWindows"), manager) && Read<BookEntry?>(window, "book")?.Id == book.Id);
+
+        bool Survivors() => !Application.Current.Dispatcher.HasShutdownStarted && Application.Current.Windows.OfType<MainWindow>().Contains(library) &&
+            Handle(library) == libraryHandle && Handle(other) == otherHandle && ReferenceEquals(ReaderFor(otherBook), other) && ReaderSource(other) == otherSource;
+
+        static async Task ActivateReader(MainWindow window, nint hwnd)
+        {
+            window.Activate();
+            if (!window.IsActive) SetActiveWindow(hwnd);
+            if (!window.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            Call(window, "FocusReadingSurface");
+            await Wait(() => window.IsActive && Named<RichTextBox>(window, "TextList").IsKeyboardFocusWithin,
+                "The exact reader HWND is active and its body accepts the native keyboard shortcut", 4);
+        }
+
+        static async Task WaitForClosed(MainWindow window, Func<Task> closeIt)
+        {
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnClosed(object? sender, EventArgs e) => closed.TrySetResult();
+            window.Closed += OnClosed;
+            try
+            {
+                await closeIt();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(8));
+            }
+            finally { window.Closed -= OnClosed; }
+        }
     }
 
     private static async Task VerifyHomeContinueRail(MainWindow library, MainWindow reader, int source, LibraryStore store,

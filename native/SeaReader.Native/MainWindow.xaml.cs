@@ -185,6 +185,7 @@ public partial class MainWindow : Window
         readingWindows?.RememberLibraryBrowse(this);
         SaveCurrentPosition();
         closing = true;
+        CancelPendingReaderFullScreen();
         ResetReaderFlowSwitch();
         ResetNativeReaderResize();
         var windowPlacementWrite = SaveReaderWindowPlacementAsync();
@@ -1225,12 +1226,7 @@ public partial class MainWindow : Window
                 await PickBookFilesAsync(openInReader: book != null);
             return;
         }
-        if (readingWindows != null && modifiers == ModifierKeys.Control && e.Key == Key.W)
-        {
-            e.Handled = true;
-            if (!e.IsRepeat) Close();
-            return;
-        }
+        if (HandleWindowCloseShortcut(e, modifiers)) return;
         if (isDedicatedReader && modifiers == ModifierKeys.Control && e.Key == Key.L)
         {
             e.Handled = true;

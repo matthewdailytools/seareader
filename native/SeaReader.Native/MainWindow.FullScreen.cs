@@ -10,21 +10,32 @@ public partial class MainWindow
     private readonly record struct PdfFullScreenLocation(IPageBook Document, int Page, string Zoom, double X, double Y);
     private ReaderFullScreenWindow? readerFullScreen;
     private bool switchingReaderFullScreen;
+    private DispatcherTimer? readerFullScreenRetry;
+    private CancellationTokenSource? pendingReaderFullScreen;
     private (ReaderLocation Windowed, ReaderLocation FullScreen)? continuousFullScreenLocation;
     private (PdfFullScreenLocation Windowed, PdfFullScreenLocation FullScreen)? pdfFullScreenLocation;
 
     private bool IsReaderFullScreen => readerFullScreen?.IsActive == true;
+    private bool ReaderFullScreenChangeBlocked => readerResize != null || moving || turningPage || seekingPosition ||
+        verticalReflowing || verticalScrolling;
 
     private async void OnToggleReaderFullScreen(object sender, RoutedEventArgs e) => await ToggleReaderFullScreenAsync();
 
     private async Task ToggleReaderFullScreenAsync()
     {
-        if (book is not { } opened || reading is not { } session || closing || readerResize != null || moving || turningPage ||
-            seekingPosition || switchingReaderFullScreen || verticalReflowing || verticalScrolling) return;
+        if (book is not { } opened || reading is not { } session || closing || switchingReaderFullScreen) return;
+        if (ReaderFullScreenChangeBlocked)
+        {
+            pendingReaderFullScreen = session;
+            (readerFullScreenRetry ??= CreateTimer(80, RetryReaderFullScreen)).Start();
+            return;
+        }
+        CancelPendingReaderFullScreen();
 
         var entering = !IsReaderFullScreen;
         var vertical = HasVerticalEpub;
-        var textLocation = text == null ? (ReaderLocation?)null : vertical ? CaptureReaderLocation() : CaptureLayoutLocation();
+        var textLocation = text == null ? (ReaderLocation?)null : vertical ? CaptureReaderLocation() :
+            continuous ? CaptureContinuousLocation() : CaptureLayoutLocation();
         var pdfLocation = ReadPdfFullScreenLocation();
         var restoreWindowedScroll = false;
         if (!entering)
@@ -45,6 +56,7 @@ public partial class MainWindow
         NativeReaderResize? resize = null;
         var finishStarted = false;
 
+        if (entering) readerWindowPlacement?.Capture();
         switchingReaderFullScreen = true;
         try
         {
@@ -106,9 +118,9 @@ public partial class MainWindow
             }
             else if (continuous && textLocation is { } scrollPosition)
             {
-                await RestoreReaderLocationAsync(scrollPosition);
+                await RestoreNavigationLocationAsync(scrollPosition);
                 if (entering && ReferenceEquals(book, opened) && ReferenceEquals(reading, session))
-                    continuousFullScreenLocation = (scrollPosition, CaptureReaderLocation());
+                    continuousFullScreenLocation = (scrollPosition, CaptureContinuousLocation());
             }
             else if (resize != null)
             {
@@ -139,10 +151,28 @@ public partial class MainWindow
 
     private void LeaveReaderFullScreen()
     {
+        CancelPendingReaderFullScreen();
         ResetFullScreenLocations();
         if (!IsReaderFullScreen) return;
         if (!readerFullScreen!.Exit()) ShowStatus("暂时无法恢复窗口。");
         UpdateReaderFullScreenControls();
+    }
+
+    private async void RetryReaderFullScreen()
+    {
+        if (pendingReaderFullScreen == null || !ReferenceEquals(pendingReaderFullScreen, reading) || closing)
+        {
+            CancelPendingReaderFullScreen();
+            return;
+        }
+        if (ReaderFullScreenChangeBlocked || switchingReaderFullScreen) readerFullScreenRetry?.Start();
+        else await ToggleReaderFullScreenAsync();
+    }
+
+    private void CancelPendingReaderFullScreen()
+    {
+        pendingReaderFullScreen = null;
+        readerFullScreenRetry?.Stop();
     }
 
     private void ResetFullScreenLocations()

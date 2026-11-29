@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 
 namespace SeaReader.Native;
 
@@ -46,6 +47,7 @@ public partial class MainWindow
         isDedicatedReader = dedicatedBook != null;
         if (dedicatedBook == null) return;
 
+        ReaderCloseWindowMenu.Visibility = Visibility.Visible;
         if (!dedicatedBook.Format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
             Width = ReaderPageGeometry.DefaultReaderWindowWidth;
         var display = dedicatedBook.Display;
@@ -55,6 +57,24 @@ public partial class MainWindow
         LibrarySurface.Visibility = Visibility.Collapsed;
         ReaderLibraryButton.ToolTip = "打开书库窗口（Ctrl+L）";
         AutomationProperties.SetAcceleratorKey(ReaderLibraryButton, "Ctrl+L");
+    }
+
+    private bool HandleWindowCloseShortcut(KeyEventArgs e, ModifierKeys modifiers)
+    {
+        if (readingWindows == null || modifiers != ModifierKeys.Control || e.Key != Key.W) return false;
+        e.Handled = true;
+        if (!e.IsRepeat) CloseActiveReaderWindow();
+        return true;
+    }
+
+    private void OnCloseReaderWindow(object sender, RoutedEventArgs e) => CloseActiveReaderWindow();
+
+    private void CloseActiveReaderWindow()
+    {
+        if (closing) return;
+        ReaderToolsButton.ContextMenu.IsOpen = false;
+        AppearancePopup.IsOpen = false;
+        Close();
     }
 
     internal async Task<bool> OpenDedicatedBookAsync(BookEntry entry)

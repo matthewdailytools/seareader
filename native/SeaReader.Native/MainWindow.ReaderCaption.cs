@@ -203,8 +203,8 @@ public partial class MainWindow
         return 0;
     }
 
-    private bool IsReaderCaptionHoverTarget(Point point) => HasIntegratedReaderCaption &&
-        point.X >= 0 && point.X < ReaderSurface.ActualWidth - readerCaptionButtonsInset &&
+    private bool IsReaderCaptionHoverTarget(Point point) => (HasIntegratedReaderCaption || IsReaderFullScreen) &&
+        point.X >= 0 && point.X < ReaderSurface.ActualWidth - (HasIntegratedReaderCaption ? readerCaptionButtonsInset : 0) &&
         point.Y >= 0 && point.Y < ReaderCaptionHeight;
 
     private bool IsReaderCaptionToolsBridge(Point point) => splitReaderCaption && HeaderControlsVisible &&

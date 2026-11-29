@@ -1456,6 +1456,8 @@
                                         <MenuItem x:Name="EncodingMenu" Header="文本编码" Tag="Encoding" Click="OnPanelButton"/>
                                         <Separator/>
                                         <MenuItem x:Name="ReaderFullScreenMenu" Header="全屏阅读" InputGestureText="F11" Click="OnToggleReaderFullScreen"/>
+                                        <MenuItem x:Name="ReaderCloseWindowMenu" Header="关闭阅读窗口" InputGestureText="Ctrl+W"
+                                                  AutomationProperties.AcceleratorKey="Ctrl+W" Visibility="Collapsed" Click="OnCloseReaderWindow"/>
                                         <MenuItem Header="隐藏工具" Click="OnHideControls"/>
                                     </ContextMenu>
                                 </Button.ContextMenu>
