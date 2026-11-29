@@ -94,8 +94,8 @@
                                         </Grid>
                                         <TextBlock Text="{Binding Label}" FontSize="12" HorizontalAlignment="Center"
                                                    AutomationProperties.Name="{Binding Description}"/>
-                                        <TextBlock Text="{Binding Summary}" FontSize="11" HorizontalAlignment="Center"
-                                                   Foreground="{DynamicResource LibraryQuiet}"/>
+                                        <TextBlock Text="{Binding Summary}" FontSize="11" TextAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" Foreground="{DynamicResource LibraryQuiet}"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -110,8 +110,6 @@
                                    TextWrapping="Wrap" Margin="0,4,0,10"/>
                         <ProgressBar x:Name="AnnualProgress" Style="{StaticResource GoalProgress}"
                                      AutomationProperties.Name="年度读完目标完成比例"/>
-                        <TextBlock Text="按升级后标为「已读完」的日期统计，关闭阅读计时仍可记录。"
-                                   Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource GoalsSection}">

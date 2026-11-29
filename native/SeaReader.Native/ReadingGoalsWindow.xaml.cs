@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace SeaReader.Native;
 
@@ -49,7 +50,9 @@ public partial class ReadingGoalsPage : UserControl
         if (!TryReadGoal(AnnualBooksInput, 9999, "年度目标请输入 1 到 9999 本。", out int books)) return;
 
         var settings = new ReadingGoalsSettings(EnableReadingGoals.IsChecked == true, minutes, books, IncludePdfReading.IsChecked == true);
+        var returnToSave = SaveReadingGoalsButton.IsKeyboardFocused;
         GoalsContent.IsEnabled = SaveReadingGoalsButton.IsEnabled = false;
+        var pendingFocus = Keyboard.FocusedElement;
         try
         {
             if (await save(settings) is { } current)
@@ -59,7 +62,13 @@ public partial class ReadingGoalsPage : UserControl
             }
             else SetStatus("未能保存阅读目标，请重试。");
         }
-        finally { GoalsContent.IsEnabled = SaveReadingGoalsButton.IsEnabled = true; }
+        finally
+        {
+            GoalsContent.IsEnabled = SaveReadingGoalsButton.IsEnabled = true;
+            if (returnToSave && IsVisible && Window.GetWindow(this)?.IsActive == true &&
+                ReferenceEquals(pendingFocus, Keyboard.FocusedElement))
+                SaveReadingGoalsButton.Focus();
+        }
     }
 
     private bool TryReadGoal(TextBox input, int maximum, string error, out int value)
@@ -69,6 +78,7 @@ public partial class ReadingGoalsPage : UserControl
         SetStatus(error);
         GoalsSettingsExpander.IsExpanded = true;
         GoalsSettingsExpander.UpdateLayout();
+        input.BringIntoView();
         input.Focus();
         input.SelectAll();
         return false;

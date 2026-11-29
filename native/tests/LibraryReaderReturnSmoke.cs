@@ -675,16 +675,25 @@ internal static partial class ReaderStartupSpreadSmoke
                     "Reading Goals shares the library HWND and displays the same SQLite daily goal, elapsed reading and tracking setting.");
                 if (withKeyboard)
                 {
+                    var dailyInput = Named<TextBox>(goalsPage, "DailyMinutesInput");
+                    var goalScroll = Named<ScrollViewer>(goalsPage, "GoalsContent");
+                    dailyInput.Text = "0";
+                    Invoke(Named<Button>(goalsPage, "SaveReadingGoalsButton"));
+                    await Wait(() => dailyInput.IsKeyboardFocused && dailyInput.SelectedText == "0" &&
+                        goalScroll.VerticalOffset > 0 && Named<TextBlock>(goalsPage, "SettingsStatus").Text.Contains("1440"),
+                        "Invalid input expands and scrolls into the narrow in-window editor with focus and selection", 5);
                     Require(Named<Button>(goalsPage, "CancelReadingGoalsButton").Focus(), "The in-window Cancel control accepts focus.");
                     PressKey(hwnd, 0x1b);
                 }
                 else
                 {
-                    Invoke(Named<Button>(goalsPage, "SaveReadingGoalsButton"));
+                    var saveButton = Named<Button>(goalsPage, "SaveReadingGoalsButton");
+                    Require(saveButton.Focus(), "The in-window Save action accepts keyboard focus.");
+                    PressKey(hwnd, 0x0d);
                     var status = Named<TextBlock>(goalsPage, "SettingsStatus");
                     await Wait(() => status.IsVisible && status.Text == "已保存阅读目标。" &&
-                        ReferenceEquals(host.Content, goalsPage) && HasLibraryHandle(goalsPage),
-                        "The real Save button confirms the update and leaves Reading Goals open in the library", 5);
+                        ReferenceEquals(host.Content, goalsPage) && HasLibraryHandle(goalsPage) && saveButton.IsKeyboardFocused,
+                        "Keyboard Save confirms the update and restores focus inside the in-window Reading Goals page", 5);
                     Invoke(back);
                 }
                 await Wait(() => library.IsActive && shortcut.IsKeyboardFocused && !host.IsVisible && section.IsVisible,
