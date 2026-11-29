@@ -124,6 +124,7 @@ internal static partial class ReaderStartupSpreadSmoke
                         $"paired={DisplayedPair()}, primary gate={gate.CurrentCount}.", error);
                 }
                 var retained = capture!.Result!;
+                var retainedRevision = Read<long>(reader, "verticalTurnRevision");
                 Require(HasVerticalInk(retained, paired: DisplayedPair()), $"{phase} starts with visible text in the captured reading paper.");
 
                 var coveredFrames = 0;
@@ -140,11 +141,27 @@ internal static partial class ReaderStartupSpreadSmoke
                     lastFrame = rendered.RenderingTime;
                     if (Painted(cover))
                     {
-                        if (!Painted(image) || !ReferenceEquals(image.Source, retained) ||
-                            cover.Background is not SolidColorBrush { Color.A: 255, Opacity: 1 } || cover.Opacity < 1 ||
-                            Panel.GetZIndex(cover) <= Panel.GetZIndex(Named<FrameworkElement>(reader, "PaperFrame")) ||
-                            !Bounds(lane, cover).Contains(Bounds(lane, paper)))
-                            failure = "The retained paper is not the opaque cached browser raster above the live leaf.";
+                        var paintedImage = Painted(image);
+                        var cachedSource = ReferenceEquals(image.Source, retained);
+                        var opaqueBackground = cover.Background is SolidColorBrush { Color.A: 255, Opacity: 1 };
+                        var coverZ = Panel.GetZIndex(cover);
+                        var paperZ = Panel.GetZIndex(Named<FrameworkElement>(reader, "PaperFrame"));
+                        var coverBounds = Bounds(lane, cover);
+                        var paperBounds = Bounds(lane, paper);
+                        var coversPaper = coverBounds.Contains(paperBounds);
+                        if (!paintedImage || !cachedSource || !opaqueBackground || cover.Opacity < 1 || coverZ <= paperZ || !coversPaper)
+                        {
+                            var snapshot = Read<object?>(reader, "verticalTurnSnapshot");
+                            var snapshotKey = Call(reader, "ReadVerticalSnapshotKey");
+                            var matchingKey = snapshot != null && Equals(Read<object>(snapshot, "Item1"), snapshotKey);
+                            var snapshotTask = snapshot == null ? null : Read<Task<BitmapSource?>>(snapshot, "Item2");
+                            failure = $"The retained paper is not the opaque cached browser raster above the live leaf. " +
+                                $"Image painted={paintedImage}, source={image.Source?.GetType().Name ?? "null"}, matches cached source={cachedSource}, " +
+                                $"opaque background={opaqueBackground}, cover opacity={cover.Opacity}, cover Z={coverZ}, paper Z={paperZ}, " +
+                                $"cover bounds={coverBounds}, paper bounds={paperBounds}, contains paper={coversPaper}, " +
+                                $"snapshot revision={retainedRevision}→{Read<long>(reader, "verticalTurnRevision")}, " +
+                                $"current key available={snapshotKey != null}, cache key matches={matchingKey}, cache task={snapshotTask?.Status}.";
+                        }
                         coveredFrames++;
                         started = true;
                     }

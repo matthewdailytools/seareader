@@ -265,8 +265,11 @@ public partial class MainWindow
                 var finished = new VerticalPaintedMarks(view, opened, index, address, source, shown);
                 if (facing) facingVerticalPaintedMarks = finished;
                 else primaryVerticalPaintedMarks = finished;
-                InvalidateVerticalTurnSnapshot();
-                QueueVerticalTurnSnapshot();
+                if (shown > 0 || painted is { Count: > 0 })
+                {
+                    InvalidateVerticalTurnSnapshot();
+                    QueueVerticalTurnSnapshot();
+                }
             }
             catch (OperationCanceledException) { }
             catch (Exception error) when (error is InvalidOperationException or COMException or System.Text.Json.JsonException)

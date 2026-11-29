@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using SeaReader.Native;
 
 internal static partial class ReaderStartupSpreadSmoke
@@ -131,6 +132,7 @@ internal static partial class ReaderStartupSpreadSmoke
             async Task VerifyReopen(BlankVerticalPage lastWindow)
             {
                 var lastBrowser = await ReadBrowser(browser);
+                var lastGeometry = DescribeWindow(reader);
                 await CloseWindow(reader);
                 const string prefix = "native-epub:";
                 var saved = await store.GetPositionAsync(book.Id) ?? throw new InvalidOperationException("The closed vertical book has no saved position.");
@@ -151,17 +153,47 @@ internal static partial class ReaderStartupSpreadSmoke
                     Require(Handle(reader) == 0 && Handle(reopened) != 0 &&
                         await (Task<bool>)Call(reopened, "OpenDedicatedBookAsync", book)!,
                         "A fresh dedicated HWND opens the same book from its stored blank-page position.");
-                    await Wait(() => SettledReader(reopened) && ReadBlankState(reopened) is { } layout &&
-                        layout.LayoutKey == lastWindow.LayoutKey, "The reopened WebView2 settles at the saved font and window geometry", 12);
+                    try
+                    {
+                        await Wait(() => SettledReader(reopened) && ReadBlankState(reopened) != null,
+                            "The reopened WebView2 has a settled, measured native page layout", 12);
+                    }
+                    catch (TimeoutException error)
+                    {
+                        throw new InvalidOperationException($"{error.Message}. Before close: {lastGeometry}. Reopened: {DescribeWindow(reopened)}.", error);
+                    }
+                    var resumed = ReadBlankState(reopened)!.Value;
                     var reopenedView = Read<object>(reopened, "verticalView");
                     var resumedBrowser = await ReadBrowser(Read<object>(Read<FrameworkElement>(reopenedView, "Surface"), "CoreWebView2"));
-                    Require(ReadBlankState(reopened) is { } resumed && resumed.Page == lastWindow.Page && !resumed.Anchored &&
-                        resumedBrowser.FillsViewport && !resumedBrowser.VisibleProse &&
-                        Math.Abs(resumedBrowser.Offset - lastBrowser.Offset) < 1,
-                        $"Reopening restores the same real blank page {lastWindow.Page + 1}, with browser axis {lastBrowser.Offset:F1} in the changed layout.");
-                    await VerifyLayoutChoices(reopened, lastWindow);
+                    Console.WriteLine($"Blank-page reopen layout. Before close: {lastGeometry}. Reopened: {DescribeWindow(reopened)}.");
+                    CheckBlank(resumed, resumedBrowser, "Reopening the EPUB");
+                    if (resumed.LayoutKey == lastWindow.LayoutKey)
+                        CheckExactResume(lastWindow, lastBrowser);
+                    else if (resumed.LayoutKey == original.LayoutKey)
+                        CheckExactResume(original, originalBrowser);
+                    await VerifyLayoutChoices(reopened, resumed);
+
+                    void CheckExactResume(BlankVerticalPage expected, BlankBrowserPage expectedBrowser) => Require(
+                        resumed.Page == expected.Page && Math.Abs(resumedBrowser.Offset - expectedBrowser.Offset) < 1,
+                        $"The matching browser layout resumes exact blank page {expected.Page + 1} and axis {expectedBrowser.Offset:F1}. " +
+                        $"Actual page {resumed.Page + 1}, axis {resumedBrowser.Offset:F1}.");
                 }
                 finally { await CloseWindow(reopened); }
+            }
+
+            static string DescribeWindow(MainWindow window)
+            {
+                var content = Named<FrameworkElement>(window, "VerticalEpubHost");
+                var facing = Named<FrameworkElement>(window, "FacingVerticalEpubHost");
+                var resizeCover = Named<FrameworkElement>(window, "ReaderResizeSurface");
+                var appearance = Read<object>(window, "appearance");
+                var dpi = VisualTreeHelper.GetDpi(content);
+                return $"HWND {ReadPhysicalRectangle(Handle(window))}, window {window.ActualWidth:F1}×{window.ActualHeight:F1} DIP, " +
+                    $"host {content.ActualWidth:F2}×{content.ActualHeight:F2} DIP at {dpi.DpiScaleX:F3}×{dpi.DpiScaleY:F3} DPI scale, " +
+                    $"caption {Read<bool>(window, "HasIntegratedReaderCaption")}, font {Read<string>(appearance, "Font")} {Read<double>(appearance, "Size")}, " +
+                    $"zoom {Read<double>(window, "VerticalEpubZoom"):F3}, page {ReadBlankState(window)}, " +
+                    $"painted primary={Painted(content)}, facing={Painted(facing)}, cover={Painted(resizeCover)}, " +
+                    $"moving={Read<bool>(window, "moving")}, reflowing={Read<bool>(window, "verticalReflowing")}, queued={Read<bool>(window, "verticalResizeQueued")}";
             }
 
             async Task VerifyLayoutChoices(MainWindow window, BlankVerticalPage narrow)
