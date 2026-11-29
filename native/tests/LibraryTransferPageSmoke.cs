@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using SeaReader.Native;
@@ -184,6 +185,35 @@ internal static partial class ReaderStartupSpreadSmoke
             Invoke(Named<Button>(transfer, "ConfirmClearDownloadsButton"));
             await Wait(() => queue.Items.Count == 0 && !confirmation.IsVisible, "The inline confirmation clears completed downloads", 6);
             Require((await store.ListAsync()).Any(entry => entry.Id == imported.Id), "Clearing downloads preserves the imported library book.");
+            clearLauncher.ApplyTemplate();
+            var clearSurface = (Border)clearLauncher.Template.FindName("TransferButtonSurface", clearLauncher);
+            Require(!clearLauncher.IsEnabled && Equals(clearSurface.Background, transfer.FindResource("LibraryPaper")),
+                "Disabled download actions use the current library surface instead of a light system fill.");
+            var format = Named<ComboBox>(transfer, "DownloadFormat");
+            Require(format.Focus(), "The themed download format selector accepts keyboard focus.");
+            PressKey(hwnd, 0x28); // VK_DOWN selects EPUB.
+            await Wait(() => Equals(format.SelectedValue, "epub"), "The keyboard selects EPUB in the themed picker", 5);
+            PressKey(hwnd, 0x73); // VK_F4 opens the native combo box.
+            var popup = (Popup)format.Template.FindName("PART_Popup", format);
+            await Wait(() => format.IsDropDownOpen && popup.Child is { IsVisible: true } child &&
+                PresentationSource.FromVisual(child) is HwndSource &&
+                format.ItemContainerGenerator.ContainerFromIndex(1) is ComboBoxItem { IsKeyboardFocusWithin: true },
+                "F4 opens the themed format list and focuses the selected EPUB item", 5);
+            var formatHandle = ((HwndSource)PresentationSource.FromVisual(popup.Child)!).Handle;
+            var epubOption = (ComboBoxItem)format.Items[1];
+            var epubSurface = (Border)epubOption.Template.FindName("TransferFormatOption", epubOption);
+            Require(Equals(epubSurface.Background, transfer.FindResource("LibrarySelection")),
+                "The selected format uses the book library selection surface in the open dropdown.");
+            PressKey(formatHandle, 0x28);
+            await Wait(() => format.ItemContainerGenerator.ContainerFromIndex(2) is ComboBoxItem { IsKeyboardFocusWithin: true },
+                "Down moves focus from EPUB to PDF in the open dropdown", 5);
+            var pdfOption = (ComboBoxItem)format.Items[2];
+            var pdfSurface = (Border)pdfOption.Template.FindName("TransferFormatOption", pdfOption);
+            Require(Equals(pdfSurface.BorderBrush, transfer.FindResource("LibraryAccent")),
+                "The focused format option uses the book library accent outline.");
+            PressKey(formatHandle, 0x0d);
+            await Wait(() => !format.IsDropDownOpen && Equals(format.SelectedValue, "pdf"),
+                "Enter commits PDF and closes the dropdown", 5);
 
             Invoke(subscriptions);
             await Wait(() => heading.Text == "订阅" && ReferenceEquals(host.Content, transfer) &&

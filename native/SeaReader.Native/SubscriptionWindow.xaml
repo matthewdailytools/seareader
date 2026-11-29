@@ -11,6 +11,101 @@
             <Setter Property="Background" Value="{DynamicResource LibraryPaper}" />
             <Setter Property="Foreground" Value="{DynamicResource LibraryInk}" />
             <Setter Property="BorderBrush" Value="{DynamicResource LibraryRule}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TransferButtonSurface" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TransferButtonSurface" Property="Background" Value="{DynamicResource LibrarySelection}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="TransferButtonSurface" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="TransferButtonSurface" Property="Background" Value="{DynamicResource LibraryPaper}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource LibraryQuiet}"/>
+                                <Setter TargetName="TransferButtonSurface" Property="Opacity" Value="0.6"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TransferFormatPicker" TargetType="ComboBox">
+            <Setter Property="MaxDropDownHeight" Value="240"/>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Padding" Value="8,4"/>
+                        <Setter Property="Foreground" Value="{DynamicResource LibraryInk}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="TransferFormatOption" Background="Transparent" BorderBrush="Transparent"
+                                            BorderThickness="1" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="TransferFormatOption" Property="Background" Value="{DynamicResource LibrarySelection}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="TransferFormatOption" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="TransferFormatToggle" Focusable="False" IsTabStop="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                          Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="1" CornerRadius="5"/>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <StackPanel Orientation="Horizontal" Margin="8,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                <ContentPresenter Content="{TemplateBinding SelectionBoxItem}"
+                                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                                <TextBlock Text="⌄" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <Popup x:Name="PART_Popup" Placement="Bottom"
+                                   PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                   IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <Border Background="{DynamicResource LibraryPaper}" BorderBrush="{DynamicResource LibraryRule}"
+                                        BorderThickness="1" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter x:Name="ItemsPresenter" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TransferFormatToggle" Property="Background" Value="{DynamicResource LibrarySelection}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="TransferFormatToggle" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="ListBox">
             <Setter Property="Background" Value="{DynamicResource LibraryPaper}" />
@@ -139,6 +234,7 @@
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Click="OnAddDownload" Margin="0,0,0,6">加入下载</Button>
                     <ComboBox x:Name="DownloadFormat" DockPanel.Dock="Right" SelectedValuePath="Tag" SelectedIndex="0"
+                              Style="{StaticResource TransferFormatPicker}"
                               AutomationProperties.Name="下载格式" Margin="0,0,7,6" Padding="5,3"
                               Background="{DynamicResource LibraryPaper}" Foreground="{DynamicResource LibraryInk}"
                               BorderBrush="{DynamicResource LibraryRule}">
