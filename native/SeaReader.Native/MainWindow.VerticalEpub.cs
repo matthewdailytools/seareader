@@ -309,8 +309,9 @@ public partial class MainWindow
         return true;
     }
 
-    private async Task<bool> RestoreVerticalEpubLocationAsync(ReaderLocation location, int index, CancellationToken navigationToken)
+    private async Task<bool> RestoreVerticalEpubLocationAsync(ReaderLocation location, int index, VerticalSeekRequest request)
     {
+        var navigationToken = request.AdmissionToken;
         if (reading is not { } session || navigationToken.IsCancellationRequested) return false;
         var changedChapter = index != chapter;
         if (changedChapter)
@@ -320,28 +321,25 @@ public partial class MainWindow
             if (navigationToken.IsCancellationRequested || chapter != index || !ReferenceEquals(reading, session)) return false;
         }
         if (verticalState is not { } state || verticalView is not { } view) return changedChapter;
+        var token = session.Token;
+        Task<VerticalEpubState?> operation;
         if (CanRestoreVerticalScroll(state, location.VerticalScroll, location.VerticalAnchor))
-            return await ApplyVerticalEpubStateAsync(view.SeekProgressAsync(location.VerticalScroll!.Progress, session.Token), session, index);
-        if (location.VerticalAnchor is { } anchor)
-            return await ApplyVerticalEpubStateAsync(view.SeekAsync(anchor, session.Token), session, index);
-        if (location.UnanchoredVerticalPage is { } page && !state.IsContinuous && page.LayoutKey == state.LayoutKey &&
+            operation = view.SeekProgressAsync(location.VerticalScroll!.Progress, token, request);
+        else if (location.VerticalAnchor is { } anchor)
+            operation = view.SeekAsync(anchor, token, request);
+        else if (location.UnanchoredVerticalPage is { } page && !state.IsContinuous && page.LayoutKey == state.LayoutKey &&
             page.Page < state.PageCount)
-            return await ApplyVerticalEpubStateAsync(view.SeekPageAsync(page.Page, session.Token), session, index);
-        if (location.VerticalFragment is { Length: > 0 } fragment)
-            return await ApplyVerticalEpubStateAsync(view.SeekFragmentAsync(fragment, session.Token), session, index);
-        if (location.VerticalQuery is { Length: > 0 } query)
-        {
-            var moved = await ApplyVerticalEpubStateAsync(view.SeekSearchMatchAsync(query, location.VerticalOccurrence, session.Token),
-                session, index);
-            if (moved && IsFacingVerticalPage && facingVerticalView is { } facing)
-                await facing.MarkSearchMatchAsync(query, location.VerticalOccurrence, session.Token);
-            return moved;
-        }
-        if (location.Offset == 0)
-            return await ApplyVerticalEpubStateAsync(HasVerticalScroll ? view.SeekProgressAsync(0, session.Token) :
-                view.SeekPageAsync(0, session.Token), session, index);
-        return changedChapter ||
-            ReadLegacyVerticalLocation(LegacyVerticalSourceOffset(location.Offset, location.TextPosition)) is { } legacy &&
-            await ApplyVerticalEpubStateAsync(view.SeekTextAsync(legacy.Query, legacy.Occurrence, session.Token), session, index);
+            operation = view.SeekPageAsync(page.Page, token, request);
+        else if (location.VerticalFragment is { Length: > 0 } fragment)
+            operation = view.SeekFragmentAsync(fragment, token, request);
+        else if (location.VerticalQuery is { Length: > 0 } query)
+            operation = view.SeekSearchMatchAsync(query, location.VerticalOccurrence, token, request);
+        else if (location.Offset == 0)
+            operation = HasVerticalScroll ? view.SeekProgressAsync(0, token, request) : view.SeekPageAsync(0, token, request);
+        else if (!changedChapter && ReadLegacyVerticalLocation(LegacyVerticalSourceOffset(location.Offset, location.TextPosition)) is { } legacy)
+            operation = view.SeekTextAsync(legacy.Query, legacy.Occurrence, token, request);
+        else return changedChapter;
+
+        return await ApplyVerticalEpubStateAsync(operation, session, index, navigationToken);
     }
 }

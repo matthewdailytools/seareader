@@ -10,7 +10,9 @@ using SeaReader.Native;
 
 internal static partial class ReaderStartupSpreadSmoke
 {
-    private readonly record struct BrowserBookViewport(double Left, double Top, double Extent, string Mode);
+    private const string VerticalTextQuery = "青銅の羅針盤";
+    private readonly record struct BrowserBookViewport(double Left, double Top, double Extent, string Mode,
+        bool HighlightRegistered, string HighlightText, bool HighlightVisible);
 
     private static async Task VerifyVerticalSearch(string scratch)
     {
@@ -75,19 +77,10 @@ internal static partial class ReaderStartupSpreadSmoke
 
             const int target = 3;
             await FocusResult(target);
-            await CancelWhileBrowserHeld("Escape", () => PressKey(hwnd, 0x1b),
+            await CancelWhileBrowserHeld("Escape from numeric search", () => PressKey(hwnd, 0x1b),
                 () => !panel.IsVisible && host.IsKeyboardFocusWithin);
             await FocusResult(target);
-            const string replacement = "別の検索語";
-            await CancelWhileBrowserHeld("Editing the query", () =>
-            {
-                search.Focus();
-                search.Text = replacement;
-                Require(panel.IsVisible && search.IsKeyboardFocused && results.Items.Count == 0,
-                    "Editing the actual query keeps Search open and removes the obsolete numbered result.");
-            }, () => panel.IsVisible && search.IsKeyboardFocused && search.Text == replacement && results.Items.Count == 0);
-            PressKey(hwnd, 0x1b);
-            await Wait(() => !panel.IsVisible && host.IsKeyboardFocusWithin, "Closing the edited search restores vertical body focus", 5);
+            await CancelByEditing("Editing the numeric query");
 
             await FocusResult(target);
             PressKey(hwnd, 0x0d);
@@ -107,46 +100,114 @@ internal static partial class ReaderStartupSpreadSmoke
             await (Task)Call(reader, "FlushPositionAsync")!;
             Require(await store.GetPositionAsync(book.Id) == saved, "Back also restores the original saved vertical reading anchor.");
 
-            async Task FocusResult(int page)
+            await FocusTextResult();
+            await CancelWhileBrowserHeld("Escape from a vertical text result", () => PressKey(hwnd, 0x1b),
+                () => !panel.IsVisible && host.IsKeyboardFocusWithin);
+            await FocusTextResult();
+            await CancelByEditing("Editing the vertical text query");
+
+            await FocusTextResult();
+            PressKey(hwnd, 0x0d);
+            await Wait(() => !Busy() && Page() > target && !panel.IsVisible && host.IsKeyboardFocusWithin && back.IsVisible && !forward.IsVisible,
+                "The accepted text result visits the distant actual authored page and records a Back action", 8);
+            var textDestination = await Viewport();
+            var markDeadline = DateTime.UtcNow.AddSeconds(5);
+            while (!textDestination.HighlightVisible && DateTime.UtcNow < markDeadline)
+            {
+                await Task.Delay(25);
+                textDestination = await Viewport();
+            }
+            Require(Math.Abs(textDestination.Left - original.Left) > 20 && textDestination.HighlightRegistered &&
+                textDestination.HighlightText == VerticalTextQuery && textDestination.HighlightVisible,
+                $"The actual distant WebView page registers and visibly paints the exact text match range: {textDestination}.");
+            await (Task)Call(reader, "FlushPositionAsync")!;
+            Require(await store.GetPositionAsync(book.Id) is { } textPosition && textPosition != saved,
+                "Only the activated text result commits the new written source to SQLite.");
+            Invoke(back);
+            await Wait(() => !Busy() && Page() == 1 && !panel.IsVisible && host.IsKeyboardFocusWithin && forward.IsVisible && !back.IsVisible,
+                "The real Back corner leaves the distant text result and restores the original vertical page", 8);
+            var returned = await Viewport();
+            await (Task)Call(reader, "FlushPositionAsync")!;
+            Require(SameViewport(original, returned) && !returned.HighlightVisible && Equals(source, Call(reader, "CaptureNavigationLocation")) &&
+                await store.GetPositionAsync(book.Id) == saved,
+                $"Back restores the original browser columns, authored anchor, and saved source with no visible match: {returned}.");
+            await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
+            await Wait(() => panel.IsVisible && search.IsKeyboardFocused, "The actual Search box can replace its previous query after Back", 5);
+            search.Text = "新しい語句";
+            Require(await gate.WaitAsync(TimeSpan.FromSeconds(6)), "The browser has completed the previous match's clear operation.");
+            try
+            {
+                var cleared = await Viewport();
+                Require(!cleared.HighlightRegistered && !cleared.HighlightVisible && SameViewport(original, cleared),
+                    "Editing the old successful query releases its CSS highlight without moving the original browser columns.");
+            }
+            finally { gate.Release(); }
+            PressKey(hwnd, 0x1b);
+            await Wait(() => !panel.IsVisible && host.IsKeyboardFocusWithin, "Escape returns focus to the original vertical body", 5);
+
+            Task FocusResult(int page) => FocusSearchResult((page + 1).ToString(CultureInfo.InvariantCulture), result =>
+                Read<int?>(result, "TargetPage") == page && Read<int>(result, "Length") == 0, $"numbered result for authored page {page + 1}");
+
+            Task FocusTextResult() => FocusSearchResult(VerticalTextQuery, result => results.Items.Count == 1 &&
+                Read<int?>(result, "Chapter") == 0 && Read<int?>(result, "TargetPage") == null &&
+                Read<int>(result, "Length") == VerticalTextQuery.Length && Read<int>(result, "Offset") > 0,
+                "unique distant Japanese text result");
+
+            async Task FocusSearchResult(string query, Func<object, bool> matches, string description)
             {
                 await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
                 await Wait(() => panel.IsVisible && search.IsKeyboardFocused, "Actual Ctrl+F opens Search over the vertical EPUB", 5);
                 search.Clear();
-                search.Text = (page + 1).ToString(CultureInfo.InvariantCulture);
+                search.Text = query;
                 PressKey(hwnd, 0x0d);
-                await Wait(() => Read<bool>(reader, "readerSearchFinished") && results.SelectedItem is { } result &&
-                    Read<int?>(result, "TargetPage") == page && Read<int>(result, "Length") == 0,
-                    $"The real Search offers its numeric result for authored page {page + 1}", 7);
+                await Wait(() => Read<bool>(reader, "readerSearchFinished") && results.SelectedItem is { } result && matches(result),
+                    $"The real Search offers its {description}", 7);
                 PressKey(hwnd, 0x28);
-                await Wait(() => results.IsKeyboardFocusWithin, "Native Down focuses the actual numbered Search row", 5);
+                await Wait(() => results.IsKeyboardFocusWithin, $"Native Down focuses the actual {description}", 5);
+            }
+
+            async Task CancelByEditing(string label)
+            {
+                const string replacement = "別の検索語";
+                await CancelWhileBrowserHeld(label, () =>
+                {
+                    search.Focus();
+                    search.Text = replacement;
+                    Require(panel.IsVisible && search.IsKeyboardFocused && results.Items.Count == 0,
+                        "Editing the actual query keeps Search open and removes the obsolete result.");
+                }, () => panel.IsVisible && search.IsKeyboardFocused && search.Text == replacement && results.Items.Count == 0);
+                PressKey(hwnd, 0x1b);
+                await Wait(() => !panel.IsVisible && host.IsKeyboardFocusWithin, "Closing the edited search restores vertical body focus", 5);
             }
 
             async Task CancelWhileBrowserHeld(string label, Action cancel, Func<bool> expectedFocus)
             {
+                var history = History();
                 Require(await gate.WaitAsync(TimeSpan.FromSeconds(6)), "The real WebView2 command semaphore is held before activation.");
                 try
                 {
                     PressKey(hwnd, 0x0d);
                     var seeking = Read<bool>(reader, "seekingPosition");
-                    Require(seeking && gate.CurrentCount == 0 && panel.IsVisible && Page() == 1 && EmptyHistory(),
-                        $"Native Enter begins the actual numbered navigation while the browser is blocked. Seeking={seeking}, panel={panel.IsVisible}, page={Page()}.");
+                    Require(seeking && gate.CurrentCount == 0 && panel.IsVisible && Page() == 1 && History().Equals(history),
+                        $"Native Enter begins actual Search navigation while the browser is blocked. Seeking={seeking}, panel={panel.IsVisible}, page={Page()}.");
                     cancel();
                     await Wait(() => !Busy() && expectedFocus() && Read<object?>(reader, "searchLocationRequest") == null,
                         $"{label} completes before releasing the WebView2 command semaphore", 6);
-                    await AssertOriginal(label);
+                    await AssertOriginal(label, history);
                 }
                 finally { gate.Release(); }
                 await reader.Dispatcher.InvokeAsync(reader.UpdateLayout, DispatcherPriority.ApplicationIdle);
-                await AssertOriginal(label + " after releasing WebView2");
+                await AssertOriginal(label + " after releasing WebView2", history);
             }
 
-            async Task AssertOriginal(string label)
+            async Task AssertOriginal(string label, (object? Location, bool Back, bool Forward) history)
             {
                 await (Task)Call(reader, "FlushPositionAsync")!;
                 var current = await Viewport();
-                Require(Page() == 1 && EmptyHistory() && SameViewport(current, original) &&
+                Require(Page() == 1 && History().Equals(history) && SameViewport(current, original) &&
+                    !current.HighlightRegistered && !current.HighlightVisible &&
                     Equals(source, Call(reader, "CaptureNavigationLocation")) && await store.GetPositionAsync(book.Id) == saved,
-                    $"{label} keeps the original browser columns, authored anchor, history, and SQLite position. Browser viewport {current}.");
+                    $"{label} keeps browser columns, authored anchor, history, and SQLite position without installing a stale highlight. Viewport {current}.");
             }
 
             async Task<BrowserBookViewport> Viewport()
@@ -154,15 +215,23 @@ internal static partial class ReaderStartupSpreadSmoke
                 const string script = """
                     (() => {
                         const root = document.scrollingElement;
+                        const highlights = globalThis.CSS?.highlights;
+                        const ranges = Array.from(highlights?.get('seareader-vertical-search') ?? []);
+                        const visible = ranges.some(range => Array.from(range.getClientRects()).some(rect =>
+                            rect.width > 0 && rect.height > 0 && rect.left < root.clientWidth && rect.right > 0 &&
+                            rect.top < root.clientHeight && rect.bottom > 0));
                         return { left: root.scrollLeft, top: root.scrollTop, extent: root.scrollWidth,
-                                 mode: getComputedStyle(document.documentElement).writingMode };
+                                 mode: getComputedStyle(document.documentElement).writingMode,
+                                 marked: highlights?.has('seareader-vertical-search') ?? false,
+                                 match: ranges.map(range => range.toString()).join(''), visible };
                     })()
                     """;
                 var result = (Task<string>)Call(browser, "ExecuteScriptAsync", script)!;
                 using var outcome = JsonDocument.Parse(await result.WaitAsync(TimeSpan.FromSeconds(5)));
                 var root = outcome.RootElement;
                 return new BrowserBookViewport(root.GetProperty("left").GetDouble(), root.GetProperty("top").GetDouble(),
-                    root.GetProperty("extent").GetDouble(), root.GetProperty("mode").GetString()!);
+                    root.GetProperty("extent").GetDouble(), root.GetProperty("mode").GetString()!, root.GetProperty("marked").GetBoolean(),
+                    root.GetProperty("match").GetString()!, root.GetProperty("visible").GetBoolean());
             }
         }
         finally { await CloseWindow(reader); }
@@ -171,7 +240,8 @@ internal static partial class ReaderStartupSpreadSmoke
         int Page() => VisiblePage() is { } state ? Read<int>(state, "Page") : -1;
         bool Busy() => Read<bool>(reader, "moving") || Read<bool>(reader, "turningPage") || Read<bool>(reader, "seekingPosition") ||
             Read<bool>(reader, "verticalReflowing") || Read<bool>(reader, "verticalScrolling");
-        bool EmptyHistory() => Read<object?>(reader, "returnLocation") == null && !back.IsVisible && !forward.IsVisible;
+        (object? Location, bool Back, bool Forward) History() => (Read<object?>(reader, "returnLocation"), back.IsVisible, forward.IsVisible);
+        bool EmptyHistory() => History() is (null, false, false);
 
         static bool SameViewport(BrowserBookViewport first, BrowserBookViewport second) => first.Mode == second.Mode &&
             Math.Abs(first.Left - second.Left) <= 1 && Math.Abs(first.Top - second.Top) <= 1 && Math.Abs(first.Extent - second.Extent) <= 1;
@@ -200,8 +270,9 @@ internal static partial class ReaderStartupSpreadSmoke
             <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="ja" lang="ja"><head><title>灯台への道</title>
             <style>html,body{writing-mode:vertical-rl;-epub-writing-mode:vertical-rl;margin:0;padding:0} body{font:20px serif} p{margin:0;inline-size:360px}</style>
             </head><body>
-            """ + string.Concat(Enumerable.Range(1, 100).Select(row =>
-                $"<p>{row:D3} 港の向こうに小さな舟が見えた。夕暮れの波間を渡り、灯台を見ながら古い手紙を開いた。</p>")) + "</body></html>");
+            """ + string.Concat(Enumerable.Range(1, 100).Select(row => row == 72
+                ? $"<p>{VerticalTextQuery}を胸に、静かな港を見渡した。</p>"
+                : $"<p>{row:D3} 港の向こうに小さな舟が見えた。夕暮れの波間を渡り、灯台を見ながら古い手紙を開いた。</p>")) + "</body></html>");
 
         void Put(string entry, string content, CompressionLevel level = CompressionLevel.Optimal)
         {

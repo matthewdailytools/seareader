@@ -12,6 +12,8 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace SeaReader.Native;
 
+internal readonly record struct VerticalSeekRequest(CancellationToken AdmissionToken, Action? OnDispatch = null);
+
 internal readonly record struct VerticalReadingPalette(VerticalEpubPaletteMode Mode, Color Paper, Color Ink, Color Link);
 
 internal sealed record VerticalEpubImage(string Path, string AlternativeText, Rect Bounds);
@@ -165,35 +167,35 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
     internal Task<VerticalEpubState?> ScrollAsync(double cssDelta, CancellationToken token) =>
         RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.ScrollAsync(browser, cssDelta, ct), token);
 
-    internal Task<VerticalEpubState?> SeekProgressAsync(double fraction, CancellationToken token) =>
-        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekProgressAsync(browser, fraction, ct), token);
+    internal Task<VerticalEpubState?> SeekProgressAsync(double fraction, CancellationToken token, VerticalSeekRequest request = default) =>
+        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekProgressAsync(browser, fraction, ct), token, seek: request);
 
-    internal Task<VerticalEpubState?> SeekPageAsync(int page, CancellationToken token,
-        CancellationToken admissionToken = default, Action? onDispatch = null) =>
-        RunLayoutAsync((browser, ct) =>
-        {
-            onDispatch?.Invoke();
-            return VerticalEpubBrowserLayout.SeekPageAsync(browser, page, ct);
-        }, token, admissionToken: admissionToken);
+    internal Task<VerticalEpubState?> SeekPageAsync(int page, CancellationToken token, VerticalSeekRequest request = default) =>
+        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekPageAsync(browser, page, ct), token, seek: request);
 
     internal Task<VerticalEpubState?> SeekLeafAsync(int page, VerticalEpubAnchor? anchor, CancellationToken token) =>
         RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekLeafAsync(browser, page, anchor, ct), token);
 
-    internal Task<VerticalEpubState?> SeekAsync(VerticalEpubAnchor anchor, CancellationToken token) =>
-        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekAsync(browser, anchor, ct), token, retainOnMiss: true);
+    internal Task<VerticalEpubState?> SeekAsync(VerticalEpubAnchor anchor, CancellationToken token, VerticalSeekRequest request = default) =>
+        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekAsync(browser, anchor, ct), token, retainOnMiss: true, seek: request);
 
-    internal Task<VerticalEpubState?> SeekFragmentAsync(string fragment, CancellationToken token) =>
-        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekFragmentAsync(browser, fragment, ct), token, retainOnMiss: true);
+    internal Task<VerticalEpubState?> SeekFragmentAsync(string fragment, CancellationToken token, VerticalSeekRequest request = default) =>
+        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekFragmentAsync(browser, fragment, ct), token, retainOnMiss: true, seek: request);
 
-    internal Task<VerticalEpubState?> SeekTextAsync(string query, int occurrence, CancellationToken token) =>
-        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekTextAsync(browser, query, occurrence, ct), token, retainOnMiss: true);
+    internal Task<VerticalEpubState?> SeekTextAsync(string query, int occurrence, CancellationToken token, VerticalSeekRequest request = default) =>
+        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekTextAsync(browser, query, occurrence, ct), token, retainOnMiss: true, seek: request);
 
-    internal Task<VerticalEpubState?> SeekSearchMatchAsync(string query, int occurrence, CancellationToken token) =>
+    internal Task<VerticalEpubState?> SeekSearchMatchAsync(string query, int occurrence, CancellationToken token, VerticalSeekRequest request = default) =>
         RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekSearchMatchAsync(browser, query, occurrence, false, ct),
-            token, retainOnMiss: true);
+            token, retainOnMiss: true, seek: request);
 
-    internal Task MarkSearchMatchAsync(string query, int occurrence, CancellationToken token) =>
-        RunAsync((browser, ct) => VerticalEpubBrowserLayout.SeekSearchMatchAsync(browser, query, occurrence, true, ct), token);
+    internal Task MarkSearchMatchAsync(string query, int occurrence, CancellationToken token, Func<bool> canMark)
+    {
+        if (current is not { } page) return Task.CompletedTask;
+        return RunAsync((browser, ct) => ReferenceEquals(current, page) && canMark()
+            ? VerticalEpubBrowserLayout.SeekSearchMatchAsync(browser, query, occurrence, true, ct)
+            : Task.FromResult<VerticalEpubState?>(null), token);
+    }
 
     internal Task ClearSearchMatchAsync(CancellationToken token) => current == null ? Task.CompletedTask :
         RunAsync<string>(async (browser, ct) => await VerticalEpubBrowserLayout.ClearSearchMatchAsync(browser, ct), token);
@@ -267,11 +269,12 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
         }, token);
 
     private Task<VerticalEpubState?> RunLayoutAsync(Func<CoreWebView2, CancellationToken, Task<VerticalEpubState?>> run,
-        CancellationToken token, bool retainOnMiss = false, CancellationToken admissionToken = default) => RunAsync(async (browser, ct) =>
+        CancellationToken token, bool retainOnMiss = false, VerticalSeekRequest seek = default) => RunAsync(async (browser, ct) =>
     {
         var viewport = Surface.RenderSize;
         var previous = illustrationLayout;
         illustrationLayout = null;
+        seek.OnDispatch?.Invoke();
         var state = await run(browser, ct);
         if (current is not { } request || request.Token.IsCancellationRequested) return state;
         if (state == null)
@@ -283,7 +286,7 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
         state = state with { Illustrations = ReadIllustrationBounds(state, request), ImageCandidates = [] };
         if (state.Illustrations.Count > 0) illustrationLayout = (request, state, viewport);
         return state;
-    }, token, admissionToken);
+    }, token, seek.AdmissionToken);
 
     private static IReadOnlyList<VerticalEpubImage> ReadIllustrationBounds(VerticalEpubState state, Navigation request)
     {

@@ -294,8 +294,8 @@ public partial class MainWindow
         int index, SearchPageRequest? search)
     {
         var token = search?.Token ?? default;
-        var operation = view.SeekPageAsync(target, session.Token, token,
-            search == null ? null : () => search.DispatchedVerticalSeek = true);
+        var seek = new VerticalSeekRequest(token, search == null ? null : () => search.DispatchedVerticalSeek = true);
+        var operation = view.SeekPageAsync(target, session.Token, seek);
         return await ApplyVerticalEpubStateAsync(operation, session, index, token) &&
             (search == null || verticalState?.Page == target);
     }
@@ -432,11 +432,11 @@ public partial class MainWindow
     }
 
     private async Task<bool> RestoreNavigationLocationAsync(ReaderLocation location, CancellationToken navigationToken = default,
-        bool savePhysicalPosition = true)
+        bool savePhysicalPosition = true, Action? onVerticalDispatch = null)
     {
         var session = reading;
         var opened = book;
-        if (!await RestoreReaderLocationAsync(location, navigationToken) || !ReferenceEquals(book, opened) ||
+        if (!await RestoreReaderLocationAsync(location, navigationToken, onVerticalDispatch) || !ReferenceEquals(book, opened) ||
             !ReferenceEquals(reading, session))
             return false;
         if (pdf != null)
@@ -492,7 +492,8 @@ public partial class MainWindow
             CurrentConfirmedTextPage(latest) == target);
     }
 
-    private async Task<bool> RestoreReaderLocationAsync(ReaderLocation location, CancellationToken navigationToken = default)
+    private async Task<bool> RestoreReaderLocationAsync(ReaderLocation location, CancellationToken navigationToken = default,
+        Action? onVerticalDispatch = null)
     {
         if (navigationToken.IsCancellationRequested) return false;
         if (pdf is { } document)
@@ -528,7 +529,7 @@ public partial class MainWindow
              destinationChapter != chapter && await sourceBook.MightUseVerticalLayoutAsync(destinationChapter,
                  navigationToken.CanBeCanceled ? navigationToken : session.Token)))
         {
-            var located = await RestoreVerticalEpubLocationAsync(location, destinationChapter, navigationToken);
+            var located = await RestoreVerticalEpubLocationAsync(location, destinationChapter, new(navigationToken, onVerticalDispatch));
             if (located || HasVerticalEpub) return located;
         }
         if (navigationToken.IsCancellationRequested) return false;

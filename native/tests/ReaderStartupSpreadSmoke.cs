@@ -33,6 +33,7 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             "pdf-search" => "reader-pdf-search-history.log",
             "vertical-search" => "reader-vertical-search.log",
+            "vertical-printed-search" => "reader-vertical-printed-search.log",
             _ => "reader-startup-spread.log"
         };
         using var log = new StreamWriter(Path.Combine(scratch, logName)) { AutoFlush = true };
@@ -78,6 +79,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "vertical-search")
         {
             await VerifyVerticalSearch(scratch);
+            return;
+        }
+        if (mode == "vertical-printed-search")
+        {
+            await VerifyVerticalPrintedSearch(scratch);
             return;
         }
 

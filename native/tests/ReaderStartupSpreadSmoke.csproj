@@ -21,6 +21,7 @@
     <Compile Include="ReaderReflowSearchCancellationSmoke.cs" />
     <Compile Include="ReaderPdfSearchHistorySmoke.cs" />
     <Compile Include="ReaderVerticalSearchSmoke.cs" />
+    <Compile Include="ReaderVerticalPrintedSearchSmoke.cs" />
     <Reference Include="SeaReader" HintPath="$(SeaReaderPackage)/SeaReader.dll" Private="false" />
   </ItemGroup>
 </Project>

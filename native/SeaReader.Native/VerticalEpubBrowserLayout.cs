@@ -713,8 +713,8 @@ internal static class VerticalEpubBrowserLayout
                     } else return null;
                 }
             } else if (match) {
-                if (operation !== 'mark-search') reveal(match.found);
-                showSearch(match);
+                if (operation === 'mark-search') showSearch(match);
+                else reveal(match.found);
             } else if (operation === 'scroll') {
                 if (!active.continuous) return null;
                 const previous = logical();

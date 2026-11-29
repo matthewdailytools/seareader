@@ -31,6 +31,7 @@ public partial class MainWindow
     private int readerSearchPrintedPageCount;
     private bool readerSearchFinished;
     private int readerSearchVersion;
+    private int verticalSearchMarkVersion;
     private string readerSearchMessage = "";
     private string? readerSearchResultFeedback;
 
@@ -121,6 +122,25 @@ public partial class MainWindow
                 facingVerticalView?.ClearSearchMatchAsync(session.Token) ?? Task.CompletedTask);
         }
         catch (Exception error) when (error is OperationCanceledException or InvalidOperationException or IOException or COMException) { }
+    }
+
+    private async Task ShowVerticalSearchMatchAsync(string query, int occurrence)
+    {
+        if (reading is not { IsCancellationRequested: false } session || verticalView is not { } view) return;
+        var version = readerSearchVersion;
+        var mark = ++verticalSearchMarkVersion;
+        var index = chapter;
+        try
+        {
+            var token = session.Token;
+            await Task.WhenAll(view.MarkSearchMatchAsync(query, occurrence, token, CanMark),
+                facingVerticalView is { Surface.IsVisible: true } facing
+                    ? facing.MarkSearchMatchAsync(query, occurrence, token, CanMark) : Task.CompletedTask);
+        }
+        catch (Exception error) when (error is OperationCanceledException or InvalidOperationException or IOException or COMException) { }
+
+        bool CanMark() => !closing && ReferenceEquals(reading, session) && HasVerticalEpub && chapter == index &&
+            version == readerSearchVersion && mark == verticalSearchMarkVersion;
     }
 
     private void ClearPdfSearchMatch()
@@ -396,9 +416,14 @@ public partial class MainWindow
                     VerticalOccurrence = items?.Count(item => item.Chapter == selected.Chapter &&
                         item.Offset < selected.Offset && item.Length > 0) ?? 0
                 };
-                if (await LocateMatchAsync(destination) && !HasVerticalEpub && ReferenceEquals(book, opened) &&
+                if (await LocateMatchAsync(destination) && ReferenceEquals(book, opened) &&
                     ReferenceEquals(readerSearchItems, items))
-                    ShowTextSearchMatch(document, source, selected.Chapter, selected.Offset, selected.Length);
+                {
+                    if (HasVerticalEpub && destination.VerticalQuery is { } query)
+                        _ = ShowVerticalSearchMatchAsync(query, destination.VerticalOccurrence);
+                    else if (!HasVerticalEpub)
+                        ShowTextSearchMatch(document, source, selected.Chapter, selected.Offset, selected.Length);
+                }
             }
         }
         finally

@@ -2021,6 +2021,7 @@ public partial class MainWindow : Window
         var jump = ReaderJumpAt(jumpOrigin ?? origin);
         var previousView = CaptureJumpView();
         var restored = false;
+        var verticalSeekDispatched = false;
         if (preservePanelsUntilLocated)
         {
             SaveCurrentPosition();
@@ -2046,7 +2047,8 @@ public partial class MainWindow : Window
                 if (offset is int exact)
                     destination = new ReaderLocation(index, exact, 0, new TextPageStart(exact, 0, exact));
             }
-            if (!await RestoreNavigationLocationAsync(destination, navigationToken, savePhysicalPosition: false) ||
+            if (!await RestoreNavigationLocationAsync(destination, navigationToken, savePhysicalPosition: false,
+                onVerticalDispatch: () => verticalSeekDispatched = true) ||
                 !ReferenceEquals(book, opened) || !ReferenceEquals(reading, session)) return false;
             if (source != null && marks != null && ActivePdfTextLoad is { } loading) await loading;
             if (navigationToken.IsCancellationRequested || canCommit?.Invoke() == false ||
@@ -2084,7 +2086,7 @@ public partial class MainWindow : Window
         finally
         {
             if (preservePanelsUntilLocated && !restored && ReferenceEquals(book, opened) && ReferenceEquals(reading, session) &&
-                !SameReaderLocation(origin, CaptureNavigationLocation()))
+                (verticalSeekDispatched || !SameReaderLocation(origin, CaptureNavigationLocation())))
             {
                 try { await RestoreNavigationLocationAsync(origin); }
                 catch (Exception error)
