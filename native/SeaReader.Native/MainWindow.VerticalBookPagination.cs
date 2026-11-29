@@ -340,18 +340,21 @@ public partial class MainWindow
         }
     }
 
-    private async Task<bool> MoveToMixedHorizontalPageAsync(TextPagination pages, int targetChapter, int target)
+    private async Task<bool> MoveToMixedHorizontalPageAsync(TextPagination pages, int targetChapter, int target,
+        CancellationToken navigationToken = default)
     {
+        if (navigationToken.IsCancellationRequested) return false;
         var source = epub;
         var session = reading;
         var location = pages.GetPage(target, out _);
         if (HasVerticalEpub || chapter != targetChapter && !doublePage)
-            await ChangeChapterAsync(targetChapter, location.Offset, location.Fraction, location, preserveSource: true);
-        if (!ReferenceEquals(source, epub) || !ReferenceEquals(session, reading) || HasVerticalEpub ||
+            await ChangeChapterAsync(targetChapter, location.Offset, location.Fraction, location, preserveSource: true,
+                navigationToken: navigationToken);
+        if (navigationToken.IsCancellationRequested || !ReferenceEquals(source, epub) || !ReferenceEquals(session, reading) || HasVerticalEpub ||
             ReadMixedHorizontalPagination() is not { } current) return false;
         var page = current.FirstPageOfChapter(targetChapter) + target - pages.FirstPageOfChapter(targetChapter);
         if (doublePage)
-            return await MoveToSpreadAsync(current, page) && ActiveMixedChapter == targetChapter && ActiveSpreadPage == page;
+            return await MoveToSpreadAsync(current, page, navigationToken) && ActiveMixedChapter == targetChapter && ActiveSpreadPage == page;
         if (chapter != targetChapter) return false;
         if (CurrentTextPage(current) != page)
         {

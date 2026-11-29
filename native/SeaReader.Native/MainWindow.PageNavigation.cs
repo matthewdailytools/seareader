@@ -421,32 +421,36 @@ public partial class MainWindow
         else if (textPagination == null) pageResizeLocation = location;
     }
 
-    private async Task<bool> MoveToIndexedTextPageAsync(TextPagination pages, int target)
+    private async Task<bool> MoveToIndexedTextPageAsync(TextPagination pages, int target, CancellationToken navigationToken = default)
     {
-        if (!ReferenceEquals(NavigationTextPages, pages) || target < 0 || target >= NavigableTextPageCount(pages))
+        if (navigationToken.IsCancellationRequested || !ReferenceEquals(NavigationTextPages, pages) ||
+            target < 0 || target >= NavigableTextPageCount(pages))
             return false;
         var page = pages.GetPage(target, out var nextChapter);
         if (ChangesAuthoredFlow(nextChapter))
         {
-            await ChangeChapterAsync(nextChapter, page.Offset, page.Fraction, page, preserveSource: true);
-            return chapter == nextChapter;
+            await ChangeChapterAsync(nextChapter, page.Offset, page.Fraction, page, preserveSource: true,
+                navigationToken: navigationToken);
+            return !navigationToken.IsCancellationRequested && chapter == nextChapter;
         }
-        if (doublePage) return await MoveToSpreadAsync(pages, target);
+        if (doublePage) return await MoveToSpreadAsync(pages, target, navigationToken);
         var indexToken = paginating?.Token;
         if (chapter != nextChapter)
-            await ChangeChapterAsync(nextChapter, page.Offset, page.Fraction, page, requiredIndex: indexToken);
+            await ChangeChapterAsync(nextChapter, page.Offset, page.Fraction, page, requiredIndex: indexToken,
+                navigationToken: navigationToken);
         else
         {
             MoveToText(page.Offset, page.Fraction, page: page);
             SaveCurrentPosition();
         }
-        return HasVerticalEpub && chapter == nextChapter ||
+        return !navigationToken.IsCancellationRequested && (HasVerticalEpub && chapter == nextChapter ||
             IsCurrentPageIndex(indexToken) && NavigationTextPages is { } latest &&
-            CurrentConfirmedTextPage(latest) == target;
+            CurrentConfirmedTextPage(latest) == target);
     }
 
     private async Task<bool> RestoreReaderLocationAsync(ReaderLocation location, CancellationToken navigationToken = default)
     {
+        if (navigationToken.IsCancellationRequested) return false;
         if (pdf is { } document)
         {
             await ChangePdfPageAsync(location.Offset, navigationToken, savePosition: false);
@@ -473,35 +477,39 @@ public partial class MainWindow
         {
             var target = position is { } original ? horizontal.FindPage(destinationChapter, original) :
                 horizontal.FindPage(destinationChapter, location.Offset, location.Fraction);
-            return await MoveToMixedHorizontalPageAsync(horizontal, destinationChapter, target);
+            return await MoveToMixedHorizontalPageAsync(horizontal, destinationChapter, target, navigationToken);
         }
         if (epub is EpubDocument sourceBook && reading is { } session &&
-            (HasVerticalEpub || location.VerticalAnchor.HasValue || location.VerticalFragment != null ||
-             destinationChapter != chapter && await sourceBook.MightUseVerticalLayoutAsync(destinationChapter, session.Token)))
+            (HasVerticalEpub || location.VerticalAnchor.HasValue ||
+             destinationChapter != chapter && await sourceBook.MightUseVerticalLayoutAsync(destinationChapter,
+                 navigationToken.CanBeCanceled ? navigationToken : session.Token)))
         {
-            var located = await RestoreVerticalEpubLocationAsync(location, destinationChapter);
+            var located = await RestoreVerticalEpubLocationAsync(location, destinationChapter, navigationToken);
             if (located || HasVerticalEpub) return located;
         }
+        if (navigationToken.IsCancellationRequested) return false;
         if (ChangesAuthoredFlow(destinationChapter))
         {
-            await ChangeChapterAsync(destinationChapter, location.Offset, location.Fraction, position, preserveSource: true);
-            return chapter == destinationChapter;
+            await ChangeChapterAsync(destinationChapter, location.Offset, location.Fraction, position, preserveSource: true,
+                navigationToken: navigationToken);
+            return !navigationToken.IsCancellationRequested && chapter == destinationChapter;
         }
         if (!continuous && position is { } source && textPagination is { } pages)
         {
             var page = pages.FindPage(destinationChapter, source);
-            return await MoveToIndexedTextPageAsync(pages, page);
+            return await MoveToIndexedTextPageAsync(pages, page, navigationToken);
         }
         if (textPagination == null && HasSpread && spreadPagination is { } prefix &&
             TryGetSpreadPage(prefix, location, out var confirmedPage))
-            return await MoveToIndexedTextPageAsync(prefix, confirmedPage);
+            return await MoveToIndexedTextPageAsync(prefix, confirmedPage, navigationToken);
         if (!doublePage && !continuous && position is { } measured && textPagePrefix is { } singlePrefix &&
             FindConfirmedTextPage(singlePrefix, destinationChapter, measured) is int singlePage)
-            return await MoveToIndexedTextPageAsync(singlePrefix, singlePage);
+            return await MoveToIndexedTextPageAsync(singlePrefix, singlePage, navigationToken);
         if (location.Chapter is { } index)
         {
-            await ChangeChapterAsync(index, location.Offset, location.Fraction, position, preserveSource: position != null);
-            return chapter == index;
+            await ChangeChapterAsync(index, location.Offset, location.Fraction, position, preserveSource: position != null,
+                navigationToken: navigationToken);
+            return !navigationToken.IsCancellationRequested && chapter == index;
         }
         MoveToText(location.Offset, location.Fraction, page: position, preserveSource: position != null);
         SaveCurrentPosition();

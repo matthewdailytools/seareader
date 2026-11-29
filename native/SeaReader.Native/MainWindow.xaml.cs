@@ -93,6 +93,7 @@ public partial class MainWindow : Window
     private int pdfPage;
     private string pdfZoom = "width";
     private ReaderJumpTarget? returnLocation;
+    private CancellationTokenSource? deferredNavigationSaveSession;
 
     public MainWindow(LibraryStore store, IEnumerable<string> startupPaths)
     {
@@ -881,7 +882,8 @@ public partial class MainWindow : Window
 
     private void SaveCurrentPosition()
     {
-        if (book == null || text == null && pdf == null || moving || PreparingTextReaderFlow) return;
+        if (book == null || text == null && pdf == null || moving || PreparingTextReaderFlow ||
+            deferredNavigationSaveSession != null && ReferenceEquals(deferredNavigationSaveSession, reading)) return;
         if (pdf != null) pendingPosition = (book.Id, ReadPdfResumePosition(), CurrentPdfImage != null
             ? ResumePercent(pdfPage + 1, pdf.PageCount) : null);
         else
@@ -917,9 +919,10 @@ public partial class MainWindow : Window
     }
 
     private async Task ChangeChapterAsync(int next, int offset = 0, double fraction = 0, TextPageStart? page = null,
-        bool preserveSource = false, CancellationToken? requiredIndex = null)
+        bool preserveSource = false, CancellationToken? requiredIndex = null, CancellationToken navigationToken = default)
     {
-        if (epub == null || reading == null || next < 0 || next >= epub.Chapters.Count ||
+        if (epub == null || reading is not { } session || next < 0 || next >= epub.Chapters.Count ||
+            session.IsCancellationRequested || navigationToken.IsCancellationRequested ||
             requiredIndex != null && !IsCurrentPageIndex(requiredIndex)) return;
         var request = ++chapterLoadVersion;
         if (next == chapter)
@@ -930,13 +933,18 @@ public partial class MainWindow : Window
             return;
         }
         var current = epub;
-        var token = reading.Token;
+        var token = navigationToken.CanBeCanceled ? navigationToken : session.Token;
+        var previousMoving = moving;
         chapterLoadPending = request;
         try
         {
             var document = await BookFormats.ReadChapterDocumentAsync(current, next, token);
+            // Resolve layout before installing the chapter so a cancelled horizontal jump never paints.
+            var needsVerticalLayout = pdf == null && current is EpubDocument publication &&
+                await publication.MightUseVerticalLayoutAsync(next, token);
             token.ThrowIfCancellationRequested();
-            if (request != chapterLoadVersion || requiredIndex != null && !IsCurrentPageIndex(requiredIndex)) return;
+            if (!ReferenceEquals(reading, session) || session.IsCancellationRequested || request != chapterLoadVersion ||
+                requiredIndex != null && !IsCurrentPageIndex(requiredIndex)) return;
             var changesFlow = ChangesAuthoredFlow(next);
             moving = true;
             HideVerticalEpub();
@@ -950,18 +958,20 @@ public partial class MainWindow : Window
                 PaperFrame.UpdateLayout();
             }
             MoveToText(offset, fraction, page: page, preserveSource: preserveSource);
-            await OpenVerticalEpubAsync(null, token, sourceOffset: LegacyVerticalSourceOffset(offset, page), end: offset == int.MaxValue);
+            if (needsVerticalLayout)
+                await OpenVerticalEpubAsync(null, session.Token, sourceOffset: LegacyVerticalSourceOffset(offset, page), end: offset == int.MaxValue);
             if (request != chapterLoadVersion || token.IsCancellationRequested) return;
             UpdateFlowButton();
             UpdateReaderLayoutStatus();
-            moving = false;
+            moving = previousMoving;
             SaveCurrentPosition();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) { if (!token.IsCancellationRequested && request == chapterLoadVersion) ShowStatus(error.Message); }
         finally
         {
-            if (!token.IsCancellationRequested && request == chapterLoadVersion) moving = false;
+            if (!session.IsCancellationRequested && ReferenceEquals(reading, session) && request == chapterLoadVersion)
+                moving = previousMoving;
             if (chapterLoadPending == request)
             {
                 chapterLoadPending = null;
@@ -2015,6 +2025,11 @@ public partial class MainWindow : Window
         var jump = ReaderJumpAt(jumpOrigin ?? origin);
         var previousView = CaptureJumpView();
         var restored = false;
+        if (preservePanelsUntilLocated)
+        {
+            SaveCurrentPosition();
+            deferredNavigationSaveSession = session;
+        }
         pendingTurns.Clear();
         ForgetLayoutLocation();
         seekingPosition = true;
@@ -2053,7 +2068,8 @@ public partial class MainWindow : Window
             }
 
             restored = true;
-            if (source != null) SaveCurrentPosition();
+            if (preservePanelsUntilLocated) deferredNavigationSaveSession = null;
+            if (source != null || preservePanelsUntilLocated) SaveCurrentPosition();
             if (preservePanelsUntilLocated)
             {
                 CloseReaderPanel(focus: false, cancelSearch: false);
@@ -2063,6 +2079,7 @@ public partial class MainWindow : Window
             FocusReadingSurface();
             return true;
         }
+        catch (OperationCanceledException) when (navigationToken.IsCancellationRequested) { return false; }
         catch (Exception error)
         {
             if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session)) ShowStatus(error.Message);
@@ -2079,9 +2096,11 @@ public partial class MainWindow : Window
                     if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session)) ShowStatus(error.Message);
                 }
             }
-            seekingPosition = false;
+            if (preservePanelsUntilLocated && ReferenceEquals(deferredNavigationSaveSession, session))
+                deferredNavigationSaveSession = null;
             if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session))
             {
+                seekingPosition = false;
                 if (!restored) RetainFailedJumpLocation(origin, previousView);
                 SetProgress();
             }

@@ -166,7 +166,7 @@ internal static partial class ReaderStartupSpreadSmoke
         finally { SetPrivateKeyboardState(state); }
     }
 
-    private static void WriteMixedFlowRtlEpub(string path)
+    private static void WriteMixedFlowRtlEpub(string path, int scrollingRows = 110)
     {
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
         Put("mimetype", "application/epub+zip", CompressionLevel.NoCompression);
@@ -196,7 +196,7 @@ internal static partial class ReaderStartupSpreadSmoke
             </body></html>
             """);
         Chapter("one", "C1-PAGE", 80);
-        Chapter("two", "C2-SCROLL", 110);
+        Chapter("two", "C2-SCROLL", scrollingRows);
         Chapter("three", "C3-PAGE", 60);
 
         void Chapter(string name, string label, int count) => Put(name + ".xhtml",

@@ -235,9 +235,9 @@ public partial class MainWindow
         }
     }
 
-    private async Task<bool> MoveToSpreadAsync(TextPagination pages, int target)
+    private async Task<bool> MoveToSpreadAsync(TextPagination pages, int target, CancellationToken navigationToken = default)
     {
-        if (!doublePage || !ReferenceEquals(AvailableSpreadPages, pages) || text == null || reading == null ||
+        if (navigationToken.IsCancellationRequested || !doublePage || !ReferenceEquals(AvailableSpreadPages, pages) || text == null || reading == null ||
             target < 0 || target >= pages.Count) return false;
         var landscape = IsLandscapeReadingLane;
         var spread = pages.GetSpread(target, UsesRightToLeftPageProgression, landscape);
@@ -253,7 +253,7 @@ public partial class MainWindow
 
         var version = ++spreadRevision;
         var opened = book;
-        var token = reading.Token;
+        var token = navigationToken.CanBeCanceled ? navigationToken : reading.Token;
         var indexToken = paginating?.Token;
         var source = epub;
         var firstStart = pages.GetPage(spread.First, out var firstChapter);
@@ -265,14 +265,15 @@ public partial class MainWindow
                 var targetStart = pages.GetPage(target, out var targetChapter);
                 if (targetChapter != chapter && await publication.MightUseVerticalLayoutAsync(targetChapter, token))
                 {
-                    if (version != spreadRevision || !ReferenceEquals(book, opened)) return false;
-                    await ChangeChapterAsync(targetChapter, targetStart.Offset, targetStart.Fraction, targetStart);
+                    if (token.IsCancellationRequested || version != spreadRevision || !ReferenceEquals(book, opened)) return false;
+                    await ChangeChapterAsync(targetChapter, targetStart.Offset, targetStart.Fraction, targetStart,
+                        navigationToken: token);
+                    if (!ReferenceEquals(book, opened) || token.IsCancellationRequested) return false;
                     if (HasVerticalEpub && chapter == targetChapter)
                     {
                         FocusReadingSurface();
                         return true;
                     }
-                    if (!ReferenceEquals(book, opened) || token.IsCancellationRequested) return false;
                 }
                 if (spread.Second is int secondPage && target == spread.First)
                 {

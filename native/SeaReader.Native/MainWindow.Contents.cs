@@ -249,7 +249,7 @@ public partial class MainWindow
                 VerticalFragment = entry.Fragment
             };
             if (await NavigateReaderLocationAsync(destination, jumpOrigin: origin, preservePanelsUntilLocated: true,
-                canCommit: CanCommit))
+                canCommit: CanCommit, navigationToken: token))
             {
                 if (ReferenceEquals(epub, source)) chosenContentsEntry = (entry, CaptureContentsLocation());
             }

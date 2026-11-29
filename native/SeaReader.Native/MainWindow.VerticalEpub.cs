@@ -308,14 +308,15 @@ public partial class MainWindow
         return true;
     }
 
-    private async Task<bool> RestoreVerticalEpubLocationAsync(ReaderLocation location, int index)
+    private async Task<bool> RestoreVerticalEpubLocationAsync(ReaderLocation location, int index, CancellationToken navigationToken)
     {
-        if (reading is not { } session) return false;
+        if (reading is not { } session || navigationToken.IsCancellationRequested) return false;
         var changedChapter = index != chapter;
         if (changedChapter)
         {
-            await ChangeChapterAsync(index, location.Offset, location.Fraction, location.TextPosition, preserveSource: true);
-            if (chapter != index || !ReferenceEquals(reading, session)) return false;
+            await ChangeChapterAsync(index, location.Offset, location.Fraction, location.TextPosition, preserveSource: true,
+                navigationToken: navigationToken);
+            if (navigationToken.IsCancellationRequested || chapter != index || !ReferenceEquals(reading, session)) return false;
         }
         if (verticalState is not { } state || verticalView is not { } view) return changedChapter;
         if (CanRestoreVerticalScroll(state, location.VerticalScroll, location.VerticalAnchor))
