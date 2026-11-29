@@ -1,0 +1,62 @@
+name: Publish SeaReader Windows native internal preview 191
+on:
+  push:
+    branches: ['codex/publish-windows-native-internal-191']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Publish the exact portable archive verified on Windows
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_RUN: '46227143048'
+          SOURCE_SHA: '5f13737eb1e4fc556fac284e14a20689d115412b'
+          RELEASE_TAG: v0.1.0-native-internal.191
+          ASSET_NAME: SeaReader-Windows11-x64-native-preview.191.zip
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN")
+          jq -e --arg sha "$SOURCE_SHA" '
+            .event == "push" and .head_branch == "codex/windows-native-preview.191" and
+            .path == ".github/workflows/windows-native-build.yml" and
+            .status == "completed" and .conclusion == "success" and .head_sha == $sha
+          ' <<< "$run" >/dev/null
+          gh run download "$SOURCE_RUN" --name "SeaReader-Windows11-x64-$SOURCE_SHA" --dir "$RUNNER_TEMP/seareader-artifact"
+          cd "$RUNNER_TEMP/seareader-artifact"
+          sha256sum --check SeaReader-Windows11-x64.zip.sha256
+          mv SeaReader-Windows11-x64.zip "$ASSET_NAME"
+          checksum=$(sha256sum "$ASSET_NAME" | cut -d ' ' -f 1)
+          size=$(stat --format='%s' "$ASSET_NAME")
+          [[ "$checksum" == '267556e9ca75671b76adfdbf9eeed3a00e79e5d5281db36399b78452db42fc63' && "$size" == '178711505' ]]
+          {
+            cat <<'NOTES'
+          Windows 11 x64 未签名便携内测版。解压后运行 SeaReader.exe。
+
+          竖排 EPUB 搜索数字页码时，排队的浏览器定位可随 Esc 或查询修改立即取消。取消保留原来的列、续读位置及跳转记录。跳转成功后可以从页角返回。
+
+          托管 Windows 使用真实 WebView2 检查了竖排 EPUB 的浏览器坐标、取消、重试和页角返回，也回归了 PDF、目录、全屏和大 TXT 开书。
+          NOTES
+            printf '\nSHA-256 `%s`\n' "$checksum"
+          } > release-notes.md
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" "$ASSET_NAME#Windows 11 x64 未签名便携包" \
+              --target "$SOURCE_SHA" --draft --prerelease --latest=false \
+              --title 'SeaReader Windows 11 x64 原生版 preview.191 内测版' --notes-file release-notes.md
+          fi
+          release=$(gh release view "$RELEASE_TAG" --json databaseId,targetCommitish,isDraft,isPrerelease)
+          jq -e --arg sha "$SOURCE_SHA" '.isPrerelease and .targetCommitish == $sha' <<< "$release" >/dev/null
+          id=$(jq -r .databaseId <<< "$release")
+          gh api "repos/$GH_REPO/releases/$id/assets" | jq -e --arg name "$ASSET_NAME" \
+            --arg digest "sha256:$checksum" --argjson size "$size" \
+            'length == 1 and (.[0] | .name == $name and .size == $size and .digest == $digest and .state == "uploaded")' >/dev/null
+          if [[ $(jq -r .isDraft <<< "$release") == true ]]; then
+            gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
+          fi
+          gh release view "$RELEASE_TAG" --json url,isDraft,isPrerelease
+          printf 'Released verified ZIP SHA-256 %s, %s bytes\n' "$checksum" "$size"
