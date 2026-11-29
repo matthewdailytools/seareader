@@ -43,6 +43,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "mixed-flow" => "reader-mixed-flow.log",
             "fullscreen-navigation" => "reader-fullscreen-navigation.log",
             "display-awake" => "reader-display-awake.log",
+            "epub-series" => "reader-epub-series.log",
             _ => "reader-startup-spread.log"
         };
         using var log = new StreamWriter(Path.Combine(scratch, logName)) { AutoFlush = true };
@@ -138,6 +139,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "display-awake")
         {
             await VerifyReaderDisplayAwake(scratch);
+            return;
+        }
+        if (mode == "epub-series")
+        {
+            await VerifyEpubSeries(scratch);
             return;
         }
 

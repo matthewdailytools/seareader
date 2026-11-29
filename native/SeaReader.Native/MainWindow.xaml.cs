@@ -103,6 +103,7 @@ public partial class MainWindow : Window
         this.startupPaths = startupPaths.ToArray();
         populating = true;
         InitializeComponent();
+        ReaderBookInfoPanel.SeriesBookRequested += OpenReaderSeriesBook;
         InitializeSelectionTools();
         InitializeInlineSelectionTools();
         InitializeReadingGoals();
@@ -194,6 +195,7 @@ public partial class MainWindow : Window
         SaveCurrentPosition();
         closing = true;
         readingWindows?.ReleaseReadingDisplay(this);
+        ClearReaderBookSeries();
         CancelPendingReaderFullScreen();
         ResetReaderFlowSwitch();
         ResetNativeReaderResize();
@@ -1521,6 +1523,7 @@ public partial class MainWindow : Window
         if (shownPanel == Panel.Contents && panel != Panel.Contents) EndContentsSession();
         if (shownPanel == Panel.Footnote && panel != Panel.Footnote) EndFootnoteSession();
         if (shownPanel == Panel.Bookmarks && panel != Panel.Bookmarks) CancelBookmarkPreviews();
+        if (shownPanel == Panel.BookInfo && panel != Panel.BookInfo) ClearReaderBookSeries();
         if (shownPanel is { } visible) PanelContent(visible).Visibility = Visibility.Collapsed;
         if (shownPanel != panel || returnFocus != null) readerPanelReturnFocus = returnFocus;
         if (shownPanel != panel) readerPanelKeyboardTarget = null;
@@ -1579,6 +1582,7 @@ public partial class MainWindow : Window
                 UpdatePanelPlacement();
                 ReaderPanelScroll.ScrollToTop();
                 ReaderBookInfoPanel.FocusTitle();
+                _ = LoadReaderBookSeriesAsync();
                 break;
             case Panel.Notes:
                 _ = ReloadNotesAsync();
@@ -1613,6 +1617,7 @@ public partial class MainWindow : Window
         if (visible == Panel.Contents) EndContentsSession();
         if (visible == Panel.Footnote) EndFootnoteSession();
         if (visible == Panel.Bookmarks) CancelBookmarkPreviews();
+        if (visible == Panel.BookInfo) ClearReaderBookSeries();
         if (visible == Panel.Notes) annotationJumpVersion++;
         PanelContent(visible).Visibility = Visibility.Collapsed;
         shownPanel = null;

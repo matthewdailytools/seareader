@@ -14,25 +14,26 @@
         </Grid.RowDefinitions>
         <ScrollViewer x:Name="LibraryBookInfoScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                       PanningMode="VerticalOnly" Focusable="False">
-            <StackPanel>
-                <local:BookInfoDetails x:Name="LibraryBookInfoDetails"/>
-                <StackPanel Margin="0,13,0,0">
-                    <TextBlock Foreground="{DynamicResource MutedInk}" FontSize="12" Text="阅读进度"/>
-                    <TextBlock Text="{Binding ReadingLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                    <TextBlock Margin="0,4,0,0" TextWrapping="Wrap">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Text" Value="{Binding RereadCount, StringFormat='已完成重读 {0} 次'}"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding RereadCount}" Value="0">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </StackPanel>
-            </StackPanel>
+            <local:BookInfoDetails x:Name="LibraryBookInfoDetails">
+                <local:BookInfoDetails.BeforeSeries>
+                    <StackPanel Margin="0,13,0,0">
+                        <TextBlock Foreground="{DynamicResource MutedInk}" FontSize="12" Text="阅读进度"/>
+                        <TextBlock Text="{Binding ReadingLabel}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                        <TextBlock Margin="0,4,0,0" TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="{Binding RereadCount, StringFormat='已完成重读 {0} 次'}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RereadCount}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </local:BookInfoDetails.BeforeSeries>
+            </local:BookInfoDetails>
         </ScrollViewer>
         <Button x:Name="LibraryBookInfoCloseButton" Grid.Row="1" Content="关闭" IsCancel="True"
                 HorizontalAlignment="Right" MinWidth="64" Margin="0,14,0,0" Padding="9,4"/>

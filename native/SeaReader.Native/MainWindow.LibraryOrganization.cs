@@ -479,12 +479,18 @@ public partial class MainWindow
         return true;
     }
 
-    private void ShowLibraryBookInfo(FrameworkElement origin, BookEntry entry)
+    private async void ShowLibraryBookInfo(FrameworkElement origin, BookEntry entry)
     {
         if (closing || !LibrarySurface.IsVisible) return;
         var route = CurrentLibraryBrowseRoute;
         var query = LibrarySearch.Text;
-        new LibraryBookInfoWindow(this, entry).ShowDialog();
+        var details = new LibraryBookInfoWindow(this, entry, store);
+        details.ShowDialog();
+        if (details.RequestedSeriesBook is { } next)
+        {
+            await OpenLibraryBookAsync(next);
+            return;
+        }
         _ = Dispatcher.InvokeAsync(() =>
         {
             if (closing || !IsActive || !LibrarySurface.IsVisible || route != CurrentLibraryBrowseRoute ||

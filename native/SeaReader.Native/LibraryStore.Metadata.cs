@@ -34,6 +34,7 @@ public sealed partial class LibraryStore
                   WHERE book_id IN (SELECT id FROM books WHERE format='epub');
                 """);
         }
+        InitializeSeriesTable(db);
         db.ExecuteScript("COMMIT;");
     }
 
