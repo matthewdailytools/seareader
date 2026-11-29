@@ -45,10 +45,9 @@ public partial class MainWindow
     private void UpdateSearchPanelPlacement()
     {
         const double inset = 12;
-        double width = Math.Min(368, Math.Max(0, ReaderSurface.ActualWidth - inset * 2));
         var anchor = SearchButton.TranslatePoint(new Point(SearchButton.ActualWidth / 2, SearchButton.ActualHeight), ReaderSurface);
         double top = anchor.Y + 7;
-        double left = Math.Clamp(anchor.X - width / 2, inset, Math.Max(inset, ReaderSurface.ActualWidth - width - inset));
+        var (left, width) = NavigationPanelBounds(anchor.X, preferredWidth: 368);
         SearchPanel.Width = width;
         var bottom = ReaderToolbar.IsVisible ? 54 : inset;
         SearchPanel.MaxHeight = Math.Max(0, ReaderSurface.ActualHeight - top - bottom);

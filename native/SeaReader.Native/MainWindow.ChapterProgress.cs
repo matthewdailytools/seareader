@@ -1,9 +1,12 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace SeaReader.Native;
@@ -58,6 +61,8 @@ public partial class MainWindow
     private CancellationTokenSource? fixedChapterProgressRequest;
     private (int Page, Point Point, FixedChapterPosition? Retained)? fixedChapterProgressPosition;
     private ReaderChapterProgress? fixedChapterProgress;
+    private (string Full, string Count)? paperChapterFolio;
+    private ((string Full, string Count) Label, double Dpi, double FullWidth, double CountWidth)? paperChapterFolioSize;
 
     private void ResetChapterProgress()
     {
@@ -368,14 +373,21 @@ public partial class MainWindow
 
     private void PublishChapterProgress(ReaderChapterProgress? progress, int? remaining)
     {
-        var label = progress?.Label ?? "";
+        var count = progress?.Label ?? "";
+        var label = count;
         if (remaining.HasValue)
         {
             var detail = remaining.Value > 0 ? $"本章余 {remaining} 页" : "本章末页";
             label = label.Length == 0 ? detail : $"{label} · {detail}";
         }
         var inPaper = pdf == null && !continuous;
-        UpdateLabel(ChapterRemainingText, inPaper ? label : "");
+        (string Full, string Count)? paperLabel = inPaper && label.Length != 0 ? (label, count) : null;
+        if (paperChapterFolio != paperLabel)
+        {
+            paperChapterFolio = paperLabel;
+            UpdateLabel(ChapterRemainingText, paperLabel?.Full ?? "");
+            AutomationProperties.SetName(ChapterRemainingText, paperLabel?.Full ?? "");
+        }
         UpdateLabel(ScrollChapterRemainingText, inPaper ? "" : label);
         SetReaderChapterCaption(progress?.Title);
 
@@ -451,22 +463,65 @@ public partial class MainWindow
 
     private Rect PlaceChapterFolio()
     {
-        if (ChapterRemainingText.Visibility == Visibility.Collapsed || ChapterRemainingText.ActualWidth <= 0)
+        if (paperChapterFolio is not { } label || !ReaderFolio.IsVisible)
+        {
+            if (ReaderFolioShift.X != 0) ReaderFolioShift.X = 0;
             return Rect.Empty;
+        }
         var width = ReaderJumpLayer.ActualWidth;
         var height = ReaderJumpLayer.ActualHeight;
+        if (width <= 0 || ReaderFolio.ActualWidth <= 0) return Rect.Empty;
+
+        var dpi = VisualTreeHelper.GetDpi(ChapterRemainingText).PixelsPerDip;
+        if (paperChapterFolioSize is not { } measured || measured.Label != label || measured.Dpi != dpi)
+        {
+            var typeface = new Typeface(ChapterRemainingText.FontFamily, ChapterRemainingText.FontStyle,
+                ChapterRemainingText.FontWeight, ChapterRemainingText.FontStretch);
+            double Measure(string text) => text.Length == 0 ? 0 : Math.Ceiling(new FormattedText(text,
+                CultureInfo.CurrentUICulture, ChapterRemainingText.FlowDirection, typeface, ChapterRemainingText.FontSize,
+                ChapterRemainingText.Foreground, dpi).WidthIncludingTrailingWhitespace);
+            var fullWidth = Measure(label.Full);
+            measured = (label, dpi, fullWidth, label.Full == label.Count ? fullWidth : Measure(label.Count));
+            paperChapterFolioSize = measured;
+        }
+
         const double gap = 5;
-        var size = ChapterRemainingText.RenderSize;
         var right = Math.Clamp(width * .055, 10, 54);
-        var folioBottom = ReaderFolio.Margin.Bottom;
         var folioRight = (width + ReaderFolio.ActualWidth) / 2;
         var maxLabelWidth = Math.Max(1, width - right - folioRight - gap);
+        // If the full chapter count cannot fit beside a centered page number, center the two labels together.
+        var paired = measured.CountWidth > maxLabelWidth;
+        var pairLeft = right;
+        var pairRight = width - right;
+        if (paired)
+        {
+            // Keep a visible jump button in the footer when it can share the row with both labels.
+            var clearLeft = ReaderJumpBackButton.IsVisible
+                ? Math.Max(pairLeft, Canvas.GetLeft(ReaderJumpBackButton) + ReaderJumpBackButton.ActualWidth + gap + 1) : pairLeft;
+            var clearRight = ReaderJumpForwardButton.IsVisible
+                ? Math.Min(pairRight, width - Canvas.GetRight(ReaderJumpForwardButton) - ReaderJumpForwardButton.ActualWidth - gap - 1) : pairRight;
+            if (clearRight - clearLeft >= ReaderFolio.ActualWidth + gap + measured.CountWidth)
+            {
+                pairLeft = clearLeft;
+                pairRight = clearRight;
+            }
+            maxLabelWidth = Math.Max(1, pairRight - pairLeft - ReaderFolio.ActualWidth - gap);
+        }
+        var showCountOnly = measured.FullWidth > maxLabelWidth && label.Count.Length > 0;
+        var displayLabel = showCountOnly ? label.Count : label.Full;
+        var labelWidth = Math.Min(maxLabelWidth, showCountOnly ? measured.CountWidth : measured.FullWidth);
+        var pairWidth = ReaderFolio.ActualWidth + gap + labelWidth;
+        var folioShift = paired ? Math.Clamp((width - pairWidth) / 2, pairLeft, Math.Max(pairLeft, pairRight - pairWidth))
+            - (width - ReaderFolio.ActualWidth) / 2 : 0;
+        if (ReaderFolioShift.X != folioShift) ReaderFolioShift.X = folioShift;
+        if (paired) right = width - (folioRight + folioShift + gap + labelWidth);
+        if (ChapterRemainingText.Text != displayLabel) ChapterRemainingText.Text = displayLabel;
         if (ChapterRemainingText.MaxWidth != maxLabelWidth) ChapterRemainingText.MaxWidth = maxLabelWidth;
-        size.Width = Math.Min(size.Width, maxLabelWidth);
-        var bottom = folioBottom + Math.Max(0, (ReaderFolio.ActualHeight - size.Height) / 2);
-        var left = width - right - size.Width;
+        var size = ChapterRemainingText.RenderSize;
+        var bottom = ReaderFolio.Margin.Bottom + Math.Max(0, (ReaderFolio.ActualHeight - size.Height) / 2);
+        var left = width - right - Math.Min(size.Width, labelWidth);
         if (Canvas.GetRight(ChapterRemainingText) != right) Canvas.SetRight(ChapterRemainingText, right);
         if (Canvas.GetBottom(ChapterRemainingText) != bottom) Canvas.SetBottom(ChapterRemainingText, bottom);
-        return new Rect(left, height - bottom - size.Height, size.Width, size.Height);
+        return new Rect(left, height - bottom - size.Height, Math.Min(size.Width, labelWidth), size.Height);
     }
 }

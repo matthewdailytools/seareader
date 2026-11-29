@@ -54,7 +54,9 @@ public partial class MainWindow
     private void SetContentsDockInset(double inset)
     {
         if (ContentsDockInset == inset) return;
-        if (!closing && !moving && !turningPage && !seekingPosition && text != null && !continuous && !HasVerticalEpub &&
+        // The lane resize keeps the reading anchor when an already docked sidebar changes width.
+        var changingDock = ContentsDockInset == 0 || inset == 0;
+        if (changingDock && !closing && !moving && !turningPage && !seekingPosition && text != null && !continuous && !HasVerticalEpub &&
             ReferenceEquals(text, windowDocument) && ReaderSurface.IsVisible)
         {
             if (HasSpread) RememberSpreadPosition();
@@ -128,6 +130,7 @@ public partial class MainWindow
         EndContentsSession();
         ContentsPanel.Visibility = Visibility.Collapsed;
         SetContentsPinned(false);
+        if (shownPanel is Panel.Search or Panel.PdfPages) UpdatePanelPlacement();
         if (focus && focused) FocusReadingSurface();
     }
 

@@ -45,14 +45,12 @@ public partial class MainWindow
 
     private void PlacePdfNavigationPanel()
     {
-        const double inset = 12;
         const double bottomClearance = 58;
         const double rowHeight = 121;
-        var width = Math.Min(236, Math.Max(0, ReaderSurface.ActualWidth - inset * 2));
         var button = ContentsButton.IsVisible ? ContentsButton : ReaderToolsButton;
         var anchor = button.TranslatePoint(new Point(button.ActualWidth / 2, button.ActualHeight), ReaderSurface);
         var top = anchor.Y + 7;
-        var left = Math.Clamp(anchor.X - width / 2, inset, Math.Max(inset, ReaderSurface.ActualWidth - width - inset));
+        var (left, width) = NavigationPanelBounds(anchor.X, preferredWidth: 236);
         var availableHeight = Math.Max(0, ReaderSurface.ActualHeight - top - bottomClearance);
         var desiredHeight = (pdf != null ? 102 : 126) + Math.Min(NavigationPageCount, 4) * rowHeight;
         PdfNavigationPanel.Width = width;

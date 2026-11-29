@@ -2383,7 +2383,9 @@
                                 Style="{StaticResource ReaderAction}" Height="22" MinHeight="22" Padding="6,0"
                                 FontSize="11" Foreground="{DynamicResource MutedInk}" Cursor="Hand"
                                 HorizontalAlignment="Center" VerticalAlignment="Bottom" Click="OnShowGoToPage"
-                                ToolTip="前往页码（Ctrl+G）" AutomationProperties.HelpText="点击后可输入页码"/>
+                                ToolTip="前往页码（Ctrl+G）" AutomationProperties.HelpText="点击后可输入页码">
+                            <Button.RenderTransform><TranslateTransform x:Name="ReaderFolioShift"/></Button.RenderTransform>
+                        </Button>
                         <Canvas x:Name="ReaderJumpLayer" LayoutUpdated="OnReaderJumpLayoutUpdated">
                             <TextBlock x:Name="ChapterRemainingText" Canvas.Right="20" Canvas.Bottom="16" Visibility="Collapsed"
                                        IsHitTestVisible="False" FontSize="11" TextTrimming="CharacterEllipsis"

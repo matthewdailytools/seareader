@@ -139,13 +139,16 @@ internal static partial class ReaderStartupSpreadSmoke
                 var lane = Named<FrameworkElement>(reader, "ReadingLane");
                 var searchPanel = Named<FrameworkElement>(reader, "SearchPanel");
                 var search = Named<TextBox>(reader, "ReaderSearch");
+                var matches = Named<ListBox>(reader, "SearchResults");
+                var surface = Named<FrameworkElement>(reader, "ReaderSurface");
                 var header = Named<FrameworkElement>(reader, "ReaderLeadingTools");
                 var searchButton = Named<Button>(reader, "SearchButton");
                 var progress = Named<Slider>(reader, "PositionSlider");
                 var paper = Named<FrameworkElement>(reader, "SpreadPageContent");
-                reader.Width = 470;
-                await Wait(() => Settled() && lane.ActualWidth < 500 && Read<object?>(reader, "textPagination") != null,
-                    "The reading window is narrow enough for docking to resize the actual paper", 8);
+                (reader.Width, reader.Height) = (400, 430);
+                await Wait(() => Settled() && Math.Abs(surface.ActualWidth - 400) < 2 &&
+                    Math.Abs(surface.ActualHeight - 430) < 2 && Read<object?>(reader, "textPagination") != null,
+                    "The real 400×430 reading surface has a complete page index before docking", 8);
                 var initialSource = CurrentSource();
                 var fullWidth = lane.ActualWidth;
                 var paperWidth = paper.ActualWidth;
@@ -200,17 +203,32 @@ internal static partial class ReaderStartupSpreadSmoke
                 }
                 const string query = "海上手记";
                 search.Text = query;
+                PressKey(hwnd, 0x0d); // VK_RETURN submits the actual query.
+                await Wait(() => Read<bool>(reader, "readerSearchFinished") && matches.Items.Count > 2,
+                    "A real native search populates the floating results before testing pane access", 5);
+                var resultSource = matches.ItemsSource;
+                var selectedResult = matches.Items[1];
+                SelectLibraryItem(matches, selectedResult);
+                Require(search.Focus(), "The search field can accept typing after selecting a real result.");
                 search.Select(1, 2);
+                VerifyBothPaneHits("400-DIP initial layout");
                 await Traverse(progress, "progress slider");
                 await Traverse(body, "book body");
                 await Traverse(searchButton, "header Search button");
                 await Traverse(chapterRow, "pinned chapter row");
                 await Traverse(search, "floating Search query");
                 await Traverse(chapterRow, "pinned chapter row", reverse: true);
+                VerifyBothPaneHits("400-DIP after native Shift+F6 focuses the chapter");
                 await Traverse(searchButton, "header Search button", reverse: true);
                 await Traverse(body, "book body", reverse: true);
                 await Traverse(progress, "progress slider", reverse: true);
                 await Traverse(search, "floating Search query", reverse: true);
+
+                await VerifyPaneResize(680);
+                await VerifyPaneResize(400);
+                var restoredLeaf = PagedLeaf();
+                Console.WriteLine($"Docked 400→680→400 retains painted canonical source {afterTurn}; " +
+                    $"original leaf {readingLeaf.FirstOffset}–{readingLeaf.FollowingOffset}, returned leaf {restoredLeaf.FirstOffset}–{restoredLeaf.FollowingOffset}.");
 
                 PressKey(hwnd, 0x1b);
                 await Wait(() => panel.IsVisible && !searchPanel.IsVisible && chapterRow.IsKeyboardFocused,
@@ -225,13 +243,117 @@ internal static partial class ReaderStartupSpreadSmoke
                     "Unpinning restores full-body width and the exact reading source while returning the list to an overlay", 8);
                 Invoke(pin);
                 await Wait(() => Settled() && panel.IsVisible && Read<bool>(reader, "contentsPinned") &&
-                    lane.ActualWidth < fullWidth - 100, "The same list can be pinned again", 5);
+                    lane.ActualWidth < fullWidth - 100 && CurrentSource() == afterTurn, "The same list can be pinned again", 5);
+                await VerifyPageNavigatorBesideDock();
                 Invoke(close);
                 await Wait(() => Settled() && !panel.IsVisible && !Read<bool>(reader, "contentsPinned") &&
                     lane.ActualWidth == fullWidth && CurrentSource() == afterTurn && body.IsKeyboardFocusWithin,
                     "The pinned close button removes the sidebar, preserves the source and returns focus to the book", 8);
                 await OpenContents(current: 0);
                 await CloseContents();
+                await VerifySearchAfterClosingDock();
+
+                async Task VerifyPageNavigatorBesideDock()
+                {
+                    var navigator = Named<FrameworkElement>(reader, "PdfNavigationPanel");
+                    var pageField = Named<TextBox>(reader, "JumpInput");
+                    var thumbnails = Named<ListBox>(reader, "PdfThumbnailList");
+                    var currentRow = (ListBoxItem)contents.ItemContainerGenerator.ContainerFromItem(contents.SelectedItem);
+                    Require(currentRow.Focus(), "The actual pinned directory owns focus before opening page thumbnails.");
+                    var original = new byte[256];
+                    Require(GetPrivateKeyboardState(original), "Reads the isolated keyboard state for Ctrl+Shift+T.");
+                    var modifiers = (byte[])original.Clone();
+                    modifiers[0x10] |= 0x80; // VK_SHIFT
+                    modifiers[0xa0] |= 0x80; // VK_LSHIFT
+                    modifiers[0x11] |= 0x80; // VK_CONTROL
+                    modifiers[0xa2] |= 0x80; // VK_LCONTROL
+                    Require(SetPrivateKeyboardState(modifiers), "Stages Ctrl and Shift for the native page navigator shortcut.");
+                    try
+                    {
+                        Require(Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift),
+                            "WPF observes the actual page navigator modifiers.");
+                        PressKey(hwnd, 0x54); // VK_T
+                    }
+                    finally { SetPrivateKeyboardState(original); }
+                    await Wait(() => navigator.IsVisible && thumbnails.IsKeyboardFocusWithin && thumbnails.Items.Count > 2,
+                        "Native Ctrl+Shift+T opens the real reflow page navigator beside pinned Contents", 5);
+                    var dock = Bounds(surface, panel);
+                    var floating = Bounds(surface, navigator);
+                    Require(floating.Left >= dock.Right + 1 && new Rect(surface.RenderSize).Contains(floating) &&
+                        HitsOwnControl(pageField) && HitsOwnControl(currentRow) && CurrentSource() == afterTurn,
+                        $"The 400-DIP page navigator and directory have independent visible hit targets. Contents {dock}, pages {floating}.");
+                    PressKey(hwnd, 0x1b);
+                    await Wait(() => !navigator.IsVisible && panel.IsVisible && currentRow.IsKeyboardFocused,
+                        "Escape closes the page navigator and restores the original pinned chapter focus", 4);
+                }
+
+                async Task VerifySearchAfterClosingDock()
+                {
+                    await OpenContents(current: 0);
+                    Invoke(pin);
+                    await Wait(() => Settled() && panel.IsVisible && Read<bool>(reader, "contentsPinned") &&
+                        lane.ActualWidth < fullWidth - 100 && CurrentSource() == afterTurn,
+                        "The directory is pinned again before testing a concurrent Search close", 5);
+                    await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
+                    await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocused, "The real Search remains open when closing the dock", 4);
+                    search.Select(1, 2);
+                    var dockedWidth = searchPanel.ActualWidth;
+                    Invoke(close);
+                    await Wait(() => Settled() && !panel.IsVisible && searchPanel.IsVisible && search.IsKeyboardFocused &&
+                        searchPanel.ActualWidth > dockedWidth + 60 && lane.ActualWidth == fullWidth &&
+                        CurrentSource() == afterTurn && SameSearchInput(),
+                        "Closing the dock immediately reanchors the open Search and saves its query, result, focus and source", 8);
+                    Require(HitsOwnControl(search), $"Search remains directly usable after its width grows from {dockedWidth:F0} to {searchPanel.ActualWidth:F0} DIP.");
+                    PressKey(hwnd, 0x1b);
+                    await Wait(() => !searchPanel.IsVisible && body.IsKeyboardFocusWithin,
+                        "Closing Search after the dock is gone returns focus to the book", 4);
+                }
+
+                void VerifyBothPaneHits(string phase)
+                {
+                    var dock = Bounds(surface, panel);
+                    var floating = Bounds(surface, searchPanel);
+                    Require(floating.Left >= dock.Right + 1 && floating.Right <= surface.ActualWidth + 1 &&
+                        new Rect(surface.RenderSize).Contains(floating) && HitsOwnControl(chapterRow) && HitsOwnControl(search),
+                        $"{phase} gives the focused chapter and Search query disjoint, real hit targets. " +
+                        $"Contents {dock}, Search {floating}, chapter {Bounds(surface, chapterRow)}, query {Bounds(surface, search)}.");
+                }
+
+                bool HitsOwnControl(FrameworkElement element)
+                {
+                    var rect = Bounds(surface, element);
+                    var center = rect.Location + new Vector(rect.Width / 2, rect.Height / 2);
+                    var hit = surface.InputHitTest(center) as DependencyObject;
+                    return element.IsVisible && hit != null && (ReferenceEquals(hit, element) || element.IsAncestorOf(hit));
+                }
+
+                bool SameSearchInput() => search.Text == query && search.SelectionStart == 1 &&
+                    search.SelectionLength == 2 && search.SelectedText == query.Substring(1, 2) &&
+                    ReferenceEquals(matches.ItemsSource, resultSource) && ReferenceEquals(matches.SelectedItem, selectedResult);
+
+                async Task VerifyPaneResize(double width)
+                {
+                    reader.Width = width;
+                    try
+                    {
+                        await Wait(() => Settled() && Math.Abs(surface.ActualWidth - width) < 2 && panel.IsVisible && searchPanel.IsVisible &&
+                            search.IsKeyboardFocused && SameSearchInput() && CurrentSource() == afterTurn &&
+                            SourceOnLeaf(body, Rows(reader, "visibleRows"), afterTurn),
+                            $"The {width}-DIP resized reader keeps both panes, the actual Search selection and the same original source", 8);
+                    }
+                    catch (TimeoutException error)
+                    {
+                        throw new InvalidOperationException($"{error.Message}. Actual surface {surface.RenderSize}, reading lane {lane.RenderSize}, " +
+                            $"settled={Settled()}, Contents/Search visible={panel.IsVisible}/{searchPanel.IsVisible}, " +
+                            $"query focus={search.IsKeyboardFocused}, selection={search.SelectionStart}+{search.SelectionLength}, same results={SameSearchInput()}, " +
+                            $"canonical={CurrentSource()}, expected={afterTurn}, painted start={PagedLeaf().FirstOffset}, " +
+                            $"page resize={Read<object?>(reader, "pageResizeLocation")}, retained={Read<object?>(reader, "retainedLayoutLocation")}.", error);
+                    }
+                    VerifyBothPaneHits($"{width}-DIP resized layout");
+                    Require(ReferenceEquals(contents.SelectedItem, found[1]) && Equals(history, Read<object?>(reader, "returnLocation")),
+                        "Resizing preserves the pinned directory selection and existing jump history.");
+                    await CheckSavedSource(afterTurn);
+                }
 
                 async Task Traverse(FrameworkElement expected, string area, bool reverse = false)
                 {
@@ -264,9 +386,7 @@ internal static partial class ReaderStartupSpreadSmoke
                         Equals(history, Read<object?>(reader, "returnLocation")) && (back.IsVisible, forward.IsVisible) == historyCorners,
                         $"{shortcut} at the {area} keeps both panes, the selected chapter, the exact paper and the jump endpoints.");
                     if (ReferenceEquals(expected, search))
-                        Require(search.Text == query && search.SelectionStart == 1 && search.SelectionLength == 2 &&
-                            search.SelectedText == query.Substring(1, 2),
-                            $"{shortcut} restores the same Search field and its original text selection.");
+                        Require(SameSearchInput(), $"{shortcut} restores the same Search field, its text selection and real selected result.");
                 }
             }
 
