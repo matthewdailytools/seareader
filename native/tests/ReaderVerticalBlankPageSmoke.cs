@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using SeaReader.Native;
 
 internal static partial class ReaderStartupSpreadSmoke
@@ -101,7 +102,7 @@ internal static partial class ReaderStartupSpreadSmoke
             var scrollFlow = Named<RadioButton>(reader, "ReaderScrollingChoice");
             var pageFlow = Named<RadioButton>(reader, "ReaderPagedChoice");
             Require(pageFlow.IsChecked == true, "The authored blank page starts in the actual Aa Page mode.");
-            var scrolling = await SelectBlankFlow(reader, popup, scrollFlow, continuous: true);
+            var scrolling = await ObserveFirstScrollFrame();
             CheckContinuous(scrolling, await ReadBrowser(browser), original.Offset / original.Extent, "Aa Scroll");
             var paged = await SelectBlankFlow(reader, popup, pageFlow, continuous: false);
             var pagedBrowser = await ReadBrowser(browser);
@@ -120,6 +121,78 @@ internal static partial class ReaderStartupSpreadSmoke
             var resized = await CheckReflow(enlarged, () => Math.Abs(reader.ActualWidth - 470) < 3 &&
                 Math.Abs(reader.ActualHeight - 420) < 3, "Windows resize");
             await VerifyReopen(resized);
+
+            async Task<BlankVerticalPage> ObserveFirstScrollFrame()
+            {
+                var lane = Named<FrameworkElement>(reader, "ReadingLane");
+                var frame = Named<FrameworkElement>(reader, "PaperFrame");
+                var cover = Named<Border>(reader, "ReaderResizeSurface");
+                var image = Named<Image>(reader, "ReaderResizeSnapshot");
+                var commands = Read<SemaphoreSlim>(view, "commands");
+                BitmapSource? retained = null;
+                await Wait(() => Read<object?>(reader, "verticalTurnSnapshot") is { } cached &&
+                    Equals(Read<object>(cached, "Item1"), Call(reader, "ReadVerticalSnapshotKey")) &&
+                    Read<Task<BitmapSource?>>(cached, "Item2") is { IsCompletedSuccessfully: true } capture &&
+                    (retained = capture.Result) is { PixelWidth: > 100, PixelHeight: > 100 },
+                    "The exact current paged WebView has a completed compositor raster before changing flow", 8);
+
+                var oldBounds = Bounds(lane, frame);
+                var lastFrame = TimeSpan.MinValue;
+                var coveredFrames = 0;
+                string? frameError = null;
+                BlankVerticalPage? revealed = null;
+                Task<BlankBrowserPage>? visibleBrowser = null;
+                var expectedProgress = original.Offset / original.Extent;
+                void Observe(object? sender, EventArgs args)
+                {
+                    if (args is not RenderingEventArgs rendered || rendered.RenderingTime == lastFrame || frameError != null ||
+                        revealed.HasValue) return;
+                    lastFrame = rendered.RenderingTime;
+                    if (Painted(cover))
+                    {
+                        coveredFrames++;
+                        if (!Painted(image) || !ReferenceEquals(image.Source, retained) || cover.Opacity < 1 ||
+                            cover.Background is not SolidColorBrush { Color.A: 255, Opacity: 1 } ||
+                            Panel.GetZIndex(cover) <= Panel.GetZIndex(frame) || !Bounds(lane, cover).Contains(Bounds(lane, frame)))
+                            frameError = "The transition failed to paint the opaque cached browser paper over the live reading frame.";
+                        return;
+                    }
+                    if (coveredFrames == 0 && ReadBlankState(reader) == restored && Bounds(lane, frame) == oldBounds) return;
+                    if (coveredFrames == 0 || Read<bool>(reader, "seekingPosition") ||
+                        ReadBlankState(reader, continuous: true) is not { } firstVisible || firstVisible.Anchored ||
+                        Math.Abs(firstVisible.Offset - firstVisible.Extent * expectedProgress) >= 2)
+                    {
+                        frameError = $"The first uncovered frame had a provisional browser layout or wrong blank position. " +
+                            $"Paged {ReadBlankState(reader)}; scroll {ReadBlankState(reader, continuous: true)}.";
+                        return;
+                    }
+                    revealed = firstVisible;
+                    visibleBrowser = ReadBrowser(browser);
+                }
+
+                CompositionTarget.Rendering += Observe;
+                try
+                {
+                    Require(await commands.WaitAsync(TimeSpan.FromSeconds(5)), "The actual WebView2 command gate is held before choosing Scroll.");
+                    Task<BlankVerticalPage> selection;
+                    try
+                    {
+                        selection = SelectBlankFlow(reader, popup, scrollFlow, continuous: true);
+                        await Wait(() => frameError != null || coveredFrames >= 2, "The real compositor draws the retained paged paper while scroll reflow is blocked", 6);
+                        Require(frameError == null && Painted(cover) && ReadBlankState(reader) == restored &&
+                            !selection.IsCompleted, $"The old authored blank page and cached raster still cover the blocked WebView. {frameError}");
+                    }
+                    finally { commands.Release(); }
+
+                    var completed = await selection;
+                    await Wait(() => frameError != null || revealed.HasValue, "The native compositor exposes the first settled Scroll frame", 6);
+                    Require(frameError == null && revealed == completed && visibleBrowser != null && !Painted(cover) && image.Source == null,
+                        $"Releasing the browser gate exposes only the final Scroll frame and removes the retained raster. {frameError}");
+                    CheckContinuous(completed, await visibleBrowser!, expectedProgress, "The first uncovered Scroll frame");
+                    return completed;
+                }
+                finally { CompositionTarget.Rendering -= Observe; }
+            }
 
             async Task<BlankVerticalPage> CheckReflow(BlankVerticalPage before, Func<bool> applied, string phase)
             {
