@@ -47,7 +47,12 @@ internal sealed class ReaderWindowManager(LibraryStore store)
         return window;
     }
 
-    internal void ReturnToLibrary(MainWindow reader) => Activate(EnsureLibrary(), reader);
+    internal void ReturnToLibrary(MainWindow reader)
+    {
+        var window = EnsureLibrary();
+        Activate(window, reader);
+        RefreshLibraryIfNeeded(window);
+    }
 
     internal void RememberLibraryBrowse(MainWindow window)
     {
@@ -203,7 +208,12 @@ internal sealed class ReaderWindowManager(LibraryStore store)
 
     private void RefreshLibraryIfActive()
     {
-        if (!libraryNeedsRefresh || library is not { IsClosingWindow: false, IsLoaded: true, IsActive: true } current)
+        if (library is { IsActive: true } current) RefreshLibraryIfNeeded(current);
+    }
+
+    private void RefreshLibraryIfNeeded(MainWindow current)
+    {
+        if (!libraryNeedsRefresh || !ReferenceEquals(library, current) || current.IsClosingWindow || !current.IsLoaded)
             return;
         libraryNeedsRefresh = false;
         _ = current.RefreshSharedLibraryAsync();

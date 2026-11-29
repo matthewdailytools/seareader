@@ -403,8 +403,12 @@ internal static partial class ReaderStartupSpreadSmoke
                 catch (TimeoutException error)
                 {
                     var rows = await store.ListAsync();
+                    var loaded = Read<IReadOnlyList<BookEntry>>(library, "books");
                     throw new InvalidOperationException($"{error.Message}. Actual card IDs=[{string.Join(", ", titles)}]; " +
-                        $"expected=[{string.Join(", ", expected)}]; SQLite={string.Join(", ", rows.Select(book => $"{book.Title}:{book.OpenedAt}"))}.", error);
+                        $"expected=[{string.Join(", ", expected)}]; SQLite={string.Join(", ", rows.Select(book => $"{book.Title}:{book.OpenedAt}"))}; " +
+                        $"loaded=[{string.Join(", ", loaded.Select(book => $"{book.Title}:{book.OpenedAt}"))}]; " +
+                        $"library active={library.IsActive}, loaded={library.IsLoaded}, dirty={Read<bool>(manager, "libraryNeedsRefresh")}, " +
+                        $"refreshing={Read<bool>(library, "refreshingSharedLibrary")}, reload={Read<int>(library, "libraryReloadVersion")}.", error);
                 }
             }
 
