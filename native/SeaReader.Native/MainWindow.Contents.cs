@@ -11,6 +11,8 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private IChapterBook? contentsBook;
+    private TextDocument? contentsNovel;
+    private (TextDocument Document, CancellationTokenSource Lifetime, Task<NovelContentsEntry[]> Scan)? novelContentsIndex;
     private ContentsEntry[] contentsEntries = [];
     private ContentsEntry? currentContentsEntry;
     private (ContentsEntry Entry, ReaderLocation Location)? chosenContentsEntry;
@@ -18,6 +20,8 @@ public partial class MainWindow
     private readonly Dictionary<int, Task<IReadOnlyDictionary<string, EpubAnchor>>> contentsAnchors = [];
     private bool contentsRefreshQueued;
     private bool contentsResolvingTarget;
+    private bool HasTextNovelContents => text != null && epub == null && pdf == null;
+    private bool CanShowBookContents => epub != null || HasTextNovelContents;
 
     private void PlaceContentsPanel()
     {
@@ -33,8 +37,24 @@ public partial class MainWindow
 
     private void DisplayContents()
     {
-        if (epub is not { } source || reading is not { } session) return;
+        if (!CanShowBookContents || reading is not { } session) return;
         EndContentsSession();
+        var panelSession = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+        contentsSession = panelSession;
+        if (HasTextNovelContents && text is { } novel)
+        {
+            ContentsHeading.Text = "自动目录";
+            ContentsList.Focus();
+            if (ReferenceEquals(contentsNovel, novel)) ShowNovelContents();
+            else
+            {
+                SetContentsStatus("正在识别章节…");
+                _ = DisplayNovelContentsAsync(novel, session.Token, panelSession);
+            }
+            return;
+        }
+        if (epub is not { } source) return;
+        ContentsHeading.Text = "目录";
         if (!ReferenceEquals(contentsBook, source))
         {
             contentsBook = source;
@@ -44,11 +64,52 @@ public partial class MainWindow
                     string.IsNullOrWhiteSpace(entry.Title) ? $"第 {index + 1} 章" : entry.Title, index, null, 0)).ToArray();
             ContentsList.ItemsSource = contentsEntries;
         }
-        contentsSession = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
         SetContentsStatus("");
         UpdateCurrentContentsEntry(FindCurrentContentsEntry(CaptureContentsLocation(), null), initialize: true);
         ContentsList.Focus();
         QueueContentsRefresh();
+    }
+
+    private async Task DisplayNovelContentsAsync(TextDocument novel, CancellationToken readingToken,
+        CancellationTokenSource panelSession)
+    {
+        var token = panelSession.Token;
+        try
+        {
+            var entries = await ReadNovelContentsIndex(novel, readingToken).WaitAsync(token);
+            if (token.IsCancellationRequested || !ReferenceEquals(contentsSession, panelSession) || !ReferenceEquals(text, novel)) return;
+            contentsNovel = novel;
+            contentsEntries = entries.Select(entry => new ContentsEntry(entry.Title, null, null, entry.Depth, entry.Offset)).ToArray();
+            ContentsList.ItemsSource = contentsEntries;
+            ShowNovelContents();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private void ShowNovelContents()
+    {
+        SetContentsStatus(contentsEntries.Length == 0 ? "未识别到章节标题。可用搜索或页码定位。" : "");
+        UpdateCurrentContentsEntry(FindCurrentContentsEntry(CaptureContentsLocation(), null), initialize: true);
+    }
+
+    private Task<NovelContentsEntry[]> ReadNovelContentsIndex(TextDocument novel, CancellationToken readingToken)
+    {
+        if (novelContentsIndex is { } index && ReferenceEquals(index.Document, novel) &&
+            !index.Scan.IsCanceled && !index.Scan.IsFaulted) return index.Scan;
+        ResetNovelContentsIndex();
+        var lifetime = CancellationTokenSource.CreateLinkedTokenSource(readingToken);
+        var token = lifetime.Token;
+        var scan = Task.Run(() => NovelContents.Scan(novel.Text, token), token);
+        novelContentsIndex = (novel, lifetime, scan);
+        return scan;
+    }
+
+    private void ResetNovelContentsIndex()
+    {
+        if (novelContentsIndex is not { } index) return;
+        novelContentsIndex = null;
+        index.Lifetime.Cancel();
+        index.Lifetime.Dispose();
     }
 
     private void EndContentsSession()
@@ -72,6 +133,8 @@ public partial class MainWindow
         ResetChapterProgress();
         contentsAnchors.Clear();
         contentsBook = null;
+        contentsNovel = null;
+        ResetNovelContentsIndex();
         contentsEntries = [];
         currentContentsEntry = null;
         chosenContentsEntry = null;
@@ -138,7 +201,7 @@ public partial class MainWindow
             {
                 contentsRefreshQueued = false;
                 var latest = CaptureContentsLocation();
-                if (positionChanged || (fixedBook != null ? !SameReaderLocation(location, latest) : latest.Chapter != location.Chapter))
+                if (positionChanged || (fixedBook != null || HasTextNovelContents ? !SameReaderLocation(location, latest) : latest.Chapter != location.Chapter))
                     QueueContentsRefresh();
             }
         }
@@ -166,8 +229,13 @@ public partial class MainWindow
         if (pdf is FixedEpubPageBook fixedBook) return fixedBook.Publication.Navigation.Count == 0
             ? contentsEntries.FirstOrDefault(entry => entry.Chapter == location.Offset) :
             location.FixedChapter is { } chapterStart ? FindContentsTarget(chapterStart.Chapter.Page, chapterStart.Chapter.Fragment) : null;
-        var sourceOffset = Math.Max(0, location.TextPosition is { SourceOffset: >= 0 } textPosition
-            ? textPosition.SourceOffset : location.Offset);
+        var sourceOffset = ChapterSourceOffset(location);
+        if (HasTextNovelContents && contentsNovel != null && ReferenceEquals(contentsNovel, text) &&
+            novelContentsIndex is { Scan.IsCompletedSuccessfully: true } indexedNovel)
+        {
+            var index = FindNovelChapter(indexedNovel.Scan.Result, sourceOffset);
+            return index >= 0 ? contentsEntries[index] : null;
+        }
         ContentsEntry? best = null;
         int bestOffset = -1;
         foreach (var entry in contentsEntries)
@@ -185,6 +253,20 @@ public partial class MainWindow
         }
         return best;
     }
+
+    private static int FindNovelChapter(NovelContentsEntry[] entries, int offset)
+    {
+        int first = 0, end = entries.Length;
+        while (first < end)
+        {
+            var middle = first + (end - first) / 2;
+            if (entries[middle].Offset <= offset) first = middle + 1;
+            else end = middle;
+        }
+        return first - 1;
+    }
+
+    private static ReaderLocation NovelChapterLocation(int offset) => new(null, offset, 0, new TextPageStart(offset, 0, offset));
 
     private void UpdateCurrentContentsEntry(ContentsEntry? entry, bool initialize = false)
     {
@@ -216,13 +298,23 @@ public partial class MainWindow
     private async Task SelectContentsEntryAsync(ContentsEntry entry)
     {
         if (contentsSession is not { } session || shownPanel != Panel.Contents || contentsResolvingTarget ||
-            closing || moving || turningPage || seekingPosition || epub is not { } source || entry.Chapter is not { } index) return;
+            closing || moving || turningPage || seekingPosition || !entry.CanNavigate) return;
+        var source = epub;
+        var novel = HasTextNovelContents ? text : null;
         var token = session.Token;
         var origin = CaptureContentsLocation();
         contentsResolvingTarget = true;
         SetContentsStatus("");
         try
         {
+            if (entry.SourceOffset is int offset && novel != null)
+            {
+                if (!await NavigateReaderLocationAsync(NovelChapterLocation(offset), jumpOrigin: origin,
+                    preservePanelsUntilLocated: true, canCommit: CanCommit, navigationToken: token) && CanCommit())
+                    SetContentsStatus("暂时无法定位到此章。");
+                return;
+            }
+            if (source == null || entry.Chapter is not { } index) return;
             if (pdf is FixedEpubPageBook fixedBook)
             {
                 if (await NavigateFixedEpubTargetAsync(fixedBook, new FixedEpubTarget(index, entry.Fragment ?? ""), token,
@@ -266,7 +358,8 @@ public partial class MainWindow
         }
 
         bool CanCommit() => !closing && !token.IsCancellationRequested && shownPanel == Panel.Contents &&
-            ReferenceEquals(contentsSession, session) && ReferenceEquals(epub, source);
+            ReferenceEquals(contentsSession, session) && ReferenceEquals(epub, source) &&
+            (novel == null || ReferenceEquals(text, novel));
     }
 
     private void SetContentsStatus(string message)
@@ -278,14 +371,15 @@ public partial class MainWindow
             UIElementAutomationPeer.CreatePeerForElement(ContentsStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    private sealed class ContentsEntry(string title, int? chapter, string? fragment, int depth) : INotifyPropertyChanged
+    private sealed class ContentsEntry(string title, int? chapter, string? fragment, int depth, int? sourceOffset = null) : INotifyPropertyChanged
     {
         private bool isCurrent;
         public string Title { get; } = title;
         public int? Chapter { get; } = chapter;
         public string? Fragment { get; } = fragment;
+        public int? SourceOffset { get; } = sourceOffset;
         public Thickness Indent { get; } = new(Math.Clamp(depth, 0, 8) * 13, 0, 0, 0);
-        public bool CanNavigate => Chapter.HasValue;
+        public bool CanNavigate => Chapter.HasValue || SourceOffset.HasValue;
         public bool IsCurrent
         {
             get => isCurrent;

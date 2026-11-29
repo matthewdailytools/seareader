@@ -97,8 +97,8 @@ public partial class MainWindow
         var thumbnails = modifiers == (ModifierKeys.Control | ModifierKeys.Shift);
         Panel navigation;
         if (thumbnails && CanShowPageNavigator) navigation = Panel.PdfPages;
-        else if (modifiers == ModifierKeys.Control && (epub != null || pdf != null))
-            navigation = epub != null ? Panel.Contents : Panel.PdfPages;
+        else if (modifiers == ModifierKeys.Control && (CanShowBookContents || pdf != null))
+            navigation = CanShowBookContents ? Panel.Contents : Panel.PdfPages;
         else return false;
 
         e.Handled = true;

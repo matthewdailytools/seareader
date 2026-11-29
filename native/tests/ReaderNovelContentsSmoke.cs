@@ -1,0 +1,174 @@
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using SeaReader.Native;
+
+internal static partial class ReaderStartupSpreadSmoke
+{
+    private static async Task VerifyNovelContents(string scratch)
+    {
+        string[] headings = ["第一章 海边的清晨", "第2章 风中的灯塔", "第三章 渡口旧信"];
+        var source = new StringBuilder();
+        var offsets = new int[headings.Length];
+        string[] newlines = ["\r\n", "\n", "\r"];
+        for (var chapter = 0; chapter < headings.Length; chapter++)
+        {
+            var newline = newlines[chapter];
+            offsets[chapter] = source.Length;
+            source.Append(headings[chapter]).Append(newline).Append(newline);
+            for (var paragraph = 1; paragraph <= 48; paragraph++)
+            {
+                var line = (chapter, paragraph) switch
+                {
+                    (0, 2) => "若你翻到第一章，就能读到那封信。",
+                    (0, 3) => "第八章的那封信，至今没人知道寄给谁。",
+                    (1, 4) => "他指着第三章那一页说：“这里是那年冬天的渡口。”",
+                    _ => $"海上手记 {chapter + 1:D2}-{paragraph:D2}。夜里潮水漫过石阶，远处的灯照见木船和停在岸边的人。"
+                };
+                source.Append(line).Append(newline);
+            }
+            source.Append(newline);
+        }
+        var path = Path.Combine(scratch, "灯塔下的旧信.txt");
+        await File.WriteAllTextAsync(path, source.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        var store = new LibraryStore(Path.Combine(scratch, "generated-txt-contents-profile"));
+        await store.InitializeAsync();
+        await store.SavePreferenceAsync("reading-page-layout", "single");
+        await store.SavePreferenceAsync("txt-reading-mode", "page");
+        await store.SavePreferenceAsync("reading-appearance",
+            """{"font":"serif","theme":"light","size":18,"lineHeight":1.6,"margin":32,"pageTurnStyle":"none"}""");
+        var book = await store.ImportAsync(path);
+        var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var reader = new MainWindow(store, [])
+        {
+            Left = 32, Top = 32, WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false, ShowInTaskbar = false
+        };
+        Call(reader, "AttachReadingWindows", manager, book);
+        (reader.Width, reader.Height) = (680, 560);
+        var body = Named<RichTextBox>(reader, "TextList");
+        var contents = Named<ListBox>(reader, "ContentsList");
+        var panel = Named<FrameworkElement>(reader, "ContentsPanel");
+        var contentsHeading = Named<TextBlock>(reader, "ContentsHeading");
+        var contentsButton = Named<Button>(reader, "ContentsButton");
+        var next = Named<Button>(reader, "RightPageEdge");
+        var back = Named<Button>(reader, "ReaderJumpBackButton");
+        var forward = Named<Button>(reader, "ReaderJumpForwardButton");
+        reader.Show();
+        try
+        {
+            Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!, "The packaged reader opens the mixed-newline TXT novel.");
+            var hwnd = Handle(reader);
+            SetActiveWindow(hwnd);
+            if (!reader.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            Call(reader, "FocusReadingSurface");
+            await Wait(() => Settled() && body.IsKeyboardFocusWithin && next.IsEnabled &&
+                Read<object?>(reader, "textPagination") != null, "The opening TXT paper is ready with a usable full page index", 8);
+            Require(!panel.IsVisible && contents.Items.Count == 0 && Read<object?>(reader, "novelContentsIndex") == null &&
+                !back.IsVisible && !forward.IsVisible, "Opening the TXT novel does not start a chapter scan or create jump history.");
+            Invoke(next);
+            await Wait(() => Settled() && CurrentSource() is > 0 && CurrentSource() < offsets[1] && PagedLeaf().FirstOffset > 0,
+                "The physical right page edge turns to a later leaf within chapter one", 6);
+            var origin = PagedLeaf();
+            var originSource = CurrentSource();
+
+            var entries = await OpenContents(current: 0);
+            var indexScan = Read<Task>(Read<object>(reader, "novelContentsIndex"), "Item3");
+            Require(indexScan.IsCompletedSuccessfully, "The first actual Contents action finishes the per-document chapter scan.");
+            SelectLibraryItem(contents, entries[1]);
+            ((ListBoxItem)contents.ItemContainerGenerator.ContainerFromItem(entries[1])).Focus();
+            Require(ReferenceEquals(contents.SelectedItem, entries[1]) && Read<bool>(entries[0], "IsCurrent") &&
+                !Read<bool>(entries[1], "IsCurrent"), "Selecting a generated result keeps the current reading marker until the user activates it.");
+            PressKey(hwnd, 0x0d);
+            await Wait(() => Settled() && !panel.IsVisible && body.IsKeyboardFocusWithin && back.IsVisible && !forward.IsVisible &&
+                CurrentSource() == offsets[1] && SourceOnLeaf(body, Rows(reader, "visibleRows"), offsets[1]),
+                "Native Enter opens the second generated heading and visibly paints its original source glyph", 8);
+            var destination = PagedLeaf();
+            await CheckSavedSource(offsets[1]);
+
+            await OpenContents(current: 1);
+            await CloseContents();
+            Invoke(back);
+            await Wait(() => Settled() && body.IsKeyboardFocusWithin && PagedLeaf() == origin && CurrentSource() == originSource &&
+                !back.IsVisible && forward.IsVisible, "The actual Back corner restores the exact original TXT leaf and source", 6);
+            await OpenContents(current: 0);
+            await CloseContents();
+            Invoke(forward);
+            await Wait(() => Settled() && body.IsKeyboardFocusWithin && PagedLeaf() == destination && CurrentSource() == offsets[1] &&
+                SourceOnLeaf(body, Rows(reader, "visibleRows"), offsets[1]) && back.IsVisible && !forward.IsVisible,
+                "The actual Forward corner restores the same painted heading and saved anchor", 6);
+            await CheckSavedSource(offsets[1]);
+            await OpenContents(current: 1, useButton: true);
+            PressKey(hwnd, 0x1b);
+            await Wait(() => !panel.IsVisible && contentsButton.IsKeyboardFocused && CurrentSource() == offsets[1],
+                "Closing the Contents panel opened by the actual header button restores its launcher and keeps the target source", 5);
+            Console.WriteLine($"Generated TXT contents round trip preserved chapter-one source {originSource} and chapter-two source {offsets[1]}.");
+
+            Call(reader, "FocusReadingSurface");
+            await Wait(() => body.IsKeyboardFocusWithin, "The paginated TXT body receives chapter shortcuts", 4);
+            await TurnChapter(Key.Right, 2);
+            await OpenContents(current: 2);
+            await CloseContents();
+            await TurnChapter(Key.Left, 1);
+            Require(ReferenceEquals(indexScan, Read<Task>(Read<object>(reader, "novelContentsIndex"), "Item3")),
+                "Reopening the directory and native chapter shortcuts reuse the completed scan for this decoded TXT.");
+
+            async Task<object[]> OpenContents(int current, bool useButton = false)
+            {
+                if (useButton)
+                {
+                    PressKey(hwnd, 0x75); // VK_F6 reveals the reading toolbar through its native keyboard route.
+                    await Wait(() => contentsButton.IsVisible && contentsButton.IsEnabled, "F6 exposes the actual TXT Contents launcher", 5);
+                    Invoke(contentsButton);
+                }
+                else await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+                await Wait(() => panel.IsVisible && contents.IsKeyboardFocusWithin && contents.Items.Count >= headings.Length,
+                    $"{(useButton ? "The actual Contents button" : "Actual Ctrl+T")} opens and fills the generated TXT Contents list", 6);
+                var found = contents.Items.Cast<object>().ToArray();
+                var titles = found.Select(item => Read<string>(item, "Title")).ToArray();
+                Require(contentsHeading.Text == "自动目录" && titles.SequenceEqual(headings) &&
+                    found.Select(item => Read<int?>(item, "SourceOffset")).SequenceEqual(offsets.Select(offset => (int?)offset)) &&
+                    found.All(item => Read<bool>(item, "CanNavigate")),
+                    $"The generated TOC presents the three exact headings and source offsets across CRLF, LF and CR, excluding ordinary prose. Found: {string.Join(", ", titles)}.");
+                Require(contentsButton.IsVisible && contentsButton.IsEnabled && ReferenceEquals(contents.SelectedItem, found[current]) &&
+                    found.Where(item => Read<bool>(item, "IsCurrent")).SequenceEqual([found[current]]),
+                    $"Opening the actual Contents panel selects and marks only the current heading: {headings[current]}.");
+                return found;
+            }
+
+            async Task CloseContents()
+            {
+                PressKey(hwnd, 0x1b);
+                await Wait(() => !panel.IsVisible && body.IsKeyboardFocusWithin,
+                    "Escape closes generated Contents and returns keyboard focus to reading", 5);
+            }
+
+            async Task TurnChapter(Key key, int destinationIndex)
+            {
+                await SendAltArrow(reader, hwnd, key);
+                var expected = offsets[destinationIndex];
+                await Wait(() => Settled() && !panel.IsVisible && body.IsKeyboardFocusWithin && CurrentSource() == expected &&
+                    SourceOnLeaf(body, Rows(reader, "visibleRows"), expected), $"Native Alt+{key} visibly lands at {headings[destinationIndex]}", 6);
+                await CheckSavedSource(expected);
+            }
+
+            async Task CheckSavedSource(int expected)
+            {
+                await (Task)Call(reader, "FlushPositionAsync")!;
+                var saved = await store.GetPositionAsync(book.Id) ?? throw new InvalidOperationException("TXT position was not saved.");
+                using var position = JsonDocument.Parse(saved);
+                Require(position.RootElement.GetProperty("textPosition").GetProperty("sourceOffset").GetInt32() == expected,
+                    $"SQLite retains the exact generated heading source offset {expected}.");
+            }
+        }
+        finally { await CloseWindow(reader); }
+
+        bool Settled() => !Read<bool>(reader, "moving") && !Read<bool>(reader, "turningPage") && !Read<bool>(reader, "seekingPosition");
+        int CurrentSource() => SourceOffset(Call(reader, "CaptureNavigationLocation")) ?? -1;
+        Leaf PagedLeaf() => ReadLeaf(body, 0, Rows(reader, "visibleRows"));
+    }
+}

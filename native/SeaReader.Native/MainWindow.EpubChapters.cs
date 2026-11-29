@@ -22,7 +22,7 @@ public partial class MainWindow
     private CancellationTokenSource? chapterBoundaryRequest;
     private (EpubDocument Book, ILookup<int, EpubTocEntry> Targets)? reflowChapterTargets;
 
-    private bool CanSeekChapterBoundary => text != null && epub != null ||
+    private bool CanSeekChapterBoundary => HasTextNovelContents || text != null && epub != null ||
         pdf is FixedEpubPageBook fixedBook && PrimaryChapterEntries(fixedBook.Publication).Any();
 
     private static IEnumerable<EpubTocEntry> PrimaryChapterEntries(EpubDocument publication)
@@ -54,6 +54,11 @@ public partial class MainWindow
         if (pdf is FixedEpubPageBook fixedBook)
         {
             await SeekFixedEpubChapterBoundaryAsync(fixedBook, key);
+            return;
+        }
+        if (HasTextNovelContents && text is { } novel)
+        {
+            await SeekNovelChapterBoundaryAsync(novel, key, session);
             return;
         }
         if (text == null || epub == null) return;
@@ -115,6 +120,55 @@ public partial class MainWindow
         bool IsCurrentChapterRequest() => !token.IsCancellationRequested && !closing && !moving && !turningPage &&
             !seekingPosition && ReferenceEquals(chapterBoundaryRequest, request) && ReferenceEquals(epub, document) &&
             ReferenceEquals(reading, session) && SameReaderLocation(origin, CaptureNavigationLocation());
+    }
+
+    private async Task SeekNovelChapterBoundaryAsync(TextDocument novel, Key key, CancellationTokenSource session)
+    {
+        chapterBoundaryRequest?.Cancel();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+        chapterBoundaryRequest = request;
+        var token = request.Token;
+        var origin = CaptureNavigationLocation();
+        var panel = shownPanel;
+        try
+        {
+            var entries = await ReadNovelContentsIndex(novel, session.Token).WaitAsync(token);
+            if (token.IsCancellationRequested || !ReferenceEquals(chapterBoundaryRequest, request) ||
+                !ReferenceEquals(reading, session) || !ReferenceEquals(text, novel) || shownPanel != panel ||
+                closing || moving || turningPage || seekingPosition || !SameReaderLocation(origin, CaptureNavigationLocation())) return;
+            if (entries.Length == 0)
+            {
+                ShowStatus("未识别到可跳转的章节标题。");
+                return;
+            }
+            var offset = ChapterSourceOffset(origin);
+            var current = FindNovelChapter(entries, offset);
+            var next = current + 1;
+            int? destination = key switch
+            {
+                Key.Right when next < entries.Length => entries[next].Offset,
+                Key.Left when current > 0 => entries[current - 1].Offset,
+                Key.Up when current >= 0 => entries[current].Offset,
+                Key.Down when current >= 0 => NovelChapterEnd(novel.Text, entries[current].Offset,
+                    next < entries.Length ? entries[next].Offset : novel.Text.Length),
+                _ => null
+            };
+            if (destination is { } target && target != offset)
+                await NavigateReaderLocationAsync(NovelChapterLocation(target), navigationToken: token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(chapterBoundaryRequest, request)) chapterBoundaryRequest = null;
+        }
+    }
+
+    private static int NovelChapterEnd(string content, int start, int end)
+    {
+        while (end > start && char.IsWhiteSpace(content[end - 1])) end--;
+        var offset = Math.Max(start, end - 1);
+        if (offset > start && char.IsLowSurrogate(content[offset]) && char.IsHighSurrogate(content[offset - 1])) offset--;
+        return offset;
     }
 
     private static int ChapterSourceOffset(ReaderLocation location) =>

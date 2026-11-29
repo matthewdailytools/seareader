@@ -543,11 +543,12 @@ public partial class MainWindow : Window
         ReaderFontSizeRow.Visibility = ReaderPageLayoutOptions.Visibility = TextAppearancePanel.Visibility =
             pdf == null ? Visibility.Visible : Visibility.Collapsed;
         PdfAppearancePanel.Visibility = pdf != null ? Visibility.Visible : Visibility.Collapsed;
-        ContentsButton.Visibility = epub != null || pdf != null ? Visibility.Visible : Visibility.Collapsed;
-        ContentsButton.Content = epub != null ? "目录" : "页码";
-        ContentsButton.Tag = epub != null ? nameof(Panel.Contents) : nameof(Panel.PdfPages);
+        ContentsButton.Visibility = CanShowBookContents || pdf != null ? Visibility.Visible : Visibility.Collapsed;
+        ContentsButton.Content = CanShowBookContents ? "目录" : "页码";
+        ContentsButton.Tag = CanShowBookContents ? nameof(Panel.Contents) : nameof(Panel.PdfPages);
         ContentsButton.ToolTip = pdf is FixedEpubPageBook ? "打开目录（Ctrl+T）。Ctrl+Shift+T 浏览页面缩略图。" : epub != null
             ? "打开目录（Ctrl+T）。Alt+← / → 切换章节，Alt+↑ / ↓ 前往章首或章末。"
+            : HasTextNovelContents ? "自动识别章节并打开目录（Ctrl+T）。Alt+方向键跳到章节。"
             : "输入页码（Ctrl+T），或直接浏览缩略图（Ctrl+Shift+T）。";
         AutomationProperties.SetAcceleratorKey(ContentsButton, "Ctrl+T");
         AppearanceButton.Content = pdf == null ? "Aa 排版" : "视图";
@@ -1443,7 +1444,7 @@ public partial class MainWindow : Window
     private void ShowReaderPanel(Panel panel, bool revealControls, bool focusThumbnail = false,
         bool fromBookmarkListButton = false, FrameworkElement? returnFocus = null)
     {
-        if (panel == Panel.PdfPages && !CanShowPageNavigator || panel == Panel.Contents && epub == null) return;
+        if (panel == Panel.PdfPages && !CanShowPageNavigator || panel == Panel.Contents && !CanShowBookContents) return;
         StopReaderTap();
         CancelLineGuideDrag();
         ClosePageJump();
@@ -1988,6 +1989,7 @@ public partial class MainWindow : Window
             token.ThrowIfCancellationRequested();
             moving = true;
             text = changed;
+            ResetContents();
             ForgetLayoutLocation();
             ClearSearchResults();
             ResetTextPageNumbers();
