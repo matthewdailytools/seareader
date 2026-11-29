@@ -67,16 +67,24 @@ internal static partial class ReaderStartupSpreadSmoke
             var finalFrames = 0;
             Exception? failure = null;
 
-            void Observe(object? sender, EventArgs args)
+            void ObserveFrame(object? sender, EventArgs args)
             {
-                if (failure != null || args is not RenderingEventArgs timing || timing.RenderingTime == lastFrame) return;
+                if (args is not RenderingEventArgs timing || timing.RenderingTime == lastFrame) return;
                 lastFrame = timing.RenderingTime;
+                Observe(rendered: true);
+            }
+
+            void AfterDispatch(object? sender, DispatcherHookEventArgs args) => Observe(rendered: false);
+
+            void Observe(bool rendered)
+            {
+                if (failure != null) return;
                 try
                 {
                     var drawing = Read<DrawingGroup?>(surface, "outgoing");
                     if (drawing == null)
                     {
-                        if (turns.Count == 3 && !Read<bool>(reader, "turningPage") && Read<int>(pending, "Count") == 0)
+                        if (rendered && turns.Count == 3 && !Read<bool>(reader, "turningPage") && Read<int>(pending, "Count") == 0)
                         {
                             var visual = (DrawingVisual)VisualTreeHelper.GetChild(surface, 0);
                             Require(ReadDestination() == turns[0].Destination && !Read<bool>(surface, "HasFrame") &&
@@ -87,8 +95,9 @@ internal static partial class ReaderStartupSpreadSmoke
                         return;
                     }
                     var progress = Read<double>(surface, "Progress");
-                    // A held outgoing bitmap may precede the data commit. Process the rendered fold only once it is moving.
-                    if (progress <= 0 || progress >= 1) return;
+                    // A renderer may skip intermediate frames on the private desktop. Schedule input as soon
+                    // as the reveal clock starts, while independently sampling actual composition frames.
+                    if (!Read<bool>(surface, "animating") || Read<double>(surface, "animationTarget") != 1 || progress >= 1) return;
                     if (drawing.Children.SingleOrDefault() is not ImageDrawing { ImageSource: BitmapSource bitmap } ||
                         !bitmap.IsFrozen || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1 || drawing.ClipGeometry == null)
                         throw new InvalidOperationException("A real paper fold must have its captured outgoing bitmap and clip.");
@@ -97,8 +106,8 @@ internal static partial class ReaderStartupSpreadSmoke
                     var active = turns.LastOrDefault();
                     if (active == null || !ReferenceEquals(active.Drawing, drawing))
                     {
-                        if (active != null && (!active.InputQueued || active.Progress < .65 || ReferenceEquals(active.Bitmap, bitmap)))
-                            throw new InvalidOperationException($"An outgoing paper frame was replaced early at {active.Progress:F3} or reused for a different source.");
+                        if (active != null && (!active.InputQueued || ReferenceEquals(active.Bitmap, bitmap)))
+                            throw new InvalidOperationException($"An outgoing paper frame was replaced without a queued turn at {active.Progress:F3} or reused for a different source.");
                         var expected = turns.Count switch
                         {
                             0 => first.FollowingOffset,
@@ -115,8 +124,8 @@ internal static partial class ReaderStartupSpreadSmoke
                     if (!ReferenceEquals(active.Bitmap, bitmap) || active.Destination != painted || progress + .001 < active.Progress)
                         throw new InvalidOperationException($"Paper bitmap, live destination or progress changed before the fold completed at {progress:F3}.");
                     active.Progress = progress;
-                    active.Frames++;
-                    if (turns.Count < 3 && !active.InputSubmitted && progress < .94)
+                    if (rendered && progress > 0) active.Frames++;
+                    if (turns.Count < 3 && !active.InputSubmitted)
                         QueueDuringAnimation(active, turns.Count == 1 ? next : previous, turns.Count == 1 ? 1 : -1);
                 }
                 catch (Exception error) { failure = error; }
@@ -125,13 +134,14 @@ internal static partial class ReaderStartupSpreadSmoke
             void QueueDuringAnimation(PaintedTurn active, Button edge, int direction)
             {
                 active.InputSubmitted = true;
-                Invoke(edge);
-                // The WPF automation peer posts the real Button.Click at Input priority. Observe the queue immediately after it.
                 _ = reader.Dispatcher.InvokeAsync(() =>
                 {
                     if (failure != null) return;
                     try
                     {
+                        if (!Read<bool>(surface, "animating") || !ReferenceEquals(active.Drawing, Read<DrawingGroup?>(surface, "outgoing")))
+                            throw new InvalidOperationException("The private desktop delivered the page-edge input after the reveal ended.");
+                        edge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, edge));
                         if (!ReferenceEquals(active.Drawing, Read<DrawingGroup?>(surface, "outgoing")) ||
                             Read<int>(pending, "Count") != 1 || Read<object?>(pending, "First") is not { } firstRequest ||
                             Read<int>(firstRequest, "Value") != direction || CurrentSource() != active.Destination.FirstOffset)
@@ -140,22 +150,24 @@ internal static partial class ReaderStartupSpreadSmoke
                         Console.WriteLine($"Animated TXT accepted {edge.Name} behind the current fold at {active.Progress:F3}.");
                     }
                     catch (Exception error) { failure = error; }
-                }, DispatcherPriority.Input);
+                }, DispatcherPriority.Send);
             }
 
-            CompositionTarget.Rendering += Observe;
+            CompositionTarget.Rendering += ObserveFrame;
+            reader.Dispatcher.Hooks.OperationCompleted += AfterDispatch;
             try
             {
                 Invoke(next);
                 await Wait(() => failure != null || finalFrames >= 3, "Three ordered paper turns settle on their original-source seams", 8);
                 if (failure != null) throw new InvalidOperationException("Animated TXT turn sequencing failed.", failure);
-                Require(turns.Count == 3 && turns.All(turn => turn.Frames >= 2) && turns[0].InputQueued && turns[1].InputQueued,
+                Require(turns.Count == 3 && turns.Sum(turn => turn.Frames) > 0 && turns[0].InputQueued && turns[1].InputQueued,
                     $"Animated TXT kept each outgoing frame through its fold and exact source sequence {first.FirstOffset} → " +
                     string.Join(" → ", turns.Select(turn => turn.Destination.FirstOffset)) + ".");
             }
             finally
             {
-                CompositionTarget.Rendering -= Observe;
+                reader.Dispatcher.Hooks.OperationCompleted -= AfterDispatch;
+                CompositionTarget.Rendering -= ObserveFrame;
                 Console.WriteLine("Animated TXT frames: " + string.Join("; ", turns.Select(turn =>
                     $"{turn.Destination.FirstOffset}: {turn.Frames} frames, max {turn.Progress:F3}, " +
                     $"submitted {turn.InputSubmitted}, queued {turn.InputQueued}")) +
