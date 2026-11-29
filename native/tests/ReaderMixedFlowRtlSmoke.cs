@@ -1,0 +1,220 @@
+using System.Collections;
+using System.IO;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using SeaReader.Native;
+
+internal static partial class ReaderStartupSpreadSmoke
+{
+    private static async Task VerifyMixedFlowRtl(string scratch)
+    {
+        var path = Path.Combine(scratch, "Right binding mixed chapters.epub");
+        WriteMixedFlowRtlEpub(path);
+        var store = new LibraryStore(Path.Combine(scratch, "rtl-chapter-profile"));
+        await store.InitializeAsync();
+        await store.SavePreferenceAsync("reading-page-layout", "single");
+        await store.SavePreferenceAsync("epub-reading-mode", "auto");
+        await store.SavePreferenceAsync("reading-appearance",
+            """{"font":"serif","theme":"light","size":18,"lineHeight":1.6,"margin":32,"pageTurnStyle":"none"}""");
+        var book = await store.ImportAsync(path);
+        var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var reader = new MainWindow(store, [])
+        {
+            Left = 32, Top = 32, WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false, ShowInTaskbar = false
+        };
+        Call(reader, "AttachReadingWindows", manager, book);
+        (reader.Width, reader.Height) = (720, 630);
+        var body = Named<RichTextBox>(reader, "TextList");
+        var forward = Named<Button>(reader, "LeftPageEdge");
+        var back = Named<Button>(reader, "RightPageEdge");
+        var paper = Named<Border>(reader, "Paper");
+        var facing = Named<Border>(reader, "FacingPaper");
+        var received = new List<(Key Physical, ModifierKeys Modifiers, bool Handled)>();
+
+        void OnKey(object sender, KeyEventArgs args)
+        {
+            var physical = args.Key == Key.System ? args.SystemKey : args.Key;
+            if (physical is Key.Left or Key.Right) received.Add((physical, Keyboard.Modifiers, args.Handled));
+        }
+
+        reader.AddHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)OnKey, true);
+        reader.Show();
+        try
+        {
+            Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!, "The actual packaged reader opens the mixed-flow RTL EPUB.");
+            var hwnd = Handle(reader);
+            SetActiveWindow(hwnd);
+            if (!reader.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            await FocusBody();
+            var publication = Read<object>(reader, "epub");
+            Require(Read<bool>(publication, "RightToLeftPageProgression") &&
+                Read<IEnumerable>(publication, "Navigation").Cast<object>().Count() == 3 &&
+                Read<bool>(reader, "FollowsAuthoredReaderFlow"), "The packaged reader follows RTL spine order and the book's real three-entry TOC and authored flow.");
+            var origin = await CheckChapter(0, "C1-PAGE", scroll: false);
+            await Wait(() => Read<object?>(reader, "textPagination") != null && forward.IsEnabled,
+                "The multi-page first RTL chapter has a usable first index", 6);
+            origin = ReadLeaf(body, 0, Rows(reader, "visibleRows"));
+            var nextSource = origin.FollowingOffset ?? throw new InvalidOperationException("The opening RTL leaf does not expose a first unread glyph.");
+
+            await PlainTurn(Key.Left, nextSource);
+            await PlainTurn(Key.Right, origin.FirstOffset);
+            Require(ReadLeaf(body, 0, Rows(reader, "visibleRows")) == origin,
+                "The native rightward page key restores the exact first paginated RTL leaf.");
+            Invoke(forward);
+            await Wait(() => PagedSource(nextSource), "The physical left page edge advances within the RTL opening chapter", 5);
+            await PlainTurn(Key.Right, origin.FirstOffset);
+
+            await Jump(Key.Left, 1, "C2-SCROLL", scroll: true);
+            await Jump(Key.Left, 2, "C3-PAGE", scroll: false);
+            await Jump(Key.Right, 1, "C2-SCROLL", scroll: true);
+            await Jump(Key.Right, 0, "C1-PAGE", scroll: false);
+            Require(ReadLeaf(body, 0, Rows(reader, "visibleRows")).FirstOffset == origin.FirstOffset,
+                "The RTL Alt-arrow chapter round trip returns to the original first paginated glyph.");
+
+            async Task PlainTurn(Key key, int source)
+            {
+                await FocusBody();
+                var count = received.Count;
+                PressKey(hwnd, KeyInterop.VirtualKeyFromKey(key));
+                AssertPhysicalKey(count, key, ModifierKeys.None);
+                await Wait(() => PagedSource(source), $"Native RTL {key} paints the intended source {source}", 5);
+            }
+
+            bool PagedSource(int offset) => Read<int>(reader, "chapter") == 0 && !Read<bool>(reader, "turningPage") &&
+                ReadLeaf(body, 0, Rows(reader, "visibleRows")).FirstOffset == offset;
+
+            async Task Jump(Key key, int chapter, string marker, bool scroll)
+            {
+                await FocusBody();
+                var count = received.Count;
+                await SendAltArrow(reader, hwnd, key);
+                AssertPhysicalKey(count, key, ModifierKeys.Alt);
+                await CheckChapter(chapter, marker, scroll);
+            }
+
+            void AssertPhysicalKey(int before, Key key, ModifierKeys modifier) => Require(received.Count == before + 1 &&
+                received[^1] == (key, modifier, true),
+                $"WPF handled real PreviewKeyDown for {modifier}+{key}; observed {string.Join(", ", received.Skip(before))}.");
+        }
+        finally
+        {
+            reader.RemoveHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)OnKey);
+            await CloseWindow(reader);
+        }
+
+        async Task FocusBody()
+        {
+            Call(reader, "FocusReadingSurface");
+            await Wait(() => reader.IsActive && body.IsKeyboardFocusWithin, "The real RTL book body holds native keyboard focus", 4);
+        }
+
+        async Task<Leaf> CheckChapter(int chapter, string marker, bool scroll)
+        {
+            IReadOnlyList<(System.Windows.Documents.Paragraph Paragraph, TextLine Line)> ChapterRows() => scroll
+                ? Rows(Read<IEnumerable>(reader, "DisplayedReflowBands").Cast<object>().Single(), "Rows") : Rows(reader, "visibleRows");
+            var leaf = (Leaf?)null;
+            try
+            {
+                await Wait(() =>
+                {
+                    if (Read<int>(reader, "chapter") != chapter || Read<bool>(reader, "moving") || Read<bool>(reader, "seekingPosition") ||
+                        Read<bool>(reader, "turningPage") || Read<object?>(reader, "chapterBoundaryRequest") != null ||
+                        Read<bool>(reader, "continuous") != scroll || !Painted(paper) || Painted(facing) ||
+                        forward.IsVisible == scroll || back.IsVisible == scroll) return false;
+                    if (scroll && (Read<ScrollViewer?>(reader, "textScroll") is not { ScrollableHeight: > 40 } ||
+                        !Read<IEnumerable>(reader, "DisplayedReflowBands").Cast<object>().Select(band => Read<int>(band, "Chapter")).SequenceEqual([chapter])))
+                        return false;
+                    leaf = ReadLeaf(body, chapter, ChapterRows());
+                    var navigation = Call(reader, "CaptureNavigationLocation")!;
+                    return Read<int?>(navigation, "Chapter") == chapter && leaf.FirstOffset >= 0 && leaf.Text.StartsWith(marker, StringComparison.Ordinal);
+                }, $"The native heading jump paints chapter {chapter + 1}, {marker}, in its authored reading mode", 6);
+            }
+            catch (TimeoutException error)
+            {
+                throw new InvalidOperationException($"Expected chapter {chapter + 1}, {marker}, scroll={scroll}; actual " +
+                    $"chapter={Read<int>(reader, "chapter") + 1}, scroll={Read<bool>(reader, "continuous")}, leaf={leaf}.", error);
+            }
+            Require(leaf != null, $"Actual paper shows {marker} at source {leaf?.FirstOffset}; chapter {chapter + 1}, scroll={scroll}.");
+            return leaf!;
+        }
+    }
+
+    private static async Task SendAltArrow(MainWindow reader, nint hwnd, Key key)
+    {
+        var state = new byte[256];
+        if (!GetPrivateKeyboardState(state)) throw new InvalidOperationException("Cannot read the private Windows keyboard state.");
+        var pressed = (byte[])state.Clone();
+        pressed[0x12] |= 0x80; // VK_MENU
+        pressed[0xa4] |= 0x80; // VK_LMENU
+        pressed[0xa5] &= 0x7f;
+        if (!SetPrivateKeyboardState(pressed)) throw new InvalidOperationException("Cannot set Alt in the private Windows input queue.");
+        try
+        {
+            if (Keyboard.Modifiers != ModifierKeys.Alt) throw new InvalidOperationException("WPF does not see the private Alt modifier.");
+            var code = KeyInterop.VirtualKeyFromKey(key);
+            var scan = (key == Key.Left ? 0x4b : 0x4d) << 16;
+            SendResizeMessage(hwnd, 0x0104, code, 0x21000001 | scan); // Extended WM_SYSKEYDOWN with the Alt context bit.
+            SendResizeMessage(hwnd, 0x0105, code, unchecked((int)0xe1000001) | scan);
+            await reader.Dispatcher.InvokeAsync(reader.UpdateLayout, DispatcherPriority.ApplicationIdle);
+        }
+        finally { SetPrivateKeyboardState(state); }
+    }
+
+    private static void WriteMixedFlowRtlEpub(string path)
+    {
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        Put("mimetype", "application/epub+zip", CompressionLevel.NoCompression);
+        Put("META-INF/container.xml", """<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""");
+        Put("book.opf", """
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:title>Right binding mixed chapters</dc:title><dc:identifier id="id">rtl-authored-flow</dc:identifier><dc:language>en</dc:language>
+                <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
+                <meta property="rendition:flow">paginated</meta>
+              </metadata>
+              <manifest>
+                <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+                <item id="one" href="one.xhtml" media-type="application/xhtml+xml"/>
+                <item id="two" href="two.xhtml" media-type="application/xhtml+xml"/>
+                <item id="three" href="three.xhtml" media-type="application/xhtml+xml"/>
+              </manifest>
+              <spine page-progression-direction="rtl">
+                <itemref idref="one"/><itemref idref="two" properties="rendition:flow-scrolled-doc"/><itemref idref="three"/>
+              </spine>
+            </package>
+            """);
+        Put("nav.xhtml", """
+            <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body>
+              <nav epub:type="toc"><ol><li><a href="one.xhtml">Opening</a></li><li><a href="two.xhtml">Scroll chapter</a></li>
+                <li><a href="three.xhtml">Last chapter</a></li></ol></nav>
+            </body></html>
+            """);
+        Chapter("one", "C1-PAGE", 80);
+        Chapter("two", "C2-SCROLL", 110);
+        Chapter("three", "C3-PAGE", 60);
+
+        void Chapter(string name, string label, int count) => Put(name + ".xhtml",
+            $"<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>{label}</title></head><body>" +
+            string.Concat(Enumerable.Range(1, count).Select(index => $"<p>{label} {index:D3} {SampleLine}</p>")) + "</body></html>");
+
+        void Put(string name, string content, CompressionLevel level = CompressionLevel.Optimal)
+        {
+            using var output = new StreamWriter(zip.CreateEntry(name, level).Open());
+            output.Write(content);
+        }
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetKeyboardState", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetPrivateKeyboardState([Out] byte[] state);
+
+    [DllImport("user32.dll", EntryPoint = "SetKeyboardState", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetPrivateKeyboardState(byte[] state);
+}

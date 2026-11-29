@@ -1330,7 +1330,12 @@ public partial class MainWindow : Window
                  !Within<Slider>(e.OriginalSource as DependencyObject))
         {
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (ReverseHorizontalPageTurns)
+            var chapterShortcut = modifiers == ModifierKeys.Alt &&
+                key is (Key.Left or Key.Right or Key.Up or Key.Down) && CanSeekChapterBoundary;
+            // An EPUB can alternate between paginated and scrolling chapters in the same reading order.
+            var reverse = chapterShortcut && pdf == null && !HasVerticalEpub
+                ? UsesRightToLeftPageProgression : ReverseHorizontalPageTurns;
+            if (reverse)
                 key = key switch { Key.Left => Key.Right, Key.Right => Key.Left, _ => key };
             if (modifiers == ModifierKeys.Alt && key is Key.PageUp or Key.PageDown &&
                 shownPanel == null && !PageJumpPanel.IsVisible && !InlineSelectionCard.IsVisible &&
@@ -1340,7 +1345,7 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 if (!e.IsRepeat) await ReturnToJumpPositionAsync();
             }
-            else if (modifiers == ModifierKeys.Alt && key is Key.Left or Key.Right or Key.Up or Key.Down && CanSeekChapterBoundary)
+            else if (chapterShortcut)
             {
                 e.Handled = true;
                 if (!e.IsRepeat) await SeekChapterBoundaryAsync(key);
