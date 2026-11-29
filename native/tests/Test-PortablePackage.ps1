@@ -105,6 +105,7 @@ if ($VerifyStartupSpread) {
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-printed-search.log' 'Reader authored vertical EPUB printed page smoke' 'vertical-printed-search'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-reflow.log' 'Reader authored vertical EPUB reflow smoke' 'vertical-reflow'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-blank-page.log' 'Reader authored vertical EPUB blank-page smoke' 'vertical-blank-page'
+    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-library-recent-focus.log' 'Library recent-order focus smoke' 'library-recent-focus'
 }
 
 $checksum = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
