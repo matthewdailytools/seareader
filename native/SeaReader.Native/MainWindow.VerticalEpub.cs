@@ -258,6 +258,7 @@ public partial class MainWindow
         {
             if (covered && ReferenceEquals(ReaderResizeSnapshot.Source, retained)) ReleaseReaderPaper();
             verticalReflowing = false;
+            if (verticalViewport == viewport && IsCurrentVerticalChapter(source, index, session.Token)) QueueVerticalTurnSnapshot();
             QueuePendingTurns();
         }
     }

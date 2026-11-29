@@ -118,12 +118,14 @@ public partial class MainWindow
     {
         try
         {
-            await Task.Delay(65, session.Token);
-            if (moving || turningPage || seekingPosition || verticalReflowing || PageTurnLayer.HasFrame ||
-                !ReferenceEquals(session, reading) || chapter != index ||
-                !ReferenceEquals(primary, verticalPrimaryState) || !ReferenceEquals(facing, verticalFacingState) ||
-                ReadVerticalSnapshotKey() is not { } key) return;
-            await ReadVerticalTurnSnapshotAsync(key);
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                await Task.Delay(65, session.Token);
+                if (moving || turningPage || seekingPosition || verticalReflowing || PageTurnLayer.HasFrame ||
+                    !ReferenceEquals(session, reading) || chapter != index ||
+                    !ReferenceEquals(primary, verticalPrimaryState) || !ReferenceEquals(facing, verticalFacingState)) return;
+                if (ReadVerticalSnapshotKey() is { } key && await ReadVerticalTurnSnapshotAsync(key) != null) return;
+            }
         }
         catch (OperationCanceledException) when (session.IsCancellationRequested) { }
     }

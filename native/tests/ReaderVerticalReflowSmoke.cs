@@ -105,10 +105,24 @@ internal static partial class ReaderStartupSpreadSmoke
             async Task CheckReflow(string phase, Action change, Func<bool> selected, bool paired)
             {
                 Task<BitmapSource?>? capture = null;
-                await Wait(() => Read<object?>(reader, "verticalTurnSnapshot") is { } current &&
-                    (capture = Read<Task<BitmapSource?>>(current, "Item2")).IsCompletedSuccessfully &&
-                    capture.Result is { PixelWidth: > 100, PixelHeight: > 100 },
-                    $"{phase}: the existing authored pages have a real cached compositor raster with page animation disabled", 9);
+                try
+                {
+                    await Wait(() => Read<object?>(reader, "verticalTurnSnapshot") is { } current &&
+                        Equals(Read<object>(current, "Item1"), Call(reader, "ReadVerticalSnapshotKey")) &&
+                        (capture = Read<Task<BitmapSource?>>(current, "Item2")).IsCompletedSuccessfully &&
+                        capture.Result is { PixelWidth: > 100, PixelHeight: > 100 },
+                        $"{phase}: the current authored pages have a cached compositor raster with page animation disabled", 9);
+                }
+                catch (TimeoutException error)
+                {
+                    var cached = Read<object?>(reader, "verticalTurnSnapshot");
+                    var current = Call(reader, "ReadVerticalSnapshotKey");
+                    var task = cached == null ? null : Read<Task<BitmapSource?>>(cached, "Item2");
+                    throw new InvalidOperationException($"{error.Message}: current key={current != null}, " +
+                        $"matching key={cached != null && Equals(Read<object>(cached, "Item1"), current)}, capture={task?.Status}, " +
+                        $"empty result={task?.IsCompletedSuccessfully == true && task.Result == null}, busy={Busy()}, " +
+                        $"paired={DisplayedPair()}, primary gate={gate.CurrentCount}.", error);
+                }
                 var retained = capture!.Result!;
                 Require(HasVerticalInk(retained, paired: DisplayedPair()), $"{phase} starts with visible text in the captured reading paper.");
 
