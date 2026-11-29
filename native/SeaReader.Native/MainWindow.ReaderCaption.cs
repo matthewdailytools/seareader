@@ -98,7 +98,7 @@ public partial class MainWindow
     {
         var integrated = HasIntegratedReaderCaption;
         var width = ReaderHeader.ActualWidth;
-        var titleWidth = Math.Clamp(MeasureReaderTitle(), ReaderCaptionMinimumTitleWidth, ReaderCaptionTitleWidth);
+        var titleWidth = Math.Clamp(MeasureTitleWidth(ReaderTitle), ReaderCaptionMinimumTitleWidth, ReaderCaptionTitleWidth);
         var split = integrated && SameRowReaderTitleWidth(width) < titleWidth;
         var top = split ? ReaderCaptionHeight - ReaderCaptionContentHeight + 2 : 0;
         var trailing = split ? 0 : ReaderHeaderNativeInset(width);
@@ -160,7 +160,7 @@ public partial class MainWindow
             var end = width - ReaderHeaderNativeInset(width) - ReaderCaptionTitleGap;
             available = Math.Clamp(end - ReaderCaptionTitleGap, 0, ReaderCaptionTitleWidth);
             // Stay centered until the window buttons would cut into the title.
-            titleCenter = Math.Min(titleCenter, end - Math.Min(available, MeasureReaderTitle()) / 2);
+            titleCenter = Math.Min(titleCenter, end - Math.Min(available, MeasureTitleWidth(ReaderTitle)) / 2);
         }
         else available = SameRowReaderTitleWidth(width);
         ReaderTitle.Margin = new Thickness(0, 0, width - 2 * titleCenter, 0);
@@ -250,7 +250,7 @@ public partial class MainWindow
             ClearReaderTitleHover();
             return;
         }
-        if (MeasureReaderTitle() <= ReaderTitle.ActualWidth + .5)
+        if (!IsTitleTrimmed(ReaderTitle))
         {
             ReaderTitlePreview.Visibility = Visibility.Collapsed;
             return;
@@ -261,9 +261,10 @@ public partial class MainWindow
         ReaderTitlePreview.Visibility = ReaderTitlePreview.MaxHeight >= 30 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private double MeasureReaderTitle()
+    private static bool IsTitleTrimmed(TextBlock title) => MeasureTitleWidth(title) > title.ActualWidth + .5;
+
+    private static double MeasureTitleWidth(TextBlock title)
     {
-        var title = ReaderTitle;
         if (string.IsNullOrEmpty(title.Text)) return 0;
         var typeface = new Typeface(title.FontFamily, title.FontStyle, title.FontWeight, title.FontStretch);
         var text = new FormattedText(title.Text, CultureInfo.CurrentUICulture, title.FlowDirection, typeface,
