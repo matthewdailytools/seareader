@@ -91,8 +91,8 @@ public partial class MainWindow
             return $"页 {absolute + 1} / {bookPages.Count}";
         }
         if (CurrentMixedHorizontalPage is int local)
-            return $"第 {ActiveMixedChapter + 1} 章 · 页 {local + 1} / {MixedHorizontalPageCount}";
-        return $"第 {chapter + 1} 章 · 正在分页…";
+            return $"页 {local + 1} / {MixedHorizontalPageCount}";
+        return "正在分页…";
     }
 
     private static int? GetMixedBookPage(VerticalBookPagination bookPages, TextPagination pages, int index)

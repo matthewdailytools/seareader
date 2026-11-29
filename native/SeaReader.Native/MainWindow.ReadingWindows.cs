@@ -5,6 +5,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace SeaReader.Native;
 
@@ -17,6 +19,8 @@ public partial class MainWindow
     private bool isDedicatedReader;
     private bool refreshingSharedLibrary;
     private bool sharedLibraryRefreshRequested;
+    private (MouseDevice Device, int Timestamp)? readerClosePress;
+    private bool routingReaderClosePointer;
 
     internal bool IsClosingWindow => closing;
     internal string ReaderOpenFailure => StatusText.Text;
@@ -47,6 +51,14 @@ public partial class MainWindow
         isDedicatedReader = dedicatedBook != null;
         if (dedicatedBook == null) return;
 
+        Activated += (_, _) => UpdateReaderClosePointerRouting();
+        Deactivated += (_, _) => StopReaderClosePointerRouting();
+        Closed += (_, _) => StopReaderClosePointerRouting();
+        CloseReaderFullScreenButton.IsVisibleChanged += (_, _) =>
+        {
+            if (CloseReaderFullScreenButton.IsVisible) UpdateReaderClosePointerRouting();
+            else StopReaderClosePointerRouting();
+        };
         ReaderCloseWindowMenu.Visibility = Visibility.Visible;
         if (!dedicatedBook.Format.Equals("pdf", StringComparison.OrdinalIgnoreCase))
             Width = ReaderPageGeometry.DefaultReaderWindowWidth;
@@ -72,9 +84,79 @@ public partial class MainWindow
     private bool IsReaderCloseControl(object source) => ReferenceEquals(source, CloseReaderFullScreenButton) ||
         source is DependencyObject element && CloseReaderFullScreenButton.IsAncestorOf(element);
 
+    private bool CanRouteReaderClosePointer => isDedicatedReader && IsActive && !closing && IsReaderFullScreen &&
+        CloseReaderFullScreenButton.IsVisible && CloseReaderFullScreenButton.IsEnabled;
+
+    private void UpdateReaderClosePointerRouting()
+    {
+        if (!CanRouteReaderClosePointer || readerClosePress == null && !AppearancePopup.IsOpen &&
+            ReaderToolsButton.ContextMenu?.IsOpen != true)
+        {
+            StopReaderClosePointerRouting();
+            return;
+        }
+        if (routingReaderClosePointer) return;
+        InputManager.Current.PreProcessInput += OnReaderClosePointerInput;
+        routingReaderClosePointer = true;
+    }
+
+    private void StopReaderClosePointerRouting()
+    {
+        readerClosePress = null;
+        if (!routingReaderClosePointer) return;
+        InputManager.Current.PreProcessInput -= OnReaderClosePointerInput;
+        routingReaderClosePointer = false;
+    }
+
+    private void OnReaderClosePointerInput(object sender, PreProcessInputEventArgs args)
+    {
+        if (!CanRouteReaderClosePointer)
+        {
+            StopReaderClosePointerRouting();
+            return;
+        }
+        if (args.StagingItem.Input is not MouseButtonEventArgs mouse) return;
+
+        // Light-dismiss consumes the original press. Keep button release semantics across the capture change.
+        if (mouse.RoutedEvent == Mouse.PreviewMouseDownOutsideCapturedElementEvent && mouse.ChangedButton == MouseButton.Left &&
+            IsOwnReaderPopupCapture(mouse.MouseDevice.Captured) && MouseHitsReaderClose(mouse))
+        {
+            readerClosePress = (mouse.MouseDevice, mouse.Timestamp);
+            return;
+        }
+        if (readerClosePress is not { } press) return;
+        if (mouse.RoutedEvent == Mouse.PreviewMouseDownEvent &&
+            (!ReferenceEquals(mouse.MouseDevice, press.Device) || mouse.Timestamp != press.Timestamp || mouse.ChangedButton != MouseButton.Left))
+        {
+            readerClosePress = null;
+            UpdateReaderClosePointerRouting();
+        }
+        else if (mouse.RoutedEvent == Mouse.PreviewMouseUpEvent && mouse.ChangedButton == MouseButton.Left)
+        {
+            var close = ReferenceEquals(mouse.MouseDevice, press.Device) && MouseHitsReaderClose(mouse);
+            readerClosePress = null;
+            UpdateReaderClosePointerRouting();
+            if (close) _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (CanRouteReaderClosePointer) CloseActiveReaderWindow();
+            }, DispatcherPriority.Input);
+        }
+    }
+
+    private bool MouseHitsReaderClose(MouseEventArgs mouse) =>
+        ReaderSurface.InputHitTest(mouse.GetPosition(ReaderSurface)) is { } hit && IsReaderCloseControl(hit);
+
+    private bool IsOwnReaderPopupCapture(IInputElement? capture) => capture is Visual visual &&
+        PresentationSource.FromVisual(visual) is { } source &&
+        (AppearancePopup.IsOpen && ReferenceEquals(source, PresentationSource.FromVisual(AppearancePopupFrame)) ||
+         ReaderToolsButton.ContextMenu is { IsOpen: true } menu &&
+         (ReferenceEquals(source, PresentationSource.FromVisual(menu)) ||
+          readerPageTurnMenu is { IsOpen: true, Child: Visual submenu } && ReferenceEquals(source, PresentationSource.FromVisual(submenu))));
+
     private void CloseActiveReaderWindow()
     {
         if (closing) return;
+        StopReaderClosePointerRouting();
         ReaderToolsButton.ContextMenu.IsOpen = false;
         AppearancePopup.IsOpen = false;
         Close();

@@ -52,6 +52,7 @@ public partial class MainWindow
     {
         AppearanceButton.LayoutUpdated += OnAppearanceAnchorLayoutUpdated;
         AppearancePopup.Closed += OnAppearancePopupClosed;
+        UpdateReaderClosePointerRouting();
         AppearanceScroll.ScrollToTop();
         UpdatePageTurnEffectControls();
         if (pdf == null)
@@ -72,6 +73,7 @@ public partial class MainWindow
     {
         AppearanceButton.LayoutUpdated -= OnAppearanceAnchorLayoutUpdated;
         AppearancePopup.Closed -= OnAppearancePopupClosed;
+        UpdateReaderClosePointerRouting();
     }
 
     private void ScrollAppearanceFromOwnerWheel(Point screenPoint, int delta)

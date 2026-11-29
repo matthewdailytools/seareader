@@ -78,6 +78,7 @@ public partial class MainWindow
     {
         hoverTimer.Stop();
         ResetReaderWheelGestures();
+        UpdateReaderClosePointerRouting();
         PrepareReaderPageTurnMenu();
         ReaderToolsButton.LayoutUpdated += OnReaderToolsAnchorLayoutUpdated;
         await RefreshReaderFinishActionAsync();
@@ -106,6 +107,7 @@ public partial class MainWindow
     {
         ReaderToolsButton.LayoutUpdated -= OnReaderToolsAnchorLayoutUpdated;
         readerPageTurnMenu = null;
+        UpdateReaderClosePointerRouting();
         if (hoverVisible) RestartHoverTimer();
     }
 

@@ -2414,10 +2414,16 @@
                                 LostMouseCapture="OnPositionLostCapture" ValueChanged="OnPositionSliderChanged"
                                 AutomationProperties.Name="阅读进度"
                                 AutomationProperties.HelpText="拖动预览阅读位置，松开前往，按 Esc 取消。也可用方向键移动。"/>
-                        <Button x:Name="ToolbarProgressButton" Grid.Column="2" Style="{StaticResource ReaderAction}" MinWidth="52" Click="OnShowGoToPage"
-                                ToolTip="前往页码" AutomationProperties.HelpText="点击后可输入页码">
-                            <TextBlock x:Name="ProgressText" Foreground="{DynamicResource MutedInk}"/>
-                        </Button>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <Button x:Name="ToolbarProgressButton" Style="{StaticResource ReaderAction}" MinWidth="52" Click="OnShowGoToPage"
+                                    ToolTip="前往页码" AutomationProperties.HelpText="点击后可输入页码">
+                                <TextBlock x:Name="ProgressText" Foreground="{DynamicResource MutedInk}"/>
+                            </Button>
+                            <TextBlock x:Name="ToolbarChapterProgressText" VerticalAlignment="Center" Margin="3,0,6,0"
+                                       Foreground="{DynamicResource MutedInk}" FontSize="12"
+                                       Text="{Binding Text, ElementName=ScrollChapterRemainingText}"
+                                       Visibility="{Binding Visibility, ElementName=ScrollChapterRemainingText}"/>
+                        </StackPanel>
                         <Button x:Name="NextButton" Grid.Column="3" Style="{StaticResource ReaderAction}" Content="›"
                                 AutomationProperties.Name="下一页" ToolTipService.ShowOnDisabled="True" Tag="1" Click="OnTurnButton"/>
                         <Canvas x:Name="PositionPreviewAnchor" Grid.ColumnSpan="4" Panel.ZIndex="1"

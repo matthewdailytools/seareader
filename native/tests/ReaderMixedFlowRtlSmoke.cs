@@ -41,6 +41,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var scrollChapterProgress = Named<TextBlock>(reader, "ScrollChapterRemainingText");
         var pageFolio = Named<Button>(reader, "ReaderFolio");
         var scrollProgress = Named<TextBlock>(reader, "CompactProgressText");
+        var toolbarChapterProgress = Named<TextBlock>(reader, "ToolbarChapterProgressText");
         string[] chapterTitles = ["Opening", "Scroll chapter", "Last chapter"];
         var received = new List<(Key Physical, ModifierKeys Modifiers, bool Handled)>();
 
@@ -78,6 +79,12 @@ internal static partial class ReaderStartupSpreadSmoke
             await PlainTurn(Key.Right, origin.FirstOffset);
 
             await Jump(Key.Left, 1, "C2-SCROLL", scroll: true);
+            PressKey(hwnd, 0x46); // F
+            await Wait(() => toolbarChapterProgress.IsVisible && toolbarChapterProgress.Text == "章 2 / 3" &&
+                !scrollChapterProgress.IsVisible, "The expanded reading progress keeps the actual EPUB chapter count visible", 5);
+            PressKey(hwnd, 0x46);
+            await Wait(() => scrollChapterProgress.IsVisible && !toolbarChapterProgress.IsVisible,
+                "The chapter count returns to the compact progress after hiding the toolbar", 5);
             await Jump(Key.Left, 2, "C3-PAGE", scroll: false);
             await Jump(Key.Right, 1, "C2-SCROLL", scroll: true);
             await Jump(Key.Right, 0, "C1-PAGE", scroll: false);

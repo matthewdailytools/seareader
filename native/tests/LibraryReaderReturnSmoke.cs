@@ -1,5 +1,6 @@
 using System.Collections;
 using System.IO;
+using System.Reflection;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
@@ -9,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using SeaReader.Native;
 
@@ -295,15 +297,21 @@ internal static partial class ReaderStartupSpreadSmoke
         var close = menu.Items.OfType<MenuItem>().Single(item => item.Name == "ReaderCloseWindowMenu");
         Require(close.IsEnabled && close.IsVisible && close.InputGestureText == "Ctrl+W",
             "More exposes its dedicated reader Close Window action and Ctrl+W shortcut during full-screen.");
-        var hide = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "隐藏工具"));
-        hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, hide));
-        menu.IsOpen = false;
-        await Wait(() => !menu.IsOpen && !more.IsVisible && !exitFullScreen.IsVisible && closeFullScreen.IsVisible &&
-            closeFullScreen.IsEnabled && Bounds(stage, closeFullScreen) == quietBounds,
-            "The actual Hide Tools action leaves the same direct Close target when the toolbar is quiet again", 5);
-        await WaitForClosed(reader, () => { Invoke(closeFullScreen); return Task.CompletedTask; });
+        await CapturedCloseGesture(menu, popup: null, releaseOnClose: false);
+        Require(!menu.IsOpen && Handle(reader) == handle && ReaderSource(reader) == source && Survivors(),
+            "Pressing Close while More has capture dismisses More, then releasing away cancels closing.");
+
+        var fullAa = Named<Button>(reader, "AppearanceButton");
+        if (!fullAa.IsVisible) PressKey(handle, 0x75);
+        await Wait(() => fullAa.IsVisible && fullAa.IsEnabled, "The full-screen reader can open Aa after a cancelled close gesture", 5);
+        Invoke(fullAa);
+        var fullPopup = Named<Popup>(reader, "AppearancePopup");
+        var fullFrame = Named<FrameworkElement>(reader, "AppearancePopupFrame");
+        await Wait(() => fullPopup.IsOpen && PresentationSource.FromVisual(fullFrame) is HwndSource,
+            "The actual full-screen Aa popup is open in its separate HWND", 5);
+        await WaitForClosed(reader, () => CapturedCloseGesture(fullFrame, fullPopup, releaseOnClose: true));
         Require(Handle(reader) == 0 && ReaderFor(target) == null && Survivors(),
-            "Invoking the direct full-screen Close Window button closes only its dedicated reader and keeps the other two original HWNDs alive.");
+            "One real input-staged mouse press and release on Close while Aa had capture closes only its dedicated reader.");
         var saved = await store.GetPositionAsync(target.Id) ?? throw new InvalidOperationException("The closed reader has no saved position.");
         using (var position = JsonDocument.Parse(saved))
             Require(position.RootElement.GetProperty("textPosition").GetProperty("sourceOffset").GetInt32() == source,
@@ -332,6 +340,86 @@ internal static partial class ReaderStartupSpreadSmoke
         await WaitForClosed(reopened, () => ModifiedKey(reopened, popupHandle, Key.W, ModifierKeys.Control));
         Require(Handle(reopened) == 0 && ReaderFor(target) == null && Survivors(),
             "Native Ctrl+W from the focused Aa popup closes only the owning reader and keeps the library and other reader open.");
+
+        async Task CapturedCloseGesture(FrameworkElement popupElement, Popup? popup, bool releaseOnClose)
+        {
+            var popupSource = (HwndSource)PresentationSource.FromVisual(popupElement)!;
+            var ownerSource = (HwndSource)PresentationSource.FromVisual(closeFullScreen)!;
+            var popupRoot = (UIElement)popupSource.RootVisual!;
+            var closePoint = closeFullScreen.PointToScreen(new Point(closeFullScreen.ActualWidth / 2, closeFullScreen.ActualHeight / 2));
+            var releasePoint = releaseOnClose ? closePoint : stage.PointToScreen(new Point(stage.ActualWidth / 2, stage.ActualHeight / 2));
+            var assembly = typeof(InputManager).Assembly;
+            var reportType = assembly.GetType("System.Windows.Input.RawMouseInputReport", throwOnError: true)!;
+            var actions = assembly.GetType("System.Windows.Input.RawMouseActions", throwOnError: true)!;
+            var inputMode = assembly.GetType("System.Windows.Input.InputMode", throwOnError: true)!;
+            var argsType = assembly.GetType("System.Windows.Input.InputReportEventArgs", throwOnError: true)!;
+            var route = (RoutedEvent)typeof(InputManager).GetField("PreviewInputReportEvent", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+            var provider = typeof(HwndSource).GetMethod("GetInputProvider", Members)!.Invoke(popupSource, [typeof(MouseDevice)])!;
+            var privateCapture = provider.GetType().GetField("_isDwmProcess", Members)!;
+            var originalCapture = privateCapture.GetValue(provider);
+            var keyboard = new byte[256];
+            Require(GetPrivateKeyboardState(keyboard), "The private mouse probe reads its isolated input state.");
+            var timestamp = Environment.TickCount;
+            try
+            {
+                // WPF normally uses native capture. The hosted desktop is not the interactive input desktop.
+                privateCapture.SetValue(provider, true);
+                Report(popupSource, closePoint, "Activate, AbsoluteMove");
+                var expected = popup == null ? popupElement : popupRoot;
+                if (!ReferenceEquals(Mouse.Captured, expected))
+                {
+                    if (popup != null)
+                    {
+                        Call(popup, "ReleasePopupCapture");
+                        Call(popup, "EstablishPopupCapture", false);
+                    }
+                    else
+                    {
+                        Require(Mouse.Capture(popupElement, CaptureMode.SubTree), "The private More menu takes WPF subtree capture.");
+                        typeof(MenuBase).GetProperty("IsMenuMode", Members)!.SetValue(popupElement, true);
+                    }
+                }
+                Require(ReferenceEquals(Mouse.Captured, expected) && popupRoot.InputHitTest(Mouse.GetPosition(popupRoot)) == null &&
+                    new Rect(closeFullScreen.RenderSize).Contains(Mouse.GetPosition(closeFullScreen)),
+                    "The real routed popup capture holds a mouse position physically over the exposed Close target.");
+                SetButton(pressed: true);
+                Report(popupSource, closePoint, "Button1Press");
+                await Wait(() => Read<object?>(reader, "readerClosePress") != null && Handle(reader) != 0,
+                    "The real outside-capture press arms Close and waits for its matching release", 5);
+
+                var releaseSource = Mouse.Captured is Visual captured && PresentationSource.FromVisual(captured) is HwndSource current
+                    ? current : ownerSource;
+                Report(releaseSource, releasePoint, "Activate, AbsoluteMove");
+                SetButton(pressed: false);
+                Report(releaseSource, releasePoint, "Button1Release");
+                if (!releaseOnClose)
+                    await Wait(() => Read<object?>(reader, "readerClosePress") == null, "Releasing outside Close disarms the gesture", 5);
+            }
+            finally
+            {
+                privateCapture.SetValue(provider, originalCapture);
+                SetPrivateKeyboardState(keyboard);
+            }
+
+            void SetButton(bool pressed)
+            {
+                var state = (byte[])keyboard.Clone();
+                state[0x01] = (byte)(pressed ? state[0x01] | 0x80 : state[0x01] & 0x7f);
+                Require(SetPrivateKeyboardState(state), "The isolated input queue records the physical pressed or released mouse state.");
+            }
+
+            void Report(HwndSource input, Point screen, string action)
+            {
+                var root = (UIElement)input.RootVisual!;
+                var client = input.CompositionTarget!.TransformToDevice.Transform(root.PointFromScreen(screen));
+                var report = Activator.CreateInstance(reportType, Members, null,
+                    [Enum.Parse(inputMode, "Foreground"), timestamp++, input, Enum.Parse(actions, action),
+                        (int)Math.Round(client.X), (int)Math.Round(client.Y), 0, (nint)0], null)!;
+                var args = (InputEventArgs)Activator.CreateInstance(argsType, Members, null, [null, report], null)!;
+                args.RoutedEvent = route;
+                InputManager.Current.ProcessInput(args);
+            }
+        }
 
         MainWindow? ReaderFor(BookEntry book) => Application.Current.Windows.OfType<MainWindow>().SingleOrDefault(window =>
             ReferenceEquals(Read<object?>(window, "readingWindows"), manager) && Read<BookEntry?>(window, "book")?.Id == book.Id);

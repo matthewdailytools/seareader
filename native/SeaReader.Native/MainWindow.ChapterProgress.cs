@@ -131,6 +131,7 @@ public partial class MainWindow
     {
         if (novelChapterProgress is { } indexed && ReferenceEquals(indexed.Book, novel))
         {
+            if (indexed.Entries.Length == 0) return null;
             var offset = ChapterSourceOffset(CaptureNavigationLocation());
             var index = FindNovelChapter(novel, indexed.Entries, offset);
             return index >= 0
