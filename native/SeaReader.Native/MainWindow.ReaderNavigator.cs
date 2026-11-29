@@ -385,9 +385,14 @@ public partial class MainWindow
             tool.Width > screen.Work.Width || tool.Height > screen.Work.Height) return;
 
         var gap = (int)Math.Ceiling(12 * VisualTreeHelper.GetDpi(this).DpiScaleX);
-        var left = bounds.Left - tool.Width - gap;
-        if (left < screen.Work.Left || left + tool.Width > screen.Work.Right) left = bounds.Right + gap;
-        if (left < screen.Work.Left || left + tool.Width > screen.Work.Right) return;
+        int left;
+        if (bounds.Left - screen.Work.Left >= tool.Width + gap)
+            left = bounds.Left - tool.Width - gap;
+        else if (screen.Work.Right - bounds.Right >= tool.Width + gap)
+            left = bounds.Right + gap;
+        else
+            left = screen.Work.Left;
+        left = Math.Clamp(left, screen.Work.Left, screen.Work.Right - tool.Width);
         var top = Math.Clamp(bounds.Top, screen.Work.Top, screen.Work.Bottom - tool.Height);
         ReaderWindowGeometry.SetWindowPos(child, 0, left, top, tool.Width, tool.Height,
             ReaderWindowGeometry.NoZOrder | ReaderWindowGeometry.NoActivate);

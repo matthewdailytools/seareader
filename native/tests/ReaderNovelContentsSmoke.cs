@@ -177,6 +177,21 @@ internal static partial class ReaderStartupSpreadSmoke
                     "Ctrl+T brings an already detached directory forward without creating another window", 5);
                 Require(ReferenceEquals(Window.GetWindow(panel), detached) && reader.OwnedWindows.Cast<Window>().Count() == 1,
                     "The same reader reuses its previously detached navigator.");
+                var thumbnailList = Named<ListBox>(reader, "PdfThumbnailList");
+                var pageInput = Named<TextBox>(reader, "JumpInput");
+                await ModifiedKey(reader, detachedHwnd.Handle, Key.T, ModifierKeys.Control | ModifierKeys.Shift);
+                await Wait(() => thumbnailList.IsVisible && thumbnailList.HasItems && ReferenceEquals(Window.GetWindow(thumbnailList), detached),
+                    "Ctrl+Shift+T displays actual TXT thumbnails in the existing detached window", 8);
+                Require(pageInput.Focus(), "The detached TXT page entry accepts focus.");
+                pageInput.Text = "9999";
+                pageInput.Select(1, 2);
+                await ModifiedKey(reader, detachedHwnd.Handle, Key.T, ModifierKeys.Control);
+                await Wait(() => panel.IsVisible && ReferenceEquals(Window.GetWindow(panel), detached),
+                    "Ctrl+T restores the directory inside the same detached window", 6);
+                await ModifiedKey(reader, detachedHwnd.Handle, Key.T, ModifierKeys.Control | ModifierKeys.Shift);
+                await Wait(() => pageInput.IsKeyboardFocused && pageInput.Text == "9999" && pageInput.SelectionStart == 1 &&
+                    pageInput.SelectionLength == 2 && CurrentSource() == offsets[targetIndex],
+                    "Returning to page navigation retains the unsubmitted input, selection and reading position", 6);
                 PressKey(detachedHwnd.Handle, 0x1b);
                 await Wait(() => !detached.IsVisible && !panel.IsVisible && body.IsKeyboardFocusWithin &&
                     CurrentSource() == offsets[targetIndex], "Escape closes the child and returns focus at the same TXT source", 6);

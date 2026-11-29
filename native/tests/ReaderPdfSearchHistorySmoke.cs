@@ -1244,12 +1244,16 @@ internal static partial class ReaderStartupSpreadSmoke
                 Read<PdfSelectionLayer>(reader, "ActivePdfSelection").IsKeyboardFocusWithin,
                 "Closing the active detached HWND with the system close command restores owner focus and leaves history alive", 6);
 
+            reader.WindowState = WindowState.Maximized;
+            await Wait(() => PdfSettled(1) && reader.WindowState == WindowState.Maximized,
+                "The maximized reader keeps the same PDF page", 7);
             await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
             await Wait(() => panel.IsVisible, "The owner can still reopen its navigator after a system window close", 5);
             Invoke(detach);
             await Wait(() => Window.GetWindow(panel) is { IsVisible: true } owned && !ReferenceEquals(owned, reader),
                 "The final navigator is detached before closing its owner", 5);
             var finalChild = Window.GetWindow(panel)!;
+            CheckWindowPlacement(hwnd, new WindowInteropHelper(finalChild).Handle);
             await CloseWindow(reader);
             Require(!finalChild.IsVisible && new WindowInteropHelper(finalChild).Handle == 0,
                 "Closing the real parent reading window retires its detached native navigator.");
@@ -1277,6 +1281,9 @@ internal static partial class ReaderStartupSpreadSmoke
                     Require((toolBounds.Right <= readerBounds.Left || toolBounds.Left >= readerBounds.Right) &&
                         toolBounds.Left >= work.Left && toolBounds.Right <= work.Right && toolBounds.Top >= work.Top && toolBounds.Bottom <= work.Bottom,
                         "The detached tool opens beside its owner when the native monitor work area has room.");
+                else if (height <= work.Bottom - work.Top && width <= work.Right - work.Left)
+                    Require(Math.Abs(toolBounds.Left - work.Left) <= 1 && toolBounds.Top >= work.Top && toolBounds.Bottom <= work.Bottom,
+                        "When the reader fills the work area, the detached navigator opens at the left edge.");
             }
             finally { if (previousDpi != 0) SetThreadDpiAwarenessContext(previousDpi); }
         }
