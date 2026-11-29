@@ -387,8 +387,10 @@ internal static class ReaderTitlebarSmoke
                     "The title-bar More button is focused without exposing progress");
                 var peer = new ButtonAutomationPeer(more);
                 ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)!).Invoke();
-                await Wait(() => menu.IsOpen && menu.IsVisible && menu.IsKeyboardFocusWithin &&
-                    PresentationSource.FromVisual(menu) is HwndSource, "The real title-bar More button opens and focuses its native menu window");
+                await Wait(() => menu.IsOpen && menu.IsVisible && PresentationSource.FromVisual(menu) is HwndSource,
+                    "The real title-bar More button opens its native menu window");
+                EnablePrivateMenuInput(menu);
+                Require(menu.IsKeyboardFocusWithin, "More has keyboard focus before resizing the reader.");
                 var menuHandle = ((HwndSource)PresentationSource.FromVisual(menu)!).Handle;
                 Require(menuHandle != hwnd && menuHandle != 0, "More uses a separate native window without replacing the reader HWND.");
                 Console.WriteLine($"More opened HWND {menuHandle:X}; initial keyboard focus {DescribeFocus()}, Win32 focus {GetFocus():X}.");
@@ -465,12 +467,15 @@ internal static class ReaderTitlebarSmoke
                 QueuePress(hwnd, Key.Apps);
                 await Wait(() => menu.IsOpen && PresentationSource.FromVisual(menu) is HwndSource &&
                     SameBounds(PopupBounds(stage, menu), narrow), "The native context-menu key reopens More at the same anchor");
+                EnablePrivateMenuInput(menu);
                 QueuePress(KeyboardWindow(), Key.Escape);
                 await Wait(() => !menu.IsOpen && more.IsKeyboardFocused, "Escape closes the keyboard-opened More menu");
                 Require(!progress.IsVisible, "The native context-menu key uses the same bounded menu and reader focus.");
 
                 nint KeyboardWindow()
                 {
+                    if (menu.IsKeyboardFocusWithin && FocusHandle() is var menuFocus && menuFocus != 0)
+                        return menuFocus;
                     var nativeFocus = GetFocus();
                     return nativeFocus == 0 ? hwnd : nativeFocus;
                 }
@@ -580,6 +585,24 @@ internal static class ReaderTitlebarSmoke
         if (!PostMessage(window, 0x0100, code, 1) ||
             !PostMessage(window, 0x0101, code, unchecked((int)0xC0000001)))
             throw new InvalidOperationException($"Could not queue {key} on the private desktop.");
+    }
+
+    private static void EnablePrivateMenuInput(ContextMenu menu)
+    {
+        if (menu.IsKeyboardFocusWithin) return;
+        // WPF normally takes capture when entering menu mode. This probe runs on a non-input desktop.
+        var source = (HwndSource)PresentationSource.FromVisual(menu)!;
+        var mouse = typeof(HwndSource).GetMethod("GetInputProvider", Members)!.Invoke(source, [typeof(MouseDevice)])!;
+        var captureAllowed = mouse.GetType().GetField("_isDwmProcess", Members)!;
+        var previous = captureAllowed.GetValue(mouse);
+        try
+        {
+            captureAllowed.SetValue(mouse, true);
+            Require(Mouse.Capture(menu, CaptureMode.SubTree), "The private-desktop probe provides WPF native-menu capture.");
+            typeof(MenuBase).GetProperty("IsMenuMode", Members)!.SetValue(menu, true);
+            if (!menu.IsKeyboardFocusWithin) menu.Focus();
+        }
+        finally { captureAllowed.SetValue(mouse, previous); }
     }
 
     private static void Require(bool condition, string status)
