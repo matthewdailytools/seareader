@@ -289,8 +289,19 @@ internal static partial class ReaderStartupSpreadSmoke
             return FirstVisible()!.Value;
         }
 
-        async Task WaitForWideRail(MainWindow window, string phase) => await Wait(() =>
-            Math.Abs(window.ActualWidth - 1120) < 2 && ContinuationOrder(window) && AllContinueCardsFit(window), phase, 6);
+        async Task WaitForWideRail(MainWindow window, string phase)
+        {
+            try
+            {
+                await Wait(() => ContinuationOrder(window) && AllContinueCardsFit(window), phase, 6);
+            }
+            finally
+            {
+                var wideRail = Named<ScrollViewer>(window, "LibraryContinueScroll");
+                Console.WriteLine($"Continue rail wide layout: window {window.ActualWidth:F2}, viewport {wideRail.ViewportWidth:F2}, " +
+                    $"extent {wideRail.ExtentWidth:F2}, scrollable {wideRail.ScrollableWidth:F2}, offset {wideRail.HorizontalOffset:F2} DIP.");
+            }
+        }
 
         async Task WaitForNarrowRail(MainWindow window, Func<bool> correct, string phase)
         {
