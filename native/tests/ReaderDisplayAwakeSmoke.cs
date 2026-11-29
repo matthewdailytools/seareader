@@ -114,6 +114,7 @@ internal static partial class ReaderStartupSpreadSmoke
             await OpenMenu();
             Call(item, "OnClick");
             await Wait(() => requested == 1 && item.IsChecked, "Enabling the actual menu item requests a foreground display hold", 5);
+            await Read<Task>(manager, "PendingReaderDisplayPreference");
             Require(await store.GetPreferenceAsync(preference) == "on", "Enabling the reader menu item saves the opt-in.");
 
             Activate(library);
@@ -126,6 +127,7 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(item.IsChecked, "The menu remains checked after switching away from the reader.");
             Call(item, "OnClick");
             await Wait(() => released == 2 && !item.IsChecked, "Disabling the menu item clears its display hold", 5);
+            await Read<Task>(manager, "PendingReaderDisplayPreference");
             Require(await store.GetPreferenceAsync(preference) == null, "Disabling the reader menu item clears the saved opt-in.");
 
             await OpenMenu();
