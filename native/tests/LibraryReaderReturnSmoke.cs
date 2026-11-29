@@ -320,7 +320,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 Math.Abs(advancedCover.Offset - coverViewport.Offset) > 100,
                 $"The actual cover viewport advances to a newly selected and focused book at {advancedCover}.");
             await SwitchView("列表", rows: true);
-            await ExpectShelf(() => SelectionAndFocus(advanced) && ReadShelfViewport(library, viewport).FirstBook == advanced.Id &&
+            await ExpectShelf(() => SelectionAndFocus(advanced) &&
+                Math.Abs(ShelfRow(list, advanced.Id).TranslatePoint(default, viewport).Y - 6) < 1 &&
                 !SameViewport(origin, ReadShelfViewport(library, viewport)), advanced, advanced,
                 "After browsing further in covers, returning to List follows the new region and selected focus");
 
@@ -334,7 +335,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 ShelfRow(list, advanced.Id).IsKeyboardFocused && !ShelfCardFullyVisible(ShelfRow(list, advanced.Id)),
                 "Changing only the cover scroll leaves keyboard focus on the old offscreen book.");
             await SwitchView("列表", rows: true);
-            await ExpectShelf(() => ReadShelfViewport(library, viewport).FirstBook == scrollOnly.FirstBook &&
+            await ExpectShelf(() => Math.Abs(ShelfRow(list, scrolled.Id).TranslatePoint(default, viewport).Y - 6) < 1 &&
                 list.SelectedItems.OfType<BookEntry>().Select(entry => entry.Id).SequenceEqual([advanced.Id]) &&
                 Keyboard.FocusedElement is ListBoxItem visibleFocus && ShelfCardFullyVisible(visibleFocus) &&
                 (visibleFocus.DataContext as BookEntry)?.Id != advanced.Id, advanced, scrolled,
