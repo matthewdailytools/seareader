@@ -81,8 +81,8 @@ public partial class MainWindow
 
     private void OnCloseReaderWindow(object sender, RoutedEventArgs e) => CloseActiveReaderWindow();
 
-    private bool IsReaderCloseControl(object source) => ReferenceEquals(source, CloseReaderFullScreenButton) ||
-        source is DependencyObject element && CloseReaderFullScreenButton.IsAncestorOf(element);
+    private bool IsReaderCloseControl(object? source) => ReferenceEquals(source, CloseReaderFullScreenButton) ||
+        source is Visual element && CloseReaderFullScreenButton.IsAncestorOf(element);
 
     private bool CanRouteReaderClosePointer => isDedicatedReader && IsActive && !closing && IsReaderFullScreen &&
         CloseReaderFullScreenButton.IsVisible && CloseReaderFullScreenButton.IsEnabled;
