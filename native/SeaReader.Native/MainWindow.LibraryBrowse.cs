@@ -129,6 +129,7 @@ public partial class MainWindow
         }
         finally { changingLibrarySearch = false; }
         librarySearchOrigin = null;
+        librarySearchOpeningHomeViewport = null;
         librarySearchReturnFocus = null;
     }
 

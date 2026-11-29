@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -36,6 +37,7 @@ public partial class MainWindow
     private int libraryReloadVersion;
     private int libraryContinueCount;
     private LibrarySearchFocus? librarySearchReturnFocus;
+    private LibraryBrowsePosition? librarySearchOpeningHomeViewport;
 
     private sealed record LibrarySection(string Key, string Label, Geometry Glyph);
     private readonly record struct LibrarySearchFocus(string BookId, ItemsControl? HomeCards = null, string? ActionName = null);
@@ -245,7 +247,11 @@ public partial class MainWindow
     {
         CloseLibraryNavigation();
         if (LibrarySearchPanel.Visibility != Visibility.Visible)
+        {
             librarySearchReturnFocus = CaptureLibrarySearchFocus();
+            if (librarySearchReturnFocus is { HomeCards: not null })
+                librarySearchOpeningHomeViewport = CaptureLibraryBrowsePosition();
+        }
         LibrarySearchPanel.Visibility = Visibility.Visible;
         LibrarySearch.Focus();
         LibrarySearch.SelectAll();
@@ -272,7 +278,7 @@ public partial class MainWindow
 
     private void OnCloseLibrarySearch(object sender, RoutedEventArgs e)
     {
-        var origin = librarySearchOrigin ?? CaptureLibraryBrowsePosition();
+        var origin = librarySearchOpeningHomeViewport ?? librarySearchOrigin ?? CaptureLibraryBrowsePosition();
         var focus = librarySearchReturnFocus;
         CloseLibrarySearchField();
         LibrarySearchToggle.Focus();
@@ -290,10 +296,28 @@ public partial class MainWindow
             BookEntry annual => annual.Id == focus.BookId,
             _ => false
         });
-        if (current != null && cards.ItemContainerGenerator.ContainerFromItem(current) is ContentPresenter container &&
-            container.ContentTemplate?.FindName(action, container) is Button { IsVisible: true, IsEnabled: true } button &&
-            button.Focus())
-            button.BringIntoView();
+        if (current == null || cards.ItemContainerGenerator.ContainerFromItem(current) is not ContentPresenter container ||
+            container.ContentTemplate?.FindName(action, container) is not Button { IsVisible: true, IsEnabled: true } button) return;
+
+        if (IntersectsCardViewport(button, LibraryContentScroll) &&
+            (!ReferenceEquals(cards, LibraryContinueList) || IntersectsCardViewport(button, LibraryContinueScroll)))
+        {
+            // Returning focus to a card that's already on screen must preserve its previous clip.
+            button.RequestBringIntoView += KeepViewport;
+            try { button.Focus(); }
+            finally { button.RequestBringIntoView -= KeepViewport; }
+        }
+        else if (button.Focus()) button.BringIntoView();
+
+        static void KeepViewport(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
+    }
+
+    private static bool IntersectsCardViewport(Button button, ScrollViewer scroll)
+    {
+        if (Descendant<ScrollContentPresenter>(scroll) is not { ActualWidth: > 0, ActualHeight: > 0 } viewport ||
+            !viewport.IsAncestorOf(button)) return false;
+        var cardBounds = new Rect(button.TranslatePoint(default, viewport), button.RenderSize);
+        return cardBounds.IntersectsWith(new Rect(viewport.RenderSize));
     }
 
     private async void OnLibrarySearchKey(object sender, KeyEventArgs e)

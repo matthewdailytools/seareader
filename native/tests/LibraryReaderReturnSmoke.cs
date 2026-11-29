@@ -349,24 +349,47 @@ internal static partial class ReaderStartupSpreadSmoke
             var continueOpen = ContinueProgress(library, unfinished.Id)!.Value.Open;
             var continueMore = Descendants((FrameworkElement)continueOpen.Parent).OfType<Button>()
                 .Single(button => button.Name == "ContinueBookMoreButton");
-            foreach (var origin in new[] { continueOpen, continueMore, await FindFinishedBookButton(earlier.Id) })
+            var annualOpen = await FindFinishedBookButton(earlier.Id);
+            var homeViewport = Descendants(libraryScroll).OfType<ScrollContentPresenter>().First(presenter =>
+                ReferenceEquals(presenter.TemplatedParent, libraryScroll));
+            var wideHomeHeight = library.Height;
+            foreach (var (origin, withQuery) in new[] { (continueOpen, true), (continueMore, true), (annualOpen, true), (annualOpen, false) })
             {
+                if (origin == annualOpen) library.Height = 540;
                 origin.BringIntoView();
                 Require(origin.Focus(), $"The actual {origin.Name} takes focus before library search.");
                 await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                if (origin == annualOpen)
+                {
+                    var bottom = Bounds(homeViewport, origin).Bottom;
+                    libraryScroll.ScrollToVerticalOffset(Math.Max(0, libraryScroll.VerticalOffset + bottom - homeViewport.ActualHeight - 14));
+                    await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                    var clipped = Bounds(homeViewport, origin);
+                    Require(origin.IsKeyboardFocused && clipped.Top < homeViewport.ActualHeight &&
+                        clipped.Bottom > homeViewport.ActualHeight + 10,
+                        "The annual card is focused and genuinely clipped by the bottom of the Home viewport.");
+                }
                 var previousOffset = libraryScroll.VerticalOffset;
                 await ModifiedKey(library, hwnd, Key.F, ModifierKeys.Control);
                 await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocusWithin,
                     "Ctrl+F from a Home card opens actual library search", 5);
-                search.Text = "harbor";
-                await Wait(() => !section.IsVisible && !continueOpen.IsVisible, "Filtering hides the Home cards", 5);
+                if (withQuery)
+                {
+                    search.Text = "harbor";
+                    await Wait(() => !section.IsVisible && !continueOpen.IsVisible, "Filtering hides the Home cards", 5);
+                }
+                else await ModifiedKey(library, hwnd, Key.F, ModifierKeys.Control);
 
                 PressKey(hwnd, 0x1b);
                 await Wait(() => !searchPanel.IsVisible && section.IsVisible && origin.IsKeyboardFocused,
                     $"Escape restores focus to the exact Home action {origin.Name}", 5);
+                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
                 Require(Math.Abs(libraryScroll.VerticalOffset - previousOffset) < 1,
-                    $"Returning to {origin.Name} also restores the prior vertical Home viewport.");
+                    $"Returning to {origin.Name} for a search with query={withQuery} preserves the prior Home offset " +
+                    $"({previousOffset:F1} to {libraryScroll.VerticalOffset:F1} DIP).");
             }
+            library.Height = wideHomeHeight;
+            await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
 
             await DateFinish(latest, lastYear);
             Call(manager, "NotifyReaderPositionSaved");
