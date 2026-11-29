@@ -196,6 +196,7 @@ public partial class MainWindow : Window
         closing = true;
         readingWindows?.ReleaseReadingDisplay(this);
         ClearReaderBookSeries();
+        InvalidateLibrarySeriesLookup();
         CancelPendingReaderFullScreen();
         ResetReaderFlowSwitch();
         ResetNativeReaderResize();
@@ -1298,6 +1299,13 @@ public partial class MainWindow : Window
             {
                 e.Handled = true;
                 if (!e.IsRepeat) LibraryList.SelectBooks([]);
+            }
+            else if (IsLibrarySeriesShelf && activeLibrarySeriesKey != null &&
+                (modifiers == ModifierKeys.None && e.Key == Key.Escape ||
+                 modifiers == ModifierKeys.Alt && (e.Key == Key.Left || e.SystemKey == Key.Left)))
+            {
+                e.Handled = true;
+                if (!e.IsRepeat) ReturnToLibrarySeries();
             }
             else if (e.Key == Key.Enter && LibraryList.IsKeyboardFocusWithin &&
                      !Within<Button>(e.OriginalSource as DependencyObject) &&

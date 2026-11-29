@@ -18,6 +18,7 @@ public sealed record BookEntry(string Id, string Title, string Format, long? Ope
     public string FinishDateLabel => FinishedOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "未记录日期";
     public BookLibraryDisplay Display { get; init; } = new(Title);
     public string FormatLabel => Format.ToUpperInvariant();
+    public string? SeriesVolumeLabel { get; init; }
     public string ReadingLabel => IsRereading ? $"重读中 · {ReadingPercent ?? 0}%" : ReadingState switch
     {
         LibraryReadingState.WantToRead => "想读",

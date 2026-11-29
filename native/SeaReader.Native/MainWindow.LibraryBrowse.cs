@@ -8,11 +8,11 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
-    internal readonly record struct LibraryBrowseRoute(string Section, long? Collection);
+    internal readonly record struct LibraryBrowseRoute(string Section, long? Collection, string? Series = null);
 
     internal readonly record struct LibraryBrowsePosition(int Limit, double Offset, string? FirstBook = null,
-        int FirstIndex = -1, double FirstBookTop = 0, string[]? SelectedBooks = null, string? SelectionAnchor = null,
-        string? FocusedBook = null);
+        int FirstIndex = -1, double FirstItemTop = 0, string[]? SelectedBooks = null, string? SelectionAnchor = null,
+        string? FocusedBook = null, string? SeriesKey = null, string? FirstSeries = null);
 
     internal sealed record LibraryWindowBrowseState(LibraryBrowseRoute Route,
         IReadOnlyDictionary<LibraryBrowseRoute, LibraryBrowsePosition> Positions, ContinueRailViewport ContinueRail);
@@ -31,7 +31,9 @@ public partial class MainWindow
     private LibraryResizeSnapshot? libraryResizeSnapshot;
 
     private LibraryBrowseRoute CurrentLibraryBrowseRoute => activeLibraryCollectionId is long collection
-        ? new LibraryBrowseRoute("", collection) : new LibraryBrowseRoute(librarySectionKey, null);
+        ? new LibraryBrowseRoute("", collection)
+        : new LibraryBrowseRoute(librarySectionKey, null, IsLibrarySeriesShelf ? activeLibrarySeriesKey : null);
+    private ListBox LibraryBrowseList => LibrarySeriesOverview?.IsVisible == true ? LibrarySeriesCards : LibraryList;
 
     internal LibraryWindowBrowseState? CaptureLibraryWindowBrowse()
     {
@@ -59,7 +61,11 @@ public partial class MainWindow
         PruneLibraryBrowsePositions(sections);
         if (!libraryBrowsePositions.ContainsKey(saved.Route)) return;
         activeLibraryCollectionId = saved.Route.Collection;
-        if (activeLibraryCollectionId == null) librarySectionKey = saved.Route.Section;
+        if (activeLibraryCollectionId == null)
+        {
+            librarySectionKey = saved.Route.Section;
+            activeLibrarySeriesKey = saved.Route.Series;
+        }
     }
 
     private void TrackLibraryResize()
@@ -71,8 +77,9 @@ public partial class MainWindow
 
     private void RememberArrangedLibraryBrowse(object? sender, EventArgs e)
     {
-        if (!LibrarySurface.IsVisible || !LibraryList.IsArrangeValid || pendingLibraryViewport != null ||
-            displayedLibraryRoute is not { } route || LibraryList.ItemsSource is not { } items) return;
+        var list = LibraryBrowseList;
+        if (!LibrarySurface.IsVisible || !list.IsArrangeValid || pendingLibraryViewport != null ||
+            displayedLibraryRoute is not { } route || list.ItemsSource is not { } items) return;
         var width = LibrarySurface.ActualWidth;
         var offset = LibraryContentScroll.VerticalOffset;
         var extent = LibraryContentScroll.ExtentHeight;
@@ -84,7 +91,7 @@ public partial class MainWindow
     }
 
     private bool IsCurrentLibraryResizeSnapshot(LibraryResizeSnapshot snapshot) =>
-        snapshot.Route == displayedLibraryRoute && ReferenceEquals(snapshot.Items, LibraryList.ItemsSource) &&
+        snapshot.Route == displayedLibraryRoute && ReferenceEquals(snapshot.Items, LibraryBrowseList.ItemsSource) &&
         Equals(snapshot.Presentation, LibraryList.Tag);
 
     // SizeChanged can arrive after WrapPanel already arranged a different number of columns.
@@ -92,8 +99,9 @@ public partial class MainWindow
         pendingLibraryViewport ?? (libraryResizeSnapshot is { } snapshot && IsCurrentLibraryResizeSnapshot(snapshot)
             ? snapshot.Position : null);
 
-    private void RefreshLibraryRouteContent(bool preserveSelection = false)
+    private void RefreshLibraryRouteContent(bool preserveSelection = false, Action? afterViewportRestored = null)
     {
+        RefreshLibrarySeriesLookup();
         var route = CurrentLibraryBrowseRoute;
         if (displayedLibraryRoute == route)
         {
@@ -102,13 +110,18 @@ public partial class MainWindow
         }
 
         if (displayedLibraryRoute is { } old)
-            libraryBrowsePositions[old] = librarySearchOrigin ?? CaptureLibraryBrowsePosition();
+        {
+            var previous = librarySearchOrigin ?? CaptureLibraryBrowsePosition();
+            if (old.Section == LibrarySeriesKey && old.Series == null && route.Series is { } selected)
+                previous = previous with { SeriesKey = selected };
+            libraryBrowsePositions[old] = previous;
+        }
         libraryDisplayHandoff = null;
         displayedLibraryRoute = route;
         CloseLibrarySearchField();
         var position = libraryBrowsePositions.GetValueOrDefault(route, new LibraryBrowsePosition(LibraryPageSize, 0));
         if (position.FocusedBook != null) libraryBrowsePositions[route] = position with { FocusedBook = null };
-        RestoreLibraryBrowse(position);
+        RestoreLibraryBrowse(position, afterViewportRestored);
     }
 
     private void PruneLibraryBrowsePositions(IReadOnlyList<LibrarySection> sections)
@@ -150,24 +163,31 @@ public partial class MainWindow
 
     private LibraryBrowsePosition CaptureLibraryBrowsePosition()
     {
+        var list = LibraryBrowseList;
         var selected = LibraryList.SelectedItems.OfType<BookEntry>().Select(book => book.Id).ToArray();
         var anchor = LibraryList.SelectionAnchor?.Id;
+        var selectedSeries = (list.SelectedItem as LibrarySeriesCard)?.Key;
         if (pendingLibraryViewport is { } pending) return pending with
         {
-            Limit = libraryVisibleLimit, SelectedBooks = selected, SelectionAnchor = anchor
+            Limit = libraryVisibleLimit, SelectedBooks = selected, SelectionAnchor = anchor, SeriesKey = selectedSeries
         };
         var offset = LibraryContentScroll.VerticalOffset;
-        var position = new LibraryBrowsePosition(libraryVisibleLimit, offset, SelectedBooks: selected, SelectionAnchor: anchor);
+        var position = new LibraryBrowsePosition(libraryVisibleLimit, offset, SelectedBooks: selected, SelectionAnchor: anchor,
+            SeriesKey: selectedSeries);
         if (offset < .5 || Descendant<ScrollContentPresenter>(LibraryContentScroll) is not { ActualHeight: > 0 } viewport)
             return position;
 
-        for (int index = 0; index < LibraryList.Items.Count; index++)
+        for (int index = 0; index < list.Items.Count; index++)
         {
-            if (LibraryList.Items[index] is not BookEntry book ||
-                LibraryList.ItemContainerGenerator.ContainerFromIndex(index) is not ListBoxItem { IsArrangeValid: true } item) continue;
+            if (list.ItemContainerGenerator.ContainerFromIndex(index) is not ListBoxItem { IsArrangeValid: true } item) continue;
             double top = item.TranslatePoint(new Point(), viewport).Y;
             if (top < viewport.ActualHeight && top + item.ActualHeight > 0)
-                return position with { FirstBook = book.Id, FirstIndex = index, FirstBookTop = top };
+                return item.DataContext switch
+                {
+                    BookEntry book => position with { FirstBook = book.Id, FirstIndex = index, FirstItemTop = top },
+                    LibrarySeriesCard card => position with { FirstSeries = card.Key, FirstIndex = index, FirstItemTop = top },
+                    _ => position
+                };
         }
         return position;
     }
@@ -190,16 +210,22 @@ public partial class MainWindow
             LibraryContentScroll.UpdateLayout();
             if (version != libraryViewportVersion || closing) return;
             double target = position.Offset;
-            if (position.FirstBook is { } id && LibraryList.HasItems &&
+            var list = LibraryBrowseList;
+            var anchorId = ReferenceEquals(list, LibrarySeriesCards) ? position.FirstSeries : position.FirstBook;
+            if (anchorId != null && list.HasItems &&
                 Descendant<ScrollContentPresenter>(LibraryContentScroll) is { ActualHeight: > 0 } viewport)
             {
-                var anchor = LibraryList.Items.OfType<BookEntry>().FirstOrDefault(book => book.Id == id) ??
-                    LibraryList.Items[Math.Clamp(position.FirstIndex, 0, LibraryList.Items.Count - 1)];
-                if (LibraryList.ItemContainerGenerator.ContainerFromItem(anchor) is ListBoxItem { ActualHeight: > 0 } item)
+                var anchor = list.Items.Cast<object>().FirstOrDefault(value => value switch
+                {
+                    BookEntry book => book.Id == anchorId,
+                    LibrarySeriesCard card => card.Key == anchorId,
+                    _ => false
+                }) ?? list.Items[Math.Clamp(position.FirstIndex, 0, list.Items.Count - 1)];
+                if (list.ItemContainerGenerator.ContainerFromItem(anchor) is ListBoxItem { ActualHeight: > 0 } item)
                 {
                     // Preserve the original clip when it fits the new layout. Clamp only when the book would leave the viewport.
                     double visible = Math.Min(18, item.ActualHeight / 2);
-                    double top = position.FirstBookTop;
+                    double top = position.FirstItemTop;
                     if (top + item.ActualHeight <= 0) top = -item.ActualHeight + visible;
                     else if (top >= viewport.ActualHeight) top = viewport.ActualHeight - visible;
                     target = LibraryContentScroll.VerticalOffset + item.TranslatePoint(new Point(), viewport).Y - top;

@@ -53,7 +53,7 @@ public partial class MainWindow
             return saved is LibraryRowsMode or "grid" ? saved : legacyLibraryDisplay;
         }
     }
-    private bool CanSortLibraryView => LibraryList.Items.Count > 1 &&
+    private bool CanSortLibraryView => !IsLibrarySeriesShelf && LibraryList.Items.Count > 1 &&
         (librarySectionKey != LibraryHomeKey || ActiveLibraryCollection != null || !string.IsNullOrWhiteSpace(LibrarySearch.Text));
 
     private bool ShouldRefreshLibraryMetadataOrder => LibrarySearch.Text.Trim().Length > 0 ||
@@ -234,7 +234,7 @@ public partial class MainWindow
 
     private static bool SameLibraryDisplayPosition(LibraryBrowsePosition first, LibraryBrowsePosition second) =>
         first.Limit == second.Limit && first.FirstBook == second.FirstBook && Math.Abs(first.Offset - second.Offset) <= .5 &&
-        Math.Abs(first.FirstBookTop - second.FirstBookTop) <= .5 && first.FocusedBook == second.FocusedBook &&
+        Math.Abs(first.FirstItemTop - second.FirstItemTop) <= .5 && first.FocusedBook == second.FocusedBook &&
         first.SelectionAnchor == second.SelectionAnchor &&
         (first.SelectedBooks ?? []).SequenceEqual(second.SelectedBooks ?? []);
 

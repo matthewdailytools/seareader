@@ -5,6 +5,8 @@ namespace SeaReader.Native;
 
 internal sealed record LibrarySeriesBook(BookEntry Book, string? Position);
 internal sealed record LibrarySeriesGroup(string Name, IReadOnlyList<LibrarySeriesBook> Books, string? NextBookId);
+internal sealed record LibrarySeriesVolume(string BookId, string? Position);
+internal sealed record LibrarySeriesShelf(string Key, string Name, string Author, IReadOnlyList<LibrarySeriesVolume> Volumes);
 
 public sealed partial class LibraryStore
 {
@@ -32,8 +34,20 @@ public sealed partial class LibraryStore
         ct.ThrowIfCancellationRequested();
         if (format != "epub") return [];
 
+        return await ReadSeriesCacheAsync(db => LoadBookSeries(db, id, ct), ct).ConfigureAwait(false);
+    }
+
+    internal Task<IReadOnlyList<LibrarySeriesShelf>> GetLibrarySeriesAsync(CancellationToken ct = default) =>
+        ReadSeriesCacheAsync<IReadOnlyList<LibrarySeriesShelf>>(db =>
+        {
+            IndexUncachedEpubSeries(db, ct);
+            return ReadSeriesCatalog(db, ct);
+        }, ct);
+
+    private async Task<T> ReadSeriesCacheAsync<T>(Func<LibraryDatabase, T> read, CancellationToken ct)
+    {
         await seriesCacheGate.WaitAsync(ct).ConfigureAwait(false);
-        try { return await Query(db => LoadBookSeries(db, id, ct)).ConfigureAwait(false); }
+        try { return await Query(read).ConfigureAwait(false); }
         finally { seriesCacheGate.Release(); }
     }
 
@@ -50,6 +64,14 @@ public sealed partial class LibraryStore
         }
         if (!groups.Any(group => group.Key.Length != 0)) return [];
 
+        IndexUncachedEpubSeries(db, ct);
+        return groups.Where(group => group.Key.Length != 0).Select(group => ReadSeriesGroup(db, id, group, ct))
+            .Where(group => group.Books.Any(member => member.Book.Id == id)).ToArray();
+    }
+
+    private void IndexUncachedEpubSeries(LibraryDatabase db, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
         var unindexed = db.Read("""
             SELECT id FROM books WHERE format='epub' AND NOT EXISTS (
                 SELECT 1 FROM native_epub_series WHERE book_id=books.id)
@@ -63,9 +85,6 @@ public sealed partial class LibraryStore
             }
             CacheBookSeries(db, scanned, ct);
         }
-
-        return groups.Where(group => group.Key.Length != 0).Select(group => ReadSeriesGroup(db, id, group, ct))
-            .Where(group => group.Books.Any(member => member.Book.Id == id)).ToArray();
     }
 
     private EpubSeriesMetadata? ReadBookSeries(string id, CancellationToken ct)
@@ -81,6 +100,38 @@ public sealed partial class LibraryStore
         SELECT series_key, series_name FROM native_epub_series
         WHERE book_id=? ORDER BY series_name, series_key
         """, row => (row.Text(0), row.Text(1)), id);
+
+    private static IReadOnlyList<LibrarySeriesShelf> ReadSeriesCatalog(LibraryDatabase db, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var memberships = db.Read("""
+            SELECT membership.series_key, membership.series_name, membership.source_author,
+                membership.book_id, membership.volume_position, membership.position_sort_key,
+                COALESCE(NULLIF(membership.source_title, ''), books.title)
+            FROM native_epub_series AS membership
+            JOIN books ON books.id=membership.book_id
+            WHERE membership.series_key<>'' AND books.format='epub'
+            """, row =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var volume = new LibrarySeriesVolume(row.Text(3), NullPosition(row.Text(4)));
+            return (Key: row.Text(0), Name: row.Text(1), Author: row.Text(2), Volume: volume,
+                SortKey: NullPosition(row.Text(5)), Title: row.Text(6));
+        });
+        return memberships.GroupBy(item => item.Key, StringComparer.Ordinal).Select(group =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var name = group.Select(item => item.Name).Min(StringComparer.Ordinal)!;
+            var author = group.Select(item => item.Author).Where(value => value.Length != 0).Min(StringComparer.Ordinal) ?? "";
+            if (group.Any(item => item.Author.Length != 0 && !string.Equals(item.Author, author, StringComparison.OrdinalIgnoreCase)))
+                author = "";
+            var volumes = InSeriesOrder(group, item => item.SortKey, item => item.Title, item => item.Volume.BookId)
+                .Select(item => item.Volume).ToArray();
+            return new LibrarySeriesShelf(group.Key, name, author, volumes);
+        }).OrderBy(shelf => shelf.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(shelf => shelf.Author, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(shelf => shelf.Key, StringComparer.Ordinal).ToArray();
+    }
 
     private static void CacheBookSeries(LibraryDatabase db, IReadOnlyList<(string Id, EpubSeriesMetadata Metadata)> scanned,
         CancellationToken ct)
@@ -113,7 +164,7 @@ public sealed partial class LibraryStore
     private static LibrarySeriesGroup ReadSeriesGroup(LibraryDatabase db, string id, (string Key, string Name) group, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var books = db.Read($"""
+        var members = db.Read($"""
             SELECT selected_book.*, membership.volume_position, membership.position_sort_key,
                 membership.source_title, membership.source_author
             FROM ({SelectBooks}) AS selected_book
@@ -125,11 +176,9 @@ public sealed partial class LibraryStore
             var book = Book(row);
             book.Display.Apply(new LibraryBookMetadata(row.Text(13), row.Text(14), false));
             return (Entry: new LibrarySeriesBook(book, NullPosition(row.Text(11))), SortKey: NullPosition(row.Text(12)));
-        }, group.Key).OrderBy(volume => volume.SortKey == null)
-            .ThenBy(volume => volume.SortKey, StringComparer.Ordinal)
-            .ThenBy(volume => volume.Entry.Book.Display.Title, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(volume => volume.Entry.Book.Id, StringComparer.Ordinal)
-            .ToArray();
+        }, group.Key);
+        var books = InSeriesOrder(members, volume => volume.SortKey,
+            volume => volume.Entry.Book.Display.Title, volume => volume.Entry.Book.Id).ToArray();
 
         string? next = null;
         var current = Array.FindIndex(books, volume => volume.Entry.Book.Id == id);
@@ -153,6 +202,11 @@ public sealed partial class LibraryStore
                 books.Any(volume => volume.SortKey?.StartsWith(whole + ".H", StringComparison.Ordinal) == true);
         }
     }
+
+    private static IOrderedEnumerable<T> InSeriesOrder<T>(IEnumerable<T> volumes, Func<T, string?> position,
+        Func<T, string> title, Func<T, string> bookId) => volumes.OrderBy(volume => position(volume) == null)
+        .ThenBy(position, StringComparer.Ordinal).ThenBy(title, StringComparer.OrdinalIgnoreCase)
+        .ThenBy(bookId, StringComparer.Ordinal);
 
     private static string? NullPosition(string value) => value.Length == 0 ? null : value;
 }

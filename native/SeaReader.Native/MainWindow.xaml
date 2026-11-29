@@ -776,6 +776,20 @@
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
+                <Style x:Key="LibraryShelfSeriesVolume" TargetType="TextBlock">
+                    <Setter Property="Text" Value="{Binding SeriesVolumeLabel}"/>
+                    <Setter Property="FontSize" Value="11"/>
+                    <Setter Property="Foreground" Value="{DynamicResource LibraryQuiet}"/>
+                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SeriesVolumeLabel}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding SeriesVolumeLabel}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
                 <DataTemplate x:Key="LibraryShelfGridItem">
                     <Grid Width="133">
                         <Button Click="OnOpenLibraryBook" Style="{StaticResource LibraryBookOpenButton}"
@@ -786,6 +800,7 @@
                                                 Content="{Binding}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
                                 <TextBlock Text="{Binding Display.Title}" Margin="0,6,0,2" TextWrapping="NoWrap"
                                            FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Style="{StaticResource LibraryShelfSeriesVolume}" Margin="0,0,0,2"/>
                                 <DockPanel MinHeight="15">
                                     <TextBlock DockPanel.Dock="Right" FontSize="11" Margin="3,0,0,0"
                                                Foreground="{DynamicResource LibraryQuiet}">
@@ -863,6 +878,7 @@
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Display.Title}" FontWeight="SemiBold"
                                                ToolTip="{Binding Display.Title}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Style="{StaticResource LibraryShelfSeriesVolume}" Margin="0,2,0,0"/>
                                     <TextBlock Text="{Binding Display.Author}" FontSize="12" Margin="0,2,0,0"
                                                ToolTip="{Binding Display.Author}" Foreground="{DynamicResource LibraryQuiet}"
                                                TextTrimming="CharacterEllipsis">
@@ -1324,8 +1340,129 @@
                         </Border>
                         <Border x:Name="LibraryHomeContinueBridge" Style="{StaticResource LibraryHomeGutter}"
                                 Visibility="{Binding Visibility, ElementName=LibraryContinueSection}"/>
+                        <Border x:Name="LibrarySeriesOverview" Style="{StaticResource LibraryHomeSectionFrame}"
+                                Visibility="Collapsed" Margin="0,0,0,10">
+                            <StackPanel>
+                                <ListBox x:Name="LibrarySeriesCards" ItemsPanel="{StaticResource LibraryShelfGridPanel}"
+                                         BorderThickness="0" Background="Transparent" Foreground="{DynamicResource LibraryInk}"
+                                         KeyboardNavigation.DirectionalNavigation="Contained" AutomationProperties.Name="系列"
+                                         PreviewKeyDown="OnLibrarySeriesKeyDown" MouseDoubleClick="OnLibrarySeriesDoubleClick">
+                                    <ListBox.Template>
+                                        <ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate>
+                                    </ListBox.Template>
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="Width" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBox}}"/>
+                                            <Setter Property="MaxWidth" Value="244"/>
+                                            <Setter Property="MinHeight" Value="66"/>
+                                            <Setter Property="Tag" Value="{Binding Key}"/>
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                                            <Setter Property="AutomationProperties.ItemStatus" Value="{Binding CountLabel}"/>
+                                            <Setter Property="AutomationProperties.HelpText" Value="{Binding Author}"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Grid Margin="0,0,6,6" Background="Transparent">
+                                                            <Border x:Name="SeriesCardSurface" Padding="8" CornerRadius="8" BorderThickness="1"
+                                                                    Background="{DynamicResource LibraryPaper}" BorderBrush="{DynamicResource LibraryRule}">
+                                                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <Border x:Name="SeriesCardFocus" CornerRadius="8" BorderThickness="2" Opacity="0"
+                                                                    IsHitTestVisible="False" BorderBrush="{DynamicResource LibraryAccent}"/>
+                                                        </Grid>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="SeriesCardSurface" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="SeriesCardSurface" Property="Background" Value="{DynamicResource LibrarySelection}"/>
+                                                                <Setter TargetName="SeriesCardSurface" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                <Setter TargetName="SeriesCardFocus" Property="Opacity" Value="1"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel LastChildFill="True">
+                                                <Border DockPanel.Dock="Left" Padding="5,4,9,4" Margin="0,0,9,0" VerticalAlignment="Center"
+                                                        Background="{DynamicResource LibraryRecent}" CornerRadius="5">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasItems, ElementName=SeriesCoverBooks}" Value="False">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <ItemsControl x:Name="SeriesCoverBooks" ItemsSource="{Binding CoverBooks}"
+                                                                  Focusable="False" IsHitTestVisible="False">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <ContentControl Width="28" Height="36" Margin="0,0,-4,0" Focusable="False"
+                                                                                Content="{Binding}" ContentTemplate="{StaticResource LibraryCover}"/>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </Border>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Author}" TextWrapping="Wrap" FontSize="12"
+                                                               Foreground="{DynamicResource LibraryQuiet}">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Author}" Value="">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding CountLabel}" TextWrapping="Wrap" FontSize="12"
+                                                               Foreground="{DynamicResource LibraryQuiet}"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock x:Name="LibrarySeriesState" TextWrapping="Wrap" FontSize="12"
+                                           Foreground="{DynamicResource LibraryQuiet}" AutomationProperties.LiveSetting="Polite">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <Trigger Property="Text" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Button x:Name="LibrarySeriesMoreButton" Style="{StaticResource LibraryRailButton}" Content="显示更多系列"
+                                        Click="OnLibrarySeriesMore" Visibility="Collapsed" HorizontalAlignment="Left" MinHeight="28" Padding="7,3"/>
+                            </StackPanel>
+                        </Border>
                         <Border x:Name="LibraryHomeShelfFrame" Style="{StaticResource LibraryHomeSectionFrame}">
                             <StackPanel>
+                                <Button x:Name="LibrarySeriesBackButton" Style="{StaticResource LibraryRailButton}" Click="OnLibrarySeriesBack"
+                                        Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,0,0,6" MinHeight="28" Padding="7,3"
+                                        AutomationProperties.Name="返回系列" AutomationProperties.AcceleratorKey="Alt+Left" ToolTip="返回系列（Alt+←）">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="12" Height="10" Margin="0,0,6,0" VerticalAlignment="Center" Stretch="Uniform"
+                                              Stroke="{DynamicResource LibraryAccent}" StrokeThickness="1.4" StrokeLineJoin="Round"
+                                              Data="M7,1 L2,5 L7,9 M2,5 H12"/>
+                                        <TextBlock Text="返回系列"/>
+                                    </StackPanel>
+                                </Button>
                                 <Grid Margin="0,0,0,9">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>

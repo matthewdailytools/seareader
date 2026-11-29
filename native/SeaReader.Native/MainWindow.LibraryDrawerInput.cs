@@ -43,6 +43,11 @@ public partial class MainWindow
         var route = list.ItemContainerGenerator.ItemFromContainer(item);
         if (route is not (LibrarySection or LibraryCollection)) return false;
         CloseLibraryNavigation();
+        if (route is LibrarySection { Key: LibrarySeriesKey } && IsLibrarySeriesShelf && activeLibrarySeriesKey != null)
+        {
+            ReturnToLibrarySeries();
+            return true;
+        }
         list.SelectedItem = route;
         LibraryViewTitle.Focus();
         return true;

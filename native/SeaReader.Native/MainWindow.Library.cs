@@ -24,6 +24,7 @@ public partial class MainWindow
         new(LibraryHomeKey, "首页", Geometry.Parse("M1,8 L8,2 L15,8 M3,7 L3,14 L13,14 L13,7 M6,14 L6,10 L10,10 L10,14")),
         new(LibraryContinueKey, "继续阅读", Geometry.Parse("M8,4 C6,2 3,2 1,3 L1,13 C3,12 6,12 8,14 C10,12 13,12 15,13 L15,3 C13,2 10,2 8,4 Z M8,4 L8,14 M11,6 L13,8 L11,10")),
         new(LibraryAllKey, "全部书籍", Geometry.Parse("M2,3 L5,3 L5,13 L2,13 Z M7,3 L10,3 L10,13 L7,13 Z M12,3 L15,12")),
+        new(LibrarySeriesKey, "系列", Geometry.Parse("M2,5 L10,5 L10,14 L2,14 Z M5,2 L13,2 L13,11 M4,8 L8,8 M4,10 L8,10")),
         new(LibraryWantKey, "想读", Geometry.Parse("M4,2 L12,2 L12,14 L8,11 L4,14 Z")),
         new(LibraryFinishedKey, "已读完", Geometry.Parse("M3,3 L13,3 L13,13 L3,13 Z M5,8 L7,10 L11,6")),
         new("epub", "EPUB", Geometry.Parse("M8,4 C6,2 3,2 1,3 L1,13 C3,12 6,12 8,14 C10,12 13,12 15,13 L15,3 C13,2 10,2 8,4 Z M8,4 L8,14")),
@@ -40,7 +41,8 @@ public partial class MainWindow
     private LibraryBrowsePosition? librarySearchOpeningHomeViewport;
 
     private sealed record LibrarySection(string Key, string Label, Geometry Glyph);
-    private readonly record struct LibrarySearchFocus(string BookId, ItemsControl? HomeCards = null, string? ActionName = null);
+    private readonly record struct LibrarySearchFocus(string BookId, ItemsControl? HomeCards = null, string? ActionName = null,
+        bool Series = false);
 
     private async Task ReloadLibraryAsync()
     {
@@ -56,11 +58,13 @@ public partial class MainWindow
 
         libraryOrganization = await organization;
         if (orderVersion == libraryManualOrderVersion) libraryManualOrders = await manualOrders;
-        books = (await entries).Select(entry => entry with
+        var updated = (await entries).Select(entry => entry with
         {
             ReadingState = libraryOrganization.ReadingStates.GetValueOrDefault(entry.Id),
             Display = GetLibraryDisplay(entry)
         }).ToArray();
+        ObserveLibrarySeriesImports(updated);
+        books = updated;
         UpdateLibraryMetadataQueue();
         UpdateLibraryColors();
 
@@ -108,17 +112,27 @@ public partial class MainWindow
         var collection = ActiveLibraryCollection;
         bool home = collection == null && librarySectionKey == LibraryHomeKey;
         bool homeShelf = home && !searching;
+        var series = ActiveLibrarySeries;
+        bool showSeriesOverview = IsLibrarySeriesShelf && series == null;
         LibraryContentScroll.Tag = homeShelf ? "home" : null;
 
-        IEnumerable<BookEntry> matches = EntriesOnLibraryShelf(LibraryOrderShelf);
+        IEnumerable<BookEntry> matches = showSeriesOverview ? [] :
+            series != null ? BooksInLibrarySeries(series) : EntriesOnLibraryShelf(LibraryOrderShelf);
         if (searching) matches = matches.Where(entry =>
             entry.Display.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
             entry.Display.Author.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
             entry.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase));
-        if (!homeShelf) matches = OrderLibraryEntries(matches);
+        if (!homeShelf && !IsLibrarySeriesShelf) matches = OrderLibraryEntries(matches);
         var results = matches.ToArray();
 
         var anchor = restore ?? (preserveSelection ? CaptureLibraryBrowsePosition() : null);
+        if (showSeriesOverview && restore.HasValue && librarySeriesLookup != null &&
+            (!librarySeriesLoaded || activeLibrarySeriesKey != null))
+            deferredSeriesVolumeBrowse = restore;
+        LibrarySeriesOverview.Visibility = showSeriesOverview ? Visibility.Visible : Visibility.Collapsed;
+        LibraryHomeShelfFrame.Visibility = showSeriesOverview ? Visibility.Collapsed : Visibility.Visible;
+        LibrarySeriesBackButton.Visibility = series != null ? Visibility.Visible : Visibility.Collapsed;
+        var seriesCovers = showSeriesOverview ? RefreshLibrarySeriesCards(query, anchor) : [];
         var displayChanged = ApplyLibraryShelfDisplay();
         if (!homeShelf && anchor is { } old) IncludeSavedLibraryBooks(results, old);
         int visible = homeShelf ? LibraryHomeLimit : libraryVisibleLimit;
@@ -141,20 +155,23 @@ public partial class MainWindow
         LibraryContinueSeeAll.Visibility = homeShelf && libraryContinueCount > LibraryContinueHomeLimit ? Visibility.Visible : Visibility.Collapsed;
         var resume = homeShelf ? LibraryContinueList.Items.OfType<LibraryResumeCard>().Select(card => card.Book) : [];
         var annual = UpdateLibraryHomeReadingGoals(homeShelf);
-        SetLibraryPreviewTargets(resume.Concat(shown).Concat(annual));
+        SetLibraryPreviewTargets(resume.Concat(shown).Concat(annual).Concat(seriesCovers));
         LibrarySeeAll.Visibility = homeShelf && results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         LibraryViewOptionsButton.Visibility = results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        LibraryViewOptionsButton.ToolTip = !homeShelf && results.Length > 1 ? "显示方式与排序（Alt+V）" : "显示方式（Alt+V）";
-        LibraryManualHint.Visibility = !homeShelf && !searching && CurrentLibrarySort == "manual" && results.Length > 1
+        LibraryViewOptionsButton.ToolTip = !IsLibrarySeriesShelf && !homeShelf && results.Length > 1
+            ? "显示方式与排序（Alt+V）" : "显示方式（Alt+V）";
+        LibraryManualHint.Visibility = !IsLibrarySeriesShelf && !homeShelf && !searching && CurrentLibrarySort == "manual" && results.Length > 1
             ? Visibility.Visible : Visibility.Collapsed;
         LibraryMoreButton.Visibility = !homeShelf && results.Length > visible ? Visibility.Visible : Visibility.Collapsed;
         var section = LibrarySections.Items.OfType<LibrarySection>().FirstOrDefault(item => item.Key == librarySectionKey);
-        LibraryViewTitle.Text = collection?.Name ?? (searching ? "搜索结果" : section?.Label ?? "首页");
-        LibraryCollectionTitle.Text = searching && collection != null ? "搜索结果" : homeShelf ? "书架" : "书目";
+        LibraryViewTitle.Text = series?.Name ?? collection?.Name ??
+            (searching && !showSeriesOverview ? "搜索结果" : section?.Label ?? "首页");
+        LibraryCollectionTitle.Text = searching && (collection != null || series != null) ? "搜索结果" :
+            series != null ? "系列卷册" : homeShelf ? "书架" : "书目";
         UpdateLibraryBatchActions();
         LibraryCount.Text = results.Length > 0 ? $"{results.Length} 本" : "";
         EmptyLibrary.Visibility = results.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        LibraryEmptyImport.Visibility = !searching && (collection != null ||
+        LibraryEmptyImport.Visibility = !IsLibrarySeriesShelf && !searching && (collection != null ||
             librarySectionKey is not (LibraryContinueKey or LibraryWantKey or LibraryFinishedKey)) ? Visibility.Visible : Visibility.Collapsed;
         LibraryEmptyMessage.Text = searching ? "没有匹配的书籍。" : collection != null
             ? "导入书籍，或通过其他书卡上的更多菜单加入收藏。"
@@ -197,6 +214,7 @@ public partial class MainWindow
             section.Key == librarySectionKey && activeLibraryCollectionId == null) return;
         librarySectionKey = section.Key;
         activeLibraryCollectionId = null;
+        activeLibrarySeriesKey = null;
         RefreshLibraryRoutes();
         RefreshLibraryRouteContent();
     }
@@ -216,7 +234,10 @@ public partial class MainWindow
             return;
         }
         librarySearchOrigin ??= CaptureLibraryBrowsePosition();
-        var selection = CaptureLibraryBrowsePosition() with { Limit = LibraryPageSize, Offset = 0, FirstBook = null };
+        var selection = CaptureLibraryBrowsePosition() with
+        {
+            Limit = LibraryPageSize, Offset = 0, FirstBook = null, FirstSeries = null
+        };
         CancelPendingLibraryViewport();
         libraryVisibleLimit = LibraryPageSize;
         LibraryContentScroll.ScrollToTop();
@@ -260,6 +281,8 @@ public partial class MainWindow
     private LibrarySearchFocus? CaptureLibrarySearchFocus()
     {
         var focused = Keyboard.FocusedElement;
+        if (IsLibrarySeriesOverview && FindLibrarySeriesCard(focused) is { } series)
+            return new(series.Key, Series: true);
         if (focused is Button button)
         {
             if (button.DataContext is LibraryResumeCard recent && LibraryContinueList.IsAncestorOf(button))
@@ -282,8 +305,17 @@ public partial class MainWindow
         var focus = librarySearchReturnFocus;
         CloseLibrarySearchField();
         LibrarySearchToggle.Focus();
-        RestoreLibraryBrowse(origin with { FocusedBook = focus?.HomeCards == null ? focus?.BookId : null },
-            focus is { HomeCards: not null } home ? () => RestoreHomeSearchFocus(home) : null);
+        var bookFocus = focus is { HomeCards: null, Series: false } book ? book.BookId : null;
+        Action? restoreFocus = focus switch
+        {
+            { Series: true } series => () =>
+            {
+                if (IsActive && LibrarySearchToggle.IsKeyboardFocused) FocusLibrarySeriesCard(series.BookId);
+            },
+            { HomeCards: not null } home => () => RestoreHomeSearchFocus(home),
+            _ => null
+        };
+        RestoreLibraryBrowse(origin with { FocusedBook = bookFocus }, restoreFocus);
     }
 
     private void RestoreHomeSearchFocus(LibrarySearchFocus focus)
@@ -312,16 +344,23 @@ public partial class MainWindow
         static void KeepViewport(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
     }
 
-    private static bool IntersectsCardViewport(Button button, ScrollViewer scroll)
+    private static bool IntersectsCardViewport(FrameworkElement card, ScrollViewer scroll)
     {
         if (Descendant<ScrollContentPresenter>(scroll) is not { ActualWidth: > 0, ActualHeight: > 0 } viewport ||
-            !viewport.IsAncestorOf(button)) return false;
-        var cardBounds = new Rect(button.TranslatePoint(default, viewport), button.RenderSize);
+            !viewport.IsAncestorOf(card)) return false;
+        var cardBounds = new Rect(card.TranslatePoint(default, viewport), card.RenderSize);
         return cardBounds.IntersectsWith(new Rect(viewport.RenderSize));
     }
 
     private async void OnLibrarySearchKey(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Enter && IsLibrarySeriesOverview &&
+            LibrarySeriesCards.Items.OfType<LibrarySeriesCard>().FirstOrDefault() is { } series)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) OpenLibrarySeries(series);
+            return;
+        }
         if (e.Key == Key.Enter && LibraryList.HasItems)
         {
             e.Handled = true;

@@ -18,7 +18,7 @@ public partial class MainWindow
         ? CollectionShelfPrefix + collection.Id.ToString(CultureInfo.InvariantCulture)
         : librarySectionKey == LibraryHomeKey ? LibraryAllKey : librarySectionKey;
 
-    private string? ManualReorderShelf => !closing && LibrarySurface.IsVisible && CurrentLibrarySort == "manual" &&
+    private string? ManualReorderShelf => !closing && !IsLibrarySeriesShelf && LibrarySurface.IsVisible && CurrentLibrarySort == "manual" &&
         string.IsNullOrWhiteSpace(LibrarySearch.Text) && (librarySectionKey != LibraryHomeKey || ActiveLibraryCollection != null)
         ? LibraryOrderShelf : null;
 

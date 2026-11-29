@@ -47,8 +47,8 @@ public partial class MainWindow
         var narrow = e.NewSize.Width < LibraryNarrowWidth;
         if (narrow == libraryNarrow)
         {
-            if (e.WidthChanged && !Equals(LibraryList.Tag, LibraryRowsMode) &&
-                ReadLibraryResizeAnchor() is { FirstBook: not null } position)
+            if (e.WidthChanged && ReadLibraryResizeAnchor() is { } position &&
+                (position.FirstSeries != null || position.FirstBook != null && !Equals(LibraryList.Tag, LibraryRowsMode)))
                 QueueLibraryViewportRestore(position);
             return;
         }
@@ -121,7 +121,9 @@ public partial class MainWindow
 
     private void OnLibraryVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is false) CloseLibraryNavigation();
+        if (e.NewValue is not false) return;
+        CloseLibraryNavigation();
+        InvalidateLibrarySeriesLookup();
     }
 
     private void OnLibraryNavigationOutsideMouse(object sender, MouseButtonEventArgs e)
