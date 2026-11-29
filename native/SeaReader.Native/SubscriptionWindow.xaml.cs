@@ -505,7 +505,7 @@ public partial class LibraryTransferPage : UserControl, IDisposable
             return;
         }
         var entry = DownloadList.Items.OfType<DownloadEntry>().FirstOrDefault(job => job.Id == id);
-        var view = new DownloadPreviewPage(path, entry?.BookTitle ?? entry?.Name ?? "", ct => ImportAsync(id, ct));
+        var view = new DownloadPreviewPage(path, entry?.DisplayTitle ?? "", ct => ImportAsync(id, ct));
         view.BackRequested += OnPreviewBack;
         preview = view;
         PreviewHost.Content = view;

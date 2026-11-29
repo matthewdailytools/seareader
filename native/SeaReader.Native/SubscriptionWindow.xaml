@@ -166,7 +166,7 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Margin="4,5" ToolTip="{Binding Url}">
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding StatusText}" />
                             <TextBlock Text="{Binding Error}" TextWrapping="Wrap" />
                         </StackPanel>

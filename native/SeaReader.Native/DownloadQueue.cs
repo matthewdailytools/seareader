@@ -12,6 +12,7 @@ namespace SeaReader.Native;
 internal sealed record DownloadEntry(string Id, string Url, string Name, string Status, string Error)
 {
     public string? BookTitle { get; init; }
+    public string DisplayTitle => BookTitle ?? Name;
     public string StatusText => Status switch
     {
         "queued" => "等待", "running" => "下载中", "completed" => "完成",

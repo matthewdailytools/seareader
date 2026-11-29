@@ -133,6 +133,10 @@ internal static partial class ReaderStartupSpreadSmoke
             var source = queue.ItemsSource;
             var originalRow = queue.ItemContainerGenerator.ContainerFromItem(originalJob);
             Require(originalRow is ListBoxItem downloadRow && downloadRow.Focus(), "The selected download row accepts keyboard focus.");
+            Require(originalRow is DependencyObject downloadItem &&
+                Descendants(downloadItem).OfType<TextBlock>().Any(textBlock => textBlock.Text == bookTitle) &&
+                Read<string>(queue.Items[1], "DisplayTitle") == "Other book",
+                "The queue displays the RSS title and falls back to the file name for an unnamed download.");
             snapshot.SetValue(OtherJob("completed"), 1);
             Call(transfer, "RefreshDownloadRows", snapshot, selectedJob);
             queue.UpdateLayout();
@@ -195,6 +199,29 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => !host.IsVisible && heading.Text == shelfTitle && OriginalBookSelected(),
                 "Escape restores the previous All Books route and selected book after resizing", 6);
 
+            const string unnamedTitle = "Harbor Notes";
+            owner.Width = 900;
+            owner.Height = 640;
+            Invoke(subscriptions);
+            await Wait(() => feedAddress.IsKeyboardFocused, "The feed address is ready for the untitled fixture", 6);
+            feedAddress.Text = new Uri(origin, "untitled.xml").AbsoluteUri;
+            PressKey(hwnd, 0x0d);
+            await Wait(() => feedList.Items.Count == 2 && catalog.Items.Count == 1 &&
+                Read<string>(catalog.Items[0], "Title") == unnamedTitle,
+                "The RSS catalog derives an untitled item's name from the decoded enclosure filename", 7);
+            downloadAndPreview = null;
+            await Wait(() => (downloadAndPreview = Descendants(catalog).OfType<Button>().SingleOrDefault(button =>
+                button.IsVisible && Equals(button.Content, "下载并预览"))) != null, "The untitled catalog item exposes its actual download link", 5);
+            Invoke(downloadAndPreview!);
+            await Wait(() => previewHost.Content is DownloadPreviewPage unnamedPreview &&
+                Named<Button>(unnamedPreview, "ImportButton").IsEnabled,
+                "The untitled RSS enclosure downloads and opens inside the book library", 12);
+            Invoke(Named<Button>((DownloadPreviewPage)previewHost.Content, "ImportButton"));
+            await Wait(() => Named<TextBlock>((DownloadPreviewPage)previewHost.Content, "Status").Text.Contains("加入书库"),
+                "The untitled preview imports through the normal UI", 8);
+            Require((await store.ListAsync()).Any(entry => entry.Title == unnamedTitle),
+                "The decoded filename is the title of the newly imported untitled RSS book.");
+
             bool OriginalBookSelected() => shelf.SelectedItems.OfType<BookEntry>().SingleOrDefault()?.Id == selectedBook.Id;
             bool Hosted(FrameworkElement element) => PresentationSource.FromVisual(element) is HwndSource source &&
                 source.Handle == hwnd && Application.Current.Windows.Count == 1;
@@ -225,6 +252,13 @@ internal static partial class ReaderStartupSpreadSmoke
             </item></channel></rss>
             """;
         var feedBody = Encoding.UTF8.GetBytes(feed);
+        var unnamedBook = Encoding.UTF8.GetBytes("A second ebook with no RSS item title.");
+        var unnamedFeed = Encoding.UTF8.GetBytes($"""
+            <rss version="2.0"><channel><title>Untitled book fixture</title><link>{origin}</link>
+            <description>Filename fallback fixture</description><item>
+            <enclosure url="{origin}Harbor%20Notes.txt?edition=1" length="{unnamedBook.Length}" type="text/plain"/>
+            </item></channel></rss>
+            """);
         try
         {
             while (!token.IsCancellationRequested)
@@ -239,6 +273,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 {
                     "/feed.xml" => ("200 OK", "application/rss+xml", feedBody),
                     "/book.txt" => ("200 OK", "text/plain", bookBody),
+                    "/untitled.xml" => ("200 OK", "application/rss+xml", unnamedFeed),
+                    "/Harbor%20Notes.txt?edition=1" => ("200 OK", "text/plain", unnamedBook),
                     _ => ("404 Not Found", "text/plain", [])
                 };
                 var headers = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: {type}; charset=utf-8\r\n" +
