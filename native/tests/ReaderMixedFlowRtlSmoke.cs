@@ -35,6 +35,13 @@ internal static partial class ReaderStartupSpreadSmoke
         var back = Named<Button>(reader, "RightPageEdge");
         var paper = Named<Border>(reader, "Paper");
         var facing = Named<Border>(reader, "FacingPaper");
+        var readerTitle = Named<TextBlock>(reader, "ReaderTitle");
+        var chapterTitle = Named<TextBlock>(reader, "ReaderChapterTitle");
+        var chapterProgress = Named<TextBlock>(reader, "ChapterRemainingText");
+        var scrollChapterProgress = Named<TextBlock>(reader, "ScrollChapterRemainingText");
+        var pageFolio = Named<Button>(reader, "ReaderFolio");
+        var scrollProgress = Named<TextBlock>(reader, "CompactProgressText");
+        string[] chapterTitles = ["Opening", "Scroll chapter", "Last chapter"];
         var received = new List<(Key Physical, ModifierKeys Modifiers, bool Handled)>();
 
         void OnKey(object sender, KeyEventArgs args)
@@ -141,7 +148,31 @@ internal static partial class ReaderStartupSpreadSmoke
                     $"chapter={Read<int>(reader, "chapter") + 1}, scroll={Read<bool>(reader, "continuous")}, leaf={leaf}.", error);
             }
             Require(leaf != null, $"Actual paper shows {marker} at source {leaf?.FirstOffset}; chapter {chapter + 1}, scroll={scroll}.");
+            await CheckChapterUi(chapter, scroll);
             return leaf!;
+        }
+
+        async Task CheckChapterUi(int chapter, bool scroll)
+        {
+            var expected = $"章 {chapter + 1} / {chapterTitles.Length}";
+            var label = scroll ? scrollChapterProgress : chapterProgress;
+            var alternate = scroll ? chapterProgress : scrollChapterProgress;
+            try
+            {
+                await Wait(() => readerTitle.Text == "Right binding mixed chapters" && chapterTitle.IsVisible &&
+                    chapterTitle.Text == chapterTitles[chapter] && label.IsVisible &&
+                    label.Text.StartsWith(expected, StringComparison.Ordinal) && alternate.Visibility == Visibility.Collapsed &&
+                    (scroll ? !pageFolio.IsVisible && scrollProgress.IsVisible && scrollProgress.Text.Length > 0 :
+                        pageFolio.IsVisible && pageFolio.Content is string page && page.StartsWith("页 ", StringComparison.Ordinal) &&
+                        page.Contains(" / ", StringComparison.Ordinal) && !page.Contains('章')),
+                    $"The actual EPUB caption shows '{chapterTitles[chapter]}' with {expected} beside the existing {(scroll ? "scroll" : "page")} progress", 6);
+            }
+            catch (TimeoutException error)
+            {
+                throw new InvalidOperationException($"{error.Message}. Book '{readerTitle.Text}', heading '{chapterTitle.Text}' " +
+                    $"visible={chapterTitle.IsVisible}, chapter count '{label.Text}' visible={label.IsVisible}, " +
+                    $"page '{pageFolio.Content}' visible={pageFolio.IsVisible}, scroll '{scrollProgress.Text}' visible={scrollProgress.IsVisible}.", error);
+            }
         }
     }
 

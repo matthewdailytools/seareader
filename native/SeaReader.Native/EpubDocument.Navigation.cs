@@ -1,4 +1,6 @@
+using System.IO;
 using System.IO.Compression;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace SeaReader.Native;
@@ -31,6 +33,63 @@ public sealed partial class EpubDocument
             ReadChapter(Chapters[index], ct, anchors);
             return anchors;
         }, ct);
+    }
+
+    internal Task<EpubTocEntry[]> ReadChapterProgressTargetsAsync(IEnumerable<EpubTocEntry> entries, CancellationToken token) =>
+        Task.Run(() =>
+        {
+            using var archive = ZipFile.OpenRead(_path);
+            var targets = new List<EpubTocEntry>();
+            foreach (var group in entries.Where(entry => entry.Chapter.HasValue)
+                .DistinctBy(entry => (entry.Chapter, entry.Fragment ?? ""))
+                .GroupBy(entry => entry.Chapter!.Value).OrderBy(group => group.Key))
+            {
+                token.ThrowIfCancellationRequested();
+                var chapter = Chapters[group.Key];
+                var fragments = group.Select(entry => entry.Fragment).OfType<string>().ToHashSet(StringComparer.Ordinal);
+                if (fragments.Count == 0)
+                {
+                    targets.AddRange(group);
+                    continue;
+                }
+
+                try
+                {
+                    // Scan identifiers without composing pages, pulling illustrations or retaining the chapter text.
+                    var entry = GetEntry(archive, chapter.Href, ChapterLimit);
+                    var found = ReadXhtml(entry, chapter.Title, token, reader => ReadChapterTargetIds(reader, fragments, token));
+                    var available = group.Where(entry => entry.Fragment is not { Length: > 0 } id || found.ContainsKey(id) ||
+                        FixedLayout != null && id.Equals("top", StringComparison.OrdinalIgnoreCase));
+                    targets.AddRange(FixedLayout != null ? available : available.OrderBy(entry =>
+                        entry.Fragment is { } id && found.TryGetValue(id, out var position) ? position : -1));
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    // The live renderer can still recognize anchors in some non-XML HTML resources.
+                    targets.AddRange(group);
+                }
+            }
+            return targets.ToArray();
+        }, token);
+
+    private static Dictionary<string, int> ReadChapterTargetIds(XmlReader reader, HashSet<string> fragments,
+        CancellationToken token)
+    {
+        var found = new Dictionary<string, int>(StringComparer.Ordinal);
+        while (found.Count < fragments.Count && reader.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            if (reader.NodeType != XmlNodeType.Element) continue;
+            Add(reader.GetAttribute("id"));
+            Add(reader.GetAttribute("id", "http://www.w3.org/XML/1998/namespace"));
+            if (reader.LocalName.Equals("a", StringComparison.OrdinalIgnoreCase)) Add(reader.GetAttribute("name"));
+        }
+        return found;
+
+        void Add(string? id)
+        {
+            if (id != null && fragments.Contains(id)) found.TryAdd(id, found.Count);
+        }
     }
 
     private static List<NavigationLink> ReadEpubNavigation(XDocument? nav, string? path, CancellationToken ct)

@@ -69,7 +69,7 @@ public partial class MainWindow
 
     private void OnReaderTouchDown(object sender, TouchEventArgs e)
     {
-        if (book == null || !ReaderSurface.IsVisible) return;
+        if (book == null || !ReaderSurface.IsVisible || IsReaderCloseControl(e.OriginalSource)) return;
         ResetReaderWheelGestures();
         readerTouchpad?.Cancel();
         if (readerContacts.Count == 0) readerPagePinch = null;

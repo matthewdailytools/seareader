@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -9,16 +11,53 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private sealed record ReflowChapterSection(ReflowChapterBoundary? Start, ReflowChapterBoundary? Next,
-        int LastSpine, TextPageStart? End)
+        int LastSpine, TextPageStart? End, ReaderChapterProgress? Progress)
     {
         internal bool Contains(int spine, int offset) =>
             (Start is not { } first || spine > first.Spine || spine == first.Spine && offset >= first.Offset) &&
             (Next is not { } next || spine < next.Spine || spine == next.Spine && offset < next.Offset);
     }
 
+    private readonly record struct ReaderChapterProgress(int Number, int Total, string? Title)
+    {
+        internal string Label => $"章 {Number} / {Total}";
+    }
+
+    private sealed class ReaderChapterOrder
+    {
+        private readonly Dictionary<(int Chapter, string Fragment), ReaderChapterProgress> positions;
+        internal ILookup<int, EpubTocEntry> Targets { get; }
+
+        internal ReaderChapterOrder(EpubTocEntry[] entries)
+        {
+            Targets = entries.ToLookup(entry => entry.Chapter!.Value);
+            positions = new(entries.Length);
+            for (var index = 0; index < entries.Length; index++)
+            {
+                var entry = entries[index];
+                positions.Add((entry.Chapter!.Value, entry.Fragment ?? ""),
+                    new ReaderChapterProgress(index + 1, entries.Length, entry.Title));
+            }
+        }
+
+        internal ReaderChapterProgress? At(int chapter, string? fragment) =>
+            positions.TryGetValue((chapter, fragment ?? ""), out var position) ? position : null;
+    }
+
     private ReflowChapterSection? chapterProgressSection;
     private CancellationTokenSource? chapterProgressRequest;
     private bool chapterProgressUnavailable;
+    private (EpubDocument Document, ReaderChapterOrder Order)? authoredChapterOrder;
+    private CancellationTokenSource? authoredChapterOrderRequest;
+    private CancellationTokenSource? novelChapterProgressRequest;
+    private (TextDocument Book, NovelContentsEntry[] Entries)? novelChapterProgress;
+    private CancellationTokenSource? verticalChapterProgressRequest;
+    private (int Spine, string? AnchorPath, bool Facing)? verticalChapterProgressPosition;
+    private (int Spine, ReaderChapterProgress? Progress)? previousVerticalChapter;
+    private ReaderChapterProgress? verticalChapterProgress;
+    private CancellationTokenSource? fixedChapterProgressRequest;
+    private (int Page, Point Point, FixedChapterPosition? Retained)? fixedChapterProgressPosition;
+    private ReaderChapterProgress? fixedChapterProgress;
 
     private void ResetChapterProgress()
     {
@@ -26,24 +65,244 @@ public partial class MainWindow
         chapterProgressRequest = null;
         chapterProgressSection = null;
         chapterProgressUnavailable = false;
+        authoredChapterOrderRequest?.Cancel();
+        authoredChapterOrderRequest = null;
+        authoredChapterOrder = null;
+        novelChapterProgressRequest?.Cancel();
+        novelChapterProgressRequest = null;
+        novelChapterProgress = null;
+        verticalChapterProgressRequest?.Cancel();
+        verticalChapterProgressRequest = null;
+        verticalChapterProgressPosition = null;
+        previousVerticalChapter = null;
+        verticalChapterProgress = null;
+        fixedChapterProgressRequest?.Cancel();
+        fixedChapterProgressRequest = null;
+        fixedChapterProgressPosition = null;
+        fixedChapterProgress = null;
+        PublishChapterProgress(null, null);
     }
 
-    private void UpdateChapterRemaining()
+    private void UpdateChapterProgress()
     {
+        ReaderChapterProgress? progress = null;
         int? remaining = null;
-        if (verticalState is { } original) remaining = original.IsContinuous ? null : original.PageCount - VerticalLastPage - 1;
-        else if (epub != null && (HasSpread && facingSelected ? facingPage?.Document : text)?.StandaloneIllustration == null &&
+        if (closing || reading is not { IsCancellationRequested: false } session)
+        {
+            PublishChapterProgress(null, null);
+            return;
+        }
+        if (pdf is FixedEpubPageBook fixedBook)
+        {
+            if (ReadReaderChapterOrder(fixedBook.Publication, session) is { Targets.Count: > 0 } order)
+                progress = ReadFixedChapterProgress(fixedBook, session, order);
+        }
+        else if (HasTextNovelContents && text is { } novel)
+            progress = ReadNovelChapterProgress(novel, session);
+        else if (pdf == null && epub is { } publication && text != null)
+        {
+            var active = CaptureNavigationLocation();
+            var spine = active.Chapter ?? chapter;
+            var authoredBook = publication as EpubDocument;
+            var order = authoredBook == null ? null : ReadReaderChapterOrder(authoredBook, session);
+            if (authoredBook != null && order is { Targets.Count: > 0 })
+            {
+                var offset = ChapterSourceOffset(active);
+                if (verticalState is { } original)
+                    progress = ReadVerticalChapterProgress(authoredBook, session, order, spine, original, out remaining);
+                else if (ReadReflowChapterSection(authoredBook, order, spine, offset, session) is { } section)
+                {
+                    progress = section.Progress;
+                    remaining = ReadHorizontalChapterRemaining(section);
+                }
+            }
+            else if ((authoredBook == null || order != null) && spine >= 0 && spine < publication.Chapters.Count)
+            {
+                progress = new ReaderChapterProgress(spine + 1, publication.Chapters.Count, publication.Chapters[spine].Title);
+                remaining = verticalState is { } original
+                    ? original.IsContinuous ? null : original.PageCount - VerticalLastPage - 1
+                    : ReadHorizontalChapterRemaining(null);
+            }
+        }
+        PublishChapterProgress(progress, remaining);
+    }
+
+    private ReaderChapterProgress? ReadNovelChapterProgress(TextDocument novel, CancellationTokenSource session)
+    {
+        if (novelChapterProgress is { } indexed && ReferenceEquals(indexed.Book, novel))
+        {
+            var offset = ChapterSourceOffset(CaptureNavigationLocation());
+            var index = FindNovelChapter(novel, indexed.Entries, offset);
+            return index >= 0
+                ? new ReaderChapterProgress(index + 1, indexed.Entries.Length, indexed.Entries[index].Title) : null;
+        }
+        if (novelChapterProgressRequest == null) _ = IndexNovelChapterProgressAsync(novel, session);
+        return null;
+    }
+
+    private async Task IndexNovelChapterProgressAsync(TextDocument novel, CancellationTokenSource session)
+    {
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+        novelChapterProgressRequest = request;
+        var token = request.Token;
+        try
+        {
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle, token);
+            var entries = await ReadNovelContentsIndex(novel, session.Token).WaitAsync(token);
+            // Volume headings with nested entries organize the TOC but do not advance the chapter count.
+            var chapters = entries.Where((entry, index) =>
+                index + 1 == entries.Length || entry.Depth >= entries[index + 1].Depth).ToArray();
+            novelChapterProgress = (novel, chapters);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(novelChapterProgressRequest, request))
+            {
+                novelChapterProgressRequest = null;
+                if (!closing && !token.IsCancellationRequested && ReferenceEquals(reading, session) &&
+                    ReferenceEquals(text, novel)) UpdateChapterProgress();
+            }
+        }
+    }
+
+    private ReaderChapterProgress? ReadVerticalChapterProgress(EpubDocument document, CancellationTokenSource session,
+        ReaderChapterOrder order, int spine, VerticalEpubState original, out int? remaining)
+    {
+        remaining = null;
+        var targets = order.Targets;
+        var fragments = targets[spine].Select(entry => entry.Fragment).OfType<string>().Distinct().ToArray();
+        var startOfSpine = order.At(spine, null);
+        var anchor = fragments.Length == 0 ? null : original.Anchor;
+        var facing = IsFacingVerticalPage;
+        var position = (spine, anchor?.Path, facing);
+        ReaderChapterProgress? progress;
+        if (fragments.Length == 0 && startOfSpine != null) progress = startOfSpine;
+        else if (verticalChapterProgressPosition == position) progress = verticalChapterProgress;
+        else
+        {
+            if (verticalChapterProgressRequest == null)
+                _ = ReadVerticalChapterProgressAsync(document, session, order, spine, anchor, facing, fragments, startOfSpine);
+            progress = verticalChapterProgressPosition is { } previous && previous.Spine == spine
+                ? verticalChapterProgress : startOfSpine;
+        }
+        // A local page count can describe the chapter remainder only when the last chapter in this
+        // leaf's source ends with the same spine file.
+        var lastEntry = targets[spine].LastOrDefault();
+        var lastInSpine = lastEntry == null ? previousVerticalChapter?.Progress : order.At(spine, lastEntry.Fragment);
+        var endsInSpine = spine == document.Chapters.Count - 1 || targets[spine + 1].Any(entry => entry.Fragment == null);
+        if (!original.IsContinuous && progress.HasValue && progress == lastInSpine && endsInSpine)
+            remaining = original.PageCount - VerticalLastPage - 1;
+        return progress;
+    }
+
+    private async Task ReadVerticalChapterProgressAsync(EpubDocument document, CancellationTokenSource session,
+        ReaderChapterOrder order, int spine, VerticalEpubAnchor? anchor, bool facing,
+        string[] fragments, ReaderChapterProgress? startOfSpine)
+    {
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+        verticalChapterProgressRequest = request;
+        var token = request.Token;
+        var progress = startOfSpine;
+        try
+        {
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, token);
+            if (spine != chapter || verticalState == null || IsFacingVerticalPage != facing) return;
+            var view = facing ? facingVerticalView : verticalView;
+            if (view != null && anchor is { } active && fragments.Length > 0 &&
+                await view.ReadCurrentChapterFragmentAsync(active, fragments, token) is { } fragment)
+                progress = order.At(spine, fragment) ?? progress;
+
+            if (progress == null)
+            {
+                if (previousVerticalChapter is not { } cached || cached.Spine != spine)
+                {
+                    var previous = await FindReflowChapterBoundaryAsync(document, order.Targets, spine - 1, int.MaxValue,
+                        forward: false, inclusive: true, token);
+                    token.ThrowIfCancellationRequested();
+                    previousVerticalChapter = (spine, previous is { } boundary
+                        ? order.At(boundary.Spine, boundary.Entry.Fragment) : null);
+                }
+                progress = previousVerticalChapter?.Progress;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or
+            COMException or JsonException)
+        {
+            Trace.TraceWarning($"Unable to read the current vertical EPUB chapter: {error.Message}");
+        }
+        finally
+        {
+            if (ReferenceEquals(verticalChapterProgressRequest, request))
+            {
+                verticalChapterProgressRequest = null;
+                if (!closing && !token.IsCancellationRequested && ReferenceEquals(reading, session) &&
+                    ReferenceEquals(epub, document))
+                {
+                    verticalChapterProgressPosition = (spine, anchor?.Path, facing);
+                    verticalChapterProgress = progress;
+                    UpdateChapterProgress();
+                }
+            }
+        }
+    }
+
+    private ReaderChapterProgress? ReadFixedChapterProgress(FixedEpubPageBook document, CancellationTokenSource session,
+        ReaderChapterOrder order)
+    {
+        var index = GetFixedChapterIndex(document);
+        if (index.Pages.Length == 0) return null;
+        var origin = new ReaderLocation(null, pdfPage, 0) { FixedChapter = CaptureFixedChapterPosition() };
+        var point = index.Targets.TryGetValue(pdfPage, out var targets) && targets.Any(target => target.Fragment.Length > 0)
+            ? ReadFixedChapterProbe(origin) : FixedPageEdge(document, bottom: false);
+        var position = (pdfPage, point, origin.FixedChapter);
+        if (fixedChapterProgressPosition == position) return fixedChapterProgress;
+        if (fixedChapterProgressRequest == null)
+            _ = ReadFixedChapterProgressAsync(document, session, index, order, origin, point);
+        return fixedChapterProgressPosition is { } last && last.Page == pdfPage ? fixedChapterProgress : null;
+    }
+
+    private async Task ReadFixedChapterProgressAsync(FixedEpubPageBook document, CancellationTokenSource session,
+        FixedChapterIndex index, ReaderChapterOrder order, ReaderLocation origin, Point point)
+    {
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+        fixedChapterProgressRequest = request;
+        var token = request.Token;
+        try
+        {
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, token);
+            var active = await FindFixedChapterAtAsync(index, origin, point, token);
+            token.ThrowIfCancellationRequested();
+            fixedChapterProgress = active is { } boundary
+                ? order.At(boundary.Target.Page, boundary.Target.Fragment) : null;
+            fixedChapterProgressPosition = (origin.Offset, point, origin.FixedChapter);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            fixedChapterProgress = null;
+            fixedChapterProgressPosition = (origin.Offset, point, origin.FixedChapter);
+            Trace.TraceWarning($"Unable to read the current fixed-layout EPUB chapter: {error.Message}");
+        }
+        finally
+        {
+            if (ReferenceEquals(fixedChapterProgressRequest, request))
+            {
+                fixedChapterProgressRequest = null;
+                if (!closing && !token.IsCancellationRequested && ReferenceEquals(reading, session) &&
+                    ReferenceEquals(pdf, document)) UpdateChapterProgress();
+            }
+        }
+    }
+
+    private int? ReadHorizontalChapterRemaining(ReflowChapterSection? section)
+    {
+        if ((HasSpread && facingSelected ? facingPage?.Document : text)?.StandaloneIllustration == null &&
             NavigationTextPages is { } pages && CurrentConfirmedTextPage(pages) is int current)
         {
-            var position = pages.GetPage(current, out var spine);
-            var last = pages.LastPageOfChapter(spine);
-            if (epub is EpubDocument document && GetReflowChapterTargets(document) is { Count: > 0 } targets)
-            {
-                // A TOC jump can select a later chapter without changing the displayed page.
-                var active = CaptureNavigationLocation();
-                int offset = active.Chapter == spine ? ChapterSourceOffset(active) : Math.Max(0, position.SourceOffset);
-                last = ReadReflowChapterLastPage(document, targets, pages, spine, offset);
-            }
+            pages.GetPage(current, out var spine);
+            var last = section == null ? pages.LastPageOfChapter(spine) : ReadReflowChapterLastPage(section, pages);
             if (last >= current && last < pages.ConfirmedCount && MixedVerticalChapters is { } vertical)
             {
                 pages.GetPage(last, out var lastSpine);
@@ -53,12 +312,71 @@ public partial class MainWindow
             {
                 if (HasSpread && displayedTextSpread.Second is int second && second <= last && second > current)
                     current = second;
-                remaining = last - current;
+                return last - current;
             }
         }
-        var label = remaining is > 0 ? $"本章余 {remaining} 页" : remaining.HasValue ? "本章末页" : "";
-        UpdateLabel(ChapterRemainingText, continuous ? "" : label);
-        UpdateLabel(ScrollChapterRemainingText, continuous ? label : "");
+        return null;
+    }
+
+    private ReaderChapterOrder? ReadReaderChapterOrder(EpubDocument document, CancellationTokenSource session)
+    {
+        if (authoredChapterOrder is { } cached && ReferenceEquals(cached.Document, document)) return cached.Order;
+        if (authoredChapterOrderRequest != null) return null;
+        var authored = PrimaryChapterEntries(document).ToArray();
+        if (authored.Length == 0 || authored.All(entry => string.IsNullOrEmpty(entry.Fragment)))
+        {
+            var order = new ReaderChapterOrder(authored.DistinctBy(entry => entry.Chapter)
+                .OrderBy(entry => entry.Chapter).ToArray());
+            authoredChapterOrder = (document, order);
+            return order;
+        }
+        _ = ReadReaderChapterOrderAsync(document, session, authored);
+        return null;
+    }
+
+    private async Task ReadReaderChapterOrderAsync(EpubDocument document, CancellationTokenSource session,
+        EpubTocEntry[] authored)
+    {
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+        authoredChapterOrderRequest = request;
+        var token = request.Token;
+        try
+        {
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, token);
+            var validated = await document.ReadChapterProgressTargetsAsync(authored, token);
+            token.ThrowIfCancellationRequested();
+            authoredChapterOrder = (document, new ReaderChapterOrder(validated));
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            authoredChapterOrder = (document, new ReaderChapterOrder([]));
+            Trace.TraceWarning($"Unable to index the EPUB chapter targets: {error.Message}");
+        }
+        finally
+        {
+            if (ReferenceEquals(authoredChapterOrderRequest, request))
+            {
+                authoredChapterOrderRequest = null;
+                if (!closing && !token.IsCancellationRequested && ReferenceEquals(reading, session) &&
+                    (ReferenceEquals(epub, document) || pdf is FixedEpubPageBook fixedBook &&
+                        ReferenceEquals(fixedBook.Publication, document))) UpdateChapterProgress();
+            }
+        }
+    }
+
+    private void PublishChapterProgress(ReaderChapterProgress? progress, int? remaining)
+    {
+        var label = progress?.Label ?? "";
+        if (remaining.HasValue)
+        {
+            var detail = remaining.Value > 0 ? $"本章余 {remaining} 页" : "本章末页";
+            label = label.Length == 0 ? detail : $"{label} · {detail}";
+        }
+        var inPaper = pdf == null && !continuous;
+        UpdateLabel(ChapterRemainingText, inPaper ? label : "");
+        UpdateLabel(ScrollChapterRemainingText, inPaper ? "" : label);
+        SetReaderChapterCaption(progress?.Title);
 
         static void UpdateLabel(TextBlock block, string value)
         {
@@ -68,25 +386,25 @@ public partial class MainWindow
         }
     }
 
-    private int ReadReflowChapterLastPage(EpubDocument document, ILookup<int, EpubTocEntry> targets,
-        TextPagination pages, int spine, int offset)
+    private ReflowChapterSection? ReadReflowChapterSection(EpubDocument document, ReaderChapterOrder order,
+        int spine, int offset, CancellationTokenSource session)
     {
-        if (chapterProgressSection is not { } section || !section.Contains(spine, offset))
-        {
-            if (chapterProgressRequest == null && !chapterProgressUnavailable &&
-                reading is { IsCancellationRequested: false } session)
-                _ = ReadReflowChapterSectionAsync(document, session, targets, spine, offset);
-            return -1;
-        }
-        if (section.Start == null)
-            return section.Next == null ? pages.LastPageOfChapter(spine) : -1;
+        if (chapterProgressSection is { } section && section.Contains(spine, offset)) return section;
+        if (chapterProgressRequest == null && !chapterProgressUnavailable)
+            _ = ReadReflowChapterSectionAsync(document, session, order, spine, offset);
+        return null;
+    }
+
+    private static int ReadReflowChapterLastPage(ReflowChapterSection section, TextPagination pages)
+    {
+        if (section.Start == null) return -1;
         if (!pages.ContainsChapter(section.LastSpine)) return -1;
         return section.End is { } end ? FindConfirmedTextPage(pages, section.LastSpine, end) ?? -1 :
             pages.LastPageOfChapter(section.LastSpine);
     }
 
     private async Task ReadReflowChapterSectionAsync(EpubDocument document, CancellationTokenSource session,
-        ILookup<int, EpubTocEntry> targets, int spine, int offset)
+        ReaderChapterOrder order, int spine, int offset)
     {
         using var request = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
         chapterProgressRequest = request;
@@ -94,9 +412,9 @@ public partial class MainWindow
         try
         {
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, token);
-            var start = await FindReflowChapterBoundaryAsync(document, targets, spine, offset,
+            var start = await FindReflowChapterBoundaryAsync(document, order.Targets, spine, offset,
                 forward: false, inclusive: true, token);
-            var next = await FindReflowChapterBoundaryAsync(document, targets, spine, offset,
+            var next = await FindReflowChapterBoundaryAsync(document, order.Targets, spine, offset,
                 forward: true, inclusive: false, token);
             // If the next chapter starts at a new file, every page of the preceding file belongs to this section.
             var lastSpine = next is { } boundary ? boundary.Spine - (boundary.Offset == 0 ? 1 : 0) : document.Chapters.Count - 1;
@@ -104,7 +422,11 @@ public partial class MainWindow
             if (start is { } first && next is { Offset: > 0 })
                 end = (await ReadReflowChapterEndAsync(document, first, next, token)).TextPosition;
             if (!token.IsCancellationRequested)
-                chapterProgressSection = new ReflowChapterSection(start, next, lastSpine, end);
+            {
+                var position = start is { } boundaryStart
+                    ? order.At(boundaryStart.Spine, boundaryStart.Entry.Fragment) : null;
+                chapterProgressSection = new ReflowChapterSection(start, next, lastSpine, end, position);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -121,7 +443,7 @@ public partial class MainWindow
             {
                 chapterProgressRequest = null;
                 if (!closing && !token.IsCancellationRequested && ReferenceEquals(reading, session) &&
-                    ReferenceEquals(epub, document)) UpdateChapterRemaining();
+                    ReferenceEquals(epub, document)) UpdateChapterProgress();
             }
         }
     }

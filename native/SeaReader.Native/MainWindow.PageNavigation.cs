@@ -217,6 +217,7 @@ public partial class MainWindow
 
     private void OnPageJumpPointerDown(object sender, MouseButtonEventArgs e)
     {
+        if (IsReaderCloseControl(e.OriginalSource)) return;
         if (PageJumpPanel.IsVisible && DismissPageJumpOutside(e.GetPosition(PageJumpPanel))) e.Handled = true;
     }
 

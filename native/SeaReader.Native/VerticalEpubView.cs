@@ -190,6 +190,63 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
     internal Task<VerticalEpubState?> SeekFragmentAsync(string fragment, CancellationToken token, VerticalSeekRequest request = default) =>
         RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekFragmentAsync(browser, fragment, ct), token, retainOnMiss: true, seek: request);
 
+    internal async Task<string?> ReadCurrentChapterFragmentAsync(VerticalEpubAnchor anchor, IReadOnlyList<string> fragments,
+        CancellationToken token)
+    {
+        if (disposed || current is not { } page || !page.Ready.Task.IsCompletedSuccessfully || !page.Ready.Task.Result ||
+            Surface.CoreWebView2 is not { } browser || fragments.Count == 0) return null;
+
+        // Compare against the DOM path of a retained glyph or figure. Reading this value never seeks the live leaf.
+        var arguments = JsonSerializer.Serialize(new { path = anchor.Path, fragments });
+        var expression = $$"""
+            (({ path, fragments }) => {
+                if (!/^\/(?:[0-9]+\/)*[0-9]+$/u.test(path)) return -1;
+                const steps = path.slice(1).split('/');
+                if (steps.length > 128) return -1;
+                let node = document.documentElement;
+                for (const step of steps) {
+                    node = node?.childNodes[Number(step)];
+                }
+                const body = document.body;
+                if (!node || !body?.contains(node)) return -1;
+                let legacy;
+                function resolve(fragment) {
+                    const direct = document.getElementById(fragment);
+                    if (direct) return direct;
+                    if (!legacy) {
+                        legacy = new Map();
+                        for (const item of body.querySelectorAll('a[name], [xml\\:id]')) {
+                            for (const id of [item.getAttribute('name'), item.getAttributeNS('http://www.w3.org/XML/1998/namespace', 'id')]) {
+                                if (id && !legacy.has(id)) legacy.set(id, item);
+                            }
+                        }
+                    }
+                    return legacy.get(fragment);
+                }
+                const follows = (first, second) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+                let best = null;
+                let index = -1;
+                fragments.forEach((fragment, i) => {
+                    const element = resolve(fragment);
+                    if (!element || !body.contains(element) || (element !== node && !follows(element, node))) return;
+                    if (best && !follows(best, element)) return;
+                    best = element;
+                    index = i;
+                });
+                return index;
+            })({{arguments}})
+            """;
+        var request = JsonSerializer.Serialize(new { expression, returnByValue = true });
+        token.ThrowIfCancellationRequested();
+        var response = await browser.CallDevToolsProtocolMethodAsync("Runtime.evaluate", request).WaitAsync(token);
+        token.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(page, current) || page.Token.IsCancellationRequested) return null;
+        using var result = JsonDocument.Parse(response);
+        return result.RootElement.TryGetProperty("result", out var evaluation) &&
+            evaluation.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var index) &&
+            (uint)index < fragments.Count ? fragments[index] : null;
+    }
+
     internal Task<VerticalEpubState?> SeekTextAsync(string query, int occurrence, CancellationToken token, VerticalSeekRequest request = default) =>
         RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekTextAsync(browser, query, occurrence, ct), token, retainOnMiss: true, seek: request);
 

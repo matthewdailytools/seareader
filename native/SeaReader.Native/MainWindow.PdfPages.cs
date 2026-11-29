@@ -76,10 +76,11 @@ public partial class MainWindow
     private void OnPdfSurfaceScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (!ReferenceEquals(e.OriginalSource, PdfSurface)) return;
-        if (e.VerticalChange != 0 || e.HorizontalChange != 0) OnContinuousPdfScrolled();
-        if (returnLocation.HasValue && !moving && !turningPage && !seekingPosition && !previewingPosition &&
-            (e.HorizontalChange != 0 || e.VerticalChange != 0))
-            UpdateJumpHistoryControls();
+        if (e.VerticalChange == 0 && e.HorizontalChange == 0) return;
+        OnContinuousPdfScrolled();
+        if (moving || turningPage || seekingPosition || previewingPosition) return;
+        if (pdf is FixedEpubPageBook && !updatingPdfPages) UpdateChapterProgress();
+        if (returnLocation.HasValue) UpdateJumpHistoryControls();
     }
 
     private Task<bool> RenderPdfAsync(FixedChapterPosition? preservedChapter = null) =>

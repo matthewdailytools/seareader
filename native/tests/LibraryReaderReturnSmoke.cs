@@ -253,13 +253,25 @@ internal static partial class ReaderStartupSpreadSmoke
         Require(!normalBounds.Equals(monitor), "The original reader placement is an ordinary window smaller than the monitor.");
         var closeFullScreen = Named<Button>(reader, "CloseReaderFullScreenButton");
         var exitFullScreen = Named<Button>(reader, "ExitReaderFullScreenButton");
+        var more = Named<Button>(reader, "ReaderToolsButton");
+        var stage = Named<FrameworkElement>(reader, "ReaderSurface");
         Require(!closeFullScreen.IsVisible && !exitFullScreen.IsVisible,
             "Dedicated full-screen actions are hidden in the normal reading window.");
         PressKey(handle, 0x7a); // VK_F11
         await Wait(() => Read<bool>(reader, "IsReaderFullScreen") && !Read<bool>(reader, "switchingReaderFullScreen") &&
             ReadPhysicalRectangle(handle).Equals(monitor), "The actual target window enters monitor-sized full-screen before closing", 8);
-        Require(!closeFullScreen.IsVisible && !exitFullScreen.IsVisible && Call(reader, "ReadHoveredControls", new Point(3, 3))?.ToString() == "Header",
-            "Full-screen keeps both actions quiet until the top-edge or keyboard tool reveal.");
+        Require(closeFullScreen.IsVisible && closeFullScreen.IsEnabled && !exitFullScreen.IsVisible && !more.IsVisible &&
+            Call(reader, "ReadHoveredControls", new Point(3, 3))?.ToString() == "Header",
+            "The full-screen reader has a direct Close Window target before revealing its tools.");
+        var quietBounds = Bounds(stage, closeFullScreen);
+        var closePeer = new ButtonAutomationPeer(closeFullScreen);
+        var center = quietBounds.Location + new Vector(quietBounds.Width / 2, quietBounds.Height / 2);
+        var quietHit = stage.InputHitTest(center) as DependencyObject;
+        Require(closePeer.GetName() == "关闭阅读窗口" && closePeer.GetAcceleratorKey() == "Ctrl+W" &&
+            new Rect(stage.RenderSize).Contains(quietBounds) && quietBounds.Width >= 28 && quietBounds.Height >= 28 &&
+            quietBounds.Top <= 24 && quietBounds.Right >= stage.ActualWidth - 28 &&
+            quietHit != null && (ReferenceEquals(quietHit, closeFullScreen) || closeFullScreen.IsAncestorOf(quietHit)),
+            $"The quiet Close Window control exposes Ctrl+W and a directly clickable target at the top right {quietBounds}.");
 
         var beforeTurn = ReaderSource(reader);
         var edge = Named<Button>(reader, "RightPageEdge");
@@ -269,19 +281,13 @@ internal static partial class ReaderStartupSpreadSmoke
             "The real full-screen reader advances to a new source before its window is closed", 6);
         var source = ReaderSource(reader) ?? throw new InvalidOperationException("Cannot capture the full-screen reading point.");
 
-        var more = Named<Button>(reader, "ReaderToolsButton");
         if (!more.IsVisible) PressKey(handle, 0x75); // VK_F6
         await Wait(() => more.IsVisible && more.IsEnabled && exitFullScreen.IsVisible && exitFullScreen.IsEnabled &&
-            closeFullScreen.IsVisible && closeFullScreen.IsEnabled, "Actual F6 reveals distinct Exit and Close actions beside the More launcher", 5);
-        var stage = Named<FrameworkElement>(reader, "ReaderSurface");
+            closeFullScreen.IsVisible && closeFullScreen.IsEnabled, "Actual F6 reveals Exit and More while the direct Close stays visible", 5);
         var closeBounds = Bounds(stage, closeFullScreen);
         var exitBounds = Bounds(stage, exitFullScreen);
-        var closePeer = new ButtonAutomationPeer(closeFullScreen);
-        Require(closePeer.GetName() == "关闭阅读窗口" && closePeer.GetAcceleratorKey() == "Ctrl+W" &&
-            new Rect(stage.RenderSize).Contains(closeBounds) && closeBounds.Width >= 28 && closeBounds.Height >= 28 &&
-            Math.Abs(closeBounds.Top + closeBounds.Height / 2 - exitBounds.Top - exitBounds.Height / 2) < 2 &&
-            Math.Abs(closeBounds.Left - exitBounds.Right) < 12,
-            $"The full-screen close action has a distinct accessible name, Ctrl+W and a visible target beside Exit ({closeBounds}, {exitBounds}).");
+        Require(new Rect(stage.RenderSize).Contains(closeBounds) && !closeBounds.IntersectsWith(exitBounds) && closeBounds == quietBounds,
+            $"Revealing the toolbar leaves the direct Close target stationary and separate from Exit ({closeBounds}, {exitBounds}).");
         Invoke(more);
         var menu = more.ContextMenu!;
         await Wait(() => menu.IsOpen && menu.IsVisible && PresentationSource.FromVisual(menu) is HwndSource,
@@ -289,8 +295,12 @@ internal static partial class ReaderStartupSpreadSmoke
         var close = menu.Items.OfType<MenuItem>().Single(item => item.Name == "ReaderCloseWindowMenu");
         Require(close.IsEnabled && close.IsVisible && close.InputGestureText == "Ctrl+W",
             "More exposes its dedicated reader Close Window action and Ctrl+W shortcut during full-screen.");
+        var hide = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "隐藏工具"));
+        hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, hide));
         menu.IsOpen = false;
-        await Wait(() => !menu.IsOpen && closeFullScreen.IsVisible, "Closing More leaves the direct full-screen target available", 5);
+        await Wait(() => !menu.IsOpen && !more.IsVisible && !exitFullScreen.IsVisible && closeFullScreen.IsVisible &&
+            closeFullScreen.IsEnabled && Bounds(stage, closeFullScreen) == quietBounds,
+            "The actual Hide Tools action leaves the same direct Close target when the toolbar is quiet again", 5);
         await WaitForClosed(reader, () => { Invoke(closeFullScreen); return Task.CompletedTask; });
         Require(Handle(reader) == 0 && ReaderFor(target) == null && Survivors(),
             "Invoking the direct full-screen Close Window button closes only its dedicated reader and keeps the other two original HWNDs alive.");

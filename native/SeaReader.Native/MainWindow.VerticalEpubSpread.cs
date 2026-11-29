@@ -63,7 +63,7 @@ public partial class MainWindow
 
     private string VerticalEpubFolio(VerticalEpubState state)
     {
-        if (state.IsContinuous) return $"第 {chapter + 1} 章 · {state.ScrollProgress:P0}";
+        if (state.IsContinuous) return $"{state.ScrollProgress:P0}";
         if (ReadVerticalBookPagination() is { } bookPages &&
             bookPages.TryGetBookPage(chapter, VerticalFirstPage, out var first) &&
             bookPages.TryGetBookPage(chapter, VerticalLastPage, out var last))
@@ -72,7 +72,7 @@ public partial class MainWindow
             return $"页 {range} / {bookPages.Count}";
         }
         var pages = verticalFacingState != null ? $"{VerticalFirstPage + 1}–{VerticalLastPage + 1}" : $"{state.Page + 1}";
-        return $"第 {chapter + 1} 章 · 页 {pages} / {state.PageCount}";
+        return $"页 {pages} / {state.PageCount}";
     }
 
     private void ResetVerticalEpubSpread()

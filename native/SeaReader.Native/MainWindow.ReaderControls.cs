@@ -241,7 +241,7 @@ public partial class MainWindow
         }
         AutomationProperties.SetName(ToolbarProgressButton, $"{current}，前往页码");
         ToolbarProgressButton.IsEnabled = CompactProgressButton.IsEnabled = !HasVerticalScroll || HasPrintedPages;
-        UpdateChapterRemaining();
+        UpdateChapterProgress();
         PositionSlider.ToolTip = HasVerticalScroll || VerticalPageSliderState != null || sliderBookPages != null ? current :
             sliderPaginationIsPartial ? $"已排版第 1–{(int)PositionSlider.Maximum + 1} 页" :
             sliderPagination == null && epub != null && position >= 0 && position < epub.Chapters.Count

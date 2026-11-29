@@ -1075,7 +1075,8 @@ public partial class MainWindow : Window
     private void OnHideControls(object sender, RoutedEventArgs e) => SetControls(false, focus: true);
 
     private bool InOverlay =>
-        PointerOverReaderHeader || ReaderToolbar.IsMouseOver || ReaderFolio.IsMouseOver || ReaderPanel.IsMouseOver || CompactReaderControls.IsMouseOver ||
+        PointerOverReaderHeader || CloseReaderFullScreenButton.IsMouseOver || ReaderToolbar.IsMouseOver ||
+        ReaderFolio.IsMouseOver || ReaderPanel.IsMouseOver || CompactReaderControls.IsMouseOver ||
         SearchPanel.IsMouseOver || ContentsPanel.IsMouseOver || PdfNavigationPanel.IsMouseOver || FootnotePanel.IsMouseOver ||
         PageJumpPanel.IsMouseOver ||
         InlineSelectionCard.IsMouseOver || LineGuideGrip.IsMouseOver || LeftPageEdge.IsMouseOver || RightPageEdge.IsMouseOver ||
@@ -1090,6 +1091,11 @@ public partial class MainWindow : Window
             lastPointer = null;
         }
         if (book == null || PageJumpPanel.IsVisible) return;
+        if (CloseReaderFullScreenButton.IsMouseOver)
+        {
+            ClearReaderTitleHover();
+            return;
+        }
         if (e.LeftButton == MouseButtonState.Pressed)
         {
             ClearReaderTitleHover();

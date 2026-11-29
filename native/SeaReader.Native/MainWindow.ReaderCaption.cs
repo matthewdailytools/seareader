@@ -24,6 +24,7 @@ public partial class MainWindow
     private const double ReaderCaptionTitleGap = 10;
     private const double ReaderCaptionButtonGap = 10;
     private const double ReaderHeaderPopupInset = 8;
+    private const double FullScreenCloseInset = 52;
     private const int NonClientMouseMove = 0x00a0;
     private const int NonClientLeftButtonDown = 0x00a1;
     private const int NonClientRightButtonDown = 0x00a4;
@@ -39,6 +40,7 @@ public partial class MainWindow
     private DispatcherTimer? readerTitleHoverTimer;
     private Point? readerTitleHoverPoint;
     private bool HasIntegratedReaderCaption => readerCaptionSource != null;
+    private bool HasPersistentReaderTitle => HasIntegratedReaderCaption || IsReaderFullScreen || ReaderChapterTitle.Text.Length > 0;
 
     private void SetReaderCaptionIntegration(bool integrated)
     {
@@ -72,7 +74,6 @@ public partial class MainWindow
     {
         var integrated = HasIntegratedReaderCaption;
         ReaderHeader.MaxWidth = integrated ? ReaderCaptionRailWidth : 744;
-        ReaderHeader.Margin = new Thickness(12, integrated ? 0 : 10, 12, 0);
         ReaderHeaderCaptionRow.Height = integrated ? new GridLength(ReaderCaptionContentHeight) : GridLength.Auto;
         ReadingLane.Margin = new Thickness(0, integrated ? ReaderCaptionHeight : 0, 0, 0);
         ReaderCaptionBackdrop.Height = 2 * ReaderCaptionHeight;
@@ -98,11 +99,10 @@ public partial class MainWindow
 
     private void UpdateReaderCaptionArrangement()
     {
-        var integrated = HasIntegratedReaderCaption;
         var width = ReaderHeader.ActualWidth;
         // Long titles can use an ellipsis on the same row when there is still room to identify the book.
         var titleWidth = Math.Clamp(MeasureTitleWidth(ReaderTitle), ReaderCaptionMinimumTitleWidth, ReaderCaptionInlineTitleWidth);
-        var split = integrated && SameRowReaderTitleWidth(width) < titleWidth;
+        var split = HasPersistentReaderTitle && SameRowReaderTitleWidth(width) < titleWidth;
         var top = split ? ReaderCaptionHeight - ReaderCaptionContentHeight + 2 : 0;
         var trailing = split ? 0 : ReaderHeaderNativeInset(width);
         ReaderLeadingTools.Margin = new Thickness(0, top, 0, 0);
@@ -133,11 +133,14 @@ public partial class MainWindow
     {
         var tools = HeaderControlsVisible;
         var revealing = tools && ReaderLeadingTools.Visibility != Visibility.Visible;
-        ReaderHeader.Visibility = tools || HasIntegratedReaderCaption ? Visibility.Visible : Visibility.Collapsed;
+        var persistentTitle = HasPersistentReaderTitle;
+        var headerInset = IsReaderFullScreen && isDedicatedReader ? FullScreenCloseInset : 12;
+        ReaderHeader.Margin = new Thickness(headerInset, HasIntegratedReaderCaption ? 0 : 10, headerInset, 0);
+        ReaderHeader.Visibility = tools || persistentTitle ? Visibility.Visible : Visibility.Collapsed;
         ReaderHeaderToolsRow.Height = tools && splitReaderCaption ? GridLength.Auto : new GridLength(0);
         // Keep measuring the groups while hidden so hover never changes the caption layout.
         ReaderLeadingTools.Visibility = ReaderTrailingTools.Visibility = tools ? Visibility.Visible :
-            HasIntegratedReaderCaption ? Visibility.Hidden : Visibility.Collapsed;
+            persistentTitle ? Visibility.Hidden : Visibility.Collapsed;
         if (revealing && animate && !systemTheme.HighContrast && SystemParameters.ClientAreaAnimation)
         {
             var fade = new DoubleAnimation(.55, 1, TimeSpan.FromMilliseconds(125), FillBehavior.Stop);
@@ -158,6 +161,7 @@ public partial class MainWindow
         if (width <= 0) return;
         var titleCenter = width / 2;
         double available;
+        double chapterWidth;
         if (splitReaderCaption)
         {
             var end = width - ReaderHeaderNativeInset(width) - ReaderCaptionTitleGap;
@@ -166,13 +170,27 @@ public partial class MainWindow
             available = Math.Min(safeWidth, Math.Max(centeredWidth, ReaderCaptionInlineTitleWidth));
             // Shift the title only when the centered width would make the book hard to identify.
             titleCenter = Math.Min(titleCenter, end - Math.Min(available, MeasureTitleWidth(ReaderTitle)) / 2);
+            chapterWidth = Math.Min(available, Math.Max(0, 2 * Math.Min(titleCenter - ReaderCaptionTitleGap, end - titleCenter)));
         }
-        else available = SameRowReaderTitleWidth(width);
-        ReaderTitle.Margin = new Thickness(0, 0, width - 2 * titleCenter, 0);
+        else available = chapterWidth = SameRowReaderTitleWidth(width);
+        ReaderTitleStack.Margin = new Thickness(0, 0, width - 2 * titleCenter, 0);
+        ReaderTitleStack.MaxWidth = available;
         ReaderTitle.MaxWidth = available;
-        ReaderTitle.Visibility = (HasIntegratedReaderCaption || IsReaderFullScreen) && available >= 44
+        ReaderChapterTitle.MaxWidth = chapterWidth;
+        ReaderTitleStack.Visibility = HasPersistentReaderTitle && available >= 44
             ? Visibility.Visible : Visibility.Collapsed;
         if (!ReaderTitle.IsVisible) ClearReaderTitleHover();
+    }
+
+    private void SetReaderChapterCaption(string? chapterTitle)
+    {
+        var title = chapterTitle?.Trim() ?? "";
+        if (ReaderChapterTitle.Text == title) return;
+        var persistentTitle = HasPersistentReaderTitle;
+        ReaderChapterTitle.Text = title;
+        ReaderChapterTitle.Visibility = title.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ClearReaderTitleHover();
+        if (persistentTitle != HasPersistentReaderTitle) UpdateReaderHeaderVisibility();
     }
 
     private nint OnReaderCaptionMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
@@ -203,7 +221,7 @@ public partial class MainWindow
         return 0;
     }
 
-    private bool IsReaderCaptionHoverTarget(Point point) => (HasIntegratedReaderCaption || IsReaderFullScreen) &&
+    private bool IsReaderCaptionHoverTarget(Point point) => HasPersistentReaderTitle &&
         point.X >= 0 && point.X < ReaderSurface.ActualWidth - (HasIntegratedReaderCaption ? readerCaptionButtonsInset : 0) &&
         point.Y >= 0 && point.Y < ReaderCaptionHeight;
 
@@ -261,7 +279,10 @@ public partial class MainWindow
 
     private bool IsReaderTitleHoverTarget(Point point) => IsActive && ReaderTitle.IsVisible &&
         shownPanel == null && !AppearancePopup.IsOpen && !PageJumpPanel.IsVisible && !ReaderToolsButton.ContextMenu.IsOpen &&
-        new Rect(ReaderTitle.TranslatePoint(new Point(), ReaderSurface), ReaderTitle.RenderSize).Contains(point);
+        (IsOverReaderTitle(ReaderTitle, point) || IsOverReaderTitle(ReaderChapterTitle, point));
+
+    private bool IsOverReaderTitle(TextBlock title, Point point) => title.IsVisible &&
+        new Rect(title.TranslatePoint(new Point(), ReaderSurface), title.RenderSize).Contains(point);
 
     private void TrackReaderTitleHover(Point point)
     {
@@ -296,7 +317,7 @@ public partial class MainWindow
             ClearReaderTitleHover();
             return;
         }
-        if (!IsTitleTrimmed(ReaderTitle))
+        if (!IsTitleTrimmed(ReaderTitle) && (!ReaderChapterTitle.IsVisible || !IsTitleTrimmed(ReaderChapterTitle)))
         {
             ReaderTitlePreview.Visibility = Visibility.Collapsed;
             return;

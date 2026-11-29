@@ -69,6 +69,9 @@ public partial class MainWindow
 
     private void OnCloseReaderWindow(object sender, RoutedEventArgs e) => CloseActiveReaderWindow();
 
+    private bool IsReaderCloseControl(object source) => ReferenceEquals(source, CloseReaderFullScreenButton) ||
+        source is DependencyObject element && CloseReaderFullScreenButton.IsAncestorOf(element);
+
     private void CloseActiveReaderWindow()
     {
         if (closing) return;

@@ -59,6 +59,10 @@ internal static partial class ReaderStartupSpreadSmoke
         var panel = Named<FrameworkElement>(reader, "ContentsPanel");
         var contentsHeading = Named<TextBlock>(reader, "ContentsHeading");
         var contentsButton = Named<Button>(reader, "ContentsButton");
+        var readerTitle = Named<TextBlock>(reader, "ReaderTitle");
+        var chapterTitle = Named<TextBlock>(reader, "ReaderChapterTitle");
+        var chapterProgress = Named<TextBlock>(reader, "ChapterRemainingText");
+        var pageFolio = Named<Button>(reader, "ReaderFolio");
         var next = Named<Button>(reader, "RightPageEdge");
         var back = Named<Button>(reader, "ReaderJumpBackButton");
         var forward = Named<Button>(reader, "ReaderJumpForwardButton");
@@ -72,17 +76,18 @@ internal static partial class ReaderStartupSpreadSmoke
             Call(reader, "FocusReadingSurface");
             await Wait(() => Settled() && body.IsKeyboardFocusWithin && next.IsEnabled &&
                 Read<object?>(reader, "textPagination") != null, "The opening TXT paper is ready with a usable full page index", 8);
-            Require(!panel.IsVisible && contents.Items.Count == 0 && Read<object?>(reader, "novelContentsIndex") == null &&
-                !back.IsVisible && !forward.IsVisible, "Opening the TXT novel does not start a chapter scan or create jump history.");
+            Require(!panel.IsVisible && contents.Items.Count == 0 && !back.IsVisible && !forward.IsVisible,
+                "Opening TXT leaves the Contents panel closed and creates no jump history while detecting chapter metadata.");
             Invoke(next);
-            await Wait(() => Settled() && CurrentSource() is > 0 && CurrentSource() < offsets[1] && PagedLeaf().FirstOffset > 0,
+            await Wait(() => Settled() && CurrentSource() >= offsets[0] && CurrentSource() < offsets[1] && PagedLeaf().FirstOffset > 0,
                 "The physical right page edge turns to a later leaf within chapter one", 6);
             var origin = PagedLeaf();
             var originSource = CurrentSource();
+            await CheckChapterUi(0);
 
             var entries = await OpenContents(current: 0);
             var indexScan = Read<Task>(Read<object>(reader, "novelContentsIndex"), "Item3");
-            Require(indexScan.IsCompletedSuccessfully, "The first actual Contents action finishes the per-document chapter scan.");
+            Require(indexScan.IsCompletedSuccessfully, "The actual Contents action uses the completed per-document chapter scan.");
             SelectLibraryItem(contents, entries[1]);
             ((ListBoxItem)contents.ItemContainerGenerator.ContainerFromItem(entries[1])).Focus();
             Require(ReferenceEquals(contents.SelectedItem, entries[1]) && Read<bool>(entries[0], "IsCurrent") &&
@@ -92,6 +97,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 CurrentSource() == offsets[1] && SourceOnLeaf(body, Rows(reader, "visibleRows"), offsets[1]),
                 "Native Enter opens the second generated heading and visibly paints its original source glyph", 8);
             var destination = PagedLeaf();
+            await CheckChapterUi(1);
             await CheckSavedSource(offsets[1]);
 
             await OpenContents(current: 1);
@@ -99,12 +105,14 @@ internal static partial class ReaderStartupSpreadSmoke
             Invoke(back);
             await Wait(() => Settled() && body.IsKeyboardFocusWithin && PagedLeaf() == origin && CurrentSource() == originSource &&
                 !back.IsVisible && forward.IsVisible, "The actual Back corner restores the exact original TXT leaf and source", 6);
+            await CheckChapterUi(0);
             await OpenContents(current: 0);
             await CloseContents();
             Invoke(forward);
             await Wait(() => Settled() && body.IsKeyboardFocusWithin && PagedLeaf() == destination && CurrentSource() == offsets[1] &&
                 SourceOnLeaf(body, Rows(reader, "visibleRows"), offsets[1]) && back.IsVisible && !forward.IsVisible,
                 "The actual Forward corner restores the same painted heading and saved anchor", 6);
+            await CheckChapterUi(1);
             await CheckSavedSource(offsets[1]);
             await OpenContents(current: 1, useButton: true);
             PressKey(hwnd, 0x1b);
@@ -227,7 +235,27 @@ internal static partial class ReaderStartupSpreadSmoke
                 var expected = offsets[destinationIndex];
                 await Wait(() => Settled() && !panel.IsVisible && body.IsKeyboardFocusWithin && CurrentSource() == expected &&
                     SourceOnLeaf(body, Rows(reader, "visibleRows"), expected), $"Native Alt+{key} visibly lands at {headings[destinationIndex]}", 6);
+                await CheckChapterUi(destinationIndex);
                 await CheckSavedSource(expected);
+            }
+
+            async Task CheckChapterUi(int index)
+            {
+                var expected = $"章 {index + 1} / {headings.Length}";
+                try
+                {
+                    await Wait(() => readerTitle.Text == book.Display.Title && chapterTitle.IsVisible && chapterTitle.Text == headings[index] &&
+                        chapterProgress.IsVisible && chapterProgress.Text.StartsWith(expected, StringComparison.Ordinal) &&
+                        pageFolio.IsVisible && pageFolio.Content is string label && label.StartsWith("页 ", StringComparison.Ordinal) &&
+                        label.Contains(" / ", StringComparison.Ordinal) && !label.Contains('章'),
+                        $"The TXT caption and separate page/chapter folios visibly identify {headings[index]} and {expected}", 6);
+                }
+                catch (TimeoutException error)
+                {
+                    throw new InvalidOperationException($"{error.Message}. Book title '{readerTitle.Text}', chapter title '{chapterTitle.Text}' " +
+                        $"visible={chapterTitle.IsVisible}, chapter progress '{chapterProgress.Text}' visible={chapterProgress.IsVisible}, " +
+                        $"page folio '{pageFolio.Content}' visible={pageFolio.IsVisible}.", error);
+                }
             }
 
             async Task CheckSavedSource(int expected)

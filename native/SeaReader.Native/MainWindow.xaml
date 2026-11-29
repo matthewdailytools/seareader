@@ -1343,21 +1343,26 @@
                           </StackPanel>
                         </Border>
                     </StackPanel>
-                    <TextBlock x:Name="ReaderTitle" Grid.ColumnSpan="3" TextAlignment="Center" HorizontalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" Visibility="Collapsed" VerticalAlignment="Center"
-                               IsHitTestVisible="False" FontSize="13.5" FontWeight="SemiBold" SizeChanged="OnReaderTitleSizeChanged"
-                               Binding.TargetUpdated="OnReaderTitleChanged">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                        <Setter Property="Foreground" Value="{DynamicResource MainInk}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                    <StackPanel x:Name="ReaderTitleStack" Grid.ColumnSpan="3" HorizontalAlignment="Center"
+                                VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed">
+                        <TextBlock x:Name="ReaderTitle" TextAlignment="Center" HorizontalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" FontSize="13.5" FontWeight="SemiBold"
+                                   SizeChanged="OnReaderTitleSizeChanged" Binding.TargetUpdated="OnReaderTitleChanged">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource MainInk}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock x:Name="ReaderChapterTitle" TextAlignment="Center" HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource MutedInk}" FontSize="11.5" TextTrimming="CharacterEllipsis"
+                                   SizeChanged="OnReaderTitleSizeChanged" Visibility="Collapsed"/>
+                    </StackPanel>
                     <StackPanel x:Name="ReaderTrailingTools" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
                                 VerticalAlignment="Center" Background="Transparent" SizeChanged="OnReaderHeaderSizeChanged">
                         <Border Style="{StaticResource ReaderHeaderGroup}">
@@ -1470,11 +1475,6 @@
                                     Click="OnExitReaderFullScreen">
                                 <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE73F;"/>
                             </Button>
-                            <Button x:Name="CloseReaderFullScreenButton" Style="{StaticResource ReaderHeaderAction}" Visibility="Collapsed"
-                                    ToolTip="关闭阅读窗口（Ctrl+W）" AutomationProperties.Name="关闭阅读窗口"
-                                    AutomationProperties.AcceleratorKey="Ctrl+W" Click="OnCloseReaderWindow">
-                                <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE711;"/>
-                            </Button>
                           </StackPanel>
                         </Border>
                         <Border Style="{StaticResource ReaderHeaderGroup}" Margin="6,0,0,0">
@@ -1506,11 +1506,26 @@
                 </Grid>
             </local:ReaderRegionBorder>
 
+            <Button x:Name="CloseReaderFullScreenButton" Grid.RowSpan="2" Panel.ZIndex="6"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0" Width="34" Height="32"
+                    Style="{StaticResource ReaderHeaderAction}" Visibility="Collapsed"
+                    Background="{DynamicResource ReaderHeaderSurface}" BorderBrush="{DynamicResource ReaderHeaderOutline}"
+                    ToolTip="关闭阅读窗口（Ctrl+W）" AutomationProperties.Name="关闭阅读窗口"
+                    AutomationProperties.AcceleratorKey="Ctrl+W" Click="OnCloseReaderWindow">
+                <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE711;"/>
+            </Button>
+
             <Border x:Name="ReaderTitlePreview" Grid.RowSpan="2" Panel.ZIndex="3" Visibility="Collapsed" IsHitTestVisible="False"
                     HorizontalAlignment="Center" VerticalAlignment="Top" MaxWidth="440" Padding="12,7"
                     Background="{DynamicResource ToolbarSurface}" BorderBrush="{DynamicResource ReaderPaperBorder}"
                     BorderThickness="1" CornerRadius="6">
-                <TextBlock Text="{Binding Text, ElementName=ReaderTitle}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" FontSize="13"/>
+                <StackPanel>
+                    <TextBlock Text="{Binding Text, ElementName=ReaderTitle}" TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis" FontSize="13"/>
+                    <TextBlock Text="{Binding Text, ElementName=ReaderChapterTitle}" TextWrapping="Wrap"
+                               Visibility="{Binding Visibility, ElementName=ReaderChapterTitle}" Margin="0,3,0,0"
+                               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedInk}" FontSize="12"/>
+                </StackPanel>
             </Border>
 
             <Border x:Name="SearchPanel" Grid.RowSpan="2" Panel.ZIndex="4" Visibility="Collapsed"
