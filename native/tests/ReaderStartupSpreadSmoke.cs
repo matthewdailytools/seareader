@@ -28,8 +28,13 @@ internal static partial class ReaderStartupSpreadSmoke
     private static int Main(string[] args)
     {
         var (package, scratch) = (args[0], args[1]);
-        var pdfSearch = args.Length > 2 && args[2] == "pdf-search";
-        var logName = pdfSearch ? "reader-pdf-search-history.log" : "reader-startup-spread.log";
+        var mode = args.Length > 2 ? args[2] : "";
+        var logName = mode switch
+        {
+            "pdf-search" => "reader-pdf-search-history.log",
+            "vertical-search" => "reader-vertical-search.log",
+            _ => "reader-startup-spread.log"
+        };
         using var log = new StreamWriter(Path.Combine(scratch, logName)) { AutoFlush = true };
         Console.SetOut(log);
         AssemblyLoadContext.Default.Resolving += (_, name) =>
@@ -42,7 +47,7 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             try
             {
-                await Verify(package, scratch, pdfSearch);
+                await Verify(package, scratch, mode);
                 app.Shutdown(0);
             }
             catch (Exception error)
@@ -57,7 +62,7 @@ internal static partial class ReaderStartupSpreadSmoke
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task Verify(string package, string scratch, bool pdfSearch)
+    private static async Task Verify(string package, string scratch, string mode)
     {
         var assembly = typeof(MainWindow).Assembly;
         Require(string.Equals(assembly.Location, Path.Combine(package, "SeaReader.dll"), StringComparison.OrdinalIgnoreCase),
@@ -65,9 +70,14 @@ internal static partial class ReaderStartupSpreadSmoke
         using (var dll = File.OpenRead(assembly.Location))
             Console.WriteLine("SeaReader.dll SHA-256 " + Convert.ToHexString(SHA256.HashData(dll)));
 
-        if (pdfSearch)
+        if (mode == "pdf-search")
         {
             await VerifyPdfSearchHistory(scratch);
+            return;
+        }
+        if (mode == "vertical-search")
+        {
+            await VerifyVerticalSearch(scratch);
             return;
         }
 

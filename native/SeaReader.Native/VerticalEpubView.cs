@@ -168,8 +168,13 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
     internal Task<VerticalEpubState?> SeekProgressAsync(double fraction, CancellationToken token) =>
         RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekProgressAsync(browser, fraction, ct), token);
 
-    internal Task<VerticalEpubState?> SeekPageAsync(int page, CancellationToken token) =>
-        RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekPageAsync(browser, page, ct), token);
+    internal Task<VerticalEpubState?> SeekPageAsync(int page, CancellationToken token,
+        CancellationToken admissionToken = default, Action? onDispatch = null) =>
+        RunLayoutAsync((browser, ct) =>
+        {
+            onDispatch?.Invoke();
+            return VerticalEpubBrowserLayout.SeekPageAsync(browser, page, ct);
+        }, token, admissionToken: admissionToken);
 
     internal Task<VerticalEpubState?> SeekLeafAsync(int page, VerticalEpubAnchor? anchor, CancellationToken token) =>
         RunLayoutAsync((browser, ct) => VerticalEpubBrowserLayout.SeekLeafAsync(browser, page, anchor, ct), token);
@@ -262,7 +267,7 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
         }, token);
 
     private Task<VerticalEpubState?> RunLayoutAsync(Func<CoreWebView2, CancellationToken, Task<VerticalEpubState?>> run,
-        CancellationToken token, bool retainOnMiss = false) => RunAsync(async (browser, ct) =>
+        CancellationToken token, bool retainOnMiss = false, CancellationToken admissionToken = default) => RunAsync(async (browser, ct) =>
     {
         var viewport = Surface.RenderSize;
         var previous = illustrationLayout;
@@ -278,7 +283,7 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
         state = state with { Illustrations = ReadIllustrationBounds(state, request), ImageCandidates = [] };
         if (state.Illustrations.Count > 0) illustrationLayout = (request, state, viewport);
         return state;
-    }, token);
+    }, token, admissionToken);
 
     private static IReadOnlyList<VerticalEpubImage> ReadIllustrationBounds(VerticalEpubState state, Navigation request)
     {
@@ -309,20 +314,27 @@ internal sealed class VerticalEpubView(string profileDirectory, VerticalReadingP
         return true;
     }
 
-    private async Task<T?> RunAsync<T>(Func<CoreWebView2, CancellationToken, Task<T?>> run, CancellationToken token)
+    private async Task<T?> RunAsync<T>(Func<CoreWebView2, CancellationToken, Task<T?>> run, CancellationToken token,
+        CancellationToken admissionToken = default)
         where T : class
     {
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
-        await commands.WaitAsync(operation.Token);
+        using var admission = admissionToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(operation.Token, admissionToken) : null;
+        var waiting = admission?.Token ?? operation.Token;
+        await commands.WaitAsync(waiting);
         try
         {
+            waiting.ThrowIfCancellationRequested();
             operation.CancelAfter(TimeSpan.FromSeconds(20));
             if (initialization is { IsFaulted: true }) initialization = null;
-            await (initialization ??= InitializeAsync()).WaitAsync(operation.Token);
-            operation.Token.ThrowIfCancellationRequested();
+            await (initialization ??= InitializeAsync()).WaitAsync(waiting);
+            waiting.ThrowIfCancellationRequested();
+            // Let an admitted browser mutation settle before a later command can restore its position.
             return await run(measurementController?.CoreWebView2 ?? Surface.CoreWebView2, operation.Token);
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested && !lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && !lifetime.IsCancellationRequested &&
+            !admissionToken.IsCancellationRequested)
         {
             throw new IOException("EPUB 原书页面排版超时。");
         }

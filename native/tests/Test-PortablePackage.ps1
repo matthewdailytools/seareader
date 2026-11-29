@@ -101,6 +101,7 @@ if ($VerifyReaderTitlebar) { Assert-ReaderProbe 'ReaderTitlebarSmoke' 'reader-ti
 if ($VerifyStartupSpread) {
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-startup-spread.log' 'Reader startup spread smoke'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-pdf-search-history.log' 'Reader PDF search history smoke' 'pdf-search'
+    Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-vertical-search.log' 'Reader authored vertical EPUB search smoke' 'vertical-search'
 }
 
 $checksum = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()

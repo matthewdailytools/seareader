@@ -333,8 +333,8 @@ public partial class MainWindow
             if (token.IsCancellationRequested || !ReferenceEquals(reading, session) || session.IsCancellationRequested) return false;
             if (pages.IsVerticalChapter(index) && chapter == index && HasVerticalEpub && verticalView is { } view &&
                 ReferenceEquals(pages, ReadVerticalBookPagination()) &&
-                await ApplyVerticalEpubStateAsync(view.SeekPageAsync(localPage, session.Token), session, index, token) &&
-                (search == null || verticalState?.Page == localPage && ReferenceEquals(pages, verticalBookPagination))) return true;
+                await SeekVerticalPageAsync(view, localPage, session, index, search) &&
+                (search == null || ReferenceEquals(pages, verticalBookPagination))) return true;
 
             if (search == null && chapter != origin.Chapter) await RestoreNavigationLocationAsync(origin);
             return false;

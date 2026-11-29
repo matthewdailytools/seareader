@@ -2143,6 +2143,8 @@ public partial class MainWindow : Window
             return Math.Abs(aScroll.Progress - bScroll.Progress) < .000001;
         if (first.VerticalAnchor.HasValue || second.VerticalAnchor.HasValue)
             return first.VerticalAnchor == second.VerticalAnchor;
+        if (first.UnanchoredVerticalPage.HasValue || second.UnanchoredVerticalPage.HasValue)
+            return first.UnanchoredVerticalPage == second.UnanchoredVerticalPage;
         if (!continuous && pdf == null && first.TextPosition is { } start && second.TextPosition is { } end)
         {
             if (start.Illustration != null || end.Illustration != null) return start.Illustration == end.Illustration;

@@ -23,7 +23,10 @@ public partial class MainWindow
     private enum NumericPageKind { Layout, Chapter, Book }
 
     private readonly record struct NumericPageScope(NumericPageKind Kind, EpubDocument? Book, int Chapter = -1);
-    private sealed record SearchPageRequest(CancellationToken Token, Func<bool> CanCommit);
+    private sealed record SearchPageRequest(CancellationToken Token, Func<bool> CanCommit)
+    {
+        internal bool DispatchedVerticalSeek { get; set; }
+    }
 
     private bool UsesChapterPageNumbers => HasVerticalEpub || HasMixedEpubPagination;
 
@@ -280,12 +283,21 @@ public partial class MainWindow
             var token = search?.Token ?? default;
             if (token.IsCancellationRequested) return false;
             if (HasVerticalEpub && verticalView is { } original && reading is { } session)
-                return await ApplyVerticalEpubStateAsync(original.SeekPageAsync(target, session.Token), session, chapter, token) &&
-                    (search == null || verticalState?.Page == target);
+                return await SeekVerticalPageAsync(original, target, session, chapter, search);
             if (document == null) return await MoveToIndexedTextPageAsync(pages!, target, token);
             await ChangePdfPageAsync(target, token, savePosition: search == null);
             return IsRenderedPdfPage(document, target);
         }
+    }
+
+    private async Task<bool> SeekVerticalPageAsync(VerticalEpubView view, int target, CancellationTokenSource session,
+        int index, SearchPageRequest? search)
+    {
+        var token = search?.Token ?? default;
+        var operation = view.SeekPageAsync(target, session.Token, token,
+            search == null ? null : () => search.DispatchedVerticalSeek = true);
+        return await ApplyVerticalEpubStateAsync(operation, session, index, token) &&
+            (search == null || verticalState?.Page == target);
     }
 
     private bool IsRenderedPdfPage(IPageBook document, int page) =>
@@ -327,7 +339,6 @@ public partial class MainWindow
         var origin = CaptureNavigationLocation();
         var jumpOrigin = ReaderJumpAt(origin);
         var previousView = CaptureJumpView();
-        var startedInVerticalEpub = HasVerticalEpub;
         var committed = false;
         if (search != null)
         {
@@ -362,7 +373,7 @@ public partial class MainWindow
         {
             // The authored vertical browser can move before the new managed location is installed.
             if (search != null && !committed && CurrentSession() &&
-                (startedInVerticalEpub || !SameReaderLocation(origin, CaptureNavigationLocation())))
+                (search.DispatchedVerticalSeek || !SameReaderLocation(origin, CaptureNavigationLocation())))
             {
                 try { await RestoreNavigationLocationAsync(origin); }
                 catch (Exception error) { if (CurrentSession()) ShowStatus(error.Message); }
@@ -513,7 +524,7 @@ public partial class MainWindow
             return await MoveToMixedHorizontalPageAsync(horizontal, destinationChapter, target, navigationToken);
         }
         if (epub is EpubDocument sourceBook && reading is { } session &&
-            (HasVerticalEpub || location.VerticalAnchor.HasValue ||
+            (HasVerticalEpub || location.VerticalAnchor.HasValue || location.UnanchoredVerticalPage.HasValue ||
              destinationChapter != chapter && await sourceBook.MightUseVerticalLayoutAsync(destinationChapter,
                  navigationToken.CanBeCanceled ? navigationToken : session.Token)))
         {

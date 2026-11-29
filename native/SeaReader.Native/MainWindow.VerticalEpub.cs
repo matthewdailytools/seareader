@@ -261,7 +261,7 @@ public partial class MainWindow
             SaveCurrentPosition();
             return true;
         }
-        catch (OperationCanceledException) when (session.IsCancellationRequested) { return false; }
+        catch (OperationCanceledException) when (session.IsCancellationRequested || navigationToken.IsCancellationRequested) { return false; }
         catch (Exception error) when (error is IOException or InvalidOperationException or COMException)
         {
             if (!closing && ReferenceEquals(reading, session)) ShowStatus("暂时无法定位这页原书正文。");
@@ -324,6 +324,9 @@ public partial class MainWindow
             return await ApplyVerticalEpubStateAsync(view.SeekProgressAsync(location.VerticalScroll!.Progress, session.Token), session, index);
         if (location.VerticalAnchor is { } anchor)
             return await ApplyVerticalEpubStateAsync(view.SeekAsync(anchor, session.Token), session, index);
+        if (location.UnanchoredVerticalPage is { } page && !state.IsContinuous && page.LayoutKey == state.LayoutKey &&
+            page.Page < state.PageCount)
+            return await ApplyVerticalEpubStateAsync(view.SeekPageAsync(page.Page, session.Token), session, index);
         if (location.VerticalFragment is { Length: > 0 } fragment)
             return await ApplyVerticalEpubStateAsync(view.SeekFragmentAsync(fragment, session.Token), session, index);
         if (location.VerticalQuery is { Length: > 0 } query)
