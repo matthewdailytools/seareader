@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections;
 using System.IO;
 using System.IO.Compression;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -167,9 +168,15 @@ internal static partial class ReaderStartupSpreadSmoke
         var result = await FindExtraFormatMatch(reader, query);
         Require(Read<int?>(result, "Chapter") == 2, "Full-book search locates ODT text in a later chapter.");
         ActivateFormatListRow(Named<ListBox>(reader, "SearchResults"), result, handle);
-        await Wait(() => Read<int>(reader, "chapter") == 2 && !Read<bool>(reader, "moving") &&
-            ExtraFormatBody(reader).Contains(query, StringComparison.Ordinal), "Opening the ODT search result displays the exact third chapter", 7);
+        await Wait(() => ReferenceEquals(Read<object?>(reader, "lastOpenedSearchMatch"), result) &&
+            Read<object?>(reader, "searchLocationRequest") == null && !Read<bool>(reader, "seekingPosition") &&
+            Read<int>(reader, "chapter") == 2 && !Read<bool>(reader, "moving") &&
+            ExtraFormatBody(reader).Contains(query, StringComparison.Ordinal),
+            "Opening the ODT search result commits the jump and displays the exact third chapter", 7);
         await CloseWindow(reader);
+        using var saved = JsonDocument.Parse(await store.GetPositionAsync(book.Id) ?? "{}");
+        Require(saved.RootElement.TryGetProperty("chapter", out var storedChapter) && storedChapter.GetInt32() == 2,
+            "Closing ODT saves the committed third chapter before the window closes.");
         reader = await OpenExtraFormatReader(manager, book);
         Require(Read<int>(reader, "chapter") == 2 && ExtraFormatBody(reader).Contains(query, StringComparison.Ordinal),
             "Reopening an imported ODT resumes at the saved third chapter.");
