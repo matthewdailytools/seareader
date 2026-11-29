@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 
 namespace SeaReader.Native;
@@ -11,6 +12,8 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private IReadOnlyList<BookEntry>? continueShelfProgressSnapshot;
+
+    private readonly record struct ContinueRailViewport(double Offset, LibraryResumeCard? Anchor = null, double Left = 0);
 
     private sealed class LibraryResumeCard(BookEntry book) : INotifyPropertyChanged
     {
@@ -108,10 +111,11 @@ public partial class MainWindow
         var focus = Keyboard.FocusedElement as Button;
         var focusedCard = focus?.DataContext as LibraryResumeCard;
         var focusedIndex = focus != null && LibraryContinueList.IsAncestorOf(focus) ? Array.IndexOf(existing, focusedCard) : -1;
+        var viewport = focusedIndex < 0 && cards.Length > 0 ? CaptureContinueRailViewport(existing, cards) : default;
         LibraryContinueList.ItemsSource = cards;
         if (focusedIndex < 0)
         {
-            LibraryContinueScroll.ScrollToHorizontalOffset(0);
+            RestoreContinueRailViewport(viewport);
             return cards;
         }
         if (cards.Length == 0)
@@ -124,10 +128,47 @@ public partial class MainWindow
         var target = retained ? focusedCard! : cards[Math.Min(focusedIndex, cards.Length - 1)];
         var actionName = retained ? focus!.Name : "ContinueBookOpenButton";
         LibraryContinueList.UpdateLayout();
-        if (LibraryContinueList.ItemContainerGenerator.ContainerFromItem(target) is ContentPresenter container &&
-            container.ContentTemplate?.FindName(actionName, container) is Button action) action.Focus();
+        FindContinueCardButton(target, actionName)?.Focus();
         return cards;
     }
+
+    private ContinueRailViewport CaptureContinueRailViewport(LibraryResumeCard[] existing, LibraryResumeCard[] next)
+    {
+        var offset = LibraryContinueScroll.HorizontalOffset;
+        if (offset <= .5) return default;
+        if (LibraryContinueScroll.IsVisible &&
+            Descendant<ScrollContentPresenter>(LibraryContinueScroll) is { ActualWidth: > 0 } viewport)
+        {
+            foreach (var card in existing)
+            {
+                if (!next.Contains(card) || FindContinueCardButton(card) is not { IsArrangeValid: true, ActualWidth: > 0 } button) continue;
+                var left = button.TranslatePoint(new Point(), viewport).X;
+                if (left < viewport.ActualWidth && left + button.ActualWidth > 0)
+                    return new ContinueRailViewport(offset, card, left);
+            }
+        }
+        return new ContinueRailViewport(offset);
+    }
+
+    private void RestoreContinueRailViewport(ContinueRailViewport saved)
+    {
+        var offset = saved.Offset;
+        var restoreVisible = offset > 0 && LibraryContinueScroll.IsVisible;
+        if (restoreVisible)
+        {
+            LibraryContinueScroll.UpdateLayout();
+            if (saved.Anchor is { } card && FindContinueCardButton(card) is { ActualWidth: > 0 } button &&
+                Descendant<ScrollContentPresenter>(LibraryContinueScroll) is { ActualWidth: > 0 } viewport)
+                offset = LibraryContinueScroll.HorizontalOffset + button.TranslatePoint(new Point(), viewport).X - saved.Left;
+            offset = Math.Clamp(offset, 0, LibraryContinueScroll.ScrollableWidth);
+        }
+        LibraryContinueScroll.ScrollToHorizontalOffset(offset);
+        if (restoreVisible) LibraryContinueScroll.UpdateLayout();
+    }
+
+    private Button? FindContinueCardButton(LibraryResumeCard card, string name = "ContinueBookOpenButton") =>
+        LibraryContinueList.ItemContainerGenerator.ContainerFromItem(card) is ContentPresenter container
+            ? container.ContentTemplate?.FindName(name, container) as Button : null;
 
     private async Task LoadLibraryResumeCardsAsync(LibraryResumeCard[] cards, IReadOnlyList<BookEntry> snapshot)
     {

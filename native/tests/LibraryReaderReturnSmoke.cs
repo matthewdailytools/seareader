@@ -13,6 +13,7 @@ using SeaReader.Native;
 internal static partial class ReaderStartupSpreadSmoke
 {
     private readonly record struct ShelfViewport(string FirstBook, double RowTop, double Offset);
+    private readonly record struct ContinueRailViewport(object Card, double Left, double Offset);
 
     private static async Task VerifyLibraryReaderReturn(string scratch)
     {
@@ -150,6 +151,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 "The recreated library Home Continue Reading card shows the new persisted percentage", 6);
             Require(ManagedWindows().Length == 2 && Handle(opened) == readerHandle && ReaderSource(opened) == here.FirstOffset,
                 $"Continue Reading now displays {percent}% for the same title at original-source offset {here.FirstOffset}.");
+
+            await VerifyHomeContinueRail(fresh, store, manager, entries[4], entries[5], entries[6]);
         }
         finally
         {
@@ -161,6 +164,98 @@ internal static partial class ReaderStartupSpreadSmoke
 
         bool CollectionVisible(MainWindow library) => Read<long?>(library, "activeLibraryCollectionId") == collection &&
             Named<TextBlock>(library, "LibraryViewTitle").Text == collectionName;
+    }
+
+    private static async Task VerifyHomeContinueRail(MainWindow library, LibraryStore store, object manager,
+        BookEntry first, BookEntry anchor, BookEntry last)
+    {
+        const double leftClip = 18;
+        var rail = Named<ScrollViewer>(library, "LibraryContinueScroll");
+        var list = Named<ItemsControl>(library, "LibraryContinueList");
+        var outer = Named<ScrollViewer>(library, "LibraryContentScroll");
+        var view = Named<Button>(library, "LibraryViewOptionsButton");
+
+        (library.Width, library.Height) = (400, 610);
+        foreach (var entry in new[] { last, anchor, first }) await OpenLater(entry);
+        Call(manager, "NotifyReaderPositionSaved");
+        await Wait(() => Ordered(first, anchor, last) && !Read<bool>(library, "refreshingSharedLibrary") &&
+            Math.Abs(library.ActualWidth - 400) < 2 && rail.ViewportWidth is > 240 and < 400 && rail.ScrollableWidth > 200,
+            "The genuine narrow Home rail shows three recent cards with horizontal overflow", 6);
+
+        view.Focus();
+        await Wait(() => library.IsActive && view.IsKeyboardFocused && !rail.IsKeyboardFocusWithin,
+            "Keyboard focus is on the Home shelf View button outside Continue Reading", 4);
+        var railViewport = Descendants(rail).OfType<ScrollContentPresenter>().First();
+        var outerViewport = Descendants(outer).OfType<ScrollContentPresenter>().First();
+        var outerOffset = outer.VerticalOffset;
+        var railTop = rail.TranslatePoint(default, outerViewport).Y;
+        var anchorCard = Cards().Single(item => Id(item) == anchor.Id);
+        var anchorPresenter = (ContentPresenter)list.ItemContainerGenerator.ContainerFromItem(anchorCard)!;
+        rail.ScrollToHorizontalOffset(rail.HorizontalOffset + anchorPresenter.TranslatePoint(default, railViewport).X + leftClip);
+        await Wait(() => FirstVisible() is { } current && ReferenceEquals(current.Card, anchorCard) &&
+            Math.Abs(current.Left + leftClip) < 1 && current.Offset > 200,
+            "The second Continue card has the specified left clip in the real scrolled viewport", 4);
+        var before = FirstVisible()!.Value;
+
+        await Promote(anchor, first, last);
+        try
+        {
+            await Wait(() => FirstVisible() is { } current && ReferenceEquals(current.Card, before.Card) &&
+                Math.Abs(current.Left - before.Left) < 1 && Math.Abs(current.Offset - leftClip) < 1,
+                "Recency refresh keeps the same clipped Continue card after it moves from second to first", 4);
+        }
+        finally
+        {
+            var current = FirstVisible();
+            Console.WriteLine($"Continue rail reorder: before {before.Offset:F2} DIP and card X {before.Left:F2}; " +
+                $"after {rail.HorizontalOffset:F2} DIP and card X {current?.Left:F2}; outer {outer.VerticalOffset:F2}, shelf focused {view.IsKeyboardFocused}.");
+        }
+        var restored = FirstVisible()!.Value;
+        Require(restored.Offset > 0 && Math.Abs(restored.Offset - before.Offset) > 100 && SameOuterViewport(),
+            "The same card stays under the left edge at a new nonzero offset without moving the vertical shelf or keyboard focus.");
+
+        rail.ScrollToHorizontalOffset(0);
+        await Wait(() => rail.HorizontalOffset < .5, "Continue Reading returns to the leading edge", 4);
+        await Promote(last, anchor, first);
+        await Wait(() => FirstVisible() is { } current && Id(current.Card) == last.Id && current.Offset < .5,
+            "At the leading edge, Continue Reading follows the newly most recent card", 4);
+        Require(SameOuterViewport(), "The leading-edge refresh keeps the actual outer viewport and Home shelf focus.");
+
+        object[] Cards() => list.Items.Cast<object>().ToArray();
+        static string Id(object item) => Read<BookEntry>(item, "Book").Id;
+
+        bool Ordered(params BookEntry[] expected) => Cards().Select(Id).SequenceEqual(expected.Select(entry => entry.Id));
+
+        async Task OpenLater(BookEntry entry)
+        {
+            await Task.Delay(25); // Recency is persisted in integer Unix milliseconds.
+            await store.OpenAsync(entry.Id);
+        }
+
+        async Task Promote(BookEntry promoted, BookEntry next, BookEntry third)
+        {
+            await OpenLater(promoted);
+            Call(manager, "NotifyReaderPositionSaved");
+            await Wait(() => Ordered(promoted, next, third) && !Read<bool>(library, "refreshingSharedLibrary") &&
+                Read<object?>(library, "pendingLibraryViewport") == null, "The real active-library refresh publishes new recency order", 5);
+        }
+
+        bool SameOuterViewport() => library.IsActive && view.IsKeyboardFocused && !rail.IsKeyboardFocusWithin &&
+            Math.Abs(outer.VerticalOffset - outerOffset) < 1 && Math.Abs(rail.TranslatePoint(default, outerViewport).Y - railTop) < 1;
+
+        ContinueRailViewport? FirstVisible()
+        {
+            if (railViewport.ActualWidth <= 0) return null;
+            foreach (var card in Cards())
+            {
+                if (list.ItemContainerGenerator.ContainerFromItem(card) is not ContentPresenter { ActualWidth: > 0, IsArrangeValid: true } presenter)
+                    continue;
+                var left = presenter.TranslatePoint(default, railViewport).X;
+                if (left < railViewport.ActualWidth && left + presenter.ActualWidth > 0)
+                    return new ContinueRailViewport(card, left, rail.HorizontalOffset);
+            }
+            return null;
+        }
     }
 
     private static async Task ChooseView(MainWindow library, string label, Func<bool> applied)
