@@ -7,7 +7,7 @@
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
         Background="{DynamicResource WindowSurface}" Foreground="{DynamicResource MainInk}"
         AllowDrop="True" PreviewDragOver="OnDragOver" PreviewDrop="OnDrop" PreviewKeyDown="OnKeyDown"
-        Deactivated="OnReaderDeactivated">
+        Deactivated="OnReaderDeactivated" LocationChanged="OnReaderWindowLocationChanged">
     <Window.Resources>
         <SolidColorBrush x:Key="WindowSurface" Color="#EDF1F1"/>
         <SolidColorBrush x:Key="PaperSurface" Color="#F7FAF9"/>

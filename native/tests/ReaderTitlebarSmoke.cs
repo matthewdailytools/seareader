@@ -336,6 +336,7 @@ internal static class ReaderTitlebarSmoke
                 var returned = await ReadSettledPopup(400, splitRow: true);
                 Require(SameBounds(narrowPosition, returned), "The same popup follows Aa back to its original narrow placement.");
                 CheckGeometry("returning the open Aa popup to the narrow width");
+                await VerifyOwnerMove("Aa", () => popup.IsOpen && slider.IsKeyboardFocusWithin, (frame, aa, popupHandle));
 
                 var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 void OnClosed(object? sender, EventArgs e) => closed.TrySetResult();
@@ -404,6 +405,7 @@ internal static class ReaderTitlebarSmoke
                 var restored = await ReadMenuAt(400, splitRow: true);
                 Require(SameBounds(narrow, restored), "The same More HWND returns to the original narrow placement.");
                 CheckGeometry("returning the open More menu to the narrow width");
+                await VerifyOwnerMove("More", () => menu.IsOpen && menu.IsKeyboardFocusWithin, (menu, more, menuHandle));
 
                 var scroll = VisualChildren<ScrollViewer>(menu).FirstOrDefault(viewer => viewer.ScrollableHeight > 0) ??
                     throw new InvalidOperationException("The clipped More menu has no actual vertical ScrollViewer.");
@@ -526,6 +528,10 @@ internal static class ReaderTitlebarSmoke
                     Require(Math.Abs(shown.Right - row.Left) <= 4 && Math.Abs(shown.Top - row.Top) <= 2,
                         $"The narrow reader opens the submenu to the left of its actual row at {row}.");
                     CheckGeometry("opening the bounded Page Turn Effect submenu");
+                    await Wait(() => options.Any(item => item.IsKeyboardFocused), "The open Page Turn submenu has real option focus");
+                    var submenuVisual = (FrameworkElement)((HwndSource)PresentationSource.FromVisual(options[0])!).RootVisual!;
+                    await VerifyOwnerMove("More and Page Turn Effect", () => menu.IsOpen && motion.IsSubmenuOpen &&
+                        options.Any(item => item.IsKeyboardFocused), (menu, more, parentHandle), (submenuVisual, motion, submenuHandle));
                     var keyWindow = FocusHandle();
                     QueuePress(keyWindow == submenuHandle || keyWindow == parentHandle ? keyWindow : submenuHandle, Key.Escape);
                     await Wait(() => menu.IsOpen && !motion.IsSubmenuOpen && motion.IsKeyboardFocused,
@@ -612,6 +618,66 @@ internal static class ReaderTitlebarSmoke
                     return shown;
                 }
             }
+
+            async Task VerifyOwnerMove(string area, Func<bool> stillOpen,
+                params (FrameworkElement Element, FrameworkElement Trigger, nint Handle)[] popups)
+            {
+                var windowStart = WindowBounds(hwnd);
+                var stageStart = ScreenBounds(stage);
+                var focus = Keyboard.FocusedElement;
+                var originals = popups.Select(p => (p.Element, p.Trigger, p.Handle, Native: WindowBounds(p.Handle),
+                    Screen: ScreenBounds(p.Element), TriggerScreen: ScreenBounds(p.Trigger), Relative: PopupBounds(p.Trigger, p.Element))).ToArray();
+                Require(stillOpen() && focus != null, $"{area} starts with real popup focus before moving its owner.");
+                try
+                {
+                    await MoveAndWait(100, 70);
+                    await MoveAndWait(0, 0);
+                }
+                finally
+                {
+                    if (WindowBounds(hwnd).Location != windowStart.Location) MoveTo(windowStart.Location);
+                }
+
+                async Task MoveAndWait(int x, int y)
+                {
+                    MoveTo(windowStart.Location + new Vector(x, y));
+                    try
+                    {
+                        await Wait(() =>
+                        {
+                            if (!stillOpen() || !ReferenceEquals(focus, Keyboard.FocusedElement) ||
+                                !Translated(windowStart, WindowBounds(hwnd), x, y)) return false;
+                            var movedStage = ScreenBounds(stage);
+                            var shift = movedStage.Location - stageStart.Location;
+                            if (Math.Abs(stageStart.Width - movedStage.Width) >= 1 || Math.Abs(stageStart.Height - movedStage.Height) >= 1 ||
+                                (x != 0 && Math.Abs(shift.X) < 20) || (y != 0 && Math.Abs(shift.Y) < 20) ||
+                                (x == 0 && (Math.Abs(shift.X) > 1 || Math.Abs(shift.Y) > 1))) return false;
+                            return originals.All(p => PresentationSource.FromVisual(p.Element) is HwndSource source &&
+                                !source.IsDisposed && source.Handle == p.Handle && Translated(p.Native, WindowBounds(p.Handle), x, y) &&
+                                Translated(p.Screen, ScreenBounds(p.Element), shift.X, shift.Y) &&
+                                Translated(p.TriggerScreen, ScreenBounds(p.Trigger), shift.X, shift.Y) &&
+                                Translated(p.Relative, PopupBounds(p.Trigger, p.Element), 0, 0));
+                        }, $"{area} follows the actual same-size owner move to offset {x}, {y}", 5);
+                    }
+                    catch (TimeoutException error)
+                    {
+                        var current = string.Join("; ", originals.Select(p =>
+                            $"{p.Handle:X} from {p.Screen} to {(PresentationSource.FromVisual(p.Element) != null ? ScreenBounds(p.Element) : Rect.Empty)}"));
+                        throw new InvalidOperationException($"{error.Message}. Owner {windowStart} → {WindowBounds(hwnd)}; {current}; " +
+                            $"focus {focus} → {Keyboard.FocusedElement}.", error);
+                    }
+                    CheckGeometry($"moving the real {area} HWNDs by {x}, {y} while retaining popup and focus");
+                    Console.WriteLine($"{area} owner {WindowBounds(hwnd)}, popups " +
+                        string.Join("; ", originals.Select(p => $"{p.Handle:X} at {WindowBounds(p.Handle)}")) + ".");
+                }
+
+                void MoveTo(Point target)
+                {
+                    const uint noSizeNoZOrderNoActivate = 0x0015;
+                    if (!SetWindowPos(hwnd, 0, (int)target.X, (int)target.Y, 0, 0, noSizeNoZOrderNoActivate))
+                        throw new InvalidOperationException($"Could not move the isolated reader HWND, Win32 error {Marshal.GetLastWin32Error()}.");
+                }
+            }
         }
         finally { ComponentDispatcher.ThreadFilterMessage -= IgnoreQueuedLeave; }
     }
@@ -636,6 +702,16 @@ internal static class ReaderTitlebarSmoke
     private static Rect PopupBounds(FrameworkElement owner, FrameworkElement popup) => new(
         owner.PointFromScreen(popup.PointToScreen(default)),
         owner.PointFromScreen(popup.PointToScreen(new Point(popup.ActualWidth, popup.ActualHeight))));
+    private static Rect ScreenBounds(FrameworkElement element) => new(element.PointToScreen(default),
+        element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight)));
+    private static bool Translated(Rect before, Rect after, double x, double y) => Math.Abs(after.X - before.X - x) < 2 &&
+        Math.Abs(after.Y - before.Y - y) < 2 && Math.Abs(after.Width - before.Width) < 1 && Math.Abs(after.Height - before.Height) < 1;
+
+    private static Rect WindowBounds(nint window)
+    {
+        if (!GetWindowRect(window, out var rect)) throw new InvalidOperationException($"Could not read native window {window:X}.");
+        return new Rect(new Point(rect.Left, rect.Top), new Point(rect.Right, rect.Bottom));
+    }
     private static IEnumerable<T> VisualChildren<T>(DependencyObject root) where T : DependencyObject
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
@@ -704,6 +780,20 @@ internal static class ReaderTitlebarSmoke
 
     [DllImport("user32.dll")]
     private static extern nint GetFocus();
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRectangle
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(nint window, out NativeRectangle bounds);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(nint window, nint insertAfter, int x, int y, int width, int height, uint flags);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(nint window, StringBuilder text, int capacity);

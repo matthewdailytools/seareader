@@ -234,6 +234,31 @@ public partial class MainWindow
         return [new CustomPopupPlacement(transform.Transform(new Point(left - origin.X, 0)), PopupPrimaryAxis.None)];
     }
 
+    private void OnReaderWindowLocationChanged(object? sender, EventArgs e)
+    {
+        if (closing) return;
+        if (AppearancePopup is { IsOpen: true } appearancePopup)
+            RefreshReaderPopupPosition(appearancePopup, Popup.HorizontalOffsetProperty);
+        if (ReaderToolsButton?.ContextMenu is { IsOpen: true } tools)
+        {
+            RefreshReaderPopupPosition(tools, ContextMenu.HorizontalOffsetProperty);
+            if (readerPageTurnMenu is { IsOpen: true } submenu)
+            {
+                UpdateReaderPageTurnMenuBounds(submenu);
+                RefreshReaderPopupPosition(submenu, Popup.HorizontalOffsetProperty);
+            }
+        }
+    }
+
+    private static void RefreshReaderPopupPosition(DependencyObject popup, DependencyProperty offsetProperty)
+    {
+        // WPF doesn't reposition an open Popup when its owner moves. A value change in this
+        // placement property requests a fresh screen calculation while preserving pixel alignment.
+        var offset = (double)popup.GetValue(offsetProperty);
+        popup.SetCurrentValue(offsetProperty, Math.BitIncrement(offset));
+        popup.SetCurrentValue(offsetProperty, offset);
+    }
+
     private bool IsReaderTitleHoverTarget(Point point) => IsActive && ReaderTitle.IsVisible &&
         shownPanel == null && !AppearancePopup.IsOpen && !PageJumpPanel.IsVisible && !ReaderToolsButton.ContextMenu.IsOpen &&
         new Rect(ReaderTitle.TranslatePoint(new Point(), ReaderSurface), ReaderTitle.RenderSize).Contains(point);
