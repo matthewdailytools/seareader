@@ -66,6 +66,7 @@ internal static partial class ReaderStartupSpreadSmoke
 
     private static async Task VerifyPdfSearchHistory(string scratch)
     {
+        VerifyTouchpadPinchCompletion();
         const string query = "ORANGE SIGNAL";
         var path = Path.Combine(scratch, "Harbor search map.pdf");
         WriteSearchHistoryPdf(path, query);
@@ -872,6 +873,60 @@ internal static partial class ReaderStartupSpreadSmoke
         }
 
         SearchPdfViewport Viewport() => ReadPdfSearchViewport(reader, surface);
+    }
+
+    private static void VerifyTouchpadPinchCompletion()
+    {
+        var assembly = typeof(MainWindow).Assembly;
+        var handlerType = assembly.GetType("SeaReader.Native.PrecisionTouchpadPinch", throwOnError: true)!;
+        var native = assembly.GetType("SeaReader.Native.PrecisionTouchpadInterop", throwOnError: true)!;
+        var handler = Activator.CreateInstance(handlerType, Members, null,
+            [(nint)0, (nint)0, (Func<Point, Action?>)(_ => null)], null)!;
+        const uint touchpad = 5, manipulation = 1, ended = 2, cancelled = 4;
+        var opened = 0;
+        Begin();
+        Output(.74f, ended);
+        Require(Call(handler, "CompleteReleasedGesture") is Action,
+            "A completed two-contact contraction produces a page-overview action.");
+
+        Begin();
+        Output(.76f, ended);
+        Require(Call(handler, "CompleteReleasedGesture") == null, "A contraction below the gesture threshold leaves the reader in place.");
+
+        Begin();
+        Output(.6f, ended);
+        Output(.6f, cancelled);
+        Require(Call(handler, "CompleteReleasedGesture") == null, "Cancelling a pinch suppresses the pending overview.");
+
+        Begin();
+        Output(.6f, ended);
+        var stale = (Action)Call(handler, "CompleteReleasedGesture")!;
+        Call(handler, "Cancel");
+        stale();
+        Require(opened == 0, "Invalidating the gesture suppresses a previously released action.");
+
+        void Begin()
+        {
+            Set(handler, "openOverview", (Action)(() => opened++));
+            Set(handler, "sawPair", true);
+        }
+
+        void Output(float scale, uint flags)
+        {
+            var transform = Box("ManipulationTransform");
+            Set(transform, "Scale", scale);
+            var arguments = Box("ManipulationArguments");
+            Set(arguments, "Cumulative", transform);
+            var output = Box("InteractionContextOutput2");
+            Set(output, "InteractionId", manipulation);
+            Set(output, "InteractionFlags", flags);
+            Set(output, "InputType", touchpad);
+            Set(output, "Manipulation", arguments);
+            Call(handler, "OnInteractionOutput", (nint)0, output);
+        }
+
+        object Box(string type) => Activator.CreateInstance(native.GetNestedType(type, System.Reflection.BindingFlags.NonPublic)!)!;
+        static void Set(object target, string field, object value) => target.GetType().GetField(field, Members)!.SetValue(target, value);
     }
 
     private static async Task VerifyAuthoredPdfOutline(string scratch)
