@@ -77,6 +77,21 @@ internal static partial class ReaderStartupSpreadSmoke
             var frame = Named<FrameworkElement>(reader, "PaperFrame");
             var cursor = PackWheelPoint(surface.PointToScreen(new Point(surface.ViewportWidth / 2, surface.ViewportHeight / 2)));
             var oldImage = Read<ImageSource>(reader, "CurrentPdfImage");
+            var image = Named<Image>(reader, "PdfPageImage");
+            var targetWidth = image.ActualWidth * 228.0 / 125;
+            var observedFrames = 0;
+            var settledFrame = false;
+            string? bounce = null;
+            void ObserveZoomFrame(object? sender, EventArgs args)
+            {
+                var width = image.ActualWidth * frame.RenderTransform.Value.M11;
+                observedFrames++;
+                if (zoom.Text != "228%" || Math.Abs(width - targetWidth) > targetWidth * .03)
+                    bounce ??= $"Observed {zoom.Text} at {width:F1} DIP, expected 228% at {targetWidth:F1} DIP.";
+                settledFrame |= !Read<bool>(reader, "committingReaderPinch") &&
+                    frame.RenderTransform.Value.IsIdentity && !ReferenceEquals(image.Source, oldImage);
+            }
+
             var rasterGate = Read<SemaphoreSlim>(physical, "_renderLock");
             Require(await rasterGate.WaitAsync(TimeSpan.FromSeconds(4)), "The AZW4 replacement raster can be delayed.");
             try
@@ -90,20 +105,27 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(zoom.Text == "158%" && frame.RenderTransform.Value.M11 > 1 &&
                     ReferenceEquals(Read<ImageSource>(reader, "CurrentPdfImage"), oldImage),
                     "AZW4 keeps the 158% preview visible while the replacement raster is delayed.");
+                SendResizeMessage(handle, 0x020a, (120 << 16) | 8, cursor);
+                Require(zoom.Text == "190%" && frame.RenderTransform.Value.M11 > 1.5,
+                    "AZW4 previews the next gesture while the previous raster is still pending.");
+                SendResizeMessage(handle, 0x020a, (120 << 16) | 8, cursor);
+                Require(zoom.Text == "228%" && Read<int>(reader, "DisplayedPdfMagnification") == 158,
+                    "AZW4 keeps the latest overlap sample while the 158% raster request is in flight.");
+                await Wait(() => Read<int?>(reader, "queuedFixedPinchMagnification") == 228,
+                    "The second AZW4 gesture commits before the first render can finish", 4);
+                Require(zoom.Text == "228%" && ReferenceEquals(Read<ImageSource>(reader, "CurrentPdfImage"), oldImage),
+                    "Releasing both gestures retains the 228% preview over the old raster.");
+                CompositionTarget.Rendering += ObserveZoomFrame;
             }
             finally { rasterGate.Release(); }
-            await Wait(() => zoom.Text == "158%" && Read<int>(reader, "DisplayedPdfMagnification") == 158 &&
-                frame.RenderTransform.Value.IsIdentity && !ReferenceEquals(Read<ImageSource>(reader, "CurrentPdfImage"), oldImage) &&
-                !Read<bool>(reader, "committingReaderPinch") &&
-                ReplicaPageReady(reader, 0, first), "AZW4 commits 158% on the same page despite settling viewport offsets", 7);
-            SendResizeMessage(handle, 0x020a, (120 << 16) | 8, cursor);
-            Require(zoom.Text == "190%", "The following AZW4 pinch immediately previews 190%.");
-            SendResizeMessage(handle, 0x020a, (120 << 16) | 8, cursor);
-            Require(zoom.Text == "228%" && Read<int>(reader, "DisplayedPdfMagnification") == 158,
-                "Two samples in the same AZW4 gesture keep the most recent preview before committing.");
-            await Wait(() => zoom.Text == "228%" && Read<int>(reader, "DisplayedPdfMagnification") == 228 &&
-                frame.RenderTransform.Value.IsIdentity && !Read<bool>(reader, "committingReaderPinch") &&
-                ReplicaPageReady(reader, 0, first), "The second AZW4 pinch commits 228% on the original page", 7);
+            try
+            {
+                await Wait(() => settledFrame && ReplicaPageReady(reader, 0, first),
+                    "Both AZW4 pinches commit at 228% on the original page", 7);
+                Require(observedFrames >= 2 && bounce == null,
+                    $"All {observedFrames} rendered AZW4 frames keep 228% through bitmap replacement. {bounce}");
+            }
+            finally { CompositionTarget.Rendering -= ObserveZoomFrame; }
             await (Task)Call(reader, "ChangePdfViewAsync", "page", 125, false)!;
             Invoke(decrease);
             await Wait(() => zoom.Text == "100%" && ReplicaPageReady(reader, 0, first), "Zoom out returns the same page to 100%", 7);

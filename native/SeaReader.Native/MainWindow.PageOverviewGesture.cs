@@ -20,6 +20,11 @@ public partial class MainWindow
     private Point rawTouchpadAnchor;
     private bool rawTouchpadPreviewActive;
     private bool committingReaderPinch;
+    // The requested magnification changes before the replacement bitmap is painted.
+    private int? fixedPinchRasterMagnification;
+    private int? queuedFixedPinchMagnification;
+    private double? activeFixedPinchMagnification;
+    private Point fixedPinchAnchor;
 
     private sealed class ReaderPagePinch(TouchDevice first, TouchDevice second, double initialSpan, BookEntry book,
         ReaderLocation location, Point previewAnchor)
@@ -35,8 +40,10 @@ public partial class MainWindow
         internal bool Contains(TouchDevice device) => ReferenceEquals(device, First) || ReferenceEquals(device, Second);
     }
 
-    private bool CanZoomReaderWithPinch => illustrationWindow == null && book != null && ReaderSurface.IsVisible &&
-        (text != null || SupportsFixedPageMagnification) && !switchingReaderFullScreen && !committingReaderPinch &&
+    private bool CanZoomReaderWithPinch => !committingReaderPinch && CanStartReaderPinch;
+
+    private bool CanStartReaderPinch => illustrationWindow == null && book != null && ReaderSurface.IsVisible &&
+        (text != null || SupportsFixedPageMagnification) && !switchingReaderFullScreen &&
         !closing && !moving && !turningPage && !seekingPosition && chapterLoadPending == null && !previewingPosition &&
         shownPanel == null && !PageJumpPanel.IsVisible && !AppearancePopup.IsOpen && !ReaderToolsButton.ContextMenu.IsOpen &&
         inlineSelection == null && !HasReaderTouchSelection;
@@ -47,7 +54,7 @@ public partial class MainWindow
 
     private void ObserveTouchpadWheelPinch(Point cursor, int delta)
     {
-        if (delta == 0 || committingReaderPinch) return;
+        if (delta == 0 || committingReaderPinch && fixedPinchRasterMagnification == null) return;
         // Windows can promote pinch into a vertical wheel message with MK_CONTROL.
         // The caller has already ruled out keyboard modifiers, including Ctrl+wheel.
         if (touchpadWheelZoom == null)
@@ -93,7 +100,7 @@ public partial class MainWindow
     private void PreviewRawTouchpadZoom(double scale)
     {
         rawTouchpadPreviewActive = scale != 1;
-        if (committingReaderPinch) return;
+        if (committingReaderPinch && fixedPinchRasterMagnification == null) return;
         if (rawTouchpadPreviewActive) PreviewReaderPinch(scale, rawTouchpadAnchor);
         else if (touchpadWheelZoom != null)
         {
@@ -105,32 +112,62 @@ public partial class MainWindow
 
     private void PreviewReaderPinch(double scale, Point anchor)
     {
-        var (current, minimum, maximum) = text != null
-            ? (appearance.Size, FontSizeSlider.Minimum, FontSizeSlider.Maximum)
-            : ((double)DisplayedPdfMagnification, (double)MinimumPdfMagnification, (double)MaximumPdfMagnification);
-        var target = Math.Clamp(current * scale, minimum, maximum);
-        var preview = target / current;
+        if (SupportsFixedPageMagnification)
+        {
+            fixedPinchAnchor = anchor;
+            activeFixedPinchMagnification = FixedPinchTarget(scale);
+            RefreshFixedPinchPreview();
+            return;
+        }
+        var target = Math.Clamp(appearance.Size * scale, FontSizeSlider.Minimum, FontSizeSlider.Maximum);
+        var preview = target / appearance.Size;
         if (preview == 1)
         {
             ClearReaderPinchPreview();
             return;
         }
+        SetReaderPinchTransform(preview, anchor);
+        ReaderPinchZoomLabel.Text = $"{target / DefaultReaderFontSize * 100:0}%";
+        ReaderPinchZoomFeedback.Visibility = Visibility.Visible;
+    }
+
+    private void SetReaderPinchTransform(double preview, Point anchor)
+    {
         readerPinchPreview.CenterX = anchor.X;
         readerPinchPreview.CenterY = anchor.Y;
         readerPinchPreview.ScaleX = readerPinchPreview.ScaleY = preview;
         if (!ReferenceEquals(PaperFrame.RenderTransform, readerPinchPreview))
             PaperFrame.RenderTransform = readerPinchPreview;
-        if (text == null) PdfZoomLabel.Text = $"{target:0}%";
-        else
-        {
-            ReaderPinchZoomLabel.Text = $"{target / DefaultReaderFontSize * 100:0}%";
-            ReaderPinchZoomFeedback.Visibility = Visibility.Visible;
-        }
+    }
+
+    private double FixedPinchTarget(double scale) => Math.Clamp(
+        (queuedFixedPinchMagnification ?? DisplayedPdfMagnification) * scale,
+        MinimumPdfMagnification, MaximumPdfMagnification);
+
+    private void RefreshFixedPinchPreview()
+    {
+        var target = activeFixedPinchMagnification ?? queuedFixedPinchMagnification ?? DisplayedPdfMagnification;
+        var painted = fixedPinchRasterMagnification ?? DisplayedPdfMagnification;
+        if (target == painted) RemoveReaderPinchTransform();
+        else SetReaderPinchTransform(target / painted, fixedPinchAnchor);
+        PdfZoomLabel.Text = $"{target:0}%";
+    }
+
+    private void FinalizeFixedPinchRaster()
+    {
+        if (fixedPinchRasterMagnification == null) return;
+        fixedPinchRasterMagnification = DisplayedPdfMagnification;
+        RefreshFixedPinchPreview();
     }
 
     private void ClearReaderPinchPreview()
     {
-        if (committingReaderPinch) return;
+        activeFixedPinchMagnification = null;
+        if (committingReaderPinch)
+        {
+            if (fixedPinchRasterMagnification != null) RefreshFixedPinchPreview();
+            return;
+        }
         RemoveReaderPinchTransform();
         ReaderPinchZoomFeedback.Visibility = Visibility.Collapsed;
         if (SupportsFixedPageMagnification) PdfZoomLabel.Text = $"{DisplayedPdfMagnification}%";
@@ -149,7 +186,8 @@ public partial class MainWindow
 
     private Action<double>? PrepareTouchpadPageZoom(Point screenCursor)
     {
-        if (!CanZoomReaderWithPinch || book is not { } opened || readerContacts.Count != 0 ||
+        if (!CanStartReaderPinch || committingReaderPinch && fixedPinchRasterMagnification == null ||
+            book is not { } opened || readerContacts.Count != 0 ||
             Keyboard.Modifiers != ModifierKeys.None || InOverlay ||
             !OnReaderPaper(SpreadPageContent.PointFromScreen(screenCursor))) return null;
 
@@ -158,7 +196,8 @@ public partial class MainWindow
         var location = CaptureNavigationLocation();
         return scale =>
         {
-            if (CanZoomReaderWithPinch && readerContacts.Count == 0 && ReferenceEquals(book, opened) &&
+            if (CanStartReaderPinch && (!committingReaderPinch || fixedPinchRasterMagnification != null) &&
+                readerContacts.Count == 0 && ReferenceEquals(book, opened) &&
                 Keyboard.Modifiers == ModifierKeys.None && StillAtPinchLocation(location))
                 ZoomReaderWithPinch(scale);
         };
@@ -170,6 +209,12 @@ public partial class MainWindow
 
     private async void ZoomReaderWithPinch(double scale)
     {
+        if (SupportsFixedPageMagnification)
+        {
+            CommitFixedPinch(scale);
+            return;
+        }
+
         committingReaderPinch = true;
         var session = reading;
         try
@@ -189,18 +234,49 @@ public partial class MainWindow
                     (readerResize != null || verticalResizeQueued || verticalReflowing))
                     await Task.Delay(16);
             }
-            else if (SupportsFixedPageMagnification)
-            {
-                var percent = (int)Math.Round(Math.Clamp(DisplayedPdfMagnification * scale,
-                    MinimumPdfMagnification, MaximumPdfMagnification));
-                if (percent != DisplayedPdfMagnification)
-                    await ChangePdfViewAsync(pdfZoom == "150" ? "width" : pdfZoom, percent, rememberMode: false);
-            }
+
         }
         finally
         {
             committingReaderPinch = false;
             ClearReaderPinchPreview();
+        }
+    }
+
+    private async void CommitFixedPinch(double scale)
+    {
+        var target = (int)Math.Round(FixedPinchTarget(scale));
+        activeFixedPinchMagnification = null;
+        if (committingReaderPinch)
+        {
+            queuedFixedPinchMagnification = target;
+            RefreshFixedPinchPreview();
+            return;
+        }
+
+        var session = reading;
+        var page = pdfPage;
+        committingReaderPinch = true;
+        fixedPinchRasterMagnification = DisplayedPdfMagnification;
+        try
+        {
+            while (target != DisplayedPdfMagnification)
+            {
+                await ChangePdfViewAsync(pdfZoom == "150" ? "width" : pdfZoom, target, rememberMode: false);
+                if (closing || !ReferenceEquals(reading, session) || pdfPage != page ||
+                    queuedFixedPinchMagnification is not int next) break;
+                queuedFixedPinchMagnification = null;
+                target = next;
+            }
+        }
+        finally
+        {
+            committingReaderPinch = false;
+            queuedFixedPinchMagnification = null;
+            fixedPinchRasterMagnification = null;
+            if (!closing && ReferenceEquals(reading, session) && pdfPage == page && activeFixedPinchMagnification != null)
+                RefreshFixedPinchPreview();
+            else ClearReaderPinchPreview();
         }
     }
 
@@ -274,6 +350,8 @@ public partial class MainWindow
 
     private void ResetReaderPagePinch()
     {
+        queuedFixedPinchMagnification = null;
+        activeFixedPinchMagnification = null;
         ResetTouchpadWheelPinch();
         if (readerPagePinch is not { } pinch) return;
         readerPagePinch = null;

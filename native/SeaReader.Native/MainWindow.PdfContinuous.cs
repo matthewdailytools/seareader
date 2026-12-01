@@ -207,6 +207,7 @@ public partial class MainWindow
             if (fixedFootnoteAnchor != null) UpdateFixedFootnotePlacement();
             UpdateActivePdfPage();
             UpdatePdfSpreadStatus();
+            FinalizeFixedPinchRaster();
             ShowStatus("");
             if (!readingGoalsTimer.IsEnabled) RefreshReadingGoalsTracking();
             LoadContinuousPdfText(document, continuousPdfLeaves[target], authored, session.Token);

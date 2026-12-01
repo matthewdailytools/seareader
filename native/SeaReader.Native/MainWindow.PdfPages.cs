@@ -294,6 +294,7 @@ public partial class MainWindow
             }
             UpdateActivePdfPage();
             UpdatePdfSpreadStatus();
+            FinalizeFixedPinchRaster();
             if (!readingGoalsTimer.IsEnabled) RefreshReadingGoalsTracking();
             ShowStatus("");
             return true;
