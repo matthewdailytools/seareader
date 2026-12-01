@@ -60,7 +60,7 @@ console.log("PASS Bundled Node loaded Transformers and the native ONNX runtime."
 }
 
 $samples = @(
-    @{ Name = 'pss-support.epub'; Uri = 'https://w3c.github.io/epub-tests/tests/pss-support.epub'; Sha = '604D179A61B86D2D08009AB2239001CFC6862A1702FED6A4576B5ADCF2BC19A3' },
+    @{ Name = 'pss-support.epub'; ApiUri = 'https://api.github.com/repos/w3c/epub-tests/contents/tests/pss-support.epub?ref=d22a6b70b1e221cef718ebf982d53c69d0f8442d'; Sha = 'F1BD40293B693A97F36AED36A1074F14D6C600199ABFFE14BDB5E98364F1B6F9' },
     @{ Name = 'w3c-wai-dummy.pdf'; Uri = 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf'; Sha = '3DF79D34ABBCA99308E79CB94461C1893582604D68329A41FD4BEC1885E6ADB4' }
 )
 if ($VerifyStartupSpread) {
@@ -86,7 +86,12 @@ if ($VerifyStartupSpread) {
 }
 foreach ($sample in $samples) {
     $path = Join-Path $scratch $sample.Name
-    Invoke-WebRequest -Uri $sample.Uri -OutFile $path -MaximumRetryCount 2 -RetryIntervalSec 2 -TimeoutSec 30
+    if ($sample.ApiUri) {
+        $response = Invoke-RestMethod -Uri $sample.ApiUri -TimeoutSec 30 -MaximumRetryCount 2 -RetryIntervalSec 2
+        [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($response.content))
+    } else {
+        Invoke-WebRequest -Uri $sample.Uri -OutFile $path -MaximumRetryCount 2 -RetryIntervalSec 2 -TimeoutSec 30
+    }
     if ((Get-FileHash -LiteralPath $path).Hash -ne $sample.Sha) { throw "Sample digest changed: $($sample.Name)" }
 }
 
