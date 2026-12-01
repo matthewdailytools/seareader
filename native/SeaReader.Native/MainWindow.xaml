@@ -832,14 +832,34 @@
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
+                <Style x:Key="LibraryNewShelfBadge" TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource LibrarySelection}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="CornerRadius" Value="4"/>
+                    <Setter Property="Padding" Value="4,1"/>
+                    <Setter Property="HorizontalAlignment" Value="Left"/>
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsNewlyShelved}" Value="True">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
                 <DataTemplate x:Key="LibraryShelfGridItem">
                     <Grid Width="133">
                         <Button Click="OnOpenLibraryBook" Style="{StaticResource LibraryBookOpenButton}"
                                 AutomationProperties.Name="{Binding Display.Title}"
                                 AutomationProperties.ItemStatus="{local:LocalizedText Value={Binding ReadingLabelFormatter}}">
                             <StackPanel Width="111" Margin="10,10,0,9">
-                                <ContentControl Width="111" Height="139" HorizontalAlignment="Left"
-                                                Content="{Binding}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
+                                <Grid Width="111" Height="139" HorizontalAlignment="Left">
+                                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
+                                    <Border Style="{StaticResource LibraryNewShelfBadge}" VerticalAlignment="Top"
+                                            Margin="4" IsHitTestVisible="False">
+                                        <TextBlock Text="{DynamicResource Ui.NewlyShelved}" FontSize="10" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource LibraryAccent}"/>
+                                    </Border>
+                                </Grid>
                                 <TextBlock Text="{Binding Display.Title}" Margin="0,6,0,2" TextWrapping="NoWrap"
                                            FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Style="{StaticResource LibraryShelfSeriesVolume}" Margin="0,0,0,2"/>
@@ -920,6 +940,11 @@
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Display.Title}" FontWeight="SemiBold"
                                                ToolTip="{Binding Display.Title}" TextTrimming="CharacterEllipsis"/>
+                                    <Border Style="{StaticResource LibraryNewShelfBadge}" Margin="0,2,0,0"
+                                            IsHitTestVisible="False">
+                                        <TextBlock Text="{DynamicResource Ui.NewlyShelved}" FontSize="10" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource LibraryAccent}"/>
+                                    </Border>
                                     <TextBlock Style="{StaticResource LibraryShelfSeriesVolume}" Margin="0,2,0,0"/>
                                     <TextBlock Text="{Binding Display.Author}" FontSize="12" Margin="0,2,0,0"
                                                ToolTip="{Binding Display.Author}" Foreground="{DynamicResource LibraryQuiet}"
@@ -2071,12 +2096,6 @@
                                 </Button.ContextMenu>
                                 <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE712;"/>
                             </Button>
-                            <Button x:Name="ExitReaderFullScreenButton" Style="{StaticResource ReaderHeaderAction}" Visibility="Collapsed"
-                                    ToolTip="{DynamicResource Ui.Copy148}" AutomationProperties.Name="{DynamicResource Ui.ExitFullScreen}"
-                                    AutomationProperties.AcceleratorKey="F11"
-                                    Click="OnExitReaderFullScreen">
-                                <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE73F;"/>
-                            </Button>
                           </StackPanel>
                         </Border>
                         <Border Style="{StaticResource ReaderHeaderGroup}" Margin="6,0,0,0">
@@ -2123,6 +2142,15 @@
                     Background="{DynamicResource ReaderHeaderSurface}" BorderBrush="{DynamicResource ReaderHeaderOutline}"
                     ToolTip="{DynamicResource Ui.MinimizeReader}" AutomationProperties.Name="{DynamicResource Ui.MinimizeReader}" Click="OnMinimizeReaderWindow">
                 <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE921;"/>
+            </Button>
+
+            <Button x:Name="ExitReaderFullScreenButton" Grid.RowSpan="2" Panel.ZIndex="6"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,96,0" Width="34" Height="32"
+                    Style="{StaticResource ReaderHeaderAction}" Visibility="Collapsed"
+                    Background="{DynamicResource ReaderHeaderSurface}" BorderBrush="{DynamicResource ReaderHeaderOutline}"
+                    ToolTip="{DynamicResource Ui.Copy148}" AutomationProperties.Name="{DynamicResource Ui.ExitFullScreen}"
+                    AutomationProperties.AcceleratorKey="F11" Click="OnExitReaderFullScreen">
+                <TextBlock Style="{StaticResource ReaderHeaderGlyph}" Text="&#xE73F;"/>
             </Button>
 
             <Border x:Name="ReaderTitlePreview" Grid.RowSpan="2" Panel.ZIndex="3" Visibility="Collapsed" IsHitTestVisible="False"

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -206,8 +207,8 @@ public partial class MainWindow
     private void UpdateReaderFullScreenControls()
     {
         var label = IsReaderFullScreen ? "退出全屏" : "全屏阅读";
-        ReaderFullScreenMenu.Header = label;
-        AutomationProperties.SetName(ReaderFullScreenMenu, label);
+        InterfaceLanguage.BindText(ReaderFullScreenMenu, HeaderedItemsControl.HeaderProperty, label);
+        InterfaceLanguage.BindText(ReaderFullScreenMenu, AutomationProperties.NameProperty, label);
         ExitReaderFullScreenButton.Visibility = IsReaderFullScreen ? Visibility.Visible : Visibility.Collapsed;
         if (!IsReaderFullScreen) UpdateNativeReaderCaption();
         UpdateReaderHeaderVisibility();

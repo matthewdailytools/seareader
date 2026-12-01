@@ -204,6 +204,7 @@ public partial class MainWindow : Window
         readingWindows?.RememberLibraryBrowse(this);
         SaveCurrentPosition();
         closing = true;
+        recentShelfExpiryTimer?.Stop();
         DisposeLibraryUtilityPages();
         readingWindows?.ReleaseReadingDisplay(this);
         ClearReaderBookSeries();

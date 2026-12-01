@@ -334,16 +334,16 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(ReadPhysicalRectangle(hwnd).Equals(monitor), $"{name} fullscreen HWND exactly fills native monitor {monitor}.");
             if (exitWithButton || exitWithEscape)
             {
-                Require(!exit.IsVisible, "The full-screen reader begins with quiet controls after entry.");
+                Require(exit.IsVisible && !Named<Button>(reader, "ReaderToolsButton").IsVisible,
+                    "The Exit Full Screen button is visible while the reading tools are hidden.");
                 var topGap = new Point(3, 3);
                 Require(!Bounds(stage, paper).Contains(topGap) && !Bounds(stage, facingPaper).Contains(topGap) &&
                     Call(reader, "ReadHoveredControls", topGap)?.ToString() == "Header",
                     "The top edge outside both paper leaves is included in the full-screen header reveal area.");
                 Require(primary.IsKeyboardFocusWithin || facing.IsKeyboardFocusWithin,
                     "Quiet full-screen entry leaves reading focus ready for F6.");
-                PressKey(hwnd, 0x75); // VK_F6
-                await Wait(() => exit.IsVisible && exit.IsEnabled && exit.ActualWidth >= 28 && exit.ActualHeight >= 28,
-                    "Native F6 reveals the direct Exit Full Screen action from quiet full-screen reading", 4);
+                Require(exit.IsEnabled && exit.ActualWidth >= 28 && exit.ActualHeight >= 28,
+                    "The persistent Exit Full Screen button is ready immediately.");
                 var exitBounds = Bounds(stage, exit);
                 var peer = new ButtonAutomationPeer(exit);
                 Require(new Rect(stage.RenderSize).Contains(exitBounds) && peer.GetName() == "退出全屏" && peer.GetAcceleratorKey() == "F11",

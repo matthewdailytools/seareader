@@ -20,6 +20,7 @@ internal static class InterfaceLanguage
     private static readonly (string Key, string Chinese, string English, string Japanese)[] Strings =
     [
         ("Ui.Settings", "设置", "Settings", "設定"),
+        ("Ui.NewlyShelved", "今日上架", "New today", "本日追加"),
         ("Ui.Library", "书库", "Library", "ライブラリ"),
         ("Ui.LibrarySettings", "书库设置", "Library settings", "ライブラリ設定"),
         ("Ui.InterfaceLanguage", "界面语言", "Interface language", "表示言語"),

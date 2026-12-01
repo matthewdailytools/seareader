@@ -104,6 +104,8 @@ public partial class MainWindow
             new Thickness(ReaderWindowButtonInset, top, 0, 0);
         MinimizeReaderWindowButton.Margin = IsReaderFullScreen ? new Thickness(0, top, minimizeInset, 0) :
             new Thickness(minimizeInset, top, 0, 0);
+        ExitReaderFullScreenButton.Margin = new Thickness(0, top,
+            minimizeInset + MinimizeReaderWindowButton.Width + ReaderWindowButtonGap, 0);
     }
 
     private void UpdateReaderCaptionArrangement()
@@ -150,6 +152,8 @@ public partial class MainWindow
         var revealing = tools && ReaderLeadingTools.Visibility != Visibility.Visible;
         var persistentTitle = HasPersistentReaderTitle;
         var headerInset = !HasIntegratedReaderCaption && isDedicatedReader ? ReaderWindowButtonInset + ReaderWindowButtonsWidth : 12;
+        if (IsReaderFullScreen)
+            headerInset = ReaderWindowButtonInset + ReaderWindowButtonsWidth + ExitReaderFullScreenButton.Width + ReaderWindowButtonGap;
         ReaderHeader.Margin = new Thickness(headerInset, HasIntegratedReaderCaption ? 0 : 10, headerInset, 0);
         ReaderHeader.Visibility = tools || persistentTitle ? Visibility.Visible : Visibility.Collapsed;
         ReaderHeaderToolsRow.Height = tools && splitReaderCaption ? GridLength.Auto : new GridLength(0);

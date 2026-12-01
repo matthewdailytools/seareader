@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace SeaReader.Native;
 
@@ -18,6 +19,8 @@ public partial class MainWindow
     private const int LibraryHomeLimit = 12;
     private const int LibraryContinueHomeLimit = 3;
     private const int LibraryPageSize = 48;
+    private const long RecentShelfWindowMs = 24L * 60 * 60 * 1000;
+    private DispatcherTimer? recentShelfExpiryTimer;
 
     private static readonly LibrarySection[] MainLibrarySections =
     [
@@ -142,7 +145,14 @@ public partial class MainWindow
             entry.Display.Author.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
             entry.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase));
         if (!homeShelf && !IsLibrarySeriesShelf) matches = OrderLibraryEntries(matches);
-        var results = matches.ToArray();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        bool showNewLabels = collection == null && librarySectionKey is LibraryHomeKey or LibraryAllKey;
+        var results = matches.Select(entry => showNewLabels && IsNewShelfArrival(entry.ImportedAt, now)
+            ? entry with { IsNewlyShelved = true } : entry).ToArray();
+        if (homeShelf)
+            results = results.Where(entry => entry.IsNewlyShelved).OrderByDescending(entry => entry.ImportedAt)
+                .Concat(results.Where(entry => !entry.IsNewlyShelved)).ToArray();
+        ScheduleRecentShelfExpiry(results, now);
 
         var anchor = restore ?? (preserveSelection ? CaptureLibraryBrowsePosition() : null);
         if (showSeriesOverview && restore.HasValue && librarySeriesLookup != null &&
@@ -213,6 +223,24 @@ public partial class MainWindow
             InterfaceLanguage.Format("书库中还没有 {0} 书籍。", InterfaceLanguage.Text(sectionLabel)));
         if ((replaced || restore.HasValue || displayChanged) && anchor is { } position)
             QueueLibraryViewportRestore(position, afterViewportRestored: afterViewportRestored);
+    }
+
+    private static bool IsNewShelfArrival(long importedAt, long now) =>
+        importedAt <= now && importedAt > now - RecentShelfWindowMs;
+
+    private void ScheduleRecentShelfExpiry(BookEntry[] entries, long now)
+    {
+        recentShelfExpiryTimer?.Stop();
+        var next = entries.Where(entry => entry.IsNewlyShelved)
+            .Select(entry => entry.ImportedAt + RecentShelfWindowMs - now).DefaultIfEmpty().Min();
+        if (next == 0) return;
+        recentShelfExpiryTimer ??= CreateTimer(1, () =>
+        {
+            recentShelfExpiryTimer!.Stop();
+            if (!closing) FilterLibrary(preserveSelection: true);
+        });
+        recentShelfExpiryTimer.Interval = TimeSpan.FromMilliseconds(next);
+        recentShelfExpiryTimer.Start();
     }
 
     private void UpdateLibraryCards(BookEntry[] shown, LibraryBrowsePosition? selection, bool timeline)

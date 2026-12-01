@@ -345,6 +345,36 @@ internal static partial class ReaderStartupSpreadSmoke
                 new[] { continueBridge, shelfBridge, annualBridge }.All(HasContactShadow),
                 "Both outer and inner Home transitions paint a directional shadow that fades toward its lower edge.");
 
+            var shelfEntries = Read<IReadOnlyList<BookEntry>>(library, "books");
+            var importedAt = typeof(BookEntry).GetProperty("ImportedAt", Members)!;
+            var importTimes = shelfEntries.Select(entry => (Entry: entry, Time: importedAt.GetValue(entry))).ToArray();
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var day = (long)TimeSpan.FromHours(24).TotalMilliseconds;
+            var isNew = typeof(MainWindow).GetMethod("IsNewShelfArrival",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            Require((bool)isNew.Invoke(null, [now - day + 1, now])! &&
+                !(bool)isNew.Invoke(null, [now - day, now])!,
+                "The shelf badge expires exactly 24 hours after the stored import time.");
+            try
+            {
+                foreach (var entry in shelfEntries)
+                    importedAt.SetValue(entry, now - day + (entry.Id == earlier.Id ? 2500L : -1000L));
+                Call(library, "FilterLibrary", true, null!, null!);
+                Require(shelf.Items[0] is BookEntry firstNew && firstNew.Id == earlier.Id && firstNew.IsNewlyShelved,
+                    "An unread recent arrival moves ahead of the previously opened book on the Home shelf.");
+                await Wait(() => Descendants(shelf).OfType<TextBlock>()
+                    .Any(text => text.IsVisible && text.Text == "今日上架"), "The shelf shows the actual localized arrival badge", 2);
+                await Wait(() => shelf.Items[0] is BookEntry firstOld && firstOld.Id == unfinished.Id &&
+                    shelf.Items.OfType<BookEntry>().All(entry => !entry.IsNewlyShelved) &&
+                    !Descendants(shelf).OfType<TextBlock>().Any(text => text.IsVisible && text.Text == "今日上架"),
+                    "The timer removes the badge and restores shelf order without reloading the library", 5);
+            }
+            finally
+            {
+                foreach (var item in importTimes) importedAt.SetValue(item.Entry, item.Time);
+                Call(library, "FilterLibrary", true, null!, null!);
+            }
+
             SelectShelf("all");
             await Wait(() => !section.IsVisible && !shortcut.IsVisible && shelfFrame.CornerRadius.TopLeft == 0,
                 "All Books hides both the Home dashboard and its header shortcut", 5);
@@ -1149,7 +1179,7 @@ internal static partial class ReaderStartupSpreadSmoke
         PressKey(handle, 0x7a); // VK_F11
         await Wait(() => Read<bool>(reader, "IsReaderFullScreen") && !Read<bool>(reader, "switchingReaderFullScreen") &&
             ReadPhysicalRectangle(handle).Equals(monitor), "The actual target window enters monitor-sized full-screen before closing", 8);
-        Require(closeWindow.IsVisible && closeWindow.IsEnabled && !exitFullScreen.IsVisible && !more.IsVisible &&
+        Require(closeWindow.IsVisible && closeWindow.IsEnabled && exitFullScreen.IsVisible && !more.IsVisible &&
             Call(reader, "ReadHoveredControls", new Point(3, 3))?.ToString() == "Header",
             "The full-screen reader has a direct Close Window target before revealing its tools.");
         var quietBounds = Bounds(stage, closeWindow);
@@ -1172,7 +1202,7 @@ internal static partial class ReaderStartupSpreadSmoke
 
         if (!more.IsVisible) PressKey(handle, 0x75); // VK_F6
         await Wait(() => more.IsVisible && more.IsEnabled && exitFullScreen.IsVisible && exitFullScreen.IsEnabled &&
-            closeWindow.IsVisible && closeWindow.IsEnabled, "Actual F6 reveals Exit and More while the direct Close stays visible", 5);
+            closeWindow.IsVisible && closeWindow.IsEnabled, "Actual F6 reveals More while the direct Exit and Close buttons stay visible", 5);
         var closeBounds = Bounds(stage, closeWindow);
         var exitBounds = Bounds(stage, exitFullScreen);
         Require(new Rect(stage.RenderSize).Contains(closeBounds) && !closeBounds.IntersectsWith(exitBounds) && closeBounds == quietBounds,

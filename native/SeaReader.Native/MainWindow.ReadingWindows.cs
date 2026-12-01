@@ -92,8 +92,9 @@ public partial class MainWindow
     }
 
     private bool IsReaderWindowAction(object? source) => IsReaderCloseControl(source) ||
-        ReferenceEquals(source, MinimizeReaderWindowButton) ||
-        source is Visual visual && MinimizeReaderWindowButton.IsAncestorOf(visual);
+        ReferenceEquals(source, MinimizeReaderWindowButton) || ReferenceEquals(source, ExitReaderFullScreenButton) ||
+        source is Visual visual && (MinimizeReaderWindowButton.IsAncestorOf(visual) ||
+            ExitReaderFullScreenButton.IsAncestorOf(visual));
 
     private bool IsReaderCloseControl(object? source) => ReferenceEquals(source, CloseReaderWindowButton) ||
         source is Visual element && CloseReaderWindowButton.IsAncestorOf(element);

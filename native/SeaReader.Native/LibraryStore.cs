@@ -19,6 +19,7 @@ public sealed record BookEntry(string Id, string Title, string Format, long? Ope
         InterfaceLanguage.Text("未记录日期");
     public Func<string> FinishDateLabelFormatter => () => FinishDateLabel;
     public BookLibraryDisplay Display { get; init; } = new(Title);
+    public bool IsNewlyShelved { get; init; }
     public string FormatLabel => Format.ToUpperInvariant();
     public string? SeriesVolumePosition { get; init; }
     public Func<string> ReadingLabelFormatter => () => ReadingLabel;
