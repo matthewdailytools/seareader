@@ -87,12 +87,12 @@ public partial class MainWindow
             if (HasSpread && spreadPagination is { } pages && displayedTextSpread.Second is int facing &&
                 GetMixedBookPage(bookPages, pages, displayedTextSpread.First) is int first &&
                 GetMixedBookPage(bookPages, pages, facing) is int second)
-                return $"页 {first + 1}–{second + 1} / {bookPages.Count}";
-            return $"页 {absolute + 1} / {bookPages.Count}";
+                return InterfaceLanguage.Format("页 {0}–{1} / {2}", first + 1, second + 1, bookPages.Count);
+            return InterfaceLanguage.Format("页 {0} / {1}", absolute + 1, bookPages.Count);
         }
         if (CurrentMixedHorizontalPage is int local)
-            return $"页 {local + 1} / {MixedHorizontalPageCount}";
-        return "正在分页…";
+            return InterfaceLanguage.Format("页 {0} / {1}", local + 1, MixedHorizontalPageCount);
+        return InterfaceLanguage.Text("正在分页…");
     }
 
     private static int? GetMixedBookPage(VerticalBookPagination bookPages, TextPagination pages, int index)

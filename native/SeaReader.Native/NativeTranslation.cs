@@ -26,7 +26,7 @@ internal sealed class NativeTranslation(string dataDirectory)
             var runner = Path.Combine(worker, "node.exe");
             var script = Path.Combine(worker, "native", "worker", "translate.mjs");
             if (!File.Exists(runner) || !File.Exists(script))
-                throw new InvalidOperationException("缺少离线翻译组件，请使用原生便携包启动。");
+                throw new InvalidOperationException(InterfaceLanguage.Text("缺少离线翻译组件，请使用原生便携包启动。"));
 
             var start = new ProcessStartInfo(runner)
             {
@@ -44,7 +44,7 @@ internal sealed class NativeTranslation(string dataDirectory)
             start.Environment.Remove("NODE_OPTIONS");
             start.Environment.Remove("NODE_PATH");
             token.ThrowIfCancellationRequested();
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("无法启动离线翻译。");
+            using var process = Process.Start(start) ?? throw new InvalidOperationException(InterfaceLanguage.Text("无法启动离线翻译。"));
             using var cancellation = token.Register(() => Stop(process));
             var output = process.StandardOutput.ReadToEndAsync();
             var errorLog = process.StandardError.ReadToEndAsync();
@@ -58,11 +58,22 @@ internal sealed class NativeTranslation(string dataDirectory)
                 string reply = await output.ConfigureAwait(false);
                 await errorLog.ConfigureAwait(false);
                 var result = reply.Split('\n').LastOrDefault(line => line.StartsWith(ResultPrefix, StringComparison.Ordinal));
-                if (result == null) throw new InvalidOperationException("离线翻译进程未返回结果。");
+                if (result == null) throw new InvalidOperationException(InterfaceLanguage.Text("离线翻译进程未返回结果。"));
                 using var json = JsonDocument.Parse(result[ResultPrefix.Length..]);
                 if (json.RootElement.TryGetProperty("error", out var failure))
-                    throw new InvalidOperationException(failure.GetString() ?? "离线翻译失败。");
-                if (process.ExitCode != 0) throw new InvalidOperationException("离线翻译进程意外退出。");
+                {
+                    var workerError = failure.GetString();
+                    var message = workerError switch
+                    {
+                        "Offline model file missing or corrupt in cache" => "离线翻译模型缺失或损坏，请安装模型后重试。",
+                        "Model file checksum mismatch" => "离线翻译模型校验失败，请重新安装模型。",
+                        _ when workerError?.StartsWith("Model download HTTP ", StringComparison.Ordinal) == true =>
+                            "无法下载离线翻译模型，请检查网络后重试。",
+                        _ => install ? "无法安装离线翻译模型。" : "离线翻译失败。"
+                    };
+                    throw new InvalidOperationException(message);
+                }
+                if (process.ExitCode != 0) throw new InvalidOperationException(InterfaceLanguage.Text("离线翻译进程意外退出。"));
                 return json.RootElement.GetProperty("result").GetString() ?? "";
             }
             catch (IOException) when (token.IsCancellationRequested)

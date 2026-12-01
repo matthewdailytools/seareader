@@ -52,8 +52,9 @@ public partial class MainWindow
         var canvas = (SolidColorBrush)LibrarySurface.Resources["LibraryCanvas"];
         UpdateLibraryHomePalette((Color)canvas.GetAnimationBaseValue(SolidColorBrush.ColorProperty), dark, paper, highContrast, animate);
         var choice = LibraryThemeOptions.First(option => option.Value == libraryTheme).Label;
-        AutomationProperties.SetItemStatus(LibraryThemeButton, choice);
-        LibraryThemeButton.ToolTip = $"书库外观 · {choice}";
+        InterfaceLanguage.BindText(LibraryThemeButton, AutomationProperties.ItemStatusProperty, choice);
+        InterfaceLanguage.BindFormattedText(LibraryThemeButton, ToolTipProperty, () =>
+            InterfaceLanguage.Format("书库外观 · {0}", InterfaceLanguage.Text(choice)));
         if (!isDedicatedReader && book == null) UpdateNativeLibraryCaption();
     }
 

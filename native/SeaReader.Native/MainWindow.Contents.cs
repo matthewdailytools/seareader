@@ -70,14 +70,14 @@ public partial class MainWindow
         ContentsPinButton.IsEnabled = ContentsDetachButton.IsEnabled = !IsPdfOutlinePending;
         if (IsPdfOutlinePending)
         {
-            ContentsHeading.Text = "目录";
+            InterfaceLanguage.SetText(ContentsHeading, "目录");
             SetContentsStatus("正在读取 PDF 目录…");
             if (focus) ContentsList.Focus();
             return;
         }
         if (HasTextNovelContents && text is { } novel)
         {
-            ContentsHeading.Text = "自动目录";
+            InterfaceLanguage.SetText(ContentsHeading, "自动目录");
             if (focus) ContentsList.Focus();
             if (ReferenceEquals(contentsNovel, novel)) ShowNovelContents();
             else
@@ -87,7 +87,7 @@ public partial class MainWindow
             }
             return;
         }
-        ContentsHeading.Text = "目录";
+        InterfaceLanguage.SetText(ContentsHeading, "目录");
         if (ActivePdfOutline is { } outline && pdf is PdfBook pdfBook)
         {
             if (!ReferenceEquals(contentsPdfBook, pdfBook))
@@ -104,7 +104,7 @@ public partial class MainWindow
             contentsEntries = source is EpubDocument { Navigation.Count: > 0 } document
                 ? document.Navigation.Select(entry => new ContentsEntry(entry.Title, entry.Chapter, entry.Fragment, entry.Depth)).ToArray()
                 : source.Chapters.Select((entry, index) => new ContentsEntry(
-                    string.IsNullOrWhiteSpace(entry.Title) ? $"第 {index + 1} 章" : entry.Title, index, null, 0)).ToArray();
+                    string.IsNullOrWhiteSpace(entry.Title) ? null : entry.Title, index, null, 0, sourceChapter: entry)).ToArray();
             ContentsList.ItemsSource = contentsEntries;
         }
         SetContentsStatus("");
@@ -472,18 +472,27 @@ public partial class MainWindow
 
     private void SetContentsStatus(string message)
     {
-        if (ContentsStatus.Text == message) return;
-        ContentsStatus.Text = message;
+        if (ContentsStatus.Text == InterfaceLanguage.Text(message)) return;
+        InterfaceLanguage.SetText(ContentsStatus, message);
         ContentsStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (message.Length != 0 && ContentsStatus.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(ContentsStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    private sealed class ContentsEntry(string title, int? chapter, string? fragment, int depth, int? sourceOffset = null,
-        PdfOutlineEntry? pdfDestination = null) : INotifyPropertyChanged
+    private void RefreshContentsEntryLanguage()
+    {
+        foreach (var entry in contentsEntries) entry.RefreshLanguage();
+    }
+
+    private sealed class ContentsEntry(string? title, int? chapter, string? fragment, int depth, int? sourceOffset = null,
+        PdfOutlineEntry? pdfDestination = null, EpubChapter? sourceChapter = null) : INotifyPropertyChanged
     {
         private bool isCurrent;
-        public string Title { get; } = title;
+        public string Title => sourceChapter?.GeneratedNumber != null ? sourceChapter.DisplayTitle : title ?? InterfaceLanguage.Format("第 {0} 章", Chapter.GetValueOrDefault() + 1);
+        internal void RefreshLanguage()
+        {
+            if (title == null || sourceChapter?.GeneratedNumber != null) PropertyChanged?.Invoke(this, new(nameof(Title)));
+        }
         public int? Chapter { get; } = chapter;
         public string? Fragment { get; } = fragment;
         public int? SourceOffset { get; } = sourceOffset;

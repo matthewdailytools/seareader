@@ -310,6 +310,20 @@ internal static partial class ReaderStartupSpreadSmoke
                 ShortcutReflects("60%", "今日阅读 6 分钟，每日目标 10 分钟") &&
                 Annual("2 / 4 本", 50, ids) && ContinueProgress(library, unfinished.Id) != null,
                 "Home shows real daily and annual goal progress, and dated books in completion order without removing Continue Reading", 7);
+            var applyLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            try
+            {
+                applyLanguage.Invoke(null, ["en"]);
+                await Wait(() => daily.Text == "6 min" &&
+                    ShortcutReflects("60%", "Read today: 6 min. Daily goal: 10 min."),
+                    "Home reading goals and their shortcut status update to English", 3);
+                applyLanguage.Invoke(null, ["ja"]);
+                await Wait(() => daily.Text == "6 分" &&
+                    ShortcutReflects("60%", "今日の読書：6 分。毎日の目標：10 分。"),
+                    "Home reading goals and their shortcut status update to Japanese", 3);
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
             Require(dailyProgress.Maximum == 100 && annualProgress.Maximum == 100 && !annualEmpty.IsVisible && !more.IsVisible &&
                 goalsButton.IsVisible && new ButtonAutomationPeer(goalsButton).GetPattern(PatternInterface.Invoke) != null,
                 "Both Home meters use percentages. Reading Goals settings are accessible, and a two-book list needs no More button.");
@@ -509,6 +523,33 @@ internal static partial class ReaderStartupSpreadSmoke
                 Named<TextBlock>(library, "LibraryHomeAnnualValue").Text == "7 / 14 本" &&
                 Math.Abs(Named<ProgressBar>(library, "LibraryHomeAnnualProgress").Value - 50) < .01,
                 "A fresh native library window restores the saved dark Home palette and edited annual goal", 6);
+            var timelineSections = Named<ListBox>(library, "LibrarySections");
+            SelectLibraryItem(timelineSections, timelineSections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == "finished"));
+            var timeline = Named<ListBox>(library, "LibraryList");
+            await Wait(() => timeline.ItemsSource is System.Windows.Data.ListCollectionView { Groups.Count: > 0 } &&
+                timeline.Items.Count > 0, "Finished opens its real grouped completion timeline", 5);
+            var groupedSource = timeline.ItemsSource;
+            var timelineEntry = timeline.Items.OfType<BookEntry>().First();
+            SelectLibraryItem(timeline, timelineEntry);
+            var month = timelineEntry.FinishedOn!.Value;
+            var monthlyLabels = new[]
+            {
+                ("en", month.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("en"))),
+                ("ja", $"{month.Year}年{month.Month}月")
+            };
+            try
+            {
+                foreach (var (code, label) in monthlyLabels)
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    await Wait(() => ReferenceEquals(timeline.ItemsSource, groupedSource) &&
+                        ReferenceEquals(timeline.SelectedItem, timelineEntry) &&
+                        Descendants(timeline).OfType<TextBlock>().Any(header => header.Text == label &&
+                            AutomationProperties.GetHeadingLevel(header) == AutomationHeadingLevel.Level3),
+                        $"The real finished timeline switches its month headings to {code} without regrouping or clearing selection", 4);
+                }
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
 
             bool ShortcutReflects(string display, string status) => shortcut.IsVisible && shortcut.IsEnabled &&
                 shortcutValue.Text == display && AutomationProperties.GetItemStatus(shortcut) == status &&
@@ -797,8 +838,27 @@ internal static partial class ReaderStartupSpreadSmoke
                             return window != null;
                         }, "The real organizer opens the completion date editor", 5);
                         var field = (TextBox)window!.FindName("FinishedDateInput");
+                        var feedback = (TextBlock)window.FindName("FinishedDateFeedback");
+                        var save = (Button)window.FindName("FinishedDateSaveButton");
+                        field.Text = "invalid";
+                        field.Select(1, 3);
+                        try
+                        {
+                            foreach (var (code, message) in new[]
+                            {
+                                ("en", "Enter a valid date (YYYY-MM-DD)."),
+                                ("ja", "有効な日付を YYYY-MM-DD 形式で入力してください。")
+                            })
+                            {
+                                applyLanguage.Invoke(null, [code]);
+                                Require(feedback.Text == message && !save.IsEnabled && field.Text == "invalid" &&
+                                    field.SelectionStart == 1 && field.SelectionLength == 3,
+                                    $"The open completion date editor switches validation to {code} and keeps its draft.");
+                            }
+                        }
+                        finally { applyLanguage.Invoke(null, ["zh-CN"]); }
                         field.Text = edited.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-                        Invoke((Button)window.FindName("FinishedDateSaveButton"));
+                        Invoke(save);
                     }, DispatcherPriority.Background).Task.Unwrap();
                     date.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, date));
                     await edit;

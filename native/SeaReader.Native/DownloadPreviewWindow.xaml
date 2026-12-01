@@ -1,7 +1,7 @@
 <UserControl x:Class="SeaReader.Native.DownloadPreviewPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Foreground="{DynamicResource LibraryInk}" AutomationProperties.Name="下载文件临时阅读">
+             Foreground="{DynamicResource LibraryInk}" AutomationProperties.Name="{DynamicResource Ui.Copy245}">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -10,14 +10,14 @@
         </Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,5">
             <DockPanel LastChildFill="True" Margin="0,0,0,3">
-                <Button x:Name="BackButton" DockPanel.Dock="Left" Click="OnBack">返回下载</Button>
+                <Button x:Name="BackButton" DockPanel.Dock="Left" Click="OnBack" Content="{DynamicResource Ui.Copy427}"/>
                 <TextBlock x:Name="Caption" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            AutomationProperties.HeadingLevel="Level2" />
             </DockPanel>
             <WrapPanel>
-                <Button x:Name="PreviousButton" Click="OnPrevious">上一屏</Button>
-                <Button x:Name="NextButton" Click="OnNext">下一屏</Button>
-                <Button x:Name="ImportButton" Click="OnImport">加入书库</Button>
+                <Button x:Name="PreviousButton" Click="OnPrevious" Content="{DynamicResource Ui.Copy428}"/>
+                <Button x:Name="NextButton" Click="OnNext" Content="{DynamicResource Ui.Copy429}"/>
+                <Button x:Name="ImportButton" Click="OnImport" Content="{DynamicResource Ui.Copy430}"/>
                 <TextBlock x:Name="Position" VerticalAlignment="Center" TextWrapping="Wrap"
                            Margin="0,0,5,6" AutomationProperties.LiveSetting="Polite" />
             </WrapPanel>
@@ -25,10 +25,10 @@
         <TextBox x:Name="PreviewText" Grid.Row="1" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                  Background="{DynamicResource LibraryPaper}" Foreground="{DynamicResource LibraryInk}"
                  BorderBrush="{DynamicResource LibraryRule}" Padding="12" FontSize="16"
-                 AutomationProperties.Name="预览正文" Visibility="Collapsed" />
+                 AutomationProperties.Name="{DynamicResource Ui.Copy256}" Visibility="Collapsed" />
         <ScrollViewer x:Name="PdfView" Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <Image x:Name="PdfImage" Stretch="Uniform" MaxWidth="880" VerticalAlignment="Top" HorizontalAlignment="Center"
-                   AutomationProperties.Name="预览页面" />
+                   AutomationProperties.Name="{DynamicResource Ui.Copy255}" />
         </ScrollViewer>
         <TextBlock x:Name="Status" Grid.Row="2" Margin="0,8,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
     </Grid>

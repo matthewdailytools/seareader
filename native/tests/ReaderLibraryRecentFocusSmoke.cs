@@ -46,7 +46,120 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => Read<long?>(library, "activeLibraryCollectionId") == collection &&
                 Named<ListBox>(library, "LibraryList").Items.Count == count,
                 "The actual collection shelf displays every seeded book", 5);
+            var language = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage", throwOnError: true)!;
+            var applyLanguage = language.GetMethod("Apply", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var visibleCount = Named<TextBlock>(library, "LibraryCount");
+            var options = Named<Button>(library, "LibraryViewOptionsButton");
+            var collectionList = Named<ListBox>(library, "LibraryList");
+            var selectedCount = Named<TextBlock>(library, "LibrarySelectedCount");
+            var selectedBooks = collectionList.Items.OfType<BookEntry>().Take(2).ToArray();
+            collectionList.SelectedItems.Clear();
+            foreach (var book in selectedBooks) collectionList.SelectedItems.Add(book);
+            Require(options.Focus(), "The existing collection display button receives keyboard focus.");
+            try
+            {
+                foreach (var (code, label) in new[] { ("en", "2 books selected"), ("ja", "2 冊を選択中") })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    await Wait(() => selectedCount.IsVisible && selectedCount.Text == label &&
+                        collectionList.SelectedItems.Cast<BookEntry>().Select(book => book.Id)
+                            .SequenceEqual(selectedBooks.Select(book => book.Id)) && options.IsKeyboardFocused,
+                        $"The collection selection count switches to {code} in place without changing selected books or focus", 3);
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+                collectionList.SelectedItems.Clear();
+            }
+            try
+            {
+                foreach (var (code, label, tooltip) in new[]
+                {
+                    ("en", "32 books", "Display and sort options (Alt+V)"),
+                    ("ja", "32 冊", "表示方法と並べ替え（Alt+V）")
+                })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    await (Task)Call(library, "ReloadLibraryAsync")!;
+                    Require(visibleCount.Text == label && Equals(options.ToolTip, tooltip) &&
+                        Read<long?>(library, "activeLibraryCollectionId") == collection,
+                        $"The open collection keeps its selection while its count and display hint switch to {code}.");
+                    var list = Named<ListBox>(library, "LibraryList");
+                    var entry = (BookEntry)list.Items[0];
+                    var row = ShelfRow(list, entry.Id);
+                    Call(library, "ShowBookOrganizer", row, entry, false);
+                    var menu = row.ContextMenu;
+                    Require(menu is { IsOpen: true } && menu.Items.OfType<MenuItem>().Any(item =>
+                        Equals(item.Header, code == "en" ? "Want to read" : "読みたい本")) &&
+                        menu.Items.OfType<MenuItem>().Any(item => Equals(item.Header, code == "en" ? "Finished" : "読了")),
+                        $"The real book menu displays the {code} reading state actions.");
+                    menu!.IsOpen = false;
+                    Invoke(options);
+                    await Wait(() => options.ContextMenu is { IsOpen: true }, $"The {code} display options open", 5);
+                    var viewMenu = options.ContextMenu!;
+                    var choices = viewMenu.Items.OfType<MenuItem>().ToArray();
+                    var recent = choices.Single(item => Equals(item.Header, code == "en" ? "Recently read" : "最近読んだ本"));
+                    Require(recent.IsChecked && choices.Any(item => Equals(item.Header, code == "en" ? "List" : "リスト")) &&
+                        choices.Any(item => Equals(item.Header, code == "en" ? "Manual order" : "手動順序")) &&
+                        Read<long?>(library, "activeLibraryCollectionId") == collection,
+                        $"The {code} display and sort menu keeps the saved Recent Reading choice and collection.");
+                    viewMenu.IsOpen = false;
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+                await (Task)Call(library, "ReloadLibraryAsync")!;
+            }
             await ChooseView(library, "列表", () => Equals(Named<ListBox>(library, "LibraryList").Tag, "rows"));
+            var workflow = Named<Button>(library, "LibraryWorkflowButton");
+            if (!workflow.IsVisible) workflow = Named<Button>(library, "LibraryMoreToolsButton");
+            Invoke(workflow);
+            await Wait(() => workflow.ContextMenu is { IsOpen: true }, "The native library settings menu opens", 5);
+            var workflowMenu = workflow.ContextMenu!;
+            var workflowRows = workflowMenu.Items.OfType<MenuItem>().ToArray();
+            var startupHeading = workflowRows.Single(item => Equals(item.Header, "启动时打开"));
+            var startupChoice = workflowRows.Single(item => Equals(item.Header, "上次阅读"));
+            try
+            {
+                foreach (var (code, heading, option) in new[] {
+                    ("en", "Open at startup", "Last read"), ("ja", "起動時に開く", "前回の本") })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(workflowMenu.IsOpen && Equals(startupHeading.Header, heading) &&
+                        Equals(startupChoice.Header, option) &&
+                        System.Windows.Automation.AutomationProperties.GetName(startupChoice).Contains(option, StringComparison.Ordinal),
+                        $"The same open settings menu and its accessible choice switch to {code}.");
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+                workflowMenu.IsOpen = false;
+            }
+            foreach (var (code, choice, title) in new[]
+            {
+                ("en", "English", "Interface language"),
+                ("ja", "日本語", "表示言語"),
+                ("zh-CN", "简体中文", "界面语言")
+            })
+            {
+                Invoke(workflow);
+                await Wait(() => workflow.ContextMenu is { IsOpen: true }, $"The settings menu opens before selecting {code}", 5);
+                var choiceMenu = workflow.ContextMenu!;
+                var languageChoice = choiceMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, choice));
+                languageChoice.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, languageChoice));
+                choiceMenu.IsOpen = false;
+                await Read<Task>(library, "libraryPreferenceWrite");
+                var reopenedStore = new LibraryStore(Path.Combine(profile, "library"));
+                Require(await reopenedStore.GetPreferenceAsync("interface-language") == code &&
+                    choiceMenu.Items.OfType<MenuItem>().Any(item => Equals(item.Header, title)) &&
+                    Read<long?>(library, "activeLibraryCollectionId") == collection,
+                    $"The actual language menu saves {code} to disk and keeps the collection open.");
+            }
+            await (Task)Call(library, "ReloadLibraryAsync")!;
+            await library.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             Require(Read<string>(library, "CurrentLibrarySort") == "recent", "The collection starts in Recent Reading order.");
 
             foreach (bool recreate in new[] { false, true })
@@ -484,6 +597,24 @@ internal static partial class ReaderStartupSpreadSmoke
                 Read<bool>(visible, "IsRereading") && visible.ReadingPercent == inProgress.ReadingPercent) &&
                 ContinueProgress(library, book.Id) is { } card && card.Meter.IsVisible && card.Meter.Value == inProgress.ReadingPercent,
                 "Home Continue Reading displays the active round and its saved percentage", 7);
+            var activeCard = rail.Items.Cast<object>().Single(card => Read<BookEntry>(card, "Book").Id == book.Id);
+            var language = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage", throwOnError: true)!;
+            var applyLanguage = language.GetMethod("Apply", BindingFlags.Static | BindingFlags.NonPublic)!;
+            try
+            {
+                foreach (var (code, prefix) in new[] { ("en", "Rereading"), ("ja", "再読中") })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    await Wait(() => rail.Items.Cast<object>().Contains(activeCard) &&
+                        Read<string>(activeCard, "Detail").StartsWith($"{prefix} · {inProgress.ReadingPercent}%", StringComparison.Ordinal) &&
+                        Read<BookEntry>(activeCard, "Book").ReadingLabel == $"{prefix} · {inProgress.ReadingPercent}%",
+                        $"Reread card changes to {code} with its original card and progress retained", 5);
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+            }
             await CheckAnnual(0, "An active reread retains one finished title in the annual goal.");
             await CloseWindow(repeat);
 

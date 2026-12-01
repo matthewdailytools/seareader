@@ -98,7 +98,9 @@ internal sealed partial class ReaderWindowManager(LibraryStore store)
         }
         catch (Exception error)
         {
-            if (!Application.Current.Dispatcher.HasShutdownStarted) ShowLibrary().ShowLibraryFailure(error.Message);
+            System.Diagnostics.Trace.TraceWarning($"Could not start a reread: {error.GetType().Name}");
+            if (!Application.Current.Dispatcher.HasShutdownStarted)
+                ShowLibrary().ShowLibraryFailure(InterfaceLanguage.KnownMessage(error.Message, "无法开始重读。"));
             return false;
         }
         finally
@@ -216,7 +218,7 @@ internal sealed partial class ReaderWindowManager(LibraryStore store)
 
     private void CloseFailedReader(MainWindow window, string message)
     {
-        ShowLibrary().ShowLibraryFailure(string.IsNullOrWhiteSpace(message) ? "无法打开这本书。" : message);
+        ShowLibrary().ShowLibraryFailure(InterfaceLanguage.KnownMessage(message, "无法打开这本书。"));
         window.Close();
     }
 

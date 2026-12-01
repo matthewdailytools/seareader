@@ -51,7 +51,8 @@ public partial class MainWindow
             {
                 SuspendPdfThumbnails();
                 JumpInput.IsEnabled = PdfThumbnailList.IsEnabled = false;
-                PageThumbnailStatus.Text = continuous ? "切换到分页阅读后可浏览页面。" : PageNavigationWaitingMessage();
+                InterfaceLanguage.SetFormattedText(PageThumbnailStatus, () => continuous
+                    ? InterfaceLanguage.Text("切换到分页阅读后可浏览页面。") : InterfaceLanguage.Text(PageNavigationWaitingMessage()));
                 PageThumbnailStatus.Visibility = Visibility.Visible;
             }
             return;
@@ -101,11 +102,14 @@ public partial class MainWindow
         if (keepFocus && count > 0 && (newIndex || focusedRowInView))
             QueueReflowThumbnailFocus(keepScroll: !newIndex);
 
-        var status = count == 0 ? PageNavigationWaitingMessage() :
-            HasFinalNavigationPageCount ? $"共 {count} 页" : $"已排版第 1–{count} 页";
-        if (activeChapter is int indexInBook) status = $"第 {indexInBook + 1} 章 · {status}";
+        var countTemplate = HasFinalNavigationPageCount ? "共 {0} 页" : "已排版第 1–{0} 页";
+        InterfaceLanguage.SetFormattedText(PageThumbnailStatus, () =>
+        {
+            var status = count == 0 ? InterfaceLanguage.Text(PageNavigationWaitingMessage()) : InterfaceLanguage.Format(countTemplate, count);
+            return activeChapter is int indexInBook
+                ? InterfaceLanguage.Format("第 {0} 章 · {1}", indexInBook + 1, status) : status;
+        });
         PageThumbnailStatus.Visibility = Visibility.Visible;
-        if (PageThumbnailStatus.Text != status) PageThumbnailStatus.Text = status;
         pdfThumbnailsEnabled = count > 0;
         JumpInput.IsEnabled = PdfThumbnailList.IsEnabled = !IsPersistentNavigator(Panel.PdfPages) || count > 0;
         if (newIndex || countChanged)

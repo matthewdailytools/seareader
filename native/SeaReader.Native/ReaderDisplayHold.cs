@@ -116,7 +116,7 @@ internal sealed class ReaderDisplayHold
 
         internal static IDisposable? TryCreate()
         {
-            var reason = Marshal.StringToHGlobalUni("SeaReader 正在前台显示阅读页面");
+            var reason = Marshal.StringToHGlobalUni(InterfaceLanguage.Text("SeaReader 正在前台显示阅读页面"));
             try
             {
                 var context = new ReasonContext(reason);

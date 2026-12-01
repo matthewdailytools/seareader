@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -53,8 +54,8 @@ public partial class DownloadPreviewPage : UserControl, IDisposable
             {
                 pdf = format == "azw4" ? await KindleDocument.LoadPrintReplicaPreviewAsync(path, token) :
                     await BookFormats.OpenPageBookAsync(path, format, token);
-                PreviousButton.Content = "上一页";
-                NextButton.Content = "下一页";
+                InterfaceLanguage.BindText(PreviousButton, ContentControl.ContentProperty, "上一页");
+                InterfaceLanguage.BindText(NextButton, ContentControl.ContentProperty, "下一页");
             }
             else text = await TextDocument.LoadAsync(path, cancellationToken: token);
             await RenderAsync(token);
@@ -119,7 +120,7 @@ public partial class DownloadPreviewPage : UserControl, IDisposable
             PdfImage.Source = bitmap;
             PdfView.Visibility = Visibility.Visible;
             PdfView.ScrollToTop();
-            Position.Text = $"第 {page + 1} / {pdf.PageCount} 页";
+            InterfaceLanguage.SetText(Position, "第 {0} / {1} 页", page + 1, pdf.PageCount);
         }
         else if (text is not null)
         {
@@ -130,8 +131,14 @@ public partial class DownloadPreviewPage : UserControl, IDisposable
             PreviewText.Text = text.Text[startOffset..endOffset];
             PreviewText.Visibility = Visibility.Visible;
             PreviewText.ScrollToHome();
-            var chapterTitle = chapterBook is null ? "" : chapterBook.Chapters[chapter].Title + " · ";
-            Position.Text = $"{chapterTitle}第 {page + 1} / {TextPageCount} 屏";
+            if (chapterBook is null)
+                InterfaceLanguage.SetText(Position, "第 {0} / {1} 屏", page + 1, TextPageCount);
+            else
+            {
+                var chapterInfo = chapterBook.Chapters[chapter];
+                InterfaceLanguage.SetText(Position, "{0} · 第 {1} / {2} 屏",
+                    (Func<string>)(() => chapterInfo.DisplayTitle), page + 1, TextPageCount);
+            }
         }
     }
 
@@ -140,14 +147,18 @@ public partial class DownloadPreviewPage : UserControl, IDisposable
         if (closed || reading) return;
         reading = true;
         UpdateControls();
-        Status.Text = "正在加载…";
+        InterfaceLanguage.SetText(Status, "正在加载…");
         try
         {
             await read(lifetime.Token);
             if (!closed) Status.Text = "";
         }
         catch (OperationCanceledException) when (closed) { }
-        catch (Exception ex) { if (!closed) Status.Text = ex.Message; }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"Could not load the download preview: {ex}");
+            if (!closed) InterfaceLanguage.SetText(Status, "无法读取预览。");
+        }
         finally
         {
             reading = false;
@@ -165,10 +176,14 @@ public partial class DownloadPreviewPage : UserControl, IDisposable
         {
             var book = await import(lifetime.Token);
             imported = true;
-            if (!closed) Status.Text = $"已将《{book.Title}》加入书库。";
+            if (!closed) InterfaceLanguage.SetText(Status, "已将《{0}》加入书库。", book.Title);
         }
         catch (OperationCanceledException) when (closed) { }
-        catch (Exception ex) { if (!closed) Status.Text = ex.Message; }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"Could not import the download preview: {ex}");
+            if (!closed) InterfaceLanguage.SetText(Status, "无法将这本书加入书库。");
+        }
         finally
         {
             importing = false;

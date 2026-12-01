@@ -68,6 +68,37 @@ internal static partial class ReaderStartupSpreadSmoke
             var origin = Anchor() ?? throw new InvalidOperationException("The active facing leaf has no authored text anchor.");
             var glyph = await ReadVerticalReflowGlyph(facing, origin);
             Require(glyph.Visible && !string.IsNullOrWhiteSpace(glyph.Text), $"The selected authored glyph {glyph.Text} is actually visible on the facing leaf.");
+            var language = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage", throwOnError: true)!;
+            var applyLanguage = language.GetMethod("Apply",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            var progress = Named<Button>(reader, "ReaderFolio");
+            var directionLabel = Named<TextBlock>(reader, "ReaderLayoutStatus");
+            try
+            {
+                foreach (var (code, pageLabel, direction) in new[]
+                {
+                    ("en", "Page ", "Right to left"),
+                    ("ja", "ページ", "右から左")
+                })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    foreach (var surface in new[] { primarySurface, facingSurface })
+                    {
+                        var browser = Read<object>(surface, "CoreWebView2");
+                        var authoredLanguage = (Task<string>)Call(browser, "ExecuteScriptAsync", "document.documentElement.lang")!;
+                        Require(JsonSerializer.Deserialize<string>(await authoredLanguage.WaitAsync(TimeSpan.FromSeconds(5))) == "ja",
+                            $"A real EPUB leaf retains its authored Japanese language while the controls use {code}.");
+                    }
+                    Require(progress.Content is string folio && folio.Contains(pageLabel, StringComparison.Ordinal) &&
+                        directionLabel.Text.Contains(direction, StringComparison.Ordinal) && Equals(Anchor(), origin) &&
+                        facing.IsKeyboardFocusWithin && DisplayedPair(),
+                        $"The vertical spread updates its {code} folio and direction without changing the active leaf or anchor.");
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+            }
             var gate = Read<SemaphoreSlim>(sourceView, "commands");
 
             PressKey(hwnd, 0x75); // VK_F6

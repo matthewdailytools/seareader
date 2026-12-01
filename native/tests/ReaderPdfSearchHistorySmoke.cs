@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -66,6 +67,7 @@ internal static partial class ReaderStartupSpreadSmoke
 
     private static async Task VerifyPdfSearchHistory(string scratch)
     {
+        VerifyTouchpadPinchCompletion();
         const string query = "ORANGE SIGNAL";
         var path = Path.Combine(scratch, "Harbor search map.pdf");
         WriteSearchHistoryPdf(path, query);
@@ -103,6 +105,45 @@ internal static partial class ReaderStartupSpreadSmoke
                 "The real first PDF page is ready with a genuinely scrollable viewport", 6);
             Call(reader, "FocusReadingSurface");
             await Wait(() => Layer().IsKeyboardFocusWithin && reader.IsActive, "The PDF text layer has actual keyboard focus", 4);
+            var leaf = Named<Image>(reader, "PdfPageImage");
+            var visibleLeaf = leaf.TranslatePoint(new Point(), surface);
+            var cursor = surface.PointToScreen(new Point(visibleLeaf.X + leaf.ActualWidth / 2, surface.ViewportHeight / 2));
+            var wheelPoint = PackWheelPoint(cursor);
+            var overview = Named<ListBox>(reader, "PdfThumbnailList");
+            var initialZoom = Read<int>(reader, "DisplayedPdfMagnification");
+            var initialWidth = leaf.ActualWidth;
+            var paperFrame = Named<FrameworkElement>(reader, "PaperFrame");
+            var zoomLabel = Named<TextBlock>(reader, "PdfZoomLabel");
+            var zoomRenderGate = Read<SemaphoreSlim>(Read<object>(reader, "pdf"), "_renderLock");
+            Require(await zoomRenderGate.WaitAsync(TimeSpan.FromSeconds(4)), "The PDF raster can be held during zoom.");
+            try
+            {
+                SendResizeMessage(hwnd, 0x020a, (120 << 16) | 8, wheelPoint);
+                Require(paperFrame.RenderTransform.Value.M11 > 1 && Read<int>(reader, "DisplayedPdfMagnification") == initialZoom &&
+                    zoomLabel.Text == $"{initialZoom * 1.2:0}%",
+                    "The PDF and its bottom percentage grow immediately before rerendering.");
+                await Wait(() => Read<bool>(reader, "committingReaderPinch"), "Pinch release begins the final PDF render", 4);
+                Require(leaf.ActualWidth == initialWidth && paperFrame.RenderTransform.Value.M11 > 1,
+                    "The last zoomed frame remains on screen while the replacement raster is blocked.");
+            }
+            finally { zoomRenderGate.Release(); }
+            await Wait(() => Read<int>(reader, "DisplayedPdfMagnification") > initialZoom && leaf.ActualWidth > initialWidth && PdfReady(0),
+                "A compatibility-wheel pinch out magnifies the same PDF page", 4);
+            var enlargedZoom = Read<int>(reader, "DisplayedPdfMagnification");
+            SendResizeMessage(hwnd, 0x020a, (-60 << 16) | 8, wheelPoint);
+            Require(paperFrame.RenderTransform.Value.M11 < 1, "The first inward input immediately shrinks the PDF preview.");
+            SendResizeMessage(hwnd, 0x020a, (-60 << 16) | 8, wheelPoint);
+            Require(Read<int>(reader, "DisplayedPdfMagnification") == enlargedZoom, "The pinch waits until input settles.");
+            await Wait(() => Read<int>(reader, "DisplayedPdfMagnification") == initialZoom &&
+                Math.Abs(leaf.ActualWidth - initialWidth) < 1 && PdfReady(0) && !Read<bool>(reader, "committingReaderPinch"),
+                "A compatibility-wheel pinch in shrinks the same PDF page", 4);
+            Require(!overview.IsVisible, "Reader zoom leaves the separate page thumbnails closed.");
+            Require(paperFrame.RenderTransform.Value.IsIdentity, "The committed PDF layout replaces the temporary transform.");
+            SendResizeMessage(hwnd, 0x020a, (120 << 16) | 8, wheelPoint);
+            SendResizeMessage(hwnd, 0x020a, -120 << 16, wheelPoint);
+            await Task.Delay(300);
+            Require(Read<int>(reader, "DisplayedPdfMagnification") == initialZoom && paperFrame.RenderTransform.Value.IsIdentity,
+                "An ordinary vertical scroll cancels pending compatibility zoom.");
             surface.ScrollToVerticalOffset(105);
             await Wait(() => Math.Abs(surface.VerticalOffset - 105) < 1, "The first PDF sheet has a nonzero original position", 4);
             var origin = Viewport();
@@ -183,7 +224,44 @@ internal static partial class ReaderStartupSpreadSmoke
             await VerifyNumericSearch();
             await VerifyHorizontalPdfGestures();
             await VerifyBookmarkNavigation();
+            await VerifyAnnotationLanguage();
             await VerifyContinuousFullScreen();
+
+            async Task VerifyAnnotationLanguage()
+            {
+                await store.SaveAnnotationAsync(book.Id, "1", "Original quote", "Saved note");
+                await (Task)Call(reader, "ReloadNotesAsync")!;
+                var panel = Named<FrameworkElement>(reader, "NotesPanel");
+                var list = Named<ListBox>(reader, "NotesList");
+                var note = Named<TextBox>(reader, "NoteInput");
+                await ModifiedKey(reader, hwnd, Key.N, ModifierKeys.Control | ModifierKeys.Shift);
+                await Wait(() => panel.IsVisible && list.Items.Count == 1, "The PDF note and its saved page appear in Notes", 5);
+                var entry = list.Items[0];
+                SelectLibraryItem(list, entry);
+                await Wait(() => note.IsEnabled && list.ItemContainerGenerator.ContainerFromItem(entry) is ListBoxItem,
+                    "The selected PDF note is editable and has a realized row", 5);
+                Require(note.Focus(), "The existing note editor accepts keyboard focus.");
+                note.Text = "Unsaved draft";
+                note.Select(1, 4);
+                var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(entry);
+                var viewport = Viewport();
+                var language = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage", throwOnError: true)!;
+                var apply = language.GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+                try
+                {
+                    foreach (var (code, location) in new[] { ("en", "Page 1"), ("ja", "1 ページ") })
+                    {
+                        apply.Invoke(null, [code]);
+                        Require(System.Windows.Automation.AutomationProperties.GetItemStatus(row) == location &&
+                            ReferenceEquals(list.SelectedItem, entry) && note.IsKeyboardFocused && note.Text == "Unsaved draft" &&
+                            note.SelectionStart == 1 && note.SelectionLength == 4 && SamePdfViewport(Viewport(), viewport),
+                            $"The existing PDF annotation switches to {code} without replacing the draft or moving the page.");
+                    }
+                }
+                finally { apply.Invoke(null, ["zh-CN"]); }
+                PressKey(hwnd, 0x1b);
+                await Wait(() => !panel.IsVisible, "Escape closes the locally tested Notes panel", 5);
+            }
 
             async Task OpenSearch(nint window)
             {
@@ -247,6 +325,21 @@ internal static partial class ReaderStartupSpreadSmoke
                     "The minimum-size reader retains the selected right leaf and fits the entire spread without scrollbars", 6);
                 Require(Bounds(zoomGroup).Top >= Bounds(surface).Bottom && !Bounds(zoomGroup).IntersectsWith(Bounds(compact)),
                     "The direct zoom controls remain outside the sheets and quiet footer at the minimum window size.");
+                var pdfLayoutStatus = Named<TextBlock>(reader, "PdfLayoutStatus");
+                var applyLayoutLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                    .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+                try
+                {
+                    foreach (var code in new[] { "en", "ja" })
+                    {
+                        applyLayoutLanguage.Invoke(null, [code]);
+                        Require(pdfLayoutStatus.Visibility == Visibility.Collapsed && pdfLayoutStatus.Text.Length == 0 &&
+                            FullyFitted(1, facing: true) && label.Text == "100%" && decrease.IsKeyboardFocused,
+                            $"The minimum-size PDF spread switches to {code} without showing a fallback, moving the page or stealing focus.");
+                    }
+                }
+                finally { applyLayoutLanguage.Invoke(null, ["zh-CN"]); }
+                await reader.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 (reader.Width, reader.Height) = (650, 560);
                 await Wait(() => Math.Abs(surface.ActualWidth - wideWidth) < 1 && FullyFitted(1, facing: true) &&
                     Math.Abs(rightHost.ActualHeight - fittedSize.Height) < 1, "Restoring the wider reader keeps its original fitted spread", 6);
@@ -645,6 +738,25 @@ internal static partial class ReaderStartupSpreadSmoke
                 var marked = Viewport();
                 await ModifiedKey(reader, hwnd, Key.D, ModifierKeys.Control);
                 await Read<Task>(reader, "bookmarkWrite");
+                Call(reader, "SetControls", true, false);
+                var bookmarkButton = Named<Button>(reader, "BookmarkButton");
+                var notice = Named<TextBlock>(reader, "StatusText");
+                var noticeLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                    .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+                try
+                {
+                    noticeLanguage.Invoke(null, ["en"]);
+                    Require(notice.Text == "Bookmark added" && Equals(bookmarkButton.Content, "Bookmarked") &&
+                        AutomationProperties.GetName(bookmarkButton) == "Remove bookmark at current position",
+                        "The active bookmark button and keyboard notice switch to English.");
+                    noticeLanguage.Invoke(null, ["ja"]);
+                    Require(notice.Text == "ブックマークを追加しました" && Equals(bookmarkButton.Content, "ブックマーク済み") &&
+                        AutomationProperties.GetName(bookmarkButton) == "現在位置のブックマークを削除",
+                        "The same bookmark button and notice switch to Japanese.");
+                }
+                finally { noticeLanguage.Invoke(null, ["zh-CN"]); }
+                Call(reader, "SetControls", false, false);
+                Call(reader, "FocusReadingSurface");
                 Require((await store.ListBookmarksAsync(book.Id)).Count == 1,
                     "The actual Ctrl+D chord saves the current PDF page as a bookmark.");
                 await store.AddBookmarkAsync(book.Id, "broken-bookmark");
@@ -667,6 +779,30 @@ internal static partial class ReaderStartupSpreadSmoke
                 var markedPosition = (marked.Page + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
                 Require(markedPosition == "2", "The real Ctrl+D bookmark targets page 2, independently of the alternate page 1.");
                 await SelectBookmark(markedPosition);
+                var selectedBookmark = list.SelectedItem!;
+                var invalidBookmark = entries.Single(entry => !Read<bool>(entry, "CanNavigate"));
+                var language = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage", throwOnError: true)!;
+                var applyLanguage = language.GetMethod("Apply",
+                    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+                try
+                {
+                    foreach (var (code, label, unavailable) in new[]
+                    {
+                        ("en", "Page 2", "Location unavailable"),
+                        ("ja", "2 ページ", "位置を取得できません")
+                    })
+                    {
+                        applyLanguage.Invoke(null, [code]);
+                        Require(ReferenceEquals(list.SelectedItem, selectedBookmark) && list.IsKeyboardFocusWithin &&
+                            Read<string>(selectedBookmark, "LocationLabel") == label &&
+                            Read<string>(invalidBookmark, "LocationLabel") == unavailable && SamePdfViewport(Viewport(), before),
+                            $"The open PDF bookmarks switch to {code} while retaining selection, focus and reading position.");
+                    }
+                }
+                finally
+                {
+                    applyLanguage.Invoke(null, ["zh-CN"]);
+                }
                 await CancelHeldJump("Escape dismisses the pending bookmark", () => PressKey(hwnd, 0x1b),
                     () => !panel.IsVisible && Layer().IsKeyboardFocusWithin);
 
@@ -851,6 +987,7 @@ internal static partial class ReaderStartupSpreadSmoke
         await VerifyPerBookPdfView(scratch);
         await VerifyPersistentPdfNavigator(scratch);
         await VerifyAuthoredPdfOutline(scratch);
+        await VerifyReflowPinchZoom(scratch);
 
         PdfSelectionLayer Layer() => Read<PdfSelectionLayer>(reader, "ActivePdfSelection");
 
@@ -872,6 +1009,116 @@ internal static partial class ReaderStartupSpreadSmoke
         }
 
         SearchPdfViewport Viewport() => ReadPdfSearchViewport(reader, surface);
+    }
+
+    private static int PackWheelPoint(Point cursor) => ((int)cursor.X & 0xffff) | ((int)cursor.Y << 16);
+
+    private static async Task VerifyReflowPinchZoom(string scratch)
+    {
+        var path = Path.Combine(scratch, "Touchpad zoom.txt");
+        await File.WriteAllLinesAsync(path, Enumerable.Range(1, 240).Select(i => $"{i:D5} {SampleLine}"));
+        var store = new LibraryStore(Path.Combine(scratch, "pinch-zoom-text-profile"));
+        await store.InitializeAsync();
+        var book = await store.ImportAsync(path);
+        var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var reader = new MainWindow(store, []) { Width = 720, Height = 640, ShowActivated = false, ShowInTaskbar = false };
+        Call(reader, "AttachReadingWindows", manager, book);
+        reader.Show();
+        try
+        {
+            Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!, "The native reader opens a multipage TXT for zoom.");
+            var hwnd = Handle(reader);
+            SetActiveWindow(hwnd);
+            if (!reader.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+            var text = Named<RichTextBox>(reader, "TextList");
+            var paper = Named<Border>(reader, "Paper");
+            var paperFrame = Named<FrameworkElement>(reader, "PaperFrame");
+            var zoomFeedback = Named<Border>(reader, "ReaderPinchZoomFeedback");
+            var zoomLabel = Named<TextBlock>(reader, "ReaderPinchZoomLabel");
+            await Wait(() => text.IsVisible && paper.ActualWidth > 0, "Reflowable text and paper are visible before pinch", 5);
+            var location = Call(reader, "CaptureNavigationLocation")!;
+            var initialSize = text.FontSize;
+            SendPinch(120);
+            Require(paperFrame.RenderTransform.Value.M11 > 1 && text.FontSize == initialSize && zoomFeedback.IsVisible &&
+                zoomLabel.Text.EndsWith("%", StringComparison.Ordinal),
+                "TXT displays a live zoom percentage while typography and pagination are unchanged.");
+            await Wait(() => text.FontSize > initialSize && !Read<bool>(reader, "moving") &&
+                !Read<bool>(reader, "committingReaderPinch"), "Pinch out increases TXT font size", 5);
+            SendPinch(-120);
+            await Wait(() => text.FontSize < Math.Round(initialSize * 1.2) && !Read<bool>(reader, "moving"),
+                "Pinch in decreases TXT font size", 5);
+            Require(Call(reader, "SameReaderLocation", location, Call(reader, "CaptureNavigationLocation")!) is true,
+                "Reflowable pinch zoom keeps the source reading location.");
+
+            void SendPinch(int delta) => SendResizeMessage(hwnd, 0x020a, (delta << 16) | 8,
+                PackWheelPoint(paper.PointToScreen(new Point(paper.ActualWidth / 2, paper.ActualHeight / 2))));
+        }
+        finally { await CloseWindow(reader); }
+    }
+
+    private static void VerifyTouchpadPinchCompletion()
+    {
+        var assembly = typeof(MainWindow).Assembly;
+        var handlerType = assembly.GetType("SeaReader.Native.PrecisionTouchpadPinch", throwOnError: true)!;
+        var native = assembly.GetType("SeaReader.Native.PrecisionTouchpadInterop", throwOnError: true)!;
+        double previewScale = 1;
+        var handler = Activator.CreateInstance(handlerType, Members, null,
+            [(nint)0, (nint)0, (Func<Point, Action<double>?>)(_ => null), (Action<double>)(scale => previewScale = scale)], null)!;
+        const uint touchpad = 5, manipulation = 1, ended = 2, cancelled = 4;
+        double appliedScale = 1;
+        Begin();
+        Output(.875f, 0);
+        Require(previewScale == .875 && appliedScale == 1, "Native touchpad motion previews scale before contacts lift.");
+        Output(.75f, ended);
+        ((Action)Call(handler, "CompleteReleasedGesture")!)();
+        Require(appliedScale == .875, "The final contact-up report cannot replace the last visible pinch scale.");
+
+        Begin();
+        Output(1.25f, ended);
+        ((Action)Call(handler, "CompleteReleasedGesture")!)();
+        Require(appliedScale == 1.25, "A completed expansion preserves the zoom-in scale.");
+
+        Begin();
+        Output(.98f, ended);
+        Require(Call(handler, "CompleteReleasedGesture") == null, "A contraction below the gesture threshold leaves magnification unchanged.");
+
+        Begin();
+        Output(.75f, 0);
+        Output(.6f, ended);
+        Output(.6f, cancelled);
+        Require(previewScale == 1 && Call(handler, "CompleteReleasedGesture") == null,
+            "Cancelling a pinch clears the preview and suppresses pending zoom.");
+
+        Begin();
+        Output(.6f, ended);
+        var stale = (Action)Call(handler, "CompleteReleasedGesture")!;
+        Call(handler, "Cancel");
+        stale();
+        Require(appliedScale == 1.25, "Invalidating the gesture suppresses a previously released zoom action.");
+
+        void Begin()
+        {
+            Set(handler, "applyZoom", (Action<double>)(scale => appliedScale = scale));
+            Set(handler, "sawPair", true);
+        }
+
+        void Output(float scale, uint flags)
+        {
+            var transform = Box("ManipulationTransform");
+            Set(transform, "Scale", scale);
+            var arguments = Box("ManipulationArguments");
+            Set(arguments, "Cumulative", transform);
+            var output = Box("InteractionContextOutput2");
+            Set(output, "InteractionId", manipulation);
+            Set(output, "InteractionFlags", flags);
+            Set(output, "InputType", touchpad);
+            Set(output, "Manipulation", arguments);
+            Call(handler, "OnInteractionOutput", (nint)0, output);
+        }
+
+        object Box(string type) => Activator.CreateInstance(native.GetNestedType(type, System.Reflection.BindingFlags.NonPublic)!)!;
+        static void Set(object target, string field, object value) => target.GetType().GetField(field, Members)!.SetValue(target, value);
     }
 
     private static async Task VerifyAuthoredPdfOutline(string scratch)
@@ -1236,6 +1483,28 @@ internal static partial class ReaderStartupSpreadSmoke
                 ReferenceEquals(items, thumbnails.ItemsSource) && Read<string>(reader, "pdfZoom") == zoom && !back.IsVisible,
                 "The nonmodal window has its own HWND and keeps the same owned page view, draft, selection and PDF zoom.");
             CheckWindowPlacement(hwnd, detachedHwnd.Handle);
+
+            var selectedPage = thumbnails.SelectedItem;
+            var applyLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            try
+            {
+                foreach (var (code, title, reattach) in new[]
+                {
+                    ("en", "Page navigation", "Return page navigation to the reader"),
+                    ("ja", "ページナビゲーション", "ページナビゲーションを読書ウィンドウに戻す")
+                })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(detached.Title.StartsWith(title + " · ", StringComparison.Ordinal) &&
+                        System.Windows.Automation.AutomationProperties.GetName(detach) == reattach &&
+                        ReferenceEquals(Window.GetWindow(panel), detached) && ReferenceEquals(thumbnails.SelectedItem, selectedPage) &&
+                        input.IsKeyboardFocused && input.Text == "19" && input.SelectionStart == 1 && input.SelectionLength == 1 &&
+                        Read<string>(reader, "pdfZoom") == zoom && PdfSettled(0),
+                        $"The open PDF navigator updates to {code} without moving the page, focus or draft selection.");
+                }
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
 
             input.Text = "3";
             PressKey(detachedHwnd.Handle, 0x0d);

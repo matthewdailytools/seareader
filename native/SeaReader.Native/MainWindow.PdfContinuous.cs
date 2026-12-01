@@ -184,6 +184,7 @@ public partial class MainWindow
                     view.Margin = new Thickness(0, i == 0 ? 0 : gap, 0, 0);
                 }
                 continuousPdfLeaves[target].Image.Source = targetBitmap;
+                if (committingReaderPinch) RemoveReaderPinchTransform();
                 pdfScrollWindow = window;
                 pdfScrollCenter = target;
                 pdfScrollRequestedOffset = null;
@@ -213,7 +214,7 @@ public partial class MainWindow
             return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) { if (!token.IsCancellationRequested) ShowStatus(error.Message); }
+        catch (Exception error) { if (!token.IsCancellationRequested) ShowStatusError(error, "无法显示当前页面。"); }
         finally
         {
             if (!renderToken.IsCancellationRequested)
@@ -264,7 +265,7 @@ public partial class MainWindow
                 }
             }
             catch (OperationCanceledException) when (renderToken.IsCancellationRequested) { }
-            catch (Exception error) { if (!renderToken.IsCancellationRequested) ShowStatus(error.Message); }
+            catch (Exception error) { if (!renderToken.IsCancellationRequested) ShowStatusError(error, "无法显示相邻页面。"); }
         }
     }
 

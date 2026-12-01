@@ -26,7 +26,7 @@ public partial class MainWindow
     private Task? pdfFacingTextLoad;
 
     private int DisplayedPdfMagnification => pdfZoom == "150" ? 150 : pdfMagnification;
-    private bool SupportsFixedPageMagnification => pdf is PdfBook or ComicPageBook;
+    private bool SupportsFixedPageMagnification => pdf is PdfBook or ComicPageBook or FixedEpubPageBook;
 
     private void UpdatePdfZoomControls()
     {
@@ -256,6 +256,7 @@ public partial class MainWindow
                 PdfFacingPageHost.Margin = authored != null ? new Thickness(0) : new Thickness(PdfDisplayGeometry.FacingGap, 0, 0, 0);
                 ShowPdfLeaf(PdfPageHost, PdfPageImage, PdfSelection, left, sizes.Primary, primary);
                 ShowPdfLeaf(PdfFacingPageHost, PdfFacingImage, PdfFacingSelection, right, sizes.Facing, facing);
+                if (committingReaderPinch) RemoveReaderPinchTransform();
                 SetFixedEpubLinks(PdfSelection, authored?.ReadLinks(primary) ?? []);
                 SetFixedEpubLinks(PdfFacingSelection, authored != null && facing >= 0 ? authored.ReadLinks(facing) : []);
                 if (resetScroll)
@@ -298,7 +299,7 @@ public partial class MainWindow
             return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) { if (!token.IsCancellationRequested) ShowStatus(error.Message); }
+        catch (Exception error) { if (!token.IsCancellationRequested) ShowStatusError(error, "无法显示当前页面。"); }
         finally
         {
             if (!token.IsCancellationRequested && IsPageNavigatorOpen) UpdatePdfThumbnailSelection();
@@ -327,8 +328,9 @@ public partial class MainWindow
         host.Width = size.Width;
         host.Height = size.Height;
         host.Visibility = Visibility.Visible;
-        AutomationProperties.SetName(image, $"第 {page + 1} 页");
-        AutomationProperties.SetName(selection, $"{book?.FormatLabel ?? "PDF"} 第 {page + 1} 页{(pdf is ComicPageBook ? "" : "正文")}");
+        InterfaceLanguage.BindText(image, AutomationProperties.NameProperty, "第 {0} 页", page + 1);
+        InterfaceLanguage.BindText(selection, AutomationProperties.NameProperty,
+            pdf is ComicPageBook ? "{0} 第 {1} 页" : "{0} 第 {1} 页正文", book?.FormatLabel ?? "PDF", page + 1);
     }
 
     private async Task ChangePdfPageAsync(int index, CancellationToken navigationToken = default, bool savePosition = true)
@@ -441,9 +443,10 @@ public partial class MainWindow
 
     private void UpdatePdfSpreadStatus()
     {
-        PdfLayoutStatus.Text = pdfZoom != "spread" ? "" : continuous ? "左右翻页时可显示双页" :
+        var message = pdfZoom != "spread" ? "" : continuous ? "左右翻页时可显示双页" :
             !WantsPdfSpread ? "窗口空间不足，暂用单页" : "";
-        PdfLayoutStatus.Visibility = PdfLayoutStatus.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        InterfaceLanguage.SetText(PdfLayoutStatus, message);
+        PdfLayoutStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async Task<string> LoadPdfViewAsync(string bookId, IPageBook document)
@@ -463,6 +466,6 @@ public partial class MainWindow
     {
         await previous;
         try { await store.SaveBookReaderPreferenceAsync(bookId, LibraryStore.BookPdfViewPreference, view); }
-        catch (Exception error) { if (!closing) ShowStatus(error.Message); }
+        catch (Exception error) { if (!closing) ShowStatusError(error, "无法保存页面显示设置。"); }
     }
 }

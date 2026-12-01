@@ -24,8 +24,8 @@ public partial class MainWindow
     private const double ReaderCaptionTitleGap = 10;
     private const double ReaderCaptionButtonGap = 10;
     private const double ReaderHeaderPopupInset = 8;
-    private const double ReaderCloseButtonInset = 52;
-    private const double ReaderCloseButtonGap = 8;
+    private const double ReaderWindowButtonInset = 12;
+    private const double ReaderWindowButtonGap = 8;
     private const int NonClientMouseMove = 0x00a0;
     private const int NonClientLeftButtonDown = 0x00a1;
     private const int NonClientRightButtonDown = 0x00a4;
@@ -97,8 +97,13 @@ public partial class MainWindow
         }
         readerCaptionButtonsInset = inset;
         CloseReaderWindowButton.HorizontalAlignment = IsReaderFullScreen ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        CloseReaderWindowButton.Margin = IsReaderFullScreen ? new Thickness(0, 10, 12, 0) :
-            new Thickness(12, HasIntegratedReaderCaption ? 5 : 10, 0, 0);
+        MinimizeReaderWindowButton.HorizontalAlignment = CloseReaderWindowButton.HorizontalAlignment;
+        var top = HasIntegratedReaderCaption ? 5 : 10;
+        var minimizeInset = ReaderWindowButtonInset + CloseReaderWindowButton.Width + ReaderWindowButtonGap;
+        CloseReaderWindowButton.Margin = IsReaderFullScreen ? new Thickness(0, top, ReaderWindowButtonInset, 0) :
+            new Thickness(ReaderWindowButtonInset, top, 0, 0);
+        MinimizeReaderWindowButton.Margin = IsReaderFullScreen ? new Thickness(0, top, minimizeInset, 0) :
+            new Thickness(minimizeInset, top, 0, 0);
     }
 
     private void UpdateReaderCaptionArrangement()
@@ -128,8 +133,9 @@ public partial class MainWindow
         ? Math.Max(0, readerCaptionButtonsInset + ReaderCaptionButtonGap - (ReaderSurface.ActualWidth - headerWidth) / 2)
         : 0;
 
-    private double ReaderLeadingCloseInset => HasIntegratedReaderCaption && isDedicatedReader
-        ? CloseReaderWindowButton.Width + ReaderCloseButtonGap : 0;
+    private double ReaderWindowButtonsWidth => CloseReaderWindowButton.Width + MinimizeReaderWindowButton.Width + 2 * ReaderWindowButtonGap;
+
+    private double ReaderLeadingCloseInset => HasIntegratedReaderCaption && isDedicatedReader ? ReaderWindowButtonsWidth : 0;
 
     private double SameRowReaderTitleWidth(double headerWidth)
     {
@@ -143,7 +149,7 @@ public partial class MainWindow
         var tools = HeaderControlsVisible;
         var revealing = tools && ReaderLeadingTools.Visibility != Visibility.Visible;
         var persistentTitle = HasPersistentReaderTitle;
-        var headerInset = !HasIntegratedReaderCaption && isDedicatedReader ? ReaderCloseButtonInset : 12;
+        var headerInset = !HasIntegratedReaderCaption && isDedicatedReader ? ReaderWindowButtonInset + ReaderWindowButtonsWidth : 12;
         ReaderHeader.Margin = new Thickness(headerInset, HasIntegratedReaderCaption ? 0 : 10, headerInset, 0);
         ReaderHeader.Visibility = tools || persistentTitle ? Visibility.Visible : Visibility.Collapsed;
         ReaderHeaderToolsRow.Height = tools && splitReaderCaption ? GridLength.Auto : new GridLength(0);

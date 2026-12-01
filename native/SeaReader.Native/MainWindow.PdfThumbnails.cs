@@ -250,7 +250,7 @@ public partial class MainWindow
     private sealed class PdfPageThumbnail(int index) : INotifyPropertyChanged
     {
         public int Index { get; } = index;
-        public string Label => $"第 {Index + 1} 页";
+        public int PageNumber => Index + 1;
         public BitmapSource? Image { get; private set; }
         public bool IsCurrent { get; private set; }
         internal bool Failed { get; set; }

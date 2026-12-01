@@ -112,7 +112,8 @@ public partial class MainWindow
         try { DragDrop.DoDragDrop(LibraryList, data, effects); }
         catch (Exception error) when (error is ExternalException or InvalidOperationException)
         {
-            SetLibraryStatus(error.Message);
+            System.Diagnostics.Trace.TraceWarning($"Could not drag library books: {error.GetType().Name}");
+            SetLibraryStatus(InterfaceLanguage.KnownMessage(error.Message, "无法拖动所选书籍。"));
         }
         finally
         {

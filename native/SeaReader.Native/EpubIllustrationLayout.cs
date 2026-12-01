@@ -24,15 +24,22 @@ internal static class EpubIllustrationLayout
             VerticalAlignment = VerticalAlignment.Center,
             Stretch = Stretch.Uniform
         };
-        var description = string.IsNullOrWhiteSpace(figure.AlternativeText) ? "插图" : figure.AlternativeText;
-        AutomationProperties.SetName(image, description);
+        var description = figure.AlternativeText;
+        if (string.IsNullOrWhiteSpace(description))
+            InterfaceLanguage.BindText(image, AutomationProperties.NameProperty, "插图");
+        else
+            AutomationProperties.SetName(image, description);
         UIElement content = image;
         if (open != null)
         {
-            var button = new EpubIllustrationButton(figure) { Content = image, IsTabStop = false, ToolTip = "放大插图" };
+            var button = new EpubIllustrationButton(figure) { Content = image, IsTabStop = false };
             button.SetResourceReference(FrameworkElement.StyleProperty, "ReaderIllustrationButton");
             KeyboardNavigation.SetAcceptsReturn(button, true);
-            AutomationProperties.SetName(button, $"放大插图 · {description}");
+            InterfaceLanguage.BindText(button, FrameworkElement.ToolTipProperty, "放大插图");
+            if (string.IsNullOrWhiteSpace(description))
+                InterfaceLanguage.BindText(button, AutomationProperties.NameProperty, "放大插图");
+            else
+                InterfaceLanguage.BindText(button, AutomationProperties.NameProperty, "放大插图 · {0}", description);
             button.Click += open;
             content = button;
         }

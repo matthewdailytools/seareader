@@ -57,12 +57,14 @@ public partial class StudyCardsWindow : Window
         base.OnSourceInitialized(e);
         windowSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
         windowSource?.AddHook(OnWindowMessage);
+        InterfaceLanguage.Changed += RefreshCardLanguage;
     }
 
     protected override void OnClosed(EventArgs e)
     {
         if (windowSource is { IsDisposed: false }) windowSource.RemoveHook(OnWindowMessage);
         windowSource = null;
+        InterfaceLanguage.Changed -= RefreshCardLanguage;
         base.OnClosed(e);
     }
 
@@ -102,22 +104,26 @@ public partial class StudyCardsWindow : Window
         DialogResult = true;
     }
 
-    private void ShowCard(bool announce)
+    private void RefreshCardLanguage() => ShowCard(announce: false, resetScroll: false);
+
+    private void ShowCard(bool announce, bool resetScroll = true)
     {
         var current = cards.Length == 0 ? null : cards[position];
         StudyCardPosition.Text = current == null ? "0 / 0" : $"{position + 1} / {cards.Length}";
-        AutomationProperties.SetName(StudyCardPosition, current == null ? "暂无卡片" : $"第 {position + 1} 张，共 {cards.Length} 张");
+        var positionLabel = current == null ? InterfaceLanguage.Text("暂无卡片") :
+            InterfaceLanguage.Format("第 {0} 张，共 {1} 张", position + 1, cards.Length);
+        AutomationProperties.SetName(StudyCardPosition, positionLabel);
         var isTerm = current is { Annotation: null };
-        var front = isTerm ? "术语" : "摘录";
-        var back = isTerm ? "释义" : "笔记";
+        var front = InterfaceLanguage.Text(isTerm ? "术语" : "摘录");
+        var back = InterfaceLanguage.Text(isTerm ? "释义" : "笔记");
         StudyCardSide.Text = showingBack ? back : front;
-        StudyCardFlipLabel.Text = current == null ? "" : $"翻到{(showingBack ? front : back)}";
+        StudyCardFlipLabel.Text = current == null ? "" : InterfaceLanguage.Format("翻到{0}", showingBack ? front : back);
         AutomationProperties.SetName(FlipStudyCardButton, StudyCardFlipLabel.Text);
-        AutomationProperties.SetHelpText(FlipStudyCardButton, "按 Enter 翻面，按空格前往下一张。");
+        AutomationProperties.SetHelpText(FlipStudyCardButton, InterfaceLanguage.Text("按 Enter 翻面，按空格前往下一张。"));
         StudyCardText.Text = CardText(current);
         AutomationProperties.SetName(StudyCardText, current == null ? StudyCardText.Text :
-            $"第 {position + 1} 张，共 {cards.Length} 张。{StudyCardSide.Text}。{StudyCardText.Text}");
-        StudyCardScroll.ScrollToTop();
+            InterfaceLanguage.Format("{0}。{1}。{2}", positionLabel, StudyCardSide.Text, StudyCardText.Text));
+        if (resetScroll) StudyCardScroll.ScrollToTop();
         PreviousStudyCardButton.IsEnabled = position > 0;
         NextStudyCardButton.IsEnabled = position + 1 < cards.Length;
         FlipStudyCardButton.IsEnabled = current != null;
@@ -128,9 +134,11 @@ public partial class StudyCardsWindow : Window
 
     private string CardText(StudyCard? current)
     {
-        if (current == null) return "保存高亮或笔记后，可以在这里复习。";
-        if (showingBack) return string.IsNullOrWhiteSpace(current.Back) ? "定位原文后，可在笔记面板添加笔记。" : current.Back;
-        return string.IsNullOrWhiteSpace(current.Front) ? "可定位原文查看这条笔记对应的内容。" : current.Front;
+        if (current == null) return InterfaceLanguage.Text("保存高亮或笔记后，可以在这里复习。");
+        if (showingBack) return string.IsNullOrWhiteSpace(current.Back)
+            ? InterfaceLanguage.Text("定位原文后，可在笔记面板添加笔记。") : current.Back;
+        return string.IsNullOrWhiteSpace(current.Front)
+            ? InterfaceLanguage.Text("可定位原文查看这条笔记对应的内容。") : current.Front;
     }
 
     private void OnStudyCardKeyDown(object sender, KeyEventArgs e)

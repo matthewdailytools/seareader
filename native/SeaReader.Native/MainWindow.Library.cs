@@ -36,6 +36,7 @@ public partial class MainWindow
     private bool refreshingLibrarySections;
     private int libraryVisibleLimit = LibraryPageSize;
     private int libraryReloadVersion;
+    private string? libraryRenderedLanguage;
     private int libraryContinueCount;
     private LibrarySearchFocus? librarySearchReturnFocus;
     private LibraryBrowsePosition? librarySearchOpeningHomeViewport;
@@ -93,13 +94,31 @@ public partial class MainWindow
 
     private static bool CanContinueLibraryBook(BookEntry entry) => LibraryWorkflowSettings.CanContinue(entry, entry.ReadingState);
 
-    private void SetLibraryStatus(string message)
+    private void SetLibraryStatusError(Exception error, string fallback)
+    {
+        System.Diagnostics.Trace.TraceWarning($"Library operation failed: {error.GetType().Name}. {fallback}");
+        SetLibraryStatus(InterfaceLanguage.KnownMessage(error.Message, fallback));
+    }
+
+    private void SetLibraryStatus(string message, params object[] arguments)
     {
         if (message.Length != 0 && LibrarySurface.Visibility != Visibility.Visible) return;
-        LibraryStatusText.Text = message;
-        LibraryStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        InterfaceLanguage.SetText(LibraryStatusText, message, arguments);
+        UpdateLibraryStatusVisibility(message.Length != 0);
+    }
+
+    private void UpdateLibraryStatusVisibility(bool hasMessage)
+    {
+        LibraryStatus.Visibility = hasMessage ? Visibility.Visible : Visibility.Collapsed;
         if (LibraryStatus.Visibility == Visibility.Visible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(LibraryStatusText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    private void SetFormattedLibraryStatus(Func<string> message)
+    {
+        if (LibrarySurface.Visibility != Visibility.Visible) return;
+        InterfaceLanguage.SetFormattedText(LibraryStatusText, message);
+        UpdateLibraryStatusVisibility(true);
     }
 
     private void FilterLibrary(bool preserveSelection = false, LibraryBrowsePosition? restore = null,
@@ -138,8 +157,10 @@ public partial class MainWindow
         int visible = homeShelf ? LibraryHomeLimit : libraryVisibleLimit;
         var shown = results.Take(visible).ToArray();
         bool timeline = UsesFinishedTimeline;
-        bool replaced = timeline != (LibraryList.ItemsSource is ListCollectionView) ||
+        bool replaced = libraryRenderedLanguage != InterfaceLanguage.Current ||
+            timeline != (LibraryList.ItemsSource is ListCollectionView) ||
             !LibraryList.Items.OfType<BookEntry>().SequenceEqual(shown);
+        libraryRenderedLanguage = InterfaceLanguage.Current;
         LibraryList.ShowFinishedDates = IsFinishedLibraryShelf;
         LibraryList.ShowResumeProgress = IsContinueLibraryShelf;
         if (replaced)
@@ -158,22 +179,26 @@ public partial class MainWindow
         SetLibraryPreviewTargets(resume.Concat(shown).Concat(annual).Concat(seriesCovers));
         LibrarySeeAll.Visibility = homeShelf && results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         LibraryViewOptionsButton.Visibility = results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        LibraryViewOptionsButton.ToolTip = !IsLibrarySeriesShelf && !homeShelf && results.Length > 1
-            ? "显示方式与排序（Alt+V）" : "显示方式（Alt+V）";
+        InterfaceLanguage.BindText(LibraryViewOptionsButton, ToolTipProperty, !IsLibrarySeriesShelf && !homeShelf && results.Length > 1
+            ? "显示方式与排序（Alt+V）" : "显示方式（Alt+V）");
         LibraryManualHint.Visibility = !IsLibrarySeriesShelf && !homeShelf && !searching && CurrentLibrarySort == "manual" && results.Length > 1
             ? Visibility.Visible : Visibility.Collapsed;
         LibraryMoreButton.Visibility = !homeShelf && results.Length > visible ? Visibility.Visible : Visibility.Collapsed;
         var section = LibrarySections.Items.OfType<LibrarySection>().FirstOrDefault(item => item.Key == librarySectionKey);
-        LibraryViewTitle.Text = LibraryUtilityTitle ?? series?.Name ?? collection?.Name ??
-            (searching && !showSeriesOverview ? "搜索结果" : section?.Label ?? "首页");
-        LibraryCollectionTitle.Text = searching && (collection != null || series != null) ? "搜索结果" :
-            series != null ? "系列卷册" : homeShelf ? "书架" : "书目";
+        var sectionLabel = section?.Label ?? "";
+        if (LibraryUtilityTitle is { } utilityTitle) InterfaceLanguage.SetText(LibraryViewTitle, utilityTitle);
+        else if ((series?.Name ?? collection?.Name) is { } name) LibraryViewTitle.Text = name;
+        else if (searching && !showSeriesOverview) InterfaceLanguage.SetText(LibraryViewTitle, "搜索结果");
+        else InterfaceLanguage.SetText(LibraryViewTitle, section?.Label ?? "首页");
+        InterfaceLanguage.SetText(LibraryCollectionTitle, searching && (collection != null || series != null) ? "搜索结果" :
+            series != null ? "系列卷册" : homeShelf ? "书架" : "书目");
         UpdateLibraryBatchActions();
-        LibraryCount.Text = results.Length > 0 ? $"{results.Length} 本" : "";
+        if (results.Length < 2) InterfaceLanguage.SetText(LibraryCount, results.Length == 0 ? "" : "1 本");
+        else InterfaceLanguage.SetText(LibraryCount, "{0} 本", results.Length);
         EmptyLibrary.Visibility = results.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         LibraryEmptyImport.Visibility = !IsLibrarySeriesShelf && !searching && (collection != null ||
             librarySectionKey is not (LibraryContinueKey or LibraryWantKey or LibraryFinishedKey)) ? Visibility.Visible : Visibility.Collapsed;
-        LibraryEmptyMessage.Text = searching ? "没有匹配的书籍。" : collection != null
+        var emptyMessage = searching ? "没有匹配的书籍。" : collection != null
             ? "导入书籍，或通过其他书卡上的更多菜单加入收藏。"
             : librarySectionKey switch
             {
@@ -181,8 +206,11 @@ public partial class MainWindow
                 LibraryWantKey => "通过书卡上的更多菜单把书标为想读。",
                 LibraryFinishedKey => "顺读到书末，或通过书卡菜单标记为已读完。",
                 _ when books.Count == 0 => "将电子书拖入窗口，或从文件导入。",
-                _ => $"书库中还没有 {section?.Label} 书籍。"
+                _ => null
             };
+        if (emptyMessage != null) InterfaceLanguage.SetText(LibraryEmptyMessage, emptyMessage);
+        else InterfaceLanguage.SetFormattedText(LibraryEmptyMessage, () =>
+            InterfaceLanguage.Format("书库中还没有 {0} 书籍。", InterfaceLanguage.Text(sectionLabel)));
         if ((replaced || restore.HasValue || displayChanged) && anchor is { } position)
             QueueLibraryViewportRestore(position, afterViewportRestored: afterViewportRestored);
     }

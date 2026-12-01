@@ -95,8 +95,8 @@ public partial class MainWindow
         FacingPaper.Visibility = facing ? Visibility.Visible : Visibility.Collapsed;
         FacingTextList.Visibility = facingHasContent ? Visibility.Visible : Visibility.Collapsed;
         FacingPaper.IsHitTestVisible = facingHasContent;
-        AutomationProperties.SetName(TextList, !facing ? "正文" : primaryOnRight ? "右页正文" : "左页正文");
-        AutomationProperties.SetName(FacingTextList, primaryOnRight ? "左页正文" : "右页正文");
+        InterfaceLanguage.BindText(TextList, AutomationProperties.NameProperty, !facing ? "正文" : primaryOnRight ? "右页正文" : "左页正文");
+        InterfaceLanguage.BindText(FacingTextList, AutomationProperties.NameProperty, primaryOnRight ? "左页正文" : "右页正文");
         UpdatePaperGeometry();
     }
 
@@ -184,7 +184,7 @@ public partial class MainWindow
         }
         catch (Exception error)
         {
-            if (!closing) ShowStatus(error.Message);
+            if (!closing) ShowStatusError(error, "无法调整阅读布局。");
         }
         finally
         {
@@ -333,7 +333,7 @@ public partial class MainWindow
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
         catch (Exception error)
         {
-            if (version == spreadRevision && ReferenceEquals(book, opened) && !token.IsCancellationRequested) ShowStatus(error.Message);
+            if (version == spreadRevision && ReferenceEquals(book, opened) && !token.IsCancellationRequested) ShowStatusError(error, "无法调整阅读布局。");
             return false;
         }
     }

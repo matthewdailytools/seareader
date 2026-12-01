@@ -206,7 +206,7 @@ public partial class MainWindow
                 image = rendered;
             }
             catch (OperationCanceledException) { return; }
-            catch (Exception error) { ShowStatus(error.Message); }
+            catch (Exception error) { ShowStatusError(error, "无法为 OCR 显示当前页面。"); }
         }
 
         var dialog = new OcrWindow(store, id, page + 1, image, result => ShowTranslation(this, result))

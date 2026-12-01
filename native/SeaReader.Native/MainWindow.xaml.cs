@@ -101,7 +101,18 @@ public partial class MainWindow : Window
         this.store = store;
         this.startupPaths = startupPaths.ToArray();
         populating = true;
+        if (Application.Current.Resources["Ui.Settings"] == null) InterfaceLanguage.Apply(InterfaceLanguage.Current);
         InitializeComponent();
+        InterfaceLanguage.Changed += RefreshContinueLabels;
+        Closed += (_, _) => InterfaceLanguage.Changed -= RefreshContinueLabels;
+        InterfaceLanguage.Changed += RefreshSearchLanguage;
+        Closed += (_, _) => InterfaceLanguage.Changed -= RefreshSearchLanguage;
+        InterfaceLanguage.Changed += RefreshContentsEntryLanguage;
+        Closed += (_, _) => InterfaceLanguage.Changed -= RefreshContentsEntryLanguage;
+        InterfaceLanguage.Changed += RefreshBookmarkPageLabels;
+        Closed += (_, _) => InterfaceLanguage.Changed -= RefreshBookmarkPageLabels;
+        InterfaceLanguage.Changed += RefreshProgressLanguage;
+        Closed += (_, _) => InterfaceLanguage.Changed -= RefreshProgressLanguage;
         ReaderBookInfoPanel.SeriesBookRequested += OpenReaderSeriesBook;
         InitializeSelectionTools();
         InitializeInlineSelectionTools();
@@ -153,7 +164,7 @@ public partial class MainWindow : Window
             await ReloadLibraryAsync();
             if (startupPaths.Length != 0) await OpenFilesAsync(startupPaths);
         }
-        catch (Exception error) { ShowStatus(error.Message); }
+        catch (Exception error) { ShowStatusError(error, "无法加载书库。"); }
     }
 
     private Task EnsureReaderAppearanceAsync() => readerAppearanceLoad ??= LoadReaderAppearanceAsync();
@@ -270,7 +281,7 @@ public partial class MainWindow : Window
             long? collection = LibrarySurface.IsVisible ? ActiveLibraryCollection?.Id : null;
             BookEntry? completed = null;
             var importedIds = new HashSet<string>(StringComparer.Ordinal);
-            var messages = new List<string>();
+            var failures = new List<(string FileName, string Message)>();
             foreach (var path in files)
             {
                 try
@@ -280,7 +291,12 @@ public partial class MainWindow : Window
                     importedIds.Add(imported.Id);
                     completed = imported;
                 }
-                catch (Exception error) { messages.Add(Path.GetFileName(path) + "：" + error.Message); }
+                catch (Exception error)
+                {
+                    System.Diagnostics.Trace.TraceWarning($"Book import failed: {error.GetType().Name}");
+                    var fallback = error is FileNotFoundException ? "无法找到该书的本地文件。" : "无法导入此文件。";
+                    failures.Add((Path.GetFileName(path), InterfaceLanguage.KnownMessage(error.Message, fallback)));
+                }
             }
             if (completed != null && openLast)
             {
@@ -293,12 +309,27 @@ public partial class MainWindow : Window
                 if (!closing && !openLast && files.Length == 1 && completed is { } single)
                     SelectImportedLibraryBook(single.Id);
             }
-            if (!openLast && importedIds.Count > 0)
-                messages.Insert(0, files.Length == 1 && completed is { } importedBook
-                    ? $"《{GetLibraryDisplay(importedBook).Title}》已导入书库。" : $"{importedIds.Count} 本书已在书库中。");
-            if (messages.Count != 0) ShowStatus(string.Join(Environment.NewLine, messages));
+            var importedCount = openLast ? 0 : importedIds.Count;
+            var importedTitle = !openLast && files.Length == 1 && completed is { } importedBook
+                ? GetLibraryDisplay(importedBook).Title : null;
+            if (!closing && LibrarySurface.IsVisible && (failures.Count > 0 || importedCount > 0))
+            {
+                SetFormattedLibraryStatus(() =>
+                {
+                    var lines = new List<string>();
+                    if (importedTitle != null) lines.Add(InterfaceLanguage.Format("《{0}》已导入书库。", importedTitle));
+                    else if (importedCount > 0) lines.Add(InterfaceLanguage.Format("{0} 本书已在书库中。", importedCount));
+                    foreach (var failure in failures)
+                        lines.Add(InterfaceLanguage.Format("“{0}”：{1}", failure.FileName, InterfaceLanguage.Text(failure.Message)));
+                    return string.Join(Environment.NewLine, lines);
+                });
+            }
         }
-        catch (Exception error) { ShowStatus(error.Message); }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Library import could not complete: {error.GetType().Name}");
+            if (!closing) ShowStatus("导入操作未能完成。");
+        }
         finally { importGate.Release(); }
     }
 
@@ -326,7 +357,7 @@ public partial class MainWindow : Window
     {
         var picker = new OpenFileDialog
         {
-            Title = openInReader ? "打开图书" : "导入文件",
+            Title = openInReader ? InterfaceLanguage.Text("打开图书") : InterfaceLanguage.Text("导入文件"),
             Multiselect = true,
             Filter = BookFormats.FileFilter
         };
@@ -361,7 +392,7 @@ public partial class MainWindow : Window
         moving = true;
         readingGoalsOpeningBook = true;
         RefreshReadingGoalsTracking();
-        ShowStatus("正在打开 " + selected.Display.Title + "…");
+        ShowStatus("正在打开《{0}》…", selected.Display.Title);
         OpeningSpread? opening = null;
         try
         {
@@ -467,7 +498,7 @@ public partial class MainWindow : Window
             if (doublePage)
             {
                 openingSpread = opening = new OpeningSpread();
-                ReaderLoadingText.Text = $"正在打开《{selected.Display.Title}》…";
+                InterfaceLanguage.SetText(ReaderLoadingText, "正在打开《{0}》…", selected.Display.Title);
                 ReaderLoadingSurface.Visibility = Visibility.Visible;
             }
             else ReaderLoadingSurface.Visibility = Visibility.Collapsed;
@@ -529,7 +560,15 @@ public partial class MainWindow : Window
                 await RestoreContinueEntryAsync(selected);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) { if (!token.IsCancellationRequested) ShowStatus(error.Message); }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Book open failed: {error.GetType().Name}");
+            if (!token.IsCancellationRequested)
+            {
+                var fallback = error is FileNotFoundException ? "无法找到该书的本地文件。" : "无法打开这本书。";
+                ShowStatus(InterfaceLanguage.KnownMessage(error.Message, fallback));
+            }
+        }
         finally
         {
             if (opening != null) EndOpeningSpread(opening);
@@ -575,9 +614,10 @@ public partial class MainWindow : Window
         ReaderFontSizeRow.Visibility = ReaderPageLayoutOptions.Visibility = TextAppearancePanel.Visibility =
             pdf == null ? Visibility.Visible : Visibility.Collapsed;
         PdfAppearancePanel.Visibility = pdf != null ? Visibility.Visible : Visibility.Collapsed;
-        AppearanceButton.Content = pdf == null ? "Aa 排版" : "视图";
-        System.Windows.Automation.AutomationProperties.SetName(ZoomPicker,
-            $"{book?.FormatLabel ?? "PDF"} 显示方式");
+        InterfaceLanguage.BindText(AppearanceButton, ContentControl.ContentProperty, pdf == null ? "Aa 排版" : "视图");
+        AppearanceButton.Tag = pdf == null ? null : "FixedPage";
+        InterfaceLanguage.BindText(ZoomPicker, System.Windows.Automation.AutomationProperties.NameProperty,
+            "{0} 显示方式", book?.FormatLabel ?? "PDF");
         UpdatePaperGeometry();
         EncodingMenu.Visibility = epub == null && pdf == null ? Visibility.Visible : Visibility.Collapsed;
         TurnMotionMenu.Visibility = pdf is PdfBook ? Visibility.Collapsed : Visibility.Visible;
@@ -634,14 +674,20 @@ public partial class MainWindow : Window
         LeaveReaderFullScreen();
         FocusLibraryAfterClosingReader();
         try { await ReloadLibraryAsync(); }
-        catch (Exception error) { ShowStatus(error.Message); }
+        catch (Exception error) { ShowStatusError(error, "无法加载书库。"); }
         finally { if (LibrarySurface.IsVisible) ResumeLibraryPreviews(); }
     }
 
-    private void ShowStatus(string message)
+    private void ShowStatusError(Exception error, string fallback)
     {
-        SetLibraryStatus(message);
-        StatusText.Text = message;
+        System.Diagnostics.Trace.TraceWarning($"Reader operation failed: {error.GetType().Name}. {fallback}");
+        ShowStatus(InterfaceLanguage.KnownMessage(error.Message, fallback));
+    }
+
+    private void ShowStatus(string message, params object[] arguments)
+    {
+        SetLibraryStatus(message, arguments);
+        InterfaceLanguage.SetText(StatusText, message, arguments);
         StatusSurface.Visibility = message.Length != 0 && ReaderSurface.Visibility == Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -952,7 +998,7 @@ public partial class MainWindow : Window
             await store.SavePositionAsync(save.Id, save.Position, save.Percent, activity);
             readingWindows?.NotifyReaderPositionSaved();
         }
-        catch (Exception error) { ShowStatus(error.Message); }
+        catch (Exception error) { ShowStatusError(error, "无法保存阅读位置。"); }
     }
 
     private async Task ChangeChapterAsync(int next, int offset = 0, double fraction = 0, TextPageStart? page = null,
@@ -1004,7 +1050,7 @@ public partial class MainWindow : Window
             SaveCurrentPosition();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) { if (!token.IsCancellationRequested && request == chapterLoadVersion) ShowStatus(error.Message); }
+        catch (Exception error) { if (!token.IsCancellationRequested && request == chapterLoadVersion) ShowStatusError(error, "无法加载这一章。"); }
         finally
         {
             if (!session.IsCancellationRequested && ReferenceEquals(reading, session) && request == chapterLoadVersion)
@@ -1730,7 +1776,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            if (ReferenceEquals(book, open) && ReferenceEquals(reading, session)) ShowStatus(error.Message);
+            if (ReferenceEquals(book, open) && ReferenceEquals(reading, session)) ShowStatusError(error, "无法前往所选位置。");
         }
         finally
         {
@@ -2025,7 +2071,7 @@ public partial class MainWindow : Window
             preferenceWrite = readerFlowWrite = SaveReaderFlowAfterAsync(readerFlowWrite, open.Id, preference);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) { if (IsCurrent()) ShowStatus(error.Message); }
+        catch (Exception error) { if (IsCurrent()) ShowStatusError(error, "无法切换阅读方式。"); }
         finally
         {
             if (opening != null) EndOpeningSpread(opening);
@@ -2064,7 +2110,7 @@ public partial class MainWindow : Window
             SaveCurrentPosition();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) { ShowStatus(error.Message); }
+        catch (Exception error) { ShowStatusError(error, "无法用所选编码读取文本。"); }
         finally { if (!token.IsCancellationRequested) moving = false; }
     }
 
@@ -2142,7 +2188,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (navigationToken.IsCancellationRequested) { return false; }
         catch (Exception error)
         {
-            if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session)) ShowStatus(error.Message);
+            if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session)) ShowStatusError(error, "无法前往所选位置。");
             return false;
         }
         finally
@@ -2153,7 +2199,7 @@ public partial class MainWindow : Window
                 try { await RestoreNavigationLocationAsync(origin); }
                 catch (Exception error)
                 {
-                    if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session)) ShowStatus(error.Message);
+                    if (ReferenceEquals(book, opened) && ReferenceEquals(reading, session)) ShowStatusError(error, "无法恢复原来的阅读位置。");
                 }
             }
             if (preservePanelsUntilLocated && ReferenceEquals(deferredNavigationSaveSession, session))
@@ -2248,7 +2294,7 @@ public partial class MainWindow : Window
             await store.RemoveBookmarkAsync(book.Id, selected.Entry.Id);
             await ReloadBookmarksAsync();
         }
-        catch (Exception error) { ShowStatus(error.Message); }
+        catch (Exception error) { ShowStatusError(error, "无法移除书签。"); }
     }
     private void OnTextSelectionChanged(object sender, RoutedEventArgs e)
     {

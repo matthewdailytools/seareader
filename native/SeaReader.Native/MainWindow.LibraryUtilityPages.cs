@@ -41,7 +41,7 @@ public partial class MainWindow
     {
         if (libraryUtilityPage is not (LibraryUtilityPage.Subscriptions or LibraryUtilityPage.Downloads)) return;
         libraryUtilityPage = downloads ? LibraryUtilityPage.Downloads : LibraryUtilityPage.Subscriptions;
-        LibraryViewTitle.Text = LibraryUtilityTitle!;
+        InterfaceLanguage.SetText(LibraryViewTitle, LibraryUtilityTitle!);
     }
 
     private void ShowLibraryUtilityPage(LibraryUtilityPage page, UserControl content, FrameworkElement? launcher)
@@ -62,7 +62,7 @@ public partial class MainWindow
         LibraryUtilityBackButton.Visibility = Visibility.Visible;
         UpdateLibraryUtilitySearchButton(LibraryHeader.ActualWidth < LibraryCompactHeaderWidth);
         LibraryContentScroll.Tag = "utility";
-        LibraryViewTitle.Text = LibraryUtilityTitle!;
+        InterfaceLanguage.SetText(LibraryViewTitle, LibraryUtilityTitle!);
         RefreshLibraryRoutes();
         LibraryUtilityBackButton.Focus();
     }

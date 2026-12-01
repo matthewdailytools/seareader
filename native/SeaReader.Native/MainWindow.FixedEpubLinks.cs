@@ -80,7 +80,7 @@ public partial class MainWindow
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            if (IsCurrentNote()) DisplayFootnoteText("暂时无法读取这条脚注。");
+            if (IsCurrentNote()) DisplayReferenceMessage("暂时无法读取这条脚注。");
         }
 
         bool IsCurrentNote() => !token.IsCancellationRequested && ReferenceEquals(footnoteRequest, request) &&

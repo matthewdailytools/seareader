@@ -95,6 +95,26 @@ internal static partial class ReaderStartupSpreadSmoke
             await ModifiedKey(library, handle, Key.F, ModifierKeys.Control);
             var search = Named<TextBox>(library, "LibrarySearch");
             await Wait(() => search.IsKeyboardFocused, "Ctrl+F focuses the actual library search field in the series index", 5);
+            search.Text = "unknown-series-for-language-test";
+            var seriesState = Named<TextBlock>(library, "LibrarySeriesState");
+            var applyLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            var sidebarSeries = sections.SelectedItem;
+            var seriesRow = (ListBoxItem)sections.ItemContainerGenerator.ContainerFromItem(sidebarSeries);
+            try
+            {
+                applyLanguage.Invoke(null, ["en"]);
+                await Wait(() => seriesState.Text == "No matching series." &&
+                    System.Windows.Automation.AutomationProperties.GetName(seriesRow) == "Series" &&
+                    ReferenceEquals(sections.SelectedItem, sidebarSeries) && search.IsKeyboardFocused,
+                    "The visible series state and same sidebar row switch to English without moving focus", 3);
+                applyLanguage.Invoke(null, ["ja"]);
+                await Wait(() => seriesState.Text == "一致するシリーズはありません。" &&
+                    System.Windows.Automation.AutomationProperties.GetName(seriesRow) == "シリーズ" &&
+                    ReferenceEquals(sections.SelectedItem, sidebarSeries) && search.IsKeyboardFocused,
+                    "The visible series state and same sidebar row switch to Japanese without moving focus", 3);
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
             search.Text = "Zara West";
             await Wait(() => groupList.Items.Count == 1 && Read<string>(groupList.Items[0], "Key") == alternateKey,
                 "Searching by author narrows the series index to the matching same-name group", 6);
@@ -109,8 +129,8 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(Named<TextBlock>(library, "LibraryViewTitle").Text == seriesName &&
                 Named<Button>(library, "LibrarySeriesBackButton").IsVisible,
                 "The volume shelf names the current series and exposes a Back button.");
-            Require(books.Items.OfType<BookEntry>().Select(book => Read<string?>(book, "SeriesVolumeLabel"))
-                .SequenceEqual(["第 1 卷", "第 2 卷", "第 10 卷"]), "Each native shelf item carries its displayed volume number.");
+            Require(books.Items.OfType<BookEntry>().Select(book => Read<string?>(book, "SeriesVolumePosition"))
+                .SequenceEqual(["1", "2", "10"]), "Each native shelf item carries its volume position.");
             var volume = books.Items.OfType<BookEntry>().Single(book => book.Id == second.Id);
             SelectLibraryItem(books, volume);
             var volumeRow = ShelfRow(books, volume.Id);
@@ -167,7 +187,7 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => books.IsVisible && CurrentBookIds().Order(StringComparer.Ordinal).SequenceEqual(allIds),
                 "Leaving Series restores all ordinary shelf items including TXT", 6);
             Require(CurrentBookIds().Contains(standalone.Id) && CurrentBookIds().Contains(text.Id) &&
-                books.Items.OfType<BookEntry>().All(book => string.IsNullOrEmpty(Read<string?>(book, "SeriesVolumeLabel"))),
+                books.Items.OfType<BookEntry>().All(book => string.IsNullOrEmpty(Read<string?>(book, "SeriesVolumePosition"))),
                 "The ordinary shelf includes both standalone formats and uses its regular book labels.");
 
             object Route(string key) => sections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == key);

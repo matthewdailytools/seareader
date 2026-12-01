@@ -103,7 +103,7 @@ internal static partial class KindleDocument
         var original = new FileInfo(bookPath);
         if (original.Name.Length != 64 || original.Name.Any(character => !Uri.IsHexDigit(character)) ||
             original.Directory?.Parent is not { } profile)
-            throw new InvalidDataException("无效的 Kindle 书籍 ID。");
+            throw new InvalidDataException(InterfaceLanguage.Text("无效的 Kindle 书籍 ID。"));
         return Path.Combine(profile.FullName, "kindle-cache-v1", original.Name + ".epub");
     }
 
@@ -111,7 +111,7 @@ internal static partial class KindleDocument
     {
         string assemblyDirectory = Path.GetDirectoryName(typeof(KindleDocument).Assembly.Location) ?? AppContext.BaseDirectory;
         string converter = Path.Combine(assemblyDirectory, "kindle", "mobitool.exe");
-        if (!File.Exists(converter)) throw new InvalidDataException("此安装缺少 Kindle 阅读组件。");
+        if (!File.Exists(converter)) throw new InvalidDataException(InterfaceLanguage.Text("此安装缺少 Kindle 阅读组件。"));
         return converter;
     }
 
@@ -127,7 +127,7 @@ internal static partial class KindleDocument
         {
             await CopyKindleSourceAsync(sourcePath, staged, printReplica: false, ct).ConfigureAwait(false);
             await RunConverterAsync(converter, work, "-e", ct).ConfigureAwait(false);
-            if (!File.Exists(converted)) throw new InvalidDataException("此 Kindle 文件没有可阅读的重排正文。");
+            if (!File.Exists(converted)) throw new InvalidDataException(InterfaceLanguage.Text("此 Kindle 文件没有可阅读的重排正文。"));
             string ready = await NormalizeChaptersAsync(converted, normalized, ct).ConfigureAwait(false);
             await EpubDocument.LoadAsync(ready, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
@@ -243,7 +243,7 @@ internal static partial class KindleDocument
     private static string ReadKindleHeader(ReadOnlySpan<byte> header)
     {
         if (BinaryPrimitives.ReadUInt16BigEndian(header[12..]) != 0)
-            throw new InvalidDataException("此 Kindle 文件使用 DRM 保护。请导入无 DRM 的 MOBI、AZW 或 AZW3 文件。");
+            throw new InvalidDataException(InterfaceLanguage.Text("此 Kindle 文件使用 DRM 保护。请导入无 DRM 的 MOBI、AZW 或 AZW3 文件。"));
         uint version = header.Length >= KindleHeaderSize && header[16..20].SequenceEqual("MOBI"u8)
             ? BinaryPrimitives.ReadUInt32BigEndian(header[36..]) : 1;
         long textLength = BinaryPrimitives.ReadUInt32BigEndian(header[4..]);
@@ -272,7 +272,7 @@ internal static partial class KindleDocument
         start.ArgumentList.Add(StagedSourceName);
         using var process = new Process { StartInfo = start };
         try { process.Start(); }
-        catch (Win32Exception error) { throw new InvalidDataException("无法启动 Kindle 阅读组件。", error); }
+        catch (Win32Exception error) { throw new InvalidDataException(InterfaceLanguage.Text("无法启动 Kindle 阅读组件。"), error); }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(3));
@@ -291,7 +291,7 @@ internal static partial class KindleDocument
             throw new InvalidDataException("Kindle 文件解析超时。");
         }
         if (process.ExitCode != 0)
-            throw new InvalidDataException("无法解析此 Kindle 文件。请检查文件是否损坏或带有 DRM 保护。");
+            throw new InvalidDataException(InterfaceLanguage.Text("无法解析此 Kindle 文件。请检查文件是否损坏或带有 DRM 保护。"));
     }
 }
 

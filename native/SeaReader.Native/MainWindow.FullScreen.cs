@@ -157,7 +157,11 @@ public partial class MainWindow
                     FocusReadingSurface();
             }
         }
-        catch (Exception error) { if (ReferenceEquals(book, opened) && !closing) ShowStatus(error.Message); }
+        catch (Exception error)
+        {
+            if (ReferenceEquals(book, opened) && !closing)
+                ShowStatusError(error, entering ? "暂时无法进入全屏。" : "暂时无法恢复窗口。");
+        }
         finally
         {
             if (!finishStarted && resize != null && ReferenceEquals(readerResize, resize)) ResetNativeReaderResize();

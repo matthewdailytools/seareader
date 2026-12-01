@@ -99,9 +99,13 @@ public partial class MainWindow
             FilterLibrary(preserveSelection: !revealMovedBook);
             if (!revealMovedBook || ManualReorderShelf != shelf) return;
             FocusReorderedLibraryBook(bookId, from);
-            SetLibraryStatus($"《{order[from].Display.Title}》已移到第 {position + 1} 位。");
+            SetLibraryStatus("《{0}》已移到第 {1} 位。", order[from].Display.Title, position + 1);
         }
-        catch (Exception error) { if (!closing) SetLibraryStatus(error.Message); }
+        catch (Exception error)
+        {
+            Trace.TraceWarning($"Could not reorder library books: {error.GetType().Name}");
+            if (!closing) SetLibraryStatus(InterfaceLanguage.KnownMessage(error.Message, "无法调整书籍顺序。"));
+        }
         finally { libraryOrganizationGate.Release(); }
     }
 
@@ -124,7 +128,7 @@ public partial class MainWindow
         int index = Array.FindIndex(order, book => book.Id == entry.Id);
         if (index < 0 || order.Length < 2) return;
 
-        var move = new MenuItem { Header = "调整顺序" };
+        var move = new MenuItem { Header = InterfaceLanguage.Text("调整顺序") };
         AddMove("移到开头", LibraryMove.First, index > 0);
         AddMove("前移一位", LibraryMove.Earlier, index > 0, "Ctrl+↑");
         AddMove("后移一位", LibraryMove.Later, index < order.Length - 1, "Ctrl+↓");
@@ -134,7 +138,7 @@ public partial class MainWindow
 
         void AddMove(string label, LibraryMove direction, bool enabled, string gesture = "")
         {
-            var action = new MenuItem { Header = label, IsEnabled = enabled, InputGestureText = gesture };
+            var action = new MenuItem { Header = InterfaceLanguage.Text(label), IsEnabled = enabled, InputGestureText = gesture };
             action.Click += async (_, _) => await QueueManualLibraryMove(shelf, entry.Id, direction);
             move.Items.Add(action);
         }

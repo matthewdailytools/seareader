@@ -18,6 +18,11 @@ internal enum EpubReadingFlow { Auto, Paginated, ScrolledDocument, ScrolledConti
 
 public sealed record EpubChapter(string Title, string Href)
 {
+    internal int? GeneratedNumber { get; init; }
+    internal string? GeneratedTitleTemplate { get; init; }
+    internal string DisplayTitle => GeneratedNumber is int number
+        ? InterfaceLanguage.Format(GeneratedTitleTemplate ?? "第 {0} 章", number) : Title;
+
     internal FixedEpubPageSide SpreadSide { get; init; } = FixedEpubPageSide.Auto;
     internal FixedEpubSpreadPolicy SpreadPolicy { get; init; } = FixedEpubSpreadPolicy.Auto;
     internal EpubReadingFlow ReadingFlow { get; init; } = EpubReadingFlow.Auto;
@@ -176,6 +181,8 @@ public sealed partial class EpubDocument : IChapterBook
                 {
                     chapters.Add(new EpubChapter(page.Title, page.Path)
                     {
+                        GeneratedNumber = labels.ContainsKey(page.Path) ? null : chapters.Count + 1,
+                        GeneratedTitleTemplate = "第 {0} 页",
                         SpreadSide = page.Side,
                         SpreadPolicy = page.SpreadPolicy
                     });
@@ -206,6 +213,7 @@ public sealed partial class EpubDocument : IChapterBook
                         if (isReflowable) readingFlow = defaultFlow;
                         chapters.Add(new EpubChapter(labels.GetValueOrDefault(item.Path) ?? $"第 {chapters.Count + 1} 章", item.Path)
                         {
+                            GeneratedNumber = labels.ContainsKey(item.Path) ? null : chapters.Count + 1,
                             SpreadSide = ReadSpreadSide(properties),
                             SpreadPolicy = ReadOverride(properties, "rendition:spread-", ParseSpread) ?? defaultSpread,
                             ReadingFlow = isReflowable

@@ -27,14 +27,20 @@ public partial class MainWindow
             if (closing || !button.IsVisible || button.ContextMenu?.IsOpen == true) return;
 
             var menu = CreateLibraryOptionsMenu(button);
+            AddLibraryOptionGroup(menu, "界面语言", InterfaceLanguage.Current, value =>
+            {
+                QueueLibraryPreference(InterfaceLanguage.Preference, value);
+                InterfaceLanguage.Apply(value);
+                _ = ReloadLibraryAsync();
+            }, InterfaceLanguage.Choices);
             if (ReferenceEquals(button, LibraryMoreToolsButton))
             {
                 PlaceLibraryMenuInWindow(menu, button, alignRight: true);
                 var ocr = new MenuItem
                 {
-                    Header = "图片文字识别…",
                     Style = (Style)LibrarySurface.FindResource("LibraryOptionsChoice")
                 };
+                InterfaceLanguage.BindText(ocr, HeaderedItemsControl.HeaderProperty, "图片文字识别…");
                 ocr.Click += (_, args) =>
                 {
                     menu.IsOpen = false;
@@ -55,7 +61,7 @@ public partial class MainWindow
         }
         catch (InvalidOperationException error)
         {
-            if (!closing) SetLibraryStatus(error.Message);
+            if (!closing) SetLibraryStatusError(error, "无法加载书库设置。");
         }
     }
 
@@ -99,15 +105,22 @@ public partial class MainWindow
     private void AddLibraryOptionGroup(ContextMenu menu, string title, string selected, Action<string> apply,
         params (string Label, string Value)[] options)
     {
-        menu.Items.Add(new MenuItem { Header = title, Style = (Style)LibrarySurface.FindResource("LibraryOptionsHeading") });
+        var heading = new MenuItem { Style = (Style)LibrarySurface.FindResource("LibraryOptionsHeading") };
+        InterfaceLanguage.BindText(heading, HeaderedItemsControl.HeaderProperty, title);
+        menu.Items.Add(heading);
+        var languageMenu = title == "界面语言";
         foreach (var (label, value) in options)
         {
             var choice = new MenuItem
             {
-                Header = label, IsCheckable = true, IsChecked = value == selected,
+                IsCheckable = true, IsChecked = value == selected,
                 Style = (Style)LibrarySurface.FindResource("LibraryOptionsChoice")
             };
-            AutomationProperties.SetName(choice, $"{title}，{label}");
+            if (languageMenu) choice.Header = label;
+            else InterfaceLanguage.BindText(choice, HeaderedItemsControl.HeaderProperty, label);
+            InterfaceLanguage.BindFormattedText(choice, AutomationProperties.NameProperty,
+                () => InterfaceLanguage.Format("{0}，{1}", InterfaceLanguage.Text(title),
+                    languageMenu ? label : InterfaceLanguage.Text(label)));
             choice.Click += (_, _) => apply(value);
             menu.Items.Add(choice);
         }

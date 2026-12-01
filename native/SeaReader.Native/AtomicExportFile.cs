@@ -8,7 +8,7 @@ internal static class AtomicExportFile
     {
         token.ThrowIfCancellationRequested();
         var destination = Path.GetFullPath(path);
-        var directory = Path.GetDirectoryName(destination) ?? throw new ArgumentException("请选择文件路径。", nameof(path));
+        var directory = Path.GetDirectoryName(destination) ?? throw new ArgumentException(InterfaceLanguage.Text("请选择文件路径。"), nameof(path));
         var temporary = Path.Combine(directory, $".seareader-{kind}-{Guid.NewGuid():N}.tmp");
         bool created = false;
         try

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.Cryptography;
@@ -18,6 +19,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        bool languageLoaded = false;
         try
         {
             string data = Path.GetFullPath(Environment.GetEnvironmentVariable("SEAREADER_DATA_DIR")
@@ -38,11 +40,19 @@ public partial class App : Application
 
             var store = new LibraryStore(data);
             await store.InitializeAsync();
+            InterfaceLanguage.Apply(await store.GetPreferenceAsync(InterfaceLanguage.Preference));
+            languageLoaded = true;
             var windows = new ReaderWindowManager(store);
             ShutdownMode = ShutdownMode.OnLastWindowClose;
             var resume = files.Length == 0 ? await ReadStartupBookAsync(store) : null;
             _ = ReceiveFilesAsync(channel, windows, Dispatcher, closing.Token);
-            if (resume != null && await windows.OpenReaderAsync(resume)) return;
+            if (resume != null)
+            {
+                // The window manager already shows the library if opening the book fails.
+                // Closing the reader during startup should let WPF exit normally.
+                await windows.OpenReaderAsync(resume);
+                return;
+            }
             if (Dispatcher.HasShutdownStarted) return;
 
             var library = windows.ShowLibrary();
@@ -50,7 +60,10 @@ public partial class App : Application
         }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, "SeaReader", MessageBoxButton.OK, MessageBoxImage.Error);
+            Trace.TraceError($"SeaReader could not start: {error}");
+            var language = languageLoaded ? InterfaceLanguage.Current : CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            MessageBox.Show(InterfaceLanguage.Text("SeaReader 无法启动，请重新打开应用。", language),
+                "SeaReader", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }

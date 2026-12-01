@@ -27,8 +27,11 @@ public sealed class FixedEpubLinkLayer : Panel
         foreach (var link in links)
         {
             var button = new LinkButton(link) { Template = EmptyTemplate, FocusVisualStyle = null };
-            AutomationProperties.SetName(button, link.Title);
-            if (link.Footnote != null) AutomationProperties.SetHelpText(button, "打开脚注");
+            if (!string.IsNullOrWhiteSpace(link.Title)) AutomationProperties.SetName(button, link.Title);
+            else if (link.Target is { } target)
+                InterfaceLanguage.BindText(button, AutomationProperties.NameProperty, "前往第 {0} 页", target.Page + 1);
+            else InterfaceLanguage.BindText(button, AutomationProperties.NameProperty, "打开脚注");
+            if (link.Footnote != null) InterfaceLanguage.BindText(button, AutomationProperties.HelpTextProperty, "打开脚注");
             button.GotKeyboardFocus += (_, _) =>
             {
                 LinkFocused?.Invoke(link);

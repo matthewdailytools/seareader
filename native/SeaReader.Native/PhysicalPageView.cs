@@ -36,12 +36,13 @@ internal sealed class PhysicalPageView : Grid
         }
 
         Image = new Image { Stretch = Stretch.Fill };
-        AutomationProperties.SetName(Image, $"第 {page + 1} 页");
+        InterfaceLanguage.BindText(Image, AutomationProperties.NameProperty, "第 {0} 页", page + 1);
         Children.Add(Image);
 
         Selection = new PdfSelectionLayer();
         InputMethod.SetIsInputMethodEnabled(Selection, false);
-        AutomationProperties.SetName(Selection, $"{(authored ? "EPUB" : "PDF")} 第 {page + 1} 页正文");
+        InterfaceLanguage.BindText(Selection, AutomationProperties.NameProperty,
+            "{0} 第 {1} 页正文", authored ? "EPUB" : "PDF", page + 1);
         Children.Add(Selection);
 
         Links = new FixedEpubLinkLayer { IsHitTestVisible = false };

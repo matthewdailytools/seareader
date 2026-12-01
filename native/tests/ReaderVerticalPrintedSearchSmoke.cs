@@ -82,6 +82,22 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => !jumpPanel.IsVisible && host.IsKeyboardFocusWithin, "Esc closes the original-page editor and restores reading focus", 5);
 
             await FocusPrintChoice(inSearch: true, second: false);
+            var originalResult = searchChoices.SelectedItem;
+            var language = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            try
+            {
+                foreach (var (code, prefix) in new[] { ("en", "Original page “"), ("ja", "原書ページ「") })
+                {
+                    language.Invoke(null, [code]);
+                    await Wait(() => originalResult != null && SelectedAndFocused(searchChoices, originalResult) &&
+                        searchChoices.ItemContainerGenerator.ContainerFromItem(originalResult) is ListBoxItem row &&
+                        Descendants(row).OfType<TextBlock>().Any(label => label.Text.StartsWith(prefix, StringComparison.Ordinal)) &&
+                        Equals(origin, Call(reader, "CaptureNavigationLocation")),
+                        $"The visible original-page result switches to {code} in place", 4);
+                }
+            }
+            finally { language.Invoke(null, ["zh-CN"]); }
             await CancelBeforeBrowserAdmission("Esc closes Ctrl+F with a printed-page jump queued", searchPanel,
                 () => PressKey(hwnd, 0x1b), () => !searchPanel.IsVisible && host.IsKeyboardFocusWithin);
 

@@ -73,7 +73,7 @@ internal static partial class KindleDocument
             await CopyKindleSourceAsync(source, staged, printReplica: true, ct).ConfigureAwait(false);
             // Dump raw records instead of running the MOBI markup and link reconstruction pipeline.
             await RunConverterAsync(converter, work, "-d", ct).ConfigureAwait(false);
-            if (!File.Exists(rawPath)) throw new InvalidDataException("无法读取 Kindle Print Replica 正文。");
+            if (!File.Exists(rawPath)) throw new InvalidDataException(InterfaceLanguage.Text("无法读取 Kindle Print Replica 正文。"));
             await ExtractReplicaPdfAsync(rawPath, pdfPath, ct).ConfigureAwait(false);
             await PdfBook.OpenAsync(pdfPath, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
@@ -103,7 +103,7 @@ internal static partial class KindleDocument
             throw new InvalidDataException("Kindle Print Replica 的文件头无效。");
         uint tableCount = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(4));
         if (tableCount == 0) throw new InvalidDataException("Kindle Print Replica 缺少正文表。");
-        if (tableCount > 1) throw new InvalidDataException("此 Kindle Print Replica 包含多个正文表，暂无法确定应打开的 PDF。");
+        if (tableCount > 1) throw new InvalidDataException(InterfaceLanguage.Text("此 Kindle Print Replica 包含多个正文表，暂无法确定应打开的 PDF。"));
 
         uint sectionCount = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(8));
         long tableEnd = headerLength + (long)sectionCount * sectionEntryLength;
@@ -139,7 +139,7 @@ internal static partial class KindleDocument
             if (section == primary && !pdf)
                 throw new InvalidDataException("Kindle Print Replica 的主正文不是 PDF。");
             if (section != primary && pdf)
-                throw new InvalidDataException("此 Kindle Print Replica 包含多个 PDF，暂无法确定应打开的正文。");
+                throw new InvalidDataException(InterfaceLanguage.Text("此 Kindle Print Replica 包含多个 PDF，暂无法确定应打开的正文。"));
         }
 
         raw.Position = primary.Offset;

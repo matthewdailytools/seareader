@@ -110,8 +110,51 @@ internal static partial class ReaderStartupSpreadSmoke
             var origin = PagedLeaf();
             var originSource = CurrentSource();
             await CheckChapterUi(0);
+            var language = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage", throwOnError: true)!;
+            var applyLanguage = language.GetMethod("Apply",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            try
+            {
+                foreach (var (code, expectedChapter, expectedPage) in new[]
+                {
+                    ("en", $"Chapter 1 / {headings.Length}", "Page "),
+                    ("ja", $"第 1 / {headings.Length} 章", "ページ")
+                })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Call(reader, "UpdateFlowButton");
+                    Call(reader, "UpdatePageEdgeControls");
+                    Require(chapterProgress.Text.StartsWith(expectedChapter, StringComparison.Ordinal) &&
+                        pageFolio.Content is string folio && folio.Contains(expectedPage, StringComparison.Ordinal) &&
+                        chapterTitle.Text == headings[0] && CurrentSource() == originSource && PagedLeaf() == origin,
+                        $"The {code} folios show the same TXT leaf and original chapter title.");
+                    Require(System.Windows.Automation.AutomationProperties.GetName(next) ==
+                        (code == "en" ? "Next page, right edge" : "次のページ、右端") &&
+                        contentsButton.ToolTip is string hint &&
+                        hint.StartsWith(code == "en" ? "Find chapters" : "Ctrl+T で章を", StringComparison.Ordinal),
+                        $"The {code} reading toolbar uses localized page edges and contents instructions.");
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+                Call(reader, "UpdateFlowButton");
+                Call(reader, "UpdatePageEdgeControls");
+            }
 
             var entries = await OpenContents(current: 0);
+            try
+            {
+                foreach (var (code, heading) in new[] { ("en", "Automatic contents"), ("ja", "自動目次") })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(contentsHeading.Text == heading && ReferenceEquals(contents.SelectedItem, entries[0]) &&
+                        contents.IsKeyboardFocusWithin && CurrentSource() == originSource &&
+                        Read<string>(entries[0], "Title") == headings[0],
+                        $"The open generated contents switches to {code}, retaining its original heading, selection, focus and location.");
+                }
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
             var indexScan = Read<Task>(Read<object>(reader, "novelContentsIndex"), "Item3");
             Require(indexScan.IsCompletedSuccessfully, "The actual Contents action uses the completed per-document chapter scan.");
             SelectLibraryItem(contents, entries[1]);
@@ -209,6 +252,26 @@ internal static partial class ReaderStartupSpreadSmoke
                     reader.OwnedWindows.Cast<Window>().Contains(detached) && ReferenceEquals(contents.SelectedItem, target) &&
                     CurrentSource() == before && PagedLeaf() == paper,
                     "Detaching TXT keeps the same chapter list, selection, exact text leaf and owner HWND.");
+                try
+                {
+                    foreach (var (code, windowTitle, reattach) in new[]
+                    {
+                        ("en", "Contents", "Return contents to the reader"),
+                        ("ja", "目次", "目次を読書ウィンドウに戻す")
+                    })
+                    {
+                        applyLanguage.Invoke(null, [code]);
+                        Require(detached.Title.StartsWith(windowTitle + " · ", StringComparison.Ordinal) &&
+                            System.Windows.Automation.AutomationProperties.GetName(detach) == reattach &&
+                            ReferenceEquals(Window.GetWindow(panel), detached) && contents.IsKeyboardFocusWithin &&
+                            ReferenceEquals(contents.SelectedItem, target) && CurrentSource() == before,
+                            $"The detached Contents updates its {code} labels without moving focus, selection, or reading position.");
+                    }
+                }
+                finally
+                {
+                    applyLanguage.Invoke(null, ["zh-CN"]);
+                }
 
                 PressKey(detachedHwnd.Handle, 0x0d);
                 await Wait(() => Settled() && CurrentSource() == offsets[targetIndex] && back.IsVisible && detached.IsVisible &&

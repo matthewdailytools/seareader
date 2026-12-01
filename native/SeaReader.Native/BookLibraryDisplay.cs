@@ -15,7 +15,7 @@ public sealed class BookLibraryDisplay : INotifyPropertyChanged
 
     public string Title { get; private set; }
     public string Author { get; private set; } = "";
-    public string ResumeLabel { get; private set; } = "在读";
+    public string ResumeLabel { get; private set; } = InterfaceLanguage.Text("在读");
     public BitmapSource? Cover { get; private set; }
     internal bool DetailsChecked { get; private set; }
 

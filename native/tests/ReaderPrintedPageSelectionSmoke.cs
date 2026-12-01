@@ -75,7 +75,6 @@ internal static partial class ReaderStartupSpreadSmoke
                 "The two identical original page labels identify different chapters in order.");
             PressKey(hwnd, 0x28); // VK_DOWN from the real query box enters the printed result list.
             await Wait(() => SelectedAndFocused(first), "Native Down focuses the first printed result", 5);
-
             var exposedChoice = false;
             void Observe(object? sender, EventArgs args) => exposedChoice |= Read<int>(reader, "chapter") != 0 ||
                 Read<bool>(reader, "continuous") || Read<object?>(reader, "returnLocation") != null;
@@ -106,6 +105,33 @@ internal static partial class ReaderStartupSpreadSmoke
                 CompositionTarget.Rendering -= Observe;
             }
 
+            var language = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage", throwOnError: true)!;
+            var applyLanguage = language.GetMethod("Apply",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            var selectedRow = (ListBoxItem)results.ItemContainerGenerator.ContainerFromItem(second);
+            var rowLabel = Descendants(selectedRow).OfType<TextBlock>().Single(block => block.Name == "PrintedPageChoiceText");
+            try
+            {
+                foreach (var (code, label, chapterLabel) in new[]
+                {
+                    ("en", "Original page number", "Chapter 3"),
+                    ("ja", "原書のページ番号", "第 3 章")
+                })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(System.Windows.Automation.AutomationProperties.GetName(query) == label &&
+                        SelectedAndFocused(second) && query.Text == "ix" &&
+                        rowLabel.Text == $"ix · Repeated section · {chapterLabel}" && Equals(rowLabel.ToolTip, rowLabel.Text) &&
+                        Equals(Call(reader, "CaptureNavigationLocation"), origin),
+                        $"The original page picker switches to {code} without renaming the original label, replacing the selection or navigating.");
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+            }
+
+            await reader.Dispatcher.InvokeAsync(reader.UpdateLayout, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             PressKey(hwnd, 0x0d);
             await Wait(() => !Busy() && !panel.IsVisible && body.IsKeyboardFocusWithin && Read<int>(reader, "chapter") == 2 &&
                 CurrentLeaf(2).Text.StartsWith("C3-PAGE", StringComparison.Ordinal) && back.IsVisible && !forward.IsVisible,
@@ -136,6 +162,9 @@ internal static partial class ReaderStartupSpreadSmoke
         using (var input = navigation.Open()) document = XDocument.Load(input);
         XNamespace xhtml = "http://www.w3.org/1999/xhtml";
         XNamespace epub = "http://www.idpf.org/2007/ops";
+        foreach (var link in document.Descendants(xhtml + "a").Where(link =>
+            (string?)link.Attribute("href") is "two.xhtml" or "three.xhtml"))
+            link.Value = "Repeated section";
         document.Root!.Element(xhtml + "body")!.Add(new XElement(xhtml + "nav", new XAttribute(epub + "type", "page-list"),
             new XElement(xhtml + "ol", new[] { "two.xhtml", "three.xhtml" }.Select(href =>
                 new XElement(xhtml + "li", new XElement(xhtml + "a", new XAttribute("href", href), "ix"))))));

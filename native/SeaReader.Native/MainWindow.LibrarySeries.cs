@@ -9,10 +9,7 @@ public partial class MainWindow
 {
     private const string LibrarySeriesKey = "series";
 
-    private sealed record LibrarySeriesCard(string Key, string Name, string Author, int Count, BookEntry[] CoverBooks)
-    {
-        public string CountLabel => $"{Count} 卷";
-    }
+    private sealed record LibrarySeriesCard(string Key, string Name, string Author, int Count, BookEntry[] CoverBooks);
 
     private IReadOnlyList<LibrarySeriesShelf> librarySeriesShelves = [];
     private string? activeLibrarySeriesKey;
@@ -98,7 +95,7 @@ public partial class MainWindow
         var byId = books.ToDictionary(book => book.Id, StringComparer.Ordinal);
         foreach (var volume in shelf.Volumes)
             if (byId.TryGetValue(volume.BookId, out var book))
-                yield return book with { SeriesVolumeLabel = volume.Position == null ? null : $"第 {volume.Position} 卷" };
+                yield return book with { SeriesVolumePosition = volume.Position };
     }
 
     private BookEntry[] RefreshLibrarySeriesCards(string query, LibraryBrowsePosition? position)
@@ -123,10 +120,10 @@ public partial class MainWindow
         if (selected != null && LibrarySeriesCards.Items.OfType<LibrarySeriesCard>().FirstOrDefault(card => card.Key == selected) is { } card)
             LibrarySeriesCards.SelectedItem = card;
 
-        LibrarySeriesState.Text = cards.Length > 0 ? "" :
+        InterfaceLanguage.SetText(LibrarySeriesState, cards.Length > 0 ? "" :
             librarySeriesLookup != null ? "正在整理系列…" :
             librarySeriesLoadFailed ? "暂时无法加载系列。请返回后重新打开。" :
-            !librarySeriesLoaded ? "" : query.Length != 0 ? "没有匹配的系列。" : "书库中还没有带系列信息的 EPUB。";
+            !librarySeriesLoaded ? "" : query.Length != 0 ? "没有匹配的系列。" : "书库中还没有带系列信息的 EPUB。");
         LibrarySeriesMoreButton.Visibility = matching.Length > cards.Length ? Visibility.Visible : Visibility.Collapsed;
         return cards.SelectMany(card => card.CoverBooks).ToArray();
 

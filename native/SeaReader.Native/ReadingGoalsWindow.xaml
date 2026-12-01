@@ -63,16 +63,16 @@
             <StackPanel Margin="20,18,20,6" MaxWidth="780">
                 <Border Style="{StaticResource GoalsSection}">
                     <StackPanel>
-                        <TextBlock Text="今日阅读" Style="{StaticResource SectionHeading}"/>
+                        <TextBlock Text="{DynamicResource Ui.Label022}" Style="{StaticResource SectionHeading}"/>
                         <TextBlock x:Name="TodayReading" FontSize="24" FontWeight="SemiBold"
                                    TextWrapping="Wrap" Margin="0,4,0,10"/>
                         <ProgressBar x:Name="TodayProgress" Style="{StaticResource GoalProgress}"
-                                     AutomationProperties.Name="今日阅读目标完成比例"/>
+                                     AutomationProperties.Name="{DynamicResource Ui.Copy225}"/>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource GoalsSection}">
                     <StackPanel>
-                        <TextBlock Text="最近七天" Style="{StaticResource SectionHeading}"/>
+                        <TextBlock Text="{DynamicResource Ui.Label025}" Style="{StaticResource SectionHeading}"/>
                         <ItemsControl x:Name="WeekDays" Margin="0,9,0,9">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -100,19 +100,19 @@
                 </Border>
                 <Border Style="{StaticResource GoalsSection}">
                     <StackPanel>
-                        <TextBlock Text="今年读完" Style="{StaticResource SectionHeading}"/>
+                        <TextBlock Text="{DynamicResource Ui.Copy037}" Style="{StaticResource SectionHeading}"/>
                         <TextBlock x:Name="AnnualReading" FontSize="20" FontWeight="SemiBold"
                                    TextWrapping="Wrap" Margin="0,4,0,10"/>
                         <ProgressBar x:Name="AnnualProgress" Style="{StaticResource GoalProgress}"
-                                     AutomationProperties.Name="年度读完目标完成比例"/>
+                                     AutomationProperties.Name="{DynamicResource Ui.Copy227}"/>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource GoalsSection}">
                     <StackPanel>
-                        <CheckBox x:Name="EnableReadingGoals" Content="记录阅读时间" MinHeight="28" Style="{DynamicResource LibraryCheckBox}"/>
-                        <TextBlock Text="启用后开始累计本机阅读时间。离开阅读窗口、最小化或连续 5 分钟未操作时暂停计时。"
+                        <CheckBox x:Name="EnableReadingGoals" Content="{DynamicResource Ui.Label029}" MinHeight="28" Style="{DynamicResource LibraryCheckBox}"/>
+                        <TextBlock Text="{DynamicResource Ui.Copy030}"
                                    Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap" Margin="0,3,0,8"/>
-                        <Expander x:Name="GoalsSettingsExpander" Header="目标设置" Foreground="{DynamicResource LibraryInk}">
+                        <Expander x:Name="GoalsSettingsExpander" Header="{DynamicResource Ui.GoalSettings}" Foreground="{DynamicResource LibraryInk}">
                             <StackPanel Margin="0,6,0,0">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -123,18 +123,18 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-                                    <Label x:Name="DailyMinutesLabel" Content="每日目标（分钟）"
+                                    <Label x:Name="DailyMinutesLabel" Content="{DynamicResource Ui.Label027}"
                                            Target="{Binding ElementName=DailyMinutesInput}" Padding="0,0,8,0"
                                            VerticalAlignment="Center" Foreground="{DynamicResource LibraryInk}"/>
                                     <TextBox x:Name="DailyMinutesInput" Grid.Column="1" Style="{StaticResource GoalNumberInput}"
                                              AutomationProperties.LabeledBy="{Binding ElementName=DailyMinutesLabel}"/>
-                                    <Label x:Name="AnnualBooksLabel" Content="年度目标（本）" Target="{Binding ElementName=AnnualBooksInput}"
+                                    <Label x:Name="AnnualBooksLabel" Content="{DynamicResource Ui.Label028}" Target="{Binding ElementName=AnnualBooksInput}"
                                            Grid.Row="1" Padding="0,6,8,0" VerticalAlignment="Center" Foreground="{DynamicResource LibraryInk}"/>
                                     <TextBox x:Name="AnnualBooksInput" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0"
                                              Style="{StaticResource GoalNumberInput}"
                                              AutomationProperties.LabeledBy="{Binding ElementName=AnnualBooksLabel}"/>
                                 </Grid>
-                                <CheckBox x:Name="IncludePdfReading" Content="将 PDF 纳入阅读计时" Margin="0,6,0,0"
+                                <CheckBox x:Name="IncludePdfReading" Content="{DynamicResource Ui.Label030}" Margin="0,6,0,0"
                                           MinHeight="28" Style="{DynamicResource LibraryCheckBox}"/>
                             </StackPanel>
                         </Expander>
@@ -145,11 +145,11 @@
         <Border Grid.Row="1" Background="{DynamicResource LibraryCanvas}" BorderBrush="{DynamicResource LibraryRule}"
                 BorderThickness="0,1,0,0" Padding="20,10">
             <StackPanel MaxWidth="780">
-                <TextBlock x:Name="SettingsStatus" Margin="0,0,0,8" TextWrapping="Wrap" Text="正在读取阅读目标…"
+                <TextBlock x:Name="SettingsStatus" Margin="0,0,0,8" TextWrapping="Wrap" Text="{DynamicResource Ui.Label122}"
                            AutomationProperties.LiveSetting="Polite"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="CancelReadingGoalsButton" Style="{StaticResource GoalButton}" Content="返回书库" Click="OnBack"/>
-                    <Button x:Name="SaveReadingGoalsButton" Style="{StaticResource GoalButton}" Content="保存" Margin="8,0,0,0"
+                    <Button x:Name="CancelReadingGoalsButton" Style="{StaticResource GoalButton}" Content="{DynamicResource Ui.ReturnToLibrary}" Click="OnBack"/>
+                    <Button x:Name="SaveReadingGoalsButton" Style="{StaticResource GoalButton}" Content="{DynamicResource Ui.Save}" Margin="8,0,0,0"
                             Background="{DynamicResource LibraryAccent}" BorderBrush="{DynamicResource LibraryAccent}"
                             Foreground="{DynamicResource LibraryOnAccent}" Click="OnSave" IsEnabled="False"/>
                 </StackPanel>

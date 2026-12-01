@@ -1,9 +1,9 @@
 <Window x:Class="SeaReader.Native.StudyCardsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="复习卡片" Width="584" Height="460" MinWidth="345" MinHeight="294"
+        Title="{DynamicResource Ui.Label091}" Width="584" Height="460" MinWidth="345" MinHeight="294"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True"
-        FontFamily="Segoe UI" FontSize="14"
+        FontFamily="Segoe UI" FontSize="14" Language="{DynamicResource Ui.Language}"
         Background="{DynamicResource WindowSurface}" Foreground="{DynamicResource MainInk}"
         Loaded="OnLoaded" PreviewKeyDown="OnStudyCardKeyDown">
     <Window.Resources>
@@ -57,11 +57,11 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <Button x:Name="PreviousStudyCardButton" Content="上一张" Style="{StaticResource StudyButton}"
+            <Button x:Name="PreviousStudyCardButton" Content="{DynamicResource Ui.Label120}" Style="{StaticResource StudyButton}"
                     AutomationProperties.AcceleratorKey="Left" Click="OnPreviousCard"/>
             <TextBlock x:Name="StudyCardPosition" Grid.Column="1" TextAlignment="Center" VerticalAlignment="Center"
                        FontWeight="SemiBold"/>
-            <Button x:Name="NextStudyCardButton" Grid.Column="2" Content="下一张" Style="{StaticResource StudyButton}"
+            <Button x:Name="NextStudyCardButton" Grid.Column="2" Content="{DynamicResource Ui.Label121}" Style="{StaticResource StudyButton}"
                     AutomationProperties.AcceleratorKey="Right" Click="OnNextCard"/>
         </Grid>
         <Button x:Name="FlipStudyCardButton" Grid.Row="1" Style="{StaticResource StudyButton}"
@@ -95,11 +95,11 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Text="Enter 翻面 · 空格下一张" TextWrapping="Wrap" FontSize="12"
+            <TextBlock Text="{DynamicResource Ui.Copy033}" TextWrapping="Wrap" FontSize="12"
                        Margin="0,0,8,0" Foreground="{DynamicResource MutedInk}" VerticalAlignment="Center"/>
-            <Button x:Name="LocateStudyCardButton" Grid.Column="1" Content="定位原文" Style="{StaticResource StudyButton}"
+            <Button x:Name="LocateStudyCardButton" Grid.Column="1" Content="{DynamicResource Ui.Label117}" Style="{StaticResource StudyButton}"
                     BorderBrush="{DynamicResource AccentInk}" Margin="0,0,8,0" Click="OnLocateCard"/>
-            <Button x:Name="CloseStudyCardsButton" Grid.Column="2" Content="关闭" Style="{StaticResource StudyButton}"
+            <Button x:Name="CloseStudyCardsButton" Grid.Column="2" Content="{DynamicResource Ui.Close}" Style="{StaticResource StudyButton}"
                     AutomationProperties.AcceleratorKey="Esc" IsCancel="True"/>
         </Grid>
     </Grid>

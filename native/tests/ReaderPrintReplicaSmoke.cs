@@ -57,7 +57,8 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             var reader = await OpenExtraFormatReader(manager, book);
             var handle = Handle(reader);
-            Require(Read<object>(reader, "pdf") is PdfBook physical && physical.PageCount == 2,
+            var physical = Read<PdfBook>(reader, "pdf");
+            Require(physical.PageCount == 2,
                 "The native reader opens the original two-page publication with the PDF renderer.");
             await Wait(() => ReplicaPageReady(reader, 0, first), "The first rendered Print Replica page has the first selectable PDF text", 8);
             var increase = Named<Button>(reader, "PdfZoomIncreaseButton");
@@ -70,6 +71,40 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => zoom.Text == "125%" && ReplicaPageReady(reader, 0, first) &&
                 !ReferenceEquals(Read<ImageSource>(reader, "CurrentPdfImage"), fitted),
                 "The real zoom-in button rerenders the same physical Print Replica page at 125%", 7);
+            SetActiveWindow(handle);
+            if (!reader.IsActive) SendResizeMessage(handle, 0x0006, 1, 0);
+            var surface = Named<ScrollViewer>(reader, "PdfSurface");
+            var frame = Named<FrameworkElement>(reader, "PaperFrame");
+            var cursor = PackWheelPoint(surface.PointToScreen(new Point(surface.ViewportWidth / 2, surface.ViewportHeight / 2)));
+            var oldImage = Read<ImageSource>(reader, "CurrentPdfImage");
+            var rasterGate = Read<SemaphoreSlim>(physical, "_renderLock");
+            Require(await rasterGate.WaitAsync(TimeSpan.FromSeconds(4)), "The AZW4 replacement raster can be delayed.");
+            try
+            {
+                SendResizeMessage(handle, 0x020a, (154 << 16) | 8, cursor);
+                Require(zoom.Text == "158%" && frame.RenderTransform.Value.M11 > 1,
+                    "The original AZW4 previews 158% starting from 125%.");
+                surface.ScrollToVerticalOffset(surface.VerticalOffset + 3);
+                surface.UpdateLayout();
+                await Wait(() => Read<bool>(reader, "committingReaderPinch"), "AZW4 release begins the final render", 4);
+                Require(zoom.Text == "158%" && frame.RenderTransform.Value.M11 > 1 &&
+                    ReferenceEquals(Read<ImageSource>(reader, "CurrentPdfImage"), oldImage),
+                    "AZW4 keeps the 158% preview visible while the replacement raster is delayed.");
+            }
+            finally { rasterGate.Release(); }
+            await Wait(() => zoom.Text == "158%" && Read<int>(reader, "DisplayedPdfMagnification") == 158 &&
+                frame.RenderTransform.Value.IsIdentity && !ReferenceEquals(Read<ImageSource>(reader, "CurrentPdfImage"), oldImage) &&
+                !Read<bool>(reader, "committingReaderPinch") &&
+                ReplicaPageReady(reader, 0, first), "AZW4 commits 158% on the same page despite settling viewport offsets", 7);
+            SendResizeMessage(handle, 0x020a, (120 << 16) | 8, cursor);
+            Require(zoom.Text == "190%", "The following AZW4 pinch immediately previews 190%.");
+            SendResizeMessage(handle, 0x020a, (120 << 16) | 8, cursor);
+            Require(zoom.Text == "228%" && Read<int>(reader, "DisplayedPdfMagnification") == 158,
+                "Two samples in the same AZW4 gesture keep the most recent preview before committing.");
+            await Wait(() => zoom.Text == "228%" && Read<int>(reader, "DisplayedPdfMagnification") == 228 &&
+                frame.RenderTransform.Value.IsIdentity && !Read<bool>(reader, "committingReaderPinch") &&
+                ReplicaPageReady(reader, 0, first), "The second AZW4 pinch commits 228% on the original page", 7);
+            await (Task)Call(reader, "ChangePdfViewAsync", "page", 125, false)!;
             Invoke(decrease);
             await Wait(() => zoom.Text == "100%" && ReplicaPageReady(reader, 0, first), "Zoom out returns the same page to 100%", 7);
 

@@ -120,7 +120,7 @@ internal sealed class ComicPageBook(string path, ComicPageBook.PageEntry[] pages
             catch (Exception error) when (error is FormatException or ArgumentException or NotSupportedException or
                 ExternalException or InvalidOperationException or OverflowException)
             {
-                throw new InvalidDataException("无法解码 CBZ 图片页。", error);
+                throw new InvalidDataException(InterfaceLanguage.Text("无法解码 CBZ 图片页。"), error);
             }
         });
 

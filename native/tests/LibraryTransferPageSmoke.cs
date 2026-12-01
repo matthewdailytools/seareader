@@ -93,11 +93,38 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(Hosted(transfer), "The Subscriptions page uses the original library HWND.");
             await Wait(() => feedAddress.IsKeyboardFocused && feedAddress.IsEnabled,
                 "The RSS/OPDS address box receives keyboard focus after the actual route loads", 6);
+            var applyLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            try
+            {
+                foreach (var (code, title) in new[] { ("en", "Subscriptions"), ("ja", "購読") })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(heading.Text == title && ReferenceEquals(host.Content, transfer) && feedAddress.IsKeyboardFocused,
+                        $"The open subscriptions page switches its heading to {code} while keeping focus.");
+                }
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
             feedAddress.Text = new Uri(origin, "feed.xml").AbsoluteUri;
             PressKey(hwnd, 0x0d);
             await Wait(() => feedList.Items.Count == 1 && feedList.SelectedItem != null && catalog.Items.Count == 1 &&
                 Named<TextBlock>(transfer, "CatalogTitle").Text == bookTitle, "Native Enter subscribes to the loopback RSS feed", 7);
             var savedFeed = feedList.SelectedItem;
+            Button? feedLink = null;
+            await Wait(() => (feedLink = Descendants(catalog).OfType<Button>().FirstOrDefault(button =>
+                button.IsVisible && Equals(button.ToolTip, new Uri(origin, "book.txt").AbsoluteUri))) != null,
+                "The enclosure link is realized after the catalog template loads", 5);
+            try
+            {
+                foreach (var (code, label) in new[] { ("en", "Download TXT"), ("ja", "TXT をダウンロード") })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(Equals(feedLink!.Content, label) && ReferenceEquals(feedList.SelectedItem, savedFeed),
+                        $"The already visible RSS link switches to {code} without reloading the feed.");
+                }
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
+            Console.WriteLine("PASS A discovered RSS enclosure refreshes its dynamic action label in English and Japanese.");
             Button? downloadAndPreview = null;
             await Wait(() => (downloadAndPreview = Descendants(catalog).OfType<Button>().SingleOrDefault(button =>
                 button.IsVisible && button.IsEnabled && Equals(button.Content, "下载并预览"))) != null,
@@ -179,7 +206,7 @@ internal static partial class ReaderStartupSpreadSmoke
             if (!owner.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
 
             if (heading.Text != "下载") Invoke(downloads);
-            await Wait(() => heading.Text == "下载" && queue.IsVisible && queue.SelectedItem is { } active &&
+            await Wait(() => heading.Text == "下载" && queue.IsVisible && clearLauncher.IsEnabled && queue.SelectedItem is { } active &&
                 Read<string>(active, "Id") == selectedJob, "Reopening Downloads restores the same queue entry", 6);
             Invoke(clearLauncher);
             await Wait(() => confirmation.IsVisible, "The confirm action becomes available before clearing", 4);
@@ -311,6 +338,19 @@ internal static partial class ReaderStartupSpreadSmoke
                 Read<string>(failed, "Status") == "failed" && Read<string>(failed, "Name") == "retry-book.txt",
                 "A failed direct download exposes its retry action in the queue", 10);
             var retryId = Read<string>(queue.SelectedItem, "Id");
+            bool SelectedRowShows(string message) =>
+                queue.ItemContainerGenerator.ContainerFromItem(queue.SelectedItem) is DependencyObject row &&
+                Descendants(row).OfType<TextBlock>().Any(label => label.Text == message);
+            try
+            {
+                applyLanguage.Invoke(null, ["en"]);
+                await Wait(() => SelectedRowShows("Download failed. Check the address and connection."),
+                    "An existing failed download switches its explanation to English", 3);
+                applyLanguage.Invoke(null, ["ja"]);
+                await Wait(() => SelectedRowShows("ダウンロードに失敗しました。URL と接続を確認してください。"),
+                    "The same failed download switches its explanation to Japanese", 3);
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
             Invoke(retry);
             await Wait(() => queue.SelectedItem is { } recovered && Read<string>(recovered, "Id") == retryId &&
                 Read<string>(recovered, "Status") == "completed" &&

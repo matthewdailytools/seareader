@@ -15,7 +15,9 @@ internal interface IChapterBook
 
 internal static partial class BookFormats
 {
-    internal const string FileFilter = "电子书|*.txt;*.epub;*.pdf;*.fb2;*.zip;*.htm;*.html;*.xhtml;*.docx;*.odt;*.cbz;*.mobi;*.azw;*.azw3;*.azw4;*.prc|所有文件|*.*";
+    internal static string FileFilter =>
+        InterfaceLanguage.Text("电子书") + "|*.txt;*.epub;*.pdf;*.fb2;*.zip;*.htm;*.html;*.xhtml;*.docx;*.odt;*.cbz;*.mobi;*.azw;*.azw3;*.azw4;*.prc|" +
+        InterfaceLanguage.Text("所有文件") + "|*.*";
 
     internal static bool IsKindleBook(string format) => format is "mobi" or "azw3";
     internal static bool IsChapterBook(string format) => format is "epub" or "fb2" or "html" or "docx" or "odt" || IsKindleBook(format);
@@ -40,7 +42,7 @@ internal static partial class BookFormats
             "cbz" => await ComicPageBook.OpenAsync(path, ct).ConfigureAwait(false),
             "azw4" => await KindleDocument.LoadPrintReplicaAsync(path, ct).ConfigureAwait(false),
             "pdf" => await PdfBook.OpenAsync(path, ct).ConfigureAwait(false),
-            _ => throw new InvalidDataException("无法打开此格式的固定版式电子书。")
+            _ => throw new InvalidDataException(InterfaceLanguage.Text("无法打开此格式的固定版式电子书。"))
         };
 
     internal static async Task<TextDocument> ReadChapterDocumentAsync(IChapterBook book, int index, CancellationToken ct)
@@ -61,7 +63,7 @@ internal static partial class BookFormats
     {
         const int probeSize = 16384;
         long start = input.Position;
-        if (input.Length <= start) throw new InvalidDataException("文件为空。");
+        if (input.Length <= start) throw new InvalidDataException(InterfaceLanguage.Text("文件为空。"));
         byte[] bytes = new byte[(int)Math.Min(input.Length - start, probeSize)];
         try
         {
@@ -107,7 +109,7 @@ internal static partial class BookFormats
             return "pdf";
         var (encoding, bomLength) = ReadSignature(bytes);
         if (encoding == null && bytes.Contains((byte)0))
-            throw new InvalidDataException("无法识别此文件的电子书格式。");
+            throw new InvalidDataException(InterfaceLanguage.Text("无法识别此文件的电子书格式。"));
 
         string prefix = (encoding ?? Encoding.UTF8).GetString(bytes[bomLength..]);
         if (prefix.AsSpan().TrimStart().StartsWith("<", StringComparison.Ordinal))
@@ -116,15 +118,15 @@ internal static partial class BookFormats
             if (HtmlRoot().IsMatch(prefix)) return "html";
         }
         if (encoding != null && bomLength == 0)
-            throw new InvalidDataException("无法识别此文件的电子书格式。");
+            throw new InvalidDataException(InterfaceLanguage.Text("无法识别此文件的电子书格式。"));
         int binaryControls = 0;
         foreach (var character in prefix)
         {
-            if (character == '\0') throw new InvalidDataException("无法识别此文件的电子书格式。");
+            if (character == '\0') throw new InvalidDataException(InterfaceLanguage.Text("无法识别此文件的电子书格式。"));
             if (character < ' ' && character is not ('\t' or '\r' or '\n' or '\f')) binaryControls++;
         }
         if (binaryControls > 2 && binaryControls * 20 > prefix.Length)
-            throw new InvalidDataException("无法识别此文件的电子书格式。");
+            throw new InvalidDataException(InterfaceLanguage.Text("无法识别此文件的电子书格式。"));
         return "txt";
     }
 

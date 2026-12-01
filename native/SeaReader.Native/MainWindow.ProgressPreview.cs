@@ -131,9 +131,9 @@ public partial class MainWindow
         if (pdf != null || target < 0) return null;
         if (sliderBookPages is { } bookPages && epub is { } publication &&
             bookPages.TryResolvePage(target, out var bookChapter, out _))
-            return CompactProgressPreview(publication.Chapters[bookChapter].Title);
+            return CompactProgressPreview(publication.Chapters[bookChapter].DisplayTitle);
         if (HasVerticalScroll || VerticalPageSliderState != null)
-            return epub == null ? null : CompactProgressPreview(epub.Chapters[chapter].Title);
+            return epub == null ? null : CompactProgressPreview(epub.Chapters[chapter].DisplayTitle);
 
         // This is the same page index the slider and its eventual seek use throughout the drag.
         var targetChapter = target;
@@ -147,7 +147,7 @@ public partial class MainWindow
         }
 
         if (epub is { } chapters)
-            return targetChapter < chapters.Chapters.Count ? CompactProgressPreview(chapters.Chapters[targetChapter].Title) : null;
+            return targetChapter < chapters.Chapters.Count ? CompactProgressPreview(chapters.Chapters[targetChapter].DisplayTitle) : null;
         if (text is not { } document || sourceOffset < 0 || sourceOffset >= document.Text.Length) return null;
 
         // The unindexed slider seeks to the start of the target display row.

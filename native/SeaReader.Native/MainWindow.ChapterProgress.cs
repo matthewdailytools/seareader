@@ -21,9 +21,9 @@ public partial class MainWindow
             (Next is not { } next || spine < next.Spine || spine == next.Spine && offset < next.Offset);
     }
 
-    private readonly record struct ReaderChapterProgress(int Number, int Total, string? Title)
+    private readonly record struct ReaderChapterProgress(int Number, int Total, string? Title, EpubChapter? Source = null)
     {
-        internal string Label => $"章 {Number} / {Total}";
+        internal string Label => InterfaceLanguage.Format("章 {0} / {1}", Number, Total);
     }
 
     private sealed class ReaderChapterOrder
@@ -127,7 +127,7 @@ public partial class MainWindow
             }
             else if ((authoredBook == null || order != null) && spine >= 0 && spine < publication.Chapters.Count)
             {
-                progress = new ReaderChapterProgress(spine + 1, publication.Chapters.Count, publication.Chapters[spine].Title);
+                progress = new ReaderChapterProgress(spine + 1, publication.Chapters.Count, null, publication.Chapters[spine]);
                 remaining = verticalState is { } original
                     ? original.IsContinuous ? null : original.PageCount - VerticalLastPage - 1
                     : ReadHorizontalChapterRemaining(null);
@@ -393,13 +393,21 @@ public partial class MainWindow
         }
     }
 
+    private (ReaderChapterProgress? Progress, int? Remaining) lastChapterProgress;
+
+    private void RefreshChapterProgressLanguage() =>
+        PublishChapterProgress(lastChapterProgress.Progress, lastChapterProgress.Remaining);
+
     private void PublishChapterProgress(ReaderChapterProgress? progress, int? remaining)
     {
+        lastChapterProgress = (progress, remaining);
         var count = progress?.Label ?? "";
         var label = count;
         if (remaining.HasValue)
         {
-            var detail = remaining.Value > 0 ? $"本章余 {remaining} 页" : "本章末页";
+            var detail = remaining.Value > 0
+                ? InterfaceLanguage.Format("本章余 {0} 页", remaining.Value)
+                : InterfaceLanguage.Text("本章末页");
             label = label.Length == 0 ? detail : $"{label} · {detail}";
         }
         var inPaper = pdf == null && !continuous;
@@ -411,7 +419,7 @@ public partial class MainWindow
             AutomationProperties.SetName(ChapterRemainingText, paperLabel?.Full ?? "");
         }
         UpdateLabel(ScrollChapterRemainingText, inPaper ? "" : label);
-        SetReaderChapterCaption(progress?.Title);
+        SetReaderChapterCaption(progress?.Source?.DisplayTitle ?? progress?.Title);
 
         static void UpdateLabel(TextBlock block, string value)
         {

@@ -9,7 +9,7 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
-    private sealed class BookmarkLocation(BookmarkEntry entry, ReaderLocation? destination, string section,
+    private sealed class BookmarkLocation(BookmarkEntry entry, ReaderLocation? destination,
         ReaderLocation? matchDestination, bool legacyPositionPending) : INotifyPropertyChanged
     {
         public BookmarkEntry Entry { get; } = entry;
@@ -17,10 +17,9 @@ public partial class MainWindow
         public ReaderLocation? MatchDestination { get; private set; } = matchDestination;
         public bool LegacyPositionPending { get; private set; } = legacyPositionPending;
         public bool CanNavigate => Destination.HasValue;
-        public string Section { get; } = section;
-        public string LocationLabel { get; private set; } = section;
+        public string LocationLabel { get; private set; } = "";
         public string? Excerpt { get; private set; }
-        public string AccessibleName => Excerpt == null ? LocationLabel : $"{LocationLabel}。{Excerpt}";
+        public string AccessibleName { get; private set; } = "";
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -41,13 +40,17 @@ public partial class MainWindow
                 LocationLabel = label;
                 PropertyChanged?.Invoke(this, new(nameof(LocationLabel)));
             }
-            else if (Excerpt == excerpt) return;
             if (Excerpt != excerpt)
             {
                 Excerpt = excerpt;
                 PropertyChanged?.Invoke(this, new(nameof(Excerpt)));
             }
-            PropertyChanged?.Invoke(this, new(nameof(AccessibleName)));
+            var name = excerpt == null ? label : InterfaceLanguage.Format("{0}。{1}", label, excerpt);
+            if (AccessibleName != name)
+            {
+                AccessibleName = name;
+                PropertyChanged?.Invoke(this, new(nameof(AccessibleName)));
+            }
         }
     }
 
@@ -114,7 +117,7 @@ public partial class MainWindow
     private void SetBookmarkStatus(string message)
     {
         if (BookmarkStatus.Text == message) return;
-        BookmarkStatus.Text = message;
+        InterfaceLanguage.SetText(BookmarkStatus, message);
         BookmarkStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (message.Length != 0 && BookmarkStatus.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(BookmarkStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
@@ -190,45 +193,49 @@ public partial class MainWindow
                 _ = LoadBookmarkPreviewsAsync(source, items, session.Token);
             UpdateBookmarkButton();
         }
-        catch (Exception error) { if (!closing && ReferenceEquals(book, open)) ShowStatus(error.Message); }
+        catch (Exception error) { if (!closing && ReferenceEquals(book, open)) ShowStatusError(error, "无法读取书签。"); }
     }
 
     private BookmarkLocation CreateBookmarkLocation(BookmarkEntry entry)
     {
         var destination = ReadStoredDestination(entry.Position)?.Location;
-        var section = destination switch
-        {
-            null => "位置不可用",
-            { } location when pdf != null => $"第 {location.Offset + 1} 页",
-            { Chapter: int index } when epub != null => CompactProgressPreview(epub.Chapters[index].Title) ?? $"第 {index + 1} 章",
-            { Offset: int offset } => $"字符位置 {offset}"
-        };
         var legacy = epub is EpubDocument && IsLegacyEpubPosition(entry.Position);
         var match = !legacy && text != null ? ReadStoredTextDestination(entry.Position, epub, requireValidChapter: true) : null;
-        var item = new BookmarkLocation(entry, destination, section, match, legacy);
+        var item = new BookmarkLocation(entry, destination, match, legacy);
         item.Update(BookmarkPageLabel(item), epub == null && pdf == null && text != null ? BookmarkExcerpt(item, text.Text) : null);
         return item;
     }
 
+    private string BookmarkSectionLabel(ReaderLocation? destination) => destination switch
+    {
+        null => InterfaceLanguage.Text("位置不可用"),
+        { } location when pdf != null => InterfaceLanguage.Format("第 {0} 页", location.Offset + 1),
+        { Chapter: int index } when epub != null => CompactProgressPreview(epub.Chapters[index].DisplayTitle) ??
+            InterfaceLanguage.Format("第 {0} 章", index + 1),
+        { Offset: int offset } => InterfaceLanguage.Format("字符位置 {0}", offset)
+    };
+
     private string BookmarkPageLabel(BookmarkLocation item)
     {
         if (textPagination is not { } pages || item.Destination is not { TextPosition: { } position } location)
-            return item.Section;
+            return BookmarkSectionLabel(item.Destination);
+        var section = BookmarkSectionLabel(location);
         var number = pages.FindPage(location.Chapter ?? 0, position);
         if (HasMixedEpubPagination && location.Chapter is int spine)
         {
             if (ReadVerticalBookPagination() is { } index && !index.IsVerticalChapter(spine) &&
                 index.TryGetBookPage(spine, number - pages.FirstPageOfChapter(spine), out var absolute))
-                return $"第 {absolute + 1} 页 · {item.Section}";
-            return item.Section;
+                return InterfaceLanguage.Format("第 {0} 页 · {1}", absolute + 1, section);
+            return section;
         }
-        return location.Chapter.HasValue ? $"第 {number + 1} 页 · {item.Section}" : $"第 {number + 1} 页";
+        return location.Chapter.HasValue ? InterfaceLanguage.Format("第 {0} 页 · {1}", number + 1, section) :
+            InterfaceLanguage.Format("第 {0} 页", number + 1);
     }
 
     private string? BookmarkExcerpt(BookmarkLocation item, string source)
     {
         if (item.Destination is not { TextPosition: { } position } location) return null;
-        if (position.Illustration.HasValue) return "插图";
+        if (position.Illustration.HasValue) return InterfaceLanguage.Text("插图");
         var offset = position.SourceOffset >= 0 ? position.SourceOffset : Math.Max(0, position.Offset);
         if (position.SourceOffset < 0 && position.Fraction > 0 && textPagination is { } pages)
         {
@@ -245,7 +252,9 @@ public partial class MainWindow
     {
         if (shownPanel != Panel.Bookmarks || BookmarksList.ItemsSource is not BookmarkLocation[] items) return;
         foreach (var item in items)
-            item.Update(BookmarkPageLabel(item), epub == null && pdf == null && text != null ? BookmarkExcerpt(item, text.Text) : item.Excerpt);
+            item.Update(BookmarkPageLabel(item), item.Destination?.TextPosition?.Illustration != null
+                ? InterfaceLanguage.Text("插图")
+                : epub == null && pdf == null && text != null ? BookmarkExcerpt(item, text.Text) : item.Excerpt);
     }
 
     private async Task LoadBookmarkPreviewsAsync(IChapterBook source, BookmarkLocation[] items, CancellationToken readingToken,

@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
@@ -29,6 +30,7 @@ internal static partial class ReaderStartupSpreadSmoke
     {
         var (package, scratch) = (args[0], args[1]);
         var mode = args.Length > 2 ? args[2] : "";
+        if (mode == "ocr-language") AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", package);
         var logName = mode switch
         {
             "novel-contents" => "reader-novel-contents.log",
@@ -37,6 +39,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "pdf-search" => "reader-pdf-search-history.log",
             "vertical-search" => "reader-vertical-search.log",
             "vertical-printed-search" => "reader-vertical-printed-search.log",
+            "printed-page-selection" => "reader-printed-page-selection.log",
             "vertical-reflow" => "reader-vertical-reflow.log",
             "vertical-blank-page" => "reader-vertical-blank-page.log",
             "library-recent-focus" => "reader-library-recent-focus.log",
@@ -44,6 +47,14 @@ internal static partial class ReaderStartupSpreadSmoke
             "home-reading-goals" => "reader-home-reading-goals.log",
             "mixed-flow" => "reader-mixed-flow.log",
             "fullscreen-navigation" => "reader-fullscreen-navigation.log",
+            "ocr-language" => "reader-ocr-language.log",
+            "language-startup" => "reader-language-startup.log",
+            "vertical-language-startup" => "reader-vertical-language-startup.log",
+            "horizontal-spread-language" => "reader-horizontal-spread-language.log",
+            "large-txt" => "reader-large-txt.log",
+            "deep-txt-resume" => "reader-deep-txt-resume.log",
+            "animated-turn" => "reader-animated-turn.log",
+            "spread-resize" => "reader-spread-resize.log",
             "display-awake" => "reader-display-awake.log",
             "epub-series" => "reader-epub-series.log",
             "library-series" => "library-series.log",
@@ -54,6 +65,8 @@ internal static partial class ReaderStartupSpreadSmoke
         };
         using var log = new StreamWriter(Path.Combine(scratch, logName)) { AutoFlush = true };
         Console.SetOut(log);
+        if (Environment.GetEnvironmentVariable("SEAREADER_VERIFY_WITHOUT_IME") == "1")
+            Console.WriteLine($"The isolated probe's UI thread disabled IME before window creation: {ImmDisableIME(0)}.");
         AssemblyLoadContext.Default.Resolving += (_, name) =>
         {
             var path = Path.Combine(package, name.Name + ".dll");
@@ -78,6 +91,10 @@ internal static partial class ReaderStartupSpreadSmoke
         return code;
     }
 
+    [DllImport("imm32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ImmDisableIME(uint threadId);
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static async Task Verify(string package, string scratch, string mode)
     {
@@ -87,6 +104,33 @@ internal static partial class ReaderStartupSpreadSmoke
         using (var dll = File.OpenRead(assembly.Location))
             Console.WriteLine("SeaReader.dll SHA-256 " + Convert.ToHexString(SHA256.HashData(dll)));
 
+        if (mode is "language-startup" or "vertical-language-startup")
+        {
+            await VerifyLanguageStartup(package, scratch, mode == "vertical-language-startup");
+            return;
+        }
+        if (mode == "ocr-language")
+        {
+            await VerifyOcrLanguage(scratch);
+            return;
+        }
+        if (mode == "large-txt")
+        {
+            await VerifyLargeTextStartup(scratch);
+            return;
+        }
+        if (mode == "deep-txt-resume")
+        {
+            await VerifyDeepTextResume(scratch);
+            return;
+        }
+        if (mode == "horizontal-spread-language")
+        {
+            var fixture = Path.Combine(scratch, "Mixed language EPUB.epub");
+            WriteEpub(fixture);
+            await Check(scratch, "mixed language EPUB", fixture, wide: true, paired: true, verifyLocalizedTurns: true);
+            return;
+        }
         if (mode == "novel-contents")
         {
             await VerifyNovelContents(scratch);
@@ -115,6 +159,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "vertical-printed-search")
         {
             await VerifyVerticalPrintedSearch(scratch);
+            return;
+        }
+        if (mode == "printed-page-selection")
+        {
+            await VerifyPrintedPageSelection(scratch);
             return;
         }
         if (mode == "vertical-reflow")
@@ -185,41 +234,221 @@ internal static partial class ReaderStartupSpreadSmoke
 
         var text = Path.Combine(scratch, "Harbor letters.txt");
         await File.WriteAllLinesAsync(text, Enumerable.Range(1, 1800).Select(i => $"{i:D5} {SampleLine}"));
+        if (mode == "animated-turn")
+        {
+            await Check(scratch, "narrow TXT", text, wide: false, paired: false, verifySinglePageFlow: true);
+            return;
+        }
         var shortText = Path.Combine(scratch, "One leaf.txt");
         await File.WriteAllTextAsync(shortText, SampleLine);
         var epub = Path.Combine(scratch, "Opening chapters.epub");
         WriteEpub(epub);
 
         await Check(scratch, "wide TXT", text, wide: true, paired: true, verifyResize: true);
-        await Check(scratch, "default reading window TXT", text, wide: true, paired: true, windowSize: (980, 770));
+        if (mode != "spread-resize")
+            await Check(scratch, "default reading window TXT", text, wide: true, paired: true, windowSize: (980, 770));
         await Check(scratch, "wide EPUB", epub, wide: true, paired: true, verifyResize: true);
+        if (mode == "spread-resize") return;
         await Check(scratch, "narrow TXT", text, wide: false, paired: false, verifySinglePageFlow: true);
         await Check(scratch, "wide one-page TXT", shortText, wide: true, paired: false);
         await VerifyReflowContentsCancellation(scratch);
         await VerifyPrintedPageSelection(scratch);
         await VerifyReflowSearchCancellation(scratch);
 
-        const int resumeRow = 15_994;
-        var deepText = Path.Combine(scratch, "Deep reading position.txt");
-        var deepOffset = resumeRow * ($"{0:D5} {SampleLine}".Length + 1);
-        await File.WriteAllTextAsync(deepText, string.Join("\n", Enumerable.Range(0, 16_000).Select(i => $"{i:D5} {SampleLine}")));
-        await Check(scratch, "deep cold TXT resume", deepText, wide: true, paired: true, resumeOffset: deepOffset);
+        await VerifyDeepTextResume(scratch);
         await VerifyLibraryReaderReturn(scratch);
 
         if (Environment.GetEnvironmentVariable("SEAREADER_VERIFY_LARGE_TXT") == "1")
+            await VerifyLargeTextStartup(scratch);
+    }
+
+    private static async Task VerifyDeepTextResume(string scratch)
+    {
+        const int resumeRow = 15_994;
+        var path = Path.Combine(scratch, "Deep reading position.txt");
+        var offset = resumeRow * ($"{0:D5} {SampleLine}".Length + 1);
+        await File.WriteAllTextAsync(path, string.Join("\n", Enumerable.Range(0, 16_000).Select(i => $"{i:D5} {SampleLine}")));
+        await Check(scratch, "deep cold TXT resume", path, wide: true, paired: true, resumeOffset: offset);
+    }
+
+    private static async Task VerifyLargeTextStartup(string scratch)
+    {
+        foreach (var (name, lineBreak, limit) in new[] { ("large ordinary", "\n", 128), ("large unbroken", " ", 48) })
         {
-            foreach (var (name, lineBreak, limit) in new[] { ("large ordinary", "\n", 128), ("large unbroken", " ", 48) })
+            var path = Path.Combine(scratch, name + ".txt");
+            WriteLargeText(path, lineBreak);
+            await Check(scratch, name, path, wide: true, paired: true, blockLimit: limit);
+        }
+    }
+
+    private static async Task VerifyLanguageStartup(string package, string scratch, bool checkVertical)
+    {
+        var profile = Path.Combine(scratch, "language-startup-profile");
+        var store = new LibraryStore(profile);
+        await store.InitializeAsync();
+        foreach (var (language, expectedHome) in new[] { ("en", "Home"), ("ja", "ホーム"), ("zh-CN", "首页") })
+            await CheckStartup(language, expectedHome);
+
+        const string marker = "LATE STARTUP READING MARKER";
+        var path = Path.Combine(scratch, "Startup reading position.txt");
+        var prefix = string.Join('\n', Enumerable.Repeat(SampleLine, 250)) + "\n";
+        await File.WriteAllTextAsync(path, prefix + string.Join('\n', Enumerable.Repeat(marker, 30)));
+        var entry = await store.ImportAsync(path);
+        await store.OpenAsync(entry.Id);
+        var offset = prefix.Length;
+        await store.SavePositionAsync(entry.Id,
+            $$"""{"encoding":"utf-8","offset":{{offset}},"lineFraction":0,"textPosition":{"offset":{{offset}},"fraction":0,"sourceOffset":{{offset}}} }""");
+        await store.SavePreferenceAsync("library-startup-mode", "last-read");
+        await store.SavePreferenceAsync("reading-page-layout", "single");
+        await store.SavePreferenceAsync("txt-reading-mode", "page");
+        foreach (var (language, bodyName) in new[] { ("en", "Book text"), ("ja", "本文"), ("zh-CN", "正文") })
+            await CheckStartup(language, bodyName, marker);
+
+        if (checkVertical)
+        {
+            var verticalPath = Path.Combine(scratch, "Startup vertical EPUB.epub");
+            WriteVerticalSearchEpub(verticalPath);
+            var verticalBook = await store.ImportAsync(verticalPath);
+            await store.OpenAsync(verticalBook.Id);
+            foreach (var (language, minimizeLabel) in new[] { ("en", "Minimize reader"), ("ja", "読書ウィンドウを最小化") })
+                await CheckStartup(language, minimizeLabel, vertical: true);
+        }
+
+        var missingPath = await store.OpenAsync(entry.Id);
+        File.Delete(missingPath); // Simulate a missing file in the isolated test profile.
+        foreach (var (language, error) in new[]
+        {
+            ("en", "Could not find the local book file."),
+            ("ja", "本のローカルファイルが見つかりません。")
+        })
+            await CheckStartup(language, error, startupFailure: true);
+
+        async Task CheckStartup(string language, string expectedName, string? expectedText = null,
+            bool vertical = false, bool startupFailure = false)
+        {
+            await store.SavePreferenceAsync("interface-language", language);
+            var options = new System.Diagnostics.ProcessStartInfo(Path.Combine(package, "SeaReader.exe"))
             {
-                var path = Path.Combine(scratch, name + ".txt");
-                WriteLargeText(path, lineBreak);
-                await Check(scratch, name, path, wide: true, paired: true, blockLimit: limit);
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = package
+            };
+            options.Environment["SEAREADER_DATA_DIR"] = profile;
+            using var process = System.Diagnostics.Process.Start(options)!;
+            var observed = "No native window.";
+            nint matchedWindow = 0;
+            try
+            {
+                await Wait(() =>
+                {
+                    process.Refresh();
+                    if (process.HasExited) throw new InvalidOperationException($"The packaged app exited with {process.ExitCode} before showing its window.");
+                    var name = new System.Windows.Automation.PropertyCondition(
+                        System.Windows.Automation.AutomationElement.NameProperty, expectedName);
+                    foreach (var handle in StartupWindows(process))
+                    {
+                        var root = System.Windows.Automation.AutomationElement.FromHandle(handle);
+                        var element = root.FindFirst(System.Windows.Automation.TreeScope.Descendants, name);
+                        if (element == null)
+                        {
+                            observed = $"Window: {root.Current.Name}. Expected element: {expectedName}.";
+                            continue;
+                        }
+                        if (expectedText == null)
+                        {
+                            if (vertical && (element.Current.BoundingRectangle.IsEmpty ||
+                                !Directory.Exists(Path.Combine(profile, "vertical-epub-renderer")) ||
+                                !HasEnabledPageEdge(root, language))) continue;
+                            matchedWindow = handle;
+                            return true;
+                        }
+                        if (!element.TryGetCurrentPattern(System.Windows.Automation.TextPattern.Pattern, out var pattern))
+                        {
+                            observed = $"Element {expectedName} does not expose text.";
+                            continue;
+                        }
+                        var pageText = ((System.Windows.Automation.TextPattern)pattern).DocumentRange.GetText(10_000);
+                        observed = $"Window: {root.Current.Name}. Page text starts with: {pageText[..Math.Min(pageText.Length, 100)]}";
+                        if (pageText.Contains(expectedText, StringComparison.Ordinal))
+                        {
+                            matchedWindow = handle;
+                            return true;
+                        }
+                    }
+                    return false;
+                }, $"The packaged app loads {language} at startup", 12);
+                SendResizeMessage(matchedWindow, 0x0010, 0, 0); // WM_CLOSE
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                try { await process.WaitForExitAsync(timeout.Token); }
+                catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+                {
+                    process.Refresh();
+                    var visible = StartupWindows(process);
+                    throw new TimeoutException($"The packaged app stayed running after WM_CLOSE. Reader window visible: {visible.Contains(matchedWindow)}. " +
+                        $"Visible windows: {string.Join(", ", visible.Select(DescribeStartupWindow))}.");
+                }
+                var destination = vertical ? "the vertical EPUB reader" : startupFailure ? "the library with a missing-book error" :
+                    expectedText == null ? "the library" : "the saved TXT location";
+                Require(process.ExitCode == 0, $"The actual packaged app opens {destination} in {language} and exits normally.");
+            }
+            catch (TimeoutException)
+            {
+                Console.WriteLine(observed);
+                throw;
+            }
+            finally
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
             }
         }
     }
 
+    private static bool HasEnabledPageEdge(System.Windows.Automation.AutomationElement root, string language)
+    {
+        var name = new System.Windows.Automation.PropertyCondition(
+            System.Windows.Automation.AutomationElement.NameProperty, language == "en" ? "Next page, left edge" : "次のページ、左端");
+        var next = root.FindFirst(System.Windows.Automation.TreeScope.Descendants, name);
+        return next?.Current.IsEnabled == true;
+    }
+
+    private delegate bool StartupWindowCallback(nint handle, nint state);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumThreadWindows(int threadId, StartupWindowCallback callback, nint state);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(nint handle);
+
+    [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)]
+    private static extern int GetStartupWindowClass(nint handle, System.Text.StringBuilder text, int capacity);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
+    private static extern int GetStartupWindowTitle(nint handle, System.Text.StringBuilder text, int capacity);
+
+    private static string DescribeStartupWindow(nint handle)
+    {
+        var title = new System.Text.StringBuilder(128);
+        var windowClass = new System.Text.StringBuilder(128);
+        GetStartupWindowTitle(handle, title, title.Capacity);
+        GetStartupWindowClass(handle, windowClass, windowClass.Capacity);
+        return $"0x{handle:X} {windowClass} [{title}]";
+    }
+
+    private static IReadOnlyList<nint> StartupWindows(System.Diagnostics.Process process)
+    {
+        var windows = new List<nint>();
+        foreach (System.Diagnostics.ProcessThread thread in process.Threads)
+            EnumThreadWindows(thread.Id, (handle, _) =>
+            {
+                if (IsWindowVisible(handle)) windows.Add(handle);
+                return true;
+            }, 0);
+        return windows;
+    }
+
     private static async Task Check(string scratch, string label, string path, bool wide, bool paired, int? blockLimit = null,
         (int Width, int Height)? windowSize = null, int? resumeOffset = null, bool verifyResize = false,
-        bool verifySinglePageFlow = false)
+        bool verifySinglePageFlow = false, bool verifyLocalizedTurns = false)
     {
         var store = new LibraryStore(Path.Combine(scratch, "spread-profile-" + label));
         await store.InitializeAsync();
@@ -348,6 +577,47 @@ internal static partial class ReaderStartupSpreadSmoke
             if (observationError is { } error) throw new InvalidOperationException(label + " render regression", error);
             Require(presentedFrames >= 3, $"{label} retains identical visible source and paper over {presentedFrames} rendered frames.");
             if (!blockLimit.HasValue) Require(indexedFrames >= 3, $"{label} remains stable through complete index publication.");
+            if (epub && paired && !resumeOffset.HasValue)
+            {
+                var applyLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                    .GetMethod("Apply", BindingFlags.Static | BindingFlags.NonPublic)!;
+                try
+                {
+                    foreach (var code in new[] { "en", "ja" })
+                    {
+                        var framesBeforeSwitch = indexedFrames;
+                        applyLanguage.Invoke(null, [code]);
+                        await Wait(() => observationError != null || indexedFrames >= framesBeforeSwitch + 3,
+                            $"{label} renders three indexed frames after switching to {code}", 6);
+                        if (observationError is { } switchError)
+                            throw new InvalidOperationException($"{label} changed its visible spread after switching to {code}.", switchError);
+                        Require(Equals(Call(reader, "CaptureNavigationLocation"), first!.Source) &&
+                            Equals(Call(reader, "CaptureReaderLocation"), first.Painted),
+                            $"Switching to {code} keeps the original navigation position and displayed reading position.");
+                        Require(primary.Document.Blocks.OfType<Paragraph>().Any(block => block.Language.IetfLanguageTag == "en") &&
+                            facing.Document.Blocks.OfType<Paragraph>().Any(block => block.Language.IetfLanguageTag == "ja"),
+                            $"The horizontal facing leaves retain their authored English and Japanese languages in the {code} interface.");
+                        if (verifyLocalizedTurns)
+                        {
+                            CompositionTarget.Rendering -= Observe;
+                            Invoke(Named<Button>(reader, "RightPageEdge"));
+                            await Wait(() => !Read<bool>(reader, "turningPage") && Read<int>(reader, "chapter") == 2 &&
+                                ReadLeaf(primary, 2, Rows(reader, "visibleRows")) is { FirstOffset: 0 } next &&
+                                next.Text.StartsWith("C3-00001", StringComparison.Ordinal),
+                                $"The forward page edge in {code} reaches the first unread line of chapter three", 8);
+
+                            Invoke(Named<Button>(reader, "LeftPageEdge"));
+                            await Wait(() => !Read<bool>(reader, "turningPage") && Read<int>(reader, "chapter") == 0 &&
+                                ReadLeaf(primary, 0, Rows(reader, "visibleRows")) == first.Primary &&
+                                Read<object?>(reader, "facingPage") is { } restored &&
+                                ReadLeaf(facing, Read<int>(restored, "Chapter"), Rows(restored, "Rows")) == first.Facing,
+                                $"The backward page edge in {code} restores both original leaves", 8);
+                            CompositionTarget.Rendering += Observe;
+                        }
+                    }
+                }
+                finally { applyLanguage.Invoke(null, ["zh-CN"]); }
+            }
             if (resumeOffset is int saved && first is { Facing: null })
             {
                 if (first.Primary.FollowingOffset is not int overflow || overflow <= saved)
@@ -472,11 +742,11 @@ internal static partial class ReaderStartupSpreadSmoke
             </package>
             """);
         WriteXhtml("one", "<p>C1-OPEN First chapter.</p>");
-        WriteXhtml("two", "<p>C2-OPEN Second chapter.</p>");
+        WriteXhtml("two", "<p>C2-OPEN 第二章の本文。</p>", "ja");
         WriteXhtml("three", string.Concat(Enumerable.Range(1, 1800).Select(i => $"<p>C3-{i:D5} {SampleLine}</p>")));
 
-        void WriteXhtml(string name, string content) => Write(name + ".xhtml",
-            $"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body>{content}</body></html>");
+        void WriteXhtml(string name, string content, string language = "en") => Write(name + ".xhtml",
+            $"<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"{language}\"><body>{content}</body></html>");
         void Write(string name, string content, CompressionLevel level = CompressionLevel.Optimal)
         {
             using var output = new StreamWriter(zip.CreateEntry(name, level).Open());

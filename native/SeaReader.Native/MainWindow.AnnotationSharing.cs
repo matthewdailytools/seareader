@@ -16,23 +16,23 @@ public partial class MainWindow
     }
 
     private ReaderAnnotationExcerpt CreateSavedExcerpt(AnnotationEntry entry) =>
-        new(ReadAnnotationDestination(entry) is { } target ? DescribeExcerptLocation(target.Location) : "未记录原文位置",
+        new(ReadAnnotationDestination(entry) is { } target ? DescribeExcerptLocation(target.Location) : InterfaceLanguage.Text("未记录原文位置"),
             entry.Quotation, entry.Note);
 
     private string DescribeExcerptLocation(string position) => ReadStoredDestination(position) is { } destination
-        ? DescribeExcerptLocation(destination.Location) : "未记录原文位置";
+        ? DescribeExcerptLocation(destination.Location) : InterfaceLanguage.Text("未记录原文位置");
 
     private string DescribeExcerptLocation(ReaderLocation location)
     {
-        if (pdf != null) return $"第 {location.Offset + 1} 页";
+        if (pdf != null) return InterfaceLanguage.Format("第 {0} 页", location.Offset + 1);
         if (epub != null && location.Chapter is { } chapterIndex && chapterIndex >= 0 && chapterIndex < epub.Chapters.Count)
         {
-            var label = $"第 {chapterIndex + 1} 章";
-            var title = epub.Chapters[chapterIndex].Title;
-            return string.IsNullOrWhiteSpace(title) || title == label ? label : $"{label} · {title}";
+            var label = InterfaceLanguage.Format("第 {0} 章", chapterIndex + 1);
+            var title = epub.Chapters[chapterIndex].DisplayTitle;
+            return string.IsNullOrWhiteSpace(title) || title == label || title == InterfaceLanguage.Format("第 {0} 章", chapterIndex + 1) ? label : $"{label} · {title}";
         }
         var offset = location.TextPosition is { SourceOffset: >= 0 } source ? source.SourceOffset : location.Offset;
-        return $"原文位置 {(long)offset + 1}";
+        return InterfaceLanguage.Format("原文位置 {0}", (long)offset + 1);
     }
 
     private void CopyExcerpt(ReaderAnnotationExcerpt excerpt)
@@ -47,10 +47,11 @@ public partial class MainWindow
         try
         {
             readerShare ??= new ReaderShare(this);
-            var title = string.IsNullOrWhiteSpace(excerpt.Note) ? $"《{opened.Display.Title}》摘录" : $"《{opened.Display.Title}》笔记";
+            var title = InterfaceLanguage.Format(string.IsNullOrWhiteSpace(excerpt.Note) ? "《{0}》摘录" : "《{0}》笔记",
+                opened.Display.Title);
             readerShare.Show(title, ReaderAnnotationExport.CreatePlainText(opened.Display, excerpt));
         }
-        catch (InvalidOperationException error) { ShowStatus(error.Message); }
+        catch (InvalidOperationException error) { ShowStatusError(error, "无法共享所选标注。"); }
     }
 
     private void OnCopyAnnotation(object sender, RoutedEventArgs e)
@@ -85,8 +86,8 @@ public partial class MainWindow
             if (markdown == null || !CanUseAnnotationPanel(opened, session)) return;
             var picker = new SaveFileDialog
             {
-                Title = "导出本书标注",
-                Filter = "Markdown 文档|*.md",
+                Title = InterfaceLanguage.Text("导出本书标注"),
+                Filter = InterfaceLanguage.Text("Markdown 文档") + "|*.md",
                 DefaultExt = ".md",
                 FileName = ReaderAnnotationExport.DefaultFileName(opened.Display.Title),
                 AddExtension = true,
@@ -98,7 +99,7 @@ public partial class MainWindow
             catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
             if (CanUseAnnotationPanel(opened, session)) ShowStatus("已导出本书标注。");
         }
-        catch (Exception error) { if (ReferenceEquals(book, opened) && !closing) ShowStatus(error.Message); }
+        catch (Exception error) { if (ReferenceEquals(book, opened) && !closing) ShowStatusError(error, "无法导出本书标注。"); }
         finally
         {
             exportingAnnotations = false;

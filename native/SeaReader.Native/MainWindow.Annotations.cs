@@ -42,7 +42,7 @@ public partial class MainWindow
             NotesList.ItemsSource = null;
             NotesFilterBox.Clear();
             NotesFilterAll.IsChecked = true;
-            NotesEmptyMessage.Text = "暂无标注";
+            InterfaceLanguage.BindText(NotesEmptyMessage, TextBlock.TextProperty, "暂无标注");
         }
         finally { updatingNotesList = false; }
         StudyCardsButton.IsEnabled = false;
@@ -65,7 +65,8 @@ public partial class MainWindow
                 .ThenBy(row => row.Entry.Id)
                 .Select(row => row.Entry with
                 {
-                    LocationLabel = row.Destination is { } target ? DescribeExcerptLocation(target.Location) : "原文位置不可用"
+                    LocationLabelFormatter = row.Destination is { } target ? () => DescribeExcerptLocation(target.Location) :
+                        () => InterfaceLanguage.Text("原文位置不可用")
                 }).ToArray();
             readerAnnotations = saved;
             annotationsInReadingOrder = ordered;
@@ -73,7 +74,7 @@ public partial class MainWindow
             UpdateNotesList();
             SetSavedReaderMarks(saved);
         }
-        catch (Exception error) { if (ReferenceEquals(book, opened) && !closing) ShowStatus(error.Message); }
+        catch (Exception error) { if (ReferenceEquals(book, opened) && !closing) ShowStatusError(error, "无法读取本书标注。"); }
     }
 
     private void UpdateSelectionForNotes(NoteSelection? selection)
@@ -86,7 +87,8 @@ public partial class MainWindow
     private void ShowNoteSelection()
     {
         var saved = NotesList.SelectedItem as AnnotationEntry;
-        NoteQuote.Text = noteSelection?.Quotation ?? "选中文字后可添加高亮或笔记。";
+        if (noteSelection is { } selection) NoteQuote.Text = selection.Quotation;
+        else InterfaceLanguage.BindText(NoteQuote, TextBlock.TextProperty, "选中文字后可添加高亮或笔记。");
         NoteInput.IsEnabled = noteSelection != null;
         SaveNoteButton.IsEnabled = noteSelection != null && !string.IsNullOrWhiteSpace(NoteInput.Text);
         RemoveNoteButton.IsEnabled = saved != null && !string.IsNullOrWhiteSpace(saved.Note);
@@ -171,7 +173,8 @@ public partial class MainWindow
         {
             if (!ReferenceEquals(NotesList.ItemsSource, matches)) NotesList.ItemsSource = matches;
             NotesList.SelectedItem = selected;
-            NotesEmptyMessage.Text = readerAnnotations.Count == 0 ? "暂无标注" : "没有符合条件的标注";
+            InterfaceLanguage.BindText(NotesEmptyMessage, TextBlock.TextProperty,
+                readerAnnotations.Count == 0 ? "暂无标注" : "没有符合条件的标注");
         }
         finally { updatingNotesList = false; }
         if (shownPanel == Panel.Notes) ShowNoteSelection();
@@ -197,7 +200,7 @@ public partial class MainWindow
             afterSave?.Invoke();
             await ReloadNotesAsync();
         }
-        catch (Exception error) { if (ReferenceEquals(book, opened) && !closing) ShowStatus(error.Message); }
+        catch (Exception error) { if (ReferenceEquals(book, opened) && !closing) ShowStatusError(error, "无法保存标注更改。"); }
     }
 
     private Task MarkReaderSelectionAsync(FrameworkElement target, NoteSelection selected, AnnotationHighlight highlight)
@@ -328,7 +331,7 @@ public partial class MainWindow
                 navigated = await GoToSavedAnnotationAsync(destination, requireNotesPanel: fromNotesButton);
         }
         catch (OperationCanceledException) when (session.IsCancellationRequested) { }
-        catch (Exception error) { if (CanOpenCards()) ShowStatus(error.Message); }
+        catch (Exception error) { if (CanOpenCards()) ShowStatusError(error, "无法打开复习卡片。"); }
         finally
         {
             studyCardsWindow = null;
@@ -373,7 +376,7 @@ public partial class MainWindow
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error)
         {
-            if (request == annotationJumpVersion && CanLocate()) ShowStatus(error.Message);
+            if (request == annotationJumpVersion && CanLocate()) ShowStatusError(error, "找不到这条标注的原文位置。");
         }
         return false;
 

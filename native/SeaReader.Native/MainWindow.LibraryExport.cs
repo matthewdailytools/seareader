@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 
@@ -33,9 +34,9 @@ public partial class MainWindow
         {
             var picker = new SaveFileDialog
             {
-                Title = "导出阅读数据",
-                FileName = "SeaReader-阅读数据.json",
-                Filter = "JSON 文件 (*.json)|*.json",
+                Title = InterfaceLanguage.Text("导出阅读数据"),
+                FileName = InterfaceLanguage.Text("SeaReader-阅读数据.json"),
+                Filter = InterfaceLanguage.Text("JSON 文件 (*.json)") + "|*.json",
                 DefaultExt = ".json",
                 AddExtension = true,
                 OverwritePrompt = true
@@ -57,7 +58,8 @@ public partial class MainWindow
         catch (OperationCanceledException) when (operation.IsCancellationRequested) { }
         catch (Exception error)
         {
-            if (!closing) SetLibraryStatus($"无法导出阅读数据。{error.Message}");
+            Trace.TraceWarning($"Could not export reading data: {error}");
+            if (!closing) SetLibraryStatus("无法导出阅读数据。");
         }
         finally
         {

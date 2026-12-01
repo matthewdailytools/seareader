@@ -14,6 +14,8 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private IReadOnlyList<BookEntry>? continueShelfProgressSnapshot;
+    private BookEntry[] continueShelfEntries = [];
+    private IReadOnlyDictionary<string, BookResumePosition>? continueShelfPositions;
 
     internal readonly record struct ContinueRailViewport(double Offset, string? BookId = null, double Left = 0);
     private ContinueRailViewport continueRailViewport;
@@ -24,6 +26,7 @@ public partial class MainWindow
 
     private sealed class LibraryResumeCard(BookEntry book) : INotifyPropertyChanged
     {
+        private BookResumePosition? savedPosition;
         public BookEntry Book { get; private set; } = book;
         public string Detail { get; private set; } = book.IsRereading || book.ReadingPercent.HasValue ? book.ReadingLabel : book.FormatLabel;
         public int? Percent { get; private set; } = book.ReadingPercent ?? (book.IsRereading ? 0 : (int?)null);
@@ -39,11 +42,19 @@ public partial class MainWindow
 
         internal void UpdatePosition(BookResumePosition position)
         {
+            savedPosition = position;
+            RefreshLanguage();
+        }
+
+        internal void RefreshLanguage()
+        {
+            var position = savedPosition.GetValueOrDefault();
             var location = LibraryResumeLocation(Book, position);
             var percent = position.Percent ?? Book.ReadingPercent ?? (Book.IsRereading ? 0 : (int?)null);
             var detail = percent is int value ? $"{value}% · {location ?? Book.FormatLabel}" :
                 location == null ? Book.FormatLabel : $"{location} · {Book.FormatLabel}";
-            if (Book.IsRereading) detail = $"重读中 · {detail}";
+            if (Book.IsRereading) detail = InterfaceLanguage.Format("重读中 · {0}", detail);
+            if (savedPosition == null) detail = Book.IsRereading || Book.ReadingPercent.HasValue ? Book.ReadingLabel : Book.FormatLabel;
             if (Percent != percent)
             {
                 Percent = percent;
@@ -59,10 +70,11 @@ public partial class MainWindow
     {
         if ((BookFormats.IsPageBook(entry.Format) || entry.Format == "epub") &&
             ReadSavedPdfViewport(position.Position) is { } viewport)
-            return $"第 {viewport.Page + 1} 页";
+            return InterfaceLanguage.Format("第 {0} 页", viewport.Page + 1);
         if (entry.Format == "pdf" && int.TryParse(position.Position, NumberStyles.None, CultureInfo.InvariantCulture, out int page) && page > 0)
-            return $"第 {page} 页";
-        return ParsePosition(position.Position)?.Chapter is int chapter && chapter >= 0 ? $"第 {chapter + 1} 章" : null;
+            return InterfaceLanguage.Format("第 {0} 页", page);
+        return ParsePosition(position.Position)?.Chapter is int chapter && chapter >= 0
+            ? InterfaceLanguage.Format("第 {0} 章", chapter + 1) : null;
     }
 
     private void OnLibraryContinueWheel(object sender, MouseWheelEventArgs e)
@@ -144,18 +156,32 @@ public partial class MainWindow
         {
             var positions = await store.GetResumePositionsAsync(shown.Select(entry => entry.Id).ToArray());
             if (closing || !ReferenceEquals(books, snapshot)) return;
-            foreach (var entry in shown)
-            {
-                var position = positions.GetValueOrDefault(entry.Id);
-                var percent = position.Percent ?? entry.ReadingPercent;
-                var label = entry.IsRereading ? $"重读中 · {percent ?? 0}%" :
-                    percent is int value ? $"{value}%" : LibraryResumeLocation(entry, position) ?? entry.ReadingLabel;
-                entry.Display.SetResumeLabel(label);
-            }
+            continueShelfEntries = shown;
+            continueShelfPositions = positions;
+            RefreshContinueShelfLabels();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             Trace.TraceWarning($"Unable to read the Continue shelf progress: {error.Message}");
+        }
+    }
+
+    private void RefreshContinueLabels()
+    {
+        foreach (var card in LibraryContinueList.Items.OfType<LibraryResumeCard>()) card.RefreshLanguage();
+        RefreshContinueShelfLabels();
+    }
+
+    private void RefreshContinueShelfLabels()
+    {
+        if (continueShelfPositions == null) return;
+        foreach (var entry in continueShelfEntries)
+        {
+            var position = continueShelfPositions.GetValueOrDefault(entry.Id);
+            var percent = position.Percent ?? entry.ReadingPercent;
+            var label = entry.IsRereading ? InterfaceLanguage.Format("重读中 · {0}", $"{percent ?? 0}%") :
+                percent is int value ? $"{value}%" : LibraryResumeLocation(entry, position) ?? entry.ReadingLabel;
+            entry.Display.SetResumeLabel(label);
         }
     }
 

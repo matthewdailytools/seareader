@@ -62,7 +62,7 @@ public partial class MainWindow
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             if (ReferenceEquals(footnoteRequest, pending) && !token.IsCancellationRequested)
-                DisplayFootnoteText("暂时无法读取本书的术语表。");
+                DisplayReferenceMessage("暂时无法读取本书的术语表。");
         }
     }
 
@@ -96,7 +96,7 @@ public partial class MainWindow
         GlossaryTermList.ItemsSource = matching;
         GlossaryTermList.SelectedItem = previous != null && matching.Contains(previous) ? previous : matching.FirstOrDefault();
         if (GlossaryTermList.SelectedItem != null) GlossaryTermList.ScrollIntoView(GlossaryTermList.SelectedItem);
-        else DisplayFootnoteText(entries.Count == 0 ? "本书没有可用的术语表。" : "没有匹配的术语。");
+        else DisplayReferenceMessage(entries.Count == 0 ? "本书没有可用的术语表。" : "没有匹配的术语。");
     }
 
     private void OnGlossaryTermChanged(object sender, SelectionChangedEventArgs e)
@@ -105,8 +105,11 @@ public partial class MainWindow
             DisplayGlossaryDefinition(entry, "找不到这条术语的释义。");
     }
 
-    private void DisplayGlossaryDefinition(EpubGlossaryEntry? entry, string empty) =>
-        DisplayFootnoteText(entry == null ? empty : $"{entry.Term}\n\n{entry.Definition}");
+    private void DisplayGlossaryDefinition(EpubGlossaryEntry? entry, string empty)
+    {
+        if (entry == null) DisplayReferenceMessage(empty);
+        else DisplayFootnoteText($"{entry.Term}\n\n{entry.Definition}");
+    }
 
     private Rect? ReadGlossarySelectionAnchor()
     {

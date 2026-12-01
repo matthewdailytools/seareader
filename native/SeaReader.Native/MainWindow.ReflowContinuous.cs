@@ -457,7 +457,7 @@ public partial class MainWindow
             {
                 reflowScrollOverflow = 0;
                 reflowScrollBootstrap = false;
-                ShowStatus(error.Message);
+                ShowStatusError(error, "无法加载连续阅读内容。");
             }
         }
         finally

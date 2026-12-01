@@ -521,7 +521,7 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
             var rasterScale = Math.Max(MinimumRasterScale, outputScale);
             if (width * rasterScale > MaximumCaptureDimension || height * rasterScale > MaximumCaptureDimension ||
                 width * rasterScale * height * rasterScale > 32_000_000)
-                throw new InvalidDataException("固定版式 EPUB 的页面尺寸超出渲染限制。");
+                throw new InvalidDataException(InterfaceLanguage.Text("固定版式 EPUB 的页面尺寸超出渲染限制。"));
 
             var request = new CaptureRequest(layout, EpubBrowserPolicy.NewAddress(page.Path), operation.Token);
             current = request;
@@ -529,7 +529,7 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
             view.Bounds = new System.Drawing.Rectangle(0, 0, width, height);
             browser.Navigate(request.Source.AbsoluteUri);
             if (!await request.Loaded.Task.WaitAsync(operation.Token))
-                throw new InvalidDataException("无法呈现此固定版式 EPUB 页面。");
+                throw new InvalidDataException(InterfaceLanguage.Text("无法呈现此固定版式 EPUB 页面。"));
 
             // Apply the footnote display rule and await fonts using trusted viewer code.
             await browser.CallDevToolsProtocolMethodAsync("Runtime.evaluate", PreparePageRequest)
@@ -539,7 +539,7 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && !lifetime.IsCancellationRequested)
         {
-            throw new IOException("固定版式 EPUB 页面渲染超时。");
+            throw new IOException(InterfaceLanguage.Text("固定版式 EPUB 页面渲染超时。"));
         }
         finally
         {
@@ -686,7 +686,7 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
         catch (WebView2RuntimeNotFoundException error)
         {
             CloseHost();
-            throw new InvalidOperationException("阅读固定版式 EPUB 需要 Microsoft Edge WebView2 运行时。", error);
+            throw new InvalidOperationException(InterfaceLanguage.Text("阅读固定版式 EPUB 需要 Microsoft Edge WebView2 运行时。"), error);
         }
         catch
         {

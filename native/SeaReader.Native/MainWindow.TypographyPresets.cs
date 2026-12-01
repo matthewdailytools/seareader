@@ -182,7 +182,7 @@ public partial class MainWindow
                 if (edits.PendingTypography.TryGetValue(preset, out var staged) && staged == value)
                     edits.PendingTypography.Remove(preset);
         }
-        catch (Exception error) { if (!closing) ShowStatus(error.Message); }
+        catch (Exception error) { if (!closing) ShowStatusError(error, "无法保存阅读外观设置。"); }
     }
 
     private void UpdateTypographyPresets()
@@ -198,7 +198,7 @@ public partial class MainWindow
             {
                 var active = Equals(choice.Tag, preset);
                 choice.IsChecked = active;
-                AutomationProperties.SetItemStatus(choice, active && customized ? "已自定义" : "");
+                InterfaceLanguage.BindText(choice, AutomationProperties.ItemStatusProperty, active && customized ? "已自定义" : "");
             }
             TypographyPresetStatus.Visibility = customized ? Visibility.Visible : Visibility.Collapsed;
             ResetTypographyButton.IsEnabled = customized;

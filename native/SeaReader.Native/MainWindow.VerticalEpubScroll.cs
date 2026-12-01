@@ -88,7 +88,7 @@ public partial class MainWindow
                 var viewport = MeasureVerticalViewport();
                 var displayed = await ReflowVerticalLeavesAsync(original, source, index, viewport.Typography, token);
                 if (!IsCurrentVerticalChapter(source, index, token)) return;
-                if (displayed == null) throw new IOException("暂时无法切换竖排阅读方式。");
+                if (displayed == null) throw new IOException(InterfaceLanguage.Text("暂时无法切换竖排阅读方式。"));
 
                 // The same authored glyph can be visible at different scroll offsets.
                 // Recover the old viewport only when neither the reading position nor the layout has changed.
@@ -106,7 +106,7 @@ public partial class MainWindow
                     if (restored != null && await ShowVerticalEpubLeavesAsync(restored, source, index, viewport.Typography, token) == null &&
                         IsCurrentVerticalChapter(source, index, token) &&
                         await ReflowVerticalLeavesAsync(displayed, source, index, viewport.Typography, token) == null)
-                        throw new IOException("暂时无法切换竖排阅读方式。");
+                        throw new IOException(InterfaceLanguage.Text("暂时无法切换竖排阅读方式。"));
                 }
                 await Dispatcher.InvokeAsync(ReadingLane.UpdateLayout, DispatcherPriority.Loaded);
                 if (!IsCurrentVerticalChapter(source, index, token)) return;
@@ -126,7 +126,7 @@ public partial class MainWindow
             continuous = original.IsContinuous;
             verticalState = original;
             verticalViewport = null;
-            ShowStatus(error.Message);
+            ShowStatusError(error, "暂时无法切换竖排阅读方式。");
             QueueVerticalEpubResize();
         }
         finally

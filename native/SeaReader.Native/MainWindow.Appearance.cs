@@ -121,7 +121,8 @@ public partial class MainWindow
         populating = true;
         try
         {
-            ReaderScrollingChoice.Content = HasVerticalEpub ? "横向滚动" : "上下滚动";
+            InterfaceLanguage.BindText(ReaderScrollingChoice, ContentControl.ContentProperty,
+                HasVerticalEpub ? "横向滚动" : "上下滚动");
             ReaderBookFlowChoice.Visibility = HasAuthoredReaderFlow ? Visibility.Visible : Visibility.Collapsed;
             ReaderFlowChoices.Columns = HasAuthoredReaderFlow ? 3 : 2;
             var selected = FollowsAuthoredReaderFlow ? ReaderBookFlowChoice :
@@ -184,25 +185,30 @@ public partial class MainWindow
         _ => "light"
     };
 
-    private static string ReaderThemeName(string theme) => theme switch
+    private static string ReaderThemeName(string theme) => InterfaceLanguage.Text(theme switch
     {
         "light" => "浅色",
         "sepia" => "护眼",
         "dark" => "深色",
         _ => "系统"
-    };
+    });
 
     private void UpdateThemeButton()
     {
-        var current = systemTheme.HighContrast ? "对比度主题" : appearance.Theme == "system"
-            ? (systemTheme.Dark ? "系统深色" : "系统浅色") : ReaderThemeName(appearance.Theme);
-        var next = ReaderThemeName(NextReaderTheme(appearance.Theme));
-        ThemeButton.Header = $"背景 · {current}";
-        var description = systemTheme.HighContrast ? $"正在使用 Windows 对比度主题，点击将首选阅读背景设为{next}"
-            : $"背景当前为{current}，点击切换到{next}";
-        ReaderBackgroundHeading.Text = systemTheme.HighContrast ? "阅读背景 · 系统对比度" : "阅读背景";
-        ThemeButton.ToolTip = description;
-        AutomationProperties.SetName(ThemeButton, description);
+        var theme = appearance.Theme;
+        var highContrast = systemTheme.HighContrast;
+        var dark = systemTheme.Dark;
+        var next = NextReaderTheme(theme);
+        string CurrentTheme() => highContrast ? InterfaceLanguage.Text("对比度主题") : theme == "system"
+            ? InterfaceLanguage.Text(dark ? "系统深色" : "系统浅色") : ReaderThemeName(theme);
+        string Description() => highContrast
+            ? InterfaceLanguage.Format("正在使用 Windows 对比度主题，点击将首选阅读背景设为{0}", ReaderThemeName(next))
+            : InterfaceLanguage.Format("背景当前为{0}，点击切换到{1}", CurrentTheme(), ReaderThemeName(next));
+        InterfaceLanguage.BindFormattedText(ThemeButton, HeaderedItemsControl.HeaderProperty,
+            () => InterfaceLanguage.Format("背景 · {0}", CurrentTheme()));
+        InterfaceLanguage.SetText(ReaderBackgroundHeading, highContrast ? "阅读背景 · 系统对比度" : "阅读背景");
+        InterfaceLanguage.BindFormattedText(ThemeButton, ToolTipProperty, Description);
+        InterfaceLanguage.BindFormattedText(ThemeButton, AutomationProperties.NameProperty, Description);
         SelectCurrentTheme();
     }
 
@@ -273,7 +279,7 @@ public partial class MainWindow
         // Reader windows share an application preference and the same dispatcher.
         await prior;
         try { await store.SavePreferenceAsync(ReaderLayoutPreference, layout); }
-        catch (Exception error) { if (!closing) ShowStatus(error.Message); }
+        catch (Exception error) { if (!closing) ShowStatusError(error, "无法保存分页布局。"); }
     }
 
     private static string ReadPageTurnStyle(ReaderAppearance value) =>
@@ -291,10 +297,10 @@ public partial class MainWindow
     {
         var style = ReadPageTurnStyle(appearance);
         foreach (var item in TurnMotionMenu.Items.OfType<MenuItem>())
-        {
             item.IsChecked = Equals(item.Tag, style);
-            if (item.IsChecked) AutomationProperties.SetItemStatus(TurnMotionMenu, $"当前为{item.Header}");
-        }
+        var styleName = style switch { "fade" => "快速淡入", "none" => "无动效", _ => "纸页翻动" };
+        InterfaceLanguage.BindFormattedText(TurnMotionMenu, AutomationProperties.ItemStatusProperty,
+            () => InterfaceLanguage.Format("当前为{0}", InterfaceLanguage.Text(styleName)));
         var previous = populating;
         populating = true;
         try

@@ -11,6 +11,7 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private string pageNavigatorNumber = "";
+    private bool? pageNavigatorChapterLocal;
     private bool HasPageNavigatorDraft => IsPersistentNavigator(Panel.PdfPages) && JumpInput.Text != pageNavigatorNumber;
 
     private void SetPageNavigatorInput(int? page)
@@ -45,12 +46,12 @@ public partial class MainWindow
 
     private void SetPageNavigatorScope(bool chapterLocal)
     {
-        var title = chapterLocal ? "本章页面" : "页面";
-        if (PageNavigatorTitle.Text == title) return;
-        PageNavigatorTitle.Text = title;
-        AutomationProperties.SetName(PdfNavigationPanel, chapterLocal ? "本章页面导航" : "页面导航");
-        AutomationProperties.SetName(PdfThumbnailList, chapterLocal ? "本章页面缩略图" : "页面缩略图");
-        AutomationProperties.SetName(JumpInput, chapterLocal ? "前往本章页码" : "前往页码");
+        if (pageNavigatorChapterLocal == chapterLocal) return;
+        pageNavigatorChapterLocal = chapterLocal;
+        InterfaceLanguage.SetText(PageNavigatorTitle, chapterLocal ? "本章页面" : "页面");
+        InterfaceLanguage.BindText(PdfNavigationPanel, AutomationProperties.NameProperty, chapterLocal ? "本章页面导航" : "页面导航");
+        InterfaceLanguage.BindText(PdfThumbnailList, AutomationProperties.NameProperty, chapterLocal ? "本章页面缩略图" : "页面缩略图");
+        InterfaceLanguage.BindText(JumpInput, AutomationProperties.NameProperty, chapterLocal ? "前往本章页码" : "前往页码");
     }
 
     private void PlacePdfNavigationPanel()

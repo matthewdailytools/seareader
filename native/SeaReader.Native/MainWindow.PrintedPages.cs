@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 
@@ -8,7 +7,20 @@ namespace SeaReader.Native;
 
 public partial class MainWindow
 {
-    private sealed record PrintedPageChoice(EpubPrintedPage Page, string Display, string Location);
+    internal sealed record PrintedPageChoice(EpubPrintedPage Page, EpubChapter Chapter, bool RepeatedTitle, int Occurrence)
+    {
+        public string Display => $"{Page.Label} · {Location}";
+
+        public string Location
+        {
+            get
+            {
+                var title = Chapter.DisplayTitle;
+                if (RepeatedTitle) title = $"{title} · {InterfaceLanguage.Format("第 {0} 章", Page.Chapter + 1)}";
+                return Occurrence == 0 ? title : $"{title} · {InterfaceLanguage.Format("第 {0} 处", Occurrence)}";
+            }
+        }
+    }
 
     private bool enteringPrintedPage;
     private CancellationTokenSource? printedPageRequest;
@@ -27,10 +39,8 @@ public partial class MainWindow
         if (enteringPrintedPage == printed) return;
         enteringPrintedPage = printed;
         CancelPrintedPageRequest();
-        var prompt = printed ? "原书页码" : "前往页码";
-        GoToPageLabel.Content = prompt;
-        AutomationProperties.SetName(GoToPageBox, prompt);
-        PageJumpModeButton.Content = printed ? pdf != null ? "物理页码" : "排版页码" : "原书页码";
+        UpdatePageJumpScopeLabel();
+        UpdatePageJumpHint(NumericPageCount(pageJumpScope));
         GoToPageBox.MaxLength = printed ? 256 : 10;
         GoToPageBox.InputScope = printed ? null : new InputScope { Names = { new InputScopeName(InputScopeNameValue.Digits) } };
         if (printed)
@@ -83,15 +93,11 @@ public partial class MainWindow
         for (int index = 0; index < matches.Count; index++)
         {
             var page = matches[index];
-            var title = source.Chapters[page.Chapter].Title;
-            var location = repeatedTitles.Contains(title) ? $"{title} · 第 {page.Chapter + 1} 章" : title;
+            var chapter = source.Chapters[page.Chapter];
             var key = (page.Label, page.Chapter);
             if (repeated.TryGetValue(key, out var occurrence))
-            {
                 repeated[key] = ++occurrence;
-                location += $" · 第 {occurrence} 处";
-            }
-            choices[index] = new PrintedPageChoice(page, $"{page.Label} · {location}", location);
+            choices[index] = new PrintedPageChoice(page, chapter, repeatedTitles.Contains(chapter.Title), occurrence);
         }
         return choices;
     }

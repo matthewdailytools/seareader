@@ -69,14 +69,15 @@ public partial class MainWindow
 
     private void OnReaderTouchDown(object sender, TouchEventArgs e)
     {
-        if (book == null || !ReaderSurface.IsVisible || IsReaderCloseControl(e.OriginalSource)) return;
+        if (book == null || !ReaderSurface.IsVisible || IsReaderWindowAction(e.OriginalSource)) return;
         ResetReaderWheelGestures();
         readerTouchpad?.Cancel();
+        ResetTouchpadWheelPinch();
         if (readerContacts.Count == 0) readerPagePinch = null;
         if (readerPagePinch != null)
         {
             TrackReaderContact(e.TouchDevice);
-            readerPagePinch.OpenOnRelease = false;
+            readerPagePinch.ReleaseScale = 1;
             e.Handled = true;
             return;
         }
@@ -124,9 +125,11 @@ public partial class MainWindow
 
     private void OnReaderTouchMove(object sender, TouchEventArgs e)
     {
-        if (readerPagePinch != null && readerContacts.Contains(e.TouchDevice))
+        if (readerPagePinch is { } pinch && readerContacts.Contains(e.TouchDevice))
         {
             e.Handled = true;
+            if (!pinch.ReleaseScale.HasValue)
+                PreviewReaderPinch(ReaderPinchSpan(pinch.First, pinch.Second) / pinch.InitialSpan, pinch.PreviewAnchor);
             return;
         }
         if (readerTouchSwipe is not { } swipe || !ReferenceEquals(swipe.Device, e.TouchDevice)) return;
@@ -351,7 +354,7 @@ public partial class MainWindow
     private void OnReaderTouchLostCapture(object sender, TouchEventArgs e)
     {
         if (readerPagePinch is { } pinch && readerContacts.Contains(e.TouchDevice) && pinch.Contains(e.TouchDevice) &&
-            !ReferenceEquals(e.TouchDevice.Captured, ReaderSurface)) pinch.OpenOnRelease = false;
+            !ReferenceEquals(e.TouchDevice.Captured, ReaderSurface)) pinch.ReleaseScale = 1;
         if (readerTouchSwipe is { Axis: not ReaderSwipeAxis.None } swipe && ReferenceEquals(swipe.Device, e.TouchDevice) &&
             !ReferenceEquals(e.TouchDevice.Captured, ReaderSurface)) CancelReaderTouch();
     }
@@ -409,7 +412,7 @@ public partial class MainWindow
         readerGestureSource = PresentationSource.FromVisual(this) as HwndSource;
         readerGestureSource?.AddHook(OnReaderGestureMessage);
         if (isDedicatedReader && readerGestureSource is { } source)
-            readerTouchpad = PrecisionTouchpadPinch.TryAttach(source.Handle, PrepareTouchpadPageOverview);
+            readerTouchpad = PrecisionTouchpadPinch.TryAttach(source.Handle, PrepareRawTouchpadPageZoom, PreviewRawTouchpadZoom);
         Closed += OnReaderGestureClosed;
     }
 
@@ -428,8 +431,12 @@ public partial class MainWindow
         if (message is PrecisionTouchpadPinch.PointerDown or PrecisionTouchpadPinch.PointerUpdate or
             PrecisionTouchpadPinch.PointerUp or PrecisionTouchpadPinch.PointerCaptureChanged)
         {
-            if (readerTouchpad?.Observe(message, wParam) is { } open)
-                Dispatcher.BeginInvoke(DispatcherPriority.Background, open);
+            if (readerTouchpad?.Observe(message, wParam) is { } zoom)
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                {
+                    ResetTouchpadWheelPinch();
+                    zoom();
+                }));
             // Forward the complete stream so Windows still provides legacy pan and wheel events.
             return IntPtr.Zero;
         }
@@ -443,7 +450,16 @@ public partial class MainWindow
             return IntPtr.Zero;
         }
         if (book == null) return IntPtr.Zero;
-        if ((wheelState & MouseControlFlag) == 0) readerTouchpad?.Cancel();
+        if ((wheelState & MouseControlFlag) == 0)
+        {
+            if (rawTouchpadPreviewActive)
+            {
+                handled = true;
+                return IntPtr.Zero;
+            }
+            readerTouchpad?.Cancel();
+            ResetTouchpadWheelPinch();
+        }
         if (ReaderToolsButton.ContextMenu.IsOpen)
         {
             if (message == MouseWheelMessage && (wheelState & (MouseShiftFlag | MouseControlFlag)) == 0 &&
@@ -469,13 +485,15 @@ public partial class MainWindow
         if (InOverlay || Keyboard.Modifiers != ModifierKeys.None ||
             readerContacts.Count != 0 || Within<ScrollBar>(Mouse.DirectlyOver as DependencyObject)) return IntPtr.Zero;
 
-        if (!OnReaderPaper(SpreadPageContent.PointFromScreen(cursor))) return IntPtr.Zero;
         if ((wheelState & (MouseShiftFlag | MouseControlFlag)) != 0)
         {
-            // Touchpad pinch promotion can carry MK_CONTROL without a physical key press.
-            handled = (wheelState & MouseControlFlag) != 0;
+            handled = (wheelState & MouseControlFlag) != 0 && (touchpadWheelZoom != null || rawTouchpadPreviewActive ||
+                OnReaderPaper(SpreadPageContent.PointFromScreen(cursor)));
+            if (message == MouseWheelMessage && (wheelState & (MouseShiftFlag | MouseControlFlag)) == MouseControlFlag)
+                ObserveTouchpadWheelPinch(cursor, (short)(wheelState >> 16));
             return IntPtr.Zero;
         }
+        if (!OnReaderPaper(SpreadPageContent.PointFromScreen(cursor))) return IntPtr.Zero;
         var delta = (short)(wheelState >> 16);
         if (delta == 0) return IntPtr.Zero;
         readingSessionTimer.MarkInteraction();

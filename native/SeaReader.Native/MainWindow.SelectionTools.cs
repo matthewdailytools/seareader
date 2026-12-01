@@ -24,14 +24,16 @@ public partial class MainWindow
         AttachPdfSelectionTools(PdfFacingSelection);
         CommandManager.AddPreviewExecutedHandler(TextList, OnReaderCopy);
         CommandManager.AddPreviewExecutedHandler(FacingTextList, OnReaderCopy);
-        AutomationProperties.SetHelpText(TextList, "选中文字后，右键或按 Shift+F10 打开选区操作。也可右键编辑已有高亮。");
-        AutomationProperties.SetHelpText(FacingTextList, AutomationProperties.GetHelpText(TextList));
+        const string help = "选中文字后，右键或按 Shift+F10 打开选区操作。也可右键编辑已有高亮。";
+        InterfaceLanguage.BindText(TextList, AutomationProperties.HelpTextProperty, help);
+        InterfaceLanguage.BindText(FacingTextList, AutomationProperties.HelpTextProperty, help);
     }
 
     private void AttachPdfSelectionTools(PdfSelectionLayer layer)
     {
         AttachSelectionMenu(layer);
-        AutomationProperties.SetHelpText(layer, "拖动选中文字。按 Ctrl+C 复制，或按 Shift+F10 打开选区操作。也可右键编辑已有高亮。");
+        InterfaceLanguage.BindText(layer, AutomationProperties.HelpTextProperty,
+            "拖动选中文字。按 Ctrl+C 复制，或按 Shift+F10 打开选区操作。也可右键编辑已有高亮。");
     }
 
     private void AttachSelectionMenu(FrameworkElement target)
@@ -40,7 +42,7 @@ public partial class MainWindow
         menu.SetResourceReference(BackgroundProperty, "ReaderPaper");
         menu.SetResourceReference(ForegroundProperty, "MainInk");
         menu.SetResourceReference(BorderBrushProperty, "ReaderPaperBorder");
-        AutomationProperties.SetName(menu, "选区操作");
+        InterfaceLanguage.BindText(menu, AutomationProperties.NameProperty, "选区操作");
 
         BookEntry? menuBook = null;
         ReaderSelection? menuSelection = null;
@@ -50,7 +52,8 @@ public partial class MainWindow
         AddAction("复制含出处", selection => CopyExcerpt(CreateSelectionExcerpt(selection)));
         AddAction("分享摘录…", selection => ShareExcerpt(CreateSelectionExcerpt(selection)));
 
-        var highlightMenu = new MenuItem { Header = "高亮" };
+        var highlightMenu = new MenuItem();
+        InterfaceLanguage.BindText(highlightMenu, HeaderedItemsControl.HeaderProperty, "高亮");
         var highlights = new[]
         {
             AddHighlight("琥珀", AnnotationHighlight.Amber),
@@ -115,14 +118,15 @@ public partial class MainWindow
                 return;
             }
             if (target is PdfSelectionLayer pdfLayer) ActivatePdfPage(pdfLayer);
-            AutomationProperties.SetName(menu, savedMark == null ? "选区操作" :
+            InterfaceLanguage.BindText(menu, AutomationProperties.NameProperty, savedMark == null ? "选区操作" :
                 ReaderHighlightPalette.IsMark(savedMark.Highlight) ? "高亮操作" : "笔记操作");
             note.IsEnabled = menuSelection.Note != null;
             glossary.Visibility = epub is EpubDocument && menuSelection.Text.Trim().Length <= 256
                 ? Visibility.Visible : Visibility.Collapsed;
             highlightMenu.IsEnabled = menuSelection.Note != null;
             var saved = savedMark ?? (menuSelection.Note is { } anchor ? AnnotationAt(anchor.Position) : null);
-            note.Header = string.IsNullOrWhiteSpace(saved?.Note) ? "添加笔记…" : "编辑笔记…";
+            InterfaceLanguage.BindText(note, HeaderedItemsControl.HeaderProperty,
+                string.IsNullOrWhiteSpace(saved?.Note) ? "添加笔记…" : "编辑笔记…");
             var current = saved?.Highlight;
             foreach (var option in highlights) option.IsChecked = Equals(option.Tag, current);
             clearHighlight.IsEnabled = current is { } style && style != AnnotationHighlight.None;
@@ -193,7 +197,8 @@ public partial class MainWindow
 
         MenuItem AddAction(string label, Action<ReaderSelection> action, ItemCollection? items = null)
         {
-            var item = new MenuItem { Header = label };
+            var item = new MenuItem();
+            InterfaceLanguage.BindText(item, HeaderedItemsControl.HeaderProperty, label);
             item.Click += (_, _) =>
             {
                 if (menuSelection is not { } selection || !ReferenceEquals(book, menuBook) || closing) return;

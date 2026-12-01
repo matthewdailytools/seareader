@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -7,20 +8,44 @@ public partial class BookInfoDetails : UserControl
 {
     private sealed record SeriesGroup(string Name, IReadOnlyList<SeriesVolume> Volumes, SeriesVolume? NextVolume);
 
-    private sealed record SeriesVolume(BookEntry Book, string? Position, bool IsCurrent)
+    private sealed record SeriesVolume(BookEntry Book, string? Position, bool IsCurrent) : INotifyPropertyChanged
     {
-        public string VolumeLabel => string.IsNullOrWhiteSpace(Position) ? "" : $"第 {Position} 卷";
-        public string CurrentCaption => VolumeLabel.Length == 0 ? "当前书籍" : $"{VolumeLabel} · 当前书籍";
-        public string CurrentLabel => $"{CurrentCaption}，{Book.Display.Title}";
-        public string OpenLabel => VolumeLabel.Length == 0 ? Book.Display.Title : $"{VolumeLabel}，{Book.Display.Title}";
-        public string NextCaption => VolumeLabel.Length == 0 ? "下一卷" : $"下一卷 · {VolumeLabel}";
-        public string NextLabel => $"下一卷，{OpenLabel}";
+        public string VolumeLabel => string.IsNullOrWhiteSpace(Position) ? "" : InterfaceLanguage.Format("第 {0} 卷", Position);
+        public string CurrentCaption => VolumeLabel.Length == 0 ? InterfaceLanguage.Text("当前书籍") :
+            InterfaceLanguage.Format("{0} · 当前书籍", VolumeLabel);
+        public string CurrentLabel => InterfaceLanguage.Format("{0}，{1}", CurrentCaption, Book.Display.Title);
+        public string OpenLabel => VolumeLabel.Length == 0 ? Book.Display.Title :
+            InterfaceLanguage.Format("{0}，{1}", VolumeLabel, Book.Display.Title);
+        public string NextCaption => VolumeLabel.Length == 0 ? InterfaceLanguage.Text("下一卷") :
+            InterfaceLanguage.Format("下一卷 · {0}", VolumeLabel);
+        public string NextLabel => InterfaceLanguage.Format("下一卷，{0}", OpenLabel);
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        internal void RefreshLanguage() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 
     public static readonly DependencyProperty BeforeSeriesProperty = DependencyProperty.Register(
         nameof(BeforeSeries), typeof(object), typeof(BookInfoDetails));
 
-    public BookInfoDetails() => InitializeComponent();
+    public BookInfoDetails()
+    {
+        InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            InterfaceLanguage.Changed += RefreshSeriesLanguage;
+            RefreshSeriesLanguage();
+        };
+        Unloaded += (_, _) => InterfaceLanguage.Changed -= RefreshSeriesLanguage;
+    }
+
+    private void RefreshSeriesLanguage()
+    {
+        if (BookSeriesGroups.ItemsSource is not SeriesGroup[] groups) return;
+        foreach (var group in groups)
+            foreach (var volume in group.Volumes)
+                volume.RefreshLanguage();
+    }
 
     public object? BeforeSeries
     {

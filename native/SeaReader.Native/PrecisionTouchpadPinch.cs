@@ -13,34 +13,39 @@ internal sealed class PrecisionTouchpadPinch : IDisposable
 
     private const int MaxGestureFrames = 128;
     private const int MaxTrackedFrames = 4096;
-    private const float ContractionScale = .75f;
+    private const float MinimumScaleChange = .08f;
     private readonly nint windowHandle;
-    private readonly Func<Point, Action?> prepareOverview;
+    private readonly Func<Point, Action<double>?> prepareZoom;
+    private readonly Action<double> previewZoom;
     private readonly InteractionOutputCallback2 outputCallback;
     private readonly HashSet<uint> contacts = [];
     private readonly HashSet<uint> participants = [];
     private readonly HashSet<uint> processedFrames = [];
     private nint interactionContext;
     private nint device;
-    private Action? openOverview;
+    private Action<double>? applyZoom;
     private PointerTouchInfo[] receivedFrames = [];
     private PointerTypeInfo[] contextFrames = [];
     private long gestureVersion;
     private bool sawPair;
-    private bool accepted;
+    private double previewScale = 1;
+    private float releaseScale = 1;
 
-    private PrecisionTouchpadPinch(nint windowHandle, nint interactionContext, Func<Point, Action?> prepareOverview)
+    private PrecisionTouchpadPinch(nint windowHandle, nint interactionContext, Func<Point, Action<double>?> prepareZoom,
+        Action<double> previewZoom)
     {
         this.windowHandle = windowHandle;
         this.interactionContext = interactionContext;
-        this.prepareOverview = prepareOverview;
+        this.prepareZoom = prepareZoom;
+        this.previewZoom = previewZoom;
         outputCallback = OnInteractionOutput;
     }
 
-    internal static PrecisionTouchpadPinch? TryAttach(nint windowHandle, Func<Point, Action?> prepareOverview)
+    internal static PrecisionTouchpadPinch? TryAttach(nint windowHandle, Func<Point, Action<double>?> prepareZoom,
+        Action<double> previewZoom)
     {
         if (windowHandle == 0 || !IsSupported || CreateInteractionContext(out var context) < 0 || context == 0) return null;
-        var reader = new PrecisionTouchpadPinch(windowHandle, context, prepareOverview);
+        var reader = new PrecisionTouchpadPinch(windowHandle, context, prepareZoom, previewZoom);
         // Let the system recognize scaling and apply the user's touchpad preferences.
         var configuration = new InteractionContextConfiguration
         {
@@ -73,11 +78,11 @@ internal sealed class PrecisionTouchpadPinch : IDisposable
         }
         if (pointer.PointerType != PT_TOUCHPAD) return null;
 
-        if (openOverview == null)
+        if (applyZoom == null)
         {
             if (message != PointerDown || (pointer.PointerFlags & POINTER_FLAG_DOWN) == 0) return null;
-            openOverview = prepareOverview(new Point(pointer.PixelLocation.X, pointer.PixelLocation.Y));
-            if (openOverview == null) return null;
+            applyZoom = prepareZoom(new Point(pointer.PixelLocation.X, pointer.PixelLocation.Y));
+            if (applyZoom == null) return null;
             gestureVersion++;
             device = pointer.SourceDevice;
         }
@@ -136,12 +141,15 @@ internal sealed class PrecisionTouchpadPinch : IDisposable
     private Action? CompleteReleasedGesture()
     {
         if (contacts.Count != 0) return null;
-        var show = accepted && sawPair ? openOverview : null;
-        Cancel();
+        var zoom = releaseScale != 1 && sawPair ? applyZoom : null;
+        var scale = releaseScale;
+        ResetGesture(keepPreview: zoom != null);
         var version = gestureVersion;
-        return show == null ? null : () =>
+        return zoom == null ? null : () =>
         {
-            if (gestureVersion == version) show();
+            if (gestureVersion != version) return;
+            try { zoom(scale); }
+            finally { UpdatePreview(1); }
         };
     }
 
@@ -157,22 +165,45 @@ internal sealed class PrecisionTouchpadPinch : IDisposable
 
     private void OnInteractionOutput(nint clientData, in InteractionContextOutput2 output)
     {
-        if (openOverview == null || output.InteractionId != INTERACTION_ID_MANIPULATION || output.InputType != PT_TOUCHPAD) return;
-        if ((output.InteractionFlags & INTERACTION_FLAG_CANCEL) != 0) accepted = false;
-        else if ((output.InteractionFlags & INTERACTION_FLAG_END) != 0)
-            accepted = output.Manipulation.Cumulative.Scale is > 0 and <= ContractionScale;
+        if (applyZoom == null || output.InteractionId != INTERACTION_ID_MANIPULATION || output.InputType != PT_TOUCHPAD) return;
+        if ((output.InteractionFlags & INTERACTION_FLAG_CANCEL) != 0)
+        {
+            releaseScale = 1;
+            UpdatePreview(1);
+            return;
+        }
+        var scale = output.Manipulation.Cumulative.Scale;
+        if (!float.IsFinite(scale) || scale <= 0) return;
+        if ((output.InteractionFlags & INTERACTION_FLAG_END) != 0)
+        {
+            // Use the last on-screen scale. The final contact-up frame can report a different span.
+            var finalScale = previewScale == 1 ? scale : (float)previewScale;
+            releaseScale = Math.Abs(finalScale - 1) >= MinimumScaleChange ? finalScale : 1;
+        }
+        else if (sawPair && (output.InteractionFlags & INTERACTION_FLAG_INERTIA) == 0)
+            UpdatePreview(scale);
     }
 
-    internal void Cancel()
+    private void UpdatePreview(double scale)
+    {
+        if (previewScale == scale) return;
+        previewScale = scale;
+        previewZoom(scale);
+    }
+
+    internal void Cancel() => ResetGesture(keepPreview: false);
+
+    private void ResetGesture(bool keepPreview)
     {
         gestureVersion++;
-        var wasTracking = openOverview != null;
-        openOverview = null;
+        var wasTracking = applyZoom != null;
+        applyZoom = null;
         contacts.Clear();
         participants.Clear();
         processedFrames.Clear();
         sawPair = false;
-        accepted = false;
+        releaseScale = 1;
+        if (!keepPreview) UpdatePreview(1);
         if (wasTracking && interactionContext != 0) StopInteractionContext(interactionContext);
     }
 

@@ -104,8 +104,7 @@ internal sealed partial class FixedEpubPageBook(EpubDocument publication, FixedE
             var target = source.IsFootnote ? null : Publication.ResolveFixedLink(index, source.Href);
             var note = source.IsFootnote ? Publication.ResolveFixedFootnote(index, source.Href) : null;
             if (target == null && note == null) continue;
-            var title = !string.IsNullOrWhiteSpace(source.Title) ? source.Title :
-                target is { } page ? $"前往第 {page.Page + 1} 页" : "打开脚注";
+            var title = source.Title;
             links.Add(new FixedEpubReaderLink(index, target, title, source.Bounds, note));
         }
         return new PageNavigation(links, navigation.Anchors);

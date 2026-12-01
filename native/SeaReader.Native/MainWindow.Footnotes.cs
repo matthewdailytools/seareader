@@ -70,7 +70,7 @@ public partial class MainWindow
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             if (IsCurrentReference())
-                DisplayFootnoteText(glossary ? "暂时无法读取这条术语的释义。" : "暂时无法读取这条脚注。");
+                DisplayReferenceMessage(glossary ? "暂时无法读取这条术语的释义。" : "暂时无法读取这条脚注。");
         }
 
         bool IsCurrentReference() => !token.IsCancellationRequested && ReferenceEquals(footnoteRequest, pending) &&
@@ -82,13 +82,28 @@ public partial class MainWindow
         StopReaderTap();
         ClosePageJump();
         if (shownPanel == Panel.Footnote) ClosePanel(false);
-        FootnotePanelTitle.Text = title;
-        AutomationProperties.SetName(FootnotePanel, title);
-        AutomationProperties.SetName(FootnotePanelCloseButton, $"关闭{title}");
-        AutomationProperties.SetName(FootnoteBody, title == "脚注" ? "脚注正文" : "术语释义正文");
-        FootnotePanelCloseButton.ToolTip = $"关闭{title}（Esc）";
-        FootnoteBody.Text = loading;
+        InterfaceLanguage.SetText(FootnotePanelTitle, title);
+        InterfaceLanguage.BindText(FootnotePanel, AutomationProperties.NameProperty, title);
+        var isFootnote = title == "脚注";
+        var (close, closeShortcut) = title switch
+        {
+            "脚注" => ("关闭脚注", "关闭脚注（Esc）"),
+            "本书术语表" => ("关闭本书术语表", "关闭本书术语表（Esc）"),
+            _ => ("关闭术语释义", "关闭术语释义（Esc）")
+        };
+        InterfaceLanguage.BindText(FootnotePanelCloseButton, AutomationProperties.NameProperty, close);
+        var bodyLabel = isFootnote ? "脚注正文" : "术语释义正文";
+        InterfaceLanguage.BindText(FootnoteBody, AutomationProperties.NameProperty, bodyLabel);
+        InterfaceLanguage.BindText(RichFootnoteBody, AutomationProperties.NameProperty, bodyLabel);
+        InterfaceLanguage.BindText(FootnotePanelCloseButton, ToolTipProperty, closeShortcut);
+        InterfaceLanguage.BindText(FootnoteBody, TextBox.TextProperty, loading);
         return footnoteRequest = CancellationTokenSource.CreateLinkedTokenSource(session);
+    }
+
+    private void DisplayReferenceMessage(string message)
+    {
+        InterfaceLanguage.BindText(FootnoteBody, TextBox.TextProperty, message);
+        PresentFootnoteBody(FootnoteBody);
     }
 
     private void DisplayFootnoteText(string note)
@@ -101,7 +116,7 @@ public partial class MainWindow
     {
         if (note == null || string.IsNullOrWhiteSpace(note.Text))
         {
-            DisplayFootnoteText("找不到这条脚注的正文。");
+            DisplayReferenceMessage("找不到这条脚注的正文。");
             return;
         }
         if (!note.HasTextFormatting)

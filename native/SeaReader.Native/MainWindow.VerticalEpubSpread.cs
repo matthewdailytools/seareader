@@ -53,12 +53,13 @@ public partial class MainWindow
 
     private string VerticalEpubLayoutStatus(VerticalEpubState state)
     {
-        var direction = VerticalMovesRightToLeft(state) ? "从右向左" : "从左向右";
-        if (state.IsContinuous) return $"原书竖排 · 横向滚动 · {direction}";
-        var layout = verticalTwoSlots ? "双页" : verticalSpreadLayout ? "单页" :
+        var direction = InterfaceLanguage.Text(VerticalMovesRightToLeft(state) ? "从右向左" : "从左向右");
+        var reading = InterfaceLanguage.Text("原书竖排");
+        if (state.IsContinuous) return $"{reading} · {InterfaceLanguage.Text("横向滚动")} · {direction}";
+        var layout = InterfaceLanguage.Text(verticalTwoSlots ? "双页" : verticalSpreadLayout ? "单页" :
             appearance.Layout != "double" ? "单页" : !VerticalAuthorAllowsSpread ? "本章指定单页" :
-            verticalSpreadUnavailable ? "当前采用单页" : "窗口空间不足，暂用单页";
-        return $"原书竖排 · {layout} · {direction}";
+            verticalSpreadUnavailable ? "当前采用单页" : "窗口空间不足，暂用单页");
+        return $"{reading} · {layout} · {direction}";
     }
 
     private string VerticalEpubFolio(VerticalEpubState state)
@@ -69,10 +70,10 @@ public partial class MainWindow
             bookPages.TryGetBookPage(chapter, VerticalLastPage, out var last))
         {
             var range = first == last ? $"{first + 1}" : $"{first + 1}–{last + 1}";
-            return $"页 {range} / {bookPages.Count}";
+            return InterfaceLanguage.Format("页 {0} / {1}", range, bookPages.Count);
         }
         var pages = verticalFacingState != null ? $"{VerticalFirstPage + 1}–{VerticalLastPage + 1}" : $"{state.Page + 1}";
-        return $"页 {pages} / {state.PageCount}";
+        return InterfaceLanguage.Format("页 {0} / {1}", pages, state.PageCount);
     }
 
     private void ResetVerticalEpubSpread()

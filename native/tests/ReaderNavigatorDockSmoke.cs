@@ -40,6 +40,10 @@ internal static partial class ReaderStartupSpreadSmoke
             await PinContents(first);
             var panel = Named<FrameworkElement>(first, "ContentsPanel");
             Require(fullLane - lane.ActualWidth > 100, "Pinning the actual directory reserves the left side of the reading lane.");
+            var pinAction = new System.Windows.Automation.Peers.ButtonAutomationPeer(Named<Button>(first, "ContentsPinButton"));
+            var detachAction = new System.Windows.Automation.Peers.ButtonAutomationPeer(Named<Button>(first, "ContentsDetachButton"));
+            Require(pinAction.GetName() == "取消固定目录" && detachAction.GetName() == "在独立窗口中打开目录",
+                "The docked directory exposes distinct unpin and detach actions to Windows accessibility.");
 
             Call(first, "FocusReadingSurface");
             Invoke(Named<Button>(first, "RightPageEdge"));
@@ -92,6 +96,9 @@ internal static partial class ReaderStartupSpreadSmoke
                 ReferenceEquals(child.Owner, second) && Named<FrameworkElement>(second, "ReaderStage").Margin.Left == 0,
                 "Detaching the second book's dock creates its real owned tool window", 7);
             var detached = Window.GetWindow(secondPanel)!;
+            var recallAction = new System.Windows.Automation.Peers.ButtonAutomationPeer(Named<Button>(second, "ContentsDetachButton"));
+            Require(recallAction.GetName() == "将目录收回阅读窗口",
+                "The same button exposes the return action while the directory is detached.");
             await CloseWindow(second);
             Require(!detached.IsVisible && !HasDetachedNavigator() && await ReadSavedDock(secondBook) is null or "none",
                 "Closing the reader ends its detached window and leaves no saved detached placement.");

@@ -63,15 +63,16 @@ public partial class MainWindow
             else StopReaderClosePointerRouting();
         };
         CloseReaderWindowButton.Visibility = Visibility.Visible;
+        MinimizeReaderWindowButton.Visibility = Visibility.Visible;
         ReaderCloseWindowMenu.Visibility = Visibility.Visible;
         if (!BookFormats.HasPdfPages(dedicatedBook.Format))
             Width = ReaderPageGeometry.DefaultReaderWindowWidth;
         var display = dedicatedBook.Display;
         SetBinding(TitleProperty, new Binding(nameof(BookLibraryDisplay.Title)) { Source = display });
-        ReaderLoadingText.Text = $"正在打开《{display.Title}》…";
+        InterfaceLanguage.SetText(ReaderLoadingText, "正在打开《{0}》…", display.Title);
         ReaderLoadingSurface.Visibility = Visibility.Visible;
         LibrarySurface.Visibility = Visibility.Collapsed;
-        ReaderLibraryButton.ToolTip = "打开书库窗口（Ctrl+L）";
+        InterfaceLanguage.BindText(ReaderLibraryButton, ToolTipProperty, "打开书库窗口（Ctrl+L）");
         AutomationProperties.SetAcceleratorKey(ReaderLibraryButton, "Ctrl+L");
     }
 
@@ -84,6 +85,15 @@ public partial class MainWindow
     }
 
     private void OnCloseReaderWindow(object sender, RoutedEventArgs e) => CloseActiveReaderWindow();
+
+    private void OnMinimizeReaderWindow(object sender, RoutedEventArgs e)
+    {
+        if (isDedicatedReader && !closing && !switchingReaderFullScreen) SystemCommands.MinimizeWindow(this);
+    }
+
+    private bool IsReaderWindowAction(object? source) => IsReaderCloseControl(source) ||
+        ReferenceEquals(source, MinimizeReaderWindowButton) ||
+        source is Visual visual && MinimizeReaderWindowButton.IsAncestorOf(visual);
 
     private bool IsReaderCloseControl(object? source) => ReferenceEquals(source, CloseReaderWindowButton) ||
         source is Visual element && CloseReaderWindowButton.IsAncestorOf(element);
@@ -205,7 +215,7 @@ public partial class MainWindow
         }
         catch (Exception error)
         {
-            if (!closing && book?.Id == entry.Id) ShowStatus(error.Message);
+            if (!closing && book?.Id == entry.Id) ShowStatusError(error, "无法恢复到继续阅读。");
             return false;
         }
     }
@@ -220,7 +230,7 @@ public partial class MainWindow
         }
         catch (Exception error)
         {
-            if (!closing && book?.Id == id) ShowStatus(error.Message);
+            if (!closing && book?.Id == id) ShowStatusError(error, "无法保存最近阅读记录。");
             return false;
         }
     }
@@ -264,7 +274,7 @@ public partial class MainWindow
                 await ReloadLibraryAsync();
             }
         }
-        catch (Exception error) { if (!closing) SetLibraryStatus(error.Message); }
+        catch (Exception error) { if (!closing) SetLibraryStatusError(error, "无法加载书库。"); }
         finally { refreshingSharedLibrary = false; }
     }
 }

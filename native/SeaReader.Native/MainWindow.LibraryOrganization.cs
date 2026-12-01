@@ -141,7 +141,7 @@ public partial class MainWindow
 
         void AddAction(string label, string automationId, Func<LibraryCollection, Task> action)
         {
-            var item = new MenuItem { Header = label, Style = (Style)LibrarySurface.FindResource("LibraryOptionsChoice") };
+            var item = new MenuItem { Header = InterfaceLanguage.Text(label), Style = (Style)LibrarySurface.FindResource("LibraryOptionsChoice") };
             AutomationProperties.SetAutomationId(item, automationId);
             item.Click += async (_, _) =>
             {
@@ -183,8 +183,8 @@ public partial class MainWindow
 
     private async Task DeleteLibraryCollectionAsync(LibraryCollection collection)
     {
-        if (MessageBox.Show(this, $"删除「{collection.Name}」收藏？收藏里的书会保留在书库。",
-            "删除收藏", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (MessageBox.Show(this, InterfaceLanguage.Format("删除「{0}」收藏？收藏里的书会保留在书库。", collection.Name),
+            InterfaceLanguage.Text("删除收藏"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
         await ChangeLibraryOrganizationAsync(async () =>
@@ -221,7 +221,8 @@ public partial class MainWindow
         var batch = count > 1;
         LibraryCount.Visibility = batch ? Visibility.Collapsed : Visibility.Visible;
         LibrarySelectedCount.Visibility = LibraryBatchCollectionButton.Visibility = batch ? Visibility.Visible : Visibility.Collapsed;
-        LibrarySelectedCount.Text = batch ? $"已选 {count} 本" : "";
+        if (batch) InterfaceLanguage.SetText(LibrarySelectedCount, "已选 {0} 本", count);
+        else InterfaceLanguage.SetText(LibrarySelectedCount, "");
         LibraryCollectionActions.Visibility = !batch && ActiveLibraryCollection != null ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -250,7 +251,7 @@ public partial class MainWindow
         var choiceStyle = (Style)LibrarySurface.FindResource("LibraryOptionsChoice");
         menu.Items.Add(new MenuItem
         {
-            Header = $"将 {ids.Length} 本书加入收藏",
+            Header = InterfaceLanguage.Format("将 {0} 本书加入收藏", ids.Length),
             Style = (Style)LibrarySurface.FindResource("LibraryOptionsHeading")
         });
         foreach (var collection in libraryOrganization?.Collections ?? [])
@@ -258,7 +259,7 @@ public partial class MainWindow
             var included = ids.All(id => IsInLibraryCollection(collection.Id, id));
             var item = new MenuItem { Header = collection.Name, ToolTip = collection.Name, IsEnabled = !included,
                 IsChecked = included, Style = choiceStyle };
-            if (included) AutomationProperties.SetName(item, $"{collection.Name}，已全部加入");
+            if (included) AutomationProperties.SetName(item, InterfaceLanguage.Format("{0}，已全部加入", collection.Name));
             item.Click += async (_, _) =>
             {
                 RestoreBatchSelection();
@@ -267,13 +268,13 @@ public partial class MainWindow
             menu.Items.Add(item);
         }
         if (menu.Items.Count > 1) menu.Items.Add(new Separator());
-        var create = new MenuItem { Header = "新建收藏并加入…", Style = choiceStyle };
+        var create = new MenuItem { Header = InterfaceLanguage.Text("新建收藏并加入…"), Style = choiceStyle };
         create.Click += async (_, _) =>
         {
             RestoreBatchSelection();
             if (PromptLibraryCollectionName("新建收藏", "") is not { } name) return;
             await ChangeLibraryOrganizationAsync(() => store.CreateCollectionAsync(name, ids),
-                () => $"已将 {ids.Length} 本书加入「{name}」。");
+                () => InterfaceLanguage.Format("已将 {0} 本书加入「{1}」。", ids.Length, name));
         };
         menu.Items.Add(create);
         menu.Closed += (_, _) => _ = Dispatcher.InvokeAsync(RestoreBatchSelection, DispatcherPriority.Loaded);
@@ -295,7 +296,8 @@ public partial class MainWindow
     {
         var added = 0;
         return ChangeLibraryOrganizationAsync(async () => added = await store.AddBooksToCollectionAsync(collection.Id, ids),
-            () => added == 0 ? $"所选书籍已在「{collection.Name}」。" : $"已将 {added} 本书加入「{collection.Name}」。");
+            () => added == 0 ? InterfaceLanguage.Format("所选书籍已在「{0}」。", collection.Name) :
+                InterfaceLanguage.Format("已将 {0} 本书加入「{1}」。", added, collection.Name));
     }
 
     private void OnContinueBookOrganizer(object sender, RoutedEventArgs e)
@@ -376,7 +378,7 @@ public partial class MainWindow
             Background = (Brush)LibrarySurface.FindResource("LibraryPaper"),
             Foreground = (Brush)LibrarySurface.FindResource("LibraryInk")
         };
-        var info = new MenuItem { Header = "书籍信息", InputGestureText = "Ctrl+I" };
+        var info = new MenuItem { Header = InterfaceLanguage.Text("书籍信息"), InputGestureText = "Ctrl+I" };
         AutomationProperties.SetAutomationId(info, "LibraryBookInfoMenuItem");
         AutomationProperties.SetAcceleratorKey(info, "Ctrl+I");
         info.Click += (_, _) =>
@@ -389,7 +391,7 @@ public partial class MainWindow
         if (inContinue || entry.ContinueHidden && entry.OpenedAt.HasValue &&
             (entry.ReadingState != LibraryReadingState.Finished || entry.IsRereading))
         {
-            var item = new MenuItem { Header = inContinue ? "移出继续阅读" : "恢复到继续阅读" };
+            var item = new MenuItem { Header = inContinue ? InterfaceLanguage.Text("移出继续阅读") : InterfaceLanguage.Text("恢复到继续阅读") };
             item.Click += async (_, _) =>
                 await ChangeLibraryOrganizationAsync(() => store.SetContinueHiddenAsync(entry.Id, inContinue));
             menu.Items.Add(item);
@@ -403,7 +405,7 @@ public partial class MainWindow
         {
             if (readingWindows is { } manager)
             {
-                var reread = new MenuItem { Header = entry.IsRereading ? "继续重读" : "开始重读" };
+                var reread = new MenuItem { Header = entry.IsRereading ? InterfaceLanguage.Text("继续重读") : InterfaceLanguage.Text("开始重读") };
                 reread.Click += async (_, _) =>
                 {
                     menu.IsOpen = false;
@@ -413,7 +415,7 @@ public partial class MainWindow
                 menu.Items.Add(reread);
             }
 
-            var date = new MenuItem { Header = "编辑完成日期…" };
+            var date = new MenuItem { Header = InterfaceLanguage.Text("编辑完成日期…") };
             date.Click += async (_, _) =>
             {
                 menu.IsOpen = false;
@@ -424,14 +426,14 @@ public partial class MainWindow
 
         var clear = new MenuItem
         {
-            Header = entry.ReadingState == LibraryReadingState.Finished ? "标为仍在阅读" : "清除阅读状态",
+            Header = entry.ReadingState == LibraryReadingState.Finished ? InterfaceLanguage.Text("标为仍在阅读") : InterfaceLanguage.Text("清除阅读状态"),
             IsEnabled = entry.ReadingState != LibraryReadingState.None && !entry.IsRereading
         };
         clear.Click += async (_, _) => await ChangeLibraryOrganizationAsync(() => store.SetReadingStateAsync(entry.Id, LibraryReadingState.None));
         menu.Items.Add(clear);
         menu.Items.Add(new Separator());
 
-        var collections = new MenuItem { Header = "加入或移出收藏" };
+        var collections = new MenuItem { Header = InterfaceLanguage.Text("加入或移出收藏") };
         foreach (var collection in libraryOrganization?.Collections ?? [])
         {
             var included = IsInLibraryCollection(collection.Id, entry.Id);
@@ -441,7 +443,7 @@ public partial class MainWindow
             collections.Items.Add(item);
         }
         if (collections.HasItems) collections.Items.Add(new Separator());
-        var create = new MenuItem { Header = "新建收藏并加入…" };
+        var create = new MenuItem { Header = InterfaceLanguage.Text("新建收藏并加入…") };
         create.Click += async (_, _) => await CreateLibraryCollectionAsync(entry.Id);
         collections.Items.Add(create);
         menu.Items.Add(collections);
@@ -456,7 +458,7 @@ public partial class MainWindow
         {
             var item = new MenuItem
             {
-                Header = label,
+                Header = InterfaceLanguage.Text(label),
                 IsCheckable = true,
                 IsChecked = entry.ReadingState == state,
                 IsEnabled = !entry.IsRereading
@@ -519,7 +521,7 @@ public partial class MainWindow
         if (dialog.ShowDialog() != true || dialog.Date is not { } date || date == entry.FinishedOn) return;
         var label = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         if (!await ChangeLibraryOrganizationAsync(() => store.SetBookFinishedDateAsync(entry.Id, date),
-            () => $"完成日期已更新为 {label}。")) return;
+            () => InterfaceLanguage.Format("完成日期已更新为 {0}。", label))) return;
 
         await Dispatcher.InvokeAsync(() =>
         {
@@ -543,10 +545,16 @@ public partial class MainWindow
         {
             await change();
             await ReloadLibraryAsync();
-            SetLibraryStatus(successMessage?.Invoke() ?? "");
+            if (successMessage != null) SetFormattedLibraryStatus(successMessage);
+            else SetLibraryStatus("");
             return true;
         }
-        catch (Exception error) { SetLibraryStatus(error.Message); return false; }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Library update failed: {error.GetType().Name}");
+            SetLibraryStatus(InterfaceLanguage.KnownMessage(error.Message, "无法更新书库。"));
+            return false;
+        }
         finally { libraryOrganizationGate.Release(); }
     }
 
@@ -563,16 +571,16 @@ public partial class MainWindow
             Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 6, 0, 14),
             Foreground = ink, Background = paper, BorderBrush = border, CaretBrush = ink
         };
-        AutomationProperties.SetName(input, "收藏名称");
-        var label = new Label { Content = "收藏名称", Target = input, Padding = new Thickness(0), Foreground = ink };
+        AutomationProperties.SetName(input, InterfaceLanguage.Text("收藏名称"));
+        var label = new Label { Content = InterfaceLanguage.Text("收藏名称"), Target = input, Padding = new Thickness(0), Foreground = ink };
         var cancel = new Button
         {
-            Content = "取消", IsCancel = true, Style = (Style)LibrarySurface.FindResource("LibraryButton"),
+            Content = InterfaceLanguage.Text("取消"), IsCancel = true, Style = (Style)LibrarySurface.FindResource("LibraryButton"),
             Foreground = ink, Background = paper, BorderBrush = border
         };
         var confirm = new Button
         {
-            Name = "LibraryCollectionConfirm", Content = current.Length == 0 ? "创建" : "保存",
+            Name = "LibraryCollectionConfirm", Content = current.Length == 0 ? InterfaceLanguage.Text("创建") : InterfaceLanguage.Text("保存"),
             IsDefault = true, IsEnabled = current.Trim().Length > 0,
             Style = (Style)LibrarySurface.FindResource("LibraryPrimaryButton"),
             Foreground = Color("LibraryOnAccent"), Background = Color("LibraryAccent"), BorderBrush = Color("LibraryAccent")
@@ -587,7 +595,7 @@ public partial class MainWindow
         body.Children.Add(buttons);
         var dialog = new Window
         {
-            Title = title, Owner = this, Content = body, FontFamily = FontFamily, FontSize = FontSize,
+            Title = InterfaceLanguage.Text(title), Owner = this, Content = body, FontFamily = FontFamily, FontSize = FontSize,
             Background = paper, Foreground = ink,
             SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false

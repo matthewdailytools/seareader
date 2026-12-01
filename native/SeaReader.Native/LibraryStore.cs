@@ -14,24 +14,36 @@ public sealed record BookEntry(string Id, string Title, string Format, long? Ope
     public int RereadCount { get; init; }
     public bool IsRereading { get; init; }
     public int? ReadingPercent { get; init; }
-    public string FinishedMonth => FinishedOn?.ToString("yyyy年M月", CultureInfo.InvariantCulture) ?? "未记录日期";
-    public string FinishDateLabel => FinishedOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "未记录日期";
+    public FinishedMonthGroup FinishedMonth => new(FinishedOn is DateOnly day ? new DateOnly(day.Year, day.Month, 1) : null);
+    public string FinishDateLabel => FinishedOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ??
+        InterfaceLanguage.Text("未记录日期");
+    public Func<string> FinishDateLabelFormatter => () => FinishDateLabel;
     public BookLibraryDisplay Display { get; init; } = new(Title);
     public string FormatLabel => Format.ToUpperInvariant();
-    public string? SeriesVolumeLabel { get; init; }
-    public string ReadingLabel => IsRereading ? $"重读中 · {ReadingPercent ?? 0}%" : ReadingState switch
+    public string? SeriesVolumePosition { get; init; }
+    public Func<string> ReadingLabelFormatter => () => ReadingLabel;
+    public string ReadingLabel => IsRereading ? InterfaceLanguage.Format("重读中 · {0}", $"{ReadingPercent ?? 0}%") : ReadingState switch
     {
-        LibraryReadingState.WantToRead => "想读",
-        LibraryReadingState.Finished => "已读完 · 100%",
-        _ when ReadingPercent is int percent => $"在读 · {percent}%",
-        _ => OpenedAt.HasValue ? "在读" : "未开始"
+        LibraryReadingState.WantToRead => InterfaceLanguage.Text("想读"),
+        LibraryReadingState.Finished => InterfaceLanguage.Text("已读完 · 100%"),
+        _ when ReadingPercent is int percent => InterfaceLanguage.Format("在读 · {0}%", percent),
+        _ => InterfaceLanguage.Text(OpenedAt.HasValue ? "在读" : "未开始")
     };
+
+    public readonly record struct FinishedMonthGroup(DateOnly? Month)
+    {
+        public override string ToString() => Month is not DateOnly month ? InterfaceLanguage.Text("未记录日期") :
+            InterfaceLanguage.Current == "en"
+                ? month.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("en"))
+                : month.ToString("yyyy年M月", CultureInfo.InvariantCulture);
+    }
 }
 public sealed record BookmarkEntry(long Id, string Position, long CreatedAt);
 public sealed record AnnotationEntry(long Id, string Position, string Quotation, string Note, long UpdatedAt)
 {
     public AnnotationHighlight Highlight { get; init; }
-    public string LocationLabel { get; internal init; } = "";
+    internal Func<string>? LocationLabelFormatter { get; init; }
+    public string LocationLabel => LocationLabelFormatter?.Invoke() ?? "";
 }
 
 public sealed partial class LibraryStore(string directory)

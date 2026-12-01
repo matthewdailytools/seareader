@@ -21,7 +21,7 @@ public partial class MainWindow
     {
         await previous;
         try { await store.SaveBookReaderPreferenceAsync(bookId, LibraryStore.BookReadingModePreference, preference); }
-        catch (Exception error) { if (!closing) ShowStatus(error.Message); }
+        catch (Exception error) { if (!closing) ShowStatusError(error, "无法保存阅读方式。"); }
     }
 
     private bool HasAuthoredReaderFlow => pdf == null && epub is EpubDocument { HasAuthoredReadingFlow: true };

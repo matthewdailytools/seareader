@@ -159,6 +159,35 @@ internal static partial class ReaderStartupSpreadSmoke
             var body = Named<RichTextBox>(reader, "TextList");
             await Wait(() => reader.IsActive && body.IsKeyboardFocusWithin,
                 "The active series reader has focus in its book body", 6);
+            var applyLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            await ModifiedKey(reader, handle, Key.G, ModifierKeys.Control | ModifierKeys.Shift);
+            var referencePanel = Named<FrameworkElement>(reader, "FootnotePanel");
+            var glossarySearch = Named<TextBox>(reader, "GlossarySearchBox");
+            var referenceText = Named<TextBox>(reader, "FootnoteBody");
+            var referenceClose = Named<Button>(reader, "FootnotePanelCloseButton");
+            await Wait(() => referencePanel.IsVisible && glossarySearch.IsKeyboardFocused &&
+                referenceText.Text == "本书没有可用的术语表。",
+                "The actual glossary opens and focuses its search box", 5);
+            try
+            {
+                foreach (var (code, text, close) in new[]
+                {
+                    ("en", "This book has no available glossary.", "Close book glossary"),
+                    ("ja", "この本に利用できる用語集はありません。", "本の用語集を閉じる")
+                })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(body.Document.Blocks.OfType<Paragraph>().Any(paragraph => paragraph.Language.IetfLanguageTag == "en"),
+                        $"The reflowable EPUB keeps its authored English text language when the interface uses {code}.");
+                    Require(referenceText.Text == text && AutomationProperties.GetName(referenceClose) == close &&
+                        glossarySearch.IsKeyboardFocused, $"The open glossary updates its empty state and close name to {code}.");
+                }
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
+            PressKey(handle, 0x1b);
+            await Wait(() => !referencePanel.IsVisible && body.IsKeyboardFocusWithin,
+                "Escape returns from the glossary to the original reading body", 5);
             await ModifiedKey(reader, handle, Key.I, ModifierKeys.Control);
             var details = Named<BookInfoDetails>(reader, "ReaderBookInfoPanel");
             Button? next = null;
@@ -169,6 +198,16 @@ internal static partial class ReaderStartupSpreadSmoke
                 "Reader details show the imported series name.");
             Require(AutomationProperties.GetName(next!).StartsWith("下一卷", StringComparison.Ordinal),
                 "The next-volume button exposes the same action to assistive technology.");
+            try
+            {
+                applyLanguage.Invoke(null, ["en"]);
+                await Wait(() => AutomationProperties.GetName(next!).StartsWith("Next volume", StringComparison.Ordinal),
+                    "The open details update the accessible next-volume label to English", 3);
+                applyLanguage.Invoke(null, ["ja"]);
+                await Wait(() => AutomationProperties.GetName(next!).StartsWith("次の巻", StringComparison.Ordinal),
+                    "The open details update the accessible next-volume label to Japanese", 3);
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
 
             Invoke(next!);
             await Wait(() => Reader(second.Id) is { } target && target.IsActive && Read<int>(target, "chapter") == 1 &&
@@ -194,6 +233,20 @@ internal static partial class ReaderStartupSpreadSmoke
                 var librarySeries = Named<FrameworkElement>(libraryDetails, "BookSeriesPanel");
                 Require(progress.IsVisible && Bounds(libraryDetails, progress).Top < Bounds(libraryDetails, librarySeries).Top,
                     "The library's reading progress appears above the series in the same details dialog.");
+                var readingStatus = Descendants(libraryDetails).OfType<TextBlock>().Single(element =>
+                    AutomationProperties.GetAutomationId(element) == "LibraryBookReadingStatus");
+                var originalStatus = readingStatus.Text;
+                try
+                {
+                    foreach (var code in new[] { "en", "ja" })
+                    {
+                        applyLanguage.Invoke(null, [code]);
+                        Require(readingStatus.Text == ((BookEntry)dialog!.DataContext).ReadingLabel &&
+                            readingStatus.Text != originalStatus && dialog.IsVisible,
+                            $"The open book information shows its current reading status in {code}.");
+                    }
+                }
+                finally { applyLanguage.Invoke(null, ["zh-CN"]); }
                 volume!.BringIntoView();
                 Invoke(volume);
                 await Wait(() => !dialog!.IsVisible && secondReader.IsActive && ReferenceEquals(Reader(second.Id), secondReader),

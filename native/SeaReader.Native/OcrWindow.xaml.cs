@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -52,7 +53,7 @@ public partial class OcrWindow : Window
             if (closed || loading.IsCancellationRequested) return;
             if (text != null) Result.Text = text;
         }
-        catch (Exception error) { SetStatus(error.Message); }
+        catch (Exception error) { ReportError(error, "无法读取已保存的识别文字。"); }
         finally
         {
             operation = null;
@@ -67,7 +68,8 @@ public partial class OcrWindow : Window
         Preview.Source = value;
         ImageHint.Visibility = Visibility.Collapsed;
         Result.Clear();
-        SetStatus(isPage ? $"PDF 第 {page} 页" : "");
+        if (isPage && page is int currentPage) SetStatus("PDF 第 {0} 页", currentPage);
+        else SetStatus("");
         UpdateButtons();
     }
 
@@ -75,8 +77,8 @@ public partial class OcrWindow : Window
     {
         var picker = new OpenFileDialog
         {
-            Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff;*.webp|所有文件|*.*",
-            Title = "选择需要识别的图片"
+            Filter = InterfaceLanguage.Text("图片") + "|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff;*.webp|" + InterfaceLanguage.Text("所有文件") + "|*.*",
+            Title = InterfaceLanguage.Text("选择需要识别的图片")
         };
         if (picker.ShowDialog(this) != true) return;
         using var request = new CancellationTokenSource();
@@ -89,7 +91,7 @@ public partial class OcrWindow : Window
             if (!closed) SetImage(photo, false);
         }
         catch (OperationCanceledException) { SetStatus("已取消。"); }
-        catch (Exception error) { SetStatus($"无法打开图片。{error.Message}"); }
+        catch (Exception error) { ReportError(error, "无法打开图片。"); }
         finally
         {
             operation = null;
@@ -118,10 +120,11 @@ public partial class OcrWindow : Window
             string text = await OcrEngine.RecognizeAsync(image, choice, request.Token);
             if (closed || request.IsCancellationRequested) return;
             Result.Text = text;
-            SetStatus(text.Length == 0 ? "未识别到文字。" : $"已识别 {text.Length} 个字符。");
+            if (text.Length == 0) SetStatus("未识别到文字。");
+            else SetStatus("已识别 {0} 个字符。", text.Length);
         }
         catch (OperationCanceledException) { SetStatus("已取消识别。"); }
-        catch (Exception error) { SetStatus(error.Message); }
+        catch (Exception error) { ReportError(error, "无法识别该图片。"); }
         finally
         {
             operation = null;
@@ -153,14 +156,14 @@ public partial class OcrWindow : Window
 
     private async void OnExport(object sender, RoutedEventArgs e)
     {
-        var picker = new SaveFileDialog { Filter = "TXT 文本|*.txt", FileName = "OCR.txt", AddExtension = true };
+        var picker = new SaveFileDialog { Filter = InterfaceLanguage.Text("TXT 文本") + "|*.txt", FileName = "OCR.txt", AddExtension = true };
         if (picker.ShowDialog(this) != true) return;
         try
         {
             await File.WriteAllTextAsync(picker.FileName, Result.Text, Encoding.UTF8);
             SetStatus("已导出。");
         }
-        catch (Exception error) { SetStatus(error.Message); }
+        catch (Exception error) { ReportError(error, "无法导出识别文字。"); }
     }
 
     private async void OnSavePage(object sender, RoutedEventArgs e)
@@ -173,7 +176,7 @@ public partial class OcrWindow : Window
             await store.SaveRecognizedPageAsync(bookId, page.Value, Result.Text);
             SetStatus(Result.Text.Trim().Length == 0 ? "已清除本页识别文字。" : "已保存本页识别文字。");
         }
-        catch (Exception error) { SetStatus(error.Message); }
+        catch (Exception error) { ReportError(error, "无法保存本页识别文字。"); }
         finally
         {
             savingPage = false;
@@ -189,10 +192,16 @@ public partial class OcrWindow : Window
         Dispatcher.InvokeAsync(() => translate(text));
     }
 
-    private void SetStatus(string text)
+    private void ReportError(Exception error, string fallback)
+    {
+        Trace.TraceWarning($"OCR operation failed: {error.GetType().Name}");
+        SetStatus(InterfaceLanguage.KnownMessage(error.Message, fallback));
+    }
+
+    private void SetStatus(string text, params object[] arguments)
     {
         if (closed) return;
-        Status.Text = text;
+        InterfaceLanguage.SetText(Status, text, arguments);
         UIElementAutomationPeer.FromElement(Status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 

@@ -177,12 +177,13 @@ public partial class MainWindow
         {
             var first = displayedTextSpread.First + 1;
             var range = displayedTextSpread.Second is int second ? $"{first}–{second + 1}" : first.ToString();
-            return $"页 {range} / {(textPagination?.Count.ToString() ?? "…")}";
+            return InterfaceLanguage.Format("页 {0} / {1}", range, (textPagination?.Count.ToString() ?? "…"));
         }
-        if (textPagination is { } pages) return $"页 {CurrentTextPage(pages) + 1} / {pages.Count}";
-        if ((!doublePage || openingSinglePageLane.HasValue) && CurrentConfirmedPrefixPage() is int page) return $"页 {page + 1} / …";
-        if (paginationFailed) return "页数暂不可用";
-        return OnFirstUnindexedPage ? "页 1 / …" : "正在分页…";
+        if (textPagination is { } pages) return InterfaceLanguage.Format("页 {0} / {1}", CurrentTextPage(pages) + 1, pages.Count);
+        if ((!doublePage || openingSinglePageLane.HasValue) && CurrentConfirmedPrefixPage() is int page)
+            return InterfaceLanguage.Format("页 {0} / {1}", page + 1, "…");
+        if (paginationFailed) return InterfaceLanguage.Text("页数暂不可用");
+        return OnFirstUnindexedPage ? InterfaceLanguage.Format("页 {0} / {1}", 1, "…") : InterfaceLanguage.Text("正在分页…");
     }
 
     private bool OnFirstUnindexedPage => chapter == 0 && windowStart == 0 && textScroll is { VerticalOffset: < .1 };

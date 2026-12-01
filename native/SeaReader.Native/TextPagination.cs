@@ -256,9 +256,20 @@ internal sealed partial class TextPagination
             ? number : $"{number} · {title.Trim()}";
     }
 
-    internal static Paragraph? CreateChapterHeading(TextDocument document, int chapter, string title, double size) =>
-        ChapterHeading(document, chapter, title) is { } caption
-            ? CreateHeading(caption, size, document.IsParagraphRightToLeft(0)) : null;
+    internal static Paragraph? CreateChapterHeading(TextDocument document, int chapter, string title, double size)
+    {
+        if (ChapterHeading(document, chapter, title) is not { } caption) return null;
+        var paragraph = CreateHeading(caption, size, document.IsParagraphRightToLeft(0));
+        var number = $"第 {chapter + 1} 章";
+        if (paragraph.Inlines.FirstInline is Run run)
+        {
+            if (caption == number)
+                InterfaceLanguage.BindText(run, Run.TextProperty, "第 {0} 章", chapter + 1);
+            else
+                InterfaceLanguage.BindText(run, Run.TextProperty, "第 {0} 章 · {1}", chapter + 1, title.Trim());
+        }
+        return paragraph;
+    }
 
     private static Paragraph CreateHeading(string heading, double size, bool rightToLeft) => new(new Run(heading))
     {
@@ -298,6 +309,8 @@ internal sealed partial class TextPagination
         var breaks = hyphenation && heading == 0 && line.Length > 0
             ? EnglishHyphenation.FindBreaks(document.LanguageTag, document.Text.AsSpan(line.Offset, line.Length)) : [];
         var paragraph = new Paragraph { Margin = new Thickness(0) };
+        if (document.LanguageTag is { } language)
+            paragraph.Language = System.Windows.Markup.XmlLanguage.GetLanguage(language);
         var paragraphRightToLeft = document.IsParagraphRightToLeft(line.ParagraphOffset);
         if (paragraphRightToLeft) paragraph.FlowDirection = FlowDirection.RightToLeft;
         if (figures.Length == 1 && document.StandaloneIllustration is { } standalone)
@@ -412,7 +425,7 @@ internal sealed partial class TextPagination
                 KeyboardNavigation.SetIsTabStop(link, false);
                 link.AddHandler(FrameworkElement.RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler(KeepVisibleReferenceInPlace));
                 link.SetResourceReference(TextElement.ForegroundProperty, "ReaderLinkInk");
-                AutomationProperties.SetHelpText(link, reference!.Kind switch
+                InterfaceLanguage.BindText(link, AutomationProperties.HelpTextProperty, reference!.Kind switch
                 {
                     EpubReferenceKind.InternalLink => "前往书内位置",
                     EpubReferenceKind.Glossary => "查看本书术语释义",

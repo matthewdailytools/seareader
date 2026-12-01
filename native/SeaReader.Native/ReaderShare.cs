@@ -69,7 +69,7 @@ internal sealed class ReaderShare(Window owner) : IDisposable
         }
         catch (Exception error) when (IsShareInteropFailure(error) || error is ArgumentException)
         {
-            try { request?.FailWithDisplayText("无法准备要分享的内容。"); }
+            try { request?.FailWithDisplayText(InterfaceLanguage.Text("无法准备要分享的内容。")); }
             catch (Exception failure) when (IsShareInteropFailure(failure)) { }
         }
     }

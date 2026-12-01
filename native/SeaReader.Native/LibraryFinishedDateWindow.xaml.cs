@@ -55,9 +55,9 @@ public partial class LibraryFinishedDateWindow : Window
         FinishedDateSaveButton.IsEnabled = Date.HasValue;
         var message = Date.HasValue || value.Length == 0 ? DateHelp : parsed.HasValue ?
             "请选择今天或更早的日期。" : "请输入有效日期（YYYY-MM-DD）。";
-        if (FinishedDateFeedback.Text != message)
+        if (FinishedDateFeedback.Text != InterfaceLanguage.Text(message))
         {
-            FinishedDateFeedback.Text = message;
+            InterfaceLanguage.SetText(FinishedDateFeedback, message);
             if (IsLoaded && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
                 UIElementAutomationPeer.CreatePeerForElement(FinishedDateFeedback)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }

@@ -62,6 +62,8 @@ public partial class MainWindow
 
     private static DateOnly ReadingGoalsToday() => DateOnly.FromDateTime(DateTime.Now);
 
+    private string? annualCardsLanguage;
+
     private BookEntry[] UpdateLibraryHomeReadingGoals(bool visible)
     {
         LibraryHomeGoalsSection.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -82,8 +84,10 @@ public partial class MainWindow
         homeAnnualBookCount = finished.Length;
         var visibleBooks = finished.Take(homeAnnualLimit).ToArray();
         var existing = LibraryHomeAnnualBooks.Items.OfType<BookEntry>().ToArray();
-        if (!existing.Select(AnnualBookDisplay).SequenceEqual(visibleBooks.Select(AnnualBookDisplay)))
+        if (annualCardsLanguage != InterfaceLanguage.Current ||
+            !existing.Select(AnnualBookDisplay).SequenceEqual(visibleBooks.Select(AnnualBookDisplay)))
         {
+            annualCardsLanguage = InterfaceLanguage.Current;
             var focus = Keyboard.FocusedElement as FrameworkElement;
             var focusedId = focus != null && LibraryHomeAnnualBooks.IsAncestorOf(focus) && focus.DataContext is BookEntry focused
                 ? focused.Id : null;
@@ -167,19 +171,22 @@ public partial class MainWindow
             if (closing || version != homeReadingGoalsVersion || !LibraryHomeGoalsSection.IsVisible ||
                 today != ReadingGoalsToday()) return;
 
-            var duration = ReadingGoalsPage.ReadingDuration(milliseconds);
+            string Duration() => ReadingGoalsPage.ReadingDuration(milliseconds);
             var progress = settings.Enabled ? HomeGoalPercentage(milliseconds, settings.DailyMinutes * ReadingMinuteMilliseconds) : 0;
-            LibraryHomeDailyValue.Text = settings.Enabled ? duration : "未开启";
-            LibraryHomeDailyDetail.Text = settings.Enabled ? $"每日目标 {settings.DailyMinutes} 分钟" : "开启后记录阅读时长";
+            InterfaceLanguage.SetFormattedText(LibraryHomeDailyValue, () => settings.Enabled ? Duration() : InterfaceLanguage.Text("未开启"));
+            if (settings.Enabled) InterfaceLanguage.SetText(LibraryHomeDailyDetail, "每日目标 {0} 分钟", settings.DailyMinutes);
+            else InterfaceLanguage.SetText(LibraryHomeDailyDetail, "开启后记录阅读时长");
             LibraryHomeDailyProgress.Value = progress;
             LibraryHomeDailyProgress.Visibility = settings.Enabled ? Visibility.Visible : Visibility.Hidden;
-            AutomationProperties.SetHelpText(LibraryHomeDailyProgress,
-                $"{LibraryHomeDailyValue.Text}，{LibraryHomeDailyDetail.Text}");
             LibraryHomeGoalsShortcutProgress.Value = progress;
-            LibraryHomeGoalsShortcutValue.Text = settings.Enabled ? $"{Math.Floor(progress)}%" : "目标";
-            var shortcutStatus = settings.Enabled ? $"今日阅读 {duration}，每日目标 {settings.DailyMinutes} 分钟" : "时长统计未开启";
-            LibraryHomeGoalsShortcut.ToolTip = $"阅读目标 · {shortcutStatus}";
-            AutomationProperties.SetItemStatus(LibraryHomeGoalsShortcut, shortcutStatus);
+            InterfaceLanguage.SetText(LibraryHomeGoalsShortcutValue, settings.Enabled ? $"{Math.Floor(progress)}%" : "目标");
+            string ShortcutStatus() => settings.Enabled
+                ? InterfaceLanguage.Format("今日阅读 {0}，每日目标 {1} 分钟", Duration(), settings.DailyMinutes)
+                : InterfaceLanguage.Text("时长统计未开启");
+            InterfaceLanguage.BindFormattedText(LibraryHomeDailyProgress, AutomationProperties.HelpTextProperty, ShortcutStatus);
+            InterfaceLanguage.BindFormattedText(LibraryHomeGoalsShortcut, FrameworkElement.ToolTipProperty, () =>
+                InterfaceLanguage.Format("阅读目标 · {0}", ShortcutStatus()));
+            InterfaceLanguage.BindFormattedText(LibraryHomeGoalsShortcut, AutomationProperties.ItemStatusProperty, ShortcutStatus);
             UpdateHomeAnnualProgress(settings.AnnualBooks, today.Year);
         }
         catch (Exception error)
@@ -190,10 +197,10 @@ public partial class MainWindow
 
     private void UpdateHomeAnnualProgress(int target, int year)
     {
-        LibraryHomeAnnualValue.Text = $"{homeAnnualBookCount} / {target} 本";
-        LibraryHomeAnnualDetail.Text = $"{year} 年";
+        InterfaceLanguage.SetText(LibraryHomeAnnualValue, "{0} / {1} 本", homeAnnualBookCount, target);
+        InterfaceLanguage.SetText(LibraryHomeAnnualDetail, "{0} 年", year);
         LibraryHomeAnnualProgress.Value = HomeGoalPercentage(homeAnnualBookCount, target);
-        AutomationProperties.SetHelpText(LibraryHomeAnnualProgress, LibraryHomeAnnualValue.Text);
+        InterfaceLanguage.BindText(LibraryHomeAnnualProgress, AutomationProperties.HelpTextProperty, "{0} / {1} 本", homeAnnualBookCount, target);
     }
 
     private static double HomeGoalPercentage(long value, long target) => Math.Clamp((double)value / target, 0, 1) * 100;
@@ -311,7 +318,11 @@ public partial class MainWindow
             ApplyReadingGoalsSettings(snapshot.Settings);
             page.DisplaySnapshot(snapshot);
         }
-        catch (Exception error) { if (!closing && ReferenceEquals(LibraryUtilityPageHost.Content, page)) page.SetStatus(error.Message); }
+        catch (Exception error)
+        {
+            Trace.TraceWarning($"Unable to open reading goals: {error.GetType().Name}");
+            if (!closing && ReferenceEquals(LibraryUtilityPageHost.Content, page)) page.SetStatus("无法加载阅读目标。");
+        }
         finally { openingReadingGoals = false; }
     }
 
@@ -355,10 +366,10 @@ public partial class MainWindow
                 host.Children.Add(LibraryHomeGoalEditor);
             }
             homeGoalLauncher = launcher;
-            LibraryHomeGoalHeading.Text = daily ? "每日阅读目标" : "年度阅读目标";
-            LibraryHomeGoalUnit.Text = daily ? "分钟" : "本";
+            InterfaceLanguage.SetText(LibraryHomeGoalHeading, daily ? "每日阅读目标" : "年度阅读目标");
+            InterfaceLanguage.SetText(LibraryHomeGoalUnit, daily ? "分钟" : "本");
             LibraryHomeGoalInput.Text = (daily ? settings.DailyMinutes : settings.AnnualBooks).ToString(CultureInfo.InvariantCulture);
-            AutomationProperties.SetName(LibraryHomeGoalInput, daily ? "每日目标分钟数" : "年度目标本数");
+            InterfaceLanguage.BindText(LibraryHomeGoalInput, AutomationProperties.NameProperty, daily ? "每日目标分钟数" : "年度目标本数");
             SetHomeGoalStatus("");
             LibraryHomeGoalEditor.Visibility = Visibility.Visible;
             LibraryHomeGoalEditor.UpdateLayout();
@@ -366,7 +377,11 @@ public partial class MainWindow
             LibraryHomeGoalInput.SelectAll();
             LibraryHomeGoalEditor.BringIntoView();
         }
-        catch (Exception error) { if (!closing) SetLibraryStatus(error.Message); }
+        catch (Exception error)
+        {
+            Trace.TraceWarning($"Unable to open the reading goal editor: {error.GetType().Name}");
+            if (!closing) SetLibraryStatus("无法加载阅读目标。");
+        }
         finally { openingReadingGoals = false; }
     }
 
@@ -442,8 +457,9 @@ public partial class MainWindow
         }
         catch (Exception error)
         {
-            if (homeGoalLauncher != null) SetHomeGoalStatus(error.Message);
-            else if (!closing) SetLibraryStatus(error.Message);
+            Trace.TraceWarning($"Unable to save the Home reading goal: {error.GetType().Name}");
+            if (homeGoalLauncher != null) SetHomeGoalStatus("未能保存阅读目标，请重试。");
+            else if (!closing) SetLibraryStatus("未能保存阅读目标，请重试。");
             return false;
         }
     }

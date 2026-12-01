@@ -30,7 +30,7 @@ public sealed class PdfSelectionLayer : FrameworkElement
     public PdfSelectionLayer()
     {
         Focusable = true;
-        var copy = new MenuItem { Header = "复制", InputGestureText = "Ctrl+C" };
+        var copy = new MenuItem { Header = InterfaceLanguage.Text("复制"), InputGestureText = "Ctrl+C" };
         copy.Click += (_, _) => Copy();
         ContextMenu = new ContextMenu();
         ContextMenu.Items.Add(copy);

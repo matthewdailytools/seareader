@@ -70,13 +70,13 @@ public partial class MainWindow
             if (entry != null && !closing && ReferenceEquals(book, opened) && ReaderToolsButton.ContextMenu.IsOpen)
                 UpdateReaderFinishAction(entry);
         }
-        catch (Exception error) { if (!closing && ReferenceEquals(book, opened)) ShowStatus(error.Message); }
+        catch (Exception error) { if (!closing && ReferenceEquals(book, opened)) ShowStatusError(error, "无法读取本书的阅读状态。"); }
     }
 
     private void UpdateReaderFinishAction(BookEntry entry)
     {
         var startReread = entry.ReadingState == LibraryReadingState.Finished && !entry.IsRereading;
-        ReaderFinishMenuItem.Header = startReread ? "开始重读" : entry.IsRereading ? "完成本轮重读" : "标记已读完";
+        ReaderFinishMenuItem.Header = startReread ? InterfaceLanguage.Text("开始重读") : entry.IsRereading ? InterfaceLanguage.Text("完成本轮重读") : InterfaceLanguage.Text("标记已读完");
         ReaderFinishMenuItem.Tag = startReread;
         ReaderFinishMenuItem.IsEnabled = !startReread || readingWindows != null;
     }
@@ -116,6 +116,6 @@ public partial class MainWindow
             UpdateReaderFinishAction(entry);
             _ = AnnounceReaderActionAsync(opened, opened.IsRereading ? "已完成本轮重读" : "已加入「已读完」");
         }
-        catch (Exception error) { if (!closing && ReferenceEquals(book, opened)) ShowStatus(error.Message); }
+        catch (Exception error) { if (!closing && ReferenceEquals(book, opened)) ShowStatusError(error, "无法保存本书的阅读状态。"); }
     }
 }

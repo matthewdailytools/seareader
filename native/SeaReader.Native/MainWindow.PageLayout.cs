@@ -13,16 +13,21 @@ public partial class MainWindow
     private void UpdateReaderLayoutStatus()
     {
         ReaderLayoutChoices.IsEnabled = text != null && !continuous;
+        InterfaceLanguage.SetFormattedText(ReaderLayoutStatus, FormatReaderLayoutStatus);
+    }
+
+    private string FormatReaderLayoutStatus()
+    {
         var status = verticalState is { } original ? VerticalEpubLayoutStatus(original) :
-            continuous ? "切换到左右翻页后可调整" :
-            RequiresSingleReflowPage ? "本书指定单页显示" :
-            HasSpread && !displayedTextSpread.HasTwoSlots && displayedTextSpread.First + 1 == textPagination?.Count ? "末页单独显示" :
-            HasSpread && !displayedTextSpread.HasTwoSlots ? "当前显示单页" :
-            HasSpread ? "当前显示双页" :
-            doublePage && openingSinglePageLane.HasValue ? "暂用单页" :
-            doublePage && !paginationFailed ? "正在排版双页…" :
-            appearance.Layout == "double" && !doublePage ? "窗口空间不足，暂用单页" : "当前显示单页";
-        ReaderLayoutStatus.Text = !HasVerticalEpub && !continuous && UsesRightToLeftPageProgression ? status + " · 从右向左" : status;
+            continuous ? InterfaceLanguage.Text("切换到左右翻页后可调整") :
+            RequiresSingleReflowPage ? InterfaceLanguage.Text("本书指定单页显示") :
+            HasSpread && !displayedTextSpread.HasTwoSlots && displayedTextSpread.First + 1 == textPagination?.Count ? InterfaceLanguage.Text("末页单独显示") :
+            HasSpread && !displayedTextSpread.HasTwoSlots ? InterfaceLanguage.Text("当前显示单页") :
+            HasSpread ? InterfaceLanguage.Text("当前显示双页") :
+            doublePage && openingSinglePageLane.HasValue ? InterfaceLanguage.Text("暂用单页") :
+            doublePage && !paginationFailed ? InterfaceLanguage.Text("正在排版双页…") :
+            appearance.Layout == "double" && !doublePage ? InterfaceLanguage.Text("窗口空间不足，暂用单页") : InterfaceLanguage.Text("当前显示单页");
+        return !HasVerticalEpub && !continuous && UsesRightToLeftPageProgression ? status + InterfaceLanguage.Text(" · 从右向左") : status;
     }
 
     private void UpdatePaperGeometry(bool preservePosition = false)

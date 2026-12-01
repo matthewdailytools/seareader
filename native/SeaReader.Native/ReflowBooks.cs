@@ -314,11 +314,12 @@ internal static partial class ReflowBooks
     private static string Compact(string? value) => string.Join(' ', value?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? []);
     private static XElement? Child(XElement? element, string name) => element?.Elements().FirstOrDefault(child => child.Name.LocalName == name);
 
-    private sealed record ChapterText(string Title, string Text);
+    private sealed record ChapterText(string Title, string Text, bool GeneratedTitle);
 
     private sealed class ParsedBook(IReadOnlyList<ChapterText> contents) : IChapterBook
     {
-        public IReadOnlyList<EpubChapter> Chapters { get; } = contents.Select((chapter, index) => new EpubChapter(chapter.Title, (index + 1).ToString())).ToArray();
+        public IReadOnlyList<EpubChapter> Chapters { get; } = contents.Select((chapter, index) => new EpubChapter(chapter.Title, (index + 1).ToString())
+            { GeneratedNumber = chapter.GeneratedTitle ? index + 1 : null }).ToArray();
 
         public Task<string> ReadChapterAsync(int index, CancellationToken ct = default)
         {
@@ -385,7 +386,10 @@ internal static partial class ReflowBooks
         {
             var content = text.ToString().Trim();
             if (content.Length != 0)
-                chapters.Add(new ChapterText(heading ?? (chapters.Count == 0 && defaultTitle.Length != 0 ? defaultTitle : $"第 {chapters.Count + 1} 章"), content));
+            {
+                var title = heading ?? (chapters.Count == 0 && defaultTitle.Length != 0 ? defaultTitle : null);
+                chapters.Add(new ChapterText(title ?? $"第 {chapters.Count + 1} 章", content, title == null));
+            }
             text.Clear();
             space = false;
         }

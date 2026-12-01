@@ -40,8 +40,10 @@ internal partial class EpubIllustrationWindow : Window
         Width = Math.Clamp(workArea.Width - 32, MinWidth, Width);
         Height = Math.Clamp(workArea.Height - 32, MinHeight, Height);
         IllustrationImage.Source = figure.Bitmap;
-        AutomationProperties.SetName(IllustrationImage,
-            string.IsNullOrWhiteSpace(figure.AlternativeText) ? "插图" : figure.AlternativeText);
+        if (string.IsNullOrWhiteSpace(figure.AlternativeText))
+            InterfaceLanguage.BindText(IllustrationImage, AutomationProperties.NameProperty, "插图");
+        else
+            AutomationProperties.SetName(IllustrationImage, figure.AlternativeText);
         RefreshZoomControls();
     }
 
@@ -287,7 +289,7 @@ internal partial class EpubIllustrationWindow : Window
     private void RefreshZoomControls()
     {
         ZoomLevelText.Text = $"{zoom * 100:0}%";
-        AutomationProperties.SetName(ZoomLevelText, $"缩放 {ZoomLevelText.Text}");
+        InterfaceLanguage.BindText(ZoomLevelText, AutomationProperties.NameProperty, "缩放 {0}", ZoomLevelText.Text);
         ZoomOutButton.IsEnabled = ZoomFitButton.IsEnabled = zoom > FitZoom + ZoomTolerance;
         ZoomInButton.IsEnabled = zoom < MaximumZoom - ZoomTolerance;
     }

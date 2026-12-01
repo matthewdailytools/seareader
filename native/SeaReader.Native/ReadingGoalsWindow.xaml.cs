@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -19,6 +20,12 @@ public partial class ReadingGoalsPage : UserControl
         this.save = save;
         this.back = back;
         InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            InterfaceLanguage.Changed += RefreshWeekLanguage;
+            RefreshWeekLanguage();
+        };
+        Unloaded += (_, _) => InterfaceLanguage.Changed -= RefreshWeekLanguage;
     }
 
     internal void DisplaySnapshot(ReadingGoalsSnapshot snapshot)
@@ -32,14 +39,16 @@ public partial class ReadingGoalsPage : UserControl
         AnnualBooksInput.Text = settings.AnnualBooks.ToString(CultureInfo.InvariantCulture);
 
         var today = snapshot.Week.LastOrDefault(day => day.Day == snapshot.Today);
-        TodayReading.Text = $"{ReadingDuration(today.Milliseconds)} / {settings.DailyMinutes} 分钟";
+        string TodayLabel() => InterfaceLanguage.Format("{0} / {1} 分钟", ReadingDuration(today.Milliseconds), settings.DailyMinutes);
+        InterfaceLanguage.SetFormattedText(TodayReading, TodayLabel);
         TodayProgress.Value = Progress(today.Milliseconds, settings.DailyMinutes * MillisecondsPerMinute);
-        AutomationProperties.SetHelpText(TodayProgress, TodayReading.Text);
+        InterfaceLanguage.BindFormattedText(TodayProgress, AutomationProperties.HelpTextProperty, TodayLabel);
         WeekDays.ItemsSource = snapshot.Week.Select(day => new WeekDayView(day, snapshot.Today)).ToArray();
-        StreakReading.Text = $"当前连续 {snapshot.Streak} 天 · 最长连续 {snapshot.BestStreak} 天";
-        AnnualReading.Text = $"{snapshot.BooksFinished} / {settings.AnnualBooks} 本";
+        InterfaceLanguage.SetText(StreakReading, "当前连续 {0} 天 · 最长连续 {1} 天", snapshot.Streak, snapshot.BestStreak);
+        InterfaceLanguage.SetText(AnnualReading, "{0} / {1} 本", snapshot.BooksFinished, settings.AnnualBooks);
         AnnualProgress.Value = Progress(snapshot.BooksFinished, settings.AnnualBooks);
-        AutomationProperties.SetHelpText(AnnualProgress, AnnualReading.Text);
+        InterfaceLanguage.BindText(AnnualProgress, AutomationProperties.HelpTextProperty,
+            "{0} / {1} 本", snapshot.BooksFinished, settings.AnnualBooks);
     }
 
     private void OnBack(object sender, RoutedEventArgs e) => back();
@@ -85,7 +94,7 @@ public partial class ReadingGoalsPage : UserControl
 
     internal void SetStatus(string message)
     {
-        SettingsStatus.Text = message;
+        InterfaceLanguage.SetText(SettingsStatus, message);
         SettingsStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (SettingsStatus.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(SettingsStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
@@ -101,18 +110,28 @@ public partial class ReadingGoalsPage : UserControl
     private static double Progress(long count, long target) => Math.Clamp((double)count / target, 0, 1);
 
     internal static string ReadingDuration(long milliseconds) => milliseconds >= MillisecondsPerMinute
-        ? $"{milliseconds / MillisecondsPerMinute} 分钟"
-        : $"{milliseconds / 1000} 秒";
+        ? InterfaceLanguage.Format("{0} 分钟", milliseconds / MillisecondsPerMinute)
+        : InterfaceLanguage.Format("{0} 秒", milliseconds / 1000);
 
-    private sealed class WeekDayView(ReadingGoalDay day, DateOnly today)
+    private void RefreshWeekLanguage()
     {
-        public string Label => day.Day == today ? "今天" : WeekdayLabels[(int)day.Day.DayOfWeek];
+        if (WeekDays.ItemsSource is WeekDayView[] days)
+            foreach (var day in days) day.RefreshLanguage();
+    }
+
+    private sealed class WeekDayView(ReadingGoalDay day, DateOnly today) : INotifyPropertyChanged
+    {
+        public string Label => InterfaceLanguage.Text(day.Day == today ? "今天" : WeekdayLabels[(int)day.Day.DayOfWeek]);
         public string Summary => day.Milliseconds >= MillisecondsPerMinute
-            ? $"{day.Milliseconds / MillisecondsPerMinute}分"
-            : $"{day.Milliseconds / 1000}秒";
+            ? InterfaceLanguage.Format("{0}分", day.Milliseconds / MillisecondsPerMinute)
+            : InterfaceLanguage.Format("{0}秒", day.Milliseconds / 1000);
         public double BarHeight => Progress(day.Milliseconds, day.TargetMinutes * MillisecondsPerMinute) * 35;
         public string Description =>
-            $"{day.Day.Month} 月 {day.Day.Day} 日，已读 {ReadingDuration(day.Milliseconds)}，目标 {day.TargetMinutes} 分钟，" +
-            (day.Milliseconds >= day.TargetMinutes * MillisecondsPerMinute ? "已达标" : "未达标");
+            InterfaceLanguage.Format("{0} 月 {1} 日，已读 {2}，目标 {3} 分钟，{4}", day.Day.Month, day.Day.Day,
+                ReadingDuration(day.Milliseconds), day.TargetMinutes,
+                InterfaceLanguage.Text(day.Milliseconds >= day.TargetMinutes * MillisecondsPerMinute ? "已达标" : "未达标"));
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+        internal void RefreshLanguage() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 }

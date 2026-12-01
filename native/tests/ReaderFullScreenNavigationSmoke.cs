@@ -1,7 +1,10 @@
 using System.IO;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using SeaReader.Native;
 
 internal static partial class ReaderStartupSpreadSmoke
@@ -43,6 +46,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var contentsClose = Named<Button>(reader, "ContentsCloseButton");
         var lane = Named<FrameworkElement>(reader, "ReadingLane");
         var next = Named<Button>(reader, "RightPageEdge");
+        var minimize = Named<Button>(reader, "MinimizeReaderWindowButton");
         reader.Show();
         try
         {
@@ -55,6 +59,61 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => reader.IsActive && body.IsKeyboardFocusWithin && Settled() && next.IsEnabled,
                 "The learned reader HWND is active and its starting text leaf is ready", 6);
             var firstSource = CurrentSource();
+            var language = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage", throwOnError: true)!;
+            var applyLanguage = language.GetMethod("Apply", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+            var bindLanguage = language.GetMethod("SetText", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+            var activeStatus = new TextBlock();
+            bindLanguage.Invoke(null, [activeStatus, "页 {0} / {1}", new object[] { 2, 10 }]);
+            var themeMenu = Named<MenuItem>(reader, "ThemeButton");
+            var motionMenu = Named<MenuItem>(reader, "TurnMotionMenu");
+            var originalAppearance = Read<object>(reader, "appearance");
+            var bodyLanguage = body.Language;
+            var pdfSelection = Named<FrameworkElement>(reader, "PdfSelection");
+            var selectionMenu = pdfSelection.ContextMenu;
+            try
+            {
+                foreach (var (code, name, goal, progress) in new[]
+                {
+                    ("en", "Minimize reader", "Daily goal (minutes)", "Page 2 / 10"),
+                    ("ja", "読書ウィンドウを最小化", "毎日の目標（分）", "2 / 10 ページ")
+                })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(Named<FrameworkElement>(reader, "ReaderToolbar").Language.IetfLanguageTag == code &&
+                        Named<FrameworkElement>(reader, "ReaderHeader").Language.IetfLanguageTag == code &&
+                        Equals(body.Language, bodyLanguage),
+                        $"The reader chrome reports {code} without altering the document language.");
+                    Require(new System.Windows.Automation.Peers.ButtonAutomationPeer(minimize).GetName() == name,
+                        $"The existing reader updates its accessible button name after switching to {code}.");
+                    Require(Application.Current.Resources["Ui.Label027"] as string == goal,
+                        $"The daily reading-goal label is available in {code}.");
+                    Require(activeStatus.Text == progress, $"The existing parameterized progress updates to {code} in place.");
+                    var edgeName = System.Windows.Automation.AutomationProperties.GetName(next);
+                    var flow = Named<MenuItem>(reader, "FlowButton");
+                    Require(edgeName == (code == "en" ? "Next page, right edge" : "次のページ、右端") &&
+                        Equals(flow.Header, code == "en" ? "Switch to vertical scrolling" : "縦スクロールに切り替える") &&
+                        Named<TextBlock>(reader, "ReaderLayoutStatus").Text == (code == "en" ? "Showing one page" : "単ページ表示中") &&
+                        CurrentSource() == firstSource,
+                        $"The live page edge and reading flow localize to {code} without turning the page.");
+                    var highlight = selectionMenu.Items.OfType<MenuItem>()
+                        .Single(item => Equals(item.Header, code == "en" ? "Highlight" : "ハイライト"));
+                    Require(highlight.Items.OfType<MenuItem>().Any(item =>
+                        Equals(item.Header, code == "en" ? "Mint green" : "ミントグリーン")) &&
+                        System.Windows.Automation.AutomationProperties.GetHelpText(pdfSelection)
+                            .Contains("Shift+F10", StringComparison.Ordinal),
+                        $"The existing selection menu and its highlight colors update to {code}.");
+                    Require(themeMenu.Header is string themeTitle &&
+                        themeTitle.StartsWith(code == "en" ? "Background · " : "背景 · ", StringComparison.Ordinal) &&
+                        System.Windows.Automation.AutomationProperties.GetItemStatus(motionMenu)
+                            .StartsWith(code == "en" ? "Current effect: " : "現在の効果：", StringComparison.Ordinal) &&
+                        Equals(Read<object>(reader, "appearance"), originalAppearance),
+                        $"The appearance menu switches to {code} without changing the reader's settings.");
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+            }
             Invoke(next);
             await Wait(() => Settled() && CurrentSource() > firstSource, "A real page edge moves to a noninitial source", 6);
             var origin = CurrentSource();
@@ -70,6 +129,17 @@ internal static partial class ReaderStartupSpreadSmoke
                 "F6 focuses the real Search launcher from the reading pane", 4);
             await ModifiedKey(reader, hwnd, Key.F, ModifierKeys.Control);
             await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocused, "Ctrl+F opens the real floating Search query field", 4);
+            try
+            {
+                foreach (var (languageCode, status) in new[] { ("en", "Open"), ("ja", "開いています") })
+                {
+                    applyLanguage.Invoke(null, [languageCode]);
+                    Require(searchPanel.IsVisible && search.IsKeyboardFocused && ReaderPanelState.GetIsOpen(searchButton) &&
+                        System.Windows.Automation.AutomationProperties.GetItemStatus(searchButton) == status,
+                        $"Open Search retains focus and its active styling while its accessibility status switches to {languageCode}.");
+                }
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
             search.Text = query;
             PressKey(hwnd, 0x0d); // VK_RETURN submits the actual query.
             await Wait(() => Read<bool>(reader, "readerSearchFinished") && results.Items.Count >= 2,
@@ -79,6 +149,24 @@ internal static partial class ReaderStartupSpreadSmoke
             SelectLibraryItem(results, chosenResult);
             Require(search.Focus(), "Focus the actual query field after selecting a result without navigating.");
             search.Select(1, 3);
+            var searchStatus = Named<TextBlock>(reader, "SearchStatus");
+            try
+            {
+                foreach (var (code, countLabel) in new[] { ("en", "text matches"), ("ja", "一致する箇所") })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Call(reader, "RefreshSearchLanguage");
+                    Require(searchStatus.Text.Contains(countLabel, StringComparison.Ordinal) &&
+                        ReferenceEquals(results.ItemsSource, resultsSource) && ReferenceEquals(results.SelectedItem, chosenResult) &&
+                        search.IsKeyboardFocused && search.SelectionStart == 1 && search.SelectionLength == 3 && CurrentSource() == origin,
+                        $"An existing search updates its match summary to {code} without repeating the search or moving the reader.");
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+                Call(reader, "RefreshSearchLanguage");
+            }
             await SwitchFullScreen(enter: true);
             VerifySearch("Entering full screen");
             await SwitchFullScreen(enter: false);
@@ -114,6 +202,81 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => !contentsPanel.IsVisible && !Read<bool>(reader, "contentsPinned") && body.IsKeyboardFocusWithin && Settled(),
                 "Closing pinned Contents restores the book body and removes the dock", 6);
             VerifySource("Closing pinned Contents");
+
+            await CheckMinimize("Windowed reader");
+            await SwitchFullScreen(enter: true);
+            await CheckMinimize("Full-screen reader");
+            await SwitchFullScreen(enter: false);
+
+            var glossaryType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.EpubGlossaryEntry", throwOnError: true)!;
+            var notes = new[] { (new AnnotationEntry(1, "", "Original quotation", "Original note", 0), false) };
+            var study = (StudyCardsWindow)Activator.CreateInstance(typeof(StudyCardsWindow), Members, null,
+                [notes, Array.CreateInstance(glossaryType, 0), reader, null], null)!;
+            study.Show();
+            try
+            {
+                Call(study, "FlipCard");
+                var cardText = Named<TextBlock>(study, "StudyCardText");
+                var side = Named<TextBlock>(study, "StudyCardSide");
+                var cardNumber = Named<TextBlock>(study, "StudyCardPosition");
+                applyLanguage.Invoke(null, ["en"]);
+                Require(side.Text == "Notes" && cardText.Text == "Original note" &&
+                    System.Windows.Automation.AutomationProperties.GetName(cardNumber) == "Card 1 of 1",
+                    "An open review card switches to English and keeps its current side and original note.");
+                applyLanguage.Invoke(null, ["ja"]);
+                Require(side.Text == "メモ" && cardText.Text == "Original note" &&
+                    System.Windows.Automation.AutomationProperties.GetName(cardNumber) == "1 枚中 1 枚目",
+                    "An open review card switches its visible and accessible labels to Japanese.");
+            }
+            finally
+            {
+                study.Close();
+                applyLanguage.Invoke(null, ["zh-CN"]);
+            }
+
+            var translation = new TranslationWindow(store, "Original passage") { Owner = reader };
+            translation.Show();
+            try
+            {
+                var source = Named<ComboBox>(translation, "SourceLanguage");
+                var target = Named<ComboBox>(translation, "TargetLanguage");
+                var status = Named<TextBlock>(translation, "StatusText");
+                source.SelectedValue = target.SelectedValue = "ja";
+                Invoke(Named<Button>(translation, "TranslateButton"));
+                await Wait(() => status.Text == "原文和目标语言不能相同。", "The translation form shows an in-place validation status", 4);
+                foreach (var (code, choice, message) in new[]
+                {
+                    ("en", "Japanese", "Choose different source and target languages."),
+                    ("ja", "日本語", "原文と翻訳先には異なる言語を選択してください。")
+                })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(translation.Language.IetfLanguageTag == code && status.Text == message &&
+                        source.SelectedItem is ComboBoxItem item && Equals(item.Content, choice) &&
+                        Equals(source.SelectedValue, "ja") && Equals(target.SelectedValue, "ja") &&
+                        Named<TextBox>(translation, "InputText").Text == "Original passage",
+                        $"The open translation form switches to {code} and preserves its selected languages and input.");
+                }
+            }
+            finally
+            {
+                translation.Close();
+                applyLanguage.Invoke(null, ["zh-CN"]);
+            }
+            await VerifyLocalizedAnnotationExport(book, scratch);
+
+            async Task CheckMinimize(string phase)
+            {
+                Require(minimize.IsVisible && new System.Windows.Automation.Peers.ButtonAutomationPeer(minimize).GetName() == "最小化阅读窗口",
+                    $"{phase} exposes an accessible minimize button with controls hidden.");
+                Invoke(minimize);
+                await Wait(() => reader.WindowState == WindowState.Minimized, $"{phase} minimizes through its button", 4);
+                SystemCommands.RestoreWindow(reader);
+                SetActiveWindow(hwnd);
+                if (!reader.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+                await Wait(() => reader.WindowState != WindowState.Minimized && Settled(), $"{phase} restores its reader window", 5);
+                VerifySource($"{phase} after restoring");
+            }
 
             async Task SwitchFullScreen(bool enter)
             {
@@ -189,6 +352,105 @@ internal static partial class ReaderStartupSpreadSmoke
         await VerifyPdfFullScreenNavigator(scratch);
     }
 
+    private static async Task VerifyLocalizedAnnotationExport(BookEntry book, string scratch)
+    {
+        var assembly = typeof(MainWindow).Assembly;
+        var metadataType = assembly.GetType("SeaReader.Native.LibraryBookMetadata")!;
+        var display = Activator.CreateInstance(typeof(BookLibraryDisplay), Members, null, [book.Title, false], null)!;
+        Call(display, "Apply", Activator.CreateInstance(metadataType, [book.Title, "Harbor Author", false, true, true])!);
+        var exporter = assembly.GetType("SeaReader.Native.ReaderAnnotationExport")!;
+        var excerptType = assembly.GetType("SeaReader.Native.ReaderAnnotationExcerpt")!;
+        const string quotation = "Original quotation";
+        const string note = "原稿のメモ";
+        var excerpt = Activator.CreateInstance(excerptType, ["Location 12", quotation, note])!;
+        var excerpts = Array.CreateInstance(excerptType, 1);
+        excerpts.SetValue(excerpt, 0);
+        const System.Reflection.BindingFlags staticMethods = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        var applyLanguage = assembly.GetType("SeaReader.Native.InterfaceLanguage")!.GetMethod("Apply", staticMethods)!;
+        var markdown = exporter.GetMethod("CreateMarkdown", staticMethods)!;
+        var plain = exporter.GetMethod("CreatePlainText", staticMethods)!;
+        var write = exporter.GetMethod("WriteMarkdownAsync", staticMethods)!;
+        try
+        {
+            foreach (var (code, expectedAuthor, quoteLabel, noteLabel) in new[]
+            {
+                ("en", "Author: Harbor Author", "Excerpt", "Notes"),
+                ("ja", "著者：Harbor Author", "抜粋", "メモ")
+            })
+            {
+                applyLanguage.Invoke(null, [code]);
+                var path = Path.Combine(scratch, $"annotations-{code}.md");
+                var content = (string)markdown.Invoke(null, [display, excerpts])!;
+                await (Task)write.Invoke(null, [path, content, CancellationToken.None])!;
+                var saved = await File.ReadAllTextAsync(path);
+                var share = (string)plain.Invoke(null, [display, excerpt])!;
+                Require(saved.Contains(expectedAuthor.Replace(":", "\\:", StringComparison.Ordinal), StringComparison.Ordinal) &&
+                    saved.Contains($"### {quoteLabel}", StringComparison.Ordinal) && saved.Contains($"### {noteLabel}", StringComparison.Ordinal) &&
+                    saved.Contains(quotation, StringComparison.Ordinal) && saved.Contains(note, StringComparison.Ordinal) &&
+                    share.Contains(expectedAuthor, StringComparison.Ordinal) && share.Contains(note, StringComparison.Ordinal),
+                    $"The {code} Markdown file and shared text localize the author and preserve the original annotation.");
+            }
+        }
+        finally { applyLanguage.Invoke(null, ["zh-CN"]); }
+    }
+
+    private static async Task VerifyOcrLanguage(string scratch)
+    {
+        await CheckOcrLanguage("HARBOR READING TEST", "Arial", "en", "eng", "English", "英語");
+        await CheckOcrLanguage("今日は本を読みます", "Meiryo", "ja", "jpn", "Japanese", "日本語");
+
+        async Task CheckOcrLanguage(string phrase, string font, string textLanguage, string model, string englishLabel, string japaneseLabel)
+        {
+            var visual = new DrawingVisual();
+            using (var canvas = visual.RenderOpen())
+            {
+                canvas.DrawRectangle(Brushes.White, null, new Rect(0, 0, 900, 180));
+                canvas.DrawText(new FormattedText(phrase, CultureInfo.GetCultureInfo(textLanguage),
+                    FlowDirection.LeftToRight, new Typeface(font), 58, Brushes.Black, 1), new Point(35, 40));
+            }
+            var image = new RenderTargetBitmap(900, 180, 96, 96, PixelFormats.Pbgra32);
+            image.Render(visual);
+            image.Freeze();
+            var store = new LibraryStore(Path.Combine(scratch, "ocr-test-library"));
+            var window = new OcrWindow(store, page: 1, currentPage: image);
+            window.Show();
+            var applyLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            try
+            {
+                var picker = Named<ComboBox>(window, "RecognitionLanguage");
+                var result = Named<TextBox>(window, "Result");
+                var status = Named<TextBlock>(window, "Status");
+                var selectedLanguage = picker.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, model));
+                picker.SelectedItem = selectedLanguage;
+                var recognize = Named<Button>(window, "RecognizeButton");
+                Invoke(recognize);
+                await Wait(() => recognize.IsEnabled && status.Text != "PDF 第 1 页",
+                    $"The packaged OCR engine completes recognition of the {model} raster fixture", 10);
+                var recognized = result.Text;
+                var comparable = model == "jpn" ? string.Concat(recognized.Where(character => !char.IsWhiteSpace(character))) : recognized;
+                Require(comparable.Contains(phrase, StringComparison.Ordinal),
+                    $"The packaged OCR engine recognizes the {model} fixture. Result: {recognized}. Status: {status.Text}");
+                foreach (var (code, option, message) in new[]
+                {
+                    ("en", englishLabel, $"Recognized {recognized.Length} characters."),
+                    ("ja", japaneseLabel, $"{recognized.Length} 文字を認識しました。")
+                })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(window.Language.IetfLanguageTag == code && status.Text == message &&
+                        ReferenceEquals(picker.SelectedItem, selectedLanguage) && Equals(selectedLanguage.Content, option) && result.Text == recognized,
+                        $"The open OCR window switches to {code} and preserves the {model} result and recognition language.");
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+                window.Close();
+            }
+        }
+    }
+
     private static async Task VerifyPdfFullScreenNavigator(string scratch)
     {
         var path = Path.Combine(scratch, "PDF fullscreen navigation.pdf");
@@ -232,6 +494,60 @@ internal static partial class ReaderStartupSpreadSmoke
             var monitor = ReadPhysicalRectangle(hwnd, monitor: true);
             var magnification = Read<int>(reader, "pdfMagnification");
 
+            var pageJump = Named<FrameworkElement>(reader, "PageJumpPanel");
+            var pageInput = Named<TextBox>(reader, "GoToPageBox");
+            var pageFeedback = Named<TextBlock>(reader, "PageJumpFeedback");
+            await ModifiedKey(reader, hwnd, Key.G, ModifierKeys.Control);
+            await Wait(() => pageJump.IsVisible && pageInput.IsKeyboardFocused,
+                "The ordinary PDF page jump has keyboard focus before a language change", 5);
+            pageInput.Text = "999";
+            PressKey(hwnd, 0x0d);
+            await Wait(() => pageFeedback.IsVisible, "An out-of-range page displays the valid range", 5);
+            pageInput.Select(1, 2);
+            var language = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage", throwOnError: true)!;
+            var applyLanguage = language.GetMethod("Apply",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            try
+            {
+                foreach (var (code, message, hint) in new[]
+                {
+                    ("en", "Enter a page number from 1 to 3.", "Enter a page from 1 to 3, then press Enter"),
+                    ("ja", "1〜3のページ番号を入力してください。", "1〜3のページ番号を入力し、Enter を押してください")
+                })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(pageFeedback.Text == message && Equals(pageInput.ToolTip, hint) && pageInput.Text == "999" && pageInput.IsKeyboardFocused &&
+                        pageInput.SelectionStart == 1 && pageInput.SelectionLength == 2 && PdfReady(1),
+                        $"The open PDF page jump shows its range in {code} while retaining the exact draft, selection and page.");
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+            }
+            PressKey(hwnd, 0x1b);
+            await Wait(() => !pageJump.IsVisible, "Escape dismisses the ordinary PDF page jump", 5);
+
+            var slider = Named<Slider>(reader, "PositionSlider");
+            var previewLabel = Named<TextBlock>(reader, "PositionPreviewLabel");
+            Require(Call(reader, "BeginPositionPreview") is true, "The real PDF slider enters position preview.");
+            try
+            {
+                slider.Value = 2;
+                foreach (var (code, expected) in new[] { ("en", "Go to Page 3 / 3"), ("ja", "3 / 3 ページ に移動") })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(previewLabel.Text == expected &&
+                        System.Windows.Automation.AutomationProperties.GetItemStatus(slider) == expected &&
+                        slider.Value == 2 && Read<int>(reader, "pdfPage") == 1 && Read<bool>(reader, "previewingPosition"),
+                        $"The in-progress PDF position preview switches to {code} without committing the page.");
+                }
+            }
+            finally
+            {
+                applyLanguage.Invoke(null, ["zh-CN"]);
+                Call(reader, "AbortPositionPreview");
+            }
             await OpenNavigator();
             const string draft = "003";
             input.Text = draft;
@@ -250,6 +566,25 @@ internal static partial class ReaderStartupSpreadSmoke
                 "Actual Down selects the third thumbnail without changing the second PDF page", 5);
             var selected = thumbnails.SelectedItem;
             var items = thumbnails.ItemsSource;
+            var thumbnailRow = (ListBoxItem)thumbnails.ItemContainerGenerator.ContainerFromIndex(2);
+            var pdfText = (FrameworkElement)Read<object>(reader, "ActivePdfSelection");
+            try
+            {
+                foreach (var (code, thumbnailLabel, pageLabel) in new[]
+                {
+                    ("en", "Page 3", "PDF page 2 text"),
+                    ("ja", "3 ページ", "PDF の 2 ページ本文")
+                })
+                {
+                    applyLanguage.Invoke(null, [code]);
+                    Require(System.Windows.Automation.AutomationProperties.GetName(thumbnailRow) == thumbnailLabel &&
+                        System.Windows.Automation.AutomationProperties.GetName(pdfText) == pageLabel &&
+                        ReferenceEquals(thumbnails.ItemsSource, items) && ReferenceEquals(thumbnails.SelectedItem, selected) &&
+                        thumbnailRow.IsKeyboardFocused && PdfReady(1),
+                        $"The PDF thumbnail and current page labels switch to {code} without changing selection, focus, zoom or page.");
+                }
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
             await SwitchFullScreen(enter: true);
             VerifyThumbnail("Entering full screen");
             await SwitchFullScreen(enter: false);

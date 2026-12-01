@@ -170,7 +170,11 @@ public partial class MainWindow
             ReadingLane.UpdateLayout();
         }
         catch (OperationCanceledException) when (layout.IsCancellationRequested) { }
-        catch (Exception error) { if (!closing && ReferenceEquals(readerResize, resize)) ShowStatus(error.Message); }
+        catch (Exception error)
+        {
+            if (!closing && ReferenceEquals(readerResize, resize))
+                ShowStatusError(error, "无法调整阅读布局。");
+        }
         finally
         {
             if (opening != null) EndOpeningSpread(opening);
@@ -225,6 +229,7 @@ public partial class MainWindow
     private void ReleaseReaderPaper()
     {
         if (closing) return;
+        if (committingReaderPinch && ReaderResizeSurface.IsVisible) RemoveReaderPinchTransform();
         ReaderResizeSurface.Visibility = Visibility.Collapsed;
         ReaderResizeSnapshot.Source = null;
     }

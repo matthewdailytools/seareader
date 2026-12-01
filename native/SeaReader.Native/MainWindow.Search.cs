@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -16,10 +17,26 @@ public partial class MainWindow
     private const int ReaderSearchLimit = 100;
     private const int ReaderSearchQueryLimit = 1024;
 
-    private sealed record SearchResult(int? Chapter, int Offset, string Excerpt, PdfTextHit? PdfHit = null,
-        int Length = 0, int? TargetPage = null, string? Location = null, EpubPrintedPage? PrintedPage = null)
+    private sealed class SearchResult(int? chapter, int offset, string excerpt, PdfTextHit? pdfHit = null,
+        int length = 0, int? targetPage = null, string? location = null, PrintedPageChoice? printedPage = null,
+        Func<string>? formatExcerpt = null) : INotifyPropertyChanged
     {
-        public string SpokenLabel => Location == null ? Excerpt : $"{Location}，{Excerpt}";
+        public int? Chapter => chapter;
+        public int Offset => offset;
+        public string Excerpt => excerpt;
+        public PdfTextHit? PdfHit => pdfHit;
+        public int Length => length;
+        public int? TargetPage => targetPage;
+        public EpubPrintedPage? PrintedPage => printedPage?.Page;
+        public string? DisplayLocation => PdfHit is { } hit
+            ? InterfaceLanguage.Format(hit.FromOcr ? "第 {0} 页（OCR）" : "第 {0} 页", hit.Page + 1)
+            : printedPage?.Location ?? location ?? (Chapter is int index ? InterfaceLanguage.Format("第 {0} 章", index + 1) : null);
+        public string DisplayExcerpt => printedPage is { } choice ? InterfaceLanguage.Format("原书页码「{0}」", choice.Page.Label)
+            : formatExcerpt?.Invoke() ?? Excerpt;
+        public string SpokenLabel => DisplayLocation is { } location
+            ? InterfaceLanguage.Format("{0}，{1}", location, DisplayExcerpt) : DisplayExcerpt;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        internal void RefreshLanguage() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
         internal bool IsTextMatch => Length > 0 || PdfHit != null;
     }
 
@@ -38,6 +55,7 @@ public partial class MainWindow
     private int readerSearchVersion;
     private int verticalSearchMarkVersion;
     private string readerSearchMessage = "";
+    private IReadOnlyList<SearchResult>? readerSearchSummaryResults;
     private string? readerSearchResultFeedback;
 
     private void OnReaderHeaderSizeChanged(object sender, SizeChangedEventArgs e)
@@ -59,17 +77,26 @@ public partial class MainWindow
         SearchPanel.Margin = new Thickness(left, top, 0, 0);
     }
 
-    private void SetSearchMessage(string message)
+    private void SetSearchMessage(string message, IReadOnlyList<SearchResult>? summaryResults = null)
     {
         readerSearchMessage = message;
+        readerSearchSummaryResults = summaryResults;
         RefreshSearchMessage();
+    }
+
+    private void RefreshSearchLanguage()
+    {
+        if (readerSearchItems != null)
+            foreach (var result in readerSearchItems) result.RefreshLanguage();
+        if (readerSearchSummaryResults is { } summary) ShowSearchSummary(summary);
+        else RefreshSearchMessage();
     }
 
     private void RefreshSearchMessage()
     {
         var message = readerSearchResultFeedback ?? readerSearchMessage;
         if (SearchStatus.Text == message) return;
-        SearchStatus.Text = message;
+        InterfaceLanguage.SetText(SearchStatus, message);
         SearchStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (message.Length != 0 && SearchPanel.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(SearchStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
@@ -216,8 +243,7 @@ public partial class MainWindow
             PrintedPageChoice[] printed = source is EpubDocument publication
                 ? ReadPrintedPageChoices(publication, query, allowPrefix: false) : [];
             items = new ObservableCollection<SearchResult>(printed.Select(choice =>
-                new SearchResult(null, 0, $"原书页码「{choice.Page.Label}」",
-                    Location: choice.Location, PrintedPage: choice.Page)));
+                new SearchResult(null, 0, "", printedPage: choice)));
             readerSearchPrintedPageCount = printed.Length;
             readerSearchItems = items;
             lastSearchQuery = query;
@@ -248,15 +274,14 @@ public partial class MainWindow
                     ? new PageSearchCursor(last.Page, last.NextSearchOffset, last.FromOcr) : null;
                 await pdfSource.SearchAsync(query, recognized, ReaderSearchLimit + 1, token, hits => Dispatcher.InvokeAsync(() =>
                 {
-                    AppendMatches(hits.Select(hit => new SearchResult(null, hit.Offset, hit.Excerpt, hit,
-                        Location: $"第 {hit.Page + 1} 页{(hit.FromOcr ? "（OCR）" : "")}")));
+                    AppendMatches(hits.Select(hit => new SearchResult(null, hit.Offset, hit.Excerpt, hit)));
                 }, DispatcherPriority.Background, token).Task, cursor);
             }
             else if (source == null)
             {
                 var offset = resumeAfter is { } last ? last.Offset + last.Length : 0;
                 var hits = await document!.SearchAsync(query, ReaderSearchLimit + 1, token, offset);
-                AppendMatches(hits.Select(hit => new SearchResult(null, hit.Offset, hit.Excerpt, Length: query.Length)));
+                AppendMatches(hits.Select(hit => new SearchResult(null, hit.Offset, hit.Excerpt, length: query.Length)));
             }
             else
             {
@@ -271,10 +296,10 @@ public partial class MainWindow
                     }
                     var offset = resumeAfter is { } last && index == firstChapter ? last.Offset + last.Length : 0;
                     var hits = await candidate.SearchAsync(query, ReaderSearchLimit + 1 - matches, token, offset);
-                    string title = source.Chapters[index].Title;
-                    string location = string.IsNullOrWhiteSpace(title) ? $"第 {index + 1} 章" : title;
+                    var chapterInfo = source.Chapters[index];
+                    string? title = chapterInfo.GeneratedNumber == null ? chapterInfo.Title : null;
                     AppendMatches(hits.Select(hit => new SearchResult(index, hit.Offset, hit.Excerpt,
-                        Length: query.Length, Location: location)));
+                        length: query.Length, location: string.IsNullOrWhiteSpace(title) ? null : title)));
                 }
             }
 
@@ -299,7 +324,8 @@ public partial class MainWindow
         catch (Exception error)
         {
             if (!token.IsCancellationRequested && IsCurrentSearch())
-                SetSearchMessage(readerSearchResumeAfter == null ? error.Message : "查找中断，保留已显示的结果。");
+                SetSearchMessage(readerSearchResumeAfter == null ? InterfaceLanguage.KnownMessage(error.Message, "无法完成查找。") :
+                    "查找中断，保留已显示的结果。");
         }
         finally
         {
@@ -363,7 +389,9 @@ public partial class MainWindow
                 };
                 var suffix = readerSearchPrintedPageCount > 0 && scope.Length == 0
                     ? pdf == null ? "（排版页码）" : "（物理页码）" : "";
-                items.Insert(0, new SearchResult(null, 0, $"前往{scope}第 {target + 1} 页{suffix}", TargetPage: target));
+                string FormatPageJump() => InterfaceLanguage.Format("前往{0}第 {1} 页{2}", InterfaceLanguage.Text(scope),
+                    target + 1, InterfaceLanguage.Text(suffix));
+                items.Insert(0, new SearchResult(null, 0, "", targetPage: target, formatExcerpt: FormatPageJump));
             }
             else items.RemoveAt(0);
             RefreshSearchResultVisibility(items);
@@ -379,26 +407,26 @@ public partial class MainWindow
         {
             0 when pageAvailable || readerSearchPrintedPageCount > 0 => "",
             0 => "没有匹配结果。",
-            _ when readerSearchResumeAfter != null => $"已显示 {matches} 个文字匹配",
-            _ => $"{matches} 个文字匹配"
+            _ when readerSearchResumeAfter != null => InterfaceLanguage.Format("已显示 {0} 个文字匹配", matches),
+            _ => InterfaceLanguage.Format("{0} 个文字匹配", matches)
         };
         if (readerSearchPage is int page && !pageAvailable)
         {
             var pending = readerSearchPageScope.Kind switch
             {
                 NumericPageKind.Book when IsNumericPageScopeCurrent(readerSearchPageScope) &&
-                    VerticalBookPageCount == 0 => WaitingForBookPageCount,
+                    VerticalBookPageCount == 0 => InterfaceLanguage.Text(WaitingForBookPageCount),
                 NumericPageKind.Chapter when !IsNumericPageScopeCurrent(readerSearchPageScope) =>
-                    "当前章节已改变。请重新查找。",
+                    InterfaceLanguage.Text("当前章节已改变。请重新查找。"),
                 NumericPageKind.Layout when !IsNumericPageScopeCurrent(readerSearchPageScope) && !continuous =>
-                    "页码范围已改变。请重新查找。",
+                    InterfaceLanguage.Text("页码范围已改变。请重新查找。"),
                 NumericPageKind.Layout when !HasFinalNavigationPageCount && !paginationFailed =>
-                    readerSearchPrintedPageCount > 0 ? $"排版页码 {page + 1} 尚在计算。" : $"第 {page + 1} 页正在排版。",
+                    readerSearchPrintedPageCount > 0 ? InterfaceLanguage.Format("排版页码 {0} 尚在计算。", page + 1) : InterfaceLanguage.Format("第 {0} 页正在排版。", page + 1),
                 _ => ""
             };
             if (pending.Length != 0) summary = (matches == 0 ? "" : summary + " · ") + pending;
         }
-        SetSearchMessage(summary);
+        SetSearchMessage(summary, results);
     }
 
     private void RefreshSearchResultVisibility(IReadOnlyList<SearchResult> results)

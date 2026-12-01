@@ -11,9 +11,11 @@ namespace SeaReader.Native;
 internal sealed record FeedLink(string Url, string? Label, string? Extension, string Action)
 {
     public string? BookTitle { get; init; }
-    public string Display => Label is not null && Label is not "下载" and not "打开目录" and not "打开网页" ? Label :
-        Action == "catalog" ? "打开目录" : Action == "web" ? "打开网页" :
-        Extension is null ? "下载" : Extension.ToUpperInvariant() + " 下载";
+    public Func<string> DisplayFormatter => FormatDisplay;
+
+    private string FormatDisplay() => Label is not null && Label is not "下载" and not "打开目录" and not "打开网页" ? Label :
+        Action == "catalog" ? InterfaceLanguage.Text("打开目录") : Action == "web" ? InterfaceLanguage.Text("打开网页") :
+        Extension is null ? InterfaceLanguage.Text("下载") : InterfaceLanguage.Format("{0} 下载", Extension.ToUpperInvariant());
 }
 
 internal sealed record FeedEntry(string Title, IReadOnlyList<FeedLink> Links);
@@ -46,7 +48,7 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
         var url = ValidateUrl(address);
         var catalog = await LoadAsync(url.AbsoluteUri, ct).ConfigureAwait(false);
         string content = JsonSerializer.Serialize(catalog, Json);
-        if (content.Length > 8 * 1024 * 1024) throw new InvalidDataException("书源响应过大。");
+        if (content.Length > 8 * 1024 * 1024) throw new InvalidDataException(InterfaceLanguage.Text("书源响应过大。"));
         var feed = new SavedSubscription(url.AbsoluteUri, catalog.Title, content);
         ct.ThrowIfCancellationRequested();
         await Run(database =>
@@ -67,7 +69,7 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
     });
 
     internal FeedCatalog ReadSaved(SavedSubscription feed) =>
-        JsonSerializer.Deserialize<FeedCatalog>(feed.Content, Json) ?? throw new InvalidDataException("无法读取已保存的书源。");
+        JsonSerializer.Deserialize<FeedCatalog>(feed.Content, Json) ?? throw new InvalidDataException(InterfaceLanguage.Text("无法读取已保存的书源。"));
 
     private Task<T> Run<T>(Func<LibraryDatabase, T> operation) => Task.Run(() =>
     {
@@ -85,7 +87,7 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
             string.IsNullOrWhiteSpace(uri.Host) || uri.UserInfo.Length != 0 ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps &&
              (!allowFtp || uri.Scheme != Uri.UriSchemeFtp)))
-            throw new InvalidDataException(allowFtp ? "请输入 HTTP、HTTPS 或 FTP 文件地址。" : "请输入 HTTP 或 HTTPS 地址。");
+            throw new InvalidDataException(allowFtp ? InterfaceLanguage.Text("请输入 HTTP、HTTPS 或 FTP 文件地址。") : InterfaceLanguage.Text("请输入 HTTP 或 HTTPS 地址。"));
         return new UriBuilder(uri) { Fragment = "" }.Uri;
     }
 
@@ -106,19 +108,19 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
                 if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308)
                 {
                     if (response.Headers.Location is not { } location)
-                        throw new InvalidDataException("书源重定向缺少地址。");
+                        throw new InvalidDataException(InterfaceLanguage.Text("书源重定向缺少地址。"));
                     current = ValidateUrl(new Uri(current, location).AbsoluteUri);
                     continue;
                 }
                 response.EnsureSuccessStatusCode();
-                if (response.Content.Headers.ContentLength > FeedLimit) throw new InvalidDataException("书源响应过大。");
+                if (response.Content.Headers.ContentLength > FeedLimit) throw new InvalidDataException(InterfaceLanguage.Text("书源响应过大。"));
                 await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
                 using var payload = new MemoryStream();
                 var buffer = new byte[32768];
                 int size;
                 while ((size = await source.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
                 {
-                    if (payload.Length + size > FeedLimit) throw new InvalidDataException("书源响应过大。");
+                    if (payload.Length + size > FeedLimit) throw new InvalidDataException(InterfaceLanguage.Text("书源响应过大。"));
                     payload.Write(buffer, 0, size);
                 }
                 payload.Position = 0;
@@ -128,9 +130,9 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new IOException("书源连接超时。");
+            throw new IOException(InterfaceLanguage.Text("书源连接超时。"));
         }
-        throw new InvalidDataException("书源重定向次数过多。");
+        throw new InvalidDataException(InterfaceLanguage.Text("书源重定向次数过多。"));
     }
 
     internal static FeedCatalog Parse(Stream xml, Uri address, string? charset = null)
@@ -144,18 +146,18 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
         using var decoded = string.IsNullOrWhiteSpace(charset) ? null :
             new StreamReader(xml, Encoding.GetEncoding(charset.Trim(' ', '"', '\'')), detectEncodingFromByteOrderMarks: true, leaveOpen: true);
         using var reader = decoded is null ? XmlReader.Create(xml, settings) : XmlReader.Create(decoded, settings);
-        var root = XDocument.Load(reader).Root ?? throw new InvalidDataException("书源没有内容。");
+        var root = XDocument.Load(reader).Root ?? throw new InvalidDataException(InterfaceLanguage.Text("书源没有内容。"));
 
         if (root.Name.LocalName == "rss")
         {
-            var channel = Children(root, "channel").FirstOrDefault() ?? throw new InvalidDataException("RSS 书源缺少频道。");
+            var channel = Children(root, "channel").FirstOrDefault() ?? throw new InvalidDataException(InterfaceLanguage.Text("RSS 书源缺少频道。"));
             return new FeedCatalog(Title(channel, address.AbsoluteUri),
                 Children(channel, "item").Select(item => ReadRssEntry(address, item)).ToArray(), null);
         }
 
-        if (root.Name.LocalName != "feed") throw new InvalidDataException("请输入 RSS 或 OPDS 书源地址。");
+        if (root.Name.LocalName != "feed") throw new InvalidDataException(InterfaceLanguage.Text("请输入 RSS 或 OPDS 书源地址。"));
         var next = Children(root, "link").FirstOrDefault(link => HasRelation(link, "next"));
-        var entries = Children(root, "entry").Select(item => new FeedEntry(Title(item, "未命名条目"),
+        var entries = Children(root, "entry").Select(item => new FeedEntry(Title(item, InterfaceLanguage.Text("未命名条目")),
             Children(item, "link").Select(link => AtomLink(address, link)).OfType<FeedLink>().ToArray())).ToArray();
         return new FeedCatalog(Title(root, address.AbsoluteUri), entries,
             next is null ? null : Link(address, next, (string?)next.Attribute("href"), "catalog")?.Url);
@@ -181,7 +183,7 @@ internal sealed class SubscriptionCatalog(LibraryStore store)
         var web = Children(item, "link").Select(link => Link(address, link, link.Value.Trim(), "web"))
             .OfType<FeedLink>().Where(link => !downloadUrls.Contains(link.Url));
         string display = title.Length != 0 ? title : downloads.Select(link => link.BookTitle)
-            .FirstOrDefault(value => value != null) ?? "未命名条目";
+            .FirstOrDefault(value => value != null) ?? InterfaceLanguage.Text("未命名条目");
         return new FeedEntry(display, downloads.Concat(web).ToArray());
     }
 

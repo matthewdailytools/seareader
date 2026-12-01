@@ -132,7 +132,7 @@ public partial class MainWindow
                 return JsonSerializer.Serialize(views);
             });
         }
-        catch (InvalidOperationException error) { SetLibraryStatus(error.Message); }
+        catch (InvalidOperationException error) { SetLibraryStatusError(error, "无法保存书库显示设置。"); }
     }
 
     private IEnumerable<BookEntry> OrderLibraryEntries(IEnumerable<BookEntry> entries)
@@ -279,6 +279,6 @@ public partial class MainWindow
     {
         await priorWrite;
         try { await store.SavePreferenceAsync(key, value); }
-        catch (InvalidOperationException error) { SetLibraryStatus(error.Message); }
+        catch (InvalidOperationException error) { SetLibraryStatusError(error, "无法保存书库设置。"); }
     }
 }

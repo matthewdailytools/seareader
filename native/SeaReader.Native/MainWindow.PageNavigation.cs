@@ -19,6 +19,7 @@ public partial class MainWindow
     private IInputElement? pageJumpReturnFocus;
     private bool pageJumpNumberInitialized;
     private NumericPageScope pageJumpScope;
+    private (string Message, int? Count) pageJumpFeedback = ("", null);
 
     private enum NumericPageKind { Layout, Chapter, Book }
 
@@ -78,16 +79,13 @@ public partial class MainWindow
         // An open numeric editor keeps its draft and focus while the layout is measured again.
         var keepNumericEditor = PageJumpPanel.IsVisible && !enteringPrintedPage && pageJumpNumberInitialized;
         GoToPageBox.IsEnabled = keepNumericEditor || !seekingPosition && (enteringPrintedPage || count > 0);
-        GoToPageBox.ToolTip = enteringPrintedPage ? "输入书籍原有的页码或选择下面的条目" :
-            count == 0 && pageJumpScope.Kind == NumericPageKind.Book
-                ? $"{WaitingForBookPageCount} 按 Esc 关闭后可重新打开页码输入。" :
-            count == 0 ? PageJumpWaitingMessage() : PageJumpRangeHint(count);
+        UpdatePageJumpHint(count);
         if (PageJumpPanel.IsVisible)
         {
             UpdatePageJumpScopeLabel();
             if (enteringPrintedPage) return;
             if (count == 0) SetPageJumpFeedback(PageJumpWaitingMessage());
-            else if (PageJumpFeedback.Text is WaitingForPageCount or PageCountUnavailable or
+            else if (pageJumpFeedback.Message is WaitingForPageCount or PageCountUnavailable or
                 WaitingForBookPageCount or PageJumpChapterChanged or PageJumpScopeChanged)
             {
                 SetPageJumpFeedback("");
@@ -100,6 +98,19 @@ public partial class MainWindow
         }
     }
 
+    private void UpdatePageJumpHint(int count)
+    {
+        if (enteringPrintedPage)
+            InterfaceLanguage.BindText(GoToPageBox, ToolTipProperty, "输入书籍原有的页码或选择下面的条目");
+        else if (count == 0 && pageJumpScope.Kind == NumericPageKind.Book)
+            InterfaceLanguage.BindFormattedText(GoToPageBox, ToolTipProperty, () =>
+                InterfaceLanguage.Format("{0} 按 Esc 关闭后可重新打开页码输入。", InterfaceLanguage.Text(WaitingForBookPageCount)));
+        else if (count == 0)
+            InterfaceLanguage.BindText(GoToPageBox, ToolTipProperty, PageJumpWaitingMessage());
+        else
+            InterfaceLanguage.BindText(GoToPageBox, ToolTipProperty, PageJumpRangeTemplate(), count);
+    }
+
     private void UpdatePageJumpScopeLabel()
     {
         var numeric = pageJumpScope.Kind switch
@@ -109,13 +120,11 @@ public partial class MainWindow
             _ => "前往页码"
         };
         var label = enteringPrintedPage ? "原书页码" : numeric;
-        if (!Equals(GoToPageLabel.Content, label))
-        {
-            GoToPageLabel.Content = label;
-            AutomationProperties.SetName(GoToPageBox, label);
-        }
-        if (enteringPrintedPage && pageJumpScope.Kind != NumericPageKind.Layout)
-            PageJumpModeButton.Content = numeric;
+        InterfaceLanguage.BindText(GoToPageLabel, ContentControl.ContentProperty, label);
+        InterfaceLanguage.BindText(GoToPageBox, AutomationProperties.NameProperty, label);
+        var mode = !enteringPrintedPage ? "原书页码" : pageJumpScope.Kind != NumericPageKind.Layout
+            ? numeric : pdf != null ? "物理页码" : "排版页码";
+        InterfaceLanguage.BindText(PageJumpModeButton, ContentControl.ContentProperty, mode);
     }
 
     private string PageJumpWaitingMessage() => pageJumpScope.Kind switch
@@ -126,21 +135,23 @@ public partial class MainWindow
         _ => PageNavigationWaitingMessage()
     };
 
-    private string PageJumpRangeHint(int count) => pageJumpScope.Kind switch
+    private string PageJumpRangeTemplate() => pageJumpScope.Kind switch
     {
-        NumericPageKind.Book => $"输入全书第 1 到 {count} 页的页码后按 Enter",
-        NumericPageKind.Chapter => $"输入本章第 1 到 {count} 页的页码后按 Enter",
-        _ when HasFinalNavigationPageCount => $"输入 1 到 {count} 之间的页码后按 Enter",
-        _ => $"已排版第 1 到 {count} 页，可按 Enter 跳转。正在计算全书页数。"
+        NumericPageKind.Book => "输入全书第 1 到 {0} 页的页码后按 Enter",
+        NumericPageKind.Chapter => "输入本章第 1 到 {0} 页的页码后按 Enter",
+        _ when HasFinalNavigationPageCount => "输入 1 到 {0} 之间的页码后按 Enter",
+        _ => "已排版第 1 到 {0} 页，可按 Enter 跳转。正在计算全书页数。"
     };
 
     private string PageNavigationWaitingMessage() =>
         paginationFailed ? PageCountUnavailable : WaitingForPageCount;
 
-    private string PageNavigationRangeMessage(int count) => UsesChapterPageNumbers
-        ? $"请输入本章第 1 到 {count} 页的页码。"
-        : HasFinalNavigationPageCount ? $"请输入 1 到 {count} 之间的页码。"
-        : $"目前可前往第 1 到 {count} 页。正在计算全书页数。";
+    private string PageNavigationRangeTemplate() => UsesChapterPageNumbers
+        ? "请输入本章第 1 到 {0} 页的页码。"
+        : HasFinalNavigationPageCount ? "请输入 1 到 {0} 之间的页码。"
+        : "目前可前往第 1 到 {0} 页。正在计算全书页数。";
+
+    private string PageNavigationRangeMessage(int count) => InterfaceLanguage.Format(PageNavigationRangeTemplate(), count);
 
     private void OnShowGoToPage(object sender, RoutedEventArgs e)
     {
@@ -197,10 +208,14 @@ public partial class MainWindow
         if (PageJumpPanel.Margin != margin) PageJumpPanel.Margin = margin;
     }
 
-    private void SetPageJumpFeedback(string message)
+    private void SetPageJumpFeedback(string message) => PublishPageJumpFeedback(message, null);
+
+    private void PublishPageJumpFeedback(string message, int? count)
     {
-        if (PageJumpFeedback.Text == message) return;
-        PageJumpFeedback.Text = message;
+        if (pageJumpFeedback == (message, count)) return;
+        pageJumpFeedback = (message, count);
+        if (count is int number) InterfaceLanguage.SetText(PageJumpFeedback, message, number);
+        else InterfaceLanguage.SetText(PageJumpFeedback, message);
         PageJumpFeedback.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (message.Length != 0)
             UIElementAutomationPeer.CreatePeerForElement(PageJumpFeedback)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
@@ -222,7 +237,7 @@ public partial class MainWindow
 
     private void OnPageJumpPointerDown(object sender, MouseButtonEventArgs e)
     {
-        if (IsReaderCloseControl(e.OriginalSource)) return;
+        if (IsReaderWindowAction(e.OriginalSource)) return;
         if (PageJumpPanel.IsVisible && HandlePageJumpOutsidePress(e.GetPosition(PageJumpPanel), e.OriginalSource))
             e.Handled = true;
     }
@@ -257,8 +272,8 @@ public partial class MainWindow
         if (!int.TryParse(GoToPageBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var page) ||
             page < 1 || page > count)
         {
-            SetPageJumpFeedback(scope.Kind == NumericPageKind.Book
-                ? $"请输入全书第 1 到 {count} 页的页码。" : PageNavigationRangeMessage(count));
+            PublishPageJumpFeedback(scope.Kind == NumericPageKind.Book
+                ? "请输入全书第 1 到 {0} 页的页码。" : PageNavigationRangeTemplate(), count);
             GoToPageBox.Focus();
             GoToPageBox.SelectAll();
             return;
@@ -373,7 +388,7 @@ public partial class MainWindow
         catch (OperationCanceledException) when (search?.Token.IsCancellationRequested == true) { return false; }
         catch (Exception error)
         {
-            if (CurrentSession()) ShowStatus(error.Message);
+            if (CurrentSession()) ShowStatusError(error, "无法前往搜索结果。");
             return false;
         }
         finally
@@ -383,7 +398,7 @@ public partial class MainWindow
                 (search.DispatchedVerticalSeek || !SameReaderLocation(origin, CaptureNavigationLocation())))
             {
                 try { await RestoreNavigationLocationAsync(origin); }
-                catch (Exception error) { if (CurrentSession()) ShowStatus(error.Message); }
+                catch (Exception error) { if (CurrentSession()) ShowStatusError(error, "无法恢复原来的阅读位置。"); }
             }
             if (search != null && ReferenceEquals(deferredNavigationSaveSession, session)) deferredNavigationSaveSession = null;
             if (CurrentSession())

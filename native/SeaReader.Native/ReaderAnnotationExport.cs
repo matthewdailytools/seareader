@@ -14,10 +14,10 @@ internal static class ReaderAnnotationExport
     {
         var text = new StringBuilder(DisplayTitle(book));
         var author = SingleLine(book.Author);
-        if (author.Length != 0) text.Append("\n作者 ").Append(author);
-        text.Append("\n出处 ").Append(DisplayLocation(excerpt));
-        if (excerpt.Quotation.Length != 0) text.Append("\n\n摘录\n").Append(NormalizeNewlines(excerpt.Quotation));
-        if (excerpt.Note.Length != 0) text.Append("\n\n笔记\n").Append(NormalizeNewlines(excerpt.Note));
+        if (author.Length != 0) text.Append('\n').Append(InterfaceLanguage.Format("作者：{0}", author));
+        text.Append('\n').Append(InterfaceLanguage.Format("出处 {0}", DisplayLocation(excerpt)));
+        if (excerpt.Quotation.Length != 0) text.Append("\n\n").Append(InterfaceLanguage.Text("摘录")).Append('\n').Append(NormalizeNewlines(excerpt.Quotation));
+        if (excerpt.Note.Length != 0) text.Append("\n\n").Append(InterfaceLanguage.Text("笔记")).Append('\n').Append(NormalizeNewlines(excerpt.Note));
         return text.ToString();
     }
 
@@ -25,12 +25,12 @@ internal static class ReaderAnnotationExport
     {
         var markdown = new StringBuilder("# ").Append(EscapeInline(DisplayTitle(book))).Append('\n');
         var author = SingleLine(book.Author);
-        if (author.Length != 0) markdown.Append("\n作者 ").Append(EscapeInline(author)).Append('\n');
+        if (author.Length != 0) markdown.Append('\n').Append(EscapeInline(InterfaceLanguage.Format("作者：{0}", author))).Append('\n');
         foreach (var excerpt in excerpts)
         {
             markdown.Append("\n## ").Append(EscapeInline(DisplayLocation(excerpt))).Append('\n');
-            AppendLiteralSection(markdown, "摘录", excerpt.Quotation);
-            AppendLiteralSection(markdown, "笔记", excerpt.Note);
+            AppendLiteralSection(markdown, InterfaceLanguage.Text("摘录"), excerpt.Quotation);
+            AppendLiteralSection(markdown, InterfaceLanguage.Text("笔记"), excerpt.Note);
         }
         return markdown.ToString();
     }
@@ -48,9 +48,9 @@ internal static class ReaderAnnotationExport
         }
 
         var title = sanitized.ToString().Trim().Trim(' ', '.');
-        if (title.Length == 0) return "阅读标注.md";
+        if (title.Length == 0) return InterfaceLanguage.Text("阅读标注") + ".md";
 
-        var name = title + " - 标注.md";
+        var name = InterfaceLanguage.Format("{0} - 标注", title) + ".md";
         var stem = name[..name.IndexOf('.')].TrimEnd();
         return IsWindowsDevice(stem) ? "_" + name : name;
     }
@@ -64,10 +64,10 @@ internal static class ReaderAnnotationExport
         }, ct);
 
     private static string DisplayTitle(BookLibraryDisplay book) =>
-        SingleLine(book.Title) is { Length: > 0 } title ? title : "阅读标注";
+        SingleLine(book.Title) is { Length: > 0 } title ? title : InterfaceLanguage.Text("阅读标注");
 
     private static string DisplayLocation(ReaderAnnotationExcerpt excerpt) =>
-        SingleLine(excerpt.Location) is { Length: > 0 } location ? location : "原文";
+        SingleLine(excerpt.Location) is { Length: > 0 } location ? location : InterfaceLanguage.Text("原文");
 
     private static string SingleLine(string value) => value.ReplaceLineEndings(" ").Trim();
 

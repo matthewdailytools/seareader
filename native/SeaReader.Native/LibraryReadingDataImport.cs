@@ -34,19 +34,19 @@ internal static class LibraryReadingDataImport
         await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
         if (input.Length is 0 or > MaximumFileLength)
-            throw new InvalidDataException("阅读数据文件为空或超过 64 MiB。");
+            throw new InvalidDataException(InterfaceLanguage.Text("阅读数据文件为空或超过 64 MiB。"));
 
         try
         {
             var data = await JsonSerializer.DeserializeAsync<LibraryReadingData>(input, ImportJson, token).ConfigureAwait(false);
-            if (data == null) throw new InvalidDataException("阅读数据文件缺少有效内容。");
+            if (data == null) throw new InvalidDataException(InterfaceLanguage.Text("阅读数据文件缺少有效内容。"));
             if (data.Schema != "seareader.windows.reading-data" || data.Version != 1)
-                throw new InvalidDataException("请选择由 SeaReader Windows 版导出的第 1 版阅读数据。");
+                throw new InvalidDataException(InterfaceLanguage.Text("请选择由 SeaReader Windows 版导出的第 1 版阅读数据。"));
             return Validate(data, token);
         }
         catch (JsonException error)
         {
-            throw new InvalidDataException("阅读数据的 JSON 结构无效。", error);
+            throw new InvalidDataException(InterfaceLanguage.Text("阅读数据的 JSON 结构无效。"), error);
         }
     }, token);
 

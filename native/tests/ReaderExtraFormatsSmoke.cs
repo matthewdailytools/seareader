@@ -26,6 +26,35 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             await VerifyOdtReader(store, manager, fixtures);
             await VerifyComicReader(store, manager, fixtures);
+            var library = (MainWindow)Call(manager, "ShowLibrary")!;
+            var unsupported = Path.Combine(fixtures, "unsupported-book.bin");
+            await File.WriteAllBytesAsync(unsupported, [0, 0, 15, 1, 2, 3, 0, 255]);
+            await library.OpenFilesAsync([unsupported]);
+            var status = Named<TextBlock>(library, "LibraryStatusText");
+            var applyLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            var fileFilter = typeof(MainWindow).Assembly.GetType("SeaReader.Native.BookFormats")!
+                .GetProperty("FileFilter", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            var originalFilter = ((string)fileFilter.GetValue(null)!).Split('|');
+            try
+            {
+                applyLanguage.Invoke(null, ["en"]);
+                VerifyFilter("E-books", "All files");
+                await Wait(() => status.Text.Contains("unsupported-book.bin", StringComparison.Ordinal) &&
+                    status.Text.Contains("Could not identify", StringComparison.Ordinal), "Import failure updates to English and keeps its filename", 3);
+                applyLanguage.Invoke(null, ["ja"]);
+                VerifyFilter("電子書籍", "すべてのファイル");
+                await Wait(() => status.Text.Contains("unsupported-book.bin", StringComparison.Ordinal) &&
+                    status.Text.Contains("識別できませんでした", StringComparison.Ordinal), "Import failure updates to Japanese and keeps its filename", 3);
+            }
+            finally { applyLanguage.Invoke(null, ["zh-CN"]); }
+
+            void VerifyFilter(string ebooks, string allFiles)
+            {
+                var labels = ((string)fileFilter.GetValue(null)!).Split('|');
+                Require(labels.SequenceEqual([ebooks, originalFilter[1], allFiles, originalFilter[3]]),
+                    $"The file picker preserves all format patterns and displays {ebooks} and {allFiles}.");
+            }
         }
         finally
         {

@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -38,8 +39,7 @@ public partial class MainWindow
     private bool bookmarksOpenedFromHeader;
     private HashSet<string> readerBookmarkPositions = [];
     private Task bookmarkWrite = Task.CompletedTask;
-    private int readerNoticeVersion;
-    private string? readerNotice;
+    private BindingExpression? readerNotice;
 
     private VerticalEpubState? VerticalPageSliderState => epub?.Chapters.Count == 1 &&
         verticalState is { IsContinuous: false } state ? state : null;
@@ -204,8 +204,10 @@ public partial class MainWindow
             }
             PreviousButton.IsEnabled = !seekingPosition && CanTurnPage(-1);
             NextButton.IsEnabled = !seekingPosition && CanRequestTurn(1);
-            NextButton.ToolTip = WaitingForInitialSpread ? "正在排版双页…" :
+            var nextPageHint = WaitingForInitialSpread ? "正在排版双页…" :
                 WaitingForSpreadTurn(1) ? "正在排版下一跨页…" : null;
+            if (nextPageHint == null) NextButton.ToolTip = null;
+            else InterfaceLanguage.BindText(NextButton, ToolTipProperty, nextPageHint);
             UpdatePageEdgeControls();
             UpdateReaderLayoutStatus();
             UpdateBookmarkButton();
@@ -234,11 +236,27 @@ public partial class MainWindow
         return null;
     }
 
+    private int lastProgressLabelPosition;
+
     private void SetProgressLabel(int position)
+    {
+        lastProgressLabelPosition = position;
+        RenderProgressLabel(position);
+        UpdateChapterProgress();
+    }
+
+    private void RefreshProgressLanguage()
+    {
+        if (book == null || closing) return;
+        RenderProgressLabel(lastProgressLabelPosition);
+        RefreshChapterProgressLanguage();
+    }
+
+    private void RenderProgressLabel(int position)
     {
         var current = verticalState is { } vertical ? VerticalEpubFolio(vertical) :
             text != null ? MixedHorizontalPageFolio() ?? TextPageLabel() : !continuous && pdf is { } document && pdfFacingPage >= 0
-            ? $"页 {Math.Min(pdfPrimaryPage, pdfFacingPage) + 1}–{Math.Max(pdfPrimaryPage, pdfFacingPage) + 1} / {document.PageCount}"
+            ? InterfaceLanguage.Format("页 {0}–{1} / {2}", Math.Min(pdfPrimaryPage, pdfFacingPage) + 1, Math.Max(pdfPrimaryPage, pdfFacingPage) + 1, document.PageCount)
             : ProgressLocationLabel(position);
         ProgressText.Text = current;
         CompactProgressText.Text = current;
@@ -246,15 +264,14 @@ public partial class MainWindow
         if (ReaderFolio.Visibility == Visibility.Visible)
         {
             ReaderFolio.Content = current;
-            AutomationProperties.SetName(ReaderFolio, $"{current}，前往页码");
+            AutomationProperties.SetName(ReaderFolio, InterfaceLanguage.Format("{0}，前往页码", current));
         }
-        AutomationProperties.SetName(ToolbarProgressButton, $"{current}，前往页码");
+        AutomationProperties.SetName(ToolbarProgressButton, InterfaceLanguage.Format("{0}，前往页码", current));
         ToolbarProgressButton.IsEnabled = CompactProgressButton.IsEnabled = !HasVerticalScroll || HasPrintedPages;
-        UpdateChapterProgress();
         PositionSlider.ToolTip = HasVerticalScroll || VerticalPageSliderState != null || sliderBookPages != null ? current :
-            sliderPaginationIsPartial ? $"已排版第 1–{(int)PositionSlider.Maximum + 1} 页" :
+            sliderPaginationIsPartial ? InterfaceLanguage.Format("已排版第 1–{0} 页", (int)PositionSlider.Maximum + 1) :
             sliderPagination == null && epub != null && position >= 0 && position < epub.Chapters.Count
-                ? epub.Chapters[position].Title : current;
+                ? epub.Chapters[position].DisplayTitle : current;
     }
 
     private void UpdateReaderFolioVisibility()
@@ -264,12 +281,13 @@ public partial class MainWindow
         CompactProgressButton.Visibility = ToolbarProgressButton.Visibility = showFolio ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private string ProgressLocationLabel(int position) => HasVerticalScroll ? $"本章 {position / (double)VerticalScrollSteps:P0}" :
-        pdf != null ? $"页 {position + 1} / {pdf.PageCount}" :
-        sliderBookPages is { } bookPages ? $"页 {position + 1} / {bookPages.Count}" :
-        VerticalPageSliderState is { } original ? $"页 {position + 1} / {original.PageCount}" :
-        sliderPagination is { } pages ? $"页 {position + 1} / {(sliderPaginationIsPartial ? "…" : pages.Count.ToString())}" :
-        epub != null ? $"章 {position + 1} / {epub.Chapters.Count}" :
+    private string ProgressLocationLabel(int position) => HasVerticalScroll ? InterfaceLanguage.Format("本章 {0:P0}", position / (double)VerticalScrollSteps) :
+        pdf != null ? InterfaceLanguage.Format("页 {0} / {1}", position + 1, pdf.PageCount) :
+        sliderBookPages is { } bookPages ? InterfaceLanguage.Format("页 {0} / {1}", position + 1, bookPages.Count) :
+        VerticalPageSliderState is { } original ? InterfaceLanguage.Format("页 {0} / {1}", position + 1, original.PageCount) :
+        sliderPagination is { } pages ? InterfaceLanguage.Format("页 {0} / {1}", position + 1,
+            sliderPaginationIsPartial ? "…" : pages.Count.ToString()) :
+        epub != null ? InterfaceLanguage.Format("章 {0} / {1}", position + 1, epub.Chapters.Count) :
         text != null ? $"{position * 100.0 / Math.Max(ProgressMaximum, 1):0.#}%" : "";
 
     private void OnPositionPointerDown(object sender, MouseButtonEventArgs e)
@@ -356,13 +374,13 @@ public partial class MainWindow
 
     private void UpdatePositionPreview(int position)
     {
-        var label = ProgressLocationLabel(position);
         var context = ProgressPreviewContext(position);
-        PositionPreviewLabel.Text = $"前往 {label}";
+        string TargetLabel() => InterfaceLanguage.Format("前往 {0}", ProgressLocationLabel(position));
+        InterfaceLanguage.SetFormattedText(PositionPreviewLabel, TargetLabel);
         PositionPreviewDetail.Text = context ?? "";
         PositionPreviewDetail.Visibility = context == null ? Visibility.Collapsed : Visibility.Visible;
         PositionPreviewBubble.Visibility = Visibility.Visible;
-        AutomationProperties.SetItemStatus(PositionSlider, PositionPreviewLabel.Text);
+        InterfaceLanguage.BindFormattedText(PositionSlider, AutomationProperties.ItemStatusProperty, TargetLabel);
         PlacePositionPreview();
         SetProgressPreviewPage(ReadProgressPreviewPage(position));
     }
@@ -660,13 +678,14 @@ public partial class MainWindow
         var hasContents = CanShowBookContents;
         UpdateReaderNavigatorSwitchActions();
         ContentsButton.Visibility = hasContents || pdf != null ? Visibility.Visible : Visibility.Collapsed;
-        ContentsButton.Content = IsPdfOutlinePending ? "目录…" : hasContents ? "目录" : "页码";
+        InterfaceLanguage.BindText(ContentsButton, ContentControl.ContentProperty,
+            IsPdfOutlinePending ? "目录…" : hasContents ? "目录" : "页码");
         ContentsButton.Tag = hasContents ? nameof(Panel.Contents) : nameof(Panel.PdfPages);
-        ContentsButton.ToolTip = HasPdfOutline || IsPdfOutlinePending || pdf is FixedEpubPageBook
+        InterfaceLanguage.BindText(ContentsButton, ToolTipProperty, HasPdfOutline || IsPdfOutlinePending || pdf is FixedEpubPageBook
             ? "打开目录（Ctrl+T）。Ctrl+Shift+T 浏览页面缩略图。" : epub != null
             ? "打开目录（Ctrl+T）。Alt+← / → 切换章节，Alt+↑ / ↓ 前往章首或章末。"
             : HasTextNovelContents ? "自动识别章节并打开目录（Ctrl+T）。Alt+方向键跳到章节。"
-            : "输入页码（Ctrl+T），或直接浏览缩略图（Ctrl+Shift+T）。";
+            : "输入页码（Ctrl+T），或直接浏览缩略图（Ctrl+Shift+T）。");
         AutomationProperties.SetAcceleratorKey(ContentsButton, "Ctrl+T");
         FixedEpubPagesMenuItem.Visibility = HasPdfOutline || IsPdfOutlinePending || pdf is FixedEpubPageBook || pdf == null && CanShowPageNavigator
             ? Visibility.Visible : Visibility.Collapsed;
@@ -674,20 +693,22 @@ public partial class MainWindow
 
     private void UpdateFlowButton()
     {
-        BookFontOption.Content = HasVerticalEpub ? "原书字体" : "书籍衬线";
-        DefaultParagraphAlignmentOption.Content = HasVerticalEpub ? "原书对齐" : "左对齐";
-        ReaderLineSpacingLabel.Text = HasVerticalEpub ? "栏距" : "行距";
-        AutomationProperties.SetName(ParagraphSlider, ReaderLineSpacingLabel.Text);
+        var spacing = HasVerticalEpub ? "栏距" : "行距";
+        InterfaceLanguage.BindText(BookFontOption, ContentControl.ContentProperty, HasVerticalEpub ? "原书字体" : "书籍衬线");
+        InterfaceLanguage.BindText(DefaultParagraphAlignmentOption, ContentControl.ContentProperty, HasVerticalEpub ? "原书对齐" : "左对齐");
+        InterfaceLanguage.SetText(ReaderLineSpacingLabel, spacing);
+        InterfaceLanguage.BindText(ParagraphSlider, AutomationProperties.NameProperty, spacing);
         SelectCurrentReadingFlow();
         BothPageEdgesAdvanceCheckBox.Visibility = continuous ? Visibility.Collapsed : Visibility.Visible;
         PageTurnEffectSection.Visibility = !continuous && pdf is not PdfBook
             ? Visibility.Visible : Visibility.Collapsed;
         UpdateReaderNavigatorEntryPoints();
         TextList.UseViewportTextRanges = !continuous || UsesContinuousReflow;
-        FlowButton.Header = continuous ? "切换到左右翻页" : HasVerticalEpub ? "切换到横向滚动" : "切换到上下滚动";
-        FlowButton.ToolTip = FollowsAuthoredReaderFlow && EffectiveReadingFlow(chapter) == EpubReadingFlow.ScrolledDocument
-            ? "按书籍逐章滚动" : HasVerticalScroll ? "当前为横向滚动" : continuous ? "当前为上下滚动" : "当前为左右翻页";
-        AutomationProperties.SetName(FlowButton, (string)FlowButton.Header);
+        var flowAction = continuous ? "切换到左右翻页" : HasVerticalEpub ? "切换到横向滚动" : "切换到上下滚动";
+        InterfaceLanguage.BindText(FlowButton, HeaderedItemsControl.HeaderProperty, flowAction);
+        InterfaceLanguage.BindText(FlowButton, ToolTipProperty, FollowsAuthoredReaderFlow && EffectiveReadingFlow(chapter) == EpubReadingFlow.ScrolledDocument
+            ? "按书籍逐章滚动" : HasVerticalScroll ? "当前为横向滚动" : continuous ? "当前为上下滚动" : "当前为左右翻页");
+        InterfaceLanguage.BindText(FlowButton, AutomationProperties.NameProperty, flowAction);
         LeftPageEdge.Visibility = RightPageEdge.Visibility = continuous ? Visibility.Collapsed : Visibility.Visible;
 
         var reverse = ReverseHorizontalPageTurns;
@@ -712,14 +733,18 @@ public partial class MainWindow
             var direction = MapHorizontalPageTurn(physicalDirection);
             edge.IsEnabled = CanUseLineGuidePageEdge(direction);
             edge.Content = direction > 0 ? "↓" : "↑";
-            AutomationProperties.SetName(edge, $"{(direction > 0 ? "下一行" : "上一行")}，{side}");
+            BindPageEdgeName(edge, direction > 0 ? "下一行" : "上一行", side);
             return;
         }
         var turn = PageEdgeTurn(physicalDirection);
         edge.IsEnabled = turn > 0 ? NextButton.IsEnabled : PreviousButton.IsEnabled;
         edge.Content = MapHorizontalPageTurn(turn) > 0 ? "›" : "‹";
-        AutomationProperties.SetName(edge, $"{(turn > 0 ? "下一页" : "上一页")}，{side}");
+        BindPageEdgeName(edge, turn > 0 ? "下一页" : "上一页", side);
     }
+
+    private static void BindPageEdgeName(Button edge, string action, string side) =>
+        InterfaceLanguage.BindFormattedText(edge, AutomationProperties.NameProperty,
+            () => InterfaceLanguage.Format("{0}，{1}", InterfaceLanguage.Text(action), InterfaceLanguage.Text(side)));
 
     private void RefreshBookmarkWhenShown()
     {
@@ -736,11 +761,13 @@ public partial class MainWindow
     {
         if (!ReaderTrailingTools.IsVisible || book == null || closing) return;
         var marked = HasBookmarkOnActivePage();
-        var content = marked ? "已加书签" : "书签";
-        if (Equals(BookmarkButton.Content, content)) return;
-        BookmarkButton.Content = content;
+        var tag = marked ? "Bookmarked" : null;
+        if (Equals(BookmarkButton.Tag, tag)) return;
+        BookmarkButton.Tag = tag;
+        InterfaceLanguage.BindText(BookmarkButton, ContentControl.ContentProperty, marked ? "已加书签" : "书签");
+        InterfaceLanguage.BindText(BookmarkButton, AutomationProperties.NameProperty,
+            marked ? "移除当前位置的书签" : "添加当前位置为书签");
         BookmarkButton.Style = (Style)FindResource(marked ? "ReaderHeaderActiveAction" : "ReaderHeaderAction");
-        AutomationProperties.SetName(BookmarkButton, marked ? "移除当前位置的书签" : "添加当前位置为书签");
     }
 
     private async Task FocusOpenedBookmarksAsync()
@@ -806,7 +833,7 @@ public partial class MainWindow
             if (announce) _ = AnnounceKeyboardBookmarkAsync(open, marked);
             await ReloadBookmarksAsync();
         }
-        catch (Exception error) { if (!closing && ReferenceEquals(book, open)) ShowStatus(error.Message); }
+        catch (Exception error) { if (!closing && ReferenceEquals(book, open)) ShowStatusError(error, "无法更新书签。"); }
         finally { BookmarkButton.IsEnabled = true; }
     }
 
@@ -815,17 +842,17 @@ public partial class MainWindow
 
     private async Task AnnounceReaderActionAsync(BookEntry open, string message)
     {
-        if (StatusText.Text.Length != 0 && StatusText.Text != readerNotice) return;
-        var version = ++readerNoticeVersion;
-        readerNotice = message;
-        StatusText.Text = message;
+        if (StatusText.Text.Length != 0 &&
+            (readerNotice == null || StatusText.GetBindingExpression(TextBlock.TextProperty) != readerNotice)) return;
+        InterfaceLanguage.SetText(StatusText, message);
+        var notice = readerNotice = StatusText.GetBindingExpression(TextBlock.TextProperty);
         StatusSurface.Visibility = Visibility.Visible;
         if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(StatusText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         await Task.Delay(1400);
-        if (readerNoticeVersion != version) return;
+        if (readerNotice != notice) return;
         readerNotice = null;
-        if (closing || !ReferenceEquals(book, open) || StatusText.Text != message) return;
+        if (closing || !ReferenceEquals(book, open) || StatusText.GetBindingExpression(TextBlock.TextProperty) != notice) return;
         StatusText.Text = "";
         StatusSurface.Visibility = Visibility.Collapsed;
     }

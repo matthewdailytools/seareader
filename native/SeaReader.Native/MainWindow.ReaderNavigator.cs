@@ -111,7 +111,7 @@ public partial class MainWindow
             next.Width = double.NaN;
             next.Margin = new Thickness(6);
             host.Children.Add(next);
-            window.Title = $"{(target == Panel.Contents ? "目录" : "页面导航")} · {book?.Display.Title}";
+            BindDetachedNavigatorTitle(window, target);
         }
 
         next.Visibility = Visibility.Visible;
@@ -200,9 +200,6 @@ public partial class MainWindow
     private void SetNavigatorViewMode(Panel panel, NavigatorPlacement placement)
     {
         var view = PanelContent(panel);
-        var pin = panel == Panel.Contents ? ContentsPinButton : PageNavigatorPinButton;
-        var detach = panel == Panel.Contents ? ContentsDetachButton : PageNavigatorDetachButton;
-        var label = panel == Panel.Contents ? "目录" : "页面导航";
         var docked = placement == NavigatorPlacement.Docked;
         var detached = placement == NavigatorPlacement.Detached;
         view.VerticalAlignment = placement == NavigatorPlacement.Floating ? VerticalAlignment.Top : VerticalAlignment.Stretch;
@@ -210,13 +207,31 @@ public partial class MainWindow
         if (!docked) view.Tag = null;
         System.Windows.Controls.Panel.SetZIndex(view, docked ? 1 : 4);
         if (placement != NavigatorPlacement.Floating) view.MaxHeight = double.PositiveInfinity;
-        pin.Content = docked ? "取消固定" : "固定";
-        pin.ToolTip = docked ? $"取消固定{label}" : $"将{label}固定到左侧";
-        AutomationProperties.SetName(pin, (string)pin.ToolTip);
-        detach.Content = detached ? "收回" : "分离";
-        detach.ToolTip = detached ? $"将{label}收回阅读窗口" : $"在独立窗口中打开{label}";
-        AutomationProperties.SetName(detach, (string)detach.ToolTip);
+        UpdateNavigatorActionLabels(panel, docked, detached);
     }
+
+    private void UpdateNavigatorActionLabels(Panel panel, bool docked, bool detached)
+    {
+        var contents = panel == Panel.Contents;
+        var pin = contents ? ContentsPinButton : PageNavigatorPinButton;
+        var detach = contents ? ContentsDetachButton : PageNavigatorDetachButton;
+        var pinHint = contents
+            ? docked ? "取消固定目录" : "将目录固定到左侧"
+            : docked ? "取消固定页面导航" : "将页面导航固定到左侧";
+        var detachHint = contents
+            ? detached ? "将目录收回阅读窗口" : "在独立窗口中打开目录"
+            : detached ? "将页面导航收回阅读窗口" : "在独立窗口中打开页面导航";
+        InterfaceLanguage.BindText(pin, ContentControl.ContentProperty, docked ? "取消固定" : "固定");
+        InterfaceLanguage.BindText(pin, ToolTipProperty, pinHint);
+        InterfaceLanguage.BindText(pin, AutomationProperties.NameProperty, pinHint);
+        InterfaceLanguage.BindText(detach, ContentControl.ContentProperty, detached ? "收回" : "分离");
+        InterfaceLanguage.BindText(detach, ToolTipProperty, detachHint);
+        InterfaceLanguage.BindText(detach, AutomationProperties.NameProperty, detachHint);
+    }
+
+    private void BindDetachedNavigatorTitle(Window window, Panel panel) =>
+        InterfaceLanguage.BindFormattedText(window, TitleProperty,
+            () => $"{InterfaceLanguage.Text(panel == Panel.Contents ? "目录" : "页面导航")} · {book?.Display.Title}");
 
     private void RestoreBookNavigatorDock(BookNavigatorDock? saved)
     {
@@ -261,7 +276,7 @@ public partial class MainWindow
     {
         await previous;
         try { await store.SaveBookReaderPreferenceAsync(bookId, LibraryStore.BookNavigatorDockPreference, value); }
-        catch (Exception error) { if (!closing && book?.Id == bookId) ShowStatus(error.Message); }
+        catch (Exception error) { if (!closing && book?.Id == bookId) ShowStatusError(error, "无法保存导航栏设置。"); }
     }
 
     private static int ClampReaderNavigatorWidth(double width, double surfaceWidth) => (int)Math.Clamp(Math.Round(width),
@@ -283,9 +298,8 @@ public partial class MainWindow
         var divider = new Thickness(width + inset, top, 0, inset);
         if (ReaderNavigatorResizeThumb.Margin != divider) ReaderNavigatorResizeThumb.Margin = divider;
         ReaderNavigatorResizeThumb.Visibility = Visibility.Visible;
-        var widthStatus = $"宽度 {width} 逻辑像素";
-        if (AutomationProperties.GetItemStatus(ReaderNavigatorResizeThumb) != widthStatus)
-            AutomationProperties.SetItemStatus(ReaderNavigatorResizeThumb, widthStatus);
+        if (AutomationProperties.GetItemStatus(ReaderNavigatorResizeThumb) != InterfaceLanguage.Format("宽度 {0} 逻辑像素", width))
+            InterfaceLanguage.BindText(ReaderNavigatorResizeThumb, AutomationProperties.ItemStatusProperty, "宽度 {0} 逻辑像素", width);
         SetContentsDockInset(width + inset * 2);
     }
 
@@ -344,7 +358,6 @@ public partial class MainWindow
     private void ShowDetachedReaderNavigator(Panel panel, FrameworkElement view)
     {
         detachedNavigation = panel;
-        var label = panel == Panel.Contents ? "目录" : "页面导航";
         var host = new Grid();
         NameScope.SetNameScope(host, new NameScope());
         if (panel == Panel.PdfPages) host.RegisterName(nameof(JumpInput), JumpInput);
@@ -355,14 +368,16 @@ public partial class MainWindow
         host.Children.Add(view);
         var navigator = new Window
         {
-            Owner = this, Content = host, Title = $"{label} · {book?.Display.Title}", Icon = Icon,
+            Owner = this, Content = host, Icon = Icon,
             Width = 340, Height = Math.Clamp(ActualHeight, 340, 620), MinWidth = 290, MinHeight = 240,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
-            FontFamily = FontFamily, FontSize = FontSize, Language = Language, UseLayoutRounding = UseLayoutRounding
+            FontFamily = FontFamily, FontSize = FontSize, UseLayoutRounding = UseLayoutRounding
         };
+        BindDetachedNavigatorTitle(navigator, panel);
         navigator.Resources.MergedDictionaries.Add(Resources);
         navigator.SetResourceReference(BackgroundProperty, "WindowSurface");
         navigator.SetResourceReference(ForegroundProperty, "MainInk");
+        navigator.SetResourceReference(LanguageProperty, "Ui.Language");
         navigator.SourceInitialized += OnDetachedNavigatorSourceInitialized;
         navigator.PreviewKeyDown += OnDetachedNavigatorKeyDown;
         navigator.Closing += OnDetachedNavigatorClosing;

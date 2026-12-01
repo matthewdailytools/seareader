@@ -76,11 +76,12 @@ public partial class MainWindow
         inlineSelection = current;
         var hasHighlight = saved != null && ReaderHighlightPalette.IsMark(saved.Highlight);
         InlineSelectionHighlight.IsEnabled = InlineSelectionNote.IsEnabled = current.Selection.Note != null;
-        InlineSelectionHighlight.Content = hasHighlight ? "改色" : "高亮";
-        InlineSelectionNote.Content = saved == null ? "笔记" : string.IsNullOrWhiteSpace(saved.Note) ? "添加笔记" : "编辑笔记";
-        AutomationProperties.SetName(InlineSelectionCard, saved == null ? "选中文字的快捷操作" :
+        var noteLabel = saved == null ? "笔记" : string.IsNullOrWhiteSpace(saved.Note) ? "添加笔记" : "编辑笔记";
+        InterfaceLanguage.BindText(InlineSelectionHighlight, ContentControl.ContentProperty, hasHighlight ? "改色" : "高亮");
+        InterfaceLanguage.BindText(InlineSelectionNote, ContentControl.ContentProperty, noteLabel);
+        InterfaceLanguage.BindText(InlineSelectionCard, AutomationProperties.NameProperty, saved == null ? "选中文字的快捷操作" :
             hasHighlight ? "已保存高亮的快捷操作" : "编辑已保存的笔记");
-        AutomationProperties.SetName(InlineSelectionNote, saved == null ? "为选中文字写笔记" : (string)InlineSelectionNote.Content);
+        InterfaceLanguage.BindText(InlineSelectionNote, AutomationProperties.NameProperty, saved == null ? "为选中文字写笔记" : noteLabel);
         InlineSelectionClearMark.Visibility = hasHighlight ? Visibility.Visible : Visibility.Collapsed;
         if (saved != null && !hasHighlight) BeginInlineSelectionNote();
         else ShowInlineSelectionView(InlineSelectionActions);
@@ -200,7 +201,7 @@ public partial class MainWindow
         {
             var active = Equals(button.Tag, selected?.ToString());
             button.SetResourceReference(StyleProperty, active ? "ReaderActiveAction" : "ReaderAction");
-            AutomationProperties.SetItemStatus(button, active ? "当前高亮" : "");
+            InterfaceLanguage.BindText(button, AutomationProperties.ItemStatusProperty, active ? "当前高亮" : "");
             if (active) currentColor = button;
         }
         if (ShowInlineSelectionView(InlineSelectionColors)) (currentColor ?? (Button)InlineSelectionColors.Children[0]).Focus();

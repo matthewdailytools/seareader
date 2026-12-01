@@ -13,15 +13,23 @@ internal sealed record DownloadEntry(string Id, string Url, string Name, string 
 {
     public string? BookTitle { get; init; }
     public string DisplayTitle => BookTitle ?? Name;
-    public string StatusText => Status switch
+    public string StatusMessage => Status switch
     {
         "queued" => "等待", "running" => "下载中", "completed" => "完成",
         "failed" => "失败", "cancelled" => "已取消", _ => Status
     };
+    public string ErrorMessage => Status == "failed" && Error.Length != 0
+        ? Error.StartsWith(DownloadQueue.MessagePrefix, StringComparison.Ordinal)
+            ? Error[DownloadQueue.MessagePrefix.Length..]
+            : DownloadQueue.GenericFailure
+        : "";
 }
 
 internal sealed partial class DownloadQueue
 {
+    internal const string MessagePrefix = "ui:";
+    internal const string GenericFailure = "下载失败，请检查地址和网络。";
+    internal sealed class DownloadFailure(string message) : IOException(message);
     private static readonly ConditionalWeakTable<LibraryStore, DownloadQueue> Instances = new();
     private const long MaximumSize = 512L * 1024 * 1024;
     private const string SelectFields = "SELECT id,url,name,status,COALESCE(error,''),COALESCE(book_title,'') FROM downloads";
@@ -78,7 +86,7 @@ internal sealed partial class DownloadQueue
 
     internal async Task SetNetworkAsync(string mode)
     {
-        if (mode is not ("any" or "wifi")) throw new InvalidDataException("无效的下载网络偏好。");
+        if (mode is not ("any" or "wifi")) throw new InvalidDataException(InterfaceLanguage.Text("无效的下载网络偏好。"));
         await initialized.Value.ConfigureAwait(false);
         await Run(database => { database.Execute("UPDATE download_preferences SET network=? WHERE id=1", mode); return true; })
             .ConfigureAwait(false);
@@ -167,7 +175,7 @@ internal sealed partial class DownloadQueue
             await Run(database =>
             {
                 var job = Get(database, id);
-                if (job.Status is "queued" or "running") throw new InvalidOperationException("请先取消下载。");
+                if (job.Status is "queued" or "running") throw new InvalidOperationException(InterfaceLanguage.Text("请先取消下载。"));
                 string path = JobPath(job);
                 string directory = JobDirectory(id);
                 if (Directory.Exists(directory))
@@ -204,11 +212,11 @@ internal sealed partial class DownloadQueue
             if (job.Status == "completed")
             {
                 var path = JobPath(job);
-                if (!File.Exists(path)) throw new FileNotFoundException("找不到下载文件。", path);
+                if (!File.Exists(path)) throw new FileNotFoundException(InterfaceLanguage.Text("找不到下载文件。"), path);
                 return job;
             }
             if (!wait || job.Status is not ("queued" or "running"))
-                throw new InvalidOperationException(job.Error.Length != 0 ? job.Error :
+                throw new DownloadFailure(job.ErrorMessage.Length != 0 ? job.ErrorMessage :
                     job.Status == "cancelled" ? "下载已取消。" : "下载尚未完成。");
             await Task.Delay(250, ct).ConfigureAwait(false);
         }
@@ -275,15 +283,21 @@ internal sealed partial class DownloadQueue
             var mode = await Run(Network).ConfigureAwait(false);
             var wifi = mode == "wifi" ? AvailableWifi() : null;
             if (mode == "wifi" && wifi is null)
-                throw new IOException("当前没有可用的 Wi-Fi 下载连接。连接 Wi-Fi 后可以重试。");
+                throw new DownloadFailure("当前没有可用的 Wi-Fi 下载连接。连接 Wi-Fi 后可以重试。");
             var mime = await FetchFileAsync(SubscriptionCatalog.ValidateUrl(job.Url, true), partial, wifi, ct).ConfigureAwait(false);
             string format = await BookFormats.DetectFileAsync(partial, ct).ConfigureAwait(false);
             string? expected = SubscriptionCatalog.FormatForName(job.Name);
             if (expected != "html" && (format == "html" || (format == "txt" && SubscriptionCatalog.FormatForMime(mime) == "html")))
-                throw new InvalidDataException("下载地址返回了网页。若网页就是要阅读的文档，请在下载格式中选择 HTML。");
+                throw new DownloadFailure("下载地址返回了网页。若网页就是要阅读的文档，请在下载格式中选择 HTML。");
             finalName = ApplyFormat(job.Name, format);
         }
-        catch (Exception error) { failure = error.Message; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (DownloadFailure error) { failure = error.Message; }
+        catch (Exception error)
+        {
+            Trace.TraceWarning($"Download transfer failed: {error.GetType().Name}");
+            failure = GenericFailure;
+        }
 
         await state.WaitAsync().ConfigureAwait(false);
         try
@@ -296,9 +310,11 @@ internal sealed partial class DownloadQueue
             if (failure is null && partial is not null)
             {
                 try { File.Move(partial, JobPath(job with { Name = finalName }), overwrite: true); }
-                catch (IOException error) { failure = error.Message; }
-                catch (UnauthorizedAccessException error) { failure = error.Message; }
-                catch (InvalidDataException error) { failure = error.Message; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    Trace.TraceWarning($"Could not save downloaded file: {error.GetType().Name}");
+                    failure = "无法保存下载文件。";
+                }
             }
             if (failure is null)
             {
@@ -308,7 +324,7 @@ internal sealed partial class DownloadQueue
                     return true;
                 }).ConfigureAwait(false);
             }
-            else await SetStatusAsync(job.Id, "failed", failure).ConfigureAwait(false);
+            else await SetStatusAsync(job.Id, "failed", MessagePrefix + failure).ConfigureAwait(false);
         }
         finally
         {
@@ -339,7 +355,7 @@ internal sealed partial class DownloadQueue
         database.Read("SELECT network FROM download_preferences WHERE id=1", row => row.Text(0)).Single();
 
     private static DownloadEntry Get(LibraryDatabase database, string id) =>
-        database.Read(SelectFields + " WHERE id=?", ReadRow, id).FirstOrDefault() ?? throw new InvalidDataException("找不到下载任务。");
+        database.Read(SelectFields + " WHERE id=?", ReadRow, id).FirstOrDefault() ?? throw new InvalidDataException(InterfaceLanguage.Text("找不到下载任务。"));
 
     private static DownloadEntry ReadRow(LibraryRow row) => new(row.Text(0), row.Text(1), row.Text(2), row.Text(3), row.Text(4))
     {
@@ -348,13 +364,13 @@ internal sealed partial class DownloadQueue
 
     private string JobDirectory(string id)
     {
-        if (!Guid.TryParseExact(id, "D", out _)) throw new InvalidDataException("无效的下载任务。");
+        if (!Guid.TryParseExact(id, "D", out _)) throw new InvalidDataException(InterfaceLanguage.Text("无效的下载任务。"));
         return Path.Combine(store.DataDirectory, "downloads", id);
     }
 
     private string JobPath(DownloadEntry job)
     {
-        if (!IsSafeName(job.Name)) throw new InvalidDataException("下载文件名无效。");
+        if (!IsSafeName(job.Name)) throw new InvalidDataException(InterfaceLanguage.Text("下载文件名无效。"));
         return Path.Combine(JobDirectory(job.Id), job.Name);
     }
 
@@ -364,7 +380,7 @@ internal sealed partial class DownloadQueue
         var name = new string(raw.Select(value => Path.GetInvalidFileNameChars().Contains(value) ? '_' : value).ToArray())
             .Trim().TrimEnd('.', ' ');
         if (name.Length == 0 || ReservedName().IsMatch(name)) name = "download-" + (name.Length == 0 ? "file" : name);
-        if (!IsSafeName(name)) throw new InvalidDataException("下载文件名无效。");
+        if (!IsSafeName(name)) throw new InvalidDataException(InterfaceLanguage.Text("下载文件名无效。"));
         return extension == "txt" || (extension != null && (BookFormats.IsPageBook(extension) || BookFormats.IsChapterBook(extension)))
             ? ApplyFormat(name, extension) : name;
     }
@@ -432,7 +448,7 @@ internal sealed partial class DownloadQueue
         options.ArgumentList.Add("--");
         options.ArgumentList.Add(url.AbsoluteUri);
         ct.ThrowIfCancellationRequested();
-        using var process = Process.Start(options) ?? throw new IOException("无法启动文件下载。");
+        using var process = Process.Start(options) ?? throw new DownloadFailure("无法启动文件下载。");
         using var cancellation = ct.Register(() => Kill(process));
         var errors = process.StandardError.ReadToEndAsync();
         var buffer = ArrayPool<byte>.Shared.Rent(65536);
@@ -443,17 +459,22 @@ internal sealed partial class DownloadQueue
             int count;
             while ((count = await source.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false)) != 0)
             {
-                if (file.Length + count > MaximumSize) throw new IOException("下载文件超过 512 MB。");
+                if (file.Length + count > MaximumSize) throw new DownloadFailure("下载文件超过 512 MB。");
                 await file.WriteAsync(buffer.AsMemory(0, count), ct).ConfigureAwait(false);
             }
             await process.WaitForExitAsync(ct).ConfigureAwait(false);
             var contentType = (await errors.ConfigureAwait(false)).Trim();
             if (process.ExitCode == 28)
-                throw new IOException(wifi is null
+                throw new DownloadFailure(wifi is null
                     ? "下载连接超时。请检查链接和网络后重试。"
                     : "仅通过 Wi-Fi 下载时连接超时。请检查无线网络能否访问该链接后重试。");
-            if (process.ExitCode != 0) throw new IOException($"下载失败，请检查地址和网络。（{process.ExitCode}）");
-            if (file.Length == 0) throw new IOException("下载文件为空。");
+            if (process.ExitCode == 63) throw new DownloadFailure("下载文件超过 512 MB。");
+            if (process.ExitCode != 0)
+            {
+                Trace.TraceWarning($"Download process exited with code {process.ExitCode}.");
+                throw new DownloadFailure(GenericFailure);
+            }
+            if (file.Length == 0) throw new DownloadFailure("下载文件为空。");
             return contentType;
         }
         finally

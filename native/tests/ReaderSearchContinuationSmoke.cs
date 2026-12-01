@@ -109,6 +109,19 @@ internal static partial class ReaderStartupSpreadSmoke
                     Require(Read<int>(match, "Page") == expectedPage && Read<bool>(match, "FromOcr") &&
                         Read<int>(last, "Page") == 3 && !Read<bool>(last, "FromOcr"),
                         "Search continues from native glyphs into the later OCR page and then the last native page.");
+                    var language = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
+                        .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+                    try
+                    {
+                        language.Invoke(null, ["en"]);
+                        Require(Read<string>(firstNew, "DisplayLocation") == $"Page {expectedPage + 1} (OCR)" &&
+                            ReferenceEquals(firstNew, results.SelectedItem) && results.IsKeyboardFocusWithin && Position() == origin,
+                            "The current OCR result updates to English without losing focus or moving the book.");
+                        language.Invoke(null, ["ja"]);
+                        Require(Read<string>(firstNew, "DisplayLocation") == $"{expectedPage + 1} ページ（OCR）" &&
+                            ReferenceEquals(firstNew, results.SelectedItem), "The same OCR result updates to Japanese.");
+                    }
+                    finally { language.Invoke(null, ["zh-CN"]); }
                 }
 
                 PressKey(hwnd, 0x0d);

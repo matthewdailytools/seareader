@@ -24,11 +24,14 @@ internal sealed class VerticalEpubIllustrationLayer(RoutedEventHandler open) : P
             var button = new VerticalEpubIllustrationButton(image)
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                ToolTip = "放大插图"
+                VerticalAlignment = VerticalAlignment.Stretch
             };
             button.SetResourceReference(StyleProperty, "ReaderIllustrationButton");
-            AutomationProperties.SetName(button, image.AlternativeText.Length == 0 ? "放大插图" : $"放大插图 · {image.AlternativeText}");
+            InterfaceLanguage.BindText(button, ToolTipProperty, "放大插图");
+            if (image.AlternativeText.Length == 0)
+                InterfaceLanguage.BindText(button, AutomationProperties.NameProperty, "放大插图");
+            else
+                InterfaceLanguage.BindText(button, AutomationProperties.NameProperty, "放大插图 · {0}", image.AlternativeText);
             KeyboardNavigation.SetAcceptsReturn(button, true);
             button.Click += open;
             Children.Add(button);
