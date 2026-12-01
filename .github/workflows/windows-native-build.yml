@@ -9,7 +9,6 @@ on:
       - '.gitattributes'
       - '.github/workflows/windows-native-build.yml'
       - 'native/**'
-      - 'desktop/translation*.mjs'
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:

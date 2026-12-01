@@ -55,9 +55,8 @@ async function stage(name, parent, optional = false) {
 
 await stage('@huggingface/transformers');
 await cp(new URL('./licenses/', import.meta.url), join(destination, 'licenses'), { recursive: true });
-await mkdir(join(destination, 'native', 'worker'), { recursive: true });
-await mkdir(join(destination, 'desktop'), { recursive: true });
-await cp(join(workspace, 'native', 'worker', 'translate.mjs'), join(destination, 'native', 'worker', 'translate.mjs'));
-for (const name of ['translation.mjs', 'translation-models.mjs', 'translation-worker.mjs']) {
-  await cp(join(workspace, 'desktop', name), join(destination, 'desktop', name));
+const workerDirectory = join(destination, 'native', 'worker');
+await mkdir(workerDirectory, { recursive: true });
+for (const name of ['translate.mjs', 'translation.mjs', 'translation-models.mjs', 'translation-worker.mjs']) {
+  await cp(new URL(name, import.meta.url), join(workerDirectory, name));
 }

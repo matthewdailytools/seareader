@@ -1,7 +1,7 @@
 import { text } from 'node:stream/consumers';
 import { isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { registerTranslation } from '../../desktop/translation.mjs';
+import { registerTranslation } from './translation.mjs';
 
 try {
   const request = JSON.parse(await text(process.stdin));
