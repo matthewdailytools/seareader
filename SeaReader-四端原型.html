@@ -24,7 +24,7 @@
   <button data-platform="android" aria-pressed="false">Android</button>
 </nav>
 <div id="windows-demo">
-  <p>Windows 原生内测 <a href="https://github.com/matthewdailytools/seareader/releases/tag/v0.1.0-native-internal.246">v0.1.0-native-internal.246</a>。使用同源构建的实测画面演示书库、双页和工具显隐。</p>
+  <p>Windows 原生内测 <a href="https://github.com/matthewdailytools/seareader/releases/tag/v0.1.0-native-internal.246">v0.1.0-native-internal.246</a> · 本机同源构建实测画面。</p>
   <nav aria-label="原型画面">
     <button type="button" data-view="home" aria-pressed="true">书库首页</button>
     <button type="button" data-view="quiet" aria-pressed="false">双页阅读</button>
@@ -380,7 +380,7 @@ document.addEventListener('keydown', event => {
       navigate('首页')+navigate('继续阅读')+navigate('阅读目标')+
       '<span class="rail-group">书库</span>'+libraryRoutes.map(navigate).join('')+
       '<span class="rail-group">书源</span>'+sourceRoutes.map(navigate).join('')+'</nav>'+pane+'</div>';
-    area.innerHTML='<p class="demo-caption">'+models[platform].name+' 交互原型 · Windows 0.2.0-beta.1 候选功能范围 · 示例数据</p>'+
+    area.innerHTML='<p class="demo-caption">'+models[platform].name+' 原型 · 示例数据</p>'+
       (mobile?'<div class="demo-actions" style="justify-content:center">'+['手机','平板'].map(value=>button('device',value,'data-value="'+value+'" aria-pressed="'+(state.device===value)+'"')).join('')+'</div>':'')+
       '<div class="demo-shell '+layout+' '+platform+'">'+(book?reader(book,mobile):state.preview!=null?
         '<div class="demo-main"><h2>临时预览</h2><p>'+escape(state.jobs[state.preview].name)+'</p><p>'+excerpts[0]+'</p>'+
