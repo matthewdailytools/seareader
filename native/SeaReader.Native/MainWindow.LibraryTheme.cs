@@ -23,7 +23,7 @@ public partial class MainWindow
         ("LibrarySelection", "#E3E9DB", "#E9DDC6", "#3B483B", SystemColors.WindowBrushKey),
         ("LibraryRecent", "#ECEDE1", "#F3E8D4", "#303B31", SystemColors.WindowBrushKey),
         ("LibraryOnAccent", "#FFFFFF", "#FFFFFF", "#23281F", SystemColors.WindowBrushKey),
-        ("LibraryHomeRule", "#DAD3C4", "#D8C7AF", "#465349", SystemColors.WindowTextBrushKey),
+        ("LibrarySurfaceOutline", "#00000000", "#00000000", "#00000000", SystemColors.WindowTextBrushKey),
         ("LibraryHomeProgressTrack", "#D7DACC", "#D8C9B3", "#4C584C", SystemColors.GrayTextBrushKey),
     ];
 
@@ -91,11 +91,11 @@ public partial class MainWindow
         var sectionTop = Parse(dark ? "#29352C" : paper ? "#FBF4E5" : "#FFFCF4");
         var sectionBottom = Parse(dark ? "#252F29" : paper ? "#F1E6D3" : "#F7F2E7");
         var shadow = Parse(dark ? "#0C1410" : "#7D6B50");
-        var (upperEdge, shadowDepth, recessedFloor, lowerEdge) = dark ? (100, 65, 31, 0) : (48, 30, 13, 0);
+        var (shadowDepth, recessedFloor) = dark ? (56, 24) : (24, 10);
         PutGradient("LibraryHomeCanvasWash", [top, canvas, canvas], [0, .8, 1], animate);
         PutGradient("LibraryHomeSectionSurface", [sectionTop, sectionBottom], [0, 1], animate);
-        PutGradient("LibraryHomeSectionBridge", [Shadow(upperEdge), Shadow(shadowDepth), Shadow(recessedFloor), Shadow(lowerEdge)],
-            [0, .18, .64, 1], animate);
+        PutGradient("LibraryHomeSectionBridge", [Shadow(0), Shadow(shadowDepth), Shadow(recessedFloor), Shadow(0)],
+            [0, .3, .67, 1], animate);
 
         Color Shadow(int alpha) => Color.FromArgb((byte)alpha, shadow.R, shadow.G, shadow.B);
         static Color Parse(string value) => (Color)ColorConverter.ConvertFromString(value);

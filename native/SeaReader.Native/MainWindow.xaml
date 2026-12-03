@@ -364,13 +364,13 @@
                 <SolidColorBrush x:Key="LibrarySelection" Color="#E3E9DB"/>
                 <SolidColorBrush x:Key="LibraryRecent" Color="#ECEDE1"/>
                 <SolidColorBrush x:Key="LibraryOnAccent" Color="White"/>
-                <SolidColorBrush x:Key="LibraryHomeRule" Color="#DAD3C4"/>
+                <SolidColorBrush x:Key="LibrarySurfaceOutline" Color="Transparent"/>
                 <SolidColorBrush x:Key="LibraryHomeProgressTrack" Color="#D7DACC"/>
                 <SolidColorBrush x:Key="LibraryHomeSectionSurface" Color="#FFFCF4"/>
                 <LinearGradientBrush x:Key="LibraryHomeSectionBridge" StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Offset="0" Color="#307D6B50"/>
-                    <GradientStop Offset=".18" Color="#1E7D6B50"/>
-                    <GradientStop Offset=".64" Color="#0D7D6B50"/>
+                    <GradientStop Offset="0" Color="#007D6B50"/>
+                    <GradientStop Offset=".3" Color="#187D6B50"/>
+                    <GradientStop Offset=".67" Color="#0A7D6B50"/>
                     <GradientStop Offset="1" Color="#007D6B50"/>
                 </LinearGradientBrush>
                 <LinearGradientBrush x:Key="LibraryHomeCanvasWash" StartPoint="0,0" EndPoint="0,1">
@@ -512,6 +512,9 @@
                     <Setter Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
                     <Setter Property="Foreground" Value="{DynamicResource LibraryOnAccent}"/>
                 </Style>
+                <Style x:Key="LibraryToolbarButton" TargetType="Button" BasedOn="{StaticResource LibraryButton}">
+                    <Setter Property="BorderBrush" Value="{DynamicResource LibrarySurfaceOutline}"/>
+                </Style>
                 <Style x:Key="LibraryRailButton" TargetType="Button" BasedOn="{StaticResource LibraryButton}">
                     <Setter Property="Background" Value="Transparent"/>
                     <Setter Property="BorderBrush" Value="Transparent"/>
@@ -575,7 +578,7 @@
                     <Setter Property="Padding" Value="12,10"/>
                     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                     <Setter Property="Background" Value="{DynamicResource LibraryRecent}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource LibraryRule}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource LibrarySurfaceOutline}"/>
                 </Style>
                 <Style x:Key="LibraryContinueStepButton" TargetType="Button" BasedOn="{StaticResource LibraryRailButton}">
                     <Setter Property="Width" Value="28"/>
@@ -584,7 +587,7 @@
                     <Setter Property="Padding" Value="0"/>
                     <Setter Property="HorizontalContentAlignment" Value="Center"/>
                     <Setter Property="Background" Value="{DynamicResource LibraryRecent}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource LibraryRule}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource LibrarySurfaceOutline}"/>
                     <Style.Triggers>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.42"/>
@@ -620,7 +623,7 @@
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding Tag, ElementName=LibraryContentScroll}" Value="home">
                             <Setter Property="Background" Value="{DynamicResource LibraryHomeSectionSurface}"/>
-                            <Setter Property="BorderBrush" Value="{DynamicResource LibraryHomeRule}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource LibrarySurfaceOutline}"/>
                             <Setter Property="BorderThickness" Value="1"/>
                             <Setter Property="Padding" Value="16,13"/>
                             <Setter Property="CornerRadius" Value="16"/>
@@ -833,7 +836,7 @@
                 </Style>
                 <Style x:Key="LibraryNewShelfBadge" TargetType="Border">
                     <Setter Property="Background" Value="{DynamicResource LibrarySelection}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource LibrarySurfaceOutline}"/>
                     <Setter Property="BorderThickness" Value="1"/>
                     <Setter Property="CornerRadius" Value="7"/>
                     <Setter Property="Padding" Value="6,1"/>
@@ -975,7 +978,7 @@
                     PreviewTouchDown="OnLibraryNavigationOutsideTouch"/>
             <Border x:Name="LibraryNavigationRail" Panel.ZIndex="5" Background="{DynamicResource LibraryRail}"
                     TextElement.Foreground="{DynamicResource LibraryInk}"
-                    BorderThickness="0,0,1,0" BorderBrush="{DynamicResource LibraryRule}" Padding="14,20,14,13">
+                    BorderThickness="0,0,1,0" BorderBrush="{DynamicResource LibrarySurfaceOutline}" Padding="14,20,14,13">
                 <Border.Resources>
                     <SolidColorBrush x:Key="LibraryRail" Color="#203C31"/>
                     <SolidColorBrush x:Key="LibraryPaper" Color="#2A493C"/>
@@ -1032,7 +1035,7 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <Border x:Name="LibraryRailSeparator" Height="1" Background="{DynamicResource LibraryRule}" Margin="3,13,4,9"/>
+                            <Border Height="1" Background="{DynamicResource LibrarySurfaceOutline}" Margin="3,13,4,9"/>
                             <StackPanel>
                                 <StackPanel.Style>
                                     <Style TargetType="StackPanel">
@@ -1147,11 +1150,10 @@
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="Background" Value="{DynamicResource LibraryCanvas}"/>
-                            <Setter Property="BorderBrush" Value="{DynamicResource LibraryRule}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource LibrarySurfaceOutline}"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding Tag, ElementName=LibraryContentScroll}" Value="home">
                                     <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="BorderBrush" Value="{DynamicResource LibraryHomeRule}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -1186,13 +1188,13 @@
                                 AutomationProperties.Name="{DynamicResource Ui.Copy128}" ToolTip="{DynamicResource Ui.Copy128}">
                             <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Text="&#xE712;"/>
                         </Button>
-                        <Button x:Name="LibraryOcrButton" DockPanel.Dock="Right" Click="OnOcr" Style="{StaticResource LibraryButton}"
+                        <Button x:Name="LibraryOcrButton" DockPanel.Dock="Right" Click="OnOcr" Style="{StaticResource LibraryToolbarButton}"
                                 Content="OCR" ToolTip="{DynamicResource Ui.Copy142}" AutomationProperties.Name="{DynamicResource Ui.Label101}"/>
                         <Button x:Name="LibrarySearchToggle" DockPanel.Dock="Right" Click="OnFocusLibrarySearch"
                                 ToolTip="{DynamicResource Ui.Copy145}" AutomationProperties.Name="{DynamicResource Ui.Label012}"
                                 AutomationProperties.AcceleratorKey="Ctrl+F">
                             <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource LibraryButton}">
+                                <Style TargetType="Button" BasedOn="{StaticResource LibraryToolbarButton}">
                                     <Setter Property="Content" Value="{DynamicResource Ui.Label011}"/>
                                     <Style.Triggers>
                                         <Trigger Property="Tag" Value="compact">
@@ -1245,7 +1247,7 @@
                                     <Setter Property="Width" Value="100"/>
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                     <Setter Property="Background" Value="{DynamicResource LibraryRecent}"/>
-                                    <Setter Property="BorderBrush" Value="{DynamicResource LibraryRule}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource LibrarySurfaceOutline}"/>
                                     <Style.Triggers>
                                         <MultiDataTrigger>
                                             <MultiDataTrigger.Conditions>
@@ -1289,7 +1291,7 @@
                             </Grid>
                         </Button>
                         <Button x:Name="LibraryWorkflowButton" DockPanel.Dock="Right" Click="OnLibraryWorkflowSettings"
-                                Style="{StaticResource LibraryButton}" Content="{DynamicResource Ui.Settings}" AutomationProperties.Name="{DynamicResource Ui.LibrarySettings}"/>
+                                Style="{StaticResource LibraryToolbarButton}" Content="{DynamicResource Ui.Settings}" AutomationProperties.Name="{DynamicResource Ui.LibrarySettings}"/>
                         <TextBlock x:Name="LibraryViewTitle" Text="{DynamicResource Ui.Label001}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"
                                    Focusable="True" KeyboardNavigation.IsTabStop="False"
                                    TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"
@@ -1448,7 +1450,7 @@
                                                     <ControlTemplate TargetType="ListBoxItem">
                                                         <Grid Margin="0,0,6,6" Background="Transparent">
                                                             <Border x:Name="SeriesCardSurface" Padding="8" CornerRadius="8" BorderThickness="1"
-                                                                    Background="{DynamicResource LibraryPaper}" BorderBrush="{DynamicResource LibraryRule}">
+                                                                    Background="{DynamicResource LibraryPaper}" BorderBrush="{DynamicResource LibrarySurfaceOutline}">
                                                                 <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
                                                             </Border>
                                                             <Border x:Name="SeriesCardFocus" CornerRadius="8" BorderThickness="2" Opacity="0"
@@ -1613,7 +1615,6 @@
                                                         <TextBlock Text="{local:LocalizedText Value={Binding Name}}" DockPanel.Dock="Left" Margin="0,0,12,0"
                                                                    Foreground="{DynamicResource LibraryQuiet}" FontWeight="SemiBold"
                                                                    AutomationProperties.HeadingLevel="Level3"/>
-                                                        <Border Background="{DynamicResource LibraryRule}" Height="1" VerticalAlignment="Center"/>
                                                     </DockPanel>
                                                 </DataTemplate>
                                             </GroupStyle.HeaderTemplate>
@@ -1641,8 +1642,8 @@
                                             <Setter Property="Template">
                                                 <Setter.Value>
                                                     <ControlTemplate TargetType="ListBoxItem">
-                                                        <Border x:Name="LibraryTile" BorderThickness="1" BorderBrush="{DynamicResource LibraryRule}"
-                                                                Background="{DynamicResource LibraryPaper}" CornerRadius="10">
+                                                        <Border x:Name="LibraryTile" BorderThickness="1" BorderBrush="{DynamicResource LibrarySurfaceOutline}"
+                                                                Background="Transparent" CornerRadius="10">
                                                             <Grid>
                                                                 <ContentPresenter/>
                                                                 <Border x:Name="ColumnDropMark" Width="3" Margin="0,4" HorizontalAlignment="Left"
@@ -1670,6 +1671,7 @@
                                                             </Trigger>
                                                             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="rows">
                                                                 <Setter TargetName="LibraryTile" Property="CornerRadius" Value="6"/>
+                                                                <Setter TargetName="LibraryTile" Property="Background" Value="{DynamicResource LibraryPaper}"/>
                                                             </DataTrigger>
                                                             <Trigger Property="IsSelected" Value="True">
                                                                 <Setter TargetName="LibraryTile" Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>

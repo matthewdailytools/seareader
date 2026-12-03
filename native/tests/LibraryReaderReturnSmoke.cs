@@ -342,8 +342,10 @@ internal static partial class ReaderStartupSpreadSmoke
                 "Home sections are separated by full-width recessed bands without extra margin or rounded pills", 4);
             Require(SystemParameters.HighContrast ||
                 shelfFrame.Background is LinearGradientBrush && goalFrame.Background is LinearGradientBrush &&
-                new[] { continueBridge, shelfBridge, annualBridge }.All(HasContactShadow),
-                "Both outer and inner Home transitions paint a directional shadow that fades toward its lower edge.");
+                new[] { continueBridge, shelfBridge, annualBridge }.All(HasSoftRecessedShadow) &&
+                new[] { shelfFrame, goalFrame, Named<Border>(library, "LibraryHeader"), Named<Border>(library, "LibraryNavigationRail") }
+                    .All(frame => frame.BorderBrush is SolidColorBrush { Color.A: 0 }),
+                "Home panels use soft recessed transitions and have no persistent outlines.");
 
             var shelfEntries = Read<IReadOnlyList<BookEntry>>(library, "books");
             var importedAt = typeof(BookEntry).GetProperty("ImportedAt", Members)!;
@@ -798,11 +800,14 @@ internal static partial class ReaderStartupSpreadSmoke
                 Math.Abs(band.ActualHeight - height) < 1 &&
                 band.Parent is FrameworkElement parent && Math.Abs(band.ActualWidth - parent.ActualWidth) < 1;
 
-            static bool HasContactShadow(Border band) =>
+            static bool HasSoftRecessedShadow(Border band) =>
                 band.Background is LinearGradientBrush { GradientStops.Count: 4 } shadow &&
                 shadow.StartPoint.X == shadow.EndPoint.X && shadow.StartPoint.Y < shadow.EndPoint.Y &&
-                shadow.GradientStops.Select(stop => stop.Offset).SequenceEqual([0, .18, .64, 1]) &&
-                shadow.GradientStops.Zip(shadow.GradientStops.Skip(1), (upper, lower) => upper.Color.A > lower.Color.A).All(fades => fades) &&
+                shadow.GradientStops[0] is { Offset: 0, Color.A: 0 } &&
+                shadow.GradientStops[3] is { Offset: 1, Color.A: 0 } &&
+                shadow.GradientStops[1] is { Offset: > 0 and < .5, Color.A: > 0 } peak &&
+                shadow.GradientStops[2] is { Offset: > .5 and < 1, Color.A: > 0 } fade &&
+                peak.Color.A > fade.Color.A &&
                 band.OpacityMask == null;
 
             void SelectShelf(string key) =>
