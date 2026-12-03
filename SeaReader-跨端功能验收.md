@@ -44,3 +44,135 @@
 5. **Windows 新增行为同步更新基线。** 功能变更的提交附上清单编号和新的验收场景。其它平台按自己的实际状态跟进，原型负责检查入口与交互，平台测试负责证明功能。以后可让 CI 校验目标平台所需的功能编号和证据链接是否齐全。
 
 清单记录格式示例：`RD-02 | iPadOS | 提交／构建 | 横排 EPUB | 待验收 | 目录跳转→分屏→恢复→回到原文`。
+
+## 开发与验收细则
+
+下面的每条子项单独记录平台状态。未明确给出平台差异时，沿用父项所指的 Windows 行为。文中的百分比和容量是 Windows 候选的对照值；其它端若有差异，在证据中写明该端规则及验证结果。
+
+### 书库与书源
+
+| 子项 | 开发规则 | 通过条件 |
+| --- | --- | --- |
+| LIB-01a 导入入口 | 支持单选、批量；桌面验证拖放，移动端验证系统文件选择和分享。逐个识别文件，失败时指出文件及原因，成功项仍可见。 | 混入一个损坏文件、一个改错扩展名的受支持文件和一个正常文件。核对最终入库清单及提示。 |
+| LIB-01b 同书与书目信息 | 相同文件内容共用书库身份。元数据存在时展示书名及可用作者，缺书名时使用文件名。重复导入保留续读和标注。 | 同一文件改名后再次导入。检查只有一本，进度、标注及首次入库时间保持。 |
+| LIB-02a 浏览与组织 | 筛选、排序、封面／列表属于书库；收藏增删不等同于移除书籍。返回保留来源分类、选择与滚动位置。 | 导入跨格式样本，搜索、筛选、排序、切换视图；把书加入收藏后删除收藏，原书仍在全部书籍。 |
+| LIB-03a 进度与重读 | 续读进入当前轮保存位置。开始重读可从头阅读，既往完成记录与本轮进度分别保存。 | 读完一本书后重读到中途，退出并重启。核对历史完成、本轮进度、显示的重读次数与续读位置。 |
+| LIB-03b 目标 | 区分今日阅读时间与年度读完书目。修改目标后重新计算达成情况并保留历史记录。 | 调整日报与年目标，验证当前统计及已有历史，重启后设置仍生效。 |
+| LIB-04a 今日上架 | 从首次成功入库时刻按连续 24 小时计算。首页新书按入库时间新到旧，超时后回到原排序。重复导入不重置时钟；仅下载或预览尚未入库时不计入。 | 模拟 23:59:59.999 和满 24 小时两个时刻。窗口保持打开并跨过到期点，标签和前排排序一起消失。另测跨午夜及重启。 |
+| SRC-01a 订阅解析 | 逐条处理合法下载链接。区分目录跳转、网页及可下载附件；无书名的下载项用文件名。 | 用含合法、无链接、无标题项的 RSS 和至少一份 OPDS 数据源。验证标题、跳转、刷新失败提示及返回来源列表。 |
+| SRC-02a 下载状态 | 区分等待、运行、完成、取消、失败。取消或失败不产生正式书目，可重试。Windows 下载上限 512 MiB，支持 HTTP、HTTPS、FTP 及仅 Wi-Fi 偏好。 | 用本地测试服务覆盖慢速、断流、超限、返回网页和重试。按平台记录后台切换、断网及仅 Wi-Fi 的结果。 |
+| SRC-02b 预览与入库 | 临时预览仅用下载文件；正式导入后书才进入书库。移除下载记录或临时文件不删除已入库的原书。 | 跑完整链路，逐步核对书架数量、返回后队列焦点、标题与今日上架状态。重复从同一任务入库仍只有一本。 |
+
+[Windows 入库](native/SeaReader.Native/LibraryStore.cs) · [24 小时计时](native/SeaReader.Native/MainWindow.Library.cs) · [下载队列](native/SeaReader.Native/DownloadQueue.cs) · [RSS 与下载闭环测试](native/tests/LibraryTransferPageSmoke.cs) · [首页到期测试](native/tests/LibraryReaderReturnSmoke.cs)
+
+### 格式、阅读和定位
+
+| 子项 | 开发规则 | 通过条件 |
+| --- | --- | --- |
+| FMT-01a 大 TXT 与目录 | 先显示可读首屏，后台索引分页；自动目录应尽量利用章标题。编码切换后重新渲染并尽量保留原文位置。 | 用约 14 MiB 的普通分行及整篇单行 TXT，分别记录打开至首屏与页数稳定时间。再用多编码和含章标题样本验证选码与目录跳转。 |
+| FMT-02a 横排与跨章 | 按书内顺序显示内容。遇到短章或下一章首行时，单双页与滚动仍按同一原文顺序前进。 | 用正文带独立标记的三章 EPUB，逐次翻页收集标记，检查顺序、重复和遗漏；反向翻回原跨页。 |
+| FMT-02b 竖排及方向 | 读书内写字方向和翻页方向；保留竖排文字、注音及横排数字。 | 分别测试右起和左起的竖排 EPUB，验证前进键或手势、跨章、书内查找和旋转／缩窗后的续读。 |
+| FMT-02c 固定版式与原书位置 | 保留原稿页幅及书内链接。原书页码和设备生成页码分别展示；同名原书页码可通过章节选择。 | 用含固定版式页面、重名原书页码、内部链接和脚注的样本，验证各入口到达指定原文并可返回。 |
+| FMT-03a PDF 文字与图像 | 可选字 PDF 的复制和查找使用正确页面的文本。扫描页经 OCR 后可按原稿页保存和搜索。 | 分别打开数字 PDF 与图片扫描 PDF，核对复制结果、搜索命中、清除识别结果及重启后的搜索。 |
+| FMT-04a 其他格式逐项验收 | FB2、FB2 ZIP、HTML、DOCX、ODT、CBZ、MOBI、AZW／PRC、AZW3、AZW4 都要独立填证据。受 DRM 保护、损坏及不支持的输入给出可理解的反馈。 | 每种使用合法样本测试自动识别、首屏、翻页和重启续读。AZW4 Print Replica 核对真实原稿页，CBZ 核对图片顺序。 |
+| RD-01a 分页与进度 | 支持自动、单页、双页、连续滚动等适用布局；页码来自当前排版，章进度来自书内结构。索引中不能将估计总页数当成最终值。 | 大 TXT 与跨章 EPUB 分别验证首次打开、改字号后页数更新、滚动进度和末页；平板横竖屏与分屏分别留证。 |
+| RD-02a 跳转与返回 | 目录、缩略图、查找、页码及进度使用同类原文或物理页锚点。「返回原位置」恢复跳转前的锚点。 | 在连续滚动和分页各测一次跳转、回退、调整宽度及重启。比对原文标记或物理页与页内位置。 |
+| RD-03a 浮动工具与目录 | 工具默认收起，唤出时原纸面尺寸和正文位置不跳动。目录可关闭；macOS 测停靠与分离，iPad 测宽屏固定与窄屏面板。 | 对比工具显隐前后的阅读锚点及纸面位置。导航切换后验证焦点和输入保留。 |
+| RD-03b 固定版缩放 | Windows 默认倍率 100%，范围 50%–300%。捏合时即时预览与更新百分比，放手后提交最终倍率。新一轮手势可在前一轮渲染等待中生效，替换图像时不得回弹或跳页。 | 用 PDF 与 AZW4 模拟慢速替换图像，依次验证 125%→158%→228% 的百分比、画面和原页。另用真机验证相邻两次捏合及最小、最大限制。 |
+| RD-04a 选区和标注 | 保存原文定位及用户数据，定位时适配当前排版。打开 OCR 或翻译后返回原页，模型不可用时提供明确状态。 | 建立书签、高亮与笔记，切字号，重启后从列表跳回。翻译覆盖模型未下载、首次获取和已缓存后断网，OCR 覆盖成功、无结果和失败。 |
+
+[多格式样本生成](native/tests/FormatFeed/fixtures.py) · [大 TXT 与跨页测试](native/tests/ReaderStartupSpreadSmoke.cs) · [竖排 EPUB 回归](native/tests/ReaderVerticalReflowSmoke.cs) · [PDF 搜索](native/tests/ReaderPdfSearchHistorySmoke.cs) · [AZW4 逐帧缩放](native/tests/ReaderPrintReplicaSmoke.cs)
+
+### 系统集成与数据恢复
+
+| 子项 | 开发规则 | 通过条件 |
+| --- | --- | --- |
+| SYS-01a 本地化与可访问性 | 中英日覆盖标签、动态进度和应用错误。按钮和状态有可朗读名称，关闭工具后焦点有明确去向。正文及书名使用原始内容。 | 切换语言时分别敞开阅读器、队列和设置验证同步。不同端使用各自读屏程序检查焦点顺序、名称和状态。 |
+| SYS-01b 窗口与系统返回 | 桌面全屏按钮在工具隐藏时仍可用。iPad 分屏和旋转重排应保留原文位置。Android 返回先退出面板，再收起工具，最后回到来源页面。 | 记录进出全屏的窗口与阅读位置。手机和平板分别测试原生返回、触控和键盘适用操作。 |
+| SYS-02a 导出契约 | 导出按版本定义的阅读数据。开发需要对照实际结构，至少检查书籍身份、位置、书签、标注、OCR、收藏、重读与目标等字段。记录跨端可恢复范围和文件的隐私边界。 | 用有完整记录的书库导出，逐节核对内容及格式版本。复测取消、写入失败和重复导出。 |
+| SYS-02b 恢复及冲突 | 先校验再预览匹配和缺失数量，确认后原子写入。Windows 按书籍 ID、格式及本地原书存在匹配。保留已有记录，补充缺少的数据；保护本地活动中的重读位置。 | 用匹配书、缺少原书、同 ID 已有不同进度和已有标注的库恢复。核对冲突取值和报告；重复恢复无重复，取消、损坏或写入中断不破坏原库。 |
+
+[Windows 读取与校验](native/SeaReader.Native/LibraryReadingDataImport.cs) · [恢复事务与匹配](native/SeaReader.Native/LibraryStore.Import.cs) · [导出数据结构](native/SeaReader.Native/LibraryStore.Export.cs) · [全屏与导航回归](native/tests/ReaderFullScreenNavigationSmoke.cs)
+
+验收记录使用 `子项编号 | 平台 | 构建 | 样本 | 操作 | 预期 | 实际 | 证据`。例如，`RD-03b | iPadOS | 构建号 | AZW4 | 延迟渲染时做两轮捏合 | 228% 原页且不回弹 | 待实测 | 录像或帧日志`。测试示例用于解释通过条件，任何端的通过状态以该端记录为准。
+
+## 可执行的跨端交接要求
+
+### 数据交换契约
+
+现有 Windows 交换入口读取 UTF-8 JSON，`schema` 为 `seareader.windows.reading-data`，`version` 为整数 `1`。Windows v1 拒绝空文件、超过 64 MiB 的文件、版本不符或结构无效的文件。使用 Windows 兼容模式时，保留下列键名与类型。本地数据库结构由各端自行实现。[Windows 导出结构](native/SeaReader.Native/LibraryStore.Export.cs) · [Windows 格式校验](native/SeaReader.Native/LibraryReadingDataImport.cs)
+
+| 数据 | 字段及单位 | Windows v1 导入语义 |
+| --- | --- | --- |
+| 书籍 | `id` 是原文件内容 SHA-256 的小写 64 位十六进制字符串。`format` 是识别后的格式标识。`importedAt`、`openedAt` 为 Unix 毫秒时间戳，未打开时后者为空。 | 按 ID 和格式匹配，格式比较忽略大小写，并确认本地原文件存在。报告缺失书籍，待原书导入后可再次恢复。 |
+| 阅读位置 | `readingPositions`、`nativeEpubPositions` 的 `bookId` 为字符串，`position` 为原生位置字符串，`percent` 可省略，存在时为 0–100 的整数。 | 已有本机位置或进行中的本机重读受保护。没有可靠解码的原生锚点时，保留原值并报告该位置无法跨端恢复。 |
+| 书签与标注 | Windows 的位置去重键为 `(bookId, position)`。整型 `id` 是导出记录标识；`createdAt`、`updatedAt` 为 Unix 毫秒。`highlight` 可为 `none`、`amber`、`mint`、`lavender` 或 `underline`。 | 本地相同位置的记录优先；新标注写入时一并恢复其高亮。 |
+| OCR | `recognizedPages` 的 `page` 是从 1 开始的物理页整数，`text` 是已识别文字。 | 只恢复到匹配的固定页面书籍，按 `(bookId, page)` 补缺，本地同页文字优先。 |
+| 收藏与排序 | `collections` 中的整型 ID 与本次文件内的成员记录关联。`manualOrder` 记录书架、书籍、序位和可空收藏 ID。 | 导入时先映射本地收藏，再恢复成员与顺序。以恢复代码和往返测试确认冲突，禁止把导出中的 ID 直接当作本地数据库主键。 |
+| 目标、重读与偏好 | `dayNumber` 和可空 `finishedDay` 从公历 0001-01-01 起按天计数，当天为 0。`milliseconds` 为阅读时长，`targetMinutes` 为目标分钟数。`preferences` 的键和值均为字符串。`rereads` 可省略。 | 默认补缺，现有同日统计及偏好优先。仅接受支持的偏好键和值。 |
+
+**最小交换样例**。源书为仅含三个 ASCII 字节 `abc`、无换行的 `sample.txt`。用于验证 JSON 结构、身份匹配、缺失原书报告和幂等性。带阅读位置的样本通过 Windows 打开该书并实际导出生成，避免手写未验证的锚点。
+
+```json
+{
+  "schema": "seareader.windows.reading-data",
+  "version": 1,
+  "exportedAt": "2026-12-03T00:00:00+00:00",
+  "books": [
+    {
+      "id": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "originalTitle": "sample",
+      "title": "sample",
+      "author": "",
+      "format": "txt",
+      "importedAt": 1796256000000,
+      "openedAt": null,
+      "readingState": "none",
+      "continueHidden": false
+    }
+  ],
+  "readingPositions": [],
+  "nativeEpubPositions": [],
+  "bookmarks": [],
+  "annotations": [],
+  "recognizedPages": [],
+  "collections": [],
+  "collectionMemberships": [],
+  "manualOrder": [],
+  "readingGoals": {"days": [], "finishes": []},
+  "preferences": {}
+}
+```
+
+跨端**开发约定**。可重排内容的对照数据至少包括原文部件标识、文本偏移和用于确认的摘录。固定版至少包括物理页号及页内相对位置。Windows v1 位置字符串仍按原格式读写，其中部分 EPUB 位置带 `native-epub:` 前缀，部分旧版位置是不可直接解释的字符串。新端只在拥有转换代码并通过往返样本时声明兼容。需要新增独立交换版本时，应先定义字段、坐标系、编码和兼容策略，再单独发布该版本规范。禁止从生成的页码反推原文位置。
+
+### 样本、命令与判定
+
+在仓库根目录运行 `python native/tests/FormatFeed/fixtures.py release/cross-platform-fixtures` 生成 `harbor-notes.*` 和 `kindle-print-replica.azw4` 等样本。部分 Kindle 样本需要网络以下载并校验固定来源。若该步骤失败，记录受阻格式，仍可使用已生成的本地样本。运行证据记录样本名和 SHA-256。该生成命令用于准备样本，各端使用自己的测试入口。
+
+| 验收编号 | 样本与断言 |
+| --- | --- |
+| LIB-01a/b，LIB-02a，LIB-04a | 使用 `harbor-notes.txt`、`harbor-notes.epub`、`harbor-notes.pdf`，再复制 TXT 并改名或改扩展名。总书目按不同内容计数；同内容只保留一份。用受控时钟核对满 24 小时前后。 |
+| LIB-03a/b，SYS-01a/b | 使用同一三章 EPUB 验证首次读完和重读。用固定日期及已记录日时长复测目标，分别记录三语和系统语音辅助。不同设备列出实际键盘、触控及返回操作。 |
+| SRC-01a，SRC-02a/b | 以 [本机格式书源](native/tests/FormatFeed/server.py) 提供 RSS，另用 [库内下载探针](native/tests/LibraryTransferPageSmoke.cs) 的本地 HTTP 场景复测错误和返回焦点。断流、超限、取消之后书库数量不变。入库前后数量差为一。OPDS 使用单独的目录样本记录通过结果。 |
+| FMT-01a，RD-01a | 复用 [大 TXT 探针](native/tests/ReaderStartupSpreadSmoke.cs) 的 14 MiB 普通分行和整篇单行样本。另用 [TXT 目录探针](native/tests/ReaderNovelContentsSmoke.cs) 的章名样本比对跳转原文。 |
+| FMT-02a/b | 用 `harbor-notes.epub` 检查章节入口，跨章顺序使用 [混合布局 EPUB](native/tests/ReaderMixedFlowRtlSmoke.cs)。竖排分别运行 [竖排文本](native/tests/ReaderVerticalReflowSmoke.cs) 和 [竖排搜索](native/tests/ReaderVerticalSearchSmoke.cs) 对应样本，记录方向、起止标记和搜索命中原文。 |
+| FMT-02c.1–4 | 分四条记录通过/未通过。**.1 固定版式**按原稿顺序验证页幅；**.2 原书页码**验证重名条目到不同章节；**.3 内部链接**验证目标及原位返回；**.4 脚注**验证展开、可复制和关闭后回到标记。原书页码可从 [页码选择探针](native/tests/ReaderPrintedPageSelectionSmoke.cs) 和 [竖排原书页码探针](native/tests/ReaderVerticalPrintedSearchSmoke.cs) 取样。缺任一类样本不得合并判通过。 |
+| FMT-03a，RD-02a，RD-03a/b，RD-04a | 用 `harbor-notes.pdf` 核对可选文字，用独立扫描 PDF 核对 OCR；用 [PDF 搜索](native/tests/ReaderPdfSearchHistorySmoke.cs) 与 [全屏导航](native/tests/ReaderFullScreenNavigationSmoke.cs) 的样本验证跳转回退、窗口及焦点。另用 `kindle-print-replica.azw4` 验证固定页缩放，按 [逐帧探针](native/tests/ReaderPrintReplicaSmoke.cs) 延迟前一轮渲染，核对最后倍率与原页。 |
+| FMT-04a | 将以下样本分别记为一行：`harbor-notes.fb2`、`harbor-notes.fb2.zip`、`harbor-notes.html`、`harbor-notes.xhtml`、`harbor-notes.docx`、`harbor-notes.odt`、`harbor-notes.cbz`，以及生成器输出的各 Kindle 格式。样本不存在的格式单独标记。 |
+| SYS-02a/b | 用上面的最小 JSON 做匹配和缺失测试；从 Windows 另导出含进度、重读、书签、笔记、高亮和收藏的合成书库，保存当次导出与恢复前后的结果。校验重复恢复无新增，错误格式不写库。 |
+
+复现 Windows 综合验收可执行 `./native/tests/Test-PortablePackage.ps1 -Archive <Windows便携包路径> -VerifyReaderTitlebar -VerifyStartupSpread`。上述样本关系仅作为各端测试设计依据，Windows 探针的成功不计入其它端的通过项。
+
+### 平台等效与发布记录
+
+| 场景 | macOS | iOS | iPadOS | Android |
+| --- | --- | --- | --- | --- |
+| 书库、格式、阅读记录、搜索、标注、书源、数据恢复 | 同等功能 | 同等功能 | 同等功能 | 同等功能 |
+| 系统导入 | 文件选择与拖放 | 文件选择或分享入口，验证可读性与失败提示 | 文件选择或分享入口，验证分屏内的回跳 | 系统文件选择及共享入口，验证返回与授权 |
+| 阅读布局与目录 | 单双页、停靠和分离 | 手机单页为默认；用独立目录面板完成跳转与返回 | 单双页、宽屏固定、分屏收窄后目录可达 | 手机单页，适用宽度验证双页；系统返回逐层退出 |
+| 窗口与沉浸 | 验证最小化、全屏与退出后恢复 | 验证从阅读回书库及恢复状态 | 验证窗口／分屏变化后的续读 | 验证系统返回及宽窄屏变化后的续读 |
+
+**判定规则**。同等功能依子项验收。用等效交互替代时，证明同一任务能够完成，并验证失败、返回、恢复路径。延期需要在发布说明交代用户影响；发布宣称完整对齐前，目标范围内的子项均应通过或有经验证的等效结果。每个子项仍保留四端独立状态。滚动、宽窄屏、手势、文件授权和读屏以实际平台证据为准。
+
+**大 TXT 性能门槛**。同一设备、同一系统、同一份文件和相同布局下，分别比较冷启动首屏、已打开应用内首次导入首屏、重开首屏及完整分页。冷启动每轮结束进程，首次导入使用新书库或等效干净数据。每种模式至少跑 5 次，记录中位数、最慢值、设备和构建。建议候选门槛为同端同设备较上一个已验收构建的首屏中位数回退不得超过 **20% 或 200 ms 中较大者**，并且首屏必须先于完整分页可阅读。该数值是后续验收建议，尚无四端实测数据支持统一的绝对时限。首版应先测并记录该端基线，批准目标设备上的首屏及分页时限后再声明性能通过。
