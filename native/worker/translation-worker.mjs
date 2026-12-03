@@ -2,14 +2,19 @@ import { prepareModel } from './translation-models.mjs';
 import { parentPort, workerData } from 'node:worker_threads';
 
 const { pipeline, env } = await import('@huggingface/transformers');
-const { cacheDir, route, install, text } = workerData;
+const { cacheDir, route, install, text, reportProgress } = workerData;
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
 env.useFSCache = false;
 
 let result = text;
-for (const model of route) {
-  env.localModelPath = await prepareModel(cacheDir, model, install);
+for (const [index, model] of route.entries()) {
+  const report = reportProgress ? event => parentPort.postMessage({
+    progress: { model: index + 1, modelCount: route.length, ...event }
+  }) : undefined;
+  report?.({ phase: 'preparing' });
+  env.localModelPath = await prepareModel(cacheDir, model, install, report);
+  report?.({ phase: install ? 'verifying' : 'translating' });
   const translate = await pipeline('translation', model.name, {
     revision: model.revision,
     dtype: 'q8',

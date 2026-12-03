@@ -9,7 +9,10 @@ try {
     throw new Error('无效的离线模型目录。');
   }
   const handlers = new Map();
-  registerTranslation((name, handler) => handlers.set(name, handler), request.cacheDirectory);
+  const onProgress = request.reportProgress === true
+    ? progress => process.stdout.write('SEAREADER_PROGRESS ' + JSON.stringify(progress) + '\n')
+    : undefined;
+  registerTranslation((name, handler) => handlers.set(name, handler), request.cacheDirectory, { onProgress });
   const result = await handlers.get('translation:run')(randomUUID(), request.source,
     request.target, request.text, request.install);
   process.stdout.write('SEAREADER_RESULT ' + JSON.stringify({ result }) + '\n');

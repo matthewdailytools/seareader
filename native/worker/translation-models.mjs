@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 const files = [
@@ -45,26 +45,81 @@ async function validFile(path, expected) {
   }
 }
 
-export async function prepareModel(cacheDir, model, install) {
+export async function prepareModel(cacheDir, model, install, report) {
   const root = join(cacheDir, model.revision);
-  const records = await Promise.allSettled(files.map(async (file, index) => {
+  const checks = await Promise.all(files.map(async (file, index) => {
     const target = join(root, model.name, file);
     const expected = hashes[model.name][index];
-    if (await validFile(target, expected)) return;
-    if (!install) throw new Error('Offline model file missing or corrupt in cache');
+    const ready = await validFile(target, expected);
+    return { file, target, expected, ready, bytes: 0, total: null, verifying: false };
+  }));
+  const pending = checks.filter(entry => !entry.ready);
+  if (pending.length === 0) return root;
+  if (!install) throw new Error('Offline model file missing or corrupt in cache');
+
+  let lastUpdate = -Infinity;
+  let lastPhase;
+  function emit(force = false) {
+    if (!report) return;
+    const phase = pending.every(entry => entry.verifying) ? 'verifying' : 'downloading';
+    const now = performance.now();
+    if (!force && phase === lastPhase && now - lastUpdate < 175) return;
+    lastPhase = phase;
+    lastUpdate = now;
+    report({
+      phase,
+      bytes: pending.reduce((sum, entry) => sum + entry.bytes, 0),
+      total: pending.every(entry => entry.total !== null)
+        ? pending.reduce((sum, entry) => sum + entry.total, 0)
+        : null
+    });
+  }
+
+  emit(true);
+  const records = await Promise.allSettled(pending.map(async entry => {
+    const { file, target, expected } = entry;
     await mkdir(dirname(target), { recursive: true });
     const temporary = target + '.' + process.pid + '.' + randomUUID() + '.part';
     try {
       let latestError;
       for (const host of ['https://huggingface.co', 'https://hf-mirror.com']) {
+        entry.bytes = 0;
+        entry.total = null;
+        entry.verifying = false;
+        emit(true);
         try {
           const url = host + '/' + model.name + '/resolve/' + model.revision + '/' + file;
-          const response = await fetch(url, { signal: AbortSignal.timeout(480000) });
+          const response = await fetch(url, {
+            headers: report ? { 'Accept-Encoding': 'identity' } : undefined,
+            signal: AbortSignal.timeout(480000)
+          });
           if (!response.ok || !response.body) {
             await response.body?.cancel();
             throw new Error('Model download HTTP ' + response.status);
           }
-          await pipeline(Readable.fromWeb(response.body), createWriteStream(temporary));
+          const contentLength = Number(response.headers.get('content-length'));
+          if (contentLength > 0 && Number.isSafeInteger(contentLength) &&
+              [null, 'identity'].includes(response.headers.get('content-encoding'))) {
+            entry.total = contentLength;
+          }
+          const stream = Readable.fromWeb(response.body);
+          const output = createWriteStream(temporary);
+          if (report) {
+            const measure = new Transform({
+              transform(chunk, encoding, done) {
+                entry.bytes += chunk.length;
+                emit();
+                done(null, chunk);
+              }
+            });
+            emit(true);
+            await pipeline(stream, measure, output);
+          } else {
+            await pipeline(stream, output);
+          }
+          entry.verifying = true;
+          if (entry.total !== null && entry.total !== entry.bytes) entry.total = null;
+          emit(true);
           if (!await validFile(temporary, expected)) throw new Error('Model file checksum mismatch');
           await rename(temporary, target);
           return;

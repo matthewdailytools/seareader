@@ -1,0 +1,3 @@
+wide SHA256 digest: baf95267bfac99cdee8c86c962c88f7888f381a45aa3ff7582752f118035cf1f 276 "第一章  潮汐来信\n\n渡船到" "了一枝，把它夹在行李袋的搭扣"
+SHA256 digest: 19ed7ccd7ec7abc05a50c05ede99f4def9b35b46b3f45d98476be08790fd36b7 288 "下。\n街角的钟敲了七下。面包" "进窗边的瓶子里，坐下来拆开了"
+narrow SHA256 digest: d7a7a35e380d41a645bf6997bf9b89dfb2cfbc7c026ed2d3f65312ef078ea67e 167 "第一章  潮汐来信\n\n渡船到" "阿宁没有拆信。她记得书店后院"

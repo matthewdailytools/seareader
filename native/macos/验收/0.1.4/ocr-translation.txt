@@ -1,0 +1,20 @@
+SeaReader macOS reading tools, 2026-12-03T11:46:20Z
+macOS 26.4.1 on arm64
+
+OCR with release/cross-platform-fixtures/scanned-harbor.pdf
+Use the reader’s PDFKit .cropBox thumbnail at 2000×2400, production ReadingImageOCR in automatic mode, LibraryStore on a temporary SQLite directory, a fresh reopen, and ReaderSearchEngine with HARBOR.
+Fixture SHA-256 849945a7f33fc216d109eb43cab5699314d87c0c2a62454d387afcde5c7d39fd
+PDF pages 1, native text bytes on page 1 0
+Automatic Vision OCR HARBOR PAGE 1 / LANTERN ON / SEAREADER CBZ
+PASS Vision → saveOCR → fresh SQLite store reopen → ReaderSearchEngine hit on physical page 1
+
+Offline translation with current native/worker sources and staged Node v26.13.1
+Copied existing Xenova/opus-mt-en-zh revision 046f55aec303cdee3e0318604406d4df20f1e8ea into a disposable cache. Request en → zh for “The harbor lights are on.” with install=false and reportProgress=true.
+Run the Node worker under /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)'.
+SEAREADER_PROGRESS {"model":1,"modelCount":1,"phase":"preparing"}
+SEAREADER_PROGRESS {"model":1,"modelCount":1,"phase":"translating"}
+WARNING: `MarianTokenizer` is not yet supported by Hugging Face's "fast" tokenizers library. Therefore, you may experience slightly inaccurate results.
+SEAREADER_RESULT {"result":"港口灯亮着"}
+PASS Real-model English-to-Chinese translation completed with network denied
+
+These command-line probes used disposable data. System Translation prompts, fresh model installation, other language pairs and live UI remain outside this run.

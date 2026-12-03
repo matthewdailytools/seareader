@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SeaReader · Windows 与 macOS 原生窗口对照</title>
+<style>
+:root { color-scheme: light dark; font: 16px/1.55 system-ui; }
+body { max-width: 1800px; margin: auto; padding: 24px; }
+h1 { font-size: 1.55rem; margin: 0; }
+p { margin: .5rem 0 1rem; }
+form, main { display: flex; flex-wrap: wrap; gap: 16px; }
+label { display: grid; gap: 4px; font-size: .88rem; }
+select { font: inherit; padding: .45rem; min-width: 10rem; }
+figure { flex: 1 1 430px; margin: 1.3rem 0 0; min-width: 0; }
+figcaption { font-weight: 600; margin-bottom: .5rem; }
+img { display: block; width: 100%; height: auto; margin: auto; }
+.narrow img { max-width: 400px; }
+details { margin-top: 1rem; }
+details img { max-width: 920px; }
+summary { cursor: pointer; padding: .6rem 0; }
+</style>
+<h1>SeaReader 原生窗口对照</h1>
+<p>Windows 候选版 655dcb4 与 macOS 0.1.4。两端使用不同样本书架，可对照导航、封面密度、纸色和工具位置。点击截图查看原图。</p>
+<form>
+<label>书库外观<select id="theme">
+<option value="light">暖纸书房</option><option value="cool">清透浅色</option><option value="dark">墨色夜读</option>
+</select></label>
+<label>页面<select id="scene">
+<option value="home">首页</option><option value="quiet">阅读 · 收起工具</option><option value="tools">阅读 · 展开工具</option>
+</select></label>
+<label>窗口<select id="size">
+<option value="wide">宽窗</option><option value="narrow">窄窗</option>
+</select></label>
+</form>
+<main>
+<figure><figcaption>Windows</figcaption><a id="win"><img alt="Windows 原生窗口"></a></figure>
+<figure><figcaption>macOS</figcaption><a id="mac"><img alt="macOS 本机窗口"></a></figure>
+</main>
+<details><summary>查看这套外观的设计原稿</summary><a id="design"><img alt="设计原稿"></a></details>
+<script>
+function show() {
+  const value = id => document.getElementById(id).value;
+  const theme = value('theme'), scene = value('scene'), size = value('size');
+  const file = (scene === 'home' ? 'home-' : 'reader-') + size + (scene === 'quiet' ? '-quiet' : '') + '.png';
+  const paths = {
+    win: '../../../design/windows/' + theme + '/' + file,
+    mac: '截图/' + theme + '-' + file,
+    design: '../../../design/' + theme + '.png'
+  };
+  document.querySelector('main').classList.toggle('narrow', size === 'narrow');
+  for (const [id, path] of Object.entries(paths)) {
+    const link = document.getElementById(id);
+    link.href = path;
+    link.querySelector('img').src = path;
+  }
+}
+document.querySelector('form').addEventListener('change', show);
+show();
+</script>
+</html>

@@ -1,0 +1,1391 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor
+final class ReaderApplicationDelegate: NSObject, NSApplicationDelegate {
+    #if DEBUG
+    let library = LibraryStore(directory: URL.applicationSupportDirectory.appendingPathComponent("SeaReader Debug"))
+    #else
+    let library = LibraryStore()
+    #endif
+    lazy var sources = SourceLibrary(library: library)
+    let narration = ReadingNarration()
+    private var pendingFiles: [URL] = []
+    private var pendingImportPanel = false
+    private var pendingLibraryBook: UUID?
+    var showLibrary: (() -> Void)?
+    let openRequest = Notification.Name("SeaReaderOpenRequest")
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        pendingFiles.append(contentsOf: urls.filter(\.isFileURL))
+        handleOpenRequest()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if flag { return true }
+        showLibrary?()
+        return false
+    }
+
+    func requestImport() {
+        pendingImportPanel = true
+        handleOpenRequest()
+    }
+
+    func returnToLibrary(for book: UUID) {
+        pendingLibraryBook = book
+        handleOpenRequest()
+    }
+
+    func consumeLibraryBook() -> UUID? {
+        defer { pendingLibraryBook = nil }
+        return pendingLibraryBook
+    }
+
+    func consumeImportRequest() -> Bool {
+        defer { pendingImportPanel = false }
+        return pendingImportPanel
+    }
+
+    private func handleOpenRequest() {
+        showLibrary?()
+        NotificationCenter.default.post(name: openRequest, object: nil)
+    }
+
+    func consumeFiles() -> [URL] {
+        let files = pendingFiles
+        pendingFiles.removeAll()
+        return files
+    }
+}
+
+@main
+struct SeaReaderApp: App {
+    @NSApplicationDelegateAdaptor(ReaderApplicationDelegate.self) private var app
+
+    @AppStorage("interfaceLanguage") private var language = "zh-Hans"
+    @AppStorage("libraryTheme") private var theme = "system"
+
+    init() {
+        let defaults = UserDefaults.standard
+        let current = defaults.string(forKey: "libraryTheme")
+        if current == "paper" {
+            defaults.set("light", forKey: "libraryTheme")
+        } else if current == nil, let legacy = defaults.string(forKey: "library-theme") {
+            defaults.set(legacy == "paper" ? "light" : legacy, forKey: "libraryTheme")
+        }
+    }
+
+    var body: some Scene {
+        Window("SeaReader 深海阅读器", id: "library") {
+            LibraryView(store: app.library, sources: app.sources, delegate: app)
+                .environmentObject(app.narration)
+                .environment(\.locale, Locale(identifier: language))
+                .preferredColorScheme(LibraryTheme(rawValue: theme)?.scheme)
+                .frame(minWidth: 380, minHeight: 470)
+        }
+        .defaultSize(width: 1280, height: 820)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("导入书籍…") {
+                    app.requestImport()
+                }
+                .keyboardShortcut("o", modifiers: .command)
+            }
+        }
+
+        WindowGroup(id: "reader", for: UUID.self) { id in
+            if let id = id.wrappedValue, let book = app.library.books.first(where: { $0.id == id }) {
+                BookWindow(book: book, store: app.library)
+                    .environmentObject(app.narration)
+                    .environment(\.locale, Locale(identifier: language))
+                    .environment(\.openReaderLibrary) { app.returnToLibrary(for: $0) }
+            } else {
+                ContentUnavailableView("书籍不可用", systemImage: "book.closed")
+            }
+        }
+        .defaultSize(width: 1000, height: 750)
+
+        Settings {
+            ReaderSettings(store: app.library, narration: app.narration)
+                .environment(\.locale, Locale(identifier: language))
+                .preferredColorScheme(LibraryTheme(rawValue: theme)?.scheme)
+        }
+    }
+}
+
+private struct OpenReaderLibraryKey: EnvironmentKey {
+    static let defaultValue: @MainActor (UUID) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    var openReaderLibrary: @MainActor (UUID) -> Void {
+        get { self[OpenReaderLibraryKey.self] }
+        set { self[OpenReaderLibraryKey.self] = newValue }
+    }
+}
+
+struct BookWindow: View {
+    let book: LibraryBook
+    let store: LibraryStore
+    @Environment(\.openWindow) private var openWindow
+    @AppStorage("libraryTheme") private var libraryTheme = "system"
+    @State private var readerTheme = UserDefaults.standard.string(forKey: "readerTheme") ?? "system"
+    private var readerScheme: ColorScheme? {
+        switch ReaderAppearanceTheme(value: readerTheme) {
+        case .dark: return .dark
+        case .light, .cool, .sepia: return .light
+        default: return LibraryTheme(rawValue: libraryTheme)?.scheme
+        }
+    }
+    @State private var detailsVisible = false
+    @AppStorage private var encoding: ReaderTextEncoding
+    @State private var loadedEncoding: ReaderTextEncoding?
+    @State private var document: ReaderDocument?
+
+    init(book: LibraryBook, store: LibraryStore) {
+        self.book = book
+        self.store = store
+        _encoding = AppStorage(wrappedValue: .automatic, "readerEncoding." + book.id.uuidString)
+    }
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let document {
+                ReaderView(book: book, document: document, store: store, theme: $readerTheme).id(loadedEncoding)
+            } else if let error {
+                ContentUnavailableView("无法打开书籍", systemImage: "book.closed", description: Text(error))
+            } else {
+                ProgressView("正在打开书籍…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .preferredColorScheme(readerScheme)
+        .navigationTitle(book.title)
+        .frame(minWidth: 380, minHeight: 450)
+        .toolbar {
+            if book.format == .txt {
+                ToolbarItem {
+                    Menu {
+                        Picker("文本编码", selection: $encoding) {
+                            ForEach(ReaderTextEncoding.allCases) { option in
+                                Text(LocalizedStringKey(option.label)).tag(option)
+                            }
+                        }.pickerStyle(.inline)
+                    } label: { Label("文本编码", systemImage: "character.book.closed") }
+                    .accessibilityLabel("文本编码").help("文本编码")
+                }
+            }
+            ToolbarItem {
+                Button { detailsVisible = true } label: { Label("书籍详情", systemImage: "info.circle") }
+                    .keyboardShortcut("i", modifiers: .command)
+            }
+        }
+        .sheet(isPresented: $detailsVisible) {
+            BookDetailsSheet(book: book, store: store, openBook: { id in
+                detailsVisible = false
+                openWindow(id: "reader", value: id)
+            }, close: { detailsVisible = false })
+        }
+        .background(WindowPlacement(identifier: "reader-" + book.id.uuidString))
+        .task(id: encoding) {
+            error = nil
+            do {
+                let selected = encoding
+                let loaded = try await store.document(for: book, textEncoding: selected)
+                try Task.checkCancellation()
+                loadedEncoding = selected
+                document = loaded
+                store.markOpened(book.id)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                document = nil
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
+private struct BookDetailsSheet: View {
+    let book: LibraryBook
+    @ObservedObject var store: LibraryStore
+    let openBook: (UUID) -> Void
+    let close: () -> Void
+
+    private var groups: [LibrarySeriesGroup] {
+        store.seriesGroups.filter { $0.volumes.contains(where: { $0.id == book.id }) }
+    }
+
+    var body: some View {
+        let current = store.books.first(where: { $0.id == book.id }) ?? book
+        let booksByID = Dictionary(uniqueKeysWithValues: store.books.map { ($0.id, $0) })
+        let groups = groups
+        VStack(alignment: .leading, spacing: 12) {
+            Text(current.title).font(.title2.bold())
+            if !current.author.isEmpty { LabeledContent("作者", value: current.author) }
+            LabeledContent("原文件", value: current.originalName)
+            LabeledContent("格式", value: current.format.rawValue)
+            LabeledContent("导入时间", value: current.imported.formatted(date: .abbreviated, time: .shortened))
+            if let progress = store.progressFraction(for: current.id) {
+                LabeledContent("阅读进度", value: progress.formatted(.percent.precision(.fractionLength(0))))
+            }
+            if current.format == .epub && store.isIndexingSeries && current.epubSeries?.memberships.isEmpty != true {
+                ProgressView("正在整理系列…").controlSize(.small)
+            }
+            if !groups.isEmpty {
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(groups) { group in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text(group.name).font(.headline).accessibilityAddTraits(.isHeader)
+                                    Spacer()
+                                    if let next = group.nextVolume(after: current.id), let nextBook = booksByID[next] {
+                                        Button("下一卷") { openBook(next) }
+                                            .help(nextBook.title)
+                                    }
+                                }
+                                ForEach(group.volumes) { volume in
+                                    if let related = booksByID[volume.id] {
+                                        HStack {
+                                            if let position = volume.position {
+                                                Text("卷 " + position.label)
+                                                    .foregroundStyle(.secondary)
+                                                    .monospacedDigit()
+                                            }
+                                            if volume.id == current.id {
+                                                Text(related.title).fontWeight(.medium)
+                                                Spacer()
+                                                Text("本书").foregroundStyle(.secondary)
+                                            } else {
+                                                Button(related.title) { openBook(volume.id) }.buttonStyle(.link)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(maxHeight: 250)
+            }
+            Button("关闭", action: close).keyboardShortcut(.defaultAction)
+        }
+        .padding(24)
+        .frame(minWidth: 390, idealWidth: 470)
+        .task(id: book.id) {
+            if book.format == .epub { await store.indexEPUBSeries(for: book.id) }
+        }
+    }
+}
+
+private struct WindowPlacement: NSViewRepresentable {
+    let identifier: String
+
+    func makeNSView(context: Context) -> View { View(identifier: identifier) }
+    func updateNSView(_ nsView: View, context: Context) {}
+
+    final class View: NSView {
+        private let frameName: String
+        private weak var configuredWindow: NSWindow?
+
+        init(identifier: String) {
+            frameName = identifier
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, configuredWindow !== window else { return }
+            configuredWindow = window
+            DispatchQueue.main.async { [weak window] in
+                guard let window else { return }
+                window.setFrameUsingName(self.frameName)
+                window.setFrameAutosaveName(self.frameName)
+            }
+        }
+    }
+}
+
+struct LibraryView: View {
+    private enum Shelf: Hashable {
+        case home, continuing, goals, all, series, status(ReadingStatus), format(ReaderFormat), collection(UUID), sources, downloads
+    }
+
+    @ObservedObject var store: LibraryStore
+    @ObservedObject var sources: SourceLibrary
+    let delegate: ReaderApplicationDelegate
+    @EnvironmentObject private var narration: ReadingNarration
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+    @FocusState private var searchFocused: Bool
+    @FocusState private var focusedBook: UUID?
+    @FocusState private var focusedContinue: UUID?
+    @FocusState private var focusedSeries: String?
+    @State private var selectedSeries: String?
+    @State private var openedFromFeature = Set<UUID>()
+    @State private var searchFocusOrigin: UUID?
+    @AppStorage("librarySort") private var defaultSort = "最近阅读"
+    @AppStorage("libraryGrid") private var defaultGrid = true
+    @AppStorage("openImportedBook") private var openImportedBook = false
+    @AppStorage("resumeOnLaunch") private var resumeOnLaunch = false
+    @AppStorage("goalEnabled") private var goalEnabled = false
+    @AppStorage("goalMinutes") private var goalMinutes = 5
+    @AppStorage("goalAnnual") private var goalAnnual = 3
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.locale) private var locale
+    @AppStorage("libraryTheme") private var theme = "system"
+    @AppStorage("goalIncludePDF") private var includePDF = false
+    @State private var columns: NavigationSplitViewVisibility = .all
+    @State private var wideColumns: NavigationSplitViewVisibility = .all
+    @State private var narrow = false
+    @State private var expandedYear = false
+    @State private var shelfWidth: CGFloat = 960
+    @State private var formatFilters: [Shelf: ReaderFormat] = [:]
+    private var canFilterByFormat: Bool {
+        if case .format = shelf { return false }
+        return true
+    }
+    private var formatFilter: ReaderFormat? { formatFilters[shelf ?? .home] }
+    private var formatSelection: Binding<ReaderFormat?> {
+        Binding(get: { formatFilter }, set: { formatFilters[shelf ?? .home] = $0 })
+    }
+    @State private var browsing = CatalogSession()
+    @State private var queue = DownloadSession()
+    private var palette: LibraryTheme { (LibraryTheme(rawValue: theme) ?? .system).resolved(scheme) }
+    private func localized(_ key: String) -> String {
+        InterfaceText.value(key, locale: locale)
+    }
+    @State private var shelf: Shelf? = .home
+    @State private var query = ""
+    @State private var searchVisible = false
+    @State private var name = ""
+    @State private var creatingCollection = false
+    @State private var renamingCollection: BookCollection?
+    @State private var visibleBook: UUID?
+    @State private var searchOrigin: UUID?
+    @State private var viewportByShelf: [Shelf: UUID] = [:]
+    @State private var editingBook: LibraryBook?
+    @State private var editingTitle = ""
+    @State private var editingAuthor = ""
+    @State private var imports = 0
+    @State private var didLaunch = false
+    @State private var date = Date.now
+    @State private var selections: [Shelf: ShelfSelection] = [:]
+    @State private var detailBook: LibraryBook?
+    @State private var detailFocus: (book: UUID, fromContinue: Bool)?
+    @State private var editingFinishedBook: LibraryBook?
+    @State private var finishedDate = Date.now
+
+    private struct ShelfSelection {
+        var books: Set<UUID> = []
+        var anchor: UUID?
+    }
+
+    private func sidebarItem(_ key: Shelf, _ name: String, _ icon: String) -> some View {
+        let selected = shelf == key
+        return Button {
+            select(key)
+            if narrow { columns = .detailOnly }
+        } label: {
+            Label(name, systemImage: icon)
+                .font(.body.weight(selected ? .semibold : .regular))
+                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).frame(minHeight: 35)
+                .background(selected ? palette.selected : .clear, in: RoundedRectangle(cornerRadius: 7))
+                .overlay(alignment: .leading) {
+                    if selected {
+                        Capsule().fill(palette == .cool ? palette.accent : palette.navInk).frame(width: 3).padding(.vertical, 5)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var sidebar: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 3) {
+                Label("SeaReader", systemImage: "book.fill").font(.title2.weight(.semibold))
+                    .padding(.horizontal, 12).padding(.bottom, 18)
+                sidebarItem(.home, localized("首页"), "house")
+                sidebarItem(.continuing, localized("继续阅读"), "book")
+                sidebarItem(.all, localized("全部书籍"), "books.vertical")
+                sidebarItem(.series, localized("系列"), "books.vertical.fill")
+                sidebarItem(.status(.wantToRead), localized("想读"), "bookmark")
+                sidebarItem(.status(.finished), localized("已读完"), "checkmark.square")
+                ForEach(availableFormats, id: \.self) { format in
+                    sidebarItem(.format(format), format.rawValue, "doc")
+                }
+                Text("收藏").font(.caption.bold()).padding(.top, 20).padding(.leading, 12)
+                ForEach(store.collections) { collection in
+                    sidebarItem(.collection(collection.id), collection.name, "folder")
+                        .onDrop(of: [.plainText], isTargeted: nil) { addDroppedBooks($0, to: collection.id) }
+                        .contextMenu {
+                            Button("重命名收藏…") { name = collection.name; renamingCollection = collection }
+                            Button("移除收藏", role: .destructive) {
+                                if shelf == .collection(collection.id) { select(.home) }
+                                store.removeCollection(collection.id)
+                            }
+                        }
+                }
+                Button { name = ""; creatingCollection = true } label: {
+                    Label("新建收藏", systemImage: "plus").padding(10)
+                }.buttonStyle(.plain)
+                Text("书源").font(.caption.bold()).padding(.top, 16).padding(.leading, 12)
+                sidebarItem(.sources, localized("订阅"), "dot.radiowaves.left.and.right")
+                sidebarItem(.downloads, localized("下载"), "arrow.down.circle")
+                sidebarItem(.goals, localized("阅读目标"), "clock")
+            }.padding(14)
+        }
+        .foregroundStyle(palette.navInk)
+        .background(palette.navigation.ignoresSafeArea())
+        .navigationSplitViewColumnWidth(min: 162, ideal: 200, max: 300)
+    }
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            switch shelf ?? .home {
+            case .sources: CatalogView(sources: sources, session: browsing, openDownloads: { select(.downloads) })
+            case .downloads: DownloadsView(sources: sources, session: queue)
+            case .goals: goalsPage
+            default: libraryDetail
+            }
+            ReadingNarrationBar(narration: narration)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.canvas.ignoresSafeArea())
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shelfWidth = $0 }
+        .navigationTitle(shelfTitle)
+        .toolbar {
+            ToolbarItemGroup {
+                Button { select(.goals) } label: {
+                    Label(goalEnabled ? dailyPercent : localized("阅读目标"), systemImage: "clock")
+                }.labelStyle(.titleAndIcon).help("阅读目标")
+                    .accessibilityLabel("阅读目标").accessibilityValue(goalEnabled ? dailyPercent : "")
+            }
+            ToolbarItem {
+                Button {
+                    if shelf == .sources || shelf == .downloads || shelf == .goals { select(.all) }
+                    toggleSearch()
+                } label: { Label("搜索书库", systemImage: "magnifyingglass") }
+                    .keyboardShortcut("f", modifiers: .command)
+            }
+            ToolbarItem {
+                Button { chooseBooks() } label: { Label("导入书籍", systemImage: "square.and.arrow.down") }
+            }
+            ToolbarItem {
+                Menu { LibraryThemePicker().pickerStyle(.inline) } label: {
+                    Label("外观", systemImage: "paintpalette")
+                }.accessibilityLabel("外观").help("外观")
+            }
+            ToolbarItem {
+                Button { openSettings() } label: { Label("设置", systemImage: "gearshape") }
+            }
+        }
+    }
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: $columns) { sidebar } detail: { content }
+        .tint(palette.accent)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 670 } action: { compact in
+            guard compact != narrow else { return }
+            if compact { wideColumns = columns }
+            narrow = compact
+            columns = compact ? .detailOnly : wideColumns
+        }
+        .onDrop(of: [.fileURL], isTargeted: nil, perform: importDroppedFiles)
+        .onExitCommand {
+            if searchVisible { dismissSearch() }
+            else if shelf == .series, selectedSeries != nil { showSeriesOverview() }
+            else { selections[shelf ?? .home] = nil }
+        }
+        .task(id: shelf) {
+            if shelf == .series { await store.indexEPUBSeries() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in date = .now }
+        .onChange(of: goalMinutes) { _, minutes in store.updateTodayReadingGoal(minutes) }
+        .onChange(of: store.books.count) { _, _ in date = .now }
+        .task(id: nextImportExpiration) {
+            guard let expiry = nextImportExpiration else { return }
+            do {
+                try await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow)), tolerance: .zero)
+                date = .now
+            } catch is CancellationError {
+                return
+            } catch { date = .now }
+        }
+        .sheet(item: $editingFinishedBook) { book in
+            VStack(alignment: .leading, spacing: 15) {
+                Text("编辑完成日期").font(.headline)
+                Text(book.title).lineLimit(2)
+                DatePicker("完成日期", selection: $finishedDate, in: ...Date.now, displayedComponents: .date)
+                HStack {
+                    Spacer()
+                    Button("取消") { editingFinishedBook = nil }.keyboardShortcut(.cancelAction)
+                    Button("保存") {
+                        store.setFinishedDate(finishedDate, for: book.id)
+                        editingFinishedBook = nil
+                    }.keyboardShortcut(.defaultAction)
+                }
+            }.padding(24).frame(minWidth: 360)
+        }
+        .sheet(item: $detailBook, onDismiss: restoreDetailFocus) { book in
+            BookDetailsSheet(book: book, store: store, openBook: { id in
+                detailBook = nil
+                openWindow(id: "reader", value: id)
+            }, close: { detailBook = nil })
+        }
+        .onReceive(NotificationCenter.default.publisher(for: delegate.openRequest)) { _ in
+            handleOpenRequest()
+        }
+        .task {
+            let openAction = openWindow
+            delegate.showLibrary = { openAction(id: "library") }
+            let handled = handleOpenRequest()
+            if !didLaunch {
+                didLaunch = true
+                if !handled, resumeOnLaunch, let next = recentBook { open(next) }
+            }
+        }
+        .alert("新建收藏", isPresented: $creatingCollection) {
+            TextField("收藏名称", text: $name)
+            Button("创建") { store.createCollection(name) }
+            Button("取消", role: .cancel) {}
+        }
+        .onChange(of: shelf) { previous, next in
+            if query.isEmpty, let previous, let visibleBook { viewportByShelf[previous] = visibleBook }
+            visibleBook = next.flatMap { viewportByShelf[$0] }
+        }
+        .onChange(of: query) { previous, next in
+            let wasSearching = !previous.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let isSearching = !next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if !wasSearching && isSearching { searchOrigin = visibleBook }
+            if isSearching { visibleBook = filteredBooks.first?.id }
+            else if wasSearching { visibleBook = searchOrigin; searchOrigin = nil }
+        }
+        .alert("重命名收藏", isPresented: Binding(get: { renamingCollection != nil },
+                                              set: { if !$0 { renamingCollection = nil } })) {
+            TextField("收藏名称", text: $name)
+            Button("保存") {
+                if let collection = renamingCollection { store.renameCollection(collection.id, to: name) }
+                renamingCollection = nil
+            }
+            Button("取消", role: .cancel) { renamingCollection = nil }
+        }
+        .alert("编辑书籍信息", isPresented: Binding(get: { editingBook != nil }, set: { if !$0 { editingBook = nil } })) {
+            TextField("书名", text: $editingTitle)
+            TextField("作者", text: $editingAuthor)
+            Button("保存") {
+                if let book = editingBook {
+                    store.updateBook(book.id) {
+                        let title = editingTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !title.isEmpty { $0.title = title }
+                        $0.author = editingAuthor.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                }
+                editingBook = nil
+            }
+            Button("取消", role: .cancel) { editingBook = nil }
+        }
+        .alert("SeaReader", isPresented: Binding(get: { store.errorMessage != nil },
+                                                  set: { if !$0 { store.errorMessage = nil } })) {
+            Button("好") { store.errorMessage = nil }
+        } message: {
+            Text(store.errorMessage ?? "")
+        }
+    }
+
+    private var availableFormats: [ReaderFormat] {
+        Array(Set(store.books.map(\.format))).sorted { $0.rawValue < $1.rawValue }
+    }
+
+    private var continuingBooks: [LibraryBook] {
+        HomeShelf.continuing(store.books) { store.isRereading($0) }
+    }
+
+    private var recentBook: LibraryBook? { continuingBooks.first }
+
+    private var featuredBooks: [LibraryBook] {
+        HomeShelf.featured(store.books, continuing: continuingBooks)
+    }
+
+    private var nextImportExpiration: Date? {
+        store.books.lazy.filter { $0.isNewImport(at: date) }.map(\.newImportExpiration).min()
+    }
+
+    private var displayKey: String {
+        switch shelf {
+        case .home, .none: return "home"
+        case .continuing: return "continuing"
+        case .series: return "series"
+        case .collection(let id): return "collection-" + id.uuidString
+        default: return manualShelfKey ?? "all"
+        }
+    }
+
+    private var sort: String { store.shelfDisplay[displayKey]?.sort ?? defaultSort }
+    private var grid: Bool { store.shelfDisplay[displayKey]?.grid ?? defaultGrid }
+    private var sortSelection: Binding<String> {
+        Binding(get: { sort }, set: { store.setShelfDisplay(displayKey, sort: $0) })
+    }
+
+    private var selectedBooks: Set<UUID> { selections[shelf ?? .home]?.books ?? [] }
+
+    private var manualShelfKey: String? {
+        switch shelf {
+        case .home, .all, .none: return "all"
+        case .format(let format): return format.rawValue.lowercased()
+        case .status(.wantToRead): return "want-to-read"
+        case .status(.finished): return "finished"
+        case .status(.unread): return "unread"
+        case .status(.reading): return "reading"
+        default: return nil
+        }
+    }
+
+    private var activeSeries: LibrarySeriesGroup? {
+        guard shelf == .series, let selectedSeries else { return nil }
+        return store.seriesGroups.first(where: { $0.id == selectedSeries })
+    }
+
+    private var isSeriesOverview: Bool { shelf == .series && activeSeries == nil }
+
+    private var matchingSeries: [LibrarySeriesGroup] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return store.seriesGroups }
+        let byID = Dictionary(uniqueKeysWithValues: store.books.map { ($0.id, $0) })
+        return store.seriesGroups.filter { group in
+            group.name.localizedCaseInsensitiveContains(term) || group.author.localizedCaseInsensitiveContains(term) ||
+                group.volumes.contains { volume in
+                    guard let book = byID[volume.id] else { return false }
+                    return [book.title, book.author, book.originalName].contains { $0.localizedCaseInsensitiveContains(term) }
+                }
+        }
+    }
+
+    private func showSeries(_ group: LibrarySeriesGroup) {
+        dismissSearch()
+        selectedSeries = group.id
+        guard let first = group.volumes.first?.id else { return }
+        selections[.series] = ShelfSelection(books: [first], anchor: first)
+        visibleBook = first
+        DispatchQueue.main.async { focusedBook = first }
+    }
+
+    private func showSeriesOverview() {
+        let previous = selectedSeries
+        selectedSeries = nil
+        dismissSearch()
+        DispatchQueue.main.async { focusedSeries = previous }
+    }
+
+    private var filteredBooks: [LibraryBook] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if shelf == .series {
+            guard let activeSeries else { return [] }
+            let byID = Dictionary(uniqueKeysWithValues: store.books.map { ($0.id, $0) })
+            return activeSeries.volumes.compactMap { byID[$0.id] }.filter { book in
+                term.isEmpty || [book.title, book.author, book.originalName].contains { $0.localizedCaseInsensitiveContains(term) }
+            }
+        }
+        var books = store.books
+        var manualOrder = manualShelfKey.flatMap { store.manualOrder[$0] } ?? []
+        switch shelf {
+        case .continuing: books = continuingBooks
+        case .format(let format): books = books.filter { $0.format == format }
+        case .status(let status): books = books.filter { $0.status == status }
+        case .collection(let id):
+            manualOrder = store.collections.first(where: { $0.id == id })?.books ?? []
+            let membership = Set(manualOrder)
+            books = books.filter { membership.contains($0.id) }
+        default: break
+        }
+        if let formatFilter {
+            books = books.filter { $0.format == formatFilter }
+        }
+        if !term.isEmpty {
+            books = books.filter { book in
+                [book.title, book.author, book.originalName].contains { $0.localizedCaseInsensitiveContains(term) }
+            }
+        }
+        if shelf == .continuing && sort == "最近阅读" { return books }
+        let foremost = (shelf == .home || shelf == nil) && term.isEmpty
+        return LibraryOrdering.sorted(books, by: sort, ranks: manualOrder, prioritizeNew: foremost, at: date)
+    }
+
+    private var shelfTitle: String {
+        switch shelf {
+        case .home, .none: return localized("首页")
+        case .continuing: return localized("继续阅读")
+        case .goals: return localized("阅读目标")
+        case .all: return localized("全部书籍")
+        case .series: return activeSeries?.name ?? localized("系列")
+        case .status(let status): return localized(status.rawValue)
+        case .format(let format): return format.rawValue
+        case .collection(let id): return store.collections.first(where: { $0.id == id })?.name ?? "收藏"
+        case .sources: return localized("订阅")
+        case .downloads: return localized("下载")
+        }
+    }
+
+    private var libraryDetail: some View {
+        let books = filteredBooks
+        let order = books.map(\.id)
+        let picked = order.filter { selectedBooks.contains($0) }
+        return VStack(spacing: 0) {
+            if searchVisible {
+                HStack {
+                    Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                    TextField(localized(isSeriesOverview ? "系列、书名或作者" : "书名或作者"), text: $query)
+                        .accessibilityLabel(localized(isSeriesOverview ? "搜索系列、书名或作者" : "搜索书名或作者"))
+                        .textFieldStyle(.roundedBorder)
+                        .focused($searchFocused)
+                        .onSubmit {
+                            if isSeriesOverview, let first = matchingSeries.first {
+                                showSeries(first)
+                            } else if books.count == 1, let book = books.first {
+                                open(book)
+                            } else if let book = books.first {
+                                searchFocused = false
+                                visibleBook = book.id
+                                focusedBook = book.id
+                            }
+                        }
+                        .onExitCommand { dismissSearch() }
+                    if !query.isEmpty {
+                        Button("清除搜索") { query = ""; searchFocused = true }
+                    }
+                    Button("关闭搜索") { dismissSearch() }
+                }
+                .padding([.horizontal, .top], 16)
+            }
+            if isSeriesOverview { seriesOverview }
+            else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if shelf == .home && query.isEmpty { homeHeader }
+                        HStack {
+                            if shelf == .series {
+                                Button(action: showSeriesOverview) { Image(systemName: "chevron.left") }.help("返回系列")
+                            }
+                            Text(shelf == .home ? localized("书架") : shelfTitle).font(.title2.bold()).lineLimit(1)
+                            Text(books.count.formatted()).foregroundStyle(.secondary)
+                            Spacer()
+                            if imports > 0 { ProgressView().controlSize(.small).accessibilityLabel("正在导入") }
+                            if shelf == .home { Button("查看全部") { select(.all) }.buttonStyle(.link) }
+                            Menu("视图") {
+                                Button(grid ? localized("列表") : localized("网格")) { store.setShelfDisplay(displayKey, grid: !grid) }
+                                if shelf != .series {
+                                    Picker("排序", selection: sortSelection) {
+                                        ForEach(["最近阅读", "书名", "作者", "格式", "手动"], id: \.self) { Text(localized($0)).tag($0) }
+                                    }
+                                    if canFilterByFormat {
+                                        Picker("格式", selection: formatSelection) {
+                                            Text("全部格式").tag(ReaderFormat?.none)
+                                            ForEach(availableFormats, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                                        }
+                                    }
+                                }
+                            }.fixedSize()
+                        }
+                        if !picked.isEmpty {
+                            HStack {
+                                Text("已选 \(picked.count) 本")
+                                collectionMenu(for: picked)
+                                Button("取消选择") { selections[shelf ?? .home] = nil }
+                            }
+                        }
+                        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text("搜索关键词：\(query)").font(.callout).foregroundStyle(.secondary)
+                        }
+                        if books.isEmpty {
+                            ContentUnavailableView(
+                                LocalizedStringKey(query.isEmpty ? "这里还没有书籍" : "没有匹配的书籍"),
+                                systemImage: query.isEmpty ? "books.vertical" : "magnifyingglass"
+                            )
+                            if store.books.isEmpty {
+                                Button("导入文件…") { chooseBooks() }.frame(maxWidth: .infinity)
+                            }
+                        } else if shelf == .status(.finished) && sort == "最近阅读" && query.isEmpty {
+                            ForEach(finishedSections(books), id: \.month) { section in
+                                Text(section.month?.formatted(.dateTime.year().month(.wide)) ?? "未记录日期")
+                                    .font(.headline).accessibilityAddTraits(.isHeader)
+                                bookRows(section.books, order: order)
+                            }
+                        } else {
+                            bookRows(books, order: order)
+                        }
+                    }
+                    .padding(20)
+                }
+                .scrollPosition(id: $visibleBook, anchor: .top)
+            }
+        }
+    }
+
+    private var shelfColumns: [GridItem] {
+        let spacing: CGFloat = shelfWidth < 520 ? 14 : 22
+        let count = HomeShelf.columnCount(width: shelfWidth, theme: palette, spacing: spacing)
+        let column = GridItem(.flexible(minimum: 0), spacing: spacing, alignment: .top)
+        return Array(repeating: column, count: count)
+    }
+
+    private var seriesOverview: some View {
+        let groups = matchingSeries
+        let booksByID = Dictionary(uniqueKeysWithValues: store.books.map { ($0.id, $0) })
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("系列").font(.title2.bold())
+                if store.isIndexingSeries { ProgressView("正在整理系列…").controlSize(.small) }
+                if groups.isEmpty && !store.isIndexingSeries {
+                    ContentUnavailableView(query.isEmpty ? "书库中还没有带系列信息的 EPUB" : "没有匹配的系列",
+                                           systemImage: query.isEmpty ? "books.vertical" : "magnifyingglass")
+                }
+                LazyVGrid(columns: shelfColumns, spacing: 24) {
+                    ForEach(groups) { group in
+                        Button { showSeries(group) } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                if let first = group.volumes.first, let book = booksByID[first.id] {
+                                    ShelfArtwork(book: book, store: store)
+                                }
+                                Text(group.name).font(.headline)
+                                if !group.author.isEmpty { Text(group.author).font(.subheadline) }
+                                Text("\(group.volumes.count) 本").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                        .focusable().focused($focusedSeries, equals: group.id)
+                        .onKeyPress(.return) {
+                            showSeries(group)
+                            return .handled
+                        }
+                    }
+                }
+            }.padding(20)
+        }
+    }
+
+    private struct FinishedSection {
+        var month: Date?
+        var books: [LibraryBook]
+    }
+
+    private func finishedSections(_ books: [LibraryBook]) -> [FinishedSection] {
+        let calendar = Calendar.current
+        let grouped = Dictionary(grouping: books) { book in
+            book.finished.flatMap { calendar.dateInterval(of: .month, for: $0)?.start }
+        }
+        return grouped.keys.sorted { ($0 ?? .distantPast) > ($1 ?? .distantPast) }.map { month in
+            FinishedSection(month: month, books: (grouped[month] ?? []).sorted {
+                if $0.finished == $1.finished { return $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+                return ($0.finished ?? .distantPast) > ($1.finished ?? .distantPast)
+            })
+        }
+    }
+
+    @ViewBuilder private func bookRows(_ books: [LibraryBook], order: [UUID]) -> some View {
+        let positions = Dictionary(uniqueKeysWithValues: (activeSeries?.volumes ?? []).compactMap { volume in
+            volume.position.map { (volume.id, $0.label) }
+        })
+        if grid {
+            LazyVGrid(columns: shelfColumns, spacing: 24) {
+                ForEach(books) { bookCard($0, order: order, seriesPosition: positions[$0.id]).id($0.id) }
+            }.scrollTargetLayout()
+        } else {
+            LazyVStack(spacing: 7) {
+                ForEach(books) { bookCard($0, order: order, seriesPosition: positions[$0.id]).id($0.id) }
+            }.scrollTargetLayout()
+        }
+    }
+
+    private var homeHeader: some View {
+        let active = continuingBooks
+        let books = HomeShelf.featured(store.books, continuing: active)
+        let layout = ContinueLayout(width: max(0, shelfWidth - 40), count: books.count)
+        let cards = layout.stacked ? AnyLayout(VStackLayout(spacing: 9)) : AnyLayout(HStackLayout(spacing: 12))
+        return VStack(alignment: .leading, spacing: 13) {
+            if let first = books.first {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(first.opened == nil ? localized("最新上架") : localized("继续阅读"))
+                        .font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if !active.isEmpty {
+                        Button { showAllContinuing() } label: {
+                            HStack(spacing: 5) {
+                                Text("全部续读")
+                                Text(active.count.formatted()).monospacedDigit()
+                                Image(systemName: "chevron.right").font(.caption.bold())
+                            }
+                        }
+                        .buttonStyle(.plain).foregroundStyle(palette.accent)
+                    }
+                }
+                HStack(spacing: 16) {
+                    cards {
+                        ForEach(books) { book in
+                            featuredCard(book, in: books, stacked: layout.stacked)
+                        }
+                    }
+                    if layout.showsAnnualCard {
+                        annualCard.frame(width: layout.goalWidth)
+                    }
+                }
+                if !layout.showsAnnualCard {
+                    Button { select(.goals) } label: {
+                        HStack {
+                            Label("阅读目标", systemImage: "clock")
+                            Spacer()
+                            if goalEnabled { Text(dailyPercent).monospacedDigit() }
+                            Image(systemName: "book").accessibilityHidden(true)
+                            Text("\(store.finishedBooks(in: thisYear).count) / \(goalAnnual) 本")
+                            Image(systemName: "chevron.right")
+                        }.padding(10).background(palette.goal, in: RoundedRectangle(cornerRadius: 7))
+                    }.buttonStyle(.plain)
+                }
+            } else {
+                annualCard.frame(maxWidth: 360)
+            }
+        }
+    }
+
+    private func showAllContinuing() {
+        formatFilters[.continuing] = nil
+        select(.continuing)
+    }
+
+    @ViewBuilder private func continueActions(_ book: LibraryBook) -> some View {
+        Button("书籍详情") { showBookDetails(book, fromContinue: true) }
+        Button("从继续阅读隐藏") { store.hideFromContinue(book.id) }
+        Button("全部续读") { showAllContinuing() }
+    }
+
+    private func featuredCard(_ book: LibraryBook, in books: [LibraryBook], stacked: Bool) -> some View {
+        let compact = books.count > 1
+        let cover: CGFloat = compact ? 62 : 88
+        let action = localized(book.opened == nil ? "开始阅读" : "继续阅读")
+        let location = book.opened == nil ? book.author : store.locationLabel(for: book.id)
+        let detail = [store.isRereading(book.id) ? localized("重读中") : book.format.rawValue, location]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+        let progress = book.opened == nil ? nil : store.progressFraction(for: book.id)
+        return Button { open(book, fromFeature: true) } label: {
+            HStack(spacing: compact ? 12 : 18) {
+                ShelfArtwork(book: book, store: store).frame(width: cover, height: cover * 1.5)
+                VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+                    Text(book.title).font(compact ? .headline : .title2.bold()).lineLimit(compact ? 1 : 2)
+                    Text(detail).font(compact ? .caption : .body).foregroundStyle(.secondary).lineLimit(1)
+                    if let progress { progressRow(progress).accessibilityHidden(true) }
+                    if compact {
+                        Label(action, systemImage: "book").font(.callout.weight(.semibold))
+                            .foregroundStyle(palette.accent).lineLimit(1).padding(.trailing, 24)
+                    } else {
+                        Text(action).fontWeight(.semibold).padding(.horizontal, 15).padding(.vertical, 7)
+                            .foregroundStyle(palette.actionInk).background(palette.accent, in: RoundedRectangle(cornerRadius: 7))
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(compact ? 12 : 14)
+            .frame(maxWidth: .infinity, minHeight: compact ? 120 : 160, alignment: .leading)
+            .background(compact && palette == .light ? palette.ink.opacity(0.035) : palette.feature,
+                        in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(action + " · " + book.title)
+        .accessibilityAction(.default) { open(book, fromFeature: true) }
+        .accessibilityValue([detail, progress?.formatted(.percent.precision(.fractionLength(0))) ?? ""]
+            .filter { !$0.isEmpty }.joined(separator: " · "))
+        .help(book.title + " · " + detail)
+        .focusable().focused($focusedContinue, equals: book.id)
+        .onMoveCommand { direction in
+            guard let index = books.firstIndex(where: { $0.id == book.id }) else { return }
+            let step: Int
+            switch direction {
+            case .left: step = -1
+            case .right: step = 1
+            case .up where stacked: step = -1
+            case .down where stacked: step = 1
+            default: return
+            }
+            guard books.indices.contains(index + step) else { return }
+            focusedContinue = books[index + step].id
+        }
+        .onKeyPress(keys: [.return, "i"], phases: .down) { press in
+            if press.key == .return, press.modifiers.isEmpty { open(book, fromFeature: true); return .handled }
+            if press.key == "i", press.modifiers == .command {
+                showBookDetails(book, fromContinue: true)
+                return .handled
+            }
+            return .ignored
+        }
+        .contextMenu { continueActions(book) }
+        .overlay(alignment: .bottomTrailing) {
+            Menu { continueActions(book) } label: { Label("书籍操作", systemImage: "ellipsis") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).labelStyle(.iconOnly).fixedSize()
+                .accessibilityLabel(localized("书籍操作") + " · " + book.title)
+                .padding(12)
+        }
+    }
+
+    private func progressRow(_ fraction: Double) -> some View {
+        HStack {
+            ProgressView(value: min(1, max(0, fraction))).progressViewStyle(.linear)
+            Text(fraction.formatted(.percent.precision(.fractionLength(0)))).font(.caption).monospacedDigit()
+        }
+    }
+
+    private func showBookDetails(_ book: LibraryBook, fromContinue: Bool = false) {
+        detailFocus = (book.id, fromContinue)
+        detailBook = book
+    }
+
+    private func restoreDetailFocus() {
+        guard let focus = detailFocus else { return }
+        detailFocus = nil
+        DispatchQueue.main.async {
+            if focus.fromContinue { focusedContinue = focus.book }
+            else { focusedBook = focus.book }
+        }
+    }
+
+    private func collectionMenu(for books: [UUID]) -> some View {
+        Menu("加入收藏") {
+            ForEach(store.collections) { collection in
+                Button(collection.name) { store.addToCollection(collection.id, books: books) }
+            }
+        }
+        .disabled(store.collections.isEmpty)
+    }
+
+    private func activate(_ book: LibraryBook, in order: [UUID], modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)) {
+        let key = shelf ?? .home
+        var selection = selections[key] ?? ShelfSelection()
+        if modifiers.contains(.shift), let anchor = selection.anchor,
+           let start = order.firstIndex(of: anchor), let end = order.firstIndex(of: book.id) {
+            let range = order[min(start, end)...max(start, end)]
+            if !modifiers.contains(.command) { selection.books.removeAll() }
+            selection.books.formUnion(range)
+        } else if modifiers.contains(.command) || modifiers.contains(.shift) {
+            if !selection.books.insert(book.id).inserted { selection.books.remove(book.id) }
+            selection.anchor = book.id
+        } else {
+            selection.books.removeAll()
+            selection.anchor = book.id
+            open(book)
+        }
+        selections[key] = selection
+    }
+
+    private var thisYear: Int { Calendar(identifier: .gregorian).component(.year, from: .now) }
+    private var dailyPercent: String {
+        let duration = store.readingSeconds[LibraryStore.dayKey(.now), default: 0]
+        return (duration / Double(max(1, goalMinutes) * 60)).formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    private var annualCard: some View {
+        let count = store.finishedBooks(in: thisYear).count
+        return Button { select(.goals) } label: {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack { Text("阅读目标").font(.headline); Spacer(); Image(systemName: "chevron.right") }
+                HStack(spacing: 16) {
+                    Image(systemName: "book").font(.title).foregroundStyle(palette.accent)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("\(count) / \(goalAnnual) 本").font(.title2.bold())
+                        progressRow(Double(count) / Double(max(1, goalAnnual)))
+                    }
+                }
+            }.padding(20).background(palette.goal, in: RoundedRectangle(cornerRadius: 9))
+        }.buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("阅读目标")
+        .accessibilityValue("\(count) / \(goalAnnual)")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var goalsPage: some View {
+        let books = store.finishedBooks(in: thisYear)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("阅读目标").font(.largeTitle.bold())
+                Toggle("启用阅读计时", isOn: $goalEnabled)
+                Toggle("将 PDF 计入阅读时间", isOn: $includePDF).disabled(!goalEnabled)
+                Stepper("每天 \(goalMinutes) 分钟", value: $goalMinutes, in: 1...1440)
+                Stepper("每年 \(goalAnnual) 本", value: $goalAnnual, in: 1...1000)
+                Text("最近七天").font(.title2.bold())
+                ForEach(store.readingGoalWeek(), id: \.day) { day in
+                    HStack {
+                        Text(day.day.formatted(.dateTime.month().day())).frame(width: 75, alignment: .leading)
+                        ProgressView(value: min(1, day.seconds / Double(max(1, day.targetMinutes) * 60)))
+                        Text("\(Int(day.seconds / 60)) / \(day.targetMinutes) 分钟").monospacedDigit()
+                    }
+                }
+                Text("今年读完 \(books.count) / \(goalAnnual) 本").font(.title2.bold())
+                ForEach(Array(books.prefix(expandedYear ? books.count : 6))) { book in
+                    HStack {
+                        Button(book.title) { open(book) }.buttonStyle(.link)
+                        Spacer()
+                        Button("编辑完成日期…") {
+                            finishedDate = book.finished ?? .now
+                            editingFinishedBook = book
+                        }
+                    }
+                }
+                if books.count > 6 { Button(expandedYear ? localized("收起") : localized("展开更多")) { expandedYear.toggle() } }
+            }.padding(24).frame(maxWidth: 720, alignment: .leading)
+        }
+    }
+
+    private var todayBadge: some View {
+        Text("今日上架").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 2)
+            .foregroundStyle(palette.actionInk).background(palette.badge, in: Capsule()).padding(.top, 6)
+    }
+
+    private func statusLine(_ book: LibraryBook) -> String {
+        let count = store.completedRereadCount(for: book.id)
+        var parts = [localized(store.isRereading(book.id) ? "重读中" : book.status.rawValue)]
+        if count > 0 { parts.append(localized("已重读") + " × " + String(count)) }
+        if let percent = store.progressFraction(for: book.id) {
+            parts.append(percent.formatted(.percent.precision(.fractionLength(0))))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func bookCard(_ book: LibraryBook, order: [UUID], seriesPosition: String?) -> some View {
+        let highlighted = selectedBooks.contains(book.id)
+        let showArrival = (shelf == .home || shelf == .all || shelf == nil) && book.isNewImport(at: date)
+        let dragIDs = highlighted ? order.filter { selectedBooks.contains($0) } : [book.id]
+        return Button { activate(book, in: order) } label: {
+            HStack(spacing: 14) {
+                if !grid { ShelfArtwork(book: book, store: store).frame(width: 48, height: 72) }
+                VStack(alignment: .leading, spacing: 5) {
+                    if grid {
+                        ShelfArtwork(book: book, store: store).padding(.horizontal, 7)
+                            .overlay(alignment: .topLeading) { if showArrival { todayBadge } }
+                            .padding(.bottom, 6)
+                    }
+                    HStack {
+                        Text(book.title).font(.headline).lineLimit(2)
+                        if !grid && showArrival { todayBadge }
+                    }
+                    HStack(spacing: 6) {
+                        Text(book.format.rawValue).font(.caption2.bold()).padding(.horizontal, 4).padding(.vertical, 2)
+                            .background(palette.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 3))
+                        if !book.author.isEmpty { Text(book.author).lineLimit(1) }
+                        if let seriesPosition { Text("卷 \(seriesPosition)").monospacedDigit() }
+                    }.font(.caption)
+                    Text(statusLine(book)).padding(.trailing, 23).font(.caption).foregroundStyle(contrast == .increased ? palette.ink : palette.ink.opacity(0.78))
+                    if shelf == .status(.finished), let finished = book.finished {
+                        Text(finished.formatted(date: .abbreviated, time: .omitted)).font(.caption)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(5).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay {
+            if highlighted { RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor, lineWidth: 2).allowsHitTesting(false) }
+        }
+        .focusable().focused($focusedBook, equals: book.id)
+        .onKeyPress(keys: [.return, .space, "a", "i", .upArrow, .downArrow], phases: .down) { press in
+            if press.key == "a", press.modifiers == .command {
+                selections[shelf ?? .home] = ShelfSelection(books: Set(order), anchor: book.id)
+                return .handled
+            }
+            if press.key == .space, press.modifiers.isEmpty || press.modifiers == .shift {
+                activate(book, in: order, modifiers: press.modifiers == .shift ? .shift : .command)
+                return .handled
+            }
+            if press.key == .return, press.modifiers.isEmpty {
+                open(book)
+                return .handled
+            }
+            guard press.modifiers == .command else { return .ignored }
+            if press.key == "i", selectedBooks.count <= 1 {
+                showBookDetails(book)
+                return .handled
+            }
+            guard press.key != "i", shelf != .series, sort == "手动", query.isEmpty, formatFilter == nil, selectedBooks.count <= 1,
+                  let index = order.firstIndex(of: book.id) else { return .ignored }
+            moveBook(from: index, by: press.key == .upArrow ? -1 : 1)
+            return .handled
+        }
+        .accessibilityAddTraits(highlighted ? [.isSelected] : [])
+        .onDrag { NSItemProvider(object: dragIDs.map(\.uuidString).joined(separator: "\n") as NSString) }
+        .contextMenu { bookActions(book, order: order, dragIDs: dragIDs) }
+        .overlay(alignment: .bottomTrailing) {
+            Menu { bookActions(book, order: order, dragIDs: dragIDs) } label: {
+                Image(systemName: "ellipsis").frame(width: 22, height: 20)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("书籍操作").help(book.title)
+        }
+    }
+
+    @ViewBuilder private func bookActions(_ book: LibraryBook, order: [UUID], dragIDs: [UUID]) -> some View {
+        if dragIDs.count > 1 { collectionMenu(for: dragIDs) }
+        Button("书籍详情") { showBookDetails(book) }
+        if store.isRereading(book.id) {
+            Button("重新开始本轮") { if store.restartReread(book.id) { open(book) } }
+            Button("完成本轮重读") { store.finishReread(book.id) }
+            Button("取消本轮重读") { _ = store.cancelReread(book.id) }
+        } else if book.status == .finished {
+            Button("从头重读") { if store.startReread(book.id) { open(book) } }
+        }
+        if book.status == .finished {
+            Button("编辑完成日期…") {
+                finishedDate = book.finished ?? .now
+                editingFinishedBook = book
+            }
+        }
+        Button("编辑书籍信息…") {
+            editingTitle = book.title
+            editingAuthor = book.author
+            editingBook = book
+        }
+        Menu("阅读状态") {
+            ForEach(ReadingStatus.allCases, id: \.self) { status in
+                Button(localized(status.rawValue)) { store.setStatus(status, for: book.id) }
+            }
+        }
+        if !store.collections.isEmpty {
+            Menu("收藏") {
+                ForEach(store.collections) { collection in
+                    let hasBook = collection.books.contains(book.id)
+                    Button(hasBook ? "移出 " + collection.name : "加入 " + collection.name) {
+                        store.setCollection(collection.id, membership: book.id, included: !hasBook)
+                    }
+                }
+            }
+        }
+        if shelf != .series, query.isEmpty, formatFilter == nil, sort == "手动", order.count > 1, let index = order.firstIndex(of: book.id) {
+            Button("书架内前移") { moveBook(from: index, by: -1) }.disabled(index == 0)
+            Button("书架内后移") { moveBook(from: index, by: 1) }.disabled(index == order.count - 1)
+        }
+        if continuingBooks.contains(where: { $0.id == book.id }) {
+            Button("从继续阅读隐藏") { store.hideFromContinue(book.id) }
+        }
+    }
+
+    private func moveBook(from index: Int, by change: Int) {
+        var order = filteredBooks.map(\.id)
+        let destination = index + change
+        guard order.indices.contains(index), order.indices.contains(destination) else { return }
+        order.swapAt(index, destination)
+        if case .collection(let collection) = shelf {
+            store.setCollectionOrder(collection, order: order)
+        } else if let key = manualShelfKey {
+            store.setManualOrder(order, for: key)
+        }
+        store.setShelfDisplay(displayKey, sort: "手动")
+    }
+
+    private func select(_ shelf: Shelf) {
+        self.shelf = shelf
+    }
+
+    private func toggleSearch() {
+        if searchVisible { searchFocused = true }
+        else {
+            searchFocusOrigin = focusedBook
+            searchVisible = true
+            DispatchQueue.main.async { searchFocused = true }
+        }
+    }
+
+    private func dismissSearch() {
+        query = ""
+        searchVisible = false
+        if let origin = searchFocusOrigin {
+            DispatchQueue.main.async { focusedBook = origin }
+        }
+        searchFocusOrigin = nil
+    }
+
+    private func open(_ book: LibraryBook, fromFeature: Bool = false) {
+        if fromFeature { openedFromFeature.insert(book.id) } else { openedFromFeature.remove(book.id) }
+        openWindow(id: "reader", value: book.id)
+    }
+
+    private func chooseBooks() {
+        let panel = NSOpenPanel()
+        panel.message = "选择要导入的图书"
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.data]
+        panel.begin { response in
+            if response == .OK { importFiles(panel.urls, openAfterImport: openImportedBook) }
+        }
+    }
+
+    @discardableResult
+    private func handleOpenRequest() -> Bool {
+        let urls = delegate.consumeFiles()
+        let usePanel = delegate.consumeImportRequest()
+        let book = delegate.consumeLibraryBook()
+        if !urls.isEmpty { importFiles(urls, openAfterImport: true) }
+        if usePanel { chooseBooks() }
+        if let book, !searchFocused, shelf != .sources, shelf != .downloads, shelf != .goals,
+           filteredBooks.contains(where: { $0.id == book }) {
+            Task { @MainActor in
+                await Task.yield()
+                if shelf == .home, openedFromFeature.contains(book), featuredBooks.contains(where: { $0.id == book }) {
+                    focusedContinue = book
+                } else if focusedContinue != book, focusedBook != book {
+                    visibleBook = book
+                    focusedBook = book
+                }
+            }
+        }
+        return usePanel || !urls.isEmpty || book != nil
+    }
+
+    private func importDroppedFiles(_ providers: [NSItemProvider]) -> Bool {
+        for provider in providers {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                if let url, url.isFileURL {
+                    Task { @MainActor in importFiles([url], openAfterImport: openImportedBook && providers.count == 1) }
+                }
+            }
+        }
+        return !providers.isEmpty
+    }
+
+    private func addDroppedBooks(_ providers: [NSItemProvider], to collection: UUID) -> Bool {
+        for provider in providers {
+            _ = provider.loadObject(ofClass: String.self) { value, _ in
+                if let value {
+                    let ids = value.split(whereSeparator: \.isNewline).compactMap { UUID(uuidString: String($0)) }
+                    Task { @MainActor in store.addToCollection(collection, books: ids) }
+                }
+            }
+        }
+        return !providers.isEmpty
+    }
+
+    private func importFiles(_ urls: [URL], openAfterImport: Bool) {
+        imports += urls.count
+        Task {
+            var errors: [String] = []
+            for url in urls {
+                do {
+                    let book = try await store.importBook(url)
+                    if openAfterImport { open(book) }
+                } catch { errors.append(url.lastPathComponent + "：" + error.localizedDescription) }
+                imports -= 1
+            }
+            if !errors.isEmpty { store.errorMessage = errors.joined(separator: "\n") }
+        }
+    }
+}

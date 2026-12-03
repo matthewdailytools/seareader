@@ -11,7 +11,7 @@ const models = {
 };
 const languages = new Set(['zh', 'en', 'ja']);
 
-export function registerTranslation(register, cacheDir) {
+export function registerTranslation(register, cacheDir, { onProgress } = {}) {
   let active;
   register('translation:run', (id, source, target, text, install) => {
     if (active) throw new Error('请等待当前翻译任务结束');
@@ -23,12 +23,15 @@ export function registerTranslation(register, cacheDir) {
     const route = direct ? [direct] : [models[source + ':en'], models['en:' + target]];
     const worker = new Worker(new URL('./translation-worker.mjs', import.meta.url), {
       execArgv: [],
-      workerData: { cacheDir, route, install, text: install ? '' : text }
+      workerData: { cacheDir, route, install, text: install ? '' : text, reportProgress: Boolean(onProgress) }
     });
     active = { id, worker };
     return new Promise((resolve, reject) => {
       let result;
-      worker.once('message', value => { result = value; });
+      worker.on('message', value => {
+        if (typeof value === 'string') result = value;
+        else if (value?.progress) onProgress?.(value.progress);
+      });
       worker.once('error', error => {
         const reason = error.message;
         if (!install && /local.file|cache|remote models/i.test(reason)) {

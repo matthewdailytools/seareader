@@ -1,0 +1,255 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0000000000000000000000C8 /* Documents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000064 /* Documents.swift */; };
+		0000000000000000000000C9 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000065 /* LibraryStore.swift */; };
+		0000000000000000000000CA /* ReaderSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000066 /* ReaderSettings.swift */; };
+		0000000000000000000000CB /* ReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000067 /* ReaderView.swift */; };
+		0000000000000000000000CC /* ReadingTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000068 /* ReadingTools.swift */; };
+		0000000000000000000000CD /* SeaReaderApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000069 /* SeaReaderApp.swift */; };
+		0000000000000000000000CE /* SourceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006A /* SourceViews.swift */; };
+		0000000000000000000000CF /* Subscriptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006B /* Subscriptions.swift */; };
+		0000000000000000000000D0 /* WindowsMigration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006C /* WindowsMigration.swift */; };
+		0000000000000000000000D1 /* ReaderNavigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006D /* ReaderNavigator.swift */; };
+		0000000000000000000000D2 /* ReaderNavigatorDivider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006E /* ReaderNavigatorDivider.swift */; };
+		DF0337C3968440DDECCAD414 /* LibraryAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D2A70D4FC28E3A4B6DE643; };
+		76346A16C804D634616BBAC1 /* LibraryCovers.png in Resources */ = {isa = PBXBuildFile; fileRef = F3C0A9E7DE0FFC9148E0CA1B; };
+		2A33D3BA5082CB815F3D5A4C /* ReadingProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 014A51BC50CCE1729B6A82BA; };
+		4338F3712BD3DDB56CABE23C /* WindowsReadingData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D5ACBC13838320B3A756E0; };
+		19BF3899D0C562647F89F014 /* KindleFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 347645C4FB5613B82BC51515; };
+		6813FFBFA184DE94558D03AA /* en.lproj in Resources */ = {isa = PBXBuildFile; fileRef = 8084B7B7AB095766A7E96776; };
+		A2296CD2C76CC6EC74A93C64 /* ja.lproj in Resources */ = {isa = PBXBuildFile; fileRef = 69400D6EB0A6FC0396D9A745; };
+		7DA5311234BE92CA05705548 /* zh-Hans.lproj in Resources */ = {isa = PBXBuildFile; fileRef = 3B35F1AF45D49A4514B04D6A; };
+		EE42AE18CEFE6798389B98F7 /* ReaderVerticalSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43FD4D96CEF553C36F7969E9; };
+		0CFA784522AF1DF4B3242DFC /* FixedViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FB8F893367000946878AB2E; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		000000000000000000000064 /* Documents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Documents.swift; sourceTree = "<group>"; };
+		000000000000000000000065 /* LibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryStore.swift; sourceTree = "<group>"; };
+		000000000000000000000066 /* ReaderSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderSettings.swift; sourceTree = "<group>"; };
+		000000000000000000000067 /* ReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderView.swift; sourceTree = "<group>"; };
+		000000000000000000000068 /* ReadingTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingTools.swift; sourceTree = "<group>"; };
+		000000000000000000000069 /* SeaReaderApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeaReaderApp.swift; sourceTree = "<group>"; };
+		00000000000000000000006A /* SourceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceViews.swift; sourceTree = "<group>"; };
+		00000000000000000000006B /* Subscriptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Subscriptions.swift; sourceTree = "<group>"; };
+		00000000000000000000006C /* WindowsMigration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowsMigration.swift; sourceTree = "<group>"; };
+		000000000000000000000008 /* SeaReader.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = SeaReader.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		00000000000000000000000F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		00000000000000000000006D /* ReaderNavigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderNavigator.swift; sourceTree = "<group>"; };
+		00000000000000000000006E /* ReaderNavigatorDivider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderNavigatorDivider.swift; sourceTree = "<group>"; };
+		D3D2A70D4FC28E3A4B6DE643 /* LibraryAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryAppearance.swift; sourceTree = "<group>"; };
+		F3C0A9E7DE0FFC9148E0CA1B /* LibraryCovers.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = ../../SeaReader.Native/Assets/LibraryCovers.png; sourceTree = "<group>"; };
+		014A51BC50CCE1729B6A82BA /* ReadingProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingProgress.swift; sourceTree = "<group>"; };
+		A5D5ACBC13838320B3A756E0 /* WindowsReadingData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowsReadingData.swift; sourceTree = "<group>"; };
+		347645C4FB5613B82BC51515 /* KindleFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KindleFormat.swift; sourceTree = "<group>"; };
+		8084B7B7AB095766A7E96776 /* en.lproj */ = {isa = PBXFileReference; lastKnownFileType = folder; path = ../en.lproj; sourceTree = "<group>"; };
+		69400D6EB0A6FC0396D9A745 /* ja.lproj */ = {isa = PBXFileReference; lastKnownFileType = folder; path = ../ja.lproj; sourceTree = "<group>"; };
+		3B35F1AF45D49A4514B04D6A /* zh-Hans.lproj */ = {isa = PBXFileReference; lastKnownFileType = folder; path = ../zh-Hans.lproj; sourceTree = "<group>"; };
+		43FD4D96CEF553C36F7969E9 /* ReaderVerticalSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderVerticalSurface.swift; sourceTree = "<group>"; };
+		2FB8F893367000946878AB2E /* FixedViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixedViewport.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		000000000000000000000002 = {isa = PBXGroup; children = (000000000000000000000003, 00000000000000000000000F, 000000000000000000000004); sourceTree = "<group>"; };
+		000000000000000000000003 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				43FD4D96CEF553C36F7969E9 /* ReaderVerticalSurface.swift */,
+				2FB8F893367000946878AB2E /* FixedViewport.swift */,
+				3B35F1AF45D49A4514B04D6A /* zh-Hans.lproj */,
+				69400D6EB0A6FC0396D9A745 /* ja.lproj */,
+				8084B7B7AB095766A7E96776 /* en.lproj */,
+				347645C4FB5613B82BC51515 /* KindleFormat.swift */,
+				A5D5ACBC13838320B3A756E0 /* WindowsReadingData.swift */,
+				014A51BC50CCE1729B6A82BA /* ReadingProgress.swift */,
+				F3C0A9E7DE0FFC9148E0CA1B /* LibraryCovers.png */,
+				D3D2A70D4FC28E3A4B6DE643 /* LibraryAppearance.swift */,
+				000000000000000000000064 /* Documents.swift */,
+				000000000000000000000065 /* LibraryStore.swift */,
+				000000000000000000000066 /* ReaderSettings.swift */,
+				000000000000000000000067 /* ReaderView.swift */,
+				000000000000000000000068 /* ReadingTools.swift */,
+				000000000000000000000069 /* SeaReaderApp.swift */,
+				00000000000000000000006A /* SourceViews.swift */,
+				00000000000000000000006B /* Subscriptions.swift */,
+				00000000000000000000006C /* WindowsMigration.swift */,
+				00000000000000000000006D /* ReaderNavigator.swift */,
+				00000000000000000000006E /* ReaderNavigatorDivider.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		000000000000000000000004 /* Products */ = {isa = PBXGroup; children = (000000000000000000000008); name = Products; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000000000005 /* SeaReader */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 00000000000000000000000B;
+			buildPhases = (000000000000000000000006, 000000000000000000000007, 00000000000000000000008A);
+			buildRules = ();
+			dependencies = ();
+			name = SeaReader;
+			productName = SeaReader;
+			productReference = 000000000000000000000008;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 00000000000000000000000A;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = ("zh-Hans", en, ja, Base);
+			mainGroup = 000000000000000000000002;
+			productRefGroup = 000000000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (000000000000000000000005);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+        000000000000000000000007 = {
+            isa = PBXResourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+				7DA5311234BE92CA05705548 /* zh-Hans.lproj in Resources */,
+				A2296CD2C76CC6EC74A93C64 /* ja.lproj in Resources */,
+				6813FFBFA184DE94558D03AA /* en.lproj in Resources */,
+				76346A16C804D634616BBAC1 /* LibraryCovers.png in Resources */,
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+        00000000000000000000008A /* Kindle reader */ = {
+            isa = PBXShellScriptBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            inputPaths = ("$(SRCROOT)/stage-kindle.sh", "$(SRCROOT)/../kindle/GPL-3.0.txt");
+            name = "Kindle reader";
+            outputPaths = (
+                "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Kindle/mobitool",
+                "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Kindle/libmobi.dylib",
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+            shellPath = /bin/bash;
+            shellScript = "set -eu\n/bin/bash \"$SRCROOT/stage-kindle.sh\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Kindle\" \"$ARCHS\"\n";
+        };
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		000000000000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EE42AE18CEFE6798389B98F7 /* ReaderVerticalSurface.swift in Sources */,
+				0CFA784522AF1DF4B3242DFC /* FixedViewport.swift in Sources */,
+				19BF3899D0C562647F89F014 /* KindleFormat.swift in Sources */,
+				4338F3712BD3DDB56CABE23C /* WindowsReadingData.swift in Sources */,
+				2A33D3BA5082CB815F3D5A4C /* ReadingProgress.swift in Sources */,
+				DF0337C3968440DDECCAD414 /* LibraryAppearance.swift in Sources */,
+				0000000000000000000000C8 /* Documents.swift in Sources */,
+				0000000000000000000000C9 /* LibraryStore.swift in Sources */,
+				0000000000000000000000CA /* ReaderSettings.swift in Sources */,
+				0000000000000000000000CB /* ReaderView.swift in Sources */,
+				0000000000000000000000CC /* ReadingTools.swift in Sources */,
+				0000000000000000000000CD /* SeaReaderApp.swift in Sources */,
+				0000000000000000000000CE /* SourceViews.swift in Sources */,
+				0000000000000000000000CF /* Subscriptions.swift in Sources */,
+				0000000000000000000000D0 /* WindowsMigration.swift in Sources */,
+				0000000000000000000000D1 /* ReaderNavigator.swift in Sources */,
+				0000000000000000000000D2 /* ReaderNavigatorDivider.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		00000000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = macosx;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+			name = Debug;
+		};
+		00000000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = macosx;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		00000000000000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				OTHER_LDFLAGS = ("$(inherited)", "-lsqlite3", "-lz");
+				PRODUCT_BUNDLE_IDENTIFIER = com.matthewdailytools.seareader.macos.debug;
+				PRODUCT_NAME = SeaReader;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		000000000000000000000010 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				OTHER_LDFLAGS = ("$(inherited)", "-lsqlite3", "-lz");
+				PRODUCT_BUNDLE_IDENTIFIER = com.matthewdailytools.seareader.macos;
+				PRODUCT_NAME = SeaReader;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		00000000000000000000000A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (00000000000000000000000C, 00000000000000000000000D);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		00000000000000000000000B = {
+			isa = XCConfigurationList;
+			buildConfigurations = (00000000000000000000000E, 000000000000000000000010);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 000000000000000000000001 /* Project object */;
+}

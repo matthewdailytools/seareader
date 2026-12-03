@@ -1,0 +1,151 @@
+PASS Import plain.txt
+PASS Import valid.epub
+PASS Import fixed.epub
+PASS Import text.pdf
+PASS Import story.fb2
+PASS Import story.fb2.zip
+PASS Import site.html
+PASS Import site.xhtml
+PASS Import text.docx
+PASS Import book.odt
+PASS Import panels.cbz
+PASS No database write failures
+PASS EPUB metadata and printed pagination
+PASS Fixed EPUB geometry and direction
+PASS PDF indexes physical pages
+PASS ODT metadata, headings and whitespace
+PASS CBZ natural page ordering, image geometry and OCR source
+PASS New import badge expires at 24 hours
+PASS New import group leads and does not change manual ordering
+PASS Home temporarily promotes arrivals without rewriting manual ranks
+PASS Home shelf columns match 6/5/6 at desktop width and two at compact width
+PASS Library follows system appearance unless explicitly overridden
+PASS An older unopened recommendation is independent of today's badge
+PASS Empty and finished-only shelves do not invent progress
+PASS All four active books include rereading, homepage exposes only the newest three
+PASS Three visible resume cards share wide space, keep all titles at medium width and stack on narrow windows
+PASS Renamed EPUB with PDF suffix keeps its identity, format and first import date
+PASS Duplicate import reuses the library record
+PASS Independent shelf preferences survive restart
+PASS SQLite restores reading data
+PASS Backup merge is idempotent
+PASS Windows migration resolves books, position, bookmarks, OCR, and collections
+PASS Windows CRLF UTF-16 offsets and reading status survive migration
+PASS RSS enclosure and OPDS acquisition parse
+PASS HTTP failure enters retryable state
+PASS Download retry writes the file
+PASS Completed URL is reused
+PASS Unexpected HTML cannot become a book download
+PASS Download and subscriptions survive restart
+PASS RSS plain.txt · HTTP 200 text/plain · 31 matching bytes · preview/import/open TXT · 1 reading units
+PASS RSS valid.epub · HTTP 200 application/epub+zip · 2469 matching bytes · preview/import/open EPUB · 3 reading units
+PASS RSS fixed.epub · HTTP 200 application/epub+zip · 1001 matching bytes · preview/import/open EPUB · 1 reading units
+PASS RSS text.pdf · HTTP 200 application/pdf · 877 matching bytes · preview/import/open PDF · 2 reading units
+PASS RSS story.fb2 · HTTP 200 application/x-fictionbook+xml · 240 matching bytes · preview/import/open FB2 · 1 reading units
+PASS RSS story.fb2.zip · HTTP 200 application/zip · 282 matching bytes · preview/import/open FB2 · 1 reading units
+PASS RSS site.html · HTTP 200 text/html · 106 matching bytes · preview/import/open HTML · 1 reading units
+PASS RSS site.xhtml · HTTP 200 application/xhtml+xml · 118 matching bytes · preview/import/open HTML · 1 reading units
+PASS RSS text.docx · HTTP 200 application/vnd.openxmlformats-officedocument.wordprocessingml.document · 383 matching bytes · preview/import/open DOCX · 1 reading units
+PASS RSS book.odt · HTTP 200 application/vnd.oasis.opendocument.text · 682 matching bytes · preview/import/open ODT · 1 reading units
+PASS RSS panels.cbz · HTTP 200 application/vnd.comicbook+zip · 508 matching bytes · preview/import/open CBZ · 2 reading units
+PASS RSS 11/11 supported import variants
+PASS OPDS next page and catalog navigation
+PASS RSS distinguishes an empty item, unique attachment and webpage
+PASS RSS slow.txt leaves no completed file or new book
+PASS RSS interrupted.txt leaves no completed file or new book
+PASS RSS oversize.txt leaves no completed file or new book
+PASS Repeated import and download cleanup preserve the readable library copy
+PASS EPUB3/Calibre series metadata, real volumes 1/2/10, separate same-name groups, persisted legacy-library enrichment and safe next-volume selection
+PASS Published Windows v1 minimum sample matches the abc digest without fabricating reading data
+PASS Windows v1 rejects unrelated book references and out-of-range percentages without writing
+PASS Windows v1 shape including explicit nullable fields and fractional export date
+PASS Windows exchange preview validates and writes nothing
+PASS Windows v1 exact TXT/PDF positions, rectangle, marks and OCR restore idempotently
+PASS Windows v1 collection references, goals, history and local theme boundary
+PASS Windows v1 opaque EPUB position is retained without approximate progress
+PASS Windows restore keeps authored local location, same-page OCR, daily time and preferences
+PASS macOS export follows Windows v1 and round-trips opaque positions and system reader theme
+PASS Windows restore reports absent books while matching identical content
+PASS macOS → Windows-v1 → macOS restores new exact native TXT offset and rounds
+PASS Windows restore excludes a matching catalog entry without its managed original
+PASS Windows v1 invalid version, duplicate escaped key and unknown key leave state untouched
+PASS Windows v1 write failure rolls back progress, state, collections, and goals
+PASS Reread starts from beginning and preserves prior history
+PASS Active reread protects a fresh position on repeated import
+PASS Reread restart and cancel preserve completed count and prior reading position
+PASS Reread counts explicitly completed round once and annual title stays unique
+PASS Windows Gregorian day conversion covers year one, leap century, common century and maximum
+PASS Annual reading goal counts all seven distinct completed books
+PASS Moving a completion across years updates both annual lists after reopen
+PASS Starting and completing a reread never doubles an annual title
+PASS Reopened reread counts one completed round and the same six current-year titles
+PASS Daily goal progress uses the recorded target for each day
+PASS Updating today’s goal preserves historical targets and both durations after reopen
+PASS Active timer splits local midnight and keeps the sampled target
+PASS Active timer drops long gaps and changed wall clock
+PASS Active timer caps five-minute idle, resumes on interaction and stops in background
+PASS Windows 246 pinch shrinks and enlarges both original pages and reflow text
+PASS Reader turns once on a dominant trackpad swipe and ignores momentum
+PASS Reader ignores ambiguous and cancelled gestures, then accepts a new swipe and a mouse-wheel step
+PASS Vertical scrolling follows writing direction and wheel down advances either direction
+PASS A stroke reaching the edge cannot skip into the next chapter
+PASS Fresh edge swipe crosses once and suppresses inertia on the replacement surface
+PASS Cancellation, reversal, diagonal motion and short travel cannot turn chapters
+PASS A mouse wheel detent crosses a short chapter
+PASS Zoomed pages pan natively and only hand off a fresh outward swipe at either axis boundary
+PASS Reader opens quiet, with a compact toolbar and no pinned rail on narrow windows
+PASS Reader keyboard reveal, Escape, and edge hover leave the paper reservations fixed
+PASS Reader theme follows shared settings or preserves an independent legacy paper choice
+PASS Chapter progress comes from source anchors and skips the preface before the first anchor
+PASS Folio combines spread and chapter progress without inventing unavailable counts
+PASS Opening the directory uses a temporary pane
+PASS Pinned type and width restore per book, including after a narrow window
+PASS Detached windows stay session-local and retain their placement when switching kind
+PASS Closing the dock clears its restore preference
+PASS Native separator actions resize by sixteen points
+PASS RSS uses the enclosure filename for untitled items and the MIME type for extensionless XHTML
+PASS Reader leaves keyboard scrolling unhandled without a viewport
+PASS Reader keyboard moves the native viewport by line, screen, and horizontal pan
+PASS Reader detects the native scroll tail only while the viewport reaches the end
+PASS Native chapter boundaries distinguish the middle, the end and a short chapter
+PASS Reader search publishes ordered matches across chapters, chunk boundaries, and OCR
+PASS Search IDs survive reruns and page queries accept full-width digits
+PASS Search resumes from its limit without skipping or repeating matches
+PASS Search resumes inside OCR and only offers more when an extra hit exists
+PASS Cancelling reader search terminates its worker
+PASS TXT outlines preserve Windows chapter nesting and original UTF-16 offsets
+PASS Large TXT uses a bounded preview around the original UTF-16 position
+PASS Large CRLF and emoji TXT paginates in contiguous batches through the final offset
+PASS Fixed sheets retain pinch focus, pan and mixed-size continuous position across resize and navigation
+PASS PDFKit preserves pinch focus, pan, resize, continuous and facing restoration with SQLite round trip
+PASS Each reader owns a separate detached window
+PASS Changing navigator kind while detached preserves the child window
+PASS A detached focus request does not duplicate or transfer the window
+PASS Recall removes only its owner's child without reporting an external close
+PASS Detaching after recall creates a new child
+PASS Closing the child reports its own close and leaves the other reader intact
+PASS Closing the reader tears down its detached child without a second close callback
+PASS FMT-04 harbor-notes.txt TXT 1 units
+PASS FMT-04 harbor-notes.epub EPUB 2 units
+PASS FMT-04 harbor-notes.pdf PDF 2 units
+PASS FMT-04 harbor-notes.fb2 FB2 2 units
+PASS FMT-04 harbor-notes.fb2.zip FB2 2 units
+PASS FMT-04 harbor-notes.html HTML 2 units
+PASS FMT-04 harbor-notes.xhtml HTML 2 units
+PASS FMT-04 harbor-notes.docx DOCX 2 units
+PASS FMT-04 harbor-notes.odt ODT 2 units
+PASS FMT-04 harbor-notes.cbz CBZ 3 units
+PASS FMT-04 kindle-cp1252.mobi MOBI 1 units
+PASS FMT-04 kindle-ncx.azw MOBI 3 units
+PASS FMT-04 kindle-ncx.prc MOBI 3 units
+PASS FMT-04 kindle-kf8.azw3 AZW3 1 units
+PASS FMT-04 kindle-print-replica.azw4 AZW4 2 units
+PASS FMT-04 byte identity, saved positions, bad file and DRM errors
+PASS FMT-01a eight decoded encodings with exact CRLF text and TXT contents offset
+PASS FMT-02a/b mixed spine, ruby, upright digits, cross-spine link, keyword and saved offset
+PASS FMT-02c fixed geometry, printed offsets, link destination and footnote model
+PASS FMT-03 text PDF selection and scanned PDF Vision recognition, search, reopen and clear
+PASS FMT-01a large-wrapped-14mib.txt import=116ms decode=47ms open-to-preview=54ms first-batch=69ms open-to-stable=29470ms pages=16276
+PASS FMT-01a large-single-line-14mib.txt import=145ms decode=47ms open-to-preview=50ms first-batch=55ms open-to-stable=7160ms pages=10835
+PASS FMT-02b WebKit vertical-rl pages=10 step=191 exact=1720 spread coverage, focus, resize and continuous edges
+PASS FMT-02b WebKit vertical-lr pages=10 step=181 exact=1710 spread coverage, focus, resize and continuous edges
