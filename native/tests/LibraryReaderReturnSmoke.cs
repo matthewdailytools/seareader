@@ -924,6 +924,12 @@ internal static partial class ReaderStartupSpreadSmoke
                 target.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, target));
                 menu.IsOpen = false;
                 await Wait(() => AutomationProperties.GetItemStatus(theme) == label && ReadPalette(library) == ReadPalette(library, baseColors: true) && applied(ReadPalette(library)), $"Choosing {label} updates the actual library palette", 5);
+                var rail = Named<Border>(library, "LibraryNavigationRail");
+                var sections = Named<ListBox>(library, "LibrarySections");
+                await Wait(() => rail.Background is SolidColorBrush background && sections.Foreground is SolidColorBrush foreground &&
+                    Contrast(foreground.Color, background.Color) >= 4.5 &&
+                    Contrast(foreground.Color, ((SolidColorBrush)rail.FindResource("LibrarySelection")).Color) >= 4.5,
+                    $"Navigation text remains readable on the {label} rail and its selected row", 5);
                 return ReadPalette(library);
             }
         }
@@ -961,6 +967,13 @@ internal static partial class ReaderStartupSpreadSmoke
         }
 
         static double Brightness(Color color) => (color.R * 299 + color.G * 587 + color.B * 114) / 1000d;
+
+        static double Contrast(Color first, Color second)
+        {
+            static double Luminance(Color color) => .2126 * color.ScR + .7152 * color.ScG + .0722 * color.ScB;
+            double a = Luminance(first), b = Luminance(second);
+            return (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
+        }
     }
 
     private static async Task VerifyLibraryViewRoundtrip(LibraryStore store, string profile, IReadOnlyList<BookEntry> existing)

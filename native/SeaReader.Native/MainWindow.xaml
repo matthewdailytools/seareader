@@ -9,29 +9,29 @@
         AllowDrop="True" PreviewDragOver="OnDragOver" PreviewDrop="OnDrop" PreviewKeyDown="OnKeyDown"
         Deactivated="OnReaderDeactivated" LocationChanged="OnReaderWindowLocationChanged">
     <Window.Resources>
-        <SolidColorBrush x:Key="WindowSurface" Color="#EDF1F1"/>
-        <SolidColorBrush x:Key="PaperSurface" Color="#F7FAF9"/>
-        <SolidColorBrush x:Key="ToolbarSurface" Color="#F7FAF9"/>
-        <SolidColorBrush x:Key="FloatingReaderSurface" Color="#EBF7FAF9"/>
-        <SolidColorBrush x:Key="ReaderHeaderSurface" Color="#ACFAFCFC"/>
-        <SolidColorBrush x:Key="ReaderHeaderOutline" Color="#2453676C"/>
-        <SolidColorBrush x:Key="MainInk" Color="#202F34"/>
-        <SolidColorBrush x:Key="MutedInk" Color="#53676C"/>
-        <SolidColorBrush x:Key="BorderInk" Color="#CAD7D7"/>
-        <SolidColorBrush x:Key="AccentInk" Color="#276864"/>
-        <SolidColorBrush x:Key="HoverSurface" Color="#E0ECEA"/>
-        <SolidColorBrush x:Key="ReaderNavigatorSelectionOutline" Color="#CAD7D7"/>
+        <SolidColorBrush x:Key="WindowSurface" Color="#EEEAE1"/>
+        <SolidColorBrush x:Key="PaperSurface" Color="#FAF7EF"/>
+        <SolidColorBrush x:Key="ToolbarSurface" Color="#FAF7EF"/>
+        <SolidColorBrush x:Key="FloatingReaderSurface" Color="#EBFAF7EF"/>
+        <SolidColorBrush x:Key="ReaderHeaderSurface" Color="#ACFCFAF4"/>
+        <SolidColorBrush x:Key="ReaderHeaderOutline" Color="#245C6459"/>
+        <SolidColorBrush x:Key="MainInk" Color="#272E27"/>
+        <SolidColorBrush x:Key="MutedInk" Color="#5C6459"/>
+        <SolidColorBrush x:Key="BorderInk" Color="#D7D1C3"/>
+        <SolidColorBrush x:Key="AccentInk" Color="#315743"/>
+        <SolidColorBrush x:Key="HoverSurface" Color="#E3E9DB"/>
+        <SolidColorBrush x:Key="ReaderNavigatorSelectionOutline" Color="#D7D1C3"/>
         <Thickness x:Key="ReaderInsets">32,30</Thickness>
         <Thickness x:Key="FacingReaderInsets">32,30</Thickness>
-        <SolidColorBrush x:Key="ReaderPaper" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="ReaderPaper" Color="#FFFCF5"/>
         <SolidColorBrush x:Key="ReaderBrightnessVeil" Color="#00000000"/>
-        <SolidColorBrush x:Key="ReaderLinkInk" Color="#276864"/>
-        <SolidColorBrush x:Key="ReaderPaperBorder" Color="#D5DEDF"/>
-        <SolidColorBrush x:Key="ReaderPrimaryFill" Color="#276864"/>
+        <SolidColorBrush x:Key="ReaderLinkInk" Color="#315743"/>
+        <SolidColorBrush x:Key="ReaderPaperBorder" Color="#DBD5C8"/>
+        <SolidColorBrush x:Key="ReaderPrimaryFill" Color="#315743"/>
         <SolidColorBrush x:Key="ReaderPrimaryInk" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="ReaderFieldSurface" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="ReaderFieldBorder" Color="#6B8082"/>
-        <SolidColorBrush x:Key="ReaderDisabledInk" Color="#53676C"/>
+        <SolidColorBrush x:Key="ReaderFieldSurface" Color="#FFFDF7"/>
+        <SolidColorBrush x:Key="ReaderFieldBorder" Color="#788271"/>
+        <SolidColorBrush x:Key="ReaderDisabledInk" Color="#5C6459"/>
         <StreamGeometry x:Key="SeaReaderBookGlyph">M6,11 C10,8 14,8 17,10 L17,19 C14,17 10,17 6,20 Z M17,10 C20,8 24,8 26,10 L26,19 C24,17 20,17 17,19</StreamGeometry>
         <Style TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource MainInk}"/>
@@ -124,8 +124,8 @@
             <Setter Property="Background" Value="{DynamicResource ReaderHeaderSurface}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource ReaderHeaderOutline}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="9"/>
-            <Setter Property="Padding" Value="2,1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="3,1"/>
         </Style>
         <Style x:Key="ReaderNavigatorActions" TargetType="StackPanel">
             <Setter Property="DockPanel.Dock" Value="Right"/>
@@ -355,29 +355,28 @@
               TextElement.Foreground="{DynamicResource LibraryInk}" SizeChanged="OnLibrarySizeChanged"
               IsVisibleChanged="OnLibraryVisibilityChanged">
             <Grid.Resources>
-                <SolidColorBrush x:Key="LibraryCanvas" Color="#F8F7F3"/>
-                <SolidColorBrush x:Key="LibraryRail" Color="#EEEFE8"/>
-                <SolidColorBrush x:Key="LibraryPaper" Color="#FDFCF8"/>
-                <SolidColorBrush x:Key="LibraryInk" Color="#233733"/>
-                <SolidColorBrush x:Key="LibraryQuiet" Color="#576862"/>
-                <SolidColorBrush x:Key="LibraryRule" Color="#D6DED4"/>
-                <SolidColorBrush x:Key="LibraryAccent" Color="#2E6A5E"/>
-                <SolidColorBrush x:Key="LibrarySelection" Color="#DCEBE2"/>
-                <SolidColorBrush x:Key="LibraryRecent" Color="#EEF3EA"/>
+                <SolidColorBrush x:Key="LibraryCanvas" Color="#F3EFE6"/>
+                <SolidColorBrush x:Key="LibraryPaper" Color="#FFFDF7"/>
+                <SolidColorBrush x:Key="LibraryInk" Color="#262F28"/>
+                <SolidColorBrush x:Key="LibraryQuiet" Color="#5C6459"/>
+                <SolidColorBrush x:Key="LibraryRule" Color="#DBD5C8"/>
+                <SolidColorBrush x:Key="LibraryAccent" Color="#315743"/>
+                <SolidColorBrush x:Key="LibrarySelection" Color="#E3E9DB"/>
+                <SolidColorBrush x:Key="LibraryRecent" Color="#ECEDE1"/>
                 <SolidColorBrush x:Key="LibraryOnAccent" Color="White"/>
-                <SolidColorBrush x:Key="LibraryHomeRule" Color="#CEDBD2"/>
-                <SolidColorBrush x:Key="LibraryHomeProgressTrack" Color="#D6DED4"/>
-                <SolidColorBrush x:Key="LibraryHomeSectionSurface" Color="#F9FAF4"/>
+                <SolidColorBrush x:Key="LibraryHomeRule" Color="#DAD3C4"/>
+                <SolidColorBrush x:Key="LibraryHomeProgressTrack" Color="#D7DACC"/>
+                <SolidColorBrush x:Key="LibraryHomeSectionSurface" Color="#FFFCF4"/>
                 <LinearGradientBrush x:Key="LibraryHomeSectionBridge" StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Offset="0" Color="#3E61766A"/>
-                    <GradientStop Offset=".18" Color="#2561766A"/>
-                    <GradientStop Offset=".64" Color="#1461766A"/>
-                    <GradientStop Offset="1" Color="#0861766A"/>
+                    <GradientStop Offset="0" Color="#307D6B50"/>
+                    <GradientStop Offset=".18" Color="#1E7D6B50"/>
+                    <GradientStop Offset=".64" Color="#0D7D6B50"/>
+                    <GradientStop Offset="1" Color="#007D6B50"/>
                 </LinearGradientBrush>
                 <LinearGradientBrush x:Key="LibraryHomeCanvasWash" StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Offset="0" Color="#EEF4ED"/>
-                    <GradientStop Offset=".8" Color="#F8F7F3"/>
-                    <GradientStop Offset="1" Color="#F8F7F3"/>
+                    <GradientStop Offset="0" Color="#F8F4EB"/>
+                    <GradientStop Offset=".8" Color="#F3EFE6"/>
+                    <GradientStop Offset="1" Color="#F3EFE6"/>
                 </LinearGradientBrush>
                 <ItemsPanelTemplate x:Key="LibraryRailStack">
                     <StackPanel/>
@@ -573,7 +572,7 @@
                 <Style x:Key="LibraryResumeButton" TargetType="Button" BasedOn="{StaticResource LibraryRailButton}">
                     <Setter Property="Width" Value="236"/>
                     <Setter Property="Margin" Value="0,0,8,0"/>
-                    <Setter Property="Padding" Value="10,8"/>
+                    <Setter Property="Padding" Value="12,10"/>
                     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                     <Setter Property="Background" Value="{DynamicResource LibraryRecent}"/>
                     <Setter Property="BorderBrush" Value="{DynamicResource LibraryRule}"/>
@@ -623,8 +622,8 @@
                             <Setter Property="Background" Value="{DynamicResource LibraryHomeSectionSurface}"/>
                             <Setter Property="BorderBrush" Value="{DynamicResource LibraryHomeRule}"/>
                             <Setter Property="BorderThickness" Value="1"/>
-                            <Setter Property="Padding" Value="11,9"/>
-                            <Setter Property="CornerRadius" Value="15"/>
+                            <Setter Property="Padding" Value="16,13"/>
+                            <Setter Property="CornerRadius" Value="16"/>
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
@@ -836,8 +835,8 @@
                     <Setter Property="Background" Value="{DynamicResource LibrarySelection}"/>
                     <Setter Property="BorderBrush" Value="{DynamicResource LibraryAccent}"/>
                     <Setter Property="BorderThickness" Value="1"/>
-                    <Setter Property="CornerRadius" Value="4"/>
-                    <Setter Property="Padding" Value="4,1"/>
+                    <Setter Property="CornerRadius" Value="7"/>
+                    <Setter Property="Padding" Value="6,1"/>
                     <Setter Property="HorizontalAlignment" Value="Left"/>
                     <Setter Property="Visibility" Value="Collapsed"/>
                     <Style.Triggers>
@@ -975,7 +974,18 @@
                     Background="#28000000" PreviewMouseUp="OnLibraryNavigationOutsideMouse"
                     PreviewTouchDown="OnLibraryNavigationOutsideTouch"/>
             <Border x:Name="LibraryNavigationRail" Panel.ZIndex="5" Background="{DynamicResource LibraryRail}"
+                    TextElement.Foreground="{DynamicResource LibraryInk}"
                     BorderThickness="0,0,1,0" BorderBrush="{DynamicResource LibraryRule}" Padding="14,20,14,13">
+                <Border.Resources>
+                    <SolidColorBrush x:Key="LibraryRail" Color="#203C31"/>
+                    <SolidColorBrush x:Key="LibraryPaper" Color="#2A493C"/>
+                    <SolidColorBrush x:Key="LibraryInk" Color="#F4F1E6"/>
+                    <SolidColorBrush x:Key="LibraryQuiet" Color="#C4D1C6"/>
+                    <SolidColorBrush x:Key="LibraryRule" Color="#577266"/>
+                    <SolidColorBrush x:Key="LibraryAccent" Color="#C5DDC8"/>
+                    <SolidColorBrush x:Key="LibrarySelection" Color="#3A5949"/>
+                    <SolidColorBrush x:Key="LibraryOnAccent" Color="#203C31"/>
+                </Border.Resources>
                 <DockPanel>
                     <DockPanel x:Name="LibraryNavigationHeader" DockPanel.Dock="Top" Margin="4,0,0,8" Visibility="Collapsed">
                         <Button x:Name="LibraryNavigationClose" DockPanel.Dock="Right" Content="×" Width="31" Padding="0"
@@ -1388,7 +1398,7 @@
                                                             AutomationProperties.ItemStatus="{local:LocalizedText Value={Binding Book.ReadingLabelFormatter}}"
                                                             AutomationProperties.HelpText="{Binding Detail}">
                                                         <DockPanel Margin="0,0,27,0">
-                                                            <ContentControl DockPanel.Dock="Left" Width="44" Height="62" Margin="0,0,10,0"
+                                                            <ContentControl DockPanel.Dock="Left" Width="55" Height="78" Margin="0,0,12,0"
                                                                             Content="{Binding Book}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
                                                             <StackPanel VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding Book.Display.Title}" FontWeight="SemiBold" FontSize="14"

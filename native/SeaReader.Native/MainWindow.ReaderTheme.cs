@@ -133,26 +133,26 @@ public partial class MainWindow
 
     private void ApplyReaderColors(bool dark, bool sepia)
     {
-        BrushColor("WindowSurface", dark ? "#182227" : sepia ? "#EBE2D1" : "#EDF1F1");
-        BrushColor("PaperSurface", dark ? "#233237" : sepia ? "#F9F1E0" : "#F7FAF9");
-        BrushColor("ToolbarSurface", dark ? "#233237" : sepia ? "#FAF2E2" : "#F7FAF9");
-        BrushColor("FloatingReaderSurface", dark ? "#EB233237" : sepia ? "#EBFAF2E2" : "#EBF7FAF9");
-        BrushColor("ReaderHeaderSurface", dark ? "#B428373C" : sepia ? "#B8FCF4E4" : "#ACFAFCFC");
-        BrushColor("ReaderHeaderOutline", dark ? "#40AAC0C2" : sepia ? "#326B5840" : "#2453676C");
-        BrushColor("MainInk", dark ? "#E7F0EF" : sepia ? "#3E3222" : "#202F34");
-        BrushColor("MutedInk", dark ? "#AAC0C2" : sepia ? "#6B5840" : "#53676C");
-        BrushColor("BorderInk", dark ? "#41565B" : sepia ? "#D7C8AD" : "#CAD7D7");
-        BrushColor("AccentInk", dark ? "#8DD3C6" : "#276864");
-        BrushColor("HoverSurface", dark ? "#30484C" : sepia ? "#EEE4CE" : "#E0ECEA");
-        BrushColor("ReaderNavigatorSelectionOutline", dark ? "#41565B" : sepia ? "#D7C8AD" : "#CAD7D7");
-        BrushColor("ReaderPaper", dark ? "#202C31" : sepia ? "#F7EEDE" : "#FFFFFF");
-        BrushColor("ReaderLinkInk", dark ? "#9AD4CA" : sepia ? "#315E57" : "#276864");
-        BrushColor("ReaderPaperBorder", dark ? "#39494E" : sepia ? "#DCCDB0" : "#D5DEDF");
-        BrushColor("ReaderPrimaryFill", dark ? "#8DD3C6" : "#276864");
-        BrushColor("ReaderPrimaryInk", dark ? "#182227" : "#FFFFFF");
-        BrushColor("ReaderFieldSurface", dark ? "#2B3D42" : sepia ? "#FFF9EC" : "#FFFFFF");
-        BrushColor("ReaderFieldBorder", dark ? "#839EA5" : sepia ? "#8B795D" : "#6B8082");
-        BrushColor("ReaderDisabledInk", dark ? "#AAC0C2" : sepia ? "#6B5840" : "#53676C");
+        BrushColor("WindowSurface", dark ? "#191F1B" : sepia ? "#EBE2D1" : "#EEEAE1");
+        BrushColor("PaperSurface", dark ? "#262E26" : sepia ? "#F9F1E0" : "#FAF7EF");
+        BrushColor("ToolbarSurface", dark ? "#262E26" : sepia ? "#FAF2E2" : "#FAF7EF");
+        BrushColor("FloatingReaderSurface", dark ? "#EB262E26" : sepia ? "#EBFAF2E2" : "#EBFAF7EF");
+        BrushColor("ReaderHeaderSurface", dark ? "#B42C362D" : sepia ? "#B8FCF4E4" : "#ACFCFAF4");
+        BrushColor("ReaderHeaderOutline", dark ? "#40C0C3B5" : sepia ? "#326B5840" : "#245C6459");
+        BrushColor("MainInk", dark ? "#F3EADB" : sepia ? "#3E3222" : "#272E27");
+        BrushColor("MutedInk", dark ? "#C0C3B5" : sepia ? "#6B5840" : "#5C6459");
+        BrushColor("BorderInk", dark ? "#4A564B" : sepia ? "#D7C8AD" : "#D7D1C3");
+        BrushColor("AccentInk", dark ? "#E7BC82" : "#315743");
+        BrushColor("HoverSurface", dark ? "#3B483B" : sepia ? "#EEE4CE" : "#E3E9DB");
+        BrushColor("ReaderNavigatorSelectionOutline", dark ? "#4A564B" : sepia ? "#D7C8AD" : "#D7D1C3");
+        BrushColor("ReaderPaper", dark ? "#212920" : sepia ? "#F7EEDE" : "#FFFCF5");
+        BrushColor("ReaderLinkInk", dark ? "#C5DDC8" : "#315743");
+        BrushColor("ReaderPaperBorder", dark ? "#404B41" : sepia ? "#DCCDB0" : "#DBD5C8");
+        BrushColor("ReaderPrimaryFill", dark ? "#E7BC82" : "#315743");
+        BrushColor("ReaderPrimaryInk", dark ? "#23281F" : "#FFFFFF");
+        BrushColor("ReaderFieldSurface", dark ? "#303B31" : sepia ? "#FFF9EC" : "#FFFDF7");
+        BrushColor("ReaderFieldBorder", dark ? "#929E90" : sepia ? "#8B795D" : "#788271");
+        BrushColor("ReaderDisabledInk", dark ? "#C0C3B5" : sepia ? "#6B5840" : "#5C6459");
     }
 
     private void ApplyContrastReaderColors()

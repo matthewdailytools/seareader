@@ -14,18 +14,30 @@ public partial class MainWindow
 
     private static readonly (string Key, string Light, string Paper, string Dark, ResourceKey Contrast)[] LibraryPalette =
     [
-        ("LibraryCanvas", "#F8F7F3", "#F3ECE0", "#222827", SystemColors.WindowBrushKey),
-        ("LibraryRail", "#EEEFE8", "#EBE1D2", "#252F2D", SystemColors.WindowBrushKey),
-        ("LibraryPaper", "#FDFCF8", "#FCF6EA", "#2C3733", SystemColors.WindowBrushKey),
-        ("LibraryInk", "#233733", "#3C3329", "#E4EFEA", SystemColors.WindowTextBrushKey),
-        ("LibraryQuiet", "#576862", "#665747", "#AFC3BA", SystemColors.WindowTextBrushKey),
-        ("LibraryRule", "#D6DED4", "#DCCDB9", "#455750", SystemColors.WindowTextBrushKey),
-        ("LibraryAccent", "#2E6A5E", "#526750", "#A0D3BF", SystemColors.WindowTextBrushKey),
-        ("LibrarySelection", "#DCEBE2", "#E7DCC5", "#354D44", SystemColors.WindowBrushKey),
-        ("LibraryRecent", "#EEF3EA", "#F4EADA", "#2B3B34", SystemColors.WindowBrushKey),
-        ("LibraryOnAccent", "#FFFFFF", "#FFFFFF", "#192D27", SystemColors.WindowBrushKey),
-        ("LibraryHomeRule", "#CEDBD2", "#DCCBB7", "#43554D", SystemColors.WindowTextBrushKey),
-        ("LibraryHomeProgressTrack", "#D6DED4", "#DCCDB9", "#455750", SystemColors.GrayTextBrushKey),
+        ("LibraryCanvas", "#F3EFE6", "#EFE4D3", "#19211E", SystemColors.WindowBrushKey),
+        ("LibraryPaper", "#FFFDF7", "#FCF5E7", "#252F29", SystemColors.WindowBrushKey),
+        ("LibraryInk", "#262F28", "#3C3329", "#F3EADB", SystemColors.WindowTextBrushKey),
+        ("LibraryQuiet", "#5C6459", "#665747", "#C0C3B5", SystemColors.WindowTextBrushKey),
+        ("LibraryRule", "#DBD5C8", "#D8C9B3", "#465349", SystemColors.WindowTextBrushKey),
+        ("LibraryAccent", "#315743", "#435D43", "#E7BC82", SystemColors.WindowTextBrushKey),
+        ("LibrarySelection", "#E3E9DB", "#E9DDC6", "#3B483B", SystemColors.WindowBrushKey),
+        ("LibraryRecent", "#ECEDE1", "#F3E8D4", "#303B31", SystemColors.WindowBrushKey),
+        ("LibraryOnAccent", "#FFFFFF", "#FFFFFF", "#23281F", SystemColors.WindowBrushKey),
+        ("LibraryHomeRule", "#DAD3C4", "#D8C7AF", "#465349", SystemColors.WindowTextBrushKey),
+        ("LibraryHomeProgressTrack", "#D7DACC", "#D8C9B3", "#4C584C", SystemColors.GrayTextBrushKey),
+    ];
+
+    // The navigation rail uses the same controls as the content area on a deeper surface.
+    private static readonly (string Key, string Light, string Paper, string Dark, ResourceKey Contrast)[] LibraryRailPalette =
+    [
+        ("LibraryRail", "#203C31", "#294236", "#141D19", SystemColors.WindowBrushKey),
+        ("LibraryPaper", "#2A493C", "#334E3F", "#202C24", SystemColors.WindowBrushKey),
+        ("LibraryInk", "#F4F1E6", "#F5EDDD", "#F3EADB", SystemColors.WindowTextBrushKey),
+        ("LibraryQuiet", "#C4D1C6", "#CCD3C3", "#C0C3B5", SystemColors.WindowTextBrushKey),
+        ("LibraryRule", "#577266", "#627868", "#526358", SystemColors.WindowTextBrushKey),
+        ("LibraryAccent", "#C5DDC8", "#D3DBBD", "#E7BC82", SystemColors.WindowTextBrushKey),
+        ("LibrarySelection", "#3A5949", "#435D4B", "#37453A", SystemColors.WindowBrushKey),
+        ("LibraryOnAccent", "#203C31", "#294236", "#23281F", SystemColors.WindowBrushKey),
     ];
 
     private string libraryTheme = "system";
@@ -37,16 +49,23 @@ public partial class MainWindow
         var paper = libraryTheme == "paper";
         var highContrast = systemTheme.HighContrast;
         animate &= !highContrast && SystemParameters.ClientAreaAnimation;
-        foreach (var (key, light, warm, night, contrast) in LibraryPalette)
+        ApplyPalette(LibrarySurface.Resources, LibraryPalette);
+        ApplyPalette(LibraryNavigationRail.Resources, LibraryRailPalette);
+
+        void ApplyPalette(ResourceDictionary resources,
+            (string Key, string Light, string Paper, string Dark, ResourceKey Contrast)[] palette)
         {
-            var color = highContrast && TryFindResource(contrast) is SolidColorBrush systemBrush
-                ? systemBrush.Color : (Color)ColorConverter.ConvertFromString(dark ? night : paper ? warm : light);
-            var previous = LibrarySurface.Resources[key] as SolidColorBrush;
-            if (previous?.GetAnimationBaseValue(SolidColorBrush.ColorProperty) is Color existing && existing == color) continue;
-            var brush = new SolidColorBrush(color);
-            if (animate && previous != null) brush.BeginAnimation(SolidColorBrush.ColorProperty, LibraryThemeFade(previous.Color, color));
-            else brush.Freeze();
-            LibrarySurface.Resources[key] = brush;
+            foreach (var (key, light, warm, night, contrast) in palette)
+            {
+                var color = highContrast && TryFindResource(contrast) is SolidColorBrush systemBrush
+                    ? systemBrush.Color : (Color)ColorConverter.ConvertFromString(dark ? night : paper ? warm : light);
+                var previous = resources[key] as SolidColorBrush;
+                if (previous?.GetAnimationBaseValue(SolidColorBrush.ColorProperty) is Color existing && existing == color) continue;
+                var brush = new SolidColorBrush(color);
+                if (animate && previous != null) brush.BeginAnimation(SolidColorBrush.ColorProperty, LibraryThemeFade(previous.Color, color));
+                else brush.Freeze();
+                resources[key] = brush;
+            }
         }
 
         var canvas = (SolidColorBrush)LibrarySurface.Resources["LibraryCanvas"];
@@ -68,11 +87,11 @@ public partial class MainWindow
             return;
         }
 
-        var top = Parse(dark ? "#2A3632" : paper ? "#F3E6D7" : "#EEF4ED");
-        var sectionTop = Parse(dark ? "#2B3934" : paper ? "#F9F1E4" : "#F6F9F3");
-        var sectionBottom = Parse(dark ? "#25302D" : paper ? "#EFE3D3" : "#F0F5ED");
-        var shadow = Parse(dark ? "#0C1412" : paper ? "#896C4C" : "#61766A");
-        var (upperEdge, shadowDepth, recessedFloor, lowerEdge) = dark ? (112, 73, 43, 18) : (62, 37, 20, 8);
+        var top = Parse(dark ? "#232D26" : paper ? "#F4E8D6" : "#F8F4EB");
+        var sectionTop = Parse(dark ? "#29352C" : paper ? "#FBF4E5" : "#FFFCF4");
+        var sectionBottom = Parse(dark ? "#252F29" : paper ? "#F1E6D3" : "#F7F2E7");
+        var shadow = Parse(dark ? "#0C1410" : "#7D6B50");
+        var (upperEdge, shadowDepth, recessedFloor, lowerEdge) = dark ? (100, 65, 31, 0) : (48, 30, 13, 0);
         PutGradient("LibraryHomeCanvasWash", [top, canvas, canvas], [0, .8, 1], animate);
         PutGradient("LibraryHomeSectionSurface", [sectionTop, sectionBottom], [0, 1], animate);
         PutGradient("LibraryHomeSectionBridge", [Shadow(upperEdge), Shadow(shadowDepth), Shadow(recessedFloor), Shadow(lowerEdge)],
