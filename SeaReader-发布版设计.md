@@ -2,7 +2,7 @@
 
 Windows 11 x64 已发布 **v0.1.0-native-internal.246**。[下载便携版](https://github.com/matthewdailytools/seareader/releases/tag/v0.1.0-native-internal.246) · [Windows 验收](https://github.com/matthewdailytools/seareader/actions/runs/46563408378)
 
-[四端交互原型](SeaReader-四端原型.html)的 Windows 标签展示发布版实测画面。macOS、iOS 和 Android 标签以 Windows **0.2.0-beta.1 候选功能**为开发基线，使用示例数据。该候选包含常驻退出全屏按钮和入库后生效 24 小时的「今日上架」。
+macOS、iOS、iPadOS 和 Android 以 Windows 原生提交 [655dcb4](https://github.com/matthewdailytools/seareader/tree/655dcb43f95c6ff6918e9753e23e4c799fd11391) 为迁移基线。见[跨端迁移指南与实机截图](SeaReader-跨端迁移指南.md)。[四端交互原型](SeaReader-四端原型.html)的 Windows 标签展示 .246 发布版，其余标签使用示例数据演示导航。新外观、入口和状态以迁移基线为准。
 
 ## Windows 候选版外观
 
