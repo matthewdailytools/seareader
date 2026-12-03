@@ -20,9 +20,13 @@ Windows 11 x64 已发布 **v0.1.0-native-internal.246**。[下载便携版](http
 - **macOS**。常驻书库侧栏按书库与书源分组，为导入、拖放和快捷键保留原生入口。宽窗使用双页，窄窗回单页；指针靠近上缘可唤出工具。目录支持固定或分离。
 - **iOS 和 Android**。手机底栏统一为「首页 · 书库 · 书源」。书源在同一页切换订阅和下载队列。阅读默认单页，横滑翻页，轻点唤出工具，双指缩放。目录和排版使用底部面板；平板支持书库侧栏、可用宽度下的双页和固定目录。Android 的返回依次关闭面板、收起工具、返回书库。
 
+书库和书源各自保留最近所在的分类或队列。退出阅读器回到来源列表，焦点回到原书卡。改变设备预览、窗口宽度或目录停靠时，当前页保持为阅读锚点。连续滚动时，页码和章节提示随当前可见内容更新。
+
 SeaReader 保留独立配色与界面，以 Apple Books 的续读、书库分类、页顶工具和随窗口调整单双页作为参考。Android 的宽窄布局和返回路径沿用平台习惯。[Apple Books 书库与阅读](https://support.apple.com/guide/iphone/iphc1af7c57/ios) · [Apple Books Mac 排版](https://support.apple.com/guide/books/ibks8923126d/mac) · [Android 自适应布局](https://developer.android.com/develop/adaptive-apps/guides/list-detail)
 
 ## 跨端验收
+
+[跨端功能清单与验收流程](SeaReader-跨端功能验收.md)用于 macOS、iOS、iPadOS 和 Android 的逐项交付。
 
 - 可重排内容保存原文锚点，固定版式保存物理页与页内位置。页码由设备按布局计算。调整字号或窗口后仍须接上原文。
 - Windows 可重排纸页采用单叶 2∶3、双页展开 4∶3；常规外侧留白为单叶宽的 12.6%，双页书脊每侧为 6.75%。PDF 默认适合双页，可缩放并选字、搜索。
