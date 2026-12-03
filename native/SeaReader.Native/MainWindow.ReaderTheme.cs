@@ -42,14 +42,36 @@ public partial class MainWindow
 
     private void ApplyReaderTheme() => ApplyReaderPalette(systemTheme);
 
+    private string EffectiveReaderTheme
+    {
+        get
+        {
+            var theme = appearance.Theme == "system" ? libraryTheme : appearance.Theme;
+            if (theme != "system") return theme;
+            return systemTheme.Dark ? "dark" : "light";
+        }
+    }
+
+    private void ShareLibraryThemeWithReaders()
+    {
+        readingWindows?.ShareLibraryTheme(libraryTheme);
+        if (readingWindows == null && appearance.Theme == "system") ApplyReaderTheme();
+    }
+
+    internal void FollowLibraryTheme(string theme)
+    {
+        if (libraryTheme == theme) return;
+        libraryTheme = theme;
+        if (appearance.Theme == "system") ApplyReaderTheme();
+    }
+
     private void ApplyReaderPalette(WindowsThemeState state)
     {
         var wasHighContrast = systemTheme.HighContrast;
         systemTheme = state;
         ResetPageTransition();
         if (state.HighContrast) ApplyContrastReaderColors();
-        else ApplyReaderColors(appearance.Theme == "dark" || appearance.Theme == "system" && state.Dark,
-            appearance.Theme == "sepia");
+        else ApplyReaderColors(EffectiveReaderTheme);
         ApplyReaderBrightness();
         RefreshVerticalPalette();
         InvalidateReflowThumbnailColors();
@@ -85,7 +107,7 @@ public partial class MainWindow
             return;
         }
 
-        var dark = appearance.Theme == "dark" || appearance.Theme == "system" && systemTheme.Dark;
+        var dark = EffectiveReaderTheme == "dark";
         var caption = ((SolidColorBrush)Resources["WindowSurface"]).Color;
         if (HasIntegratedReaderCaption)
         {
@@ -131,28 +153,33 @@ public partial class MainWindow
         ReaderBrightnessSlider.IsEnabled = !systemTheme.HighContrast;
     }
 
-    private void ApplyReaderColors(bool dark, bool sepia)
+    private void ApplyReaderColors(string theme)
     {
-        BrushColor("WindowSurface", dark ? "#191F1B" : sepia ? "#EBE2D1" : "#EEEAE1");
-        BrushColor("PaperSurface", dark ? "#262E26" : sepia ? "#F9F1E0" : "#FAF7EF");
-        BrushColor("ToolbarSurface", dark ? "#262E26" : sepia ? "#FAF2E2" : "#FAF7EF");
-        BrushColor("FloatingReaderSurface", dark ? "#EB262E26" : sepia ? "#EBFAF2E2" : "#EBFAF7EF");
-        BrushColor("ReaderHeaderSurface", dark ? "#B42C362D" : sepia ? "#B8FCF4E4" : "#ACFCFAF4");
-        BrushColor("ReaderHeaderOutline", dark ? "#40C0C3B5" : sepia ? "#326B5840" : "#245C6459");
-        BrushColor("MainInk", dark ? "#F3EADB" : sepia ? "#3E3222" : "#272E27");
-        BrushColor("MutedInk", dark ? "#C0C3B5" : sepia ? "#6B5840" : "#5C6459");
-        BrushColor("BorderInk", dark ? "#4A564B" : sepia ? "#D7C8AD" : "#D7D1C3");
-        BrushColor("AccentInk", dark ? "#E7BC82" : "#315743");
-        BrushColor("HoverSurface", dark ? "#3B483B" : sepia ? "#EEE4CE" : "#E3E9DB");
-        BrushColor("ReaderNavigatorSelectionOutline", dark ? "#4A564B" : sepia ? "#D7C8AD" : "#D7D1C3");
-        BrushColor("ReaderPaper", dark ? "#212920" : sepia ? "#F7EEDE" : "#FFFCF5");
-        BrushColor("ReaderLinkInk", dark ? "#C5DDC8" : "#315743");
-        BrushColor("ReaderPaperBorder", dark ? "#404B41" : sepia ? "#DCCDB0" : "#DBD5C8");
-        BrushColor("ReaderPrimaryFill", dark ? "#E7BC82" : "#315743");
-        BrushColor("ReaderPrimaryInk", dark ? "#23281F" : "#FFFFFF");
-        BrushColor("ReaderFieldSurface", dark ? "#303B31" : sepia ? "#FFF9EC" : "#FFFDF7");
-        BrushColor("ReaderFieldBorder", dark ? "#929E90" : sepia ? "#8B795D" : "#788271");
-        BrushColor("ReaderDisabledInk", dark ? "#C0C3B5" : sepia ? "#6B5840" : "#5C6459");
+        void Set(string key, string warm, string cool, string night, string sepia) =>
+            BrushColor(key, theme switch { "cool" => cool, "dark" => night, "sepia" => sepia, _ => warm });
+
+        Set("WindowSurface", "#EEEAE1", "#DCE8F0", "#151E1A", "#EBE2D1");
+        Set("PaperSurface", "#FAF7EF", "#F6FAFD", "#292E28", "#F9F1E0");
+        Set("ToolbarSurface", "#FAF7EF", "#EDF4F9", "#222B25", "#FAF2E2");
+        Set("FloatingReaderSurface", "#EBFAF7EF", "#EDF3F8FC", "#F0212A24", "#EBFAF2E2");
+        BrushColor("ReaderHeaderSurface", Colors.Transparent);
+        BrushColor("ReaderHeaderOutline", Colors.Transparent);
+        Set("ReaderFolioSurface", "#E8E3E9DB", "#EBDBE6EE", "#EF19251F", "#EBE9DEC7");
+        Set("MainInk", "#272E27", "#192C3A", "#F3E8D5", "#3E3222");
+        Set("MutedInk", "#5C6459", "#455E70", "#C9C4B3", "#6B5840");
+        Set("BorderInk", "#D7D1C3", "#BDCDD8", "#4A564B", "#D7C8AD");
+        Set("AccentInk", "#315743", "#176579", "#E7BC82", "#315743");
+        Set("HoverSurface", "#E3E9DB", "#D6E7F1", "#3B483B", "#EEE4CE");
+        Set("ReaderNavigatorSelectionOutline", "#D7D1C3", "#BDCDD8", "#4A564B", "#D7C8AD");
+        Set("ReaderPaper", "#FFFCF5", "#FFFFFF", "#302F29", "#F7EEDE");
+        Set("ReaderLinkInk", "#315743", "#145D78", "#C5DDC8", "#315743");
+        Set("ReaderPaperBorder", "#DBD5C8", "#C1D0DB", "#40463E", "#DCCDB0");
+        Set("ReaderPrimaryFill", "#315743", "#176579", "#E7BC82", "#315743");
+        Set("ReaderPrimaryInk", "#FFFFFF", "#FFFFFF", "#23281F", "#FFFFFF");
+        Set("ReaderFieldSurface", "#FFFDF7", "#FFFFFF", "#303B31", "#FFF9EC");
+        Set("ReaderFieldBorder", "#788271", "#637D90", "#929E90", "#8B795D");
+        Set("ReaderDisabledInk", "#5C6459", "#455E70", "#C9C4B3", "#6B5840");
+        ReaderFold.Opacity = theme == "dark" ? 1 : .55;
     }
 
     private void ApplyContrastReaderColors()
@@ -165,6 +192,8 @@ public partial class MainWindow
         BrushColor("FloatingReaderSurface", paper);
         BrushColor("ReaderHeaderSurface", paper);
         BrushColor("ReaderHeaderOutline", ink);
+        BrushColor("ReaderFolioSurface", paper);
+        ReaderFold.Opacity = 0;
         BrushColor("MainInk", ink);
         BrushColor("MutedInk", ink);
         BrushColor("BorderInk", ink);

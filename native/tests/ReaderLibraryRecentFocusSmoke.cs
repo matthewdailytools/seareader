@@ -119,6 +119,9 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => workflow.ContextMenu is { IsOpen: true }, "The native library settings menu opens", 5);
             var workflowMenu = workflow.ContextMenu!;
             var workflowRows = workflowMenu.Items.OfType<MenuItem>().ToArray();
+            Require(new[] { "图片文字识别…", "导出阅读数据", "恢复阅读数据" }.All(label =>
+                workflowRows.Any(item => Equals(item.Header, label) && item.IsEnabled)),
+                "Settings exposes OCR, reading data export and restore after simplifying Home.");
             var startupHeading = workflowRows.Single(item => Equals(item.Header, "启动时打开"));
             var startupChoice = workflowRows.Single(item => Equals(item.Header, "上次阅读"));
             try

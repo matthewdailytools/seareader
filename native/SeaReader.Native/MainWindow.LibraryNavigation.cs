@@ -8,7 +8,7 @@ public partial class MainWindow
 {
     private const double LibraryNarrowWidth = 650;
     private const double LibraryDrawerWidth = 258;
-    private const double LibraryCompactHeaderWidth = 520;
+    private const double LibraryCompactHeaderWidth = 650;
     private bool libraryNarrow;
     private bool libraryNavigationOpen;
 
@@ -21,12 +21,10 @@ public partial class MainWindow
 
         var outgoing = compact ? LibraryWorkflowButton : LibraryMoreToolsButton;
         var incoming = compact ? LibraryMoreToolsButton : LibraryWorkflowButton;
-        var restoreFocus = outgoing.IsKeyboardFocusWithin || outgoing.ContextMenu?.IsOpen == true ||
-            (compact && LibraryOcrButton.IsKeyboardFocusWithin);
+        var restoreFocus = outgoing.IsKeyboardFocusWithin || outgoing.ContextMenu?.IsOpen == true;
         if (outgoing.ContextMenu is { IsOpen: true } menu) menu.IsOpen = false;
         LibraryMoreToolsButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
-        LibraryOcrButton.Visibility = LibraryWorkflowButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        LibrarySearchToggle.Tag = compact ? "compact" : null;
+        LibraryWorkflowButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         if (restoreFocus) incoming.Focus();
     }
 

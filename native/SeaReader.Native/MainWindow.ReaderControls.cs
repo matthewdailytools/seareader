@@ -519,14 +519,14 @@ public partial class MainWindow
     private void OnReaderJumpLayoutUpdated(object? sender, EventArgs e)
     {
         PositionProgressToolbar();
-        var chapterFolio = PlaceChapterFolio();
+        PlaceChapterFolio();
         if (!ReaderJumpBackButton.IsVisible && !ReaderJumpForwardButton.IsVisible) return;
         var footer = ReaderToolbar.IsVisible ? (FrameworkElement)ReaderToolbar : CompactReaderControls;
         var occlusion = footer.IsVisible
             ? footer.TransformToVisual(ReaderJumpLayer).TransformBounds(new Rect(footer.RenderSize)) : Rect.Empty;
         var folio = ReaderFolio.IsVisible ? new Rect(ReaderFolio.TranslatePoint(new Point(), ReaderJumpLayer), ReaderFolio.RenderSize) : Rect.Empty;
-        PlaceReaderJump(ReaderJumpBackButton, atLeft: true, occlusion, chapterFolio, folio);
-        PlaceReaderJump(ReaderJumpForwardButton, atLeft: false, occlusion, chapterFolio, folio);
+        PlaceReaderJump(ReaderJumpBackButton, atLeft: true, occlusion, folio);
+        PlaceReaderJump(ReaderJumpForwardButton, atLeft: false, occlusion, folio);
     }
 
     private void PositionProgressToolbar()
@@ -557,7 +557,7 @@ public partial class MainWindow
         if (shownPanel == Panel.Footnote) PlaceFootnotePanel();
     }
 
-    private void PlaceReaderJump(Button button, bool atLeft, Rect footer, Rect chapterFolio, Rect folio)
+    private void PlaceReaderJump(Button button, bool atLeft, Rect footer, Rect folio)
     {
         if (!button.IsVisible || button.ActualWidth <= 0 || button.ActualHeight <= 0) return;
         const double cornerInset = 8;
@@ -568,7 +568,6 @@ public partial class MainWindow
             button.ActualWidth, button.ActualHeight);
         corner.Inflate(clearance, clearance);
         Clear(footer);
-        Clear(chapterFolio);
         Clear(folio);
         // A lower label can lift the corner into a raised progress toolbar.
         Clear(footer);
@@ -600,6 +599,7 @@ public partial class MainWindow
         if (width <= 0) return;
         UpdateReaderCaptionButtonsInset();
         var compact = width < 560;
+        ReaderHeader.Tag = width >= 1160 ? "labels" : null;
         var hideBookmarkList = width < (HasIntegratedReaderCaption ? 900 : 560);
         if ((compact && NotesButton.IsKeyboardFocusWithin) || (hideBookmarkList && BookmarkListButton.IsKeyboardFocusWithin))
             ReaderToolsButton.Focus();

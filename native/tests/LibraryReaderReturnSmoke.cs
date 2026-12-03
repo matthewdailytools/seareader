@@ -266,9 +266,6 @@ internal static partial class ReaderStartupSpreadSmoke
         var latest = await Import("Beacon journal", 32);
         var earlier = await Import("Almanac journal", 24);
         var past = await Import("Winter journal", 3);
-        var unfinished = await Import("Reading in the harbor", 16);
-        await store.OpenAsync(unfinished.Id);
-
         foreach (var (entry, date) in new[] { (latest, today), (earlier, yearStart), (past, lastYear) })
         {
             await (Task)Call(store, "SetReadingStateAsync", entry.Id, finished)!;
@@ -304,6 +301,24 @@ internal static partial class ReaderStartupSpreadSmoke
             var search = Named<TextBox>(library, "LibrarySearch");
             var searchPanel = Named<FrameworkElement>(library, "LibrarySearchPanel");
             var libraryScroll = Named<ScrollViewer>(library, "LibraryContentScroll");
+            var featured = Named<ItemsControl>(library, "LibraryContinueList");
+            var heading = Named<TextBlock>(library, "LibraryViewTitle");
+            await Wait(() => shelf.Items.Count == 3 && !Read<bool>(library, "refreshingSharedLibrary"),
+                "The finished-only shelf has loaded", 6);
+            Require(!featured.IsVisible && featured.Items.Count == 0,
+                "A finished-only shelf does not suggest starting a completed book.");
+            var unfinished = await Import("Reading in the harbor", 16);
+            Call(manager, "NotifyReaderPositionSaved");
+            await Wait(() => featured.IsVisible && featured.Items.Count == 1 &&
+                Read<BookEntry>(featured.Items[0], "Book").Id == unfinished.Id && heading.Text == "最新上架" &&
+                Descendants(featured).OfType<TextBlock>().Any(text => text.IsVisible && text.Text == "开始阅读") &&
+                !Descendants(featured).OfType<ProgressBar>().Any(bar => bar.IsVisible) &&
+                !Read<bool>(library, "refreshingSharedLibrary"),
+                "Home offers the new unread book without inventing reading progress", 6);
+            await store.OpenAsync(unfinished.Id);
+            Call(manager, "NotifyReaderPositionSaved");
+            await Wait(() => heading.Text == "继续阅读" && Named<Button>(library, "LibraryFeatureGoal").IsVisible,
+                "Opening the suggested book turns it into Continue Reading beside the goal preview", 6);
             var ids = today == yearStart ? new[] { earlier.Id, latest.Id } : new[] { latest.Id, earlier.Id };
             await Wait(() => library.IsActive && section.IsVisible && daily.Text == "6 分钟" &&
                 dailyDetail.Text == "每日目标 10 分钟" && Math.Abs(dailyProgress.Value - 60) < .01 &&
@@ -532,10 +547,24 @@ internal static partial class ReaderStartupSpreadSmoke
             var newCard = await FindFinishedBookButton(ordered[6]);
             await CheckAnnualActions(newCard);
 
-            var light = await ChooseTheme("浅色", palette => Brightness(palette.Canvas) > 180);
-            var paper = await ChooseTheme("纸色", palette => palette.Canvas != light.Canvas && palette.Canvas.R > palette.Canvas.B);
-            var dark = await ChooseTheme("深色", palette => Brightness(palette.Canvas) < 140 && Brightness(palette.Paper) < 160);
-            Require(dark.Home != paper.Home && dark.Home != light.Home && light.Canvas != paper.Canvas &&
+            var narrowWidth = library.Width;
+            library.Width = 1280;
+            await Wait(() => library.ActualWidth > 1200 && shelf.ActualWidth > 900,
+                "The native window has arranged the wide shelf before comparing themes", 6);
+            double CoverWidth() => Descendants(shelf).OfType<Grid>().First(grid => grid.Name == "ShelfCover").ActualWidth;
+            var light = await ChooseTheme("暖纸书房", palette => Brightness(palette.Canvas) > 180);
+            var warmWidth = CoverWidth();
+            Require(warmWidth > 0 && Descendants(shelf).OfType<System.Windows.Controls.Image>().Any(image =>
+                image.Name == "CoverImage" && image.Source is System.Windows.Media.Imaging.CroppedBitmap),
+                "A book without embedded cover art has a rendered illustration on the native shelf.");
+            var cool = await ChooseTheme("清透浅色", palette => palette.Canvas != light.Canvas && palette.Canvas.B > palette.Canvas.R);
+            Require(CoverWidth() > warmWidth, $"The wide cool shelf uses larger covers than the warm shelf (warm {warmWidth}, cool {CoverWidth()}, shelf {shelf.ActualWidth}).");
+            var dark = await ChooseTheme("墨色夜读", palette => Brightness(palette.Canvas) < 140 && Brightness(palette.Paper) < 160);
+            Require(Math.Abs(CoverWidth() - warmWidth) < 2, "Switching to night restores the compact shelf geometry.");
+            library.Width = narrowWidth;
+            await Wait(() => Math.Abs(library.ActualWidth - narrowWidth) < 3 && !shortcutValue.IsVisible,
+                "Returning to the narrow shelf restores its compact goal shortcut", 6);
+            Require(dark.Home != cool.Home && dark.Home != light.Home && light.Canvas != cool.Canvas &&
                 section.IsVisible && Annual("7 / 4 本", 100, ordered),
                 "Theme changes repaint the actual Home goal card and leave Home progress and books in place.");
             Require(ShortcutReflects("目标", "时长统计未开启") && shortcutProgress.IsVisible && !shortcutValue.IsVisible,
@@ -923,8 +952,8 @@ internal static partial class ReaderStartupSpreadSmoke
                 await Wait(() => theme.ContextMenu is { IsOpen: true }, $"The actual library appearance button opens its {label} menu", 4);
                 var menu = theme.ContextMenu!;
                 var choices = menu.Items.OfType<MenuItem>().Where(item => item.IsCheckable).ToArray();
-                Require(choices.Select(item => item.Header as string).SequenceEqual(["跟随系统", "浅色", "纸色", "深色"]),
-                    "The library offers system, light, paper and dark themes in its own appearance menu.");
+                Require(choices.Select(item => item.Header as string).SequenceEqual(["跟随系统", "暖纸书房", "清透浅色", "墨色夜读"]),
+                    "The library offers system, warm, cool and night themes in its own appearance menu.");
                 var target = choices.Single(item => Equals(item.Header, label));
                 target.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, target));
                 menu.IsOpen = false;
@@ -935,6 +964,7 @@ internal static partial class ReaderStartupSpreadSmoke
                     Contrast(foreground.Color, background.Color) >= 4.5 &&
                     Contrast(foreground.Color, ((SolidColorBrush)rail.FindResource("LibrarySelection")).Color) >= 4.5,
                     $"Navigation text remains readable on the {label} rail and its selected row", 5);
+                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
                 return ReadPalette(library);
             }
         }
@@ -1533,7 +1563,7 @@ internal static partial class ReaderStartupSpreadSmoke
 
         var parked = await ClipMiddleCard();
         library.Width = 1120;
-        await WaitForWideRail(library, "Widening the Home window fits all three Continue cards with no horizontal offset");
+        await WaitForWideRail(library, "Widening Home keeps the same featured book beside the goal preview");
         library.Width = 400;
         await WaitForNarrowRail(library, () => RestoredAnchor(FirstVisible(), parked, sameWindow: true),
             "Narrowing the same Home window recovers the clipped card and scroll offset");
@@ -1542,14 +1572,14 @@ internal static partial class ReaderStartupSpreadSmoke
         rail.ScrollToLeftEnd();
         await Wait(() => LeadingHead(FirstVisible()), "An explicit leading scroll changes the actual first visible card", 4);
         library.Width = 1120;
-        await WaitForWideRail(library, "The wide Continue rail fits after explicitly returning to its start");
+        await WaitForWideRail(library, "The wide Continue rail remains navigable after explicitly returning to its start");
         library.Width = 400;
         await WaitForNarrowRail(library, () => LeadingHead(FirstVisible()),
             "After a new width cycle the explicit leading scroll stays at the leading card");
 
         parked = await ClipMiddleCard();
         library.Width = 1120;
-        await WaitForWideRail(library, "The scrolled Continue viewport is parked while the old Home HWND displays every card");
+        await WaitForWideRail(library, "The scrolled Continue viewport remains navigable in the old Home window");
         var closedLibraryHandle = Handle(library);
         var readerHandle = Handle(reader);
         await CloseWindow(library);
@@ -1571,7 +1601,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var recreated = replacement!;
         Require(Handle(recreated) != 0 && Handle(recreated) != closedLibraryHandle,
             "Home recovery uses a different native window handle.");
-        await WaitForWideRail(recreated, "The recreated Home first loads at its default width with all three Continue cards visible");
+        await WaitForWideRail(recreated, "The recreated Home restores its featured book and goal preview at the default width");
         (recreated.Width, recreated.Height) = (400, 610);
         await WaitForNarrowRail(recreated, () => RestoredAnchor(ReadFirstContinueCard(recreated), parked, sameWindow: false),
             "Narrowing the recreated Home restores the card's saved book identity, clip and horizontal offset");
@@ -1608,9 +1638,9 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             try
             {
-                await Wait(() => ContinuationOrder(window) && AllContinueCardsFit(window) &&
-                    !Named<Button>(window, "ContinueRailPreviousButton").IsVisible &&
-                    !Named<Button>(window, "ContinueRailNextButton").IsVisible, phase, 6);
+                await Wait(() => ContinuationOrder(window) && HasFeaturedContinueLayout(window) &&
+                    Named<Button>(window, "ContinueRailPreviousButton").IsVisible &&
+                    Named<Button>(window, "ContinueRailNextButton").IsVisible, phase, 6);
             }
             finally
             {
@@ -1747,18 +1777,19 @@ internal static partial class ReaderStartupSpreadSmoke
         return null;
     }
 
-    private static bool AllContinueCardsFit(MainWindow library)
+    private static bool HasFeaturedContinueLayout(MainWindow library)
     {
         var rail = Named<ScrollViewer>(library, "LibraryContinueScroll");
         var list = Named<ItemsControl>(library, "LibraryContinueList");
-        if (!rail.IsVisible || rail.HorizontalOffset > .5 || rail.ScrollableWidth > .5 || list.Items.Count != 3 ||
-            Descendants(rail).OfType<ScrollContentPresenter>().FirstOrDefault() is not { ActualWidth: > 0 } viewport) return false;
+        var goal = Named<Button>(library, "LibraryFeatureGoal");
+        if (!rail.IsVisible || !goal.IsVisible || goal.ActualWidth < 200 || rail.ViewportWidth < 300 ||
+            rail.ScrollableWidth < rail.ViewportWidth || list.Items.Count != 3 ||
+            goal.TranslatePoint(default, rail).X < rail.ActualWidth) return false;
         foreach (var card in list.Items)
         {
             if (list.ItemContainerGenerator.ContainerFromItem(card) is not ContentPresenter { ActualWidth: > 0, IsArrangeValid: true } presenter)
                 return false;
-            var left = presenter.TranslatePoint(default, viewport).X;
-            if (left < -1 || left + presenter.ActualWidth > viewport.ActualWidth + 1) return false;
+            if (Math.Abs(presenter.ActualWidth - rail.ViewportWidth) > 1) return false;
         }
         return true;
     }

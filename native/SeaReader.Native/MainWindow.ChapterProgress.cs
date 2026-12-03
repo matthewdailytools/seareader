@@ -417,6 +417,7 @@ public partial class MainWindow
             paperChapterFolio = paperLabel;
             UpdateLabel(ChapterRemainingText, paperLabel?.Full ?? "");
             AutomationProperties.SetName(ChapterRemainingText, paperLabel?.Full ?? "");
+            AutomationProperties.SetItemStatus(ReaderFolio, paperLabel?.Full ?? "");
         }
         UpdateLabel(ScrollChapterRemainingText, inPaper ? "" : label);
         SetReaderChapterCaption(progress?.Source?.DisplayTitle ?? progress?.Title);
@@ -491,16 +492,16 @@ public partial class MainWindow
         }
     }
 
-    private Rect PlaceChapterFolio()
+    private void PlaceChapterFolio()
     {
         if (paperChapterFolio is not { } label || !ReaderFolio.IsVisible)
         {
             if (ReaderFolioShift.X != 0) ReaderFolioShift.X = 0;
-            return Rect.Empty;
+            return;
         }
         var width = ReaderJumpLayer.ActualWidth;
-        var height = ReaderJumpLayer.ActualHeight;
-        if (width <= 0 || ReaderFolio.ActualWidth <= 0) return Rect.Empty;
+        if (width <= 0 || ReaderFolio.Template.FindName("FolioPage", ReaderFolio) is not ContentPresenter page ||
+            page.ActualWidth <= 0) return;
 
         var dpi = VisualTreeHelper.GetDpi(ChapterRemainingText).PixelsPerDip;
         if (paperChapterFolioSize is not { } measured || measured.Label != label || measured.Dpi != dpi)
@@ -515,43 +516,27 @@ public partial class MainWindow
             paperChapterFolioSize = measured;
         }
 
-        const double gap = 5;
-        var right = Math.Clamp(width * .055, 10, 54);
-        var folioRight = (width + ReaderFolio.ActualWidth) / 2;
-        var maxLabelWidth = Math.Max(1, width - right - folioRight - gap);
-        // If the full chapter count cannot fit beside a centered page number, center the two labels together.
-        var paired = measured.CountWidth > maxLabelWidth;
-        var pairLeft = right;
-        var pairRight = width - right;
-        if (paired)
+        // The whole pill opens the page navigator. Reserve room for the page number first,
+        // then shorten the chapter detail before allowing a history button to move up.
+        const double separator = 18;
+        const double inset = 10;
+        const double gap = 6;
+        var fixedWidth = page.ActualWidth + separator + ReaderFolio.Padding.Left + ReaderFolio.Padding.Right + 2;
+        var left = ReaderJumpBackButton.IsVisible
+            ? Canvas.GetLeft(ReaderJumpBackButton) + ReaderJumpBackButton.ActualWidth + gap : inset;
+        var right = width - (ReaderJumpForwardButton.IsVisible
+            ? Canvas.GetRight(ReaderJumpForwardButton) + ReaderJumpForwardButton.ActualWidth + gap : inset);
+        if (right - left < fixedWidth + measured.CountWidth)
         {
-            // Keep a visible jump button in the footer when it can share the row with both labels.
-            var clearLeft = ReaderJumpBackButton.IsVisible
-                ? Math.Max(pairLeft, Canvas.GetLeft(ReaderJumpBackButton) + ReaderJumpBackButton.ActualWidth + gap + 1) : pairLeft;
-            var clearRight = ReaderJumpForwardButton.IsVisible
-                ? Math.Min(pairRight, width - Canvas.GetRight(ReaderJumpForwardButton) - ReaderJumpForwardButton.ActualWidth - gap - 1) : pairRight;
-            if (clearRight - clearLeft >= ReaderFolio.ActualWidth + gap + measured.CountWidth)
-            {
-                pairLeft = clearLeft;
-                pairRight = clearRight;
-            }
-            maxLabelWidth = Math.Max(1, pairRight - pairLeft - ReaderFolio.ActualWidth - gap);
+            left = inset;
+            right = width - inset;
         }
-        var showCountOnly = measured.FullWidth > maxLabelWidth && label.Count.Length > 0;
-        var displayLabel = showCountOnly ? label.Count : label.Full;
-        var labelWidth = Math.Min(maxLabelWidth, showCountOnly ? measured.CountWidth : measured.FullWidth);
-        var pairWidth = ReaderFolio.ActualWidth + gap + labelWidth;
-        var folioShift = paired ? Math.Clamp((width - pairWidth) / 2, pairLeft, Math.Max(pairLeft, pairRight - pairWidth))
-            - (width - ReaderFolio.ActualWidth) / 2 : 0;
-        if (ReaderFolioShift.X != folioShift) ReaderFolioShift.X = folioShift;
-        if (paired) right = width - (folioRight + folioShift + gap + labelWidth);
-        if (ChapterRemainingText.Text != displayLabel) ChapterRemainingText.Text = displayLabel;
-        if (ChapterRemainingText.MaxWidth != maxLabelWidth) ChapterRemainingText.MaxWidth = maxLabelWidth;
-        var size = ChapterRemainingText.RenderSize;
-        var bottom = ReaderFolio.Margin.Bottom + Math.Max(0, (ReaderFolio.ActualHeight - size.Height) / 2);
-        var left = width - right - Math.Min(size.Width, labelWidth);
-        if (Canvas.GetRight(ChapterRemainingText) != right) Canvas.SetRight(ChapterRemainingText, right);
-        if (Canvas.GetBottom(ChapterRemainingText) != bottom) Canvas.SetBottom(ChapterRemainingText, bottom);
-        return new Rect(left, height - bottom - size.Height, Math.Min(size.Width, labelWidth), size.Height);
+        var available = Math.Max(1, right - left - fixedWidth);
+        var text = measured.FullWidth > available && label.Count.Length > 0 ? label.Count : label.Full;
+        if (ChapterRemainingText.Text != text) ChapterRemainingText.Text = text;
+        if (ChapterRemainingText.MaxWidth != available) ChapterRemainingText.MaxWidth = available;
+        var origin = (width - ReaderFolio.ActualWidth) / 2;
+        var shift = Math.Clamp(origin, left, Math.Max(left, right - ReaderFolio.ActualWidth)) - origin;
+        if (ReaderFolioShift.X != shift) ReaderFolioShift.X = shift;
     }
 }

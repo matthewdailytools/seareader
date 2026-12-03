@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace SeaReader.Native;
 
@@ -13,8 +14,10 @@ public partial class MainWindow
 
     private void SetLibraryDataActionsEnabled(bool enabled)
     {
-        LibraryExportButton.IsEnabled = enabled;
-        LibraryRestoreButton.IsEnabled = enabled;
+        foreach (var button in new[] { LibraryWorkflowButton, LibraryMoreToolsButton })
+            if (button.ContextMenu is { IsOpen: true } menu)
+                foreach (var item in menu.Items.OfType<MenuItem>().Where(item => Equals(item.Tag, "reading-data")))
+                    item.IsEnabled = enabled;
     }
 
     private async void OnExportLibraryReadingData(object sender, RoutedEventArgs e)

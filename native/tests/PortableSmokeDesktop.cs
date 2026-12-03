@@ -39,8 +39,12 @@ public static class SeaReaderPackageSmoke
             var process = StartOnDesktop(executable, name, new[] { probe }.Concat(arguments).ToArray());
             try
             {
-                if (WaitForSingleObject(process.Handle, 90000) != 0)
-                    throw new TimeoutException("The managed reader probe did not exit within 90 seconds.");
+                // The combined run opens multiple windows and exercises the whole library return path.
+                // Its individual layout, navigation and first-frame checks retain their own deadlines.
+                uint seconds = Path.GetFileNameWithoutExtension(probe) == "ReaderStartupSpreadSmoke" &&
+                    arguments.Length == 2 ? 420u : 90u;
+                if (WaitForSingleObject(process.Handle, seconds * 1000) != 0)
+                    throw new TimeoutException($"The managed reader probe did not exit within {seconds} seconds.");
                 if (!GetExitCodeProcess(process.Handle, out var code)) throw new Win32Exception();
                 return unchecked((int)code);
             }

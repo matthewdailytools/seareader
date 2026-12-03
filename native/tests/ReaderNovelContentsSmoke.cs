@@ -124,7 +124,9 @@ internal static partial class ReaderStartupSpreadSmoke
                     applyLanguage.Invoke(null, [code]);
                     Call(reader, "UpdateFlowButton");
                     Call(reader, "UpdatePageEdgeControls");
-                    Require(chapterProgress.Text.StartsWith(expectedChapter, StringComparison.Ordinal) &&
+                    Require(pageFolio.IsAncestorOf(chapterProgress) && chapterProgress.IsVisible &&
+                        System.Windows.Automation.AutomationProperties.GetItemStatus(pageFolio).StartsWith(expectedChapter, StringComparison.Ordinal) &&
+                        chapterProgress.Text.StartsWith(expectedChapter, StringComparison.Ordinal) &&
                         pageFolio.Content is string folio && folio.Contains(expectedPage, StringComparison.Ordinal) &&
                         chapterTitle.Text == headings[0] && CurrentSource() == originSource && PagedLeaf() == origin,
                         $"The {code} folios show the same TXT leaf and original chapter title.");

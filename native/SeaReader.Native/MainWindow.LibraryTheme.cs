@@ -10,37 +10,48 @@ public partial class MainWindow
 {
     private const string LibraryThemePreference = "library-theme";
     private static readonly (string Label, string Value)[] LibraryThemeOptions =
-        [("跟随系统", "system"), ("浅色", "light"), ("纸色", "paper"), ("深色", "dark")];
+        [("跟随系统", "system"), ("暖纸书房", "light"), ("清透浅色", "cool"), ("墨色夜读", "dark")];
 
-    private static readonly (string Key, string Light, string Paper, string Dark, ResourceKey Contrast)[] LibraryPalette =
+    private static readonly (string Key, string Light, string Cool, string Dark, ResourceKey Contrast)[] LibraryPalette =
     [
-        ("LibraryCanvas", "#F3EFE6", "#EFE4D3", "#19211E", SystemColors.WindowBrushKey),
-        ("LibraryPaper", "#FFFDF7", "#FCF5E7", "#252F29", SystemColors.WindowBrushKey),
-        ("LibraryInk", "#262F28", "#3C3329", "#F3EADB", SystemColors.WindowTextBrushKey),
-        ("LibraryQuiet", "#5C6459", "#665747", "#C0C3B5", SystemColors.WindowTextBrushKey),
-        ("LibraryScrollGripIdle", "#585C6459", "#58665747", "#58C0C3B5", SystemColors.WindowTextBrushKey),
-        ("LibraryRule", "#DBD5C8", "#D8C9B3", "#465349", SystemColors.WindowTextBrushKey),
-        ("LibraryAccent", "#315743", "#435D43", "#E7BC82", SystemColors.WindowTextBrushKey),
-        ("LibrarySelection", "#E3E9DB", "#E9DDC6", "#3B483B", SystemColors.WindowBrushKey),
-        ("LibraryRecent", "#ECEDE1", "#F3E8D4", "#303B31", SystemColors.WindowBrushKey),
+        ("LibraryCanvas", "#F3EFE6", "#EAF1F7", "#19211E", SystemColors.WindowBrushKey),
+        ("LibraryPaper", "#FFFDF7", "#F9FCFF", "#252F29", SystemColors.WindowBrushKey),
+        ("LibraryInk", "#262F28", "#172D3C", "#F3EADB", SystemColors.WindowTextBrushKey),
+        ("LibraryQuiet", "#5C6459", "#4D6475", "#C0C3B5", SystemColors.WindowTextBrushKey),
+        ("LibraryScrollGripIdle", "#585C6459", "#584D6475", "#58C0C3B5", SystemColors.WindowTextBrushKey),
+        ("LibraryRule", "#DBD5C8", "#CBD9E4", "#465349", SystemColors.WindowTextBrushKey),
+        ("LibraryAccent", "#315743", "#126F76", "#E7BC82", SystemColors.WindowTextBrushKey),
+        ("LibrarySelection", "#E3E9DB", "#D2E9EF", "#3B483B", SystemColors.WindowBrushKey),
+        ("LibraryRecent", "#ECEDE1", "#E1EDF4", "#303B31", SystemColors.WindowBrushKey),
+        ("LibraryEpubChip", "#DFE8D5", "#D6EAE4", "#364B38", SystemColors.WindowBrushKey),
+        ("LibraryTextChip", "#DAE4EF", "#D4E5F6", "#334353", SystemColors.WindowBrushKey),
+        ("LibraryPdfChip", "#F4DAD0", "#F3DDE0", "#563A32", SystemColors.WindowBrushKey),
         ("LibraryOnAccent", "#FFFFFF", "#FFFFFF", "#23281F", SystemColors.WindowBrushKey),
+        ("LibraryArrivalFill", "#963E27", "#126F76", "#EFBA83", SystemColors.WindowTextBrushKey),
         ("LibrarySurfaceOutline", "#00000000", "#00000000", "#00000000", SystemColors.WindowTextBrushKey),
-        ("LibraryHomeProgressTrack", "#D7DACC", "#D8C9B3", "#4C584C", SystemColors.GrayTextBrushKey),
+        ("LibraryHomeProgressTrack", "#D7DACC", "#C8DAE3", "#4C584C", SystemColors.GrayTextBrushKey),
     ];
 
     // The navigation rail uses the same controls as the content area on a deeper surface.
-    private static readonly (string Key, string Light, string Paper, string Dark, ResourceKey Contrast)[] LibraryRailPalette =
+    private static readonly (string Key, string Light, string Cool, string Dark, ResourceKey Contrast)[] LibraryRailPalette =
     [
-        ("LibraryRail", "#203C31", "#294236", "#141D19", SystemColors.WindowBrushKey),
-        ("LibraryPaper", "#2A493C", "#334E3F", "#202C24", SystemColors.WindowBrushKey),
-        ("LibraryInk", "#F4F1E6", "#F5EDDD", "#F3EADB", SystemColors.WindowTextBrushKey),
-        ("LibraryQuiet", "#C4D1C6", "#CCD3C3", "#C0C3B5", SystemColors.WindowTextBrushKey),
-        ("LibraryScrollGripIdle", "#58C4D1C6", "#58CCD3C3", "#58C0C3B5", SystemColors.WindowTextBrushKey),
-        ("LibraryRule", "#577266", "#627868", "#526358", SystemColors.WindowTextBrushKey),
-        ("LibraryAccent", "#C5DDC8", "#D3DBBD", "#E7BC82", SystemColors.WindowTextBrushKey),
-        ("LibrarySelection", "#3A5949", "#435D4B", "#37453A", SystemColors.WindowBrushKey),
-        ("LibraryOnAccent", "#203C31", "#294236", "#23281F", SystemColors.WindowBrushKey),
+        ("LibraryRail", "#203C31", "#D9E8F2", "#141D19", SystemColors.WindowBrushKey),
+        ("LibraryPaper", "#2A493C", "#E6F0F7", "#202C24", SystemColors.WindowBrushKey),
+        ("LibraryInk", "#F4F1E6", "#183746", "#F3EADB", SystemColors.WindowTextBrushKey),
+        ("LibraryQuiet", "#C4D1C6", "#446276", "#C0C3B5", SystemColors.WindowTextBrushKey),
+        ("LibraryScrollGripIdle", "#58C4D1C6", "#58446276", "#58C0C3B5", SystemColors.WindowTextBrushKey),
+        ("LibraryRule", "#577266", "#ACC4D1", "#526358", SystemColors.WindowTextBrushKey),
+        ("LibraryAccent", "#C5DDC8", "#176D77", "#E7BC82", SystemColors.WindowTextBrushKey),
+        ("LibrarySelection", "#3A5949", "#B9DEE5", "#37453A", SystemColors.WindowBrushKey),
+        ("LibraryOnAccent", "#203C31", "#FFFFFF", "#23281F", SystemColors.WindowBrushKey),
     ];
+
+    private static string NormalizeLibraryTheme(string? choice) => choice switch
+    {
+        "paper" => "light",
+        "light" or "cool" or "dark" => choice,
+        _ => "system"
+    };
 
     private string libraryTheme = "system";
     private bool UsesDarkLibraryTheme => libraryTheme == "dark" || libraryTheme == "system" && systemTheme.Dark;
@@ -48,19 +59,20 @@ public partial class MainWindow
     private void UpdateLibraryColors(bool animate = false)
     {
         var dark = UsesDarkLibraryTheme;
-        var paper = libraryTheme == "paper";
+        var cool = libraryTheme == "cool";
+        LibrarySurface.Tag = dark ? "dark" : cool ? "cool" : "light";
         var highContrast = systemTheme.HighContrast;
         animate &= !highContrast && SystemParameters.ClientAreaAnimation;
         ApplyPalette(LibrarySurface.Resources, LibraryPalette);
         ApplyPalette(LibraryNavigationRail.Resources, LibraryRailPalette);
 
         void ApplyPalette(ResourceDictionary resources,
-            (string Key, string Light, string Paper, string Dark, ResourceKey Contrast)[] palette)
+            (string Key, string Light, string Cool, string Dark, ResourceKey Contrast)[] palette)
         {
-            foreach (var (key, light, warm, night, contrast) in palette)
+            foreach (var (key, light, blue, night, contrast) in palette)
             {
                 var color = highContrast && TryFindResource(contrast) is SolidColorBrush systemBrush
-                    ? systemBrush.Color : (Color)ColorConverter.ConvertFromString(dark ? night : paper ? warm : light);
+                    ? systemBrush.Color : (Color)ColorConverter.ConvertFromString(dark ? night : cool ? blue : light);
                 var previous = resources[key] as SolidColorBrush;
                 if (previous?.GetAnimationBaseValue(SolidColorBrush.ColorProperty) is Color existing && existing == color) continue;
                 var brush = new SolidColorBrush(color);
@@ -71,7 +83,7 @@ public partial class MainWindow
         }
 
         var canvas = (SolidColorBrush)LibrarySurface.Resources["LibraryCanvas"];
-        UpdateLibraryHomePalette((Color)canvas.GetAnimationBaseValue(SolidColorBrush.ColorProperty), dark, paper, highContrast, animate);
+        UpdateLibraryHomePalette((Color)canvas.GetAnimationBaseValue(SolidColorBrush.ColorProperty), dark, cool, highContrast, animate);
         var choice = LibraryThemeOptions.First(option => option.Value == libraryTheme).Label;
         InterfaceLanguage.BindText(LibraryThemeButton, AutomationProperties.ItemStatusProperty, choice);
         InterfaceLanguage.BindFormattedText(LibraryThemeButton, ToolTipProperty, () =>
@@ -79,7 +91,7 @@ public partial class MainWindow
         if (!isDedicatedReader && book == null) UpdateNativeLibraryCaption();
     }
 
-    private void UpdateLibraryHomePalette(Color canvas, bool dark, bool paper, bool highContrast, bool animate)
+    private void UpdateLibraryHomePalette(Color canvas, bool dark, bool cool, bool highContrast, bool animate)
     {
         if (highContrast)
         {
@@ -89,11 +101,11 @@ public partial class MainWindow
             return;
         }
 
-        var top = Parse(dark ? "#232D26" : paper ? "#F4E8D6" : "#F8F4EB");
-        var sectionTop = Parse(dark ? "#29352C" : paper ? "#FBF4E5" : "#FFFCF4");
-        var sectionBottom = Parse(dark ? "#252F29" : paper ? "#F1E6D3" : "#F7F2E7");
-        var shadow = Parse(dark ? "#0C1410" : "#7D6B50");
-        var (shadowDepth, recessedFloor) = dark ? (56, 24) : (24, 10);
+        var top = Parse(dark ? "#232D26" : cool ? "#F0F6FB" : "#F8F4EB");
+        var sectionTop = Parse(dark ? "#1C2621" : cool ? "#EDF4F9" : "#F8F5EE");
+        var sectionBottom = Parse(dark ? "#19211E" : cool ? "#EAF1F7" : "#F5F1E9");
+        var shadow = Parse(dark ? "#0C1410" : cool ? "#57788D" : "#7D6B50");
+        var (shadowDepth, recessedFloor) = dark ? (28, 10) : (12, 4);
         PutGradient("LibraryHomeCanvasWash", [top, canvas, canvas], [0, .8, 1], animate);
         PutGradient("LibraryHomeSectionSurface", [sectionTop, sectionBottom], [0, 1], animate);
         PutGradient("LibraryHomeSectionBridge", [Shadow(0), Shadow(shadowDepth), Shadow(recessedFloor), Shadow(0)],
@@ -148,6 +160,7 @@ public partial class MainWindow
         {
             if (closing || libraryTheme == theme) return;
             libraryTheme = theme;
+            ShareLibraryThemeWithReaders();
             UpdateLibraryColors(animate: true);
             QueueLibraryPreference(LibraryThemePreference, theme);
         }, LibraryThemeOptions);

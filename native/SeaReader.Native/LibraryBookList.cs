@@ -1,8 +1,26 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Data;
+using System.Globalization;
 
 namespace SeaReader.Native;
+
+public sealed class ShelfDimensions : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        double width = values[0] is double w && w > 0 ? w : 144;
+        double preferred = values[1] is "cool" && width >= 540 ? 196 : 162;
+        var columns = Math.Max(1, Math.Round(width / preferred));
+        // Reserve the tile margin and border before sizing the portrait artwork.
+        double card = Math.Max(1, Math.Floor(width / columns) - 12);
+        return parameter is "height" ? Math.Max(1, Math.Round((card - 16) * 1.32)) : card;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
 
 public sealed class LibraryBookList : ListBox
 {

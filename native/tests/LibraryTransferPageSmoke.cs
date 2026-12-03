@@ -52,7 +52,7 @@ internal static partial class ReaderStartupSpreadSmoke
             var shelf = Named<ListBox>(owner, "LibraryList");
             var scroll = Named<ScrollViewer>(owner, "LibraryContentScroll");
 
-            await Wait(() => owner.IsActive && subscriptions.IsVisible && heading.Text == "首页" &&
+            await Wait(() => owner.IsActive && subscriptions.IsVisible && heading.Text == "最新上架" &&
                 sections.Items.Cast<object>().Any(item => Read<string>(item, "Key") == "all"),
                 "The native Home is active and its library rail is ready", 7);
             SelectLibraryItem(sections, sections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == "all"));

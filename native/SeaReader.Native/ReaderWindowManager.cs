@@ -18,6 +18,16 @@ internal sealed partial class ReaderWindowManager(LibraryStore store)
     private MainWindow? library;
     private MainWindow.LibraryWindowBrowseState? libraryBrowse;
     private bool libraryNeedsRefresh;
+    internal string? CurrentLibraryTheme { get; private set; }
+
+    internal void ShareLibraryTheme(string theme)
+    {
+        CurrentLibraryTheme = theme;
+        foreach (var registration in readers.Values)
+        {
+            if (!registration.Window.IsClosingWindow) registration.Window.FollowLibraryTheme(theme);
+        }
+    }
 
     internal MainWindow EnsureLibrary()
     {

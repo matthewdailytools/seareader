@@ -87,7 +87,11 @@ public partial class MainWindow
         var snapshot = books;
         var inProgress = snapshot.Where(CanContinueLibraryBook).ToArray();
         libraryContinueCount = inProgress.Length;
-        var recent = UpdateContinueCards(inProgress.Take(LibraryContinueHomeLimit));
+        var featured = inProgress.Length > 0
+            ? inProgress.Take(LibraryContinueHomeLimit)
+            : snapshot.Where(entry => entry.OpenedAt == null && !entry.ContinueHidden && entry.ReadingState != LibraryReadingState.Finished)
+                .OrderByDescending(entry => entry.ImportedAt).Take(1);
+        var recent = UpdateContinueCards(featured);
         RefreshLibraryRouteContent(preserveSelection: true);
         PruneLibraryBrowsePositions(sections);
         if (recent.Length > 0) _ = LoadLibraryResumeCardsAsync(recent, snapshot);
@@ -199,6 +203,8 @@ public partial class MainWindow
         if (LibraryUtilityTitle is { } utilityTitle) InterfaceLanguage.SetText(LibraryViewTitle, utilityTitle);
         else if ((series?.Name ?? collection?.Name) is { } name) LibraryViewTitle.Text = name;
         else if (searching && !showSeriesOverview) InterfaceLanguage.SetText(LibraryViewTitle, "搜索结果");
+        else if (homeShelf && LibraryContinueList.Items.Count > 0 && LibraryContinueList.Items[0] is LibraryResumeCard featured)
+            InterfaceLanguage.SetText(LibraryViewTitle, featured.IsSuggestion ? "最新上架" : "继续阅读");
         else InterfaceLanguage.SetText(LibraryViewTitle, section?.Label ?? "首页");
         InterfaceLanguage.SetText(LibraryCollectionTitle, searching && (collection != null || series != null) ? "搜索结果" :
             series != null ? "系列卷册" : homeShelf ? "书架" : "书目");

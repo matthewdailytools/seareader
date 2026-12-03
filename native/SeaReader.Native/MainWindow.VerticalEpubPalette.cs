@@ -9,8 +9,8 @@ public partial class MainWindow
     private VerticalReadingPalette ReadVerticalPalette()
     {
         var mode = systemTheme.HighContrast ? VerticalEpubPaletteMode.HighContrast :
-            appearance.Theme == "dark" || appearance.Theme == "system" && systemTheme.Dark ? VerticalEpubPaletteMode.Dark :
-            appearance.Theme == "sepia" ? VerticalEpubPaletteMode.Sepia : VerticalEpubPaletteMode.Light;
+            EffectiveReaderTheme == "dark" ? VerticalEpubPaletteMode.Dark :
+            EffectiveReaderTheme == "sepia" ? VerticalEpubPaletteMode.Sepia : VerticalEpubPaletteMode.Light;
         return new VerticalReadingPalette(mode, ReaderColor("ReaderPaper"), ReaderColor("MainInk"), ReaderColor("ReaderLinkInk"));
 
         Color ReaderColor(string resource) => ((SolidColorBrush)Resources[resource]).Color;

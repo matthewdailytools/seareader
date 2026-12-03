@@ -240,7 +240,7 @@ internal static class LibraryReadingDataImport
 
     private static bool ValidAppearanceField(JsonProperty field) => field.Name switch
     {
-        "theme" => TextOf(field.Value) is "system" or "light" or "sepia" or "dark",
+        "theme" => TextOf(field.Value) is "system" or "light" or "cool" or "sepia" or "dark",
         "size" => NumberInRange(field.Value, 12, 44),
         "brightness" => IntegerInRange(field.Value, MainWindow.MinimumReaderBrightness, MainWindow.DefaultReaderBrightness),
         "animatePageTurns" or "hyphenation" or "bothPageEdgesAdvance" => IsBoolean(field.Value),

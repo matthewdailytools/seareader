@@ -179,7 +179,8 @@ public partial class MainWindow
 
     private static string NextReaderTheme(string theme) => theme switch
     {
-        "light" => "sepia",
+        "light" => "cool",
+        "cool" => "sepia",
         "sepia" => "dark",
         "dark" => "system",
         _ => "light"
@@ -187,20 +188,19 @@ public partial class MainWindow
 
     private static string ReaderThemeName(string theme) => InterfaceLanguage.Text(theme switch
     {
-        "light" => "浅色",
+        "light" => "暖纸",
+        "cool" => "清透",
         "sepia" => "护眼",
-        "dark" => "深色",
-        _ => "系统"
+        "dark" => "夜读",
+        _ => "跟随书库"
     });
 
     private void UpdateThemeButton()
     {
         var theme = appearance.Theme;
         var highContrast = systemTheme.HighContrast;
-        var dark = systemTheme.Dark;
         var next = NextReaderTheme(theme);
-        string CurrentTheme() => highContrast ? InterfaceLanguage.Text("对比度主题") : theme == "system"
-            ? InterfaceLanguage.Text(dark ? "系统深色" : "系统浅色") : ReaderThemeName(theme);
+        string CurrentTheme() => highContrast ? InterfaceLanguage.Text("对比度主题") : ReaderThemeName(EffectiveReaderTheme);
         string Description() => highContrast
             ? InterfaceLanguage.Format("正在使用 Windows 对比度主题，点击将首选阅读背景设为{0}", ReaderThemeName(next))
             : InterfaceLanguage.Format("背景当前为{0}，点击切换到{1}", CurrentTheme(), ReaderThemeName(next));

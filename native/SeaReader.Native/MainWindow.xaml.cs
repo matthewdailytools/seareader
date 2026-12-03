@@ -171,6 +171,12 @@ public partial class MainWindow : Window
 
     private async Task LoadReaderAppearanceAsync()
     {
+        if (isDedicatedReader && readingWindows?.CurrentLibraryTheme == null)
+        {
+            // Opening the last book on startup can precede creation of the library window.
+            var savedLibraryTheme = await store.GetPreferenceAsync(LibraryThemePreference);
+            libraryTheme = readingWindows?.CurrentLibraryTheme ?? NormalizeLibraryTheme(savedLibraryTheme);
+        }
         var edits = TypographyEdits;
         Task write;
         string? saved;

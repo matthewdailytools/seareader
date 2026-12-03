@@ -53,6 +53,7 @@ public partial class MainWindow
         readingWindows = manager;
         isDedicatedReader = dedicatedBook != null;
         if (dedicatedBook == null) return;
+        libraryTheme = manager.CurrentLibraryTheme ?? libraryTheme;
 
         Activated += (_, _) => UpdateReaderClosePointerRouting();
         Deactivated += (_, _) => StopReaderClosePointerRouting();

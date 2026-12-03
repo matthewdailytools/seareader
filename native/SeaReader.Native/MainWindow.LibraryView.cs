@@ -90,7 +90,8 @@ public partial class MainWindow
         legacyLibrarySort = LibrarySortOptions.Any(option => option.Value == order) ? order! : "recent";
         legacyFinishedLibrarySort = FinishedLibrarySortOptions.Any(option => option.Value == finishedOrder) ? finishedOrder! : FinishDateOrder;
         libraryShelfViews = ReadLibraryShelfViews(shelfViews);
-        libraryTheme = LibraryThemeOptions.Any(option => option.Value == themeChoice) ? themeChoice! : "system";
+        libraryTheme = NormalizeLibraryTheme(themeChoice);
+        ShareLibraryThemeWithReaders();
     }
 
     private bool ApplyLibraryShelfDisplay()

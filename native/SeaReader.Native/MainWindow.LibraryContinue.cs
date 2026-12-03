@@ -28,6 +28,8 @@ public partial class MainWindow
     {
         private BookResumePosition? savedPosition;
         public BookEntry Book { get; private set; } = book;
+        public bool IsSuggestion => Book.OpenedAt == null;
+        public string? Location { get; private set; }
         public string Detail { get; private set; } = book.IsRereading || book.ReadingPercent.HasValue ? book.ReadingLabel : book.FormatLabel;
         public int? Percent { get; private set; } = book.ReadingPercent ?? (book.IsRereading ? 0 : (int?)null);
 
@@ -38,6 +40,7 @@ public partial class MainWindow
             if (Book == entry) return;
             Book = entry;
             PropertyChanged?.Invoke(this, new(nameof(Book)));
+            PropertyChanged?.Invoke(this, new(nameof(IsSuggestion)));
         }
 
         internal void UpdatePosition(BookResumePosition position)
@@ -50,6 +53,12 @@ public partial class MainWindow
         {
             var position = savedPosition.GetValueOrDefault();
             var location = LibraryResumeLocation(Book, position);
+            var caption = Book.IsRereading ? InterfaceLanguage.Format("重读中 · {0}", location ?? Book.FormatLabel) : location;
+            if (Location != caption)
+            {
+                Location = caption;
+                PropertyChanged?.Invoke(this, new(nameof(Location)));
+            }
             var percent = position.Percent ?? Book.ReadingPercent ?? (Book.IsRereading ? 0 : (int?)null);
             var detail = percent is int value ? $"{value}% · {location ?? Book.FormatLabel}" :
                 location == null ? Book.FormatLabel : $"{location} · {Book.FormatLabel}";
@@ -64,6 +73,14 @@ public partial class MainWindow
             Detail = detail;
             PropertyChanged?.Invoke(this, new(nameof(Detail)));
         }
+    }
+
+    private void OnHomeFeatureSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        var wide = e.NewSize.Width >= 640;
+        LibraryFeatureGoalColumn.Width = new GridLength(wide ? 38 : 0, GridUnitType.Star);
+        LibraryFeatureGoal.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static string? LibraryResumeLocation(BookEntry entry, BookResumePosition position)

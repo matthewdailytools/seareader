@@ -91,10 +91,12 @@ internal static class ReaderTitlebarSmoke
         var managerType = assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
         var manager = Activator.CreateInstance(managerType, Members, null, [library], null)!;
 
+        await VerifyLibraryReaderThemes(scratch, managerType, fixture);
         await VerifySharedAppearanceEdits(scratch, managerType, fixture, shortFixture);
 
         foreach (var (width, height, book, expectedTitle, split) in new[]
         {
+            (1280, 720, epubEntry, EpubBookTitle, false),
             (1120, 650, entry, BookTitle, false),
             (400, 370, entry, BookTitle, true),
             (780, 620, shortEntry, ShortBookTitle, false),
@@ -125,6 +127,46 @@ internal static class ReaderTitlebarSmoke
                 reader.Close();
                 await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
             }
+        }
+    }
+
+    private static async Task VerifyLibraryReaderThemes(string scratch, Type managerType, string fixture)
+    {
+        var store = new LibraryStore(Path.Combine(scratch, "reader-theme-library"));
+        await store.InitializeAsync();
+        await store.SavePreferenceAsync("library-theme", "cool");
+        var book = await store.ImportAsync(fixture);
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        Require(await (Task<bool>)managerType.GetMethod("OpenReaderAsync", Members)!.Invoke(manager, [book])!,
+            "A reader opens directly before the library window is created.");
+        var reader = Application.Current.Windows.OfType<MainWindow>().Single();
+        try
+        {
+            var choices = Element<Panel>(reader, "ThemeChoices").Children.OfType<RadioButton>().ToDictionary(
+                button => (string)button.Tag);
+            void Share(string theme) => managerType.GetMethod("ShareLibraryTheme", Members)!.Invoke(manager, [theme]);
+            Color Paper() => ((SolidColorBrush)reader.Resources["ReaderPaper"]).Color;
+            var cool = Paper();
+            Require(choices["system"].IsChecked == true, "The default reader follows the library.");
+            Share("dark");
+            var dark = Paper();
+            Share("cool");
+            Require(Paper() == cool && (SystemParameters.HighContrast || cool != dark),
+                "Cold startup and live changes use the same cool paper, with Windows contrast taking precedence.");
+            choices["cool"].IsChecked = true;
+            Share("light");
+            Require(Paper() == cool, "An explicit cool reader keeps its paper when the library changes.");
+            choices["system"].IsChecked = true;
+            Require(SystemParameters.HighContrast || (Paper() != cool && Paper() != dark),
+                "Returning to the library preference uses its latest warm paper.");
+            Require(choices.ContainsKey("sepia"), "The existing sepia reading option remains available.");
+        }
+        finally
+        {
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            reader.Closed += (_, _) => closed.TrySetResult();
+            reader.Close();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
         }
     }
 
@@ -348,12 +390,14 @@ internal static class ReaderTitlebarSmoke
             var pagination = reader.GetType().GetField("textPagination", Members)!;
             bool RequestedViewport() => width switch
             {
+                1280 => stage.ActualWidth is >= 1250 and <= 1300,
                 1120 => stage.ActualWidth >= 960,
                 780 => stage.ActualWidth is >= 740 and <= 800,
                 800 => stage.ActualWidth is >= 776 and <= 820,
                 830 => stage.ActualWidth is >= 805 and <= 850,
                 940 => stage.ActualWidth is >= 915 and <= 960,
-                _ => stage.ActualWidth is >= 360 and <= 480
+                400 => stage.ActualWidth is >= 360 and <= 480,
+                _ => throw new ArgumentOutOfRangeException(nameof(width), width, "Missing reader viewport expectation.")
             };
             try
             {
@@ -464,6 +508,16 @@ internal static class ReaderTitlebarSmoke
                 new ButtonAutomationPeer(library).GetName() == "打开书库" &&
                 !VisualChildren<TextBlock>(library).Any(label => label.IsVisible && label.Text.Contains("书库", StringComparison.Ordinal)),
                 $"{width} DIP keeps an icon-only Library action outside the navigation pill with its accessible name.");
+            if (width is 1280 or 940)
+            {
+                foreach (var (button, text) in new[] { ("ContentsButton", "目录"), ("BookmarkListButton", "书签"),
+                    ("NotesButton", "笔记"), ("SearchButton", "查找") })
+                {
+                    var visible = VisualChildren<TextBlock>(Element<Button>(reader, button))
+                        .Any(label => label.IsVisible && label.Text == text);
+                    Require(visible == (width == 1280), $"{width} DIP shows {button} text only in the wide toolbar.");
+                }
+            }
             if (width > 400)
             {
                 var libraryBounds = Bounds(stage, library);

@@ -27,27 +27,16 @@ public partial class MainWindow
             if (closing || !button.IsVisible || button.ContextMenu?.IsOpen == true) return;
 
             var menu = CreateLibraryOptionsMenu(button);
+            PlaceLibraryMenuInWindow(menu, button, alignRight: true);
+            AddAction("图片文字识别…", OnOcr);
+            AddAction("导出阅读数据", OnExportLibraryReadingData, "Ui.Copy013");
+            AddAction("恢复阅读数据", OnRestoreLibraryReadingData, "Ui.Copy006");
             AddLibraryOptionGroup(menu, "界面语言", InterfaceLanguage.Current, value =>
             {
                 QueueLibraryPreference(InterfaceLanguage.Preference, value);
                 InterfaceLanguage.Apply(value);
                 _ = ReloadLibraryAsync();
             }, InterfaceLanguage.Choices);
-            if (ReferenceEquals(button, LibraryMoreToolsButton))
-            {
-                PlaceLibraryMenuInWindow(menu, button, alignRight: true);
-                var ocr = new MenuItem
-                {
-                    Style = (Style)LibrarySurface.FindResource("LibraryOptionsChoice")
-                };
-                InterfaceLanguage.BindText(ocr, HeaderedItemsControl.HeaderProperty, "图片文字识别…");
-                ocr.Click += (_, args) =>
-                {
-                    menu.IsOpen = false;
-                    OnOcr(ocr, args);
-                };
-                menu.Items.Add(ocr);
-            }
             AddLibraryOptionGroup(menu, "启动时打开",
                 await startup == LibraryWorkflowSettings.LastRead ? LibraryWorkflowSettings.LastRead : LibraryWorkflowSettings.Library,
                 value => QueueLibraryPreference(LibraryWorkflowSettings.StartupPreference, value),
@@ -58,6 +47,25 @@ public partial class MainWindow
                 ("返回书库", LibraryWorkflowSettings.Library), ("立即打开", LibraryWorkflowSettings.Open));
             button.ContextMenu = menu;
             menu.IsOpen = true;
+
+            void AddAction(string title, RoutedEventHandler execute, string? dataHelp = null)
+            {
+                var item = new MenuItem { Style = (Style)LibrarySurface.FindResource("LibraryOptionsChoice") };
+                InterfaceLanguage.BindText(item, HeaderedItemsControl.HeaderProperty, title);
+                if (dataHelp != null)
+                {
+                    item.Tag = "reading-data";
+                    item.IsEnabled = CanStartLibraryDataOperation;
+                    item.SetResourceReference(AutomationProperties.HelpTextProperty, dataHelp);
+                    item.SetResourceReference(ToolTipProperty, dataHelp);
+                }
+                item.Click += (_, args) =>
+                {
+                    menu.IsOpen = false;
+                    execute(item, args);
+                };
+                menu.Items.Add(item);
+            }
         }
         catch (InvalidOperationException error)
         {
