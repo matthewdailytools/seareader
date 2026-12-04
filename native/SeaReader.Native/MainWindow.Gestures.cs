@@ -444,12 +444,7 @@ public partial class MainWindow
         var wheelState = wParam.ToInt64();
         var position = lParam.ToInt64();
         var cursor = new Point((short)position, (short)(position >> 16));
-        if (!ReaderSurface.IsVisible)
-        {
-            if (message == HorizontalMouseWheelMessage) handled = HandleContinueRailHorizontalWheel(wheelState, cursor);
-            return IntPtr.Zero;
-        }
-        if (book == null) return IntPtr.Zero;
+        if (!ReaderSurface.IsVisible || book == null) return IntPtr.Zero;
         if ((wheelState & MouseControlFlag) == 0)
         {
             if (rawTouchpadPreviewActive)

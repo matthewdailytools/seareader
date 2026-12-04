@@ -15,7 +15,7 @@ public partial class MainWindow
         string? FocusedBook = null, string? SeriesKey = null, string? FirstSeries = null);
 
     internal sealed record LibraryWindowBrowseState(LibraryBrowseRoute Route,
-        IReadOnlyDictionary<LibraryBrowseRoute, LibraryBrowsePosition> Positions, ContinueRailViewport ContinueRail);
+        IReadOnlyDictionary<LibraryBrowseRoute, LibraryBrowsePosition> Positions);
 
     private sealed record LibraryResizeSnapshot(LibraryBrowseRoute Route, object Items, object? Presentation,
         double Width, double Offset, double Extent, LibraryBrowsePosition Position);
@@ -42,7 +42,7 @@ public partial class MainWindow
         var focusedItem = ReadLibraryFocusedBook();
         var focus = focusedItem?.DataContext as BookEntry;
         positions[route] = librarySearchOrigin ?? (CaptureLibraryBrowsePosition() with { FocusedBook = focus?.Id });
-        return new LibraryWindowBrowseState(route, positions, continueRailViewport);
+        return new LibraryWindowBrowseState(route, positions);
     }
 
     internal void SetInitialLibraryBrowse(LibraryWindowBrowseState? saved) => initialLibraryBrowse = saved;
@@ -56,7 +56,6 @@ public partial class MainWindow
         initialLibraryBrowse = null;
         if (saved == null || displayedLibraryRoute.HasValue) return;
 
-        continueRailViewport = saved.ContinueRail;
         foreach (var (route, position) in saved.Positions) libraryBrowsePositions[route] = position;
         PruneLibraryBrowsePositions(sections);
         if (!libraryBrowsePositions.ContainsKey(saved.Route)) return;

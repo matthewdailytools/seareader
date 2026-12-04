@@ -311,7 +311,8 @@ public partial class MainWindow
     {
         if (sender is not FrameworkElement { DataContext: LibraryResumeCard card } target) return;
         if (HandleLibraryBookInfoShortcut(e, e.OriginalSource as Button ?? target, card.Book)) return;
-        if (Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.Left or Key.Right)
+        if (Keyboard.Modifiers == ModifierKeys.None &&
+            (e.Key is Key.Left or Key.Right || GetHomeFeatureColumns(LibraryContinueList) == 1 && e.Key is Key.Up or Key.Down))
         {
             e.Handled = true;
             FocusAdjacentContinueCard(card, e.Key);
@@ -319,22 +320,6 @@ public partial class MainWindow
         }
         if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift)
             OnContinueBookOrganizer(e.OriginalSource as Button ?? sender, e);
-    }
-
-    private void OnHomeAnnualBookOrganizer(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { DataContext: BookEntry entry } tile) return;
-        e.Handled = true;
-        if (tile.ContextMenu is { IsOpen: true }) return;
-        tile.Focus();
-        ShowBookOrganizer(tile, entry);
-    }
-
-    private void OnHomeAnnualBookKeyDown(object sender, KeyEventArgs e)
-    {
-        if (sender is not Button { DataContext: BookEntry entry } tile || HandleLibraryBookInfoShortcut(e, tile, entry)) return;
-        if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift)
-            OnHomeAnnualBookOrganizer(tile, e);
     }
 
     private async void OnLibraryBookKeyDown(object sender, KeyEventArgs e)
@@ -419,7 +404,7 @@ public partial class MainWindow
             date.Click += async (_, _) =>
             {
                 menu.IsOpen = false;
-                await EditLibraryFinishedDateAsync(entry, origin);
+                await EditLibraryFinishedDateAsync(entry);
             };
             menu.Items.Add(date);
         }
@@ -512,11 +497,10 @@ public partial class MainWindow
         }, DispatcherPriority.Loaded);
     }
 
-    private async Task EditLibraryFinishedDateAsync(BookEntry entry, FrameworkElement origin)
+    private async Task EditLibraryFinishedDateAsync(BookEntry entry)
     {
         var route = CurrentLibraryBrowseRoute;
         var query = LibrarySearch.Text;
-        var annualIndex = LibraryHomeAnnualBooks.IsAncestorOf(origin) ? LibraryHomeAnnualBooks.Items.IndexOf(entry) : -1;
         var dialog = new LibraryFinishedDateWindow(this, entry);
         if (dialog.ShowDialog() != true || dialog.Date is not { } date || date == entry.FinishedOn) return;
         var label = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -526,11 +510,6 @@ public partial class MainWindow
         await Dispatcher.InvokeAsync(() =>
         {
             if (closing || !LibrarySurface.IsVisible || route != CurrentLibraryBrowseRoute || query != LibrarySearch.Text) return;
-            if (annualIndex >= 0)
-            {
-                if (IsActive && LibraryHomeGoalsSection.IsVisible) RestoreHomeAnnualFocus(entry.Id, annualIndex);
-                return;
-            }
             if (LibraryList.SelectedItem is not BookEntry selected || selected.Id != entry.Id ||
                 LibraryList.ItemContainerGenerator.ContainerFromItem(selected) is not ListBoxItem item) return;
             LibraryList.FocusBook(item);

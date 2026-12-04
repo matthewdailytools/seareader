@@ -17,7 +17,6 @@ using SeaReader.Native;
 internal static partial class ReaderStartupSpreadSmoke
 {
     private readonly record struct ShelfViewport(string FirstBook, double RowTop, double Offset);
-    private readonly record struct ContinueRailViewport(object Card, double Left, double Offset);
 
     private static async Task VerifyLibraryReaderReturn(string scratch)
     {
@@ -221,7 +220,7 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(ManagedWindows().Length == 2 && Handle(opened) == readerHandle && ReaderSource(opened) == here.FirstOffset,
                 $"Continue Reading now displays {percent}% for the same title at original-source offset {here.FirstOffset}.");
 
-            await VerifyHomeContinueRail(fresh, opened, here.FirstOffset, store, manager, entries[4], entries[5], entries[6]);
+            await VerifyHomeContinueLayout(fresh, store, manager, entries[4], entries[5], entries[6]);
             await VerifyDedicatedReaderClose(ManagedWindows().Single(window => !ReferenceEquals(window, opened)),
                 opened, selected, entries[25], store, manager);
         }
@@ -283,84 +282,46 @@ internal static partial class ReaderStartupSpreadSmoke
             var hwnd = Handle(library);
             SetActiveWindow(hwnd);
             if (!library.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
-            var section = Named<FrameworkElement>(library, "LibraryHomeGoalsSection");
-            var daily = Named<TextBlock>(library, "LibraryHomeDailyValue");
-            var dailyDetail = Named<TextBlock>(library, "LibraryHomeDailyDetail");
-            var dailyProgress = Named<ProgressBar>(library, "LibraryHomeDailyProgress");
+            var section = Named<FrameworkElement>(library, "LibraryContinueSection");
             var shortcut = Named<Button>(library, "LibraryHomeGoalsShortcut");
             var shortcutProgress = Named<ProgressBar>(library, "LibraryHomeGoalsShortcutProgress");
             var shortcutValue = Named<TextBlock>(library, "LibraryHomeGoalsShortcutValue");
             var annual = Named<TextBlock>(library, "LibraryHomeAnnualValue");
             var annualProgress = Named<ProgressBar>(library, "LibraryHomeAnnualProgress");
-            var annualBooks = Named<ItemsControl>(library, "LibraryHomeAnnualBooks");
-            var annualEmpty = Named<FrameworkElement>(library, "LibraryHomeAnnualEmpty");
-            var goalsButton = Named<Button>(library, "LibraryHomeGoalsButton");
-            var more = Named<Button>(library, "LibraryHomeAnnualMoreButton");
+            var wideGoal = Named<Button>(library, "LibraryFeatureGoal");
+            var compactGoal = Named<Button>(library, "LibraryFeatureGoalCompact");
+            var compactDaily = Named<TextBlock>(library, "LibraryHomeDailyPercent");
             var sections = Named<ListBox>(library, "LibrarySections");
             var shelf = Named<ListBox>(library, "LibraryList");
             var search = Named<TextBox>(library, "LibrarySearch");
             var searchPanel = Named<FrameworkElement>(library, "LibrarySearchPanel");
-            var libraryScroll = Named<ScrollViewer>(library, "LibraryContentScroll");
             var featured = Named<ItemsControl>(library, "LibraryContinueList");
             var heading = Named<TextBlock>(library, "LibraryViewTitle");
-            await Wait(() => shelf.Items.Count == 3 && !Read<bool>(library, "refreshingSharedLibrary"),
-                "The finished-only shelf has loaded", 6);
-            Require(!featured.IsVisible && featured.Items.Count == 0,
-                "A finished-only shelf does not suggest starting a completed book.");
+            var shelfFrame = Named<Border>(library, "LibraryHomeShelfFrame");
+            await Wait(() => shelf.Items.Count == 3 && wideGoal.IsVisible && Annual("2 / 4 本", 50),
+                "The finished-only shelf displays a standalone annual goal", 6);
+            Require(featured.Items.Count == 0, "Completed books are excluded from the reading suggestions.");
             var unfinished = await Import("Reading in the harbor", 16);
             Call(manager, "NotifyReaderPositionSaved");
-            await Wait(() => featured.IsVisible && featured.Items.Count == 1 &&
+            await Wait(() => featured.Items.Count == 1 &&
                 Read<BookEntry>(featured.Items[0], "Book").Id == unfinished.Id && heading.Text == "最新上架" &&
                 Descendants(featured).OfType<TextBlock>().Any(text => text.IsVisible && text.Text == "开始阅读") &&
-                !Descendants(featured).OfType<ProgressBar>().Any(bar => bar.IsVisible) &&
-                !Read<bool>(library, "refreshingSharedLibrary"),
-                "Home offers the new unread book without inventing reading progress", 6);
+                !Descendants(featured).OfType<ProgressBar>().Any(bar => bar.IsVisible),
+                "Home offers the newest unread book without a progress meter", 6);
             await store.OpenAsync(unfinished.Id);
             Call(manager, "NotifyReaderPositionSaved");
-            await Wait(() => heading.Text == "继续阅读" && Named<Button>(library, "LibraryFeatureGoal").IsVisible,
-                "Opening the suggested book turns it into Continue Reading beside the goal preview", 6);
-            var ids = today == yearStart ? new[] { earlier.Id, latest.Id } : new[] { latest.Id, earlier.Id };
-            await Wait(() => library.IsActive && section.IsVisible && daily.Text == "6 分钟" &&
-                dailyDetail.Text == "每日目标 10 分钟" && Math.Abs(dailyProgress.Value - 60) < .01 &&
-                ShortcutReflects("60%", "今日阅读 6 分钟，每日目标 10 分钟") &&
-                Annual("2 / 4 本", 50, ids) && ContinueProgress(library, unfinished.Id) != null,
-                "Home shows real daily and annual goal progress, and dated books in completion order without removing Continue Reading", 7);
+            await Wait(() => heading.Text == "继续阅读" && wideGoal.IsVisible && shortcutValue.Text == "60%",
+                "Starting the book switches the heading and keeps both goal entry points available", 6);
             var applyLanguage = typeof(MainWindow).Assembly.GetType("SeaReader.Native.InterfaceLanguage")!
                 .GetMethod("Apply", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
             try
             {
                 applyLanguage.Invoke(null, ["en"]);
-                await Wait(() => daily.Text == "6 min" &&
-                    ShortcutReflects("60%", "Read today: 6 min. Daily goal: 10 min."),
-                    "Home reading goals and their shortcut status update to English", 3);
-                applyLanguage.Invoke(null, ["ja"]);
-                await Wait(() => daily.Text == "6 分" &&
-                    ShortcutReflects("60%", "今日の読書：6 分。毎日の目標：10 分。"),
-                    "Home reading goals and their shortcut status update to Japanese", 3);
+                await Wait(() => AutomationProperties.GetName(wideGoal) == "Reading goals" &&
+                    AutomationProperties.GetItemStatus(shortcut) == "Read today: 6 min. Daily goal: 10 min.",
+                    "The goal entry points update to English", 3);
             }
             finally { applyLanguage.Invoke(null, ["zh-CN"]); }
-            Require(dailyProgress.Maximum == 100 && annualProgress.Maximum == 100 && !annualEmpty.IsVisible && !more.IsVisible &&
-                goalsButton.IsVisible && new ButtonAutomationPeer(goalsButton).GetPattern(PatternInterface.Invoke) != null,
-                "Both Home meters use percentages. Reading Goals settings are accessible, and a two-book list needs no More button.");
-            var shortcutPeer = new ButtonAutomationPeer(shortcut);
-            Require(shortcutValue.IsVisible && shortcutProgress.IsVisible && shortcutProgress.Minimum == 0 &&
-                shortcutProgress.Maximum == 100 && shortcutPeer.GetName() == "阅读目标" &&
-                shortcutPeer.GetPattern(PatternInterface.Invoke) != null,
-                "The wide Home header displays and exposes its daily percentage and Reading Goals action.");
-            var shelfFrame = Named<Border>(library, "LibraryHomeShelfFrame");
-            var goalFrame = Named<Border>(library, "LibraryHomeGoalsFrame");
-            var annualBridge = Named<Border>(library, "LibraryHomeGoalsCardBridge");
-            var shelfBridge = Named<Border>(library, "LibraryHomeGoalsBridge");
-            var continueBridge = Named<Border>(library, "LibraryHomeContinueBridge");
-            await Wait(() => shelfFrame.CornerRadius.TopLeft >= 12 && goalFrame.CornerRadius.TopLeft >= 12 &&
-                IsRecessedBand(continueBridge, 14) && IsRecessedBand(shelfBridge, 14) && IsRecessedBand(annualBridge, 11),
-                "Home sections are separated by full-width recessed bands without extra margin or rounded pills", 4);
-            Require(SystemParameters.HighContrast ||
-                shelfFrame.Background is LinearGradientBrush && goalFrame.Background is LinearGradientBrush &&
-                new[] { continueBridge, shelfBridge, annualBridge }.All(HasSoftRecessedShadow) &&
-                new[] { shelfFrame, goalFrame, Named<Border>(library, "LibraryHeader"), Named<Border>(library, "LibraryNavigationRail") }
-                    .All(frame => frame.BorderBrush is SolidColorBrush { Color.A: 0 }),
-                "Home panels use soft recessed transitions and have no persistent outlines.");
 
             var shelfEntries = Read<IReadOnlyList<BookEntry>>(library, "books");
             var importedAt = typeof(BookEntry).GetProperty("ImportedAt", Members)!;
@@ -394,158 +355,31 @@ internal static partial class ReaderStartupSpreadSmoke
 
             SelectShelf("all");
             await Wait(() => !section.IsVisible && !shortcut.IsVisible && shelfFrame.CornerRadius.TopLeft == 0,
-                "All Books hides both the Home dashboard and its header shortcut", 5);
+                "All Books hides the Home cards and the toolbar shortcut", 5);
             SelectShelf("home");
-            await Wait(() => section.IsVisible && ShortcutReflects("60%", "今日阅读 6 分钟，每日目标 10 分钟") && Annual("2 / 4 本", 50, ids),
-                "Returning Home restores the same reading dashboard and header shortcut", 5);
+            await Wait(() => wideGoal.IsVisible && Annual("2 / 4 本", 50),
+                "Returning Home restores the annual goal", 5);
             await ModifiedKey(library, hwnd, Key.F, ModifierKeys.Control);
             await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocusWithin && !shortcut.IsVisible,
-                "Actual Ctrl+F opens the Home query and clears the goal shortcut from the header", 4);
+                "Search hides the toolbar shortcut", 5);
             search.Text = "harbor";
-            await Wait(() => !section.IsVisible && !shortcut.IsVisible, "Actual library search results hide the Home goal UI", 5);
+            await Wait(() => !section.IsVisible, "Search results hide the Home cards", 5);
             PressKey(hwnd, 0x1b);
-            await Wait(() => !searchPanel.IsVisible && section.IsVisible && shortcut.IsVisible && Annual("2 / 4 本", 50, ids),
-                "Escape from a Home search returns to the same goal progress and finished entries", 5);
-            await VerifyDailyGoalEditor();
-
-            var continueOpen = ContinueProgress(library, unfinished.Id)!.Value.Open;
-            var continueMore = Descendants((FrameworkElement)continueOpen.Parent).OfType<Button>()
-                .Single(button => button.Name == "ContinueBookMoreButton");
-            var annualOpen = await FindFinishedBookButton(earlier.Id);
-            var homeViewport = Descendants(libraryScroll).OfType<ScrollContentPresenter>().First(presenter =>
-                ReferenceEquals(presenter.TemplatedParent, libraryScroll));
-            var wideHomeHeight = library.Height;
-            foreach (var (origin, withQuery) in new[] { (continueOpen, true), (continueMore, true), (annualOpen, true), (annualOpen, false) })
-            {
-                if (origin == annualOpen) library.Height = 540;
-                origin.BringIntoView();
-                Require(origin.Focus(), $"The actual {origin.Name} takes focus before library search.");
-                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
-                if (origin == annualOpen)
-                {
-                    var bottom = Bounds(homeViewport, origin).Bottom;
-                    libraryScroll.ScrollToVerticalOffset(Math.Max(0, libraryScroll.VerticalOffset + bottom - homeViewport.ActualHeight - 14));
-                    await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
-                    var clipped = Bounds(homeViewport, origin);
-                    Require(origin.IsKeyboardFocused && clipped.Top < homeViewport.ActualHeight &&
-                        clipped.Bottom > homeViewport.ActualHeight + 10,
-                        "The annual card is focused and genuinely clipped by the bottom of the Home viewport.");
-                }
-                var previousOffset = libraryScroll.VerticalOffset;
-                await ModifiedKey(library, hwnd, Key.F, ModifierKeys.Control);
-                await Wait(() => searchPanel.IsVisible && search.IsKeyboardFocusWithin,
-                    "Ctrl+F from a Home card opens actual library search", 5);
-                if (withQuery)
-                {
-                    search.Text = "harbor";
-                    await Wait(() => !section.IsVisible && !continueOpen.IsVisible, "Filtering hides the Home cards", 5);
-                }
-                else await ModifiedKey(library, hwnd, Key.F, ModifierKeys.Control);
-
-                PressKey(hwnd, 0x1b);
-                await Wait(() => !searchPanel.IsVisible && section.IsVisible && origin.IsKeyboardFocused,
-                    $"Escape restores focus to the exact Home action {origin.Name}", 5);
-                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
-                Require(Math.Abs(libraryScroll.VerticalOffset - previousOffset) < 1,
-                    $"Returning to {origin.Name} for a search with query={withQuery} preserves the prior Home offset " +
-                    $"({previousOffset:F1} to {libraryScroll.VerticalOffset:F1} DIP).");
-            }
-            library.Height = wideHomeHeight;
-            await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
+            await Wait(() => !searchPanel.IsVisible && wideGoal.IsVisible,
+                "Closing search restores the Home cards", 5);
 
             await DateFinish(latest, lastYear);
             Call(manager, "NotifyReaderPositionSaved");
-            await Wait(() => Annual("1 / 4 本", 25, [earlier.Id]) && !annualEmpty.IsVisible,
-                "Correcting a real finish to December 31 last year refreshes count and cards on the same Home window", 6);
-
-            (library.Width, library.Height) = (400, 430);
-            await Wait(() => Math.Abs(library.ActualWidth - 400) < 3 && Math.Abs(library.ActualHeight - 430) < 3 &&
-                section.IsVisible && Annual("1 / 4 本", 25, [earlier.Id]) &&
-                shortcut.IsVisible && shortcutProgress.IsVisible && !shortcutValue.IsVisible &&
-                Read<object?>(library, "pendingLibraryViewport") == null && !Read<bool>(library, "refreshingSharedLibrary"),
-                "At 400 DIP the compact shortcut keeps its icon and meter while hiding only the percentage text", 6);
-            SelectLibraryItem(shelf, shelf.Items.OfType<BookEntry>().Single(entry => entry.Id == earlier.Id));
-            await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
-            var finishedCard = await FindFinishedBookButton(earlier.Id);
-            var viewport = Descendants(libraryScroll).OfType<ScrollContentPresenter>().Single(presenter =>
-                ReferenceEquals(presenter.TemplatedParent, libraryScroll) && presenter.IsAncestorOf(finishedCard));
-            var card = Bounds(viewport, finishedCard);
-            var top = Math.Max(0, (viewport.ActualHeight - card.Height) / 2);
-            libraryScroll.ScrollToVerticalOffset(Math.Clamp(libraryScroll.VerticalOffset + card.Top - top, 0, libraryScroll.ScrollableHeight));
-            try
-            {
-                await Wait(() =>
-                {
-                    card = Bounds(viewport, finishedCard);
-                    return card.Width >= 28 && card.Height >= 28 && card.Left >= -1 && card.Right <= viewport.ActualWidth + 1 &&
-                        card.Top >= -1 && card.Bottom <= viewport.ActualHeight + 1 &&
-                        libraryScroll.HorizontalOffset < 1 && libraryScroll.ComputedHorizontalScrollBarVisibility != Visibility.Visible;
-                }, "The finished book fully fits the actual 400-DIP viewport with no horizontal scrolling", 5);
-            }
-            catch (TimeoutException error)
-            {
-                throw new InvalidOperationException($"{error.Message}. Card={card}; viewport={viewport.RenderSize}; " +
-                    $"vertical offset/max={libraryScroll.VerticalOffset:F1}/{libraryScroll.ScrollableHeight:F1}; " +
-                    $"horizontal offset/max={libraryScroll.HorizontalOffset:F1}/{libraryScroll.ScrollableWidth:F1}; " +
-                    $"horizontal bar={libraryScroll.ComputedHorizontalScrollBarVisibility}; " +
-                    $"pending browse restore={Read<object?>(library, "pendingLibraryViewport")}.", error);
-            }
-            await VerifyShortcutPage(withKeyboard: true, enabled: true, reading: "6 分钟 / 10 分钟", progress: .6);
-            Invoke(finishedCard);
-            MainWindow? reader = null;
-            await Wait(() =>
-            {
-                reader = ManagedWindows().SingleOrDefault(window => !ReferenceEquals(window, library));
-                return reader != null && Read<BookEntry?>(reader, "book")?.Id == earlier.Id &&
-                    Named<FrameworkElement>(reader, "ReaderSurface").IsVisible && !Read<bool>(reader, "moving");
-            }, "The actual annual finished book action opens that exact title in a dedicated reading window", 8);
-            var opened = reader!;
-            var readerHandle = Handle(opened);
-            SetActiveWindow(readerHandle);
-            if (!opened.IsActive) SendResizeMessage(readerHandle, 0x0006, 1, 0);
-            Call(opened, "FocusReadingSurface");
-            var libraryButton = Named<Button>(opened, "ReaderLibraryButton");
-            if (!libraryButton.IsVisible) PressKey(readerHandle, 0x75); // VK_F6
-            await Wait(() => libraryButton.IsVisible && libraryButton.IsEnabled, "The dedicated reader can return to Home", 5);
-            Invoke(libraryButton);
-            await Wait(() => library.IsActive && section.IsVisible && Annual("1 / 4 本", 25, [earlier.Id]),
-                "Returning from a finished title keeps the same Home dashboard and annual count", 5);
-
-            await (Task)Call(opened, "WriteReadingGoalTimeAsync", Task.CompletedTask, DayBatch((today, minute)))!;
-            await Wait(() => daily.Text == "7 分钟" && dailyProgress.Value >= 70 && dailyProgress.Value < 80 &&
-                ShortcutReflects($"{Math.Floor(dailyProgress.Value)}%", "今日阅读 7 分钟，每日目标 10 分钟"),
-                "A reader's persisted goal-time write refreshes the same active Home card and header meter", 6);
-
+            library.Width = 400;
+            await Wait(() => compactGoal.IsVisible && !wideGoal.IsVisible && compactDaily.IsVisible &&
+                compactDaily.Text == 0.6.ToString("P0") && Annual("1 / 4 本", 25),
+                "Narrow Home shows today's percentage and counts only this year's finished books", 6);
+            await VerifyGoalPage(compactGoal, enabled: true);
             await SaveGoals(enabled: false);
             Call(manager, "NotifyReaderPositionSaved");
-            await Wait(() => daily.Text == "未开启" && ShortcutReflects("目标", "时长统计未开启") &&
-                shortcutProgress.Value == 0 && Annual("1 / 4 本", 25, [earlier.Id]),
-                "Turning off activity tracking leaves the header settings action and annual completion progress available", 6);
-            await DateFinish(earlier, lastYear);
-            Call(manager, "NotifyReaderPositionSaved");
-            await Wait(() => Annual("0 / 4 本", 0, []) && annualEmpty.IsVisible,
-                "With no completion this year, Home shows the annual empty state despite older completed books", 6);
-
-            var sameDay = new List<BookEntry> { latest, earlier, past };
-            foreach (var title in new[] { "Chart journal", "Drift journal", "Estuary journal", "Ferry journal" })
-            {
-                var book = await Import(title, 3);
-                await (Task)Call(store, "SetReadingStateAsync", book.Id, finished)!;
-                sameDay.Add(book);
-            }
-            foreach (var book in sameDay) await DateFinish(book, today);
-            Call(manager, "NotifyReaderPositionSaved");
-            var ordered = sameDay.OrderBy(book => book.Display.Title, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(book => book.Id, StringComparer.Ordinal).Select(book => book.Id).ToArray();
-            await Wait(() => Annual("7 / 4 本", 100, ordered[..6]) && more.IsVisible,
-                "Seven books finished on one date sort by title, with six Home cards initially and a capped progress bar", 6);
-            Require(more.Focus(), "The actual Show More button accepts keyboard focus.");
-            PressKey(hwnd, 0x0d);
-            await Wait(() => section.IsVisible && Annual("7 / 4 本", 100, ordered) && !more.IsVisible &&
-                Keyboard.FocusedElement is Button { DataContext: BookEntry visible } && visible.Id == ordered[6],
-                "Enter reveals the final annual book and transfers focus from the disappearing button to that book", 5);
-            var newCard = await FindFinishedBookButton(ordered[6]);
-            await CheckAnnualActions(newCard);
+            await Wait(() => !compactDaily.IsVisible && shortcutProgress.Value == 0 && Annual("1 / 4 本", 25),
+                "Disabling time tracking hides the daily percentage and preserves the annual count", 6);
+            await VerifyGoalPage(compactGoal, enabled: false);
 
             var narrowWidth = library.Width;
             library.Width = 1280;
@@ -565,25 +399,17 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => Math.Abs(library.ActualWidth - narrowWidth) < 3 && !shortcutValue.IsVisible,
                 "Returning to the narrow shelf restores its compact goal shortcut", 6);
             Require(dark.Home != cool.Home && dark.Home != light.Home && light.Canvas != cool.Canvas &&
-                section.IsVisible && Annual("7 / 4 本", 100, ordered),
-                "Theme changes repaint the actual Home goal card and leave Home progress and books in place.");
-            Require(ShortcutReflects("目标", "时长统计未开启") && shortcutProgress.IsVisible && !shortcutValue.IsVisible,
-                "The compact goal shortcut remains available in the actual dark Home theme.");
-            await VerifyShortcutPage(withKeyboard: false, enabled: false, reading: "7 分钟 / 10 分钟", progress: .7);
-            await VerifyAnnualGoalEditor(ordered);
+                compactGoal.IsVisible && Annual("1 / 4 本", 25),
+                "Theme changes repaint the Home goal card and preserve progress.");
             await Read<Task>(library, "libraryPreferenceWrite");
-            Require(await store.GetPreferenceAsync("library-theme") == "dark", "The real appearance choice commits the dark theme to SQLite.");
+            Require(await store.GetPreferenceAsync("library-theme") == "dark", "The appearance choice commits to SQLite.");
             var originalWindow = library;
             await CloseWindow(originalWindow);
             library = (MainWindow)Call(manager, "ShowLibrary")!;
             await Wait(() => !ReferenceEquals(originalWindow, library) && Handle(library) != hwnd &&
-                Named<FrameworkElement>(library, "LibraryHomeGoalsSection").IsVisible && ReadPalette(library) == dark &&
-                Named<Button>(library, "LibraryHomeGoalsShortcut").IsVisible &&
-                Named<TextBlock>(library, "LibraryHomeGoalsShortcutValue").Text == "目标" &&
-                Named<ProgressBar>(library, "LibraryHomeGoalsShortcutProgress").Value == 0 &&
-                Named<TextBlock>(library, "LibraryHomeAnnualValue").Text == "7 / 14 本" &&
-                Math.Abs(Named<ProgressBar>(library, "LibraryHomeAnnualProgress").Value - 50) < .01,
-                "A fresh native library window restores the saved dark Home palette and edited annual goal", 6);
+                Named<FrameworkElement>(library, "LibraryContinueSection").IsVisible && ReadPalette(library) == dark &&
+                Named<TextBlock>(library, "LibraryHomeAnnualValue").Text == "1 / 4 本",
+                "A new library window restores the saved theme and annual goal", 6);
             var timelineSections = Named<ListBox>(library, "LibrarySections");
             SelectLibraryItem(timelineSections, timelineSections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == "finished"));
             var timeline = Named<ListBox>(library, "LibraryList");
@@ -612,337 +438,43 @@ internal static partial class ReaderStartupSpreadSmoke
             }
             finally { applyLanguage.Invoke(null, ["zh-CN"]); }
 
-            bool ShortcutReflects(string display, string status) => shortcut.IsVisible && shortcut.IsEnabled &&
-                shortcutValue.Text == display && AutomationProperties.GetItemStatus(shortcut) == status &&
-                Math.Abs(shortcutProgress.Value - dailyProgress.Value) < .01;
+            var layoutBooks = new[] { await Import("North passage", 16), await Import("South passage", 16),
+                await Import("East passage", 16) };
+            SelectLibraryItem(timelineSections,
+                timelineSections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == "home"));
+            await VerifyHomeContinueLayout(library, store, manager, layoutBooks);
 
-            async Task VerifyDailyGoalEditor()
+            async Task VerifyGoalPage(Button launcher, bool enabled)
             {
-                var original = await GoalSnapshot();
-                Require(original == (true, dailyTarget, annualTarget, true, 6 * minute, dailyTarget, 12 * minute, dailyTarget, 2),
-                    "The direct daily editor starts with the seeded settings, reading time and completion history.");
-                var card = library.FindName("LibraryHomeDailyGoalButton") as Button ??
-                    throw new InvalidOperationException("The Home daily card has no direct target action.");
-                var opened = await OpenGoalEditor(card, "10", byKey: true);
-                PressKey(hwnd, 0x0d);
-                await CheckGoalEditorClosed(opened.Editor, card, opened.Selection, () =>
-                    ShortcutReflects("60%", "今日阅读 6 分钟，每日目标 10 分钟"));
-                Require(await GoalSnapshot() == original, "Saving the unchanged daily target closes the editor and preserves all stored data.");
-
-                opened = await OpenGoalEditor(card, "10", byKey: true);
-                opened.Field.Text = "0";
-                PressKey(hwnd, 0x0d);
-                var status = Named<TextBlock>(library, "LibraryHomeGoalStatus");
-                await Wait(() => opened.Editor.IsVisible && opened.Field.IsKeyboardFocused && status.IsVisible &&
-                    !string.IsNullOrWhiteSpace(status.Text) && AutomationProperties.GetLiveSetting(status) == AutomationLiveSetting.Polite,
-                    "The direct daily editor rejects zero with feedback accessible from the same field", 5);
-                Require(await GoalSnapshot() == original && dailyDetail.Text == "每日目标 10 分钟" &&
-                    Math.Abs(dailyProgress.Value - 60) < .01, "An invalid target does not write SQLite or change Home progress.");
-
-                opened.Field.Text = "１５";
-                PressKey(hwnd, 0x0d);
-                await CheckGoalEditorClosed(opened.Editor, card, opened.Selection, () => daily.Text == "6 分钟" &&
-                    dailyDetail.Text == "每日目标 15 分钟" && Math.Abs(dailyProgress.Value - 40) < .01 &&
-                    ShortcutReflects("40%", "今日阅读 6 分钟，每日目标 15 分钟") && Annual("2 / 4 本", 50, ids));
-                Require(await GoalSnapshot() == (true, 15, annualTarget, true, 6 * minute, 15, 12 * minute, dailyTarget, 2),
-                    "Saving the full-width daily target updates only today's target, preserving other settings and both days' reading time.");
-
-                opened = await OpenGoalEditor(card, "15", byKey: true);
-                opened.Field.Text = "18";
-                PressKey(hwnd, 0x1b);
-                await CheckGoalEditorClosed(opened.Editor, card, opened.Selection, () => dailyDetail.Text == "每日目标 15 分钟");
-                Require((await GoalSnapshot()).Daily == 15, "Native Escape discards the changed daily input without saving it.");
-
-                opened = await OpenGoalEditor(card, "15", byKey: false);
-                opened.Field.Text = "10";
-                Invoke(Named<Button>(library, "LibraryHomeGoalSaveButton"));
-                await CheckGoalEditorClosed(opened.Editor, card, opened.Selection, () =>
-                    ShortcutReflects("60%", "今日阅读 6 分钟，每日目标 10 分钟"));
-                Require(await GoalSnapshot() == original, "The real Save button restores the original daily target and leaves all other data intact.");
-            }
-
-            async Task VerifyAnnualGoalEditor(string[] finishedIds)
-            {
-                var original = await GoalSnapshot();
-                Require(!original.Enabled && original.IncludePdf && original.Daily == dailyTarget && original.Annual == annualTarget &&
-                    original.Finished == finishedIds.Length, "The annual editor starts on the disabled activity-tracking setup without losing completions.");
-                var card = library.FindName("LibraryHomeAnnualGoalButton") as Button ??
-                    throw new InvalidOperationException("The Home annual card has no direct target action.");
-                var opened = await OpenGoalEditor(card, "4", byKey: false);
-                var editor = opened.Editor;
-                var palette = ReadPalette(library);
-                Require(Math.Abs(library.ActualWidth - 400) < 3 && (SystemParameters.HighContrast ||
-                    Brightness(palette.Canvas) < 140 && editor.Background is SolidColorBrush editorPaper && editorPaper.Color == palette.Paper &&
-                    opened.Field.Background is SolidColorBrush fieldCanvas && fieldCanvas.Color == palette.Canvas),
-                    "The annual target is directly editable at 400 DIP in the actual dark Home window.");
-                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
-                var editorBounds = Bounds(section, editor);
-                Require(editorBounds.Width > 0 && editorBounds.Left >= -1 && editorBounds.Right <= section.ActualWidth + 1,
-                    $"The dark 400-DIP annual editor fits inside the Home dashboard at {editorBounds}.");
-                opened.Field.Text = "14";
-                Invoke(Named<Button>(library, "LibraryHomeGoalCancelButton"));
-                await CheckGoalEditorClosed(editor, card, opened.Selection, () => Annual("7 / 4 本", 100, finishedIds));
-                Require(await GoalSnapshot() == original, "The real Cancel button leaves both settings and history intact.");
-
-                opened = await OpenGoalEditor(card, "4", byKey: true);
-                opened.Field.Text = "14";
-                PressKey(hwnd, 0x0d);
-                await CheckGoalEditorClosed(opened.Editor, card, opened.Selection, () =>
-                    Annual("7 / 14 本", 50, finishedIds) && daily.Text == "未开启" && ShortcutReflects("目标", "时长统计未开启"));
-                Require(await GoalSnapshot() == (false, dailyTarget, 14, true, original.TodayTime, original.TodayTarget,
-                    original.PreviousTime, original.PreviousTarget, original.Finished),
-                    "Saving the annual target recalculates progress, preserving the exact finished books, elapsed time and all daily settings.");
-            }
-
-            async Task<(Border Editor, TextBox Field, string[] Selection)> OpenGoalEditor(
-                Button anchor, string current, bool byKey)
-            {
-                var host = Named<FrameworkElement>(library, anchor.Name == "LibraryHomeDailyGoalButton"
-                    ? "LibraryHomeDailyGoalEditorHost" : "LibraryHomeAnnualGoalEditorHost");
-                var editor = Named<Border>(library, "LibraryHomeGoalEditor");
-                var field = Named<TextBox>(library, "LibraryHomeGoalInput");
-                var visible = VisibleWindows();
-                Require(anchor.IsVisible && anchor.IsEnabled && new ButtonAutomationPeer(anchor).GetPattern(PatternInterface.Invoke) != null &&
-                    anchor.Focus(), $"The actual {anchor.Name} card action accepts focus and exposes Invoke.");
-                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
-                var selection = shelf.SelectedItems.OfType<BookEntry>().Select(book => book.Id).ToArray();
-                if (byKey) PressKey(hwnd, 0x0d);
-                else Invoke(anchor);
-                await Wait(() => editor.IsVisible && host.IsAncestorOf(editor) && field.IsKeyboardFocused &&
-                    field.Text == current && field.SelectedText == current,
-                    $"The actual {anchor.Name} expands its Home card and selects the existing target", 5);
-                Require(HasLibraryHandle(field) && VisibleWindows().SequenceEqual(visible) && section.IsAncestorOf(host) &&
-                    section.IsVisible && !searchPanel.IsVisible,
-                    "The target editor and Home card share the existing library HWND and visible windows.");
-                return (editor, field, selection);
-            }
-
-            async Task CheckGoalEditorClosed(Border editor, Button anchor, string[] selection, Func<bool> viewUpdated)
-            {
-                await Wait(() => !editor.IsVisible && anchor.IsKeyboardFocused && section.IsVisible && viewUpdated(),
-                    $"Closing the card editor returns focus to {anchor.Name} and displays the expected Home progress", 6);
-                Require(HasLibraryHandle(anchor) &&
-                    shelf.SelectedItems.OfType<BookEntry>().Select(book => book.Id).SequenceEqual(selection),
-                    "The direct goal action preserves the native Home window and shelf selection.");
-            }
-
-            bool HasLibraryHandle(Visual control) => PresentationSource.FromVisual(control) is HwndSource source && source.Handle == hwnd;
-            static Window[] VisibleWindows() => Application.Current.Windows.OfType<Window>().Where(window => window.IsVisible).ToArray();
-
-            async Task<(bool Enabled, int Daily, int Annual, bool IncludePdf, long TodayTime, int TodayTarget, long PreviousTime,
-                int PreviousTarget, int Finished)> GoalSnapshot()
-            {
-                var query = (Task)Call(store, "GetReadingGoalsSnapshotAsync", today)!;
-                await query;
-                var snapshot = Read<object>(query, "Result");
-                var settings = Read<object>(snapshot, "Settings");
-                var week = Read<IEnumerable>(snapshot, "Week").Cast<object>().ToArray();
-                var todayRow = week.Single(day => Read<DateOnly>(day, "Day") == today);
-                var yesterday = week.Single(day => Read<DateOnly>(day, "Day") == today.AddDays(-1));
-                return (Read<bool>(settings, "Enabled"), Read<int>(settings, "DailyMinutes"), Read<int>(settings, "AnnualBooks"),
-                    Read<bool>(settings, "IncludePdf"), Read<long>(todayRow, "Milliseconds"), Read<int>(todayRow, "TargetMinutes"),
-                    Read<long>(yesterday, "Milliseconds"), Read<int>(yesterday, "TargetMinutes"), Read<int>(snapshot, "BooksFinished"));
-            }
-
-            async Task VerifyShortcutPage(bool withKeyboard, bool enabled, string reading, double progress)
-            {
-                var header = Named<FrameworkElement>(library, "LibraryHeader");
-                var rect = Bounds(header, shortcut);
-                var center = rect.Location + new Vector(rect.Width / 2, rect.Height / 2);
-                Require(new Rect(header.RenderSize).Contains(rect) && rect.Width >= 28 && rect.Height >= 28 &&
-                    header.InputHitTest(center) is DependencyObject hit &&
-                    (ReferenceEquals(hit, shortcut) || shortcut.IsAncestorOf(hit)),
-                    $"The compact goal shortcut is fully visible and directly hit-testable at {rect}.");
-                Require(shortcut.Focus() && shortcut.IsKeyboardFocused, "The actual header goal shortcut accepts keyboard focus.");
-                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
-                var offset = libraryScroll.VerticalOffset;
-                var selection = shelf.SelectedItems.OfType<BookEntry>().Select(book => book.Id).ToArray();
-                Require(offset > 0 && selection.Length > 0, "The shortcut is invoked while the Home shelf retains a selected book and nonzero scroll.");
-                var original = await GoalSnapshot();
-                var visible = VisibleWindows();
                 var host = Named<ContentControl>(library, "LibraryUtilityPageHost");
                 var back = Named<Button>(library, "LibraryUtilityBackButton");
-                if (withKeyboard) PressKey(hwnd, 0x0d); // VK_RETURN on the focused actual button.
-                else Invoke(shortcut);
-                UserControl? page = null;
-                await Wait(() => host.IsVisible && (page = host.Content as UserControl) is { IsVisible: true } &&
-                    page.GetType().Name == "ReadingGoalsPage" && back.IsVisible && !section.IsVisible &&
-                    Named<Button>(page, "SaveReadingGoalsButton").IsEnabled,
-                    "The Home shortcut replaces the shelf with the loaded in-window Reading Goals page", 5);
-                var goalsPage = page!;
-                Require(HasLibraryHandle(goalsPage) && HasLibraryHandle(back) && VisibleWindows().SequenceEqual(visible) &&
-                    Named<CheckBox>(goalsPage, "EnableReadingGoals").IsChecked == enabled &&
-                    Named<TextBlock>(goalsPage, "TodayReading").Text == reading &&
-                    Math.Abs(Named<ProgressBar>(goalsPage, "TodayProgress").Value - progress) < .1,
-                    "Reading Goals shares the library HWND and displays the same SQLite daily goal, elapsed reading and tracking setting.");
-                if (withKeyboard)
-                {
-                    var tracking = Named<CheckBox>(goalsPage, "EnableReadingGoals");
-                    tracking.ApplyTemplate();
-                    var trackingSurface = (Border)tracking.Template.FindName("LibraryCheckSurface", tracking);
-                    Require(tracking.IsChecked == true && Equals(trackingSurface.Background, goalsPage.FindResource("LibraryAccent")),
-                        "The checked reading goal option uses the library accent surface.");
-                    var routeTitle = Named<TextBlock>(library, "LibraryViewTitle");
-                    var measureTitle = typeof(MainWindow).GetMethod("MeasureTitleWidth",
-                        System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
-                    Require(routeTitle.Text == "阅读目标" && routeTitle.ActualWidth + .5 >= (double)measureTitle.Invoke(null, [routeTitle])! &&
-                        !Named<Button>(library, "LibrarySearchToggle").IsVisible,
-                        "The compact utility header displays the complete Reading Goals title.");
-                    var dailyInput = Named<TextBox>(goalsPage, "DailyMinutesInput");
-                    var goalScroll = Named<ScrollViewer>(goalsPage, "GoalsContent");
-                    dailyInput.Text = "0";
-                    Invoke(Named<Button>(goalsPage, "SaveReadingGoalsButton"));
-                    await Wait(() => dailyInput.IsKeyboardFocused && dailyInput.SelectedText == "0" &&
-                        goalScroll.VerticalOffset > 0 && Named<TextBlock>(goalsPage, "SettingsStatus").Text.Contains("1440"),
-                        "Invalid input expands and scrolls into the narrow in-window editor with focus and selection", 5);
-                    Require(Named<Button>(goalsPage, "CancelReadingGoalsButton").Focus(), "The in-window Cancel control accepts focus.");
-                    PressKey(hwnd, 0x1b);
-                }
-                else
-                {
-                    var saveButton = Named<Button>(goalsPage, "SaveReadingGoalsButton");
-                    Require(saveButton.Focus(), "The in-window Save action accepts keyboard focus.");
-                    PressKey(hwnd, 0x0d);
-                    var status = Named<TextBlock>(goalsPage, "SettingsStatus");
-                    await Wait(() => status.IsVisible && status.Text == "已保存阅读目标。" &&
-                        ReferenceEquals(host.Content, goalsPage) && HasLibraryHandle(goalsPage) && saveButton.IsKeyboardFocused,
-                        "Keyboard Save confirms the update and restores focus inside the in-window Reading Goals page", 5);
-                    Invoke(back);
-                }
-                await Wait(() => library.IsActive && shortcut.IsKeyboardFocused && !host.IsVisible && section.IsVisible &&
-                    Named<Button>(library, "LibrarySearchToggle").IsVisible,
-                    "Returning from Reading Goals restores Home and focus to the exact header shortcut", 5);
-                await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
-                Require(Math.Abs(libraryScroll.VerticalOffset - offset) < 1 &&
-                    shelf.SelectedItems.OfType<BookEntry>().Select(book => book.Id).SequenceEqual(selection) &&
-                    VisibleWindows().SequenceEqual(visible) && await GoalSnapshot() == original,
-                    "Returning from the in-window page preserves Home scroll, shelf selection, visible windows and goal data.");
+                Require(launcher.Focus(), "The Home goal accepts keyboard focus.");
+                PressKey(hwnd, 0x0d);
+                await Wait(() => host.IsVisible && host.Content is UserControl page &&
+                    page.GetType().Name == "ReadingGoalsPage" && !section.IsVisible &&
+                    Named<Button>(page, "SaveReadingGoalsButton").IsEnabled &&
+                    Named<CheckBox>(page, "EnableReadingGoals").IsChecked == enabled,
+                    "The Home goal opens the details and settings page in the library window", 6);
+                var goals = (UserControl)host.Content;
+                var dailyInput = Named<TextBox>(goals, "DailyMinutesInput");
+                var save = Named<Button>(goals, "SaveReadingGoalsButton");
+                var status = Named<TextBlock>(goals, "SettingsStatus");
+                dailyInput.Text = "0";
+                Invoke(save);
+                await Wait(() => dailyInput.IsKeyboardFocused && dailyInput.SelectedText == "0" &&
+                    status.Text.Contains("1440"), "Invalid targets keep focus on the goal field", 5);
+                dailyInput.Text = dailyTarget.ToString();
+                Invoke(save);
+                await Wait(() => status.Text == "已保存阅读目标。", "The detail page saves the goal settings", 5);
+                Invoke(back);
+                await Wait(() => !host.IsVisible && launcher.IsKeyboardFocused && section.IsVisible,
+                    "Back restores focus to the Home goal", 5);
             }
 
-            bool Annual(string value, double percent, string[] expectedIds) => annual.Text == value &&
-                Math.Abs(annualProgress.Value - percent) < .01 &&
-                annualBooks.Items.OfType<BookEntry>().Select(entry => entry.Id).SequenceEqual(expectedIds);
-
-            static bool IsRecessedBand(Border band, double height) =>
-                band.IsVisible && !band.IsHitTestVisible && band.Margin == new Thickness(0) &&
-                band.CornerRadius == new CornerRadius(0) && band.HorizontalAlignment == HorizontalAlignment.Stretch &&
-                Math.Abs(band.ActualHeight - height) < 1 &&
-                band.Parent is FrameworkElement parent && Math.Abs(band.ActualWidth - parent.ActualWidth) < 1;
-
-            static bool HasSoftRecessedShadow(Border band) =>
-                band.Background is LinearGradientBrush { GradientStops.Count: 4 } shadow &&
-                shadow.StartPoint.X == shadow.EndPoint.X && shadow.StartPoint.Y < shadow.EndPoint.Y &&
-                shadow.GradientStops[0] is { Offset: 0, Color.A: 0 } &&
-                shadow.GradientStops[3] is { Offset: 1, Color.A: 0 } &&
-                shadow.GradientStops[1] is { Offset: > 0 and < .5, Color.A: > 0 } peak &&
-                shadow.GradientStops[2] is { Offset: > .5 and < 1, Color.A: > 0 } fade &&
-                peak.Color.A > fade.Color.A &&
-                band.OpacityMask == null;
+            bool Annual(string value, double percent) => annual.Text == value && Math.Abs(annualProgress.Value - percent) < .01;
 
             void SelectShelf(string key) =>
                 SelectLibraryItem(sections, sections.Items.Cast<object>().Single(item => Read<string>(item, "Key") == key));
-
-            async Task<Button> FindFinishedBookButton(string id)
-            {
-                Button? result = null;
-                await Wait(() =>
-                {
-                    result = Descendants(annualBooks).OfType<Button>().FirstOrDefault(button =>
-                        button.IsVisible && button.IsEnabled && button.DataContext is BookEntry entry && entry.Id == id);
-                    return result != null;
-                }, "The annual list realizes the actual finished book button", 5);
-                return result!;
-            }
-
-            async Task CheckAnnualActions(Button card)
-            {
-                var entry = (BookEntry)card.DataContext;
-                Require(card.IsKeyboardFocused, "The last newly revealed book tile holds keyboard focus.");
-                var modal = library.Dispatcher.InvokeAsync(async () =>
-                {
-                    Window? info = null;
-                    await Wait(() =>
-                    {
-                        info = Application.Current.Windows.OfType<Window>().FirstOrDefault(window =>
-                            window.Owner == library && window.GetType().Name == "LibraryBookInfoWindow" && window.IsVisible);
-                        return info != null;
-                    }, "Ctrl+I opens the real book-information dialog from the annual tile", 5);
-                    info!.Close();
-                }, DispatcherPriority.Background).Task.Unwrap();
-                await ModifiedKey(library, hwnd, Key.I, ModifierKeys.Control);
-                await modal;
-                await Wait(() => card.IsKeyboardFocused, "Closing annual book information restores the actual card focus", 5);
-
-                var original = new byte[256];
-                Require(GetPrivateKeyboardState(original), "The native private keyboard can provide Shift+F10.");
-                var shift = (byte[])original.Clone();
-                shift[0x10] |= 0x80;
-                shift[0xa0] |= 0x80;
-                Require(SetPrivateKeyboardState(shift), "The actual WPF menu shortcut receives Shift.");
-                try { PressKey(hwnd, 0x79); }
-                finally { SetPrivateKeyboardState(original); }
-                await CheckOrganizer("Shift+F10 opens the annual cover's actual organizer");
-                card.ContextMenu!.IsOpen = false;
-                await Wait(() => card.IsKeyboardFocused, "Dismissing the annual organizer returns focus to its cover", 5);
-
-                card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Right)
-                    { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
-                var menu = await CheckOrganizer("The routed right-click opens the same annual cover organizer");
-                if (today > yearStart)
-                {
-                    var edited = today.AddDays(-1);
-                    var date = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "编辑完成日期…"));
-                    var edit = library.Dispatcher.InvokeAsync(async () =>
-                    {
-                        Window? window = null;
-                        await Wait(() =>
-                        {
-                            window = Application.Current.Windows.OfType<Window>().FirstOrDefault(candidate =>
-                                candidate.Owner == library && candidate.GetType().Name == "LibraryFinishedDateWindow" && candidate.IsVisible);
-                            return window != null;
-                        }, "The real organizer opens the completion date editor", 5);
-                        var field = (TextBox)window!.FindName("FinishedDateInput");
-                        var feedback = (TextBlock)window.FindName("FinishedDateFeedback");
-                        var save = (Button)window.FindName("FinishedDateSaveButton");
-                        field.Text = "invalid";
-                        field.Select(1, 3);
-                        try
-                        {
-                            foreach (var (code, message) in new[]
-                            {
-                                ("en", "Enter a valid date (YYYY-MM-DD)."),
-                                ("ja", "有効な日付を YYYY-MM-DD 形式で入力してください。")
-                            })
-                            {
-                                applyLanguage.Invoke(null, [code]);
-                                Require(feedback.Text == message && !save.IsEnabled && field.Text == "invalid" &&
-                                    field.SelectionStart == 1 && field.SelectionLength == 3,
-                                    $"The open completion date editor switches validation to {code} and keeps its draft.");
-                            }
-                        }
-                        finally { applyLanguage.Invoke(null, ["zh-CN"]); }
-                        field.Text = edited.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-                        Invoke(save);
-                    }, DispatcherPriority.Background).Task.Unwrap();
-                    date.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, date));
-                    await edit;
-                    await Wait(() => Keyboard.FocusedElement is Button { DataContext: BookEntry focused } &&
-                        focused.Id == entry.Id && focused.FinishedOn == edited, "Saving a completion date retains focus on the rebuilt annual tile", 6);
-                    await DateFinish(entry, today);
-                    Call(manager, "NotifyReaderPositionSaved");
-                    await Wait(() => Annual("7 / 4 本", 100, ordered) &&
-                        Keyboard.FocusedElement is Button { DataContext: BookEntry restored } && restored.Id == entry.Id &&
-                        restored.FinishedOn == today, "A later data refresh keeps the annual tile focused by book identity", 6);
-                }
-                else menu.IsOpen = false;
-
-                async Task<ContextMenu> CheckOrganizer(string phase)
-                {
-                    await Wait(() => card.ContextMenu is { IsOpen: true } candidate &&
-                        candidate.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "编辑完成日期…")), phase, 5);
-                    return card.ContextMenu!;
-                }
-            }
 
             async Task<(Color Canvas, Color Paper, Color Home)> ChooseTheme(string label,
                 Func<(Color Canvas, Color Paper, Color Home), bool> applied)
@@ -992,13 +524,10 @@ internal static partial class ReaderStartupSpreadSmoke
         static (Color Canvas, Color Paper, Color Home) ReadPalette(MainWindow window, bool baseColors = false)
         {
             var surface = Named<FrameworkElement>(window, "LibrarySurface");
-            var todayValue = Named<TextBlock>(window, "LibraryHomeDailyValue");
+            var goal = Named<Button>(window, "LibraryFeatureGoal");
             Color SampleBrush(SolidColorBrush brush) => baseColors ? (Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty) : brush.Color;
             Color Shade(string key) => SampleBrush((SolidColorBrush)surface.FindResource(key));
-            for (DependencyObject? parent = todayValue; parent != null; parent = VisualTreeHelper.GetParent(parent))
-                if (parent is Border { Background: SolidColorBrush background })
-                    return (Shade("LibraryCanvas"), Shade("LibraryPaper"), SampleBrush(background));
-            return (Shade("LibraryCanvas"), Shade("LibraryPaper"), default);
+            return (Shade("LibraryCanvas"), Shade("LibraryPaper"), SampleBrush((SolidColorBrush)goal.Background));
         }
 
         static double Brightness(Color color) => (color.R * 299 + color.G * 587 + color.B * 114) / 1000d;
@@ -1511,287 +1040,46 @@ internal static partial class ReaderStartupSpreadSmoke
         }
     }
 
-    private static async Task VerifyHomeContinueRail(MainWindow library, MainWindow reader, int source, LibraryStore store,
-        object manager, BookEntry first, BookEntry anchor, BookEntry last)
+    private static async Task VerifyHomeContinueLayout(MainWindow library, LibraryStore store,
+        object manager, params BookEntry[] featured)
     {
-        const double leftClip = 18;
-        var rail = Named<ScrollViewer>(library, "LibraryContinueScroll");
         var list = Named<ItemsControl>(library, "LibraryContinueList");
-        var outer = Named<ScrollViewer>(library, "LibraryContentScroll");
-        var view = Named<Button>(library, "LibraryViewOptionsButton");
-
+        var wideGoal = Named<Button>(library, "LibraryFeatureGoal");
+        var compactGoal = Named<Button>(library, "LibraryFeatureGoalCompact");
+        var seeAll = Named<Button>(library, "LibraryContinueSeeAll");
         (library.Width, library.Height) = (400, 610);
-        foreach (var entry in new[] { last, anchor, first }) await OpenLater(entry);
-        Call(manager, "NotifyReaderPositionSaved");
-        await Wait(() => Ordered(first, anchor, last) && !Read<bool>(library, "refreshingSharedLibrary") &&
-            Math.Abs(library.ActualWidth - 400) < 2 && rail.ViewportWidth is > 240 and < 400 && rail.ScrollableWidth > 200,
-            "The genuine narrow Home rail shows three recent cards with horizontal overflow", 6);
-
-        view.Focus();
-        await Wait(() => library.IsActive && view.IsKeyboardFocused && !rail.IsKeyboardFocusWithin,
-            "Keyboard focus is on the Home shelf View button outside Continue Reading", 4);
-        var railViewport = Descendants(rail).OfType<ScrollContentPresenter>().First();
-        var outerViewport = Descendants(outer).OfType<ScrollContentPresenter>().First();
-        var outerOffset = outer.VerticalOffset;
-        var railTop = rail.TranslatePoint(default, outerViewport).Y;
-        await VerifyContinueRailInput();
-        var before = await ClipMiddleCard();
-
-        await Promote(anchor, first, last);
-        try
+        foreach (var entry in featured)
         {
-            await Wait(() => FirstVisible() is { } current && ReferenceEquals(current.Card, before.Card) &&
-                Math.Abs(current.Left - before.Left) < 1 && Math.Abs(current.Offset - leftClip) < 1,
-                "Recency refresh keeps the same clipped Continue card after it moves from second to first", 4);
-        }
-        finally
-        {
-            var current = FirstVisible();
-            Console.WriteLine($"Continue rail reorder: before {before.Offset:F2} DIP and card X {before.Left:F2}; " +
-                $"after {rail.HorizontalOffset:F2} DIP and card X {current?.Left:F2}; outer {outer.VerticalOffset:F2}, shelf focused {view.IsKeyboardFocused}.");
-        }
-        var restored = FirstVisible()!.Value;
-        Require(restored.Offset > 0 && Math.Abs(restored.Offset - before.Offset) > 100 && SameOuterViewport(),
-            "The same card stays under the left edge at a new nonzero offset without moving the vertical shelf or keyboard focus.");
-
-        rail.ScrollToHorizontalOffset(0);
-        await Wait(() => rail.HorizontalOffset < .5, "Continue Reading returns to the leading edge", 4);
-        await Promote(last, anchor, first);
-        await Wait(() => FirstVisible() is { } current && Id(current.Card) == last.Id && current.Offset < .5,
-            "At the leading edge, Continue Reading follows the newly most recent card", 4);
-        Require(SameOuterViewport(), "The leading-edge refresh keeps the actual outer viewport and Home shelf focus.");
-
-        var parked = await ClipMiddleCard();
-        library.Width = 1120;
-        await WaitForWideRail(library, "Widening Home keeps the same featured book beside the goal preview");
-        library.Width = 400;
-        await WaitForNarrowRail(library, () => RestoredAnchor(FirstVisible(), parked, sameWindow: true),
-            "Narrowing the same Home window recovers the clipped card and scroll offset");
-        Console.WriteLine($"Continue rail width round trip restores {FirstVisible()!.Value.Offset:F2} DIP at {FirstVisible()!.Value.Left:F2} DIP.");
-
-        rail.ScrollToLeftEnd();
-        await Wait(() => LeadingHead(FirstVisible()), "An explicit leading scroll changes the actual first visible card", 4);
-        library.Width = 1120;
-        await WaitForWideRail(library, "The wide Continue rail remains navigable after explicitly returning to its start");
-        library.Width = 400;
-        await WaitForNarrowRail(library, () => LeadingHead(FirstVisible()),
-            "After a new width cycle the explicit leading scroll stays at the leading card");
-
-        parked = await ClipMiddleCard();
-        library.Width = 1120;
-        await WaitForWideRail(library, "The scrolled Continue viewport remains navigable in the old Home window");
-        var closedLibraryHandle = Handle(library);
-        var readerHandle = Handle(reader);
-        await CloseWindow(library);
-        Require(Handle(library) == 0 && Handle(reader) == readerHandle && ReaderSource(reader) == source,
-            "Closing the wide Home window leaves the original reader and exact source open.");
-
-        reader.Activate();
-        if (!reader.IsActive) SetActiveWindow(readerHandle);
-        await Wait(() => reader.IsActive, "The surviving reader accepts actual Library toolbar input", 4);
-        var returnButton = Named<Button>(reader, "ReaderLibraryButton");
-        if (!returnButton.IsVisible) PressKey(readerHandle, 0x46);
-        await Wait(() => returnButton.IsVisible && returnButton.IsEnabled, "The reader exposes the real Library button after Home closes", 4);
-        Invoke(returnButton);
-        MainWindow? replacement = null;
-        await Wait(() => (replacement = Application.Current.MainWindow as MainWindow) is { IsActive: true } &&
-            !ReferenceEquals(replacement, library) && Read<string>(replacement, "librarySectionKey") == "home" &&
-            Read<long?>(replacement, "activeLibraryCollectionId") == null && ContinuationOrder(replacement),
-            "The surviving reader recreates Home in a new active library window", 8);
-        var recreated = replacement!;
-        Require(Handle(recreated) != 0 && Handle(recreated) != closedLibraryHandle,
-            "Home recovery uses a different native window handle.");
-        await WaitForWideRail(recreated, "The recreated Home restores its featured book and goal preview at the default width");
-        (recreated.Width, recreated.Height) = (400, 610);
-        await WaitForNarrowRail(recreated, () => RestoredAnchor(ReadFirstContinueCard(recreated), parked, sameWindow: false),
-            "Narrowing the recreated Home restores the card's saved book identity, clip and horizontal offset");
-        Require(Handle(reader) == readerHandle && ReaderSource(reader) == source,
-            "The parked Continue card survives window recreation while the same reader retains its original-source position.");
-
-        object[] Cards() => list.Items.Cast<object>().ToArray();
-        static string Id(object item) => Read<BookEntry>(item, "Book").Id;
-
-        bool Ordered(params BookEntry[] expected) => Cards().Select(Id).SequenceEqual(expected.Select(entry => entry.Id));
-
-        bool ContinuationOrder(MainWindow window) => Named<ItemsControl>(window, "LibraryContinueList").Items.Cast<object>()
-            .Select(Id).SequenceEqual([last.Id, anchor.Id, first.Id]);
-
-        bool LeadingHead(ContinueRailViewport? position) => position is { } current && Id(current.Card) == last.Id &&
-            Math.Abs(current.Left) < 1 && current.Offset < .5;
-
-        static bool RestoredAnchor(ContinueRailViewport? actual, ContinueRailViewport saved, bool sameWindow) =>
-            actual is { } current && Id(current.Card) == Id(saved.Card) && ReferenceEquals(current.Card, saved.Card) == sameWindow &&
-            Math.Abs(current.Left - saved.Left) < 1 && Math.Abs(current.Offset - saved.Offset) < 1;
-
-        async Task<ContinueRailViewport> ClipMiddleCard()
-        {
-            var card = Cards().Single(item => Id(item) == anchor.Id);
-            var presenter = (ContentPresenter)list.ItemContainerGenerator.ContainerFromItem(card)!;
-            rail.ScrollToHorizontalOffset(rail.HorizontalOffset + presenter.TranslatePoint(default, railViewport).X + leftClip);
-            await Wait(() => FirstVisible() is { } current && ReferenceEquals(current.Card, card) &&
-                Math.Abs(current.Left + leftClip) < 1 && current.Offset > 200,
-                "The second Continue card has the specified left clip in the real scrolled viewport", 4);
-            return FirstVisible()!.Value;
-        }
-
-        async Task WaitForWideRail(MainWindow window, string phase)
-        {
-            try
-            {
-                await Wait(() => ContinuationOrder(window) && HasFeaturedContinueLayout(window) &&
-                    Named<Button>(window, "ContinueRailPreviousButton").IsVisible &&
-                    Named<Button>(window, "ContinueRailNextButton").IsVisible, phase, 6);
-            }
-            finally
-            {
-                var wideRail = Named<ScrollViewer>(window, "LibraryContinueScroll");
-                Console.WriteLine($"Continue rail wide layout: window {window.ActualWidth:F2}, viewport {wideRail.ViewportWidth:F2}, " +
-                    $"extent {wideRail.ExtentWidth:F2}, scrollable {wideRail.ScrollableWidth:F2}, offset {wideRail.HorizontalOffset:F2} DIP.");
-            }
-        }
-
-        async Task WaitForNarrowRail(MainWindow window, Func<bool> correct, string phase)
-        {
-            bool Measured() => Math.Abs(window.ActualWidth - 400) < 2 &&
-                Named<ScrollViewer>(window, "LibraryContinueScroll").ScrollableWidth > 200 && ContinuationOrder(window) && correct();
-
-            await Wait(Measured, phase, 6);
-            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            Require(Measured(), phase + " after queued layout work.");
-        }
-
-        async Task OpenLater(BookEntry entry)
-        {
-            await Task.Delay(25); // Recency is persisted in integer Unix milliseconds.
+            // SQLite stores recency in milliseconds.
+            await Task.Delay(2);
             await store.OpenAsync(entry.Id);
         }
+        Call(manager, "NotifyReaderPositionSaved");
+        await Wait(() => list.Items.Cast<object>().Select(card => Read<BookEntry>(card, "Book").Id)
+                .SequenceEqual(featured.Reverse().Select(book => book.Id)) && compactGoal.IsVisible &&
+                Descendants(list).OfType<UniformGrid>().Any(panel => panel.Columns == 1),
+            "Narrow Home stacks the three most recent books and shows the compact goal", 6);
 
-        async Task Promote(BookEntry promoted, BookEntry next, BookEntry third)
-        {
-            await OpenLater(promoted);
-            Call(manager, "NotifyReaderPositionSaved");
-            await Wait(() => Ordered(promoted, next, third) && !Read<bool>(library, "refreshingSharedLibrary") &&
-                Read<object?>(library, "pendingLibraryViewport") == null, "The real active-library refresh publishes new recency order", 5);
-        }
+        var first = ContinueProgress(library, featured[^1].Id)!.Value.Open;
+        var second = ContinueProgress(library, featured[^2].Id)!.Value.Open;
+        Require(second.TranslatePoint(default, list).Y >= first.TranslatePoint(default, list).Y + first.ActualHeight,
+            "The first and second cards occupy different rows.");
+        first.BringIntoView();
+        Require(first.Focus(), "The first stacked card accepts keyboard focus.");
+        PressKey(Handle(library), 0x28);
+        await Wait(() => second.IsKeyboardFocused, "Down focuses the second stacked card", 4);
 
-        async Task VerifyContinueRailInput()
-        {
-            const int horizontalWheel = 0x020e; // WM_MOUSEHWHEEL
-            const int wheelStep = 120;
-            var previous = Named<Button>(library, "ContinueRailPreviousButton");
-            var next = Named<Button>(library, "ContinueRailNextButton");
-            var libraryHandle = Handle(library);
-            var readerHandle = Handle(reader);
-            var liveWindows = Application.Current.Windows.OfType<MainWindow>().Count();
-            var header = Named<FrameworkElement>(library, "LibraryHeader");
-            rail.ScrollToLeftEnd();
-            await Wait(() => previous.IsVisible && next.IsVisible && !previous.IsEnabled && next.IsEnabled && rail.HorizontalOffset < .5,
-                "An overflowing Continue rail presents both controls and disables Previous at its leading edge", 5);
-
-            var middle = (ContentPresenter)list.ItemContainerGenerator.ContainerFromItem(Cards()[1])!;
-            var middleOffset = middle.TranslatePoint(default, railViewport).X + rail.HorizontalOffset;
-            Invoke(next);
-            await Wait(() => Math.Abs(rail.HorizontalOffset - middleOffset) < 1 && previous.IsEnabled && next.IsEnabled &&
-                FirstVisible() is { } card && Id(card.Card) == anchor.Id && Math.Abs(card.Left) < 1,
-                "One actual Next click places the next book at the viewport leading edge", 5);
-            Invoke(next);
-            await Wait(() => Math.Abs(rail.HorizontalOffset - rail.ScrollableWidth) < 1 && previous.IsEnabled && !next.IsEnabled,
-                "Continue Next reaches the trailing clamp and disables its boundary action", 5);
-            Invoke(previous);
-            await Wait(() => Math.Abs(rail.HorizontalOffset - middleOffset) < 1 && previous.IsEnabled && next.IsEnabled,
-                "One actual Previous click returns to the next inner book boundary", 5);
-            Invoke(previous);
-            await Wait(() => rail.HorizontalOffset < .5 && !previous.IsEnabled && next.IsEnabled,
-                "Continue Previous returns to its leading clamp", 5);
-
-            var inRail = new Point(railViewport.ActualWidth / 2, railViewport.ActualHeight / 3);
-            var outside = new Point(header.ActualWidth / 2, header.ActualHeight / 2);
-            Require(!new Rect(railViewport.RenderSize).Contains(railViewport.PointFromScreen(header.PointToScreen(outside))),
-                "The outside wheel test targets a real client point beyond the Continue rail.");
-            Tilt(header, outside, wheelStep);
-            await library.Dispatcher.InvokeAsync(library.UpdateLayout, DispatcherPriority.ApplicationIdle);
-            Require(rail.HorizontalOffset < .5, "Native horizontal wheel outside Continue Reading leaves its scroll position alone.");
-            Tilt(railViewport, inRail, wheelStep);
-            await Wait(() => rail.HorizontalOffset > 1 && previous.IsEnabled,
-                "Native WM_MOUSEHWHEEL at the real Continue rail scrolls toward later cards", 5);
-            Tilt(railViewport, inRail, -wheelStep);
-            await Wait(() => rail.HorizontalOffset < .5 && !previous.IsEnabled,
-                "The opposite native WM_MOUSEHWHEEL returns to the leading boundary", 5);
-
-            var firstCard = ContinueProgress(library, first.Id)!.Value.Open;
-            var middleCard = ContinueProgress(library, anchor.Id)!.Value.Open;
-            var lastCard = ContinueProgress(library, last.Id)!.Value.Open;
-            Require(firstCard.Focus() && firstCard.IsKeyboardFocused, "The first real Continue book button takes keyboard focus.");
-            await FocusAdjacent(0x27, middleCard, "Right focuses the next Continue book");
-            await FocusAdjacent(0x27, lastCard, "A second Right focuses and reveals the last Continue book");
-            await FocusAdjacent(0x27, lastCard, "Right at the trailing boundary leaves focus on the last book");
-            await FocusAdjacent(0x25, middleCard, "Left focuses the previous Continue book");
-            await FocusAdjacent(0x25, firstCard, "A second Left returns focus to the first Continue book");
-            await FocusAdjacent(0x25, firstCard, "Left at the leading boundary leaves focus on the first book");
-            view.Focus();
-            await Wait(() => rail.HorizontalOffset < .5 && SameOuterViewport(),
-                "Continue controls and keys leave the vertical Home viewport and shelf launcher unchanged", 4);
-            Require(Handle(reader) == readerHandle && ReaderSource(reader) == source &&
-                Application.Current.Windows.OfType<MainWindow>().Count() == liveWindows,
-                "Continue navigation does not open another reader or change the live reader's position.");
-
-            async Task FocusAdjacent(int key, Button expected, string phase)
-            {
-                PressKey(libraryHandle, key);
-                await Wait(() =>
-                {
-                    var target = Bounds(railViewport, expected);
-                    return expected.IsKeyboardFocused && library.IsActive && target.Left >= -1 &&
-                        target.Right <= railViewport.ActualWidth + 1;
-                }, phase, 4);
-            }
-
-            void Tilt(FrameworkElement target, Point local, int delta)
-            {
-                var screen = target.PointToScreen(local);
-                var packed = unchecked((int)((uint)(ushort)(int)screen.X | (uint)(ushort)(int)screen.Y << 16));
-                SendResizeMessage(libraryHandle, horizontalWheel, delta << 16, packed);
-            }
-        }
-
-        bool SameOuterViewport() => library.IsActive && view.IsKeyboardFocused && !rail.IsKeyboardFocusWithin &&
-            Math.Abs(outer.VerticalOffset - outerOffset) < 1 && Math.Abs(rail.TranslatePoint(default, outerViewport).Y - railTop) < 1;
-
-        ContinueRailViewport? FirstVisible() => ReadFirstContinueCard(library);
-    }
-
-    private static ContinueRailViewport? ReadFirstContinueCard(MainWindow library)
-    {
-        var rail = Named<ScrollViewer>(library, "LibraryContinueScroll");
-        var list = Named<ItemsControl>(library, "LibraryContinueList");
-        var viewport = Descendants(rail).OfType<ScrollContentPresenter>().FirstOrDefault();
-        if (viewport is not { ActualWidth: > 0 }) return null;
-        foreach (var card in list.Items)
-        {
-            if (list.ItemContainerGenerator.ContainerFromItem(card) is not ContentPresenter { ActualWidth: > 0, IsArrangeValid: true } presenter)
-                continue;
-            var left = presenter.TranslatePoint(default, viewport).X;
-            if (left < viewport.ActualWidth && left + presenter.ActualWidth > 0)
-                return new ContinueRailViewport(card, left, rail.HorizontalOffset);
-        }
-        return null;
-    }
-
-    private static bool HasFeaturedContinueLayout(MainWindow library)
-    {
-        var rail = Named<ScrollViewer>(library, "LibraryContinueScroll");
-        var list = Named<ItemsControl>(library, "LibraryContinueList");
-        var goal = Named<Button>(library, "LibraryFeatureGoal");
-        if (!rail.IsVisible || !goal.IsVisible || goal.ActualWidth < 200 || rail.ViewportWidth < 300 ||
-            rail.ScrollableWidth < rail.ViewportWidth || list.Items.Count != 3 ||
-            goal.TranslatePoint(default, rail).X < rail.ActualWidth) return false;
-        foreach (var card in list.Items)
-        {
-            if (list.ItemContainerGenerator.ContainerFromItem(card) is not ContentPresenter { ActualWidth: > 0, IsArrangeValid: true } presenter)
-                return false;
-            if (Math.Abs(presenter.ActualWidth - rail.ViewportWidth) > 1) return false;
-        }
-        return true;
+        library.Width = 1280;
+        await Wait(() => wideGoal.IsVisible && !compactGoal.IsVisible &&
+                Descendants(list).OfType<UniformGrid>().Any(panel => panel.Columns == 3),
+            "Wide Home lays out all three books alongside the annual goal", 6);
+        Require(Math.Abs(second.TranslatePoint(default, list).Y - first.TranslatePoint(default, list).Y) < 1 &&
+            second.TranslatePoint(default, list).X >= first.TranslatePoint(default, list).X + first.ActualWidth,
+            "The first and second cards occupy the same row without overlap.");
+        Require(seeAll.IsVisible, "Home offers the full Continue shelf even when three books fit.");
+        Invoke(seeAll);
+        await Wait(() => !list.IsVisible && Read<string>(library, "librarySectionKey") == "continue",
+            "All continuing opens the Continue shelf", 5);
     }
 
     private static async Task ChooseView(MainWindow library, string label, Func<bool> applied)

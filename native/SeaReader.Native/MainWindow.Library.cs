@@ -85,7 +85,7 @@ public partial class MainWindow
         RefreshLibraryRoutes(sections);
 
         var snapshot = books;
-        var inProgress = snapshot.Where(CanContinueLibraryBook).ToArray();
+        var inProgress = snapshot.Where(CanContinueLibraryBook).OrderByDescending(entry => entry.OpenedAt).ToArray();
         libraryContinueCount = inProgress.Length;
         var featured = inProgress.Length > 0
             ? inProgress.Take(LibraryContinueHomeLimit)
@@ -186,11 +186,16 @@ public partial class MainWindow
         }
         else if (restore is { } saved) RestoreLibrarySelection(shown, saved);
         if (IsContinueLibraryShelf) RequestContinueShelfProgress(shown, replaced);
-        LibraryContinueSection.Visibility = homeShelf && LibraryContinueList.HasItems ? Visibility.Visible : Visibility.Collapsed;
-        LibraryContinueSeeAll.Visibility = homeShelf && libraryContinueCount > LibraryContinueHomeLimit ? Visibility.Visible : Visibility.Collapsed;
+        LibraryContinueSection.Visibility = homeShelf ? Visibility.Visible : Visibility.Collapsed;
+        LibraryContinueSeeAll.Visibility = homeShelf && libraryContinueCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (homeShelf)
+        {
+            UpdateHomeFeatureLayout(LibraryContinueSection.ActualWidth);
+            InterfaceLanguage.SetText(LibraryContinueSeeAllLabel, "全部续读 {0}", libraryContinueCount);
+        }
         var resume = homeShelf ? LibraryContinueList.Items.OfType<LibraryResumeCard>().Select(card => card.Book) : [];
-        var annual = UpdateLibraryHomeReadingGoals(homeShelf);
-        SetLibraryPreviewTargets(resume.Concat(shown).Concat(annual).Concat(seriesCovers));
+        UpdateLibraryHomeReadingGoals(homeShelf);
+        SetLibraryPreviewTargets(resume.Concat(shown).Concat(seriesCovers));
         LibrarySeeAll.Visibility = homeShelf && results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         LibraryViewOptionsButton.Visibility = results.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         InterfaceLanguage.BindText(LibraryViewOptionsButton, ToolTipProperty, !IsLibrarySeriesShelf && !homeShelf && results.Length > 1
@@ -351,8 +356,6 @@ public partial class MainWindow
         {
             if (button.DataContext is LibraryResumeCard recent && LibraryContinueList.IsAncestorOf(button))
                 return new(recent.Book.Id, LibraryContinueList, button.Name);
-            if (button.DataContext is BookEntry annual && LibraryHomeAnnualBooks.IsAncestorOf(button))
-                return new(annual.Id, LibraryHomeAnnualBooks, button.Name);
         }
         return FindLibraryBookContainer(focused)?.DataContext is BookEntry book ? new(book.Id) : null;
     }
@@ -389,14 +392,12 @@ public partial class MainWindow
         var current = cards.Items.Cast<object>().FirstOrDefault(item => item switch
         {
             LibraryResumeCard recent => recent.Book.Id == focus.BookId,
-            BookEntry annual => annual.Id == focus.BookId,
             _ => false
         });
         if (current == null || cards.ItemContainerGenerator.ContainerFromItem(current) is not ContentPresenter container ||
             container.ContentTemplate?.FindName(action, container) is not Button { IsVisible: true, IsEnabled: true } button) return;
 
-        if (IntersectsCardViewport(button, LibraryContentScroll) &&
-            (!ReferenceEquals(cards, LibraryContinueList) || IntersectsCardViewport(button, LibraryContinueScroll)))
+        if (IntersectsCardViewport(button, LibraryContentScroll))
         {
             // Returning focus to a card that's already on screen must preserve its previous clip.
             button.RequestBringIntoView += KeepViewport;

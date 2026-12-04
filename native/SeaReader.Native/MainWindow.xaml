@@ -644,21 +644,6 @@
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
-                <Style x:Key="LibraryContinueStepButton" TargetType="Button" BasedOn="{StaticResource LibraryRailButton}">
-                    <Setter Property="Width" Value="28"/>
-                    <Setter Property="Height" Value="26"/>
-                    <Setter Property="Margin" Value="0,0,3,0"/>
-                    <Setter Property="Padding" Value="0"/>
-                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
-                    <Setter Property="Background" Value="{DynamicResource LibraryRecent}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource LibrarySurfaceOutline}"/>
-                    <Style.Triggers>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.42"/>
-                            <Setter Property="Cursor" Value="Arrow"/>
-                        </Trigger>
-                    </Style.Triggers>
-                </Style>
                 <Style x:Key="LibraryResumeProgress" TargetType="ProgressBar">
                     <Setter Property="Height" Value="3"/>
                     <Setter Property="Margin" Value="0,6,0,0"/>
@@ -699,11 +684,6 @@
                     <Setter Property="HorizontalAlignment" Value="Stretch"/>
                     <Setter Property="Background" Value="{DynamicResource LibraryHomeSectionBridge}"/>
                     <Setter Property="IsHitTestVisible" Value="False"/>
-                </Style>
-                <Style x:Key="LibraryHomeGoalCard" TargetType="Border">
-                    <Setter Property="Padding" Value="17,14"/>
-                    <Setter Property="Background" Value="{DynamicResource LibraryPaper}"/>
-                    <Setter Property="CornerRadius" Value="11"/>
                 </Style>
                 <Style x:Key="LibraryHomeGoalProgress" TargetType="ProgressBar">
                     <Setter Property="Maximum" Value="100"/>
@@ -1418,120 +1398,134 @@
                                 Visibility="{Binding Visibility, ElementName=LibraryContinueSection}">
                             <Grid x:Name="LibraryContinueSection" Visibility="Collapsed" SizeChanged="OnHomeFeatureSizeChanged">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="62*"/>
+                                    <ColumnDefinition Width="*"/>
                                     <ColumnDefinition x:Name="LibraryFeatureGoalColumn" Width="0"/>
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
-                                <DockPanel LastChildFill="False">
-                                    <Button x:Name="LibraryContinueSeeAll" DockPanel.Dock="Right" Click="OnLibraryContinueSeeAll"
-                                            Style="{StaticResource LibraryRailButton}" Content="{DynamicResource Ui.SeeAll}" Visibility="Collapsed"
-                                            AutomationProperties.Name="{DynamicResource Ui.Copy199}"/>
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ComputedHorizontalScrollBarVisibility, ElementName=LibraryContinueScroll}" Value="Visible">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
-                                        <Button x:Name="ContinueRailPreviousButton" Style="{StaticResource LibraryContinueStepButton}"
-                                                Click="OnStepContinueRail" Tag="-1" IsEnabled="False"
-                                                AutomationProperties.Name="{DynamicResource Ui.Copy249}" ToolTip="{DynamicResource Ui.Copy152}">
-                                            <Path Data="M 8,2 L 4,6 L 8,10" Stroke="{DynamicResource LibraryInk}"
-                                                  StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                        </Button>
-                                        <Button x:Name="ContinueRailNextButton" Style="{StaticResource LibraryContinueStepButton}"
-                                                Click="OnStepContinueRail" Tag="1" IsEnabled="False"
-                                                AutomationProperties.Name="{DynamicResource Ui.Copy248}" ToolTip="{DynamicResource Ui.Copy151}">
-                                            <Path Data="M 4,2 L 8,6 L 4,10" Stroke="{DynamicResource LibraryInk}"
-                                                  StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                        </Button>
+                                <Button x:Name="LibraryContinueSeeAll" Grid.ColumnSpan="2" HorizontalAlignment="Right"
+                                        Click="OnLibraryContinueSeeAll" Style="{StaticResource LibraryRailButton}" Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="LibraryContinueSeeAllLabel"/>
+                                        <Path Data="M2,1 L7,6 L2,11" Stroke="{DynamicResource LibraryAccent}"
+                                              StrokeThickness="1.5" Margin="7,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                </DockPanel>
-                                <ScrollViewer x:Name="LibraryContinueScroll" Grid.Row="1" HorizontalScrollBarVisibility="Auto"
-                                              VerticalScrollBarVisibility="Disabled" Focusable="False" PanningMode="HorizontalOnly"
-                                              ScrollChanged="OnContinueRailScrollChanged" IsVisibleChanged="OnContinueRailVisibilityChanged"
-                                              AutomationProperties.Name="{Binding Text, ElementName=LibraryViewTitle}" PreviewMouseWheel="OnLibraryContinueWheel">
-                                    <ItemsControl x:Name="LibraryContinueList" Tag="{Binding Tag, ElementName=LibrarySurface}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid Width="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
-                                                      PreviewMouseRightButtonUp="OnContinueBookOrganizer" PreviewKeyDown="OnContinueBookKeyDown">
-                                                    <Button x:Name="ContinueBookOpenButton" Click="OnOpenLibraryBook" Style="{StaticResource LibraryResumeButton}"
-                                                            AutomationProperties.ItemStatus="{local:LocalizedText Value={Binding Book.ReadingLabelFormatter}}"
-                                                            AutomationProperties.HelpText="{Binding Detail}">
-                                                        <DockPanel Margin="0,0,26,0">
-                                                            <ContentControl DockPanel.Dock="Left" Width="99" Height="138" Margin="0,0,18,0"
-                                                                            Content="{Binding Book}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
-                                                            <StackPanel VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding Book.Display.Title}" FontWeight="SemiBold" FontSize="20"
-                                                                           TextTrimming="CharacterEllipsis"/>
-                                                                <DockPanel Margin="0,5,0,0">
-                                                                    <Border DockPanel.Dock="Left" Background="{DynamicResource LibraryRecent}"
-                                                                            CornerRadius="4" Padding="5,1" Margin="0,0,7,0">
-                                                                        <TextBlock Text="{Binding Book.FormatLabel}" FontSize="11" Foreground="{DynamicResource LibraryQuiet}"/>
-                                                                    </Border>
-                                                                    <TextBlock Text="{Binding Location}" Foreground="{DynamicResource LibraryQuiet}"
-                                                                               TextTrimming="CharacterEllipsis" FontSize="13" VerticalAlignment="Center"/>
-                                                                </DockPanel>
-                                                                <Grid Margin="0,8,0,0">
-                                                                    <Grid.Style>
-                                                                        <Style TargetType="Grid">
+                                </Button>
+                                <ItemsControl x:Name="LibraryContinueList" Grid.Row="1" Margin="-6,0"
+                                              Tag="{Binding Tag, ElementName=LibrarySurface}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="{Binding Path=(local:MainWindow.HomeFeatureColumns), RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="6,0,6,9"
+                                                  PreviewMouseRightButtonUp="OnContinueBookOrganizer" PreviewKeyDown="OnContinueBookKeyDown">
+                                                <Button x:Name="ContinueBookOpenButton" Click="OnOpenLibraryBook" Style="{StaticResource LibraryResumeButton}"
+                                                        AutomationProperties.ItemStatus="{local:LocalizedText Value={Binding Book.ReadingLabelFormatter}}"
+                                                        AutomationProperties.HelpText="{Binding Detail}">
+                                                    <DockPanel Margin="0,0,26,0">
+                                                        <ContentControl DockPanel.Dock="Left" Content="{Binding Book}"
+                                                                        ContentTemplate="{StaticResource LibraryCover}" Focusable="False">
+                                                            <ContentControl.Style>
+                                                                <Style TargetType="ContentControl">
+                                                                    <Setter Property="Width" Value="88"/>
+                                                                    <Setter Property="Height" Value="132"/>
+                                                                    <Setter Property="Margin" Value="0,0,18,0"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsCompact}" Value="True">
+                                                                            <Setter Property="Width" Value="62"/>
+                                                                            <Setter Property="Height" Value="93"/>
+                                                                            <Setter Property="Margin" Value="0,0,12,0"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </ContentControl.Style>
+                                                        </ContentControl>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Book.Display.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="FontSize" Value="20"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsCompact}" Value="True">
+                                                                                <Setter Property="FontSize" Value="14"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <TextBlock Text="{Binding Location}" Margin="0,5,0,0"
+                                                                       Foreground="{DynamicResource LibraryQuiet}" TextTrimming="CharacterEllipsis"/>
+                                                            <Grid Margin="0,8,0,0">
+                                                                <Grid.Style>
+                                                                    <Style TargetType="Grid">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Percent}" Value="{x:Null}">
+                                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Grid.Style>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" MaxWidth="255"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Grid.Column="1" Text="{Binding Percent, StringFormat={}{0}%}" FontSize="12"
+                                                                           Margin="10,0,0,0" Foreground="{DynamicResource LibraryQuiet}"/>
+                                                                <ProgressBar x:Name="ContinueBookProgress" Maximum="100" Height="5" Margin="0" VerticalAlignment="Center"
+                                                                             Value="{Binding Percent, Mode=OneWay, TargetNullValue=0}"
+                                                                             Style="{StaticResource LibraryResumeProgress}" AutomationProperties.Name="{DynamicResource Ui.Label069}"/>
+                                                            </Grid>
+                                                            <Border HorizontalAlignment="Left" CornerRadius="7">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Margin" Value="0,12,0,0"/>
+                                                                        <Setter Property="Background" Value="{DynamicResource LibraryAccent}"/>
+                                                                        <Setter Property="Padding" Value="16,6"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsCompact}" Value="True">
+                                                                                <Setter Property="Margin" Value="0,5,0,0"/>
+                                                                                <Setter Property="Background" Value="Transparent"/>
+                                                                                <Setter Property="Padding" Value="0"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Text" Value="{DynamicResource Ui.ContinueReading}"/>
+                                                                            <Setter Property="Foreground" Value="{DynamicResource LibraryOnAccent}"/>
                                                                             <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding Percent}" Value="{x:Null}">
-                                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                                <DataTrigger Binding="{Binding IsCompact}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource LibraryAccent}"/>
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding IsSuggestion}" Value="True">
+                                                                                    <Setter Property="Text" Value="{DynamicResource Ui.StartReading}"/>
                                                                                 </DataTrigger>
                                                                             </Style.Triggers>
                                                                         </Style>
-                                                                    </Grid.Style>
-                                                                    <Grid.ColumnDefinitions>
-                                                                        <ColumnDefinition Width="*" MaxWidth="255"/>
-                                                                        <ColumnDefinition Width="Auto"/>
-                                                                    </Grid.ColumnDefinitions>
-                                                                    <TextBlock Grid.Column="1" Text="{Binding Percent, StringFormat={}{0}%}" FontSize="12"
-                                                                               Margin="10,0,0,0" Foreground="{DynamicResource LibraryQuiet}"/>
-                                                                    <ProgressBar x:Name="ContinueBookProgress" Maximum="100" Height="5" Margin="0" VerticalAlignment="Center"
-                                                                                 Value="{Binding Percent, Mode=OneWay, TargetNullValue=0}"
-                                                                                 Style="{StaticResource LibraryResumeProgress}" AutomationProperties.Name="{DynamicResource Ui.Label069}"/>
-                                                                </Grid>
-                                                                <Border HorizontalAlignment="Left" Margin="0,12,0,0" Background="{DynamicResource LibraryAccent}"
-                                                                        Padding="16,6" CornerRadius="7">
-                                                                    <TextBlock Foreground="{DynamicResource LibraryOnAccent}" FontSize="13" FontWeight="SemiBold">
-                                                                        <TextBlock.Style>
-                                                                            <Style TargetType="TextBlock">
-                                                                                <Setter Property="Text" Value="{DynamicResource Ui.ContinueReading}"/>
-                                                                                <Style.Triggers>
-                                                                                    <DataTrigger Binding="{Binding IsSuggestion}" Value="True">
-                                                                                        <Setter Property="Text" Value="{DynamicResource Ui.StartReading}"/>
-                                                                                    </DataTrigger>
-                                                                                </Style.Triggers>
-                                                                            </Style>
-                                                                        </TextBlock.Style>
-                                                                    </TextBlock>
-                                                                </Border>
-                                                            </StackPanel>
-                                                        </DockPanel>
-                                                    </Button>
-                                                    <Button x:Name="ContinueBookMoreButton" Click="OnContinueBookOrganizer"
-                                                            Style="{StaticResource LibraryBookOrganizerButton}" ToolTip="{DynamicResource Ui.Copy135}"
-                                                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,7,0"
-                                                            AutomationProperties.Name="{local:LocalizedFormat '整理《{0}》', Value={Binding Book.Display.Title}}"/>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Button>
+                                                <Button x:Name="ContinueBookMoreButton" Click="OnContinueBookOrganizer"
+                                                        Style="{StaticResource LibraryBookOrganizerButton}" ToolTip="{DynamicResource Ui.Copy135}"
+                                                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,7,8"
+                                                        AutomationProperties.Name="{local:LocalizedFormat '整理《{0}》', Value={Binding Book.Display.Title}}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <Button x:Name="LibraryFeatureGoal" Grid.Column="1" Grid.Row="1" Visibility="Collapsed"
-                                        Click="OnShowReadingGoals" Margin="22,0,0,0" Padding="20,14" MinHeight="132"
+                                        Click="OnShowReadingGoals" Margin="16,0,0,9" Padding="16,12" MinHeight="111" MinWidth="220" MaxWidth="360"
                                         HorizontalContentAlignment="Stretch" VerticalAlignment="Center"
                                         AutomationProperties.Name="{DynamicResource Ui.ReadingGoals}"
                                         AutomationProperties.ItemStatus="{Binding Text, ElementName=LibraryHomeAnnualValue}">
@@ -1557,17 +1551,37 @@
                                                   Margin="0,0,15,0" Stretch="Uniform" Stroke="{DynamicResource LibraryAccent}"
                                                   StrokeThickness="1.6" StrokeLineJoin="Round" VerticalAlignment="Center"/>
                                             <StackPanel>
-                                                <TextBlock Text="{Binding Text, ElementName=LibraryHomeAnnualValue}" FontSize="23" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="LibraryHomeAnnualValue" FontSize="23" FontWeight="SemiBold"/>
                                                 <DockPanel Margin="0,4,0,0">
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=LibraryHomeAnnualProgress, StringFormat={}{0:0}%}"
+                                                    <TextBlock DockPanel.Dock="Right" x:Name="LibraryHomeAnnualPercent"
                                                                Foreground="{DynamicResource LibraryQuiet}" FontSize="12" Margin="9,0,0,0"/>
-                                                    <ProgressBar Style="{StaticResource LibraryHomeGoalProgress}" Height="6" Margin="0"
-                                                                 VerticalAlignment="Center" Value="{Binding Value, ElementName=LibraryHomeAnnualProgress, Mode=OneWay}"
+                                                    <ProgressBar x:Name="LibraryHomeAnnualProgress" Style="{StaticResource LibraryHomeGoalProgress}" Height="6" Margin="0"
+                                                                 VerticalAlignment="Center"
                                                                  AutomationProperties.Name="{DynamicResource Ui.Copy227}"/>
                                                 </DockPanel>
                                             </StackPanel>
                                         </DockPanel>
                                     </StackPanel>
+                                </Button>
+                                <Button x:Name="LibraryFeatureGoalCompact" Grid.Row="2" Grid.ColumnSpan="2" Visibility="Collapsed"
+                                        Click="OnShowReadingGoals" Style="{StaticResource LibraryRailButton}" Padding="10,8" Margin="0"
+                                        HorizontalContentAlignment="Stretch" Background="{DynamicResource LibraryRecent}"
+                                        BorderBrush="{DynamicResource LibrarySurfaceOutline}"
+                                        AutomationProperties.Name="{DynamicResource Ui.ReadingGoals}"
+                                        AutomationProperties.ItemStatus="{Binding Text, ElementName=LibraryHomeAnnualValue}">
+                                    <DockPanel>
+                                        <Path DockPanel.Dock="Left" Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0"
+                                              Stroke="{DynamicResource LibraryAccent}" StrokeThickness="1.45" VerticalAlignment="Center"
+                                              Data="M8,1 A7,7 0 0 1 8,15 A7,7 0 0 1 8,1 M8,4 L8,8 L11,10"/>
+                                        <Path DockPanel.Dock="Right" Data="M2,1 L7,6 L2,11" Stroke="{DynamicResource LibraryQuiet}"
+                                              StrokeThickness="1.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Text, ElementName=LibraryHomeAnnualValue}" VerticalAlignment="Center"/>
+                                        <Path DockPanel.Dock="Right" Data="{StaticResource SeaReaderBookGlyph}" Width="16" Height="15"
+                                              Margin="10,0,5,0" Stretch="Uniform" Stroke="{DynamicResource LibraryAccent}"
+                                              StrokeThickness="1.5" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="LibraryHomeDailyPercent" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{DynamicResource Ui.ReadingGoals}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    </DockPanel>
                                 </Button>
                             </Grid>
                         </Border>
@@ -1854,132 +1868,6 @@
                                                    Foreground="{DynamicResource LibraryQuiet}"/>
                                         <Button x:Name="LibraryEmptyImport" Click="OnImport" Content="{DynamicResource Ui.ImportFile}" Style="{StaticResource LibraryPrimaryButton}"
                                                 Margin="0,8,0,0" HorizontalAlignment="Center"/>
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="LibraryHomeGoalsBridge" Style="{StaticResource LibraryHomeGutter}"
-                                Visibility="{Binding Visibility, ElementName=LibraryHomeGoalsSection}"/>
-                        <Border x:Name="LibraryHomeGoalsFrame" Style="{StaticResource LibraryHomeSectionFrame}"
-                                Visibility="{Binding Visibility, ElementName=LibraryHomeGoalsSection}">
-                            <StackPanel x:Name="LibraryHomeGoalsSection" Visibility="Collapsed" IsVisibleChanged="OnHomeGoalsVisibilityChanged">
-                                <DockPanel Margin="0,0,0,9">
-                                    <Button x:Name="LibraryHomeGoalsButton" DockPanel.Dock="Right" Click="OnShowReadingGoals"
-                                            Style="{StaticResource LibraryRailButton}" Content="{DynamicResource Ui.GoalSettings}" AutomationProperties.Name="{DynamicResource Ui.Copy258}"/>
-                                    <TextBlock Text="{DynamicResource Ui.ReadingGoals}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"
-                                               AutomationProperties.HeadingLevel="Level2"/>
-                                </DockPanel>
-                                <Border Style="{StaticResource LibraryHomeGoalCard}" Background="{DynamicResource LibraryRecent}">
-                                    <StackPanel>
-                                        <DockPanel>
-                                            <Button x:Name="LibraryHomeDailyGoalButton" DockPanel.Dock="Right" Content="{DynamicResource Ui.AdjustGoal}"
-                                                    Style="{StaticResource LibraryRailButton}" Margin="0" Padding="6,2"
-                                                    AutomationProperties.Name="{DynamicResource Ui.Copy205}" Click="OnOpenHomeGoalEditor"/>
-                                            <TextBlock Text="{DynamicResource Ui.Label022}" FontWeight="SemiBold" VerticalAlignment="Center"
-                                                       AutomationProperties.HeadingLevel="Level3"/>
-                                        </DockPanel>
-                                        <TextBlock x:Name="LibraryHomeDailyValue" FontSize="23" FontWeight="SemiBold" Margin="0,4,0,0"
-                                                   TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="LibraryHomeDailyDetail" Foreground="{DynamicResource LibraryQuiet}" FontSize="12"
-                                                   TextWrapping="Wrap" Margin="0,2,0,0"/>
-                                        <ProgressBar x:Name="LibraryHomeDailyProgress" Style="{StaticResource LibraryHomeGoalProgress}"
-                                                     AutomationProperties.Name="{DynamicResource Ui.Copy225}"/>
-                                        <Grid x:Name="LibraryHomeDailyGoalEditorHost">
-                                            <Border x:Name="LibraryHomeGoalEditor" Visibility="Collapsed" Margin="0,9,0,0" Padding="13"
-                                                    CornerRadius="9" Background="{DynamicResource LibraryPaper}" BorderBrush="{DynamicResource LibraryRule}"
-                                                    BorderThickness="1" TextElement.Foreground="{DynamicResource LibraryInk}"
-                                                    PreviewKeyDown="OnHomeGoalEditorKeyDown">
-                                                <StackPanel MaxWidth="340" HorizontalAlignment="Left" MinWidth="200">
-                                                    <TextBlock x:Name="LibraryHomeGoalHeading" FontWeight="SemiBold"/>
-                                                    <DockPanel Margin="0,6,0,0">
-                                                        <TextBlock x:Name="LibraryHomeGoalUnit" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                                        <TextBox x:Name="LibraryHomeGoalInput" MaxLength="12" Padding="6,3"
-                                                                 Background="{DynamicResource LibraryCanvas}" BorderBrush="{DynamicResource LibraryRule}"
-                                                                 Foreground="{DynamicResource LibraryInk}"/>
-                                                    </DockPanel>
-                                                    <TextBlock x:Name="LibraryHomeGoalStatus" Visibility="Collapsed" Margin="0,6,0,0" TextWrapping="Wrap"
-                                                               AutomationProperties.LiveSetting="Polite"/>
-                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
-                                                        <Button x:Name="LibraryHomeGoalCancelButton" Content="{DynamicResource Ui.Cancel}" Style="{StaticResource LibraryButton}"
-                                                                Click="OnCancelHomeGoalEditor"/>
-                                                        <Button x:Name="LibraryHomeGoalSaveButton" Content="{DynamicResource Ui.Save}" Style="{StaticResource LibraryPrimaryButton}"
-                                                                Click="OnSaveHomeGoalEditor"/>
-                                                    </StackPanel>
-                                                </StackPanel>
-                                            </Border>
-                                        </Grid>
-                                    </StackPanel>
-                                </Border>
-                                <Border x:Name="LibraryHomeGoalsCardBridge" Style="{StaticResource LibraryHomeGutter}" Height="11"/>
-                                <Border Style="{StaticResource LibraryHomeGoalCard}">
-                                    <StackPanel>
-                                        <DockPanel>
-                                            <Button x:Name="LibraryHomeAnnualGoalButton" DockPanel.Dock="Right" Content="{DynamicResource Ui.AdjustGoal}"
-                                                    Style="{StaticResource LibraryRailButton}" Margin="4,0,0,0" Padding="6,2"
-                                                    AutomationProperties.Name="{DynamicResource Ui.Copy206}" Click="OnOpenHomeGoalEditor"/>
-                                            <Button x:Name="LibraryHomeAnnualMoreButton" DockPanel.Dock="Right" Visibility="Collapsed"
-                                                    Click="OnShowMoreHomeAnnualBooks" Content="{DynamicResource Ui.ShowMore}" Style="{StaticResource LibraryRailButton}"
-                                                    Margin="0" Padding="6,2" AutomationProperties.Name="{DynamicResource Ui.Copy246}"/>
-                                            <TextBlock Text="{DynamicResource Ui.Copy039}" FontWeight="SemiBold" VerticalAlignment="Center"
-                                                       AutomationProperties.HeadingLevel="Level3"/>
-                                        </DockPanel>
-                                        <TextBlock x:Name="LibraryHomeAnnualValue" FontSize="23" FontWeight="SemiBold" Margin="0,4,0,0"
-                                                   TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="LibraryHomeAnnualDetail" Foreground="{DynamicResource LibraryQuiet}" FontSize="12"
-                                                   TextWrapping="Wrap" Margin="0,2,0,0"/>
-                                        <ProgressBar x:Name="LibraryHomeAnnualProgress" Style="{StaticResource LibraryHomeGoalProgress}"
-                                                     AutomationProperties.Name="{DynamicResource Ui.Copy227}"/>
-                                        <Grid x:Name="LibraryHomeAnnualGoalEditorHost"/>
-                                        <TextBlock x:Name="LibraryHomeAnnualEmpty" Visibility="Collapsed" Text="{DynamicResource Ui.Copy038}"
-                                                   Foreground="{DynamicResource LibraryQuiet}" TextWrapping="Wrap" Margin="0,11,0,0"/>
-                                        <ItemsControl x:Name="LibraryHomeAnnualBooks" Visibility="Collapsed" Margin="0,8,0,0"
-                                                      AutomationProperties.Name="{DynamicResource Ui.Label024}">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Button x:Name="HomeAnnualBookOpenButton" Click="OnOpenLibraryBook"
-                                                            PreviewMouseRightButtonUp="OnHomeAnnualBookOrganizer"
-                                                            PreviewKeyDown="OnHomeAnnualBookKeyDown" Width="94"
-                                                            Style="{StaticResource LibraryRailButton}" Padding="6,5"
-                                                            AutomationProperties.Name="{local:LocalizedFormat '打开《{0}》', Value={Binding Display.Title}}"
-                                                            AutomationProperties.ItemStatus="{local:LocalizedText Value={Binding ReadingLabelFormatter}}"
-                                                            AutomationProperties.HelpText="{local:LocalizedFormat '读完日期 {0}。已完成重读 {1} 次', Value={Binding FinishDateLabelFormatter}, SecondValue={Binding RereadCount}}">
-                                                        <Button.ToolTip>
-                                                            <ToolTip DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                                                <StackPanel>
-                                                                    <TextBlock Text="{Binding Display.Title}"/>
-                                                                    <TextBlock Text="{local:LocalizedFormat '读完日期 {0}', Value={Binding FinishDateLabelFormatter}}"/>
-                                                                    <TextBlock Text="{local:LocalizedText Value={Binding ReadingLabelFormatter}}"/>
-                                                                </StackPanel>
-                                                            </ToolTip>
-                                                        </Button.ToolTip>
-                                                        <StackPanel Width="78">
-                                                            <ContentControl Width="64" Height="84" HorizontalAlignment="Left"
-                                                                            Content="{Binding}" ContentTemplate="{StaticResource LibraryCover}" Focusable="False"/>
-                                                            <TextBlock Text="{Binding Display.Title}" FontSize="12" FontWeight="SemiBold"
-                                                                       TextTrimming="CharacterEllipsis" Margin="0,5,0,1"/>
-                                                            <TextBlock FontSize="11" Foreground="{DynamicResource LibraryQuiet}" TextTrimming="CharacterEllipsis">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Text" Value="{local:LocalizedFormat '重读 {0} 次', Value={Binding RereadCount}}"/>
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding RereadCount}" Value="0">
-                                                                                <Setter Property="Text" Value="{local:LocalizedText Value={Binding FinishDateLabelFormatter}}"/>
-                                                                            </DataTrigger>
-                                                                            <DataTrigger Binding="{Binding IsRereading}" Value="True">
-                                                                                <Setter Property="Text" Value="{local:LocalizedText Value={Binding ReadingLabelFormatter}}"/>
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                        </StackPanel>
-                                                    </Button>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

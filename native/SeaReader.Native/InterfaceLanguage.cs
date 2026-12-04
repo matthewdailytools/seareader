@@ -736,6 +736,8 @@ internal static class InterfaceLanguage
         ("Ui.LibraryEmptyFinished", "顺读到书末，或通过书卡菜单标记为已读完。", "Read to the end or use a book’s menu to mark it as finished.", "本を最後まで読むか、本のメニューから「読了」にできます。"),
         ("Ui.LibraryEmptyImport", "将电子书拖入窗口，或从文件导入。", "Drag books into this window or import them from files.", "ウィンドウに本をドラッグするか、ファイルから読み込めます。"),
         ("Ui.LibraryEmptyShelf", "书库中还没有 {0} 书籍。", "No {0} books in the library yet.", "{0} の本はライブラリにまだありません。"),
+        ("Ui.HomeRereading", "重读中", "Rereading", "再読中"),
+        ("Ui.HomeSeeAllContinuing", "全部续读 {0}", "All continuing {0}", "続きを読む一覧 {0}"),
         ("Ui.BookRereading", "重读中 · {0}", "Rereading · {0}", "再読中 · {0}"),
         ("Ui.BookFinishedProgress", "已读完 · 100%", "Finished · 100%", "読了 · 100%"),
         ("Ui.BookReadingProgress", "在读 · {0}%", "Reading · {0}%", "読書中 · {0}%"),

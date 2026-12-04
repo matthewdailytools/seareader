@@ -561,7 +561,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var sections = Named<ListBox>(library, "LibrarySections");
         var shelf = Named<ListBox>(library, "LibraryList");
         var rail = Named<ItemsControl>(library, "LibraryContinueList");
-        var annual = Named<ItemsControl>(library, "LibraryHomeAnnualBooks");
+        var annual = Named<TextBlock>(library, "LibraryHomeAnnualValue");
         MainWindow[] Managed() => Application.Current.Windows.OfType<MainWindow>()
             .Where(window => ReferenceEquals(Read<object?>(window, "readingWindows"), manager)).ToArray();
         MainWindow? FindReader() => Managed().SingleOrDefault(window => Read<BookEntry?>(window, "book")?.Id == book.Id);
@@ -771,11 +771,9 @@ internal static partial class ReaderStartupSpreadSmoke
             var snapshot = (Task)Call(store, "GetReadingGoalsSnapshotAsync", DateOnly.FromDateTime(DateTime.Now))!;
             await snapshot;
             Require(Read<int>(Read<object>(snapshot, "Result"), "BooksFinished") == 1, phase + " SQLite has one annual title.");
-            await Wait(() => annual.IsVisible && annual.Items.Count == 1 && annual.Items[0] is BookEntry entry && entry.Id == book.Id &&
-                Read<int>(entry, "RereadCount") == count, phase, 7);
-            if (count > 0)
-                await Wait(() => Descendants(annual).OfType<TextBlock>().Any(label => label.IsVisible && label.Text == $"重读 {count} 次"),
-                    "The actual annual book card shows the completed reread count", 5);
+            await Wait(() => annual.Text.StartsWith("1 / ", StringComparison.Ordinal) &&
+                Read<IReadOnlyList<BookEntry>>(library, "books").Single(entry => entry.Id == book.Id).RereadCount == count,
+                phase, 7);
         }
 
         void ChooseShelf(string key) => SelectLibraryItem(sections,
