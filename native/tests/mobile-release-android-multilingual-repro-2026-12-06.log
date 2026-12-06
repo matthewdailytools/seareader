@@ -27,3 +27,17 @@ PASS: 12 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
 PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
 INSTRUMENTATION_CODE: -1
+
+独立应用进程续读实测
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 模拟器使用同一未签名候选 APK 的测试签名副本。
+通过 Android 系统文件选择器分别导入 Big5 TXT、日文竖排 EPUB 和阿拉伯文 EPUB。用真实页码输入跳至末页，并从可见正文核对末段。
+执行 am force-stop 后确认原进程消失。走启动器入口并从书库重开，确认应用 PID 已变、页码和可见末段完全一致。
+首轮辅助脚本把带章标题的页脚当成只有页码，调整读取第一行后实测通过。
+Testing phone android-35
+COLD PASS zh-hant-big5.txt 14 / 14 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.epub 14 / 14 ending=日本語の読み終わり。
+COLD PASS ar-rtl.epub 14 / 14 ending=خاتمة سجل الميناء.
+Testing tablet android-34
+COLD PASS zh-hant-big5.txt 13–14 / 14 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.epub 10 / 10 ending=日本語の読み終わり。
+COLD PASS ar-rtl.epub 9–10 / 10 ending=خاتمة سجل الميناء.
