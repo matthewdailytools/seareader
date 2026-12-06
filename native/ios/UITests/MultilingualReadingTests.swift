@@ -5,6 +5,7 @@ final class MultilingualReadingTests: XCTestCase {
     private struct Sample: Decodable {
         let name: String
         let title: String
+        let headings: [String]
         let first: String
         let last: String
     }
@@ -78,6 +79,20 @@ final class MultilingualReadingTests: XCTestCase {
                 _ = waitForStatus { $0 != origin && totalPages($0) != nil }
                 tap(app.buttons["上一页"].firstMatch)
                 _ = waitForStatus { $0 == origin }
+
+                tap(app.buttons["阅读工具"].firstMatch)
+                tap(app.buttons["目录"].firstMatch)
+                let chapterTitle = try XCTUnwrap(sample.headings.last)
+                let chapter = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", chapterTitle)).firstMatch
+                tap(chapter)
+                let closeDirectory = app.buttons["关闭目录"].firstMatch
+                if closeDirectory.exists { closeDirectory.tap() }
+                _ = waitForStatus { $0.contains(chapterTitle) && totalPages($0) != nil }
+                waitForMarker(chapterTitle)
+                tap(app.buttons["返回原位"].firstMatch)
+                _ = waitForStatus { $0 == origin }
+                waitForMarker(sample.first)
+                print("APPLE_MULTILINGUAL_CHAPTER_PASS \(filename)")
 
                 let total = try XCTUnwrap(totalPages(origin))
                 try jump(to: total)

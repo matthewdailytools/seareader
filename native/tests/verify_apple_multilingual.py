@@ -94,8 +94,11 @@ def verify_device(device, label, app, test_plan, samples, work, highlights_only)
     recorded_run(command, log, label=label)
     output = log.read_text()
     passes = re.findall(r"^APPLE_MULTILINGUAL_PASS (\S+)", output, re.MULTILINE)
-    if not highlights_only and sorted(passes) != sorted(sample.name for sample in samples):
-        raise RuntimeError(f"{label} did not report one pass for each imported sample")
+    if not highlights_only:
+        expected = sorted(sample.name for sample in samples)
+        chapters = re.findall(r"^APPLE_MULTILINGUAL_CHAPTER_PASS (\S+)", output, re.MULTILINE)
+        if sorted(passes) != expected or sorted(chapters) != expected:
+            raise RuntimeError(f"{label} did not report one reading and chapter navigation pass per sample")
     highlights = re.findall(r"^APPLE_MULTILINGUAL_HIGHLIGHT_PASS (\S+)", output, re.MULTILINE)
     if sorted(highlights) != ["EPUB", "TXT"]:
         raise RuntimeError(f"{label} did not pass both localized highlighting scenarios")

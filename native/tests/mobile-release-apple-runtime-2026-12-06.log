@@ -112,3 +112,10 @@ iPhone 16 Pro APPLE_MULTILINGUAL_PASS ar-rtl.epub opening=第 1 页，共 16 页
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS ar-rtl.epub opening=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح ending=第 7–8 页，共 8 页，الفصل الثاني: مصباح المساء cold-restored=第 7–8 页，共 8 页，الفصل الثاني: مصباح المساء
 iPhone 16 Pro passed 12 reading sessions and both highlighting scenarios
 iPad Pro 11-inch (M4) passed 12 reading sessions and both highlighting scenarios
+
+系统目录跳转专项
+真机未连接。本轮从 b91457c 构建 arm64 Release，使用 iOS/iPadOS 26.4 模拟器和相同十二份样书，系统文件导入后逐份校验 SHA-256。
+python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4
+iPad Pro 11-inch M4：双页模式，从工具栏展开固定目录，逐本点第二章，关闭目录后核对进度中的第二章与读区首段标记，再返回开篇。十二份均通过。
+iPhone 首次运行时，简中 TXT 跳转到第二章标题正确可见，但该章第一段落在下一页。复跑以目标标题在读区内可见和进度章名为准，返回后仍要求开篇正文。
+iPhone 16 Pro：单页模式，从工具栏打开独立目录，逐本点第二章。六种文字的 TXT 和 EPUB 共十二份均通过标题和进度检查，并能返回开篇。韩文、阿拉伯文 TXT 使用自动生成目录。
