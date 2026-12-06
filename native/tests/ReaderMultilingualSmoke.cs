@@ -23,6 +23,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var managerType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
         var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
         var failures = new List<string>();
+        var contextualPositions = 0;
 
         foreach (var sample in manifest.RootElement.EnumerateArray())
         {
@@ -49,6 +50,7 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         if (failures.Count > 0)
             throw new InvalidOperationException($"Multilingual reader failures: {string.Join(", ", failures)}.");
+        Require(contextualPositions > 0, "The Windows reading store retains chapter-local EPUB context for portable progress.");
         Console.WriteLine("PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.");
 
         async Task CheckBook(BookEntry book, string key, string marker, string second, string last,
@@ -97,6 +99,26 @@ internal static partial class ReaderStartupSpreadSmoke
 
                 Call(reader, "SaveCurrentPosition");
                 await (Task)Call(reader, "FlushPositionAsync")!;
+                if (epub && !vertical)
+                {
+                    var savedPosition = await store.GetPositionAsync(book.Id);
+                    const string prefix = "native-epub:";
+                    Require(savedPosition?.StartsWith(prefix, StringComparison.Ordinal) == true,
+                        $"{key} persists its native EPUB reading position.");
+                    using var position = JsonDocument.Parse(savedPosition![prefix.Length..]);
+                    var anchor = position.RootElement;
+                    var offset = anchor.GetProperty("offset").GetInt32();
+                    var text = Read<TextDocument>(reader, "text").Text;
+                    var matcher = typeof(MainWindow).Assembly.GetType("SeaReader.Native.EpubExchangeContext", throwOnError: true)!;
+                    var expected = (string?)matcher.GetMethod("Create", Members | System.Reflection.BindingFlags.Static)!
+                        .Invoke(null, [text, offset]);
+                    if (expected != null)
+                    {
+                        Require(anchor.TryGetProperty("context", out var context) && context.GetString() == expected,
+                            $"{key} persists exact chapter-local context at UTF-16 offset {offset}.");
+                        contextualPositions++;
+                    }
+                }
                 if (vertical)
                 {
                     var savedPosition = await store.GetPositionAsync(book.Id);

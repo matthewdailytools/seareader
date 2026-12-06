@@ -991,7 +991,9 @@ public partial class MainWindow : Window
                 pageResizeLocation ?? ReadRetainedLayoutLocation() ?? CaptureReaderLocation();
             pendingPosition = (book.Id, SerializeTextPosition(location.Offset, location.Fraction,
                 textPosition: location.TextPosition, locationChapter: location.Chapter, vertical: location.VerticalAnchor,
-                verticalScroll: location.VerticalScroll, verticalPage: location.UnanchoredVerticalPage),
+                verticalScroll: location.VerticalScroll, verticalPage: location.UnanchoredVerticalPage,
+                context: !HasVerticalEpub && location.Chapter == chapter && location.TextPosition?.Illustration == null
+                    ? CaptureEpubContext(location.Offset) : null),
                 ReadTextResumePercent(location));
         }
         saveTimer.Stop();
