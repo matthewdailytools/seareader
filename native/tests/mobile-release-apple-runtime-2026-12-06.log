@@ -147,3 +147,15 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub left=�
 iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub left=第 2 页，共 16 页，الفصل الأول: ضباب الصباح right=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub left=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح right=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح
 临时模拟器和构建目录已清理。真机待验收。
+
+日文竖排 EPUB 选字与页缘冲突复测（2026-12-07）
+修复前以源码 edccf18366951a9e19f1e8ecfc941b2b2f46268b 的 Release 复现 iPhone 长按选字后点左缘，页脚从第 1 页变为第 2 页。
+SwiftUI 阅读器现在接收每张竖排 WebKit 页面报告的选区状态。任一可见页有选区时，页缘手势不会触发阅读器翻页。
+iOS/iPadOS 26.4 的 iPhone 16 Pro 单页、iPad Pro 11 英寸 M4 双页均长按日文开篇文字，确认出现高亮操作，点页缘仍在原页。退出选区后左右页缘继续按原方向翻页。阿拉伯文 EPUB 页缘回归通过。
+python3 -B native/tests/verify_apple_multilingual.py --direction-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub left=第 2 页，共 16 页，原书 12，第一章 朝の霧 right=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub left=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 right=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub left=第 2 页，共 16 页，الفصل الأول: ضباب الصباح right=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub left=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح right=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح

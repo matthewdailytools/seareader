@@ -298,6 +298,14 @@ struct MobileVerticalPageEdges {
     }
 }
 
+struct MobileVerticalSelectionPreference: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 struct MobileVerticalEPUBLeaf: View {
     let document: ReaderDocument
     let page: MobileVerticalEPUB
@@ -351,6 +359,7 @@ struct MobileVerticalEPUBLeaf: View {
                 selection = nil
                 loadFailed = false
             }
+            .preference(key: MobileVerticalSelectionPreference.self, value: selection != nil)
     }
 }
 

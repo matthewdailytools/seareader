@@ -1426,6 +1426,7 @@ struct MobileReader: View {
     @State private var verticalPaginationFailed = false
     @State private var verticalPaginationRetry = 0
     @State private var verticalPresentationRevision = 0
+    @State private var hasVerticalSelection = false
     @State private var verticalDataStore = WKWebsiteDataStore.nonPersistent()
     @State private var verticalMeasurementHost: UIView?
     @ScaledMetric(relativeTo: .title2) private var measuredTitleSize = 22.0
@@ -1869,6 +1870,7 @@ struct MobileReader: View {
                         .opacity(turnOpacity)
                         .offset(x: turnOffset)
                         .clipped()
+                        .onPreferenceChange(MobileVerticalSelectionPreference.self) { hasVerticalSelection = $0 }
                         .task(id: turnRevision) {
                             if turnOpacity < 1 || turnOffset != 0 {
                                 withAnimation(.easeOut(duration: 0.16)) {
@@ -1882,7 +1884,7 @@ struct MobileReader: View {
                             handleBodyFontPinch($0, viewport: frame.size)
                         })
                         .simultaneousGesture(SpatialTapGesture().onEnded { tap in
-                            guard !blocksPinchCompanions, fixedZoom <= 1, pdfSelectionText.isEmpty,
+                            guard !blocksPinchCompanions, !hasVerticalSelection, fixedZoom <= 1, pdfSelectionText.isEmpty,
                                   pdfSelection.isEmpty, panel == nil else { return }
                             let direction = layout.edgeTurn(at: tap.location.x, width: frame.size.width,
                                                             rightToLeft: document.rightToLeft,
