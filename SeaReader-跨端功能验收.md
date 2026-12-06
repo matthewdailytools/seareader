@@ -46,6 +46,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 - Windows 原生阅读器也补齐韩文及阿拉伯文 TXT 卷首目录。两份样书均从书库打开，验证目录只含正文章节，点选后读区显示 Markdown 标题，返回后再次看到卷首标签。十二份共享多语言样书一并复跑通过。[Windows 桌面实测](https://github.com/matthewdailytools/seareader/actions/runs/47677112429/job/146169367349)
 
+- macOS 26.4.1 原生窗口使用隔离书库分别导入韩文、阿拉伯文样书，核对入库字节。两个样本都通过目录到正文 Markdown 标题，再通过「返回原位置」回到卷首标签。[macOS 窗口实测](native/macos/验收/2026-12-06/multilingual-current-macos.log)
+
 ### Android 英文 TXT 目录数字与正文过滤（2026-12-07）
 
 - 对照 Windows/macOS 规则核对数字及标题后缀。旧版把 `Chapter IIV`、`Chapter 8 describes the crossing.` 和 `Epilogue starts here in the original.` 列入目录。修复后排除这三行，保留全角数字 `Book ２`、小写罗马数字 `Chapter ix` 以及 `Section IV`。同一 TXT 样本核对卷、章、节的层级、六个原文 UTF-16 偏移和从卷首目录跳到正文再返回。 Android 8.0 和 15 在测试签名的 Release 上均通过专项、通用原生回归和十二份多语言样书。
