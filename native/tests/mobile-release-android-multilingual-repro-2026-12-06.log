@@ -41,3 +41,20 @@ Testing tablet android-34
 COLD PASS zh-hant-big5.txt 13–14 / 14 ending=繁體中文舊編碼終點。
 COLD PASS ja-vertical.epub 10 / 10 ending=日本語の読み終わり。
 COLD PASS ar-rtl.epub 9–10 / 10 ending=خاتمة سجل الميناء.
+
+Android 最低系统复跑
+python3 -B native/tests/verify_android_multilingual.py --device api26 --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+Android 8.0 API 26 Google APIs ARM64，Pixel 2 配置，独立临时模拟器。
+同一 Release APK 测试签名后安装成功，系统确认应用不可调试。
+样本 | TXT 重开页 | EPUB 重开页
+简体中文 | 2/20 | 9/16
+英语 | 2/25 | 11/20
+韩文 | 10/20 | 9/16
+繁体中文 | 10/20 | 9/16
+日文 | 2/20 | 9/16
+阿拉伯文 | 13/25 | 11/20
+十二份样书均验证开篇、前进、后退、目录定位、重开位置、末段和返回。
+Big5 TXT 由 GB18030 改回 Big5 后保留原文偏移 1712。
+日文 EPUB 核对原生竖排、注音和直排数字。阿拉伯文 TXT 和 EPUB 均核对右对齐和拉丁字混排，EPUB 通过系统注入的右滑前进。
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1

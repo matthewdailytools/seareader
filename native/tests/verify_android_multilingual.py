@@ -20,6 +20,7 @@ RUNNER = f"{APP}.test/{APP}.LibraryTestRunner"
 PROFILES = {
     "phone": ("pixel_6", "android-35", "google_apis"),
     "tablet": ("pixel_tablet", "android-34", "default"),
+    "api26": ("pixel_2", "android-26", "google_apis"),
 }
 
 
@@ -162,7 +163,7 @@ def main():
     args = parser.parse_args()
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk).expanduser().resolve()
-    selection = PROFILES if args.device == "both" else [args.device]
+    selection = ("phone", "tablet") if args.device == "both" else [args.device]
 
     with tempfile.TemporaryDirectory(prefix="seareader-android-multilingual-") as scratch:
         work = Path(scratch).resolve()
