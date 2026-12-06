@@ -81,7 +81,7 @@ def import_samples(device, app, samples):
     sim("terminate", device, BUNDLE_ID)
 
 
-def verify_device(device, label, app, test_plan, samples, work, highlights_only):
+def verify_device(device, label, app, test_plan, samples, work, highlights_only, directory_only):
     sim("bootstatus", device, "-b")
     import_samples(device, app, samples)
     print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
@@ -91,8 +91,16 @@ def verify_device(device, label, app, test_plan, samples, work, highlights_only)
                "-resultBundlePath", str(work / f"{device}.xcresult")]
     if highlights_only:
         command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
+    if directory_only:
+        command.append("-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testPrintedDirectoryJumpsToBody")
+    else:
+        command.append("-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testPrintedDirectoryJumpsToBody")
     recorded_run(command, log, label=label)
     output = log.read_text()
+    if directory_only:
+        if output.splitlines().count("APPLE_MULTILINGUAL_DIRECTORY_PASS printed-directory.txt") != 1:
+            raise RuntimeError(f"{label} did not pass printed directory navigation")
+        return
     passes = re.findall(r"^APPLE_MULTILINGUAL_PASS (\S+)", output, re.MULTILINE)
     if not highlights_only:
         expected = sorted(sample.name for sample in samples)
@@ -110,7 +118,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
-    parser.add_argument("--highlights-only", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--highlights-only", action="store_true")
+    modes.add_argument("--directory-only", action="store_true")
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
 
@@ -122,6 +132,14 @@ def main():
             raise RuntimeError("Expected twelve multilingual sample files")
         if args.highlights_only:
             samples = [sample for sample in samples if sample.stem == "en"]
+        if args.directory_only:
+            source = fixtures / "printed-directory.txt"
+            bridge = "本文をここから読む。📖\r\n" * 120
+            source.write_bytes(("目次\r\nChapter 1: The Harbor\r\nChapter 2: The Lantern\r\n"
+                                "Chapter 3 .... 20\r\n" + bridge + "  ## Chapter 1: The Harbor ##\r\n" +
+                                bridge + "  Chapter 2: The Lantern\r\nSection IV: The Pier\r\n" +
+                                "Chapter 4: https://example.invalid/\r\n  Chapter 2: The Lantern").encode())
+            samples = [source]
 
         devices = {}
         try:
@@ -143,7 +161,8 @@ def main():
             test_plan, = products.glob("*.xctestrun")
             app = products / "Release-iphonesimulator/SeaReader.app"
             with ThreadPoolExecutor(max_workers=len(devices)) as workers:
-                runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work, args.highlights_only)
+                runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work,
+                                       args.highlights_only, args.directory_only)
                         for device, label in devices.items()]
                 for run in runs:
                     run.result()

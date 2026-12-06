@@ -10,6 +10,39 @@ final class MultilingualReadingTests: XCTestCase {
         let last: String
     }
 
+    func testPrintedDirectoryJumpsToBody() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
+                               "-mobileReaderLayout", UIDevice.current.userInterfaceIdiom == .pad ? "双页" : "单页"]
+        app.launch()
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), element.debugDescription, file: file, line: line)
+            element.tap()
+        }
+        func verifyBody(_ marker: String) {
+            let text = app.textViews.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker))
+                .firstMatch
+            XCTAssertTrue(text.waitForExistence(timeout: 15), "Missing (marker) in the reader")
+            XCTAssertTrue(app.frame.intersects(text.frame))
+        }
+
+        tap(app.buttons["书库"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                             "printed-directory", "TXT")).firstMatch)
+        verifyBody("目次")
+        tap(app.buttons["阅读工具"].firstMatch)
+        tap(app.buttons["目录"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Chapter 1: The Harbor")).firstMatch)
+        let closeDirectory = app.buttons["关闭目录"].firstMatch
+        if closeDirectory.exists { closeDirectory.tap() }
+        verifyBody("## Chapter 1: The Harbor ##")
+        tap(app.buttons["返回原位"].firstMatch)
+        verifyBody("目次")
+        print("APPLE_MULTILINGUAL_DIRECTORY_PASS printed-directory.txt")
+    }
+
     func testReleaseReading() throws {
         continueAfterFailure = false
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"),

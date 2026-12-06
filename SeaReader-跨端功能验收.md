@@ -43,6 +43,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 - Android 8.0 使用测试签名的 Release 在实际阅读器点选第一章，确认跳过卷首目录，进入正文显示的 Markdown 标题，再返回卷首页。原生回归另核对四条正文章节的 UTF-16 位置、`Section IV` 的层级和正常重复标题。 Android 8.0 和 15 均通过通用原生回归及 12 份多语言 TXT／EPUB。
 - Release APK SHA-256 `d663427103654b72e91fda7c40214b6e854ab76a19c3ede3be6dabca34af8b95`，AAB SHA-256 `2514dba0687f94a6cf93f06d0dcf79e887cbbc82f8967efc2083e2036d53d57d`。两份归档完整性及 APK 16 KB 打包对齐检查通过。Release lint 为 0 错误、113 项警告。
 
+- iOS/iPadOS 26.4 Release 用同内容 TXT 验证平台目录入口。从 iPhone 独立目录和 iPad 固定目录点选第一章，均跳至正文里的 Markdown 标题，再正确返回卷首「目次」。入库副本与源文件的 SHA-256 一致。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
 ### Android TXT 目录修订候选（2026-12-07）
 
 - Release APK SHA-256 `6f8dfe34ec0f3ec7814f8eac617bc18ce8252f6a437b2aed83c5fad7dfcec7c2`，AAB SHA-256 `f7d226010e8432653589f88b810b777c9f7af9106be0f26dff6400628181c5db`。Release lint 为 0 错误、113 项警告。
