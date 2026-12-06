@@ -83,6 +83,12 @@ def import_samples(device, app, samples):
 
 def verify_device(device, label, app, test_plan, samples, work, mode):
     sim("bootstatus", device, "-b")
+    if mode == "large-text":
+        category = "accessibility-extra-extra-extra-large"
+        sim("ui", device, "content_size", category)
+        if sim("ui", device, "content_size") != category:
+            raise RuntimeError(f"{label} did not retain the maximum accessibility text size")
+        print(f"{label} content size {category}", flush=True)
     import_samples(device, app, samples)
     print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
     log = work / f"{device}.log"
@@ -96,6 +102,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
         "big5": "testBig5ManualEncodingSurvivesColdReopen",
         "direction": "testReadingPageEdges",
         "study-cards": "testEPUBStudyCardsAcrossLayouts",
+        "large-text": "testLargeTextReading",
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
@@ -128,6 +135,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
         chapters = re.findall(r"^APPLE_MULTILINGUAL_CHAPTER_PASS (\S+)", output, re.MULTILINE)
         if sorted(passes) != expected or sorted(chapters) != expected:
             raise RuntimeError(f"{label} did not report one reading and chapter navigation pass per sample")
+    if mode == "large-text":
+        print(f"{label} passed {len(passes)} reading sessions at maximum accessibility text size", flush=True)
+        return
     highlights = re.findall(r"^APPLE_MULTILINGUAL_HIGHLIGHT_PASS (\S+)", output, re.MULTILINE)
     if sorted(highlights) != ["EPUB", "TXT"]:
         raise RuntimeError(f"{label} did not pass both localized highlighting scenarios")
@@ -140,7 +150,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
@@ -157,6 +167,8 @@ def main():
             samples = [fixtures / "zh-hant-big5.txt"]
         if args.mode == "direction":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.epub", "en.txt")]
+        if args.mode == "large-text":
+            samples = [sample for sample in samples if sample.stem in ("en", "zh-hant-big5", "ar-rtl")]
         if args.mode == "study-cards":
             generator = work / "native/tests/FormatFeed"
             generator.mkdir(parents=True)
