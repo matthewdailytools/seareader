@@ -146,3 +146,28 @@ PASS: en.txt utf-8, horizontal, folio 1→2, reopened 13/25, rendered ending and
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 26ms handled=true; 2@478,923 52ms handled=true; 2@601,923 77ms handled=true; 2@725,923 104ms handled=true; 1@849,923 129ms handled=true], selection dismissed before page turn
 INSTRUMENTATION_CODE: -1
 All 9 installed hashes match the extracted splits. All splits passed 16 KB ZIP alignment. The app was non-debuggable and all six instrumented scenarios passed.
+
+2026-12-07 Android native regression on the horizontal selection fix AAB
+Release AAB SHA-256 fcce6288fbe0f203da13c326ce9c9b1387b518942bc0d030410340e813f186be
+Start a local download fixture when needed: python3 -B native/tests/FormatFeed/server.py --port PORT --output TEMP_DIR --download-faults
+Run: python3 -B native/tests/verify_android_multilingual.py --device PROFILE --native-only --bundle native/android/app/build/outputs/bundle/release/app-release.aab
+Add --download-fixture-port PORT to exercise real local HTTP downloads via ADB reverse.
+Testing phone android-35
+INSTALLED_SPLIT base-master_2.apk 8de16a800f65096a00a52a3c636d824c97840299af835f27c9bc8395acce499b
+INSTALLED_SPLIT base-arm64_v8a.apk e4e7a99cc5808c01688f4996b7c26aced33a065b052d58bba66bee26b744390e
+INSTALLED_SPLIT base-xxhdpi.apk 71f81b9bab984a3bab59c36acf28561fbecc4aea0969b3a099c00514ddf90554
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start
+INSTRUMENTATION_CODE: -1
+Testing tablet android-34
+INSTALLED_SPLIT base-master_2.apk a23e769e1569b3dd1e17da9307f2142bc5f29e643d7a42c202d505a95efe3326
+INSTALLED_SPLIT base-arm64_v8a.apk 723f6f0b7a589d48435c80e057b578e9897a7672032fbd589e3547ae839b6256
+INSTALLED_SPLIT base-xhdpi.apk 9e4d4ba563ced0a58511b083a35b8ab38090a51a9fb590a585e5926231cac2d1
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
+INSTRUMENTATION_CODE: -1
+Testing api26 android-26
+INSTALLED_SPLIT base-master.apk 9186b7caf9fca82963c6993e6bfb696e5b6a4878e65f9e9fb72bd3a51b49e4ff
+INSTALLED_SPLIT base-arm64_v8a.apk 104679cef524136b7d07dd5b6fee6429d5e87f357535b294470b45528c90b2c8
+INSTALLED_SPLIT base-xxhdpi.apk c888259ee711abe03f7a0498da8796c22fe24e891a53f9c36b5dc38f42762016
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
+INSTRUMENTATION_CODE: -1
+The first tablet boot hit an ADB protocol fault. The first Android 8.0 download run via 10.0.2.2 did not reach the host. The separate tablet rerun and Android 8.0 rerun used ADB reverse and completed. Both host logs recorded HTTP 206 on resumable EPUB downloads.

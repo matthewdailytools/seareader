@@ -341,7 +341,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 
 
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, direction_only=False, horizontal_selection=False,
-                   split_archive=None, bundletool=None):
+                   split_archive=None, bundletool=None, native_only=False, download_port=None):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -384,6 +384,21 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if study_assets is not None:
                 verify_study_cards(adb, study_assets, choose_single_page=key == "tablet")
                 return
+            if native_only:
+                options = []
+                if download_port is not None:
+                    port = f"tcp:{download_port}"
+                    run(*adb, "reverse", port, port)
+                    download_origin = f"http://127.0.0.1:{download_port}"
+                    options = ["-e", "queue_fixture", f"{download_origin}/books/harbor-notes.epub",
+                               "-e", "queue_faults", download_origin,
+                               "-e", "resumable_queue_fixture", download_origin]
+                output = instrument(adb, *options)
+                if "PASS: TXT import, deduplication, reopen" not in output:
+                    raise RuntimeError(f"{key} did not complete the native reader suite")
+                if download_port is not None and "interrupted EPUB resumes at nonzero HTTP range" not in output:
+                    raise RuntimeError(f"{key} did not complete the configured download checks")
+                return
             mode = "horizontal-selection" if horizontal_selection else "direction" if direction_only else "all"
             output = instrument(adb, "-e", "multilingual_reader_mode", mode, "-e", "multilingual_trace_swipe", "true")
             filenames = re.findall(r"^PASS: (\S+\.(?:txt|epub)) ", output, re.MULTILINE)
@@ -424,8 +439,15 @@ def main():
     modes.add_argument("--direction-only", action="store_true", help="Verify both vertical EPUBs with LTR spines")
     modes.add_argument("--horizontal-selection-only", action="store_true",
                        help="Verify native selection and page edges in English TXT and Arabic EPUB")
+    modes.add_argument("--native-only", action="store_true", help="Run the general native instrumentation suite")
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
+    parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
     args = parser.parse_args()
+    if args.download_fixture_port is not None:
+        if not args.native_only:
+            parser.error("--download-fixture-port requires --native-only")
+        if not 1 <= args.download_fixture_port <= 65535:
+            parser.error("--download-fixture-port must be between 1 and 65535")
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk).expanduser().resolve()
     selection = ("phone", "tablet") if args.device == "both" else [args.device]
@@ -443,13 +465,14 @@ def main():
         if args.horizontal_selection_only:
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
-        if args.study_cards_only:
+        if args.study_cards_only or args.native_only:
             generator = work / "native/tests/FormatFeed"
             generator.mkdir(parents=True)
             for name in ("mobile_fixtures.py", "fixtures.py"):
                 shutil.copy2(ROOT / "native/tests/FormatFeed" / name, generator)
             run(sys.executable, "-B", str(generator / "mobile_fixtures.py"))
-            study_assets = android / "app/src/androidTest/assets"
+            if args.study_cards_only:
+                study_assets = android / "app/src/androidTest/assets"
         command = [str(android / "gradlew"), "--console=plain", "-PseaReaderTestBuildType=release",
                    ":app:assembleReleaseAndroidTest"]
         if args.apk is None and args.bundle is None:
@@ -467,7 +490,8 @@ def main():
             verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets,
                            large_text=args.large_text_only, direction_only=args.direction_only,
                            horizontal_selection=args.horizontal_selection_only,
-                           split_archive=archive, bundletool=args.bundletool)
+                           split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
+                           download_port=args.download_fixture_port)
 
 
 if __name__ == "__main__":
