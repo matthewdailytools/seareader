@@ -1462,10 +1462,12 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
             val numberedCjk = Regex(
                 """第\h*[0-9０-９〇○零一二两兩三四五六七八九十百千万萬亿億壹贰貳叁參壱弐参肆伍陆陸柒捌玖拾佰仟廿卅卌]{1,12}\h*([章回话話篇編卷巻部节節])(.*)"""
             )
-            val otherHeading = Regex(
-                """(?:(Chapter|Part|Book|Section)\s+(?:\d+|[IVXLCDM]+)|序章|序言|楔子|引子|番外|终章|終章|尾声|尾聲|后记|後記|Prologue|Epilogue)(?:[ \t:：—–.·、「『《-].*|$)""",
-                RegexOption.IGNORE_CASE
-            )
+            val numberedEnglish = Regex("""(Chapter|Part|Book|Section)\h+([0-9０-９]{1,8}|[IVXLCDM]{1,15})(.*)""",
+                RegexOption.IGNORE_CASE)
+            val romanNumber = Regex("""M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})""",
+                RegexOption.IGNORE_CASE)
+            val specialEnglish = Regex("""(?:Prologue|Epilogue)(.*)""", RegexOption.IGNORE_CASE)
+            val specialCjk = Regex("""(?:序章|序言|楔子|引子|番外|终章|終章|尾声|尾聲|后记|後記)(?:[ \t:：—–.·、「『《-].*|$)""")
             val localizedChapter = Regex(
                 """(?:제\h*\p{Nd}{1,8}\h*장(?:\h+.*|[:：—.-].*|)|الفصل\h+(?:\p{Nd}{1,8}|الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر)(?:\h*[:：—.-].*|))"""
             )
@@ -1479,6 +1481,11 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
                 if (first in "的中里裡内內是" || proseBeginnings.any(title::startsWith)) return false
                 return title.length != suffix.length || (title.length <= 18 &&
                     first in '\u3040'..'\u9fff' && title.none { it in "。！？；，.!?;," })
+            }
+            fun isEnglishTitleSuffix(suffix: String): Boolean {
+                val title = suffix.trimStart()
+                val first = title.firstOrNull() ?: return true
+                return first in separators || (title.length != suffix.length && first !in 'a'..'z')
             }
             data class Heading(val offset: Int, val title: String, val volume: Boolean, val section: Boolean)
             val headings = ArrayList<Heading>()
@@ -1525,11 +1532,16 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
                     continue
                 }
                 val cjk = if (title.first() == '第') numberedCjk.matchEntire(title) else null
-                val other = if (cjk == null) otherHeading.matchEntire(title) else null
+                val english = if (title.first() in "CPBEScpbes") numberedEnglish.matchEntire(title) else null
                 val heading = when (title.first()) {
                     '第' -> cjk != null && isCjkTitleSuffix(cjk.groupValues[2])
                     '제', 'ا' -> localizedChapter.matches(title)
-                    else -> other != null
+                    in "CPBEScpbes" -> if (english != null) {
+                        val number = english.groupValues[2]
+                        (number.first() in '0'..'9' || number.first() in '０'..'９' || romanNumber.matches(number)) &&
+                            isEnglishTitleSuffix(english.groupValues[3])
+                    } else specialEnglish.matchEntire(title)?.let { isEnglishTitleSuffix(it.groupValues[1]) } == true
+                    else -> specialCjk.matches(title)
                 }
                 if (!heading) {
                     frontIndex = false
@@ -1539,7 +1551,7 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
                     if (frontTitles.add(contentsKey(title))) frontCount++ else frontIndex = false
                 }
                 val unit = cjk?.groupValues?.get(1)
-                val prefix = other?.groupValues?.get(1).orEmpty().lowercase()
+                val prefix = english?.groupValues?.get(1).orEmpty().lowercase()
                 val volume = unit == "卷" || unit == "巻" || unit == "部" || prefix == "part" || prefix == "book"
                 val section = unit == "节" || unit == "節" || prefix == "section"
                 headings.add(Heading(first, title, volume, section))

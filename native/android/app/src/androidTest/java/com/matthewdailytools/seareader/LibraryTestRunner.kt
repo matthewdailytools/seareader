@@ -3596,17 +3596,21 @@ class LibraryTestRunner : Instrumentation() {
         val first = "Chapter 1: The Harbor"
         val second = "Chapter 2: The Lantern"
         val section = "Section IV: The Pier"
+        val volume = "Book ２: The Crossing"
+        val chapter = "Chapter ix: The Island"
         val front = "目次\r\n$first\r\n$second\r\nChapter 3 .... 20\r\n"
         val bridge = "本文をここから読む。📖\r\n".repeat(120)
         val source = front + bridge + "  ## $first ##\r\n" + bridge +
-            "  $second\r\n$section\r\nChapter 4: https://example.invalid/\r\n  $second"
+            "  $second\r\n$section\r\nChapter 4: https://example.invalid/\r\n  $second\r\n" +
+            "Chapter IIV: Broken number\r\nChapter 8 describes the crossing.\r\n" +
+            "Epilogue starts here in the original.\r\n$volume\r\n$chapter"
         val file = File(folder, "printed-directory.txt").apply { writeText(source) }
         NativeDocument.open(file).use { document ->
             val entries = document.navigationContents
-            check(entries.map { it.title } == listOf(first, second, section, second)) { entries }
-            check(entries.map { it.depth } == listOf(0, 0, 1, 0)) { entries }
+            check(entries.map { it.title } == listOf(first, second, section, second, volume, chapter)) { entries }
+            check(entries.map { it.depth } == listOf(0, 0, 1, 0, 0, 1)) { entries }
             val expected = listOf(source.indexOf("## $first"), source.indexOf(second, front.length),
-                source.indexOf(section), source.lastIndexOf(second))
+                source.indexOf(section), source.lastIndexOf(second), source.indexOf(volume), source.indexOf(chapter))
             check(entries.map { checkNotNull(document.sourceOffset(it.page)) + (it.offset ?: 0) } == expected)
         }
         withResumedTestBook(file.name, source.toByteArray(), "OFF", ReaderLayout.SINGLE) { activity ->
