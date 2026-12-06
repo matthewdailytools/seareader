@@ -42,6 +42,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 - 对照 Windows/macOS 规则核对数字及标题后缀。旧版把 `Chapter IIV`、`Chapter 8 describes the crossing.` 和 `Epilogue starts here in the original.` 列入目录。修复后排除这三行，保留全角数字 `Book ２`、小写罗马数字 `Chapter ix` 以及 `Section IV`。同一 TXT 样本核对卷、章、节的层级、六个原文 UTF-16 偏移和从卷首目录跳到正文再返回。 Android 8.0 和 15 在测试签名的 Release 上均通过专项、通用原生回归和十二份多语言样书。
 - Release APK SHA-256 `392fb59982f9b121c362da43df8f6014c720b0b4bf2014888fb8b1f748761feb`，AAB SHA-256 `a9b1728262718f81fe78e682b6c3b47c64128990242cac394909034815067c20`。两份归档完整性和 APK 16 KB 打包对齐检查通过。Release lint 为 0 错误、113 项警告。
 
+- 同一 APK 和 AAB 拆分包在 Android 15 ARM64 16 KB 模拟器通过实际安装、PDF／CBZ／AZW4 OCR 和断网后英译中。拆分包另通过 12 份多语言读书测试。x86‑64 做了 ELF 对齐检查，实体设备待验收。[16 KB 实测](native/tests/android-16kb-release-2026-12-06.log)
+
 ### Android TXT 卷首目录与 Markdown 章标题（2026-12-07）
 
 - 旧版在同一 TXT 中同时列出卷首目录和正文，误收带点线页码或网址的行，并漏掉用 Markdown 标记的正文首章。修复后只在卷首有目录标签、至少两条目录项且正文出现匹配标题时移除卷首目录项。正文中重复的章名保留，Markdown 标记从目录标题移除，跳转仍定位原文行。

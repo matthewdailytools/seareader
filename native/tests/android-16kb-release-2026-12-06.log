@@ -27,3 +27,16 @@ split-cached
 PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; translation model mode: cached
 INSTRUMENTATION_CODE: -1
 三次原生回归均覆盖 PDF／CBZ／AZW4 OCR。ARM64 在 16 KB 模拟器运行，x86_64 为 ELF 静态校验。实体设备待验收。
+
+2026-12-07 当前候选包复测
+应用源码 775cba305aa912029f1a0628d34d09c0489c6fd1。
+APK 392fb59982f9b121c362da43df8f6014c720b0b4bf2014888fb8b1f748761feb
+AAB a9b1728262718f81fe78e682b6c3b47c64128990242cac394909034815067c20
+Android 15 Google APIs 16 KB ARM64 镜像 revision 5，设备报告 PAGE_SIZE=16384。
+独立 APK 用测试签名流式安装并下载英译中模型。禁用网络后等待系统确认无默认网络，强制停止并重启后，缓存翻译和 PDF／CBZ／AZW4 OCR 通过。
+覆盖安装同证书的 AAB 拆分包后，继续在无默认网络时验证离线翻译与 OCR。三个设备侧拆分包均与生成结果的 SHA-256 一致，均通过 zipalign -c -P 16 4。
+同一拆分安装另通过 12 份多语言 TXT／EPUB，包含目录跳转、重开和返回原文。四次仪器测试均为 INSTRUMENTATION_CODE: -1。
+ARM64 和 x86_64 的原生库字节及 ELF LOAD 对齐与前次记录一致。x86_64 只做静态检查。
+Installed aligned split splits/base-master_2.apk 9b758d3a0a4ce463844ab812f39d7dd94891aac87662cc87517c50fb686b8916
+Installed aligned split splits/base-arm64_v8a.apk e348c4ade9e9b89cad9bc6416fdd218febad28f343de64e883fdfe8f4826e72e
+Installed aligned split splits/base-xxhdpi.apk dc499bd8ce62b037fdb3862ab65aa36488413aa4067e27f9b1988d71a3f06fc6
