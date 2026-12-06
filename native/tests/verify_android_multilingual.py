@@ -45,7 +45,7 @@ def prepare_project(work, *, direction_variants=False):
     samples = app / "src/androidTest/assets/multilingual"
     command = [sys.executable, "-B", str(ROOT / "native/tests/FormatFeed/multilingual_fixtures.py"), str(samples)]
     if direction_variants:
-        command.extend(["--direction-variants", "--mixed-default-direction"])
+        command.extend(["--direction-variants", "--mixed-default-direction", "--mixed-vertical-first"])
     run(*command)
     return android, {file.name for file in samples.iterdir() if file.suffix in (".txt", ".epub")}
 
@@ -429,15 +429,22 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 raise RuntimeError(f"{key} did not pass every sample exactly once")
             if direction_only or horizontal_selection:
                 selection = re.findall(r"^PASS: (\S+) .*selection dismissed before page turn$", output, re.MULTILINE)
-                if sorted(selection) != sorted(samples - {"ja-mixed-default.epub"}):
+                if sorted(selection) != sorted({name for name in samples if not name.startswith("ja-mixed-")}):
                     raise RuntimeError(f"{key} did not pass selection dismissal on both samples")
-                if direction_only and "PASS: ja-mixed-default.epub chapter direction matched both page edges" not in output:
+                if direction_only and output.count("chapter direction matched both page edges") != 2:
                     raise RuntimeError(f"{key} did not follow the implicit vertical chapter direction")
             if key == "tablet" and mode == "all":
                 output = instrument(adb, "-e", "fixed_authored_spreads_only", "true")
                 if "PASS: authored RTL cover" not in output:
                     raise RuntimeError("Tablet did not pass the fixed-layout RTL spread test")
         except Exception:
+            try:
+                crash = subprocess.run([*adb, "logcat", "-b", "crash", "-d", "-t", "100"],
+                                       capture_output=True, text=True, timeout=5)
+                if crash.returncode == 0 and crash.stdout.strip():
+                    print(crash.stdout, file=sys.stderr)
+            except subprocess.TimeoutExpired:
+                pass
             print("\n".join(log.read_text().splitlines()[-15:]), file=sys.stderr)
             raise
         finally:
@@ -498,10 +505,10 @@ def main():
         avds.mkdir()
         env = dict(os.environ, ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk), ANDROID_AVD_HOME=str(avds))
         android, samples = prepare_project(work, direction_variants=args.direction_only)
-        if len(samples) != (15 if args.direction_only else 12):
+        if len(samples) != (16 if args.direction_only else 12):
             raise RuntimeError("Unexpected number of multilingual sample files")
         if args.direction_only:
-            samples = {name for name in samples if name.endswith("-ltr.epub") or name == "ja-mixed-default.epub"}
+            samples = {name for name in samples if name.endswith("-ltr.epub") or name.startswith("ja-mixed-")}
         if args.horizontal_selection_only:
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None

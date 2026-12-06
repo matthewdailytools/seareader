@@ -870,7 +870,7 @@ class MainActivity : Activity() {
                 body.getGlobalVisibleRect(rect)
                 val fraction = (event.rawX - rect.left) / rect.width().coerceAtLeast(1)
                 val leaf = verticalLeaf(body)
-                val rightToLeft = (doc as? Epub)?.pageProgressionRightToLeft ?: leaf?.rightToLeft ?: doc.rightToLeft
+                val rightToLeft = pageTurnIsRightToLeft(doc)
                 val canPanLeft = leaf?.canPanColumns(-1) == true
                 val canPanRight = leaf?.canPanColumns(1) == true
                 val edge = if (paging && (leaf == null || !canPanLeft && !canPanRight && leaf.allowsEdgeTap)) {
@@ -3293,10 +3293,13 @@ class MainActivity : Activity() {
     private fun captureTextViewport(): ReaderOrigin? = captureContinuousViewport()
         ?: document?.let(::capturePagedTextViewport)
 
+    private fun pageTurnIsRightToLeft(doc: NativeDocument): Boolean =
+        (doc as? Epub)?.pageTurnIsRightToLeft(page) ?: doc.rightToLeft
+
     private fun capturePagedTextViewport(doc: NativeDocument): ReaderOrigin? {
         if (usesMeasuredText(doc, readerLayout)) return ReaderOrigin(page, readerSourceOffset)
         val visible = visibleReaderPages(doc, readerLayout)
-        val columns = if (doc.rightToLeft) visible.reversed() else visible
+        val columns = if (pageTurnIsRightToLeft(doc)) visible.reversed() else visible
         val index = columns.indexOf(page)
         if (index < 0) return null
         val leaves = (readerBody as? FrameLayout)?.getChildAt(0) as? LinearLayout
@@ -3674,7 +3677,8 @@ class MainActivity : Activity() {
                 val visible = pages?.let { measuredVisible(it, layout) } ?: IntRange.EMPTY
                 waiting.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
                 spine?.visibility = if (visible.count() == 2) View.VISIBLE else View.GONE
-                val columns = if (doc.rightToLeft) visible.reversed() else visible
+                val rightToLeft = pageTurnIsRightToLeft(doc)
+                val columns = if (rightToLeft) visible.reversed() else visible
                 val ranges = if (pages == null) emptyList() else columns.map { pages.start(it) until pages.end(it) }
                 if (pages != null && displayed != ranges) {
                     displayed = ranges
@@ -3683,9 +3687,9 @@ class MainActivity : Activity() {
                     for (range in ranges) leaves.addView(measuredTextLeaf(doc, pages, range.first, range.last + 1),
                         LinearLayout.LayoutParams(width, -1))
                     if (layout == ReaderLayout.FACING && ranges.size == 1) {
-                        leaves.addView(View(this), if (doc.rightToLeft) 0 else 1, LinearLayout.LayoutParams(width, -1))
+                        leaves.addView(View(this), if (rightToLeft) 0 else 1, LinearLayout.LayoutParams(width, -1))
                     }
-                    if (ranges.isNotEmpty()) animateReaderTurn(leaves, if (doc.rightToLeft) -direction else direction)
+                    if (ranges.isNotEmpty()) animateReaderTurn(leaves, if (rightToLeft) -direction else direction)
                 } else if (pages == null && displayed.isNotEmpty()) {
                     displayed = emptyList()
                     leaves.removeAllViews()
@@ -3702,8 +3706,9 @@ class MainActivity : Activity() {
         } else {
             val visible = visibleReaderPages(doc, layout)
             val fixedEpub = (doc as? Epub)?.takeIf { layout == ReaderLayout.FACING && it.fixedSheets.isNotEmpty() }
+            val rightToLeft = pageTurnIsRightToLeft(doc)
             val columns = fixedEpub?.fixedSlots(visible, readerLandscape())
-                ?: if (doc.rightToLeft) visible.reversed().toList() else visible.toList()
+                ?: if (rightToLeft) visible.reversed().toList() else visible.toList()
             val width = bodyWidth / if (fixedEpub != null) columns.size else if (layout == ReaderLayout.FACING) 2 else 1
             val fallbackProbe = if (textViewportFallback === doc && supportsMeasuredText(doc, layout)) measuredTextProbe() else null
             var fallbackAnchor = pagedTextOffset ?: pagedViewport?.pagedTextOffset ?: localReaderTextAnchor(doc)
@@ -3744,7 +3749,7 @@ class MainActivity : Activity() {
                 }
             }
             body.addView(leaves, FrameLayout.LayoutParams(-1, -1))
-            animateReaderTurn(leaves, if (doc.rightToLeft) -turnDirection else turnDirection)
+            animateReaderTurn(leaves, if (rightToLeft) -turnDirection else turnDirection)
             if (layout == ReaderLayout.FACING && visible.count() == 2 && !doc.hasFixedPages && (doc as? Epub)?.fixedSheets.isNullOrEmpty()) {
                 addReaderSpine(body).visibility = View.VISIBLE
             }

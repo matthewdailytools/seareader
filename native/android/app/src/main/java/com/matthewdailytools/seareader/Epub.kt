@@ -200,6 +200,11 @@ internal class Epub private constructor(
     }
 
     fun writing(page: Int): EpubWriting = pages[page].writing
+
+    fun pageTurnIsRightToLeft(page: Int): Boolean =
+        pageProgressionRightToLeft ?: if (fixedSheets.isNotEmpty()) rightToLeft
+        else pages.getOrNull(page)?.let { it.writing == EpubWriting.RIGHT } ?: rightToLeft
+
     fun verticalAnchor(page: Int, offset: Int): Int? = pages.getOrNull(page)?.let {
         offset.takeIf { index -> it.writing != EpubWriting.HORIZONTAL && index in it.text.indices }
     }

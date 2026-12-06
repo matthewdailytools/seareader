@@ -1948,10 +1948,12 @@ class LibraryTestRunner : Instrumentation() {
                 reports.add(report)
                 sendStatus(1, Bundle().apply { putString("stream", "\n$report\n") })
             }
-            if (directionVariants) {
-                val result = runCatching { verifyMixedDefaultDirection() }
-                val report = result.fold({ "PASS: ja-mixed-default.epub $it" },
-                    { "FAIL: ja-mixed-default.epub ${it.stackTraceToString()}" })
+            if (directionVariants) for ((name, verticalFirst) in listOf(
+                "ja-mixed-default.epub" to false, "ja-mixed-vertical-first.epub" to true
+            )) {
+                val result = runCatching { verifyMixedDefaultDirection(name, verticalFirst) }
+                val report = result.fold({ "PASS: $name $it" },
+                    { "FAIL: $name ${it.stackTraceToString()}" })
                 reports.add(report)
                 sendStatus(1, Bundle().apply { putString("stream", "\n$report\n") })
             }
@@ -2123,17 +2125,26 @@ class LibraryTestRunner : Instrumentation() {
         return "$side edge tap at ($x, $y)$state"
     }
 
-    private fun verifyMixedDefaultDirection(): String {
-        val source = uniqueEpubFixture("multilingual/ja-mixed-default.epub")
+    private fun verifyMixedDefaultDirection(name: String, verticalFirst: Boolean): String {
+        val source = uniqueEpubFixture("multilingual/$name")
         var report = ""
-        withResumedTestBook("ja-mixed-default.epub", source, "OFF", ReaderLayout.SINGLE) { activity ->
-            val cover = multilingualFolio(activity, 1)
-            multilingualText(activity, "日本語の読み始め。")
-            val horizontalForward = tapMultilingualPageEdge(activity, left = false, vertical = false)
-            multilingualFolio(activity, 2, after = horizontalForward)
-            val horizontalBack = tapMultilingualPageEdge(activity, left = true, vertical = false)
-            check(multilingualFolio(activity, 1, after = horizontalBack) == cover)
-            multilingualText(activity, "日本語の読み始め。")
+        withResumedTestBook(name, source, "OFF", ReaderLayout.SINGLE) { activity ->
+            fun verifyChapter(vertical: Boolean, opening: String): String {
+                fun verifyOpening() {
+                    if (vertical) multilingualVertical(activity, opening) else multilingualText(activity, opening)
+                }
+                verifyOpening()
+                val first = multilingualFolio(activity)
+                val forward = tapMultilingualPageEdge(activity, left = vertical, vertical = vertical)
+                val next = multilingualFolio(activity, first.first + 1, after = forward)
+                val back = tapMultilingualPageEdge(activity, left = !vertical, vertical = vertical)
+                val returned = multilingualFolio(activity, first.first, after = back)
+                verifyOpening()
+                check(returned == first)
+                return "${if (vertical) "vertical" else "horizontal"} ${first.first}→${next.first}→${returned.first} of ${first.second}"
+            }
+            multilingualFolio(activity, 1)
+            val first = verifyChapter(verticalFirst, "日本語の読み始め。")
             clickMultilingualControl(activity, R.string.reading_tools)
             clickMultilingualControl(activity, R.string.contents)
             chooseVisibleReaderOption("第二章 夜の灯")
@@ -2142,17 +2153,8 @@ class LibraryTestRunner : Instrumentation() {
                     ?.any { it.isVisibleToUser && it.isClickable } == true) {
                 clickMultilingualControl(activity, R.string.close_contents)
             }
-            val opening = "第二章の最初の行。"
-            multilingualVertical(activity, opening)
-            val first = multilingualFolio(activity)
-            val left = tapMultilingualPageEdge(activity, left = true, vertical = true)
-            val next = multilingualFolio(activity, first.first + 1, after = left)
-            val right = tapMultilingualPageEdge(activity, left = false, vertical = true)
-            val returned = multilingualFolio(activity, first.first, after = right)
-            multilingualVertical(activity, opening)
-            check(returned == first)
-            report = "chapter direction matched both page edges, " +
-                "horizontal 1→2→1, vertical ${first.first}→${next.first}→${returned.first} of ${first.second}"
+            val second = verifyChapter(!verticalFirst, "第二章の最初の行。")
+            report = "chapter direction matched both page edges, $first, $second"
         }
         return report
     }

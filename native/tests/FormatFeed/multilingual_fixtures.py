@@ -105,15 +105,17 @@ def epub_entries(sample: Sample) -> dict[str, str]:
     return entries
 
 
-def write_epub(target: Path, sample: Sample, *, mixed_default_direction: bool = False) -> None:
+def write_epub(target: Path, sample: Sample, *, horizontal_chapter: int | None = None) -> None:
     with ZipFile(target / f"{sample.name}.epub", "w") as book:
         entries = epub_entries(sample)
-        if mixed_default_direction:
+        if horizontal_chapter is not None:
             entries["EPUB/package.opf"] = entries["EPUB/package.opf"].replace(
                 f' page-progression-direction="{sample.page_progression}"', "", 1)
-            entries["EPUB/chapter-1.xhtml"] = xhtml(
-                sample.headings[0], "".join(f"<p>{escape(text)}</p>" for text in paragraphs(sample, 1)),
-                sample, stylesheet=False)
+            content = "".join(f"<p>{escape(text)}</p>" for text in paragraphs(sample, horizontal_chapter))
+            if horizontal_chapter == 2:
+                content = content.replace("<p>", '<p id="opening">', 1)
+            entries[f"EPUB/chapter-{horizontal_chapter}.xhtml"] = xhtml(
+                sample.headings[horizontal_chapter - 1], content, sample, stylesheet=False)
         for name, content in entries.items():
             info = ZipInfo(name, date_time=(2026, 12, 6, 0, 0, 0))
             compression = ZIP_STORED if name == "mimetype" else ZIP_DEFLATED
@@ -125,6 +127,7 @@ def main() -> None:
     parser.add_argument("directory", type=Path)
     parser.add_argument("--mixed-default-direction", action="store_true", help="Add an EPUB with horizontal and vertical chapters and an implicit spine direction")
     parser.add_argument("--direction-variants", action="store_true", help="Add Japanese EPUBs with LTR spines")
+    parser.add_argument("--mixed-vertical-first", action="store_true", help="Add the implicit-direction EPUB with a vertical first chapter")
     args = parser.parse_args()
     target = args.directory
     target.mkdir(parents=True, exist_ok=True)
@@ -149,7 +152,10 @@ def main() -> None:
     if args.mixed_default_direction:
         japanese = next(sample for sample in SAMPLES if sample.name == "ja-vertical")
         write_epub(target, replace(japanese, name="ja-mixed-default", title="港の章方向日誌"),
-                   mixed_default_direction=True)
+                   horizontal_chapter=1)
+    if args.mixed_vertical_first:
+        japanese = next(sample for sample in SAMPLES if sample.name == "ja-vertical")
+        write_epub(target, replace(japanese, name="ja-mixed-vertical-first", title="港の縦横日誌"), horizontal_chapter=2)
     (target / "manifest.json").write_text(json.dumps([asdict(sample) for sample in SAMPLES], ensure_ascii=False, indent=2) + "\n",
                                           encoding="utf-8")
 
