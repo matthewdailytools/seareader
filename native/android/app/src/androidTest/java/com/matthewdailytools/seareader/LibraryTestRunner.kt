@@ -143,7 +143,11 @@ class LibraryTestRunner : Instrumentation() {
         }
         authoredEpubFlow?.let { writing ->
             val result = runCatching {
-                if (writing == "without-webview") verifyAuthoredVerticalWithoutWebView() else verifyAuthoredEpubFlow(writing)
+                if (writing == "without-webview") verifyAuthoredVerticalWithoutWebView()
+                else {
+                    val report = verifyAuthoredEpubFlow(writing)
+                    if (writing == "vertical") "$report\n${verifyVerticalSelectionAtPageEdge()}" else report
+                }
             }
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
                 putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
@@ -2045,6 +2049,54 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private fun verifyVerticalSelectionAtPageEdge(): String {
+        val name = "ja-vertical"
+        val source = uniqueEpubFixture("multilingual/$name.epub")
+        withResumedTestBook("$name.epub", source, "OFF", ReaderLayout.SINGLE) { activity ->
+            multilingualFolio(activity, 1)
+            multilingualVertical(activity, "日本語の読み始め。")
+            val web = waitForReaderView(activity) { it as? android.webkit.WebView }
+            val selection = web.javaClass.getDeclaredField("selectionActive").apply { isAccessible = true }
+            val origin = IntArray(2)
+            val point = java.util.concurrent.atomic.AtomicReference<String>()
+            val ready = java.util.concurrent.CountDownLatch(1)
+            val script = """
+                (() => {
+                    const range = document.createRange();
+                    for (const span of document.querySelectorAll('span[data-source]')) {
+                        const node = span.firstChild;
+                        if (!node || node.nodeType !== Node.TEXT_NODE || !node.length) continue;
+                        range.setStart(node, 0);
+                        range.setEnd(node, 1);
+                        const box = range.getBoundingClientRect();
+                        if (box.left > 30 && box.right < innerWidth - 30 && box.top > 30 && box.bottom < innerHeight - 30) {
+                            return [(box.left + box.right) / 2 / innerWidth, (box.top + box.bottom) / 2 / innerHeight];
+                        }
+                    }
+                    return null;
+                })()
+            """.trimIndent()
+            runOnMainSync {
+                web.getLocationOnScreen(origin)
+                web.evaluateJavascript(script) { point.set(it); ready.countDown() }
+            }
+            check(ready.await(2, TimeUnit.SECONDS))
+            val coordinates = org.json.JSONArray(point.get())
+            val x = (origin[0] + web.width * coordinates.getDouble(0)).toInt()
+            val y = (origin[1] + web.height * coordinates.getDouble(1)).toInt()
+            val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 700")
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+            waitForReaderView(activity) { view -> view.takeIf { view === web && selection.getBoolean(web) } }
+            tapMultilingualPageEdge(activity, left = true, vertical = true)
+            waitForIdleSync()
+            check(multilingualFolio(activity).first == 1) { "A page-edge tap turned the page during text selection" }
+            waitForReaderView(activity) { view -> view.takeIf { view === web && !selection.getBoolean(web) } }
+            tapMultilingualPageEdge(activity, left = true, vertical = true)
+            multilingualFolio(activity, 2)
+        }
+        return "PASS: a real long press selected Japanese vertical text; the edge tap dismissed selection, then advanced"
+    }
+
     private fun traceArabicOsSwipe(activity: Activity, left: Int, right: Int, y: Int): String {
         val events = mutableListOf<String>()
         lateinit var previous: Window.Callback
@@ -2523,6 +2575,12 @@ class LibraryTestRunner : Instrumentation() {
                         val width = before.getInt(2)
                         check(before.getDouble(0) > width && before.getDouble(0) < before.getInt(1) - width) {
                             "Original page 29 did not open inside a long vertical scroll range: $before"
+                        }
+                        tapMultilingualPageEdge(activity, left = true, vertical = true)
+                        tapMultilingualPageEdge(activity, left = false, vertical = true)
+                        waitForIdleSync()
+                        check(position() == beforePosition && chartScroll().getDouble(0) == before.getDouble(0)) {
+                            "A page-edge tap moved the source while reading scrollable columns"
                         }
                         dragForward(chartSurface)
                         var afterPosition = position()

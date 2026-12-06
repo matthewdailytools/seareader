@@ -128,3 +128,13 @@ PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rend
 Testing api26 android-26
 PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, left edge advances and right edge returns
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns
+
+竖排页缘与原书滚列、选字复测（2026-12-07）
+源码 2343a7e723e3ab2d6801996a9cd416546401a038，Android 15 ARM64 Pixel 6 模拟器，测试签名 Release APK。
+仪器参数 -e authored_epub_flow vertical，包含具有滚列指令的 EPUB 和日文竖排多语言样本。
+实际注入系统触摸点按长竖排列左右两侧，原文锚点与横向偏移均保持。再拖动同一 WebView，仍在原章滚列并写入新的 UTF-16 偏移。
+分页竖排以系统长按选字。第一次点左缘结束选区并留在第 1 页，第二次点左缘才前进至第 2 页。
+PASS: vertical authored EPUB joined chapters with 8 native drags, isolated chart and link return, explicit pagination/auto, retained 4:767 through per-book layout/reopen
+PASS: isolated chart drag reused its WebView and saved source (4, 767) to (4, 1082), column scroll 683.047607421875 to 175.61904907226562
+PASS: a real long press selected Japanese vertical text; the edge tap dismissed selection, then advanced
+INSTRUMENTATION_CODE: -1
