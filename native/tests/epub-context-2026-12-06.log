@@ -1,0 +1,19 @@
+Windows Server 2025 · native WPF package.
+Source ab95b09d711ef4ef506906f750296d002a9e7d24; GitHub Actions run 47634978686, job 146035909425.
+PASS zh-hans.epub persists exact chapter-local context at UTF-16 offset 1711.
+PASS en.epub persists exact chapter-local context at UTF-16 offset 4162.
+PASS ko.epub persists exact chapter-local context at UTF-16 offset 2331.
+PASS zh-hant-big5.epub persists exact chapter-local context at UTF-16 offset 1711.
+PASS ar-rtl.epub persists exact chapter-local context at UTF-16 offset 4300.
+PASS The Windows reading store retains chapter-local EPUB context for portable progress.
+PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.
+
+iPhone 16 Pro and iPad Pro 11-inch (M4), iOS/iPadOS 18.1, and Android 15 simulator.
+Mobile runs exercise exchange mapping on their own fixtures.
+Test Case '-[SeaReaderTests.MobileExchangeTests testEPUBChapterExchangeRequiresSharedSpineOrder]' passed (0.078 seconds).
+Test Case '-[SeaReaderTests.MobileExchangeTests testImportedEPUBHighlightUsesUniqueQuotationInDeclaredChapter]' passed (0.032 seconds).
+** TEST SUCCEEDED **
+Test Case '-[SeaReaderTests.MobileExchangeTests testEPUBChapterExchangeRequiresSharedSpineOrder]' passed (0.094 seconds).
+Test Case '-[SeaReaderTests.MobileExchangeTests testImportedEPUBHighlightUsesUniqueQuotationInDeclaredChapter]' passed (0.042 seconds).
+** TEST EXECUTE SUCCEEDED **
+PASS: EPUB 27 to 68 measured pages, native illustration/styles/links, footnote, duplicate printed pages, canonical exchange, return history and legacy viewport resume

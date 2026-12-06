@@ -136,6 +136,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 ### 多语言 TXT 与 EPUB 原生验收（2026-12-06）
 
+- 跨端定位专项在 Windows 实际保存续读时发现，数值位置已写库，但原文上下文只在书签等入口生成。修复后，Windows 原生阅读器用五份横排 EPUB 核对 SQLite 续读记录，简中、英文、韩文、繁体和阿拉伯文均在对应 UTF-16 偏移保存唯一原文。iPhone、iPad 与 Android 的移动端回归用各自夹具验证相同定位规则。实际导出文件经两端往返仍需专项验证。[Windows 原生回归](https://github.com/matthewdailytools/seareader/actions/runs/47634978686/job/146035909425) · [移动端回归](native/tests/epub-context-2026-12-06.log)
+
 六种正文各制作一份 TXT 和 EPUB，共十二份。用 `python3 native/tests/FormatFeed/multilingual_fixtures.py <输出目录>` 生成样书和首段、第二章、末段的对照清单。[样书生成器](native/tests/FormatFeed/multilingual_fixtures.py)
 
 | 正文语言 | TXT 样书 | EPUB 样书 |
