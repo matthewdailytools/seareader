@@ -1,0 +1,13 @@
+iPad Pro 11-inch (M4) · iPadOS 18.1 · Debug · arm64 simulator
+Generated six-page EPUB: RTL spine, automatic cover, explicit right/left pair, centered leaf, right/left landscape-only pair.
+System screenshot confirms leaf 3 on the left and leaf 2 on the right.
+AUTHORED_SPREAD_UI_PASS cover, pair, centered page, thumbnail, orientation and return
+** TEST EXECUTE SUCCEEDED **
+
+iPhone 16 Pro · iOS 18.1 · Debug · focused XCTest
+Test Case '-[SeaReaderTests.MobileLayoutTests testFixedEPUBAuthoredSlotsAndLandscapeOnlySpreads]' passed (0.005 seconds).
+Test Case '-[SeaReaderTests.MobileLayoutTests testFixedEPUBPreservesAuthoredLeavesAndPageGeometry]' passed (0.018 seconds).
+Test Case '-[SeaReaderTests.MobileLayoutTests testFixedEPUBResizeKeepsPannedOriginalPosition]' passed (0.101 seconds).
+Test Case '-[SeaReaderTests.MobileLayoutTests testFixedEPUBSwipeTurnsAuthoredSpreadsAndPreservesZoomedPan]' passed (0.030 seconds).
+Test Case '-[SeaReaderTests.MobileLayoutTests testFixedEPUBThumbnailsRenderBothAuthoredPages]' passed (2.789 seconds).
+** TEST EXECUTE SUCCEEDED **

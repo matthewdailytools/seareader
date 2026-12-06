@@ -1651,6 +1651,7 @@ struct MobileReader: View {
     @State private var fixedZoom = 1.0
     @State private var fixedZoomDraft = 1.0
     @State private var fixedPageViewport = CGSize.zero
+    private var fixedSpreadLandscape: Bool { fixedPageViewport.width > fixedPageViewport.height }
     @State private var fixedFitWidth: Double?
     @State private var fixedZoomRequest: MobileFixedZoom.Request?
     @State private var publicationPositions = MobilePublicationPositions()
@@ -1898,7 +1899,7 @@ struct MobileReader: View {
                                    inlineLinkOpenedAt.duration(to: .now) <= inlineLinkTapWindow { return }
                                 let tappedPosition = position
                                 let mayContainLink = document.fixedLayout || layout == .continuous ||
-                                    pages.visible(layout, from: tappedPosition).contains {
+                                    pages.visible(layout, from: tappedPosition, landscape: fixedSpreadLandscape).contains {
                                         !pages.links(at: $0, in: document).isEmpty
                                     }
                                 pendingReaderTap?.cancel()
@@ -1954,7 +1955,7 @@ struct MobileReader: View {
                         }
                     }
                 HStack {
-                    let visible = pages.visible(layout, from: position)
+                    let visible = pages.visible(layout, from: position, landscape: fixedSpreadLandscape)
                     let first = visible.lowerBound + 1
                     let label = visible.count == 2 ? "\(first)–\(visible.upperBound)" : "\(first)"
                     let chapterIndex = pages.entries[position].chapter
@@ -2006,7 +2007,7 @@ struct MobileReader: View {
                             fixedZoomDraft = fixedZoom
                             fixedFitWidth = pdfNavigator.fitWidthZoom(page: position)
                             if pdf == nil, document.fixedPages.indices.contains(position), fixedPageViewport.width > 0 {
-                                let count = pages.visible(layout, from: position).count
+                                let count = pages.fixedSlots(layout, from: position, landscape: fixedSpreadLandscape, in: document).count
                                 let width = MobilePublicationGeometry.leafWidth(fixedPageViewport.width, count: count)
                                 let geometry = MobilePublicationGeometry(sheet: document.fixedPages[position], width: width,
                                     height: layout == .continuous ? nil : fixedPageViewport.height)
@@ -3686,7 +3687,7 @@ struct MobileReader: View {
             .id(scope)
         } else {
             GeometryReader { frame in
-                let visible = pages.visible(layout, from: position)
+                let visible = pages.visible(layout, from: position, landscape: fixedSpreadLandscape)
                 let hasScrollableVerticalLeaf = visible.contains {
                     let chapter = pages.entries[$0].chapter
                     return document.chapters[chapter].writingMode != .horizontal &&
@@ -3841,12 +3842,16 @@ struct MobileReader: View {
 
     private func fixedPublication(_ document: ReaderDocument, pages: MobilePages, layout: MobileReaderLayout) -> some View {
         GeometryReader { frame in
-            let visible = pages.visible(layout, from: position)
-            let ordered = document.rightToLeft ? Array(visible.reversed()) : Array(visible)
+            let slots = pages.fixedSlots(layout, from: position, landscape: fixedSpreadLandscape, in: document)
+            let width = MobilePublicationGeometry.leafWidth(frame.size.width, count: slots.count)
             HStack(spacing: 4) {
-                ForEach(ordered, id: \.self) { index in
-                    fixedLeaf(index, document: document, width: MobilePublicationGeometry.leafWidth(frame.size.width, count: ordered.count),
-                              height: frame.size.height)
+                ForEach(slots, id: \.self) { slot in
+                    if let slot {
+                        fixedLeaf(slot, document: document, width: width, height: frame.size.height)
+                            .frame(width: width)
+                    } else {
+                        Color.clear.frame(width: width).accessibilityHidden(true).allowsHitTesting(false)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -4156,10 +4161,10 @@ struct MobileReader: View {
 
     private func move(_ direction: Int, layout: MobileReaderLayout, finishAtBoundary: Bool = false) {
         guard !blocksPinchCompanions, let pages else { return }
-        let target = pages.turn(layout, from: position, direction: direction)
+        let target = pages.turn(layout, from: position, direction: direction, landscape: fixedSpreadLandscape)
         guard target != position else {
             if finishAtBoundary, direction > 0, layout != .continuous, !pages.entries.isEmpty,
-               pages.visible(layout, from: position).upperBound == pages.entries.count {
+               pages.visible(layout, from: position, landscape: fixedSpreadLandscape).upperBound == pages.entries.count {
                 finishAtEnd()
             }
             return
@@ -4175,7 +4180,7 @@ struct MobileReader: View {
                 turnRevision += 1
             }
         }
-        let visible = pages.visible(layout, from: target)
+        let visible = pages.visible(layout, from: target, landscape: fixedSpreadLandscape)
         let match = activeTextMatch.flatMap { match in
             visible.contains { match.range(in: pages.entries[$0]) != nil } ? match : nil
         }

@@ -87,6 +87,11 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 - **RD-02**。当 EPUB 的正文都已按设备尺寸分页时，包含横排和竖排章节的书共用同一缩略图网格。竖排缩略图按正文 WebKit 版面绘制，只在可见范围内加载，点按后通过设备页对应的原文锚点跳转。
 - iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 模拟器用右起翻页的日文 EPUB 样书验证，截图确认网格绘制了实际竖排字列。iPhone 从第 1 页跳到第 3 页，再恢复第 1 页。iPad 从第 1–2 页跳到第 3–4 页，再恢复第 1–2 页。混排分页与固定版 EPUB 缩略图等五项原生回归通过。[验收日志](native/ios/验收/2026-12-06/vertical-thumbnails.log) · [iPhone 缩略图](native/ios/验收/2026-12-06/iPhone/vertical-epub-thumbnails.png) · [iPad 缩略图](native/ios/验收/2026-12-06/iPad/vertical-epub-thumbnails.png)
 
+### iPadOS 固定版 EPUB 原书跨页（2026-12-06）
+
+- **FMT-02／RD-01／RD-02**。双页阅读按 EPUB 书脊安排自动封面、明确指定的左页和右页、居中单页及仅横向可配对的页面。页脚、翻页和缩略图跳转使用同一组跨页，设备旋转后保留选中的原书页。
+- iPad Pro 11 英寸 M4（iPadOS 18.1）用六页右起固定版 EPUB 样书实测。横屏依次显示封面第 1 页、左第 3 页右第 2 页的跨页和居中第 4 页。点缩略图第 6 页显示第 5–6 页，转为竖屏时保留第 6 页，恢复横屏后回到第 5–6 页，点「返回原位」回到第 4 页。iPhone 16 Pro 上五项原生回归通过，覆盖左右书脊规则、固定版缩略图和缩放视口。[验收日志](native/ios/验收/2026-12-06/fixed-authored-spread.log) · [iPad 双页截图](native/ios/验收/2026-12-06/iPad/fixed-authored-rtl-pair.png)
+
 ### 竖排与混排 EPUB 设备分页（2026-12-06）
 
 - 两份共用 EPUB 分别声明右向左和左向右翻页，包含右起竖排、横排、纯图和左起竖排四个主阅读章节。右起长段含 65 个不同的标记、组合字符、家庭表情、注音和直排数字。另有非线性脚注、跨章往返链接、宽插图和同名原书页码「8」。生成器产出相同字节供 macOS、iOS/iPadOS 和 Android 使用。[共用测试书生成器](native/tests/FormatFeed/fixtures.py)

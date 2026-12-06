@@ -209,6 +209,11 @@ struct ReaderFixedPage {
     let height: Double
     let side: Side
     let allowsSpread: Bool
+    var landscapeSpreadOnly = false
+
+    func permitsSpread(landscape: Bool) -> Bool {
+        allowsSpread && (!landscapeSpreadOnly || landscape)
+    }
 }
 
 // The retained string is immutable and offsets match chapter zero's decoded UTF-16.
@@ -1522,7 +1527,7 @@ private extension DocumentLoader {
         let spread = properties.first { $0.hasPrefix("rendition:spread-") }?.replacingOccurrences(of: "rendition:spread-", with: "") ?? defaultSpread
         return ReaderFixedPage(width: dimension("width", axis: 2, fallback: previous?.width ?? fallbackSize.0),
                               height: dimension("height", axis: 3, fallback: previous?.height ?? fallbackSize.1),
-                              side: side, allowsSpread: spread != "none")
+                              side: side, allowsSpread: spread != "none", landscapeSpreadOnly: spread == "landscape")
     }
 }
 

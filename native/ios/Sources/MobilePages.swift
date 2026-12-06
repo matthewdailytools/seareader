@@ -105,6 +105,7 @@ struct MobileTextSearchMatch: Equatable {
 struct MobilePages {
     let entries: [MobilePage]
     private let facingSpreads: [Range<Int>]
+    private let landscapeSpreads: [Range<Int>]
     let measuredChapters: Set<Int>
     let measuredVerticalChapters: Set<Int>
     let paragraphDirections: [Int: MobileParagraphDirections]
@@ -114,6 +115,7 @@ struct MobilePages {
          paragraphDirections: [Int: MobileParagraphDirections] = [:], chapterBoundedSpreads: Bool = false) {
         entries = measuredText
         facingSpreads = measuredVerticalChapters.isEmpty && !chapterBoundedSpreads ? [] : Self.chapterSpreads(in: measuredText)
+        landscapeSpreads = facingSpreads
         self.measuredChapters = measuredChapters
         self.measuredVerticalChapters = measuredVerticalChapters
         self.paragraphDirections = paragraphDirections
@@ -168,22 +170,33 @@ struct MobilePages {
         measuredChapters = []
         measuredVerticalChapters = []
         paragraphDirections = directions
+        if document.hasAuthoredReadingFlow {
+            facingSpreads = Self.chapterSpreads(in: built)
+            landscapeSpreads = facingSpreads
+        } else {
+            facingSpreads = Self.fixedSpreads(document, landscape: false)
+            landscapeSpreads = Self.fixedSpreads(document, landscape: true)
+        }
+    }
+
+    private static func fixedSpreads(_ document: ReaderDocument, landscape: Bool) -> [Range<Int>] {
         var spreads: [Range<Int>] = []
-        let first: ReaderFixedPage.Side = document.rightToLeft ? .right : .left
-        let second: ReaderFixedPage.Side = document.rightToLeft ? .left : .right
+        let leading: ReaderFixedPage.Side = document.rightToLeft ? .right : .left
+        let trailing: ReaderFixedPage.Side = document.rightToLeft ? .left : .right
         var index = 0
         while index < document.fixedPages.count {
             let page = document.fixedPages[index]
             var count = 1
-            if page.allowsSpread, page.side == .automatic || page.side == first,
+            let automaticCover = index == 0 && document.format == .epub
+            if page.permitsSpread(landscape: landscape), page.side == leading || (!automaticCover && page.side == .automatic),
                document.fixedPages.indices.contains(index + 1) {
                 let next = document.fixedPages[index + 1]
-                if next.allowsSpread, next.side == .automatic || next.side == second { count = 2 }
+                if next.permitsSpread(landscape: landscape), next.side == .automatic || next.side == trailing { count = 2 }
             }
             spreads.append(index..<(index + count))
             index += count
         }
-        facingSpreads = document.hasAuthoredReadingFlow ? Self.chapterSpreads(in: built) : spreads
+        return spreads
     }
 
     func replacingVerticalChapters(_ measured: [Int: [NSRange]], in document: ReaderDocument) -> Self {
@@ -219,18 +232,33 @@ struct MobilePages {
         return runs.filter { $0.length <= 1400 }
     }
 
-    func visible(_ layout: MobileReaderLayout, from index: Int) -> Range<Int> {
-        if layout == .facing, let spread = facingSpreadIndex(containing: index) { return facingSpreads[spread] }
+    func visible(_ layout: MobileReaderLayout, from index: Int, landscape: Bool = false) -> Range<Int> {
+        let spreads = landscape ? landscapeSpreads : facingSpreads
+        if layout == .facing, let spread = facingSpreadIndex(containing: index, in: spreads) { return spreads[spread] }
         return layout.visiblePages(from: index, count: entries.count)
     }
 
-    func turn(_ layout: MobileReaderLayout, from index: Int, direction: Int) -> Int {
+    func turn(_ layout: MobileReaderLayout, from index: Int, direction: Int, landscape: Bool = false) -> Int {
+        let spreads = landscape ? landscapeSpreads : facingSpreads
         guard layout == .facing,
-              let current = facingSpreadIndex(containing: index) else {
+              let current = facingSpreadIndex(containing: index, in: spreads) else {
             return layout.turn(from: index, direction: direction, count: entries.count)
         }
         let next = current + direction
-        return facingSpreads.indices.contains(next) ? facingSpreads[next].lowerBound : index
+        return spreads.indices.contains(next) ? spreads[next].lowerBound : index
+    }
+
+    func fixedSlots(_ layout: MobileReaderLayout, from index: Int, landscape: Bool,
+                    in document: ReaderDocument) -> [Int?] {
+        let range = visible(layout, from: index, landscape: landscape)
+        if range.count == 2 {
+            return (document.rightToLeft ? Array(range.reversed()) : Array(range)).map(Optional.some)
+        }
+        guard let page = range.first, layout == .facing else { return range.first.map { [$0] } ?? [] }
+        let sheet = document.fixedPages[page]
+        guard sheet.permitsSpread(landscape: landscape), sheet.side != .center else { return [page] }
+        let left = sheet.side == .left || (sheet.side == .automatic && ((page == 0) == document.rightToLeft))
+        return left ? [page, nil] : [nil, page]
     }
 
     private static func chapterSpreads(in entries: [MobilePage]) -> [Range<Int>] {
@@ -246,7 +274,7 @@ struct MobilePages {
         return ranges
     }
 
-    private func facingSpreadIndex(containing page: Int) -> Int? {
+    private func facingSpreadIndex(containing page: Int, in facingSpreads: [Range<Int>]) -> Int? {
         var low = 0
         var high = facingSpreads.count
         while low < high {

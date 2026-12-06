@@ -870,6 +870,31 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertTrue(visibleAfterReopen)
     }
 
+    func testFixedEPUBAuthoredSlotsAndLandscapeOnlySpreads() {
+        for rtl in [false, true] {
+            let leading: ReaderFixedPage.Side = rtl ? .right : .left
+            let trailing: ReaderFixedPage.Side = rtl ? .left : .right
+            let sheets: [ReaderFixedPage] = [.automatic, leading, trailing, .center, leading, trailing, leading].enumerated().map {
+                ReaderFixedPage(width: 640, height: 900, side: $0.element, allowsSpread: $0.offset != 6,
+                                landscapeSpreadOnly: $0.offset == 4 || $0.offset == 5)
+            }
+            let chapters = sheets.indices.map { ReaderChapter(id: "page-\($0)", title: "", text: "Page \($0)") }
+            let book = ReaderDocument(url: URL(fileURLWithPath: "/fixed.epub"), format: .epub,
+                                      title: "", author: "", chapters: chapters, fixedPages: sheets, rightToLeft: rtl)
+            let pages = MobilePages(book)
+            XCTAssertEqual(pages.fixedSlots(.facing, from: 0, landscape: true, in: book), rtl ? [0, nil] : [nil, 0])
+            XCTAssertEqual(pages.fixedSlots(.facing, from: 2, landscape: true, in: book), rtl ? [2, 1] : [1, 2])
+            XCTAssertEqual(pages.turn(.facing, from: 0, direction: 1, landscape: true), 1)
+            XCTAssertEqual(pages.turn(.facing, from: 2, direction: 1, landscape: true), 3)
+            XCTAssertEqual(pages.turn(.facing, from: 2, direction: -1, landscape: true), 0)
+            XCTAssertEqual(pages.fixedSlots(.facing, from: 3, landscape: true, in: book), [3])
+            XCTAssertEqual(pages.fixedSlots(.facing, from: 4, landscape: false, in: book), [4])
+            XCTAssertEqual(pages.fixedSlots(.facing, from: 5, landscape: true, in: book), rtl ? [5, 4] : [4, 5])
+            XCTAssertEqual(pages.fixedSlots(.facing, from: 6, landscape: true, in: book), [6])
+            XCTAssertEqual(pages.fixedSlots(.single, from: 5, landscape: true, in: book), [5])
+        }
+    }
+
     func testFixedEPUBSwipeTurnsAuthoredSpreadsAndPreservesZoomedPan() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
             .appendingPathComponent("Fixtures/mobile-fixed-epub.epub")
