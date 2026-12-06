@@ -175,3 +175,13 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح back=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4 页，共 10 页，Chapter 1: Low Tide back=第 1–2 页，共 10 页，Chapter 1: Low Tide
+
+2026-12-07 iOS/iPadOS vertical and fixed-layout EPUB study cards
+python3 -B native/tests/verify_apple_multilingual.py --study-cards-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4
+iPhone 16 Pro imported 2 files with matching SHA-256
+iPad Pro 11-inch (M4) imported 2 files with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_STUDY_CARDS_PASS mobile-epub-glossary-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_STUDY_CARDS_PASS mobile-epub-glossary-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_STUDY_CARDS_PASS mobile-epub-glossary-fixed.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_STUDY_CARDS_PASS mobile-epub-glossary-fixed.epub
+Verified card count and order, synonyms, multi-paragraph definitions, flipping, forward/backward card navigation, reset to the term side, and original-text jump and return (1 -> 2 -> 1). Exit 0.

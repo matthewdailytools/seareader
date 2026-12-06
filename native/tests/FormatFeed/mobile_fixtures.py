@@ -579,6 +579,10 @@ for target in (ios, android):
 
 for layout in ("vertical", "fixed"):
     variant = glossary.copy()
+    variant[package] = variant[package].replace(
+        b"<dc:title>Harbor Notes</dc:title>",
+        f"<dc:title>Harbor Notes ({layout})</dc:title>".encode(),
+    )
     if layout == "fixed":
         variant[package] = variant[package].replace(
             b"</metadata>", b'<meta property="rendition:layout">pre-paginated</meta></metadata>'

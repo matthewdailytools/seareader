@@ -95,6 +95,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
         "directory": "testPrintedDirectoryJumpsToBody",
         "big5": "testBig5ManualEncodingSurvivesColdReopen",
         "direction": "testReadingPageEdges",
+        "study-cards": "testEPUBStudyCardsAcrossLayouts",
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
@@ -110,8 +111,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
             raise RuntimeError(f"{label} did not retain the selected Big5 encoding and source anchor")
         print(f"{label} persisted big5 and source anchor {book['sourcePosition']}", flush=True)
         return
-    if mode in ("directory", "direction"):
-        result = re.findall(rf"^APPLE_MULTILINGUAL_{mode.upper()}_PASS (\S+)", output, re.MULTILINE)
+    if mode in ("directory", "direction", "study-cards"):
+        marker = mode.upper().replace("-", "_")
+        result = re.findall(rf"^APPLE_MULTILINGUAL_{marker}_PASS (\S+)", output, re.MULTILINE)
         expected = sorted(sample.name for sample in samples)
         if sorted(result) != expected:
             raise RuntimeError(f"{label} did not pass the {mode} checks")
@@ -138,7 +140,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
@@ -155,6 +157,14 @@ def main():
             samples = [fixtures / "zh-hant-big5.txt"]
         if args.mode == "direction":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.epub", "en.txt")]
+        if args.mode == "study-cards":
+            generator = work / "native/tests/FormatFeed"
+            generator.mkdir(parents=True)
+            for name in ("mobile_fixtures.py", "fixtures.py"):
+                shutil.copy2(ROOT / "native/tests/FormatFeed" / name, generator)
+            subprocess.run([sys.executable, "-B", str(generator / "mobile_fixtures.py")], check=True)
+            samples = [ios / "Tests/Fixtures" / f"mobile-epub-glossary-{layout}.epub"
+                       for layout in ("vertical", "fixed")]
         if args.mode == "directory":
             source = fixtures / "printed-directory.txt"
             bridge = "本文をここから読む。📖\r\n" * 120

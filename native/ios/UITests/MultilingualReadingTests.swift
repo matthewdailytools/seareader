@@ -10,6 +10,62 @@ final class MultilingualReadingTests: XCTestCase {
         let last: String
     }
 
+    func testEPUBStudyCardsAcrossLayouts() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
+                               "-mobileReaderLayout", "单页"]
+        let progress = app.buttons["阅读进度"].firstMatch
+        func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 15), app.debugDescription, file: file, line: line)
+            button.tap()
+        }
+        func expect(_ marker: String, file: StaticString = #filePath, line: UInt = #line) {
+            let text = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", marker)).firstMatch
+            XCTAssertTrue(text.waitForExistence(timeout: 10), app.debugDescription, file: file, line: line)
+        }
+        func waitForPage(_ page: Int, file: StaticString = #filePath, line: UInt = #line) {
+            let test = NSPredicate { _, _ in (progress.value as? String ?? "").hasPrefix("第 \(page) 页，共 ") }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: test, object: nil)], timeout: 20),
+                           .completed, app.debugDescription, file: file, line: line)
+        }
+
+        for layout in ["vertical", "fixed"] {
+            app.launch()
+            tap("书库")
+            let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@",
+                                                         "Harbor Notes (\(layout))")).firstMatch
+            XCTAssertTrue(book.waitForExistence(timeout: 15), app.debugDescription)
+            book.tap()
+            waitForPage(1)
+            if !app.buttons["标注"].firstMatch.exists { tap("阅读工具") }
+            tap("标注")
+            tap("学习卡片")
+            expect("第 1 张，共 3 张")
+            expect("Tide Ledger")
+            tap("显示释义")
+            expect("A daily record of the tides.")
+            expect("Kept at the harbor.")
+            tap("下一张")
+            expect("第 2 张，共 3 张")
+            expect("Harbor Register")
+            tap("下一张")
+            expect("第 3 张，共 3 张")
+            expect("Sounding")
+            tap("显示释义")
+            expect("A measurement of water depth.")
+            tap("上一张")
+            expect("Harbor Register")
+            tap("前往原文")
+            waitForPage(2)
+            tap("返回原位")
+            waitForPage(1)
+            app.terminate()
+            print("APPLE_MULTILINGUAL_STUDY_CARDS_PASS mobile-epub-glossary-\(layout).epub")
+        }
+    }
+
     func testReadingPageEdges() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
