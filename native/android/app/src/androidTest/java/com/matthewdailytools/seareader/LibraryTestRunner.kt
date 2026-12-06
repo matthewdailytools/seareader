@@ -2042,7 +2042,6 @@ class LibraryTestRunner : Instrumentation() {
         val second = sample.getString("second")
         val last = sample.getString("last")
         val explicitBig5 = !epub && sample.getString("encoding") == "big5"
-        val jumpByContents = epub || explicitBig5 || name in listOf("ko", "ar-rtl")
         val chapterMarker = if (epub) second else nextHeading
         var report = ""
         var id: String? = null
@@ -2074,12 +2073,10 @@ class LibraryTestRunner : Instrumentation() {
                             check(doc.navigationContents.map { it.title } == listOf(sample.getJSONArray("headings").getString(0), nextHeading))
                         } else {
                             check(doc.textEncoding == sample.getString("encoding"))
-                            if (jumpByContents) {
-                                val heading = doc.navigationContents.single { it.title == nextHeading }
-                                val offset = checkNotNull(doc.sourceOffset(heading.page)) + (heading.offset ?: 0)
-                                check(offset == bytes.toString(java.nio.charset.Charset.forName(checkNotNull(doc.textEncoding)))
-                                    .indexOf(nextHeading)) { "Wrong chapter anchor for $name" }
-                            }
+                            val heading = doc.navigationContents.single { it.title == nextHeading }
+                            val offset = checkNotNull(doc.sourceOffset(heading.page)) + (heading.offset ?: 0)
+                            check(offset == bytes.toString(java.nio.charset.Charset.forName(checkNotNull(doc.textEncoding)))
+                                .indexOf(nextHeading)) { "Wrong chapter anchor for $name" }
                         }
                         val initial = multilingualFolio(activity, 1)
                         val alignment = show(activity, first, arabic)
@@ -2092,12 +2089,10 @@ class LibraryTestRunner : Instrumentation() {
                             val shown = runCatching { multilingualFolio(activity) }.getOrNull()
                             error("Rightward Arabic EPUB swipe left folio $shown at canonical ${active().page}:${active().sourceOffset}")
                         }
-                        if (jumpByContents) {
-                            clickMultilingualControl(activity, R.string.reading_tools)
-                            clickMultilingualControl(activity, R.string.contents)
-                            chooseVisibleReaderOption(nextHeading)
-                            show(activity, chapterMarker)
-                        }
+                        clickMultilingualControl(activity, R.string.reading_tools)
+                        clickMultilingualControl(activity, R.string.contents)
+                        chooseVisibleReaderOption(nextHeading)
+                        show(activity, chapterMarker)
                         if (explicitBig5) {
                             val anchor = checkNotNull(active().sourceOffset)
                             check(anchor > 0)
@@ -2112,7 +2107,7 @@ class LibraryTestRunner : Instrumentation() {
                             show(activity, chapterMarker)
                             check(active().sourceOffset == anchor) { "Big5 remap returned ${active().sourceOffset}, expected $anchor" }
                         }
-                        if (jumpByContents && uiAutomation.rootInActiveWindow
+                        if (uiAutomation.rootInActiveWindow
                                 ?.findAccessibilityNodeInfosByText(activity.getString(R.string.close_contents))
                                 ?.any { it.isVisibleToUser && it.isClickable } == true) {
                             val narrow = active()
@@ -2132,7 +2127,7 @@ class LibraryTestRunner : Instrumentation() {
                             val resumed = multilingualFolio(reopened, savedFolio)
                             val restored = active()
                             check(restored.page == saved.page && restored.sourceOffset == saved.sourceOffset)
-                            if (jumpByContents) show(reopened, chapterMarker)
+                            show(reopened, chapterMarker)
                             clickAccessibilityNode(reopened.getString(R.string.page_of_count, savedFolio.toString(), resumed.second))
                             val number = waitForAccessibilityNode(reopened.getString(R.string.page_number)) { it.isEditable }
                             fun keyboardIsVisible(): Boolean = android.os.ParcelFileDescriptor.AutoCloseInputStream(

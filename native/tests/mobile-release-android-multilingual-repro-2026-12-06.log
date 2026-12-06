@@ -58,3 +58,9 @@ Big5 TXT 由 GB18030 改回 Big5 后保留原文偏移 1712。
 日文 EPUB 核对原生竖排、注音和直排数字。阿拉伯文 TXT 和 EPUB 均核对右对齐和拉丁字混排，EPUB 通过系统注入的右滑前进。
 PASS: 12 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
+
+Android 全样本目录复测
+同一 Release APK 分别在 API 35 Pixel 6 手机和 API 34 Pixel Tablet 模拟器通过 12/12。
+此前只逐项实测 EPUB 与 Big5、韩文、阿拉伯文 TXT 的目录入口。本轮加入简中、英语、日文 TXT，六种文字的 TXT 均比对第二章目录项和原文偏移。十二份样书均从目录跳转到第二章，确认目标正文，重开阅读页面后保留同一位置，跳至末页后可返回到该位置。平板另通过固定版右起 EPUB 跨页和旋转。
+首次执行本轮 API 26 测试时，模拟器 ADB 启动查询没有返回。复跑脚本为每次启动查询加了 5 秒超时，超时后继续探测，仍受整体启动期限约束。另用模拟超时后成功返回的查询验证了重试。
+API 26 串行复跑 12/12，通过 STREAMED 安装同一候选包，INSTRUMENTATION_CODE: -1。新增的简中、英语、日文 TXT 重开到第二章 10/20、13/25、10/20。三个设备的临时模拟器和构建目录已清理。

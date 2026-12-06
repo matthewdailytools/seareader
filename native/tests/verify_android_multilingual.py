@@ -90,11 +90,15 @@ def emulator_port():
 def wait_for_boot(emulator, adb, name):
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline and emulator.poll() is None:
-        avd = subprocess.run([*adb, "emu", "avd", "name"], text=True, capture_output=True)
-        if avd.returncode == 0 and avd.stdout.splitlines()[:1] == [name]:
-            boot = subprocess.run([*adb, "shell", "getprop", "sys.boot_completed"], text=True, capture_output=True)
-            if boot.returncode == 0 and boot.stdout.strip() == "1":
-                return
+        try:
+            avd = subprocess.run([*adb, "emu", "avd", "name"], text=True, capture_output=True, timeout=5)
+            if avd.returncode == 0 and avd.stdout.splitlines()[:1] == [name]:
+                boot = subprocess.run([*adb, "shell", "getprop", "sys.boot_completed"], text=True,
+                                      capture_output=True, timeout=5)
+                if boot.returncode == 0 and boot.stdout.strip() == "1":
+                    return
+        except subprocess.TimeoutExpired:
+            pass
         time.sleep(2)
     raise RuntimeError(f"Simulator {name} did not boot on its assigned port")
 
