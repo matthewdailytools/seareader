@@ -1,0 +1,45 @@
+Debug · arm64 · iOS/iPadOS 18.1 · isolated native app and library.
+Fixtures: native/tests/FormatFeed/multilingual_fixtures.py.
+XCUITest checks visible opening and ending markers, next/previous page, return to origin, and reopening the same ending after terminating the app. It also checks a unique and actionable chapter entry for every EPUB plus Korean, Big5 Traditional Chinese and Arabic TXT.
+The pre-fix Japanese EPUB progress panel exposed the same label on the chapter and page buttons. With the added page label, the chapter action is unique.
+
+iPhone 16 Pro
+IOS_MULTILINGUAL_PASS ar-rtl.epub origin=第 9 页，共 16 页 ending=第 16 页，共 16 页 next=第 2 页，共 16 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS ar-rtl.txt origin=第 10 页，共 20 页 ending=第 20 页，共 20 页 next=第 2 页，共 20 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS zh-hant-big5.txt origin=第 8 页，共 16 页 ending=第 16 页，共 16 页 next=第 2 页，共 16 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS zh-hans.epub origin=第 7 页，共 12 页 ending=第 12 页，共 12 页 next=第 2 页，共 12 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS zh-hans.txt origin=第 1 页，共 16 页 ending=第 16 页，共 16 页 next=第 2 页，共 16 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS en.epub origin=第 7 页，共 12 页 ending=第 12 页，共 12 页 next=第 2 页，共 12 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS en.txt origin=第 1 页，共 16 页 ending=第 16 页，共 16 页 next=第 2 页，共 16 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS ja-vertical.epub origin=第 9 页，共 16 页 ending=第 16 页，共 16 页 next=第 2 页，共 16 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS ja-vertical.txt origin=第 1 页，共 16 页 ending=第 16 页，共 16 页 next=第 2 页，共 16 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS ko.epub origin=第 7 页，共 12 页 ending=第 12 页，共 12 页 next=第 2 页，共 12 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS ko.txt origin=第 8 页，共 16 页 ending=第 16 页，共 16 页 next=第 2 页，共 16 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS zh-hant-big5.epub origin=第 7 页，共 12 页 ending=第 12 页，共 12 页 next=第 2 页，共 12 页 returned and cold-reopened
+** TEST EXECUTE SUCCEEDED **
+
+iPad Pro 11-inch (M4), facing pages
+IOS_MULTILINGUAL_PASS ar-rtl.epub origin=第 5–6 页，共 8 页 ending=第 7–8 页，共 8 页 next=第 3–4 页，共 8 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS ar-rtl.txt origin=第 5–6 页，共 10 页 ending=第 9–10 页，共 10 页 next=第 3–4 页，共 10 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS zh-hant-big5.txt origin=第 5–6 页，共 10 页 ending=第 9–10 页，共 10 页 next=第 3–4 页，共 10 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS zh-hans.epub origin=第 5–6 页，共 8 页 ending=第 7–8 页，共 8 页 next=第 3–4 页，共 8 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS zh-hans.txt origin=第 1–2 页，共 10 页 ending=第 9–10 页，共 10 页 next=第 3–4 页，共 10 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS en.epub origin=第 5–6 页，共 8 页 ending=第 7–8 页，共 8 页 next=第 3–4 页，共 8 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS en.txt origin=第 1–2 页，共 10 页 ending=第 9–10 页，共 10 页 next=第 3–4 页，共 10 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS ja-vertical.epub origin=第 5–6 页，共 8 页 ending=第 7–8 页，共 8 页 next=第 3–4 页，共 8 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS ja-vertical.txt origin=第 1–2 页，共 10 页 ending=第 9–10 页，共 10 页 next=第 3–4 页，共 10 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS ko.epub origin=第 5–6 页，共 8 页 ending=第 7–8 页，共 8 页 next=第 3–4 页，共 8 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS ko.txt origin=第 5–6 页，共 10 页 ending=第 9–10 页，共 10 页 next=第 3–4 页，共 10 页 returned and cold-reopened
+IOS_MULTILINGUAL_PASS zh-hant-big5.epub origin=第 5–6 页，共 8 页 ending=第 7–8 页，共 8 页 next=第 3–4 页，共 8 页 returned and cold-reopened
+** TEST EXECUTE SUCCEEDED **
+
+iPhone SE (3rd generation), focused native regression
+Test Case '-[SeaReaderTests.MobileLayoutTests testArabicParagraphsAlignRightAndKeepTheDirectionAcrossPageSlices]' passed (0.046 seconds).
+Test Case '-[SeaReaderTests.MobileLayoutTests testExplicitTextEncodingMapsTheSameBytesAndPersistsInBookIndex]' passed (0.042 seconds).
+Test Case '-[SeaReaderTests.MobileLayoutTests testFixedEPUBAuthoredSlotsAndLandscapeOnlySpreads]' passed (0.002 seconds).
+Test Case '-[SeaReaderTests.MobileLayoutTests testKoreanAndArabicTXTContentsKeepExactReadingAnchors]' passed (0.012 seconds).
+Test Case '-[SeaReaderTests.MobileVerticalPaginationTests testBreaksPreserveComposedCharactersAndAtomicAnnotations]' passed (0.006 seconds).
+Test Case '-[SeaReaderTests.MobileVerticalPaginationTests testMeasuredVerticalLeafPaintKeepsItsTopMarginWithUprightDigits]' passed (5.307 seconds).
+Test Case '-[SeaReaderTests.MobileVerticalPaginationTests testMixedEPUBUsesNativeGeometryAndOneCanonicalIndex]' passed (10.774 seconds).
+Test Case '-[SeaReaderTests.MobileVerticalPaginationTests testWebKitTimeoutIgnoresLateCompletion]' passed (0.043 seconds).
+** TEST EXECUTE SUCCEEDED **

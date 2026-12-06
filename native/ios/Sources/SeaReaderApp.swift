@@ -2622,8 +2622,10 @@ struct MobileReader: View {
     private func pageRows(_ pages: MobilePages, dismissPanel: Bool) -> some View {
         ForEach(pages.entries.indices, id: \.self) { index in
             let entry = pages.entries[index]
-            let title = entry.title.isEmpty ? "第 \(index + 1) 页" : entry.title
-            directoryRow(title: title, page: index, current: index == position, dismissPanel: dismissPanel)
+            let pageLabel = String(localized: "第 \(index + 1) 页")
+            let title = entry.title.isEmpty ? pageLabel : entry.title
+            directoryRow(title: title, page: index, current: index == position, dismissPanel: dismissPanel,
+                         detail: entry.title.isEmpty ? nil : pageLabel)
         }
     }
 
@@ -2637,7 +2639,7 @@ struct MobileReader: View {
     }
 
     private func directoryRow(title: String, page: Int, current: Bool, dismissPanel: Bool,
-                              anchor: ReadingPosition? = nil) -> some View {
+                              anchor: ReadingPosition? = nil, detail: String? = nil) -> some View {
         Button {
             if dismissPanel {
                 dismissPanelAndJump(to: page, anchor: anchor)
@@ -2648,6 +2650,7 @@ struct MobileReader: View {
             HStack {
                 Text(title)
                 Spacer(minLength: 0)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
                 if current { Image(systemName: "checkmark").accessibilityHidden(true) }
             }
             .contentShape(Rectangle())

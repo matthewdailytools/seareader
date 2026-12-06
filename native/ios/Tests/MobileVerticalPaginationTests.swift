@@ -37,7 +37,7 @@ final class MobileVerticalPaginationTests: XCTestCase {
 
     func testMeasuredVerticalLeafPaintKeepsItsTopMarginWithUprightDigits() async throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone,
-                          "This snapshot uses the 402 × 678 iPhone leaf. The iPad spread is verified in the app.")
+                          "The iPad spread is verified in the app.")
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         defer { window.isHidden = true }
@@ -57,7 +57,7 @@ final class MobileVerticalPaginationTests: XCTestCase {
         let document = ReaderDocument(url: URL.applicationSupportDirectory.appendingPathComponent("vertical-ink.epub"),
                                       format: .epub, title: title, author: "", chapters: [chapter])
         let page = MobilePage(chapter: 0, range: NSRange(0..<source.length), title: title)
-        let size = CGSize(width: 402, height: 678)
+        let size = CGSize(width: min(402, scene.screen.bounds.width), height: min(678, scene.screen.bounds.height))
 
         func findWebView(in view: UIView) -> WKWebView? {
             if let web = view as? WKWebView { return web }
