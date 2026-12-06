@@ -260,6 +260,10 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 - Android 8.0 和 Android 15 16 KB ARM64 模拟器安装分包后，确认正式构建不可调试，并通过冷启动、原生查找与跨页 Unicode 标记、完整仪器回归和 OCR。Android 15 的 `getconf PAGE_SIZE` 返回 16384。Android 8.0 验收后恢复原 Debug 安装。
 - Android 15 16 KB 模拟器从同一套 Release 分包下载翻译模型并完成英译中。无活动默认网络时，冷启动后仍能使用该模型并通过回归。商店签名与真机仍待验收。
 
+### 当前 Android 候选包 16 KB 复验（2026-12-06）
+
+- APK 和 AAB 的 ARM64、x86‑64 OCR 与翻译原生库通过 16 KB ELF 段对齐和字节比对。Android 15 ARM64 模拟器确认内存页大小为 16384。测试签名的原 APK 和 AAB 拆分包均通过安装、原生格式、PDF／CBZ／AZW4 OCR 和翻译测试。飞行模式下结束进程，确认无默认网络后仍能使用缓存模型英译中。x86‑64 记录为静态校验，真机待验收。[本轮记录](native/tests/android-16kb-release-2026-12-06.log)
+
 ### Android 16 KB 内存页（2026-12-05）
 
 - Release APK 通过 Build Tools 35 的 `zipalign -v -c -P 16 4`。AAB 配置请求 `PAGE_ALIGNMENT_16K`。APK 中 arm64-v8a 和 x86_64 的 ML Kit OCR 与翻译动态库均为 16 KB ELF LOAD 段对齐。[Android 16 KB 检查依据](https://developer.android.com/guide/practices/page-sizes)

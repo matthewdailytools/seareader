@@ -1,0 +1,29 @@
+SeaReader Android Release 16 KB 内存页实测，2026-12-06
+应用源码 f8c50449af1d5c26512c969cd68587b9a942cc3e。
+APK 1014ce35ba2bc43cebf34e174ddbf9c1f6ae375f588ea3eb4e66bad0614f2b9d
+AAB c1e398605ae8cb88aed9cc68d019636f039ef8e1d5969f8fab3e36e327cfbc95
+在临时 SDK 中使用 Android 15 Google APIs 16 KB ARM64 镜像，revision 5。
+APK 通过 zipalign -c -P 16 4。AAB 请求 PAGE_ALIGNMENT_16K。
+以下 64 位原生库在 APK 与 AAB 中逐字节相同。
+lib/arm64-v8a/libmlkit_google_ocr_pipeline.so ELF LOAD alignments [16384, 16384, 16384] SHA-256 fa41d509a661e8aa8b3e3ac1a28541f8823f308414fcad733fe26d61feea2646
+lib/arm64-v8a/libtranslate_jni.so ELF LOAD alignments [16384, 16384, 16384] SHA-256 45040ff0cdd194d6e601589d759e6f1ba733de5f95790f76cc3e2046919046be
+lib/x86_64/libmlkit_google_ocr_pipeline.so ELF LOAD alignments [16384, 16384, 16384] SHA-256 3ddffb498b60f7f9512e341d4ee3abe4e1580c4fd65ef9b2c8ce9e490de467d8
+lib/x86_64/libtranslate_jni.so ELF LOAD alignments [16384, 16384, 16384] SHA-256 a757f9544d2731838e5e775f4fa06782aea7944d9039d24d9f2c57d81efa4265
+
+运行验证
+getconf PAGE_SIZE: 16384
+run-as: package not debuggable: com.matthewdailytools.seareader
+16 KB 镜像拒绝 adb 增量安装，自动回退到流式安装后成功。
+当前 APK 下载模型并完成英译中，飞行模式强制结束进程后再用缓存模型完成英译中。
+Active default network: none
+同一证书的 AAB 拆分包覆盖安装。base-master_2、arm64-v8a、xxhdpi 三件均与 APKS 对应字节一致，并通过 16 KB ZIP 对齐。
+download
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; translation model mode: download
+INSTRUMENTATION_CODE: -1
+cached
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; translation model mode: cached
+INSTRUMENTATION_CODE: -1
+split-cached
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; translation model mode: cached
+INSTRUMENTATION_CODE: -1
+三次原生回归均覆盖 PDF／CBZ／AZW4 OCR。ARM64 在 16 KB 模拟器运行，x86_64 为 ELF 静态校验。实体设备待验收。
