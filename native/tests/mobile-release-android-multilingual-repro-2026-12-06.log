@@ -64,3 +64,37 @@ Android 全样本目录复测
 此前只逐项实测 EPUB 与 Big5、韩文、阿拉伯文 TXT 的目录入口。本轮加入简中、英语、日文 TXT，六种文字的 TXT 均比对第二章目录项和原文偏移。十二份样书均从目录跳转到第二章，确认目标正文，重开阅读页面后保留同一位置，跳至末页后可返回到该位置。平板另通过固定版右起 EPUB 跨页和旋转。
 首次执行本轮 API 26 测试时，模拟器 ADB 启动查询没有返回。复跑脚本为每次启动查询加了 5 秒超时，超时后继续探测，仍受整体启动期限约束。另用模拟超时后成功返回的查询验证了重试。
 API 26 串行复跑 12/12，通过 STREAMED 安装同一候选包，INSTRUMENTATION_CODE: -1。新增的简中、英语、日文 TXT 重开到第二章 10/20、13/25、10/20。三个设备的临时模拟器和构建目录已清理。
+
+全样本系统导入与冷启动续读
+当前 APK SHA-256 17daeba6cd5d0d6f6a641868c75bcaa982645e114aa46506958775d8e90bdadb
+python3 -B native/tests/verify_android_multilingual.py --cold-only --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+从书库调用 Android 系统文件选择器，逐份导入，核对开篇并通过页码跳到末页。记录 PID 后强制结束应用，确认原进程退出并移除 Downloads 中的测试源文件。经启动入口从书库重开，逐本核对新 PID、同一末页和原生界面树中的末段正文。
+首轮自动化按大小写精确匹配按钮，并从只在首页空书库出现的导入入口查找。改用书库工具栏及不区分大小写的系统按钮匹配后，两台设备各通过 12/12。临时模拟器和构建目录均已清理。
+
+Android 15 Pixel 6 手机
+COLD PASS zh-hans.txt 14 / 14 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 11 / 11 ending=简体中文阅读终点。
+COLD PASS en.txt 17 / 17 ending=English closing marker.
+COLD PASS en.epub 14 / 14 ending=English closing marker.
+COLD PASS ko.txt 14 / 14 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 11 / 11 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 14 / 14 ending=繁體中文舊編碼終點。
+COLD PASS zh-hant-big5.epub 11 / 11 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 14 / 14 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 14 / 14 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 17 / 17 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 14 / 14 ending=خاتمة سجل الميناء.
+
+Android 14 Pixel Tablet 平板
+COLD PASS zh-hans.txt 13–14 / 14 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 9–10 / 10 ending=简体中文阅读终点。
+COLD PASS en.txt 17–18 / 18 ending=English closing marker.
+COLD PASS en.epub 13–14 / 14 ending=English closing marker.
+COLD PASS ko.txt 13–14 / 14 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 9–10 / 10 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 13–14 / 14 ending=繁體中文舊編碼終點。
+COLD PASS zh-hant-big5.epub 9–10 / 10 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 13–14 / 14 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 10 / 10 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 13–14 / 14 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 9–10 / 10 ending=خاتمة سجل الميناء.
