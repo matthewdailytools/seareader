@@ -51,7 +51,48 @@ internal static partial class ReaderStartupSpreadSmoke
         if (failures.Count > 0)
             throw new InvalidOperationException($"Multilingual reader failures: {string.Join(", ", failures)}.");
         Require(contextualPositions > 0, "The Windows reading store retains chapter-local EPUB context for portable progress.");
+        if (Environment.GetEnvironmentVariable("SEAREADER_MOBILE_EXCHANGE_FIXTURES") is { Length: > 0 } returns)
+        {
+            foreach (var platform in new[] { "ios", "android" })
+                await CheckReturnedExchange(returns, platform);
+        }
         Console.WriteLine("PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.");
+
+        async Task CheckReturnedExchange(string directory, string platform)
+        {
+            var restored = new LibraryStore(Path.Combine(scratch, $"restored-from-{platform}"));
+            await restored.InitializeAsync();
+            await restored.SavePreferenceAsync("reading-page-layout", "single");
+            await restored.SavePreferenceAsync("epub-reading-mode", "page");
+            var book = await restored.ImportAsync(Path.Combine(directory, "en.epub"));
+            var decoder = typeof(MainWindow).Assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
+            var staticMembers = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            var read = (Task)decoder.GetMethod("ReadJsonAsync", staticMembers)!
+                .Invoke(null, [Path.Combine(directory, $"from-{platform}.json"), CancellationToken.None])!;
+            await read;
+            var data = Read<object>(read, "Result");
+            for (var attempt = 0; attempt < 2; attempt++)
+                await (Task)Call(restored, "RestoreReadingDataAsync", data, CancellationToken.None)!;
+            var bookmark = (await restored.ListBookmarksAsync(book.Id)).Single();
+            var reader = MakeReader(book, restored);
+            try
+            {
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!,
+                    $"Windows opens the EPUB restored from {platform}.");
+                await CheckPainted(Named<RichTextBox>(reader, "TextList"), "English closing marker.", platform, rightToLeft: false);
+                var resolve = (Task)typeof(MainWindow).GetMethod("ResolveBookmarkDestinationAsync", staticMembers)!
+                    .Invoke(null, [bookmark.Position, Read<object>(reader, "epub"), CancellationToken.None])!;
+                await resolve;
+                var location = Read<object>(resolve, "Result");
+                var marker = Read<TextDocument>(reader, "text").Text.IndexOf("English closing marker.", StringComparison.Ordinal);
+                Require(Read<int>(location, "Chapter") == 1 && Read<int>(location, "Offset") == marker,
+                    $"Windows restores {platform} bookmark context at UTF-16 offset {marker} after two imports.");
+            }
+            finally
+            {
+                await CloseReader(reader);
+            }
+        }
 
         async Task CheckBook(BookEntry book, string key, string marker, string second, string last,
             string encoding, string language, bool epub)
@@ -194,15 +235,16 @@ internal static partial class ReaderStartupSpreadSmoke
                 savedEncoding.GetString() == "big5", $"{key} persists the selected Big5 encoding.");
         }
 
-        MainWindow MakeReader(BookEntry book)
+        MainWindow MakeReader(BookEntry book, LibraryStore? restored = null)
         {
-            var reader = new MainWindow(store, [])
+            var reader = new MainWindow(restored ?? store, [])
             {
                 Left = 32, Top = 32, Width = 720, Height = 630,
                 WindowStartupLocation = WindowStartupLocation.Manual,
                 ShowActivated = false, ShowInTaskbar = false
             };
-            Call(reader, "AttachReadingWindows", manager, book);
+            var owner = restored == null ? manager : Activator.CreateInstance(managerType, Members, null, [restored], null)!;
+            Call(reader, "AttachReadingWindows", owner, book);
             reader.Show();
             return reader;
         }

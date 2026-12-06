@@ -645,12 +645,19 @@ internal object ReadingExchange {
         val position = raw.removePrefix(EPUB_ANCHOR_PREFIX)
         if (!position.startsWith('{')) return null
         val anchor = runCatching { validateJson(position); JSONObject(position) }.getOrNull() ?: return null
-        val supported = setOf("chapter", "offset", "lineFraction", "context", "encoding")
-        // Non-null layout-specific fields carry a different coordinate system.
+        val supported = setOf("chapter", "offset", "lineFraction", "context", "encoding", "textPosition")
+        // Only a plain Windows pagination point with an original quotation is portable.
         if (anchor.keys().asSequence().any { it !in supported && !anchor.isNull(it) }) return null
         val context = if (anchor.has("context")) anchor.opt("context") as? String ?: return null else null
         val offset = number(anchor.opt("offset"))?.takeIf { it in 0..Int.MAX_VALUE } ?: return null
         if (context == null && offset != 0L) return null
+        if (!anchor.isNull("textPosition")) {
+            val point = anchor.optJSONObject("textPosition") ?: return null
+            if (context == null || point.keys().asSequence().any { it !in setOf("offset", "sourceOffset", "fraction") }) return null
+            if (listOf("offset", "sourceOffset").any { number(point.opt(it))?.let { value -> value in 0..Int.MAX_VALUE } != true }) return null
+            val fraction = (point.opt("fraction") as? Number)?.toDouble() ?: return null
+            if (fraction !in 0.0..1.0) return null
+        }
         if (!anchor.isNull("encoding") && (anchor.opt("encoding") as? String)?.lowercase() != "utf-8") return null
         if (anchor.has("lineFraction")) {
             val fraction = (anchor.opt("lineFraction") as? Number)?.toDouble() ?: return null

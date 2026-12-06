@@ -5907,6 +5907,8 @@ class LibraryTestRunner : Instrumentation() {
             epubUpdate.put("annotations", org.json.JSONArray().apply {
                 for ((index, quote) in listOf(pageStartQuote, inPageQuote).withIndex()) {
                     val anchor = JSONObject().put("chapter", 1).put("offset", 0).put("context", quote)
+                    if (index == 1) anchor.put("textPosition",
+                        JSONObject().put("offset", marker).put("sourceOffset", marker).put("fraction", 0))
                     put(JSONObject().put("id", index + 1).put("bookId", bookWithChapters.id)
                         .put("position", "native-epub:$anchor").put("quotation", "")
                         .put("note", "Incoming EPUB note $index").put("updatedAt", 0).put("highlight", "none"))

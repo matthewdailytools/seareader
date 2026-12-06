@@ -1,0 +1,61 @@
+{
+  "annotations" : [
+
+  ],
+  "bookmarks" : [
+    {
+      "bookId" : "0365bbe91b0154f1b0bf8337405c1ef7f055311d792dacee1fbf8bdf3423a735",
+      "createdAt" : 1796551890902,
+      "id" : 1,
+      "position" : "native-epub:{\"chapter\":1,\"context\":\"English closing marker.\",\"lineFraction\":0,\"offset\":0}"
+    }
+  ],
+  "books" : [
+    {
+      "author" : "",
+      "continueHidden" : false,
+      "format" : "epub",
+      "id" : "0365bbe91b0154f1b0bf8337405c1ef7f055311d792dacee1fbf8bdf3423a735",
+      "importedAt" : 1796551890902,
+      "openedAt" : 1796551621860,
+      "originalTitle" : "Harbor Reading Log",
+      "readingState" : "none",
+      "title" : "Harbor Reading Log"
+    }
+  ],
+  "collectionMemberships" : [
+
+  ],
+  "collections" : [
+
+  ],
+  "exportedAt" : "2026-12-06T10:11:30Z",
+  "manualOrder" : [
+
+  ],
+  "nativeEpubPositions" : [
+    {
+      "bookId" : "0365bbe91b0154f1b0bf8337405c1ef7f055311d792dacee1fbf8bdf3423a735",
+      "position" : "native-epub:{\"chapter\":1,\"context\":\"English closing marker.\",\"lineFraction\":0,\"offset\":0}"
+    }
+  ],
+  "preferences" : {
+
+  },
+  "readingGoals" : {
+    "days" : [
+
+    ],
+    "finishes" : [
+
+    ]
+  },
+  "readingPositions" : [
+
+  ],
+  "recognizedPages" : [
+
+  ],
+  "schema" : "seareader.windows.reading-data",
+  "version" : 1
+}

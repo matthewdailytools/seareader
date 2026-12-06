@@ -316,6 +316,7 @@ final class MobileExchangeTests: XCTestCase {
         for invalid in [
             #"native-epub:{"chapter":0,"offset":30}"#,
             #"native-epub:{"chapter":0,"offset":0,"vertical":{"offset":0}}"#,
+            #"native-epub:{"chapter":0,"offset":0,"textPosition":{"offset":0,"sourceOffset":0,"fraction":0}}"#,
             #"native-epub:{"chapter":0,"chapter":1,"offset":0}"#,
             #"native-epub:{"offset":0}"#
         ] {
@@ -386,6 +387,12 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(WindowsExchangeAnchor.resolve(
             #"native-epub:{"encoding":"utf-8","chapter":1,"offset":42,"lineFraction":0.25,"context":"Harbor ledger marker EPUB 2."}"#,
             document: document, pdf: nil)?.position, inside)
+        XCTAssertEqual(WindowsExchangeAnchor.resolve(
+            #"native-epub:{"encoding":"utf-8","chapter":1,"offset":42,"lineFraction":0.25,"textPosition":{"offset":42,"sourceOffset":42,"fraction":0.25},"context":"Harbor ledger marker EPUB 2."}"#,
+            document: document, pdf: nil)?.position, inside)
+        XCTAssertNil(WindowsExchangeAnchor.resolve(
+            #"native-epub:{"chapter":1,"offset":42,"textPosition":{"offset":42,"sourceOffset":42,"fraction":0,"illustration":0},"context":"Harbor ledger marker EPUB 2."}"#,
+            document: document, pdf: nil))
     }
 
     func testImportedEPUBHighlightUsesUniqueQuotationInDeclaredChapter() async throws {

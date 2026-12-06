@@ -385,7 +385,7 @@ extension WindowsReadingData {
         var scan = ReadingJSONScanner(data)
         guard (try? scan.validate(maximumDepth: 8)) != nil,
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
-        let supported = Set(["chapter", "offset", "lineFraction", "context", "encoding"])
+        let supported = Set(["chapter", "offset", "lineFraction", "context", "encoding", "textPosition"])
         guard object.allSatisfy({ supported.contains($0.key) || $0.value is NSNull }),
               let chapter = object["chapter"] as? NSNumber, CFGetTypeID(chapter) != CFBooleanGetTypeID(),
               let offset = object["offset"] as? NSNumber, CFGetTypeID(offset) != CFBooleanGetTypeID(),
@@ -400,6 +400,18 @@ extension WindowsReadingData {
             context = value
         }
         if context == nil && offset.doubleValue != 0 { return nil }
+        if let raw = object["textPosition"], !(raw is NSNull) {
+            // Windows stores its own pagination point alongside the portable quotation.
+            // Only a plain text point with a quotation can be mapped on another platform.
+            guard context != nil, let point = raw as? [String: Any],
+                  point.keys.allSatisfy({ ["offset", "sourceOffset", "fraction"].contains($0) }),
+                  ["offset", "sourceOffset"].allSatisfy({ key in
+                      guard let value = point[key] as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID() else { return false }
+                      return (0...Double(Int32.max)).contains(value.doubleValue) && value.doubleValue.rounded() == value.doubleValue
+                  }),
+                  let fraction = point["fraction"] as? NSNumber, CFGetTypeID(fraction) != CFBooleanGetTypeID(),
+                  (0...1).contains(fraction.doubleValue) else { return nil }
+        }
         if let encoding = object["encoding"], !(encoding is NSNull) {
             guard let encoding = encoding as? String, encoding.lowercased() == "utf-8" else { return nil }
         }
