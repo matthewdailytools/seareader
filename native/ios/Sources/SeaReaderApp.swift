@@ -3838,15 +3838,8 @@ struct MobileReader: View {
     }
 
     private func pageTurnIsRightToLeft(in document: ReaderDocument) -> Bool {
-        if let authoredDirection = document.epubPageProgressionRightToLeft { return authoredDirection }
-        if let pages, pages.entries.indices.contains(position) {
-            switch document.chapters[pages.entries[position].chapter].writingMode {
-            case .verticalRightToLeft: return true
-            case .verticalLeftToRight: return false
-            case .horizontal: break
-            }
-        }
-        return document.rightToLeft
+        let chapter = pages.flatMap { $0.entries.indices.contains(position) ? $0.entries[position].chapter : nil }
+        return document.pageTurnIsRightToLeft(chapter: chapter ?? document.entryChapter)
     }
 
     private func pageSwipe(_ document: ReaderDocument, layout: MobileReaderLayout, allowsTurning: Bool) -> some Gesture {

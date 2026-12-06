@@ -532,6 +532,16 @@ struct ReaderDocument {
         self.coverImage = coverImage
     }
 
+    func pageTurnIsRightToLeft(chapter: Int) -> Bool {
+        if let epubPageProgressionRightToLeft { return epubPageProgressionRightToLeft }
+        guard !fixedLayout, chapters.indices.contains(chapter) else { return rightToLeft }
+        switch chapters[chapter].writingMode {
+        case .verticalRightToLeft: return true
+        case .verticalLeftToRight: return false
+        case .horizontal: return format == .epub ? false : rightToLeft
+        }
+    }
+
     func relocatedPlainText(to url: URL) -> Self? {
         guard format == .txt else { return nil }
         var document = self

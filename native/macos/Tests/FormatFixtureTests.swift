@@ -404,6 +404,14 @@ struct FormatFixtureTests {
             try require(document.epubPageProgressionRightToLeft == isRightToLeft, "\(name) retains spine progression")
             try require(document.chapters.map(\.writingMode) == [.verticalRightToLeft, .horizontal, .verticalRightToLeft, .verticalLeftToRight],
                         "\(name) retains mixed chapter order and removes the auxiliary spine note")
+            try require(document.chapters.indices.allSatisfy {
+                document.pageTurnIsRightToLeft(chapter: $0) == isRightToLeft
+            }, "\(name) explicit progression overrides column direction")
+            var implicit = document
+            implicit.epubPageProgressionRightToLeft = nil
+            implicit.rightToLeft = true
+            try require(implicit.chapters.indices.map { implicit.pageTurnIsRightToLeft(chapter: $0) } ==
+                        [true, false, true, false], "\(name) implicit progression follows each chapter")
             let right = document.chapters[0]
             let middle = document.chapters[1]
             let plate = document.chapters[2]

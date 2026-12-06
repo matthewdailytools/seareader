@@ -175,8 +175,7 @@ struct ReaderView: View {
         isLayingOut || verticalChapter != nil && verticalMetrics == nil
     }
     private var readsRightToLeft: Bool {
-        if let verticalChapter { return verticalChapter.writingMode == .verticalRightToLeft }
-        return document.rightToLeft
+        document.pageTurnIsRightToLeft(chapter: position.chapter)
     }
     private var facing: Bool {
         canvasSize.width >= 680 && (presentation == "双页" || presentation == "自动" && canvasSize.width >= 1000)
@@ -1262,7 +1261,7 @@ struct ReaderView: View {
             let first = facing ? (renderPageIndex / 2) * 2 : renderPageIndex
             indices = facing && first < last ? [first, first + 1] : [first]
         }
-        return document.rightToLeft ? Array(indices.reversed()) : indices
+        return readsRightToLeft ? Array(indices.reversed()) : indices
     }
 
     private func sidebar(_ kind: Panel) -> some View {
