@@ -1,0 +1,38 @@
+SeaReader Android Release 候选包实跑，2026-12-06
+应用源码 89e899e848357e03200cd34651df907e3b845648
+未签名 APK SHA-256 b1e18e861f49ee21c4b144327a6833afa3e1915e5726834036e2bc4705400b47
+Android 14（API 34）AOSP arm64 独立平板模拟器，2560 × 1600。
+同一 APK 以一次性证书测试签名后安装。对比签名前后 637 个应用文件的 SHA-256，全部相同。
+安装报告版本 0.1.0，应用不可调试。仪器测试单独编译及签名。
+固定 RTL EPUB 和多语言测试由 LibraryTestRunner 执行，样本来自 multilingual_fixtures.py。
+交换检查另用同一应用运行临时仪器测试，样本为仓库中 epub-exchange/en.epub 和 from-ios.json。
+
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
+
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source
+
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px
+
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 66ms handled=true; 2@1128,760 92ms handled=true; 2@1431,760 117ms handled=true; 2@1733,760 142ms handled=true; 1@2036,760 167ms handled=true]
+
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_RESULT: stream=PASS: iOS EPUB context imported into Android Release, restored progress and bookmark at (7, 339), duplicate import kept one bookmark, re-export preserved chapter context
+INSTRUMENTATION_CODE: -1
