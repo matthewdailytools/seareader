@@ -32,3 +32,11 @@ PASS ko.txt reopened at its closing marker.
 PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.
 Verified portable archive SHA-256 c85e7bca42fb4a00a535a4d7646d4fdd1099342615ccec7a33b094f4f5d7c0f6 and 184920456 bytes.
 The first-attempt timeout did not reproduce in the rerun. Its cause remains unverified.
+
+Windows Korean and Arabic printed TXT directory, 2026-12-07 local time
+Application source 0e632e5c745491661de4db8274507d66f4c5e32d
+GitHub Actions run 47677112429, job 146169367349, conclusion success.
+Windows Server 2025 packaged reader opens both books from the library.
+For Korean and Arabic, the native directory contains two body headings and their exact UTF-16 offsets. Selecting the first chapter paints the Markdown heading in the body, and Return paints the opening directory label again. The Arabic fixture uses an Arabic-Indic chapter number and doubled spacing in the printed index label.
+PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.
+Verified portable archive SHA-256 6ae8c2cca324a81fc457f49804770e8172926f818e4fb52f6e9465329c8cb6c5 and 184921799 bytes.

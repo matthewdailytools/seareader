@@ -44,6 +44,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 - 本地 iOS/iPadOS 未签名应用 ZIP SHA-256 `5ddf87d1a9fa184383c5370bc4984dfa39ec3785fe277b79ce99f904e14be53f`，未签名 IPA SHA-256 `c93ae7adfdf1242ea2f267195d3f360059b544469eb7d818130dcb291083fd22`。归档内 18 个应用文件逐字节一致，主应用与分享扩展均为 arm64、最低系统 18.0。
 - 本地 Android APK SHA-256 `ac87fcaa51f3e296daa78336422d326981720f9bd37bb975ad56e5362d716036`，AAB SHA-256 `e83bf8f095cc5e4ed22552fe7f3ad74a7d210325b57576436dc2b4f95fe194da`。两份归档的完整性与 APK 16 KB 打包对齐通过。Release lint 为 0 错误、113 项警告。真机及正式签名安装待验收。
 
+- Windows 原生阅读器也补齐韩文及阿拉伯文 TXT 卷首目录。两份样书均从书库打开，验证目录只含正文章节，点选后读区显示 Markdown 标题，返回后再次看到卷首标签。十二份共享多语言样书一并复跑通过。[Windows 桌面实测](https://github.com/matthewdailytools/seareader/actions/runs/47677112429/job/146169367349)
+
 ### Android 英文 TXT 目录数字与正文过滤（2026-12-07）
 
 - 对照 Windows/macOS 规则核对数字及标题后缀。旧版把 `Chapter IIV`、`Chapter 8 describes the crossing.` 和 `Epilogue starts here in the original.` 列入目录。修复后排除这三行，保留全角数字 `Book ２`、小写罗马数字 `Chapter ix` 以及 `Section IV`。同一 TXT 样本核对卷、章、节的层级、六个原文 UTF-16 偏移和从卷首目录跳到正文再返回。 Android 8.0 和 15 在测试签名的 Release 上均通过专项、通用原生回归和十二份多语言样书。
