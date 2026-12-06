@@ -132,7 +132,8 @@ final class MultilingualReadingTests: XCTestCase {
                 word = opening.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 12))
             }
             word.press(forDuration: 1)
-            let highlight = app.buttons["高亮所选文字"].firstMatch
+            // UIKit exposes horizontal selection actions as menu items on iOS 18.
+            let highlight = app.descendants(matching: .any).matching(identifier: "高亮所选文字").firstMatch
             for _ in 0..<3 where !highlight.waitForExistence(timeout: 2) {
                 let more = app.buttons.matching(NSPredicate(format: "label IN %@", ["Forward", "Next", "前进", "進む"])).firstMatch
                 if !more.exists { break }

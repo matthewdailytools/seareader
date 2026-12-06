@@ -310,3 +310,59 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4 页，共 10 页，Chapter 1: Low Tide back=第 1–2 页，共 10 页，Chapter 1: Low Tide
 Both LTR-spine books go forward on the right edge even when CSS starts the columns on the right. The RTL Japanese and Arabic EPUBs and the English TXT were rerun. Both profiles exited successfully.
+
+2026-12-07 iOS/iPadOS native horizontal selection and page edges on 18.1 and 26.4
+UIKit 18.1 exposes the native highlight action as a menu item; the test now matches its accessibility title across element types.
+Reproduced on iOS 18.1: tapping the forward edge with active Arabic EPUB selection advanced to page 2.
+A range-only guard passed 18.1 but consumed a later tap on 26.4 because the native menu can dismiss while a selected range remains. A menu-only guard on 18.1 still let the selection tap advance. The final guard checks the focused range on 18.1 and also requires the live selection menu on iOS 26.
+Reproduce: python3 -B native/tests/verify_apple_multilingual.py --direction-only [--runtime RUNTIME]
+18.1
+iPhone 16 Pro imported 5 files with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-lr-ltr.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-lr-ltr.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-rl-ltr.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-rl-ltr.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 2 页，共 16 页，الفصل الأول: ضباب الصباح back=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 2 页，共 16 页，Chapter 1: Low Tide back=第 1 页，共 16 页，Chapter 1: Low Tide
+iPad Pro 11-inch (M4) imported 5 files with matching SHA-256
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-lr-ltr.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-lr-ltr.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-rl-ltr.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-rl-ltr.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح back=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4 页，共 10 页，Chapter 1: Low Tide back=第 1–2 页，共 10 页，Chapter 1: Low Tide
+26.4
+iPhone 16 Pro imported 5 files with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-lr-ltr.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-lr-ltr.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-rl-ltr.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-rl-ltr.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 2 页，共 16 页，الفصل الأول: ضباب الصباح back=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 2 页，共 16 页，Chapter 1: Low Tide back=第 1 页，共 16 页，Chapter 1: Low Tide
+iPad Pro 11-inch (M4) imported 5 files with matching SHA-256
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-lr-ltr.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-lr-ltr.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-rl-ltr.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-rl-ltr.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح back=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4 页，共 10 页，Chapter 1: Low Tide back=第 1–2 页，共 10 页，Chapter 1: Low Tide
+26.4 iPhone verified the menu-aware branch before adding the 18.1 fallback. The first 26.4 iPad run hit an XCTest termination timeout; the iPad rerun passed using the final build.
+SeaReader-iOS-0.1.0-unsigned.app.zip SHA-256 41c5948c66ce554d8140667f15a6e7915ffb98bc821f2a7f2067f853e0c4e5e5
+SeaReader-unsigned.ipa SHA-256 1f0a2bdb9a609949672842b3c5c72d26d859678d232906869371825d4c32a09c
+Unsigned device build: 18 archive files match byte for byte; both executables are arm64, platform IOS and deployment target 18.0.

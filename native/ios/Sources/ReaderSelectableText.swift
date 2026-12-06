@@ -420,6 +420,7 @@ struct ReaderSelectableText: UIViewRepresentable {
 
     final class ReaderTextView: UITextView {
         var readerKeyActions: MobileReaderKeyActions?
+        var selectionMenuVisible = false
 
         override var keyCommands: [UIKeyCommand]? {
             readerKeyActions?.addingCommands(to: super.keyCommands, action: #selector(handleReaderKey(_:)))
@@ -446,6 +447,14 @@ struct ReaderSelectableText: UIViewRepresentable {
             case .footnote: title = "查看脚注"
             }
             return UIAction(title: title) { _ in onLink(destination) }
+        }
+
+        func textView(_ textView: UITextView, willPresentEditMenuWith animator: any UIEditMenuInteractionAnimating) {
+            (textView as? ReaderTextView)?.selectionMenuVisible = textView.selectedRange.length > 0
+        }
+
+        func textView(_ textView: UITextView, willDismissEditMenuWith animator: any UIEditMenuInteractionAnimating) {
+            (textView as? ReaderTextView)?.selectionMenuVisible = false
         }
 
         func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
@@ -501,6 +510,19 @@ final class MobileTextViewportNavigator {
     func register(_ view: UITextView, chapter: Int, range: NSRange) {
         blocks = blocks.filter { $0.value.view != nil }
         blocks[ObjectIdentifier(view)] = Block(chapter: chapter, range: range, view: view)
+    }
+
+    func dismissActiveSelection() -> Bool {
+        guard let view = blocks.values.compactMap({ $0.view as? ReaderSelectableText.ReaderTextView }).first(where: {
+            guard $0.window != nil, $0.isFirstResponder, $0.selectedRange.length > 0 else { return false }
+            // On iOS 26 UIKit can close the menu and keep the previous selected range.
+            if #available(iOS 26, *) { return $0.selectionMenuVisible }
+            return true
+        }) else { return false }
+        view.selectionMenuVisible = false
+        view.selectedTextRange = nil
+        view.resignFirstResponder()
+        return true
     }
 
     func visiblePosition(in page: MobilePage, retaining anchor: ReadingPosition? = nil) -> ReadingPosition? {

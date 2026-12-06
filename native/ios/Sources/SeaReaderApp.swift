@@ -1891,6 +1891,7 @@ struct MobileReader: View {
                                                             bothAdvance: bothEdgesAdvance)
                             let isCenter = (0.33...0.67).contains(tap.location.x / max(1, frame.size.width))
                             guard direction != nil || isCenter else { return }
+                            if direction != nil, textViewportNavigator.dismissActiveSelection() { return }
                             let performTap = {
                                 if let direction { move(direction, layout: layout, finishAtBoundary: true) }
                                 else { toggleReadingTools() }
