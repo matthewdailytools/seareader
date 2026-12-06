@@ -47,3 +47,38 @@ Pixel Tablet Android 14, explicit Single Page
 STUDY CARDS PASS mobile-epub-glossary-vertical.epub pages=1→2→1
 STUDY CARDS PASS mobile-epub-glossary-fixed.epub pages=1→2→1
 Imported both EPUBs using the system file picker. Verified all three terms and their order, the multi-paragraph definition, forward/backward card navigation, reset to the term side, and the original-text jump and return.
+
+2026-12-07 Android Release multilingual matrix
+Source 46852e8bf1943ceae98c34557ae68f0b49648534
+python3 -B native/tests/verify_android_multilingual.py
+Release APK SHA-256 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905
+
+phone android-35
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 6/11, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 9/17, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 8/14, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 6/11, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 6/11, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, left edge advances and right edge returns
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@467,1194 184ms handled=true; 2@601,1194 233ms handled=true; 2@725,1194 293ms handled=true; 1@849,1194 329ms handled=true]
+
+tablet android-34
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, left edge advances and right edge returns
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, left edge advances and right edge returns, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 81ms handled=true; 2@1128,760 119ms handled=true; 2@1431,760 149ms handled=true; 2@1733,760 177ms handled=true; 1@2036,760 203ms handled=true]
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
+All profiles exited successfully.
