@@ -82,3 +82,23 @@ PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rend
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, left edge advances and right edge returns, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 81ms handled=true; 2@1128,760 119ms handled=true; 2@1431,760 149ms handled=true; 2@1733,760 177ms handled=true; 1@2036,760 203ms handled=true]
 PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
 All profiles exited successfully.
+
+2026-12-07 Android 8.0 minimum supported OS multilingual matrix
+Source 6af085b66936fbd6f4201e4618df029f22c421c8
+python3 -B native/tests/verify_android_multilingual.py --device api26
+Release APK SHA-256 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905
+Testing api26 android-26
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 13/25, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 11/20, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, left edge advances and right edge returns
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 28ms handled=true; 2@478,923 53ms handled=true; 2@601,923 78ms handled=true; 2@725,923 106ms handled=true; 1@849,923 132ms handled=true]
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
