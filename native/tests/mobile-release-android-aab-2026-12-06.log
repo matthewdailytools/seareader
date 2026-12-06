@@ -1,0 +1,49 @@
+SeaReader Android Release AAB 拆分安装与阅读验收，2026-12-06
+应用源码 89e899e848357e03200cd34651df907e3b845648
+AAB SHA-256 73a2674e14956687302a588ce35f378af3753cc9c49e7d643090eaa1436c54e4
+
+bundletool 1.17.2 validate、build-apks、install-apks 成功。
+使用本机 Gradle 缓存中的 bundletool、AAPT2 与依赖，通过一次性 QA 证书签名拆分包。
+Android 14 平板 2560 × 1600，匹配 base-master_2、arm64-v8a、xhdpi。
+Android 8.0 手机 1080 × 1920，匹配 base-master、arm64-v8a、xxhdpi。
+在三个独立模拟器上，从设备侧计算已安装 APK 的 SHA-256，与 APKS 内的对应文件一致。
+run-as 验证三个模拟器上安装的 Release 应用均不可调试。
+测试范围为 bundletool 本地分发。Google Play 签名和实体设备未参与测试。
+
+Android 14 平板
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 50ms handled=true; 2@1128,760 75ms handled=true; 2@1431,760 102ms handled=true; 2@1733,760 128ms handled=true; 1@2036,760 154ms handled=true]
+PASS: 12 multilingual TXT and EPUB reader sessions
+
+Android 8.0 手机，AOSP 镜像无有效 WebView 提供程序
+多语言测试 11/12。日文 EPUB 的完整竖排用例在等待设备页码时超时。专用回退用例通过。
+PASS: absent WebView provider displays selectable original Japanese and advances to the next chapter
+
+Android 8.0 手机，Google APIs 镜像，WebView 58.0.3029.125
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 2/20, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 2/25, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 11/20, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 2/20, rendered ending and returned to source
+FAIL: ja-vertical.epub java.lang.IllegalStateException: Measured reader view did not settle
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 56ms handled=true; 2@478,923 82ms handled=true; 2@601,923 113ms handled=true; 2@725,923 142ms handled=true; 1@849,923 169ms handled=true]
+
+单独复现日文 EPUB。第 9／16 页重开后，选择第 16 页，等待后显示第 15／28 页。
+诊断在阅读器、跳页对话框和确认后分别采样阅读区。宽度均为 1028 像素，高度依次为 1468、1468、843 像素。
+确认后系统报告输入法仍可见。开头、第二页、第二章原文和重开步骤已通过。末页和返回步骤未通过。
