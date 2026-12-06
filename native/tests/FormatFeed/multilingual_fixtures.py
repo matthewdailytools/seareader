@@ -105,9 +105,16 @@ def epub_entries(sample: Sample) -> dict[str, str]:
     return entries
 
 
-def write_epub(target: Path, sample: Sample) -> None:
+def write_epub(target: Path, sample: Sample, *, mixed_default_direction: bool = False) -> None:
     with ZipFile(target / f"{sample.name}.epub", "w") as book:
-        for name, content in epub_entries(sample).items():
+        entries = epub_entries(sample)
+        if mixed_default_direction:
+            entries["EPUB/package.opf"] = entries["EPUB/package.opf"].replace(
+                f' page-progression-direction="{sample.page_progression}"', "", 1)
+            entries["EPUB/chapter-1.xhtml"] = xhtml(
+                sample.headings[0], "".join(f"<p>{escape(text)}</p>" for text in paragraphs(sample, 1)),
+                sample, stylesheet=False)
+        for name, content in entries.items():
             info = ZipInfo(name, date_time=(2026, 12, 6, 0, 0, 0))
             compression = ZIP_STORED if name == "mimetype" else ZIP_DEFLATED
             book.writestr(info, content.encode("utf-8"), compress_type=compression)
@@ -116,6 +123,7 @@ def write_epub(target: Path, sample: Sample) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--mixed-default-direction", action="store_true", help="Add an EPUB with horizontal and vertical chapters and an implicit spine direction")
     parser.add_argument("--direction-variants", action="store_true", help="Add Japanese EPUBs with LTR spines")
     args = parser.parse_args()
     target = args.directory
@@ -138,6 +146,10 @@ def main() -> None:
             json.dumps([asdict(variant) for variant in variants], ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
+    if args.mixed_default_direction:
+        japanese = next(sample for sample in SAMPLES if sample.name == "ja-vertical")
+        write_epub(target, replace(japanese, name="ja-mixed-default", title="港の章方向日誌"),
+                   mixed_default_direction=True)
     (target / "manifest.json").write_text(json.dumps([asdict(sample) for sample in SAMPLES], ensure_ascii=False, indent=2) + "\n",
                                           encoding="utf-8")
 

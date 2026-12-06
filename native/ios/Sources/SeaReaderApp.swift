@@ -1887,7 +1887,7 @@ struct MobileReader: View {
                             guard !blocksPinchCompanions, !hasVerticalSelection, fixedZoom <= 1, pdfSelectionText.isEmpty,
                                   pdfSelection.isEmpty, panel == nil else { return }
                             let direction = layout.edgeTurn(at: tap.location.x, width: frame.size.width,
-                                                            rightToLeft: document.rightToLeft,
+                                                            rightToLeft: pageTurnIsRightToLeft(in: document),
                                                             bothAdvance: bothEdgesAdvance)
                             let isCenter = (0.33...0.67).contains(tap.location.x / max(1, frame.size.width))
                             guard direction != nil || isCenter else { return }
@@ -3694,6 +3694,7 @@ struct MobileReader: View {
         } else {
             GeometryReader { frame in
                 let visible = pages.visible(layout, from: position, landscape: fixedSpreadLandscape)
+                let rightToLeft = pageTurnIsRightToLeft(in: document)
                 let hasScrollableVerticalLeaf = visible.contains {
                     let chapter = pages.entries[$0].chapter
                     return document.chapters[chapter].writingMode != .horizontal &&
@@ -3703,15 +3704,15 @@ struct MobileReader: View {
                     ? measuredTextLayout?.leafSize : nil
                 ScrollView {
                     HStack(alignment: .top, spacing: 1) {
-                        if document.rightToLeft, let blankLeaf {
+                        if rightToLeft, let blankLeaf {
                             Color.clear.frame(width: blankLeaf.width, height: blankLeaf.height).accessibilityHidden(true)
                         }
-                        ForEach(document.rightToLeft ? Array(visible.reversed()) : Array(visible), id: \.self) { index in
+                        ForEach(rightToLeft ? Array(visible.reversed()) : Array(visible), id: \.self) { index in
                             leaf(index, document: document, pages: pages, verticalHeight: frame.size.height, layout: layout)
                                 .frame(width: measuredTextLayout?.leafWidth)
                                 .frame(maxWidth: .infinity)
                         }
-                        if !document.rightToLeft, let blankLeaf {
+                        if !rightToLeft, let blankLeaf {
                             Color.clear.frame(width: blankLeaf.width, height: blankLeaf.height).accessibilityHidden(true)
                         }
                     }
@@ -3836,10 +3837,22 @@ struct MobileReader: View {
         saveReaderPosition()
     }
 
+    private func pageTurnIsRightToLeft(in document: ReaderDocument) -> Bool {
+        if let authoredDirection = document.epubPageProgressionRightToLeft { return authoredDirection }
+        if let pages, pages.entries.indices.contains(position) {
+            switch document.chapters[pages.entries[position].chapter].writingMode {
+            case .verticalRightToLeft: return true
+            case .verticalLeftToRight: return false
+            case .horizontal: break
+            }
+        }
+        return document.rightToLeft
+    }
+
     private func pageSwipe(_ document: ReaderDocument, layout: MobileReaderLayout, allowsTurning: Bool) -> some Gesture {
         DragGesture(minimumDistance: 45).onEnded { value in
             guard !blocksPinchCompanions else { return }
-            if let direction = layout.swipeTurn(value.translation, rightToLeft: document.rightToLeft,
+            if let direction = layout.swipeTurn(value.translation, rightToLeft: pageTurnIsRightToLeft(in: document),
                                                 allowsTurning: allowsTurning) {
                 move(direction, layout: layout, finishAtBoundary: true)
             }
@@ -4177,7 +4190,8 @@ struct MobileReader: View {
         }
         let motion = turnMotion.resolve(layout: layout, reduceMotion: reduceMotion)
         if motion != .none {
-            let physicalDirection = document?.rightToLeft == true ? -direction : direction
+            let rightToLeft = document.map { pageTurnIsRightToLeft(in: $0) } ?? false
+            let physicalDirection = rightToLeft ? -direction : direction
             var transaction = Transaction(animation: nil)
             transaction.disablesAnimations = true
             withTransaction(transaction) {

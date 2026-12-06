@@ -101,6 +101,7 @@ final class MultilingualReadingTests: XCTestCase {
             return try XCTUnwrap(visibleText())
         }
         for (name, title, marker, format, rightToLeft) in [
+            ("ja-mixed-default", "港の章方向日誌", "第二章の最初の行。", "EPUB", true),
             ("ja-vertical-lr-ltr", "港の縦書き日誌 (vertical-lr)", "日本語の読み始め。", "EPUB", false),
             ("ja-vertical-rl-ltr", "港の縦書き日誌 (vertical-rl)", "日本語の読み始め。", "EPUB", false),
             ("ja-vertical", "港の縦書き日誌", "日本語の読み始め。", "EPUB", true),
@@ -112,7 +113,20 @@ final class MultilingualReadingTests: XCTestCase {
             let predicate = "label CONTAINS %@ AND label CONTAINS %@" +
                 (name == "ja-vertical" ? " AND NOT (label CONTAINS '(vertical-')" : "")
             tap(app.buttons.matching(NSPredicate(format: predicate, title, format)).firstMatch)
-            let first = waitForFolio { $0.hasPrefix(facing ? "第 1–2 页，共 " : "第 1 页，共 ") }
+            let cover = waitForFolio { $0.hasPrefix(facing ? "第 1–2 页，共 " : "第 1 页，共 ") }
+            let mixed = name == "ja-mixed-default"
+            let secondChapter = "第二章 夜の灯"
+            let first: String
+            if mixed {
+                tap(app.buttons["阅读工具"].firstMatch)
+                tap(app.buttons["目录"].firstMatch)
+                tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", secondChapter)).firstMatch)
+                let closeDirectory = app.buttons["关闭目录"].firstMatch
+                if closeDirectory.exists { closeDirectory.tap() }
+                first = waitForFolio { $0.contains(secondChapter) }
+            } else {
+                first = cover
+            }
             let opening = try waitForOpening(marker)
 
             let y = app.frame.height * 0.52
@@ -123,7 +137,7 @@ final class MultilingualReadingTests: XCTestCase {
             let back = rightToLeft ? right : left
             let word: XCUICoordinate
             switch name {
-            case "ja-vertical", "ja-vertical-lr-ltr", "ja-vertical-rl-ltr":
+            case "ja-mixed-default", "ja-vertical", "ja-vertical-lr-ltr", "ja-vertical-rl-ltr":
                 word = opening.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             case "ar-rtl":
                 word = opening.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0))
@@ -149,7 +163,16 @@ final class MultilingualReadingTests: XCTestCase {
             print("APPLE_MULTILINGUAL_SELECTION_EDGE_PASS \(filename)")
 
             forward.tap()
-            let second = waitForFolio { $0.hasPrefix(facing ? "第 3–4 页，共 " : "第 2 页，共 ") }
+            let second = waitForFolio { value in
+                if mixed {
+                    func pageNumber(_ folio: String) -> Int? {
+                        folio.split(separator: " ").dropFirst().first.flatMap { Int($0.prefix(while: \.isNumber)) }
+                    }
+                    guard let old = pageNumber(first), let new = pageNumber(value) else { return false }
+                    return new > old && value.contains(secondChapter)
+                }
+                return value.hasPrefix(facing ? "第 3–4 页，共 " : "第 2 页，共 ")
+            }
             back.tap()
             _ = waitForFolio { $0 == first }
             _ = try waitForOpening(marker)

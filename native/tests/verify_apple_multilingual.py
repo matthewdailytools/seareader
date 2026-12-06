@@ -51,7 +51,7 @@ def prepare_project(work, *, direction_variants=False):
     samples = work / "samples"
     command = [sys.executable, "-B", str(ROOT / "native/tests/FormatFeed/multilingual_fixtures.py"), str(samples)]
     if direction_variants:
-        command.append("--direction-variants")
+        command.extend(["--direction-variants", "--mixed-default-direction"])
     subprocess.run(command, check=True)
     generated = ios / "UITests/Generated"
     generated.mkdir(exist_ok=True)
@@ -183,14 +183,14 @@ def main():
         work = Path(directory).resolve()
         ios, fixtures = prepare_project(work, direction_variants=args.mode == "direction")
         samples = sorted(path for path in fixtures.iterdir() if path.suffix in (".txt", ".epub"))
-        if len(samples) != (14 if args.mode == "direction" else 12):
+        if len(samples) != (15 if args.mode == "direction" else 12):
             raise RuntimeError("Unexpected number of multilingual sample files")
         if args.mode == "highlights":
             samples = [sample for sample in samples if sample.stem == "en"]
         if args.mode == "big5":
             samples = [fixtures / "zh-hant-big5.txt"]
         if args.mode == "direction":
-            samples = [fixtures / name for name in ("ja-vertical.epub", "ja-vertical-lr-ltr.epub",
+            samples = [fixtures / name for name in ("ja-mixed-default.epub", "ja-vertical.epub", "ja-vertical-lr-ltr.epub",
                                                      "ja-vertical-rl-ltr.epub", "ar-rtl.epub", "en.txt")]
         if args.mode == "large-text":
             samples = [sample for sample in samples if sample.stem in ("en", "zh-hant-big5", "ar-rtl")]
