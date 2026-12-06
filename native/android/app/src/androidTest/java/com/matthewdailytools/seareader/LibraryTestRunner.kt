@@ -1908,7 +1908,13 @@ class LibraryTestRunner : Instrumentation() {
             if (selector == "all") verifyUnambiguousLegacyMultilingualEncodings()
             for (sample in samples) for (extension in formats) {
                 val name = sample.getString("name")
-                val result = runCatching { verifyMultilingualReader(sample, extension) }
+                val result = runCatching {
+                    val reading = verifyMultilingualReader(sample, extension)
+                    if (directionVariants) {
+                        verifyVerticalSelectionAtPageEdge(name, sample.getString("epub_writing"), forwardOnLeft = false)
+                        "$reading, selection dismissed before page turn"
+                    } else reading
+                }
                 val report = if (result.isSuccess) "PASS: $name.$extension ${result.getOrThrow()}"
                     else "FAIL: $name.$extension ${result.exceptionOrNull()?.stackTraceToString()}"
                 reports.add(report)
@@ -2082,13 +2088,18 @@ class LibraryTestRunner : Instrumentation() {
         return "$side edge tap at ($x, $y)$state"
     }
 
-    private fun verifyVerticalSelectionAtPageEdge(): String {
-        val name = "ja-vertical"
+    private fun verifyVerticalSelectionAtPageEdge(
+        name: String = "ja-vertical", writing: String = "vertical-rl", forwardOnLeft: Boolean = true
+    ): String {
         val source = uniqueEpubFixture("multilingual/$name.epub")
         withResumedTestBook("$name.epub", source, "OFF", ReaderLayout.SINGLE) { activity ->
             multilingualFolio(activity, 1)
-            multilingualVertical(activity, "日本語の読み始め。")
-            val web = waitForReaderView(activity) { it as? android.webkit.WebView }
+            multilingualVertical(activity, "日本語の読み始め。", writing = writing)
+            val web = waitForReaderView(activity, "stable vertical WebView before selecting text") {
+                val leaf = it as? android.webkit.WebView ?: return@waitForReaderView null
+                val isReady = leaf.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
+                leaf.takeIf { isReady.invoke(it) == true }
+            }
             val selection = web.javaClass.getDeclaredField("selectionActive").apply { isAccessible = true }
             val origin = IntArray(2)
             val point = java.util.concurrent.atomic.AtomicReference<String>()
@@ -2096,17 +2107,29 @@ class LibraryTestRunner : Instrumentation() {
             val script = """
                 (() => {
                     const range = document.createRange();
+                    const viewport = window.visualViewport || { offsetLeft: 0, offsetTop: 0,
+                        width: innerWidth, height: innerHeight };
+                    let best = null;
+                    let distance = Infinity;
                     for (const span of document.querySelectorAll('span[data-source]')) {
                         const node = span.firstChild;
                         if (!node || node.nodeType !== Node.TEXT_NODE || !node.length) continue;
                         range.setStart(node, 0);
                         range.setEnd(node, 1);
                         const box = range.getBoundingClientRect();
-                        if (box.left > 30 && box.right < innerWidth - 30 && box.top > 30 && box.bottom < innerHeight - 30) {
-                            return [(box.left + box.right) / 2 / innerWidth, (box.top + box.bottom) / 2 / innerHeight];
+                        const x = (box.left + box.right) / 2;
+                        const y = (box.top + box.bottom) / 2;
+                        const rx = (x - viewport.offsetLeft) / viewport.width;
+                        const ry = (y - viewport.offsetTop) / viewport.height;
+                        if (rx <= 0.08 || rx >= 0.92 || ry <= 0.08 || ry >= 0.92 ||
+                            !span.contains(document.elementFromPoint(x, y))) continue;
+                        const score = Math.abs(rx - 0.5) + Math.abs(ry - 0.5);
+                        if (score < distance) {
+                            distance = score;
+                            best = [rx, ry];
                         }
                     }
-                    return null;
+                    return best;
                 })()
             """.trimIndent()
             runOnMainSync {
@@ -2119,13 +2142,15 @@ class LibraryTestRunner : Instrumentation() {
             val y = (origin[1] + web.height * coordinates.getDouble(1)).toInt()
             val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 700")
             android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
-            waitForReaderView(activity) { view -> view.takeIf { view === web && selection.getBoolean(web) } }
-            tapMultilingualPageEdge(activity, left = true, vertical = true)
+            waitForReaderView(activity, "active selection after long press at ($x, $y)") {
+                it.takeIf { it === web && selection.getBoolean(web) }
+            }
+            val dismissalTap = tapMultilingualPageEdge(activity, left = forwardOnLeft, vertical = true)
             waitForIdleSync()
-            check(multilingualFolio(activity).first == 1) { "A page-edge tap turned the page during text selection" }
+            check(multilingualFolio(activity).first == 1) { "$dismissalTap turned the page during text selection" }
             waitForReaderView(activity) { view -> view.takeIf { view === web && !selection.getBoolean(web) } }
-            tapMultilingualPageEdge(activity, left = true, vertical = true)
-            multilingualFolio(activity, 2)
+            val forwardTap = tapMultilingualPageEdge(activity, left = forwardOnLeft, vertical = true)
+            multilingualFolio(activity, 2, after = forwardTap)
         }
         return "PASS: a real long press selected Japanese vertical text; the edge tap dismissed selection, then advanced"
     }

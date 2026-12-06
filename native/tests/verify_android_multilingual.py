@@ -348,6 +348,10 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             filenames = re.findall(r"^PASS: (\S+\.(?:txt|epub)) ", output, re.MULTILINE)
             if sorted(filenames) != sorted(samples):
                 raise RuntimeError(f"{key} did not pass every sample exactly once")
+            if direction_only:
+                selection = re.findall(r"^PASS: (\S+\.epub) .*selection dismissed before page turn$", output, re.MULTILINE)
+                if sorted(selection) != sorted(samples):
+                    raise RuntimeError(f"{key} did not pass selection dismissal on both EPUBs")
             if key == "tablet" and not direction_only:
                 output = instrument(adb, "-e", "fixed_authored_spreads_only", "true")
                 if "PASS: authored RTL cover" not in output:

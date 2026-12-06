@@ -162,3 +162,16 @@ PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened
 PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, right edge advances and left edge returns
 INSTRUMENTATION_CODE: -1
 Neither the earlier Android 15 edge-turn timeout nor the missing Return to Previous Location control reproduced on these runs. No reader source changes were made.
+
+2026-12-07 Android LTR vertical EPUB text selection at page edges
+python3 -B native/tests/verify_android_multilingual.py --device PROFILE --direction-only --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+Testing api26 android-26
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+Testing tablet android-34
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+Testing phone android-35
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+Initial tablet automation missed text selection on both books. Revised tests wait for the WebView visual state and long press a hit-tested visible glyph. Both reruns passed; the same test passed on API 26 and API 35. Reader code unchanged.
