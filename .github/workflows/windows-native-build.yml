@@ -76,6 +76,8 @@ jobs:
           Start-Transcript -LiteralPath $transcript
           try {
             ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyMultilingual
+            $sample = Join-Path $env:SEAREADER_MULTILINGUAL_FIXTURES 'en.epub'
+            "WINDOWS_EPUB_SOURCE_BASE64 $([Convert]::ToBase64String([IO.File]::ReadAllBytes($sample)))"
           } finally {
             Stop-Transcript
           }
@@ -86,6 +88,7 @@ jobs:
           path: |
             ${{ runner.temp }}/seareader-windows-multilingual.txt
             ${{ runner.temp }}/seareader-windows-epub-exchange.json
+            ${{ runner.temp }}/seareader-multilingual/en.epub
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v6
