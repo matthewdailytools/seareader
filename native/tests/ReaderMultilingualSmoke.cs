@@ -47,89 +47,112 @@ internal static partial class ReaderStartupSpreadSmoke
                 }
             }
         }
-        Require(failures.Count == 0, $"All 12 shared multilingual books passed. Failed: {string.Join(", ", failures)}.");
+        if (failures.Count > 0)
+            throw new InvalidOperationException($"Multilingual reader failures: {string.Join(", ", failures)}.");
+        Console.WriteLine("PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.");
 
         async Task CheckBook(BookEntry book, string key, string marker, string second, string last,
             string encoding, string language, bool epub)
         {
+            var vertical = epub && language == "ja";
+            var rightToLeft = language == "ar";
+            var expectedVerticalPage = -1;
+            double? expectedVerticalOffset = null;
             var reader = MakeReader(book);
             try
             {
                 Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!, $"{key} opens in the packaged native reader.");
-                if (epub && language == "ja")
+                if (vertical)
                 {
                     await CheckVerticalWindow(reader, marker);
+                    await VerifyJapanesePageDirection(reader);
                     await (Task)Call(reader, "ChangeChapterAsync", 1, 0, 0d, null!, false, null!, CancellationToken.None)!;
                     await CheckVerticalWindow(reader, second);
-                    return;
-                }
-
-                var body = Named<RichTextBox>(reader, "TextList");
-                if (!epub && encoding == "big5")
-                {
-                    var initial = Read<TextDocument>(reader, "text");
-                    Console.WriteLine($"{key} automatic code page {initial.EncodingName}; first marker decoded: {initial.Text.Contains(marker, StringComparison.Ordinal)}.");
-                    var picker = Named<ComboBox>(reader, "EncodingPicker");
-                    var legacy = picker.Items.OfType<ComboBoxItem>().Single(item => (string)item.Tag == "gb18030");
-                    var traditional = picker.Items.OfType<ComboBoxItem>().Single(item => (string)item.Tag == "big5");
-                    picker.SelectedItem = legacy;
-                    await Wait(() => Read<TextDocument>(reader, "text").EncodingName == "gb18030", $"{key} selects GB18030", 8);
-                    picker.SelectedItem = traditional;
-                    await Wait(() => Read<TextDocument>(reader, "text").EncodingName == "big5", $"{key} selects Big5", 8);
-                    await CheckPainted(body, marker, key, rightToLeft: false);
-                    Require(initial.Text.Contains(marker, StringComparison.Ordinal) && initial.EncodingName == "big5",
-                        $"{key} automatically identifies this well-disambiguated Big5 sample.");
-                    await (Task)Call(reader, "FlushPositionAsync")!;
-                    var savedPosition = await store.GetPositionAsync(book.Id);
-                    using var saved = JsonDocument.Parse(savedPosition ?? "{}");
-                    Require(saved.RootElement.TryGetProperty("encoding", out var savedEncoding) &&
-                        savedEncoding.GetString() == "big5", $"{key} persists the selected Big5 encoding.");
+                    expectedVerticalPage = await GoToLastJapanesePage(reader);
+                    await CheckVerticalWindow(reader, last);
+                    expectedVerticalOffset = await JapaneseScrollOffset(reader);
                 }
                 else
                 {
-                    await CheckPainted(body, marker, key, rightToLeft: language == "ar");
+                    var body = Named<RichTextBox>(reader, "TextList");
+                    if (!epub && encoding == "big5")
+                        await VerifyBig5Picker(reader, body, book, key, marker);
+                    else
+                        await CheckPainted(body, marker, key, rightToLeft);
+
+                    if (epub)
+                    {
+                        if (rightToLeft) await VerifyArabicPageDirection(reader, body, marker, key);
+                        await (Task)Call(reader, "ChangeChapterAsync", 1, 0, 0d, null!, false, null!, CancellationToken.None)!;
+                    }
+                    else
+                    {
+                        MoveToMarker(reader, second, key);
+                    }
+
+                    await CheckPainted(body, second, key, rightToLeft);
+                    MoveToMarker(reader, last, key);
+                    await CheckPainted(body, last, key, rightToLeft);
                 }
 
-                if (epub)
+                Call(reader, "SaveCurrentPosition");
+                await (Task)Call(reader, "FlushPositionAsync")!;
+                if (vertical)
                 {
-                    if (language == "ar")
-                    {
-                        Require(Read<bool>(Read<object>(reader, "epub"), "RightToLeftPageProgression"),
-                            $"{key} retains the authored right-to-left spine.");
-                        var forward = Named<Button>(reader, "LeftPageEdge");
-                        await Wait(() => forward.IsEnabled && Read<object?>(reader, "textPagination") != null,
-                            $"{key} enables the left forward page edge", 12);
-                        Invoke(forward);
-                        await Wait(() => ReadLeaf(body, 0, Rows(reader, "visibleRows")).FirstOffset > 0,
-                            $"{key} left page edge advances the visible Arabic source", 8);
-                        Invoke(Named<Button>(reader, "RightPageEdge"));
-                        await CheckPainted(body, marker, key, rightToLeft: true);
-                    }
-                    await (Task)Call(reader, "ChangeChapterAsync", 1, 0, 0d, null!, false, null!, CancellationToken.None)!;
-                    await CheckPainted(body, second, key, rightToLeft: language == "ar");
+                    var savedPosition = await store.GetPositionAsync(book.Id);
+                    Require(savedPosition?.StartsWith("native-epub:", StringComparison.Ordinal) == true,
+                        $"{key} persists the source position of its last vertical leaf.");
                 }
-                var source = Read<TextDocument>(reader, "text");
-                var end = source.Text.IndexOf(last, StringComparison.Ordinal);
-                Require(end >= 0, $"{key} preserves its exact closing marker after decoding.");
-                Call(reader, "MoveToText", end, 0d, true, null!, false);
-                await CheckPainted(body, last, key, rightToLeft: language == "ar");
             }
             finally
             {
                 await CloseReader(reader);
             }
 
-            if (!epub && encoding == "big5")
+            var reopened = MakeReader(book);
+            try
             {
-                var reopened = MakeReader(book);
-                try
+                Require(await (Task<bool>)Call(reopened, "OpenDedicatedBookAsync", book)!, $"{key} reopens from the saved book.");
+                if (vertical)
                 {
-                    Require(await (Task<bool>)Call(reopened, "OpenDedicatedBookAsync", book)!, $"{key} reopens after explicit decoding.");
-                    Require(Read<TextDocument>(reopened, "text").EncodingName == "big5", $"{key} reopens with the stored Big5 setting.");
-                    await CheckPainted(Named<RichTextBox>(reopened, "TextList"), last, key, rightToLeft: false);
+                    await CheckVerticalWindow(reopened, last);
+                    Require(Read<int>(reopened, "chapter") == 1 && Read<int>(reopened, "VerticalFirstPage") == expectedVerticalPage &&
+                        Math.Abs(await JapaneseScrollOffset(reopened) - expectedVerticalOffset!.Value) < 1,
+                        $"{key} reopens on the same final chapter, leaf and WebView2 scroll position.");
                 }
-                finally { await CloseReader(reopened); }
+                else
+                {
+                    if (!epub && encoding == "big5")
+                        Require(Read<TextDocument>(reopened, "text").EncodingName == "big5", $"{key} reopens with the stored Big5 setting.");
+                    await CheckPainted(Named<RichTextBox>(reopened, "TextList"), last, key, rightToLeft);
+                }
+                Console.WriteLine($"PASS {key} reopened at its closing marker.");
             }
+            finally
+            {
+                await CloseReader(reopened);
+            }
+        }
+
+        async Task VerifyBig5Picker(MainWindow reader, RichTextBox body, BookEntry book, string key, string marker)
+        {
+            var initial = Read<TextDocument>(reader, "text");
+            Console.WriteLine($"{key} automatic code page {initial.EncodingName}; first marker decoded: {initial.Text.Contains(marker, StringComparison.Ordinal)}.");
+            var picker = Named<ComboBox>(reader, "EncodingPicker");
+            var legacy = picker.Items.OfType<ComboBoxItem>().Single(item => (string)item.Tag == "gb18030");
+            var traditional = picker.Items.OfType<ComboBoxItem>().Single(item => (string)item.Tag == "big5");
+            picker.SelectedItem = legacy;
+            await Wait(() => Read<TextDocument>(reader, "text").EncodingName == "gb18030", $"{key} selects GB18030", 8);
+            picker.SelectedItem = traditional;
+            await Wait(() => Read<TextDocument>(reader, "text").EncodingName == "big5", $"{key} selects Big5", 8);
+            await CheckPainted(body, marker, key, rightToLeft: false);
+            Require(initial.Text.Contains(marker, StringComparison.Ordinal) && initial.EncodingName == "big5",
+                $"{key} automatically identifies this well-disambiguated Big5 sample.");
+            await (Task)Call(reader, "FlushPositionAsync")!;
+            var savedPosition = await store.GetPositionAsync(book.Id);
+            using var saved = JsonDocument.Parse(savedPosition ?? "{}");
+            Require(saved.RootElement.TryGetProperty("encoding", out var savedEncoding) &&
+                savedEncoding.GetString() == "big5", $"{key} persists the selected Big5 encoding.");
         }
 
         MainWindow MakeReader(BookEntry book)
@@ -152,6 +175,88 @@ internal static partial class ReaderStartupSpreadSmoke
             reader.Close();
             await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
         }
+    }
+
+    private static void MoveToMarker(MainWindow reader, string marker, string fixture)
+    {
+        var offset = Read<TextDocument>(reader, "text").Text.IndexOf(marker, StringComparison.Ordinal);
+        Require(offset >= 0, $"{fixture} preserves the exact marker {marker} after decoding.");
+        Call(reader, "MoveToText", offset, 0d, true, null!, false);
+    }
+
+    private static async Task VerifyArabicPageDirection(MainWindow reader, RichTextBox body, string marker, string fixture)
+    {
+        Require(Read<bool>(Read<object>(reader, "epub"), "RightToLeftPageProgression"),
+            $"{fixture} retains the authored right-to-left spine.");
+        var forward = Named<Button>(reader, "LeftPageEdge");
+        await Wait(() => forward.IsEnabled && Read<object?>(reader, "textPagination") != null,
+            $"{fixture} enables the left forward page edge", 12);
+        Invoke(forward);
+        await Wait(() => ReadLeaf(body, 0, Rows(reader, "visibleRows")).FirstOffset > 0,
+            $"{fixture} left page edge advances the visible Arabic source", 8);
+        Invoke(Named<Button>(reader, "RightPageEdge"));
+        await CheckPainted(body, marker, fixture, rightToLeft: true);
+        Console.WriteLine($"PASS {fixture} left edge advances and right edge returns to the opening source.");
+    }
+
+    private static async Task VerifyJapanesePageDirection(MainWindow reader)
+    {
+        var forward = Named<Button>(reader, "LeftPageEdge");
+        var backward = Named<Button>(reader, "RightPageEdge");
+        await Wait(() => VerticalTurnSettled(reader) && forward.IsEnabled &&
+            Read<int>(reader, "VerticalFirstPage") == 0 && JapanesePageCount(reader) > 1,
+            "The first native Japanese page has a forward page to its left", 12);
+        var openingOffset = await JapaneseScrollOffset(reader);
+        Invoke(forward);
+        await Wait(() => VerticalTurnSettled(reader) && Read<int>(reader, "chapter") == 0 &&
+            Read<int>(reader, "VerticalFirstPage") == 1 && backward.IsEnabled,
+            "The left reader edge advances to the next actual Japanese page", 8);
+        var nextOffset = await JapaneseScrollOffset(reader);
+        Require(nextOffset < openingOffset - 20, $"ja-vertical.epub left edge moves WebView2 columns from {openingOffset} to {nextOffset}.");
+        Invoke(backward);
+        await Wait(() => VerticalTurnSettled(reader) && Read<int>(reader, "chapter") == 0 &&
+            Read<int>(reader, "VerticalFirstPage") == 0,
+            "The right reader edge returns to the opening Japanese page", 8);
+        Require(Math.Abs(await JapaneseScrollOffset(reader) - openingOffset) < 1,
+            "ja-vertical.epub right edge restores the opening WebView2 scroll position.");
+    }
+
+    private static async Task<int> GoToLastJapanesePage(MainWindow reader)
+    {
+        var forward = Named<Button>(reader, "LeftPageEdge");
+        await Wait(() => VerticalTurnSettled(reader) && Read<int>(reader, "chapter") == 1 && JapanesePageCount(reader) > 1,
+            "The second Japanese chapter has measured pages", 12);
+        int last = JapanesePageCount(reader) - 1;
+        for (var page = Read<int>(reader, "VerticalFirstPage"); page < last; page++)
+        {
+            if (!forward.IsEnabled) throw new InvalidOperationException("The Japanese forward edge became unavailable before the final page.");
+            Invoke(forward);
+            await Wait(() => VerticalTurnSettled(reader) && Read<int>(reader, "chapter") == 1 &&
+                Read<int>(reader, "VerticalFirstPage") == page + 1,
+                $"The actual left edge advances to Japanese chapter two page {page + 2}", 8);
+        }
+        Require(Read<int>(reader, "VerticalFirstPage") == last && !forward.IsEnabled,
+            $"ja-vertical.epub reaches terminal native chapter-two page {last + 1}.");
+        return last;
+    }
+
+    private static bool VerticalTurnSettled(MainWindow reader) => Read<bool>(reader, "HasVerticalEpub") &&
+        !Read<bool>(reader, "turningPage") && !Read<bool>(reader, "moving") && !Read<bool>(reader, "verticalReflowing");
+
+    private static int JapanesePageCount(MainWindow reader) => Read<object?>(reader, "verticalState") is { } state &&
+        Read<bool>(state, "HasMeasuredPages") ? Read<int>(state, "PageCount") : 0;
+
+    private static async Task<double> JapaneseScrollOffset(MainWindow reader)
+    {
+        var result = (Task<string>)Call(JapaneseBrowser(reader), "ExecuteScriptAsync", "document.scrollingElement.scrollLeft")!;
+        return JsonSerializer.Deserialize<double>(await result.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    private static object JapaneseBrowser(MainWindow reader)
+    {
+        var view = Descendants(Read<ContentControl>(reader, "ActiveVerticalEpubHost"))
+            .First(element => element.GetType().Name == "WebView2CompositionControl");
+        return Read<object>(view, "CoreWebView2");
     }
 
     private static async Task CheckPainted(RichTextBox body, string marker, string fixture, bool rightToLeft)
@@ -194,9 +299,7 @@ internal static partial class ReaderStartupSpreadSmoke
             return host.IsVisible && Descendants(host).Any(element => element.GetType().Name == "WebView2CompositionControl" &&
                 Read<object?>(element, "CoreWebView2") != null);
         }, "The native Japanese WebView2 is ready.", 15);
-        var view = Descendants(Read<ContentControl>(reader, "ActiveVerticalEpubHost"))
-            .First(element => element.GetType().Name == "WebView2CompositionControl");
-        var browser = Read<object>(view, "CoreWebView2");
+        var browser = JapaneseBrowser(reader);
         var needle = JsonSerializer.Serialize(marker);
         var script = $$"""
             (() => {
