@@ -64,6 +64,7 @@ class LibraryTestRunner : Instrumentation() {
     private var multilingualFormat: String? = null
     private var multilingualDirectSwipe = false
     private var multilingualTraceSwipe = false
+    private var argumentsForMixedFacing = false
     private var requireFolioKeyboard = false
     private var readingGuideOnly = false
     private var epubLinkAccessibilityOnly = false
@@ -110,6 +111,7 @@ class LibraryTestRunner : Instrumentation() {
         multilingualFormat = arguments?.getString("multilingual_format")
         multilingualDirectSwipe = arguments?.getString("multilingual_direct_swipe") == "true"
         multilingualTraceSwipe = arguments?.getString("multilingual_trace_swipe") == "true"
+        argumentsForMixedFacing = arguments?.getString("multilingual_mixed_facing") == "true"
         requireFolioKeyboard = arguments?.getString("require_folio_keyboard") == "true"
         readingGuideOnly = arguments?.getString("reading_guide_only") == "true"
         epubLinkAccessibilityOnly = arguments?.getString("epub_link_accessibility_only") == "true"
@@ -1956,6 +1958,13 @@ class LibraryTestRunner : Instrumentation() {
                     { "FAIL: $name ${it.stackTraceToString()}" })
                 reports.add(report)
                 sendStatus(1, Bundle().apply { putString("stream", "\n$report\n") })
+                if (argumentsForMixedFacing) {
+                    val facing = runCatching { verifyMixedDefaultDirection(name, verticalFirst, facing = true) }
+                    val facingReport = facing.fold({ "PASS: facing $name $it" },
+                        { "FAIL: facing $name ${it.stackTraceToString()}" })
+                    reports.add(facingReport)
+                    sendStatus(1, Bundle().apply { putString("stream", "\n$facingReport\n") })
+                }
             }
         } finally {
             val edit = settings.edit()
@@ -2007,10 +2016,17 @@ class LibraryTestRunner : Instrumentation() {
         val direction: Int, val latinLeftToRight: Boolean, val left: Float, val right: Float, val width: Int
     )
 
-    private fun multilingualText(activity: Activity, marker: String, verifyArabic: Boolean = false): String {
+    private fun onReaderSide(activity: Activity, view: View, right: Boolean?): Boolean {
+        if (right == null) return true
+        val bounds = Rect()
+        if (!view.getGlobalVisibleRect(bounds) || bounds.isEmpty) return false
+        return (bounds.centerX() > activity.window.decorView.width / 2) == right
+    }
+
+    private fun multilingualText(activity: Activity, marker: String, verifyArabic: Boolean = false, right: Boolean? = null): String {
         val geometry = waitForReaderView(activity) { view ->
             val text = view as? TextView ?: return@waitForReaderView null
-            if (!text.isTextSelectable || text.layout == null) return@waitForReaderView null
+            if (!text.isTextSelectable || text.layout == null || !onReaderSide(activity, text, right)) return@waitForReaderView null
             val at = text.text.indexOf(marker)
             if (at < 0) return@waitForReaderView null
             val layout = text.layout
@@ -2026,7 +2042,7 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun multilingualVertical(
-        activity: Activity, marker: String, verifyAnnotations: Boolean = true, writing: String = "vertical-rl"
+        activity: Activity, marker: String, verifyAnnotations: Boolean = true, writing: String = "vertical-rl", right: Boolean? = null
     ) {
         val quoted = JSONObject.quote(marker)
         val script = """
@@ -2042,7 +2058,7 @@ class LibraryTestRunner : Instrumentation() {
         repeat(55) {
             val result = java.util.concurrent.atomic.AtomicReference<String>()
             val ready = java.util.concurrent.CountDownLatch(1)
-            val web = waitForReaderView(activity) { it as? android.webkit.WebView }
+            val web = waitForReaderView(activity) { (it as? android.webkit.WebView)?.takeIf { onReaderSide(activity, it, right) } }
             runOnMainSync { web.evaluateJavascript(script) { result.set(it); ready.countDown() } }
             if (ready.await(1, java.util.concurrent.TimeUnit.SECONDS)) {
                 lastState = result.get().orEmpty()
@@ -2125,25 +2141,38 @@ class LibraryTestRunner : Instrumentation() {
         return "$side edge tap at ($x, $y)$state"
     }
 
-    private fun verifyMixedDefaultDirection(name: String, verticalFirst: Boolean): String {
+    private fun verifyMixedDefaultDirection(name: String, verticalFirst: Boolean, facing: Boolean = false): String {
         val source = uniqueEpubFixture("multilingual/$name")
         var report = ""
-        withResumedTestBook(name, source, "OFF", ReaderLayout.SINGLE) { activity ->
+        withResumedTestBook(name, source, "OFF", if (facing) ReaderLayout.FACING else ReaderLayout.SINGLE) { activity ->
+            fun folio(desired: Int? = null, after: String = "navigation"): Pair<IntRange, Int> =
+                waitForReaderView(activity, "mixed EPUB folio ${desired ?: ""} after $after") { view ->
+                    val text = (view as? TextView)?.text ?: return@waitForReaderView null
+                    val match = Regex("^(\\d+)(?:–(\\d+))? / (\\d+)").find(text) ?: return@waitForReaderView null
+                    val (first, last, total) = match.destructured
+                    val start = first.toInt()
+                    val range = start..(last.toIntOrNull() ?: start)
+                    (range to total.toInt()).takeIf { (desired == null || start == desired) && (!facing || range.count() == 2) }
+                }
             fun verifyChapter(vertical: Boolean, opening: String): String {
                 fun verifyOpening() {
-                    if (vertical) multilingualVertical(activity, opening) else multilingualText(activity, opening)
+                    val right = vertical.takeIf { facing }
+                    if (vertical) multilingualVertical(activity, opening, right = right)
+                    else multilingualText(activity, opening, right = right)
                 }
                 verifyOpening()
-                val first = multilingualFolio(activity)
+                val first = folio()
                 val forward = tapMultilingualPageEdge(activity, left = vertical, vertical = vertical)
-                val next = multilingualFolio(activity, first.first + 1, after = forward)
+                val next = folio(first.first.last + 1, after = forward)
                 val back = tapMultilingualPageEdge(activity, left = !vertical, vertical = vertical)
-                val returned = multilingualFolio(activity, first.first, after = back)
+                val returned = folio(first.first.first, after = back)
                 verifyOpening()
                 check(returned == first)
-                return "${if (vertical) "vertical" else "horizontal"} ${first.first}→${next.first}→${returned.first} of ${first.second}"
+                fun label(folio: Pair<IntRange, Int>) =
+                    if (facing) "${folio.first.first}–${folio.first.last}" else folio.first.first.toString()
+                return "${if (vertical) "vertical" else "horizontal"} ${label(first)}→${label(next)}→${label(returned)} of ${first.second}"
             }
-            multilingualFolio(activity, 1)
+            folio(1)
             val first = verifyChapter(verticalFirst, "日本語の読み始め。")
             clickMultilingualControl(activity, R.string.reading_tools)
             clickMultilingualControl(activity, R.string.contents)
