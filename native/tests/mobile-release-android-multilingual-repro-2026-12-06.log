@@ -98,3 +98,18 @@ COLD PASS ja-vertical.txt 13–14 / 14 ending=日本語の読み終わり。
 COLD PASS ja-vertical.epub 10 / 10 ending=日本語の読み終わり。
 COLD PASS ar-rtl.txt 13–14 / 14 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 9–10 / 10 ending=خاتمة سجل الميناء.
+
+Android 8.0 Pixel 2 手机（API 26，ARM64，WebView 58.0.3029.125）
+同一 APK 使用 `--device api26 --cold-only`，STREAMED 安装后由旧版系统文件选择器完成 12/12。每本移除 Downloads 测试源文件并核对新 PID，重开后仍显示同一末页及末段。
+COLD PASS zh-hans.txt 20 / 20 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 16 / 16 ending=简体中文阅读终点。
+COLD PASS en.txt 25 / 25 ending=English closing marker.
+COLD PASS en.epub 20 / 20 ending=English closing marker.
+COLD PASS ko.txt 20 / 20 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 16 / 16 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 20 / 20 ending=繁體中文舊編碼終點。
+COLD PASS zh-hant-big5.epub 16 / 16 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 20 / 20 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 16 / 16 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 25 / 25 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 20 / 20 ending=خاتمة سجل الميناء.

@@ -40,7 +40,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 ### Android 并发导入修复候选（2026-12-06）
 
 - Release APK SHA-256 `17daeba6cd5d0d6f6a641868c75bcaa982645e114aa46506958775d8e90bdadb`，AAB SHA-256 `1ba563776fc94d08759f9134ade206607b2e71278f6048ebfad36c5313ec7180`。两份归档通过完整性检查，APK 通过 16 KB 打包对齐检查。Release lint 为 0 错误、113 项警告。下节保留前一候选包的验证记录。
-- 同一 APK 在 Android 15 手机和 Android 14 平板模拟器通过 12 份样书的系统文件导入与冷启动续读。逐份从书库启动文件选择器、跳到末页、确认进程终止并移除下载目录的测试源文件，再从书库重开核对末页及末段。可用 `--cold-only` 复跑。[实测记录](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
+- 同一 APK 在 Android 8.0 和 15 手机以及 Android 14 平板模拟器各通过 12 份样书的系统文件导入与冷启动续读，覆盖 Android 8.0 的旧版文件选择器和 WebView 58。逐份从书库启动文件选择器、跳到末页、确认进程终止并移除下载目录的测试源文件，再从书库重开核对末页及末段。可用 `--cold-only` 复跑。[实测记录](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
 - 以一次性证书从修复后的 AAB 生成拆分包，在 Android 8.0 手机和 Android 14 平板模拟器安装后通过并发导入回归和全部十二份多语言 TXT／EPUB。两台设备安装包哈希均与生成结果匹配，平板另通过固定版右起跨页和旋转。真机及商店分发待验收。[拆分实测](native/tests/mobile-release-android-aab-2026-12-06.log)
 
 ### 当前移动端发布候选包（2026-12-06）
