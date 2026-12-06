@@ -2127,7 +2127,12 @@ class LibraryTestRunner : Instrumentation() {
         val source = uniqueEpubFixture("multilingual/ja-mixed-default.epub")
         var report = ""
         withResumedTestBook("ja-mixed-default.epub", source, "OFF", ReaderLayout.SINGLE) { activity ->
-            multilingualFolio(activity, 1)
+            val cover = multilingualFolio(activity, 1)
+            multilingualText(activity, "日本語の読み始め。")
+            val horizontalForward = tapMultilingualPageEdge(activity, left = false, vertical = false)
+            multilingualFolio(activity, 2, after = horizontalForward)
+            val horizontalBack = tapMultilingualPageEdge(activity, left = true, vertical = false)
+            check(multilingualFolio(activity, 1, after = horizontalBack) == cover)
             multilingualText(activity, "日本語の読み始め。")
             clickMultilingualControl(activity, R.string.reading_tools)
             clickMultilingualControl(activity, R.string.contents)
@@ -2146,7 +2151,8 @@ class LibraryTestRunner : Instrumentation() {
             val returned = multilingualFolio(activity, first.first, after = right)
             multilingualVertical(activity, opening)
             check(returned == first)
-            report = "chapter direction matched both page edges, folio ${first.first}→${next.first}→${returned.first} of ${first.second}"
+            report = "chapter direction matched both page edges, " +
+                "horizontal 1→2→1, vertical ${first.first}→${next.first}→${returned.first} of ${first.second}"
         }
         return report
     }
