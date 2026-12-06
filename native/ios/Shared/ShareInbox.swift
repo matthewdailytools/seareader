@@ -1,0 +1,53 @@
+import Foundation
+
+enum ShareInbox {
+    static let group = "group.com.matthewdailytools.seareader"
+
+    static var directory: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
+            .appendingPathComponent("Shared Books", isDirectory: true)
+    }
+
+    static func publish(in directory: URL, named names: [String],
+                        copy: (Int, URL) async throws -> Void) async throws -> (saved: Int, failures: [String]) {
+        let manager = FileManager.default
+        let name = UUID().uuidString
+        let staging = directory.appendingPathComponent("." + name, isDirectory: true)
+        try manager.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: staging) }
+
+        var saved = 0
+        var failures: [String] = []
+        for (index, filename) in names.enumerated() {
+            let slot = staging.appendingPathComponent(String(format: "%06d", index), isDirectory: true)
+            do {
+                try manager.createDirectory(at: slot, withIntermediateDirectories: false)
+                try await copy(index, slot)
+                saved += 1
+            } catch {
+                if manager.fileExists(atPath: slot.path) { try manager.removeItem(at: slot) }
+                failures.append("\(filename): \(error.localizedDescription)")
+            }
+        }
+        if saved > 0 {
+            try manager.moveItem(at: staging, to: directory.appendingPathComponent(name, isDirectory: true))
+        }
+        return (saved, failures)
+    }
+
+    static func batches(in directory: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil,
+                                                   options: .skipsHiddenFiles)
+            .filter { UUID(uuidString: $0.lastPathComponent) != nil }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    static func files(in batch: URL) throws -> [URL] {
+        let fileManager = FileManager.default
+        let slots = try fileManager.contentsOfDirectory(at: batch, includingPropertiesForKeys: nil)
+        return try slots.sorted { $0.lastPathComponent < $1.lastPathComponent }.flatMap { slot in
+            try fileManager.contentsOfDirectory(at: slot, includingPropertiesForKeys: [.isRegularFileKey])
+                .filter { try $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true }
+        }
+    }
+}

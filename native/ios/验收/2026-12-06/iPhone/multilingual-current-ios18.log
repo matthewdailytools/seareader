@@ -1,0 +1,118 @@
+SeaReader 新构建 iOS 多语言 TXT／EPUB 界面验收
+
+环境 iPhone 16 Pro 模拟器，iOS 18.1，arm64。通过隔离 QA 应用运行 XCUITest。
+基线矩阵及日文修复后的复验均直接编译工作区原生源码。最终日文构建的 Sources、Shared、ShareExtension、六个 Apple 共用 Swift 文件和书架资源已逐文件核对。
+其余十份样书覆盖修复前的对应阅读路径。最后两处生产变更限定于竖排 EPUB WebKit 字形和由暂用布局切入实测页的生命周期。
+测试样书预先存入隔离书库，从首页「继续阅读」打开。每份检查首段、正反翻页、第二章、通过页码跳到末页、强制结束进程并重新打开后可见相同末段和页码。
+样书生成 python3 -B native/tests/FormatFeed/multilingual_fixtures.py <隔离输出目录>
+页码为该模拟器上的设备分页。英文 TXT 目录定位在第 8 页末行的实际标题，第二章首段位于第 9 页。韩文和阿拉伯文 TXT 的第二章用普通翻页定位，当前目录识别规则覆盖的章标题样式见源码。
+
+Git 基线 40a17d9
+3626d7e3ab5b2bccfa2541f54f1fc5ce37aebaf6f4f4a33261236a5251201e09  native/ios/Sources/SeaReaderApp.swift
+6e0ca40374c36c57a2979dc68fc9156ae941e6521574e5e4eee122ea24e685b1  native/ios/Sources/MobileVerticalEPUB.swift
+f7a505d3724df28d124592e9d037e563160e2fdb913ee65705d411b7d0016b61  native/ios/Sources/ReaderSelectableText.swift
+d4a3db3e2ecbf4c43a3bd0cf5468b6cd6057ba4f2ef3ae050e9e6868dad6b8c8  native/macos/Sources/Documents.swift
+fbea3766da1064a99349d95006addbafaeb4109bdfe09a2e861ea9abff71cf72  native/tests/FormatFeed/multilingual_fixtures.py
+
+各实际运行的设备页码、日志关键行和重开后书库记录
+
+zh-hans
+MULTI_CHAPTER zh-hans-txt heading=8/16, next body follows page break
+MULTI_PASS zh-hans-txt opening=1/16 chapter2=9/16 closing=16/16 cold=16/16
+MULTI_PASS zh-hans-epub opening=1/12 chapter2=7/12 closing=12/12 cold=12/12
+Test Case '-[MultilingualUITests.MultilingualUITests testChinese]' passed (63.313 seconds).
+CHECKPOINT {"id": "zh-hans-txt", "location": 15, "readingPageCount": 16, "sourcePosition": {"chapter": 0, "offset": 3280}, "textEncodingOverride": null}
+CHECKPOINT {"id": "zh-hans-epub", "location": 11, "readingPageCount": 12, "sourcePosition": {"chapter": 1, "offset": 1443}, "textEncodingOverride": null}
+099a38520c67c0b8e12281c13d3ab0ec18fa9d217047d6c623a18e8b726dfe33  zh-hans.txt
+c6f689ba2bd9ae566e22e72c2d25a328e0cc8ac1afc4d2d9c9f7365b409e6126  zh-hans.epub
+
+en
+MULTI_CHAPTER en-txt heading=8/16, next body follows page break
+MULTI_PASS en-txt opening=1/16 chapter2=9/16 closing=16/16 cold=16/16
+MULTI_PASS en-epub opening=1/12 chapter2=7/12 closing=12/12 cold=12/12
+Test Case '-[MultilingualUITests.MultilingualUITests testEnglish]' passed (72.517 seconds).
+CHECKPOINT {"id": "en-txt", "location": 15, "readingPageCount": 16, "sourcePosition": {"chapter": 0, "offset": 7969}, "textEncodingOverride": null}
+CHECKPOINT {"id": "en-epub", "location": 11, "readingPageCount": 12, "sourcePosition": {"chapter": 1, "offset": 3559}, "textEncodingOverride": null}
+fecad16672ae823d35e12e7676f1393c2fc9d8d8d435f97c3781fd7a5705e569  en.txt
+35619a367e55d71a8a74f36b0eb44a06380e3822491955003ed279c9919d67ba  en.epub
+
+ko
+MULTI_PASS ko-txt opening=1/16 chapter2=9/16 closing=16/16 cold=16/16
+MULTI_PASS ko-epub opening=1/12 chapter2=7/12 closing=12/12 cold=12/12
+Test Case '-[MultilingualUITests.MultilingualUITests testKorean]' passed (75.851 seconds).
+CHECKPOINT {"id": "ko-txt", "location": 15, "readingPageCount": 16, "sourcePosition": {"chapter": 0, "offset": 4468}, "textEncodingOverride": null}
+CHECKPOINT {"id": "ko-epub", "location": 11, "readingPageCount": 12, "sourcePosition": {"chapter": 1, "offset": 1978}, "textEncodingOverride": null}
+c6f9ee7429e7647ffa2699c6e3137d6a01b46ac2e3f288a7dc360fdf00fa189b  ko.txt
+12378b9311ac8074a0acd247f07e87577a9ac3eb3cf38075c462696f2bad88c9  ko.epub
+
+zh-hant-big5
+MULTI_CHAPTER zh-hant-big5-txt heading=8/16, next body follows page break
+MULTI_PASS zh-hant-big5-txt opening=1/16 chapter2=9/16 closing=16/16 cold=16/16
+MULTI_PASS zh-hant-big5-epub opening=1/12 chapter2=7/12 closing=12/12 cold=12/12
+Test Case '-[MultilingualUITests.MultilingualUITests testBig5]' passed (72.244 seconds).
+CHECKPOINT {"id": "zh-hant-big5-txt", "location": 15, "readingPageCount": 16, "sourcePosition": {"chapter": 0, "offset": 3281}, "textEncodingOverride": null}
+CHECKPOINT {"id": "zh-hant-big5-epub", "location": 11, "readingPageCount": 12, "sourcePosition": {"chapter": 1, "offset": 1443}, "textEncodingOverride": null}
+ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa  zh-hant-big5.txt
+5eddbaeb54e9536cea79bf82ff2c7ea0b4a0a240b68309e2b9f19e9beea4edbf  zh-hant-big5.epub
+
+ja-vertical
+MULTI_CHAPTER ja-vertical-txt heading=8/16, next body follows page break
+MULTI_PASS ja-vertical-txt opening=1/16 chapter2=9/16 closing=16/16 cold=16/16
+MULTI_DIRECTION ja-vertical-epub actual rightward swipe 1→2; ruby ちょうせき, upright digits 2026
+MULTI_PASS ja-vertical-epub opening=1/16 chapter2=9/16 closing=16/16 cold=16/16
+Test Case '-[MultilingualUITests.MultilingualUITests testJapanese]' passed (121.707 seconds).
+CHECKPOINT {"id": "ja-vertical-txt", "location": 15, "readingPageCount": 16, "sourcePosition": {"chapter": 0, "offset": 3696}, "textEncodingOverride": null}
+CHECKPOINT {"id": "ja-vertical-epub", "location": 15, "readingPageCount": 16, "sourcePosition": {"chapter": 1, "offset": 1786}, "textEncodingOverride": null}
+07eee481d327f8055c57953b375ce3015d317d567976c7729d6b5e8ffe5c6d34  ja-vertical.txt
+1d6ca4b49021d79690b7455c53c5ce75d1ece2a5df282541bc22c835023c1d56  ja-vertical.epub
+
+ar-rtl
+MULTI_PASS ar-rtl-txt opening=1/20 chapter2=10/20 closing=20/20 cold=20/20
+MULTI_DIRECTION ar-rtl-epub left advance 1→2; right return 2→1; SeaReader B12 and ٤٢
+MULTI_PASS ar-rtl-epub opening=1/16 chapter2=9/16 closing=16/16 cold=16/16
+Test Case '-[MultilingualUITests.MultilingualUITests testArabic]' passed (68.881 seconds).
+CHECKPOINT {"id": "ar-rtl-txt", "location": 19, "readingPageCount": 20, "sourcePosition": {"chapter": 0, "offset": 8405}, "textEncodingOverride": null}
+CHECKPOINT {"id": "ar-rtl-epub", "location": 15, "readingPageCount": 16, "sourcePosition": {"chapter": 1, "offset": 3904}, "textEncodingOverride": null}
+d1aab9477081c05da2286ba3d28bb5b3ab5f76ea2610d6e03d1b9f5fdf5a186b  ar-rtl.txt
+1155074611f3aea5f1ee7836069bdf007ced30c7fdd2dd618fed30018b98dc27  ar-rtl.epub
+
+MULTI_ENCODING zh-hant-big5-txt wrong GB18030 removes marker; Big5 restores exact marker; cold=2/16
+CHECKPOINT {"id": "zh-hant-big5-txt", "location": 1, "readingPageCount": 16, "sourcePosition": {"chapter": 0, "offset": 178}, "textEncodingOverride": "big5"}
+
+日文竖排可见像素复核
+iPhone 显示比例 3×，正文 WKWebView 原生起点 y=110 pt（窗口像素 y=330）。修复前首三列的第一行墨迹直接从 y=330 开始。DOM 原文矩形 y=24 pt，外层、WK 与 DOM 的纵向偏移均为 0。
+原书 12 的测量切换保留 UTF-16 起点与 1/16 设备页。校正后的附着 WebKit 原文第、日、海在视图内约 y=25–26 pt。保留完整字形、ちょうせき注音和「と・2026・年」可见顺序。
+分组竖中横在 2026 内设部分高亮 02 时，仍暴露连续的原文位置 45、46、48 和完整数字名称。分组子链接保留正常链接语义和实际标记的原文范围。
+窗口截图与 XCUITest 的设备、像素坐标和原文以实际应用为准。最终截图经数字采样，正文第一行墨迹对应的窗口绝对像素如下。
+{"iPhone before": [330, 330, 330], "iPhone immediate": [405, 408, 405], "iPhone settled": [405, 408, 405], "iPad before": [144, 144, 144], "iPad settled": [194, 194, 195], "iPad original 23": [194, 194, 195]}
+iPad 双页用系统实际向右拖动从第 1–2 页进至第 3–4 页。在原书 23 跳到第 5–6 页并冷启动，保留相同正文和源锚点（章索引 1，UTF-16 0）。
+MULTI_PAD_PAINT opening=1/8 turned=3/8 chapter2=5/8 cold=5/8 original=23
+只有 iPhone 402×678 视口运行附着截图单元用例。在 iPad 的人工 402×678 测试宿主中仍观察到顶行 y=0，真实 iPad 双页阅读界面的开篇、翻页、原书 23 和重开使用上述独立运行的画面与存档核对。探针未进入应用。
+
+原生聚焦回归
+iPhone 16 Pro iOS 18.1
+Test Case '-[FocusedVerticalTests.MobileLayoutTests testAuthoredVerticalFlowJoinsNativeColumnsAndRestoresCanonicalAnchor]' passed (2.266 seconds).
+Test Case '-[FocusedVerticalTests.MobileLayoutTests testBodyPinchPreviewsSmoothlyAndCommitsOnlyMeaningfulClampedFontSizes]' passed (0.001 seconds).
+Test Case '-[FocusedVerticalTests.MobileLayoutTests testVerticalEPUBRendersBothDirectionsAndRestoresSourceLocation]' passed (2.034 seconds).
+Test Case '-[FocusedVerticalTests.MobileLayoutTests testVerticalEPUBSelectionReportsBaseTextAndRestoresSavedHighlight]' passed (1.499 seconds).
+Test Case '-[FocusedVerticalTests.MobileVerticalPaginationTests testBreaksPreserveComposedCharactersAndAtomicAnnotations]' passed (0.004 seconds).
+Test Case '-[FocusedVerticalTests.MobileVerticalPaginationTests testMeasuredVerticalLeafPaintKeepsItsTopMarginWithUprightDigits]' passed (3.169 seconds).
+Test Case '-[FocusedVerticalTests.MobileVerticalPaginationTests testMixedEPUBUsesNativeGeometryAndOneCanonicalIndex]' passed (7.915 seconds).
+Test Case '-[FocusedVerticalTests.MobileVerticalPaginationTests testWebKitTimeoutIgnoresLateCompletion]' passed (0.028 seconds).
+** TEST EXECUTE SUCCEEDED **
+
+iPad Pro 11-inch M4 iPadOS 18.1
+Test Case '-[FocusedVerticalTests.MobileLayoutTests testAuthoredVerticalFlowJoinsNativeColumnsAndRestoresCanonicalAnchor]' passed (2.054 seconds).
+Test Case '-[FocusedVerticalTests.MobileLayoutTests testBodyPinchPreviewsSmoothlyAndCommitsOnlyMeaningfulClampedFontSizes]' passed (0.001 seconds).
+Test Case '-[FocusedVerticalTests.MobileLayoutTests testVerticalEPUBRendersBothDirectionsAndRestoresSourceLocation]' passed (1.404 seconds).
+Test Case '-[FocusedVerticalTests.MobileLayoutTests testVerticalEPUBSelectionReportsBaseTextAndRestoresSavedHighlight]' passed (1.076 seconds).
+Test Case '-[FocusedVerticalTests.MobileVerticalPaginationTests testBreaksPreserveComposedCharactersAndAtomicAnnotations]' passed (0.017 seconds).
+Test Case '-[FocusedVerticalTests.MobileVerticalPaginationTests testMeasuredVerticalLeafPaintKeepsItsTopMarginWithUprightDigits]' skipped (0.036 seconds).
+Test Case '-[FocusedVerticalTests.MobileVerticalPaginationTests testMixedEPUBUsesNativeGeometryAndOneCanonicalIndex]' passed (6.081 seconds).
+Test Case '-[FocusedVerticalTests.MobileVerticalPaginationTests testWebKitTimeoutIgnoresLateCompletion]' passed (0.032 seconds).
+** TEST EXECUTE SUCCEEDED **
+
+本次额外尝试用 XCUITest 在竖排 WebKit 元素注入双指手势。iPhone 16 Pro 与 iPad M4 的该次补测未观察到字号变更，未计为通过。本轮记录的竖排分页、UTF-16 锚点和冷启动使用独立的原生实际操作与 XCTest。
+
+本轮十二份样书的正文、导航和重开通过。正式设备上的触控、显示和安装另需验证。
+隔离安装、测试书库、生成样书和本轮 Xcode 临时文件已清理。

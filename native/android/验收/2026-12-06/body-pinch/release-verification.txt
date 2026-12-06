@@ -1,0 +1,8 @@
+cf29d71c202c577e86d632e0d04067571ea12e80410d4d8e355e3e88c124f372  app-release-unsigned.apk (122128381 bytes, CRC passed)
+057b7cef9d5bc9d410b1cd891a618024e8d8276e844fed2ac2b27618d2c40fc9  app-release.aab (89029284 bytes, CRC passed)
+package: name='com.matthewdailytools.seareader' versionCode='1' versionName='0.1.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+minSdkVersion:'26'
+targetSdkVersion:'35'
+launchable-activity: name='com.matthewdailytools.seareader.MainActivity'  label='' icon=''
+Verification succesful
+0 errors, 110 warnings

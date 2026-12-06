@@ -196,6 +196,7 @@
 "文件为空或超过 64 MiB" = "The file is empty or exceeds 64 MiB";
 "文件超过 64 MiB" = "The file exceeds 64 MiB";
 "文本编码" = "Text encoding";
+"Big5 繁体中文" = "Big5 Traditional Chinese";
 "新建收藏" = "New collection";
 "无法打开书籍" = "Cannot open book";
 "无法读取图片像素。" = "Could not read the image pixels.";

@@ -1,0 +1,3 @@
+INSTRUMENTATION_RESULT: stream=
+PASS: swipe stayed in chart on same WebView, element scroll [935,2206,392] to [766,2206,392], source (4, 767) to (4, 779), and Next Chapter opened the outer chapter.
+INSTRUMENTATION_CODE: -1

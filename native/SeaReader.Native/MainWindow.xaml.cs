@@ -22,7 +22,8 @@ public partial class MainWindow : Window
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TextPageStart? TextPosition = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerticalEpubAnchor? Vertical = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerticalScrollPosition? VerticalScroll = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerticalEpubPagePosition? VerticalPage = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerticalEpubPagePosition? VerticalPage = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Context = null);
     private sealed record ReaderAppearance(string Theme = "system", string Font = "book", double Size = DefaultReaderFontSize, double LineHeight = 1.8,
         double Margin = 32, bool AnimatePageTurns = true, string LineGuide = "off", string Layout = "auto",
         string Alignment = "left", bool Bold = false, bool Hyphenation = false, string? PageTurnStyle = null,
@@ -451,6 +452,12 @@ public partial class MainWindow : Window
                     }
                 }
                 else document = await BookFormats.ReadChapterDocumentAsync(epubFile, startChapter, token);
+                if (epubFile is EpubDocument && document != null && saved is { Context: not null } portable &&
+                    portable.Chapter == startChapter && EpubExchangeContext.Resolve(document.Text, portable.Context) is int exact &&
+                    portable.Offset != exact)
+                {
+                    saved = portable with { Offset = exact, LineFraction = 0, TextPosition = new TextPageStart(exact, 0, exact) };
+                }
             }
             else if (BookFormats.IsPageBook(format)) pdfFile = await BookFormats.OpenPageBookAsync(path, format, token);
             else throw new InvalidDataException("无法打开此格式的电子书。");
@@ -945,21 +952,25 @@ public partial class MainWindow : Window
         if (HasSpread)
         {
             var location = CurrentSpreadLocation();
+            var point = location.TextPosition is { Illustration: not null } ? location.TextPosition : null;
             return SerializeTextPosition(location.Offset, location.Fraction, locationChapter: location.Chapter,
-                textPosition: location.TextPosition is { Illustration: not null } ? location.TextPosition : null);
+                textPosition: point, context: point == null && location.Chapter == chapter ? CaptureEpubContext(location.Offset) : null);
         }
         anchor = ReadAnchor();
         if (text?.HasIllustrations == true && ReadTextPagePosition() is { Illustration: not null } figure)
             return SerializeTextPosition(figure.Offset, figure.Fraction, textPosition: figure);
-        return SerializeTextPosition(anchor.Offset, anchor.Fraction);
+        return SerializeTextPosition(anchor.Offset, anchor.Fraction, context: CaptureEpubContext(anchor.Offset));
     }
+
+    private string? CaptureEpubContext(int offset) => epub is EpubDocument && text != null
+        ? EpubExchangeContext.Create(text.Text, offset) : null;
 
     private string SerializeTextPosition(int offset, double fraction = 0, int? end = null, TextPageStart? textPosition = null,
         int? locationChapter = null, VerticalEpubAnchor? vertical = null, VerticalScrollPosition? verticalScroll = null,
-        VerticalEpubPagePosition? verticalPage = null)
+        VerticalEpubPagePosition? verticalPage = null, string? context = null)
     {
         var value = JsonSerializer.Serialize(new TextLocation(text?.EncodingName, offset, fraction,
-            epub == null ? null : locationChapter ?? chapter, end, textPosition, vertical, verticalScroll, verticalPage), PositionJson);
+            epub == null ? null : locationChapter ?? chapter, end, textPosition, vertical, verticalScroll, verticalPage, context), PositionJson);
         return book?.Format == "epub" ? "native-epub:" + value : value;
     }
 
@@ -2153,13 +2164,13 @@ public partial class MainWindow : Window
         {
             SetProgress();
             if (epub is EpubDocument publication && destination.Chapter is int index && session != null &&
-                storedPosition != null && IsLegacyEpubPosition(storedPosition))
+                storedPosition != null && NeedsEpubSourceResolution(storedPosition))
             {
                 var token = navigationToken.CanBeCanceled ? navigationToken : session.Token;
-                var offset = await publication.ResolveLegacyPositionAsync(index, storedPosition, token);
+                var offset = await ResolveEpubSourceOffsetAsync(publication, index, storedPosition, token);
                 if (token.IsCancellationRequested || canCommit?.Invoke() == false ||
                     !ReferenceEquals(book, opened) || !ReferenceEquals(reading, session)) return false;
-                if (offset is int exact)
+                if (offset is int exact && (IsLegacyEpubPosition(storedPosition) || exact != destination.Offset))
                     destination = new ReaderLocation(index, exact, 0, new TextPageStart(exact, 0, exact));
             }
             if (!await RestoreNavigationLocationAsync(destination, navigationToken, savePhysicalPosition: false,

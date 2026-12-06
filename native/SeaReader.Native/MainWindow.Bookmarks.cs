@@ -10,12 +10,12 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private sealed class BookmarkLocation(BookmarkEntry entry, ReaderLocation? destination,
-        ReaderLocation? matchDestination, bool legacyPositionPending) : INotifyPropertyChanged
+        ReaderLocation? matchDestination, bool sourcePositionPending) : INotifyPropertyChanged
     {
         public BookmarkEntry Entry { get; } = entry;
         public ReaderLocation? Destination { get; private set; } = destination;
         public ReaderLocation? MatchDestination { get; private set; } = matchDestination;
-        public bool LegacyPositionPending { get; private set; } = legacyPositionPending;
+        public bool SourcePositionPending { get; private set; } = sourcePositionPending;
         public bool CanNavigate => Destination.HasValue;
         public string LocationLabel { get; private set; } = "";
         public string? Excerpt { get; private set; }
@@ -23,9 +23,9 @@ public partial class MainWindow
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        public void SetLegacyLocation(ReaderLocation? location)
+        public void SetResolvedLocation(ReaderLocation? location)
         {
-            LegacyPositionPending = false;
+            SourcePositionPending = false;
             MatchDestination = location;
             if (!location.HasValue) return;
             var wasNavigable = CanNavigate;
@@ -163,7 +163,7 @@ public partial class MainWindow
         if (!marked && bookmarkPreviews == null && epub is EpubDocument source && reading is { } session &&
             selection.Location?.Chapter is int index)
         {
-            var pending = items.Where(item => item.LegacyPositionPending && item.Destination?.Chapter == index).ToArray();
+            var pending = items.Where(item => item.SourcePositionPending && item.Destination?.Chapter == index).ToArray();
             if (pending.Length > 0) _ = LoadBookmarkPreviewsAsync(source, pending, session.Token, includeExcerpts: false);
         }
         return marked;
@@ -199,9 +199,9 @@ public partial class MainWindow
     private BookmarkLocation CreateBookmarkLocation(BookmarkEntry entry)
     {
         var destination = ReadStoredDestination(entry.Position)?.Location;
-        var legacy = epub is EpubDocument && IsLegacyEpubPosition(entry.Position);
-        var match = !legacy && text != null ? ReadStoredTextDestination(entry.Position, epub, requireValidChapter: true) : null;
-        var item = new BookmarkLocation(entry, destination, match, legacy);
+        var pending = epub is EpubDocument && NeedsEpubSourceResolution(entry.Position);
+        var match = !pending && text != null ? ReadStoredTextDestination(entry.Position, epub, requireValidChapter: true) : null;
+        var item = new BookmarkLocation(entry, destination, match, pending);
         item.Update(BookmarkPageLabel(item), epub == null && pdf == null && text != null ? BookmarkExcerpt(item, text.Text) : null);
         return item;
     }
@@ -280,11 +280,11 @@ public partial class MainWindow
                     foreach (var item in group)
                     {
                         token.ThrowIfCancellationRequested();
-                        if (item.LegacyPositionPending)
+                        if (item.SourcePositionPending)
                         {
                             var location = await ResolveBookmarkDestinationAsync(item.Entry.Position, source, token);
                             token.ThrowIfCancellationRequested();
-                            item.SetLegacyLocation(location);
+                            item.SetResolvedLocation(location);
                         }
                         item.Update(BookmarkPageLabel(item), content != null ? BookmarkExcerpt(item, content) : item.Excerpt);
                     }

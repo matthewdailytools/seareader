@@ -1,0 +1,354 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct MobileExchangeView: View {
+    @EnvironmentObject private var library: MobileLibrary
+    @EnvironmentObject private var goals: MobileGoals
+    @State private var importing = false
+    @State private var exporting = false
+    @State private var working = false
+    @State private var plan: MobileExchange.Plan?
+    @State private var output: ExchangeFile?
+    @State private var omitted = 0
+    @State private var message: String?
+
+    var body: some View {
+        Form {
+            Button("导入阅读数据") { importing = true }.disabled(working)
+            Button("导出阅读数据") { export() }.disabled(working)
+            if working { ProgressView() }
+            Text("匹配本机同一原书，补充可定位的阅读位置、书签、笔记、想读状态、完成日期、重读记录和收藏书架，并合并阅读目标、时长、书库显示及启动与导入设置。导出文件不含原书。")
+                .foregroundStyle(.secondary)
+        }
+        .navigationTitle("阅读数据交换")
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url): prepare(url)
+            case .failure(let error): message = error.localizedDescription
+            }
+        }
+        .fileExporter(isPresented: $exporting, document: output, contentType: .json,
+                      defaultFilename: "SeaReader-reading-data") { result in
+            switch result {
+            case .success:
+                message = omitted == 0 ? String(localized: "已导出。")
+                    : String(localized: "已导出，\(omitted) 条无法映射的位置留在设备上。")
+            case .failure(let error): message = error.localizedDescription
+            }
+        }
+        .confirmationDialog("导入阅读数据", isPresented: Binding(get: { plan != nil }, set: { if !$0 { plan = nil } }),
+                            titleVisibility: .visible, presenting: plan) { prepared in
+            Button("合并到本机") {
+                do {
+                    try library.applyExchange(prepared.changes, collections: prepared.collections, manualOrder: prepared.manualOrder)
+                    goals.applyExchange(days: prepared.goalDays, preferences: prepared.goalPreferences)
+                    prepared.shelfPreferences.merge()
+                    prepared.readerPreferences.merge()
+                    message = String(localized: "已合并阅读数据。")
+                    plan = nil
+                }
+                catch { message = error.localizedDescription; plan = nil }
+            }
+            Button("取消", role: .cancel) { plan = nil }
+        } message: { prepared in
+            Text("匹配 \(prepared.matched) 本，缺少原书 \(prepared.missing) 本，无法定位 \(prepared.unmapped) 条，文件含 \(prepared.goalDays.count) 天阅读统计。")
+        }
+        .alert("阅读数据", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("好") { message = nil }
+        } message: { Text(message ?? "") }
+    }
+
+    private func prepare(_ url: URL) {
+        let books = library.books
+        let directory = library.directory
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                plan = try await Task.detached(priority: .userInitiated) {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    return try MobileExchange.prepare(WindowsReadingData.read(url), books: books, directory: directory)
+                }.value
+            } catch { message = error.localizedDescription }
+        }
+    }
+
+    private func export() {
+        let books = library.books
+        let directory = library.directory
+        let collections = library.collections
+        let manualOrder = library.manualOrder
+        let shelfPreferences = MobileShelfPreferences(defaults: .standard)
+        let readerPreferences = MobileReaderPreferences(defaults: .standard)
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                let goalDays = goals.exchangeDays()
+                let preferences = try goals.exchangePreferences()
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try MobileExchange.makeExport(books: books, directory: directory, collections: collections, manualOrder: manualOrder, goalDays: goalDays, goalPreferences: preferences, shelfPreferences: shelfPreferences, readerPreferences: readerPreferences)
+                }.value
+                omitted = result.omitted
+                output = ExchangeFile(data: result.data)
+                exporting = true
+            } catch { message = error.localizedDescription }
+        }
+    }
+}
+
+private struct ExchangeFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    let data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let bytes = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        self.data = bytes
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+struct MobileAnnotationExcerpt {
+    let location: String
+    let quote: String
+    let note: String
+
+    static func highlight(_ mark: MobileTextHighlight, pages: MobilePages?) -> Self {
+        let anchor = String(localized: "第 \(mark.chapter + 1) 章 · 原文位置 \(mark.offset + 1)")
+        let location: String
+        if let range = pages?.pageRange(for: mark), range.lowerBound != range.upperBound {
+            let span = String(localized: "第 \(range.lowerBound + 1)–\(range.upperBound + 1) 页")
+            location = "\(anchor) · \(span)"
+        } else {
+            location = anchor
+        }
+        return Self(location: location, quote: mark.quote, note: mark.note ?? "")
+    }
+
+    func shareText(title: String, author: String) -> String {
+        let attribution = author.isEmpty ? "" : String(localized: "作者：\(author)")
+        return [title, attribution, location, quote, note].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+}
+
+struct MobileAnnotationFile: FileDocument {
+    static let markdownType = UTType(filenameExtension: "md") ?? .plainText
+    static var readableContentTypes: [UTType] { [markdownType] }
+    let data: Data
+
+    static func filename(for title: String) -> String {
+        let cleaned = title.components(separatedBy: CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\:")))
+            .joined(separator: "_").trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        let fallback = String(localized: "阅读标注")
+        return cleaned.isEmpty ? fallback : "\(String(cleaned.prefix(60))) - \(fallback)"
+    }
+
+    init(title: String, author: String, excerpts: [MobileAnnotationExcerpt]) {
+        func heading(_ text: String) -> String {
+            let singleLine = text.components(separatedBy: .newlines).joined(separator: " ")
+            let punctuation = ##"!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~"##
+            return singleLine.reduce(into: "") { escaped, character in
+                if punctuation.contains(character) { escaped.append("\\") }
+                escaped.append(character)
+            }
+        }
+
+        func literal(_ value: String) -> String {
+            let text = value.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            var longest = 2
+            var count = 0
+            for character in text {
+                count = character == "`" ? count + 1 : 0
+                longest = max(longest, count)
+            }
+            let fence = String(repeating: "`", count: longest + 1)
+            return "\(fence)\n\(text)\(text.hasSuffix("\n") ? "" : "\n")\(fence)"
+        }
+
+        var sections = ["# " + heading(title)]
+        if !author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            sections.append(heading(String(localized: "作者：\(author)")))
+        }
+        for excerpt in excerpts {
+            sections.append("## " + heading(excerpt.location))
+            if !excerpt.quote.isEmpty { sections.append("### " + String(localized: "摘录") + "\n\n" + literal(excerpt.quote)) }
+            if !excerpt.note.isEmpty { sections.append("### " + String(localized: "笔记") + "\n\n" + literal(excerpt.note)) }
+        }
+        data = Data((sections.joined(separator: "\n\n") + "\n").utf8)
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let bytes = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        data = bytes
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+struct MobileStudyCards: View {
+    struct Card {
+        let chapter: Int
+        let offset: Int
+        let excerpt: MobileAnnotationExcerpt
+        var isGlossary = false
+        let locate: () -> Void
+    }
+
+    let cards: [Card]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var index = 0
+    @State private var showingNote = false
+
+    var body: some View {
+        if cards.indices.contains(index) {
+            let card = cards[index]
+            let counter = Text("第 \(index + 1) 张，共 \(cards.count) 张").monospacedDigit()
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    ScrollViewReader { reader in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 16) {
+                                counter.id("card-start")
+                                previousButton
+                                nextButton
+                                Button("前往原文", action: card.locate)
+                                flipButton(card)
+                                cardContent(card)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                        }
+                        .onChange(of: index) { _, _ in reader.scrollTo("card-start", anchor: .top) }
+                    }
+                } else {
+                    VStack(spacing: 16) {
+                        counter
+                        ScrollView { cardContent(card) }
+                        flipButton(card)
+                        HStack {
+                            previousButton
+                            Spacer()
+                            nextButton
+                        }
+                        Button("前往原文", action: card.locate)
+                    }
+                    .padding()
+                }
+            }
+            .navigationTitle("学习卡片")
+            .navigationBarTitleDisplayMode(.inline)
+        } else {
+            ContentUnavailableView("本书暂无学习卡片", systemImage: "rectangle.on.rectangle")
+                .navigationTitle("学习卡片")
+        }
+    }
+
+    private var previousButton: some View {
+        Button("上一张") {
+            index -= 1
+            showingNote = false
+        }.disabled(index == 0)
+    }
+
+    private var nextButton: some View {
+        Button("下一张") {
+            index += 1
+            showingNote = false
+        }.disabled(index + 1 == cards.count)
+    }
+
+    @ViewBuilder
+    private func flipButton(_ card: Card) -> some View {
+        if !card.excerpt.note.isEmpty && !card.excerpt.quote.isEmpty {
+            Button(card.isGlossary ? (showingNote ? "显示术语" : "显示释义") : (showingNote ? "显示摘录" : "显示笔记")) {
+                showingNote.toggle()
+            }
+        }
+    }
+
+    private func cardContent(_ card: Card) -> some View {
+        let excerpt = card.excerpt
+        let noteSide = showingNote || excerpt.quote.isEmpty
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(excerpt.location).font(.subheadline).foregroundStyle(.secondary)
+            Text(card.isGlossary ? (noteSide ? "释义" : "术语") : (noteSide ? "笔记" : "摘录")).font(.headline)
+            Text(noteSide ? excerpt.note : excerpt.quote).textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct MobileGlossary: View {
+    let entries: [ReaderGlossaryItem]
+    let locate: (ReaderGlossaryItem) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @FocusState private var searchFocused: Bool
+    @State private var query = ""
+
+    var body: some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = entries.enumerated().filter { _, entry in
+            term.isEmpty || entry.term.localizedCaseInsensitiveContains(term)
+                || entry.definition.localizedCaseInsensitiveContains(term)
+        }
+        List {
+            TextField("搜索术语或释义", text: $query)
+                .textInputAutocapitalization(.never)
+                .focused($searchFocused)
+                .submitLabel(.search)
+                .onSubmit { searchFocused = false }
+            if matches.isEmpty {
+                Text("没有匹配的术语").foregroundStyle(.secondary)
+            }
+            ForEach(matches, id: \.offset) { _, entry in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(entry.term).font(.headline).accessibilityAddTraits(.isHeader)
+                    let openOriginal = Button("前往原文") { locate(entry) }.buttonStyle(.borderless)
+                    if dynamicTypeSize.isAccessibilitySize { openOriginal }
+                    Text(entry.definition).textSelection(.enabled)
+                    if !dynamicTypeSize.isAccessibilitySize { openOriginal }
+                }
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("术语表")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct MobileTextNoteEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var note: String
+    let save: (String) -> Void
+
+    init(note: String, save: @escaping (String) -> Void) {
+        _note = State(initialValue: note)
+        self.save = save
+    }
+
+    var body: some View {
+        Form {
+            TextField("选区笔记", text: $note, axis: .vertical)
+                .lineLimit(4...12)
+                .accessibilityLabel("选区笔记")
+        }
+        .navigationTitle("选区笔记")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("保存选区笔记") {
+                    save(note)
+                    dismiss()
+                }
+            }
+        }
+    }
+}

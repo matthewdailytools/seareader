@@ -1,0 +1,127 @@
+"""Generate original multilingual reader samples and their expected markers."""
+
+import argparse
+from dataclasses import asdict, dataclass
+import json
+from pathlib import Path
+from xml.sax.saxutils import escape
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
+
+
+@dataclass(frozen=True)
+class Sample:
+    name: str
+    language: str
+    title: str
+    headings: tuple[str, str]
+    first: str
+    second: str
+    last: str
+    body: str
+    encoding: str = "utf-8"
+    epub_writing: str = "horizontal-tb"
+    page_progression: str = "ltr"
+    paragraph_direction: str = "ltr"
+
+
+SAMPLES = (
+    Sample("zh-hans", "zh-Hans", "港湾札记", ("第一章 晨雾", "第二章 归帆"),
+           "简体中文阅读起点。", "第二章的钟声响了。", "简体中文阅读终点。",
+           "清晨的雾散去，图书馆管理员沿着小路回到港口。她打开书页，记录海边今天的风向。"),
+    Sample("en", "en", "Harbor Reading Log", ("Chapter 1: Low Tide", "Chapter 2: The Lantern"),
+           "English opening marker.", "The lantern chapter begins here.", "English closing marker.",
+           "The harbor master writes down the wind direction. Sailors read the notes before the fog reaches the pier."),
+    Sample("ko", "ko", "항구 독서 기록", ("제1장 새벽 안개", "제2장 돌아오는 배"),
+           "한국어 읽기 시작 표식.", "두 번째 장의 첫 문장.", "한국어 읽기 끝 표식.",
+           "아침 안개가 걷히자 작은 배가 항구로 돌아왔다. 도서관에서 빌린 책을 펴고 오늘의 바람을 기록했다."),
+    Sample("zh-hant-big5", "zh-Hant", "港灣閱讀紀錄", ("第一章 晨霧", "第二章 歸帆"),
+           "繁體中文舊編碼起點。", "第二章的鐘聲響了。", "繁體中文舊編碼終點。",
+           "清晨的霧散去，圖書館管理員沿著小路回到港口。她打開書頁，寫下海邊今天的風向。", encoding="big5"),
+    Sample("ja-vertical", "ja", "港の縦書き日誌", ("第一章 朝の霧", "第二章 夜の灯"),
+           "日本語の読み始め。", "第二章の最初の行。", "日本語の読み終わり。",
+           "海の向こうで灯台が光った。船を待つあいだ、手帳に潮汐と2026年の観測記録を書き残した。",
+           epub_writing="vertical-rl", page_progression="rtl"),
+    Sample("ar-rtl", "ar", "يوميات الميناء", ("الفصل الأول: ضباب الصباح", "الفصل الثاني: مصباح المساء"),
+           "فاتحة الميناء الهادئ.", "هنا يبدأ الفصل الثاني.", "خاتمة سجل الميناء.",
+           "عندما انقشع الضباب، عاد القارب إلى الميناء. كتب البحار السلام عليكم في سجل (SeaReader B12)، ثم قرأ الصفحة ٤٢.",
+           page_progression="rtl", paragraph_direction="rtl"),
+)
+
+
+def paragraphs(sample: Sample, chapter: int) -> list[str]:
+    marker = sample.first if chapter == 1 else sample.second
+    body = [f"{sample.body} [{chapter}-{index:02d}]" for index in range(1, 37)]
+    return [marker, *body, *([sample.last] if chapter == 2 else [])]
+
+
+def xhtml(title: str, body: str, sample: Sample, stylesheet: bool = True) -> str:
+    style = '<link rel="stylesheet" href="layout.css"/>' if stylesheet else ""
+    return ('<?xml version="1.0" encoding="UTF-8"?>'
+            '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" '
+            f'xml:lang="{sample.language}" lang="{sample.language}" dir="{sample.paragraph_direction}">'
+            f'<head><title>{escape(title)}</title>{style}</head><body>{body}</body></html>')
+
+
+def epub_entries(sample: Sample) -> dict[str, str]:
+    container = ('<?xml version="1.0" encoding="UTF-8"?>'
+                 '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+                 '<rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml"/>'
+                 '</rootfiles></container>')
+    package = ('<?xml version="1.0" encoding="UTF-8"?>'
+               '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">'
+               '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+               f'<dc:identifier id="uid">urn:seareader:test:multilingual:{sample.name}</dc:identifier>'
+               f'<dc:title>{escape(sample.title)}</dc:title><dc:language>{sample.language}</dc:language>'
+               '<meta property="dcterms:modified">2026-12-06T00:00:00Z</meta></metadata><manifest>'
+               '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+               '<item id="css" href="layout.css" media-type="text/css"/>'
+               '<item id="c1" href="chapter-1.xhtml" media-type="application/xhtml+xml"/>'
+               '<item id="c2" href="chapter-2.xhtml" media-type="application/xhtml+xml"/>'
+               f'</manifest><spine page-progression-direction="{sample.page_progression}">'
+               '<itemref idref="c1"/><itemref idref="c2"/></spine></package>')
+    toc = ''.join(f'<li><a href="chapter-{index}.xhtml#opening">{escape(title)}</a></li>'
+                  for index, title in enumerate(sample.headings, 1))
+    nav = f'<nav epub:type="toc"><ol>{toc}</ol></nav>'
+    nav += ('<nav epub:type="page-list"><ol><li><a href="chapter-1.xhtml#opening">12</a></li>'
+            '<li><a href="chapter-2.xhtml#opening">23</a></li></ol></nav>')
+    entries = {
+        "mimetype": "application/epub+zip",
+        "META-INF/container.xml": container,
+        "EPUB/package.opf": package,
+        "EPUB/layout.css": (f'body {{ direction: {sample.paragraph_direction}; writing-mode: {sample.epub_writing}; '
+                            f'-epub-writing-mode: {sample.epub_writing}; }} '
+                            '.upright { text-combine-upright: all; -epub-text-combine: horizontal; }'),
+        "EPUB/nav.xhtml": xhtml("Contents", nav, sample, stylesheet=False),
+    }
+    for index, heading in enumerate(sample.headings, 1):
+        body = f'<h1 id="opening">{escape(heading)}</h1>'
+        for paragraph in paragraphs(sample, index):
+            content = escape(paragraph)
+            if sample.epub_writing == "vertical-rl":
+                content = content.replace("潮汐", "<ruby>潮汐<rt>ちょうせき</rt></ruby>")
+                content = content.replace("2026", '<span class="upright">2026</span>')
+            body += f"<p>{content}</p>"
+        entries[f"EPUB/chapter-{index}.xhtml"] = xhtml(heading, body, sample)
+    return entries
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    target = parser.parse_args().directory
+    target.mkdir(parents=True, exist_ok=True)
+    for sample in SAMPLES:
+        contents = "\n\n".join("\n\n".join([heading, *paragraphs(sample, chapter)])
+                                for chapter, heading in enumerate(sample.headings, 1)) + "\n"
+        (target / f"{sample.name}.txt").write_bytes(contents.encode(sample.encoding))
+        with ZipFile(target / f"{sample.name}.epub", "w") as book:
+            for name, content in epub_entries(sample).items():
+                info = ZipInfo(name, date_time=(2026, 12, 6, 0, 0, 0))
+                compression = ZIP_STORED if name == "mimetype" else ZIP_DEFLATED
+                book.writestr(info, content.encode("utf-8"), compress_type=compression)
+    (target / "manifest.json").write_text(json.dumps([asdict(sample) for sample in SAMPLES], ensure_ascii=False, indent=2) + "\n",
+                                          encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

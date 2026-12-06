@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 import CoreFoundation
 import Foundation
 import ImageIO
@@ -22,7 +26,7 @@ enum ReaderFormat: String, Codable, CaseIterable {
 }
 
 enum ReaderTextEncoding: String, Codable, CaseIterable, Identifiable {
-    case automatic, utf8, utf16LE, utf16BE, utf32LE, utf32BE, gb18030, windows1252, shiftJIS
+    case automatic, utf8, utf16LE, utf16BE, utf32LE, utf32BE, gb18030, big5, windows1252, shiftJIS
 
     var id: String { rawValue }
 
@@ -35,9 +39,39 @@ enum ReaderTextEncoding: String, Codable, CaseIterable, Identifiable {
         case .utf32LE: "UTF-32 LE"
         case .utf32BE: "UTF-32 BE"
         case .gb18030: "GB18030 简体中文"
+        case .big5: "Big5 繁体中文"
         case .windows1252: "Windows-1252 西欧"
         case .shiftJIS: "Shift_JIS 日语"
         }
+    }
+
+    static func remapOffset(_ offset: Int, from oldText: String, encoding oldEncoding: Self?,
+                            to newText: String, encoding newEncoding: Self?, roundUp: Bool = false) -> Int {
+        let old = oldText as NSString
+        let new = newText as NSString
+        let from = min(max(offset, 0), old.length)
+        if from == 0 { return 0 }
+        if oldEncoding == newEncoding { return min(from, new.length) }
+        var aligned = from
+        if from < old.length, (0xdc00...0xdfff).contains(old.character(at: from)) {
+            aligned += roundUp ? 1 : -1
+        }
+        if let before = oldEncoding?.encoding, let after = newEncoding?.encoding,
+           let prefix = old.substring(to: aligned).data(using: before) {
+            var tail = Data()
+            if roundUp && aligned < old.length {
+                let end = old.rangeOfComposedCharacterSequence(at: aligned).upperBound
+                tail = old.substring(with: NSRange(aligned..<end)).data(using: before) ?? Data()
+            }
+            let candidates = roundUp ? 0...min(4, tail.count) : 0...min(4, prefix.count)
+            for difference in candidates {
+                let bytes = roundUp ? prefix + tail.prefix(difference) : prefix.dropLast(difference)
+                if let result = String(data: bytes, encoding: after), new.hasPrefix(result) {
+                    return result.utf16.count
+                }
+            }
+        }
+        return min(from, new.length)
     }
 
     fileprivate var encoding: String.Encoding? {
@@ -49,6 +83,7 @@ enum ReaderTextEncoding: String, Codable, CaseIterable, Identifiable {
         case .utf32LE: .utf32LittleEndian
         case .utf32BE: .utf32BigEndian
         case .gb18030: legacyEncoding(.GB_18030_2000)
+        case .big5: legacyEncoding(.big5)
         case .windows1252: .windowsCP1252
         case .shiftJIS: .shiftJIS
         }
@@ -76,6 +111,45 @@ struct ReaderChapter: Hashable, Identifiable {
     var writingMode: ReaderWritingMode = .horizontal
     var ruby: [ReaderRubySpan] = []
     var uprightRuns: [NSRange] = []
+    var emphasis: [ReaderEmphasis] = []
+    var paragraphDirections: [ReaderParagraphDirectionSpan] = []
+    var readingFlow: EPUBReadingFlow = .auto
+}
+
+enum EPUBReadingFlow: String, Hashable {
+    case auto, paginated
+    case scrolledDocument = "scrolled-doc"
+    case scrolledContinuous = "scrolled-continuous"
+
+    var scrolls: Bool { self == .scrolledDocument || self == .scrolledContinuous }
+}
+
+enum ReaderParagraphDirection: Hashable {
+    case leftToRight, rightToLeft
+}
+
+struct ReaderParagraphDirectionSpan: Hashable {
+    let range: NSRange
+    let direction: ReaderParagraphDirection
+
+    func relative(to block: NSRange) -> Self? {
+        let overlap = NSIntersectionRange(range, block)
+        guard overlap.length > 0 else { return nil }
+        return Self(range: NSRange(location: overlap.location - block.location, length: overlap.length),
+                    direction: direction)
+    }
+}
+
+struct ReaderEmphasis: Hashable {
+    enum Style: Hashable { case bold, italic }
+    let range: NSRange
+    let style: Style
+
+    func relative(to block: NSRange) -> Self? {
+        let overlap = NSIntersectionRange(range, block)
+        guard overlap.length > 0 else { return nil }
+        return Self(range: NSRange(location: overlap.location - block.location, length: overlap.length), style: style)
+    }
 }
 
 struct ReaderLink: Hashable {
@@ -400,13 +474,15 @@ private enum PlainTextContents {
 }
 
 struct ReaderDocument {
-    let url: URL
+    private(set) var url: URL
     let format: ReaderFormat
     let title: String
     let author: String
     let chapters: [ReaderChapter]
+    let hasAuthoredReadingFlow: Bool
     var fixedPages: [ReaderFixedPage] = []
     var rightToLeft = false
+    var epubPageProgressionRightToLeft: Bool?
     var printedPages: [ReaderPrintedPage] = []
     var entryChapter = 0
     var entryOffset = 0
@@ -414,6 +490,7 @@ struct ReaderDocument {
     var glossary: [ReaderGlossaryItem] = []
     var contents: [ReaderContentsItem] = []
     var epubSeries: EPUBSeriesMetadata?
+    var epubSharesDesktopChapterOrder = false
     var textEncoding: ReaderTextEncoding?
     var plainTextIndex: ReaderPlainTextIndex?
     fileprivate var replicaPDF: Data?
@@ -431,11 +508,20 @@ struct ReaderDocument {
         self.title = title
         self.author = author
         self.chapters = chapters
+        self.hasAuthoredReadingFlow = format == .epub && fixedPages.isEmpty &&
+            chapters.contains { $0.readingFlow != .auto }
         self.fixedPages = fixedPages
         self.rightToLeft = rightToLeft
         self.printedPages = printedPages
         self.entryChapter = entryChapter
         self.coverImage = coverImage
+    }
+
+    func relocatedPlainText(to url: URL) -> Self? {
+        guard format == .txt else { return nil }
+        var document = self
+        document.url = url
+        return document
     }
 
     // Preserve every original destination, including repeated labels in different chapters.
@@ -454,6 +540,7 @@ struct ReaderDocument {
 
     func printedPageTitle(at index: Int) -> String {
         let page = printedPages[index]
+        if format.hasPDFPages { return "\(page.label) · 第 \(page.chapter + 1) 页" }
         let title = chapters.indices.contains(page.chapter) ? chapters[page.chapter].title : ""
         return [page.label, String(page.chapter + 1), title].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -467,17 +554,31 @@ struct ReaderDocument {
         return try archive.read(resourceAliases[path] ?? path)
     }
 
+#if os(macOS)
     func comicPageImage(at page: Int, maximumPixels: Int = 2400) -> NSImage? {
-        guard comicImages.indices.contains(page),
-              let bytes = try? epubResource(path: comicImages[page]),
+        comicPageCGImage(at: page, maximumPixels: maximumPixels).map { NSImage(cgImage: $0, size: .zero) }
+    }
+#endif
+
+    func comicPageCGImage(at page: Int, maximumPixels: Int = 2400) -> CGImage? {
+        guard comicImages.indices.contains(page) else { return nil }
+        return publicationImage(at: comicImages[page], maximumPixels: maximumPixels)
+    }
+
+    func publicationImage(at path: String, maximumPixels: Int) -> CGImage? {
+        guard let bytes = try? epubResource(path: path),
               let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              (1...32_000).contains(width), (1...32_000).contains(height), width * height <= 64_000_000,
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: maximumPixels
               ] as CFDictionary)
         else { return nil }
-        return NSImage(cgImage: image, size: .zero)
+        return image
     }
 
     func epubMediaType(path: String) -> String? { mediaTypes[path] }
@@ -504,12 +605,12 @@ private enum DocumentError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .empty: return "文档没有可阅读的内容。"
-        case .unsupported: return "无法识别文件格式，或文件使用了暂不支持的编码。"
-        case .invalid: return "文件内容不完整、已损坏或使用了不支持的归档结构。"
-        case .tooLarge: return "文档或单个资源超出可读取的大小限制。"
-        case .lockedPDF: return "此 PDF 需要密码。"
-        case .missingResource: return "书内资源不存在或格式不受支持。"
+        case .empty: return String(localized: "文档没有可阅读的内容。")
+        case .unsupported: return String(localized: "无法识别文件格式，或文件使用了暂不支持的编码。")
+        case .invalid: return String(localized: "文件内容不完整、已损坏或使用了不支持的归档结构。")
+        case .tooLarge: return String(localized: "文档或单个资源超出可读取的大小限制。")
+        case .lockedPDF: return String(localized: "此 PDF 需要密码。")
+        case .missingResource: return String(localized: "书内资源不存在或格式不受支持。")
         }
     }
 }
@@ -525,12 +626,13 @@ enum DocumentLoader {
         return readEPUBSeries(package.child("metadata"))
     }
 
-    static func load(url: URL, textEncoding: ReaderTextEncoding = .automatic) throws -> ReaderDocument {
+    static func load(url: URL, textEncoding: ReaderTextEncoding = .automatic,
+                     preferLegacyKindle: Bool = false, fallbackTitle title: String? = nil) throws -> ReaderDocument {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         let prefix = try file.read(upToCount: 16_384) ?? Data()
         guard !prefix.isEmpty else { throw DocumentError.empty }
-        let fallbackTitle = url.deletingPathExtension().lastPathComponent
+        let fallbackTitle = title ?? url.deletingPathExtension().lastPathComponent
         if prefix.starts(with: [0x50, 0x4b, 0x03, 0x04]) || prefix.starts(with: [0x50, 0x4b, 0x05, 0x06]) {
             let archive = try BookArchive(url: url)
             if archive.contains("META-INF/container.xml") {
@@ -565,15 +667,79 @@ enum DocumentLoader {
             }
         }
         if KindleFormat.matches(prefix) {
-            let kindle = try KindleFormat(url: url)
+            let kindle = try KindleFormat(url: url, preferLegacyRendition: preferLegacyKindle)
             if kindle.format == .azw4 {
                 return try loadPDF(url: url, fallbackTitle: kindle.title ?? fallbackTitle, replica: kindle.printReplicaPDF())
             }
             try Task.checkCancellation()
+            #if os(iOS)
+            var chapters: [ReaderChapter] = []
+            var htmlTitle: String?
+            var htmlAuthor: String?
+            var indexedContents: [Int: ReaderContentsItem] = [:]
+            var part = 0
+            var images: [String: Data] = [:]
+            var attempted: Set<Int> = []
+            var imageBytes = 0
+            func kindleImage(_ element: XMLElement) -> String? {
+                let reference = element.attributeText(element.tag == "image" ? "href" : "src")
+                let source = reference?.lowercased() ?? ""
+                let prefix = "kindle:embed:"
+                let embedded = source.hasPrefix(prefix)
+                    ? source.dropFirst(prefix.count).split(separator: "?", maxSplits: 1).first.flatMap { Int($0, radix: 32) }
+                    : nil
+                guard let number = element.attributeText("recindex").flatMap({ Int($0) }) ?? embedded else { return nil }
+                let path = "kindle/inline-\(number)"
+                if images[path] != nil { return path }
+                guard attempted.insert(number).inserted,
+                      let bytes = kindle.inlineImageRecord(number: number, limit: min(6 * 1024 * 1024, 48 * 1024 * 1024 - imageBytes)),
+                      let source = CGImageSourceCreateWithData(bytes as CFData, nil), CGImageSourceGetCount(source) > 0
+                else { return nil }
+                images[path] = bytes
+                imageBytes += bytes.count
+                return path
+            }
+            let content = try kindle.nativeHTML { data, encoding, navigation, stylesheet in
+                part += 1
+                do {
+                    let parsed = try loadHTML(data, url: url, fallbackTitle: kindle.title ?? fallbackTitle,
+                                              encoding: encoding, chapterPrefix: kindle.format == .azw3 ? "part-\(part)-" : "",
+                                              kindleAnchors: !navigation.isEmpty, kindleImage: kindleImage, kindleStylesheet: stylesheet)
+                    htmlTitle = htmlTitle ?? parsed.title
+                    if !parsed.author.isEmpty { htmlAuthor = htmlAuthor ?? parsed.author }
+                    let entries = Dictionary(uniqueKeysWithValues: navigation.map { ($0.anchor, $0) })
+                    for (index, chapter) in parsed.chapters.enumerated() {
+                        let length = chapter.text.utf16.count
+                        for (anchor, offset) in chapter.anchors {
+                            if let entry = entries[anchor], indexedContents[entry.order] == nil {
+                                indexedContents[entry.order] = ReaderContentsItem(
+                                    title: entry.title, depth: entry.depth, chapter: chapters.count + index,
+                                    offset: min(offset, max(0, length - 1)), isSubsection: offset > 0)
+                            }
+                        }
+                    }
+                    for entry in navigation where entry.position == 0 && indexedContents[entry.order] == nil {
+                        indexedContents[entry.order] = ReaderContentsItem(title: entry.title, depth: entry.depth,
+                                                                          chapter: chapters.count, offset: 0)
+                    }
+                    chapters.append(contentsOf: parsed.chapters)
+                } catch DocumentError.empty where kindle.format == .azw3 {
+                    // Some spine parts contain only covers or layout elements.
+                }
+            }
+            guard !chapters.isEmpty else { throw DocumentError.empty }
+            var document = ReaderDocument(url: url, format: kindle.format, title: content.title ?? htmlTitle ?? fallbackTitle,
+                                          author: content.author ?? htmlAuthor ?? "", chapters: chapters, coverImage: kindle.coverImage())
+            document.contents = indexedContents.keys.sorted().compactMap { indexedContents[$0] }
+            document.generatedResources = images
+            document.mediaTypes = images.mapValues { _ in "image/*" }
+            return document
+            #else
             return try kindle.withConvertedEPUB { converted in
                 let archive = try BookArchive(url: converted)
                 return try loadEPUB(archive, url: url, fallbackTitle: fallbackTitle, format: kindle.format)
             }
+            #endif
         }
         let byteCount = try file.seekToEnd()
         guard byteCount <= documentLimit else { throw DocumentError.tooLarge }
@@ -619,13 +785,14 @@ enum DocumentLoader {
             return ReaderChapter(id: String(index), title: "第 \(index + 1) 页", text: page?.string ?? "")
         }
         let labels = (0..<pdf.pageCount).compactMap { index -> ReaderPrintedPage? in
-            guard let label = pdf.page(at: index)?.label, label != String(index + 1) else { return nil }
+            guard let label = pdf.page(at: index)?.label, !label.isEmpty else { return nil }
             return ReaderPrintedPage(label: label, chapter: index, offset: 0)
         }
+        let hasCustomLabels = labels.contains { $0.label != String($0.chapter + 1) }
         var document = ReaderDocument(url: url, format: replica == nil ? .pdf : .azw4,
                                       title: display(pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String, fallbackTitle),
                                       author: display(pdf.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String),
-                                      chapters: chapters, printedPages: labels)
+                                      chapters: chapters, printedPages: hasCustomLabels ? labels : [])
         document.replicaPDF = replica
         if let root = pdf.outlineRoot {
             var pending: [(PDFOutline, Int)] = [(root, -1)]
@@ -647,12 +814,17 @@ enum DocumentLoader {
         return document
     }
 
-    private static func loadHTML(_ data: Data, url: URL, fallbackTitle: String) throws -> ReaderDocument {
-        let root = try parseMarkup(data, html: true)
+    private static func loadHTML(_ data: Data, url: URL, fallbackTitle: String,
+                                 encoding: String.Encoding? = nil, chapterPrefix: String = "",
+                                 kindleAnchors: Bool = false, kindleImage: ((XMLElement) -> String?)? = nil,
+                                 kindleStylesheet: (Int) -> String? = { _ in nil }) throws -> ReaderDocument {
+        let root = try parseMarkup(data, html: true, encoding: encoding)
         let title = display(root.first("title")?.stringValue, fallbackTitle)
         let author = display(root.all("meta").first(where: { $0.attributeText("name")?.lowercased() == "author" })?.attributeText("content"))
         let body = root.first("body") ?? root
-        var flow = ChapterFlow(fallbackTitle: title)
+        let styles = kindleImage == nil ? EPUBWritingStyles() : EPUBWritingStyles.kindle(root: root, flow: kindleStylesheet)
+        var flow = ChapterFlow(fallbackTitle: title, kindleImage: kindleImage, styles: styles)
+        if !chapterPrefix.isEmpty { flow.start(id: chapterPrefix + "start", title: title) }
         var headingCount = 0
         let headings: Set<String> = ["h1", "h2", "h3"]
         func visit(_ node: XMLNode, depth: Int) {
@@ -660,7 +832,13 @@ enum DocumentLoader {
             guard let element = node as? XMLElement else { flow.append(node); return }
             if headings.contains(element.tag) {
                 headingCount += 1
-                flow.start(id: element.anchor ?? "heading-\(headingCount)", title: display(element.stringValue))
+                flow.start(id: chapterPrefix + (element.anchor ?? "heading-\(headingCount)"), title: display(element.stringValue),
+                           preserveLeadingAnchors: kindleAnchors)
+                if kindleAnchors {
+                    for marker in element.all("span") {
+                        if let anchor = marker.anchor, anchor.hasPrefix("seareader-kindle-ncx-") { flow.append(marker) }
+                    }
+                }
             } else if ["main", "section", "article", "div"].contains(element.tag),
                       headings.contains(where: { element.first($0) != nil }) {
                 for child in element.nodes { visit(child, depth: depth + 1) }
@@ -669,7 +847,16 @@ enum DocumentLoader {
             flow.append(node)
         }
         for node in body.nodes { visit(node, depth: 0) }
-        return ReaderDocument(url: url, format: .html, title: title, author: author, chapters: try flow.finish())
+        var chapters = try flow.finish()
+        if kindleAnchors {
+            let bodyAnchors = Set(body.all("span").compactMap(\.anchor))
+            for marker in root.all("span") {
+                guard let anchor = marker.anchor, anchor.hasPrefix("seareader-kindle-ncx-"),
+                      !bodyAnchors.contains(anchor) else { continue }
+                chapters[0].anchors[anchor] = 0
+            }
+        }
+        return ReaderDocument(url: url, format: .html, title: title, author: author, chapters: chapters)
     }
 
     private static func loadFB2(_ data: Data, url: URL, fallbackTitle: String) throws -> ReaderDocument {
@@ -682,7 +869,33 @@ enum DocumentLoader {
                 .filter { !$0.isEmpty }.joined(separator: " ")
             return name.isEmpty ? display(author.child("nickname")?.stringValue) : name
         }.filter { !$0.isEmpty }.joined(separator: "、") ?? ""
-        var flow = ChapterFlow(fallbackTitle: title)
+        var imagePaths: [String: String] = [:]
+        var embedded: [String: Data] = [:]
+        var media: [String: String] = [:]
+        #if os(iOS)
+        let references = Set(root.elements.filter { $0.tag == "body" }.flatMap { body in
+            body.all("image").compactMap { image -> String? in
+                guard let href = image.attributeText("href"), href.hasPrefix("#"), href.count > 1 else { return nil }
+                return String(href.dropFirst())
+            }
+        })
+        var remaining = 24 * 1024 * 1024
+        for binary in root.elements where binary.tag == "binary" {
+            try Task.checkCancellation()
+            guard let id = binary.attributeText("id"), references.contains(id), imagePaths[id] == nil,
+                  let type = binary.attributeText("content-type")?.lowercased(),
+                  ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(type),
+                  let encoded = binary.stringValue, encoded.utf8.count <= 8 * 1024 * 1024,
+                  let data = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters),
+                  !data.isEmpty, data.count <= remaining else { continue }
+            let path = "fb2/illustration-\(embedded.count)"
+            imagePaths[id] = path
+            embedded[path] = data
+            media[path] = type
+            remaining -= data.count
+        }
+        #endif
+        var flow = ChapterFlow(fallbackTitle: title, fictionBookImages: imagePaths)
         func visit(_ section: XMLElement) {
             flow.start(id: section.anchor ?? "section-\(flow.count)", title: display(section.child("title")?.stringValue))
             for child in section.elements {
@@ -691,7 +904,18 @@ enum DocumentLoader {
             }
         }
         for body in root.elements where body.tag == "body" { visit(body) }
-        return ReaderDocument(url: url, format: .fb2, title: title, author: author, chapters: try flow.finish())
+        var cover: Data?
+        if let href = metadata?.child("coverpage")?.child("image")?.attributeText("href"),
+           href.hasPrefix("#"), href.count > 1,
+           let binary = root.elements.first(where: { $0.tag == "binary" && $0.attributeText("id") == String(href.dropFirst()) }),
+           let encoded = binary.stringValue, encoded.utf8.count <= 8 * 1024 * 1024 {
+            cover = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters)
+        }
+        var document = ReaderDocument(url: url, format: .fb2, title: title, author: author,
+                                      chapters: try flow.finish(), coverImage: cover)
+        document.generatedResources = embedded
+        document.mediaTypes = media
+        return document
     }
 
     private static func loadDOCX(_ archive: BookArchive, url: URL, fallbackTitle: String) throws -> ReaderDocument {
@@ -748,22 +972,28 @@ enum DocumentLoader {
                              display(metadata?.child("initial-creator")?.stringValue))
         var flow = ChapterFlow(fallbackTitle: title)
 
+        func isHidden(_ element: XMLElement) -> Bool {
+            element.uri == "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" ||
+                ["annotation", "tracked-changes", "note-body"].contains(element.tag)
+        }
+
         func text(_ node: XMLNode) -> String {
             guard let element = node as? XMLElement else {
                 return node.kind == .text ? node.stringValue ?? "" : ""
             }
+            if isHidden(element) { return "" }
             switch element.tag {
             case "s":
                 let spaces = Int(element.attributeText("c") ?? "") ?? 1
                 return String(repeating: " ", count: min(1024, max(1, spaces)))
             case "tab": return "\t"
             case "line-break": return "\n"
-            case "note", "annotation": return ""
             default: return element.nodes.map(text).joined()
             }
         }
 
         func visit(_ element: XMLElement) {
+            guard !isHidden(element) else { return }
             if element.tag == "p" || element.tag == "h" {
                 let value = text(element)
                 if element.tag == "h" { flow.start(id: "heading-\(flow.count)", title: display(value)) }
@@ -857,6 +1087,19 @@ private extension DocumentLoader {
     struct EPUBEntry {
         let item: EPUBItem
         let properties: Set<String>
+
+        func isFixed(defaultFixed: Bool) -> Bool {
+            if properties.contains("rendition:layout-reflowable") { return false }
+            return properties.contains("rendition:layout-pre-paginated") || defaultFixed
+        }
+
+        func readingFlow(defaultFlow: EPUBReadingFlow, defaultFixed: Bool) -> EPUBReadingFlow {
+            guard !isFixed(defaultFixed: defaultFixed) else { return .auto }
+            let prefix = "rendition:flow-"
+            return properties.sorted().lazy.compactMap { property in
+                property.hasPrefix(prefix) ? EPUBReadingFlow(rawValue: String(property.dropFirst(prefix.count))) : nil
+            }.first ?? defaultFlow
+        }
     }
 
     static func readEPUBPackage(_ archive: BookArchive, limit: Int = documentLimit) throws -> (String, XMLElement) {
@@ -886,7 +1129,8 @@ private extension DocumentLoader {
             items[id] = EPUBItem(path: path, mediaType: media.lowercased(), properties: tokens(item.attributeText("properties")))
         }
 
-        let references = spine.elements.filter { $0.tag == "itemref" && $0.attributeText("linear") != "no" }
+        let spineItems = spine.elements.filter { $0.tag == "itemref" }
+        let references = spineItems.filter { $0.attributeText("linear") != "no" }
         let entries = references.compactMap { element -> EPUBEntry? in
             guard let id = element.attributeText("idref"), let item = items[id], readingMedia.contains(item.mediaType) else {
                 return nil
@@ -900,10 +1144,8 @@ private extension DocumentLoader {
             }?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let defaultFixed = rendition("layout") == "pre-paginated"
-        let fixed = references.count == entries.count && entries.allSatisfy {
-            if $0.properties.contains("rendition:layout-reflowable") { return false }
-            return $0.properties.contains("rendition:layout-pre-paginated") || defaultFixed
-        }
+        let fixed = references.count == entries.count && entries.allSatisfy { $0.isFixed(defaultFixed: defaultFixed) }
+        let defaultFlow = rendition("flow").flatMap(EPUBReadingFlow.init(rawValue:)) ?? .auto
 
         let nav = items.values.first { $0.properties.contains("nav") }
         let navigation = nav.flatMap { item in (try? archive.read(item.path)).flatMap { try? parseMarkup($0, html: true) } }
@@ -975,7 +1217,12 @@ private extension DocumentLoader {
             let content = root.first("body") ?? root
             let styles = fixed ? EPUBWritingStyles() : styleCache.chapter(root: root, path: item.path, archive: archive, allowed: cssPaths)
             let writingMode = fixed ? .horizontal : styles.mode(root: root, body: content, fallback: defaultWritingMode)
-            var builder = MarkupText(sourcePath: item.path, illustrationPaths: fixed ? [] : illustrations, styles: styles)
+            let preserveParagraphDirections = !fixed && writingMode == .horizontal
+            var builder = MarkupText(sourcePath: item.path, illustrationPaths: fixed ? [] : illustrations, styles: styles,
+                                     preserveEmphasis: preserveParagraphDirections,
+                                     preserveParagraphDirections: preserveParagraphDirections,
+                                     inheritedParagraphDirection: preserveParagraphDirections && root !== content
+                                         ? styles.paragraphDirection(root, inherited: nil) : nil)
             builder.append(content)
             let text = builder.textWithoutTrailingNewlines
             textLength += text.utf8.count
@@ -983,10 +1230,14 @@ private extension DocumentLoader {
             let heading = display(content.first("h1")?.stringValue ?? content.first("h2")?.stringValue)
             let chapterTitle = labels[item.path] ?? display(heading.isEmpty ? root.first("title")?.stringValue : heading, fallback)
             let chapterIndex = chapters.count
-            let links = builder.links.filter { NSMaxRange($0.link.range) <= text.utf16.count }
+            let textRange = NSRange(location: 0, length: text.utf16.count)
+            let links = builder.links.filter { NSMaxRange($0.link.range) <= textRange.length }
             chapters.append(ReaderChapter(id: item.path, title: chapterTitle, text: text, anchors: builder.anchors,
                                           links: links.map(\.link), illustrations: builder.illustrations,
-                                          writingMode: writingMode, ruby: builder.ruby, uprightRuns: builder.uprightRuns))
+                                          writingMode: writingMode, ruby: builder.ruby, uprightRuns: builder.uprightRuns,
+                                          emphasis: builder.emphasis.compactMap { $0.relative(to: textRange) },
+                                          paragraphDirections: builder.paragraphDirections.compactMap { $0.relative(to: textRange) },
+                                          readingFlow: entry.readingFlow(defaultFlow: defaultFlow, defaultFixed: defaultFixed)))
             for (index, link) in links.enumerated() where link.referencesNote && referenceCount < 4096 {
                 guard let target = resolveBookLink(link.link.href, relativeTo: item.path),
                       let fragment = target.fragment, textPaths.contains(target.path) else { continue }
@@ -1045,6 +1296,11 @@ private extension DocumentLoader {
         var document = ReaderDocument(url: url, format: format, title: title, author: author, chapters: chapters,
                                       fixedPages: fixedPages, rightToLeft: rightToLeft,
                                       printedPages: printed, coverImage: cover)
+        switch direction {
+        case "rtl": document.epubPageProgressionRightToLeft = true
+        case "ltr": document.epubPageProgressionRightToLeft = false
+        default: break
+        }
         if !fixed {
             let starts = landmarks.compactMap { landmark -> (chapter: Int, offset: Int, preferred: Bool)? in
                 guard let chapter = chapterByPath[landmark.path] else { return nil }
@@ -1062,6 +1318,8 @@ private extension DocumentLoader {
             return ReaderContentsItem(title: item.label, depth: item.depth, chapter: chapter, offset: offset)
         }
         if format == .epub { document.epubSeries = readEPUBSeries(metadata) }
+        document.epubSharesDesktopChapterOrder = !fixed && !defaultFixed && spineItems.count == entries.count &&
+            entries.allSatisfy { $0.item.mediaType != "image/svg+xml" && !$0.properties.contains("rendition:layout-pre-paginated") }
         document.archive = archive
         document.glossary = glossary
         for item in items.values where allowedAssets.contains(item.mediaType) {
@@ -1302,8 +1560,15 @@ private extension XMLElement {
     }
 }
 
-private func parseMarkup(_ data: Data, html: Bool = false) throws -> XMLElement {
-    var source = try decodeText(data, readMarkupCharset: true)
+private func parseMarkup(_ data: Data, html: Bool = false,
+                         encoding: String.Encoding? = nil) throws -> XMLElement {
+    var source: String
+    if let encoding {
+        guard let decoded = String(data: data, encoding: encoding) else { throw DocumentError.unsupported }
+        source = decoded
+    } else {
+        source = try decodeText(data, readMarkupCharset: true)
+    }
     guard source.range(of: "<!ENTITY", options: .caseInsensitive) == nil,
           source.range(of: #"<!DOCTYPE\s+[^>]*\["#, options: [.caseInsensitive, .regularExpression]) == nil else {
         throw DocumentError.invalid
@@ -1357,7 +1622,26 @@ private func decodePlainText(_ data: Data, preferred: ReaderTextEncoding) throws
             return (text, .utf16BE)
         }
     }
-    for mode: ReaderTextEncoding in [.utf8, .gb18030, .shiftJIS, .windows1252] {
+    func privateUse(_ scalar: Unicode.Scalar) -> Bool { (0xe000...0xf8ff).contains(scalar.value) }
+    func isChineseProse(_ text: String) -> Bool {
+        let sample = text.unicodeScalars.prefix(4096)
+        let chinese = sample.lazy.filter { (0x4e00...0x9fff).contains($0.value) }
+        let punctuation = sample.lazy.filter { "，。！？、；：「」".unicodeScalars.contains($0) }
+        return !sample.contains(where: privateUse) && chinese.prefix(12).count == 12 && punctuation.prefix(2).count == 2
+    }
+    if let text = decode(.utf8) { return (text, .utf8) }
+    if let text = decode(.gb18030) {
+        // GB18030 accepts common Big5 punctuation as private-use glyphs. Change the
+        // legacy default only when the alternative strongly resembles Chinese prose.
+        let sample = text.unicodeScalars.prefix(4096)
+        let privateGlyphs = sample.lazy.filter(privateUse).count
+        if privateGlyphs >= max(2, sample.count / 32), let traditional = decode(.big5), isChineseProse(traditional) {
+            return (traditional, .big5)
+        }
+        return (text, .gb18030)
+    }
+    if let traditional = decode(.big5), isChineseProse(traditional) { return (traditional, .big5) }
+    for mode: ReaderTextEncoding in [.shiftJIS, .windows1252] {
         if let text = decode(mode) { return (text, mode) }
     }
     throw DocumentError.unsupported
@@ -1433,21 +1717,39 @@ private func resolveBookLink(_ link: String, relativeTo sourcePath: String) -> (
 private struct ChapterFlow {
     let fallbackTitle: String
     private var chapters: [ReaderChapter] = []
-    private var builder = MarkupText()
+    private var builder: MarkupText
+    private let fictionBookImages: [String: String]
+    private let kindleImage: ((XMLElement) -> String?)?
+    private let styles: EPUBWritingStyles
     private var id = "start"
     private var title = ""
 
     var count: Int { chapters.count }
 
-    init(fallbackTitle: String) { self.fallbackTitle = fallbackTitle }
+    init(fallbackTitle: String, fictionBookImages: [String: String] = [:],
+         kindleImage: ((XMLElement) -> String?)? = nil, styles: EPUBWritingStyles = EPUBWritingStyles()) {
+        self.fallbackTitle = fallbackTitle
+        self.fictionBookImages = fictionBookImages
+        self.kindleImage = kindleImage
+        self.styles = styles
+        builder = MarkupText(styles: styles, fictionBookImages: fictionBookImages, kindleImage: kindleImage)
+    }
 
-    mutating func start(id: String, title: String) {
+    mutating func start(id: String, title: String, preserveLeadingAnchors: Bool = false) {
+        let leading = preserveLeadingAnchors && builder.text.isEmpty ? builder.anchors : [:]
         flush()
+        builder.anchors = leading
         self.id = id
         self.title = title
     }
 
-    mutating func append(_ node: XMLNode) { builder.append(node) }
+    mutating func append(_ node: XMLNode) {
+        if kindleImage != nil {
+            builder.appendWithInheritedEmphasis(node)
+        } else {
+            builder.append(node)
+        }
+    }
 
     mutating func appendLine(_ text: String) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
@@ -1456,6 +1758,17 @@ private struct ChapterFlow {
 
     mutating func finish() throws -> [ReaderChapter] {
         flush()
+        if !builder.illustrations.isEmpty {
+            if let last = chapters.indices.last {
+                let end = chapters[last].text.utf16.count
+                chapters[last].illustrations += builder.illustrations.map {
+                    ReaderIllustration(offset: end, path: $0.path, description: $0.description)
+                }
+            } else {
+                chapters.append(ReaderChapter(id: id, title: display(title, fallbackTitle), text: "",
+                                              illustrations: builder.illustrations))
+            }
+        }
         guard !chapters.isEmpty else { throw DocumentError.empty }
         return chapters
     }
@@ -1463,25 +1776,51 @@ private struct ChapterFlow {
     private mutating func flush() {
         let text = builder.text.trimmingCharacters(in: .newlines)
         if !text.isEmpty {
+            let range = NSRange(location: 0, length: text.utf16.count)
             chapters.append(ReaderChapter(id: id, title: display(title, chapters.isEmpty ? fallbackTitle : "第 \(chapters.count + 1) 章"),
-                                          text: text, anchors: builder.anchors))
+                                          text: text, anchors: builder.anchors, illustrations: builder.illustrations,
+                                          emphasis: builder.emphasis.compactMap { $0.relative(to: range) }))
+            builder = MarkupText(styles: styles, fictionBookImages: fictionBookImages, kindleImage: kindleImage)
+        } else if builder.illustrations.isEmpty {
+            builder = MarkupText(styles: styles, fictionBookImages: fictionBookImages, kindleImage: kindleImage)
         }
-        builder = MarkupText()
     }
 }
 
 private struct EPUBWritingStyles {
     private struct Declarations {
-        var mode: ReaderWritingMode?
-        var upright: Bool?
+        var mode: Prioritized<ReaderWritingMode>?
+        var upright: Prioritized<Bool>?
+        var bold: Prioritized<Bool?>?
+        var italic: Prioritized<Bool?>?
+        var direction: Prioritized<ReaderParagraphDirection?>?
     }
+
+    private struct Prioritized<Value> {
+        let value: Value
+        let important: Bool
+
+        func wins(over previous: Self?) -> Bool {
+            important || previous?.important != true
+        }
+    }
+
+    private typealias Specificity = (ids: Int, classes: Int, tags: Int)
 
     private struct Rule {
         let selector: String
         let values: Declarations
     }
 
-    private static let rulePattern = try? NSRegularExpression(pattern: #"([^{}]+)\{([^{}]*)\}"#)
+    private enum CSSBlock {
+        case group
+        case rule(selectors: Substring, bodyStart: String.Index)
+        case ignored
+    }
+
+    private static let cssTokens = try? NSRegularExpression(
+        pattern: #""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|[{}();]"#
+    )
     private static let importPattern = try? NSRegularExpression(
         pattern: #"@import\s+(?:url\(\s*)?(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s();"']+))[^;]*;"#,
         options: .caseInsensitive
@@ -1548,7 +1887,33 @@ private struct EPUBWritingStyles {
         }
     }
 
-    private static func parse(_ source: String) -> (EPUBWritingStyles, [String]) {
+    static func kindle(root: XMLElement, flow: (Int) -> String?) -> Self {
+        var result = Self()
+        var remaining = 1024 * 1024
+        var linkedSheets = 0
+        for node in root.child("head")?.elements ?? [] {
+            guard matchesScreenMedia(node.attributeText("media")) else { continue }
+            let source: String?
+            if node.tag == "style" {
+                source = node.stringValue
+            } else if node.tag == "link", tokens(node.attributeText("rel")?.lowercased()).contains("stylesheet"),
+                      let href = node.attributeText("href")?.lowercased(), href.hasPrefix("kindle:flow:"),
+                      let key = href.dropFirst("kindle:flow:".count).split(separator: "?").first,
+                      let number = Int(key, radix: 32), linkedSheets < 16 {
+                linkedSheets += 1
+                // Repeated references occupy their own position in the cascade.
+                source = flow(number)
+            } else { continue }
+            guard let source, source.utf8.count <= remaining else { continue }
+            remaining -= source.utf8.count
+            result.rules.append(contentsOf: parse(source).0.rules)
+            if remaining == 0 { break }
+        }
+        return result
+    }
+
+    private static func parse(_ stylesheet: String) -> (EPUBWritingStyles, [String]) {
+        let source = stylesheet.hasPrefix("\u{FEFF}") ? String(stylesheet.dropFirst()) : stylesheet
         let range = NSRange(source.startIndex..., in: source)
         let uncommented = comments?.stringByReplacingMatches(in: source, range: range, withTemplate: " ") ?? source
         let cleanRange = NSRange(uncommented.startIndex..., in: uncommented)
@@ -1560,19 +1925,72 @@ private struct EPUBWritingStyles {
             return nil
         }
         let css = importPattern?.stringByReplacingMatches(in: uncommented, range: cleanRange, withTemplate: " ") ?? uncommented
-        let matches = rulePattern?.matches(in: css, range: NSRange(css.startIndex..., in: css)) ?? []
         var result = EPUBWritingStyles()
-        for match in matches {
-            guard let body = Range(match.range(at: 2), in: css),
-                  let selectors = Range(match.range(at: 1), in: css) else { continue }
-            let values = declarations(css[body])
-            if values.mode != nil || values.upright != nil {
-                for selector in css[selectors].split(separator: ",") {
-                    result.rules.append(Rule(selector: selector.trimmingCharacters(in: .whitespacesAndNewlines), values: values))
+        let tokens = cssTokens?.matches(in: css, range: NSRange(css.startIndex..., in: css)) ?? []
+        var blocks: [CSSBlock] = [.group]
+        var preludeStart = css.startIndex
+        var functionDepth = 0
+        for token in tokens {
+            guard let range = Range(token.range, in: css) else { continue }
+            let symbol = css[range]
+            if symbol == "(" {
+                functionDepth += 1
+                continue
+            }
+            if symbol == ")", functionDepth > 0 {
+                functionDepth -= 1
+                continue
+            }
+            guard functionDepth == 0 else { continue }
+            switch symbol {
+            case "{":
+                let prelude = css[preludeStart..<range.lowerBound]
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if case .group = blocks.last {
+                    if prelude.hasPrefix("@") {
+                        blocks.append(screenMedia(prelude) ? .group : .ignored)
+                    } else {
+                        blocks.append(.rule(selectors: prelude[...], bodyStart: range.upperBound))
+                    }
+                } else {
+                    if case .rule = blocks.last { blocks[blocks.count - 1] = .ignored }
+                    blocks.append(.ignored)
                 }
+                preludeStart = range.upperBound
+            case "}":
+                if blocks.count > 1, case let .rule(selectors, start) = blocks.removeLast() {
+                    let values = declarations(css[start..<range.lowerBound])
+                    if values.mode != nil || values.upright != nil || values.bold != nil || values.italic != nil || values.direction != nil {
+                        for selector in selectors.split(separator: ",") {
+                            result.rules.append(Rule(selector: selector.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                     values: values))
+                        }
+                    }
+                }
+                preludeStart = range.upperBound
+            case ";":
+                if case .group = blocks.last { preludeStart = range.upperBound }
+            default: break
             }
         }
         return (result, links)
+    }
+
+    private static func screenMedia(_ prelude: String) -> Bool {
+        let words = prelude.lowercased().split(maxSplits: 1, whereSeparator: \.isWhitespace)
+        guard words.first == "@media", words.count == 2 else { return false }
+        return matchesScreenMedia(String(words[1]))
+    }
+
+    private static func matchesScreenMedia(_ query: String?) -> Bool {
+        let media = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if media.isEmpty { return true }
+        return media.lowercased().split(separator: ",").contains { item in
+            switch item.split(whereSeparator: \.isWhitespace).joined(separator: " ") {
+            case "screen", "all", "only screen", "only all", "not print": true
+            default: false
+            }
+        }
     }
 
     func mode(root: XMLElement, body: XMLElement, fallback: ReaderWritingMode?) -> ReaderWritingMode {
@@ -1600,72 +2018,181 @@ private struct EPUBWritingStyles {
         value(for: element, keyPath: \.upright) == true
     }
 
-    private func value<Value>(for element: XMLElement, keyPath: KeyPath<Declarations, Value?>) -> Value? {
-        if let style = element.attributeText("style"), let value = Self.declarations(style[...])[keyPath: keyPath] {
-            return value
+    func authoredBold(_ element: XMLElement, inherited: Bool) -> Bool? {
+        emphasis(for: element, keyPath: \.bold, inherited: inherited)
+    }
+
+    func authoredItalic(_ element: XMLElement, inherited: Bool) -> Bool? {
+        emphasis(for: element, keyPath: \.italic, inherited: inherited)
+    }
+
+    func paragraphDirection(_ element: XMLElement, inherited: ReaderParagraphDirection?) -> ReaderParagraphDirection? {
+        let attribute: ReaderParagraphDirection?
+        switch element.attributeText("dir")?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "ltr": attribute = .leftToRight
+        case "rtl": attribute = .rightToLeft
+        case "auto": attribute = nil
+        default: attribute = inherited
         }
-        var best: (value: Value, score: Int)?
+        guard let declaration = priorityValue(for: element, keyPath: \.direction) else { return attribute }
+        return declaration.value ?? inherited
+    }
+
+    private func emphasis(for element: XMLElement, keyPath: KeyPath<Declarations, Prioritized<Bool?>?>,
+                          inherited: Bool) -> Bool? {
+        priorityValue(for: element, keyPath: keyPath).map { $0.value ?? inherited }
+    }
+
+    private func value<Value>(for element: XMLElement, keyPath: KeyPath<Declarations, Prioritized<Value>?>) -> Value? {
+        priorityValue(for: element, keyPath: keyPath)?.value
+    }
+
+    private func priorityValue<Value>(for element: XMLElement,
+                                      keyPath: KeyPath<Declarations, Prioritized<Value>?>) -> Prioritized<Value>? {
+        let inline = element.attributeText("style").flatMap { Self.declarations($0[...])[keyPath: keyPath] }
+        if let inline, inline.important { return inline }
+        var best = inline
+        var bestScore: Specificity?
         for rule in rules {
-            guard let value = rule.values[keyPath: keyPath], let score = Self.match(rule.selector, element: element),
-                  score >= (best?.score ?? -1) else { continue }
-            best = (value, score)
+            guard let candidate = rule.values[keyPath: keyPath],
+                  let score = Self.match(rule.selector, element: element) else { continue }
+            if best == nil || (candidate.important && best?.important == false)
+                || (best?.important == candidate.important && bestScore.map { score >= $0 } == true) {
+                best = candidate
+                bestScore = score
+            }
         }
-        return best?.value
+        return best
+    }
+
+    private static func declarationClauses(_ css: Substring) -> [Substring] {
+        let source = String(css)
+        var clauses: [Substring] = []
+        var start = source.startIndex
+        var depth = 0
+        let tokens = cssTokens?.matches(in: source, range: NSRange(source.startIndex..., in: source)) ?? []
+        for token in tokens {
+            guard let range = Range(token.range, in: source) else { continue }
+            switch source[range] {
+            case "(": depth += 1
+            case ")": depth = max(0, depth - 1)
+            case ";" where depth == 0:
+                clauses.append(source[start..<range.lowerBound])
+                start = range.upperBound
+            default: break
+            }
+        }
+        clauses.append(source[start...])
+        return clauses
     }
 
     private static func declarations(_ css: Substring) -> Declarations {
         var values = Declarations()
-        for declaration in css.split(separator: ";") {
+        for declaration in declarationClauses(css) {
             let parts = declaration.split(separator: ":", maxSplits: 1)
             guard parts.count == 2 else { continue }
             let name = parts[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let content = parts[1].split(separator: "!", maxSplits: 1).first?
-                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+            let suffix = parts[1].split(separator: "!", maxSplits: 1, omittingEmptySubsequences: false)
+            let important = suffix.count == 2 && suffix[1].trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased() == "important"
+            guard suffix.count == 1 || important else { continue }
+            let content = suffix[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             switch name {
             case "writing-mode", "-epub-writing-mode", "-webkit-writing-mode":
-                if let mode = writingMode(content) { values.mode = mode }
-            case "text-combine-upright", "-epub-text-combine", "-webkit-text-combine", "-epub-text-combine-horizontal":
-                if content == "all" || content == "horizontal" { values.upright = true }
-                if content == "none" { values.upright = false }
+                if let mode = writingMode(content) {
+                    let declaration = Prioritized(value: mode, important: important)
+                    if declaration.wins(over: values.mode) { values.mode = declaration }
+                }
+            case "text-combine-upright", "-epub-text-combine", "-webkit-text-combine", "-webkit-text-combine-horizontal":
+                guard ["all", "horizontal", "none"].contains(content) else { continue }
+                let declaration = Prioritized(value: content != "none", important: important)
+                if declaration.wins(over: values.upright) { values.upright = declaration }
+            case "direction":
+                let direction: ReaderParagraphDirection?
+                switch content {
+                case "ltr", "initial": direction = .leftToRight
+                case "rtl": direction = .rightToLeft
+                case "inherit", "unset": direction = nil
+                default: continue
+                }
+                let declaration = Prioritized(value: direction, important: important)
+                if declaration.wins(over: values.direction) { values.direction = declaration }
+            case "font-weight", "font-style":
+                let isWeight = name == "font-weight"
+                let value: Bool?
+                switch content {
+                case "inherit", "unset": value = nil
+                case "initial", "normal": value = false
+                case "bold" where isWeight: value = true
+                case "italic", "oblique":
+                    guard !isWeight else { continue }
+                    value = true
+                default:
+                    guard isWeight, let weight = Int(content), (1...1000).contains(weight) else { continue }
+                    value = weight >= 600
+                }
+                if isWeight, important || values.bold?.important != true {
+                    values.bold = Prioritized(value: value, important: important)
+                } else if !isWeight, important || values.italic?.important != true {
+                    values.italic = Prioritized(value: value, important: important)
+                }
             default: break
             }
         }
         return values
     }
 
-    private static func match(_ selector: String, element: XMLElement) -> Int? {
+    private static func match(_ selector: String, element: XMLElement) -> Specificity? {
         let parts = selector.replacingOccurrences(of: ">", with: " > ").split(whereSeparator: \.isWhitespace)
         guard let last = parts.last, let leafScore = matchSimple(last, element: element) else { return nil }
         var score = leafScore
+        guard parts.count > 1 else { return score }
+
+        var ancestry = [element]
         var ancestor = element.parent as? XMLElement
+        while let current = ancestor {
+            ancestry.append(current)
+            ancestor = current.parent as? XMLElement
+        }
+
+        // A descendant can match through more than one ancestor. Keep every valid path
+        // so an earlier child combinator can use a farther match when necessary.
+        var matches = ancestry.indices.map { $0 == 0 }
         var direct = false
         for part in parts.dropLast().reversed() {
-            if part == ">" { direct = true; continue }
-            var found = false
-            while let current = ancestor {
-                ancestor = current.parent as? XMLElement
-                if let result = matchSimple(part, element: current) {
-                    score += result
-                    found = true
-                    break
-                }
-                if direct { break }
+            if part == ">" {
+                guard !direct else { return nil }
+                direct = true
+                continue
             }
-            if !found { return nil }
+            var next = Array(repeating: false, count: ancestry.count)
+            var hasDescendant = false
+            var partScore: Specificity?
+            for index in ancestry.indices.dropFirst() {
+                hasDescendant = hasDescendant || matches[index - 1]
+                guard direct ? matches[index - 1] : hasDescendant,
+                      let rank = matchSimple(part, element: ancestry[index]) else { continue }
+                next[index] = true
+                partScore = rank
+            }
+            guard let partScore else { return nil }
+            score = (score.ids + partScore.ids, score.classes + partScore.classes, score.tags + partScore.tags)
+            matches = next
             direct = false
         }
+        guard !direct else { return nil }
         return score
     }
 
-    private static func matchSimple(_ source: Substring, element: XMLElement) -> Int? {
-        if source == "*" { return 0 }
-        if source == ":root" { return element.tag == "html" ? 10 : nil }
+    private static func matchSimple(_ source: Substring, element: XMLElement) -> Specificity? {
+        if source == "*" { return (0, 0, 0) }
+        if source == ":root" { return element.tag == "html" ? (0, 1, 0) : nil }
         guard !source.isEmpty, !source.contains(where: { "[:~+@".contains($0) }) else { return nil }
         let classes = tokens(element.attributeText("class"))
         var remaining = source
         let tag = remaining.prefix(while: { $0 != "." && $0 != "#" })
         guard tag.isEmpty || tag == "*" || tag.lowercased() == element.tag else { return nil }
-        var score = tag.isEmpty || tag == "*" ? 0 : 1
+        var score: Specificity = (0, 0, tag.isEmpty || tag == "*" ? 0 : 1)
         remaining = remaining.dropFirst(tag.count)
         while let head = remaining.first {
             remaining = remaining.dropFirst()
@@ -1673,10 +2200,10 @@ private struct EPUBWritingStyles {
             guard !value.isEmpty else { return nil }
             if head == "." {
                 guard classes.contains(String(value)) else { return nil }
-                score += 10
+                score.classes += 1
             } else {
                 guard element.anchor == String(value) else { return nil }
-                score += 100
+                score.ids += 1
             }
             remaining = remaining.dropFirst(value.count)
         }
@@ -1691,19 +2218,35 @@ private struct MarkupText {
     private(set) var illustrations: [ReaderIllustration] = []
     private(set) var ruby: [ReaderRubySpan] = []
     private(set) var uprightRuns: [NSRange] = []
+    private(set) var emphasis: [ReaderEmphasis] = []
+    private(set) var paragraphDirections: [ReaderParagraphDirectionSpan] = []
     private let styles: EPUBWritingStyles
     private let sourcePath: String?
     private let illustrationPaths: Set<String>
     private let notesExcerpt: Bool
+    private let fictionBookImages: [String: String]
+    private let kindleImage: ((XMLElement) -> String?)?
+    private let preserveEmphasis: Bool
+    private let preserveParagraphDirections: Bool
     private var outputLength = 0
     private var pendingSpace = false
+    private var boldText = false
+    private var italicText = false
+    private var paragraphDirection: ReaderParagraphDirection?
 
     init(sourcePath: String? = nil, illustrationPaths: Set<String> = [], notesExcerpt: Bool = false,
-         styles: EPUBWritingStyles = EPUBWritingStyles()) {
+         styles: EPUBWritingStyles = EPUBWritingStyles(), fictionBookImages: [String: String] = [:],
+         kindleImage: ((XMLElement) -> String?)? = nil, preserveEmphasis: Bool = false,
+         preserveParagraphDirections: Bool = false, inheritedParagraphDirection: ReaderParagraphDirection? = nil) {
         self.styles = styles
         self.sourcePath = sourcePath
         self.illustrationPaths = illustrationPaths
         self.notesExcerpt = notesExcerpt
+        self.fictionBookImages = fictionBookImages
+        self.kindleImage = kindleImage
+        self.preserveEmphasis = preserveEmphasis
+        self.preserveParagraphDirections = preserveParagraphDirections
+        paragraphDirection = inheritedParagraphDirection
     }
 
     var textWithoutTrailingNewlines: String {
@@ -1718,13 +2261,52 @@ private struct MarkupText {
     ]
     private static let hidden: Set<String> = ["head", "script", "style", "template", "iframe", "object", "noscript",
                                                "rt", "rp", "rtc"]
+    private static let directionContainers: Set<String> = ["html", "body", "main", "nav", "thead", "tfoot", "td", "th"]
+
+    mutating func appendWithInheritedEmphasis(_ node: XMLNode) {
+        let previousBold = boldText
+        let previousItalic = italicText
+        defer {
+            boldText = previousBold
+            italicText = previousItalic
+        }
+        // Chapter splitting can pass a child directly while leaving its XML ancestors intact.
+        var ancestors: [XMLElement] = []
+        var ancestor = node.parent as? XMLElement
+        while let element = ancestor {
+            ancestors.append(element)
+            ancestor = element.parent as? XMLElement
+        }
+        for element in ancestors.reversed() {
+            applyEmphasis(element)
+        }
+        append(node)
+    }
+
+    private mutating func applyEmphasis(_ element: XMLElement) {
+        let name = element.tag
+        boldText = styles.authoredBold(element, inherited: boldText) ?? (boldText || name == "b" || name == "strong")
+        italicText = styles.authoredItalic(element, inherited: italicText) ?? (italicText || name == "i" || name == "em")
+    }
 
     mutating func append(_ node: XMLNode, depth: Int = 0, preserveSpace: Bool = false) {
         guard depth < 256 else { return }
         if let element = node as? XMLElement {
             let name = element.tag
             guard !Self.hidden.contains(name), element.attributeText("hidden") == nil else { return }
+            let inheritedBold = boldText
+            let inheritedItalic = italicText
+            let inheritedDirection = paragraphDirection
             let isBlock = Self.blocks.contains(name)
+            if kindleImage != nil || preserveEmphasis { applyEmphasis(element) }
+            if preserveParagraphDirections && (isBlock || Self.directionContainers.contains(name)) {
+                paragraphDirection = styles.paragraphDirection(element, inherited: inheritedDirection)
+            }
+            defer {
+                boldText = inheritedBold
+                italicText = inheritedItalic
+                paragraphDirection = inheritedDirection
+            }
             let roles = tokens(element.attributeText("role"))
             let types = tokens(element.attributeText("type"))
             let backlink = name == "a" && (roles.contains("doc-backlink") || types.contains("backlink") ||
@@ -1740,6 +2322,10 @@ private struct MarkupText {
                 lineBreak()
             } else if name == "ruby" {
                 appendRuby(element, depth: depth, preserveSpace: preserveSpace)
+            } else if name == "image", let href = element.attributeText("href"), href.hasPrefix("#"),
+                      let path = fictionBookImages[String(href.dropFirst())] {
+                illustrations.append(ReaderIllustration(offset: outputLength, path: path,
+                                                        description: display(element.attributeText("alt"), "插图")))
             } else if let sourcePath, ["img", "image"].contains(name),
                       let href = element.attributeText(name == "img" ? "src" : "href"),
                       let destination = resolveBookLink(href, relativeTo: sourcePath),
@@ -1750,8 +2336,18 @@ private struct MarkupText {
                 text.append("\u{fffc}")
                 outputLength += 1
                 lineBreak()
-            } else if name == "img", let description = element.attributeText("alt"), !description.isEmpty {
-                write(description)
+            } else if name == "image", let path = kindleImage?(element) {
+                let description = element.attributeText("alt") ?? element.attributeText("aria-label") ?? ""
+                illustrations.append(ReaderIllustration(offset: outputLength, path: path,
+                                                        description: display(description, "插图")))
+            } else if name == "img" {
+                let description = element.attributeText("alt") ?? ""
+                if let path = kindleImage?(element) {
+                    // Keep the alt text in the original UTF-16 stream so existing anchors remain valid.
+                    illustrations.append(ReaderIllustration(offset: outputLength, path: path,
+                                                            description: display(description, "插图")))
+                }
+                if !description.isEmpty { write(description) }
             } else {
                 for child in element.nodes {
                     append(child, depth: depth + 1, preserveSpace: preserveSpace || name == "pre")
@@ -1770,11 +2366,28 @@ private struct MarkupText {
             }
             if isBlock { lineBreak() }
         } else if node.kind == .text, let value = node.stringValue {
+            let start = outputLength
             if preserveSpace {
                 let normalized = normalizeLines(value)
                 text += normalized
                 outputLength += normalized.utf16.count
             } else { write(value) }
+            if let direction = paragraphDirection, outputLength > start {
+                recordParagraphDirection(direction, from: start)
+            }
+            if (boldText || italicText), let range = textRange(from: start) {
+                if boldText { emphasis.append(ReaderEmphasis(range: range, style: .bold)) }
+                if italicText { emphasis.append(ReaderEmphasis(range: range, style: .italic)) }
+            }
+        }
+    }
+
+    private mutating func recordParagraphDirection(_ direction: ReaderParagraphDirection, from start: Int) {
+        if let last = paragraphDirections.last, last.direction == direction, NSMaxRange(last.range) == start {
+            paragraphDirections[paragraphDirections.count - 1] = .init(
+                range: NSRange(last.range.location..<outputLength), direction: direction)
+        } else {
+            paragraphDirections.append(.init(range: NSRange(start..<outputLength), direction: direction))
         }
     }
 

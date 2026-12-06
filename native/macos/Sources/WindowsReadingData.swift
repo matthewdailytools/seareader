@@ -1,6 +1,7 @@
 import CoreFoundation
 import Foundation
 
+#if os(macOS)
 struct WindowsReadingImportPreview {
     let matched: Int
     let missing: Int
@@ -33,6 +34,8 @@ struct WindowsReadingImportReport {
         return details.joined(separator: "\n")
     }
 }
+
+#endif
 
 struct WindowsReadingData: Codable {
     static let schemaName = "seareader.windows.reading-data"
@@ -366,6 +369,47 @@ extension WindowsReadingData {
         value.utf16.count <= limit && (allowEmpty || !value.isEmpty) && !value.utf16.contains(0)
     }
 
+    static func validatedNativeEPUBPosition(_ value: String) -> Data? {
+        guard value.hasPrefix("native-epub:") else { return nil }
+        let payload = Data(value.dropFirst(12).utf8)
+        var scan = ReadingJSONScanner(payload)
+        guard (try? scan.validate(maximumDepth: 8)) != nil else { return nil }
+        return payload
+    }
+
+    static func epubChapterAnchor(_ value: String) -> (chapter: Int, context: String?)? {
+        let prefix = "native-epub:"
+        let payload = value.hasPrefix(prefix) ? String(value.dropFirst(prefix.count)) : value
+        guard payload.first == "{" else { return nil }
+        let data = Data(payload.utf8)
+        var scan = ReadingJSONScanner(data)
+        guard (try? scan.validate(maximumDepth: 8)) != nil,
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        let supported = Set(["chapter", "offset", "lineFraction", "context", "encoding"])
+        guard object.allSatisfy({ supported.contains($0.key) || $0.value is NSNull }),
+              let chapter = object["chapter"] as? NSNumber, CFGetTypeID(chapter) != CFBooleanGetTypeID(),
+              let offset = object["offset"] as? NSNumber, CFGetTypeID(offset) != CFBooleanGetTypeID(),
+              chapter.doubleValue >= 0, chapter.doubleValue <= Double(Int32.max),
+              chapter.doubleValue.rounded() == chapter.doubleValue,
+              (0...Double(Int32.max)).contains(offset.doubleValue),
+              offset.doubleValue.rounded() == offset.doubleValue else { return nil }
+        var context: String?
+        if let rawContext = object["context"] {
+            guard let value = rawContext as? String, value.utf16.count <= 96,
+                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            context = value
+        }
+        if context == nil && offset.doubleValue != 0 { return nil }
+        if let encoding = object["encoding"], !(encoding is NSNull) {
+            guard let encoding = encoding as? String, encoding.lowercased() == "utf-8" else { return nil }
+        }
+        if let fraction = object["lineFraction"] {
+            guard let number = fraction as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  (0...1).contains(number.doubleValue), context != nil || number.doubleValue == 0 else { return nil }
+        }
+        return (chapter.intValue, context)
+    }
+
     private static func validPosition(_ value: String, textEncoding: Bool = false) -> Bool {
         guard validText(value, limit: 262_144, allowEmpty: false) else { return false }
         let payload = value.hasPrefix("native-epub:") ? String(value.dropFirst(12)) : value
@@ -625,6 +669,7 @@ private struct ReadingJSONScanner {
     }
 }
 
+#if os(macOS)
 struct WindowsReadingExportReport {
     let exportedBooks: Int
     let omittedLocations: Int
@@ -639,3 +684,5 @@ struct WindowsReadingExportReport {
                                     locale: locale, Int64(exportedBooks), Int64(omittedLocations))
     }
 }
+
+#endif

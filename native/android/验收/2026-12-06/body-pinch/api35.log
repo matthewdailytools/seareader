@@ -1,0 +1,4 @@
+
+PASS: txt flowable body pinch 21 → 44 → 12 sp, rendered source 0:470 and rolled back canceled pinch
+PASS: horizontal flowable body pinch 21 → 44 → 12 sp, rendered source 7:338 and rolled back canceled pinch
+PASS: vertical flowable body pinch 21 → 44 → 12 sp, rendered source 4:767 and rolled back canceled pinch

@@ -1,0 +1,6 @@
+.gradle/
+local.properties
+build/
+/hs_err_pid*.log
+/replay_pid*.log
+/app/src/androidTest/assets/

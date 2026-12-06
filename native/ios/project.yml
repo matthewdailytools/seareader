@@ -1,0 +1,151 @@
+name: SeaReader
+options:
+  developmentLanguage: zh-Hans
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  SeaReader:
+    type: application
+    platform: iOS
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: SeaReader Book
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - org.idpf.epub-container
+              - com.adobe.pdf
+              - public.plain-text
+              - public.html
+              - org.openxmlformats.wordprocessingml.document
+              - org.oasis-open.opendocument.text
+              - com.matthewdailytools.seareader.fictionbook
+              - com.matthewdailytools.seareader.comic-zip
+              - com.matthewdailytools.seareader.kindle-book
+          - CFBundleTypeName: SeaReader Book Archive
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.zip-archive
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.matthewdailytools.seareader.fictionbook
+            UTTypeDescription: FictionBook
+            UTTypeConformsTo: [public.xml, public.content]
+            UTTypeTagSpecification:
+              public.filename-extension: [fb2]
+              public.mime-type: [application/x-fictionbook+xml]
+          - UTTypeIdentifier: com.matthewdailytools.seareader.comic-zip
+            UTTypeDescription: Comic Book Archive
+            UTTypeConformsTo: [public.zip-archive, public.content]
+            UTTypeTagSpecification:
+              public.filename-extension: [cbz]
+              public.mime-type: [application/vnd.comicbook+zip]
+          - UTTypeIdentifier: com.matthewdailytools.seareader.kindle-book
+            UTTypeDescription: Kindle Book
+            UTTypeConformsTo: [public.data, public.content]
+            UTTypeTagSpecification:
+              public.filename-extension: [mobi, azw, prc, azw3, azw4]
+              public.mime-type: [application/x-mobipocket-ebook, application/vnd.amazon.ebook]
+    sources:
+      - Sources
+      - Shared/ShareInbox.swift
+      - Shared/BookImportCopy.swift
+      - ../macos/Sources/Documents.swift
+      - ../macos/Sources/KindleFormat.swift
+      - ../macos/Sources/Subscriptions.swift
+      - ../macos/Sources/ReadingProgress.swift
+      - ../macos/Sources/WindowsReadingData.swift
+      - ../macos/Sources/WindowsMigration.swift
+      - path: ../SeaReader.Native/Assets/LibraryCovers.png
+        buildPhase: resources
+    dependencies:
+      - target: SeaReaderShare
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Shared/AppGroup.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: com.matthewdailytools.seareader
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: SeaReader
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        HEADER_SEARCH_PATHS: "$(SDKROOT)/usr/include/libxml2"
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/ReaderXML.h
+        OTHER_LDFLAGS: "-lxml2 -lz"
+  SeaReaderShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ShareExtension
+      - Shared/ShareInbox.swift
+      - Shared/BookImportCopy.swift
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDisplayName: Add to SeaReader
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule: >-
+              SUBQUERY(extensionItems, $item,
+                SUBQUERY($item.attachments, $attachment,
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.idpf.epub-container" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.html" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.openxmlformats.wordprocessingml.document" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.oasis.opendocument.text" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.zip-archive" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.matthewdailytools.seareader.fictionbook" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.matthewdailytools.seareader.comic-zip" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.matthewdailytools.seareader.kindle-book"
+                ).@count == $item.attachments.@count AND $item.attachments.@count > 0
+              ).@count == extensionItems.@count AND extensionItems.@count > 0
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Shared/AppGroup.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: com.matthewdailytools.seareader.share
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES
+  SeaReaderTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+        excludes: [Fixtures, ExchangeFixtures]
+      - path: Tests/Fixtures
+        type: folder
+        optional: true
+      - path: Tests/ExchangeFixtures
+        type: folder
+    dependencies:
+      - target: SeaReader
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.matthewdailytools.seareader.tests
+schemes:
+  SeaReader:
+    build:
+      targets:
+        SeaReader: all
+    test:
+      targets: [SeaReaderTests]

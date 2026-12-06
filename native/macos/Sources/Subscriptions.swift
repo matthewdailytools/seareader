@@ -1,7 +1,8 @@
-import AppKit
 import Foundation
+#if os(macOS)
 import Network
 import SwiftUI
+#endif
 
 struct BookCatalog: Codable {
     var title: String
@@ -23,6 +24,7 @@ struct CatalogLink: Codable, Identifiable {
     var action: Action
     var fileExtension: String?
     var bookTitle: String?
+    var usesDefaultTitle: Bool?
 }
 
 struct SavedCatalog: Codable, Identifiable {
@@ -81,10 +83,11 @@ enum BookSources {
         return validated
     }
 
-    static func load(_ url: URL) async throws -> BookCatalog {
+    static func load(_ url: URL, session: URLSession = .shared, reload: Bool = false) async throws -> BookCatalog {
         var request = URLRequest(url: try address(url.absoluteString), timeoutInterval: 15)
+        if reload { request.cachePolicy = .reloadIgnoringLocalCacheData }
         request.setValue("application/atom+xml,application/rss+xml,application/xml,text/xml", forHTTPHeaderField: "Accept")
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let location = http.url else { throw SourceError.invalidCatalog }
         let limit = 4 * 1024 * 1024
@@ -123,9 +126,9 @@ enum BookSources {
             return BookCatalog(title: title(channel, fallback: address.absoluteString), entries: entries)
         }
         guard root.localName == "feed" else { throw SourceError.invalidCatalog }
-        let next = children(root, "link").first(where: { relations($0).contains("next") }).flatMap {
+        let next = children(root, "link").lazy.filter { relations($0).contains("next") }.compactMap {
             link($0, value: $0.attribute(forName: "href")?.stringValue, action: .catalog, origin: address)?.url
-        }
+        }.first
         let entries = children(root, "entry").map { item in
             let links = children(item, "link").compactMap { element -> CatalogLink? in
                 let relation = relations(element)
@@ -176,8 +179,9 @@ enum BookSources {
         let type = element.attribute(forName: "type")?.stringValue?.split(separator: ";").first?.lowercased() ?? ""
         let ext = fileExtension(url) ?? extensions[type]
         let fallback = action == .download ? (ext?.uppercased() ?? "文件") + " 下载" : action == .catalog ? "打开目录" : "打开网页"
-        return CatalogLink(url: url, title: element.attribute(forName: "title")?.stringValue ?? fallback,
-                           action: action, fileExtension: ext)
+        let title = element.attribute(forName: "title")?.stringValue
+        return CatalogLink(url: url, title: title ?? fallback, action: action, fileExtension: ext,
+                           usesDefaultTitle: title == nil ? true : nil)
     }
 
     static let extensions = ["epub", "pdf", "txt", "fb2", "zip", "html", "xhtml", "docx", "odt", "cbz", "mobi", "azw", "prc", "azw3", "azw4"]
@@ -188,6 +192,7 @@ enum BookSources {
     }
 }
 
+#if os(macOS)
 @MainActor
 final class SourceLibrary: ObservableObject {
     @Published private(set) var catalogs: [SavedCatalog] = []
@@ -403,3 +408,5 @@ final class SourceLibrary: ObservableObject {
         startNext()
     }
 }
+
+#endif

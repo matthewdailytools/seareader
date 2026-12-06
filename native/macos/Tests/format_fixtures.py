@@ -23,7 +23,8 @@ def make_epub(generator, contents, title, *, extra=(), fixed=False):
     for index, (label, markup) in enumerate(contents, start=1):
         href = f"chapter-{index}.xhtml"
         manifest.append(f'<item id="p{index}" href="{href}" media-type="application/xhtml+xml"/>')
-        spine.append(f'<itemref idref="p{index}"/>')
+        flow = ' properties="rendition:flow-scrolled-doc"' if fixed and index == 2 else ""
+        spine.append(f'<itemref idref="p{index}"{flow}/>')
         members.append(("OPS/" + href, markup))
         toc.append(f'<li><a href="{href}#entry">{label}</a></li>')
         pages.append(f'<li><a href="{href}#entry">v</a></li>')
@@ -31,7 +32,11 @@ def make_epub(generator, contents, title, *, extra=(), fixed=False):
         manifest.append(f'<item id="asset{index}" href="{path}" media-type="{mime}"/>')
         members.append(("OPS/" + path, content))
     manifest.append('<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>')
-    rendering = '<meta property="rendition:layout">pre-paginated</meta>' if fixed else ""
+    rendering = (
+        '<meta property="rendition:layout">pre-paginated</meta>'
+        '<meta property="rendition:flow">scrolled-continuous</meta>'
+        if fixed else ""
+    )
     package = ('<package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" version="3.0">'
                f"<metadata><dc:title>{title}</dc:title><dc:creator>SeaReader Tests</dc:creator>{rendering}</metadata>"
                f'<manifest>{"".join(manifest)}</manifest><spine page-progression-direction="rtl">'
@@ -154,9 +159,14 @@ def generate(destination: Path):
         "encoding-utf32le.txt": b"\xff\xfe\x00\x00" + "第一章 样例\r\n锚点仍在原文。".encode("utf-32-le"),
         "encoding-utf32be.txt": b"\x00\x00\xfe\xff" + "第一章 样例\r\n锚点仍在原文。".encode("utf-32-be"),
         "encoding-gb18030.txt": "第一章 样例\r\n锚点仍在原文。".encode("gb18030"),
+        "encoding-big5.txt": "第一章 臺灣港灣的圖書館。\r\n第二章仍讀到原文。".encode("big5"),
         "encoding-windows1252.txt": "Chapter 1: Café\r\nRésumé and façade.".encode("cp1252"),
         "encoding-shiftjis.txt": "第１話 サンプル\r\n港で手紙を読む。".encode("shift_jis"),
         "mixed-vertical.epub": vertical_book(document),
+        "mobile-measured-vertical-rtl.epub": document.measured_vertical_epub("rtl"),
+        "mobile-measured-vertical-ltr.epub": document.measured_vertical_epub("ltr"),
+        "mobile-authored-flow-horizontal.epub": document.authored_flow_epub(),
+        "mobile-authored-flow-vertical.epub": document.authored_flow_epub(vertical=True),
         "fixed-links-and-printed-pages.epub": fixed_book(document),
         "scanned-harbor.pdf": scanning_pdf(document),
         "unsupported-archive.zip": document.archive([("data.bin", bytes(range(32)))]),

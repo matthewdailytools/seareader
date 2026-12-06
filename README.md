@@ -10,6 +10,69 @@ Windows 11 x64 原生阅读器。[下载最新未签名便携版](https://github
 2. 按[跨端功能验收](SeaReader-跨端功能验收.md)逐项开发、测试和登记差异。四个平台分别验收。
 3. [当前设计](SeaReader-发布版设计.md)说明功能归属。[四端交互原型](SeaReader-四端原型.html)演示导航路径，部分画面早于本次迁移基线。
 
+### 移动原生工程
+
+- [iOS 与 iPadOS](native/ios/project.yml) 使用 SwiftUI、UIKit 和 PDFKit，共用 macOS 的文档解析。需要 Xcode、XcodeGen 和 iOS 18 以上的运行目标。
+- [Android](native/android/settings.gradle.kts) 使用 Kotlin、Android Views、SQLite 和 PdfRenderer。需要 JDK 17 或兼容的 Android Studio JBR、Android SDK 35 和 API 26 以上的运行目标。
+
+从仓库根目录生成 Windows 和移动端共用的测试书，再执行各平台测试。iOS 命令中的目标设备必须已安装在本机，Android 命令需要启动模拟器或连接设备。
+
+```sh
+python3 -B native/tests/FormatFeed/mobile_fixtures.py
+(cd native/ios && xcodegen generate && xcodebuild -scheme SeaReader \
+  -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=18.1' test)
+(cd native/android && ./gradlew :app:installDebug :app:installDebugAndroidTest)
+adb shell am instrument -w \
+  com.matthewdailytools.seareader.test/com.matthewdailytools.seareader.LibraryTestRunner
+```
+
+复验 Android Release 时，从 `native/android` 执行 `./gradlew -PseaReaderTestBuildType=release :app:assembleRelease :app:assembleReleaseAndroidTest`。用同一份测试证书签署两份 APK，再安装并运行上述仪器测试命令。测试包须与目标 APK 使用相同构建类型，才能调用该构建类型下的 Kotlin 方法。
+
+默认测试使用仓库附带及本地生成的样本，包括 Android 实际导出的 PDF 选区高亮。需要真实 KindleGen 样本的额外用例在缺少样本时跳过。可把共用的 KindleGen 样本放入 `native/android/app/src/androidTest/assets/`，再重新运行 `mobile_fixtures.py`，为 iOS 测试补齐相应样本。 如需在 Android 回读 iOS 的 PDF 高亮测试导出，可在执行 `xcodebuild` 时设置 `TEST_RUNNER_SEAREADER_KEEP_PDF_EXCHANGE_FIXTURE=1`，在模拟器应用缓存中取得各标注样式的 JSON。
+
+当前工程覆盖文件导入、书库、基础阅读与续读，以及 RSS／OPDS 订阅、下载预览和独立入库。iOS 测试复用 TXT、EPUB、PDF、FB2／ZIP、HTML、DOCX、ODT、CBZ 和 AZW4 样本；Android 已接入 TXT、PDF、基础横排 EPUB、FB2／ZIP、HTML、DOCX、ODT、CBZ、无 DRM 的旧版 MOBI／AZW／PRC、AZW3／KF8 重排正文和 AZW4 Print Replica。解析样本通过只证明相应格式可识别和读取。各端的排版、手势、高级格式、书源下载和数据交换仍按跨端功能清单逐项验证。
+
+要运行 iOS 的本地 HTTP 书源集成用例，先生成上述样本，在独立终端运行以下命令启动服务。
+
+```sh
+(
+  set -e
+  feed_dir="$(mktemp -d "${TMPDIR:-/tmp}/seareader-source.XXXXXX")"
+  trap 'rm -rf -- "$feed_dir"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  mkdir -p "$feed_dir/books"
+  cp native/ios/Tests/Fixtures/mobile-rss.xml "$feed_dir/"
+  cp native/ios/Tests/Fixtures/harbor-notes.epub "$feed_dir/books/"
+  python3 -m http.server 18721 --bind 127.0.0.1 --directory "$feed_dir"
+)
+```
+
+运行 iOS 测试时在 `xcodebuild` 前加上 `TEST_RUNNER_SEAREADER_SOURCE_FIXTURE_URL=http://127.0.0.1:18721/mobile-rss.xml`。Android Studio 模拟器可在书源页添加 `http://10.0.2.2:18721/mobile-rss.xml` 复测下载及入库。已安装测试 APK 时，可复跑队列验证。
+
+```sh
+adb shell am instrument -w \
+  -e queue_fixture http://10.0.2.2:18721/books/harbor-notes.epub \
+  com.matthewdailytools.seareader.test/com.matthewdailytools.seareader.LibraryTestRunner
+```
+
+要复跑下载中断、重试及异常响应测试，启动带故障夹具的本地 RSS 服务。
+
+```sh
+(
+  set -e
+  feed_dir="$(mktemp -d "${TMPDIR:-/tmp}/seareader-faults.XXXXXX")"
+  trap 'rm -rf -- "$feed_dir"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  python3 -B native/tests/FormatFeed/server.py --port 17831 --output "$feed_dir" --download-faults
+)
+```
+
+iOS/iPadOS 模拟器运行 XCTest 时，在 `xcodebuild` 前设置 `TEST_RUNNER_SEAREADER_QUEUE_FAULTS=http://127.0.0.1:17831`。Android 模拟器运行上述仪器测试命令时，在运行器名称前加入 `-e queue_faults http://10.0.2.2:17831`。如需同一轮运行普通下载与故障场景，同时保留前文的普通书源服务和相应的测试参数。
+
+从 Android 原生书源验证后台续传时，在模拟器中订阅 `http://10.0.2.2:17831/faults/background-qa/retry-feed.xml`，点下载后回到系统桌面。服务器仅发送前 512 字节，记录系统是否在应用回到前台前发出非零 Range 请求。返回 SeaReader 后打开预览，核对 EPUB 内容。另可订阅 `http://10.0.2.2:17831/faults/handoff-qa/handoff-feed.xml`，服务器发送前 128 KiB 后保持连接约 30 秒，便于在后台切换 Wi-Fi 和蜂窝网络。复跑时换用新的路径标识，方便区分服务端日志。
+
 ## Windows 源码构建
 
 需要 Windows x64、.NET 10 SDK、Node.js 和 Visual C++ x64 可再发行组件。

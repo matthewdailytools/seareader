@@ -21,17 +21,17 @@ public partial class MainWindow
         BookmarkEntry? exact = null;
         BookmarkEntry? nearest = null;
         var nearestDistance = double.PositiveInfinity;
-        var legacy = new List<BookmarkEntry>();
+        var pending = new List<BookmarkEntry>();
         foreach (var entry in entries)
         {
             token.ThrowIfCancellationRequested();
             if (ReadStoredTextDestination(entry.Position, selection.Source, requireValidChapter: true) is not { } destination ||
                 destination.Chapter != location.Chapter) continue;
-            if (IsLegacyEpubPosition(entry.Position)) legacy.Add(entry);
+            if (NeedsEpubSourceResolution(entry.Position)) pending.Add(entry);
             else Consider(entry, destination);
         }
 
-        foreach (var entry in legacy)
+        foreach (var entry in pending)
         {
             if (!IsNewerBookmark(entry, exact)) continue;
             if (await ResolveBookmarkDestinationAsync(entry.Position, selection.Source, token).ConfigureAwait(false) is { } destination)
@@ -93,18 +93,35 @@ public partial class MainWindow
     {
         token.ThrowIfCancellationRequested();
         var destination = ReadStoredTextDestination(position, source, requireValidChapter: true);
-        if (!IsLegacyEpubPosition(position)) return destination;
+        if (!NeedsEpubSourceResolution(position)) return destination;
         if (source is not EpubDocument publication || destination?.Chapter is not int chapter) return null;
         try
         {
-            return await publication.ResolveLegacyPositionAsync(chapter, position, token).ConfigureAwait(false) is int offset
-                ? new ReaderLocation(chapter, offset, 0, new TextPageStart(offset, 0, offset)) : null;
+            var legacy = IsLegacyEpubPosition(position);
+            if (await ResolveEpubSourceOffsetAsync(publication, chapter, position, token).ConfigureAwait(false) is not int offset)
+                return legacy ? null : destination;
+            return legacy || offset != destination.Value.Offset
+                ? new ReaderLocation(chapter, offset, 0, new TextPageStart(offset, 0, offset)) : destination;
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             Trace.TraceWarning($"Unable to read the bookmark anchor in section {chapter + 1}: {error.Message}");
             return null;
         }
+    }
+
+    private static bool NeedsEpubSourceResolution(string position) =>
+        IsLegacyEpubPosition(position) || ParsePosition(position) is { Context: not null };
+
+    private static async Task<int?> ResolveEpubSourceOffsetAsync(EpubDocument publication, int chapter,
+        string position, CancellationToken token)
+    {
+        if (IsLegacyEpubPosition(position))
+            return await publication.ResolveLegacyPositionAsync(chapter, position, token).ConfigureAwait(false);
+        if (ParsePosition(position) is not { Context: { } context } saved || saved.Chapter != chapter)
+            return null;
+        var text = await publication.ReadChapterAsync(chapter, token).ConfigureAwait(false);
+        return EpubExchangeContext.Resolve(text, context);
     }
 
     private static ReaderLocation? ReadStoredTextDestination(string position, IChapterBook? publication,

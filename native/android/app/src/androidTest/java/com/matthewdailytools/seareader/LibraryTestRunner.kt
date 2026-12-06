@@ -1,0 +1,6446 @@
+package com.matthewdailytools.seareader
+
+import android.app.Activity
+import android.app.DownloadManager
+import android.os.SystemClock
+import android.app.Instrumentation
+import android.content.Context
+import android.content.ClipData
+import android.content.ContentValues
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Typeface
+import android.graphics.PointF
+import android.graphics.pdf.PdfDocument
+import android.os.Bundle
+import android.graphics.Rect
+import android.provider.MediaStore
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.BackgroundColorSpan
+import android.text.style.ClickableSpan
+import android.text.style.StyleSpan
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Window
+import android.view.Gravity
+import android.view.InputDevice
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.ScrollView
+import android.widget.TextView
+import android.view.accessibility.AccessibilityNodeInfo
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+class LibraryTestRunner : Instrumentation() {
+    private var resumeAccessibilityOnly = false
+    private var largeTextOnly = false
+    private var measuredTextOnly = false
+    private var measuredEpubOnly = false
+    private var measuredVerticalDirection: String? = null
+    private var authoredEpubFlow: String? = null
+    private var bodyPinchFormat: String? = null
+    private var captureBodyPinch = false
+    private var verifyConstrainedEpubWindow = false
+    private var multilingualReaderMode: String? = null
+    private var multilingualFormat: String? = null
+    private var multilingualDirectSwipe = false
+    private var multilingualTraceSwipe = false
+    private var readingGuideOnly = false
+    private var epubLinkAccessibilityOnly = false
+    private var homeResumeCardsOnly = false
+    private var libraryFormatOnly = false
+    private var captureHomeResumeCards = false
+    private var fixedPageAccessibilityOnly = false
+    private var fixedPublicationAccessibilityOnly = false
+    private var libraryDropOnly = false
+    private var queueFixture: String? = null
+    private var queueFaults: String? = null
+    private var wifiQueueFixture: String? = null
+    private var resumableQueueFixture: String? = null
+    private var networkChangeQueueFixture: String? = null
+    private var hybridFixture: String? = null
+    private var keepExchangeFixture = false
+    private var verifyMacEpubHighlights = false
+    private var verifyIOSCrossPageTxt = false
+    private var pdfExchangeSource: String? = null
+    private var expectedPdfExchangeNote: String? = null
+    private var verifyPdfExchangeStyles = false
+    private var translationFixture: String? = null
+    private var verifyVerticalJapaneseOcr = false
+    override fun onCreate(arguments: Bundle?) {
+        super.onCreate(arguments)
+        resumeAccessibilityOnly = arguments?.getString("resume_accessibility_only") == "true"
+        homeResumeCardsOnly = arguments?.getString("home_resume_cards_only") == "true"
+        libraryFormatOnly = arguments?.getString("library_format_only") == "true"
+        captureHomeResumeCards = arguments?.getString("capture_home_resume_cards") == "true"
+        largeTextOnly = arguments?.getString("large_txt_only") == "true"
+        measuredTextOnly = arguments?.getString("measured_txt_only") == "true"
+        measuredEpubOnly = arguments?.getString("measured_epub_only") == "true"
+        measuredVerticalDirection = arguments?.getString("measured_vertical_direction")
+        authoredEpubFlow = arguments?.getString("authored_epub_flow")
+        if (arguments?.getString("body_pinch_only") == "true") {
+            bodyPinchFormat = arguments.getString("body_pinch_format") ?: "all"
+            captureBodyPinch = arguments.getString("capture_body_pinch") == "true"
+        }
+        verifyConstrainedEpubWindow = arguments?.getString("constrained_epub_window") == "true"
+        multilingualReaderMode = arguments?.getString("multilingual_reader_mode")
+        multilingualFormat = arguments?.getString("multilingual_format")
+        multilingualDirectSwipe = arguments?.getString("multilingual_direct_swipe") == "true"
+        multilingualTraceSwipe = arguments?.getString("multilingual_trace_swipe") == "true"
+        readingGuideOnly = arguments?.getString("reading_guide_only") == "true"
+        epubLinkAccessibilityOnly = arguments?.getString("epub_link_accessibility_only") == "true"
+        fixedPageAccessibilityOnly = arguments?.getString("fixed_page_accessibility_only") == "true"
+        fixedPublicationAccessibilityOnly = arguments?.getString("fixed_publication_accessibility_only") == "true"
+        libraryDropOnly = arguments?.getString("library_drop_only") == "true"
+        queueFixture = arguments?.getString("queue_fixture")
+        queueFaults = arguments?.getString("queue_faults")
+        wifiQueueFixture = arguments?.getString("wifi_queue_fixture")
+        resumableQueueFixture = arguments?.getString("resumable_queue_fixture")
+        networkChangeQueueFixture = arguments?.getString("network_change_queue_fixture")
+        hybridFixture = arguments?.getString("hybrid_fixture")
+        expectedPdfExchangeNote = arguments?.getString("expected_pdf_exchange_note")
+        verifyPdfExchangeStyles = arguments?.getString("verify_pdf_exchange_styles") == "true"
+        translationFixture = arguments?.getString("translation_fixture")
+        verifyVerticalJapaneseOcr = arguments?.getString("verify_vertical_japanese_ocr") == "true"
+        keepExchangeFixture = arguments?.getString("keep_exchange_fixture") == "true"
+        verifyMacEpubHighlights = arguments?.getString("verify_mac_epub_highlights") == "true"
+        verifyIOSCrossPageTxt = arguments?.getString("verify_ios_cross_page_txt") == "true"
+        pdfExchangeSource = arguments?.getString("verify_pdf_exchange")?.takeIf { it == "macos" || it == "ios" }
+            ?: "macos".takeIf { arguments?.getString("verify_mac_pdf_exchange") == "true" }
+        start()
+    }
+
+    override fun onStart() {
+        bodyPinchFormat?.let { format ->
+            val result = runCatching { verifyFlowableBodyPinch(format) }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
+            })
+            return
+        }
+        authoredEpubFlow?.let { writing ->
+            val result = runCatching {
+                if (writing == "without-webview") verifyAuthoredVerticalWithoutWebView() else verifyAuthoredEpubFlow(writing)
+            }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
+            })
+            return
+        }
+        val vertical = measuredVerticalDirection
+        if (vertical != null) {
+            val result = runCatching { verifyMeasuredVerticalEpub(vertical) }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
+            })
+            return
+        }
+        val multilingual = multilingualReaderMode
+        if (multilingual != null) {
+            val result = runCatching {
+                if (multilingual == "probe-big5") probeMultilingualBig5() else verifyMultilingualReaders(multilingual)
+            }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
+            })
+            return
+        }
+        if (measuredTextOnly || measuredEpubOnly) {
+            val result = runCatching { if (measuredEpubOnly) verifyMeasuredEpubPages() else verifyMeasuredTextPages() }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
+            })
+            return
+        }
+        if (homeResumeCardsOnly) {
+            val result = runCatching { verifyHomeResumeCards() }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + (result.exceptionOrNull()?.stackTraceToString()
+                    ?: "PASS: three horizontal resume cards, fourth book in overflow, visible card and keyboard focus after reading"))
+            })
+            return
+        }
+        if (libraryFormatOnly) {
+            val result = runCatching { verifyLibraryFormatFilter() }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + (result.exceptionOrNull()?.stackTraceToString()
+                    ?: "PASS: native format filter combined with favorites, search, sort, tab navigation, and reader return including cold resume"))
+            })
+            return
+        }
+        if (resumeAccessibilityOnly) {
+            val result = runCatching { verifyResumeAccessibilityFocus() }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + (result.exceptionOrNull()?.stackTraceToString()
+                    ?: "PASS: accessibility focus returned to the resume card and fell back to the shelf card after finishing"))
+            })
+            return
+        }
+        if (readingGuideOnly || epubLinkAccessibilityOnly || fixedPageAccessibilityOnly || fixedPublicationAccessibilityOnly ||
+            libraryDropOnly) {
+            val result = runCatching {
+                if (libraryDropOnly) {
+                    check(android.os.Build.VERSION.SDK_INT >= 29)
+                    verifyLibraryDrop()
+                    "PASS: native drag imported the PDF and TXT, deduplicated the renamed copy and reported the damaged EPUB"
+                } else if (readingGuideOnly) {
+                    verifyReadingGuideControls()
+                    "PASS: native reading guide range actions, keyboard controls and 48 dp target"
+                } else if (epubLinkAccessibilityOnly) {
+                    verifyAccessibleEpubLinks()
+                    verifyStyledEpubLinkHighlight()
+                    verifyLegacyVerticalResumeInReader()
+                    verifyTextSearchMarkInReader()
+                    "PASS: accessibility opened an EPUB footnote and jumped to the linked text with return history, styled links retained their highlights, and vertical EPUB resumed after pagination migration, and text search marked the selected result"
+                } else if (fixedPageAccessibilityOnly) {
+                    verifyFixedPanInReader()
+                    "PASS: accessibility panned the enlarged PDF in four directions and adjusted reading brightness"
+                } else {
+                    verifyFixedPublicationPanInReader()
+                    verifyFixedSpreadAfterNarrowing()
+                    verifyShelfFixedPublicationReopens()
+                    "PASS: fixed EPUB retained its viewport and zoom after link navigation, rotation, paper changes and a facing-page layout round trip"
+                }
+            }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
+            })
+            return
+        }
+        val name = "test-${UUID.randomUUID()}.db"
+        val folder = File(targetContext.cacheDir, name)
+        if (largeTextOnly) {
+            val report = StringBuilder()
+            val result = runCatching {
+                check(folder.mkdirs())
+                verifyLargeTextPagination(folder) { report.appendLine(it) }
+            }
+            folder.deleteRecursively()
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + (result.exceptionOrNull()?.stackTraceToString() ?: report.toString()))
+            })
+            return
+        }
+        val result = runCatching {
+            verifyImportAndResume(name, folder)
+            verifyLargeTextPagination(folder)
+            verifyCrossPageSearch(folder)
+            verifyCanonicalSearch(folder)
+            verifyTextSearchBatches(folder)
+            verifyLargeMultilingualText(folder)
+            verifyTextEncoding(name, folder)
+            verifyPreviewImport(folder)
+            verifyEncodingAnnotationMigration()
+            verifyLargeTextEncodingRemap(folder)
+            verifyCrossPageTxtHighlight()
+            verifyPdf(name, folder)
+            verifyPdfOutline(folder)
+            verifyPdfPageLabels(folder)
+            verifyProtectedPdfImport(folder)
+            verifyNativePdfSearch(folder)
+            verifyRotatedPdfText(folder)
+            verifyPdfSearchBatches(folder)
+            verifyVerticalPdfText(folder)
+            verifyPdfHighlightPersistence(folder)
+            verifyPdfHighlightExchange(folder)
+            verifyEpub(name, folder)
+            verifyEPUBReimportRestoresMissingOriginal()
+            verifyEPUBInlineLinks(folder)
+            verifyEPUBGlossary(folder)
+            verifyVerticalEPUB(folder)
+            verifyEPUBPrintedPages(folder)
+            verifyFixedPublication(folder)
+            verifySeries()
+            verifyStructuredFormats(name, folder)
+            verifyWordDocumentHeadings(name, folder)
+            verifyOpenDocumentVisibleText(name, folder)
+            verifyFB2Illustrations(name, folder)
+            verifyFixedPageFormats(name, folder)
+            verifyOriginalCovers(name, folder)
+            verifyKindleIllustrations(name, folder)
+            verifyLegacyKindle(name, folder)
+            verifyKf8(name, folder)
+            verifyHuffCdic(name, folder)
+            verifySources()
+            verifyShelfArrivals()
+            verifyLibrarySort()
+            verifyReadingExchange(name, folder)
+            verifyEPUBHighlightImport(name, folder)
+            verifyHighlightSchemaUpgrade(folder)
+            verifyContinueVisibility(folder)
+            verifyBookMetadataExchange(folder)
+            verifyReaderPreferenceExchange(name, folder)
+            verifyScannedPdfOcr(name, folder)
+            verifyTranslation()
+            verifyReadingGoals(name, folder)
+            verifyGoalExchange(name, folder)
+            verifyRereading(name, folder)
+            verifyReaderLayout()
+            verifySwipeDirections()
+            queueFixture?.let {
+                verifyDownloadQueue(it)
+                verifyDownloadQueueWriteFailure(it, queueFaults)
+            }
+            queueFaults?.let(::verifyDownloadFaults)
+            resumableQueueFixture?.let { verifyResumableDownload(it, networkChange = false) }
+            val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            waitForIdleSync()
+            check(!activity.isFinishing)
+            var zoomFailure: Throwable? = null
+            runOnMainSync {
+                zoomFailure = runCatching { verifyFixedPageZoom(activity) }.exceptionOrNull()
+                activity.finish()
+            }
+            zoomFailure?.let { throw it }
+            wifiQueueFixture?.let(::verifyWifiOnlyDownload)
+            networkChangeQueueFixture?.let { verifyResumableDownload(it, networkChange = true) }
+        }
+        targetContext.deleteDatabase(name)
+        folder.deleteRecursively()
+        val output = result.exceptionOrNull()?.stackTraceToString()
+            ?: "PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start" +
+                (if (queueFixture != null) "; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup" else "") +
+                (if (queueFaults != null) "; interrupted download recovery, HTML response and size limit" else "") +
+                (if (wifiQueueFixture != null) "; Wi-Fi-only download waits on cellular and resumes on Wi-Fi" else "") +
+                (if (resumableQueueFixture != null) "; interrupted EPUB resumes at nonzero HTTP range and matches original bytes" else "") +
+                (if (networkChangeQueueFixture != null) "; active EPUB download resumes after the network is restored" else "") +
+                (if (verifyVerticalJapaneseOcr) "; vertical Japanese OCR column order and physical-page search" else "") +
+                (translationFixture?.let { "; translation model mode: $it" } ?: "")
+        finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+            putString("stream", "\n$output\n")
+        })
+    }
+
+    private fun verifyLibraryFormatFilter() {
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val resumeKey = ShelfDisplaySettings.RESUME_KEY
+        val rowsKey = ShelfDisplaySettings.ROWS_KEY
+        val sortKey = ShelfDisplaySettings.SORT_KEY
+        val saved = settings.all
+        val library = Library(targetContext)
+        val fixtures = mutableListOf<Book>()
+        val alpha = "Format QA Match Alpha"
+        val zulu = "Format QA Match Zulu"
+        val epub = "Format QA Match EPUB"
+        val other = "Format QA Other"
+        val marker = "Synthetic format reader ${UUID.randomUUID()}"
+        fun launch() = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            check(settings.edit().putBoolean(resumeKey, false).putBoolean(rowsKey, true)
+                .putString(sortKey, LibrarySort.RECENT.name).commit())
+            for (title in listOf(alpha, zulu, other)) {
+                fixtures.add(library.importBook("$title.txt", "$marker\n$title".byteInputStream()))
+            }
+            val epubBytes = uniqueEpubFixture("harbor-notes.epub") { path, bytes ->
+                if (path.endsWith(".opf")) bytes.toString(Charsets.UTF_8).replace("Harbor Notes", epub).toByteArray()
+                else bytes
+            }
+            fixtures.add(library.importBook("$epub.epub", epubBytes.inputStream()))
+            library.setFavorite(fixtures.first().id, true)
+            var activity = launch()
+            try {
+                fun label(id: Int) = activity.getString(id)
+                fun exact(node: AccessibilityNodeInfo, value: String) = node.isVisibleToUser &&
+                    (value.equals(node.text?.toString(), ignoreCase = true) ||
+                        value.equals(node.contentDescription?.toString(), ignoreCase = true))
+                fun control(value: String) = waitForAccessibilityNode(value) { it.isClickable && exact(it, value) }
+                fun press(value: String, find: () -> AccessibilityNodeInfo) {
+                    repeat(4) {
+                        if (find().performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+                        SystemClock.sleep(200)
+                    }
+                    error("Accessibility action did not activate $value")
+                }
+                fun click(value: String) = press(value) { control(value) }
+                fun cardMatches(node: AccessibilityNodeInfo, title: String) = node.isVisibleToUser && node.isClickable &&
+                    node.contentDescription?.toString()?.startsWith(title) == true
+                fun card(title: String) = waitForAccessibilityNode(title) { cardMatches(it, title) }
+                fun absent(title: String) = check(uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(title)
+                    .orEmpty().none { cardMatches(it, title) }) { "Unexpected visible book: $title" }
+                val all = label(R.string.library_all_formats)
+                fun summary(format: String) = activity.getString(R.string.library_format_summary, format)
+                fun choose(before: String, after: String) {
+                    click(summary(before))
+                    waitForAccessibilityNode(before) { exact(it, before) && it.isChecked }
+                    click(after)
+                    control(summary(after))
+                }
+                fun checkSortedTxt() {
+                    control(summary("TXT"))
+                    val first = Rect().also(card(alpha)::getBoundsInScreen)
+                    val second = Rect().also(card(zulu)::getBoundsInScreen)
+                    check(first.top < second.top) { "Title sort changed: $first, $second" }
+                    absent(epub)
+                    absent(other)
+                }
+                fun waitForContent() = waitForAccessibilityNode(marker) { it.text?.contains(marker) == true }
+
+                waitForIdleSync()
+                click(label(R.string.library))
+                choose(all, "EPUB")
+                card(epub)
+                absent(alpha)
+                choose("EPUB", "TXT")
+                card(other)
+                absent(epub)
+                click(label(R.string.library_favorites_only))
+                card(alpha)
+                absent(zulu)
+                click(label(R.string.library_show_all))
+                click(label(R.string.search))
+                waitForAccessibilityNode(label(R.string.library_search)) { it.text != null }
+                val search = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                check(search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "Format QA Match")
+                }))
+                click(label(R.string.search))
+                click(label(R.string.display))
+                click(activity.getString(R.string.library_sort_summary, label(R.string.sort_recent)))
+                click(label(R.string.sort_title))
+                checkSortedTxt()
+                choose("TXT", all)
+                card(epub)
+                absent(other)
+                choose(all, "TXT")
+                click(label(R.string.home))
+                click(label(R.string.library))
+                checkSortedTxt()
+
+                press(zulu) { card(zulu) }
+                waitForContent()
+                sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                checkSortedTxt()
+                click(label(R.string.home))
+                click(label(R.string.browse_library))
+                control(summary(all))
+                card(epub)
+                card(other)
+                check(settings.edit().putBoolean(resumeKey, true).commit())
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+                activity = launch()
+                waitForContent()
+                sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                checkSortedTxt()
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+        } finally {
+            val edit = settings.edit()
+            for (key in listOf(resumeKey, rowsKey)) {
+                val value = saved[key] as? Boolean
+                if (value == null) edit.remove(key) else edit.putBoolean(key, value)
+            }
+            for (key in listOf(sortKey, "last_reader_shelf")) edit.putString(key, saved[key] as? String)
+            edit.commit()
+            for (book in fixtures) {
+                library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
+                library.file(book).delete()
+            }
+            library.close()
+        }
+    }
+
+    private fun verifyHomeResumeCards() {
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val resumeKey = ShelfDisplaySettings.RESUME_KEY
+        val previousResume = settings.all[resumeKey] as? Boolean
+        val library = Library(targetContext)
+        val books = mutableListOf<Book>()
+        val titles = (1..4).map { "Home Resume Fixture $it" }
+        try {
+            check(settings.edit().putBoolean(resumeKey, false).commit())
+            for (title in titles) {
+                val fixture = uniqueEpubFixture("harbor-notes.epub") { path, bytes ->
+                    if (path.endsWith(".opf")) bytes.toString(Charsets.UTF_8).replace("Harbor Notes", title).toByteArray()
+                    else bytes
+                }
+                val book = library.importBook("$title.epub", fixture.inputStream())
+                books.add(book)
+                library.setPosition(book.id, 1, reopened = true, readingPageCount = 2)
+                SystemClock.sleep(5)
+            }
+            val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                val resume = activity.getString(R.string.continue_reading)
+                fun isCard(node: AccessibilityNodeInfo, title: String): Boolean =
+                    node.className == Button::class.java.name && node.isClickable && node.isVisibleToUser &&
+                        node.contentDescription?.toString()?.let { it.startsWith(title) && it.endsWith(resume) } == true
+                fun card(title: String): AccessibilityNodeInfo =
+                    waitForAccessibilityNode(title) { isCard(it, title) }
+                fun hasCard(title: String): Boolean = uiAutomation.rootInActiveWindow
+                    ?.findAccessibilityNodeInfosByText(title).orEmpty().any { isCard(it, title) }
+                fun clickExact(text: String) {
+                    val control = waitForAccessibilityNode(text) {
+                        it.isVisibleToUser && it.isClickable &&
+                            (it.text?.toString() == text || it.contentDescription?.toString() == text)
+                    }
+                    check(control.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                }
+
+                val newest = card(titles[3])
+                val strip = checkNotNull(generateSequence(newest.parent) { it.parent }
+                    .firstOrNull { it.className == android.widget.HorizontalScrollView::class.java.name }) {
+                    "Home does not provide a horizontal resume strip"
+                }
+                if (captureHomeResumeCards) {
+                    val image = checkNotNull(uiAutomation.takeScreenshot())
+                    File(targetContext.cacheDir, "home-multiple-resume.png").outputStream().use {
+                        check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                    image.recycle()
+                }
+                if (!hasCard(titles[2])) {
+                    check(strip.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                }
+                card(titles[2])
+                if (!hasCard(titles[1])) {
+                    check(strip.refresh() && strip.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                }
+                val third = card(titles[1])
+                check(!hasCard(titles[0]))
+                val before = android.graphics.Rect().also(third::getBoundsInScreen)
+                clickExact(activity.getString(R.string.library))
+                clickExact(activity.getString(R.string.home))
+                val restored = card(titles[1])
+                val after = android.graphics.Rect().also(restored::getBoundsInScreen)
+                check(before.left == after.left) { "The resume strip lost its horizontal position: $before -> $after" }
+
+                sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+                val keyboardCard = card(titles[1])
+                check(keyboardCard.isFocused || keyboardCard.performAction(AccessibilityNodeInfo.ACTION_FOCUS))
+                waitForAccessibilityNode(titles[1]) { isCard(it, titles[1]) && it.isFocused }
+                sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+                val page = activity.getString(R.string.page_of_count, "2", 2)
+                waitForAccessibilityNode(page) { it.isClickable && it.contentDescription?.toString()?.contains(page) == true }
+                sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                waitForAccessibilityNode(titles[1]) { isCard(it, titles[1]) && it.isFocused }
+
+                clickExact(activity.getString(R.string.all_in_progress))
+                val overflow = waitForAccessibilityNode(titles[0]) {
+                    it.isVisibleToUser && it.isClickable && it.text?.toString()?.lineSequence()?.firstOrNull() == titles[0]
+                }
+                check(overflow.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitForAccessibilityNode(page) { it.isClickable && it.contentDescription?.toString()?.contains(page) == true }
+                sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                card(titles[0])
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+        } finally {
+            val edit = settings.edit()
+            if (previousResume == null) edit.remove(resumeKey) else edit.putBoolean(resumeKey, previousResume)
+            edit.commit()
+            for (book in books) {
+                library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
+                library.file(book).delete()
+            }
+            library.close()
+        }
+    }
+
+    private fun verifyResumeAccessibilityFocus() {
+        val automation = getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val manager = targetContext.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        check(manager.isTouchExplorationEnabled) { "Enable a screen reader with touch exploration before this test." }
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val resumeKey = ShelfDisplaySettings.RESUME_KEY
+        val previousResume = settings.all[resumeKey] as? Boolean
+        val title = "Resume Accessibility QA"
+        val fixture = uniqueEpubFixture("harbor-notes.epub") { path, bytes ->
+            if (path.endsWith(".opf")) bytes.toString(Charsets.UTF_8).replace("Harbor Notes", title).toByteArray()
+            else bytes
+        }
+        val library = Library(targetContext)
+        val book = library.importBook("$title.epub", fixture.inputStream())
+        try {
+            library.setPosition(book.id, 1, reopened = true, readingPageCount = 2)
+            check(settings.edit().putBoolean(resumeKey, false).commit())
+            val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                fun node(label: String, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
+                    repeat(60) {
+                        automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
+                            ?.firstOrNull { it.refresh() && predicate(it) }?.let { return it }
+                        SystemClock.sleep(100)
+                    }
+                    val focus = automation.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+                    error("Missing expected node for $label. Accessibility focus: ${focus?.contentDescription ?: focus?.text}")
+                }
+                fun isResumeCard(node: AccessibilityNodeInfo): Boolean =
+                    node.className == Button::class.java.name && node.isClickable &&
+                        node.contentDescription?.toString()?.contains(title) == true
+                // Let TalkBack finish placing its initial focus as the activity opens.
+                node(title, ::isResumeCard)
+                automation.waitForIdle(500, 5_000)
+                val card = node(title, ::isResumeCard)
+                check(card.isAccessibilityFocused || card.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+                check(node(title) { isResumeCard(it) && it.isAccessibilityFocused }
+                    .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                val page = activity.getString(R.string.page_of_count, "2", 2)
+                node(page) { it.isClickable && it.contentDescription?.toString()?.contains(page) == true }
+                check(node(activity.getString(R.string.back)) { it.isClickable }
+                    .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                node(title, ::isResumeCard)
+                val restored = node(title) { isResumeCard(it) && it.isAccessibilityFocused }
+                check(restored.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                node(page) { it.isClickable && it.contentDescription?.toString()?.contains(page) == true }
+                check(node(activity.getString(R.string.mark_finished)) { it.isClickable && it.isEnabled }
+                    .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                node(activity.getString(R.string.finished)) { !it.isEnabled }
+                check(node(activity.getString(R.string.back)) { it.isClickable }
+                    .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                node(title) {
+                    it.isClickable && it.isAccessibilityFocused && !isResumeCard(it) &&
+                        it.contentDescription?.toString()?.startsWith(title) == true
+                }
+                check(automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(title)
+                    .orEmpty().none(::isResumeCard))
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+        } finally {
+            val edit = settings.edit()
+            if (previousResume == null) edit.remove(resumeKey) else edit.putBoolean(resumeKey, previousResume)
+            edit.commit()
+            library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
+            library.file(book).delete()
+            library.close()
+        }
+    }
+
+    private fun waitForAccessibilityNode(label: String, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
+        repeat(60) {
+            uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
+                ?.firstOrNull { it.refresh() && predicate(it) }?.let { return it }
+            SystemClock.sleep(100)
+        }
+        val matching = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
+            ?.joinToString { "${it.text}/${it.contentDescription}: ${it.actionList}" }
+        error("Reader accessibility node missing: $label ($matching)")
+    }
+
+    private fun editableAccessibilityNode(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (node == null || node.isEditable) return node
+        for (index in 0 until node.childCount) {
+            editableAccessibilityNode(node.getChild(index))?.let { return it }
+        }
+        return null
+    }
+
+    private fun verifyFixedPanInReader() {
+        val fixture = context.assets.open("harbor-notes.pdf").use { it.readBytes() } +
+            "\n% ${UUID.randomUUID()}\n".toByteArray()
+        withResumedTestBook("Fixed Pan QA.pdf", fixture, "OFF") { activity ->
+            applyAccessibleReaderZoom(activity)
+            val pageLabel = activity.getString(R.string.physical_page, 1)
+            val right = panAccessibleOriginalPage(pageLabel, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT)
+            val left = panAccessibleOriginalPage(pageLabel, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT)
+            check(right.first > left.first && right.second == left.second)
+            val down = panAccessibleOriginalPage(pageLabel, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)
+            val up = panAccessibleOriginalPage(pageLabel, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP)
+            check(down.second > up.second && down.first == up.first)
+            waitForAccessibilityNode(activity.getString(R.string.zoom_value, "230%")) { it.isClickable }
+            verifyAccessibleReaderBrightness(activity)
+        }
+    }
+
+    private fun clickAccessibilityNode(label: String) {
+        check(waitForAccessibilityNode(label) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private fun verifyLibraryDrop() {
+        val token = UUID.randomUUID().toString()
+        val pdf = context.assets.open("mobile-outline.pdf").use { it.readBytes() } + "\n% $token\n".toByteArray()
+        val text = "Library drop $token".toByteArray()
+        val invalid = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
+        val samples = listOf(Triple("Drop.pdf", "application/pdf", pdf), Triple("Drop.txt", "text/plain", text),
+            Triple("Renamed.txt", "text/plain", text), Triple("Damaged.epub", "application/epub+zip", invalid))
+        val resolver = targetContext.contentResolver
+        val uris = mutableListOf<android.net.Uri>()
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val resume = settings.all[ShelfDisplaySettings.RESUME_KEY] as? Boolean
+        val library = Library(targetContext)
+        val fixtureIDs = samples.map { (_, _, bytes) ->
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        }.toSet()
+        try {
+            settings.edit().putBoolean(ShelfDisplaySettings.RESUME_KEY, false).commit()
+            for ((name, mime, bytes) in samples) {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "$token-$name")
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+                uris += uri
+                checkNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
+                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            }
+            val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                clickAccessibilityNode(activity.getString(R.string.library))
+                val bounds = Rect()
+                var yTarget = 0f
+                var xTarget = 0f
+                runOnMainSync {
+                    val drag = Button(activity).apply {
+                        this.text = "Drag fixture files"
+                        setOnLongClickListener {
+                            val clip = ClipData.newUri(resolver, "Books", uris.first())
+                            uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+                            startDragAndDrop(clip, View.DragShadowBuilder(this), null,
+                                View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ)
+                        }
+                    }
+                    activity.addContentView(drag, FrameLayout.LayoutParams(350, 110, Gravity.BOTTOM or Gravity.END).apply {
+                        bottomMargin = 240
+                        marginEnd = 120
+                    })
+                    val window = activity.window.decorView
+                    xTarget = window.width * .68f
+                    yTarget = window.height * .42f
+                    drag.post { drag.getGlobalVisibleRect(bounds) }
+                }
+                waitForIdleSync()
+                check(!bounds.isEmpty)
+                val down = SystemClock.uptimeMillis()
+                fun touch(action: Int, x: Float, y: Float) {
+                    val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+                    event.source = InputDevice.SOURCE_TOUCHSCREEN
+                    try { check(uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+                }
+                val xStart = bounds.exactCenterX()
+                val yStart = bounds.exactCenterY()
+                touch(MotionEvent.ACTION_DOWN, xStart, yStart)
+                SystemClock.sleep(800)
+                for (step in 1..20) {
+                    val fraction = step / 20f
+                    touch(MotionEvent.ACTION_MOVE, xStart + (xTarget - xStart) * fraction, yStart + (yTarget - yStart) * fraction)
+                    SystemClock.sleep(30)
+                }
+                touch(MotionEvent.ACTION_UP, xTarget, yTarget)
+                waitForAccessibilityNode("$token-Damaged.epub") { it.text?.contains("$token-Damaged.epub") == true }
+                val imported = library.books().filter { it.id in fixtureIDs }
+                check(imported.size == 2)
+                check(library.file(imported.single { it.format == "PDF" }).readBytes().contentEquals(pdf))
+                check(library.file(imported.single { it.format == "TXT" }).readBytes().contentEquals(text))
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+        } finally {
+            for (book in library.books().filter { it.id in fixtureIDs }) {
+                library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
+                library.file(book).delete()
+            }
+            library.close()
+            uris.forEach { resolver.delete(it, null, null) }
+            val edit = settings.edit()
+            if (resume == null) edit.remove(ShelfDisplaySettings.RESUME_KEY) else edit.putBoolean(ShelfDisplaySettings.RESUME_KEY, resume)
+            edit.commit()
+        }
+    }
+
+    private fun verifyAccessibleReaderBrightness(activity: Activity) {
+        val settings = activity.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val initial = settings.getInt("reader_brightness", 100)
+        val formatter = java.text.NumberFormat.getPercentInstance(activity.resources.configuration.locales[0])
+        val modern = android.os.Build.VERSION.SDK_INT >= 30
+        val title = activity.getString(R.string.reader_brightness)
+        fun brightnessNode(value: Int): AccessibilityNodeInfo {
+            val percent = formatter.format(value / 100.0)
+            val label = if (modern) title else activity.getString(R.string.reader_brightness_value, percent)
+            return waitForAccessibilityNode(label) {
+                val range = it.rangeInfo
+                range != null && range.min == 70f && range.max == 100f && range.current == value.toFloat() &&
+                    (!modern || it.stateDescription?.toString() == percent)
+            }
+        }
+        val tools = activity.getString(R.string.reading_tools)
+        check(waitForAccessibilityNode(tools) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        clickAccessibilityNode(activity.getString(R.string.layout))
+        clickAccessibilityNode(title)
+        val slider = brightnessNode(initial.coerceIn(70, 100))
+        val adjusted = if (initial == 76) 90 else 76
+        check(slider.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, Bundle().apply {
+            putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, adjusted.toFloat())
+        }))
+        brightnessNode(adjusted)
+        clickAccessibilityNode(activity.getString(R.string.cancel))
+        clickAccessibilityNode(activity.getString(R.string.layout))
+        clickAccessibilityNode(title)
+        brightnessNode(initial.coerceIn(70, 100))
+        clickAccessibilityNode(activity.getString(R.string.cancel))
+        check(settings.getInt("reader_brightness", 100) == initial)
+    }
+
+    private fun applyAccessibleReaderZoom(activity: Activity) {
+        clickAccessibilityNode(activity.getString(R.string.zoom_value, "100%"))
+        val modern = android.os.Build.VERSION.SDK_INT >= 30
+        fun zoomNode(value: Int): AccessibilityNodeInfo {
+            val percent = "$value%"
+            val label = if (modern) activity.getString(R.string.zoom_level)
+                else activity.getString(R.string.zoom_value, percent)
+            return waitForAccessibilityNode(label) {
+                val range = it.rangeInfo
+                range != null && range.min == 50f && range.max == 300f && range.current == value.toFloat() &&
+                    (!modern || it.stateDescription?.toString() == percent)
+            }
+        }
+        val slider = zoomNode(100)
+        check(slider.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, Bundle().apply {
+            putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 230f)
+        }))
+        zoomNode(230)
+        clickAccessibilityNode(activity.getString(R.string.apply))
+        waitForAccessibilityNode(activity.getString(R.string.zoom_value, "230%")) { it.isClickable }
+    }
+
+    private fun panAccessibleOriginalPage(label: String, action: AccessibilityNodeInfo.AccessibilityAction): Pair<Int, Int> {
+        val leaf = waitForAccessibilityNode(label) { it.actionList.any { candidate -> candidate.id == action.id } }
+        val event = uiAutomation.executeAndWaitForEvent({ check(leaf.performAction(action.id)) },
+            { it.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && it.contentDescription?.toString() == label }, 5_000)
+        return (event.scrollX to event.scrollY).also { event.recycle() }
+    }
+
+    private fun verifyFixedPublicationPanInReader() {
+        val markerColor = 0xFFE700B7.toInt()
+        val fixture = uniqueEpubFixture("mobile-fixed-epub.epub") { path, bytes ->
+            if (!path.endsWith("/fixed.css")) bytes else bytes + """
+                a[href='chapter-2.xhtml#ledger%20entry'] {
+                    position:absolute;left:34px;top:640px;width:180px;height:30px;background:#e700b7;
+                }
+            """.toByteArray()
+        }
+        withResumedTestBook("Fixed Publication Pan QA.epub", fixture, "OFF") { activity ->
+            applyAccessibleReaderZoom(activity)
+            val source = activity.getString(R.string.physical_page, 1)
+            val target = activity.getString(R.string.physical_page, 2)
+            panAccessibleOriginalPage(source, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT)
+            panAccessibleOriginalPage(source, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)
+
+            fun center(owner: Activity = activity): PointF? {
+                var center: PointF? = null
+                runOnMainSync { center = findFixedPublication(owner.window.decorView, 0)?.captureCenter() }
+                return center
+            }
+            val before = checkNotNull(center())
+            check(before.x < .5f && before.y > .5f)
+            fun translation(owner: Activity = activity): PointF {
+                val offset = PointF()
+                runOnMainSync {
+                    val web = checkNotNull(findFixedPublication(owner.window.decorView, 0)).getChildAt(0)
+                    offset.set(web.translationX, web.translationY)
+                }
+                return offset
+            }
+            val originalTranslation = translation()
+            fun verifyReturn() {
+                waitForAccessibilityNode(target) { it.contentDescription?.toString() == target }
+                clickAccessibilityNode(activity.getString(R.string.return_to_origin))
+                waitForAccessibilityNode(source) { it.contentDescription?.toString() == source }
+                waitForAccessibilityNode(activity.getString(R.string.zoom_value, "230%")) { it.isClickable }
+                val restoredTranslation = translation()
+                check(kotlin.math.abs(restoredTranslation.x - originalTranslation.x) < 1f &&
+                    kotlin.math.abs(restoredTranslation.y - originalTranslation.y) < 1f) {
+                    "Rendered position changed from $originalTranslation to $restoredTranslation"
+                }
+                val after = checkNotNull(center())
+                check(kotlin.math.abs(before.x - after.x) < .001f && kotlin.math.abs(before.y - after.y) < .001f) {
+                    "Fixed publication viewport changed from $before to $after"
+                }
+            }
+            clickAccessibilityNode("1 / 2")
+            clickAccessibilityNode(activity.getString(R.string.current_page_links))
+            clickAccessibilityNode("Jump to the ledger entry")
+            verifyReturn()
+
+            val link = waitForRenderedMarker(markerColor)
+            val start = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val motion = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, link.x, link.y, 0)
+                try { sendPointerSync(motion) } finally { motion.recycle() }
+            }
+            verifyReturn()
+
+            var rotated = activity
+            try {
+                rotated = rotateReader(rotated, landscape = true)
+                waitForAccessibilityNode(source) { it.contentDescription?.toString() == source }
+                rotated = rotateReader(rotated, landscape = false)
+                waitForAccessibilityNode(source) { it.contentDescription?.toString() == source }
+                waitForAccessibilityNode(activity.getString(R.string.zoom_value, "230%")) { it.isClickable }
+                waitForRenderedMarker(markerColor)
+                val restored = checkNotNull(center(rotated))
+                check(kotlin.math.abs(before.x - restored.x) < .001f && kotlin.math.abs(before.y - restored.y) < .001f) {
+                    "Fixed publication viewport changed after rotation from $before to $restored"
+                }
+                val restoredTranslation = translation(rotated)
+                check(kotlin.math.abs(restoredTranslation.x - originalTranslation.x) < 1f &&
+                    kotlin.math.abs(restoredTranslation.y - originalTranslation.y) < 1f) {
+                    "Rendered position changed after rotation from $originalTranslation to $restoredTranslation"
+                }
+            } finally {
+                if (rotated !== activity) runOnMainSync { rotated.finish() }
+            }
+        }
+    }
+
+    private fun findFixedPublication(view: View, page: Int): FixedPublicationView? {
+        if (view is FixedPublicationView && view.originalPage == page) return view
+        if (view is android.view.ViewGroup) for (index in 0 until view.childCount) {
+            findFixedPublication(view.getChildAt(index), page)?.let { return it }
+        }
+        return null
+    }
+
+    private fun rotateReader(owner: Activity, landscape: Boolean): Activity {
+        val monitor = addMonitor(MainActivity::class.java.name, null, false)
+        try {
+            val request = if (landscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            val expected = if (landscape) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
+            runOnMainSync { owner.requestedOrientation = request }
+            val resumed = checkNotNull(monitor.waitForActivityWithTimeout(12_000))
+            check(resumed.resources.configuration.orientation == expected)
+            return resumed
+        } finally {
+            removeMonitor(monitor)
+        }
+    }
+
+    private fun verifyFixedSpreadAfterNarrowing() {
+        val fixture = uniqueEpubFixture("mobile-fixed-epub.epub") { path, bytes ->
+            if (!path.endsWith(".opf")) bytes else bytes.toString(Charsets.UTF_8)
+                .replace(" properties=\"rendition:page-spread-center\"", "").toByteArray()
+        }
+        withResumedTestBook("Fixed Spread QA.epub", fixture, "OFF", layout = ReaderLayout.FACING) { activity ->
+            val first = activity.getString(R.string.physical_page, 1)
+            val second = activity.getString(R.string.physical_page, 2)
+            val zoom = activity.getString(R.string.zoom_value, "230%")
+            var owner = activity
+            try {
+                fun secondLeafViewport(): Pair<PointF, PointF> {
+                    lateinit var center: PointF
+                    lateinit var offset: PointF
+                    runOnMainSync {
+                        val leaf = checkNotNull(findFixedPublication(owner.window.decorView, 1))
+                        center = checkNotNull(leaf.captureCenter())
+                        val web = leaf.getChildAt(0)
+                        offset = PointF(web.translationX, web.translationY)
+                    }
+                    return center to offset
+                }
+                waitForAccessibilityNode(first) { it.contentDescription?.toString() == first }
+                owner = rotateReader(owner, landscape = true)
+                waitForAccessibilityNode(second) { it.contentDescription?.toString() == second }
+                applyAccessibleReaderZoom(owner)
+                panAccessibleOriginalPage(second, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)
+                val (center, offset) = secondLeafViewport()
+                check(center.y > .55f)
+                fun verifySecondLeaf(action: String) {
+                    waitForAccessibilityNode(second) { it.contentDescription?.toString() == second }
+                    waitForAccessibilityNode(zoom) { it.isClickable }
+                    val (returnedCenter, returnedOffset) = secondLeafViewport()
+                    check(kotlin.math.abs(center.x - returnedCenter.x) < .001f &&
+                        kotlin.math.abs(center.y - returnedCenter.y) < .001f) {
+                        "Second fixed leaf center changed after $action from $center to $returnedCenter"
+                    }
+                    check(kotlin.math.abs(offset.x - returnedOffset.x) < 1f &&
+                        kotlin.math.abs(offset.y - returnedOffset.y) < 1f) {
+                        "Second fixed leaf rendered position changed after $action from $offset to $returnedOffset"
+                    }
+                }
+                owner = rotateReader(owner, landscape = false)
+                waitForAccessibilityNode(first) { it.contentDescription?.toString() == first }
+                check(uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(second).isNullOrEmpty())
+                waitForAccessibilityNode(zoom) { it.isClickable }
+                owner = rotateReader(owner, landscape = true)
+                verifySecondLeaf("rotation")
+
+                fun chooseTypesetting(option: Int, value: Int) {
+                    clickAccessibilityNode(owner.getString(R.string.layout))
+                    clickAccessibilityNode(owner.getString(option))
+                    clickAccessibilityNode(owner.getString(value))
+                }
+                clickAccessibilityNode(owner.getString(R.string.reading_tools))
+                val preferences = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+                val paper = preferences.getString("reader_paper", null)
+                try {
+                    val choice = if (paper == "NIGHT") R.string.paper_warm else R.string.paper_night
+                    chooseTypesetting(R.string.paper_color, choice)
+                    verifySecondLeaf("paper change")
+                    chooseTypesetting(R.string.reading_layout, R.string.single_page)
+                    waitForAccessibilityNode(first) { it.contentDescription?.toString() == first }
+                    check(uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(second).isNullOrEmpty())
+                    chooseTypesetting(R.string.reading_layout, R.string.two_pages)
+                    verifySecondLeaf("manual layout changes")
+                } finally {
+                    preferences.edit().putString("reader_paper", paper).commit()
+                }
+            } finally {
+                if (owner !== activity) runOnMainSync { owner.finish() }
+            }
+        }
+    }
+
+    private fun waitForRenderedMarker(color: Int): PointF {
+        repeat(20) {
+            val image = uiAutomation.takeScreenshot()
+            if (image != null) {
+                try {
+                    val pixels = IntArray(image.width * image.height)
+                    image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+                    val bounds = Rect()
+                    for (index in pixels.indices) {
+                        if (pixels[index] == color) {
+                            val x = index % image.width
+                            val y = index / image.width
+                            bounds.union(x, y, x + 1, y + 1)
+                        }
+                    }
+                    if (!bounds.isEmpty) return PointF(bounds.exactCenterX(), bounds.exactCenterY())
+                } finally {
+                    image.recycle()
+                }
+            }
+            SystemClock.sleep(200)
+        }
+        error("The marked EPUB link was not rendered in the viewport")
+    }
+
+    private fun verifyShelfFixedPublicationReopens() {
+        val fixture = uniqueEpubFixture("mobile-fixed-epub.epub")
+        withResumedTestBook("Shelf Fixed Viewport QA.epub", fixture, "OFF", layout = ReaderLayout.SINGLE) { activity ->
+            val pageLabel = activity.getString(R.string.physical_page, 1)
+            fun viewport(owner: Activity): Pair<PointF, PointF> {
+                lateinit var result: Pair<PointF, PointF>
+                runOnMainSync {
+                    val view = checkNotNull(findFixedPublication(owner.window.decorView, 0))
+                    val web = view.getChildAt(0)
+                    result = checkNotNull(view.captureCenter()) to PointF(web.translationX, web.translationY)
+                }
+                return result
+            }
+            applyAccessibleReaderZoom(activity)
+            panAccessibleOriginalPage(pageLabel, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT)
+            panAccessibleOriginalPage(pageLabel, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)
+            val before = viewport(activity)
+            clickAccessibilityNode(activity.getString(R.string.back))
+            runOnMainSync { activity.finish() }
+            waitForIdleSync()
+            val reopened = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                waitForAccessibilityNode(pageLabel) { it.contentDescription?.toString() == pageLabel }
+                waitForAccessibilityNode(reopened.getString(R.string.zoom_value, "230%")) { it.isClickable }
+                val after = viewport(reopened)
+                check(kotlin.math.abs(before.first.x - after.first.x) < .001f &&
+                    kotlin.math.abs(before.first.y - after.first.y) < .001f &&
+                    kotlin.math.abs(before.second.x - after.second.x) < 1f &&
+                    kotlin.math.abs(before.second.y - after.second.y) < 1f) {
+                    "Shelf EPUB viewport changed from $before to $after"
+                }
+            } finally {
+                runOnMainSync { reopened.finish() }
+            }
+        }
+    }
+
+    private fun verifyReadingGuideControls() {
+        val text = "Reading-guide test ${UUID.randomUUID()}\n\n" + "A line for the reading guide.\n".repeat(300)
+        withResumedTestBook("Reading Guide QA.txt", text.toByteArray(), "STRONG", verify = ::assertReadingGuideControls)
+    }
+
+    private fun withResumedTestBook(name: String, data: ByteArray, guide: String, layout: ReaderLayout? = null,
+                                    highlightedText: String? = null, legacyPagination: Boolean = false,
+                                    restoreLegacyTextViewport: Boolean = false,
+                                    verify: (Activity) -> Unit) {
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val guideKey = "reader_line_guide"
+        val resumeKey = ShelfDisplaySettings.RESUME_KEY
+        val savedGuide = settings.getString(guideKey, null)
+        val savedResume = settings.all[resumeKey] as? Boolean
+        val savedLayout = settings.getString("reader_layout", null)
+        val library = Library(targetContext)
+        val book = library.importBook(name, data.inputStream())
+        try {
+            if (legacyPagination) {
+                library.writableDatabase.execSQL("UPDATE books SET keep_vertical_runs = 0 WHERE id = ?", arrayOf(book.id))
+            }
+            var localOffset: Int? = null
+            val page = if (highlightedText == null) 0 else NativeDocument.open(library.file(book),
+                if (legacyPagination) book.copy(keepVerticalRunsTogether = false) else book).use { document ->
+                val selectedPage = (0 until document.pageCount).single { document.text(it)?.contains(highlightedText) == true }
+                val source = checkNotNull(document.text(selectedPage))
+                val start = source.indexOf(highlightedText)
+                localOffset = start
+                library.saveHighlight(book.id, selectedPage, start, start + highlightedText.length, source)
+                selectedPage
+            }
+            library.setPosition(book.id, page, reopened = true)
+            if (restoreLegacyTextViewport) {
+                library.saveReaderViewport(book.id, ReaderOrigin(page, null,
+                    pagedTextOffset = checkNotNull(localOffset), pagedScroll = PagedTextScroll(480, 720, "legacy")))
+            }
+            val edit = settings.edit().putString(guideKey, guide).putBoolean(resumeKey, true)
+            if (layout != null) edit.putString("reader_layout", layout.name)
+            check(edit.commit())
+            val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                verify(activity)
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+        } finally {
+            val edit = settings.edit().putString(guideKey, savedGuide)
+            if (layout != null) edit.putString("reader_layout", savedLayout)
+            if (savedResume == null) edit.remove(resumeKey) else edit.putBoolean(resumeKey, savedResume)
+            edit.commit()
+            if (highlightedText != null) library.highlights(book.id).forEach { library.deleteHighlight(book.id, it) }
+            library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
+            library.file(book).delete()
+            library.close()
+        }
+    }
+
+    private fun uniqueEpubFixture(name: String, contents: (String, ByteArray) -> ByteArray = { _, bytes -> bytes }): ByteArray {
+        // Give the fixture a unique identity while retaining the book's internal paths and links.
+        val fixture = ByteArrayOutputStream()
+        ZipInputStream(context.assets.open(name)).use { input ->
+            ZipOutputStream(fixture).use { output ->
+                output.setComment(UUID.randomUUID().toString())
+                while (true) {
+                    val entry = input.nextEntry ?: break
+                    output.putNextEntry(ZipEntry(entry.name))
+                    output.write(contents(entry.name, input.readBytes()))
+                    output.closeEntry()
+                }
+            }
+        }
+        return fixture.toByteArray()
+    }
+
+    private fun verifyAccessibleEpubLinks() {
+        withResumedTestBook("Accessible Links QA.epub", uniqueEpubFixture("mobile-epub-links.epub"), "OFF") { activity ->
+            fun revealLink(label: String): ClickableSpan {
+                repeat(6) {
+                    visibleEpubLinkFragment(uiAutomation.rootInActiveWindow, label)?.let { return it }
+                    clickAccessibilityNode(activity.getString(R.string.next_page))
+                    waitForIdleSync()
+                }
+                error("Link never reached a visible EPUB page: $label")
+            }
+            waitForReaderView(activity) { view ->
+                (view as? TextView)?.text?.takeIf { Regex("^\\d+ / \\d+").containsMatchIn(it) }
+            }
+            val label = "Jump to the ledger entry"
+            openAccessibleEpubSpan(activity, revealLink(label))
+            waitForAccessibilityNode("The precise") { it.text != null }
+            clickAccessibilityNode(activity.getString(R.string.return_to_origin))
+            waitForIdleSync()
+            check(visibleEpubLinkFragment(uiAutomation.rootInActiveWindow, label) != null)
+            openAccessibleEpubSpan(activity, revealLink("Read note one"))
+            waitForAccessibilityNode("Original footnote text from outside the reading order.") { it.text != null }
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        }
+    }
+
+    private fun visibleEpubLinkFragment(node: AccessibilityNodeInfo?, fullLabel: String): ClickableSpan? {
+        if (node == null) return null
+        val text = node.text as? Spanned
+        if (node.isVisibleToUser && text != null) {
+            val span = text.getSpans(0, text.length, ClickableSpan::class.java).firstOrNull {
+                val visible = text.subSequence(text.getSpanStart(it), text.getSpanEnd(it)).toString().trim()
+                visible.length >= 4 && fullLabel.contains(visible)
+            }
+            if (span != null) return span
+        }
+        for (index in 0 until node.childCount) {
+            visibleEpubLinkFragment(node.getChild(index), fullLabel)?.let { return it }
+        }
+        return null
+    }
+
+    private fun activateVisibleEpubLink(activity: Activity, label: String) {
+        val text = waitForAccessibilityNode(label) { it.text is Spanned }.text as Spanned
+        val span = text.getSpans(0, text.length, ClickableSpan::class.java).single {
+            text.subSequence(text.getSpanStart(it), text.getSpanEnd(it)).toString() == label
+        }
+        openAccessibleEpubSpan(activity, span)
+    }
+
+    private fun openAccessibleEpubSpan(activity: Activity, span: ClickableSpan) {
+        check(span.javaClass.name == "android.text.style.AccessibilityClickableSpan")
+        span.onClick(activity.findViewById<View>(android.R.id.content))
+    }
+
+    private fun verifyStyledEpubLinkHighlight() {
+        val label = "Return to reset"
+        val fixture = uniqueEpubFixture("mobile-epub-emphasis.epub")
+        withResumedTestBook("Styled Link QA.epub", fixture, "OFF", ReaderLayout.SINGLE, label,
+            restoreLegacyTextViewport = true) { activity ->
+            waitForAccessibilityNode(label) { it.text is Spanned }
+            runOnMainSync {
+                fun styledText(view: View): Spanned? {
+                    val text = (view as? TextView)?.text
+                    if (text is Spanned && text.contains(label)) return text
+                    if (view is ViewGroup) {
+                        for (index in 0 until view.childCount) {
+                            styledText(view.getChildAt(index))?.let { return it }
+                        }
+                    }
+                    return null
+                }
+                val text = checkNotNull(styledText(activity.findViewById(android.R.id.content)))
+                check(!text.contains("CSS reset"))
+                check(text.contains("Inline tilt"))
+                val start = text.indexOf(label)
+                val end = start + label.length
+                val font = text.getSpans(start, end, StyleSpan::class.java)
+                    .filter { text.getSpanStart(it) <= start && text.getSpanEnd(it) >= end }
+                    .fold(0) { styles, span -> styles or span.style }
+                check(font == android.graphics.Typeface.BOLD_ITALIC)
+                check(text.getSpans(start, end, BackgroundColorSpan::class.java).any {
+                    text.getSpanStart(it) == start && text.getSpanEnd(it) == end
+                })
+                check(text.getSpans(start, end, ClickableSpan::class.java).any {
+                    text.getSpanStart(it) <= start && text.getSpanEnd(it) >= end
+                })
+            }
+        }
+    }
+
+    private fun verifyLegacyVerticalResumeInReader() {
+        withResumedTestBook("Migrated Vertical QA.epub", verticalBoundaryFixture(), "OFF", ReaderLayout.SINGLE,
+            highlightedText = "汐", legacyPagination = true) { activity ->
+            fun findWeb(view: View): android.webkit.WebView? {
+                if (view is android.webkit.WebView) return view
+                if (view is ViewGroup) {
+                    for (index in 0 until view.childCount) {
+                        findWeb(view.getChildAt(index))?.let { return it }
+                    }
+                }
+                return null
+            }
+            val script = """
+                (() => {
+                    const ruby = document.querySelector('ruby');
+                    if (!ruby) return false;
+                    const mark = ruby.querySelector('.mark');
+                    const annotation = ruby.querySelector('rt');
+                    const beginning = ruby.querySelector('[data-source]');
+                    if (!mark || !annotation || !beginning || annotation.textContent !== 'ちょうせき' ||
+                        mark.textContent !== '汐' || beginning.textContent !== '潮') return false;
+                    const source = Number(beginning.dataset.source);
+                    if (Number(mark.dataset.source) !== source + 1) return false;
+                    const range = document.createRange();
+                    range.selectNodeContents(mark);
+                    const selection = document.getSelection();
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                    const selected = ${verticalSelectionScript};
+                    selection.removeAllRanges();
+                    return selected && selected[0] === source + 1 && selected[1] === source + 2;
+                })()
+            """.trimIndent()
+            repeat(40) {
+                val result = java.util.concurrent.atomic.AtomicReference<String>()
+                val callback = java.util.concurrent.CountDownLatch(1)
+                runOnMainSync {
+                    val web = findWeb(activity.findViewById(android.R.id.content))
+                    if (web == null) callback.countDown()
+                    else web.evaluateJavascript(script) {
+                        result.set(it)
+                        callback.countDown()
+                    }
+                }
+                if (callback.await(2, java.util.concurrent.TimeUnit.SECONDS) && result.get() == "true") {
+                    return@withResumedTestBook
+                }
+                SystemClock.sleep(100)
+            }
+            error("Migrated reader did not display the original highlighted ruby text")
+        }
+    }
+
+    private fun verifyTextSearchMarkInReader() {
+        val startLabel = "Original shelf location"
+        val query = "Beacón"
+        val nextFragment = "o\u0301n"
+        val continuation = "$nextFragment by the harbor gate."
+        val excerptText = "Beac$continuation"
+        val header = "$startLabel\n"
+        val source = header + "x".repeat(1296 - header.length) + "$excerptText " +
+            "y".repeat(1500) + " Beyond the match."
+        withResumedTestBook("Search mark QA.txt", source.toByteArray(), "OFF", ReaderLayout.SINGLE) { activity ->
+            fun click(label: String) {
+                check(waitForAccessibilityNode(label) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            }
+            waitForAccessibilityNode(startLabel) { it.text?.contains(startLabel) == true }
+            click(activity.getString(R.string.reading_tools))
+            click(activity.getString(R.string.find))
+            waitForAccessibilityNode(activity.getString(R.string.find_in_book)) { it.text != null }
+            val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+            check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query)
+            }))
+            click(activity.getString(R.string.find))
+            val excerpt = waitForAccessibilityNode(excerptText) { it.text?.contains(excerptText) == true }
+            var row: AccessibilityNodeInfo? = excerpt
+            while (row != null && !row.isClickable) row = row.parent
+            check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+            val returnLabel = activity.getString(R.string.return_to_origin)
+            waitForAccessibilityNode(returnLabel) { it.isClickable }
+            fun visibleMatch(): String {
+                val matchText = StringBuilder()
+                runOnMainSync {
+                    fun collect(view: View) {
+                        val text = (view as? TextView)?.text
+                        if (text is Spanned) {
+                            val spans = text.getSpans(0, text.length, android.text.style.UnderlineSpan::class.java)
+                            for (match in spans.sortedBy(text::getSpanStart)) {
+                                val start = text.getSpanStart(match)
+                                val end = text.getSpanEnd(match)
+                                check(text.getSpans(start, end, BackgroundColorSpan::class.java).size == 1)
+                                matchText.append(text.subSequence(start, end))
+                            }
+                        }
+                        if (view is ViewGroup) for (index in 0 until view.childCount) {
+                            collect(view.getChildAt(index))
+                        }
+                    }
+                    collect(activity.findViewById(android.R.id.content))
+                }
+                return matchText.toString()
+            }
+            waitForAccessibilityNode("Beac") { it.text?.contains("Beac") == true }
+            val firstFragment = visibleMatch()
+            val expected = "Beac$nextFragment"
+            check(firstFragment.isNotEmpty() && expected.startsWith(firstFragment)) { firstFragment }
+            if (firstFragment != expected) {
+                click(activity.getString(R.string.next_page))
+                waitForIdleSync()
+                check(firstFragment + visibleMatch() == expected)
+            }
+            click(returnLabel)
+            waitForAccessibilityNode(startLabel) { it.text?.contains(startLabel) == true }
+            check(visibleMatch().isEmpty())
+        }
+    }
+
+    private fun assertReadingGuideControls(activity: Activity) {
+        fun findGrip(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.className == "android.widget.SeekBar" && node.rangeInfo != null) return node
+            for (index in 0 until node.childCount) {
+                findGrip(node.getChild(index))?.let { return it }
+            }
+            return null
+        }
+        fun grip(): AccessibilityNodeInfo {
+            repeat(40) {
+                findGrip(uiAutomation.rootInActiveWindow)?.let { if (it.refresh()) return it }
+                SystemClock.sleep(100)
+            }
+            error("Reading guide was not available in the reader")
+        }
+        fun assertPosition(expected: Float) {
+            var actual = Float.NaN
+            repeat(20) {
+                actual = grip().rangeInfo.current
+                if (kotlin.math.abs(actual - expected) < 0.001f) return
+                SystemClock.sleep(100)
+            }
+            error("Expected guide position $expected, got $actual")
+        }
+        val bounds = Rect().also(grip()::getBoundsInScreen)
+        val minSize = (48 * activity.resources.displayMetrics.density).toInt()
+        check(bounds.width() >= minSize && bounds.height() >= minSize)
+        val value = AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE
+        val setProgress = AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id
+        check(grip().performAction(setProgress, Bundle().apply { putFloat(value, 0.68f) }))
+        assertPosition(0.68f)
+        check(!grip().performAction(setProgress, Bundle().apply { putFloat(value, Float.NaN) }))
+        assertPosition(0.68f)
+        check(grip().performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))
+        assertPosition(0.63f)
+        setInTouchMode(false)
+        check(grip().isFocused || grip().performAction(AccessibilityNodeInfo.ACTION_FOCUS))
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertPosition(0.68f)
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP)
+        assertPosition(0.63f)
+        check(grip().performAction(setProgress, Bundle().apply { putFloat(value, 1f) }))
+        assertPosition(1f)
+        check(grip().actionList.none { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD })
+        check(grip().performAction(setProgress, Bundle().apply { putFloat(value, 0f) }))
+        assertPosition(0f)
+        check(grip().actionList.none { it.id == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD })
+
+        grip().getBoundsInScreen(bounds)
+        val start = SystemClock.uptimeMillis()
+        fun touch(action: Int, distance: Int) {
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action,
+                bounds.exactCenterX(), bounds.exactCenterY() + distance, 0)
+            try { sendPointerSync(event) } finally { event.recycle() }
+        }
+        touch(MotionEvent.ACTION_DOWN, 0)
+        touch(MotionEvent.ACTION_MOVE, minSize)
+        touch(MotionEvent.ACTION_UP, minSize * 2)
+        waitForIdleSync()
+        check(grip().rangeInfo.current > 0f) { "Dragging did not move the reading guide" }
+    }
+
+    private fun verifyImportAndResume(name: String, folder: File) {
+        val text = "第一章 港口\n" + "海岸潮汐。\n".repeat(500) + "END"
+        val book = Library(targetContext, name, folder).use { library ->
+            val imported = library.importBook("潮汐.txt", text.byteInputStream())
+            val duplicate = library.importBook("改名.txt", text.byteInputStream())
+            check(duplicate.id == imported.id)
+            check(library.books().single().title == "潮汐")
+            NativeDocument.open(library.file(imported)).use { document ->
+                check(document.pageCount > 1)
+                check((0 until document.pageCount).joinToString("") { document.text(it)!! } == text)
+            }
+            library.setPosition(imported.id, 1)
+            library.setFavorite(imported.id, true)
+            library.saveMark(imported.id, 1, "")
+            library.saveMark(imported.id, 1, "Return to the harbor")
+            NativeDocument.open(library.file(imported)).use { doc ->
+                val body = checkNotNull(doc.text(1))
+                val start = body.indexOf("海岸")
+                check(start >= 0)
+                library.saveHighlight(imported.id, 1, start, start + 2, body)
+                library.saveHighlight(imported.id, 1, start, start + 2, body)
+                check(library.highlights(imported.id, 1).size == 1)
+            }
+            val rejected = listOf(
+                Triple("empty.txt", byteArrayOf(), R.string.document_empty),
+                Triple("blank.txt", " \t\n".toByteArray(), R.string.document_empty),
+                Triple("unknown.txt", byteArrayOf(0, 1, 2), R.string.document_unsupported)
+            )
+            for ((filename, data, expected) in rejected) {
+                val failure = runCatching { library.importBook(filename, data.inputStream()) }.exceptionOrNull()
+                check(failure is DocumentReadFailure && failure.messageResource == expected) { failure.toString() }
+            }
+            check(library.file(imported).parentFile?.listFiles()?.none { it.name.endsWith(".partial") } == true)
+            val oversized = File(folder, "oversized-text.txt")
+            try {
+                java.io.RandomAccessFile(oversized, "rw").use { it.setLength(64L * 1024 * 1024 + 1) }
+                val failure = runCatching { NativeDocument.open(oversized).close() }.exceptionOrNull()
+                check(failure is DocumentReadFailure && failure.messageResource == R.string.document_text_limit)
+            } finally {
+                oversized.delete()
+            }
+            check(library.books().size == 1)
+            imported
+        }
+        Library(targetContext, name, folder).use {
+            val saved = it.books().single()
+            check(saved.id == book.id && saved.page == 1 && saved.favorite && saved.opened > 0)
+            check(it.marks(saved.id) == listOf(PageMark(1, "Return to the harbor")))
+            it.deleteMark(saved.id, 1)
+            check(it.marks(saved.id).isEmpty())
+            val highlight = it.highlights(saved.id, 1).single()
+            NativeDocument.open(it.file(saved)).use { doc ->
+                check(highlight.matches(checkNotNull(doc.text(1))))
+                check(!highlight.matches("No match"))
+            }
+            it.deleteHighlight(saved.id, highlight)
+            check(it.highlights(saved.id).isEmpty())
+        }
+    }
+
+    private fun verifyEncodingAnnotationMigration() {
+        val name = "encoding-marks-${UUID.randomUUID()}.db"
+        val folder = File(targetContext.cacheDir, name)
+        val source = ("éZ".repeat(1600) + "END").toByteArray(TextEncoding.WINDOWS1252.charset)
+        try {
+            Library(targetContext, name, folder).use { store ->
+                val book = store.importBook("encoding-annotations.txt", source.inputStream())
+                val file = store.file(book)
+                NativeDocument.open(file, encodingOverride = TextEncoding.WINDOWS1252).use { before ->
+                    NativeDocument.open(file, encodingOverride = TextEncoding.GB18030).use { after ->
+                        store.saveMark(book.id, 0, "first", 0)
+                        store.saveMark(book.id, 1, "second", 1300)
+                        store.saveHighlight(book.id, 0, 1299, 1300, checkNotNull(before.text(0)))
+                        store.saveHighlightNote(book.id, store.highlightEntries(book.id).single(), "TXT selection note")
+                        store.setTextEncoding(book.id, TextEncoding.WINDOWS1252.name, 2, 2600)
+                        store.markFinished(book.id)
+                        check(store.startReread(book.id))
+                        store.remapTextEncoding(book.id, TextEncoding.GB18030.name, before, after, 0, 650)
+                        val marks = store.marks(book.id)
+                        check(marks.map { it.page } == listOf(0, 0))
+                        check(marks.map { it.sourceOffset } == listOf(0, 650))
+                        check(marks.map { it.note } == listOf("first", "second"))
+                        val highlight = store.highlights(book.id).single()
+                        check(highlight.start == 649 && highlight.end == 650 && highlight.matches(checkNotNull(after.text(0))))
+                        check(store.highlightEntries(book.id).single().note == "TXT selection note")
+                        check(store.cancelReread(book.id))
+                        check(store.books().first { it.id == book.id }.sourceOffset == 1300)
+                        val exported = ReadingExchange.export(store)
+                        val plan = ReadingExchange.prepare(exported.bytes.inputStream(), store)
+                        check(plan.changes.single().marks.map { it.sourceOffset } == listOf(0, 650))
+                        check(plan.changes.single().highlightNotes[highlight] == "TXT selection note")
+                        store.saveHighlightNote(book.id, store.highlightEntries(book.id).single(), "Edited local note")
+                        store.applyExchange(plan.changes, plan.shelves, plan.manualOrder)
+                        check(store.highlightEntries(book.id).single().note == "Edited local note")
+                        check(store.marks(book.id) == marks)
+                        store.deleteMark(book.id, marks.last().page, marks.last().slot)
+                        check(store.marks(book.id).single().note == "first")
+                    }
+                }
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun verifyCrossPageTxtHighlight() {
+        val name = "cross-page-txt-${UUID.randomUUID()}.db"
+        val folder = File(targetContext.cacheDir, name)
+        val original = "éZ".repeat(1600)
+        try {
+            Library(targetContext, name, folder).use { store ->
+                val book = store.importBook("cross-page.txt", original.toByteArray(TextEncoding.WINDOWS1252.charset).inputStream())
+                store.setTextEncoding(book.id, TextEncoding.WINDOWS1252.name, 0, 0)
+                NativeDocument.open(store.file(book), encodingOverride = TextEncoding.WINDOWS1252).use { before ->
+                    val boundary = checkNotNull(before.sourceOffset(1))
+                    val range = (boundary - 4) until (boundary + 6)
+                    val quote = original.substring(range)
+                    val output = JSONObject(ReadingExchange.export(store).bytes.toString(Charsets.UTF_8))
+                    val position = JSONObject().put("offset", range.first).put("end", range.last + 1).put("encoding", "windows-1252")
+                    output.put("annotations", org.json.JSONArray().put(JSONObject().put("id", 1).put("bookId", book.id)
+                        .put("position", position.toString()).put("quotation", quote).put("note", "One note across pages")
+                        .put("updatedAt", 0).put("highlight", "amber")))
+                    val plan = ReadingExchange.prepare(output.toString().byteInputStream(), store)
+                    check(plan.unmapped == 0)
+                    repeat(2) { store.applyExchange(plan.changes) }
+                    val entry = store.highlightEntries(book.id).single()
+                    check(entry.segments.map(TextHighlight::page) == listOf(0, 1))
+                    check(entry.quote == quote && entry.note == "One note across pages")
+                    val reexported = ReadingExchange.export(store)
+                    check(reexported.omitted == 0)
+                    val row = JSONObject(reexported.bytes.toString(Charsets.UTF_8)).getJSONArray("annotations").getJSONObject(0)
+                    check(row.getString("quotation") == quote && row.getString("note") == entry.note)
+                    if (keepExchangeFixture) {
+                        File(targetContext.cacheDir, "cross-page-txt-android.json").writeBytes(reexported.bytes)
+                        File(targetContext.cacheDir, "cross-page-txt-android.txt").writeBytes(store.file(book).readBytes())
+                    }
+                    if (verifyIOSCrossPageTxt) {
+                        val fromIOS = File(targetContext.cacheDir, "cross-page-txt-ios.json").inputStream().use {
+                            ReadingExchange.prepare(it, store)
+                        }
+                        check(fromIOS.matched == 1 && fromIOS.unmapped == 0)
+                        check(fromIOS.changes.single().highlightGroups.single() == entry)
+                        store.applyExchange(fromIOS.changes)
+                        check(store.highlightEntries(book.id).single() == entry)
+                    }
+                    NativeDocument.open(store.file(book), encodingOverride = TextEncoding.GB18030).use { after ->
+                        store.remapTextEncoding(book.id, TextEncoding.GB18030.name, before, after, 0, 0)
+                        val moved = store.highlightEntries(book.id).single()
+                        check(moved.note == entry.note && moved.segments.all { it.matches(checkNotNull(after.text(it.page))) })
+                    }
+                }
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun verifyTextEncoding(name: String, folder: File) {
+        val text = "CaféZ ".repeat(700) + "MARKER"
+        val source = text.toByteArray(TextEncoding.WINDOWS1252.charset)
+        Library(targetContext, name, folder).use { library ->
+            val book = library.importBook("encoding.txt", source.inputStream())
+            val file = library.file(book)
+            check(runCatching { NativeDocument.open(file, encodingOverride = TextEncoding.UTF8) }.isFailure)
+            NativeDocument.open(file, encodingOverride = TextEncoding.WINDOWS1252).use { west ->
+                NativeDocument.open(file, encodingOverride = TextEncoding.GB18030).use { gb ->
+                    val original = text.indexOf("MARKER")
+                    val gbText = (0 until gb.pageCount).joinToString("") { gb.text(it).orEmpty() }
+                    val changed = gbText.indexOf("MARKER")
+                    check(changed >= 0 && original != changed)
+                    check(gb.remapTextOffset(west, original) == changed)
+                    val page = checkNotNull(west.pageAtOffset(original))
+                    library.setTextEncoding(book.id, TextEncoding.WINDOWS1252.name, page, original)
+                    val reopened = library.books().single { it.id == book.id }
+                    check(reopened.textEncodingOverride == TextEncoding.WINDOWS1252.name && reopened.sourceOffset == original)
+                }
+            }
+        }
+    }
+
+    private fun verifyPreviewImport(folder: File) {
+        val name = "preview-import-${UUID.randomUUID()}.db"
+        val file = File(folder, "encoded-preview.txt")
+        file.writeBytes("CaféZ preview marker. ".repeat(300).toByteArray(TextEncoding.WINDOWS1252.charset))
+        try {
+            Library(targetContext, name, File(folder, "preview-books")).use { library ->
+                NativeDocument.open(file, encodingOverride = TextEncoding.WINDOWS1252).use { preview ->
+                    check(library.books().isEmpty())
+                    val page = 2
+                    val offset = checkNotNull(preview.sourceOffset(page))
+                    val origin = ReaderOrigin(page, offset, continuousFraction = .23f, continuousOffset = 140,
+                        continuousWidth = 676, continuousTypography = "serif", continuousTextOffset = offset + 70)
+                    val imported = file.inputStream().use {
+                        library.importPreview(file.name, it, preview, page, offset, TextEncoding.WINDOWS1252, origin)
+                    }
+                    check(imported.opened > 0 && library.books().single() == imported)
+                    check(imported.textEncodingOverride == TextEncoding.WINDOWS1252.name)
+                    check(imported.page == page && imported.sourceOffset == offset)
+                    check(library.readerViewport(imported.id, page, offset) == origin)
+                    check(library.readerViewport(imported.id, page, offset + 1) == null)
+                    check(library.file(imported).readBytes().contentEquals(file.readBytes()))
+                    NativeDocument.open(library.file(imported), imported).use { reopened ->
+                        check(reopened.text(page) == preview.text(page))
+                    }
+                    val duplicate = file.inputStream().use {
+                        library.importPreview(file.name, it, preview, 0, 0, TextEncoding.WINDOWS1252)
+                    }
+                    check(duplicate == imported && library.books().single() == imported)
+                }
+            }
+            val viewport = FixedReaderViewport(2.3f, mapOf(1 to PointF(.31f, .72f)), .17f)
+            val files = File(folder, "preview-books")
+            val ids = Library(targetContext, name, files).use { library ->
+                listOf("mobile-fixed-epub.epub", "harbor-notes.pdf", "harbor-notes.azw4", "harbor-notes.cbz").map { fixture ->
+                    val publication = File(folder, "preview-$fixture")
+                    context.assets.open(fixture).use { input -> publication.outputStream().use(input::copyTo) }
+                    NativeDocument.open(publication).use { preview ->
+                        publication.inputStream().use {
+                            library.importPreview(publication.name, it, preview, 1, null,
+                                TextEncoding.AUTOMATIC, ReaderOrigin(1, null, fixedViewport = viewport)).id
+                        }
+                    }
+                }
+            }
+            Library(targetContext, name, files).use { library ->
+                ids.forEach { id ->
+                    check(library.publicationViewport(id, 1, null) == viewport)
+                    check(library.publicationViewport(id, 0, null) == null)
+                    check(library.publicationViewport(id, 1, 12) == null)
+                }
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+        }
+    }
+
+    private fun chooseVisibleReaderOption(label: String) {
+        fun scroll(node: AccessibilityNodeInfo?): Boolean {
+            if (node == null) return false
+            if (node.isScrollable && node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return true
+            return (0 until node.childCount).any { scroll(node.getChild(it)) }
+        }
+        repeat(12) {
+            val window = uiAutomation.rootInActiveWindow
+            val choice = window?.findAccessibilityNodeInfosByText(label)
+                ?.firstOrNull { it.isVisibleToUser && it.text?.toString() == label }
+            if (choice != null) {
+                if (choice.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+                val bounds = Rect().apply { choice.getBoundsInScreen(this) }
+                if (!bounds.isEmpty) {
+                    val down = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                            bounds.exactCenterX(), bounds.exactCenterY(), 0)
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try { check(uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+                    }
+                    return
+                }
+            }
+            scroll(window)
+            SystemClock.sleep(400)
+        }
+        error("Missing reader choice $label")
+    }
+
+    private fun <T> waitForReaderView(activity: Activity, predicate: (View) -> T?): T {
+        repeat(100) {
+            var found: T? = null
+            runOnMainSync {
+                fun walk(view: View): T? {
+                    if (view.isShown) predicate(view)?.let { return it }
+                    if (view is ViewGroup) for (index in 0 until view.childCount) {
+                        walk(view.getChildAt(index))?.let { return it }
+                    }
+                    return null
+                }
+                found = walk(activity.findViewById(android.R.id.content))
+            }
+            found?.let { return it }
+            SystemClock.sleep(100)
+        }
+        error("Measured reader view did not settle")
+    }
+
+    private fun probeMultilingualBig5(): String {
+        val asset = "multilingual/zh-hant-big5.txt"
+        val file = "Big5 Reader Probe QA.txt"
+        val expected = "繁體中文舊編碼起點。"
+        var result = ""
+        var id: String? = null
+        try {
+            val bytes = context.assets.open(asset).use { it.readBytes() }
+            withResumedTestBook(file, bytes, "OFF", ReaderLayout.SINGLE) { activity ->
+                Library(targetContext).use { library ->
+                    val book = library.books().single { it.title == file.substringBeforeLast('.') }
+                    id = book.id
+                    NativeDocument.open(library.file(book), book).use { doc ->
+                        val displayed = waitForReaderView(activity) { view ->
+                            (view as? TextView)?.takeIf { it.isTextSelectable && it.length() > 20 && it.layout != null }
+                                ?.text?.toString()
+                        }
+                        result = "Big5 TXT probe: automatic=${doc.textEncoding}; expected opening rendered=${expected in displayed}"
+                    }
+                }
+            }
+        } finally {
+            id?.let { targetContext.getSharedPreferences("measured_folios", Context.MODE_PRIVATE).edit().remove(it).commit() }
+        }
+        return result
+    }
+
+    private fun verifyMultilingualReaders(selector: String): String {
+        val manifest = context.assets.open("multilingual/manifest.json").bufferedReader().use { org.json.JSONArray(it.readText()) }
+        val samples = (0 until manifest.length()).map(manifest::getJSONObject)
+            .filter { selector == "all" || it.getString("name") == selector }
+        val formats = listOf("txt", "epub").filter { multilingualFormat == null || multilingualFormat == it }
+        check(samples.isNotEmpty()) { "Unknown reader sample $selector" }
+        check(formats.isNotEmpty()) { "Unknown reader format $multilingualFormat" }
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val sizeKey = ReaderDisplaySettings.FONT_SIZE_KEY
+        val originalSize = settings.all[sizeKey] as? Int
+        val reports = mutableListOf<String>()
+        try {
+            check(settings.edit().putInt(sizeKey, 21).commit())
+            if (selector == "all") verifyUnambiguousLegacyMultilingualEncodings()
+            for (sample in samples) for (extension in formats) {
+                val name = sample.getString("name")
+                val result = runCatching { verifyMultilingualReader(sample, extension) }
+                val report = if (result.isSuccess) "PASS: $name.$extension ${result.getOrThrow()}"
+                    else "FAIL: $name.$extension ${result.exceptionOrNull()?.stackTraceToString()}"
+                reports.add(report)
+                sendStatus(1, Bundle().apply { putString("stream", "\n$report\n") })
+            }
+        } finally {
+            val edit = settings.edit()
+            if (originalSize == null) edit.remove(sizeKey) else edit.putInt(sizeKey, originalSize)
+            edit.commit()
+        }
+        check(reports.all { it.startsWith("PASS:") }) { reports.filter { it.startsWith("FAIL:") }.joinToString("\n") }
+        return "PASS: ${reports.size} multilingual TXT and EPUB reader sessions"
+    }
+
+    private fun verifyUnambiguousLegacyMultilingualEncodings() {
+        val fixture = File.createTempFile("multilingual-legacy-", ".txt", targetContext.cacheDir)
+        try {
+            val gb = "图书馆沿海阅读码头的记录。"
+            val shift = "日本語を読みます。\n片仮名: ｶ\n"
+            for ((mode, text) in listOf(TextEncoding.GB18030 to gb, TextEncoding.SHIFT_JIS to shift)) {
+                fixture.writeBytes(text.toByteArray(mode.charset))
+                NativeDocument.open(fixture).use { doc ->
+                    check(doc.textEncoding == mode.charset.name().lowercase() && doc.plainTextSource == text)
+                }
+            }
+        } finally {
+            fixture.delete()
+        }
+    }
+
+    private fun multilingualFolio(activity: Activity, desired: Int? = null): Pair<Int, Int> = waitForReaderView(activity) { view ->
+        val text = (view as? TextView)?.text ?: return@waitForReaderView null
+        val match = Regex("^(\\d+) / (\\d+)").find(text) ?: return@waitForReaderView null
+        val (position, count) = match.destructured
+        (position.toInt() to count.toInt()).takeIf { desired == null || it.first == desired }
+    }
+
+    private fun clickMultilingualControl(activity: Activity, resource: Int) {
+        val label = activity.getString(resource)
+        val button = waitForReaderView(activity) { view ->
+            view.takeIf {
+                activity.hasWindowFocus() && it.isEnabled && it.isClickable && ((it as? TextView)?.text?.toString() == label ||
+                    it.contentDescription?.startsWith(label) == true)
+            }
+        }
+        var clicked = false
+        runOnMainSync { clicked = button.performClick() }
+        check(clicked) { label }
+    }
+
+    private data class ReaderLineGeometry(
+        val direction: Int, val latinLeftToRight: Boolean, val left: Float, val right: Float, val width: Int
+    )
+
+    private fun multilingualText(activity: Activity, marker: String, verifyArabic: Boolean = false): String {
+        val geometry = waitForReaderView(activity) { view ->
+            val text = view as? TextView ?: return@waitForReaderView null
+            if (!text.isTextSelectable || text.layout == null) return@waitForReaderView null
+            val at = text.text.indexOf(marker)
+            if (at < 0) return@waitForReaderView null
+            val layout = text.layout
+            val line = layout.getLineForOffset(at)
+            val latin = if (verifyArabic) text.text.indexOf("SeaReader B12") else -1
+            ReaderLineGeometry(layout.getParagraphDirection(line), latin >= 0 && !layout.isRtlCharAt(latin),
+                layout.getLineLeft(line), layout.getLineRight(line), layout.width)
+        }
+        if (!verifyArabic) return ""
+        check(geometry.direction == -1 && geometry.latinLeftToRight && geometry.left > 0 &&
+            kotlin.math.abs(geometry.right - geometry.width) <= 1f) { "Unexpected Arabic line geometry: $geometry" }
+        return ", Arabic line ${geometry.left}..${geometry.right} of ${geometry.width}px"
+    }
+
+    private fun multilingualVertical(activity: Activity, marker: String) {
+        val quoted = JSONObject.quote(marker)
+        val script = """
+            (() => {
+               const ruby = document.querySelector('ruby rt');
+               const upright = [...document.querySelectorAll('.upright, .upright-group')].some(n => n.textContent === '2026');
+               return { marker: !!document.body && document.body.textContent.includes($quoted),
+                   writing: getComputedStyle(document.documentElement).writingMode,
+                   ruby: ruby && ruby.textContent, upright: upright };
+            })()
+        """.trimIndent()
+        var lastState = "unavailable"
+        repeat(55) {
+            val result = java.util.concurrent.atomic.AtomicReference<String>()
+            val ready = java.util.concurrent.CountDownLatch(1)
+            val web = waitForReaderView(activity) { it as? android.webkit.WebView }
+            runOnMainSync { web.evaluateJavascript(script) { result.set(it); ready.countDown() } }
+            if (ready.await(1, java.util.concurrent.TimeUnit.SECONDS)) {
+                lastState = result.get().orEmpty()
+                val state = runCatching { JSONObject(lastState) }.getOrNull()
+                if (state != null && state.optBoolean("marker") && state.optString("writing") == "vertical-rl" &&
+                    state.optString("ruby") == "ちょうせき" && state.optBoolean("upright")) return
+            }
+            SystemClock.sleep(120)
+        }
+        error("Japanese EPUB render state for $marker: $lastState")
+    }
+
+    private fun swipeArabicEpubForward(activity: Activity): String {
+        val bounds = waitForReaderView(activity) { view ->
+            if (view !is TextView || !view.isTextSelectable || view.layout == null) return@waitForReaderView null
+            val rect = Rect().takeIf { view.getGlobalVisibleRect(it) && it.width() > 0 && it.height() > 0 }
+                ?: return@waitForReaderView null
+            if (multilingualTraceSwipe) {
+                val rootOnScreen = IntArray(2)
+                view.rootView.getLocationOnScreen(rootOnScreen)
+                rect.offset(rootOnScreen[0], rootOnScreen[1])
+            }
+            rect
+        }
+        val left = bounds.left + bounds.width() / 5
+        val right = bounds.right - bounds.width() / 5
+        val y = bounds.centerY()
+        if (multilingualDirectSwipe) {
+            runOnMainSync {
+                val down = SystemClock.uptimeMillis()
+                for (index in 0..4) {
+                    val action = when (index) { 0 -> MotionEvent.ACTION_DOWN; 4 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
+                    val x = left + (right - left) * index / 4f
+                    val event = MotionEvent.obtain(down, down + index * 35, action, x, y.toFloat(), 0)
+                    event.source = InputDevice.SOURCE_TOUCHSCREEN
+                    try { activity.dispatchTouchEvent(event) } finally { event.recycle() }
+                }
+            }
+            return ", RTL through Activity dispatcher"
+        }
+        if (multilingualTraceSwipe) return traceArabicOsSwipe(activity, left, right, y)
+        val command = uiAutomation.executeShellCommand("input touchscreen swipe $left $y $right $y 160")
+        val output = android.os.ParcelFileDescriptor.AutoCloseInputStream(command).use { it.bufferedReader().readText() }
+        check(output.isBlank()) { output }
+        return ", RTL through shell input"
+    }
+
+    private fun traceArabicOsSwipe(activity: Activity, left: Int, right: Int, y: Int): String {
+        val events = mutableListOf<String>()
+        lateinit var previous: Window.Callback
+        runOnMainSync {
+            previous = checkNotNull(activity.window.callback)
+            activity.window.callback = object : Window.Callback by previous {
+                override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                    val handled = previous.dispatchTouchEvent(event)
+                    events.add("${event.actionMasked}@${event.rawX.toInt()},${event.rawY.toInt()} " +
+                        "${event.eventTime - event.downTime}ms handled=$handled")
+                    return handled
+                }
+            }
+        }
+        val result = runCatching {
+            val down = SystemClock.uptimeMillis()
+            for (index in 0..5) {
+                val action = when (index) { 0 -> MotionEvent.ACTION_DOWN; 5 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
+                val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, left + (right - left) * index / 5f,
+                    y.toFloat(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { check(uiAutomation.injectInputEvent(event, false)) { "OS input rejected action $action" } }
+                finally { event.recycle() }
+                SystemClock.sleep(24)
+            }
+            multilingualFolio(activity, 2)
+        }
+        var trace = ""
+        runOnMainSync {
+            activity.window.callback = previous
+            trace = events.joinToString("; ")
+        }
+        check(result.isSuccess) { "OS Arabic swipe $left,$y→$right,$y did not advance: $trace; ${result.exceptionOrNull()?.message}" }
+        return ", OS-injected RTL with trace [$trace]"
+    }
+
+    private fun verifyMultilingualReader(sample: JSONObject, extension: String): String {
+        val epub = extension == "epub"
+        val name = sample.getString("name")
+        val asset = "multilingual/$name.$extension"
+        val file = "Multilingual $name QA.$extension"
+        val title = if (epub) sample.getString("title") else file.substringBeforeLast('.')
+        val bytes = if (epub) uniqueEpubFixture(asset) else context.assets.open(asset).use { it.readBytes() }
+        val vertical = epub && sample.getString("epub_writing") == "vertical-rl"
+        val arabic = sample.getString("paragraph_direction") == "rtl"
+        val first = sample.getString("first")
+        val nextHeading = sample.getJSONArray("headings").getString(1)
+        val second = sample.getString("second")
+        val last = sample.getString("last")
+        val explicitBig5 = !epub && sample.getString("encoding") == "big5"
+        val chapterMarker = if (explicitBig5) nextHeading else second
+        var report = ""
+        var id: String? = null
+        try {
+            withResumedTestBook(file, bytes, "OFF", ReaderLayout.SINGLE) { activity ->
+                Library(targetContext).use { library ->
+                    val book = library.books().single { it.title == title && it.format == extension.uppercase() }
+                    id = book.id
+                    fun active() = library.books().single { it.id == book.id }
+                    fun awaitEncoding(mode: TextEncoding): Book {
+                        repeat(80) {
+                            val saved = active()
+                            if (saved.textEncodingOverride == mode.name) return saved
+                            SystemClock.sleep(100)
+                        }
+                        error("Reader did not store ${mode.name} for $name")
+                    }
+                    fun show(activity: Activity, text: String, verifyArabic: Boolean = false): String {
+                        if (!vertical) return multilingualText(activity, text, verifyArabic)
+                        multilingualVertical(activity, text)
+                        return ""
+                    }
+                    NativeDocument.open(library.file(book), book).use { doc ->
+                        check(doc.text(0)?.contains(first) == true && doc.text(doc.pageCount - 1)?.contains(last) == true) {
+                            "Opening/ending marker absent in $name.$extension using ${doc.textEncoding}"
+                        }
+                        if (doc is Epub) {
+                            check(doc.rightToLeft == (sample.getString("page_progression") == "rtl"))
+                            check(doc.navigationContents.map { it.title } == listOf(sample.getJSONArray("headings").getString(0), nextHeading))
+                        } else check(doc.textEncoding == sample.getString("encoding"))
+                        val initial = multilingualFolio(activity, 1)
+                        val alignment = show(activity, first, arabic)
+                        val swipe = if (epub && arabic) swipeArabicEpubForward(activity) else {
+                            clickMultilingualControl(activity, R.string.next_page)
+                            ""
+                        }
+                        val next = runCatching { multilingualFolio(activity, 2) }.getOrElse { failure ->
+                            if (!epub || !arabic) throw failure
+                            val shown = runCatching { multilingualFolio(activity) }.getOrNull()
+                            error("Rightward Arabic EPUB swipe left folio $shown at canonical ${active().page}:${active().sourceOffset}")
+                        }
+                        if (epub || explicitBig5) {
+                            clickMultilingualControl(activity, R.string.reading_tools)
+                            clickMultilingualControl(activity, R.string.contents)
+                            chooseVisibleReaderOption(nextHeading)
+                            show(activity, chapterMarker)
+                        }
+                        if (explicitBig5) {
+                            val anchor = checkNotNull(active().sourceOffset)
+                            check(anchor > 0)
+                            fun chooseEncoding(current: String, option: TextEncoding) {
+                                clickMultilingualControl(activity, R.string.layout)
+                                chooseVisibleReaderOption(activity.getString(R.string.encoding_current, current))
+                                chooseVisibleReaderOption(activity.getString(option.titleResource))
+                                awaitEncoding(option)
+                            }
+                            chooseEncoding("BIG5", TextEncoding.GB18030)
+                            chooseEncoding("GB18030", TextEncoding.BIG5)
+                            show(activity, chapterMarker)
+                            check(active().sourceOffset == anchor) { "Big5 remap returned ${active().sourceOffset}, expected $anchor" }
+                        }
+                        val saved = active()
+                        val savedFolio = multilingualFolio(activity).first
+                        runOnMainSync { activity.finish() }
+                        waitForIdleSync()
+                        val reopened = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        try {
+                            multilingualFolio(reopened, savedFolio)
+                            val restored = active()
+                            check(restored.page == saved.page && restored.sourceOffset == saved.sourceOffset)
+                            if (epub || explicitBig5) show(reopened, chapterMarker)
+                            val direction = if (vertical) "vertical ruby/upright" else if (arabic) "RTL with embedded Latin" else "horizontal"
+                            report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${initial.second}" +
+                                (if (explicitBig5) ", manual GB18030→Big5 preserved source offset ${saved.sourceOffset}" else "") + alignment + swipe
+                        } finally {
+                            runOnMainSync { reopened.finish() }
+                            waitForIdleSync()
+                        }
+                    }
+                }
+            }
+        } finally {
+            id?.let { targetContext.getSharedPreferences("measured_folios", Context.MODE_PRIVATE).edit().remove(it).commit() }
+        }
+        return report
+    }
+
+    private fun verifyAuthoredVerticalWithoutWebView(): String {
+        check(android.webkit.WebView.getCurrentWebViewPackage() == null)
+        withResumedTestBook("Vertical Without WebView QA.epub", uniqueEpubFixture("mobile-authored-flow-vertical.epub"),
+            "OFF", ReaderLayout.AUTO) { activity ->
+            waitForReaderView(activity) {
+                (it as? TextView)?.takeIf { text -> text.isTextSelectable && text.text.contains("朝の見張りの始まり。") }
+            }
+            clickMultilingualControl(activity, R.string.next_chapter)
+            waitForReaderView<TextView>(activity) {
+                (it as? TextView)?.takeIf { text -> text.isTextSelectable && text.text.contains("船橋の当直の始まり。") }
+            }
+        }
+        return "PASS: absent WebView provider displays selectable original Japanese and advances to the next chapter"
+    }
+
+    private fun verifyAuthoredEpubFlow(writing: String): String {
+        check(writing in listOf("horizontal", "vertical"))
+        val vertical = writing == "vertical"
+        val title = if (vertical) "港の原書順序" else "Harbor Authored Flow"
+        val bridgeMarker = if (vertical) "船橋の当直の原文標識。" else "Bridge watch exact interior anchor."
+        val chartMarker = if (vertical) "海図の部屋の原文標識。" else "Chart room exact interior anchor."
+        val asset = "mobile-authored-flow-$writing.epub"
+        var report = ""
+        Library(targetContext).use { library ->
+            withResumedTestBook("$title.epub", uniqueEpubFixture(asset), "OFF", ReaderLayout.AUTO) { opened ->
+                var activity = opened
+                val book = library.books().single { it.title == title }
+                fun active() = library.books().single { it.id == book.id }
+                fun press(resource: Int) = clickMultilingualControl(activity, resource)
+                fun tapChoice(label: String) {
+                    val option = waitForAccessibilityNode(label) { it.isVisibleToUser && it.text?.toString() == label }
+                    val bounds = Rect().apply { option.getBoundsInScreen(this) }
+                    check(!bounds.isEmpty)
+                    val down = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val touch = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                            bounds.exactCenterX(), bounds.exactCenterY(), 0)
+                        touch.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try { check(uiAutomation.injectInputEvent(touch, true)) } finally { touch.recycle() }
+                    }
+                }
+                fun choose(resource: Int) = tapChoice(activity.getString(resource))
+                fun web(scroll: Boolean) = waitForReaderView(activity) {
+                    val view = it as? android.webkit.WebView ?: return@waitForReaderView null
+                    val path = if (scroll) "/vertical-scroll/" else "/vertical-screen/"
+                    view.takeIf { candidate -> candidate.width > 0 && candidate.url?.contains(path) == true &&
+                        candidate.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }.invoke(candidate) == true }
+                }
+                fun list(first: Int, count: Int) = waitForReaderView(activity) {
+                    val list = it as? android.widget.ListView ?: return@waitForReaderView null
+                    list.takeIf { candidate -> candidate.adapter?.count == count && candidate.adapter?.getItem(0) == first }
+                }
+                fun renderedMarker(marker: String, scroll: Boolean) {
+                    if (!vertical) {
+                        waitForReaderView(activity) {
+                            val text = it as? TextView ?: return@waitForReaderView null
+                            val layout = text.layout ?: return@waitForReaderView null
+                            val index = text.text.indexOf(marker)
+                            if (!text.isTextSelectable || index < 0) return@waitForReaderView null
+                            val bounds = Rect()
+                            val line = layout.getLineForOffset(index)
+                            val top = layout.getLineTop(line) + text.totalPaddingTop - text.scrollY
+                            text.takeIf { text.getLocalVisibleRect(bounds) && top in bounds.top until bounds.bottom }
+                        }
+                        return
+                    }
+                    val script = """
+                        (() => {
+                            const marker = ${JSONObject.quote(marker)};
+                            const view = document.documentElement;
+                            const range = document.createRange();
+                            const fragments = Array.from(document.querySelectorAll('[data-source]'));
+                            const source = fragments.map(span => span.tagName === 'IMG' ? '\ufffc' : span.textContent).join('');
+                            const sourceOffset = source.indexOf(marker);
+                            if (sourceOffset < 0) return [false, document.URL, source.slice(0, 100)];
+                            const highlight = document.getElementById('${VERTICAL_READING_ANCHOR}');
+                            const isAnchor = highlight && Number(highlight.dataset.source) === sourceOffset;
+                            const scroller = document.querySelector('.vertical-scroll');
+                            const anchoredColumns = !!isAnchor && !!scroller && window.scrollX === 0 && window.scrollY === 0;
+                            if (isAnchor && $scroll) highlight.style.backgroundColor = '#ff00c1';
+                            for (const span of fragments) {
+                                const node = span.firstChild;
+                                if (!node || node.nodeType !== Node.TEXT_NODE) continue;
+                                const at = sourceOffset - Number(span.dataset.source);
+                                if (at < 0 || at >= node.data.length) continue;
+                                range.setStart(node, at);
+                                range.setEnd(node, at + 1);
+                                const box = range.getBoundingClientRect();
+                                return [box.right > 0 && box.left < view.clientWidth && box.bottom > 0 && box.top < view.clientHeight,
+                                    anchoredColumns,
+                                    box.left, box.right, box.top, box.bottom, view.clientWidth, view.clientHeight,
+                                    view.scrollWidth, window.scrollX, window.visualViewport && window.visualViewport.width,
+                                    scroller && scroller.scrollLeft];
+                            }
+                            return [false, document.URL, document.body.textContent.slice(0, 100)];
+                        })()
+                    """.trimIndent()
+                    var geometry: String? = null
+                    var markedView: android.webkit.WebView? = null
+                    fun clearColor() {
+                        val current = markedView ?: return
+                        runOnMainSync {
+                            current.evaluateJavascript("var marker = document.getElementById('${VERTICAL_READING_ANCHOR}');" +
+                                "if (marker) marker.style.removeProperty('background-color');", null)
+                        }
+                    }
+                    repeat(25) {
+                        val current = web(scroll)
+                        val ready = java.util.concurrent.CountDownLatch(1)
+                        var actualScrollX = 0
+                        runOnMainSync {
+                            actualScrollX = current.scrollX
+                            current.evaluateJavascript(script) { geometry = it; ready.countDown() }
+                        }
+                        if (ready.await(1, java.util.concurrent.TimeUnit.SECONDS)) {
+                            if (!scroll && geometry?.startsWith("[true,") == true) return
+                            if (scroll && (geometry?.startsWith("[true,true,") == true || geometry?.startsWith("[false,true,") == true)) {
+                                markedView = current
+                                val location = IntArray(2)
+                                runOnMainSync { current.getLocationOnScreen(location) }
+                                val screenshot = uiAutomation.takeScreenshot()
+                                if (screenshot != null) {
+                                    val bounds = Rect(location[0], location[1], location[0] + current.width, location[1] + current.height)
+                                    val visible = bounds.intersect(0, 0, screenshot.width, screenshot.height) && run {
+                                        val row = IntArray(bounds.width())
+                                        (bounds.top until bounds.bottom).any { y ->
+                                            screenshot.getPixels(row, 0, row.size, bounds.left, y, row.size, 1)
+                                            row.any { color ->
+                                                android.graphics.Color.red(color) > 245 && android.graphics.Color.green(color) < 12 &&
+                                                    android.graphics.Color.blue(color) in 179..217
+                                            }
+                                        }
+                                    }
+                                    screenshot.recycle()
+                                    if (visible) {
+                                        clearColor()
+                                        return
+                                    }
+                                }
+                            }
+                        }
+                        geometry = "$geometry (native scroll $actualScrollX)"
+                        SystemClock.sleep(120)
+                    }
+                    clearColor()
+                    SystemClock.sleep(150)
+                    uiAutomation.takeScreenshot()?.let { screenshot ->
+                        val output = File(targetContext.cacheDir, "authored-flow-vertical-failure.png")
+                        output.outputStream().use { screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                        screenshot.recycle()
+                    }
+                    error("Vertical marker is outside the visible scrollport: $marker, state $geometry, stored ${active().page}:${active().sourceOffset}")
+                }
+                fun folioMenu() {
+                    val prefix = activity.getString(R.string.reader_source_section, "").trim()
+                    val progress = activity.getString(R.string.reading_progress)
+                    val control = waitForReaderView(activity) {
+                        val text = (it as? Button)?.text?.toString() ?: return@waitForReaderView null
+                        it.takeIf { activity.hasWindowFocus() && (text.startsWith(prefix) || text.startsWith(progress) ||
+                            Regex("^\\d+.* / ").containsMatchIn(text)) }
+                    }
+                    runOnMainSync { check(control.performClick()) }
+                }
+                fun useLayout(resource: Int, openTools: Boolean = true) {
+                    if (openTools) press(R.string.reading_tools)
+                    press(R.string.layout)
+                    choose(R.string.reading_layout)
+                    choose(resource)
+                }
+                fun dragForward(view: View) {
+                    val at = IntArray(2)
+                    runOnMainSync { view.getLocationOnScreen(at) }
+                    val down = SystemClock.uptimeMillis()
+                    for (step in 0..8) {
+                        val progress = step / 8f
+                        val x = at[0] + view.width * if (vertical) (.14f + .72f * progress) else .44f
+                        val y = at[1] + view.height * if (vertical) .42f else (.80f - .62f * progress)
+                        val action = when (step) { 0 -> MotionEvent.ACTION_DOWN; 8 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
+                        val touch = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+                        touch.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try { check(uiAutomation.injectInputEvent(touch, false)) } finally { touch.recycle() }
+                        SystemClock.sleep(27)
+                    }
+                    SystemClock.sleep(420)
+                }
+                NativeDocument.open(library.file(book), book).use { openedBook ->
+                    val epub = openedBook as Epub
+                    val chapters = (0 until epub.pageCount).map(epub::readingChapter).distinct()
+                    check(chapters.size == 6)
+                    check(chapters.map { epub.readingFlow(it.first) } == listOf(EpubReadingFlow.SCROLLED_CONTINUOUS,
+                        EpubReadingFlow.SCROLLED_CONTINUOUS, EpubReadingFlow.SCROLLED_DOCUMENT, EpubReadingFlow.PAGINATED,
+                        EpubReadingFlow.AUTO, EpubReadingFlow.SCROLLED_CONTINUOUS))
+                    check(epub.scrollRun(chapters[0].first, epub::readingFlow) == 0..chapters[1].last)
+                    check(epub.scrollRun(chapters[2].first, epub::readingFlow) == chapters[2])
+                    val surface = if (vertical) web(scroll = true) else list(0, chapters[1].last + 1)
+                    var drags = 0
+                    while (active().page in chapters[0] && drags < 30) {
+                        dragForward(surface)
+                        drags++
+                    }
+                    var previousPosition: Pair<Int, Int?>? = null
+                    var settled = 0
+                    repeat(12) {
+                        if (settled < 3) {
+                            SystemClock.sleep(170)
+                            val now = active().let { it.page to it.sourceOffset }
+                            settled = if (now == previousPosition) settled + 1 else 0
+                            previousPosition = now
+                        }
+                    }
+                    check(settled == 3) { "Continuous touch scrolling did not settle" }
+                    check(active().page in chapters[1]) { "Scroll did not cross the first chapter: ${active().page}/$chapters" }
+                    check(surface === if (vertical) web(scroll = true) else list(0, chapters[1].last + 1)) {
+                        "Touch crossing recreated the joined reading surface"
+                    }
+                    fun exact(entry: EpubPrintedPage) {
+                        repeat(30) {
+                            val current = active()
+                            if (current.page == entry.page && current.sourceOffset == entry.targetOffset) return
+                            SystemClock.sleep(60)
+                        }
+                        val saved = active()
+                        check(saved.page == entry.page && saved.sourceOffset == entry.targetOffset) {
+                            "Expected ${entry.label} at ${entry.page}:${entry.targetOffset}, got ${saved.page}:${saved.sourceOffset}"
+                        }
+                    }
+                    fun printed(label: String): EpubPrintedPage {
+                        val entry = epub.printedPages.single { it.label == label }
+                        folioMenu()
+                        choose(R.string.original_pages)
+                        val row = listOf(label, activity.getString(R.string.chapter_number, entry.chapter + 1),
+                            entry.chapterTitle).filter(String::isNotBlank).joinToString(" · ")
+                        tapChoice(row)
+                        exact(entry)
+                        return entry
+                    }
+                    val bridge = printed("17")
+                    renderedMarker(bridgeMarker, scroll = true)
+                    exact(bridge)
+                    folioMenu()
+                    choose(R.string.current_page_links)
+                    tapChoice(if (vertical) "海図の標識を開く。" else "Open the chart anchor.")
+                    val chart = epub.printedPages.single { it.label == "29" }
+                    exact(chart)
+                    check(epub.text(chart.page).startsWith(chartMarker, checkNotNull(chart.targetOffset)))
+                    renderedMarker(chartMarker, scroll = true)
+                    if (!vertical) list(chapters[2].first, chapters[2].last - chapters[2].first + 1)
+                    press(R.string.return_to_origin)
+                    renderedMarker(bridgeMarker, scroll = true)
+                    exact(bridge)
+                    press(R.string.next_chapter)
+                    if (!vertical) list(chapters[2].first, chapters[2].last - chapters[2].first + 1)
+                    press(R.string.next_chapter)
+                    renderedMarker(if (vertical) "湾の外港の始まり。" else "Outer harbor begins.", scroll = false)
+                    check(active().page in chapters[3])
+                    press(R.string.previous_page)
+                    if (vertical) web(scroll = true) else list(chapters[2].first, chapters[2].last - chapters[2].first + 1)
+                    check(active().page in chapters[2])
+                    printed("47")
+                    renderedMarker(if (vertical) "沖合の航路の原文標識。" else "Open waters exact interior anchor.", scroll = false)
+                    check(active().page in chapters[4])
+                    printed("29")
+                    renderedMarker(chartMarker, scroll = true)
+                    val isolatedDrag = if (vertical) {
+                        val chartSurface = web(scroll = true)
+                        fun chartScroll(): org.json.JSONArray {
+                            var result: String? = null
+                            val ready = java.util.concurrent.CountDownLatch(1)
+                            val script = """
+                                (() => {
+                                    const columns = document.querySelector('.vertical-scroll');
+                                    return [columns.scrollLeft, columns.scrollWidth, columns.clientWidth];
+                                })()
+                            """.trimIndent()
+                            runOnMainSync {
+                                chartSurface.evaluateJavascript(script) { result = it; ready.countDown() }
+                            }
+                            check(ready.await(2, java.util.concurrent.TimeUnit.SECONDS))
+                            return org.json.JSONArray(checkNotNull(result))
+                        }
+                        fun position() = active().let { it.page to it.sourceOffset }
+
+                        val before = chartScroll()
+                        val beforePosition = position()
+                        val width = before.getInt(2)
+                        check(before.getDouble(0) > width && before.getDouble(0) < before.getInt(1) - width) {
+                            "Original page 29 did not open inside a long vertical scroll range: $before"
+                        }
+                        dragForward(chartSurface)
+                        var afterPosition = position()
+                        repeat(20) {
+                            if (afterPosition == beforePosition) {
+                                SystemClock.sleep(100)
+                                afterPosition = position()
+                            }
+                        }
+                        check(afterPosition.first in chapters[2]) {
+                            "The chart's horizontal drag left its spine item: $beforePosition to $afterPosition"
+                        }
+                        check(chartSurface === web(scroll = true)) { "The chart's horizontal drag replaced its WebView" }
+                        val after = chartScroll()
+                        check(after.getDouble(0) < before.getDouble(0) - 25 && afterPosition != beforePosition) {
+                            "The chart did not scroll and save its new source position: $before to $after, $beforePosition to $afterPosition"
+                        }
+                        printed("29")
+                        renderedMarker(chartMarker, scroll = true)
+                        "\nPASS: isolated chart drag reused its WebView and saved source $beforePosition to $afterPosition, " +
+                            "column scroll ${before.getDouble(0)} to ${after.getDouble(0)}"
+                    } else ""
+                    useLayout(R.string.single_page)
+                    multilingualFolio(activity)
+                    exact(chart)
+                    check(active().readingLayoutOverride == ReaderLayout.SINGLE.name)
+                    runOnMainSync { activity.finish() }
+                    waitForIdleSync()
+                    activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    try {
+                        multilingualFolio(activity)
+                        renderedMarker(chartMarker, scroll = false)
+                        exact(chart)
+                        useLayout(R.string.continuous)
+                        renderedMarker(chartMarker, scroll = true)
+                        exact(chart)
+                        if (!vertical) list(0, epub.pageCount)
+                        useLayout(R.string.epub_follow_book_layout, openTools = false)
+                        renderedMarker(chartMarker, scroll = true)
+                        exact(chart)
+                        if (!vertical) list(chapters[2].first, chapters[2].last - chapters[2].first + 1)
+                        check(active().readingLayoutOverride == ReaderLayout.AUTO.name)
+                        check(targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+                            .getString("reader_layout", null) == ReaderLayout.AUTO.name)
+                    } finally {
+                        runOnMainSync { activity.finish() }
+                        waitForIdleSync()
+                    }
+                    if (vertical) {
+                        activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        try {
+                            renderedMarker(chartMarker, scroll = true)
+                            exact(chart)
+                        } finally {
+                            runOnMainSync { activity.finish() }
+                            waitForIdleSync()
+                        }
+                    }
+                    report = "PASS: $writing authored EPUB joined chapters with $drags native drags, isolated chart " +
+                        "and link return, explicit pagination/auto, retained ${chart.page}:${chart.targetOffset} through per-book layout/reopen" +
+                        isolatedDrag
+                }
+            }
+        }
+        return report
+    }
+
+    private fun verifyMeasuredVerticalEpub(direction: String): String {
+        check(direction == "rtl" || direction == "ltr")
+        val asset = "mobile-measured-vertical-$direction.epub"
+        val title = "Measured Vertical Harbor ${direction.uppercase()}"
+        val prefs = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val sizeKey = ReaderDisplaySettings.FONT_SIZE_KEY
+        val oldSize = prefs.all[sizeKey] as? Int
+        val library = Library(targetContext)
+        var summary = ""
+        try {
+            check(prefs.edit().putInt(sizeKey, 21).commit())
+            withResumedTestBook("$title.epub", uniqueEpubFixture(asset), "OFF", ReaderLayout.SINGLE) { activity ->
+                val book = library.books().single { it.title == title }
+                val pageField = MainActivity::class.java.getDeclaredField("measuredTextPages").apply { isAccessible = true }
+                fun measured(): MeasuredTextPages = waitForReaderView(activity) {
+                    (pageField.get(activity) as? MeasuredTextPages)?.takeIf(MeasuredTextPages::isComplete)
+                }
+                fun folio(index: Int) = multilingualFolio(activity, index + 1)
+                fun press(id: Int) = clickMultilingualControl(activity, id)
+                fun web(): android.webkit.WebView = waitForReaderView(activity) { view ->
+                    (view as? android.webkit.WebView)?.takeIf { it.isShown && it.width > 0 &&
+                        it.url?.contains("/vertical-screen/") == true }
+                }
+                fun javascript(view: android.webkit.WebView, script: String): org.json.JSONArray {
+                    val ready = java.util.concurrent.CountDownLatch(1)
+                    var response: String? = null
+                    runOnMainSync { view.evaluateJavascript(script) { response = it; ready.countDown() } }
+                    check(ready.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                    return response?.takeUnless { it == "null" }?.let { org.json.JSONArray(it) } ?: org.json.JSONArray()
+                }
+                fun body(view: android.webkit.WebView): org.json.JSONArray {
+                    repeat(60) {
+                        val state = javascript(view, """(() => { if (!document.body || document.readyState !== 'complete') return []; const nodes = Array.from(document.querySelectorAll('[data-source]')); const images = nodes.filter(n => n.tagName === 'IMG'); if (images.some(n => !n.complete)) return []; return [nodes.map(n => n.tagName === 'IMG' ? '\ufffc' : n.textContent).join(''), getComputedStyle(document.body).writingMode, document.documentElement.clientWidth, document.documentElement.scrollWidth, images.filter(n => n.naturalWidth > 0).map(n => n.alt)]; })()""")
+                        if (state.optString(0).isNotEmpty()) return state
+                        SystemClock.sleep(50)
+                    }
+                    error("Vertical WebView never presented its source range")
+                }
+                fun tapLink(text: String) {
+                    val view = web()
+                    body(view)
+                    val rect = javascript(view, """(() => { const link = Array.from(document.links).find(a => a.textContent === ${JSONObject.quote(text)}); const r = link && link.getClientRects()[0]; return r ? [(r.left+r.right)/2,(r.top+r.bottom)/2,innerWidth] : []; })()""")
+                    check(rect.length() == 3) { "Missing vertical link: $text" }
+                    val screen = IntArray(2)
+                    runOnMainSync { view.getLocationOnScreen(screen) }
+                    val scale = view.width / rect.getDouble(2)
+                    val down = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                            (screen[0] + rect.getDouble(0) * scale).toFloat(), (screen[1] + rect.getDouble(1) * scale).toFloat(), 0)
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try { check(uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+                    }
+                }
+                fun swipe(forward: Boolean) {
+                    val view = web()
+                    val ready = view.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
+                    waitForReaderView(activity) { candidate ->
+                        candidate.takeIf { it === view && activity.hasWindowFocus() && ready.invoke(view) == true }
+                    }
+                    val screen = IntArray(2)
+                    runOnMainSync { view.getLocationOnScreen(screen) }
+                    val left = screen[0] + view.width * .2f
+                    val right = screen[0] + view.width * .8f
+                    val y = screen[1] + view.height / 2f
+                    val rightward = (direction == "rtl") == forward
+                    val from = if (rightward) left else right
+                    val to = if (rightward) right else left
+                    val down = SystemClock.uptimeMillis()
+                    for (step in 0..5) {
+                        val action = when (step) { 0 -> MotionEvent.ACTION_DOWN; 5 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
+                        val event = MotionEvent.obtain(down, down + step * 25, action, from + (to - from) * step / 5f, y, 0)
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try { check(uiAutomation.injectInputEvent(event, false)) } finally { event.recycle() }
+                        SystemClock.sleep(25)
+                    }
+                }
+                NativeDocument.open(library.file(book), book).use { opened ->
+                    val epub = opened as Epub
+                    val source = checkNotNull(epub.screenText)
+                    check(epub.pageProgressionRightToLeft == (direction == "rtl"))
+                    check(source.chapters.map { source.writingAt(it.first) } ==
+                        listOf(EpubWriting.RIGHT, EpubWriting.HORIZONTAL, EpubWriting.RIGHT, EpubWriting.LEFT))
+                    val pages = measured()
+                    check(pages.count > epub.pageCount && pages.end(pages.count - 1) == source.length)
+                    check(source.chapters.all { chapter -> pages.start(checkNotNull(pages.pageAt(chapter.first))) == chapter.first })
+                    val spreadMethod = MainActivity::class.java.getDeclaredMethod("measuredSpread", NativeDocument::class.java,
+                        MeasuredTextPages::class.java, ReaderLayout::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+                    for (chapter in source.chapters) {
+                        val first = checkNotNull(pages.pageAt(chapter.first))
+                        val last = checkNotNull(pages.pageAt(chapter.last))
+                        for (index in first..last) {
+                            val spread = spreadMethod.invoke(activity, epub, pages, ReaderLayout.FACING, index) as IntRange
+                            check(spread.first >= first && spread.last <= last && index in spread)
+                        }
+                        if (source.slice(chapter.first, chapter.last + 1).trim() == "\ufffc") check(first == last)
+                    }
+                    val labels = epub.printedPages.filter { it.label == "8" }.map {
+                        pages.pageAt(checkNotNull(source.offset(it.page, it.targetOffset)))
+                    }
+                    check(labels.size == 2 && labels.none { it == null } && labels.distinct().size == 2)
+                    if (android.os.Build.VERSION.SDK_INT >= 28) {
+                        tapLink("潮汐脚注")
+                    } else {
+                        val progress = activity.getString(R.string.reading_progress)
+                        val button = waitForReaderView(activity) { view ->
+                            view.takeIf { it.isClickable && it.contentDescription?.startsWith(progress, ignoreCase = true) == true }
+                        }
+                        runOnMainSync { check(button.performClick()) }
+                        chooseVisibleReaderOption(activity.getString(R.string.current_page_links))
+                        chooseVisibleReaderOption("潮汐脚注")
+                    }
+                    waitForAccessibilityNode("潮の原注は読書順序の外にある。") { it.text != null }
+                    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    swipe(forward = true)
+                    folio(1)
+                    swipe(forward = false)
+                    folio(0)
+                    var illustrations = 0
+                    for (index in 0 until pages.count) {
+                        folio(index)
+                        val start = pages.start(index)
+                        val end = pages.end(index)
+                        val writing = source.writingAt(start)
+                        if (writing != EpubWriting.HORIZONTAL) {
+                            val view = web()
+                            val presentation = body(view)
+                            val expected = source.slice(start, end)
+                            check(presentation.getString(0) == expected) { "Screen ${index + 1} lost source at $start..$end" }
+                            check(presentation.getString(1) == writing.css)
+                            val imageAlts = presentation.getJSONArray(4)
+                            val expectedAlts = source.figures(start, end).map(EpubScreenSource.Figure::description)
+                            check((0 until imageAlts.length()).map(imageAlts::getString) == expectedAlts) {
+                                "Screen ${index + 1} did not render its figures: expected $expectedAlts, rendered $imageAlts"
+                            }
+                            illustrations += imageAlts.length()
+                            check(presentation.getInt(3) <= presentation.getInt(2) + 1) {
+                                "Screen ${index + 1}: ${presentation.getInt(3)}px overflow in ${presentation.getInt(2)}px viewport"
+                            }
+                        } else {
+                            val expected = source.slice(start, end).removeSuffix("\n").removeSuffix("\r")
+                            waitForReaderView(activity) { view ->
+                                (view as? TextView)?.takeIf { it.isTextSelectable && it.text.toString() == expected }
+                            }
+                            val linkLabel = "Return to the original tide anchor."
+                            if (linkLabel in expected) {
+                                val link = source.links(start, end).single { source.slice(it.start, it.end) == linkLabel }.target
+                                activateVisibleEpubLink(activity, linkLabel)
+                                val target = checkNotNull(link.target)
+                                val targetOffset = checkNotNull(link.targetOffset)
+                                val targetSource = checkNotNull(source.offset(target, targetOffset))
+                                val targetIndex = checkNotNull(pages.pageAt(targetSource))
+                                folio(targetIndex)
+                                val targetText = "潮の折返し標識。"
+                                check(source.slice(targetSource, targetSource + targetText.length) == targetText)
+                                check(body(web()).getString(0) == source.slice(pages.start(targetIndex), pages.end(targetIndex)))
+                                val active = library.books().single { it.id == book.id }
+                                check(active.page == target && active.sourceOffset == targetOffset)
+                                press(R.string.return_to_origin)
+                                folio(index)
+                            }
+                        }
+                        if (index + 1 < pages.count) press(R.string.next_page)
+                    }
+                    check(illustrations == 2) { "Rendered $illustrations figures, expected two" }
+                    check(body(web()).getString(0).contains("左綴じの終着点。"))
+                    val before = library.books().single { it.id == book.id }
+                    check(before.sourceOffset != null)
+                    press(R.string.reading_tools)
+                    press(R.string.layout)
+                    chooseVisibleReaderOption(activity.getString(R.string.text_size))
+                    chooseVisibleReaderOption("33 sp")
+                    val enlarged = waitForReaderView(activity) {
+                        (pageField.get(activity) as? MeasuredTextPages)?.takeIf { it.isComplete && it.count > pages.count }
+                    }
+                    val after = library.books().single { it.id == book.id }
+                    check(before.page == after.page && before.sourceOffset == after.sourceOffset)
+                    val anchor = checkNotNull(source.offset(after.page, after.sourceOffset))
+                    val index = checkNotNull(enlarged.pageAt(anchor))
+                    folio(index)
+                    check(body(web()).getString(0) == source.slice(enlarged.start(index), enlarged.end(index)))
+                    val originalBounds = IntArray(2)
+                    val lastView = web()
+                    var resizedCount = 0
+                    runOnMainSync {
+                        originalBounds[0] = activity.window.attributes.width
+                        originalBounds[1] = activity.window.attributes.height
+                        activity.window.setLayout(lastView.width * 4 / 5, originalBounds[1])
+                    }
+                    try {
+                        val resized = waitForReaderView(activity) {
+                            (pageField.get(activity) as? MeasuredTextPages)?.takeIf { it.isComplete && it !== enlarged }
+                        }
+                        check(resized.count > enlarged.count)
+                        resizedCount = resized.count
+                        val retained = library.books().single { it.id == book.id }
+                        check(retained.page == after.page && retained.sourceOffset == after.sourceOffset)
+                        val visibleIndex = checkNotNull(resized.pageAt(anchor))
+                        folio(visibleIndex)
+                        check(body(web()).getString(0) == source.slice(resized.start(visibleIndex), resized.end(visibleIndex)))
+                    } finally {
+                        runOnMainSync { activity.window.setLayout(originalBounds[0], originalBounds[1]) }
+                    }
+                    summary = "PASS: $direction measured EPUB ${pages.count} → ${enlarged.count} → $resizedCount screen pages, " +
+                        "canonical ${after.page}:${after.sourceOffset}, both column directions, distinct printed labels and two rendered images"
+                }
+            }
+        } finally {
+            val edit = prefs.edit()
+            if (oldSize == null) edit.remove(sizeKey) else edit.putInt(sizeKey, oldSize)
+            edit.commit()
+            library.close()
+        }
+        return summary
+    }
+
+    private fun verifyMeasuredEpubPages(): String {
+        val title = "Measured EPUB Harbor QA"
+        val asset = "measured-epub-harbor.epub"
+        val styled = "Keeper’s dispatch"
+        val targetText = "The precise ledger target."
+        val library = Library(targetContext)
+        val preferences = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val size = ReaderDisplaySettings.FONT_SIZE_KEY
+        val prior = preferences.all[size] as? Int
+        val temporaryBooks = mutableListOf<String>()
+        var originalCount = 0
+        var enlargedCount = 0
+        var viewportSummary = ""
+        try {
+            check(preferences.edit().putInt(size, 21).commit())
+            withResumedTestBook("$title.epub", uniqueEpubFixture(asset), "OFF", ReaderLayout.SINGLE, styled) { activity ->
+                val book = library.books().single { it.title == title }
+                temporaryBooks.add(book.id)
+                fun active() = library.books().single { it.id == book.id }
+                fun click(id: Int) = clickAccessibilityNode(activity.getString(id))
+                fun folio(accept: (Int, Int) -> Boolean = { _, _ -> true }): Pair<Int, Int> = waitForReaderView(activity) { view ->
+                    val text = (view as? TextView)?.text ?: return@waitForReaderView null
+                    val match = Regex("^(\\d+) / (\\d+)").find(text) ?: return@waitForReaderView null
+                    val (page, count) = match.destructured
+                    (page.toInt() to count.toInt()).takeIf { accept(it.first, it.second) }
+                }
+                fun textVisible(label: String) = waitForReaderView(activity) { view ->
+                    (view as? TextView)?.takeIf { it.isTextSelectable && it.text.contains(label) }?.let { true }
+                }
+                NativeDocument.open(library.file(book), book).use { opened ->
+                    val doc = opened as Epub
+                    val source = checkNotNull(doc.screenText)
+                    fun measure(width: Int): MeasuredTextPages {
+                        var result: MeasuredTextPages? = null
+                        MeasuredTextPages.measureEpub(doc, source, TextPaint().apply { textSize = 28f },
+                            width, 650, 5f, 0, 500, 120) { if (it.isComplete) result = it }
+                        return checkNotNull(result)
+                    }
+                    val narrow = measure(320)
+                    val wide = measure(630)
+                    check(narrow.count > wide.count && narrow.end(narrow.count - 1) == source.length)
+                    check(source.chapters.all { range -> narrow.start(checkNotNull(narrow.pageAt(range.first))) == range.first })
+                    val picture = source.figures(0, source.length).single()
+                    val imagePage = checkNotNull(narrow.pageAt(picture.start))
+                    check(picture.end <= narrow.end(imagePage) && checkNotNull(narrow.illustrationHeight(picture.start)) in 1..500)
+                    val duplicates = doc.printedPages.filter { it.label == "2" }
+                    check(duplicates.size == 2 && duplicates.map { narrow.pageAt(checkNotNull(source.offset(it.page, it.targetOffset))) }.distinct().size == 2)
+                    val boundary = checkNotNull(source.base(1))
+                    val segments = source.highlights(boundary - 140, boundary + 140)
+                    check(segments.map(TextHighlight::page) == listOf(0, 1))
+                    val quote = segments.joinToString("") { it.quote }
+                    check(quote == source.slice(boundary - 140, boundary + 140))
+                    library.saveTextSelection(book.id, segments)
+                    val grouped = library.highlightEntries(book.id).single { it.groupId != null }
+                    check(grouped.segments == segments)
+                    check(doc.highlightExchangeLocation(grouped.segments, grouped.quote) != null)
+                    library.deleteHighlightEntry(book.id, grouped)
+
+                    originalCount = folio { page, count -> page == 1 && count > 6 }.second
+                    waitForReaderView(activity) { view ->
+                        val text = (view as? TextView)?.text as? Spanned ?: return@waitForReaderView null
+                        val start = text.indexOf(styled)
+                        if (start < 0) return@waitForReaderView null
+                        val end = start + styled.length
+                        val font = text.getSpans(start, end, StyleSpan::class.java)
+                            .filter { text.getSpanStart(it) <= start && text.getSpanEnd(it) >= end }
+                            .fold(0) { styles, span -> styles or span.style }
+                        check(font == Typeface.BOLD_ITALIC)
+                        check(text.getSpans(start, end, BackgroundColorSpan::class.java).isNotEmpty())
+                        true
+                    }
+                    activateVisibleEpubLink(activity, "Read note one")
+                    waitForAccessibilityNode("Original footnote text from outside the reading order.") { it.text != null }
+                    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    if (uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(picture.description).isNullOrEmpty()) {
+                        click(R.string.next_page)
+                    }
+                    waitForReaderView(activity) { view ->
+                        (view as? ImageView)?.takeIf { it.contentDescription == picture.description && it.drawable != null && it.height > 0 }
+                            ?.let { true }
+                    }
+                    if (folio().first > 1) click(R.string.previous_page)
+                    val link = source.links(0, source.length).single { source.slice(it.start, it.end) == "Jump to the ledger entry" }.target
+                    activateVisibleEpubLink(activity, "Jump to the ledger entry")
+                    textVisible(targetText)
+                    check(active().page == link.target && active().sourceOffset == link.targetOffset)
+                    val portable = checkNotNull(doc.exchangeResumeAnchor(active().page, active().sourceOffset))
+                    val restored = checkNotNull(doc.resolveResumeAnchor(portable.chapter, portable.context))
+                    check(restored.page == link.target && restored.sourceOffset == link.targetOffset)
+
+                    click(R.string.reading_tools)
+                    click(R.string.layout)
+                    click(R.string.text_size)
+                    chooseVisibleReaderOption("33 sp")
+                    enlargedCount = folio { _, count -> count > originalCount }.second
+                    textVisible("The precise")
+                    check(active().page == link.target && active().sourceOffset == link.targetOffset)
+                    if (verifyConstrainedEpubWindow) {
+                        val originalWidth = activity.window.attributes.width
+                        val originalHeight = activity.window.attributes.height
+                        val fallbackFolio: Pair<Int, Int>
+                        try {
+                            runOnMainSync {
+                                val constrainedHeight = (158 * activity.resources.displayMetrics.density).toInt()
+                                activity.window.setLayout(originalWidth, constrainedHeight)
+                            }
+                            waitForReaderView(activity) { view -> (view as? ScrollView)?.takeIf { it.height > 0 }?.let { true } }
+                            fallbackFolio = folio { _, count -> count == doc.pageCount }
+                            val constrained = active()
+                            check(constrained.page == link.target && constrained.sourceOffset == link.targetOffset) {
+                                "Constrained folio $fallbackFolio used canonical page ${constrained.page}, offset ${constrained.sourceOffset}; expected ${link.target}, ${link.targetOffset}"
+                            }
+                        } finally {
+                            runOnMainSync { activity.window.setLayout(originalWidth, originalHeight) }
+                        }
+                        val restoredFolio = folio { _, count -> count == enlargedCount }
+                        val expanded = active()
+                        check(expanded.page == link.target && expanded.sourceOffset == link.targetOffset) {
+                            "Expanded folio $restoredFolio used canonical page ${expanded.page}, offset ${expanded.sourceOffset}; expected ${link.target}, ${link.targetOffset}"
+                        }
+                        textVisible("The precise")
+                        viewportSummary = "; window folio ${fallbackFolio.first}/${fallbackFolio.second} → ${restoredFolio.first}/${restoredFolio.second}, canonical page ${expanded.page + 1} offset ${expanded.sourceOffset} retained"
+                    }
+                    click(R.string.return_to_origin)
+                    textVisible("Origin at the cedar gate.")
+                    check(active().page == 0 && (active().sourceOffset ?: 0) == 0)
+                    val (position, count) = folio()
+                    clickAccessibilityNode(activity.getString(R.string.page_of_count, position.toString(), count))
+                    click(R.string.original_pages)
+                    val secondLabel = duplicates.last()
+                    val printedChoice = "${secondLabel.label} · ${activity.getString(R.string.chapter_number, secondLabel.chapter + 1)} · ${secondLabel.chapterTitle}"
+                    chooseVisibleReaderOption(printedChoice)
+                    textVisible("The precise")
+                    check(active().page == secondLabel.page && active().sourceOffset == secondLabel.targetOffset)
+                }
+            }
+            withResumedTestBook("$title.epub", uniqueEpubFixture(asset), "OFF", ReaderLayout.SINGLE, targetText,
+                restoreLegacyTextViewport = true) { activity ->
+                val book = library.books().single { it.title == title }
+                temporaryBooks.add(book.id)
+                waitForReaderView(activity) { view ->
+                    (view as? TextView)?.takeIf { it.isTextSelectable && it.text.contains("The precise") }?.let { true }
+                }
+                val legacyMark = library.highlights(book.id).single()
+                val resumed = library.books().single { it.id == book.id }
+                check(legacyMark.start > 0 && resumed.page == legacyMark.page && resumed.sourceOffset == legacyMark.start)
+            }
+            return "PASS: EPUB $originalCount to $enlargedCount measured pages, native illustration/styles/links, footnote, duplicate printed pages, canonical exchange, return history and legacy viewport resume$viewportSummary"
+        } finally {
+            library.close()
+            val edit = preferences.edit()
+            if (prior == null) edit.remove(size) else edit.putInt(size, prior)
+            edit.commit()
+            val folios = targetContext.getSharedPreferences("measured_folios", Context.MODE_PRIVATE).edit()
+            temporaryBooks.forEach(folios::remove)
+            folios.commit()
+        }
+    }
+
+    private fun injectReaderPinch(activity: Activity, from: Float, to: Float, cancel: Boolean = false) {
+        val bounds = Rect()
+        lateinit var content: View
+        runOnMainSync {
+            val readerBody = MainActivity::class.java.getDeclaredField("readerBody").apply { isAccessible = true }
+                .get(activity) as ViewGroup
+            content = readerBody.getChildAt(0)
+            val screen = IntArray(2).also(readerBody::getLocationOnScreen)
+            bounds.set(screen[0], screen[1], screen[0] + readerBody.width, screen[1] + readerBody.height)
+            check(activity.hasWindowFocus() && !bounds.isEmpty)
+        }
+        val downTime = SystemClock.uptimeMillis()
+        val properties = Array(2) { index -> MotionEvent.PointerProperties().apply {
+            id = index
+            toolType = MotionEvent.TOOL_TYPE_FINGER
+        } }
+        fun send(action: Int, count: Int, span: Float) {
+            val points = Array(2) { index -> MotionEvent.PointerCoords().apply {
+                x = bounds.exactCenterX() + (if (index == 0) -1 else 1) * bounds.width() * span / 2
+                y = bounds.top + bounds.height() * .42f
+                pressure = 1f
+                size = 1f
+            } }
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, count, properties, points,
+                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+            try { check(uiAutomation.injectInputEvent(event, true)) { "Pinch event $action was rejected" } }
+            finally { event.recycle() }
+        }
+        val preferences = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val fontKey = ReaderDisplaySettings.FONT_SIZE_KEY
+        val original = preferences.getInt(fontKey, -1)
+        send(MotionEvent.ACTION_DOWN, 1, from)
+        val secondPointer = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(MotionEvent.ACTION_POINTER_DOWN or secondPointer, 2, from)
+        for (step in 1..9) {
+            SystemClock.sleep(25)
+            send(MotionEvent.ACTION_MOVE, 2, from + (to - from) * step / 9)
+        }
+        runOnMainSync {
+            check(if (to > from) content.scaleX > 1.01f else content.scaleX < .99f) {
+                "Two-finger gesture did not preview a text scale: ${content.scaleX}"
+            }
+        }
+        check(preferences.getInt(fontKey, -1) == original) { "Pinch changed the saved size while touching the screen" }
+        if (cancel) {
+            send(MotionEvent.ACTION_CANCEL, 2, to)
+            runOnMainSync { check(content.scaleX == 1f && content.scaleY == 1f) { "Canceled pinch left its preview" } }
+        } else {
+            send(MotionEvent.ACTION_POINTER_UP or secondPointer, 2, to)
+            check(preferences.getInt(fontKey, -1) == original) { "Pinch committed before the last finger lifted" }
+            send(MotionEvent.ACTION_UP, 1, to)
+        }
+        waitForIdleSync()
+    }
+
+    private fun tapPinchPrintedPage(activity: Activity, target: EpubPrintedPage) {
+        val prefix = activity.getString(R.string.reader_source_section, "").trim()
+        val folio = waitForReaderView(activity) {
+            (it as? Button)?.takeIf { button -> button.text.startsWith(prefix) && button.isEnabled }
+        }
+        runOnMainSync { check(folio.performClick()) }
+        chooseVisibleReaderOption(activity.getString(R.string.original_pages))
+        val row = listOf(target.label, activity.getString(R.string.chapter_number, target.chapter + 1), target.chapterTitle)
+            .filter(String::isNotBlank).joinToString(" · ")
+        chooseVisibleReaderOption(row)
+    }
+
+    private fun verifyPinchVerticalRendering(activity: Activity, marker: String, fontSize: Int) {
+        val script = """
+            (() => {
+                const scroll = document.querySelector('.vertical-scroll');
+                const anchor = document.getElementById('${VERTICAL_READING_ANCHOR}');
+                if (!scroll || !anchor) return null;
+                const source = Array.from(document.querySelectorAll('[data-source]'))
+                    .map(span => span.tagName === 'IMG' ? '\ufffc' : span.textContent).join('');
+                const marker = ${JSONObject.quote(marker)};
+                const bounds = scroll.getBoundingClientRect();
+                const glyph = anchor.getBoundingClientRect();
+                const style = getComputedStyle(anchor);
+                const size = parseFloat(style.fontSize);
+                const correctAnchor = source.indexOf(marker) === Number(anchor.dataset.source);
+                const visible = glyph.right > bounds.left && glyph.left < bounds.right &&
+                    glyph.bottom > bounds.top && glyph.top < bounds.bottom;
+                if (correctAnchor && visible && size === $fontSize) anchor.style.backgroundColor = '#ff00c1';
+                return [size, correctAnchor, visible, style.writingMode, glyph.left, glyph.right, bounds.left, bounds.right];
+            })()
+        """.trimIndent()
+        var last = "unavailable"
+        repeat(45) {
+            val web = waitForReaderView(activity) { view ->
+                (view as? android.webkit.WebView)?.takeIf { it.url?.contains("/vertical-scroll/") == true }
+            }
+            val ready = java.util.concurrent.CountDownLatch(1)
+            runOnMainSync { web.evaluateJavascript(script) { last = it.orEmpty(); ready.countDown() } }
+            if (ready.await(1, java.util.concurrent.TimeUnit.SECONDS)) {
+                val state = runCatching { org.json.JSONArray(last) }.getOrNull()
+                if (state != null && state.optDouble(0) == fontSize.toDouble() && state.optBoolean(1) &&
+                    state.optBoolean(2) && state.optString(3) == "vertical-rl" && pinchProofIsPainted(web)) {
+                    val unmarked = java.util.concurrent.CountDownLatch(1)
+                    runOnMainSync {
+                        web.evaluateJavascript("var anchor = document.getElementById('${VERTICAL_READING_ANCHOR}');" +
+                            "if (anchor) anchor.style.removeProperty('background-color');") {
+                            web.postVisualStateCallback(SystemClock.uptimeMillis(),
+                                object : android.webkit.WebView.VisualStateCallback() {
+                                    override fun onComplete(requestId: Long) { unmarked.countDown() }
+                                })
+                        }
+                    }
+                    check(unmarked.await(3, java.util.concurrent.TimeUnit.SECONDS)) { "Unmarked EPUB frame did not settle" }
+                    repeat(16) {
+                        SystemClock.sleep(80)
+                        if (!pinchProofIsPainted(web)) return
+                    }
+                    error("QA glyph mark stayed on screen after being cleared")
+                }
+            }
+            SystemClock.sleep(120)
+        }
+        error("Vertical EPUB did not paint the anchored glyph at ${fontSize}px: $last")
+    }
+
+    private fun pinchProofIsPainted(view: View): Boolean {
+        val bounds = Rect()
+        runOnMainSync {
+            if (view.isShown && view.isAttachedToWindow) {
+                val screen = IntArray(2).also(view::getLocationOnScreen)
+                bounds.set(screen[0], screen[1], screen[0] + view.width, screen[1] + view.height)
+            }
+        }
+        if (bounds.isEmpty) return false
+        val screenshot = uiAutomation.takeScreenshot() ?: return false
+        try {
+            if (!bounds.intersect(0, 0, screenshot.width, screenshot.height)) return false
+            val row = IntArray(bounds.width())
+            return (bounds.top until bounds.bottom).any { y ->
+                screenshot.getPixels(row, 0, row.size, bounds.left, y, row.size, 1)
+                row.any { color ->
+                    android.graphics.Color.red(color) > 245 && android.graphics.Color.green(color) < 12 &&
+                        android.graphics.Color.blue(color) in 179..217
+                }
+            }
+        } finally {
+            screenshot.recycle()
+        }
+    }
+
+    private fun savePinchFrame(name: String) {
+        val screenshot = checkNotNull(uiAutomation.takeScreenshot())
+        try {
+            File(targetContext.cacheDir, name).outputStream().use { output ->
+                check(screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output))
+            }
+        } finally {
+            screenshot.recycle()
+        }
+    }
+
+    private fun verifyFlowableBodyPinch(format: String): String {
+        val supported = listOf("txt", "horizontal", "vertical")
+        val formats = if (format == "all") supported else listOf(format).also { check(format in supported) }
+        val preferences = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val fontKey = ReaderDisplaySettings.FONT_SIZE_KEY
+        val previousSize = preferences.all[fontKey] as? Int
+        fun waitForSize(expected: Int) {
+            repeat(60) {
+                val size = preferences.getInt(fontKey, -1)
+                if (size == expected) return
+                SystemClock.sleep(100)
+            }
+            error("Pinch did not persist $expected sp (current ${preferences.getInt(fontKey, -1)} sp)")
+        }
+        try {
+            return formats.joinToString("\n") { variant ->
+                val initialSize = 21
+                check(preferences.edit().putInt(fontKey, initialSize).commit())
+                val plain = variant == "txt"
+                val vertical = variant == "vertical"
+                val title = when (variant) {
+                    "txt" -> "Flowable Body Pinch QA"
+                    "horizontal" -> "Harbor Authored Flow"
+                    else -> "港の原書順序"
+                }
+                val txt = if (plain) buildString {
+                    appendLine("Chapter 1: Begin the pinch fixture")
+                    for (line in 1..150) {
+                        appendLine("Harbor $line keeps an exact position on shelf $line. " +
+                            "潮$line 來港灣，燈照著岸邊$line。📚 Light $line waits at pier $line.")
+                    }
+                } else ""
+                val data = if (plain) txt.toByteArray() else uniqueEpubFixture("mobile-authored-flow-$variant.epub")
+                val filename = if (plain) "$title.txt" else "$title.epub"
+                var report = ""
+                withResumedTestBook(filename, data, "OFF", if (plain) ReaderLayout.SINGLE else ReaderLayout.AUTO) { activity ->
+                    Library(targetContext).use { library ->
+                        val book = library.books().single { it.title == title }
+                        fun active() = library.books().single { it.id == book.id }
+                        val marker = if (vertical) "海図の部屋の原文標識。" else "Chart room exact interior anchor."
+                        if (plain) {
+                            multilingualFolio(activity, 1)
+                            clickMultilingualControl(activity, R.string.next_page)
+                            multilingualFolio(activity, 2)
+                        } else NativeDocument.open(library.file(book), book).use { document ->
+                            val target = (document as Epub).printedPages.single { it.label == "29" }
+                            check(document.text(target.page).startsWith(marker, checkNotNull(target.targetOffset)))
+                            tapPinchPrintedPage(activity, target)
+                            var found = false
+                            for (attempt in 0 until 45) {
+                                val saved = active()
+                                if (saved.page == target.page && saved.sourceOffset == target.targetOffset) {
+                                    found = true
+                                    break
+                                }
+                                SystemClock.sleep(100)
+                            }
+                            check(found) { "Original page 29 did not open ${target.page}:${target.targetOffset}" }
+                        }
+                        val initial = active()
+                        val anchor = checkNotNull(initial.sourceOffset)
+                        check(anchor > 0)
+                        fun checkViewport(expectedSize: Int) {
+                            var observed = "no selectable text laid out"
+                            try {
+                                if (vertical) verifyPinchVerticalRendering(activity, marker, expectedSize)
+                                else waitForReaderView(activity) { view ->
+                                    val field = (view as? TextView)?.takeIf { it.isTextSelectable }
+                                        ?: return@waitForReaderView null
+                                    val layout = field.layout ?: return@waitForReaderView null
+                                    val contents = field.text.toString()
+                                    val start = if (plain && contents.isNotEmpty()) {
+                                        txt.indexOf(contents, (anchor - contents.length + 1).coerceAtLeast(0))
+                                            .takeIf { it in 0..anchor } ?: -1
+                                    } else -1
+                                    val index = if (plain) anchor - start else contents.indexOf(marker)
+                                    val expected = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                                        expectedSize.toFloat(), field.resources.displayMetrics)
+                                    val bounds = Rect()
+                                    val hasBounds = field.getLocalVisibleRect(bounds)
+                                    val validIndex = (!plain || start >= 0) && index in contents.indices
+                                    val line = if (validIndex) layout.getLineForOffset(index) else -1
+                                    // getLocalVisibleRect includes the view's own scroll offset.
+                                    val top = if (validIndex) field.totalPaddingTop + layout.getLineTop(line) else -1
+                                    val bottom = if (validIndex) field.totalPaddingTop + layout.getLineBottom(line) else -1
+                                    val innerWidth = field.width - field.compoundPaddingLeft - field.compoundPaddingRight
+                                    observed = "text ${field.textSize}px (expected ${expected}px), source $start..${start + contents.length}, " +
+                                        "local anchor $index, visible $hasBounds/$bounds, scrollY ${field.scrollY}, " +
+                                        "line $line/${layout.lineCount} at $top..$bottom, layout width ${layout.width}/$innerWidth, " +
+                                        "compound padding ${field.compoundPaddingTop}/${field.compoundPaddingBottom}, begins ${contents.take(45)}"
+                                    true.takeIf { validIndex && kotlin.math.abs(field.textSize - expected) < .5f &&
+                                        hasBounds && top < bounds.bottom && bottom > bounds.top }
+                                }
+                            } catch (error: Exception) {
+                                runCatching { savePinchFrame("body-pinch-$variant-${expectedSize}sp-failure.png") }
+                                val current = active()
+                                throw IllegalStateException("$variant at ${expectedSize}sp, expected ${initial.page}:$anchor, " +
+                                    "stored ${current.page}:${current.sourceOffset}, $observed", error)
+                            }
+                            val current = active()
+                            check(current.page == initial.page && current.sourceOffset == anchor) {
+                                "$variant moved from ${initial.page}:$anchor to ${current.page}:${current.sourceOffset}"
+                            }
+                        }
+                        checkViewport(initialSize)
+                        injectReaderPinch(activity, .24f, .57f)
+                        val enlarged = ReaderDisplaySettings.fontSizes.last
+                        waitForSize(enlarged)
+                        checkViewport(enlarged)
+                        if (captureBodyPinch) savePinchFrame("body-pinch-$variant-${enlarged}sp.png")
+                        injectReaderPinch(activity, .79f, .20f)
+                        val reduced = ReaderDisplaySettings.fontSizes.first
+                        waitForSize(reduced)
+                        checkViewport(reduced)
+                        injectReaderPinch(activity, .24f, .57f, cancel = true)
+                        SystemClock.sleep(300)
+                        check(preferences.getInt(fontKey, -1) == reduced) { "Canceled $variant pinch changed the saved size" }
+                        checkViewport(reduced)
+                        report = "PASS: $variant flowable body pinch $initialSize → $enlarged → $reduced sp, " +
+                            "rendered source ${initial.page}:$anchor and rolled back canceled pinch"
+                    }
+                }
+                report
+            }
+        } finally {
+            val edit = preferences.edit()
+            if (previousSize == null) edit.remove(fontKey) else edit.putInt(fontKey, previousSize)
+            check(edit.commit())
+        }
+    }
+
+    private fun verifyMeasuredTextPages(): String {
+        val source = buildString {
+            appendLine("Chapter 1: Harbor entrance")
+            for (index in 1..162) {
+                if (index == 82) appendLine("Chapter 2: Harbor departure")
+                append("Harbor paragraph $index. ")
+                repeat(4) { append("潮來潮往，港灣的燈照著岸邊。📚 Harbor lanterns. ") }
+                appendLine()
+            }
+            append("Last Harbor Marker ${UUID.randomUUID()}")
+        }
+        val anchor = source.indexOf("Harbor paragraph 35")
+        fun index(width: Int, height: Int): MeasuredTextPages {
+            val updates = mutableListOf<MeasuredTextPages>()
+            MeasuredTextPages.measure(source, TextPaint().apply { textSize = 28f }, width, height, 6f, anchor, updates::add)
+            val pages = updates.last()
+            check(pages.isComplete && pages.start(0) == 0 && pages.end(pages.count - 1) == source.length)
+            check(updates.dropLast(1).all { !it.isComplete && it.pageAt(anchor) != null })
+            check(updates.size > 1)
+            for (page in 0 until pages.count) {
+                check(pages.start(page) < pages.end(page))
+                check(!source[pages.start(page)].isLowSurrogate())
+                check(pages.pageAt(pages.start(page)) == page)
+                check(pages.pageAt(pages.end(page) - 1) == page)
+            }
+            return pages
+        }
+        check(index(320, 230).count > index(610, 690).count)
+
+        val name = "Measured TXT Harbor QA.txt"
+        val title = name.substringBeforeLast('.')
+        val preferences = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val sizeKey = ReaderDisplaySettings.FONT_SIZE_KEY
+        val previousSize = preferences.all[sizeKey] as? Int
+        val folios = targetContext.getSharedPreferences("measured_folios", Context.MODE_PRIVATE)
+        var testBookId: String? = null
+        try {
+            check(preferences.edit().putInt(sizeKey, 21).commit())
+            var originalCount = 0
+            var enlargedCount = 0
+            withResumedTestBook(name, source.toByteArray(), "OFF", ReaderLayout.SINGLE) { activity ->
+                fun click(label: String) {
+                    val node = waitForAccessibilityNode(label) { it.isClickable && it.isEnabled }
+                    check(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { label }
+                }
+                fun folio(predicate: (Int, Int) -> Boolean = { _, _ -> true }): Pair<Int, Int> = waitForReaderView(activity) { view ->
+                    val text = (view as? TextView)?.text ?: return@waitForReaderView null
+                    val match = Regex("^(\\d+) / (\\d+)").find(text) ?: return@waitForReaderView null
+                    val (page, count) = match.destructured
+                    (page.toInt() to count.toInt()).takeIf { predicate(it.first, it.second) }
+                }
+                fun bodyContains(anchor: Int) = waitForReaderView(activity) { view ->
+                    if (view !is TextView || !view.isTextSelectable || view.length() == 0) return@waitForReaderView null
+                    val displayed = view.text.toString()
+                    val first = if (anchor == source.lastIndex && source.endsWith(displayed)) source.length - displayed.length
+                        else source.indexOf(displayed)
+                    if (first < 0 || anchor !in first until first + view.length() || view.layout == null) return@waitForReaderView null
+                    val room = view.height - view.totalPaddingTop - view.totalPaddingBottom
+                    check(view.layout.getLineBottom(view.layout.lineCount - 1) <= room) {
+                        "Measured text clips at the bottom: ${view.layout.height} px in $room px"
+                    }
+                    true
+                }
+                waitForAccessibilityNode("Chapter 1: Harbor entrance") { it.text?.contains("Harbor paragraph 1.") == true }
+                originalCount = folio { page, count -> page == 1 && count > 4 }.second
+                Library(targetContext).use { library ->
+                    val book = library.books().single { it.title == title }
+                    testBookId = book.id
+                    fun saved() = library.books().single { it.id == book.id }
+                    NativeDocument.open(library.file(book), book).use { document ->
+                        val boundary = checkNotNull(document.sourceOffset(1))
+                        val lower = boundary - 10
+                        val upper = boundary + 10
+                        val selection = document.textHighlightSegments(lower, upper)
+                        check(selection.map(TextHighlight::page) == listOf(0, 1))
+                        check(selection.joinToString("") { it.quote } == source.substring(lower, upper))
+                        library.saveTextSelection(book.id, selection)
+                        val entry = library.highlightEntries(book.id).single()
+                        check(entry.segments == selection && entry.groupId != null)
+                        library.deleteHighlightEntry(book.id, entry)
+
+                        click(activity.getString(R.string.next_page))
+                        folio { page, _ -> page == 2 }
+                        val second = checkNotNull(saved().sourceOffset)
+                        check(second > 0 && saved().page == document.pageAtOffset(second))
+                        bodyContains(second)
+
+                        click(activity.getString(R.string.reading_tools))
+                        click(activity.getString(R.string.layout))
+                        click(activity.getString(R.string.text_size))
+                        chooseVisibleReaderOption("36 sp")
+                        enlargedCount = folio { _, count -> count > originalCount }.second
+                        check(saved().sourceOffset == second)
+                        bodyContains(second)
+
+                        val folioText = activity.getString(R.string.page_of_count, folio().first.toString(), enlargedCount)
+                        click(folioText)
+                        val number = waitForAccessibilityNode(activity.getString(R.string.page_number)) { it.isEditable }
+                        check(number.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, enlargedCount.toString())
+                        }))
+                        click(activity.getString(R.string.go))
+                        folio { page, count -> page == count && count == enlargedCount }
+                        bodyContains(source.lastIndex)
+                        val last = checkNotNull(saved().sourceOffset)
+                        check(last > second && saved().page == document.pageAtOffset(last))
+                        click(activity.getString(R.string.return_to_origin))
+                        folio { page, count -> page < count && count == enlargedCount }
+                        check(saved().sourceOffset == second)
+                        bodyContains(second)
+                    }
+                }
+            }
+            val line = "Harbor lanterns guide the ferry past the harbor entrance.\n"
+            val sample = line.repeat(14 * 1024 * 1024 / line.length)
+            val started = SystemClock.elapsedRealtime()
+            var firstPageTime: Long? = null
+            var totalPages = 0
+            MeasuredTextPages.measure(sample, TextPaint().apply { textSize = 28f }, 540, 810, 6f, 0) { pages ->
+                if (firstPageTime == null) firstPageTime = SystemClock.elapsedRealtime() - started
+                if (pages.isComplete) totalPages = pages.count
+            }
+            check(totalPages > 1000)
+            val elapsed = SystemClock.elapsedRealtime() - started
+            return "PASS: measured ranges cover TXT and preserve UTF-16 anchors; native text size changed $originalCount to $enlargedCount pages; display page picker, return history and cross-canonical marks retained source positions. Synthetic 14 MiB: first pages ${firstPageTime}ms, $totalPages pages in ${elapsed}ms."
+        } finally {
+            val edit = preferences.edit()
+            if (previousSize == null) edit.remove(sizeKey) else edit.putInt(sizeKey, previousSize)
+            edit.commit()
+            testBookId?.let { folios.edit().remove(it).commit() }
+        }
+    }
+
+    private fun verifyLargeTextPagination(folder: File, report: (String) -> Unit = {
+        android.util.Log.i("SeaReaderTest", it)
+    }) {
+        val size = 14 * 1024 * 1024
+        val file = File(folder, "large.txt")
+        for (multiline in listOf(true, false)) {
+            val unit = if (multiline) "text content ".repeat(8) + "\n" else "x".repeat(4096)
+            val firstHeading = if (multiline) "Chapter 1: First\n" else ""
+            val lastHeading = if (multiline) "\nChapter 2: Last\nEND" else "END"
+            file.bufferedWriter().use { writer ->
+                writer.write(firstHeading)
+                repeat(size / unit.length) { writer.write(unit) }
+                writer.write(lastHeading)
+            }
+            val start = SystemClock.elapsedRealtime()
+            NativeDocument.open(file, initialTextPages = 6).use { document ->
+                check(document.pageCount == 6 && document.textPaginationPending)
+                val prefix = (0 until 6).map(document::text)
+                check(prefix.all { !it.isNullOrEmpty() })
+                val firstTime = SystemClock.elapsedRealtime() - start
+                val complete = checkNotNull(document.finishTextPagination())
+                check(document.pageCount == 6)
+                complete()
+                val completeTime = SystemClock.elapsedRealtime() - start
+                check(!document.textPaginationPending && document.pageCount > 10_000)
+                check((0 until 6).map(document::text) == prefix)
+                val last = document.pageCount - 1
+                check(document.text(last)?.endsWith("END") == true)
+                check(document.pageAtOffset(checkNotNull(document.sourceOffset(last))) == last)
+                if (multiline) {
+                    check(document.navigationContents.map { it.title } == listOf("Chapter 1: First", "Chapter 2: Last"))
+                    val heading = document.navigationContents.last()
+                    check(document.text(heading.page)?.contains(heading.title) == true)
+                }
+                report("TXT 14 MiB multiline=$multiline: prefix ${firstTime} ms, stable index ${completeTime} ms")
+            }
+        }
+    }
+
+    private fun verifyCrossPageSearch(folder: File) {
+        val term = "Tide🌊Ledger"
+        val prefix = "x".repeat(1296)
+        val body = prefix + term + " TailMarker"
+        val txt = File(folder, "search-boundary.txt").apply { writeText(body) }
+        val epub = File(folder, "search-boundary.epub").apply {
+            writeBytes(uniqueEpubFixture("mobile-epub-links.epub") { path, bytes ->
+                when (path) {
+                    "EPUB/chapter-1.xhtml" -> "<html><body><p>$body</p></body></html>".toByteArray()
+                    "EPUB/chapter-2.xhtml" -> "<html><body><p>NextChapter</p></body></html>".toByteArray()
+                    else -> bytes
+                }
+            })
+        }
+        for (file in listOf(txt, epub)) {
+            NativeDocument.open(file).use { document ->
+                check(document.text(0)?.endsWith("Tide") == true)
+                check(document.text(1)?.startsWith("🌊Ledger") == true)
+                val hit = ReaderOcr.search(document, emptyMap(), "tide🌊ledger").single()
+                check(hit.page == 0 && hit.offset == prefix.length)
+                check("$term TailMarker" in hit.excerpt && "NextChapter" !in hit.excerpt)
+                val match = ReaderOcr.textMatch(document, hit, "tide🌊ledger")
+                check(match.map { it.page } == listOf(0, 1))
+                check(match.map { it.quote } == listOf("Tide", "🌊Ledger"))
+                check(match.all { it.matches(checkNotNull(document.text(it.page))) })
+                check(ReaderOcr.textMatch(document, hit, "wrong").isEmpty())
+                check(ReaderOcr.textMatch(document, hit.copy(fromOcr = true), term).isEmpty())
+                check(ReaderOcr.search(document, emptyMap(), "TailMarker").single().page == 1)
+                check(ReaderOcr.search(document, emptyMap(), "TailMarkerNextChapter").isEmpty())
+            }
+        }
+    }
+
+    private fun verifyCanonicalSearch(folder: File) {
+        val accent = "e\u0301"
+        val body = "a".repeat(1299) + "x" + accent + " at the harbor"
+        val txt = File(folder, "canonical-search.txt").apply { writeText(body) }
+        val epub = File(folder, "canonical-search.epub").apply {
+            writeBytes(uniqueEpubFixture("mobile-epub-links.epub") { path, bytes ->
+                when (path) {
+                    "EPUB/chapter-1.xhtml" -> "<html><body><p>$body</p></body></html>".toByteArray()
+                    "EPUB/chapter-2.xhtml" -> "<html><body><p>Next chapter</p></body></html>".toByteArray()
+                    else -> bytes
+                }
+            })
+        }
+        for (file in listOf(txt, epub)) {
+            NativeDocument.open(file).use { document ->
+                check(document.text(0)?.endsWith("x") == true)
+                check(document.text(1)?.startsWith(accent) == true)
+                check(ReaderOcr.search(document, emptyMap(), "xe").isEmpty())
+                val hit = ReaderOcr.search(document, emptyMap(), "XÉ").single()
+                check(hit.page == 0 && hit.offset == 1299)
+                check("x$accent at the harbor" in hit.excerpt && "Next chapter" !in hit.excerpt)
+                val marks = ReaderOcr.textMatch(document, hit, "XÉ")
+                check(marks.map { it.page to it.quote } == listOf(0 to "x", 1 to accent))
+                check(ReaderOcr.textMatch(document, hit, "xe").isEmpty())
+                check(ReaderOcr.search(document, mapOf(0 to "x$accent"), "XÉ").single().fromOcr.not())
+            }
+        }
+    }
+
+    private fun verifyTextSearchBatches(folder: File) {
+        val term = "Q"
+        val limit = AndroidPdfSearch.LIMIT
+        val file = File(folder, "search-batches.txt").apply { writeText("q ".repeat(limit + 5)) }
+        NativeDocument.open(file).use { document ->
+            val recognized = mapOf(0 to "Q in OCR")
+            val first = ReaderOcr.searchBatch(document, recognized, term)
+            val next = checkNotNull(first.next)
+            val last = ReaderOcr.searchBatch(document, recognized, term, next)
+            check(first.hits.size == limit && last.hits.size == 5 && last.next == null)
+            check((first.hits + last.hits).map { it.offset } == (0 until limit + 5).map { it * 2 })
+            check((first.hits + last.hits).all { it.page == 0 && !it.fromOcr })
+        }
+    }
+
+    private fun verifyLargeMultilingualText(folder: File) {
+        val file = File(folder, "large-multilingual.txt")
+        val unit = "夜港潮声　東京灯台 < 海岸𠮷。".repeat(8) + "\r\n"
+        val first = "Chapter 1: 夜港\r\n"
+        val last = "Chapter 2: 東京\r\n末尾𠮷"
+        for (encoding in listOf(TextEncoding.UTF8, TextEncoding.GB18030, TextEncoding.UTF16LE)) {
+            val charset = encoding.charset
+            val repetitions = (14 * 1024 * 1024) / unit.toByteArray(charset).size
+            file.bufferedWriter(charset).use { writer ->
+                if (encoding == TextEncoding.UTF16LE) writer.write("\uFEFF")
+                writer.write(first)
+                repeat(repetitions) { writer.write(unit) }
+                writer.write(last)
+            }
+            val expectedOffset = first.length + repetitions * unit.length
+            NativeDocument.open(file, initialTextPages = 6).use { document ->
+                check(document.textEncoding.equals(charset.name(), ignoreCase = true)) { document.textEncoding.orEmpty() }
+                check(document.pageCount == 6 && document.textPaginationPending)
+                check(document.text(0)?.startsWith(first + unit) == true)
+                checkNotNull(document.finishTextPagination()).invoke()
+                val heading = document.navigationContents.last()
+                check(heading.title == "Chapter 2: 東京") { heading }
+                check(document.pageAtOffset(expectedOffset) == heading.page)
+                val pageStart = checkNotNull(document.sourceOffset(heading.page))
+                val pageText = checkNotNull(document.text(heading.page))
+                check(pageStart + pageText.indexOf(heading.title) == expectedOffset)
+                check(document.text(document.pageCount - 1)?.endsWith("末尾𠮷") == true)
+                android.util.Log.i("SeaReaderTest", "Multilingual TXT ${charset.name()}: ${file.length()} bytes, ${document.pageCount} pages")
+            }
+        }
+    }
+
+    private fun verifyLargeTextEncodingRemap(folder: File) {
+        val file = File(folder, "large-charset-remap.txt")
+        val repetitions = 7 * 1024 * 1024 / 2
+        val block = byteArrayOf(0xe9.toByte(), 'Z'.code.toByte())
+        file.outputStream().buffered().use { output ->
+            repeat(repetitions) { output.write(block) }
+            output.write("END".toByteArray())
+        }
+        NativeDocument.open(file, encodingOverride = TextEncoding.WINDOWS1252).use { west ->
+            NativeDocument.open(file, encodingOverride = TextEncoding.GB18030).use { gb ->
+                val tail = repetitions * 2
+                check(gb.remapTextOffset(west, tail) == repetitions)
+                check(gb.remapTextOffset(west, tail - 1) == repetitions - 1)
+                check(gb.remapTextOffset(west, tail - 1, roundUp = true) == repetitions)
+                check(west.remapTextOffset(gb, repetitions) == tail)
+            }
+        }
+        file.writeBytes(byteArrayOf(0xef.toByte(), 0xbb.toByte(), 0xbf.toByte()) + "夜港END".toByteArray())
+        NativeDocument.open(file, encodingOverride = TextEncoding.UTF8).use { utf8 ->
+            NativeDocument.open(file, encodingOverride = TextEncoding.WINDOWS1252).use { west ->
+                check(west.remapTextOffset(utf8, 2) == 9)
+                check(utf8.remapTextOffset(west, 9) == 2)
+            }
+        }
+    }
+
+    private fun verifyFixedPageZoom(activity: Activity) {
+        val image = android.graphics.Bitmap.createBitmap(800, 1200, android.graphics.Bitmap.Config.ARGB_8888)
+        var zoom = 1f
+        val detailWidths = mutableListOf<Int>()
+        val page = FixedPageView(activity, image, false, zoom, { _, scale -> zoom = scale }) { _, width ->
+            detailWidths.add(width)
+        }
+        activity.setContentView(page)
+        val widthSpec = android.view.View.MeasureSpec.makeMeasureSpec(800, android.view.View.MeasureSpec.EXACTLY)
+        val heightSpec = android.view.View.MeasureSpec.makeMeasureSpec(1200, android.view.View.MeasureSpec.EXACTLY)
+        page.measure(widthSpec, heightSpec)
+        page.layout(0, 0, 800, 1200)
+
+        fun pinch(target: android.view.View, from: Float, to: Float) {
+            val start = SystemClock.uptimeMillis()
+            val properties = Array(2) { id -> android.view.MotionEvent.PointerProperties().apply {
+                this.id = id
+                toolType = android.view.MotionEvent.TOOL_TYPE_FINGER
+            } }
+            fun event(action: Int, count: Int, span: Float, time: Long) {
+                val points = Array(2) { index -> android.view.MotionEvent.PointerCoords().apply {
+                    x = 400f + (if (index == 0) -span else span) / 2
+                    y = 600f
+                    pressure = 1f
+                    size = 1f
+                } }
+                val motion = android.view.MotionEvent.obtain(start, start + time, action, count,
+                    properties, points, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+                try { target.dispatchTouchEvent(motion) } finally { motion.recycle() }
+            }
+            event(android.view.MotionEvent.ACTION_DOWN, 1, from, 0)
+            event(android.view.MotionEvent.ACTION_POINTER_DOWN or (1 shl android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, from, 16)
+            for (step in 1..6) event(android.view.MotionEvent.ACTION_MOVE, 2, from + (to - from) * step / 6, 16L + step * 16)
+            event(android.view.MotionEvent.ACTION_POINTER_UP or (1 shl android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, to, 130)
+            event(android.view.MotionEvent.ACTION_UP, 1, to, 145)
+        }
+
+        pinch(page, 300f, 590f)
+        check(zoom > 1f && detailWidths.size == 1) { "First pinch: $zoom $detailWidths" }
+        val first = zoom
+        pinch(page, 300f, 700f)
+        check(zoom > first && zoom <= 3f && detailWidths.size == 2) { "Second pinch: $zoom $detailWidths" }
+        val anchor = PointF(.35f, .6f)
+        page.restoreCenter(anchor)
+        fun checkCenter(view: FixedPageView) {
+            val restored = checkNotNull(view.captureCenter())
+            check(kotlin.math.abs(restored.x - anchor.x) < .001f && kotlin.math.abs(restored.y - anchor.y) < .001f)
+        }
+        checkCenter(page)
+        val viewport = FixedReaderViewport(zoom, mapOf(2 to checkNotNull(page.captureCenter())), .25f)
+        val saved = android.os.Parcel.obtain()
+        try {
+            saved.writeBundle(viewport.save())
+            saved.setDataPosition(0)
+            check(FixedReaderViewport.restore(saved.readBundle(null)) == viewport)
+        } finally {
+            saved.recycle()
+        }
+        val rebuilt = FixedPageView(activity, image, false, zoom, { _, _ -> }) { _, _ -> }
+        rebuilt.restoreCenter(checkNotNull(page.captureCenter()))
+        rebuilt.measure(widthSpec, heightSpec)
+        rebuilt.layout(0, 0, 800, 1200)
+        checkCenter(rebuilt)
+        val refined = android.graphics.Bitmap.createBitmap(1600, 2400, android.graphics.Bitmap.Config.ARGB_8888)
+        page.installDetail(refined, detailWidths.first())
+        checkCenter(page)
+        val values = FloatArray(9)
+        page.imageMatrix.getValues(values)
+        check(kotlin.math.abs(values[android.graphics.Matrix.MSCALE_X] * 2 - zoom) < 0.01f)
+        page.setZoom(10f)
+        page.imageMatrix.getValues(values)
+        check(kotlin.math.abs(values[android.graphics.Matrix.MSCALE_X] * 2 - 3f) < 0.01f)
+        page.setZoom(0f)
+        page.imageMatrix.getValues(values)
+        check(kotlin.math.abs(values[android.graphics.Matrix.MSCALE_X] * 2 - .5f) < 0.01f)
+        verifyFixedPageAccessibility(page)
+        val web = android.webkit.WebView(activity)
+        var publicationZoom = 1f
+        var scrolledBook = 0
+        val publication = FixedPublicationView(activity, web, publicationZoom, { scrolledBook += it }) { _, scale ->
+            publicationZoom = scale
+        }
+        publication.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
+        activity.setContentView(publication)
+        publication.measure(widthSpec, heightSpec)
+        publication.layout(0, 0, 800, 1200)
+        pinch(publication, 300f, 590f)
+        val firstPublicationZoom = publicationZoom
+        check(firstPublicationZoom > 1f && web.scaleX == firstPublicationZoom)
+        pinch(publication, 300f, 700f)
+        check(publicationZoom > firstPublicationZoom && web.scaleX <= FixedPageView.MAX_ZOOM)
+        publication.setZoom(0f)
+        check(web.scaleX == FixedPageView.MIN_ZOOM && web.translationX == 0f && web.translationY == 0f)
+        publication.setZoom(1f)
+        check(web.scaleX == 1f)
+        publication.setZoom(1.5f)
+        val dragStart = SystemClock.uptimeMillis()
+        fun drag(action: Int, y: Float, delay: Long) {
+            val event = android.view.MotionEvent.obtain(dragStart, dragStart + delay, action, 400f, y, 0)
+            try { publication.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+        drag(android.view.MotionEvent.ACTION_DOWN, 800f, 0)
+        drag(android.view.MotionEvent.ACTION_MOVE, 700f, 40)
+        check(web.translationY == -100f && scrolledBook == 0)
+        drag(android.view.MotionEvent.ACTION_MOVE, 300f, 100)
+        check(web.translationY == -300f && scrolledBook == 200)
+        drag(android.view.MotionEvent.ACTION_UP, 300f, 140)
+        publication.setZoom(1f)
+        check(web.translationY == 0f && scrolledBook == 200)
+
+        val wide = android.graphics.Bitmap.createBitmap(800, 400, android.graphics.Bitmap.Config.ARGB_8888)
+        val widthFit = FixedPageView(activity, wide, false, 1f, { _, _ -> }) { _, _ -> }
+        check(widthFit.fitWidthZoom() == null)
+        widthFit.layout(0, 0, 800, 200)
+        check(widthFit.fitWidthZoom() == 2f)
+        widthFit.setZoom(checkNotNull(widthFit.fitWidthZoom()))
+        widthFit.imageMatrix.getValues(values)
+        check(values[android.graphics.Matrix.MSCALE_X] == 1f)
+        widthFit.layout(0, 0, 800, 100)
+        check(widthFit.fitWidthZoom() == FixedPageView.MAX_ZOOM)
+        web.layout(200, 0, 600, 1200)
+        check(publication.fitWidthZoom() == 2f)
+        publication.setZoom(checkNotNull(publication.fitWidthZoom()))
+        check(web.width * web.scaleX == publication.width.toFloat())
+    }
+
+    private fun verifyFixedPageAccessibility(page: FixedPageView) {
+        val left = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id
+        val right = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id
+        val up = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
+        val down = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
+        fun actions() = page.createAccessibilityNodeInfo().actionList.map { it.id }
+        check(actions().none { it in setOf(left, right, up, down) })
+        check(!page.performAccessibilityAction(right, null))
+
+        page.originalPage = 2
+        page.setZoom(2f)
+        val center = checkNotNull(page.captureCenter())
+        check(actions().containsAll(listOf(left, right, up, down)))
+        check(page.performAccessibilityAction(right, null))
+        check(checkNotNull(page.captureCenter()).x > center.x)
+        check(right !in actions() && !page.performAccessibilityAction(right, null))
+        check(page.performAccessibilityAction(left, null))
+        check(checkNotNull(page.captureCenter()).x < center.x)
+        check(page.performAccessibilityAction(down, null))
+        check(checkNotNull(page.captureCenter()).y > center.y)
+        check(page.performAccessibilityAction(up, null))
+        check(checkNotNull(page.captureCenter()).y < center.y)
+        val values = FloatArray(9)
+        page.imageMatrix.getValues(values)
+        check(kotlin.math.abs(values[android.graphics.Matrix.MSCALE_X] * 2 - 2f) < 0.01f)
+        check(page.originalPage == 2)
+    }
+
+    private fun verifyPdf(name: String, folder: File) {
+        val file = File(folder, "fixture.pdf")
+        val pdf = PdfDocument()
+        try {
+            for (number in 1..2) {
+                val page = pdf.startPage(PdfDocument.PageInfo.Builder(240, 360, number).create())
+                page.canvas.drawColor(android.graphics.Color.BLUE)
+                pdf.finishPage(page)
+            }
+            file.outputStream().use(pdf::writeTo)
+        } finally {
+            pdf.close()
+        }
+        Library(targetContext, name, folder).use { library ->
+            val book = file.inputStream().use { library.importBook("原稿.pdf", it) }
+            check(book.format == "PDF")
+            NativeDocument.open(library.file(book)).use { document ->
+                check(document.pageCount == 2)
+                val bitmap = checkNotNull(document.render(1, 240))
+                check(bitmap.width == 240 && bitmap.height == 360)
+                check(bitmap.getPixel(100, 100) == android.graphics.Color.BLUE)
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private fun verifyProtectedPdfImport(folder: File) {
+        val name = "protected-pdf-${UUID.randomUUID()}.db"
+        val managed = File(folder, "protected-pdf-books")
+        val locked = File(folder, "pdf-password-required.pdf")
+        val readable = File(folder, "pdf-owner-password-only.pdf")
+        for ((file, userPassword) in listOf(locked to "reader-secret", readable to "")) {
+            com.tom_roush.pdfbox.pdmodel.PDDocument.load(File(folder, "pdf-outline.pdf")).use { pdf ->
+                val policy = com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy(
+                    "fixture-owner", userPassword, com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission())
+                policy.encryptionKeyLength = 128
+                pdf.protect(policy)
+                pdf.save(file)
+            }
+        }
+        try {
+            Library(targetContext, name, managed).use { library ->
+                val protectedError = runCatching {
+                    locked.inputStream().use { library.importBook(locked.name, it) }
+                }.exceptionOrNull()
+                check((protectedError as? PdfOpenFailure)?.messageResource == R.string.pdf_password_required) { protectedError.toString() }
+                val damagedError = runCatching {
+                    library.importBook("broken.pdf", "%PDF-1.4\n".byteInputStream())
+                }.exceptionOrNull()
+                check((damagedError as? PdfOpenFailure)?.messageResource == R.string.pdf_damaged) { damagedError.toString() }
+                check(library.books().isEmpty() && managed.listFiles().orEmpty().isEmpty())
+                val book = readable.inputStream().use { library.importBook(readable.name, it) }
+                val stored = library.file(book)
+                check(stored.readBytes().contentEquals(readable.readBytes()))
+                NativeDocument.open(stored, book, outlineCache = targetContext.cacheDir).use { document ->
+                    check(document.pageCount == 2)
+                    check(document.navigationContents == listOf(
+                        NativeDocument.ContentsEntry(0, "Start of the harbor"),
+                        NativeDocument.ContentsEntry(1, "Named end of the harbor", depth = 1)
+                    )) { document.navigationContents }
+                    val rendered = checkNotNull(document.render(1, 240))
+                    try {
+                        val colors = IntArray(rendered.width * rendered.height)
+                        rendered.getPixels(colors, 0, rendered.width, 0, 0, rendered.width, rendered.height)
+                        check(colors.any { android.graphics.Color.red(it) < 120 })
+                    } finally {
+                        rendered.recycle()
+                    }
+                }
+            }
+            if (keepExchangeFixture) {
+                locked.copyTo(File(targetContext.cacheDir, locked.name), overwrite = true)
+                readable.copyTo(File(targetContext.cacheDir, readable.name), overwrite = true)
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+        }
+    }
+
+    private fun verifyPdfOutline(folder: File) {
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(targetContext)
+        val file = File(folder, "pdf-outline.pdf")
+        context.assets.open("mobile-outline.pdf").use { source ->
+            file.outputStream().use { source.copyTo(it) }
+        }
+        NativeDocument.open(file, outlineCache = targetContext.cacheDir).use { doc ->
+            check(doc.navigationContents == listOf(
+                NativeDocument.ContentsEntry(0, "Start of the harbor"),
+                NativeDocument.ContentsEntry(1, "Named end of the harbor", depth = 1)
+            )) { doc.navigationContents }
+            checkNotNull(doc.render(1, 120)).recycle()
+        }
+    }
+
+    private fun verifyPdfPageLabels(folder: File) {
+        val file = File(folder, "pdf-printed-labels.pdf")
+        val source = File(folder, "pdf-outline.pdf")
+        com.tom_roush.pdfbox.pdmodel.PDDocument.load(source).use { pdf ->
+            pdf.addPage(com.tom_roush.pdfbox.pdmodel.PDPage())
+            val labels = com.tom_roush.pdfbox.pdmodel.common.PDPageLabels(pdf)
+            labels.setLabelItem(0, com.tom_roush.pdfbox.pdmodel.common.PDPageLabelRange().apply {
+                style = com.tom_roush.pdfbox.pdmodel.common.PDPageLabelRange.STYLE_ROMAN_LOWER
+                start = 4
+            })
+            labels.setLabelItem(1, com.tom_roush.pdfbox.pdmodel.common.PDPageLabelRange().apply {
+                style = com.tom_roush.pdfbox.pdmodel.common.PDPageLabelRange.STYLE_DECIMAL
+                prefix = "正文-"
+            })
+            labels.setLabelItem(2, com.tom_roush.pdfbox.pdmodel.common.PDPageLabelRange().apply {
+                prefix = "iv"
+            })
+            pdf.documentCatalog.pageLabels = labels
+            pdf.save(file)
+        }
+        NativeDocument.open(file, outlineCache = targetContext.cacheDir).use { doc ->
+            check(doc.pdfPageLabels == mapOf(0 to "iv", 1 to "正文-1", 2 to "iv")) { doc.pdfPageLabels }
+            check(doc.navigationContents.last().page == 1)
+        }
+        NativeDocument.open(source, outlineCache = targetContext.cacheDir).use { doc ->
+            check(doc.pdfPageLabels.isEmpty())
+        }
+        if (keepExchangeFixture) file.copyTo(File(targetContext.cacheDir, file.name), overwrite = true)
+    }
+
+    private fun verifyNativePdfSearch(folder: File) {
+        val file = File(folder, "pdf-search.pdf")
+        val pdf = PdfDocument()
+        try {
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 20f }
+            val text = pdf.startPage(PdfDocument.PageInfo.Builder(612, 792, 1).create())
+            text.canvas.drawText("Upper passage", 60f, 85f, paint)
+            text.canvas.drawText("Lower passage", 60f, 695f, paint)
+            pdf.finishPage(text)
+            val scan = pdf.startPage(PdfDocument.PageInfo.Builder(612, 792, 2).create())
+            scan.canvas.drawRect(20f, 20f, 80f, 80f, paint)
+            pdf.finishPage(scan)
+            file.outputStream().use(pdf::writeTo)
+        } finally {
+            pdf.close()
+        }
+        val pageText = checkNotNull(AndroidPdfSearch.pageText(file, 0, targetContext.cacheDir))
+        check("Upper passage" in pageText && "Lower passage" in pageText) { pageText }
+        check(AndroidPdfSearch.pageText(file, 1, targetContext.cacheDir) == null)
+        check(AndroidPdfSearch.pageText(file, 2, targetContext.cacheDir) == null)
+        val recognized = mapOf(0 to "Duplicate OCR passage", 1 to "Scanned passage")
+        val extracted = checkNotNull(PdfTextFallback.find(file, "PASSAGE", recognized, targetContext.cacheDir)).hits
+        check(extracted.map { it.page } == listOf(0, 0, 1)) { extracted }
+        check(extracted.map { it.fromOcr } == listOf(false, false, true))
+        check(extracted[0].bounds.first().centerY() < .2f && extracted[1].bounds.first().centerY() > .7f)
+        val firstGlyph = extracted[0].bounds.first()
+        val lastGlyph = extracted[1].bounds.last()
+        val wordPoint = PointF(firstGlyph.centerX(), firstGlyph.centerY())
+        val lowerPoint = PointF(lastGlyph.centerX(), lastGlyph.centerY())
+        val fallbackWord = checkNotNull(PdfTextFallback.select(file, 0, wordPoint, wordPoint, targetContext.cacheDir))
+        check(fallbackWord.text == "passage" && fallbackWord.bounds.isNotEmpty()) { fallbackWord }
+        val fallbackRange = checkNotNull(PdfTextFallback.select(file, 0, wordPoint, lowerPoint, targetContext.cacheDir))
+        check(fallbackRange.text == "passage Lower passage") { fallbackRange }
+        check(PdfTextFallback.select(file, 0, lowerPoint, wordPoint, targetContext.cacheDir) == fallbackRange)
+        check(PdfTextFallback.select(file, 0, PointF(.95f, .5f), PointF(.95f, .5f), targetContext.cacheDir) == null)
+        check(PdfTextFallback.select(file, 1, wordPoint, wordPoint, targetContext.cacheDir) == null)
+        val rotatedFile = File(folder, "pdf-search-rotated.pdf")
+        for (rotation in listOf(90, 180, 270)) {
+            com.tom_roush.pdfbox.pdmodel.PDDocument.load(file).use { rotated ->
+                rotated.getPage(0).rotation = rotation
+                rotated.save(rotatedFile)
+            }
+            val rotatedHits = checkNotNull(PdfTextFallback.find(rotatedFile, "passage", recognized, targetContext.cacheDir)).hits
+            val point = when (rotation) {
+                90 -> PointF(1f - wordPoint.y, wordPoint.x)
+                180 -> PointF(1f - wordPoint.x, 1f - wordPoint.y)
+                else -> PointF(wordPoint.y, 1f - wordPoint.x)
+            }
+            check(rotatedHits.first().bounds.first().contains(point.x, point.y)) { "$rotation: $rotatedHits" }
+            val selected = checkNotNull(PdfTextFallback.select(rotatedFile, 0, point, point, targetContext.cacheDir))
+            check(selected.text == "passage" && selected.bounds == rotatedHits.first().bounds)
+            NativeDocument.open(rotatedFile).use { document ->
+                val bitmap = checkNotNull(document.render(0, 612))
+                try {
+                    val bounds = selected.bounds.first()
+                    // Verify the selection overlaps the rendered ink, independently of text extraction.
+                    val coversInk = (0 until bitmap.width).any { x ->
+                        (x.toFloat() / bitmap.width) in bounds.left..bounds.right &&
+                            ((bounds.top * bitmap.height).toInt() until (bounds.bottom * bitmap.height).toInt()).any { y ->
+                                android.graphics.Color.red(bitmap.getPixel(x, y)) < 100
+                            }
+                    }
+                    check(coversInk) { "Rotated selection misses rendered ink: $rotation, $bounds" }
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+        val matches = checkNotNull(AndroidPdfSearch.find(file, "passage", recognized, targetContext.cacheDir))
+        val hits = matches.hits
+        check(hits.map { it.page } == listOf(0, 0, 1))
+        check(hits.map { it.ordinal } == listOf(1, 2, 1))
+        val upper = hits[0].bounds.first()
+        val lower = hits[1].bounds.first()
+        check(upper.centerY() < .2f && lower.centerY() > .7f) { "$upper, $lower" }
+        check(hits[2].fromOcr && hits[2].bounds.isEmpty() && hits[2].excerpt == "Scanned passage")
+        if (!AndroidPdfSearch.isAvailable) {
+            check(AndroidPdfSearch.select(file, 0, wordPoint, wordPoint, targetContext.cacheDir) == fallbackWord)
+            return
+        }
+        val point = PointF(upper.centerX(), upper.centerY())
+        val word = checkNotNull(AndroidPdfSearch.select(file, 0, point, point))
+        check(word.text == "passage" && word.bounds.single().contains(point.x, point.y)) { word }
+        val range = checkNotNull(AndroidPdfSearch.select(file, 0,
+            PointF(64f / 612f, point.y), PointF(lower.right, lower.centerY())))
+        check("Upper passage" in range.text && "Lower passage" in range.text && range.bounds.size >= 2) { range }
+        check(AndroidPdfSearch.select(file, 1, point, point) == null)
+
+        if (android.os.Build.VERSION.SDK_INT >= 35 &&
+            android.os.ext.SdkExtensions.getExtensionVersion(android.os.Build.VERSION_CODES.S) >= 13) {
+            val extension = AndroidPdfSearch.Extension13
+            val extensionHits = extension.find(file, "passage", recognized).hits
+            check(extensionHits.map { it.page } == listOf(0, 0, 1))
+            check(extensionHits.map { it.ordinal } == listOf(1, 2, 1))
+            check(extensionHits.map { it.fromOcr } == listOf(false, false, true))
+            check(extensionHits[2].excerpt == "Scanned passage")
+            val upperBounds = extensionHits[0].bounds.first()
+            val lowerBounds = extensionHits[1].bounds.first()
+            check(upperBounds.centerY() < .2f && lowerBounds.centerY() > .7f)
+            val extensionPoint = PointF(upperBounds.centerX(), upperBounds.centerY())
+            val extensionWord = checkNotNull(extension.select(file, 0, extensionPoint, extensionPoint))
+            check(extensionWord.text == "passage" && extensionWord.bounds.single().contains(extensionPoint.x, extensionPoint.y))
+            val extensionRange = checkNotNull(extension.select(file, 0,
+                PointF(64f / 612f, extensionPoint.y), PointF(lowerBounds.right, lowerBounds.centerY())))
+            check("Upper passage" in extensionRange.text && "Lower passage" in extensionRange.text)
+            check(extension.select(file, 1, extensionPoint, extensionPoint) == null)
+            android.util.Log.i("SeaReaderTests", "PDF S Extension 13 renderer passed search, selection and OCR fallback")
+        }
+    }
+
+    private fun verifyPdfSearchBatches(folder: File) {
+        val file = File(folder, "search-batches.pdf")
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f }
+        val pdf = PdfDocument()
+        try {
+            val first = pdf.startPage(PdfDocument.PageInfo.Builder(612, 792, 1).create())
+            repeat(17) { row -> first.canvas.drawText("query ".repeat(15), 30f, 40f + row * 24, paint) }
+            pdf.finishPage(first)
+            val second = pdf.startPage(PdfDocument.PageInfo.Builder(612, 792, 2).create())
+            second.canvas.drawRect(10f, 10f, 20f, 20f, paint)
+            pdf.finishPage(second)
+            file.outputStream().use(pdf::writeTo)
+        } finally {
+            pdf.close()
+        }
+        val recognized = mapOf(0 to "duplicate OCR query", 1 to "scanned query")
+        fun verify(search: (AndroidPdfSearch.Cursor) -> AndroidPdfSearch.Results?) {
+            val first = checkNotNull(search(AndroidPdfSearch.Cursor()))
+            check(first.hits.size == AndroidPdfSearch.LIMIT)
+            val cursor = checkNotNull(first.next)
+            check(cursor == AndroidPdfSearch.Cursor(0, 251))
+            val last = checkNotNull(search(cursor))
+            check(last.next == null)
+            check(last.hits.map { it.ordinal } == listOf(251, 252, 253, 254, 255, 1))
+            check(last.hits.take(5).all { it.page == 0 && !it.fromOcr && it.bounds.isNotEmpty() })
+            check(last.hits.last().let { it.page == 1 && it.fromOcr })
+            check(checkNotNull(search(AndroidPdfSearch.Cursor(1))).hits.single().page == 1)
+        }
+        verify { AndroidPdfSearch.find(file, "query", recognized, targetContext.cacheDir, it) }
+        verify { PdfTextFallback.find(file, "query", recognized, targetContext.cacheDir, it) }
+        if (android.os.Build.VERSION.SDK_INT >= 35 &&
+            android.os.ext.SdkExtensions.getExtensionVersion(android.os.Build.VERSION_CODES.S) >= 13) {
+            verify { AndroidPdfSearch.Extension13.find(file, "query", recognized, it) }
+        }
+    }
+
+    private fun verifyRotatedPdfText(folder: File) {
+        val file = File(folder, "rotated-text.pdf")
+        val angles = listOf(90f, 180f, 270f)
+        val pdf = PdfDocument()
+        try {
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 24f }
+            for ((index, angle) in angles.withIndex()) {
+                val page = pdf.startPage(PdfDocument.PageInfo.Builder(400, 600, index + 1).create())
+                page.canvas.rotate(angle, 200f, 300f)
+                page.canvas.drawText("rotated passage", 110f, 300f, paint)
+                pdf.finishPage(page)
+            }
+            file.outputStream().use(pdf::writeTo)
+        } finally {
+            pdf.close()
+        }
+        val hits = checkNotNull(PdfTextFallback.find(file, "passage", emptyMap(), targetContext.cacheDir)).hits
+        check(hits.map { it.page } == angles.indices.toList())
+        NativeDocument.open(file).use { document ->
+            for (hit in hits) {
+                val first = hit.bounds.first()
+                val last = hit.bounds.last()
+                val start = PointF(first.centerX(), first.centerY())
+                val end = PointF(last.centerX(), last.centerY())
+                val word = checkNotNull(PdfTextFallback.select(file, hit.page, start, start, targetContext.cacheDir))
+                check(word.text == "passage") { word }
+                val reverse = checkNotNull(PdfTextFallback.select(file, hit.page, end, start, targetContext.cacheDir))
+                check(reverse.text == "passage" && reverse.bounds == hit.bounds) { reverse }
+                val bitmap = checkNotNull(document.render(hit.page, 400))
+                try {
+                    check(hit.bounds.any { bounds ->
+                        val left = (bounds.left * bitmap.width).toInt()
+                        val right = (bounds.right * bitmap.width).toInt()
+                        val top = (bounds.top * bitmap.height).toInt()
+                        val bottom = (bounds.bottom * bitmap.height).toInt()
+                        (left until right).any { x ->
+                            (top until bottom).any { y -> android.graphics.Color.red(bitmap.getPixel(x, y)) < 100 }
+                        }
+                    }) { "Selection misses rotated text: ${angles[hit.page]}, ${hit.bounds}" }
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+    }
+
+    private fun verifyVerticalPdfText(folder: File) {
+        val file = File(folder, "vertical-text.pdf")
+        context.assets.open("mobile-vertical-text.pdf").use { source ->
+            file.outputStream().use { source.copyTo(it) }
+        }
+        val hit = checkNotNull(PdfTextFallback.find(file, "東京", emptyMap(), targetContext.cacheDir)).hits.single()
+        check(hit.bounds.size == 2) { hit }
+        val (first, second) = hit.bounds
+        check(first.centerY() < second.centerY() && kotlin.math.abs(first.centerX() - second.centerX()) < .025f) { hit }
+        val start = PointF(first.centerX(), first.centerY())
+        val end = PointF(second.centerX(), second.centerY())
+        val selected = checkNotNull(PdfTextFallback.select(file, 0, end, start, targetContext.cacheDir))
+        check(selected.text == "東京" && selected.bounds == hit.bounds) { selected }
+        val leftColumn = checkNotNull(PdfTextFallback.find(file, "港湾", emptyMap(), targetContext.cacheDir)).hits.single()
+        check(leftColumn.bounds.size == 2 && leftColumn.bounds.first().right < first.left) { leftColumn }
+        val leftEnd = leftColumn.bounds.last()
+        val crossColumn = checkNotNull(PdfTextFallback.select(
+            file, 0, PointF(leftEnd.centerX(), leftEnd.centerY()), start, targetContext.cacheDir
+        ))
+        check(crossColumn.text == "東京 港湾" && crossColumn.bounds == hit.bounds + leftColumn.bounds) { crossColumn }
+        NativeDocument.open(file).use { document ->
+            val bitmap = checkNotNull(document.render(0, 400))
+            try {
+                for (bounds in crossColumn.bounds) {
+                    val left = (bounds.left * bitmap.width).toInt()
+                    val right = (bounds.right * bitmap.width).toInt()
+                    val top = (bounds.top * bitmap.height).toInt()
+                    val bottom = (bounds.bottom * bitmap.height).toInt()
+                    check((left until right).any { x ->
+                        (top until bottom).any { y -> android.graphics.Color.red(bitmap.getPixel(x, y)) < 100 }
+                    }) { "Vertical selection misses rendered glyph: $bounds" }
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    // Recreate fixtures using SQL supported by the minimum Android version.
+    private fun restoreLegacyTable(
+        db: android.database.sqlite.SQLiteDatabase, table: String, removed: Map<String, String>
+    ) {
+        val schema = db.rawQuery(
+            "SELECT sql FROM sqlite_master WHERE tbl_name = ? AND sql IS NOT NULL ORDER BY type DESC",
+            arrayOf(table)
+        ).use { rows ->
+            buildList { while (rows.moveToNext()) add(rows.getString(0)) }
+        }
+        val legacyTable = removed.values.fold(schema.first()) { sql, declaration ->
+            val column = Regex(",\\s*" + Regex.escape(declaration))
+            check(column.containsMatchIn(sql)) { declaration }
+            sql.replace(column, "")
+        }
+        val columns = db.rawQuery("PRAGMA table_info($table)", null).use { rows ->
+            val name = rows.getColumnIndexOrThrow("name")
+            buildList {
+                while (rows.moveToNext()) {
+                    val column = rows.getString(name)
+                    if (column !in removed) add(column)
+                }
+            }.joinToString(", ")
+        }
+        db.execSQL("CREATE TEMP TABLE legacy_fixture AS SELECT $columns FROM $table")
+        db.execSQL("DROP TABLE $table")
+        db.execSQL(legacyTable)
+        db.execSQL("INSERT INTO $table ($columns) SELECT $columns FROM legacy_fixture")
+        db.execSQL("DROP TABLE legacy_fixture")
+        schema.drop(1).forEach(db::execSQL)
+    }
+
+    private fun verifyPdfHighlightPersistence(folder: File) {
+        val name = "pdf-highlight-${UUID.randomUUID()}.db"
+        val scratch = File(folder, name)
+        val bounds = listOf(android.graphics.RectF(.125f, .15f, .32f, .18f))
+        val mark = PdfHighlight(0, "Upper passage", bounds)
+        val fixture = File(folder, "pdf-search.pdf").readBytes()
+        try {
+            val book = Library(targetContext, name, scratch).use { library ->
+                val imported = library.importBook("pdf-search.pdf", fixture.inputStream())
+                library.savePdfHighlight(imported.id, mark)
+                library.savePdfHighlight(imported.id, mark)
+                imported
+            }
+            android.database.sqlite.SQLiteDatabase.openDatabase(targetContext.getDatabasePath(name).path, null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
+                restoreLegacyTable(db, "pdf_highlights", mapOf(
+                    "note" to "note TEXT NOT NULL DEFAULT ''",
+                    "style" to "style TEXT NOT NULL DEFAULT 'amber'"
+                ))
+                restoreLegacyTable(db, "books", mapOf(
+                    "continue_hidden" to "continue_hidden INTEGER NOT NULL DEFAULT 0",
+                    "publication_viewport" to "publication_viewport TEXT",
+                    "keep_vertical_runs" to "keep_vertical_runs INTEGER NOT NULL DEFAULT 0",
+                    "reading_page_count" to "reading_page_count INTEGER",
+                    "continue_visibility_selected" to "continue_visibility_selected INTEGER NOT NULL DEFAULT 0",
+                    "original_title" to "original_title TEXT",
+                    "author_edited" to "author_edited INTEGER NOT NULL DEFAULT 0",
+                    "reading_layout_override" to "reading_layout_override TEXT"
+                ))
+                restoreLegacyTable(db, "text_highlights", mapOf("note" to "note TEXT NOT NULL DEFAULT ''"))
+                restoreLegacyTable(db, "epub_highlight_segments", mapOf("note" to "note TEXT NOT NULL DEFAULT ''"))
+                restoreLegacyTable(db, "reread_rounds", mapOf("previous_viewport" to "previous_viewport TEXT"))
+                db.version = 16
+            }
+            Library(targetContext, name, scratch).use { library ->
+                val restored = library.pdfHighlights(book.id, 0).single()
+                check(restored == mark)
+                check(library.pdfHighlights(book.id, 1).isEmpty())
+                check(library.file(book).readBytes().contentEquals(fixture))
+                library.editPdfHighlight(book.id, restored, "Check the upper passage")
+                val exported = ReadingExchange.export(library)
+                check(exported.omitted == 0)
+                val plan = ReadingExchange.prepare(exported.bytes.inputStream(), library)
+                check(plan.unmapped == 0 && plan.changes.single().pdfHighlights.single().note == "Check the upper passage")
+                library.editPdfHighlight(book.id, restored, "")
+                library.applyExchange(plan.changes)
+                check(library.pdfHighlights(book.id).single().note == "Check the upper passage")
+                library.editPdfHighlight(book.id, restored, "Local edit")
+                library.applyExchange(plan.changes)
+                check(library.pdfHighlights(book.id).single().note == "Local edit")
+                for (style in PdfMarkStyle.entries) {
+                    library.editPdfHighlight(book.id, restored, "Local edit", style)
+                    val data = ReadingExchange.export(library)
+                    val row = JSONObject(data.bytes.toString(Charsets.UTF_8)).getJSONArray("annotations").getJSONObject(0)
+                    check(row.getString("highlight") == style.exchangeName)
+                    val imported = ReadingExchange.prepare(data.bytes.inputStream(), library)
+                    check(imported.unmapped == 0)
+                    library.deletePdfHighlight(book.id, restored)
+                    repeat(2) { library.applyExchange(imported.changes) }
+                    val actual = library.pdfHighlights(book.id).single()
+                    check(actual == restored.copy(note = "Local edit", style = style))
+                }
+            }
+            Library(targetContext, name, scratch).use { library ->
+                val edited = library.pdfHighlights(book.id).single()
+                check(edited.note == "Local edit" && edited.bounds == bounds && edited.style == PdfMarkStyle.UNDERLINE)
+                library.deletePdfHighlight(book.id, edited)
+            }
+            Library(targetContext, name, scratch).use { library ->
+                check(library.pdfHighlights(book.id).isEmpty())
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+            scratch.deleteRecursively()
+        }
+    }
+
+    private fun verifyPdfHighlightExchange(folder: File) {
+        val sourceName = "pdf-exchange-source-${UUID.randomUUID()}.db"
+        val targetName = "pdf-exchange-target-${UUID.randomUUID()}.db"
+        val retainedPdf = File(targetContext.cacheDir, "pdf-highlight-exchange-source.pdf")
+        val fixture = if (pdfExchangeSource != null) retainedPdf.readBytes() else File(folder, "pdf-search.pdf").readBytes()
+        try {
+            val exported = Library(targetContext, sourceName, File(folder, sourceName)).use { library ->
+                val book = library.importBook("pdf-search.pdf", fixture.inputStream())
+                val snapshot = JSONObject(ReadingExchange.export(library).bytes.toString(Charsets.UTF_8))
+                val rows = snapshot.getJSONArray("annotations")
+                val valid = """{"page":1,"rects":[[0.125,0.15,0.195,0.03],[0.125,0.2,0.1,0.03]]}"""
+                val invalid = listOf(
+                    """{"page":3,"rects":[[0.125,0.15,0.195,0.03]]}""",
+                    """{"page":1,"rects":[[0.9,0.15,0.195,0.03]]}""",
+                    """{"page":1,"rects":[[0.125,0.15,0,0.03]]}"""
+                )
+                for ((index, position) in (listOf(valid) + invalid).withIndex()) {
+                    rows.put(JSONObject().put("id", index + 1).put("bookId", book.id).put("position", position)
+                        .put("quotation", "Upper passage").put("note", "").put("updatedAt", 0).put("highlight", "amber"))
+                }
+                val plan = ReadingExchange.prepare(snapshot.toString().byteInputStream(), library)
+                check(plan.unmapped == invalid.size && plan.changes.single().pdfHighlights.size == 1)
+                library.applyExchange(plan.changes)
+                val mark = library.pdfHighlights(book.id).single()
+                check(mark.page == 0 && mark.bounds.first() == android.graphics.RectF(.125f, .15f, .32f, .18f))
+                library.editPdfHighlight(book.id, mark, "Android region note")
+                val baseline = ReadingExchange.export(library).also { check(it.omitted == 0) }
+                if (keepExchangeFixture) {
+                    for (style in PdfMarkStyle.entries) {
+                        library.editPdfHighlight(book.id, mark, "Android region note", style)
+                        val styleExport = ReadingExchange.export(library)
+                        check(styleExport.omitted == 0)
+                        File(targetContext.cacheDir, "pdf-highlight-android-${style.exchangeName}.json")
+                            .writeBytes(styleExport.bytes)
+                    }
+                }
+                baseline
+            }
+            if (keepExchangeFixture) {
+                retainedPdf.writeBytes(fixture)
+                File(targetContext.cacheDir, "pdf-highlight-android-export.json").writeBytes(exported.bytes)
+            }
+            val packages = if (verifyPdfExchangeStyles) {
+                val source = checkNotNull(pdfExchangeSource)
+                PdfMarkStyle.entries.map { style ->
+                    style to File(targetContext.cacheDir, "pdf-highlight-$source-${style.exchangeName}.json").readBytes()
+                }
+            } else {
+                val bytes = pdfExchangeSource?.let { source ->
+                    File(targetContext.cacheDir, "pdf-highlight-$source-export.json").readBytes()
+                } ?: exported.bytes
+                listOf(PdfMarkStyle.AMBER to bytes)
+            }
+            Library(targetContext, targetName, File(folder, targetName)).use { library ->
+                val book = library.importBook("pdf-search.pdf", fixture.inputStream())
+                for ((style, exchangeBytes) in packages) {
+                    repeat(2) {
+                        val plan = ReadingExchange.prepare(exchangeBytes.inputStream(), library)
+                        check(plan.unmapped == 0)
+                        library.applyExchange(plan.changes)
+                    }
+                    val restored = library.pdfHighlights(book.id).single()
+                    check(restored.page == 0 && restored.quote == "Upper passage" && restored.style == style)
+                    val expectedNote = expectedPdfExchangeNote ?: "Android region note".takeIf { pdfExchangeSource == null }
+                    expectedNote?.let { check(restored.note == it) }
+                    check(restored.bounds == listOf(
+                        android.graphics.RectF(.125f, .15f, .32f, .18f),
+                        android.graphics.RectF(.125f, .2f, .225f, .23f)
+                    ))
+                    library.deletePdfHighlight(book.id, restored)
+                }
+                check(library.file(book).readBytes().contentEquals(fixture))
+            }
+        } finally {
+            targetContext.deleteDatabase(sourceName)
+            targetContext.deleteDatabase(targetName)
+        }
+    }
+
+    private fun verifySeries() {
+        val name = "series-${UUID.randomUUID()}.db"
+        val folder = File(targetContext.cacheDir, name)
+        try {
+            Library(targetContext, name, folder).use { library ->
+                for (asset in listOf("series-10", "series-2", "series-1", "series-other", "harbor-notes")) {
+                    val filename = "$asset.epub"
+                    context.assets.open(filename).use { library.importBook(filename, it) }
+                }
+            }
+            Library(targetContext, name, folder).use { library ->
+                val books = library.books()
+                val memberships = books.associate { book ->
+                    book.id to java.util.zip.ZipFile(library.file(book)).use(Epub::seriesMetadata)
+                }
+                val groups = SeriesShelf.group(books, memberships)
+                check(groups.map(SeriesShelf::name) == listOf("Harbor Stories", "Harbor Stories"))
+                check(groups.map(SeriesShelf::authors) == listOf("Harbor Author", "Other Author"))
+                check(groups.first().books.map { memberships[it.id]?.single()?.position?.label } == listOf("1", "2", "10"))
+                check(groups.last().books.size == 1)
+                check(books.size == 5 && memberships.values.count { it.isEmpty() } == 1)
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun verifyFixedPublication(folder: File) {
+        val file = File(folder, "mobile-fixed-epub.epub")
+        context.assets.open(file.name).use { input -> file.outputStream().use { input.copyTo(it) } }
+        NativeDocument.open(file).use { document ->
+            val book = document as Epub
+            check(book.pageCount == 2 && book.fixedSheets.size == 2)
+            val first = book.fixedSheets.first()
+            check(first.width == 640.0 && first.height == 900.0 && first.side == "center")
+            check(book.fixedSpreads == listOf(0..0, 1..1))
+            check(book.text(1).contains("The precise ledger target."))
+            check(book.fixedResource("EPUB/fixed.css")?.first == "text/css")
+            check(book.fixedResource("EPUB/fixed.css")?.second?.decodeToString()?.contains("#a33754") == true)
+            check(book.fixedResource("outside.css") == null)
+            check(book.fixedTarget("EPUB/chapter-2.xhtml", "ledger entry")?.target == 1)
+        }
+    }
+
+    private fun verifyEPUBPrintedPages(folder: File) {
+        for (edition in listOf("modern", "legacy")) {
+            val name = "epub-printed-$edition.epub"
+            val file = File(folder, name)
+            context.assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
+            NativeDocument.open(file).use { document ->
+                val book = document as Epub
+                check(book.printedPages.map { it.label } == listOf("2", "2", "12"))
+                val duplicates = book.printedPageMatches("2").take(2)
+                check(duplicates.map { it.chapter } == listOf(0, 1))
+                check(duplicates.first().page == 0)
+                val target = duplicates.last().page
+                check(target > 1 && book.text(target).contains("The precise ledger target."))
+                val offset = checkNotNull(duplicates.last().targetOffset)
+                check(book.text(target).startsWith("The precise ledger target.", offset))
+                check(book.printedPageMatches("missing").isEmpty())
+            }
+        }
+        for (name in listOf("mobile-vertical.epub", "mobile-vertical-ncx.epub")) {
+            val file = File(folder, name)
+            context.assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
+            (NativeDocument.open(file) as Epub).use { book ->
+                val targets = book.printedPageMatches("2").take(2)
+                check(targets.map { it.chapter } == listOf(0, 1))
+                val right = targets.first()
+                val boundary = checkNotNull(right.targetOffset)
+                val before = if (name == "mobile-vertical.epub") "1" else null
+                check(book.currentPrintedPage(right.page, null)?.label == before)
+                check(book.currentPrintedPage(right.page, boundary - 1)?.label == before)
+                check(book.currentPrintedPage(right.page, boundary)?.label == "2")
+                val left = targets.last()
+                check(book.currentPrintedPage(left.page, checkNotNull(left.targetOffset) - 1)?.label == "12")
+                check(book.currentPrintedPage(left.page, left.targetOffset)?.label == "2")
+                val outline = book.navigationContents
+                check(outline.map { it.depth } == listOf(0, 1, 0, 1))
+                check(outline.filter { it.depth == 1 }.map { it.title } == listOf("The top landing", "The ledger target"))
+                check(outline[1].page == right.page && outline[1].offset == boundary)
+                check(outline[3].page == left.page && outline[3].offset == left.targetOffset)
+                check(book.sectionAt(right.page, boundary - 1)?.title == "Chapter 1: The Lighthouse")
+                check(book.sectionAt(right.page, boundary)?.title == "The top landing")
+                val phrases = listOf("From the top landing", "The precise ledger target.")
+                targets.zip(phrases).forEach { (target, phrase) ->
+                    val offset = checkNotNull(target.targetOffset)
+                    check(offset > 0 && book.text(target.page).substring(offset).trimStart().startsWith(phrase))
+                }
+            }
+        }
+    }
+
+    private fun verifyEPUBGlossary(folder: File) {
+        for (variant in listOf("", "-vertical", "-fixed")) {
+            val fixture = File(folder, "glossary$variant.epub")
+            context.assets.open("mobile-epub-glossary$variant.epub").use { input ->
+                fixture.outputStream().use { input.copyTo(it) }
+            }
+            (NativeDocument.open(fixture) as Epub).use { document ->
+                val entries = document.glossary
+                check(entries.map(EpubGlossaryEntry::term) == listOf("Tide Ledger", "Harbor Register", "Sounding"))
+                check(entries[0].definition == "A daily record of the tides.\nKept at the harbor.")
+                check(entries[1].definition == entries[0].definition)
+                check(entries[2].definition == "A measurement of water depth.")
+                check(entries.all { it.page == 1 })
+                check(document.fixedSheets.isNotEmpty() == (variant == "-fixed"))
+                if (variant == "-vertical") {
+                    check(document.writing(1) == EpubWriting.RIGHT)
+                    check(document.text(1).startsWith("Tide Ledger", checkNotNull(entries[0].offset)))
+                    check(document.text(1).startsWith("A measurement of water depth.", checkNotNull(entries[2].offset)))
+                }
+            }
+        }
+    }
+
+    private fun verifyEPUBInlineLinks(folder: File) {
+        val file = File(folder, "epub-inline-links.epub")
+        context.assets.open("mobile-epub-links.epub").use { input ->
+            file.outputStream().use { input.copyTo(it) }
+        }
+        NativeDocument.open(file).use { document ->
+            val book = document as Epub
+            val links = book.links(0)
+            val firstPage = book.text(0)
+            check(links.map { firstPage.substring(it.start, it.end) } ==
+                listOf("Jump to the ledger entry", "Read note one")) { links.toString() }
+            val figure = book.illustrations(0).single()
+            check(figure.description == "港口图 & 潮汐")
+            check(figure.offset in links.first().end until links.last().start)
+            val bitmap = checkNotNull(book.illustrationBitmap(figure.resource))
+            check(bitmap.getPixel(1, 1) and 0xFFFFFF == 0x2d6c6a)
+            bitmap.recycle()
+            val chapter = checkNotNull(links.first().target)
+            check(chapter > 1 && book.text(chapter).contains("The precise ledger target."))
+            val match = ReaderOcr.search(book, emptyMap(), "the precise ledger target.").single()
+            check(match.page == chapter && !match.fromOcr)
+            val offset = checkNotNull(match.offset)
+            check(offset == book.text(chapter).indexOf("The precise ledger target.") && offset > 0)
+            check(links.first().targetOffset == offset)
+            check(links.last().note == "Original footnote text from outside the reading order.")
+            check((0 until book.pageCount).none { book.text(it).contains('\u2060') })
+        }
+    }
+
+    private fun verifyVerticalEPUB(folder: File) {
+        val cascade = File(folder, "epub-vertical-cascade.epub")
+        context.assets.open("mobile-vertical-cascade.epub").use { input ->
+            cascade.outputStream().use { input.copyTo(it) }
+        }
+        (NativeDocument.open(cascade) as Epub).use { book ->
+            check(book.writing(0) == EpubWriting.RIGHT) { "The body direction ignores the important parent rule" }
+            val page = book.text(0)
+            val combined = book.verticalSpans(0).filter { it.ruby == null }.map { page.substring(it.start, it.end) }
+            check(combined == listOf("12", "56") && "34" in page && "78" in page) {
+                "Expected direct-child and descendant text-combine matches: $combined"
+            }
+            check(book.writing(checkNotNull(book.pageAtChapterStart(1))) == EpubWriting.LEFT)
+            val mixed = checkNotNull(book.pageAtChapterStart(2))
+            check(book.writing(mixed) == EpubWriting.HORIZONTAL && "Horizontal chapter text." in book.text(mixed))
+        }
+        val file = File(folder, "epub-vertical.epub")
+        context.assets.open("mobile-vertical.epub").use { input ->
+            file.outputStream().use { input.copyTo(it) }
+        }
+        (NativeDocument.open(file) as Epub).use { book ->
+            check(book.rightToLeft)
+            check(book.writing(0) == EpubWriting.RIGHT)
+            val left = checkNotNull(book.pageAtChapterStart(1))
+            check(book.writing(left) == EpubWriting.LEFT)
+            val page = book.text(0)
+            val spans = book.verticalSpans(0)
+            check(spans.map { page.substring(it.start, it.end) to it.ruby } ==
+                listOf("潮汐" to "ちょうせき", "12" to null)) { spans.toString() }
+            check(!page.contains("ちょうせき"))
+            val links = book.links(0)
+            val match = ReaderOcr.search(book, emptyMap(), "The precise ledger target.").single()
+            check(match.excerpt.contains("The precise ledger target."))
+            val offset = checkNotNull(match.offset)
+            check(offset > 0 && book.text(match.page).substring(offset).startsWith("The precise ledger target."))
+            check(links.first().target == match.page && links.first().targetOffset == offset)
+            check(links.last().note == "Original footnote text from outside the reading order.")
+            val view = verticalPublicationHTML(page, book.writing(0), spans, links, book.illustrations(0),
+                { "/book/image.png" }, "#000000", "#ffffff", "#ffdaa6", "serif", 21, 7, 25, false)
+            check("writing-mode:vertical-rl" in view && "<ruby><span data-source=\"" in view && "潮汐</span><rt>ちょうせき</rt></ruby>" in view)
+            check("class=\"upright\">12</span>" in view)
+            val number = spans.single { it.ruby == null }.start
+            val marked = verticalPublicationHTML(page, book.writing(0), spans, links, book.illustrations(0),
+                { "/book/image.png" }, "#000000", "#ffffff", "#ffdaa6", "serif", 21, 7, 25, false,
+                marks = listOf(TextHighlight(0, number, number + 1, "1")))
+            check("<span class=\"upright-group\"><span data-source=\"$number\" class=\"mark\">1</span>" +
+                "<span data-source=\"${number + 1}\">2</span></span>" in marked)
+            val selected = verticalPublicationHTML(page, book.writing(0), spans, links, book.illustrations(0),
+                { "/book/image.png" }, "#000000", "#ffffff", "#ffdaa6", "serif", 21, 7, 25, false,
+                marks = listOf(TextHighlight(0, number, number + 1, "1")),
+                searchMatches = listOf(TextHighlight(0, number + 1, number + 2, "2")))
+            check("class=\"mark\">1</span><span data-source=\"${number + 1}\" class=\"search\">2</span>" in selected)
+            check("港口图 &amp; 潮汐" in view)
+            check("a { color:#ffdaa6; text-decoration:underline; }" in view)
+        }
+        verifyVerticalPaginationCompatibility(folder)
+    }
+
+    private fun verticalBoundaryFixture(): ByteArray {
+        val first = "海".repeat(1299)
+        val between = "風".repeat(1297)
+        return uniqueEpubFixture("mobile-vertical.epub") { path, bytes ->
+            if (path != "EPUB/chapter-1.xhtml") bytes else {
+                val root = bytes.toString(Charsets.UTF_8).substringBefore("<body")
+                (root + "<body class=\"right-columns\">" + first + "<ruby>潮汐<rt>ちょうせき</rt></ruby>" +
+                    between + "<span class=\"tcy\">12</span>終</body></html>").toByteArray()
+            }
+        }
+    }
+
+    private fun verifyVerticalPaginationCompatibility(folder: File) {
+        val name = "vertical-pagination.db"
+        val directory = File(folder, "vertical-pagination")
+        val expected = "海".repeat(1299) + "潮汐" + "風".repeat(1297) + "12終"
+        val oldId = Library(targetContext, name, directory).use { store ->
+            val legacy = store.importBook("Legacy ruby.epub", verticalBoundaryFixture().inputStream())
+            store.setPosition(legacy.id, 1, 0, reopened = true)
+            store.saveMark(legacy.id, 1, "Original annotation", 0)
+            NativeDocument.open(store.file(legacy)).use { document ->
+                val text = checkNotNull(document.text(1))
+                check(text.startsWith("汐"))
+                store.saveHighlight(legacy.id, 1, 0, 1, text)
+            }
+            legacy.id
+        }
+        android.database.sqlite.SQLiteDatabase.openDatabase(targetContext.getDatabasePath(name).path, null,
+            android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
+            restoreLegacyTable(db, "books", mapOf(
+                "keep_vertical_runs" to "keep_vertical_runs INTEGER NOT NULL DEFAULT 0",
+                "reading_page_count" to "reading_page_count INTEGER",
+                "continue_visibility_selected" to "continue_visibility_selected INTEGER NOT NULL DEFAULT 0",
+                "original_title" to "original_title TEXT",
+                "author_edited" to "author_edited INTEGER NOT NULL DEFAULT 0",
+                "reading_layout_override" to "reading_layout_override TEXT"
+            ))
+            db.version = 22
+        }
+        val newId = Library(targetContext, name, directory).use { store ->
+            store.importBook("Vertical ruby.epub", verticalBoundaryFixture().inputStream()).id
+        }
+        val previewIds = Library(targetContext, name, directory).use { store ->
+            listOf(false, true).associateWith { keepVerticalRuns ->
+                val file = File(folder, "vertical-preview-$keepVerticalRuns.epub").apply { writeBytes(verticalBoundaryFixture()) }
+                NativeDocument.open(file, keepVerticalRunsTogether = keepVerticalRuns).use { preview ->
+                    val expectedText = if (keepVerticalRuns) "潮汐" else "汐"
+                    check(checkNotNull(preview.text(1)).startsWith(expectedText))
+                    val position = ReaderOrigin(1, 0, continuousFraction = .25f)
+                    file.inputStream().use {
+                        store.importPreview(file.name, it, preview, 1, 0, TextEncoding.AUTOMATIC, position).id
+                    }
+                }
+            }
+        }
+        Library(targetContext, name, directory).use { store ->
+            val books = store.books().associateBy { it.id }
+            val legacy = books.getValue(oldId)
+            check(!legacy.keepVerticalRunsTogether && legacy.page == 1 && legacy.sourceOffset == 0)
+            check(legacy.readingPageCount == null)
+            check(store.marks(oldId).single() == PageMark(1, "Original annotation", 0))
+            NativeDocument.open(store.file(legacy), legacy).use { document ->
+                val text = checkNotNull(document.text(legacy.page))
+                check(text.startsWith("汐") && store.highlights(oldId).single().matches(text))
+            }
+            for ((keepVerticalRuns, id) in previewIds) {
+                val promoted = books.getValue(id)
+                check(promoted.keepVerticalRunsTogether == keepVerticalRuns)
+                check(promoted.page == 1 && promoted.sourceOffset == 0)
+                check(store.readerViewport(id, 1, 0)?.continuousFraction == .25f)
+                NativeDocument.open(store.file(promoted), promoted).use { document ->
+                    val expectedText = if (keepVerticalRuns) "潮汐" else "汐"
+                    check(checkNotNull(document.text(promoted.page)).startsWith(expectedText))
+                }
+            }
+            val modern = books.getValue(newId)
+            check(modern.keepVerticalRunsTogether)
+            (NativeDocument.open(store.file(modern), modern) as Epub).use { document ->
+                val end = checkNotNull(document.pageAtChapterStart(1))
+                check((0 until end).joinToString("") { document.text(it) } == expected)
+                check(document.text(1).startsWith("潮汐"))
+                check(document.verticalSpans(1).single() == EpubVerticalSpan(0, 2, "ちょうせき"))
+                check(document.text(2) == "12終")
+                check(document.verticalSpans(2).single() == EpubVerticalSpan(0, 2))
+            }
+            store.saveReaderViewport(oldId, ReaderOrigin(1, 0, continuousTextOffset = 2, continuousFraction = .25f))
+            store.markFinished(oldId)
+            check(store.startReread(oldId))
+            store.setPosition(oldId, 1, 0, reopened = true)
+            (NativeDocument.open(store.file(legacy), legacy) as Epub).use { before ->
+                check(before.hasSplitVerticalRuns)
+                (NativeDocument.open(store.file(legacy), legacy.copy(keepVerticalRunsTogether = true)) as Epub).use { after ->
+                    check(!after.hasSplitVerticalRuns)
+                    val invalid = TextHighlight(1, 1, 2, "X")
+                    store.saveHighlight(oldId, invalid.page, invalid.start, invalid.end, "XX")
+                    check(runCatching { store.upgradeVerticalPagination(oldId, before, after) }.isFailure)
+                    check(!store.books().single { it.id == oldId }.keepVerticalRunsTogether)
+                    check(store.marks(oldId).single() == PageMark(1, "Original annotation", 0))
+                    store.deleteHighlight(oldId, invalid)
+                    val moved = store.upgradeVerticalPagination(oldId, before, after)
+                    check(moved.keepVerticalRunsTogether && moved.page == 1 && moved.sourceOffset == 1)
+                    check(moved.readingPageCount == after.pageCount)
+                    check(store.marks(oldId).single() == PageMark(1, "Original annotation", 1))
+                    check(store.highlights(oldId).single().matches(after.text(1)))
+                    check(store.upgradeVerticalPagination(oldId, before, after) == moved)
+                }
+            }
+            check(store.cancelReread(oldId))
+            val restored = store.books().single { it.id == oldId }
+            check(restored.keepVerticalRunsTogether && restored.page == 1 && restored.sourceOffset == 1)
+            val viewport = checkNotNull(store.readerViewport(oldId, restored.page, restored.sourceOffset))
+            check(viewport.continuousTextOffset == 3 && viewport.continuousFraction == null)
+        }
+    }
+
+    private fun verifyEpub(name: String, folder: File) {
+        Library(targetContext, name, folder).use { library ->
+            val book = context.assets.open("harbor-notes.epub").use { library.importBook("RENAMED.txt", it) }
+            check(book.format == "EPUB" && book.title.startsWith("Harbor Notes") && book.author.isNotEmpty())
+            NativeDocument.open(library.file(book)).use { document ->
+                check(document.pageCount == 2)
+                check(document.text(0)?.contains("The Lighthouse") == true)
+                check(document.text(1)?.contains("The Tide Ledger") == true)
+                check(document.sectionAt(0)?.title?.contains("The Lighthouse") == true)
+                check(document.sectionAt(1)?.title?.contains("The Tide Ledger") == true)
+                check(document.sectionAt(-1) == null)
+            }
+            val styled = context.assets.open("mobile-epub-emphasis.epub").use {
+                library.importBook("mobile-epub-emphasis.epub", it)
+            }
+            NativeDocument.open(library.file(styled), styled).use { document ->
+                val bold = (0 until document.pageCount).mapNotNull { page ->
+                    val text = checkNotNull(document.text(page))
+                    val fragments = document.emphasis(page).filter { it.style == android.graphics.Typeface.BOLD }
+                        .map { text.substring(it.start, it.end) }
+                    fragments.firstOrNull { it.contains("Bold start") || it.contains("lantern") || it.contains("Bold end") }
+                }
+                check(bold.size >= 2)
+                check(bold.joinToString("") == "Bold start " + "lantern ".repeat(200) + "Bold end")
+                val page = (0 until document.pageCount).single { document.text(it)?.contains("Harbor italic Daybreak") == true }
+                val text = checkNotNull(document.text(page))
+                val emphasis = document.emphasis(page).associate { text.substring(it.start, it.end) to it.style }
+                check(emphasis["Harbor italic"] == android.graphics.Typeface.ITALIC)
+                check(emphasis.keys.none { "Daybreak" in it })
+                val styledText = (0 until document.pageCount).flatMap { index ->
+                    val body = checkNotNull(document.text(index))
+                    document.emphasis(index).map { body.substring(it.start, it.end).trim() to it.style }
+                }
+                check("CSS weight" to android.graphics.Typeface.BOLD in styledText)
+                check("Inline tilt" to android.graphics.Typeface.ITALIC in styledText)
+                check("Later sheet" to android.graphics.Typeface.BOLD in styledText)
+                check("Later style" to android.graphics.Typeface.ITALIC in styledText)
+                check(styledText.none { "CSS reset" in it.first })
+                val epub = document as Epub
+                val link = (0 until epub.pageCount).flatMap(epub::links).single()
+                val target = checkNotNull(epub.text(checkNotNull(link.target)))
+                val linkPage = (0 until epub.pageCount).single { epub.text(it)?.contains("Return to reset") == true }
+                val illustration = epub.illustrations(linkPage).single()
+                check(illustration.offset < checkNotNull(epub.text(linkPage)).indexOf("Return to reset"))
+                check(target.substring(checkNotNull(link.targetOffset)).trimStart().startsWith("CSS reset"))
+                check(document.sectionAt(page)?.title?.contains("The Lighthouse") == true)
+            }
+        }
+    }
+
+    private fun verifyEPUBReimportRestoresMissingOriginal() {
+        val name = "epub-reimport-${UUID.randomUUID()}.db"
+        val folder = File(targetContext.cacheDir, name)
+        val original = context.assets.open("harbor-notes.epub").use { it.readBytes() }
+        try {
+            Library(targetContext, name, folder).use { library ->
+                val book = library.importBook("Original.epub", original.inputStream())
+                library.setPosition(book.id, 1, reopened = true, readingPageCount = 2)
+                library.saveMark(book.id, 1, "Retained note")
+                val expected = library.books().single()
+                val stored = library.file(expected)
+                check(stored.delete())
+                check(library.importBook("Renamed.pdf", original.inputStream()) == expected)
+                check(stored.readBytes().contentEquals(original))
+                check(folder.listFiles()?.none { it.name.endsWith(".partial") } == true)
+            }
+            Library(targetContext, name, folder).use { reopened ->
+                val book = reopened.books().single()
+                check(book.page == 1 && book.readingPageCount == 2)
+                check(reopened.marks(book.id).single().note == "Retained note")
+                check(reopened.file(book).readBytes().contentEquals(original))
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun verifyStructuredFormats(name: String, folder: File) {
+        val fixtures = mapOf("fb2" to "FB2", "fb2.zip" to "FB2ZIP", "html" to "HTML", "docx" to "DOCX", "odt" to "ODT")
+        Library(targetContext, name, folder).use { library ->
+            for ((extension, label) in fixtures) {
+                val asset = "harbor-notes.$extension"
+                val book = context.assets.open(asset).use { library.importBook(asset, it) }
+                check(book.format == label.replace("FB2ZIP", "FB2") && book.title == "Harbor Notes") {
+                    "Unexpected metadata for $asset: ${book.format}, ${book.title}"
+                }
+                if (label != "HTML") check(book.author == "SeaReader Test Library")
+                NativeDocument.open(library.file(book)).use { doc ->
+                    val chapters = (0 until doc.pageCount).mapNotNull { page -> doc.pageTitle(page)?.takeIf { it.isNotBlank() } }
+                    val text = (0 until doc.pageCount).joinToString("\n") { doc.text(it).orEmpty() }
+                    check(chapters.size == 2 && text.contains("marker $label", ignoreCase = true)) {
+                        "Missing chapter or readable text for $asset: $chapters"
+                    }
+                    check(text.indexOf(chapters.first()) in 0 until text.indexOf(chapters.last()))
+                    check(!text.contains("<w:") && !text.contains("<section"))
+                }
+            }
+        }
+    }
+
+    private fun verifyWordDocumentHeadings(name: String, folder: File) {
+        val namespaces = listOf(
+            "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+            "http://purl.oclc.org/ooxml/wordprocessingml/main",
+        )
+        Library(targetContext, name, folder).use { library ->
+            for (namespace in namespaces) {
+                val archive = ByteArrayOutputStream()
+                ZipOutputStream(archive).use { output ->
+                    val parts = mapOf(
+                        "[Content_Types].xml" to """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>""",
+                        "word/styles.xml" to """
+                            <w:styles xmlns:w="$namespace">
+                              <w:style w:type="paragraph" w:styleId="CustomA"><w:name w:val="Heading 1"/></w:style>
+                              <w:style w:type="paragraph" w:styleId="CustomB"><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>
+                            </w:styles>
+                        """.trimIndent(),
+                        "word/document.xml" to """
+                            <w:document xmlns:w="$namespace"><w:body>
+                              <w:p><w:pPr><w:pStyle w:val="CustomA"/></w:pPr><w:r><w:t>First custom heading</w:t></w:r></w:p>
+                              <w:p><w:r><w:t xml:space="preserve">Kept </w:t></w:r><w:del><w:r><w:delText>Deleted revision</w:delText></w:r></w:del><w:ins><w:r><w:t>first paragraph.</w:t></w:r></w:ins></w:p>
+                              <w:p><w:pPr><w:pStyle w:val="CustomB"/></w:pPr><w:r><w:t>Second custom heading</w:t></w:r></w:p>
+                              <w:p><w:r><w:t>Second marker</w:t><w:tab/><w:t>after tab</w:t><w:br/><w:t>end.</w:t></w:r></w:p>
+                            </w:body></w:document>
+                        """.trimIndent(),
+                    )
+                    for ((path, value) in parts) {
+                        output.putNextEntry(ZipEntry(path))
+                        output.write(value.toByteArray(Charsets.UTF_8))
+                        output.closeEntry()
+                    }
+                }
+                val book = archive.toByteArray().inputStream().use { library.importBook("Word Headings QA.docx", it) }
+                check(book.format == "DOCX")
+                NativeDocument.open(library.file(book), book).use { document ->
+                    check(document.pageCount == 2)
+                    check(document.contents().map { it.title } == listOf("First custom heading", "Second custom heading"))
+                    check(document.text(0)?.contains("Kept first paragraph.") == true)
+                    check(document.text(0)?.contains("Deleted revision") == false)
+                    check(document.text(1)?.contains("Second marker\tafter tab\nend.") == true)
+                }
+            }
+        }
+    }
+
+    private fun verifyOpenDocumentVisibleText(name: String, folder: File) {
+        Library(targetContext, name, folder).use { library ->
+            val asset = "mobile-odt-visible-text.odt"
+            val book = context.assets.open(asset).use { library.importBook(asset, it) }
+            check(book.format == "ODT" && book.author == "SeaReader Test Library")
+            NativeDocument.open(library.file(book), book).use { document ->
+                check(document.pageCount == 2)
+                check(document.contents().map { it.title } == listOf("Chapter 1: The Lighthouse", "Chapter 2: The Tide Ledger"))
+                check(document.text(1)?.contains("ODT visible alpha1  omega.") == true)
+                check((0 until document.pageCount).none { document.text(it)?.contains("Hidden") == true })
+                val quote = "ODT visible alpha"
+                val oldBody = "Hidden annotation " + quote
+                library.saveHighlight(book.id, 2, oldBody.indexOf(quote), oldBody.length, oldBody)
+                library.saveHighlightNote(book.id, library.highlightEntries(book.id).single(), "Retained ODT note")
+                library.saveHighlight(book.id, 8, 0, 3, "the")
+                library.repairOpenDocumentHighlights(book.id, document)
+                val repaired = library.highlightEntries(book.id)
+                val moved = repaired.single { it.quote == quote }
+                check(moved.start.page == 1 && moved.start.matches(checkNotNull(document.text(1))))
+                check(moved.note == "Retained ODT note")
+                check(repaired.single { it.quote == "the" }.start.page == 8)
+                library.repairOpenDocumentHighlights(book.id, document)
+                check(library.highlightEntries(book.id) == repaired)
+            }
+        }
+    }
+
+    private fun verifyFB2Illustrations(name: String, folder: File) {
+        Library(targetContext, name, folder).use { library ->
+            val baseline = context.assets.open("mobile-cover.fb2").use {
+                library.importBook("mobile-cover.fb2", it)
+            }
+            val expected = NativeDocument.open(library.file(baseline)).use { doc ->
+                (0 until doc.pageCount).map { doc.pageTitle(it) to doc.text(it) }
+            }
+            for (asset in listOf("mobile-illustrated.fb2", "mobile-illustrated.fb2.zip")) {
+                val book = context.assets.open(asset).use { library.importBook(asset, it) }
+                NativeDocument.open(library.file(book)).use { doc ->
+                    val pages = 0 until doc.pageCount
+                    check(pages.map { doc.pageTitle(it) to doc.text(it) } == expected)
+                    val figures = pages.flatMap { page ->
+                        doc.illustrations(page).map { page to it }
+                    }
+                    check(figures.map { it.second.description } == listOf("行内插画", "港口插画"))
+                    val (page, inline) = figures.first()
+                    val paragraph = doc.text(page).orEmpty()
+                    check(paragraph.substring(inline.offset).startsWith("marker FB2-cover"))
+                    for ((_, figure) in figures) {
+                        val bitmap = checkNotNull(doc.illustrationBitmap(figure.resource))
+                        check(bitmap.width > 0 && bitmap.height > 0)
+                        bitmap.recycle()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun verifyFixedPageFormats(name: String, folder: File) {
+        Library(targetContext, name, folder).use { library ->
+            val comic = context.assets.open("harbor-notes.cbz").use { library.importBook("comic.cbz", it) }
+            check(comic.format == "CBZ" && comic.title == "Harbor Notes" && comic.author == "SeaReader Test Library")
+            NativeDocument.open(library.file(comic)).use { doc ->
+                check(doc.pageCount == 3 && doc.text(0) == null)
+                val expected = listOf(android.graphics.Color.rgb(45, 108, 106), android.graphics.Color.rgb(171, 101, 47),
+                    android.graphics.Color.rgb(58, 119, 132))
+                for ((page, accent) in expected.withIndex()) {
+                    val image = checkNotNull(doc.render(page, 624))
+                    check(image.getPixel(4, 4) == accent) { "Wrong natural page order for CBZ: $page" }
+                    image.recycle()
+                }
+            }
+            val replicaBytes = context.assets.open("harbor-notes.azw4").use { it.readBytes() }
+            val replica = library.importBook("sample.azw4", replicaBytes.inputStream())
+            check(replica.format == "AZW4" && replica.title == "Soundings at Low Tide")
+            val replicaCache = File(folder, "replica-cache").apply { check(mkdir()) }
+            val replicaMark = NativeDocument.open(library.file(replica), replica, outlineCache = replicaCache).use { doc ->
+                check(doc.pageCount == 2 && doc.text(0) == null)
+                check(doc.navigationContents == listOf(
+                    NativeDocument.ContentsEntry(0, "Start of the harbor"),
+                    NativeDocument.ContentsEntry(1, "Named end of the harbor", depth = 1)
+                )) { doc.navigationContents }
+                val pdf = checkNotNull(doc.pdfSource)
+                val hits = checkNotNull(AndroidPdfSearch.find(pdf, "AZW4 2", mapOf(0 to "OCR-only phrase"),
+                    targetContext.cacheDir)).hits
+                check(hits.single().let { it.page == 1 && !it.fromOcr && it.bounds.isNotEmpty() }) { hits }
+                val word = checkNotNull(AndroidPdfSearch.find(pdf, "Print", emptyMap(), targetContext.cacheDir))
+                    .hits.first().bounds.first()
+                val point = PointF(word.centerX(), word.centerY())
+                val selected = checkNotNull(AndroidPdfSearch.select(pdf, 0, point, point, targetContext.cacheDir))
+                check(selected.text == "Print" && selected.bounds.any { it.contains(point.x, point.y) }) { selected }
+                val ocr = checkNotNull(AndroidPdfSearch.find(pdf, "OCR-only phrase", mapOf(0 to "OCR-only phrase"),
+                    targetContext.cacheDir)).hits
+                check(ocr.single().let { it.page == 0 && it.fromOcr && it.bounds.isEmpty() }) { ocr }
+                val pages = (0 until doc.pageCount).map { page ->
+                    val image = checkNotNull(doc.render(page, 612))
+                    check(image.width == 612 && image.height == 792)
+                    val pixels = IntArray(image.width * image.height)
+                    image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+                    image.recycle()
+                    check(pixels.any { it != android.graphics.Color.WHITE })
+                    pixels.contentHashCode()
+                }
+                check(pages.distinct().size == 2)
+                PdfHighlight(0, selected.text, selected.bounds, note = "Keep the first reading", style = PdfMarkStyle.MINT)
+            }
+            check(replicaCache.listFiles().orEmpty().isEmpty())
+            val encrypted = replicaBytes.copyOf()
+            val palmDoc = java.nio.ByteBuffer.wrap(encrypted).getInt(78)
+            encrypted[palmDoc + 13] = 1
+            val error = runCatching { library.importBook("protected.azw4", encrypted.inputStream()) }.exceptionOrNull()
+            check((error as? DocumentReadFailure)?.messageResource == R.string.kindle_drm)
+
+            val comicText = ReaderOcr.recognize(library.file(comic), 2)
+            check(comicText.contains("WATER NOTES", ignoreCase = true)) { "CBZ OCR: $comicText" }
+            val replicaText = ReaderOcr.recognize(library.file(replica), 1)
+            check(replicaText.contains("Print Replica marker AZW4 2", ignoreCase = true)) { "AZW4 OCR: $replicaText" }
+            library.saveOcr(comic.id, 2, comicText)
+            library.saveOcr(replica.id, 1, replicaText)
+            library.setPosition(comic.id, 2)
+            library.setPosition(replica.id, 1)
+            val baseline = ReadingExchange.export(library)
+            library.savePdfHighlight(replica.id, replicaMark)
+            val exported = ReadingExchange.export(library)
+            check(exported.omitted == baseline.omitted)
+            check(library.file(replica).readBytes().contentEquals(replicaBytes))
+            val plan = ReadingExchange.prepare(exported.bytes.inputStream(), library)
+            check(plan.changes.single { it.id == comic.id }.page == 2)
+            val comicChange = plan.changes.single { it.id == comic.id }
+            val replicaChange = plan.changes.single { it.id == replica.id }
+            check(replicaChange.page == 1)
+            check(replicaChange.pdfHighlights.single() == replicaMark)
+            if (keepExchangeFixture) {
+                File(targetContext.cacheDir, "azw4-highlight-android.json").writeBytes(exported.bytes)
+                for (platform in listOf("ios", "macos")) {
+                    val incoming = File(targetContext.cacheDir, "azw4-highlight-$platform.json")
+                    if (!incoming.isFile) continue
+                    val imported = incoming.inputStream().use { ReadingExchange.prepare(it, library) }
+                        .changes.single { it.id == replica.id }
+                    check(imported.pdfHighlights.single() == replicaMark) { platform }
+                    library.applyExchange(listOf(imported, imported))
+                    check(library.pdfHighlights(replica.id).single() == replicaMark) { platform }
+                    println("PASS: AZW4 annotation read back from $platform")
+                }
+            }
+            library.deletePdfHighlight(replica.id, replicaMark)
+            check(comicChange.recognized == mapOf(2 to comicText))
+            check(replicaChange.recognized == mapOf(1 to replicaText))
+            library.saveOcr(comic.id, 2, "")
+            library.saveOcr(replica.id, 1, "本机校对")
+            library.applyExchange(plan.changes)
+            Library(targetContext, name, folder).use { reopened ->
+                NativeDocument.open(reopened.file(comic)).use { doc ->
+                    ReaderOcr.search(doc, reopened.recognizedPages(comic.id), "water notes").single().let { hit ->
+                        check(hit.page == 2 && hit.fromOcr && hit.excerpt.contains("water notes", ignoreCase = true))
+                    }
+                }
+                val saved = reopened.pdfHighlights(replica.id, 0).single()
+                check(saved.quote == "Print" && saved.style == PdfMarkStyle.MINT && saved.note == "Keep the first reading")
+                NativeDocument.open(reopened.file(replica)).use { doc ->
+                    ReaderOcr.search(doc, reopened.recognizedPages(replica.id), "本机校对").single().let { hit ->
+                        check(hit.page == 1 && hit.fromOcr && hit.excerpt.contains("本机校对", ignoreCase = true))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun verifyOriginalCovers(name: String, folder: File) {
+        val ids = mutableListOf<String>()
+        Library(targetContext, name, folder).use { library ->
+            for (filename in listOf("mobile-cover-v2.epub", "mobile-cover-v3.epub", "harbor-notes.cbz", "mobile-cover.fb2", "mobile-cover.fb2.zip",
+                         "mobile-cover.mobi", "mobile-cover.azw3", "mobile-cover-hybrid.mobi")) {
+                val book = context.assets.open(filename).use { library.importBook(filename, it) }
+                val cover = checkNotNull(library.coverFile(book))
+                val image = checkNotNull(android.graphics.BitmapFactory.decodeFile(cover.path))
+                check(maxOf(image.width, image.height) <= 256 && image.width < image.height)
+                check(image.getPixel(1, 1) == android.graphics.Color.rgb(45, 108, 106))
+                image.recycle()
+                ids.add(book.id)
+            }
+            for (filename in listOf("harbor-notes.pdf", "harbor-notes.azw4")) {
+                val book = context.assets.open(filename).use { library.importBook(filename, it) }
+                val cover = checkNotNull(library.coverFile(book))
+                val image = checkNotNull(android.graphics.BitmapFactory.decodeFile(cover.path))
+                check(maxOf(image.width, image.height) == 256)
+                NativeDocument.open(library.file(book), book).use { document ->
+                    fun matches(page: Int): Boolean {
+                        val rendered = checkNotNull(document.render(page, 256))
+                        val expected = android.graphics.Bitmap.createScaledBitmap(rendered, image.width, image.height, true)
+                        return try { image.sameAs(expected) } finally {
+                            if (expected !== rendered) expected.recycle()
+                            rendered.recycle()
+                        }
+                    }
+                    check(matches(0) && !matches(1))
+                }
+                image.recycle()
+                ids.add(book.id)
+            }
+            for (filename in listOf("harbor-notes.epub", "mobile-cover-missing.fb2", "mobile-cover-missing.mobi")) {
+                val withoutCover = context.assets.open(filename).use { library.importBook(filename, it) }
+                check(library.coverFile(withoutCover) == null && !library.canShowOriginalCover(withoutCover))
+                NativeDocument.open(library.file(withoutCover), withoutCover).use { check(it.pageCount > 0) }
+            }
+        }
+        Library(targetContext, name, folder).use { reopened ->
+            for (id in ids) {
+                val book = reopened.books().single { it.id == id }
+                val cover = checkNotNull(reopened.coverFile(book))
+                val before = cover.lastModified()
+                check(reopened.coverFile(book) == cover && cover.lastModified() == before)
+            }
+        }
+    }
+
+    private fun verifyKindleGenIllustration(doc: NativeDocument) {
+        val figures = (0 until doc.pageCount).flatMap { doc.illustrations(it) }
+        check(figures.size == 1) { "${doc.format} KindleGen image references: $figures" }
+        val bitmap = checkNotNull(doc.illustrationBitmap(figures.single().resource))
+        try {
+            check(bitmap.width == 420 && bitmap.height == 420) { "${doc.format}: ${bitmap.width}×${bitmap.height}" }
+            val center = bitmap.getPixel(200, 200)
+            check(kotlin.math.abs(android.graphics.Color.red(center) - 217) <= 3 &&
+                kotlin.math.abs(android.graphics.Color.green(center) - 78) <= 3 &&
+                kotlin.math.abs(android.graphics.Color.blue(center) - 89) <= 3)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun verifyKindleIllustrations(name: String, folder: File) {
+        Library(targetContext, name, folder).use { library ->
+            for ((filename, original) in listOf(
+                "mobile-illustrated.mobi" to "Café — AAAAAA X",
+                "mobile-illustrated.azw3" to "Réadable KF8 fragment 1",
+                "mobile-svg-illustrated.azw3" to "Réadable KF8 fragment 1"
+            )) {
+                val book = context.assets.open(filename).use { library.importBook(filename, it) }
+                NativeDocument.open(library.file(book), book).use { doc ->
+                    val illustrated = (0 until doc.pageCount).single { doc.illustrations(it).isNotEmpty() }
+                    val figure = doc.illustrations(illustrated).single()
+                    val body = checkNotNull(doc.text(illustrated))
+                    check(figure.description == "Harbor diagram" && figure.textLength == 1)
+                    check(body.substring(0, figure.offset).contains(original))
+                    check(body.substring(figure.offset + figure.textLength).contains("After illustration"))
+                    val image = checkNotNull(doc.illustrationBitmap(figure.resource))
+                    check(image.getPixel(1, 1) == android.graphics.Color.rgb(45, 108, 106))
+                    image.recycle()
+                    check(doc.navigationContents.size == 2)
+                    if (filename == "mobile-svg-illustrated.azw3") {
+                        val emphasis = doc.emphasis(illustrated).associate { body.substring(it.start, it.end) to it.style }
+                        check(emphasis["After"] == android.graphics.Typeface.BOLD)
+                        check(emphasis["illustration"] == android.graphics.Typeface.ITALIC)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun verifyLegacyKindle(name: String, folder: File) {
+        Library(targetContext, name, folder).use { library ->
+            val mobi = context.assets.open("harbor-legacy.mobi").use { library.importBook("harbor-legacy.mobi", it) }
+            check(mobi.format == "MOBI" && mobi.title == "Harbor dispatch")
+            NativeDocument.open(library.file(mobi)).use { doc ->
+                check(doc.pageCount == 2)
+                check(doc.contents() == listOf(NativeDocument.ContentsEntry(0, "Départ du port"),
+                    NativeDocument.ContentsEntry(1, "Retour au port", 1))) { "NCX: ${doc.contents()}" }
+                check(doc.text(0)?.contains("Harbor dispatch") == true && doc.text(0)?.contains("Café — AAAAAA X") == true)
+                check(doc.text(1)?.contains("Harbor return") == true && doc.text(1)?.contains("Final entry.") == true)
+            }
+            val cached = mapOf(
+                "kindle-cp1252.mobi" to ("Libmobi test sample" to "This is a sample for testing libmobi project."),
+                "kindle-ncx.azw" to ("libmobi ncx test" to "Test chapter 2"),
+                "kindle-ncx.prc" to ("libmobi ncx test" to "Test chapter 2")
+            )
+            val bundled = context.assets.list("").orEmpty().toSet()
+            for ((filename, expected) in cached) {
+                if (filename !in bundled) continue
+                val book = context.assets.open(filename).use { library.importBook(filename, it) }
+                val expectedFormat = if (filename == "kindle-cp1252.mobi") "MOBI" else "AZW3"
+                check(book.format == expectedFormat && book.title == expected.first) {
+                    "$filename metadata: ${book.format}, ${book.title}"
+                }
+                NativeDocument.open(library.file(book)).use { doc ->
+                    if (filename == "kindle-cp1252.mobi") {
+                        check((0 until doc.pageCount).any { doc.text(it)?.contains(expected.second) == true }) {
+                            "$filename heading text not found"
+                        }
+                    } else {
+                        val entries = doc.contents()
+                        check(entries.map { it.depth } == listOf(0, 0, 1, 1)) { "$filename nested NCX: $entries" }
+                        val chapter = entries.single { it.title == "Test chapter 2" }
+                        check(doc.text(chapter.page)?.contains("Test page 2") == true) { "$filename wrong NCX target: $chapter" }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun verifyKf8(name: String, folder: File) {
+        Library(targetContext, name, folder).use { library ->
+            val styled = context.assets.open("mobile-styled-flow.azw3").use {
+                library.importBook("mobile-styled-flow.azw3", it)
+            }
+            NativeDocument.open(library.file(styled), styled).use { doc ->
+                val page = (0 until doc.pageCount).single { doc.text(it)?.contains("Beacon tide log") == true }
+                fun styles(word: String, at: Int = page): Int {
+                    val start = checkNotNull(doc.text(at)).indexOf(word)
+                    check(start >= 0) { "Missing $word on page $at" }
+                    return doc.emphasis(at).filter { it.start < start + word.length && it.end > start }
+                        .fold(android.graphics.Typeface.NORMAL) { style, span -> style or span.style }
+                }
+                check(styles("Beacon") == android.graphics.Typeface.BOLD_ITALIC)
+                check(styles("tide") == android.graphics.Typeface.NORMAL)
+                check(styles("log") == android.graphics.Typeface.BOLD)
+                val contents = doc.contents()
+                check(contents.map { it.title } == listOf("Départ à l’aube", "Retour au crépuscule"))
+                val target = contents.last().page
+                check(doc.text(target)?.startsWith("chapter anchor") == true)
+                check(styles("Before", target - 1) == android.graphics.Typeface.BOLD_ITALIC)
+                check(styles("chapter anchor", target) == android.graphics.Typeface.BOLD_ITALIC)
+                check(styles("Direct", target) == android.graphics.Typeface.NORMAL)
+                check(styles("Nested", target) == android.graphics.Typeface.ITALIC)
+                check(styles("Daybreak", target) == android.graphics.Typeface.NORMAL)
+                check((0 until doc.pageCount).none { doc.text(it)?.contains(".signal") == true })
+            }
+            val priority = context.assets.open("mobile-priority-flow.azw3").use {
+                library.importBook("mobile-priority-flow.azw3", it)
+            }
+            NativeDocument.open(library.file(priority), priority).use { doc ->
+                for ((word, expected) in listOf(
+                    "Réadable KF8 fragment 1" to setOf(Typeface.BOLD, Typeface.ITALIC),
+                    "InheritedRoot" to setOf(Typeface.ITALIC), "RootReset" to emptySet()
+                )) {
+                    val page = (0 until doc.pageCount).single { doc.text(it)?.contains(word) == true }
+                    val start = checkNotNull(doc.text(page)).indexOf(word)
+                    val spans = doc.emphasis(page).filter { it.start < start + word.length && it.end > start }
+                    val styles = spans.fold(Typeface.NORMAL) { flags, span -> flags or span.style }
+                    check(styles == expected.fold(Typeface.NORMAL) { flags, style -> flags or style }) { "$word: $spans" }
+                }
+                for ((word, style) in listOf("Priority" to Typeface.BOLD, "Author" to Typeface.BOLD,
+                    "TiltOnly" to Typeface.ITALIC, "WeightOnly" to Typeface.BOLD, "PlainChild" to null,
+                    "IDWeight" to Typeface.BOLD, "RepeatedClass" to Typeface.ITALIC,
+                    "ScreenOnly" to Typeface.BOLD, "AfterMedia" to Typeface.ITALIC,
+                    "LinkedScreen" to Typeface.BOLD, "InlineScreen" to Typeface.ITALIC, "InlinePrint" to null, "LinkedPrint" to null,
+                    "LinkedAgain" to Typeface.BOLD, "IndependentSheet" to Typeface.ITALIC,
+                    "InlineURL" to Typeface.ITALIC, "QuotedStyle" to Typeface.BOLD,
+                    "NestedRelay" to Typeface.BOLD, "DirectRelay" to Typeface.ITALIC, "OutsideRelay" to null)) {
+                    val page = (0 until doc.pageCount).single { doc.text(it)?.contains(word) == true }
+                    val start = checkNotNull(doc.text(page)).indexOf(word)
+                    val spans = doc.emphasis(page).filter { it.start < start + word.length && it.end > start }
+                    check(spans.map { it.style }.toSet() == setOfNotNull(style)) { "$word: $spans" }
+                }
+            }
+            val source = context.assets.open("harbor-reflow.azw3").use { it.readBytes() }
+            val book = library.importBook("harbor-reflow.azw3", source.inputStream())
+            check(book.format == "AZW3" && book.title == "Harbor KF8")
+            NativeDocument.open(library.file(book)).use { doc ->
+                val entries = doc.contents()
+                check(entries == listOf(NativeDocument.ContentsEntry(0, "Départ à l’aube"),
+                    NativeDocument.ContentsEntry(2, "Retour au crépuscule", 1))) { "KF8 NCX: $entries" }
+                check(doc.text(entries.first().page)?.contains("Réadable KF8 fragment 1") == true)
+                check(doc.text(entries.last().page)?.contains("Réadable KF8 fragment 2") == true)
+                check(doc.text(1)?.contains("Harbor dusk") == true)
+                check((0 until doc.pageCount).none { doc.text(it)?.contains("exclude-from-text") == true })
+            }
+            val hybridBytes = context.assets.open("harbor-hybrid.mobi").use { it.readBytes() }
+            val hybrid = library.importBook("harbor-hybrid.mobi", hybridBytes.inputStream())
+            check(hybrid.format == "AZW3")
+            NativeDocument.open(library.file(hybrid)).use { doc ->
+                val contents = doc.contents()
+                check(contents.map { it.title } == listOf("Départ à l’aube", "Retour au crépuscule"))
+                check(doc.text(contents.last().page)?.contains("Réadable KF8 fragment 2") == true)
+                check((0 until doc.pageCount).none { doc.text(it)?.contains("Legacy-only") == true })
+            }
+            library.writableDatabase.execSQL("UPDATE books SET format = 'MOBI' WHERE id = ?", arrayOf(hybrid.id))
+            val old = library.books().single { it.id == hybrid.id }
+            val savedPage = NativeDocument.open(library.file(old), old).use { legacy ->
+                check(legacy.format == "MOBI")
+                (0 until legacy.pageCount).first { legacy.text(it)?.contains("Legacy-only text.") == true }
+            }
+            check(savedPage == 1)
+            library.setPosition(old.id, savedPage)
+            library.saveMark(old.id, savedPage, "Saved before upgrade")
+            val duplicate = library.importBook("renamed-hybrid.mobi", hybridBytes.inputStream())
+            check(duplicate.id == old.id && duplicate.format == "MOBI" && duplicate.page == savedPage)
+            NativeDocument.open(library.file(duplicate), duplicate).use { restored ->
+                check(restored.text(duplicate.page)?.contains("Legacy-only text.") == true)
+                check(library.marks(duplicate.id).single() == PageMark(savedPage, "Saved before upgrade"))
+            }
+            val hybridDirectory = java.nio.ByteBuffer.wrap(hybridBytes)
+            val secondHeader = hybridDirectory.getInt(78 + 3 * 8)
+            hybridBytes[secondHeader + 13] = 1
+            val protected = runCatching { library.importBook("protected-hybrid.mobi", hybridBytes.inputStream()) }
+            val failure = protected.exceptionOrNull() as? DocumentReadFailure
+            check(failure?.messageResource == R.string.kindle_drm)
+            val messages = listOf("zh-Hans", "en", "ja").map { language ->
+                val configuration = android.content.res.Configuration(targetContext.resources.configuration)
+                configuration.setLocale(java.util.Locale.forLanguageTag(language))
+                targetContext.createConfigurationContext(configuration).getString(R.string.kindle_drm)
+            }
+            check(messages.toSet().size == 3 && messages.all { "DRM" in it })
+            check(messages[1] == "This Kindle file is protected by DRM. Import a DRM-free file.")
+            hybridBytes[hybridDirectory.getInt(78 + 2 * 8)] = 0
+            val fallbackHybrid = library.importBook("legacy-hybrid.mobi", hybridBytes.inputStream())
+            check(fallbackHybrid.format == "MOBI")
+            NativeDocument.open(library.file(fallbackHybrid)).use { doc ->
+                check((0 until doc.pageCount).any { doc.text(it)?.contains("Legacy-only text.") == true })
+            }
+            hybridFixture?.let { fixture ->
+                val connection = java.net.URL(fixture).openConnection()
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 10_000
+                val book = connection.getInputStream().use { library.importBook("kindlegen-hybrid.mobi", it) }
+                check(book.format == "AZW3" && book.title == "Libmobi test sample")
+                NativeDocument.open(library.file(book)).use { doc ->
+                    check((0 until doc.pageCount).any {
+                        doc.text(it)?.contains("This is a sample for testing libmobi project.") == true
+                    })
+                    check(doc.contents().any { it.title.contains("Main page") })
+                    verifyKindleGenIllustration(doc)
+                }
+                NativeDocument.open(library.file(book), book.copy(format = "MOBI")).use { legacy ->
+                    check(legacy.format == "MOBI")
+                    verifyKindleGenIllustration(legacy)
+                }
+            }
+            val malformed = source.copyOf()
+            val bytes = java.nio.ByteBuffer.wrap(malformed)
+            val headerOffset = bytes.getInt(78)
+            bytes.putInt(headerOffset + 0xF4, 0)
+            val fallback = library.importBook("bad-ncx.azw3", malformed.inputStream())
+            NativeDocument.open(library.file(fallback)).use { doc ->
+                check(doc.contents().map { it.title } == listOf("Harbor dawn", "Harbor dusk"))
+            }
+            bytes.putInt(headerOffset + 0xF8, 0)
+            check(runCatching { library.importBook("bad-structure.azw3", malformed.inputStream()) }.isFailure)
+            if ("kindle-kf8.azw3" in context.assets.list("").orEmpty()) {
+                val shared = context.assets.open("kindle-kf8.azw3").use { library.importBook("kindle-kf8.azw3", it) }
+                check(shared.format == "AZW3" && shared.title == "font")
+                NativeDocument.open(library.file(shared)).use { doc ->
+                    val text = (0 until doc.pageCount).joinToString("\n") { doc.text(it).orEmpty() }
+                    check(text.contains("Font obfuscation test"))
+                    check(!text.contains("font-size: 1em"))
+                }
+            }
+        }
+    }
+
+    private fun verifyHuffCdic(name: String, folder: File) {
+        Library(targetContext, name, folder).use { library ->
+            val source = context.assets.open("harbor-huff.mobi").use { it.readBytes() }
+            val book = library.importBook("harbor-huff.mobi", source.inputStream())
+            check(book.format == "MOBI" && book.title == "Huffman Harbor")
+            NativeDocument.open(library.file(book)).use { doc ->
+                check(doc.pageCount == 2 && doc.pageTitle(1) == "Return")
+                check(doc.text(0)?.contains("Harbor Harbor") == true)
+                check(doc.text(1)?.contains("End of the dispatch.") == true)
+            }
+            val cyclic = source.copyOf()
+            val fields = java.nio.ByteBuffer.wrap(cyclic)
+            val firstCdic = fields.getInt(78 + 3 * 8)
+            val phrase = firstCdic + 16 + (fields.getShort(firstCdic + 18).toInt() and 0xffff) + 2
+            cyclic[phrase] = 254.toByte()
+            val error = runCatching { library.importBook("cycle.mobi", cyclic.inputStream()) }.exceptionOrNull()
+            check(error?.message?.contains("循环") == true)
+            val bundled = context.assets.list("").orEmpty().toSet()
+            if ("sample-unicode-huffdic.mobi" in bundled && "sample-unicode-uncompressed.mobi" in bundled) {
+                fun read(asset: String): List<String?> {
+                    val sample = context.assets.open(asset).use { library.importBook(asset, it) }
+                    return NativeDocument.open(library.file(sample)).use { doc ->
+                        (0 until doc.pageCount).map(doc::text)
+                    }
+                }
+                val compressed = read("sample-unicode-huffdic.mobi")
+                val plain = read("sample-unicode-uncompressed.mobi")
+                check(compressed.size > 1 && compressed == plain) { "KindleGen compressed text differs from its uncompressed twin" }
+            }
+        }
+    }
+
+    private fun verifySources() {
+        val base = BookSources.address("https://reader.invalid/catalog/mobile-rss.xml")
+        val rss = context.assets.open("mobile-rss.xml").use { BookSources.parse(it, base) }
+        check(rss.title == "Harbor Library")
+        check(rss.entries.map { it.title } == listOf("harbor-notes.epub", "News", "Invalid download"))
+        check(rss.entries[0].links.single().url.toString() == "https://reader.invalid/catalog/books/harbor-notes.epub")
+        check(rss.entries[1].links.single().action == CatalogLink.Action.WEB && rss.entries[2].links.isEmpty())
+        val opds = context.assets.open("mobile-opds.xml").use { BookSources.parse(it, base) }
+        check(opds.next.toString() == "https://reader.invalid/catalog/next.xml")
+        check(opds.entries.map { it.links.single().action } == listOf(CatalogLink.Action.DOWNLOAD, CatalogLink.Action.CATALOG))
+        val paged = BookSources.parse(
+            """
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <title>Paged catalog</title>
+              <link rel="next" href="file:///unavailable.xml"/>
+              <link rel="next" href="?page=2&amp;cursor=a%2Fb#results"/>
+              <link rel="next" href="?page=3"/>
+            </feed>
+            """.trimIndent().byteInputStream(),
+            BookSources.address("https://reader.invalid/catalog/office%20books.xml?page=1")
+        )
+        check(paged.next.toString() ==
+            "https://reader.invalid/catalog/office%20books.xml?page=2&cursor=a%2Fb")
+        val downloads = BookSources.parse(
+            """
+            <rss version="2.0"><channel><title>Archive</title>
+              <item><title>Print Replica</title><enclosure url="books/scan.AZW4?store=1" type="application/pdf"/></item>
+              <item><title>Legacy</title><enclosure url="books/notes.mobi" type="application/octet-stream"/></item>
+              <item><title>Comic</title><enclosure url="books/download?id=9" type="application/vnd.comicbook+zip; version=1"/></item>
+              <item><title>Unknown</title><enclosure url="books/collection" type="application/vnd.amazon.ebook"/></item>
+            </channel></rss>
+            """.trimIndent().byteInputStream(), base
+        )
+        check(downloads.entries.map { it.links.single().filename } ==
+            listOf("Print Replica.azw4", "Legacy.mobi", "Comic.cbz", "Unknown.book"))
+        val repeated = BookSources.parse(
+            """
+            <rss version="2.0"><channel><title>Archive</title>
+              <item>
+                <link>books/harbor.epub</link>
+                <enclosure url="books/harbor.epub" type="application/epub+zip"/>
+                <link>about.html</link>
+              </item>
+              <item>
+                <enclosure url="books/tides.epub" type="application/epub+zip"/>
+                <link>books/tides.epub</link>
+              </item>
+            </channel></rss>
+            """.trimIndent().byteInputStream(), base
+        )
+        check(repeated.entries.map { it.title } == listOf("harbor.epub", "tides.epub"))
+        check(repeated.entries.map { entry -> entry.links.map { it.action } } == listOf(
+            listOf(CatalogLink.Action.DOWNLOAD, CatalogLink.Action.WEB), listOf(CatalogLink.Action.DOWNLOAD)
+        ))
+        val mixedBases = BookSources.parse(
+            """
+            <rss version="2.0"><channel><title>Mixed bases</title>
+              <item xml:base="file:///private/"><title>Unavailable base</title>
+                <enclosure xml:base="https://reader.invalid/" url="ignored.epub"/>
+              </item>
+              <item xml:base="books/"><title>Available book</title>
+                <enclosure xml:base="https://[" url="ignored.epub"/>
+                <enclosure url="harbor.epub" type="application/epub+zip"/>
+              </item>
+            </channel></rss>
+            """.trimIndent().byteInputStream(), base
+        )
+        check(mixedBases.entries[0].links.isEmpty())
+        check(mixedBases.entries[1].links.single().url.toString() ==
+            "https://reader.invalid/catalog/books/harbor.epub")
+        check(runCatching { BookSources.parse("<!DOCTYPE rss><rss/>".byteInputStream(), base) }.isFailure)
+    }
+
+    private fun verifyLibrarySort() {
+        val now = 1_800_000_000_000L
+        val a = Book("a", "Alpha", "TXT", now, 0, 0, false, "")
+        val b = Book("b", "Bravo", "PDF", now - 30, now + 2, 0, false, "Zed")
+        val c = Book("c", "Charlie", "EPUB", now - 10, 0, 0, false, "Ava")
+        val books = listOf(c, a, b)
+        check(LibrarySort.TITLE.apply(books).map { it.id } == listOf("a", "b", "c"))
+        check(LibrarySort.AUTHOR.apply(books).map { it.id } == listOf("c", "b", "a"))
+        check(LibrarySort.FORMAT.apply(books).map { it.id } == listOf("c", "b", "a"))
+        check(LibrarySort.RECENT.apply(books).map { it.id } == listOf("b", "a", "c"))
+        check(LibrarySort.FINISHED.apply(listOf(a, b.copy(finished = now - 20), c.copy(finished = now)))
+            .map { it.id } == listOf("c", "b", "a"))
+    }
+
+    private fun verifyShelfArrivals() {
+        val now = 1_800_000_000_000L
+        val older = Book("older", "Older", "TXT", now - 86_400_000L, now, 0, false, "")
+        val next = older.copy(id = "next", imported = now - 86_399_999L)
+        val latest = older.copy(id = "latest", imported = now, opened = 0)
+        val future = older.copy(id = "future", imported = now + 60_000L, opened = 0)
+        val recent = listOf(future, older, next, latest)
+        check(ShelfArrivals.home(recent, now).map { it.id } == listOf("latest", "next", "future", "older"))
+        check(ShelfArrivals.nextChange(recent, now) == now + 1)
+        check(ShelfArrivals.home(recent, now + 1).map { it.id } == listOf("latest", "future", "older", "next"))
+        check(ShelfArrivals.nextChange(recent, now + 1) == future.imported)
+        check(!ShelfArrivals.isNew(older, now) && !ShelfArrivals.isNew(future, now))
+    }
+
+    private fun verifyDownloadQueue(fixture: String) {
+        val queue = SourceDownloads(targetContext)
+        val saved = queue.wifiOnly
+        val ids = mutableListOf<Long>()
+        val url = BookSources.address(fixture)
+        val name = "Queue test ${UUID.randomUUID()}.epub"
+        try {
+            queue.wifiOnly = true
+            check(SourceDownloads(targetContext).wifiOnly)
+            queue.wifiOnly = false
+            val missing = queue.enqueue(url.resolve("missing-${UUID.randomUUID()}.epub"), name).also(ids::add)
+            awaitDownload(queue, missing, DownloadManager.STATUS_FAILED)
+
+            val cancelled = queue.enqueue(url, name).also(ids::add)
+            check(SourceDownloads(targetContext).enqueue(url, "Duplicate QA.epub") == cancelled)
+            queue.cancel(cancelled)
+            val reopened = SourceDownloads(targetContext)
+            val cancelledJob = reopened.records().single { it.id == cancelled }
+            check(cancelledJob.status == SourceDownloads.CANCELLED)
+            check(runCatching { reopened.open(cancelled).close() }.isFailure)
+            val newer = queue.enqueue(url.resolve("missing-newer-${UUID.randomUUID()}.epub"), name).also(ids::add)
+            val retry = reopened.retry(cancelledJob).also(ids::add)
+            val persisted = SourceDownloads(targetContext).records()
+            check(persisted.none { it.id == cancelled })
+            check(persisted.single { it.id == retry }.let {
+                it.url == url && it.name == name && it.queueOrder == cancelledJob.queueOrder
+            })
+            val relevant = persisted.filter { it.id in setOf(missing, newer, retry) }.map { it.id }
+            check(relevant == listOf(newer, retry, missing)) { relevant }
+            check(runCatching { reopened.retry(cancelledJob) }.isFailure)
+            awaitDownload(reopened, retry, DownloadManager.STATUS_SUCCESSFUL)
+            check(SourceDownloads(targetContext).enqueue(url, "Duplicate QA.epub") == retry)
+            check(reopened.records().single { it.url == url }.let { it.id == retry && it.name == name })
+            val previewCache = File(targetContext.cacheDir, "preview-restart-${UUID.randomUUID()}").apply {
+                check(mkdir())
+            }
+            try {
+                val orphan = File(previewCache, "seareader-preview-orphan.book").apply { writeText("old preview") }
+                val retained = File(previewCache, "other.book").apply { writeText("other cache entry") }
+                val first = reopened.copyPreview(retry, previewCache)
+                val second = reopened.copyPreview(retry, previewCache)
+                check(!orphan.exists() && retained.isFile && first.isFile && second.isFile && first != second)
+                check(first.readBytes().contentEquals(second.readBytes()))
+                check(first.delete() && second.isFile)
+                NativeDocument.open(second).use { check(it.pageCount > 1) }
+                check(second.delete())
+                check(reopened.open(retry).use { it.read() } == 'P'.code)
+            } finally {
+                previewCache.deleteRecursively()
+            }
+
+            val db = "download-arrival-${UUID.randomUUID()}.db"
+            val folder = File(targetContext.cacheDir, db)
+            try {
+                Library(targetContext, db, folder).use { library ->
+                    check(library.books().isEmpty())
+                    val before = System.currentTimeMillis()
+                    val imported = reopened.open(retry).use { library.importBook(name, it) }
+                    check(imported.imported >= before && ShelfArrivals.isNew(imported, System.currentTimeMillis()))
+                    reopened.recordImport(retry, imported.id)
+                    check(SourceDownloads(targetContext).records().single { it.id == retry }.let {
+                        it.status == DownloadManager.STATUS_SUCCESSFUL && it.libraryBookId == imported.id
+                    })
+                    val duplicate = reopened.open(retry).use { library.importBook(name, it) }
+                    check(duplicate.imported == imported.imported && library.books().size == 1)
+                    val separator = if (url.query == null) "?" else "&"
+                    val secondUrl = BookSources.address("$url${separator}clear=second")
+                    val second = queue.enqueue(secondUrl, name).also(ids::add)
+                    awaitDownload(queue, second, DownloadManager.STATUS_SUCCESSFUL)
+                    reopened.removeCompleted(setOf(retry, second, missing))
+                    reopened.recordImport(retry, imported.id)
+                    val afterClear = SourceDownloads(targetContext).records()
+                    check(afterClear.none { it.id == retry || it.id == second })
+                    check(afterClear.single { it.id == missing }.status == DownloadManager.STATUS_FAILED)
+                    check(runCatching { reopened.open(retry).close() }.isFailure)
+                    check(runCatching { reopened.open(second).close() }.isFailure)
+                    check(library.file(imported).isFile && library.books().single() == imported)
+                }
+            } finally {
+                targetContext.deleteDatabase(db)
+                folder.deleteRecursively()
+            }
+        } finally {
+            ids.forEach { queue.remove(it) }
+            queue.wifiOnly = saved
+        }
+    }
+
+    private fun verifyDownloadQueueWriteFailure(fixture: String, faultFixture: String?) {
+        val preferencesName = "source-downloads-write-test-${UUID.randomUUID()}"
+        val preferences = targetContext.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        val journal = targetContext.getSharedPreferences("$preferencesName-enqueue", Context.MODE_PRIVATE)
+        var failCommit = false
+        var interruptAfterCommit = false
+        val failingPreferences = object : SharedPreferences by preferences {
+            override fun edit(): SharedPreferences.Editor {
+                val editor = preferences.edit()
+                return object : SharedPreferences.Editor by editor {
+                    override fun putString(key: String?, value: String?) = apply { editor.putString(key, value) }
+                    override fun remove(key: String?) = apply { editor.remove(key) }
+
+                    override fun commit(): Boolean {
+                        if (!failCommit) {
+                            val saved = editor.commit()
+                            if (interruptAfterCommit) {
+                                interruptAfterCommit = false
+                                check(saved)
+                                error("Simulated interruption after queue commit")
+                            }
+                            return saved
+                        }
+                        failCommit = false
+                        // Android applies the edit to memory even when the disk write fails.
+                        editor.apply()
+                        return false
+                    }
+                }
+            }
+        }
+        val isolated = object : ContextWrapper(targetContext) {
+            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = when (name) {
+                "source_downloads" -> failingPreferences
+                "source_download_settings" -> preferences
+                "source_download_enqueue" -> journal
+                else -> super.getSharedPreferences(name, mode)
+            }
+        }
+        val queue = SourceDownloads(isolated)
+        val manager = isolated.getSystemService(DownloadManager::class.java)
+        val url = BookSources.address(fixture)
+        val ids = mutableListOf<Long>()
+        try {
+            for (cancel in listOf(true, false)) {
+                val id = queue.enqueue(url, "Queue write fault ${UUID.randomUUID()}.epub").also(ids::add)
+                awaitDownload(queue, id, DownloadManager.STATUS_SUCCESSFUL)
+                val original = queue.open(id).use { it.readBytes() }
+                val record = queue.records().single { it.id == id }
+                val change: () -> Unit = if (cancel) ({ queue.cancel(id) }) else ({ queue.remove(id) })
+                failCommit = true
+                check(runCatching(change).isFailure)
+                val reopened = SourceDownloads(isolated)
+                check(reopened.records().singleOrNull { it.id == id } == record) {
+                    "Queue state changed after a failed ${if (cancel) "cancel" else "remove"} write"
+                }
+                check(reopened.open(id).use { it.readBytes() }.contentEquals(original))
+                interruptAfterCommit = true
+                check(runCatching(change).exceptionOrNull()?.message == "Simulated interruption after queue commit")
+                manager.query(DownloadManager.Query().setFilterById(id)).use { check(it.moveToFirst()) }
+                check(runCatching { reopened.open(id).close() }.isFailure)
+                if (cancel) {
+                    check(reopened.records().single { it.id == id }.status == SourceDownloads.CANCELLED)
+                } else {
+                    check(reopened.records().none { it.id == id })
+                }
+                check(runCatching { reopened.open(id).close() }.isFailure)
+                manager.query(DownloadManager.Query().setFilterById(id)).use { check(!it.moveToFirst()) }
+            }
+
+            val replaced = queue.enqueue(url, "Queue replacement ${UUID.randomUUID()}.epub").also(ids::add)
+            awaitDownload(queue, replaced, DownloadManager.STATUS_SUCCESSFUL)
+            val key = replaced.toString()
+            val previous = JSONObject(checkNotNull(preferences.getString(key, null))).put("cancelled", true)
+            check(preferences.edit().putString(key, previous.toString()).commit())
+            val retry = queue.records().single { it.id == replaced }
+            val systemIds = manager.query(DownloadManager.Query()).use { rows ->
+                val column = rows.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+                buildSet { while (rows.moveToNext()) add(rows.getLong(column).toString()) }
+            }
+            check(journal.edit().putStringSet("knownDownloadIds", systemIds).commit())
+            val uncommitted = manager.enqueue(DownloadManager.Request(android.net.Uri.parse(url.toString()))
+                .setTitle("Interrupted replacement QA.epub")).also(ids::add)
+            manager.query(DownloadManager.Query().setFilterById(uncommitted)).use { check(it.moveToFirst()) }
+            check(SourceDownloads(isolated).records().single { it.id == replaced } == retry)
+            manager.query(DownloadManager.Query().setFilterById(uncommitted)).use { check(!it.moveToFirst()) }
+            manager.query(DownloadManager.Query().setFilterById(replaced)).use { check(it.moveToFirst()) }
+            check(!journal.contains("knownDownloadIds"))
+            val priorKeys = preferences.all.keys
+            interruptAfterCommit = true
+            check(runCatching { queue.retry(retry) }.exceptionOrNull()?.message == "Simulated interruption after queue commit")
+            val replacement = (preferences.all.keys - priorKeys).single().toLong().also(ids::add)
+            manager.query(DownloadManager.Query().setFilterById(replaced)).use { check(it.moveToFirst()) }
+            check(runCatching { queue.retry(retry) }.isFailure)
+            val reopened = SourceDownloads(isolated)
+            awaitDownload(reopened, replacement, DownloadManager.STATUS_SUCCESSFUL)
+            val records = reopened.records()
+            check(records.none { it.id == replaced })
+            check(records.single { it.id == replacement }.queueOrder == retry.queueOrder)
+            check(reopened.open(replacement).use { it.read() } == 'P'.code)
+            manager.query(DownloadManager.Query().setFilterById(replaced)).use { check(!it.moveToFirst()) }
+
+            if (faultFixture != null) {
+                val html = BookSources.address(faultFixture).resolve("/faults/${UUID.randomUUID()}/page.epub")
+                val rejected = queue.enqueue(html, "Rejected response QA.epub").also(ids::add)
+                val query = DownloadManager.Query().setFilterById(rejected)
+                val deadline = SystemClock.elapsedRealtime() + 15_000
+                var ready: Boolean
+                do {
+                    ready = manager.query(query).use {
+                        it.moveToFirst() && it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) ==
+                            DownloadManager.STATUS_SUCCESSFUL
+                    }
+                    if (!ready) Thread.sleep(100)
+                } while (!ready && SystemClock.elapsedRealtime() < deadline)
+                check(ready)
+
+                failCommit = true
+                val deferred = queue.records().single { it.id == rejected }
+                check(deferred.status == DownloadManager.STATUS_FAILED)
+                check(deferred.rejection == SourceDownloads.Rejection.UNEXPECTED_HTML && deferred.needsCleanup)
+                manager.query(query).use { check(it.moveToFirst()) }
+
+                interruptAfterCommit = true
+                check(runCatching { queue.records() }.exceptionOrNull()?.message == "Simulated interruption after queue commit")
+                manager.query(query).use { check(it.moveToFirst()) }
+                val recovered = SourceDownloads(isolated)
+                check(runCatching { recovered.open(rejected).close() }.isFailure)
+                val record = recovered.records().single { it.id == rejected }
+                check(record.status == DownloadManager.STATUS_FAILED)
+                check(record.rejection == SourceDownloads.Rejection.UNEXPECTED_HTML && !record.needsCleanup)
+                manager.query(query).use { check(!it.moveToFirst()) }
+            }
+        } finally {
+            failCommit = false
+            interruptAfterCommit = false
+            ids.forEach { queue.remove(it) }
+            manager.remove(*ids.toLongArray())
+            deleteTestPreferences(preferencesName)
+            deleteTestPreferences("$preferencesName-enqueue")
+        }
+    }
+
+    private fun verifyWifiOnlyDownload(fixture: String) {
+        val manager = targetContext.getSystemService(DownloadManager::class.java)
+        val queue = SourceDownloads(targetContext)
+        val saved = queue.wifiOnly
+        val url = BookSources.address(fixture)
+        val ids = mutableListOf<Long>()
+        fun fixtureFor(scenario: String): java.net.URI {
+            val separator = if (url.query == null) "?" else "&"
+            return BookSources.address("$url${separator}scenario=$scenario")
+        }
+        try {
+            queue.wifiOnly = true
+            val wifiOnly = queue.enqueue(fixtureFor("wifi-only"), "Wi-Fi-only QA.epub").also(ids::add)
+            queue.wifiOnly = false
+            val unrestricted = queue.enqueue(fixtureFor("unrestricted"), "Unrestricted QA.epub").also(ids::add)
+            awaitDownload(queue, unrestricted, DownloadManager.STATUS_SUCCESSFUL)
+
+            fun retryWithPolicy(original: Long, wifi: Boolean): Long {
+                queue.cancel(original)
+                val reopened = SourceDownloads(targetContext)
+                val cancelled = reopened.records().single { it.id == original }
+                check(cancelled.status == SourceDownloads.CANCELLED && cancelled.wifiOnly != wifi)
+                reopened.wifiOnly = wifi
+                val replacement = reopened.retry(cancelled).also(ids::add)
+                val persisted = SourceDownloads(targetContext).records()
+                check(persisted.none { it.id == original })
+                check(persisted.single { it.id == replacement }.let {
+                    it.wifiOnly == wifi && it.url == cancelled.url &&
+                        it.name == cancelled.name && it.queueOrder == cancelled.queueOrder
+                })
+                return replacement
+            }
+
+            queue.wifiOnly = true
+            val restricted = queue.enqueue(fixtureFor("retry-cellular"), "Retry with cellular QA.epub").also(ids::add)
+            val cellularRetry = retryWithPolicy(restricted, wifi = false)
+            awaitDownload(queue, cellularRetry, DownloadManager.STATUS_SUCCESSFUL)
+            check(queue.open(cellularRetry).use { it.read() } == 'P'.code)
+            val unrestrictedOriginal = queue.enqueue(fixtureFor("retry-wifi"), "Retry with Wi-Fi QA.epub").also(ids::add)
+            val restrictedRetry = retryWithPolicy(unrestrictedOriginal, wifi = true)
+            val savedPolicies = SourceDownloads(targetContext).records().associate { it.id to it.wifiOnly }
+            check(savedPolicies[wifiOnly] == true && savedPolicies[cellularRetry] == false && savedPolicies[restrictedRetry] == true)
+            // DownloadManager can leave a job pending until its initial network constraint is met.
+            val end = SystemClock.elapsedRealtime() + 2_000
+            do {
+                for (id in listOf(wifiOnly, restrictedRetry)) {
+                    val state = manager.query(DownloadManager.Query().setFilterById(id)).use {
+                        check(it.moveToFirst())
+                        it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    }
+                    check(state == DownloadManager.STATUS_PENDING || state == DownloadManager.STATUS_PAUSED) {
+                        "Wi-Fi-only download $id unexpectedly reached state $state on cellular"
+                    }
+                }
+                Thread.sleep(100)
+            } while (SystemClock.elapsedRealtime() < end)
+            for (id in listOf(wifiOnly, restrictedRetry)) {
+                check(runCatching { queue.open(id).close() }.isFailure)
+            }
+            // The test host switches from cellular to Wi-Fi after detecting this checkpoint.
+            android.util.Log.i("SeaReaderTests", "Wi-Fi-only download $wifiOnly is queued; enable Wi-Fi (retry $restrictedRetry is also queued)")
+            for (id in listOf(wifiOnly, restrictedRetry)) {
+                awaitDownload(queue, id, DownloadManager.STATUS_SUCCESSFUL)
+                check(queue.open(id).use { it.read() } == 'P'.code)
+            }
+        } finally {
+            ids.forEach { queue.remove(it) }
+            queue.wifiOnly = saved
+        }
+    }
+
+    private fun verifyResumableDownload(fixture: String, networkChange: Boolean) {
+        val queue = SourceDownloads(targetContext)
+        val wifiOnly = queue.wifiOnly
+        val origin = BookSources.address(fixture)
+        val reference = if (networkChange) "/faults/reference/resumable-complete.epub" else "/books/harbor-notes.epub"
+        val expected = origin.resolve(reference).toURL().openStream().use { it.readBytes() }
+        val filename = if (networkChange) "resumable-paused.epub" else "resumable.epub"
+        val url = origin.resolve("/faults/${UUID.randomUUID()}/$filename")
+        val cache = File(targetContext.cacheDir, "range-qa-${UUID.randomUUID()}").apply { check(mkdir()) }
+        var id: Long? = null
+        try {
+            queue.wifiOnly = false
+            val task = queue.enqueue(url, "Range QA.epub")
+            id = task
+            if (networkChange) {
+                // The test host verifies the partial HTTP response before switching connectivity.
+                android.util.Log.i("SeaReaderTests", "Network interruption fixture: $url")
+            }
+            awaitDownload(queue, task, DownloadManager.STATUS_SUCCESSFUL, timeout = 90_000)
+            check(queue.open(task).use { it.readBytes() }.contentEquals(expected))
+            NativeDocument.open(queue.copyPreview(task, cache)).use {
+                check(it.format == "EPUB" && it.pageCount > 1)
+            }
+        } finally {
+            id?.let(queue::remove)
+            queue.wifiOnly = wifiOnly
+            cache.deleteRecursively()
+        }
+    }
+
+    private fun verifyDownloadFaults(fixture: String) {
+        val queue = SourceDownloads(targetContext)
+        val wifiOnly = queue.wifiOnly
+        val ids = mutableListOf<Long>()
+        val base = BookSources.address(fixture).resolve("/faults/${UUID.randomUUID()}/")
+        try {
+            queue.wifiOnly = false
+            val interrupted = queue.enqueue(base.resolve("interrupted.epub"), "Interrupted.epub").also(ids::add)
+            awaitDownload(queue, interrupted, DownloadManager.STATUS_FAILED)
+            check(runCatching { queue.open(interrupted).close() }.isFailure)
+
+            val connection = base.resolve("recover").toURL().openConnection() as java.net.HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                check(connection.responseCode == 204)
+            } finally {
+                connection.disconnect()
+            }
+            val failed = queue.records().single { it.id == interrupted }
+            check(failed.rejection == null)
+            val retry = queue.retry(failed).also(ids::add)
+            awaitDownload(queue, retry, DownloadManager.STATUS_SUCCESSFUL)
+            val cache = File(targetContext.cacheDir, "fault-preview-${UUID.randomUUID()}").apply { check(mkdir()) }
+            try {
+                NativeDocument.open(queue.copyPreview(retry, cache)).use { check(it.format == "EPUB" && it.pageCount > 1) }
+            } finally {
+                cache.deleteRecursively()
+            }
+
+            for ((name, reason) in listOf("page.epub" to SourceDownloads.Rejection.UNEXPECTED_HTML,
+                                          "oversized.epub" to SourceDownloads.Rejection.TOO_LARGE)) {
+                val rejected = queue.enqueue(base.resolve(name), name).also(ids::add)
+                awaitDownload(queue, rejected, DownloadManager.STATUS_FAILED)
+                val record = SourceDownloads(targetContext).records().single { it.id == rejected }
+                check(record.rejection == reason) { record }
+                check(runCatching { queue.open(rejected).close() }.isFailure)
+            }
+            val html = queue.enqueue(base.resolve("page.html"), "page.html").also(ids::add)
+            awaitDownload(queue, html, DownloadManager.STATUS_SUCCESSFUL)
+            check(queue.open(html).use { it.read() } == '<'.code)
+        } finally {
+            ids.forEach(queue::remove)
+            queue.wifiOnly = wifiOnly
+        }
+    }
+
+    private fun awaitDownload(queue: SourceDownloads, id: Long, expected: Int, timeout: Long = 15_000) {
+        val end = SystemClock.elapsedRealtime() + timeout
+        while (SystemClock.elapsedRealtime() < end) {
+            val state = queue.records().single { it.id == id }.status
+            if (state == expected) return
+            check(state != DownloadManager.STATUS_FAILED && state != DownloadManager.STATUS_SUCCESSFUL) {
+                "Expected download state $expected, got $state"
+            }
+            Thread.sleep(100)
+        }
+        error("Download did not reach state $expected")
+    }
+
+    private fun verifyReaderPreferenceExchange(name: String, folder: File) {
+        val prefsName = "reader-settings-${UUID.randomUUID()}"
+        val prefs = targetContext.getSharedPreferences(prefsName, 0)
+        try {
+            prefs.edit().putInt("reader_brightness", 90).putBoolean("reader_both_edges_advance", false).commit()
+            Library(targetContext, name, folder).use { library ->
+                val input = JSONObject(String(ReadingExchange.export(library).bytes))
+                input.getJSONObject("preferences").put("reading-page-layout", "double").put("reading-appearance",
+                    """{"theme":"sepia","size":27.5,"brightness":74,"bothPageEdgesAdvance":true,"lineGuide":"strong","pageTurnStyle":"fade","typographyPreset":"airy","font":"serif"}""")
+                val plan = ReadingExchange.prepare(input.toString().byteInputStream(), library)
+                plan.readerDisplay.mergeInto(prefs)
+                plan.readerDisplay.mergeInto(prefs)
+                check(prefs.getString("reader_paper", null) == "SEPIA")
+                check(prefs.getString("reader_layout", null) == "FACING")
+                check(prefs.getInt("reader_brightness", 100) == 90)
+                check(prefs.getInt(ReaderDisplaySettings.FONT_SIZE_KEY, 0) == 28)
+                val larger = JSONObject().put("reading-appearance", """{"size":44}""")
+                ReaderDisplaySettings.fromExchange(larger).mergeInto(prefs)
+                check(prefs.getInt(ReaderDisplaySettings.FONT_SIZE_KEY, 0) == 28)
+                for (value in listOf(true, "30", 11, 45)) {
+                    val invalid = JSONObject().put("reading-appearance", JSONObject().put("size", value).toString())
+                    val ignored = JSONObject()
+                    ReaderDisplaySettings.fromExchange(invalid).writeExchange(ignored)
+                    check(!ignored.has("reading-appearance"))
+                }
+                check(!prefs.getBoolean("reader_both_edges_advance", true))
+                check(prefs.getString("reader_line_guide", null) == "STRONG")
+                check(prefs.getString("reader_turn_motion", null) == "FADE")
+                check(prefs.getString("reader_typography", null) == "AIRY")
+                val local = ReaderDisplaySettings.fromLocal(prefs)
+                val output = ReadingExchange.export(library, readerDisplay = local)
+                if (keepExchangeFixture) {
+                    File(targetContext.cacheDir, "reader-preferences-exchange-fixture.json").writeBytes(output.bytes)
+                }
+                check(ReadingExchange.prepare(output.bytes.inputStream(), library).readerDisplay == local)
+                val wire = JSONObject(String(output.bytes)).getJSONObject("preferences")
+                check(wire.getString("reading-page-layout") == "double")
+                val appearance = JSONObject(wire.getString("reading-appearance"))
+                check(appearance.getInt("brightness") == 90 && !appearance.getBoolean("bothPageEdgesAdvance"))
+                check(appearance.getInt("size") == 28)
+                check(!appearance.has("font"))
+            }
+            val legacy = JSONObject().put("reading-appearance", """{"animatePageTurns":false,"layout":"single"}""")
+            val output = JSONObject()
+            ReaderDisplaySettings.fromExchange(legacy).writeExchange(output)
+            check(output.getString("reading-page-layout") == "single")
+            check(JSONObject(output.getString("reading-appearance")).getString("pageTurnStyle") == "none")
+        } finally {
+            deleteTestPreferences(prefsName)
+        }
+    }
+
+    private fun verifyReadingExchange(name: String, folder: File) {
+        Library(targetContext, name, folder).use { library ->
+            val text = "Harbor exchange 🌊 e\u0301\n".repeat(400)
+            val book = library.importBook("exchange.txt", text.byteInputStream())
+            val other = library.books().first { it.format == "PDF" }
+            val (offset, quoteOffset) = NativeDocument.open(library.file(book)).use {
+                val section = checkNotNull(it.sourceOffset(1))
+                val local = checkNotNull(it.text(1)).indexOf("🌊")
+                check(local >= 0)
+                section to (section + local)
+            }
+            val bookWithChapters = context.assets.open("mobile-epub-multipage.epub").use {
+                library.importBook("chapters.epub", it)
+            }
+            val nonlinear = context.assets.open("mobile-epub-nonlinear.epub").use {
+                library.importBook("nonlinear.epub", it)
+            }
+            val chapterStart = NativeDocument.open(library.file(bookWithChapters)).use {
+                val epub = it as Epub
+                check(epub.pageAtChapterStart(0) == 0)
+                checkNotNull(epub.pageAtChapterStart(1)).also { page ->
+                    check(page > 1 && epub.text(page).contains("Tide Ledger"))
+                }
+            }
+            val data = org.json.JSONObject(ReadingExchange.export(library).bytes.toString(Charsets.UTF_8))
+            data.put("readingPositions", org.json.JSONArray().apply {
+                put(org.json.JSONObject().put("bookId", book.id).put("position", "{\"offset\":$offset,\"encoding\":\"utf-8\"}"))
+                put(org.json.JSONObject().put("bookId", other.id).put("position", "2"))
+            })
+            val chapter = "native-epub:{\"encoding\":null,\"chapter\":1,\"offset\":0,\"lineFraction\":0,\"vertical\":null}"
+            data.put("nativeEpubPositions", org.json.JSONArray().apply {
+                put(org.json.JSONObject().put("bookId", bookWithChapters.id).put("position", chapter))
+                put(org.json.JSONObject().put("bookId", nonlinear.id).put("position", chapter.replace("\"chapter\":1", "\"chapter\":0")))
+            })
+            data.put("bookmarks", org.json.JSONArray().apply {
+                put(org.json.JSONObject().put("id", 1).put("bookId", bookWithChapters.id).put("position", chapter)
+                    .put("createdAt", 0))
+                put(org.json.JSONObject().put("id", 2).put("bookId", bookWithChapters.id)
+                    .put("position", chapter.replace("\"offset\":0", "\"offset\":15")).put("createdAt", 0))
+            })
+            data.put("annotations", org.json.JSONArray().put(org.json.JSONObject()
+                .put("id", 1).put("bookId", other.id).put("position", "2").put("quotation", "")
+                .put("note", "Desktop note").put("updatedAt", 0).put("highlight", "none"))
+                .put(org.json.JSONObject().put("id", 2).put("bookId", book.id)
+                    .put("position", "{\"offset\":$quoteOffset,\"end\":${quoteOffset + 2},\"encoding\":\"utf-8\"}")
+                    .put("quotation", "🌊").put("note", "").put("updatedAt", 0).put("highlight", "amber"))
+                .put(org.json.JSONObject().put("id", 3).put("bookId", book.id)
+                    .put("position", "{\"offset\":0,\"end\":2,\"encoding\":\"utf-8\"}")
+                    .put("quotation", "甲乙").put("note", "").put("updatedAt", 0).put("highlight", "amber")))
+            data.getJSONArray("books").put(org.json.JSONObject(data.getJSONArray("books").getJSONObject(0).toString())
+                .put("id", "a".repeat(64)))
+            val input = data.toString()
+            val plan = ReadingExchange.prepare(input.byteInputStream(), library)
+            check(plan.unmapped == 3 && plan.missing == 1)
+            val dual = JSONObject(input)
+            dual.getJSONArray("readingPositions").put(JSONObject().put("bookId", bookWithChapters.id)
+                .put("position", """{"chapter":0,"offset":0,"lineFraction":0,"vertical":null}"""))
+            val preferred = ReadingExchange.prepare(dual.toString().byteInputStream(), library)
+            check(preferred.changes.first { it.id == bookWithChapters.id }.page == chapterStart)
+            for (invalid in listOf(
+                """native-epub:{"chapter":1,"offset":30}""",
+                """native-epub:{"chapter":1,"offset":0,"vertical":{"offset":0}}""",
+                """native-epub:{"chapter":1,"chapter":0,"offset":0}""",
+                """native-epub:{"offset":0}"""
+            )) {
+                dual.getJSONArray("nativeEpubPositions").getJSONObject(0).put("position", invalid)
+                val fallback = ReadingExchange.prepare(dual.toString().byteInputStream(), library)
+                check(fallback.unmapped == 4 && fallback.changes.first { it.id == bookWithChapters.id }.page == 0)
+            }
+            check(library.books().first { it.id == book.id }.opened == 0L)
+            val importedMark = plan.changes.first { it.id == other.id }.marks.single()
+            val originalPDF = library.file(other)
+            val offlinePDF = File(folder, "${other.id}.offline")
+            val originalOrder = library.shelfOrder()
+            check(originalPDF.renameTo(offlinePDF))
+            try {
+                library.applyExchange(plan.changes.filter { it.id == other.id }, ranks = mapOf("all" to listOf(other.id)))
+                check(library.books().first { it.id == other.id } == other)
+                check(library.marks(other.id).isEmpty())
+                check(library.shelfOrder() == originalOrder)
+            } finally {
+                check(offlinePDF.renameTo(originalPDF))
+            }
+            library.saveMark(other.id, importedMark.page, "", importedMark.sourceOffset, slot = 3)
+            library.applyExchange(plan.changes)
+            check(library.books().first { it.id == book.id }.sourceOffset == offset)
+            check(library.books().first { it.id == other.id }.page == 1)
+            check(library.marks(other.id).single().note == "Desktop note")
+            check(library.marks(other.id).single().slot == 3)
+            val highlight = library.highlights(book.id).single()
+            check(highlight.page == 1 && highlight.quote == "🌊" && highlight.start + offset == quoteOffset)
+            check(library.books().first { it.id == bookWithChapters.id }.page == chapterStart)
+            check(library.books().first { it.id == nonlinear.id }.opened == 0L)
+            check(library.marks(bookWithChapters.id).single().page == chapterStart)
+            library.setPosition(other.id, 0)
+            library.saveMark(other.id, importedMark.page, "Local edit", importedMark.sourceOffset, slot = 3)
+            library.applyExchange(plan.changes)
+            val exported = ReadingExchange.export(library)
+            if (keepExchangeFixture) {
+                File(targetContext.cacheDir, "exchange-fixture.json").writeBytes(exported.bytes)
+            }
+            val roundTrip = ReadingExchange.prepare(exported.bytes.inputStream(), library)
+            check(roundTrip.unmapped == 0 && roundTrip.missing == 0)
+            check(roundTrip.changes.first { it.id == book.id }.highlights.single() == highlight)
+            check(library.highlights(book.id).size == 1)
+            check(roundTrip.changes.first { it.id == other.id }.page == 0)
+            val exportedEPUB = org.json.JSONObject(exported.bytes.toString(Charsets.UTF_8))
+                .getJSONArray("nativeEpubPositions").getJSONObject(0)
+            check(exportedEPUB.getString("bookId") == bookWithChapters.id)
+            check(roundTrip.changes.first { it.id == bookWithChapters.id }.page == chapterStart)
+            val marker = NativeDocument.open(library.file(bookWithChapters)).use {
+                checkNotNull(it.text(chapterStart)).indexOf("Harbor ledger marker EPUB 2.").also { index -> check(index > 0) }
+            }
+            library.setPosition(bookWithChapters.id, chapterStart, marker)
+            val inside = ReadingExchange.export(library)
+            val insidePlan = ReadingExchange.prepare(inside.bytes.inputStream(), library)
+            val resumed = insidePlan.changes.first { it.id == bookWithChapters.id }
+            check(resumed.page == chapterStart && resumed.offset == marker && insidePlan.unmapped == 0)
+            val exact = JSONObject(inside.bytes.decodeToString())
+            val wire = exact.getJSONArray("nativeEpubPositions").getJSONObject(0)
+            check(wire.getString("position").contains("Harbor ledger marker EPUB 2."))
+            if (keepExchangeFixture) {
+                File(targetContext.cacheDir, "portable-epub-exchange-fixture.json").writeBytes(inside.bytes)
+            }
+            wire.put("position", """native-epub:{"encoding":"utf-8","chapter":1,"offset":42,"lineFraction":0.25,"context":"Harbor ledger marker EPUB 2."}""")
+            val desktop = ReadingExchange.prepare(exact.toString().byteInputStream(), library)
+            val desktopAnchor = desktop.changes.first { it.id == bookWithChapters.id }
+            check(desktop.unmapped == 0 && desktopAnchor.page == chapterStart && desktopAnchor.offset == marker)
+            val invalidAnchor = JSONObject(wire.getString("position").removePrefix("native-epub:"))
+                .put("context", "Text not present in the declared chapter.")
+            wire.put("position", "native-epub:" + invalidAnchor)
+            val missingContext = ReadingExchange.prepare(exact.toString().byteInputStream(), library)
+            check(missingContext.unmapped == 1 && missingContext.changes.first { it.id == bookWithChapters.id }.page == null)
+            library.setPosition(bookWithChapters.id, chapterStart)
+            check(roundTrip.changes.first { it.id == other.id }.marks.single().note == "Local edit")
+            // Older TXT records saved only a page number. Its start and an in-page anchor are distinct.
+            val existingOmissions = ReadingExchange.export(library).omitted
+            val savedPageStart = NativeDocument.open(library.file(book)).use { checkNotNull(it.sourceOffset(2)) }
+            library.setPosition(book.id, 2)
+            library.saveMark(book.id, 1, "Local page note", slot = 3)
+            val legacy = JSONObject(input)
+            legacy.put("annotations", org.json.JSONArray().apply {
+                for ((index, at) in listOf(offset, quoteOffset).withIndex()) {
+                    put(JSONObject().put("id", index + 1).put("bookId", book.id)
+                        .put("position", JSONObject().put("offset", at).put("encoding", "utf-8").toString())
+                        .put("quotation", "").put("note", "Incoming note $index")
+                        .put("updatedAt", 0).put("highlight", "none"))
+                }
+            })
+            val legacyPlan = ReadingExchange.prepare(legacy.toString().byteInputStream(), library)
+            repeat(2) { library.applyExchange(legacyPlan.changes) }
+            val localPosition = library.books().first { it.id == book.id }
+            check(localPosition.page == 2 && localPosition.sourceOffset == null)
+            check(library.marks(book.id) == listOf(
+                PageMark(1, "Local page note", slot = 3),
+                PageMark(1, "Incoming note 1", sourceOffset = quoteOffset, slot = 4)
+            ))
+            val legacyExport = ReadingExchange.export(library)
+            check(legacyExport.omitted == existingOmissions)
+            val legacyRoundTrip = ReadingExchange.prepare(legacyExport.bytes.inputStream(), library)
+            val textChange = legacyRoundTrip.changes.first { it.id == book.id }
+            check(legacyRoundTrip.unmapped == 0 && textChange.page == 2 && textChange.offset == savedPageStart)
+            check(textChange.marks.associate { it.sourceOffset to it.note } ==
+                mapOf(offset to "Local page note", quoteOffset to "Incoming note 1"))
+            val (pageStartQuote, inPageQuote) = NativeDocument.open(library.file(bookWithChapters)).use {
+                val page = checkNotNull(it.text(chapterStart))
+                page.take(42) to page.substring(marker).take(42)
+            }
+            library.saveMark(bookWithChapters.id, chapterStart, "Local chapter start", slot = 0)
+            val epubUpdate = JSONObject(input)
+            epubUpdate.put("annotations", org.json.JSONArray().apply {
+                for ((index, quote) in listOf(pageStartQuote, inPageQuote).withIndex()) {
+                    val anchor = JSONObject().put("chapter", 1).put("offset", 0).put("context", quote)
+                    put(JSONObject().put("id", index + 1).put("bookId", bookWithChapters.id)
+                        .put("position", "native-epub:$anchor").put("quotation", "")
+                        .put("note", "Incoming EPUB note $index").put("updatedAt", 0).put("highlight", "none"))
+                }
+            })
+            val epubPlan = ReadingExchange.prepare(epubUpdate.toString().byteInputStream(), library)
+            val epubChange = epubPlan.changes.single { it.id == bookWithChapters.id }
+            check(epubChange.marks.map { it.sourceOffset }.toSet() == setOf(null, 0, marker))
+            repeat(2) { library.applyExchange(epubPlan.changes) }
+            check(library.marks(bookWithChapters.id) == listOf(
+                PageMark(chapterStart, "Local chapter start"),
+                PageMark(chapterStart, "Incoming EPUB note 1", sourceOffset = marker, slot = 1)
+            ))
+            val epubExport = ReadingExchange.export(library)
+            val epubRoundTrip = ReadingExchange.prepare(epubExport.bytes.inputStream(), library)
+            val exportedMarks = epubRoundTrip.changes.single { it.id == bookWithChapters.id }.marks
+            check(exportedMarks.associate { it.sourceOffset to it.note } ==
+                mapOf(null to "Local chapter start", marker to "Incoming EPUB note 1"))
+            check(runCatching { ReadingExchange.prepare(input.replaceFirst("{", "{\"schema\":\"duplicate\",").byteInputStream(), library) }.isFailure)
+        }
+    }
+
+    private fun verifyEPUBHighlightImport(name: String, folder: File) {
+        Library(targetContext, name, folder).use { library ->
+            val book = context.assets.open("mobile-vertical.epub").use {
+                library.importBook("vertical-exchange.epub", it)
+            }
+            val data = JSONObject(ReadingExchange.export(library).bytes.toString(Charsets.UTF_8))
+            val rows = org.json.JSONArray()
+            val (startPage, acrossPages) = (NativeDocument.open(library.file(book)) as Epub).use { document ->
+                val start = checkNotNull(document.pageAtChapterStart(1))
+                start to (document.text(start) + document.text(start + 1).take(45))
+            }
+            listOf("""{"chapter":1,"offset":-1}""", """{"chapter":1,"offset":4,"end":2}""").forEachIndexed { index, anchor ->
+                rows.put(JSONObject().put("id", 5 + index).put("bookId", book.id).put("position", "native-epub:$anchor")
+                    .put("quotation", "The precise ledger target.").put("highlight", "amber")
+                    .put("note", "Invalid annotation").put("updatedAt", 0))
+            }
+            for ((index, entry) in listOf(
+                1 to "The precise ledger target.",
+                1 to "Earlier ledger paragraph.",
+                0 to "The precise ledger target.",
+                1 to acrossPages
+            ).withIndex()) {
+                val (chapter, quote) = entry
+                val position = "native-epub:" + JSONObject().put("chapter", chapter).put("offset", 0)
+                    .put("vertical", JSONObject().put("path", "/1/2").put("offset", 2 + index))
+                    .put("verticalEnd", JSONObject().put("path", "/1/2").put("offset", 28))
+                rows.put(JSONObject().put("id", index + 1).put("bookId", book.id).put("position", position)
+                    .put("quotation", quote).put("highlight", "amber").put("note", "").put("updatedAt", 0))
+            }
+            data.put("annotations", rows)
+            val plan = ReadingExchange.prepare(data.toString().byteInputStream(), library)
+            check(plan.unmapped == 4)
+            val group = plan.changes.single { it.id == book.id }.highlightGroups.single()
+            check(group.quote == acrossPages)
+            val overlapping = group.start
+            (NativeDocument.open(library.file(book)) as Epub).use { document ->
+                library.saveHighlight(book.id, overlapping.page, overlapping.start, overlapping.end, document.text(overlapping.page))
+            }
+            library.applyExchange(plan.changes)
+            library.applyExchange(plan.changes)
+            Library(targetContext, name, folder).use { reopened ->
+                val highlights = reopened.highlights(book.id)
+                check(highlights.size == 3)
+                val entries = reopened.highlightEntries(book.id)
+                check(entries.size == 3)
+                check(entries.single { it.groupId != null } == group)
+                val excerpt = entries.single { it.groupId != null }.copy(note = "Cross-page note").annotationExcerpt()
+                check(excerpt.page == startPage && excerpt.lastPage == startPage + 1)
+                val markdown = annotationMarkdown(targetContext, book, listOf(excerpt))
+                check(markdown.contains(acrossPages) && markdown.contains("Cross-page note"))
+                check(excerpt.shareText(targetContext, book).contains("${startPage + 1}–${startPage + 2}"))
+                check(entries.count { it.groupId == null } == 2)
+                val segments = highlights.filter { it.page in startPage..startPage + 1 }
+                check(segments.map { it.page } == listOf(startPage, startPage + 1))
+                check(segments.joinToString("") { it.quote } == acrossPages)
+                check(highlights.single { it.page > startPage + 1 }.quote == "The precise ledger target.")
+                check(entries.single { it.quote == "The precise ledger target." }.note.isEmpty())
+                (NativeDocument.open(reopened.file(book)) as Epub).use { document ->
+                    check(highlights.all { it.matches(document.text(it.page)) })
+                }
+                val export = ReadingExchange.export(reopened)
+                val output = JSONObject(export.bytes.toString(Charsets.UTF_8))
+                val annotations = output.getJSONArray("annotations")
+                val exportedMarks = (0 until annotations.length()).map(annotations::getJSONObject)
+                    .filter { it.getString("bookId") == book.id }
+                check(exportedMarks.size == 3) { "Unexpected EPUB exports: ${exportedMarks.map { it.getString("quotation").length }}" }
+                val row = exportedMarks.single { it.getString("quotation") == acrossPages }
+                val position = JSONObject(row.getString("position").removePrefix("native-epub:"))
+                check(position.getInt("chapter") == 1 && position.getInt("offset") == 0)
+                check(position.getInt("end") == acrossPages.length)
+                output.put("annotations", org.json.JSONArray(exportedMarks))
+                if (keepExchangeFixture) {
+                    File(targetContext.cacheDir, "epub-highlights-android.json").writeText(output.toString())
+                }
+                val roundTrip = ReadingExchange.prepare(output.toString().byteInputStream(), reopened)
+                check(roundTrip.unmapped == 0)
+                check(roundTrip.changes.single { it.id == book.id }.highlightGroups.single() == group)
+                if (verifyMacEpubHighlights) {
+                    val imported = File(targetContext.cacheDir, "epub-highlights-macos.json").inputStream().use {
+                        ReadingExchange.prepare(it, reopened)
+                    }
+                    val expected = roundTrip.changes.single { it.id == book.id }
+                    val actual = imported.changes.single { it.id == book.id }
+                    check(imported.unmapped == 0 && imported.missing == 0)
+                    check(actual.highlights.toSet() == expected.highlights.toSet() && actual.highlightGroups == expected.highlightGroups)
+                    reopened.applyExchange(imported.changes)
+                    check(reopened.highlightEntries(book.id).toSet() == entries.toSet())
+                }
+                row.put("note", "Imported cross-page note")
+                val withNote = ReadingExchange.prepare(output.toString().byteInputStream(), reopened)
+                reopened.applyExchange(withNote.changes)
+                val saved = reopened.highlightEntries(book.id).single { it.groupId != null }
+                check(saved.note == "Imported cross-page note")
+                reopened.saveHighlightNote(book.id, saved, "Edited cross-page note")
+                reopened.applyExchange(withNote.changes)
+                val updated = JSONObject(ReadingExchange.export(reopened).bytes.toString(Charsets.UTF_8)).getJSONArray("annotations")
+                check((0 until updated.length()).map(updated::getJSONObject)
+                    .single { it.getString("quotation") == acrossPages }.getString("note") == "Edited cross-page note")
+                reopened.deleteHighlightEntry(book.id, group)
+                check(reopened.highlightEntries(book.id).all { it.groupId == null })
+                check(reopened.highlights(book.id) == listOf(overlapping, highlights.last()))
+            }
+        }
+    }
+
+    private fun verifyBookMetadataExchange(folder: File) {
+        val name = "metadata-exchange-${UUID.randomUUID()}.db"
+        val scratch = File(folder, name)
+        try {
+            val id = Library(targetContext, name, scratch).use { library ->
+                val book = library.importBook("Original.txt", "Metadata QA".byteInputStream())
+                val incoming = JSONObject(ReadingExchange.export(library).bytes.decodeToString())
+                val row = incoming.getJSONArray("books").getJSONObject(0)
+                row.put("title", "Desktop title").put("author", "Desktop author")
+                val plan = ReadingExchange.prepare(incoming.toString().byteInputStream(), library)
+                repeat(2) { library.applyExchange(plan.changes) }
+                row.put("title", "Other title").put("author", "Other author")
+                val newer = ReadingExchange.prepare(incoming.toString().byteInputStream(), library)
+                library.applyExchange(newer.changes)
+                book.id
+            }
+            Library(targetContext, name, scratch).use { library ->
+                val book = library.books().single()
+                check(book.id == id && book.title == "Desktop title" && book.author == "Desktop author")
+                check(book.originalTitle == "Original" && book.opened == 0L)
+                check(listOf("oRiGiNaL", "desktop title", "desktop author").all(book::matchesShelfSearch))
+                check(!book.matchesShelfSearch("unrelated"))
+                val accented = book.copy(title = "Renamed", originalTitle = "Café 原本", author = "Jose\u0301")
+                check(listOf("CAFE", "cafe\u0301", "JOSE", "原本").all(accented::matchesShelfSearch))
+                val japanese = book.copy(title = "が", author = "", originalTitle = null)
+                check(japanese.matchesShelfSearch("か\u3099") && !japanese.matchesShelfSearch("か"))
+                check(library.file(book).readText() == "Metadata QA")
+                val exported = JSONObject(ReadingExchange.export(library).bytes.decodeToString())
+                val row = exported.getJSONArray("books").getJSONObject(0)
+                check(row.getString("originalTitle") == book.originalTitle && row.getString("title") == book.title)
+                check(!library.editBookDetails(id, " ", "Invalid"))
+                check(library.editBookDetails(id, " Local title ", " "))
+                val retry = ReadingExchange.prepare(exported.toString().byteInputStream(), library)
+                library.applyExchange(retry.changes)
+                val edited = library.books().single()
+                check(edited.title == "Local title" && edited.author.isEmpty() && edited.authorEdited)
+                check(edited.originalTitle == book.originalTitle && edited.opened == 0L)
+                check(library.file(edited).readText() == "Metadata QA")
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+            scratch.deleteRecursively()
+        }
+    }
+
+    private fun verifyContinueVisibility(folder: File) {
+        val name = "continue-visibility-${UUID.randomUUID()}.db"
+        val scratch = File(folder, name)
+        try {
+            val (id, visible, hidden) = Library(targetContext, name, scratch).use { library ->
+                val book = library.importBook("continue.txt", "Continue QA".byteInputStream())
+                val visible = ReadingExchange.export(library)
+                library.setContinueHidden(book.id, true)
+                val hidden = ReadingExchange.export(library)
+                library.setContinueHidden(book.id, false)
+                Triple(book.id, visible, hidden)
+            }
+            android.database.sqlite.SQLiteDatabase.openDatabase(targetContext.getDatabasePath(name).path, null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
+                restoreLegacyTable(db, "books", mapOf(
+                    "continue_visibility_selected" to "continue_visibility_selected INTEGER NOT NULL DEFAULT 0",
+                    "original_title" to "original_title TEXT",
+                    "author_edited" to "author_edited INTEGER NOT NULL DEFAULT 0",
+                    "reading_layout_override" to "reading_layout_override TEXT"
+                ))
+                db.version = 24
+            }
+            Library(targetContext, name, scratch).use { library ->
+                check(library.books().single().showsInContinue)
+                val plan = ReadingExchange.prepare(hidden.bytes.inputStream(), library)
+                check(plan.changes.single().hideFromContinue)
+                library.applyExchange(plan.changes)
+                library.applyExchange(ReadingExchange.prepare(visible.bytes.inputStream(), library).changes)
+                check(!library.books().single().showsInContinue)
+                library.setPosition(id, 0, reopened = true)
+                library.applyExchange(plan.changes)
+                check(library.books().single().showsInContinue)
+                library.setContinueHidden(id, true)
+                check(!library.books().single().showsInContinue)
+                library.setContinueHidden(id, false)
+            }
+            Library(targetContext, name, scratch).use { library ->
+                library.applyExchange(ReadingExchange.prepare(hidden.bytes.inputStream(), library).changes)
+                check(library.books().single().showsInContinue)
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+            scratch.deleteRecursively()
+        }
+    }
+
+    private fun verifyHighlightSchemaUpgrade(folder: File) {
+        val name = "highlight-upgrade-${UUID.randomUUID()}.db"
+        val scratch = File(folder, name)
+        try {
+            val id = Library(targetContext, name, scratch).use { library ->
+                val book = library.importBook("legacy-highlight.txt", "Legacy selection".byteInputStream())
+                library.saveHighlight(book.id, 0, 0, 6, "Legacy selection")
+                book.id
+            }
+            android.database.sqlite.SQLiteDatabase.openDatabase(targetContext.getDatabasePath(name).path, null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
+                db.execSQL("DROP TABLE epub_highlight_segments")
+                db.execSQL("DROP TABLE pdf_highlights")
+                restoreLegacyTable(db, "text_highlights", mapOf("note" to "note TEXT NOT NULL DEFAULT ''"))
+                restoreLegacyTable(db, "books", mapOf(
+                    "continue_hidden" to "continue_hidden INTEGER NOT NULL DEFAULT 0",
+                    "publication_viewport" to "publication_viewport TEXT",
+                    "keep_vertical_runs" to "keep_vertical_runs INTEGER NOT NULL DEFAULT 0",
+                    "reading_page_count" to "reading_page_count INTEGER",
+                    "continue_visibility_selected" to "continue_visibility_selected INTEGER NOT NULL DEFAULT 0",
+                    "original_title" to "original_title TEXT",
+                    "author_edited" to "author_edited INTEGER NOT NULL DEFAULT 0",
+                    "reading_layout_override" to "reading_layout_override TEXT"
+                ))
+                restoreLegacyTable(db, "reread_rounds", mapOf("previous_viewport" to "previous_viewport TEXT"))
+                db.version = 14
+            }
+            Library(targetContext, name, scratch).use { library ->
+                val entry = library.highlightEntries(id).single()
+                check(entry.quote == "Legacy" && entry.groupId == null && entry.note.isEmpty())
+                library.saveHighlightNote(id, entry, "After upgrade")
+                check(library.highlightEntries(id).single().note == "After upgrade")
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+            scratch.deleteRecursively()
+        }
+    }
+
+    private fun verifyReaderLayout() {
+        check(contentsSidebarWidth(719) == 0)
+        check(ReaderLayout.AUTO.resolve(800 - contentsSidebarWidth(800)) == ReaderLayout.SINGLE)
+        check(ReaderLayout.AUTO.resolve(1100 - contentsSidebarWidth(1100)) == ReaderLayout.FACING)
+        val facing = ReaderLayout.AUTO.resolve(800)
+        check(facing == ReaderLayout.FACING)
+        check(ReaderLayout.AUTO.resolve(393) == ReaderLayout.SINGLE)
+        check(ReaderLayout.FACING.resolve(393) == ReaderLayout.SINGLE)
+        check(facing.visible(1, 5).toList() == listOf(0, 1))
+        check(facing.turn(1, 5, forward = true) == 2)
+        check(facing.turn(2, 5, forward = true) == 4)
+        check(facing.visible(4, 5).single() == 4)
+        check(facing.turn(4, 5, forward = true) == 4)
+        check(facing.turn(4, 5, forward = false) == 2)
+        check(ReaderLayout.CONTINUOUS.resolve(393) == ReaderLayout.CONTINUOUS)
+        check(ReaderLayout.CONTINUOUS.turn(3, 5, forward = true) == 4)
+
+        val viewport = FixedReaderViewport(2f, mapOf(2 to android.graphics.PointF(.25f, .75f)), .5f)
+        val bounds = listOf(android.graphics.RectF(.125f, .25f, .5f, .625f))
+        val origin = ReaderOrigin(2, 17, AndroidPdfSearch.Hit(2, bounds, "match", 1), viewport, .5f,
+            continuousOffset = 164, continuousWidth = 720, continuousTypography = "serif|21",
+            continuousTextOffset = 83)
+        val restored = checkNotNull(restoreOriginCheckpoint(org.json.JSONObject(origin.saveCheckpoint().toString())))
+        check(restored.page == 2 && restored.sourceOffset == 17 && restored.continuousFraction == .5f)
+        check(restored.continuousOffset == 164 && restored.continuousWidth == 720)
+        check(restored.continuousTextOffset == 83)
+        check(restored.offsetForLayout(720, "serif|21") == 164)
+        check(restored.offsetForLayout(720, "serif|30") == null)
+        check(restored.offsetForLayout(640, "serif|21") == null)
+        check(restored.fixedViewport == viewport)
+        check(restored.pdfHit?.page == 2 && restored.pdfHit?.bounds == bounds)
+        check(restoreFixedCheckpoint(viewport.saveCheckpoint().put("zoom", -1)) == null)
+
+        val pagedOrigin = ReaderOrigin(0, 0, pagedTextOffset = 89, pagedScroll = PagedTextScroll(314, 680, "serif|21"))
+        val pagedCheckpoint = org.json.JSONObject(pagedOrigin.saveCheckpoint().toString())
+        val paged = checkNotNull(restoreOriginCheckpoint(pagedCheckpoint))
+        check(paged == pagedOrigin)
+        check(paged.pagedScroll?.offsetForLayout(680, "serif|21") == 314)
+        check(paged.pagedScroll?.offsetForLayout(640, "serif|21") == null)
+        check(paged.pagedScroll?.offsetForLayout(680, "serif|30") == null)
+        pagedCheckpoint.remove("pagedScroll")
+        check(restoreOriginCheckpoint(pagedCheckpoint)?.pagedTextOffset == 89)
+
+        val continuous = FixedReaderViewport(2.3f, (3..7).associateWith { page ->
+            PointF(.25f, page / 10f)
+        }, .375f)
+        val checkpoint = org.json.JSONObject(continuous.saveCheckpoint().toString())
+        check(restoreFixedCheckpoint(checkpoint) == continuous)
+        val linkOrigin = ReaderOrigin(3, 17, fixedViewport = continuous)
+        val savedOrigin = org.json.JSONObject(linkOrigin.saveCheckpoint().toString())
+        check(restoreOriginCheckpoint(savedOrigin) == linkOrigin)
+        checkpoint.getJSONArray("centers").put(.5)
+        check(restoreFixedCheckpoint(checkpoint) == null)
+    }
+
+    private fun verifySwipeDirections() {
+        check(horizontalPageTurn(90f, 0f, 55f, rightToLeft = true, canPanLeft = true) == null)
+        check(horizontalPageTurn(90f, 0f, 55f, rightToLeft = true, canPanRight = true) == true)
+        check(horizontalPageTurn(-90f, 0f, 55f, rightToLeft = false, canPanRight = true) == null)
+        check(horizontalPageTurn(-90f, 0f, 55f, rightToLeft = false, canPanLeft = true) == true)
+        check(pageEdgeTurn(12f, 400f, 24f, false, false) == false)
+        check(pageEdgeTurn(12f, 400f, 24f, true, false) == true)
+        for (rtl in listOf(false, true)) {
+            check(pageEdgeTurn(12f, 400f, 24f, rtl, true) == true)
+            check(pageEdgeTurn(390f, 400f, 24f, rtl, true) == true)
+        }
+        check(pageEdgeTurn(200f, 400f, 24f, false, true) == null)
+        check(horizontalPageTurn(-200f, 10f, 55f, rightToLeft = false) == true)
+        check(horizontalPageTurn(200f, 10f, 55f, rightToLeft = false) == false)
+        check(horizontalPageTurn(-200f, 10f, 55f, rightToLeft = true) == false)
+        check(horizontalPageTurn(200f, 10f, 55f, rightToLeft = true) == true)
+        check(horizontalPageTurn(200f, 150f, 55f, rightToLeft = false) == null)
+        check(horizontalPageTurn(45f, 0f, 55f, rightToLeft = false) == null)
+    }
+
+    private fun verifyScannedPdfOcr(name: String, folder: File) {
+        val file = File.createTempFile("scan-", ".pdf", folder)
+        val pdf = PdfDocument()
+        val images = mutableListOf<android.graphics.Bitmap>()
+        val labels = listOf("ORANGE HARBOR", "SILVER LIGHTHOUSE", "", "海岸灯塔", "日本語の本を読みます")
+        val pages = if (verifyVerticalJapaneseOcr) labels + "" else labels
+        try {
+            pages.forEachIndexed { index, text ->
+                val image = android.graphics.Bitmap.createBitmap(600, 780, android.graphics.Bitmap.Config.ARGB_8888)
+                images.add(image)
+                val scan = android.graphics.Canvas(image)
+                scan.drawColor(android.graphics.Color.WHITE)
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.BLACK
+                    textSize = 35f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                if (index == 5) {
+                    listOf("灯台の記録", "潮風の便り").forEachIndexed { column, line ->
+                        line.forEachIndexed { row, character ->
+                            scan.drawText(character.toString(), 425f - 100f * column, 100f + 36f * row, paint)
+                        }
+                    }
+                } else {
+                    scan.drawText(text, 32f, 245f, paint)
+                }
+                val page = pdf.startPage(PdfDocument.PageInfo.Builder(600, 780, index + 1).create())
+                page.canvas.drawBitmap(image, 0f, 0f, null)
+                pdf.finishPage(page)
+            }
+            file.outputStream().use(pdf::writeTo)
+        } finally {
+            pdf.close()
+            images.forEach { it.recycle() }
+        }
+
+        val imported = Library(targetContext, name, folder).use { library ->
+            val book = file.inputStream().use { library.importBook("Image only.pdf", it) }
+            val stored = library.file(book)
+            val recognized = ReaderOcr.recognize(stored, 1)
+            check(recognized.contains("SILVER LIGHTHOUSE", ignoreCase = true)) { "OCR output: $recognized" }
+            check(!recognized.contains("ORANGE HARBOR", ignoreCase = true))
+            check(ReaderOcr.recognize(stored, 2).isEmpty())
+            val chinese = ReaderOcr.recognize(stored, 3, ReaderOcr.Script.CHINESE)
+            check(chinese.filterNot(Char::isWhitespace).contains("海岸灯塔")) { "Chinese OCR output: $chinese" }
+            val japanese = ReaderOcr.recognize(stored, 4, ReaderOcr.Script.JAPANESE)
+            check(japanese.filterNot(Char::isWhitespace).contains("日本語の本を読みます")) { "Japanese OCR output: $japanese" }
+            library.saveOcr(book.id, 4, japanese)
+            NativeDocument.open(stored).use {
+                ReaderOcr.search(it, library.recognizedPages(book.id), "読みます").single().let { hit ->
+                    check(hit.page == 4 && hit.fromOcr && hit.excerpt.contains("読みます", ignoreCase = true))
+                }
+            }
+            library.saveOcr(book.id, 4, "")
+            if (verifyVerticalJapaneseOcr) {
+                val vertical = ReaderOcr.recognize(stored, 5, ReaderOcr.Script.JAPANESE)
+                val verticalText = vertical.filterNot(Char::isWhitespace)
+                val rightColumn = verticalText.indexOf("の記録")
+                val leftColumn = verticalText.indexOf("の便り")
+                check(rightColumn >= 0 && leftColumn > rightColumn) { "Vertical Japanese OCR output: $vertical" }
+                library.saveOcr(book.id, 5, vertical)
+                NativeDocument.open(stored).use {
+                    ReaderOcr.search(it, library.recognizedPages(book.id), "の便り").single().let { hit ->
+                        check(hit.page == 5 && hit.fromOcr && hit.excerpt.contains("の便り", ignoreCase = true))
+                    }
+                }
+                library.saveOcr(book.id, 5, "")
+            }
+            check(runCatching { ReaderOcr.recognize(stored, pages.size) }.isFailure)
+            library.saveOcr(book.id, 1, recognized)
+            book
+        }
+        Library(targetContext, name, folder).use { library ->
+            val physical = library.recognizedPages(imported.id)
+            check(physical.keys == setOf(1))
+            NativeDocument.open(library.file(imported)).use { document ->
+                ReaderOcr.search(document, physical, " lighthouse ").single().let { hit ->
+                    check(hit.page == 1 && hit.fromOcr && hit.excerpt.contains("lighthouse", ignoreCase = true))
+                }
+            }
+            val exported = ReadingExchange.export(library)
+            val rows = org.json.JSONObject(exported.bytes.toString(Charsets.UTF_8)).getJSONArray("recognizedPages")
+            check(rows.getJSONObject(0).getInt("page") == 2)
+            val restore = ReadingExchange.prepare(exported.bytes.inputStream(), library)
+            library.saveOcr(imported.id, 1, "Edited text")
+            library.applyExchange(restore.changes)
+            check(library.recognizedPages(imported.id)[1] == "Edited text")
+            library.saveOcr(imported.id, 1, "")
+            check(library.recognizedPages(imported.id).isEmpty())
+            library.applyExchange(restore.changes)
+            check(library.recognizedPages(imported.id) == physical)
+        }
+    }
+
+    private fun verifyTranslation() {
+        val en = ReaderTranslation.Language.ENGLISH
+        val zh = ReaderTranslation.Language.CHINESE
+        check(runCatching { ReaderTranslation.translate("", en, zh, false) }.exceptionOrNull() is ReaderTranslation.InvalidInput)
+        check(runCatching { ReaderTranslation.translate("Same language", en, en, false) }.exceptionOrNull() is ReaderTranslation.SameLanguage)
+        val mode = translationFixture ?: return
+        val input = "The lighthouse is on the coast."
+        when (mode) {
+            "uncached" -> {
+                val result = runCatching { ReaderTranslation.translate(input, en, zh, allowDownload = false) }
+                check(result.exceptionOrNull() is ReaderTranslation.ModelRequired) { "Expected uncached model: $result" }
+            }
+            "download", "cached" -> {
+                val translated = ReaderTranslation.translate(input, en, zh, allowDownload = mode == "download")
+                check(translated.any { it in '\u4e00'..'\u9fff' } && translated != input) { "Unexpected result: $translated" }
+            }
+            "japanese-download", "japanese-cached" -> {
+                val ja = ReaderTranslation.Language.JAPANESE
+                val translated = ReaderTranslation.translate(input, en, ja, allowDownload = mode == "japanese-download")
+                check("灯台" in translated && translated.any { it in '\u3040'..'\u30ff' }) { "Unexpected Japanese result: $translated" }
+                val english = ReaderTranslation.translate("灯台は海岸にあります。", ja, en, allowDownload = false)
+                check("lighthouse" in english.lowercase() && "coast" in english.lowercase()) { "Unexpected English result: $english" }
+            }
+            else -> error("Unknown translation mode")
+        }
+    }
+
+    private fun deleteTestPreferences(name: String) {
+        val settings = targetContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+        // A synchronous edit waits for queued apply() writes before deletion.
+        check(settings.edit().clear().commit()) { "Could not clear test preferences: $name" }
+        check(targetContext.deleteSharedPreferences(name)) { "Could not delete test preferences: $name" }
+    }
+
+    private fun verifyReadingGoals(name: String, folder: File) {
+        val prefs = targetContext.getSharedPreferences("goals-$name", android.content.Context.MODE_PRIVATE)
+        try {
+            val goals = ReadingGoals(prefs)
+            val clock = ReadingTimeSampler()
+            val midnight = java.time.ZonedDateTime.parse("2026-12-04T00:00:00+08:00")
+            val lastDay = midnight.toLocalDate().minusDays(1)
+            val date = midnight.toLocalDate()
+            check(clock.sample(true, 1_000, midnight.minusSeconds(5)).isEmpty())
+            goals.record(clock.sample(true, 11_000, midnight.plusSeconds(5)))
+            goals.record(clock.sample(false, 13_000, midnight.plusSeconds(7)))
+            check(clock.sample(true, 120_000, midnight.plusSeconds(114)).isEmpty())
+            goals.daily = 25
+            goals.annual = 18
+            check(ReadingGoals(prefs).elapsed(lastDay) == 5_000L)
+            check(ReadingGoals(prefs).elapsed(date) == 7_000L)
+            check(ReadingGoals(prefs).daily == 25 && ReadingGoals(prefs).annual == 18)
+            Library(targetContext, name, folder).use { library ->
+                val book = library.books().first()
+                val finish = midnight.toInstant().toEpochMilli()
+                library.setFinished(book.id, finish)
+                library.setFinished(book.id, finish)
+                check(goals.completed(library.books(), 2026, midnight.zone) == 1)
+                check(goals.completed(library.books(), 2025, midnight.zone) == 0)
+                library.setFinished(book.id, null)
+                check(goals.completed(library.books(), 2026, midnight.zone) == 0)
+            }
+        } finally {
+            deleteTestPreferences("goals-$name")
+        }
+    }
+
+    private fun verifyGoalExchange(name: String, folder: File) {
+        val prefsName = "goal-exchange-$name"
+        val prefs = targetContext.getSharedPreferences(prefsName, android.content.Context.MODE_PRIVATE)
+        val zone = java.time.ZoneOffset.ofHours(-8)
+        val day = java.time.LocalDate.of(2024, 2, 29)
+        val number = day.toEpochDay() - java.time.LocalDate.of(1, 1, 1).toEpochDay()
+        try {
+            var savedShelf = 0L
+            Library(targetContext, name, folder).use { library ->
+                val book = library.importBook("Goal exchange.txt", "Reading goals at the harbor".byteInputStream())
+                val planned = library.importBook("Wish list.txt", "A later visit to the harbor".byteInputStream())
+                val input = JSONObject(String(ReadingExchange.export(library).bytes, Charsets.UTF_8))
+                val rows = input.getJSONArray("books")
+                for (index in 0 until rows.length()) {
+                    val row = rows.getJSONObject(index)
+                    if (row.getString("id") == book.id) row.put("readingState", "finished")
+                    if (row.getString("id") == planned.id) row.put("readingState", "wantToRead")
+                }
+                val existingFavorites = library.books().filter { it.favorite }.map { it.id }.toSet()
+                val unrelated = library.books().first { it.id != book.id && !it.favorite }
+                val localShelf = library.saveCollection("harbor stories")
+                savedShelf = localShelf
+                library.toggleCollection(localShelf, book.id)
+                library.saveManualOrder(ShelfOrder.collection(localShelf), listOf(book.id))
+                check(runCatching { library.saveCollection("HARBOR STORIES") }.isFailure)
+                check(runCatching { library.saveCollection("收藏") }.isFailure)
+                val absent = "a".repeat(64)
+                rows.put(JSONObject().put("id", absent).put("format", "txt"))
+                input.put("collections", org.json.JSONArray()
+                    .put(JSONObject().put("id", 29).put("name", "收藏"))
+                    .put(JSONObject().put("id", 40).put("name", "Harbor Stories"))
+                    .put(JSONObject().put("id", 76).put("name", "空书架")))
+                input.put("collectionMemberships", org.json.JSONArray()
+                    .put(JSONObject().put("collectionId", 29).put("bookId", book.id))
+                    .put(JSONObject().put("collectionId", 40).put("bookId", unrelated.id))
+                    .put(JSONObject().put("collectionId", 40).put("bookId", absent))
+                    .put(JSONObject().put("collectionId", 40).put("bookId", book.id)))
+                val order = input.getJSONArray("manualOrder")
+                order.put(JSONObject().put("shelf", "all").put("bookId", unrelated.id)
+                    .put("rank", 0).put("collectionId", JSONObject.NULL))
+                order.put(JSONObject().put("shelf", "all").put("bookId", absent)
+                    .put("rank", 1).put("collectionId", JSONObject.NULL))
+                order.put(JSONObject().put("shelf", "all").put("bookId", book.id)
+                    .put("rank", 2).put("collectionId", JSONObject.NULL))
+                order.put(JSONObject().put("shelf", "collection:40").put("bookId", unrelated.id)
+                    .put("rank", 0).put("collectionId", 40))
+                order.put(JSONObject().put("shelf", "collection:40").put("bookId", book.id)
+                    .put("rank", 1).put("collectionId", 40))
+                val completedId = "123456781234123412341234567890aa"
+                val activeId = "123456781234123412341234567890bb"
+                val rounds = org.json.JSONArray()
+                    .put(JSONObject().put("bookId", book.id).put("roundId", completedId)
+                        .put("startedAt", 1_700_000_000_000L).put("finishedDay", number))
+                    .put(JSONObject().put("bookId", book.id).put("roundId", activeId)
+                        .put("startedAt", 1_710_000_000_000L).put("finishedDay", JSONObject.NULL))
+                input.put("rereads", rounds)
+                input.getJSONArray("readingPositions").put(JSONObject().put("bookId", book.id)
+                    .put("position", """{"offset":1,"encoding":"utf-8"}"""))
+                val data = input.getJSONObject("readingGoals")
+                data.getJSONArray("finishes").put(JSONObject().put("bookId", book.id).put("dayNumber", number))
+                val days = data.getJSONArray("days")
+                days.put(JSONObject().put("dayNumber", number).put("milliseconds", 25_000).put("targetMinutes", 12))
+                days.put(JSONObject().put("dayNumber", number + 1).put("milliseconds", 13_000).put("targetMinutes", 12))
+                input.getJSONObject("preferences").put("reading-goals",
+                    """{"dailyMinutes":12,"annualBooks":1024,"enabled":false,"includePdf":false}""")
+                input.getJSONObject("preferences")
+                    .put("library-display-mode", "list").put("library-sort-order", "author")
+                    .put("library-startup-mode", "last-read").put("library-after-single-import", "library")
+                    .put("library-finished-sort-order", "finished")
+                prefs.edit().putBoolean(ShelfDisplaySettings.ROWS_KEY, false)
+                    .putBoolean(ShelfDisplaySettings.OPEN_IMPORT_KEY, true).apply()
+                val goals = ReadingGoals(prefs)
+                goals.daily = 30
+                goals.record(listOf(ReadingTimeSampler.Sample(day, 9000)))
+
+                val plan = ReadingExchange.prepare(input.toString().byteInputStream(), library, zone)
+                val originalBooks = library.books()
+                val originalShelves = library.collections()
+                val originalOrder = library.shelfOrder()
+                val database = library.writableDatabase
+                database.execSQL("""
+                    CREATE TEMP TRIGGER reject_exchange_order BEFORE INSERT ON shelf_order
+                    WHEN NEW.shelf = 'all'
+                    BEGIN SELECT RAISE(ABORT, 'exchange write failure'); END
+                """.trimIndent())
+                try {
+                    val failed = runCatching {
+                        library.applyExchange(plan.changes, plan.shelves, plan.manualOrder)
+                    }.exceptionOrNull()
+                    check(failed is android.database.sqlite.SQLiteConstraintException &&
+                        failed.message.orEmpty().contains("exchange write failure")) {
+                        failed ?: "Exchange unexpectedly committed with a failing database trigger"
+                    }
+                    check(library.books() == originalBooks)
+                    check(library.collections() == originalShelves)
+                    check(library.shelfOrder() == originalOrder)
+                } finally {
+                    database.execSQL("DROP TRIGGER reject_exchange_order")
+                }
+                repeat(2) {
+                    library.applyExchange(plan.changes, plan.shelves, plan.manualOrder)
+                    goals.applyExchange(plan.goalDays, plan.goalSettings)
+                    plan.shelfDisplay.mergeInto(prefs)
+                }
+                check(library.books().single { it.id == planned.id }.isWantToRead)
+                val shelves = library.collections()
+                check(shelves.size == 2 && shelves.first().id == localShelf)
+                check(shelves.first().name == "harbor stories" && shelves.first().bookIDs == setOf(book.id, unrelated.id))
+                check(shelves.last().name == "空书架" && shelves.last().bookIDs.isEmpty())
+                check(library.shelfOrder()["all"] == listOf(unrelated.id, book.id))
+                check(library.shelfOrder()[ShelfOrder.collection(localShelf)] == listOf(book.id, unrelated.id))
+                check(library.manuallyOrdered(library.books().filter { it.id == book.id }, "all").single().id == book.id)
+                val reloaded = ReadingGoals(prefs)
+                check(reloaded.daily == 30 && reloaded.annual == 1024 && !reloaded.enabled && !reloaded.countPdf)
+                check(reloaded.elapsed(day) == 9000L && reloaded.target(day) == 30)
+                check(reloaded.elapsed(day.plusDays(1)) == 13_000L && reloaded.target(day.plusDays(1)) == 12)
+                val restored = library.books().single { it.id == book.id }
+                check(restored.finished == day.atStartOfDay(zone).toInstant().toEpochMilli())
+                check(restored.isRereading && restored.completedRereads == 1 && restored.sourceOffset == 1)
+                check(restored.favorite && !library.books().single { it.id == unrelated.id }.favorite)
+                check(reloaded.completed(listOf(restored), 2024, zone) == 1)
+                val edited = day.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                library.setFinished(book.id, edited)
+                library.applyExchange(plan.changes, plan.shelves, plan.manualOrder)
+                check(library.books().single { it.id == book.id }.finished == edited)
+
+                val localDisplay = ShelfDisplaySettings.fromLocal(prefs)
+                check(plan.shelfDisplay == ShelfDisplaySettings(true, LibrarySort.AUTHOR, true, false, LibrarySort.FINISHED))
+                check(localDisplay == ShelfDisplaySettings(false, LibrarySort.AUTHOR, true, true, LibrarySort.FINISHED))
+                check(ShelfDisplaySettings.fromExchange(JSONObject()
+                    .put("library-sort-order", "random").put("library-display-mode", "cards")
+                    .put("library-startup-mode", "open").put("library-after-single-import", "last-read")) ==
+                    ShelfDisplaySettings(null, null, null, null))
+                val result = ReadingExchange.export(library, reloaded, zone, localDisplay)
+                if (keepExchangeFixture) {
+                    File(targetContext.cacheDir, "goal-exchange-fixture.json").writeBytes(result.bytes)
+                }
+                val exportedPrefs = JSONObject(result.bytes.decodeToString()).getJSONObject("preferences")
+                check(exportedPrefs.getString("library-startup-mode") == "last-read")
+                check(exportedPrefs.getString("library-after-single-import") == "open")
+                check(exportedPrefs.getString("library-finished-sort-order") == "finished")
+                ShelfDisplaySettings.fromExchange(JSONObject().put("library-finished-sort-order", "title")).mergeInto(prefs)
+                check(ShelfDisplaySettings.fromLocal(prefs) == localDisplay)
+                val decoded = ReadingExchange.prepare(result.bytes.inputStream(), library, zone)
+                check(decoded.goalDays.map { it.millis } == listOf(9000L, 13_000L))
+                check(decoded.changes.single { it.id == book.id }.finished == edited)
+                check(decoded.goalSettings?.daily == 30)
+                check(decoded.shelfDisplay == localDisplay)
+                check(decoded.manualOrder["all"] == listOf(unrelated.id, book.id))
+                val wireShelf = decoded.shelves.first()
+                check(decoded.manualOrder[ShelfOrder.collection(wireShelf.id)] == listOf(book.id, unrelated.id))
+                check(decoded.changes.single { it.id == planned.id }.wantToRead)
+                library.setWantToRead(planned.id, false)
+                library.applyExchange(plan.changes, plan.shelves, plan.manualOrder)
+                check(!library.books().single { it.id == planned.id }.isWantToRead)
+                library.setWantToRead(planned.id, true)
+                library.markFinished(planned.id)
+                val completed = library.books().single { it.id == planned.id }
+                check(!completed.isWantToRead && completed.finished != null)
+                check(decoded.changes.filter { it.favorite }.map { it.id }.toSet() == existingFavorites + book.id)
+                val exported = JSONObject(String(result.bytes, Charsets.UTF_8))
+                val collections = exported.getJSONArray("collections")
+                val members = exported.getJSONArray("collectionMemberships")
+                check(collections.length() == 3 && collections.getJSONObject(0).getString("name") == "收藏")
+                check(members.length() == existingFavorites.size + 3)
+                check(decoded.shelves.map { it.name } == listOf("harbor stories", "空书架"))
+                check(decoded.shelves.first().bookIDs == setOf(book.id, unrelated.id))
+                val transferred = decoded.changes.single { it.id == book.id }.rounds
+                check(transferred.map { it.id } == listOf(completedId, activeId))
+                check(transferred.first().finished == restored.finished && transferred.last().finished == null)
+                check(library.cancelReread(book.id))
+                library.applyExchange(plan.changes, plan.shelves, plan.manualOrder)
+                val cancelled = library.books().single { it.id == book.id }
+                check(!cancelled.isRereading && cancelled.completedRereads == 1 && cancelled.sourceOffset == null)
+                library.setFinished(book.id, null)
+                library.setPosition(book.id, 0, sourceOffset = 3)
+                library.writableDatabase.execSQL("UPDATE books SET opened = 0 WHERE id = ?", arrayOf(book.id))
+                library.applyExchange(plan.changes, plan.shelves, plan.manualOrder)
+                val localReading = library.books().single { it.id == book.id }
+                check(localReading.finished == null && localReading.showsInContinue && localReading.sourceOffset == 3)
+                check(!localReading.isRereading && localReading.completedRereads == 1)
+
+                days.put(days.getJSONObject(0))
+                check(runCatching { ReadingExchange.prepare(input.toString().byteInputStream(), library, zone) }.isFailure)
+            }
+            Library(targetContext, name, folder).use { reopened ->
+                val before = reopened.books().map { it.id }.toSet()
+                val shelf = reopened.collections().single { it.id == savedShelf }
+                check(shelf.bookIDs.size == 2)
+                check(reopened.shelfOrder()[ShelfOrder.collection(shelf.id)]?.size == 2)
+                reopened.saveCollection("海岸故事", shelf.id)
+                check(reopened.collections().first().name == "海岸故事")
+                check(reopened.collections().first().bookIDs == shelf.bookIDs)
+                reopened.updateCollectionMembers(shelf.id, setOf("missing"), shelf.bookIDs)
+                check(reopened.collections().first().bookIDs.isEmpty())
+                reopened.updateCollectionMembers(shelf.id, shelf.bookIDs, emptySet())
+                check(reopened.collections().first().bookIDs == shelf.bookIDs)
+                reopened.removeCollection(shelf.id)
+                check(reopened.shelfOrder()[ShelfOrder.collection(shelf.id)] == null)
+                check(reopened.collections().single().name == "空书架")
+                check(reopened.books().map { it.id }.toSet() == before)
+            }
+        } finally {
+            deleteTestPreferences(prefsName)
+        }
+    }
+
+    private fun verifyRereading(name: String, folder: File) {
+        val now = java.time.Instant.parse("2026-12-03T12:30:00Z").toEpochMilli()
+        val previousViewport = ReaderOrigin(4, 500, continuousFraction = .42f, continuousTextOffset = 540)
+        val id = Library(targetContext, name, folder).use { library ->
+            val book = library.importBook("Reread.txt", "Return to the harbor.\n".repeat(270).byteInputStream())
+            check(!library.startReread(book.id, now))
+            library.setPosition(book.id, 4, 500)
+            library.saveReaderViewport(book.id, previousViewport)
+            library.markFinished(book.id, now)
+            check(library.startReread(book.id, now + 10))
+            check(!library.startReread(book.id, now + 11))
+            val started = library.books().single { it.id == book.id }
+            check(started.page == 0 && started.sourceOffset == null && started.eligibleForResume)
+            check(library.readerViewport(book.id, 4, 500) == null)
+            library.setPosition(book.id, 1, 100)
+            library.saveReaderViewport(book.id, ReaderOrigin(1, 100, continuousFraction = .75f))
+            book.id
+        }
+        Library(targetContext, name, folder).use { library ->
+            val active = library.books().single { it.id == id }
+            check(active.isRereading && active.page == 1 && active.sourceOffset == 100 && active.completedRereads == 0)
+            check(library.cancelReread(id))
+            val restored = library.books().single { it.id == id }
+            check(restored.page == 4 && restored.sourceOffset == 500 && !restored.eligibleForResume)
+            check(library.readerViewport(id, 4, 500) == previousViewport)
+            check(library.readerViewport(id, 1, 100) == null)
+            check(library.startReread(id, now + 20))
+            library.markFinished(id, now + 30)
+            library.markFinished(id, now + 40)
+        }
+        Library(targetContext, name, folder).use { library ->
+            val finished = library.books().single { it.id == id }
+            check(finished.completedRereads == 1 && !finished.isRereading && finished.finished == now + 30)
+            val lastYear = now - 365L * 86_400_000
+            library.editFinishedDate(id, lastYear, now)
+            val edited = library.books().single { it.id == id }
+            check(edited.finished == lastYear && edited.completedRereads == 1)
+        }
+    }
+}

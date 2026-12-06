@@ -33,6 +33,7 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "ocr-language") AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", package);
         var logName = mode switch
         {
+            "multilingual-reader" => "reader-multilingual.log",
             "novel-contents" => "reader-novel-contents.log",
             "reader-navigator-dock" => "reader-navigator-dock.log",
             "search-continuation" => "reader-search-continuation.log",
@@ -107,6 +108,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode is "language-startup" or "vertical-language-startup")
         {
             await VerifyLanguageStartup(package, scratch, mode == "vertical-language-startup");
+            return;
+        }
+        if (mode == "multilingual-reader")
+        {
+            await VerifyMultilingualReader(scratch);
             return;
         }
         if (mode == "ocr-language")

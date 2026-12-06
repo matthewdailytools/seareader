@@ -175,17 +175,9 @@ document.addEventListener('keydown', event => {
 .demo-bottom { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; padding:8px max(6px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left)); }
 .demo-bottom button { padding:5px 1px; text-align:center; font-size:.77rem; }
 .demo-bottom button span { display:block; margin:0 auto 2px; font-size:1.12rem; line-height:1.15; }
-.ios.phone .demo-bottom { background:var(--paper); border:1px solid var(--line); margin:0 10px 11px; border-radius:21px; box-shadow:0 5px 18px #17312720; }
-.android.phone .demo-bottom { background:color-mix(in srgb,var(--accent) 9%,var(--paper)); border-top:1px solid var(--line); }
-.ios.phone { border-radius:26px; }
-.android.phone { border-radius:12px; }
-.android.phone .library-top h2 { font-size:1.8rem; }
-.demo-shell.android button { border-radius:18px; }
 .demo-shell.mac .demo-books:not(.rows),.demo-shell.tablet .demo-books:not(.rows) {grid-template-columns:repeat(auto-fill,minmax(108px,148px));}
 .demo-subnav { display:flex; gap:6px; margin:0 0 13px; overflow:auto; padding-bottom:4px; }
 .demo-subnav button { white-space:nowrap; border-radius:999px; }
-#platform-demo[data-mode="浅色"] .ios.phone { --bg:#f9f6ef;--paper:#fffdf7;--line:#c9c3b4; }
-#platform-demo[data-mode="浅色"] .android.phone { --bg:#e8f1eb;--paper:#f8fbf4;--line:#a5b9ab; }
 .demo-shell.phone { display:flex; flex-direction:column; max-height:min(760px, max(460px, calc(100dvh - 235px))); }
 .demo-shell.phone .demo-main { min-height:0; overflow:auto; padding:18px 16px; }
 .demo-shell.phone .demo-bottom { flex:none; }
@@ -197,26 +189,160 @@ document.addEventListener('keydown', event => {
 .demo-folio .page-status { color:var(--faint); }
 .demo-folio .demo-actions { justify-content:center; margin-top:5px; }
 .demo-shell.phone .demo-panel.sheet { padding-bottom:max(12px,env(safe-area-inset-bottom)); }
-.android.phone .demo-hero { grid-template-columns:56px 1fr; border-radius:20px; background:var(--accent); color:var(--bg); }
-.android.phone .demo-hero .cover { min-height:0; }
-.android.phone .demo-hero small { color:inherit; }
-.android.phone .android-search { display:flex; align-items:center; gap:7px; padding:6px;
-  background:var(--paper); border:1px solid var(--line); border-radius:24px; margin-bottom:17px; }
-.android.phone .android-search input { flex:1; min-width:0; border:0; padding-inline:11px; }
-.android.phone .android-search button { border:0; }
-.ios.phone .demo-hero { background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 13%,var(--paper)),var(--paper)); }
-.ios.phone .library-top h2 { font-size:2.1rem; }
-.demo-shell.phone .demo-books { grid-auto-flow:column; grid-auto-columns:112px; grid-template-columns:none; overflow:auto; padding:0 4px 8px 0; }
-.demo-shell.phone .demo-books.rows { grid-auto-flow:row; grid-template-columns:1fr; }
 .demo-shell .reading-head { padding:8px 15px; background:var(--paper); }
 .reading-head strong { text-align:center; }
 .demo-shell .demo-page { padding-block:35px; min-height:370px; }
-.demo-shell.phone .demo-page { min-height:455px; padding-block:62px; }
-.demo-shell.phone .demo-toolbar { inset:auto 12px 64px; }
-.demo-shell.phone .demo-panel.sheet { bottom:7px; }
-.demo-shell.phone .demo-folio { padding-bottom:8px; }
 @media(max-width:620px){.demo-shell .demo-layout{grid-template-columns:1fr}.demo-shell .demo-rail{display:flex;overflow:auto;border-right:0}.demo-rail .rail-brand{display:none}}
 @media(max-width:620px){.demo-layout{grid-template-columns:1fr}.demo-rail{display:flex;overflow:auto;border-right:0}.demo-reading.docked{grid-template-columns:1fr}.demo-page{padding-inline:8%}}
+/* iOS and Android share the Windows palette and artwork. Navigation follows each mobile platform. */
+.mobile-demo {
+  --bg:#f3efe6; --paper:#fffdf7; --ink:#262f28; --faint:#5c6459; --line:#dbd5c8;
+  --accent:#315743; --on-accent:#fff; --selected:#e3e9db; --track:#d7dacc; --leaf:#fffcf5;
+  --rail:#203c31; --rail-ink:#f4f1e6; --rail-selected:#3a5949;
+  color:var(--ink); color-scheme:light; position:relative; isolation:isolate;
+}
+.mobile-demo[data-theme="清透浅色"], .mobile-demo .demo-reading[data-theme="清透浅色"] {
+  --bg:#eaf1f7; --paper:#f9fcff; --ink:#172d3c; --faint:#4d6475; --line:#cbd9e4;
+  --accent:#126f76; --on-accent:#fff; --selected:#d2e9ef; --track:#c8dae3; --leaf:#fff;
+  --rail:#d9e8f2; --rail-ink:#183746; --rail-selected:#b9dee5;
+}
+.mobile-demo[data-theme="墨色夜读"], .mobile-demo .demo-reading[data-theme="墨色夜读"] {
+  --bg:#19211e; --paper:#252f29; --ink:#f3eadb; --faint:#c0c3b5; --line:#465349;
+  --accent:#e7bc82; --on-accent:#23281f; --selected:#3b483b; --track:#4c584c; --leaf:#302f29;
+  --rail:#141d19; --rail-ink:#f3eadb; --rail-selected:#37453a; color-scheme:dark;
+}
+.mobile-demo .demo-reading[data-theme="暖纸书房"] {
+  --bg:#f3efe6; --paper:#fffdf7; --ink:#262f28; --faint:#5c6459; --line:#dbd5c8;
+  --accent:#315743; --on-accent:#fff; --selected:#e3e9db; --track:#d7dacc; --leaf:#fffcf5; color-scheme:light;
+}
+.mobile-demo .demo-reading[data-theme="清透浅色"] { color-scheme:light; }
+.mobile-demo.phone { --tap:44px; width:min(100%,420px); height:730px; border-radius:28px; }
+.mobile-demo.android { --tap:48px; border-radius:22px; }
+.mobile-demo button { min-height:var(--tap,44px); }
+.mobile-demo .demo-main { padding:24px 23px; }
+.mobile-demo.phone .demo-main { flex:1; padding:22px clamp(12px,5vw,22px); overscroll-behavior:contain; }
+.mobile-demo .library-top { margin:0 0 18px; }
+.mobile-demo .library-top h2 { margin:0; font-size:2rem; }
+.mobile-demo.android .library-top h2 { font-size:1.65rem; letter-spacing:0; }
+.mobile-demo .library-top button { background:var(--selected); color:var(--ink); border:0; }
+.mobile-demo .library-section { margin:22px 0 0; }
+.mobile-demo .library-section + .library-section { padding-top:18px; }
+.mobile-demo .section-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.mobile-demo .section-head h3 { margin:0; }
+.mobile-demo .section-head button { background:none; border:0; color:var(--accent); padding-inline:2px; }
+.mobile-demo .demo-hero { grid-template-columns:clamp(71px,24%,96px) minmax(0,1fr); gap:16px; padding:0; background:none; }
+.mobile-demo.android .demo-hero { background:var(--paper); padding:12px; border:1px solid var(--line); border-radius:20px; }
+.mobile-demo .demo-hero .cover { min-height:0; }
+.mobile-demo .demo-hero strong { margin:0 0 3px; overflow-wrap:anywhere; }
+.mobile-demo .demo-resume-strip { display:flex; gap:14px; overflow-x:auto; padding:4px 2px 8px;
+  scroll-snap-type:inline proximity; }
+.mobile-demo .demo-resume-strip .demo-hero { flex:0 0 calc(100% - 42px); scroll-snap-align:start; }
+.mobile-demo .demo-resume-strip .demo-hero:only-child { flex-basis:100%; }
+.mobile-demo.tablet .demo-resume-strip .demo-hero:not(:only-child) { flex-basis:min(360px, calc(100% - 56px)); }
+.mobile-demo .demo-resume-list { display:grid; gap:12px; }
+.mobile-demo .demo-home-overview { container-type:inline-size; }
+.mobile-demo .demo-home-grid { display:grid; gap:14px; }
+.mobile-demo .demo-home-grid > section { min-width:0; margin:0; }
+.mobile-demo .demo-home-grid > section + section { border-top:0; }
+@container (min-width:600px) {
+  .mobile-demo:not([data-text-size="辅助字号"]) .demo-home-grid:has(.demo-resume-strip) { grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); align-items:start; }
+}
+
+
+.mobile-demo .resume-progress { display:flex; align-items:center; gap:8px; margin:8px 0; }
+.mobile-demo progress { appearance:none; border:0; height:5px; width:min(100%,130px); border-radius:99px; background:var(--track); }
+.mobile-demo progress::-webkit-progress-bar { background:var(--track); border-radius:99px; }
+.mobile-demo progress::-webkit-progress-value { background:var(--accent); border-radius:99px; }
+.mobile-demo progress::-moz-progress-bar { background:var(--accent); border-radius:99px; }
+.mobile-demo .resume-label { display:inline-block; color:var(--on-accent); background:var(--accent); padding:5px 12px; border-radius:999px; font-size:.85rem; }
+.mobile-demo .cover {
+  display:block; position:relative; min-width:0; padding:0; border:0; border-radius:3px 6px 6px 3px;
+  background:url("native/SeaReader.Native/Assets/LibraryCovers.png") 50% 0 / 300% 200%;
+  box-shadow:1px 3px 8px #10181036;
+}
+.mobile-demo .cover[data-art="2"] { background-position:100% 0; }
+.mobile-demo .cover[data-art="0"] { background-position:0 0; }
+.mobile-demo .cover b {
+  position:absolute; inset:0 0 auto; padding:10% 9% 21%;
+  color:#fff; background:linear-gradient(#121a20d9,#121a207d 66%,transparent);
+  font:600 clamp(.7rem,3vw,1rem)/1.25 Georgia,"Songti SC",serif;
+}
+.mobile-demo .cover small, .mobile-demo .demo-books.rows .cover b { display:none; }
+.mobile-demo .demo-books button { min-width:0; }
+.mobile-demo.phone .demo-books:not(.rows) { grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(8px,3vw,13px); }
+.mobile-demo.phone[data-theme="清透浅色"] .demo-books:not(.rows) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.mobile-demo[data-text-size="辅助字号"] .demo-main { font-size:1.22em; }
+.mobile-demo[data-text-size="辅助字号"] .demo-books:not(.rows) { grid-template-columns:repeat(auto-fill,minmax(min(100%,156px),1fr)); }
+.mobile-demo.phone[data-text-size="辅助字号"] .demo-books:not(.rows) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.mobile-demo.ios[data-text-size="辅助字号"] .cover b { display:none; }
+.mobile-demo[data-text-size="辅助字号"] .demo-books strong {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden;
+}
+.mobile-demo.android.phone[data-text-size="辅助字号"] .source-sections { flex-direction:column; }
+.mobile-demo .demo-subnav select { min-height:var(--tap,44px); }
+.mobile-demo .book-meta { font-size:.74rem; line-height:1.35; }
+.mobile-demo .demo-target { background:var(--selected); border-radius:14px; padding:12px; }
+.mobile-demo .demo-target span { font-size:.8rem; }
+.mobile-demo .demo-bottom { margin:0; }
+.mobile-demo.ios .demo-bottom {
+  background:var(--paper); border:1px solid var(--line); border-radius:26px;
+  margin:4px 12px 10px; padding:4px; box-shadow:0 4px 14px #171e1819;
+}
+.mobile-demo.ios .demo-topnav { max-width:25rem; margin:8px auto 0; }
+.mobile-demo .demo-bottom button { background:transparent; color:var(--faint); border-radius:20px; font-weight:600; }
+.mobile-demo.ios .demo-bottom button[aria-pressed="true"] { color:var(--accent); background:var(--selected); }
+.mobile-demo.android .demo-bottom { border-top:1px solid var(--line); background:var(--paper); padding:5px 6px; }
+.mobile-demo.android .demo-bottom button[aria-pressed="true"] { color:var(--ink); background:transparent; }
+.mobile-demo.android .demo-bottom button span { width:56px; padding:3px 0; border-radius:999px; }
+.mobile-demo.android .demo-bottom button[aria-pressed="true"] span { background:var(--selected); color:var(--accent); }
+.mobile-demo .demo-rail { background:var(--rail); color:var(--rail-ink); margin:0; }
+.mobile-demo .demo-rail :is(button,.rail-group) { color:inherit; }
+.mobile-demo .demo-rail button[aria-pressed="true"] { background:var(--rail-selected); color:inherit; }
+.mobile-demo .demo-subnav { flex-wrap:nowrap; }
+.mobile-demo .demo-subnav button[aria-pressed="true"],
+.mobile-demo .demo-actions button.primary,
+.mobile-demo button[aria-pressed="true"] { background:var(--selected); color:var(--ink); }
+.mobile-demo form[data-form="search"] { display:flex; gap:6px; width:100%; }
+.mobile-demo form[data-form="search"] input { flex:1; min-width:0; min-height:var(--tap,44px); box-sizing:border-box; padding-inline:14px; }
+.mobile-demo.android form[data-form="search"] input { border-radius:999px; }
+.mobile-demo .demo-main > .demo-actions { margin-bottom:14px; }
+.mobile-demo form[data-form="subscribe"] input { display:block; width:100%; box-sizing:border-box; }
+.mobile-demo .reading-head { background:var(--bg); flex:none; padding:3px 9px; }
+.mobile-demo .reading-head strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mobile-demo .reading-head button { border-color:transparent; background:transparent; color:var(--accent); padding-inline:8px; }
+.mobile-demo .demo-reading { background:var(--bg); color:var(--ink); padding:10px; }
+.mobile-demo.phone .demo-reading { flex:1; min-height:0; overflow:visible; }
+.mobile-demo.phone .demo-reading > div { display:grid; grid-template-rows:minmax(0,1fr) auto; min-height:0; overflow:hidden; }
+.mobile-demo .demo-pages { border-radius:3px; }
+.mobile-demo.phone .demo-pages.scroll { max-height:none; }
+.mobile-demo .demo-page { background:var(--leaf); padding:clamp(24px,7vw,52px) 11%; }
+.mobile-demo.phone .demo-page { min-height:100%; }
+.mobile-demo .demo-page h3 { font-size:1.25em; line-height:1.5; margin:0 0 1.3em; }
+.mobile-demo .demo-page p { font-size:1.06em; line-height:1.95; text-indent:2em; }
+.mobile-demo .demo-folio { background:var(--bg); display:flex; align-items:center; justify-content:space-between; gap:4px; margin:0; padding:4px 0 0; }
+.mobile-demo .demo-folio button { border:0; background:none; color:var(--accent); padding-inline:8px; }
+.mobile-demo .demo-folio [data-value="页码"] { background:var(--selected); color:var(--ink); border-radius:999px; }
+.mobile-demo .demo-toolbar { inset:auto 10px 64px; background:var(--paper); box-shadow:0 -6px 25px #17251e2b; }
+.mobile-demo .demo-toolbar button { flex:1 0 auto; border:0; padding-inline:7px; }
+.mobile-demo .reader-progress { flex-basis:100%; display:flex; gap:6px; align-items:center; justify-content:center; padding-inline:8px; }
+.mobile-demo .reader-progress input { min-width:0; }
+.mobile-demo .demo-panel.sheet { background:var(--paper); border-radius:24px 24px 0 0; inset:auto 0 0; padding:12px 16px max(14px,env(safe-area-inset-bottom)); }
+.mobile-demo.ios .demo-panel.sheet { inset:auto 8px 8px; border-radius:20px; }
+.mobile-demo .demo-panel.sheet::before { content:""; display:block; margin:0 auto 8px; width:32px; height:4px; border-radius:99px; background:var(--faint); }
+.mobile-demo .demo-panel.sheet .demo-head { padding:0 0 6px; margin-bottom:8px; }
+.mobile-demo .demo-panel.sheet :is(input,textarea) { box-sizing:border-box; }
+@media(max-width:480px) {
+  body:has(#platform-demo:not([hidden]) .mobile-demo) { padding:10px; }
+  main:has(#platform-demo:not([hidden]) .mobile-demo) > p { display:none; }
+  main:has(#platform-demo:not([hidden]) .mobile-demo) > h1 { font-size:1.06rem; }
+  main:has(#platform-demo:not([hidden]) .mobile-demo) > #platforms { margin:6px 0; gap:4px; }
+  main:has(#platform-demo:not([hidden]) .mobile-demo) > #platforms button { padding:3px 8px; }
+  #platform-demo:has(.mobile-demo) > .demo-caption:first-child { margin:4px 0; padding:0; color:CanvasText; }
+  #platform-demo:has(.mobile-demo) > .demo-actions button[aria-pressed="false"] { color:CanvasText; }
+  #platform-demo:has(.mobile-demo) > .demo-actions button { padding-block:2px; }
+  #platform-demo:has(.mobile-demo) > .demo-caption:last-child:empty { display:none; }
+  .mobile-demo.phone { margin:6px auto; max-height:clamp(360px,calc(100dvh - 154px),730px); }
+}
 </style>
 <script>
 (() => {
@@ -227,9 +353,11 @@ document.addEventListener('keydown', event => {
     android: {name:'Android', import:'选择文件', back:'← 返回'}
   };
   const seed = [
-    {id:1,title:'潮汐手记',author:'林听海',format:'EPUB',page:2,added:0,finished:0},
-    {id:2,title:'沿岸地形图',author:'陈知潮',format:'PDF',page:1,added:0,finished:0},
-    {id:3,title:'灯塔日志',author:'许知行',format:'TXT',page:1,added:0,finished:1}
+    {id:1,title:'潮汐手记',author:'林听海',format:'EPUB',page:2,added:0,lastOpened:4,finished:0},
+    {id:2,title:'沿岸地形图',author:'陈知潮',format:'PDF',page:1,added:0,lastOpened:3,finished:0},
+    {id:3,title:'灯塔日志',author:'许知行',format:'TXT',page:1,added:0,finished:1},
+    {id:4,title:'远岸通信',author:'闻澜',format:'EPUB',page:3,added:0,lastOpened:2,finished:0},
+    {id:5,title:'海风记录',author:'夏听舟',format:'TXT',page:4,added:0,lastOpened:1,finished:0}
   ];
   const chapters = ['港口','潮线','灯塔','归途'];
   const excerpts = [
@@ -240,14 +368,15 @@ document.addEventListener('keydown', event => {
   ];
   const escape = value => String(value).replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
   const accept = '.txt,.epub,.pdf,.fb2,.zip,.html,.htm,.xhtml,.docx,.odt,.cbz,.mobi,.azw,.azw3,.azw4,.prc';
-  const state = {books:seed,next:4,view:'首页', device:'手机', windowSize:'宽窗', libraryRoute:'全部书籍', sourceRoute:'订阅', offsets:{},
-    mode:'浅色', format:'全部格式', downloadPolicy:'任何网络', layout:'自动', zoom:100, size:100, flow:'分页', language:'简体中文', goal:15, annual:12, minutes:6, booksView:'封面',
+  const state = {books:seed,next:6,view:'首页', device:'手机', windowSize:'宽窗', textSize:'标准字号', libraryRoute:'全部书籍', sourceRoute:'订阅', offsets:{},
+    mode:'浅色', mobileTheme:'暖纸书房', readerTheme:'跟随书库', format:'全部格式', downloadPolicy:'任何网络', layout:'自动', zoom:100, size:100, flow:'分页', language:'简体中文', goal:15, annual:12, minutes:6, booksView:'封面',
     sort:'最近', tools:false, panel:'', placement:'浮动', mark:{}, note:{}, subscriptions:[], jobs:[], history:[], query:'', feedDraft:'', message:''};
   let platform = 'windows', gesture;
   const contacts = new Map();
   const button = (action,text,attrs='') => '<button type="button" data-action="'+action+'" '+attrs+'>'+text+'</button>';
   const libraryRoutes = ['全部书籍','系列','想读','已读完','收藏'];
   const sourceRoutes = ['订阅','下载'];
+  const mobileThemes = ['暖纸书房','清透浅色','墨色夜读'];
   const currentSection = () => sourceRoutes.includes(state.view) ? '订阅' :
     libraryRoutes.includes(state.view) ? '全部书籍' : '首页';
   const navigate = name => button('route',name,'data-value="'+name+'" aria-pressed="'+(state.view===name)+'"');
@@ -303,11 +432,51 @@ document.addEventListener('keydown', event => {
     return ({'继续阅读':books.filter(book=>!book.finished),'系列':books.filter(book=>book.format==='EPUB'),
       '想读':books.filter(book=>book.want),'已读完':books.filter(book=>book.finished),'收藏':books.filter(book=>book.collection)})[state.view] || books;
   }
+  function continuingBooks() {
+    return state.books.filter(book=>book.lastOpened && !book.finished)
+      .sort((a,b)=>b.lastOpened-a.lastOpened);
+  }
+  function resumeCard(book) {
+    const opened=Boolean(book.lastOpened);
+    const percent=Math.round(book.page/chapters.length*100);
+    return button('open',cover(book)+'<span><strong>'+escape(book.title)+'</strong><small>'+
+      escape(book.format)+(opened?' · '+escape(chapters[book.page-1]):'')+'</small>'+
+      (opened?'<span class="resume-progress"><progress aria-label="阅读进度" value="'+percent+
+        '" max="100"></progress><small>'+percent+'%</small></span>':'<br>')+
+      '<span class="resume-label">'+(opened?'继续阅读':'开始阅读')+' ›</span></span>',
+      'data-id="'+book.id+'" class="demo-hero"');
+  }
+  function homeResume() {
+    const continuing=continuingBooks();
+    const recommendation=state.books.filter(book=>!book.lastOpened && !book.finished)
+      .sort((a,b)=>(b.added-a.added)||(b.id-a.id))[0];
+    const queue=continuing.length?continuing.slice(0,3):recommendation?[recommendation]:[];
+    if (!queue.length) return '';
+    return '<section class="library-section" style="margin-top:0"><div class="section-head"><h3>'+
+      (continuing.length?'继续阅读':'最新上架')+'</h3>'+
+      (continuing.length>queue.length?button('route','全部在读','data-value="继续阅读"'):'')+
+      '</div><div class="demo-resume-strip" aria-label="'+(continuing.length?'继续阅读':'最新上架')+'">'+
+      queue.map(resumeCard).join('')+'</div></section>';
+  }
+  function homeOverview() {
+    const goals='<section class="library-section"><div class="section-head"><h3>阅读目标</h3>'+
+      button('route','目标明细','data-value="阅读目标"')+'</div>'+
+      '<div class="demo-target"><progress aria-label="今日阅读目标" value="'+state.minutes+'" max="'+state.goal+'"></progress>'+
+      '<span>今日 '+state.minutes+' / '+state.goal+' 分钟<br>今年读完 '+state.books.filter(book=>book.finished).length+
+      ' / '+state.annual+' 本</span></div></section>';
+    return '<div class="demo-home-overview"><div class="demo-home-grid">'+homeResume()+goals+'</div></div>';
+  }
   function library() {
     const books=sortedBooks();
+    const mobile=platform!=='mac';
     if (state.view==='首页') {
       const current=state.books.find(book=>book.id===state.opened) || state.books[0];
       const home=books.sort((a,b)=>Number(recent(b))-Number(recent(a))||(recent(a)&&recent(b)? b.added-a.added : 0));
+      if (mobile) {
+        return homeOverview()+
+          '<section class="library-section"><div class="section-head"><h3>书架</h3>'+button('route','查看书库','data-value="全部书籍"')+
+          '</div>'+cards(home)+'</section>';
+      }
       return '<section class="library-section" style="margin-top:0"><h3>继续阅读</h3>'+
         button('open',cover(current)+'<span><strong>'+escape(current.title)+'</strong><small>第 '+current.page+' 页 · '+escape(chapters[current.page-1])+'</small><br>继续阅读 ›</span>',
           'data-id="'+current.id+'" class="demo-hero"')+'</section>'+
@@ -316,8 +485,12 @@ document.addEventListener('keydown', event => {
         '<span>今日 '+state.minutes+' / '+state.goal+' 分钟<br>今年读完 '+state.books.filter(b=>b.finished).length+' / '+state.annual+' 本</span></div>'+
         '<div style="margin-top:8px">'+navigate('阅读目标')+'</div></section>';
     }
+    if (mobile && state.view==='继续阅读') {
+      const continuing=continuingBooks();
+      return continuing.length ? '<div class="demo-resume-list">'+continuing.map(resumeCard).join('')+'</div>' : '<p>暂无在读书籍。</p>';
+    }
     if (state.view==='阅读目标') return '<section class="demo-card"><label>每日目标分钟数 <input data-setting="goal" type="number" min="1" max="1440" value="'+state.goal+'"></label><label>年度目标本数 <input data-setting="annual" type="number" min="1" value="'+state.annual+'"></label><h3>今年读完的书</h3>'+cards(books.filter(book=>book.finished))+'</section>';
-    if (state.view==='设置') return '<section class="demo-card">'+select('mode','主题',['浅色','护眼','深色'])+select('language','界面语言',['简体中文','English','日本語'])+select('downloadPolicy','下载网络',['任何网络','仅 Wi-Fi'])+'<p class="demo-status">语言偏好演示；完整文案以应用实现为准。</p></section>';
+    if (state.view==='设置') return '<section class="demo-card">'+(mobile?select('mobileTheme','书库外观',mobileThemes):select('mode','主题',['浅色','护眼','深色']))+select('language','界面语言',['简体中文','English','日本語'])+select('downloadPolicy','下载网络',['任何网络','仅 Wi-Fi'])+'<p class="demo-status">语言偏好演示；完整文案以应用实现为准。</p></section>';
     if (state.view==='订阅') return '<form data-form="subscribe"><label>RSS / OPDS 地址 <input name="url" type="url" required value="'+escape(state.feedDraft)+'" placeholder="https://example.org/feed.xml"></label><button>添加订阅</button></form>'+
       (state.subscriptions.length? state.subscriptions.map(url=>'<section class="demo-card"><strong>'+escape(url)+'</strong><p>示例书目 · 港口笔记.epub</p>'+button('queue','下载并预览')+' '+button('queue-add','下载并导入')+'</section>').join(''):'<p class="demo-status">添加地址后显示示例书目。</p>');
     if (state.view==='下载') return ''+ (state.jobs.length ? state.jobs.map((job,i)=>'<section class="demo-card"><strong>'+escape(job.name)+'</strong><p>'+job.status+'</p><div class="demo-actions">'+
@@ -350,7 +523,7 @@ document.addEventListener('keydown', event => {
       if (!mobile || canDock()) body+=select('placement','显示位置',mobile?['浮动','固定']:['浮动','固定','分离']);
       body+=chapters.map((chapter,i)=>'<p>'+button('jump', title==='目录'?'第 '+(i+1)+' 章 · '+chapter:'第 '+(i+1)+' 页','data-id="'+(i+1)+'" aria-current="'+(book.page===i+1?'location':'false')+'"')+'</p>').join('');
     } else if (title==='排版') {
-      body=select('mode','背景',['浅色','护眼','深色'])+select('layout','布局',['自动','单页','双页'])+select('flow','阅读方式',['分页','滚动'])+
+      body=(mobile?select('readerTheme','纸色',['跟随书库',...mobileThemes]):select('mode','背景',['浅色','护眼','深色']))+select('layout','布局',['自动','单页','双页'])+select('flow','阅读方式',['分页','滚动'])+
       '<label>字号 <input type="range" data-setting="size" min="80" max="160" value="'+state.size+'"></label>'+
       '<label>缩放 '+state.zoom+'% <input type="range" data-setting="zoom" min="75" max="240" value="'+state.zoom+'"></label>';
     } else if (title==='查找') {
@@ -376,6 +549,22 @@ document.addEventListener('keydown', event => {
     const dock=isDocked();
     const indices=state.flow==='滚动'?chapters.map((_,i)=>i):Array.from({length:count},(_,i)=>book.page-1+i).filter(i=>i<chapters.length);
     const leaves=indices.map(i=>'<article class="demo-page" style="font-size:'+state.size*state.zoom/100+'%" data-page="'+(i+1)+'"><h3>第 '+(i+1)+' 章　'+chapters[i]+'</h3><p>'+excerpts[i]+'</p></article>').join('');
+    if (mobile) {
+      const readerTheme=state.readerTheme==='跟随书库'?state.mobileTheme:state.readerTheme;
+      return '<div class="demo-head reading-head">'+button('back',models[platform].back)+'<strong>'+escape(book.title)+'</strong>'+
+        button('toggle-tools',state.tools?'收起工具':'阅读工具','aria-expanded="'+state.tools+'"')+'</div>'+
+        '<div class="demo-reading '+(dock?'docked':'')+'" data-theme="'+readerTheme+'">'+(dock?panel(book,true):'')+
+        '<div><div class="demo-pages '+(count===2?'spread':state.flow==='滚动'?'scroll':'')+'" data-pages>'+leaves+'</div>'+
+        '<div class="demo-toolbar '+(state.tools?'':'quiet')+'">'+['目录','排版','查找','书签与标注','更多'].map(x=>
+          button('panel',x==='书签与标注'?'书签':x,'data-value="'+x+'"')).join('')+
+        '<div class="reader-progress"><input aria-label="阅读进度" type="range" min="1" max="'+chapters.length+'" value="'+book.page+'" data-setting="progress">'+
+          (state.history.length?button('return','返回原位置'):'')+'</div></div>'+
+        (state.panel&&!dock?panel(book,true):'')+
+        '<div class="demo-folio">'+button('previous','‹ 上一页','aria-label="上一页" '+(book.page===1?'disabled':''))+
+        button('panel',book.page+(count===2&&book.page<chapters.length?'–'+(book.page+1):'')+' / '+chapters.length,'data-value="页码" aria-label="跳转页码"')+
+        '<small data-chapter hidden>章 '+book.page+' / '+chapters.length+'</small><small data-zoom hidden>'+state.zoom+'%</small>'+
+        button('next','下一页 ›','aria-label="下一页" '+(book.page+count>chapters.length?'disabled':''))+'</div></div></div>';
+    }
     return '<div class="demo-head reading-head">'+button('back',models[platform].back)+'<strong>'+escape(book.title)+'</strong>'+
       (mobile?'':button('full',state.full?'退出全屏':'全屏'))+button('toggle-tools',state.tools?'收起工具':'显示工具')+'</div>'+
       '<div class="demo-reading '+(dock?'docked':'')+'">'+(dock?panel(book,mobile):'')+
@@ -404,9 +593,11 @@ document.addEventListener('keydown', event => {
     area.dataset.mode=state.mode;
     const layout=mobile? (state.device==='手机'?'phone':'tablet'):'mac '+(state.windowSize==='窄窗'?'narrow':'');
     const compact=mobile && state.device==='手机';
+    const accessible=mobile && state.textSize==='辅助字号';
+    const menuNavigation=platform==='ios' && accessible;
     const navLabel = ['首页','全部书籍','订阅'];
     const labels = {'首页':'首页','全部书籍':'书库','订阅':'书源'};
-    const glyph = {'首页':'⌂','全部书籍':'▤','订阅':'⇣'};
+    const glyph = {'首页':'⌂','全部书籍':'▥','订阅':'↓'};
     const tab = name => button('route','<span aria-hidden="true">'+glyph[name]+'</span>'+labels[name],
       'data-value="'+name+'" data-section aria-pressed="'+(currentSection()===name)+'"');
     const isSource=sourceRoutes.includes(state.view);
@@ -417,27 +608,43 @@ document.addEventListener('keydown', event => {
       '<h2>'+title+'</h2>'+
       (isLibrary?button('import',models[platform].import)+'<input type="file" data-import multiple hidden accept="'+accept+'">':
         state.view==='首页'?button('route','设置','data-value="设置"'):'')+'</header>';
-    const categories=isLibrary&&compact?
-      '<nav class="demo-subnav" aria-label="馆藏分类">'+libraryRoutes.map(navigate).join('')+'</nav>':'';
+    const routeMenu = (label, routes) => '<select aria-label="'+label+'" data-route-menu>'+routes.map(route=>
+      '<option value="'+route+'"'+(route===state.view?' selected':'')+'>'+route+'</option>').join('')+'</select>';
+    const categories=isLibrary&&(compact||menuNavigation)?
+      '<nav class="demo-subnav" aria-label="馆藏分类">'+(menuNavigation?routeMenu('书架',libraryRoutes):libraryRoutes.map(navigate).join(''))+'</nav>':'';
     const sources=isSource?
-      '<nav class="demo-subnav" aria-label="书源与下载">'+navigate('订阅')+
+      '<nav class="demo-subnav source-sections" aria-label="书源与下载">'+(menuNavigation?routeMenu('书源分区',sourceRoutes):navigate('订阅')+
         button('route','下载队列'+(state.jobs.length?' · '+state.jobs.length:''),
-          'data-value="下载" aria-pressed="'+(state.view==='下载')+'"')+'</nav>':'';
+          'data-value="下载" aria-pressed="'+(state.view==='下载')+'"'))+'</nav>':'';
     const pane='<section class="demo-main" data-library-pane>'+head+categories+sources+library()+'</section>';
     const libraryFrame=compact?pane+'<nav class="demo-bottom" aria-label="主要导航">'+navLabel.map(tab).join('')+'</nav>':
+      menuNavigation?'<nav class="demo-bottom demo-topnav" aria-label="主要导航">'+navLabel.map(tab).join('')+'</nav>'+pane:
       '<div class="demo-layout"><nav class="demo-rail" aria-label="书库侧栏"><strong class="rail-brand">SeaReader</strong>'+
       navigate('首页')+navigate('继续阅读')+navigate('阅读目标')+
       '<span class="rail-group">书库</span>'+libraryRoutes.map(navigate).join('')+
       '<span class="rail-group">书源</span>'+sourceRoutes.map(navigate).join('')+'</nav>'+pane+'</div>';
     area.innerHTML='<p class="demo-caption">'+models[platform].name+' 原型 · 示例数据</p>'+
       '<div class="demo-actions" style="justify-content:center">'+(mobile?['手机','平板']:['宽窗','窄窗']).map(value=>
-        button(mobile?'device':'window',value,'data-value="'+value+'" aria-pressed="'+((mobile?state.device:state.windowSize)===value)+'"')).join('')+'</div>'+
-      '<div class="demo-shell '+layout+' '+platform+'">'+(book?reader(book,mobile):state.preview!=null?
+        button(mobile?'device':'window',value,'data-value="'+value+'" aria-pressed="'+((mobile?state.device:state.windowSize)===value)+'"')).join('')+
+        (mobile?['标准字号','辅助字号'].map(value=>button('text-size',value,'data-value="'+value+'" aria-pressed="'+(state.textSize===value)+'"')).join(''):'')+'</div>'+
+      '<div class="demo-shell '+layout+' '+platform+(mobile?' mobile-demo" data-theme="'+state.mobileTheme+'" data-text-size="'+state.textSize:'')+'">'+(book?reader(book,mobile):state.preview!=null?
         '<div class="demo-main"><h2>临时预览</h2><p>'+escape(state.jobs[state.preview].name)+'</p><p>'+excerpts[0]+'</p>'+
           button('download-add','加入书库','data-id="'+state.preview+'"')+' '+button('back','返回下载')+'</div>':libraryFrame)+'</div>'+
       '<p class="demo-caption" role="status">'+escape(state.message)+'</p>';
     const libraryPane=area.querySelector('.demo-main[data-library-pane]');
     if (libraryPane) libraryPane.scrollTop=state.offsets[state.view]||0;
+    const resumeStrip=area.querySelector('.demo-resume-strip');
+    if (resumeStrip) {
+      resumeStrip.scrollLeft=state.offsets.resumeStrip||0;
+      const returnCard=state.resumeReturn && resumeStrip.querySelector('[data-id="'+state.resumeReturn+'"]');
+      if (returnCard) {
+        const strip=resumeStrip.getBoundingClientRect();
+        const card=returnCard.getBoundingClientRect();
+        if (card.left<strip.left) resumeStrip.scrollLeft+=card.left-strip.left;
+        else if (card.right>strip.right) resumeStrip.scrollLeft+=card.right-strip.right;
+      }
+      state.resumeReturn=null;
+    }
     const editor=focus && area.querySelector(focus.selector);
     if (editor) {
       editor.focus({preventScroll:true});
@@ -466,6 +673,8 @@ document.addEventListener('keydown', event => {
   function rememberShelfOffset() {
     const pane=area.querySelector('[data-library-pane]');
     if(!area.hidden&&pane)state.offsets[state.view]=pane.scrollTop;
+    const strip=area.querySelector('.demo-resume-strip');
+    if(strip)state.offsets.resumeStrip=strip.scrollLeft;
   }
   let spread;
   new ResizeObserver(()=>{
@@ -511,6 +720,7 @@ document.addEventListener('keydown', event => {
         break;
       case 'window': state.windowSize=value; break;
       case 'device': state.device=value; break;
+      case 'text-size': state.textSize=value; break;
       case 'clear-search': {
         const input=area.querySelector('[data-form="search"] input');
         input.value='';
@@ -519,7 +729,10 @@ document.addEventListener('keydown', event => {
         return;
       }
       case 'import': area.querySelector('[data-import]').click();return;
-      case 'open': open(state.books.find(x=>x.id===number));break;
+      case 'open':
+        state.resumeReturn=btn.closest('.demo-resume-strip')?number:null;
+        open(state.books.find(x=>x.id===number));
+        break;
       case 'back':
         if (platform==='android' && state.panel) {state.panel='';break;}
         if (platform==='android' && state.tools) {state.tools=false;break;}
@@ -594,6 +807,15 @@ document.addEventListener('keydown', event => {
   });
   area.addEventListener('change',event=>{
     const el=event.target;
+    if (el.matches('[data-route-menu]')) {
+      rememberShelfOffset();
+      state.view=el.value;
+      if (libraryRoutes.includes(el.value)) state.libraryRoute=el.value;
+      if (sourceRoutes.includes(el.value)) state.sourceRoute=el.value;
+      render();
+      area.querySelector('[data-route-menu]')?.focus({preventScroll:true});
+      return;
+    }
     if(el.matches('[data-import]')) {
       const files=Array.from(el.files);
       files.forEach(file=>add(file.name));state.view='全部书籍';state.query='';state.format='全部格式';state.message='已导入 '+files.length+' 本（原型只记录文件名）';render();return;

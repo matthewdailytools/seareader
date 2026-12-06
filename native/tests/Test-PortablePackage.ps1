@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)]
     [string]$Archive,
     [switch]$VerifyReaderTitlebar,
-    [switch]$VerifyStartupSpread
+    [switch]$VerifyStartupSpread,
+    [switch]$VerifyMultilingual
 )
 
 $ErrorActionPreference = 'Stop'
@@ -124,6 +125,7 @@ function Assert-ReaderProbe([string]$Name, [string]$LogName, [string]$Title, [st
 }
 
 if ($VerifyReaderTitlebar) { Assert-ReaderProbe 'ReaderTitlebarSmoke' 'reader-titlebar.log' 'Reader title bar smoke' }
+if ($VerifyMultilingual) { Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-multilingual.log' 'Multilingual native reader smoke' 'multilingual-reader' }
 if ($VerifyStartupSpread) {
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-library-recent-focus.log' 'Library recent-order focus smoke' 'library-recent-focus'
     Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'library-transfer.log' 'Library subscriptions and downloads smoke' 'library-transfer'

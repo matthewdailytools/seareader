@@ -1,0 +1,41 @@
+{
+  "schema": "seareader.windows.reading-data",
+  "version": 1,
+  "exportedAt": "2026-12-03T20:57:45.629326Z",
+  "readingGoals": {
+    "days": [],
+    "finishes": []
+  },
+  "preferences": {},
+  "books": [
+    {
+      "id": "99a15d89b8e9721b95ec57f2716f9a6f92438c49f9bb8505f2003010d8ae038a",
+      "originalTitle": "pdf-search",
+      "title": "pdf-search",
+      "author": "",
+      "format": "pdf",
+      "importedAt": 1796331465569,
+      "openedAt": null,
+      "readingState": "none",
+      "continueHidden": false
+    }
+  ],
+  "readingPositions": [],
+  "nativeEpubPositions": [],
+  "bookmarks": [],
+  "annotations": [
+    {
+      "id": 1,
+      "bookId": "99a15d89b8e9721b95ec57f2716f9a6f92438c49f9bb8505f2003010d8ae038a",
+      "position": "{\"page\":1,\"rects\":[[0.125,0.15000000596046448,0.19499999284744263,0.030000001192092896],[0.125,0.20000000298023224,0.09999999403953552,0.030000001192092896]]}",
+      "quotation": "Upper passage",
+      "note": "Android region note",
+      "updatedAt": 1796331465569,
+      "highlight": "underline"
+    }
+  ],
+  "recognizedPages": [],
+  "collections": [],
+  "collectionMemberships": [],
+  "manualOrder": []
+}

@@ -1,0 +1,177 @@
+import PDFKit
+import SwiftUI
+import Vision
+
+enum MobileOCR {
+    enum Failure: LocalizedError {
+        case unavailablePage, unsupportedLanguage, noText
+
+        var errorDescription: String? {
+            switch self {
+            case .unavailablePage: String(localized: "无法读取当前原稿页。")
+            case .unsupportedLanguage: String(localized: "当前设备不支持所选 OCR 语言。")
+            case .noText: String(localized: "此页未识别到可保存的文字。")
+            }
+        }
+    }
+
+    static func recognize(_ document: ReaderDocument, page: Int, language: String?) async throws -> String {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        let supported = try request.supportedRecognitionLanguages()
+        if let language {
+            guard supported.contains(language) else { throw Failure.unsupportedLanguage }
+            request.recognitionLanguages = [language]
+        } else {
+            let choices = ["en-US", "zh-Hans", "zh-Hant", "ja-JP"].filter(supported.contains)
+            if !choices.isEmpty { request.recognitionLanguages = choices }
+            request.automaticallyDetectsLanguage = true
+        }
+        let task = Task.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
+            let image = try Self.render(document, page: page)
+            try VNImageRequestHandler(cgImage: image).perform([request])
+            try Task.checkCancellation()
+            return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+                .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let text = try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+            request.cancel()
+        }
+        try Task.checkCancellation()
+        guard !text.isEmpty else { throw Failure.noText }
+        return text
+    }
+
+    private static func render(_ document: ReaderDocument, page: Int) throws -> CGImage {
+        guard let image = rasterPage(document, page: page, pdf: document.makePDFDocument(), maximumPixels: 2200)
+        else { throw Failure.unavailablePage }
+        return image
+    }
+
+    static func rasterPage(_ document: ReaderDocument, page: Int, pdf: PDFDocument?, maximumPixels: Int) -> CGImage? {
+        if document.format == .cbz { return document.comicPageCGImage(at: page, maximumPixels: maximumPixels) }
+        guard let pdf, let original = pdf.page(at: page) else { return nil }
+        return withExtendedLifetime(pdf) { rasterPDFPage(original, maximumPixels: maximumPixels) }
+    }
+
+    static func rasterPDFPage(_ original: PDFPage, maximumPixels: Int) -> CGImage? {
+        let bounds = original.bounds(for: .mediaBox)
+        let longest = max(bounds.width, bounds.height)
+        guard maximumPixels > 0, longest.isFinite, bounds.width > 0, bounds.height > 0 else { return nil }
+        let scale = CGFloat(maximumPixels) / longest
+        let width = max(1, Int((bounds.width * scale).rounded(.up)))
+        let height = max(1, Int((bounds.height * scale).rounded(.up)))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: -bounds.minX, y: -bounds.minY)
+        original.draw(with: .mediaBox, to: context)
+        return context.makeImage()
+    }
+}
+
+struct MobileOCRPanel: View {
+    let document: ReaderDocument
+    let page: Int
+    let onSave: ((String) throws -> Void)?
+    @State private var text: String
+    @State private var hasSavedText: Bool
+    @State private var confirmingClear = false
+    @State private var request: UUID?
+    @State private var status: String?
+    @FocusState private var editorFocused: Bool
+    @AppStorage("mobileOCRLanguage") private var language = ""
+
+    init(document: ReaderDocument, page: Int, existing: String, onSave: ((String) throws -> Void)?) {
+        self.document = document
+        self.page = page
+        self.onSave = onSave
+        _text = State(initialValue: existing)
+        _hasSavedText = State(initialValue: !existing.isEmpty)
+    }
+
+    var body: some View {
+        Form {
+            Section("第 \(page + 1) 页") {
+                Picker("识别语言", selection: $language) {
+                    Text("自动").tag("")
+                    Text("English").tag("en-US")
+                    Text("简体中文").tag("zh-Hans")
+                    Text("日本語").tag("ja-JP")
+                }.disabled(request != nil)
+                if request != nil {
+                    ProgressView("正在识别")
+                    Button("取消识别") { request = nil }
+                } else {
+                    Button { request = UUID() } label: {
+                        if text.isEmpty { Text("识别当前页") }
+                        else { Text("重新识别") }
+                    }
+                }
+                if let status { Text(status).foregroundStyle(.secondary) }
+            }
+            Section("识别文字") {
+                TextEditor(text: $text)
+                    .frame(minHeight: 140)
+                    .accessibilityLabel("识别文字")
+                    .focused($editorFocused)
+                    .disabled(request != nil)
+                if onSave != nil && hasSavedText {
+                    Button("清除识别文字", role: .destructive) {
+                        confirmingClear = true
+                    }
+                    .disabled(request != nil)
+                }
+            }
+        }.navigationTitle("OCR")
+            .toolbar {
+                if onSave != nil {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") {
+                            saveText(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                        }
+                        .accessibilityLabel("保存识别文字")
+                        .disabled(request != nil)
+                    }
+                }
+            }
+            .alert("清除本页识别文字？", isPresented: $confirmingClear) {
+                Button("取消", role: .cancel) {}
+                Button("清除", role: .destructive) { saveText("") }
+            }
+            .task(id: request) {
+                guard let token = request else { return }
+                status = nil
+                do {
+                    let result = try await MobileOCR.recognize(document, page: page, language: language.isEmpty ? nil : language)
+                    if request == token { text = result }
+                } catch {
+                    if !Task.isCancelled && request == token { status = error.localizedDescription }
+                }
+                if request == token { request = nil }
+            }
+    }
+
+    private func saveText(_ value: String) {
+        guard let onSave else { return }
+        editorFocused = false
+        do {
+            try onSave(value)
+            hasSavedText = !value.isEmpty
+            if value.isEmpty { text = "" }
+            status = value.isEmpty
+                ? String(localized: "已清除本页识别文字。")
+                : String(localized: "已保存，可在书内查找。")
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+}

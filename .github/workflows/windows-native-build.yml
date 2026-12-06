@@ -55,12 +55,23 @@ jobs:
           $output = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64'
           ./native/package-win.ps1 -OutputDirectory $output -RestoreSource 'https://api.nuget.org/v3/index.json'
       - name: Verify and launch the built package on a private desktop
+        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-') }}
         shell: pwsh
         env:
           SEAREADER_VERIFY_LARGE_TXT: '1'
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
           ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyReaderTitlebar -VerifyStartupSpread
+      - name: Verify shared multilingual books on a private Windows desktop
+        if: startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:SEAREADER_MULTILINGUAL_FIXTURES = Join-Path $env:RUNNER_TEMP 'seareader-multilingual'
+          python ./native/tests/FormatFeed/multilingual_fixtures.py $env:SEAREADER_MULTILINGUAL_FIXTURES
+          $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
+          ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyMultilingual
       - uses: actions/upload-artifact@v6
         with:
           name: SeaReader-Windows11-x64-${{ github.sha }}

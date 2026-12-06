@@ -1,0 +1,26 @@
+
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 2/20
+
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 9/16
+
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 2/25
+
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 11/20
+
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 2/20
+
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 9/16
+
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 10/20, manual GB18030→Big5 preserved source offset 1712
+
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 9/16
+
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 2/20
+
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16
+
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 2/25, Arabic line 503.0..896.0 of 896px
+
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, Arabic line 503.0..896.0 of 896px, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 107ms handled=true; 2@478,923 135ms handled=true; 2@601,923 161ms handled=true; 2@725,923 187ms handled=true; 1@849,923 214ms handled=true]
+
+PASS: 12 multilingual TXT and EPUB reader sessions

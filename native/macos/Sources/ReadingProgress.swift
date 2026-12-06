@@ -1,5 +1,6 @@
 import Foundation
 
+#if os(macOS)
 struct ReadingRound: Codable, Equatable, Identifiable {
     var id = UUID()
     var started: Date
@@ -12,6 +13,8 @@ struct ReadingRound: Codable, Equatable, Identifiable {
     var previousMappedAnchor: String?
     var previousViewport: FixedViewportAnchor?
 }
+
+#endif
 
 struct ReadingGoalDay {
     let day: Date

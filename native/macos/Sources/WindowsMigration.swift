@@ -1,5 +1,7 @@
-import AppKit
+import Foundation
 import PDFKit
+#if os(macOS)
+import AppKit
 
 private struct WindowsLibrarySnapshot {
     let books: [[String?]]
@@ -261,6 +263,8 @@ extension LibraryStore {
     }
 }
 
+#endif
+
 enum WindowsExchangeAnchor {
     struct Target: Sendable {
         let position: ReadingPosition
@@ -274,6 +278,7 @@ enum WindowsExchangeAnchor {
         var rects: [[Double]]?
         var encoding: String?
         var lineFraction: Double?
+        var context: String?
         var x: Double?
         var y: Double?
         var end: Int?
@@ -294,6 +299,17 @@ enum WindowsExchangeAnchor {
     }
 
     static func resolve(_ source: String, document: ReaderDocument, pdf: PDFDocument?, quote: String = "") -> Target? {
+        if document.format == .epub, quote.isEmpty {
+            guard document.epubSharesDesktopChapterOrder,
+                  let anchor = WindowsReadingData.epubChapterAnchor(source),
+                  document.chapters.indices.contains(anchor.chapter) else { return nil }
+            let body = document.chapters[anchor.chapter].text as NSString
+            if let context = anchor.context {
+                guard let offset = uniqueOffset(of: context, in: body) else { return nil }
+                return Target(position: ReadingPosition(chapter: anchor.chapter, offset: offset), bounds: nil)
+            }
+            return Target(position: ReadingPosition(chapter: anchor.chapter), bounds: nil)
+        }
         let isPageBook = WindowsReadingData.pageFormats.contains(document.format.rawValue.lowercased())
         if isPageBook, let page = Int(source), page > 0, document.chapters.indices.contains(page - 1) {
             return Target(position: ReadingPosition(chapter: page - 1), bounds: nil)
@@ -331,11 +347,8 @@ enum WindowsExchangeAnchor {
         }
         guard !quote.isEmpty else { return nil }
         // The layouts may normalize whitespace differently. Only accept an unambiguous quote in the declared chapter.
-        let range = text.range(of: quote, options: .literal)
-        guard range.location != NSNotFound else { return nil }
-        let rest = NSRange(location: NSMaxRange(range), length: text.length - NSMaxRange(range))
-        guard text.range(of: quote, options: .literal, range: rest).location == NSNotFound else { return nil }
-        return Target(position: ReadingPosition(chapter: chapter, offset: range.location), bounds: nil)
+        guard let location = uniqueOffset(of: quote, in: text) else { return nil }
+        return Target(position: ReadingPosition(chapter: chapter, offset: location), bounds: nil)
     }
 
     static func encode(_ position: ReadingPosition, document: ReaderDocument?, format: ReaderFormat,
@@ -361,9 +374,42 @@ enum WindowsExchangeAnchor {
                                     lineFraction: 0, end: end))
         }
         guard format == .epub else { return nil }
-        // Chapter starts have a shared meaning. Non-zero transformed offsets require matching source text.
-        guard position.offset == 0, quote.isEmpty else { return nil }
-        return serialize(Stored(chapter: position.chapter, offset: 0, lineFraction: 0)).map { "native-epub:" + $0 }
+        if quote.isEmpty, position.offset != 0 {
+            guard document.epubSharesDesktopChapterOrder else { return nil }
+            let text = document.chapters[position.chapter].text as NSString
+            guard position.offset >= 0, position.offset < text.length else { return nil }
+            var end = min(text.length, position.offset + 96)
+            if end < text.length, (0xDC00...0xDFFF).contains(text.character(at: end)) { end -= 1 }
+            guard end > position.offset, !(0xDC00...0xDFFF).contains(text.character(at: position.offset)) else { return nil }
+            let candidate = NSRange(location: position.offset, length: end - position.offset)
+            let newline = text.range(of: "\n", options: .literal, range: candidate).location
+            if newline != NSNotFound, newline - position.offset >= 12 { end = newline }
+            let context = text.substring(with: NSRange(location: position.offset, length: end - position.offset))
+            guard !context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  uniqueOffset(of: context, in: text) == position.offset else { return nil }
+            return serialize(Stored(chapter: position.chapter, offset: 0, lineFraction: 0, context: context))
+                .map { "native-epub:" + $0 }
+        }
+        if !quote.isEmpty {
+            guard document.epubSharesDesktopChapterOrder, position.offset >= 0 else { return nil }
+            let text = document.chapters[position.chapter].text as NSString
+            let range = text.range(of: quote, options: .literal)
+            guard range.location == position.offset else { return nil }
+            let next = range.location + 1
+            let rest = NSRange(location: next, length: text.length - next)
+            guard text.range(of: quote, options: .literal, range: rest).location == NSNotFound else { return nil }
+        }
+        let end = quote.isEmpty ? nil : position.offset + quote.utf16.count
+        return serialize(Stored(chapter: position.chapter, offset: position.offset, lineFraction: 0, end: end))
+            .map { "native-epub:" + $0 }
+    }
+
+    private static func uniqueOffset(of text: String, in source: NSString) -> Int? {
+        let first = source.range(of: text, options: .literal)
+        guard first.location != NSNotFound else { return nil }
+        let next = first.location + 1
+        let remaining = NSRange(location: next, length: source.length - next)
+        return source.range(of: text, options: .literal, range: remaining).location == NSNotFound ? first.location : nil
     }
 
     private static func serialize(_ anchor: Stored) -> String? {
@@ -394,6 +440,7 @@ enum WindowsExchangeAnchor {
         case "utf32", "utf-32", "utf-32le": return "utf-32le"
         case "utf-32be": return "utf-32be"
         case "shift-jis", "shift_jis", "windows-31j": return "shift_jis"
+        case "big5", "big-5", "cp950", "windows-950": return "big5"
         default: return value.lowercased()
         }
     }
@@ -406,6 +453,7 @@ enum WindowsExchangeAnchor {
         case .utf32LE: return "utf-32"
         case .utf32BE: return "utf-32BE"
         case .gb18030: return "GB18030"
+        case .big5: return "big5"
         case .windows1252: return "windows-1252"
         case .shiftJIS: return "shift_jis"
         case .automatic, nil: return nil

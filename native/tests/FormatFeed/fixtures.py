@@ -120,6 +120,196 @@ def epub_book() -> bytes:
     return archive(parts, first_stored=True)
 
 
+def measured_vertical_epub(progression: str) -> bytes:
+    if progression not in {"ltr", "rtl"}:
+        raise ValueError("EPUB page progression must be ltr or rtl")
+
+    def chapter(name: str, body: str, writing_mode: str) -> str:
+        markup = xhtml_document(name, body, epub_nav=True)
+        markup = markup.replace('<body>', f'<body style="writing-mode:{writing_mode}">', 1)
+        if writing_mode != "horizontal-tb":
+            markup = markup.replace('xml:lang="en"', 'xml:lang="ja" lang="ja"', 1)
+        return markup
+
+    right_text = (
+        "早朝の見張りは海図を開き、遠くの波と風向きを日誌に記した。"
+        "岬の向こうで鐘が鳴り、波止場の門がゆっくりと開いた。"
+        "帰りの船が運ぶ知らせを港の人々が待った。"
+    )
+    right_runs = []
+    for index in range(1, 66):
+        if index in (13, 37, 58):
+            right_runs.append('か\u3099・👩‍👩‍👧‍👦、<ruby>潮汐<rt>ちょうせき</rt></ruby>'
+                              '<span style="text-combine-upright:all">12</span>！？「……」')
+        if index == 50:
+            right_runs.append('<span id="right-target">潮の折返し標識。</span>')
+        right_runs.append(f"右第{index:02}、{right_text}")
+    right = chapter(
+        "Right columns",
+        '<h1 id="right-opening">右岬の出発点。</h1>'
+        '<p><a href="notes.xhtml#tide" epub:type="noteref">潮汐脚注</a></p>'
+        '<p>' + ''.join(right_runs) + '</p>'
+        '<p>右綴じの最終行。</p><p><a href="horizontal.xhtml#middle-entry">横書き台帳へ</a></p>',
+        "vertical-rl",
+    )
+    middle_rows = ''.join(
+        f'<p>Middle watch {index:02}. The lighthouse keeper checks the watch at the north pier. '
+        'She copies the tide, wind, and destination into the new sailing ledger.</p>'
+        for index in range(1, 19)
+    )
+    middle = chapter(
+        "Horizontal ledger",
+        '<h1>Harbor watch ledger.</h1>'
+        '<p id="middle-entry">Middle ledger exact anchor.</p>' + middle_rows +
+        '<p><a href="right.xhtml#right-target">Return to the original tide anchor.</a></p>',
+        "horizontal-tb",
+    )
+    art = chapter(
+        "Beacon plate",
+        '<img id="art-opening" src="beacon.png" alt="Harbor beacon plate" width="624" height="864"/>',
+        "vertical-rl",
+    )
+    left_part = "夜の灯台から、航路を記した来歴と灯火の並びを読み返した。次の当番へ帳面を手渡す。"
+    left = chapter(
+        "Left columns",
+        '<h1 id="left-opening">左綴じの灯台。</h1>' +
+        ''.join(f'<p>左第{index:02}、{left_part}</p>' for index in range(1, 9)) +
+        '<p>図版直前の記録。</p><img src="channel.png" alt="Wide channel diagram" width="420" height="240"/>'
+        '<p>図版直後の記録。</p>' +
+        ''.join(f'<p>左第{index:02}、{left_part}</p>' for index in range(9, 14)) +
+        '<p id="left-ending">左綴じの終着点。</p>',
+        "vertical-lr",
+    )
+    notes = xhtml_document(
+        "Tide notes", '<aside id="tide" epub:type="footnote"><p>潮の原注は読書順序の外にある。</p>'
+        '<p><a href="right.xhtml#right-opening" epub:type="backlink">戻る</a></p></aside>', epub_nav=True,
+    )
+    documents = [("right", right), ("horizontal", middle), ("art", art), ("left", left), ("notes", notes)]
+    title = f"Measured Vertical Harbor {progression.upper()}"
+    manifest = ''.join(f'<item id="{name}" href="{name}.xhtml" media-type="application/xhtml+xml"/>'
+                       for name, _ in documents)
+    opf = ('<?xml version="1.0" encoding="UTF-8"?>'
+           '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">'
+           '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+           f'<dc:identifier id="book-id">urn:seareader:test:measured-vertical:{progression}</dc:identifier>'
+           f'<dc:title>{title}</dc:title><dc:language>ja</dc:language>'
+           '<meta property="dcterms:modified">2026-12-06T00:00:00Z</meta></metadata><manifest>'
+           '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>' + manifest +
+           '<item id="beacon" href="beacon.png" media-type="image/png"/>'
+           '<item id="channel" href="channel.png" media-type="image/png"/>'
+           f'</manifest><spine page-progression-direction="{progression}">'
+           '<itemref idref="right"/><itemref idref="horizontal"/><itemref idref="notes" linear="no"/>'
+           '<itemref idref="art"/><itemref idref="left"/></spine></package>')
+    nav = xhtml_document(
+        "Contents", '<nav epub:type="toc"><ol><li><a href="right.xhtml#right-opening">Right columns</a></li>'
+        '<li><a href="horizontal.xhtml#middle-entry">Horizontal ledger</a></li>'
+        '<li><a href="art.xhtml#art-opening">Beacon plate</a></li>'
+        '<li><a href="left.xhtml#left-opening">Left columns</a></li></ol></nav>'
+        '<nav epub:type="page-list"><ol><li><a href="right.xhtml#right-opening">8</a></li>'
+        '<li><a href="horizontal.xhtml#middle-entry">8</a></li>'
+        '<li><a href="left.xhtml#left-ending">23</a></li></ol></nav>', epub_nav=True,
+    )
+    width, height = 420, 240
+    channel = bytearray(bytes((228, 239, 233)) * (width * height))
+    for y in range(154, 206):
+        channel[(y * width + 30) * 3:(y * width + 390) * 3] = bytes((51, 110, 139)) * 360
+    for y in range(43, 162):
+        channel[(y * width + 200) * 3:(y * width + 222) * 3] = bytes((208, 105, 46)) * 22
+    return archive([
+        ("mimetype", EPUB_TYPE),
+        ("META-INF/container.xml", '<?xml version="1.0" encoding="UTF-8"?>'
+         '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles>'
+         '<rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'),
+        ("EPUB/package.opf", opf), ("EPUB/nav.xhtml", nav),
+        *((f"EPUB/{name}.xhtml", xhtml) for name, xhtml in documents),
+        ("EPUB/beacon.png", comic_page(1, "LANTERN ON", (45, 108, 106))),
+        ("EPUB/channel.png", rgb_png(width, height, channel)),
+    ], first_stored=True)
+
+
+def authored_flow_epub(*, vertical: bool = False) -> bytes:
+    chapters = [
+        ("opening", "Opening watch", "朝の見張り", "", 11),
+        ("bridge", "Bridge watch", "船橋の当直", "", 17),
+        ("chart", "Chart room", "海図の部屋", "scrolled-doc", 29),
+        ("outer", "Outer harbor", "湾の外港", "paginated", 35),
+        ("no-preference", "Open waters", "沖合の航路", "auto", 47),
+        ("home", "Home signal", "帰港の合図", "", 52),
+    ]
+    links = {
+        "bridge": ('chart.xhtml#chart-anchor', "Open the chart anchor.", "海図の標識を開く。"),
+        "chart": ('bridge.xhtml#bridge-anchor', "Return to the bridge anchor.", "船橋の標識に戻る。"),
+    }
+    documents = []
+    toc = []
+    page_list = []
+    spine = []
+    for name, english, japanese, override, printed in chapters:
+        title = japanese if vertical else english
+        toc.append(f'<li><a href="{name}.xhtml#{name}-start">{title}</a></li>')
+        page_list.append(f'<li><a href="{name}.xhtml#{name}-anchor">{printed}</a></li>')
+        flow = f' properties="rendition:flow-{override}"' if override else ""
+        spine.append(f'<itemref idref="{name}"{flow}/>')
+        opening = f"{japanese}の始まり。" if vertical else f"{english} begins."
+        anchor = f"{japanese}の原文標識。" if vertical else f"{english} exact interior anchor."
+        ending = f"{japanese}の終わり。" if vertical else f"{english} ends."
+        rows = [f'<h1 id="{name}-start">{opening}</h1>']
+        for number in range(1, 19):
+            if number == 10:
+                rows.append(f'<p id="{name}-anchor">{anchor}</p>')
+                if name in links:
+                    target, english_label, japanese_label = links[name]
+                    label = japanese_label if vertical else english_label
+                    rows.append(f'<p><a href="{target}">{label}</a></p>')
+                if name == "chart":
+                    note = "測潮の注記" if vertical else "Open the tide note."
+                    rows.append(f'<p><a href="notes.xhtml#tide" epub:type="noteref">{note}</a></p>')
+            text = (
+                f"{japanese}第{number:02}段。港を出た船は古い灯台のそばを進む。"
+                "当直士が北の桟橋の潮と風を調べ、日誌にその時刻を書き入れた。"
+                "船橋では、次の港に着くまでの距離をもう一度確かめた。"
+                if vertical else
+                f"{english} entry {number:02}. The harbor pilot checked the north pier and noted the tide. "
+                "By the old lighthouse a second crew waited to record the next boat in the watch ledger."
+            )
+            rows.append(f"<p>{text}</p>")
+        rows.append(f'<p id="{name}-end">{ending}</p>')
+        content = xhtml_document(title, "".join(rows), epub_nav=True)
+        if vertical:
+            content = content.replace('xml:lang="en"', 'xml:lang="ja" lang="ja"', 1).replace(
+                '<body>', '<body style="writing-mode:vertical-rl">', 1,
+            )
+        documents.append((name, content))
+        if name == "chart":
+            spine.append('<itemref idref="notes" linear="no" properties="rendition:flow-scrolled-doc"/>')
+    note = "測潮の注記は本文とは別に開く。" if vertical else "This tide note is outside the main reading order."
+    documents.append(("notes", xhtml_document("Tide note", f'<aside epub:type="footnote" id="tide"><p>{note}</p></aside>',
+                                             epub_nav=True)))
+    title = "港の原書順序" if vertical else "Harbor Authored Flow"
+    kind, language, direction = ("vertical", "ja", "rtl") if vertical else ("horizontal", "en", "ltr")
+    manifest = "".join(f'<item id="{name}" href="{name}.xhtml" media-type="application/xhtml+xml"/>'
+                       for name, _ in documents)
+    opf = ('<?xml version="1.0" encoding="UTF-8"?>'
+           '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">'
+           '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+           f'<dc:identifier id="book-id">urn:seareader:test:authored-flow:{kind}</dc:identifier>'
+           f'<dc:title>{title}</dc:title><dc:language>{language}</dc:language>'
+           '<meta property="dcterms:modified">2026-12-06T00:00:00Z</meta>'
+           '<meta property="rendition:flow">scrolled-continuous</meta>'
+           '</metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+           f'{manifest}</manifest><spine page-progression-direction="{direction}">{"".join(spine)}</spine></package>')
+    nav = xhtml_document("Contents", f'<nav epub:type="toc"><ol>{"".join(toc)}</ol></nav>'
+                         f'<nav epub:type="page-list"><ol>{"".join(page_list)}</ol></nav>', epub_nav=True)
+    return archive([
+        ("mimetype", EPUB_TYPE),
+        ("META-INF/container.xml", '<?xml version="1.0" encoding="UTF-8"?>'
+         '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles>'
+         '<rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'),
+        ("EPUB/package.opf", opf), ("EPUB/nav.xhtml", nav),
+        *((f"EPUB/{name}.xhtml", content) for name, content in documents),
+    ], first_stored=True)
+
+
 def fb2_book(format_label: str) -> bytes:
     body = "".join(
         f'<section id="chapter-{index}"><title><p>{escape(heading)}</p></title>'
@@ -170,21 +360,39 @@ def docx_book() -> bytes:
     ])
 
 
-def odt_book() -> bytes:
+def odt_book(*, hidden_text: bool = False) -> bytes:
     office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
     text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
     manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"
+    drawing = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+    meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0"
     paragraphs = "".join(
         f'<text:h text:outline-level="1">{escape(heading)}</text:h>'
         + "".join(f"<text:p>{escape(paragraph)}</text:p>" for paragraph in body)
         for heading, body in chapters("ODT")
     )
+    if hidden_text:
+        paragraphs = (
+            '<text:tracked-changes><text:changed-region text:id="hidden-change"><text:deletion>'
+            '<office:change-info/><text:p>Hidden revision marker</text:p>'
+            '</text:deletion></text:changed-region></text:tracked-changes>'
+            + paragraphs
+            + '<text:p>ODT visible alpha<office:annotation><text:p>Hidden annotation marker</text:p></office:annotation>'
+            '<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation>'
+            '<text:note-body><text:p>Hidden footnote marker</text:p></text:note-body></text:note>'
+            '<draw:frame><draw:text-box><text:p>Hidden drawing marker</text:p></draw:text-box></draw:frame>'
+            '<text:s text:c="2"/>omega.</text:p>'
+        )
+    author = (f'<meta:initial-creator>{AUTHOR}</meta:initial-creator>' if hidden_text
+              else f'<dc:creator>{AUTHOR}</dc:creator>')
+    draw_namespace = f' xmlns:draw="{drawing}"' if hidden_text else ""
+    meta_namespace = f' xmlns:meta="{meta}"' if hidden_text else ""
     return archive([
         ("mimetype", ODT_TYPE),
-        ("content.xml", f'<office:document-content xmlns:office="{office}" xmlns:text="{text}" office:version="1.3">'
+        ("content.xml", f'<office:document-content xmlns:office="{office}" xmlns:text="{text}"{draw_namespace} office:version="1.3">'
          f'<office:body><office:text>{paragraphs}</office:text></office:body></office:document-content>'),
-        ("meta.xml", f'<office:document-meta xmlns:office="{office}" xmlns:dc="http://purl.org/dc/elements/1.1/" '
-         f'office:version="1.3"><office:meta><dc:title>{TITLE}</dc:title><dc:creator>{AUTHOR}</dc:creator>'
+        ("meta.xml", f'<office:document-meta xmlns:office="{office}" xmlns:dc="http://purl.org/dc/elements/1.1/"{meta_namespace} '
+         f'office:version="1.3"><office:meta><dc:title>{TITLE}</dc:title>{author}'
          '</office:meta></office:document-meta>'),
         ("META-INF/manifest.xml", f'<manifest:manifest xmlns:manifest="{manifest}" manifest:version="1.3">'
          f'<manifest:file-entry manifest:full-path="/" manifest:media-type="{ODT_TYPE}"/>'
@@ -197,7 +405,8 @@ def pdf_string(text: str) -> str:
     return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
-def pdf_book(title: str = TITLE, contents: list[tuple[str, tuple[str, ...]]] | None = None) -> bytes:
+def pdf_book(title: str = TITLE, contents: list[tuple[str, tuple[str, ...]]] | None = None,
+             *, outline: bool = False, page_labels: tuple[str, ...] = ()) -> bytes:
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
     for index, (heading, body) in enumerate(chapters("PDF") if contents is None else contents, 1):
@@ -211,6 +420,17 @@ def pdf_book(title: str = TITLE, contents: list[tuple[str, tuple[str, ...]]] | N
                         f"/Resources << /Font << /F1 3 0 R >> >> /Contents {3 + index * 2} 0 R >>").encode("ascii"))
         objects.append(f"<< /Length {len(content)} >>\nstream\n".encode("ascii") + content + b"\nendstream")
     objects.append(f"<< /Title ({pdf_string(title)}) /Author ({AUTHOR}) >>".encode("ascii"))
+    if outline:
+        objects[0] = b"<< /Type /Catalog /Pages 2 0 R /Outlines 9 0 R /Dests << /ReadingEnd [6 0 R /Fit] >> >>"
+        objects.extend([
+            b"<< /Type /Outlines /First 10 0 R /Last 12 0 R /Count 3 >>",
+            b"<< /Title (Start of the harbor) /Parent 9 0 R /Next 12 0 R /First 11 0 R /Last 11 0 R /Count 1 /Dest [4 0 R /Fit] >>",
+            b"<< /Title (Named end of the harbor) /Parent 10 0 R /A << /S /GoTo /D /ReadingEnd >> >>",
+            b"<< /Title (Outside the book) /Parent 9 0 R /Prev 10 0 R /A << /S /URI /URI (https://example.invalid/) >> >>",
+        ])
+    if page_labels:
+        ranges = " ".join(f"{index} << /P ({pdf_string(label)}) >>" for index, label in enumerate(page_labels))
+        objects[0] = objects[0][:-2] + f"/PageLabels << /Nums [{ranges}] >> >>".encode("ascii")
     result = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offsets = [0]
     for index, entry in enumerate(objects, 1):
@@ -223,7 +443,7 @@ def pdf_book(title: str = TITLE, contents: list[tuple[str, tuple[str, ...]]] | N
     return bytes(result)
 
 
-def print_replica_pdf() -> bytes:
+def print_replica_pdf(*, outline: bool = False) -> bytes:
     return pdf_book(PRINT_REPLICA_TITLE, [
         ("Page 1: The Sounding Line", (
             "Print Replica marker AZW4 1. This fixed page keeps the text and its physical position together.",
@@ -247,11 +467,11 @@ def print_replica_pdf() -> bytes:
             "Later, another keeper could start at a single page, identify the calm water marks, and return to the other page without losing the place of either measurement.",
             "The day ended quietly. The tug moved out, the clouds darkened again, and Elin put the sounding pole beside the cottage door for the next person to carry.",
         )),
-    ])
+    ], outline=outline)
 
 
-def print_replica_book() -> bytes:
-    pdf = print_replica_pdf()
+def print_replica_book(*, outline: bool = False) -> bytes:
+    pdf = print_replica_pdf(outline=outline)
     # The replica directory lists one table, one section, then its PDF offset and length.
     payload = b"%MOP" + struct.pack(">IIII", 1, 1, 20, len(pdf)) + pdf
     record_size = 4096
@@ -321,7 +541,10 @@ def comic_page(page: int, caption: str, accent: tuple[int, int, int]) -> bytes:
     rectangle(302, 303, 20, 10, accent)
     label(caption, 636, 5)
     label("SEAREADER CBZ", 752, 3)
+    return rgb_png(width, height, pixels)
 
+
+def rgb_png(width: int, height: int, pixels: bytes | bytearray) -> bytes:
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 

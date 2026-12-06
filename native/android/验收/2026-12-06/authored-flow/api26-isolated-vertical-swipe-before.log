@@ -1,0 +1,12 @@
+INSTRUMENTATION_RESULT: stream=
+java.lang.IllegalStateException: Inside-chart swipe must stay in chapter 4..5, saw (4, 767) to (6, null); DOM before [935,2206,392]
+	at com.matthewdailytools.seareader.LibraryTestRunner.verifyAuthoredEpubFlow$lambda$409$lambda$408(LibraryTestRunner.kt:2243)
+	at com.matthewdailytools.seareader.LibraryTestRunner.$r8$lambda$jeKIGwz87dVRMpTn07bMCtzvO3w(Unknown Source:0)
+	at com.matthewdailytools.seareader.LibraryTestRunner$$ExternalSyntheticLambda124.invoke(D8$$SyntheticClass:0)
+	at com.matthewdailytools.seareader.LibraryTestRunner.withResumedTestBook(LibraryTestRunner.kt:1113)
+	at com.matthewdailytools.seareader.LibraryTestRunner.withResumedTestBook$default(LibraryTestRunner.kt:1076)
+	at com.matthewdailytools.seareader.LibraryTestRunner.verifyAuthoredEpubFlow(LibraryTestRunner.kt:2047)
+	at com.matthewdailytools.seareader.LibraryTestRunner.onStart(LibraryTestRunner.kt:137)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2074)
+
+INSTRUMENTATION_CODE: 0

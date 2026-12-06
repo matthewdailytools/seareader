@@ -1,0 +1,6048 @@
+import OSLog
+import PDFKit
+import WebKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+@main
+struct SeaReaderApp: App {
+    @StateObject private var library = MobileLibrary()
+    @StateObject private var goals = MobileGoals()
+    @StateObject private var sources = MobileSources(
+        directory: URL.applicationSupportDirectory.appendingPathComponent("SeaReader/sources", isDirectory: true)
+    )
+
+    var body: some Scene {
+        WindowGroup { MobileShelf(sources: sources).environmentObject(library).environmentObject(goals) }
+    }
+}
+
+enum ShelfTheme: String, CaseIterable, Identifiable {
+    case system = "跟随系统", warm = "暖纸书房", cool = "清透浅色", night = "墨色夜读"
+    case sepia = "护眼"
+
+    static let libraryChoices: [Self] = [.system, .warm, .cool, .night]
+    static let readerChoices: [Self] = [.system, .warm, .cool, .sepia, .night]
+
+    func readerTheme(following shelf: Self) -> Self { self == .system ? shelf : self }
+    var id: Self { self }
+    func resolved(_ colorScheme: ColorScheme) -> Self {
+        self == .system ? (colorScheme == .dark ? .night : .warm) : self
+    }
+    var background: Color {
+        switch self {
+        case .cool: Color(red: 0.92, green: 0.95, blue: 0.97)
+        case .sepia: Color(red: 0.93, green: 0.87, blue: 0.75)
+        case .night: Color(red: 0.10, green: 0.13, blue: 0.12)
+        default: Color(red: 0.95, green: 0.94, blue: 0.90)
+        }
+    }
+    var accent: Color {
+        switch self {
+        case .cool: Color(red: 0.07, green: 0.44, blue: 0.46)
+        case .sepia: Color(red: 0.38, green: 0.26, blue: 0.14)
+        case .night: Color(red: 0.91, green: 0.74, blue: 0.51)
+        default: Color(red: 0.19, green: 0.34, blue: 0.26)
+        }
+    }
+    func accent(for contrast: ColorSchemeContrast) -> Color {
+        guard contrast == .increased else { return accent }
+        return switch self {
+        case .cool: Color(red: 0.02, green: 0.30, blue: 0.32)
+        case .sepia: Color(red: 0.27, green: 0.16, blue: 0.07)
+        case .night: Color(red: 1, green: 0.84, blue: 0.62)
+        default: Color(red: 0.10, green: 0.26, blue: 0.18)
+        }
+    }
+    func coverGridColumn(accessibilitySize: Bool) -> GridItem {
+        if accessibilitySize {
+            return GridItem(.adaptive(minimum: 156, maximum: 240), spacing: 14, alignment: .top)
+        }
+        let roomy = self == .cool
+        return GridItem(.adaptive(minimum: roomy ? 126 : 95, maximum: roomy ? 188 : 160), spacing: 14, alignment: .top)
+    }
+
+    var ink: Color { self == .night ? .white : .black }
+}
+
+enum MobileShelfSort: String, CaseIterable, Identifiable {
+    case recent, title, author, format, manual, finished
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .recent: "最近阅读"
+        case .title: "书名"
+        case .author: "作者"
+        case .format: "格式"
+        case .manual: "手工排序"
+        case .finished: "最近读完"
+        }
+    }
+
+    func apply(_ books: [MobileBook]) -> [MobileBook] {
+        books.sorted { lhs, rhs in
+            switch self {
+            case .recent, .manual:
+                let left = max(lhs.opened ?? lhs.imported, lhs.imported)
+                let right = max(rhs.opened ?? rhs.imported, rhs.imported)
+                if left != right { return left > right }
+            case .finished:
+                let left = lhs.finished ?? .distantPast
+                let right = rhs.finished ?? .distantPast
+                if left != right { return left > right }
+            case .title: break
+            case .author:
+                if lhs.author.isEmpty != rhs.author.isEmpty { return !lhs.author.isEmpty }
+                let order = lhs.author.localizedStandardCompare(rhs.author)
+                if order != .orderedSame { return order == .orderedAscending }
+            case .format:
+                if lhs.format != rhs.format { return lhs.format.rawValue < rhs.format.rawValue }
+            }
+            let order = lhs.title.localizedStandardCompare(rhs.title)
+            return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
+        }
+    }
+}
+
+enum MobileShelfFilter: RawRepresentable, Hashable {
+    case all, favorites, wantToRead, finished, series, collection(UUID)
+
+    init?(rawValue: String) {
+        switch rawValue {
+        case "all": self = .all
+        case "favorites": self = .favorites
+        case "want-to-read": self = .wantToRead
+        case "finished": self = .finished
+        case "series": self = .series
+        default:
+            guard rawValue.hasPrefix("collection:"), let id = UUID(uuidString: String(rawValue.dropFirst(11))) else { return nil }
+            self = .collection(id)
+        }
+    }
+
+    var rawValue: String {
+        switch self {
+        case .all: "all"
+        case .favorites: "favorites"
+        case .wantToRead: "want-to-read"
+        case .finished: "finished"
+        case .series: "series"
+        case .collection(let id): "collection:" + id.uuidString
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .all, .collection: "书库"
+        case .favorites: "收藏"
+        case .wantToRead: "想读"
+        case .finished: "已读完"
+        case .series: "系列"
+        }
+    }
+
+    func validSelection(collections: [MobileCollection]) -> Self {
+        if case .collection(let id) = self, !collections.contains(where: { $0.id == id }) { return .all }
+        return self
+    }
+}
+
+private struct MobileShelf: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+    @EnvironmentObject private var goals: MobileGoals
+    let sources: MobileSources
+    @EnvironmentObject private var library: MobileLibrary
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    @State private var shelfDate = Date.now
+    @State private var shelfDropTargeted = false
+    @AppStorage(MobileShelfPreferences.rowsKey) private var shelfRows = false
+    @AppStorage(MobileShelfPreferences.sortKey) private var shelfSort = MobileShelfSort.recent
+    @AppStorage(MobileShelfPreferences.finishedSortKey) private var finishedSort = MobileShelfSort.finished
+    @AppStorage("libraryTheme") private var theme = ShelfTheme.system
+    @AppStorage(MobileShelfPreferences.resumeKey) private var resumeOnLaunch = false
+    @AppStorage("mobileLastReaderShelf") private var lastReaderShelf = Data()
+    @AppStorage(MobileShelfPreferences.openImportKey) private var openAfterSingleImport = false
+    @State private var didRestoreShelf = false
+    private struct ReaderPresentation: Identifiable {
+        let book: MobileBook
+        let preparedText: MobilePreparedText?
+        var id: String { book.id }
+    }
+
+    private struct ReaderShelfCheckpoint: Codable {
+        let bookID: String
+        let filter: String
+        let format: ReaderFormat?
+        let search: String
+        let seriesID: String?
+        let seriesOverviewSearch: String?
+        let returnBookID: String?
+        let fallbackBookID: String?
+    }
+
+    @State private var reader: ReaderPresentation?
+    @State private var incomingBook: MobileBook?
+    @State private var editingDetails: MobileBook?
+    @State private var editingTitle = ""
+    @State private var editingAuthor = ""
+    @SceneStorage("mobileShelfTab") private var selectedTab = 0
+    @AppStorage(MobilePreviewResume.storageKey) private var lastDownloadPreview = ""
+    @AppStorage(CatalogRoute.storageKey) private var lastCatalogPath = Data()
+    @State private var importing = false
+    @State private var working = false
+    @State private var settings = false
+    @State private var showingContinueList = false
+    @State private var continueListSelection: MobileBook?
+    @SceneStorage("mobileLibrarySearch") private var search = ""
+    @SceneStorage("mobileShelfFilter") private var shelfFilter = MobileShelfFilter.all
+    @SceneStorage("mobileLibraryFormat") private var shelfFormatKey = ""
+    @SceneStorage("mobileSeriesID") private var seriesID: String?
+    @SceneStorage("mobileSeriesOverviewSearch") private var seriesOverviewSearch = ""
+    @SceneStorage("mobileHomeBookAtTop") private var homeBookAtTop: String?
+    @SceneStorage("mobileHomeResumeBookAtLeading") private var homeResumeBookAtLeading: String?
+    @SceneStorage("mobileLibraryBookAtTop") private var libraryBookAtTop: String?
+    @SceneStorage("mobileOpenBook") private var openBookID: String?
+    @SceneStorage("mobileReaderReturnBook") private var readerReturnBookID: String?
+    @SceneStorage("mobileReaderReturnFallbackBook") private var readerReturnFallbackID: String?
+    private struct ShelfFocusRequest: Equatable {
+        let tab: Int
+        let opened: String
+        let anchor: String?
+        let fromResume: Bool
+    }
+
+    private struct HomeResumeReturn: Equatable {
+        let bookID: String
+        let focus: ShelfFocusRequest?
+    }
+
+    @AccessibilityFocusState(for: .voiceOver) private var shelfAccessibilityFocus: MobileShelfFocusTarget?
+    @State private var shelfFocusRequest: ShelfFocusRequest?
+    @State private var openedFromHomeResume = false
+    @State private var homeResumeReturn: HomeResumeReturn?
+    @State private var visibleHomeResumeIDs: [String] = []
+    @State private var homeResumeSectionVisible = false
+    @State private var homeOverviewWidth: CGFloat = 0
+    @State private var visibleHomeBookIDs: [String] = []
+    @State private var visibleLibraryBookIDs: [String] = []
+    @State private var managingShelves = false
+    @State private var editingOrder = false
+    @State private var orderDraft: [MobileBook] = []
+    @State private var finishDateBook: MobileBook?
+    @State private var finishDate = Date.now
+    private var palette: ShelfTheme { theme.resolved(colorScheme) }
+    private var sorted: [MobileBook] { MobileShelfSort.recent.apply(library.books) }
+
+    private var continuingBooks: [MobileBook] {
+        sorted.filter { $0.opened != nil && $0.showsInContinue && library.isOriginalAvailable($0) }
+            .sorted { ($0.opened ?? .distantPast) > ($1.opened ?? .distantPast) }
+    }
+
+    private func homeResumeBooks(continuing: [MobileBook]) -> [MobileBook] {
+        MobileBook.homeResumeBooks(continuing: continuing, recent: sorted, isAvailable: library.isOriginalAvailable)
+    }
+
+    private var nextArrivalChange: Date? {
+        library.books.lazy.compactMap { book -> Date? in
+            if book.imported > shelfDate { return book.imported }
+            return book.isNewArrival(at: shelfDate) ? book.arrivalExpires : nil
+        }.min()
+    }
+
+    private var selectedCollection: MobileCollection? {
+        guard case .collection(let id) = shelfFilter else { return nil }
+        return library.collections.first { $0.id == id }
+    }
+
+    private var seriesGroups: [MobileSeries] { MobileSeries.groups(library.books) }
+    private var selectedSeries: MobileSeries? {
+        guard shelfFilter == .series else { return nil }
+        return seriesGroups.first { $0.id == seriesID }
+    }
+
+    private var orderKey: String { shelfFilter.rawValue }
+    private var shelfFormat: ReaderFormat? { ReaderFormat(rawValue: shelfFormatKey) }
+    private var showsSeriesOverview: Bool { shelfFilter == .series && selectedSeries == nil }
+
+    private var activeShelfSort: Binding<MobileShelfSort> {
+        shelfFilter == .finished ? $finishedSort : $shelfSort
+    }
+
+    private var shelfBooks: [MobileBook] {
+        if shelfFilter == .series { return selectedSeries?.books ?? [] }
+        return library.books.filter { book in
+            if case .collection = shelfFilter { return selectedCollection?.bookIDs.contains(book.id) == true }
+            return MobileExchange.belongs(book, to: orderKey)
+        }
+    }
+
+    private var filteredBooks: [MobileBook] {
+        let format = shelfFormat
+        let matching = shelfBooks.filter { (format == nil || $0.format == format) && $0.matchesShelfSearch(search) }
+        if shelfFilter == .series { return matching }
+        let sort = activeShelfSort.wrappedValue
+        let sorted = sort.apply(matching)
+        return sort == .manual ? library.manuallyOrdered(sorted, shelf: orderKey) : sorted
+    }
+
+    var body: some View {
+        shelfContent.sheet(item: $editingDetails) { book in
+            NavigationStack {
+                Form {
+                    TextField("书名", text: $editingTitle)
+                    TextField("作者", text: $editingAuthor)
+                }
+                .navigationTitle("编辑书籍信息")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { editingDetails = nil }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") {
+                            library.editBookDetails(book.id, title: editingTitle, author: editingAuthor)
+                            editingDetails = nil
+                        }
+                        .disabled(editingTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    private func openIncomingFile(_ url: URL) {
+        guard url.isFileURL else { return }
+        Task {
+            working = true
+            defer { working = false }
+            do {
+                let book = try await library.importFile(url)
+                if incomingBook != nil {
+                    incomingBook = book
+                } else if let reader, reader.id != book.id {
+                    incomingBook = book
+                    self.reader = nil
+                } else if reader == nil {
+                    openBook(book)
+                }
+            } catch {
+                library.error = MobileLibrary.importError(error, source: url)
+            }
+        }
+    }
+
+    private func dismissReader() {
+        let opened = openBookID
+        openBookID = nil
+        let fromResume = openedFromHomeResume
+        openedFromHomeResume = false
+        let usingVoiceOver = UIAccessibility.isVoiceOverRunning
+        let preserveResumeCard = selectedTab == 0 && fromResume && opened.map { id in
+            homeResumeBooks(continuing: continuingBooks).contains { $0.id == id }
+        } == true
+        var anchor: String?
+        if let id = readerReturnBookID {
+            let visible = booksOnCurrentShelf
+            anchor = visible.contains { $0.id == id } ? id : readerReturnFallbackID
+            if selectedTab == 0 && !preserveResumeCard { homeBookAtTop = anchor }
+            if selectedTab == 1 { libraryBookAtTop = anchor }
+        }
+        var focus: ShelfFocusRequest?
+        if usingVoiceOver, incomingBook == nil, selectedTab == 0 || selectedTab == 1,
+           let opened, anchor != nil || fromResume {
+            focus = ShelfFocusRequest(tab: selectedTab, opened: opened, anchor: anchor, fromResume: fromResume)
+        }
+        if preserveResumeCard, let opened, incomingBook == nil {
+            homeResumeReturn = HomeResumeReturn(bookID: opened, focus: focus)
+        } else {
+            shelfFocusRequest = focus
+        }
+        readerReturnBookID = nil
+        readerReturnFallbackID = nil
+        if let incomingBook {
+            self.incomingBook = nil
+            openBook(incomingBook)
+        }
+    }
+
+    private func restoreShelfSession() {
+        validateShelf()
+        guard !didRestoreShelf else { return }
+        didRestoreShelf = true
+        guard reader == nil else { return }
+        if let id = openBookID {
+            if let book = library.bookForRestoration(id) {
+                reader = ReaderPresentation(book: book, preparedText: nil)
+                return
+            }
+            openBookID = nil
+            readerReturnBookID = nil
+            readerReturnFallbackID = nil
+        }
+        if MobilePreviewResume(sceneValue: lastDownloadPreview) != nil ||
+            !lastCatalogPath.isEmpty {
+            selectedTab = 2
+            return
+        }
+        if selectedTab != 2, resumeOnLaunch,
+           let recent = continuingBooks.first {
+            if let checkpoint = try? JSONDecoder().decode(ReaderShelfCheckpoint.self, from: lastReaderShelf),
+               checkpoint.bookID == recent.id,
+               let filter = MobileShelfFilter(rawValue: checkpoint.filter) {
+                selectedTab = 1
+                shelfFilter = filter.validSelection(collections: library.collections)
+                shelfFormatKey = checkpoint.format?.rawValue ?? ""
+                search = checkpoint.search
+                seriesID = shelfFilter == .series ? checkpoint.seriesID : nil
+                seriesOverviewSearch = seriesID == nil ? "" : checkpoint.seriesOverviewSearch ?? ""
+                readerReturnBookID = checkpoint.returnBookID
+                readerReturnFallbackID = checkpoint.fallbackBookID
+                openBookID = recent.id
+                reader = ReaderPresentation(book: recent, preparedText: nil)
+            } else {
+                openBook(recent)
+            }
+        }
+    }
+
+    private func restoreShelfAccessibilityFocus() async {
+        guard let request = shelfFocusRequest else { return }
+        // Wait for the restored scroll position to update the visible targets.
+        do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
+        guard reader == nil, selectedTab == request.tab else {
+            shelfFocusRequest = nil
+            return
+        }
+        let visible = request.tab == 0 ? visibleHomeBookIDs : visibleLibraryBookIDs
+        let resumeBook = request.fromResume && homeResumeSectionVisible && visibleHomeResumeIDs.contains(request.opened)
+            ? request.opened : nil
+        shelfAccessibilityFocus = MobileShelfFocusTarget.returning(tab: request.tab, opened: request.opened,
+                                                                  anchor: request.anchor, visibleIDs: visible,
+                                                                  visibleResumeBook: resumeBook)
+        shelfFocusRequest = nil
+    }
+
+    private func restoreHomeResume(using scroll: ScrollViewProxy, books: [MobileBook]) async {
+        guard let request = homeResumeReturn else { return }
+        // The reader may have moved this book to the front while the strip was covered.
+        await Task.yield()
+        guard !Task.isCancelled, homeResumeReturn == request else { return }
+        if selectedTab == 0, reader == nil, books.contains(where: { $0.id == request.bookID }) {
+            scroll.scrollTo(request.bookID, anchor: .leading)
+        }
+        homeResumeReturn = nil
+        shelfFocusRequest = request.focus
+    }
+
+    private var shelfContent: some View {
+        TabView(selection: $selectedTab) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        homeReadingOverview
+                        homeShelfHeading
+                        bookshelf(MobileBook.homeShelf(sorted, at: shelfDate), tab: 0, showArrivals: true)
+                    }.padding(20)
+                }
+                .scrollPosition(id: $homeBookAtTop, anchor: .top)
+                .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.25) { visibleHomeBookIDs = $0 }
+                .background(palette.background)
+                .navigationTitle("首页")
+                .toolbar { Button("设置", systemImage: "gearshape") { settings = true } }
+            }
+            .tabItem { Label("首页", systemImage: "house") }.tag(0)
+
+            libraryTab
+            .tabItem { Label("书库", systemImage: "books.vertical") }.tag(1)
+            MobileSourceView(sources: sources, theme: theme, onPreviewImported: { selectedTab = 0 },
+                             openImportedBook: { openBook($0) }, isBookOpen: openBookID != nil,
+                             isSelected: selectedTab == 2)
+                .tabItem { Label("书源", systemImage: "tray.and.arrow.down") }.tag(2)
+        }
+        .onChange(of: selectedTab) { _, tab in
+            if tab != 2 { lastCatalogPath = Data() }
+        }
+        .onChange(of: library.books.map(\.imported)) { shelfDate = .now }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            shelfDate = .now
+        }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active {
+                shelfDate = .now
+                importSharedBooks()
+            }
+        }
+        .task { importSharedBooks() }
+        .task(id: shelfDate) {
+            guard let deadline = nextArrivalChange else { return }
+            do {
+                try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
+                shelfDate = .now
+            } catch { return }
+        }
+        .tint(palette.accent(for: contrast))
+        .preferredColorScheme(theme == .system ? nil : theme == .night ? .dark : .light)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let error = library.sharedImportError {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .accessibilityHidden(true)
+                    Text(error).frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        library.sharedImportError = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("关闭")
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .foregroundStyle(palette.ink)
+                .background(palette.background)
+                .overlay(alignment: .bottom) { Divider() }
+            }
+        }
+        .overlay { if working { ProgressView("正在导入").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14)) } }
+        .sheet(isPresented: $showingContinueList, onDismiss: {
+            if let book = continueListSelection {
+                continueListSelection = nil
+                openBook(book)
+            }
+        }) {
+            NavigationStack {
+                List(continuingBooks) { book in
+                    Button {
+                        continueListSelection = book
+                        showingContinueList = false
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(book.title)
+                            if !book.author.isEmpty { Text(book.author).font(.caption).foregroundStyle(.secondary) }
+                            if let page = book.location, book.format.hasPDFPages || book.format == .cbz {
+                                Text("第 \(page + 1) 页").font(.caption).foregroundStyle(.secondary)
+                            }
+                            if !book.rereadStatus.isEmpty {
+                                Text(book.rereadStatus).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .navigationTitle("全部在读")
+                .toolbar { Button("关闭") { showingContinueList = false } }
+            }
+        }
+        .sheet(isPresented: $settings) {
+            NavigationStack {
+                Form {
+                    Picker("书库外观", selection: $theme) { ForEach(ShelfTheme.libraryChoices) { Text(LocalizedStringKey($0.rawValue)).tag($0) } }
+                    Section("启动与导入") {
+                        Toggle("启动时继续上次阅读", isOn: $resumeOnLaunch)
+                        Toggle("单文件导入后立即打开", isOn: $openAfterSingleImport)
+                    }
+                    Button("界面语言") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                    NavigationLink("阅读数据交换") { MobileExchangeView().environmentObject(library) }
+                }
+                    .navigationTitle("设置").toolbar { Button("完成") { settings = false } }
+            }
+        }
+        .sheet(isPresented: $editingOrder) {
+            NavigationStack {
+                List {
+                    ForEach(orderDraft) { book in
+                        LabeledContent(book.title, value: book.format.rawValue)
+                    }
+                    .onMove { indices, destination in orderDraft.move(fromOffsets: indices, toOffset: destination) }
+                }
+                .environment(\.editMode, .constant(.active))
+                .navigationTitle("调整书架顺序")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { editingOrder = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") {
+                            do {
+                                try library.saveManualOrder(orderDraft.map(\.id), shelf: orderKey)
+                                activeShelfSort.wrappedValue = .manual
+                            } catch { library.error = error.localizedDescription }
+                            editingOrder = false
+                        }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $managingShelves) { MobileCollectionsView() }
+        .onChange(of: library.collections) { validateShelf() }
+        .task { await library.indexExistingSeries() }
+        .onChange(of: shelfFilter) { libraryBookAtTop = nil }
+        .onChange(of: search) { libraryBookAtTop = nil }
+        .task { restoreShelfSession() }
+        .sheet(item: $finishDateBook) { book in
+            NavigationStack {
+                Form {
+                    DatePicker("完成日期", selection: $finishDate, in: ...Date.now, displayedComponents: .date)
+                }
+                .navigationTitle(book.title)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { finishDateBook = nil } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") {
+                            library.setFinishedDate(book.id, date: Calendar.current.startOfDay(for: finishDate))
+                            finishDateBook = nil
+                        }
+                    }
+                }
+            }.presentationDetents([.medium])
+        }
+        .task(id: shelfFocusRequest) { await restoreShelfAccessibilityFocus() }
+        .fullScreenCover(item: $reader, onDismiss: dismissReader) { presentation in
+            MobileReader(item: .book(presentation.book), shelfTheme: theme, preparedText: presentation.preparedText)
+                .environmentObject(library).environmentObject(goals)
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .item], allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls): importBooks(urls)
+            case .failure(let error): library.error = error.localizedDescription
+            }
+        }
+        .onOpenURL(perform: openIncomingFile)
+        .alert("SeaReader", isPresented: Binding(get: { library.error != nil }, set: { if !$0 { library.error = nil } })) {
+            Button("好") { library.error = nil }
+        } message: { Text(library.error ?? "") }
+    }
+
+    private func validateShelf() {
+        let valid = shelfFilter.validSelection(collections: library.collections)
+        if valid != shelfFilter { shelfFilter = valid }
+    }
+
+    private func continueVisibilityAction(_ book: MobileBook, iconOnly: Bool = false) -> some View {
+        let hidden = book.hiddenFromContinue == true
+        let title = LocalizedStringKey(hidden ? "在继续阅读中显示" : "从继续阅读隐藏")
+        let icon = hidden ? "eye" : "eye.slash"
+        return Button {
+            library.update(book.id) { $0.hiddenFromContinue = !hidden }
+        } label: {
+            if iconOnly {
+                Image(systemName: icon)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            } else {
+                Label(title, systemImage: icon)
+            }
+        }
+        .accessibilityLabel(Text(title))
+    }
+
+    private var booksOnCurrentShelf: [MobileBook] {
+        selectedTab == 0 ? MobileBook.homeShelf(sorted, at: shelfDate) : filteredBooks
+    }
+
+    private func openBook(_ book: MobileBook, preparedText: ReaderDocument? = nil, fromHomeResume: Bool = false) {
+        openedFromHomeResume = fromHomeResume
+        let visible = booksOnCurrentShelf
+        let currentTop = selectedTab == 0 ? homeBookAtTop : libraryBookAtTop
+        let sort = activeShelfSort.wrappedValue
+        let openingCanReorder = selectedTab == 0
+            ? !book.isNewArrival(at: shelfDate)
+            : shelfFilter != .series && (sort == .recent ||
+                (sort == .manual && library.manualOrder[orderKey]?.contains(book.id) != true))
+        readerReturnBookID = MobileBook.returnAnchor(currentTop, opening: book.id, books: visible,
+                                                     openingCanReorder: openingCanReorder)
+        readerReturnFallbackID = MobileBook.returnAnchor(currentTop, opening: book.id, books: visible,
+                                                         openingCanReorder: true)
+        if selectedTab == 1 {
+            let checkpoint = ReaderShelfCheckpoint(bookID: book.id, filter: shelfFilter.rawValue,
+                                                   format: shelfFormat, search: search,
+                                                   seriesID: seriesID, seriesOverviewSearch: seriesOverviewSearch,
+                                                   returnBookID: readerReturnBookID,
+                                                   fallbackBookID: readerReturnFallbackID)
+            lastReaderShelf = (try? JSONEncoder().encode(checkpoint)) ?? Data()
+        } else {
+            lastReaderShelf = Data()
+        }
+        openBookID = book.id
+        reader = ReaderPresentation(book: book, preparedText: preparedText.map(MobilePreparedText.init))
+    }
+
+    private func importBooks(_ urls: [URL]) {
+        working = true
+        Task {
+            defer { working = false }
+            if urls.count == 1, let source = urls.first {
+                do {
+                    let imported = try await library.importFileForReading(source)
+                    if openAfterSingleImport, reader == nil {
+                        openBook(imported.book, preparedText: imported.preparedText)
+                    }
+                } catch {
+                    library.error = MobileLibrary.importError(error, source: source)
+                }
+            } else {
+                _ = await library.importFiles(urls)
+            }
+        }
+    }
+
+    private func importSharedBooks() {
+        guard let directory = ShareInbox.directory else { return }
+        Task {
+            if await library.importSharedBatches(in: directory), reader == nil { selectedTab = 1 }
+        }
+    }
+
+    @ViewBuilder private var homeShelfHeading: some View {
+        let heading = Text("书架").font(.headline).accessibilityAddTraits(.isHeader)
+        let browse = Button {
+            shelfFilter = .all
+            search = ""
+            seriesID = nil
+            seriesOverviewSearch = ""
+            if !shelfFormatKey.isEmpty {
+                shelfFormatKey = ""
+                libraryBookAtTop = nil
+            }
+            selectedTab = 1
+        } label: {
+            Text("查看书库")
+                .font(.subheadline)
+                .frame(minHeight: 44)
+        }
+        .accessibilityIdentifier("home-open-library")
+        if dynamicTypeSize.isAccessibilitySize && horizontalSizeClass != .regular {
+            VStack(alignment: .leading, spacing: 0) {
+                heading
+                browse
+            }
+        } else {
+            HStack {
+                heading
+                Spacer(minLength: 12)
+                browse
+            }
+        }
+    }
+
+    private var homeReadingOverview: some View {
+        let continuing = continuingBooks
+        let featured = homeResumeBooks(continuing: continuing)
+        let expanded = homeOverviewWidth >= (dynamicTypeSize.isAccessibilitySize ? 820 : 660)
+        let goalWidth = min(340, max(260, homeOverviewWidth * 0.34))
+        let resumeWidth = max(0, homeOverviewWidth - (expanded ? goalWidth + 24 : 0))
+        let layout = expanded
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
+        return layout {
+            if !featured.isEmpty {
+                homeContinueSection(featured, hasMore: continuing.count > featured.count, width: resumeWidth)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            homeGoalsLink(expanded: expanded)
+                .frame(width: expanded && !featured.isEmpty ? goalWidth : nil)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { homeOverviewWidth = $0 }
+    }
+
+    private func homeContinueSection(_ books: [MobileBook], hasMore: Bool, width: CGFloat) -> some View {
+        let cardWidth = width > 0
+            ? min(width, books.count == 1 ? width : min(300, width - 40))
+            : 280
+        let headerLayout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return VStack(alignment: .leading, spacing: 8) {
+            headerLayout {
+                Text(LocalizedStringKey(books.first?.opened == nil ? "最新上架" : "继续阅读"))
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if hasMore {
+                    Button("全部在读") { showingContinueList = true }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("home-resume-all")
+                }
+            }
+            ScrollViewReader { scroll in
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(books) { book in
+                            homeContinueCard(book)
+                                .frame(width: max(1, cardWidth))
+                                .id(book.id)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollPosition(id: $homeResumeBookAtLeading, anchor: .leading)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.55) { visibleHomeResumeIDs = $0 }
+                .onChange(of: books.map(\.id), initial: true) { _, ids in
+                    if let current = homeResumeBookAtLeading, !ids.contains(current) {
+                        homeResumeBookAtLeading = ids.first { visibleHomeResumeIDs.contains($0) } ?? ids.first
+                    }
+                }
+                .task(id: homeResumeReturn) { await restoreHomeResume(using: scroll, books: books) }
+            }
+        }
+        .onScrollVisibilityChange(threshold: 0.25) { homeResumeSectionVisible = $0 }
+    }
+
+    private func homeContinueCard(_ book: MobileBook) -> some View {
+        let details = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        return ZStack(alignment: .topTrailing) {
+            Button { openBook(book, fromHomeResume: true) } label: {
+                details {
+                    cover(book).frame(width: 64)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(book.title).font(.headline)
+                        Text(book.rereadStatus.isEmpty ? book.format.rawValue : book.rereadStatus).font(.caption)
+                        if let page = book.location, page >= 0, book.opened != nil {
+                            if let total = book.readingPageCount, total > page {
+                                let fraction = Double(page + 1) / Double(total)
+                                ProgressView(value: fraction) {
+                                    Text("第 \(String(page + 1)) 页，共 \(total) 页")
+                                        .font(.caption)
+                                }
+                                .tint(palette.accent(for: contrast))
+                            } else {
+                                Text("第 \(page + 1) 页").font(.caption)
+                            }
+                        }
+                        Text(LocalizedStringKey(book.opened == nil ? "开始阅读" : "继续阅读"))
+                            .font(.subheadline.bold()).foregroundStyle(palette.accent(for: contrast))
+                    }
+                }
+                .padding(12)
+                .padding(.trailing, 32)
+                .frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("home-resume-\(book.id)")
+            .accessibilityFocused($shelfAccessibilityFocus, equals: .resume(bookID: book.id))
+            continueVisibilityAction(book, iconOnly: true)
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("从继续阅读隐藏《\(book.title)》"))
+                .accessibilityIdentifier("home-resume-hide-\(book.id)")
+        }
+        .background(palette.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func homeGoalsLink(expanded: Bool) -> some View {
+        NavigationLink {
+            MobileGoalsView(editFinishedDate: editFinishedDate)
+                .environmentObject(goals)
+                .environmentObject(library)
+        } label: {
+            let today = goals.today()
+            let finished = goals.completed(library.books)
+            VStack(alignment: .leading, spacing: 8) {
+                Label("阅读目标", systemImage: "target").font(.headline)
+                ProgressView(value: min(1, Double(today.milliseconds) / Double(goals.daily * 60_000)))
+                if expanded {
+                    Text("今日 \(today.milliseconds / 60_000)／\(goals.daily) 分钟")
+                        .font(.subheadline)
+                    ProgressView(value: Double(min(finished, goals.annual)), total: Double(goals.annual)) {
+                        Text("今年已读完 \(finished)／\(goals.annual) 本").font(.subheadline)
+                    }
+                } else {
+                    Text("今日 \(today.milliseconds / 60_000)／\(goals.daily) 分钟 · 今年 \(finished)／\(goals.annual) 本")
+                        .font(.subheadline)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.buttonStyle(.plain)
+    }
+
+    private var libraryTab: some View {
+        let showsSidebar = horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
+        return NavigationStack {
+            HStack(spacing: 0) {
+                if showsSidebar {
+                    librarySidebar
+                    Divider()
+                }
+                ScrollView {
+                    if showsSeriesOverview {
+                        seriesOverview.padding(20)
+                    } else {
+                        bookshelf(filteredBooks, tab: 1,
+                                  isFiltered: shelfFilter != .all || shelfFormat != nil || !search.isEmpty,
+                                  showArrivals: shelfFilter == .all, rows: shelfRows,
+                                  showsBookActions: horizontalSizeClass == .regular).padding(20)
+                    }
+                }
+                .scrollPosition(id: $libraryBookAtTop, anchor: .top)
+                .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.25) { visibleLibraryBookIDs = $0 }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .overlay {
+                    if shelfDropTargeted && !working {
+                        RoundedRectangle(cornerRadius: 12)
+                            .strokeBorder(palette.accent(for: contrast), lineWidth: 2)
+                            .padding(4)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .onDrop(of: [.fileURL, .pdf, .epub, .plainText, .html, .zip], isTargeted: $shelfDropTargeted) { providers in
+                    guard !working else { return false }
+                    working = library.startDropImport(providers) { working = false }
+                    return working
+                }
+            }
+            .background(palette.background)
+            .navigationTitle(selectedSeries?.name ?? selectedCollection?.name ??
+                             String(localized: String.LocalizationValue(shelfFilter.title)))
+            .searchable(text: $search, prompt: Text(LocalizedStringKey(
+                showsSeriesOverview ? "系列、书名或作者" : "书名或作者"
+            )))
+            .toolbar {
+                if selectedSeries != nil {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("系列", systemImage: "chevron.left") {
+                            seriesID = nil
+                            search = seriesOverviewSearch
+                            seriesOverviewSearch = ""
+                            libraryBookAtTop = nil
+                        }
+                    }
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !showsSidebar { shelfMenu }
+                    if !library.books.isEmpty || shelfFormat != nil {
+                        formatMenu(showsTitle: showsSidebar)
+                    }
+                    layoutMenu
+                    Button("导入文件", systemImage: "plus") { importing = true }.disabled(working)
+                }
+            }
+        }
+    }
+
+    private func formatMenu(showsTitle: Bool) -> some View {
+        let current = shelfFormat
+        let formats = Set(library.books.map(\.format) + [current].compactMap { $0 })
+        let selection = Binding(get: { shelfFormatKey }, set: { key in
+            guard key != shelfFormatKey else { return }
+            shelfFormatKey = key
+            let books = filteredBooks
+            if let anchor = libraryBookAtTop, !books.contains(where: { $0.id == anchor }) {
+                libraryBookAtTop = books.first?.id
+            }
+        })
+        let title = current?.rawValue ?? String(localized: "全部格式")
+        let icon = current == nil ? "doc.on.doc" : "doc.on.doc.fill"
+        return Menu {
+            Picker("格式筛选", selection: selection) {
+                Text("全部格式").tag("")
+                ForEach(formats.sorted { $0.rawValue < $1.rawValue }, id: \.self) { format in
+                    Text(verbatim: format.rawValue).tag(format.rawValue)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            if showsTitle {
+                Label(title, systemImage: icon).labelStyle(.titleAndIcon)
+            } else {
+                Label(title, systemImage: icon).labelStyle(.iconOnly)
+            }
+        }
+        .accessibilityLabel("格式筛选")
+        .accessibilityValue(Text(verbatim: title))
+        .accessibilityIdentifier("library-format-filter")
+    }
+
+    private var librarySidebar: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                sidebarShelf(.all, title: String(localized: "全部书籍"), icon: "books.vertical")
+                sidebarShelf(.series, title: String(localized: "系列"), icon: "square.stack")
+                sidebarShelf(.favorites, title: String(localized: "收藏"), icon: "star")
+                sidebarShelf(.wantToRead, title: String(localized: "想读"), icon: "bookmark")
+                sidebarShelf(.finished, title: String(localized: "已读完"), icon: "checkmark.circle")
+                if !library.collections.isEmpty {
+                    Divider().padding(.vertical, 4)
+                    ForEach(library.collections) { shelf in
+                        sidebarShelf(.collection(shelf.id), title: shelf.name, icon: "folder")
+                    }
+                }
+                Button { managingShelves = true } label: {
+                    Label("管理书架", systemImage: "folder.badge.gearshape")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            .padding(12)
+        }
+        .frame(width: 200)
+        .background(palette.accent.opacity(0.06))
+    }
+
+    private func sidebarShelf(_ filter: MobileShelfFilter, title: String, icon: String) -> some View {
+        let selected = shelfFilter == filter
+        return Button { shelfFilter = filter } label: {
+            Label(title, systemImage: icon)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 10)
+                .background(selected ? palette.accent.opacity(0.14) : .clear,
+                            in: RoundedRectangle(cornerRadius: 9))
+                .overlay {
+                    if selected && contrast == .increased {
+                        RoundedRectangle(cornerRadius: 9).strokeBorder(palette.accent(for: contrast), lineWidth: 2)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var shelfMenu: some View {
+        Menu("书架", systemImage: "line.3.horizontal.decrease.circle") {
+            Picker("显示书架", selection: $shelfFilter) {
+                Text("全部书籍").tag(MobileShelfFilter.all)
+                Text("系列").tag(MobileShelfFilter.series)
+                Text("收藏").tag(MobileShelfFilter.favorites)
+                Text("想读").tag(MobileShelfFilter.wantToRead)
+                Text("已读完").tag(MobileShelfFilter.finished)
+                ForEach(library.collections) { shelf in
+                    Text(shelf.name).tag(MobileShelfFilter.collection(shelf.id))
+                }
+            }
+            Button("管理书架", systemImage: "folder") { managingShelves = true }
+        }
+    }
+
+    private var layoutMenu: some View {
+        Menu("书库显示", systemImage: "slider.horizontal.3") {
+            Picker("布局", selection: $shelfRows) {
+                Label("封面", systemImage: "square.grid.2x2").tag(false)
+                Label("列表", systemImage: "list.bullet").tag(true)
+            }
+            if shelfFilter != .series {
+                Picker("排序", selection: activeShelfSort) {
+                    ForEach(MobileShelfSort.allCases.filter { shelfFilter == .finished || $0 != .finished }) { value in
+                        Text(LocalizedStringKey(value.title)).tag(value)
+                    }
+                }
+                Button("调整本书架顺序", systemImage: "arrow.up.arrow.down") {
+                    orderDraft = library.manuallyOrdered(MobileShelfSort.recent.apply(shelfBooks), shelf: orderKey)
+                    editingOrder = true
+                }.disabled(shelfBooks.count < 2)
+            }
+        }
+    }
+
+    private var seriesOverview: some View {
+        let matchingGroups = shelfFormat.map { format in
+            MobileSeries.groups(library.books.filter { $0.format == format })
+        } ?? seriesGroups
+        let matching = matchingGroups.filter { $0.matchesShelfSearch(search) }
+        return LazyVStack(spacing: 0) {
+            if matching.isEmpty {
+                let isFiltered = !search.isEmpty || shelfFormat != nil
+                ContentUnavailableView(LocalizedStringKey(isFiltered ? "没有匹配的系列" : "暂无系列"),
+                                       systemImage: "books.vertical")
+            }
+            ForEach(matching) { group in
+                Button {
+                    seriesOverviewSearch = search
+                    search = ""
+                    seriesID = group.id
+                    libraryBookAtTop = nil
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "books.vertical").foregroundStyle(palette.accent(for: contrast))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(group.name).font(.headline)
+                            let count = String(localized: "\(group.books.count) 本")
+                            Text([group.authors, count].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Divider()
+            }
+        }
+    }
+
+    private func bookshelf(_ books: [MobileBook], tab: Int, isFiltered: Bool = false, showArrivals: Bool = false,
+                           rows: Bool = false, showsBookActions: Bool = false) -> some View {
+        Group {
+            if books.isEmpty {
+                ContentUnavailableView {
+                    Label(LocalizedStringKey(isFiltered ? "没有匹配的书籍" : "暂无书籍"), systemImage: "books.vertical")
+                } actions: {
+                    if !isFiltered { Button("导入文件") { importing = true }.disabled(working) }
+                }
+            } else {
+                let column = rows ? GridItem(.flexible(), spacing: 14)
+                    : palette.coverGridColumn(accessibilitySize: dynamicTypeSize.isAccessibilitySize)
+                LazyVGrid(columns: [column], alignment: .leading, spacing: rows ? 12 : 18) {
+                    ForEach(books) { book in
+                        Button { openBook(book) } label: {
+                            let layout = rows ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+                                              : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                            layout {
+                                cover(book, titleBelowMenu: showsBookActions && !rows).frame(width: rows ? 48 : nil)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(book.title).font(.subheadline.bold())
+                                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+                                        .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
+                                    Text([book.author, book.format.rawValue].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(rows ? 2 : 1)
+                                    if let seriesID, shelfFilter == .series,
+                                       let label = book.series?.first(where: { $0.key == seriesID })?.position?.label {
+                                        Text("第 \(label) 卷").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    if showArrivals && book.isNewArrival(at: shelfDate) {
+                                        Text("今日上架").font(.caption2.weight(.semibold)).foregroundStyle(palette.accent(for: contrast))
+                                    }
+                                    if !book.rereadStatus.isEmpty {
+                                        Text(book.rereadStatus).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(.trailing, rows && showsBookActions ? 44 : 0)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityFocused($shelfAccessibilityFocus, equals: .book(tab: tab, bookID: book.id))
+                        .contextMenu { bookActions(for: book) }
+                        .overlay(alignment: rows ? .trailing : .topTrailing) {
+                            if showsBookActions {
+                                Menu {
+                                    bookActions(for: book)
+                                } label: {
+                                    Image(systemName: "ellipsis")
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 44, height: 44)
+                                        .background(.regularMaterial, in: Circle().inset(by: 5))
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel("《\(book.title)》的操作")
+                            }
+                        }
+                    }
+                }
+                .scrollTargetLayout()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func bookActions(for book: MobileBook) -> some View {
+        if book.eligibleForResume { continueVisibilityAction(book) }
+        Button("编辑书籍信息", systemImage: "pencil") {
+            editingTitle = book.title
+            editingAuthor = book.author
+            editingDetails = book
+        }
+        Button(LocalizedStringKey(book.favorite ? "移出收藏" : "加入收藏"), systemImage: "star") {
+            library.update(book.id) { $0.favorite.toggle() }
+        }
+        if !library.collections.isEmpty {
+            Menu("所属书架", systemImage: "folder") {
+                membershipActions(for: book)
+            }
+        }
+        if book.isRereading {
+            Button("继续重读", systemImage: "book") { openBook(book) }
+            Button("结束本轮重读", systemImage: "checkmark.circle") { library.markFinished(book.id) }
+            Button("取消本轮重读", systemImage: "arrow.uturn.backward") { library.cancelReread(book.id) }
+        } else if book.finished != nil {
+            Button("从头重读", systemImage: "arrow.clockwise") {
+                if let started = library.startReread(book.id) { openBook(started) }
+            }
+            Button("修改完成日期", systemImage: "calendar") { editFinishedDate(book) }
+            Button("取消已读完", systemImage: "checkmark.circle") {
+                library.update(book.id) { $0.finished = nil }
+            }
+        } else {
+            Button(LocalizedStringKey(book.isWantToRead ? "移出想读" : "加入想读"), systemImage: "text.badge.plus") {
+                library.setWantToRead(book.id, !book.isWantToRead)
+            }
+            Button("标为已读完", systemImage: "checkmark.circle") { library.markFinished(book.id) }
+        }
+    }
+
+    private func editFinishedDate(_ book: MobileBook) {
+        guard let finished = book.finished else { return }
+        finishDate = finished
+        finishDateBook = book
+    }
+
+    private func membershipActions(for book: MobileBook) -> some View {
+        ForEach(library.collections) { shelf in
+            Button(shelf.name, systemImage: shelf.bookIDs.contains(book.id) ? "checkmark" : "folder") {
+                library.toggleCollection(shelf.id, bookID: book.id)
+            }
+        }
+    }
+
+    private func cover(_ book: MobileBook, titleBelowMenu: Bool = false) -> some View {
+        let fallback = Self.artwork[(Int(book.id.prefix(2), radix: 16) ?? 0) % Self.artwork.count]
+        return ShelfCover(book: book, fallback: fallback, accent: palette.accent, titleBelowMenu: titleBelowMenu)
+    }
+
+    private struct ShelfCover: View {
+        @EnvironmentObject private var library: MobileLibrary
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        let book: MobileBook
+        let fallback: UIImage?
+        let accent: Color
+        let titleBelowMenu: Bool
+        @State private var original: UIImage?
+
+        var body: some View {
+            Color.clear.aspectRatio(2 / 3, contentMode: .fit)
+                .overlay {
+                    GeometryReader { geometry in
+                        if let image = original ?? fallback {
+                            Image(uiImage: image).resizable()
+                                .aspectRatio(contentMode: original == nil ? .fill : .fit)
+                                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+                        } else {
+                            Rectangle().fill(accent.gradient)
+                        }
+                    }
+                }
+                .overlay(alignment: titleBelowMenu ? .bottomLeading : .topLeading) {
+                    if original == nil && !dynamicTypeSize.isAccessibilitySize {
+                        Text(book.title).font(.callout.weight(.semibold)).lineLimit(3).padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .foregroundStyle(.white)
+                            .background(LinearGradient(colors: [.black.opacity(0.72), .clear],
+                                                       startPoint: titleBelowMenu ? .bottom : .top,
+                                                       endPoint: titleBelowMenu ? .top : .bottom))
+                    }
+                }
+                .clipShape(.rect(cornerRadius: 5))
+                .accessibilityHidden(true)
+                .task(id: book.id) {
+                    original = nil
+                    if let url = await library.cachedCover(for: book), !Task.isCancelled {
+                        original = UIImage(contentsOfFile: url.path)
+                    }
+                }
+        }
+    }
+
+    private static let artwork: [UIImage?] = {
+        guard let sheet = UIImage(named: "LibraryCovers")?.cgImage else { return Array(repeating: nil, count: 6) }
+        return (0..<6).map { index in
+            let width = sheet.width / 3
+            let height = sheet.height / 2
+            return sheet.cropping(to: CGRect(x: index % 3 * width, y: index / 3 * height, width: width, height: height))
+                .map { UIImage(cgImage: $0) }
+        }
+    }()
+
+}
+
+enum MobileReadingItem {
+    case book(MobileBook)
+    case preview(title: String, file: URL)
+
+    var book: MobileBook? {
+        if case let .book(book) = self { return book }
+        return nil
+    }
+
+    var title: String {
+        switch self {
+        case let .book(book): book.title
+        case let .preview(title, _): title
+        }
+    }
+
+    @MainActor
+    func load(in library: MobileLibrary, textEncoding: ReaderTextEncoding = .automatic) async throws -> ReaderDocument {
+        let url: URL
+        switch self {
+        case let .book(book): url = library.url(for: book)
+        case let .preview(_, file): url = file
+        }
+        // Stored MOBI anchors belong to the legacy rendition, even when the file also contains KF8.
+        let preferLegacy = book?.format == .mobi
+        let fallbackTitle = book?.title
+        let task = Task.detached(priority: .userInitiated) {
+            try DocumentLoader.load(url: url, textEncoding: textEncoding, preferLegacyKindle: preferLegacy,
+                                    fallbackTitle: fallbackTitle)
+        }
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+}
+
+@MainActor
+final class MobilePreparedText {
+    private var document: ReaderDocument?
+
+    init(_ document: ReaderDocument) { self.document = document }
+
+    func take() -> ReaderDocument? {
+        defer { document = nil }
+        return document
+    }
+}
+
+private struct MobileWindowHeaderMargins: ViewModifier {
+    let horizontalPadding: CGFloat
+    @State private var windowMargins = EdgeInsets()
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, max(horizontalPadding, windowMargins.leading))
+            .padding(.trailing, max(horizontalPadding, windowMargins.trailing))
+            .frame(minHeight: 48)
+            .background {
+                if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+                    MobileWindowHeaderGuide { windowMargins = $0 }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
+@available(iOS 26.0, *)
+private struct MobileWindowHeaderGuide: UIViewRepresentable {
+    let onChange: (EdgeInsets) -> Void
+
+    func makeUIView(context: Context) -> Probe { Probe(onChange: onChange) }
+
+    func updateUIView(_ view: Probe, context: Context) { view.onChange = onChange }
+
+    final class Probe: UIView {
+        var onChange: (EdgeInsets) -> Void
+        private var previous = EdgeInsets()
+        private let span = UIView()
+
+        init(onChange: @escaping (EdgeInsets) -> Void) {
+            self.onChange = onChange
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            span.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(span)
+            let region = layoutGuide(for: .margins(cornerAdaptation: .horizontal))
+            NSLayoutConstraint.activate([
+                span.leadingAnchor.constraint(equalTo: region.leadingAnchor),
+                span.trailingAnchor.constraint(equalTo: region.trailingAnchor),
+                span.topAnchor.constraint(equalTo: topAnchor),
+                span.heightAnchor.constraint(equalToConstant: 0)
+            ])
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let margins = directionalEdgeInsets(for: .margins(cornerAdaptation: .horizontal))
+            let current = EdgeInsets(top: 0, leading: margins.leading, bottom: 0, trailing: margins.trailing)
+            guard current != previous else { return }
+            previous = current
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.previous == current else { return }
+                self.onChange(current)
+            }
+        }
+    }
+}
+
+struct MobileReader: View {
+    @EnvironmentObject private var goals: MobileGoals
+    @Environment(\.scenePhase) private var scene
+    @State private var readingTimer = ActiveReadingTimer()
+    @State private var annotationFile: MobileAnnotationFile?
+    @State private var exportingAnnotations = false
+    @State private var annotationExportFailed = false
+    @State private var annotationQuery = ""
+    @State private var annotationFilter = AnnotationFilter.all
+
+    private enum AnnotationFilter: String, CaseIterable {
+        case all = "全部标注", bookmarks = "书签", highlights = "高亮", notes = "笔记"
+    }
+    let item: MobileReadingItem
+    let shelfTheme: ShelfTheme
+    var preparedText: MobilePreparedText? = nil
+    var initialPreviewPosition: MobilePreviewPosition? = nil
+    var onPreviewPosition: ((MobilePreviewPosition) -> Void)? = nil
+    var onImportPreview: ((MobilePreviewPosition) async throws -> Void)? = nil
+    @State private var importingPreview = false
+    @State private var previewImportError: String?
+    @EnvironmentObject private var library: MobileLibrary
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @AppStorage("readerPaper") private var paper = ShelfTheme.system
+    @AppStorage("readerBrightness") private var brightness = 100.0
+    @AppStorage("readerBothEdgesAdvance") private var bothEdgesAdvance = false
+    @AppStorage("readerTurnMotion") private var turnMotion = MobileTurnMotion.none
+    @AppStorage("readerLineGuide") private var lineGuide = MobileLineGuideMode.off
+    @AppStorage(MobileReaderPreferences.fontSizeKey) private var fontSize = 21.0
+    @State private var closingReader = false
+    @State private var retireScrollCanvasOnClose = false
+    @State private var bodyFontPinch: MobileBodyFontResize?
+    @State private var bodyFontCommit: BodyFontCommit?
+    @State private var bodyFontReflow: MobileBodyFontResize?
+    @State private var resizedScrollAnchor: ReadingPosition?
+    @State private var suppressPinchCompanionsUntil: ContinuousClock.Instant?
+    @AppStorage("readerFontFamily") private var fontFamily = MobileReaderFont.serif
+    @AppStorage("readerLineSpacing") private var lineSpacing = 8.0
+    @AppStorage("readerSideMargin") private var sideMargin = 24.0
+    @AppStorage("readerTypographyPreset") private var typographyPreset = MobileTypographyPreset.classic
+    @AppStorage("readerTypographyOverrides") private var typographyOverrides = Data()
+    @AppStorage("mobileReaderLayout") private var preferredLayout = MobileReaderLayout.automatic
+    @State private var epubReadingLayout: MobileReaderLayout?
+    @State private var document: ReaderDocument?
+    @State private var failure: String?
+    @State private var pages: MobilePages?
+    @State private var paginating = false
+    @State private var verticalPaginationFailed = false
+    @State private var verticalPaginationRetry = 0
+    @State private var verticalPresentationRevision = 0
+    @State private var verticalDataStore = WKWebsiteDataStore.nonPersistent()
+    @State private var verticalMeasurementHost: UIView?
+    @ScaledMetric(relativeTo: .title2) private var measuredTitleSize = 22.0
+    @State private var legacyTextPages: MobilePages?
+    @State private var measuredTextLayout: MobileTextPageLayout?
+    @State private var measuredChaptersRequest: Set<Int>?
+    @State private var measuredTextViewport = CGSize.zero
+    @State private var epubIllustrationRatios: [String: CGFloat]?
+    @State private var textDocumentRevision = 0
+    @State private var textPageRevision = 0
+    @State private var textEncodingChoice = ReaderTextEncoding.automatic
+    @State private var requestedEncoding: ReaderTextEncoding?
+    @State private var encodingError: String?
+    @State private var pdf: PDFDocument?
+    @State private var position = 0
+    @State private var sourceAnchor: ReadingPosition?
+    @State private var jumpHistory = MobileJumpHistory()
+    @State private var readingPass = UUID()
+    @State private var continuousPosition = ScrollPosition(idType: Int.self)
+    @State private var pagedTextPosition = ScrollPosition()
+    @State private var pagedTextAtTop = true
+    @State private var pagedResumeProgress: MobileTextScrollProgress?
+    @State private var pagedRestorePending = false
+    @State private var continuousPhase = ScrollPhase.idle
+    @State private var authoredScrollInteracted = false
+    @State private var continuousOffset: CGFloat = 0
+    @State private var continuousRenderedWidth: CGFloat = 0
+    @State private var continuousRow: ContinuousRow?
+    @State private var continuousOrigin: ContinuousOrigin?
+    @State private var continuousReturn: ContinuousOrigin?
+    @State private var textViewportNavigator = MobileTextViewportNavigator()
+    @State private var lastTextViewport: MobileTextScrollProgress?
+    @State private var retainedTextPosition: ReadingPosition?
+    @State private var typographyPanelProgress: MobileTextScrollProgress?
+    @State private var verticalScrollContent: MobileVerticalScrollContent?
+    @State private var jumpAfterPanelDismissal: (page: Int, anchor: ReadingPosition?, match: MobileTextSearchMatch?)?
+
+    private struct TextPaginationRequest: Equatable {
+        let revision: Int
+        let layout: MobileTextPageLayout?
+        let retry: Int
+        let chapters: Set<Int>?
+    }
+
+    private struct BodyFontCommit: Identifiable {
+        let id = UUID()
+        let resize: MobileBodyFontResize
+        let target: Double
+        var acceptsViewportUpdates = false
+    }
+
+    private static let paginationLog = Logger(subsystem: "com.matthewdailytools.seareader", category: "VerticalPagination")
+
+    private func supportsMeasuredText(_ document: ReaderDocument) -> Bool {
+        document.format == .txt || (document.format == .epub && !document.fixedLayout)
+    }
+
+    private func hasVerticalEPUB(_ document: ReaderDocument) -> Bool {
+        document.format == .epub && !document.fixedLayout &&
+            document.chapters.contains { $0.writingMode != .horizontal }
+    }
+
+    private var bodyFontPinchEnabled: Bool {
+        !closingReader && scene == .active && panel == nil && !importingPreview && requestedEncoding == nil &&
+            document.map(supportsMeasuredText) == true
+    }
+
+    private var blocksPinchCompanions: Bool {
+        closingReader || bodyFontPinch != nil || suppressPinchCompanionsUntil.map { .now < $0 } == true
+    }
+
+    private var hasTransientBodyFontPreview: Bool {
+        bodyFontPinch != nil || bodyFontCommit?.acceptsViewportUpdates == false
+    }
+
+    private var canObserveReaderViewport: Bool {
+        !closingReader && !hasTransientBodyFontPreview
+    }
+
+    private var retainsResizeCheckpoint: Bool {
+        guard let resizedScrollAnchor else { return false }
+        return isScrolling && sourceAnchor == resizedScrollAnchor
+    }
+
+    private func layoutPreference(for document: ReaderDocument?) -> MobileReaderLayout {
+        if document?.hasAuthoredReadingFlow == true { return epubReadingLayout ?? preferredLayout }
+        return preferredLayout
+    }
+
+    private func flow(for document: ReaderDocument) -> MobileEPUBReadingFlow {
+        MobileEPUBReadingFlow(document: document, preference: layoutPreference(for: document))
+    }
+
+    private func layoutPreference(for document: ReaderDocument, at chapter: Int) -> MobileReaderLayout {
+        let preference = layoutPreference(for: document)
+        if document.hasAuthoredReadingFlow, flow(for: document).flow(at: chapter).scrolls { return .continuous }
+        return preference
+    }
+
+    private func isScrolling(_ document: ReaderDocument, at chapter: Int) -> Bool {
+        layoutPreference(for: document, at: chapter) == .continuous
+    }
+
+    private var isScrolling: Bool {
+        guard let document, let chapter = sourceAnchor?.chapter, document.chapters.indices.contains(chapter) else {
+            return preferredLayout == .continuous
+        }
+        return isScrolling(document, at: chapter)
+    }
+
+    private func hasAuthoredScrolling(_ document: ReaderDocument) -> Bool {
+        guard document.hasAuthoredReadingFlow else { return false }
+        let policy = flow(for: document)
+        return document.chapters.indices.contains { policy.flow(at: $0).scrolls }
+    }
+
+    private func changesViewportPagination(_ document: ReaderDocument, chapters: Set<Int>?) -> Bool {
+        layoutPreference(for: document) != .continuous && chapters?.isEmpty != true
+    }
+
+    private func measuresVerticalChapters(_ document: ReaderDocument, chapters: Set<Int>?) -> Bool {
+        hasVerticalEPUB(document) && document.chapters.indices.contains {
+            chapters?.contains($0) != false && document.chapters[$0].writingMode != .horizontal
+        }
+    }
+
+    private func hasSettledPageNumbers(_ document: ReaderDocument) -> Bool {
+        if !supportsMeasuredText(document) { return true }
+        let chapters = flow(for: document).chaptersToPaginate
+        if changesViewportPagination(document, chapters: chapters), measuresVerticalChapters(document, chapters: chapters),
+           measuredTextLayout != textPaginationRequest?.layout || measuredChaptersRequest != chapters { return false }
+        return !paginating
+    }
+
+    private func proposedTextLayout(for document: ReaderDocument) -> MobileTextPageLayout? {
+        let facing = MobileReaderLayout.resolve(layoutPreference(for: document), width: measuredTextViewport.width) == .facing
+        return MobileTextPageLayout(viewport: measuredTextViewport, facing: facing, fontSize: fontSize,
+                                    titleSize: measuredTitleSize, typography: typography)
+    }
+
+    private var textPaginationRequest: TextPaginationRequest? {
+        guard !closingReader, let document, supportsMeasuredText(document), requestedEncoding == nil else { return nil }
+        let chapters = flow(for: document).chaptersToPaginate
+        let vertical = measuresVerticalChapters(document, chapters: chapters)
+        let retry = vertical ? verticalPaginationRetry : 0
+        if !changesViewportPagination(document, chapters: chapters) {
+            return TextPaginationRequest(revision: textDocumentRevision, layout: nil, retry: retry, chapters: chapters)
+        }
+        guard measuredTextViewport.width > 0, measuredTextViewport.height > 0 else { return nil }
+        if vertical && verticalMeasurementHost?.window == nil { return nil }
+        let layout = proposedTextLayout(for: document)
+        if layout != nil && document.format == .epub && epubIllustrationRatios == nil { return nil }
+        return TextPaginationRequest(revision: textDocumentRevision, layout: layout, retry: retry, chapters: chapters)
+    }
+
+    private struct ContinuousMeasurement: Equatable {
+        let frame: CGRect
+        // Request a new measurement even when the lazy list reuses the row's previous frame.
+        let isReturnTarget: Bool
+    }
+
+    private struct VerticalLeafIdentity: Hashable {
+        let revision: Int
+        let isMeasured: Bool
+    }
+
+    private struct ContinuousOffsetMeasurement: Equatable {
+        let offset: CGFloat
+        let isSuspended: Bool
+    }
+
+    private struct ContinuousRow: Equatable {
+        let page: Int
+        let top: CGFloat
+        let height: CGFloat
+    }
+
+    private struct ContinuousOrigin: Equatable {
+        let page: Int
+        let fraction: CGFloat
+        var textProgress: MobileTextScrollProgress? = nil
+    }
+
+    private struct ContinuousRestore: Equatable {
+        let origin: ContinuousOrigin
+        let row: ContinuousRow
+        let offset: CGFloat
+    }
+
+    private var pendingContinuousRestore: ContinuousRestore? {
+        guard canObserveReaderViewport, let origin = continuousReturn,
+              let row = continuousRow, row.page == origin.page else { return nil }
+        return ContinuousRestore(origin: origin, row: row, offset: continuousOffset)
+    }
+    @State private var userScrolledPage: Int?
+    @State private var tools = false
+    @AccessibilityFocusState private var toolsAccessibilityFocus: ReadingToolFocus?
+    @FocusState private var toolsKeyboardFocus: ReadingToolFocus?
+    @FocusState private var findFieldFocused: Bool
+    @State private var inlineLinkOpenedAt: ContinuousClock.Instant?
+    private let inlineLinkTapWindow: Duration = .milliseconds(350)
+    @State private var pendingReaderTap: Task<Void, Never>?
+    @State private var dockedContents = false
+    @State private var panel: Panel?
+    @State private var query = ""
+    @State private var pdfSearchResult: (request: FindRequest, matches: MobilePDFSearch.Results)?
+    @State private var textSearchResult: (request: FindRequest, batch: MobilePages.SearchBatch)?
+    @State private var activeTextMatch: MobileTextSearchMatch?
+    @State private var findContinuation: FindRequest?
+    @State private var findHistory: [FindRequest] = []
+    @State private var pageDraft = ""
+    @State private var guidePosition = 0.4
+    @State private var turnRevision = 0
+    @State private var turnOpacity = 1.0
+    @State private var turnOffset: CGFloat = 0
+    @State private var pdfNavigator = MobilePDFNavigator()
+    @State private var comicNavigator = MobileComicNavigator()
+    @State private var comicDestination: MobileComicDestination?
+    @State private var pdfDestination: MobilePDFDestination?
+    @State private var pdfSelection: [MobilePDFHighlight] = []
+    @State private var pdfSelectionText = ""
+    @State private var pendingPDFSelection: [MobilePDFHighlight] = []
+    @State private var fixedZoom = 1.0
+    @State private var fixedZoomDraft = 1.0
+    @State private var fixedPageViewport = CGSize.zero
+    @State private var fixedFitWidth: Double?
+    @State private var fixedZoomRequest: MobileFixedZoom.Request?
+    @State private var publicationPositions = MobilePublicationPositions()
+    @State private var noteDraft = ""
+    @State private var bookmarkDraftAnchor: ReadingPosition?
+    @State private var pdfNoteID: UUID?
+    @State private var pdfNoteDraft = ""
+    @State private var pdfNoteSaveFailed = false
+    @State private var pdfStyleDraft = MobilePDFMarkStyle.amber
+    @State private var ocrTargetPage: Int?
+    @State private var translationText = ""
+    @State private var footnoteText = ""
+    @State private var footnoteCopied = false
+    private var paperTheme: ShelfTheme { paper.readerTheme(following: shelfTheme) }
+    private var palette: ShelfTheme { paperTheme.resolved(colorScheme) }
+    private enum ReadingToolFocus: Hashable {
+        case toggle
+        case action(Panel)
+        case more
+    }
+
+    private enum Panel: String, Identifiable {
+        case contents = "目录", progress = "阅读进度", text = "排版", find = "查找", marks = "标注", ocr = "OCR", translate = "翻译", zoom = "页面缩放", footnote = "脚注", pdfStyle = "标注样式", glossary = "术语表"
+        var id: String { rawValue }
+    }
+
+    private struct FindQuery: Equatable {
+        let term: String
+        let paginating: Bool
+        let pageCount: Int
+        let pageRevision: Int
+    }
+
+    private struct FindRequest: Equatable {
+        let query: FindQuery
+        var cursor: MobileSearchCursor? = nil
+        var displayed = 0
+    }
+
+    private func numericPageInput(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.unicodeScalars.allSatisfy({
+            (48...57).contains($0.value) || (0xFF10...0xFF19).contains($0.value)
+        }) else { return nil }
+        return trimmed.folding(options: .widthInsensitive, locale: nil)
+    }
+
+    private func readerKeyActions(viewport: MobileReaderViewport) -> MobileReaderKeyActions? {
+        guard panel == nil, pages != nil, !importingPreview else { return nil }
+        let close: (() -> Void)?
+        if viewport.showsDockedContents {
+            close = { dockedContents = false }
+        } else if tools {
+            close = toggleReadingTools
+        } else {
+            close = nil
+        }
+        return MobileReaderKeyActions(find: { panel = .find }, escape: close)
+    }
+
+    private var findQuery: FindQuery {
+        FindQuery(term: query.trimmingCharacters(in: .whitespacesAndNewlines),
+                  paginating: paginating, pageCount: pages?.entries.count ?? 0, pageRevision: textPageRevision)
+    }
+
+    var body: some View {
+        GeometryReader { frame in
+            let viewport = MobileReaderViewport(width: frame.size.width, docked: dockedContents,
+                                                preferred: isScrolling ? .continuous : layoutPreference(for: document))
+            HStack(spacing: 0) {
+                if viewport.showsDockedContents, let document, let pages {
+                    dockedDirectory(document: document, pages: pages)
+                        .frame(width: MobileReaderViewport.directoryWidth)
+                    Divider()
+                }
+                readingSurface(viewport: viewport)
+                    .environment(\.mobileReaderKeyActions, readerKeyActions(viewport: viewport))
+                    .id(readingPass)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .foregroundStyle(palette.ink)
+        .background {
+            if document.map(hasVerticalEPUB) == true {
+                ZStack {
+                    MobileVerticalMeasurementHost { verticalMeasurementHost = $0 }
+                    // Keep the measuring view in the foreground window without painting it over the book.
+                    palette.background
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .background(palette.background.ignoresSafeArea())
+        .preferredColorScheme(paperTheme == .system ? nil : paperTheme == .night ? .dark : .light)
+        .tint(palette.accent(for: contrast))
+        .task { await loadBook() }
+        .task(id: textPaginationRequest) {
+            if let request = textPaginationRequest { await reflowText(request) }
+        }
+        .task(id: bodyFontCommit?.id) {
+            if let request = bodyFontCommit { await commitBodyFontResize(request) }
+        }
+        .task(id: closingReader) {
+            guard closingReader else { return }
+            // Stop viewport callbacks before UIKit animates the reader out.
+            do { try await Task.sleep(for: .milliseconds(34)) } catch { return }
+            if retireScrollCanvasOnClose {
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { dismiss() }
+            } else {
+                dismiss()
+            }
+        }
+        .task(id: requestedEncoding) {
+            if let requestedEncoding { await changeTextEncoding(requestedEncoding) }
+        }
+        .task(id: isCounting) {
+            sampleReading(active: isCounting)
+            guard isCounting else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                sampleReading(active: isCounting)
+            }
+        }
+        .onChange(of: scene) {
+            if scene != .active {
+                cancelBodyFontPinch()
+                bodyFontCommit = nil
+                if !closingReader { saveReaderPosition() }
+            }
+        }
+        .onDisappear {
+            cancelBodyFontPinch()
+            bodyFontCommit = nil
+            if !closingReader, item.book != nil { saveReaderPosition() }
+            pendingReaderTap?.cancel()
+            sampleReading(active: false)
+        }
+        .sheet(item: $panel, onDismiss: readerPanelDismissed) { value in
+            readerPanel(value)
+        }
+        .alert("加入书库", isPresented: Binding(get: { previewImportError != nil }, set: { if !$0 { previewImportError = nil } })) {
+            Button("好") { previewImportError = nil }
+        } message: { Text(previewImportError ?? "") }
+    }
+
+    private func readingSurface(viewport: MobileReaderViewport) -> some View {
+        let layout = viewport.layout
+        let compactControls = viewport.readingWidth < 640 || dynamicType.isAccessibilitySize
+        let separateTitle = viewport.readingWidth < 640 && dynamicType.isAccessibilitySize
+        let readerTitle = Text(item.title)
+            .font(.headline)
+            .lineLimit(separateTitle ? 2 : 1)
+            .accessibilityAddTraits(.isHeader)
+        return VStack(spacing: 0) {
+            HStack {
+                readerControl("返回", symbol: "chevron.left", compact: dynamicType.isAccessibilitySize, action: closeReader)
+                    .disabled(importingPreview || closingReader)
+                Spacer()
+                if !separateTitle {
+                    readerTitle
+                    Spacer()
+                }
+                if let onImportPreview, let previewPosition {
+                    readerControl(importingPreview ? "正在导入" : "加入书库", symbol: "books.vertical.badge.plus", compact: true) {
+                        importingPreview = true
+                        Task {
+                            defer { importingPreview = false }
+                            do { try await onImportPreview(previewPosition) }
+                            catch { previewImportError = error.localizedDescription }
+                        }
+                    }
+                    .disabled(importingPreview || requestedEncoding != nil)
+                    .accessibilityIdentifier("reader-add-preview-to-library")
+                }
+                if jumpHistory.canReturn {
+                    readerControl("返回原位", symbol: "arrow.uturn.backward",
+                                  compact: compactControls, action: returnToOrigin)
+                }
+                if !tools, pages != nil {
+                    readerControl("查找", symbol: "magnifyingglass", compact: true) { panel = .find }
+                    .keyboardShortcut(panel == nil && !importingPreview ? KeyboardShortcut("f") : nil)
+                    .disabled(importingPreview)
+                }
+                readerControl("阅读工具", symbol: "ellipsis.circle", compact: true, action: toggleReadingTools)
+                    .keyboardShortcut(tools && !viewport.showsDockedContents && panel == nil
+                                      ? KeyboardShortcut(.escape, modifiers: []) : nil)
+                    .accessibilityValue(tools ? Text("已展开") : Text("已收起"))
+                    .accessibilityFocused($toolsAccessibilityFocus, equals: .toggle)
+                    .focused($toolsKeyboardFocus, equals: .toggle)
+            }
+            .modifier(MobileWindowHeaderMargins(horizontalPadding: 16))
+            if separateTitle {
+                readerTitle
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+            }
+            if let document, let pages, pages.entries.indices.contains(position) {
+                GeometryReader { frame in
+                    let renderedSize = renderedBodyFontSize(pages: pages, layout: layout)
+                    let previewSize = bodyFontPinch?.previewSize ?? bodyFontCommit?.target
+                        ?? bodyFontReflow?.previewSize ?? renderedSize
+                    let pivot = bodyFontPinch?.pivot ?? bodyFontCommit?.resize.pivot ?? bodyFontReflow?.pivot ?? .center
+                    Group {
+                        if retireScrollCanvasOnClose {
+                            palette.background
+                        } else {
+                            page(document, pages: pages, layout: layout)
+                        }
+                    }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .scaleEffect(previewSize / renderedSize, anchor: pivot)
+                        .opacity(turnOpacity)
+                        .offset(x: turnOffset)
+                        .clipped()
+                        .task(id: turnRevision) {
+                            if turnOpacity < 1 || turnOffset != 0 {
+                                withAnimation(.easeOut(duration: 0.16)) {
+                                    turnOpacity = 1
+                                    turnOffset = 0
+                                }
+                            }
+                        }
+                        .contentShape(Rectangle())
+                        .gesture(MobileBodyFontPinch(enabled: bodyFontPinchEnabled) {
+                            handleBodyFontPinch($0, viewport: frame.size)
+                        })
+                        .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+                            guard !blocksPinchCompanions, fixedZoom <= 1, pdfSelectionText.isEmpty,
+                                  pdfSelection.isEmpty, panel == nil else { return }
+                            let direction = layout.edgeTurn(at: tap.location.x, width: frame.size.width,
+                                                            rightToLeft: document.rightToLeft,
+                                                            bothAdvance: bothEdgesAdvance)
+                            let isCenter = (0.33...0.67).contains(tap.location.x / max(1, frame.size.width))
+                            guard direction != nil || isCenter else { return }
+                            let performTap = {
+                                if let direction { move(direction, layout: layout, finishAtBoundary: true) }
+                                else { toggleReadingTools() }
+                            }
+                            if document.format == .epub {
+                                // The native link action and the SwiftUI tap can arrive in either order.
+                                if let inlineLinkOpenedAt,
+                                   inlineLinkOpenedAt.duration(to: .now) <= inlineLinkTapWindow { return }
+                                let tappedPosition = position
+                                let mayContainLink = document.fixedLayout || layout == .continuous ||
+                                    pages.visible(layout, from: tappedPosition).contains {
+                                        !pages.links(at: $0, in: document).isEmpty
+                                    }
+                                pendingReaderTap?.cancel()
+                                guard mayContainLink else {
+                                    performTap()
+                                    return
+                                }
+                                pendingReaderTap = Task { @MainActor in
+                                    try? await Task.sleep(for: inlineLinkTapWindow)
+                                    guard !Task.isCancelled, !blocksPinchCompanions, panel == nil,
+                                          position == tappedPosition else { return }
+                                    performTap()
+                                }
+                            } else {
+                                performTap()
+                            }
+                        })
+                }
+                    .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+                        guard canObserveReaderViewport else { return }
+                        if fixedPageViewport != size { fixedPageViewport = size }
+                        if panel == nil, measuredTextViewport != size { measuredTextViewport = size }
+                    }
+                    .overlay {
+                        if lineGuide != .off && !document.format.hasPDFPages && !document.fixedLayout {
+                            MobileLineGuide(mode: lineGuide, paper: palette.background, accent: palette.accent,
+                                            bandHeight: max(28, fontSize * 1.2 + typography.lineSpacing),
+                                            position: $guidePosition)
+                        }
+                    }
+                    .overlay {
+                        if contrast != .increased && brightness < 100 {
+                            Color.black.opacity(1 - min(max(brightness, 70), 100) / 100)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .overlay(alignment: .top) {
+                        if let resize = bodyFontPinch {
+                            Text("字号 · \(Int(resize.previewSize.rounded())) pt")
+                                .monospacedDigit()
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(.regularMaterial, in: Capsule())
+                                .padding(.top, 9)
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if tools {
+                            readerToolbar(document: document, pages: pages, viewport: viewport,
+                                          compact: compactControls)
+                        }
+                    }
+                HStack {
+                    let visible = pages.visible(layout, from: position)
+                    let first = visible.lowerBound + 1
+                    let label = visible.count == 2 ? "\(first)–\(visible.upperBound)" : "\(first)"
+                    let chapterIndex = pages.entries[position].chapter
+                    let chapterFlow = flow(for: document).flow(at: chapterIndex)
+                    let movesByChapter = document.hasAuthoredReadingFlow && chapterFlow.scrolls
+                    readerControl(movesByChapter ? "上一章" : "上一页", symbol: "chevron.left", compact: compactControls) {
+                        if movesByChapter { moveChapter(-1) } else { move(-1, layout: layout) }
+                    }
+                        .keyboardShortcut(panel == nil ? KeyboardShortcut(.pageUp, modifiers: []) : nil)
+                        .disabled(movesByChapter ? chapterIndex == 0 : visible.lowerBound == 0)
+                    Spacer()
+                    let chapter = pages.currentSection(at: position, in: document, anchor: sourceAnchor)?.title
+                    let printed = printedLabels(document: document, pages: pages, visible: visible)
+                    let original = printed.isEmpty ? nil : String(localized: "原书 \(printed.joined(separator: "、"))")
+                    let pendingVertical = !hasSettledPageNumbers(document) && hasVerticalEPUB(document)
+                    let authoredScrolling = hasAuthoredScrolling(document)
+                    let scrollStatus = chapterFlow == .scrolledDocument ? String(localized: "分章滚动")
+                        : String(localized: "连续滚动")
+                    let chapterStatus = String(localized: "第 \(chapterIndex + 1) 章")
+                    let pageStatus = authoredScrolling ? (chapterFlow.scrolls ? scrollStatus : chapterStatus) : pendingVertical
+                        ? (verticalPaginationFailed ? String(localized: "暂时无法分页") : String(localized: "正在分页"))
+                        : paginating ? String(localized: "第 \(label) 页，正在分页")
+                        : String(localized: "第 \(label) 页，共 \(pages.entries.count) 页")
+                    Button {
+                        pageDraft = pendingVertical || authoredScrolling ? "" : String(position + 1)
+                        panel = .progress
+                    } label: {
+                        VStack(spacing: 2) {
+                            Text(verbatim: pendingVertical || authoredScrolling ? pageStatus
+                                 : "\(label) / \(paginating ? "…" : String(pages.entries.count))")
+                                .monospacedDigit()
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                .lineLimit(1)
+                            let detail = [original, chapter].compactMap { $0 }.joined(separator: " · ")
+                            if !detail.isEmpty {
+                                Text(detail).font(.caption).lineLimit(1)
+                            }
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("阅读进度")
+                    .accessibilityValue([pageStatus, original ?? "", chapter ?? ""]
+                        .filter { !$0.isEmpty }.joined(separator: "，"))
+                    .layoutPriority(1)
+                    Spacer()
+                    if pdf != nil || document.format == .cbz || document.fixedLayout {
+                        Button {
+                            fixedZoomDraft = fixedZoom
+                            fixedFitWidth = pdfNavigator.fitWidthZoom(page: position)
+                            if pdf == nil, document.fixedPages.indices.contains(position), fixedPageViewport.width > 0 {
+                                let count = pages.visible(layout, from: position).count
+                                let width = MobilePublicationGeometry.leafWidth(fixedPageViewport.width, count: count)
+                                let geometry = MobilePublicationGeometry(sheet: document.fixedPages[position], width: width,
+                                    height: layout == .continuous ? nil : fixedPageViewport.height)
+                                fixedFitWidth = geometry.fitWidthZoom
+                            }
+                            panel = .zoom
+                        } label: {
+                            Text(Self.zoomLabel(fixedZoom))
+                                .monospacedDigit()
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                .lineLimit(1)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("页面缩放")
+                        .accessibilityValue(Self.zoomLabel(fixedZoom))
+                    }
+                    if hasSettledPageNumbers(document), visible.upperBound == pages.entries.count, let book = item.book {
+                        let record = library.books.first { $0.id == book.id }
+                        let rereading = record?.isRereading == true
+                        let finished = record?.finished != nil && !rereading
+                        readerControl(rereading ? "结束本轮重读" : finished ? "已读完" : "标为读完",
+                                     symbol: finished ? "checkmark.circle.fill" : "checkmark.circle",
+                                     compact: compactControls) {
+                            finishAtEnd()
+                        }
+                        .disabled(finished)
+                    } else {
+                        readerControl(movesByChapter ? "下一章" : "下一页", symbol: "chevron.right", compact: compactControls) {
+                            if movesByChapter { moveChapter(1) } else { move(1, layout: layout) }
+                        }
+                            .keyboardShortcut(panel == nil ? KeyboardShortcut(.pageDown, modifiers: []) : nil)
+                            .disabled(movesByChapter ? chapterIndex + 1 >= document.chapters.count
+                                      : visible.upperBound == pages.entries.count)
+                    }
+                }.padding(.horizontal).frame(minHeight: 52)
+            } else if let failure {
+                ContentUnavailableView("无法打开", systemImage: "exclamationmark.circle", description: Text(failure))
+            } else {
+                ProgressView("正在打开").frame(maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func readerToolbar(document: ReaderDocument, pages: MobilePages, viewport: MobileReaderViewport,
+                               compact: Bool) -> some View {
+        let actions = readerActions(for: document)
+        let book = item.book.flatMap { opened in library.books.first { $0.id == opened.id } }
+        let actionCount = actions.count + (book == nil ? 0 : 1)
+        let scroll = MobileReaderViewport.toolbarNeedsScrolling(actionCount: actionCount, width: viewport.readingWidth)
+        let target = MobileReaderViewport.toolbarTarget
+        let row = HStack(spacing: compact ? 0 : nil) {
+            ForEach(actions) { value in
+                Button {
+                    if value == .contents && viewport.supportsDockedContents {
+                        dockedContents.toggle()
+                        return
+                    }
+                    if value == .marks {
+                        bookmarkDraftAnchor = captureTextScrollProgress()?.visibleText ?? sourceAnchor
+                        noteDraft = currentMark?.note ?? ""
+                        pdfNoteID = nil
+                    }
+                    if value == .ocr { ocrTargetPage = pages.entries[position].chapter }
+                    if value == .text { typographyPanelProgress = captureTextScrollProgress() }
+                    if value == .translate {
+                        let entry = pages.entries[position]
+                        let text = pdf?.page(at: position)?.string ?? pages.text(at: position, in: document)
+                        translationText = MobileTranslationInput.pageText(text, recognized: recognizedPages[entry.chapter])
+                    }
+                    panel = value
+                } label: {
+                    Group {
+                        if compact {
+                            Image(systemName: readerActionIcon(value))
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        } else {
+                            Text(LocalizedStringKey(value.rawValue)).lineLimit(1)
+                        }
+                    }
+                    .frame(minWidth: target, maxWidth: .infinity, minHeight: target)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(LocalizedStringKey(value.rawValue))
+                .keyboardShortcut(value == .find && panel == nil ? KeyboardShortcut("f") : nil)
+                .accessibilityFocused($toolsAccessibilityFocus, equals: .action(value))
+                .focused($toolsKeyboardFocus, equals: .action(value))
+                .accessibilityAction(.escape) {
+                    guard panel == nil else { return }
+                    if viewport.showsDockedContents {
+                        dockedContents = false
+                    } else if tools {
+                        toggleReadingTools()
+                    }
+                }
+            }
+            if let book {
+                Menu {
+                    readerBookActions(book)
+                } label: {
+                    Group {
+                        if compact { Image(systemName: "ellipsis") }
+                        else { Text("更多") }
+                    }
+                    .frame(minWidth: target, maxWidth: .infinity, minHeight: target)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("更多")
+                .accessibilityFocused($toolsAccessibilityFocus, equals: .more)
+                .focused($toolsKeyboardFocus, equals: .more)
+            }
+        }
+        return Group {
+            if scroll {
+                ScrollView(.horizontal) {
+                    row.frame(width: CGFloat(actionCount) * target)
+                }
+                    .scrollIndicators(.hidden)
+            } else {
+                row
+            }
+        }
+        .padding(MobileReaderViewport.toolbarInnerInset)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 15))
+        .padding(.horizontal, MobileReaderViewport.toolbarOuterInset)
+        .padding(.vertical)
+    }
+
+    @ViewBuilder
+    private func readerBookActions(_ book: MobileBook) -> some View {
+        Button(LocalizedStringKey(book.favorite ? "移出收藏" : "加入收藏"), systemImage: "star") {
+            library.update(book.id) { $0.favorite.toggle() }
+        }
+        if book.isRereading {
+            Button("结束本轮重读", systemImage: "checkmark.circle") { library.markFinished(book.id) }
+            Button("取消本轮重读", systemImage: "arrow.uturn.backward") {
+                guard let document, let pages else { return }
+                library.cancelReread(book.id)
+                guard let restored = library.books.first(where: { $0.id == book.id }), !restored.isRereading else { return }
+                jumpHistory = MobileJumpHistory()
+                userScrolledPage = nil
+                continuousOrigin = nil
+                continuousReturn = nil
+                continuousRow = nil
+                retainedTextPosition = nil
+                lastTextViewport = nil
+                publicationPositions.reset()
+                pdfDestination = nil
+                comicDestination = nil
+                clearPDFSelection()
+                fixedZoom = 1
+                fixedZoomRequest = .init(relative: 1)
+                installReader(document, pages: pages, returningTo: restored)
+                readingPass = UUID()
+            }
+        } else if book.finished != nil {
+            Button("从头重读", systemImage: "arrow.clockwise") {
+                guard let first = pages?.entries.first else { return }
+                saveReaderPosition()
+                guard library.startReread(book.id) != nil else { return }
+                jumpHistory = MobileJumpHistory()
+                userScrolledPage = nil
+                fixedZoom = 1
+                fixedZoomRequest = .init(relative: 1)
+                jump(0, anchor: ReadingPosition(chapter: first.chapter, offset: first.range.location))
+                readingPass = UUID()
+            }
+        } else {
+            Button(LocalizedStringKey(book.isWantToRead ? "移出想读" : "加入想读"), systemImage: "bookmark") {
+                library.setWantToRead(book.id, !book.isWantToRead)
+            }
+            Button("标为已读完", systemImage: "checkmark.circle") { library.markFinished(book.id) }
+        }
+    }
+
+    private func readerControl(_ title: LocalizedStringKey, symbol: String, compact: Bool,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if compact {
+                    Image(systemName: symbol)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                } else {
+                    Label(title, systemImage: symbol)
+                }
+            }
+            .lineLimit(1)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
+    }
+
+    private var isCounting: Bool {
+        scene == .active && item.book != nil && panel == nil && goals.enabled &&
+        document.map { !$0.format.hasPDFPages || goals.countPDF } == true
+    }
+
+    private func sampleReading(active: Bool) {
+        goals.record(readingTimer.sample(active: active, target: goals.daily,
+                                         uptime: ProcessInfo.processInfo.systemUptime, date: .now))
+    }
+
+    private func readerActions(for document: ReaderDocument) -> [Panel] {
+        var actions: [Panel] = [.contents, .text, .find, .translate]
+        if item.book != nil { actions.append(.marks) }
+        if document.format.hasPDFPages || document.format == .cbz { actions.append(.ocr) }
+        return actions
+    }
+
+    private func readerActionIcon(_ action: Panel) -> String {
+        switch action {
+        case .contents: "list.bullet"
+        case .text: "textformat"
+        case .find: "magnifyingglass"
+        case .translate: "character.bubble"
+        case .marks: "bookmark"
+        case .ocr: "text.viewfinder"
+        default: "ellipsis"
+        }
+    }
+
+    private var recognizedPages: [Int: String] {
+        guard let id = item.book?.id else { return [:] }
+        return library.books.first { $0.id == id }?.recognizedPages ?? [:]
+    }
+
+    private func loadBook() async {
+        do {
+            textEncodingChoice = item.book?.textEncodingOverride ?? initialPreviewPosition?.textEncoding ?? .automatic
+            epubReadingLayout = item.book?.epubReadingLayout ?? initialPreviewPosition?.epubReadingLayout
+            let loaded: ReaderDocument
+            if let text = preparedText?.take() { loaded = text }
+            else { loaded = try await item.load(in: library, textEncoding: textEncodingChoice) }
+            try Task.checkCancellation()
+            if let book = item.book { library.repairOpenDocumentHighlights(book.id, in: loaded) }
+            let openingAnchor = item.book?.sourcePosition ?? initialPreviewPosition?.anchor
+            let openingPage = item.book?.location ?? initialPreviewPosition?.page ?? 0
+            let previewFirst = loaded.plainTextIndex != nil && openingPage == 0 &&
+                (openingAnchor == nil || openingAnchor == ReadingPosition())
+            if previewFirst {
+                paginating = true
+                installReader(loaded, pages: MobilePages(loaded, maximumPages: 6))
+            }
+
+            let pagination = Task.detached(priority: .userInitiated) { MobilePages(loaded) }
+            let complete = await withTaskCancellationHandler {
+                await pagination.value
+            } onCancel: {
+                pagination.cancel()
+            }
+            try Task.checkCancellation()
+            let measuresText = supportsMeasuredText(loaded)
+            if measuresText { legacyTextPages = complete }
+            if previewFirst {
+                if loaded.format == .txt, preferredLayout == .continuous, measuredTextLayout != nil {
+                    applyTextPagination(complete, layout: nil, finished: true)
+                } else if loaded.format != .txt || measuredTextLayout == nil {
+                    pages = complete
+                }
+                if loaded.format != .txt || preferredLayout == .continuous {
+                    paginating = false
+                    if let book = item.book { library.update(book.id) { $0.readingPageCount = complete.entries.count } }
+                }
+            } else {
+                if measuresText { paginating = changesViewportPagination(loaded, chapters: flow(for: loaded).chaptersToPaginate) }
+                installReader(loaded, pages: complete)
+            }
+
+            if loaded.format == .epub && measuresText {
+                let geometry = Task.detached(priority: .userInitiated) { MobileTextPageLayout.illustrationRatios(in: loaded) }
+                let ratios = await withTaskCancellationHandler {
+                    await geometry.value
+                } onCancel: {
+                    geometry.cancel()
+                }
+                try Task.checkCancellation()
+                epubIllustrationRatios = ratios
+            }
+
+            if loaded.format == .txt, let source = loaded.chapters.first?.text {
+                let directory = Task.detached(priority: .utility) {
+                    try loaded.plainTextIndex?.detectedContents() ?? ReaderPlainTextIndex.detectedContents(in: source)
+                }
+                let headings = try await withTaskCancellationHandler {
+                    try await directory.value
+                } onCancel: {
+                    directory.cancel()
+                }
+                try Task.checkCancellation()
+                var withContents = loaded
+                withContents.contents = headings
+                if document?.textEncoding == loaded.textEncoding { document = withContents }
+            }
+        } catch is CancellationError {
+        } catch {
+            if document == nil { failure = error.localizedDescription }
+        }
+    }
+
+    private func reflowText(_ request: TextPaginationRequest) async {
+        guard !Task.isCancelled, textPaginationRequest == request,
+              let document, supportsMeasuredText(document) else { return }
+        verticalPaginationFailed = false
+        guard let style = request.layout else {
+            guard (measuredTextLayout != nil || paginating), let legacyTextPages else { return }
+            let waitingForViewport = changesViewportPagination(document, chapters: request.chapters) &&
+                measuresVerticalChapters(document, chapters: request.chapters)
+            applyTextPagination(legacyTextPages, layout: nil, finished: !waitingForViewport)
+            return
+        }
+        guard measuredTextLayout != style || measuredChaptersRequest != request.chapters || paginating else { return }
+        if !paginating, let book = item.book {
+            library.update(book.id) { $0.readingPageCount = nil }
+        }
+        paginating = true
+        if document.format == .txt, measuredTextLayout == nil, sourceAnchor?.offset == 0 {
+            let first = style.paginate(document, maximumPages: 6)
+            guard !Task.isCancelled, textPaginationRequest == request else { return }
+            applyTextPagination(first, layout: style, finished: false)
+        }
+        let ratios = epubIllustrationRatios ?? [:]
+        let legacy = legacyTextPages
+        let worker = Task.detached(priority: .userInitiated) {
+            style.paginate(document, legacy: legacy, imageRatios: ratios, chaptersToPaginate: request.chapters)
+        }
+        do {
+            let finished = try await withTaskCancellationHandler {
+                let vertical = try await measureVerticalPages(document, layout: style, request: request)
+                return await worker.value.replacingVerticalChapters(vertical, in: document)
+            } onCancel: {
+                worker.cancel()
+            }
+            guard !Task.isCancelled, textPaginationRequest == request else { return }
+            measuredChaptersRequest = request.chapters
+            applyTextPagination(finished, layout: style, finished: true)
+        } catch {
+            worker.cancel()
+            guard !Task.isCancelled, textPaginationRequest == request else { return }
+            let reason = (error as? MobileVerticalPaginator.Failure)?.rawValue ?? "unknown"
+            Self.paginationLog.error("Pagination unavailable in phase \(reason, privacy: .public)")
+            if let legacyTextPages { applyTextPagination(legacyTextPages, layout: nil, finished: false) }
+            verticalPresentationRevision += 1
+            verticalPaginationFailed = true
+        }
+    }
+
+    private func measureVerticalPages(_ document: ReaderDocument, layout: MobileTextPageLayout,
+                                      request: TextPaginationRequest) async throws -> [Int: [NSRange]] {
+        guard measuresVerticalChapters(document, chapters: request.chapters) else { return [:] }
+        guard let host = verticalMeasurementHost, host.window != nil else { throw CancellationError() }
+        let paginator = MobileVerticalPaginator(document: document, viewport: layout.leafSize,
+                                                 dataStore: verticalDataStore, host: host,
+                                                 navigationTimeout: request.retry == 0 ? .seconds(8) : .seconds(24))
+        do {
+            return try await paginator.paginate(document, layout: layout, chaptersToPaginate: request.chapters)
+        } catch let failure as MobileVerticalPaginator.Failure where failure.isTransient {
+            Self.paginationLog.notice("Retrying pagination after \(failure.rawValue, privacy: .public)")
+            try await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, textPaginationRequest == request,
+                  verticalMeasurementHost === host, host.window != nil else { throw CancellationError() }
+            verticalDataStore = .nonPersistent()
+            verticalPresentationRevision += 1
+            return try await MobileVerticalPaginator(document: document, viewport: layout.leafSize,
+                                                      dataStore: verticalDataStore, host: host,
+                                                      navigationTimeout: .seconds(24))
+                .paginate(document, layout: layout, chaptersToPaginate: request.chapters)
+        }
+    }
+
+    private func applyTextPagination(_ index: MobilePages, layout: MobileTextPageLayout?, finished: Bool) {
+        guard let current = sourceAnchor else { return }
+        let previousViewport = [pagedResumeProgress, lastTextViewport].compactMap { progress -> ReadingPosition? in
+            guard let progress, progress.matches(anchor: current, page: position),
+                  progress.pagedOffset.map({ $0 > 1 }) == true || progress.fraction > 0 else { return nil }
+            return progress.visibleText
+        }.first
+        let anchor = document?.hasAuthoredReadingFlow == true || bodyFontReflow?.anchor == current
+            ? current : previousViewport ?? current
+        guard let page = index.index(chapter: anchor.chapter, offset: anchor.offset) else { return }
+        if !finished && layout != nil && NSMaxRange(index.entries[page].range) <= anchor.offset { return }
+        pages = index
+        textPageRevision += 1
+        position = page
+        sourceAnchor = anchor
+        measuredTextLayout = layout
+        if finished || layout == nil { bodyFontReflow = nil }
+        paginating = !finished
+        pagedResumeProgress = nil
+        pagedRestorePending = false
+        lastTextViewport = nil
+        if let document, isScrolling(document, at: anchor.chapter),
+           document.chapters[anchor.chapter].writingMode == .horizontal {
+            continuousRow = nil
+            let progress = MobileTextScrollProgress(anchor: anchor, page: page, fraction: 0, visibleText: anchor)
+            continuousReturn = ContinuousOrigin(page: page, fraction: 0, textProgress: progress)
+        } else {
+            continuousReturn = nil
+        }
+        if let book = item.book {
+            library.update(book.id) {
+                $0.location = page
+                $0.sourcePosition = anchor
+                $0.readingPageCount = finished && document.map(hasAuthoredScrolling) != true ? index.entries.count : nil
+            }
+        }
+        saveReaderPosition()
+    }
+
+    private func changeTextEncoding(_ encoding: ReaderTextEncoding) async {
+        typographyPanelProgress = nil
+        guard let previous = document, previous.format == .txt, let previousPages = pages,
+              let anchor = sourceAnchor else { return }
+        let savedBook = item.book.flatMap { book in library.books.first { $0.id == book.id } }
+        let origins = jumpHistory.origins
+        encodingError = nil
+        defer {
+            if !Task.isCancelled { requestedEncoding = nil }
+        }
+        do {
+            let loaded = try await item.load(in: library, textEncoding: encoding)
+            guard loaded.format == .txt, let text = loaded.chapters.first?.text else {
+                throw LibraryError.readingExchange("无法将文件解码为 TXT")
+            }
+            let worker = Task.detached(priority: .userInitiated) {
+                let index = MobilePages(loaded)
+                let migration = MobileTXTAnchorMigration(source: previous, target: loaded,
+                                                         sourcePages: previousPages, targetPages: index)
+                let replacement = migration.anchor(anchor)
+                let page = index.index(chapter: replacement.chapter, offset: replacement.offset) ?? 0
+                let book = try savedBook.map { try migration.remap($0, encoding: encoding, position: replacement, page: page) }
+                var updated = loaded
+                updated.contents = try ReaderPlainTextIndex.detectedContents(in: text)
+                return (updated, index, page, replacement, origins.map(migration.anchor), book)
+            }
+            let (updated, index, page, replacement, mappedOrigins, replacedBook) = try await withTaskCancellationHandler {
+                try await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            try Task.checkCancellation()
+            if let original = savedBook, var replacedBook {
+                replacedBook.readingPageCount = preferredLayout == .continuous ? index.entries.count : nil
+                try library.commitTextEncoding(original: original, replacement: replacedBook)
+            }
+            pages = index
+            legacyTextPages = index
+            measuredTextLayout = nil
+            textDocumentRevision += 1
+            textPageRevision += 1
+            paginating = preferredLayout != .continuous
+            document = updated
+            activeTextMatch = nil
+            position = page
+            sourceAnchor = replacement
+            textEncodingChoice = encoding
+            jumpHistory = MobileJumpHistory(origins: mappedOrigins)
+            saveReaderPosition()
+        } catch is CancellationError {
+        } catch {
+            encodingError = String(localized: String.LocalizationValue(error.localizedDescription))
+        }
+    }
+
+    private func installReader(_ loaded: ReaderDocument, pages index: MobilePages, returningTo: MobileBook? = nil) {
+        let book = returningTo ?? item.book
+        authoredScrollInteracted = false
+        if let preview = initialPreviewPosition, book == nil {
+            position = preview.index(in: index)
+            tools = preview.tools
+            jumpHistory = MobileJumpHistory(origins: preview.origins, fractions: preview.originFractions,
+                                            pdfViewports: preview.originPDFViewports, comicViewports: preview.originComicViewports,
+                                            publicationViewports: preview.originPublicationViewports,
+                                            textProgress: preview.originTextProgress)
+            if loaded.format == .cbz { restoreComicViewport(preview.comicViewport, at: position) }
+            restorePublicationViewport(preview.publicationViewport, in: loaded)
+        } else {
+            let anchor = book?.sourcePosition
+            let preferred = anchor.flatMap { index.index(chapter: $0.chapter, offset: $0.offset) }
+                ?? book?.location ?? index.index(chapter: loaded.entryChapter, offset: loaded.entryOffset) ?? 0
+            position = min(max(0, preferred), max(0, index.entries.count - 1))
+        }
+        pages = index
+        if index.entries.indices.contains(position) {
+            let entry = index.entries[position]
+            sourceAnchor = book?.sourcePosition ?? initialPreviewPosition?.anchor.flatMap { saved in
+                index.index(chapter: saved.chapter, offset: saved.offset) == position ? saved : nil
+            } ?? (book?.location == nil && index.index(chapter: loaded.entryChapter, offset: loaded.entryOffset) == position
+                ? ReadingPosition(chapter: loaded.entryChapter, offset: loaded.entryOffset) : nil)
+            ?? ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
+            refreshVerticalScrollContent(loaded, at: entry.chapter)
+        }
+        let activeChapter = index.entries.indices.contains(position) ? index.entries[position].chapter : 0
+        let scrolling = isScrolling(loaded, at: activeChapter)
+        if book == nil, scrolling, let fraction = initialPreviewPosition?.continuousFraction, fraction > 0, fraction <= 1 {
+            continuousReturn = ContinuousOrigin(page: position, fraction: fraction)
+        }
+        if loaded.hasAuthoredReadingFlow, scrolling, loaded.chapters[activeChapter].writingMode == .horizontal,
+           let anchor = sourceAnchor, index.entries.indices.contains(position), anchor.offset > index.entries[position].range.location {
+            continuousReturn = ContinuousOrigin(page: position, fraction: 0,
+                textProgress: MobileTextScrollProgress(anchor: anchor, page: position, fraction: 0, visibleText: anchor))
+        }
+        if let saved = book?.publicationProgress, saved.anchor == sourceAnchor {
+            restorePublicationViewport(saved.viewport, in: loaded)
+            if scrolling, let fraction = saved.continuousFraction, fraction > 0, fraction <= 1 {
+                continuousReturn = ContinuousOrigin(page: position, fraction: fraction)
+            }
+        }
+        pagedResumeProgress = nil
+        pagedRestorePending = false
+        if !loaded.fixedLayout, !loaded.format.hasPDFPages, loaded.format != .cbz,
+           let saved = book?.textScrollProgress ?? initialPreviewPosition?.resolvedTextProgress,
+           saved.matches(anchor: sourceAnchor, page: position) {
+            if scrolling && saved.paged != true {
+                continuousReturn = ContinuousOrigin(page: position, fraction: saved.fraction, textProgress: saved)
+            } else if !scrolling && saved.paged == true {
+                pagedResumeProgress = saved
+                pagedRestorePending = saved.visibleText != nil
+            }
+        }
+        if loaded.format == .cbz, let saved = book?.comicReadingProgress,
+           saved.viewport.page == position, saved.viewport.isValid {
+            restoreComicViewport(saved.viewport, at: position)
+            if scrolling, let fraction = saved.continuousFraction, fraction > 0, fraction <= 1 {
+                continuousReturn = ContinuousOrigin(page: position, fraction: fraction)
+            }
+        }
+        pdf = loaded.makePDFDocument()
+        if let pdf, let saved = book?.pdfReadingViewport,
+           saved.page == position, pdf.page(at: position) != nil, let destination = saved.destination {
+            pdfDestination = destination
+            if let zoom = saved.relativeZoom, MobileFixedZoom.range.contains(zoom) {
+                fixedZoom = zoom
+                fixedZoomRequest = .init(relative: zoom)
+            }
+        }
+        if book == nil, let preview = initialPreviewPosition, pdf != nil {
+            if let viewport = preview.pdfViewport, viewport.page == position {
+                pdfDestination = viewport.destination
+            }
+            if let zoom = preview.pdfZoom, MobileFixedZoom.range.contains(zoom) {
+                fixedZoom = zoom
+                fixedZoomRequest = .init(relative: zoom)
+            }
+        }
+        document = loaded
+        if loaded.format == .cbz && scrolling && continuousReturn == nil {
+            continuousReturn = ContinuousOrigin(page: position, fraction: 0)
+        }
+        if returningTo == nil { saveReaderPosition() }
+        if let book, returningTo == nil {
+            library.update(book.id) {
+                $0.opened = .now
+                if $0.hiddenFromContinue == true { $0.hiddenFromContinue = false }
+                $0.location = position
+                if !paginating { $0.readingPageCount = hasAuthoredScrolling(loaded) ? nil : index.entries.count }
+                else if supportsMeasuredText(loaded) { $0.readingPageCount = nil }
+                if $0.sourcePosition == nil { $0.sourcePosition = sourceAnchor }
+            }
+        }
+    }
+
+    private func dockedDirectory(document: ReaderDocument, pages: MobilePages) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("目录").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("关闭目录", systemImage: "sidebar.left") { dockedContents = false }
+                    .keyboardShortcut(panel == nil ? KeyboardShortcut(.escape, modifiers: []) : nil)
+                    .labelStyle(.iconOnly)
+            }
+            .modifier(MobileWindowHeaderMargins(horizontalPadding: 14))
+
+            List {
+                if !document.glossary.isEmpty {
+                    Button("术语表", systemImage: "text.book.closed") { panel = .glossary }
+                }
+                if !document.contents.isEmpty {
+                    chapterRows(document: document, pages: pages, dismissPanel: false)
+                } else if hasAuthoredScrolling(document) {
+                    authoredChapterRows(document: document, pages: pages, dismissPanel: false)
+                } else if hasSettledPageNumbers(document) {
+                    pageRows(pages, dismissPanel: false)
+                } else {
+                    Text("正在计算页数…").foregroundStyle(.secondary)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+        }
+        .background(palette.accent.opacity(0.06))
+        .accessibilityAction(.escape) {
+            if panel == nil { dockedContents = false }
+        }
+    }
+
+    private func chapterRows(document: ReaderDocument, pages: MobilePages, dismissPanel: Bool) -> some View {
+        let active = document.contents.first { section in
+            sourceAnchor == ReadingPosition(chapter: section.chapter, offset: section.offset)
+                && pages.index(chapter: section.chapter, offset: section.offset) == position
+        } ?? pages.currentSection(at: position, in: document, anchor: sourceAnchor)
+        return ForEach(document.contents.indices, id: \.self) { index in
+            let section = document.contents[index]
+            if let page = pages.index(chapter: section.chapter, offset: section.offset) {
+                directoryRow(title: section.title, page: page, current: section == active, dismissPanel: dismissPanel,
+                             anchor: ReadingPosition(chapter: section.chapter, offset: section.offset))
+                    .padding(.leading, CGFloat(min(section.depth, 5)) * 8)
+            }
+        }
+    }
+
+    private func pageRows(_ pages: MobilePages, dismissPanel: Bool) -> some View {
+        ForEach(pages.entries.indices, id: \.self) { index in
+            let entry = pages.entries[index]
+            let title = entry.title.isEmpty ? "第 \(index + 1) 页" : entry.title
+            directoryRow(title: title, page: index, current: index == position, dismissPanel: dismissPanel)
+        }
+    }
+
+    private func authoredChapterRows(document: ReaderDocument, pages: MobilePages, dismissPanel: Bool) -> some View {
+        ForEach(document.chapters.indices, id: \.self) { chapter in
+            if let page = pages.index(chapter: chapter) {
+                directoryRow(title: document.chapters[chapter].title, page: page, current: sourceAnchor?.chapter == chapter,
+                             dismissPanel: dismissPanel, anchor: ReadingPosition(chapter: chapter, offset: 0))
+            }
+        }
+    }
+
+    private func directoryRow(title: String, page: Int, current: Bool, dismissPanel: Bool,
+                              anchor: ReadingPosition? = nil) -> some View {
+        Button {
+            if dismissPanel {
+                dismissPanelAndJump(to: page, anchor: anchor)
+            } else {
+                jumpWithHistory(page, anchor: anchor)
+            }
+        } label: {
+            HStack {
+                Text(title)
+                Spacer(minLength: 0)
+                if current { Image(systemName: "checkmark").accessibilityHidden(true) }
+            }
+            .contentShape(Rectangle())
+        }
+        .foregroundStyle(current ? palette.accent(for: contrast) : palette.ink)
+        .accessibilityAddTraits(current ? .isSelected : [])
+    }
+
+    private static func zoomLabel(_ value: Double) -> String {
+        "\(Int((value * 100).rounded()))%"
+    }
+
+    private func setFixedZoom(_ value: Double) {
+        fixedZoom = MobileFixedZoom.clamp(value)
+        fixedZoomRequest = MobileFixedZoom.Request(relative: fixedZoom)
+        panel = nil
+    }
+
+    private var savedTypography: [String: MobileTypography] {
+        (try? JSONDecoder().decode([String: MobileTypography].self, from: typographyOverrides)) ?? [:]
+    }
+
+    private var typography: MobileTypography {
+        if let saved = savedTypography[typographyPreset.rawValue] { return saved }
+        if typographyPreset == .classic {
+            return MobileTypography(font: fontFamily, lineSpacing: lineSpacing, sideMargin: sideMargin, bold: false)
+        }
+        return typographyPreset.defaults
+    }
+
+    private var textTypographyKey: String {
+        let style = typography
+        return "\(style.font.rawValue)|\(fontSize)|\(style.lineSpacing)|\(style.sideMargin)|\(style.bold)"
+    }
+
+    private var pagedTypographyKey: String {
+        "\(textTypographyKey)|\(layoutPreference(for: document).rawValue)|\(dynamicType)"
+    }
+
+    private func renderedBodyFontSize(pages: MobilePages, layout: MobileReaderLayout) -> Double {
+        guard layout != .continuous, let measuredTextLayout, pages.entries.indices.contains(position) else { return fontSize }
+        let chapter = pages.entries[position].chapter
+        if pages.measuredChapters.contains(chapter) || pages.measuredVerticalChapters.contains(chapter) {
+            return measuredTextLayout.fontSize
+        }
+        return fontSize
+    }
+
+    private func handleBodyFontPinch(_ event: MobileBodyFontPinch.Event, viewport: CGSize) {
+        switch event {
+        case let .began(point, scale):
+            guard bodyFontPinchEnabled, let document, let pages, let sourceAnchor,
+                  pages.entries.indices.contains(position), viewport.width > 0, viewport.height > 0 else { return }
+            let entry = pages.entries[position]
+            let observed = captureTextScrollProgress()
+            let showsOverflow = sourceAnchor.offset == entry.range.location && observed?.pagedOffset.map { $0 > 1 } == true
+            let samplesViewport = document.chapters[entry.chapter].writingMode == .horizontal &&
+                !document.hasAuthoredReadingFlow && (isScrolling || showsOverflow)
+            let anchor = samplesViewport ? observed?.visibleText ?? sourceAnchor : sourceAnchor
+            let pivot = UnitPoint(x: min(1, max(0, point.x / viewport.width)), y: min(1, max(0, point.y / viewport.height)))
+            pendingReaderTap?.cancel()
+            bodyFontCommit = nil
+            bodyFontPinch = MobileBodyFontResize(anchor: anchor, pivot: pivot, originalSize: fontSize, scale: scale)
+        case .changed(let scale):
+            bodyFontPinch?.scale = scale
+        case .ended(let scale):
+            guard var resize = bodyFontPinch else { return }
+            resize.scale = scale
+            cancelBodyFontPinch()
+            guard bodyFontPinchEnabled, let target = resize.committedSize else { return }
+            bodyFontCommit = BodyFontCommit(resize: resize, target: target)
+        case .cancelled:
+            cancelBodyFontPinch()
+        }
+    }
+
+    private func cancelBodyFontPinch() {
+        guard bodyFontPinch != nil else { return }
+        suppressPinchCompanionsUntil = .now + .milliseconds(180)
+        bodyFontPinch = nil
+    }
+
+    private func closeReader() {
+        guard !closingReader else { return }
+        if retainsResizeCheckpoint {
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                retireScrollCanvasOnClose = true
+                closingReader = true
+            }
+        } else {
+            closingReader = true
+        }
+        saveReaderPosition()
+        pendingReaderTap?.cancel()
+        cancelBodyFontPinch()
+        bodyFontCommit = nil
+        bodyFontReflow = nil
+        continuousReturn = nil
+    }
+
+    private func commitBodyFontResize(_ request: BodyFontCommit) async {
+        defer {
+            if bodyFontCommit?.id == request.id { bodyFontCommit = nil }
+        }
+        // Let UIKit finish releasing the pinch before changing the scroll view's layout.
+        do { try await Task.sleep(for: .milliseconds(34)) } catch { return }
+        let resize = request.resize
+        let target = request.target
+        guard !Task.isCancelled, bodyFontCommit?.id == request.id, bodyFontPinchEnabled,
+              let document, let pages, let page = pages.index(chapter: resize.anchor.chapter, offset: resize.anchor.offset),
+              page == position else { return }
+        sourceAnchor = resize.anchor
+        pagedResumeProgress = nil
+        pagedRestorePending = false
+        lastTextViewport = nil
+        if changesViewportPagination(document, chapters: flow(for: document).chaptersToPaginate) {
+            var transition = resize
+            transition.scale = CGFloat(target / resize.originalSize)
+            bodyFontReflow = transition
+        }
+        let restoresContinuousAnchor = isScrolling && document.chapters[resize.anchor.chapter].writingMode == .horizontal
+        if restoresContinuousAnchor {
+            resizedScrollAnchor = resize.anchor
+            continuousPhase = .idle
+            continuousRow = nil
+            continuousReturn = ContinuousOrigin(page: page, fraction: 0,
+                textProgress: MobileTextScrollProgress(anchor: resize.anchor, page: page, fraction: 0, visibleText: resize.anchor))
+        }
+        fontSize = target
+        if let book = item.book, let stored = library.books.first(where: { $0.id == book.id }),
+           stored.sourcePosition != resize.anchor || restoresContinuousAnchor && stored.textScrollProgress != nil {
+            library.update(book.id) {
+                $0.sourcePosition = resize.anchor
+                if restoresContinuousAnchor { $0.textScrollProgress = nil }
+            }
+        }
+        saveReaderPosition()
+        guard restoresContinuousAnchor else { return }
+        // Scroll to the row once only if the smaller text moved the target offscreen.
+        do { try await Task.sleep(for: .milliseconds(70)) } catch { return }
+        guard !Task.isCancelled, bodyFontCommit?.id == request.id else { return }
+        bodyFontCommit?.acceptsViewportUpdates = true
+        do { try await Task.sleep(for: .milliseconds(40)) } catch { return }
+        guard !Task.isCancelled, bodyFontCommit?.id == request.id, sourceAnchor == resize.anchor,
+              isScrolling, continuousReturn?.page == position, continuousRow?.page != position else { return }
+        continuousPosition.scrollTo(id: position, anchor: .top)
+    }
+
+    private func captureTextScrollProgress() -> MobileTextScrollProgress? {
+        guard let document, !document.fixedLayout,
+              !document.format.hasPDFPages, document.format != .cbz,
+              let anchor = sourceAnchor, let pages, pages.entries.indices.contains(position) else { return nil }
+        let entry = pages.entries[position]
+        if !isScrolling {
+            guard !pagedRestorePending, document.chapters[entry.chapter].writingMode == .horizontal else { return nil }
+            let visible = document.hasAuthoredReadingFlow && !authoredScrollInteracted ? anchor
+                : pagedTextAtTop
+                ? ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
+                : textViewportNavigator.visiblePosition(in: entry, retaining: anchor)
+            guard let visible else { return nil }
+            let viewport = textViewportNavigator.viewport(in: entry)
+            return MobileTextScrollProgress(anchor: anchor, page: position, fraction: 0, visibleText: visible,
+                typographyKey: pagedTypographyKey, width: viewport?.width, paged: true, pagedOffset: viewport?.offset)
+        }
+        guard let scroll = continuousReturn ?? continuousOrigin, scroll.page == position,
+              (0...1).contains(scroll.fraction) else { return nil }
+        let visible = document.hasAuthoredReadingFlow && !authoredScrollInteracted ? anchor
+            : textViewportNavigator.visiblePosition(in: entry, retaining: retainedTextPosition)
+        return scroll.textProgress ?? MobileTextScrollProgress(anchor: anchor, page: position, fraction: scroll.fraction,
+            visibleText: visible, typographyKey: textTypographyKey, width: continuousRenderedWidth)
+    }
+
+    private func dismissPanelAndJump(to page: Int, anchor: ReadingPosition? = nil, match: MobileTextSearchMatch? = nil) {
+        var target = anchor
+        if target == nil, let document, supportsMeasuredText(document), let pages, pages.entries.indices.contains(page) {
+            let entry = pages.entries[page]
+            target = ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
+        }
+        jumpAfterPanelDismissal = (page, target, match)
+        panel = nil
+    }
+
+    private func readerPanelDismissed() {
+        if let target = jumpAfterPanelDismissal {
+            jumpAfterPanelDismissal = nil
+            let page = document.map(supportsMeasuredText) == true
+                ? target.anchor.flatMap { pages?.index(chapter: $0.chapter, offset: $0.offset) } ?? target.page
+                : target.page
+            jumpWithHistory(page, anchor: target.anchor, match: target.match)
+        }
+        restoreAfterTypographyPanel()
+        measuredTextViewport = fixedPageViewport
+    }
+
+    private func restoreAfterTypographyPanel() {
+        defer { typographyPanelProgress = nil }
+        guard isScrolling, let progress = typographyPanelProgress,
+              progress.anchor == sourceAnchor, progress.page == position,
+              progress.typographyKey != textTypographyKey else { return }
+        continuousRow = nil
+        continuousReturn = ContinuousOrigin(page: position, fraction: progress.fraction, textProgress: progress)
+        continuousPosition.scrollTo(id: position, anchor: .top)
+    }
+
+    private func chooseReadingLayout(_ layout: MobileReaderLayout) {
+        guard layout != layoutPreference(for: document) else { return }
+        guard let document, document.hasAuthoredReadingFlow else {
+            preferredLayout = layout
+            return
+        }
+        let anchor = sourceAnchor
+        epubReadingLayout = layout
+        if let book = item.book { library.update(book.id) { $0.epubReadingLayout = layout } }
+        guard let anchor, let index = pages?.index(chapter: anchor.chapter, offset: anchor.offset) else { return }
+        let progress = isScrolling(document, at: anchor.chapter) && document.chapters[anchor.chapter].writingMode == .horizontal
+            ? MobileTextScrollProgress(anchor: anchor, page: index, fraction: 0, visibleText: anchor) : nil
+        jump(index, anchor: anchor, textProgress: progress, textMatch: activeTextMatch)
+    }
+
+    private func saveTypography(_ value: MobileTypography) {
+        var styles = savedTypography
+        styles[typographyPreset.rawValue] = value
+        if let encoded = try? JSONEncoder().encode(styles) { typographyOverrides = encoded }
+    }
+
+    private func typographyBinding<Value>(_ keyPath: WritableKeyPath<MobileTypography, Value>) -> Binding<Value> {
+        Binding(get: { typography[keyPath: keyPath] }, set: { value in
+            var current = typography
+            current[keyPath: keyPath] = value
+            saveTypography(current)
+        })
+    }
+
+    private func readerPanel(_ value: Panel) -> some View {
+        NavigationStack {
+            switch value {
+            case .glossary:
+                if let document {
+                    MobileGlossary(entries: document.glossary, locate: locateGlossaryTerm)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("关闭") { panel = nil } }
+                        }
+                }
+            case .pdfStyle:
+                List(MobilePDFMarkStyle.allCases, id: \.self) { style in
+                    Button(LocalizedStringKey(style.title), systemImage: style.icon) {
+                        if let book = item.book {
+                            savePDFSelection(pendingPDFSelection, style: style, bookID: book.id)
+                        }
+                        pendingPDFSelection = []
+                        panel = nil
+                    }
+                }
+                .navigationTitle(LocalizedStringKey(value.rawValue))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { panel = nil }
+                    }
+                }
+            case .zoom:
+                Form {
+                    Stepper(value: $fixedZoomDraft, in: MobileFixedZoom.range, step: 0.25) {
+                        LabeledContent("缩放比例", value: Self.zoomLabel(fixedZoomDraft))
+                    }
+                    .accessibilityLabel("缩放比例")
+                    .accessibilityValue(Text(fixedZoomDraft, format: .percent.precision(.fractionLength(0))))
+                    Slider(value: $fixedZoomDraft, in: MobileFixedZoom.range, step: 0.01) {
+                        Text("固定版缩放比例")
+                    } minimumValueLabel: {
+                        Text("50%")
+                    } maximumValueLabel: {
+                        Text("300%")
+                    }
+                    .accessibilityValue(Text(fixedZoomDraft, format: .percent.precision(.fractionLength(0))))
+                    if let fixedFitWidth {
+                        Button("适合页宽") { fixedZoomDraft = fixedFitWidth }
+                    }
+                    Button("适合页面") { setFixedZoom(1) }
+                }
+                .navigationTitle(LocalizedStringKey(value.rawValue))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { panel = nil } }
+                    ToolbarItem(placement: .confirmationAction) { Button("应用") { setFixedZoom(fixedZoomDraft) } }
+                }
+            case .text:
+                Form {
+                    Picker("纸色", selection: $paper) {
+                        ForEach(ShelfTheme.readerChoices) { Text(LocalizedStringKey($0 == .system ? "跟随书库" : $0.rawValue)).tag($0) }
+                    }
+                    Picker("阅读布局", selection: Binding(get: { layoutPreference(for: document) }, set: chooseReadingLayout)) {
+                        ForEach(MobileReaderLayout.allCases) { layout in Text(LocalizedStringKey(layout.rawValue)).tag(layout) }
+                    }
+                    Section("阅读") {
+                        LabeledContent("阅读亮度", value: "\(Int(brightness))%")
+                            .accessibilityHidden(true)
+                        Slider(value: $brightness, in: 70...100, step: 1) {
+                            Text("阅读亮度")
+                        } minimumValueLabel: {
+                            Text("70%")
+                        } maximumValueLabel: {
+                            Text("100%")
+                        }
+                        .accessibilityValue(Text(brightness / 100, format: .percent.precision(.fractionLength(0))))
+                        .disabled(contrast == .increased)
+                        if !isScrolling {
+                            Toggle("两侧页缘均前进", isOn: $bothEdgesAdvance)
+                            Picker("翻页动效", selection: $turnMotion) {
+                                ForEach(MobileTurnMotion.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
+                            }
+                            .disabled(reduceMotion)
+                        }
+                    }
+                    if let document, !document.format.hasPDFPages && !document.fixedLayout {
+                        Section("正文") {
+                            if document.format == .txt {
+                                Picker("文本编码", selection: Binding(get: { textEncodingChoice }, set: { value in
+                                    if value != textEncodingChoice { requestedEncoding = value }
+                                })) {
+                                    ForEach(ReaderTextEncoding.allCases) {
+                                        Text(LocalizedStringKey($0.label)).tag($0)
+                                    }
+                                }
+                                .disabled(paginating || requestedEncoding != nil)
+                                if let actual = document.textEncoding {
+                                    LabeledContent("当前编码") { Text(LocalizedStringKey(actual.label)) }
+                                }
+                                if let encodingError { Text(encodingError).foregroundStyle(.red) }
+                            }
+                            Picker("阅读辅助线", selection: $lineGuide) {
+                                ForEach(MobileLineGuideMode.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
+                            }
+                            Picker("排版预设", selection: $typographyPreset) {
+                                ForEach(MobileTypographyPreset.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
+                            }
+                            Picker("字体", selection: typographyBinding(\.font)) {
+                                ForEach(MobileReaderFont.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                            }
+                            Toggle("正文加粗", isOn: typographyBinding(\.bold))
+                            Stepper("字号 · \(Int(fontSize)) pt", value: $fontSize, in: MobileReaderPreferences.fontSizes)
+                            Stepper("额外行距 · \(Int(typography.lineSpacing)) pt",
+                                    value: typographyBinding(\.lineSpacing), in: 0...20, step: 2)
+                            Stepper("左右边距 · \(Int(typography.sideMargin)) pt",
+                                    value: typographyBinding(\.sideMargin), in: 8...48, step: 4)
+                            Button("恢复此预设默认") { saveTypography(typographyPreset.defaults) }
+                                .disabled(typography == typographyPreset.defaults)
+                        }
+                    }
+                }
+                .navigationTitle(LocalizedStringKey(value.rawValue))
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { panel = nil }.disabled(requestedEncoding != nil)
+                    }
+                }
+            case .marks:
+                let term = annotationQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                let visibleMarks = marks.filter {
+                    let type: AnnotationFilter = $0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .bookmarks : .notes
+                    return matchesAnnotation(type, term: term, fields: [$0.note])
+                }
+                let visibleHighlights = highlights.filter {
+                    let note = $0.note ?? ""
+                    return matchesAnnotation(note.isEmpty ? .highlights : .notes, term: term, fields: [$0.quote, note])
+                }
+                let visiblePDFHighlights = pdfHighlights.filter {
+                    let note = $0.note ?? ""
+                    let type: AnnotationFilter = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .highlights : .notes
+                    return matchesAnnotation(type, term: term, fields: [$0.quote, note])
+                }
+                List {
+                    Section("当前位置") {
+                        TextField("页笔记", text: $noteDraft, axis: .vertical)
+                            .lineLimit(2...5)
+                        Button(currentMark == nil ? "添加书签" : "保存笔记") { saveMark() }
+                    }
+                    let hasAnnotations = marks.contains { !$0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                        || !highlights.isEmpty || !pdfHighlights.isEmpty
+                    if hasAnnotations || document?.glossary.isEmpty == false {
+                        NavigationLink {
+                            MobileStudyCards(cards: studyCards)
+                        } label: {
+                            Label("学习卡片", systemImage: "rectangle.on.rectangle")
+                        }
+                    }
+                    if hasAnnotations {
+                        Button("导出本书标注", systemImage: "square.and.arrow.up") {
+                            annotationFile = MobileAnnotationFile(title: item.title, author: item.book?.author ?? "",
+                                                                 excerpts: annotationExcerpts)
+                            exportingAnnotations = true
+                        }
+                    }
+                    if !marks.isEmpty || !highlights.isEmpty || !pdfHighlights.isEmpty {
+                        Section {
+                            TextField("搜索摘录或笔记", text: $annotationQuery)
+                                .textInputAutocapitalization(.never)
+                            Picker("标注类型", selection: $annotationFilter) {
+                                ForEach(AnnotationFilter.allCases, id: \.self) {
+                                    Text(LocalizedStringKey($0.rawValue)).tag($0)
+                                }
+                            }
+                            if visibleMarks.isEmpty && visibleHighlights.isEmpty && visiblePDFHighlights.isEmpty {
+                                Text("没有匹配的标注").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    if !visibleMarks.isEmpty {
+                        Section("已保存") {
+                            ForEach(visibleMarks) { mark in
+                                if let index = pages?.index(chapter: mark.chapter, offset: mark.offset) {
+                                    Button {
+                                        dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: mark.chapter, offset: mark.offset))
+                                    } label: {
+                                        VStack(alignment: .leading) {
+                                            Label("第 \(index + 1) 页", systemImage: "bookmark")
+                                            if !mark.note.isEmpty { Text(mark.note).font(.subheadline).foregroundStyle(.secondary) }
+                                        }
+                                    }
+                                    .contextMenu {
+                                        if !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                            shareAnnotation(annotationExcerpt(chapter: mark.chapter, offset: mark.offset, note: mark.note))
+                                        }
+                                    }
+                                    .swipeActions {
+                                        Button("删除", role: .destructive) {
+                                            if let book = item.book {
+                                                library.update(book.id) { $0.marks?.removeAll { $0.id == mark.id } }
+                                            }
+                                            if currentMark == nil { noteDraft = "" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !visibleHighlights.isEmpty {
+                        Section("高亮") {
+                            ForEach(visibleHighlights) { mark in
+                                if let index = pages?.index(chapter: mark.chapter, offset: mark.offset) {
+                                    HStack {
+                                        Button {
+                                            dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: mark.chapter, offset: mark.offset))
+                                        } label: {
+                                            VStack(alignment: .leading) {
+                                                Label(mark.quote, systemImage: "highlighter").lineLimit(2)
+                                                if let note = mark.note, !note.isEmpty {
+                                                    Text(note).font(.subheadline).foregroundStyle(.secondary)
+                                                }
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                        }
+                                        .contextMenu {
+                                            shareAnnotation(.highlight(mark, pages: pages))
+                                        }
+                                        NavigationLink {
+                                            MobileTextNoteEditor(note: mark.note ?? "") { draft in
+                                                if let book = item.book {
+                                                    let note = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                                                    library.update(book.id) { record in
+                                                        if let index = record.highlights?.firstIndex(where: { $0.id == mark.id }) {
+                                                            record.highlights?[index].note = note.isEmpty ? nil : note
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        } label: {
+                                            Image(systemName: "square.and.pencil")
+                                                .frame(minWidth: 44, minHeight: 44)
+                                                .contentShape(Rectangle())
+                                        }
+                                        .accessibilityLabel(mark.note?.isEmpty == false ? "编辑笔记" : "添加选区笔记")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .swipeActions {
+                                        Button("删除", role: .destructive) {
+                                            if let book = item.book {
+                                                library.update(book.id) { $0.highlights?.removeAll { $0.id == mark.id } }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !visiblePDFHighlights.isEmpty {
+                        Section("原稿高亮") {
+                            ForEach(visiblePDFHighlights) { mark in
+                                HStack {
+                                    Button {
+                                        jumpToPDFHighlight(mark)
+                                        panel = nil
+                                    } label: {
+                                        VStack(alignment: .leading) {
+                                            Label(mark.quote, systemImage: (mark.style ?? .amber).icon).lineLimit(2)
+                                            if let note = mark.note, !note.isEmpty {
+                                                Text(note).font(.subheadline).foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .contextMenu {
+                                        shareAnnotation(annotationExcerpt(chapter: mark.page, quote: mark.quote, note: mark.note ?? ""))
+                                    }
+                                    Button {
+                                        editPDFNote(mark)
+                                    } label: {
+                                        Image(systemName: "square.and.pencil")
+                                            .frame(minWidth: 44, minHeight: 44)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .accessibilityLabel(mark.note?.isEmpty == false ? "编辑笔记" : "添加选区笔记")
+                                }
+                                .buttonStyle(.borderless)
+                                .swipeActions {
+                                    Button("删除", role: .destructive) {
+                                        if pdfNoteID == mark.id { pdfNoteID = nil }
+                                        if let book = item.book {
+                                            library.update(book.id) { $0.pdfHighlights?.removeAll { $0.id == mark.id } }
+                                        }
+                                    }
+                                }
+                                if pdfNoteID == mark.id {
+                                    TextField("原稿选区笔记", text: $pdfNoteDraft, axis: .vertical)
+                                        .lineLimit(2...5)
+                                    Picker("标注样式", selection: $pdfStyleDraft) {
+                                        ForEach(MobilePDFMarkStyle.allCases, id: \.self) { style in
+                                            Text(LocalizedStringKey(style.title)).tag(style)
+                                        }
+                                    }
+                                    if pdfNoteSaveFailed {
+                                        Text("无法保存标注。").font(.footnote).foregroundStyle(.red)
+                                    }
+                                    Button("保存选区笔记") { savePDFNote(mark) }
+                                    Button("取消编辑") { pdfNoteID = nil }
+                                }
+                            }
+                        }
+                    }
+                }
+                .navigationTitle(LocalizedStringKey(value.rawValue))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("完成") { panel = nil } }
+                }
+                .fileExporter(isPresented: $exportingAnnotations, document: annotationFile,
+                              contentType: MobileAnnotationFile.markdownType,
+                              defaultFilename: MobileAnnotationFile.filename(for: item.title) + ".md") { result in
+                    annotationFile = nil
+                    if case .failure = result { annotationExportFailed = true }
+                }
+                .alert("无法导出本书标注。", isPresented: $annotationExportFailed) {
+                    Button("好", role: .cancel) {}
+                }
+            case .footnote:
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Button("复制脚注") {
+                            UIPasteboard.general.string = footnoteText
+                            footnoteCopied = true
+                            AccessibilityNotification.Announcement(String(localized: "已复制脚注。")).post()
+                        }
+                        if footnoteCopied {
+                            Text("已复制脚注。").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Text(footnoteText).textSelection(.enabled)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                }
+                .navigationTitle(LocalizedStringKey(value.rawValue))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("关闭") { panel = nil } }
+                }
+            case .translate:
+                MobileTranslationPanel(text: translationText)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("关闭") { panel = nil } }
+                    }
+            case .ocr:
+                if let document, let page = ocrTargetPage {
+                    MobileOCRPanel(document: document, page: page, existing: recognizedPages[page] ?? "",
+                                   onSave: item.book.map { book in
+                                       { text in try library.saveOCR(text, for: book.id, page: page) }
+                                   })
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("关闭") { panel = nil } }
+                        }
+                }
+            case .contents, .progress, .find:
+                List {
+                    if value == .find {
+                        let request = findRequest
+                        TextField("关键词或页码", text: $query)
+                            .focused($findFieldFocused)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.search)
+                            .onSubmit { findFieldFocused = false }
+                            .task(id: request) {
+                                if pdf != nil { await searchPDF(request) }
+                                else { await searchText(request) }
+                            }
+                            .onChange(of: findQuery) {
+                                findContinuation = nil
+                                findHistory.removeAll()
+                            }
+                    }
+                    if let document, let pages {
+                        if value == .contents && !document.glossary.isEmpty {
+                            NavigationLink {
+                                MobileGlossary(entries: document.glossary, locate: locateGlossaryTerm)
+                            } label: {
+                                Label("术语表", systemImage: "text.book.closed")
+                            }
+                        }
+                        if value == .progress {
+                            Section("页码") {
+                                let settled = hasSettledPageNumbers(document)
+                                let authoredScrolling = hasAuthoredScrolling(document)
+                                let draft = pageDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let number = numericPageInput(draft).flatMap(Int.init)
+                                let target = number.flatMap { page in
+                                    settled && page >= 1 && page <= pages.entries.count ? page : nil
+                                }
+                                let goToPage = { if let target { dismissPanelAndJump(to: target - 1) } }
+                                let layout = dynamicType.isAccessibilitySize
+                                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                    : AnyLayout(HStackLayout())
+                                if !authoredScrolling && (settled || !hasVerticalEPUB(document)) {
+                                    layout {
+                                        TextField(settled ? LocalizedStringKey("1–\(pages.entries.count)") : LocalizedStringKey("页码"),
+                                                  text: $pageDraft)
+                                            .keyboardType(.numberPad)
+                                            .submitLabel(.go)
+                                            .onSubmit(goToPage)
+                                            .accessibilityLabel("页码")
+                                        Button("前往", action: goToPage).disabled(target == nil)
+                                    }
+                                }
+                                if !settled && (!authoredScrolling || verticalPaginationFailed) {
+                                    Text(LocalizedStringKey(verticalPaginationFailed ? "暂时无法分页" : "正在计算页数…"))
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                    if verticalPaginationFailed {
+                                        Button("重试分页") {
+                                            verticalDataStore = .nonPersistent()
+                                            verticalPresentationRevision += 1
+                                            verticalPaginationRetry += 1
+                                            panel = nil
+                                        }
+                                    }
+                                } else if !authoredScrolling && !draft.isEmpty && target == nil {
+                                    Text("请输入 1–\(pages.entries.count) 之间的页码。")
+                                        .font(.footnote)
+                                        .foregroundStyle(.red)
+                                }
+                                if !document.printedPages.isEmpty {
+                                    NavigationLink("原书页码") {
+                                        MobilePrintedPages(document: document) { original in
+                                            let anchor = ReadingPosition(chapter: original.chapter, offset: original.offset)
+                                            if let index = pages.index(chapter: anchor.chapter, offset: anchor.offset) {
+                                                dismissPanelAndJump(to: index, anchor: anchor)
+                                            }
+                                        }
+                                    }
+                                }
+                                if document.format.hasPDFPages || document.format == .cbz || document.fixedLayout {
+                                    NavigationLink("页面缩略图") {
+                                        MobilePageThumbnails(document: document, count: pages.entries.count, selected: position) { index in
+                                            jumpWithHistory(index)
+                                            panel = nil
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if value != .find && !document.contents.isEmpty {
+                            Section("章节") {
+                                chapterRows(document: document, pages: pages, dismissPanel: true)
+                            }
+                        }
+                        if value == .find {
+                            if !hasAuthoredScrolling(document), let digits = numericPageInput(findQuery.term) {
+                                let number = Int(digits)
+                                if let number, number >= 1, number <= pages.entries.count,
+                                   hasSettledPageNumbers(document) {
+                                    Button {
+                                        dismissPanelAndJump(to: number - 1)
+                                    } label: {
+                                        Label("前往第 \(number) 页", systemImage: "arrow.right")
+                                    }
+                                } else {
+                                    Text(LocalizedStringKey(hasSettledPageNumbers(document) ? "页码超出范围"
+                                        : verticalPaginationFailed ? "暂时无法分页" : "正在计算页数…"))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            if pdf != nil {
+                                let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                                MobilePDFSearchResults(term: term, result: pdfSearchResult.flatMap {
+                                    $0.request == findRequest ? $0.matches : nil
+                                }, displayed: findRequest.displayed) { hit in
+                                    if let bounds = hit.bounds {
+                                        jumpToPDFDestination(MobilePDFDestination(page: hit.page, bounds: bounds, searchRange: hit.range))
+                                    } else {
+                                        jumpWithHistory(hit.page)
+                                    }
+                                    panel = nil
+                                }
+                            } else if !findQuery.term.isEmpty {
+                                if let result = textSearchResult, result.request == findRequest {
+                                    if result.batch.hits.isEmpty {
+                                        Text("没有匹配结果").foregroundStyle(.secondary)
+                                    }
+                                    ForEach(Array(result.batch.hits.enumerated()), id: \.element.id) { index, hit in
+                                        let entry = pages.entries[hit.index]
+                                        Button {
+                                            tools = false
+                                            dismissPanelAndJump(to: hit.index, anchor: hit.anchor, match: hit.match)
+                                        } label: {
+                                            let page = hit.isOCR
+                                                ? String(localized: "OCR · 第 \(hit.index + 1) 页")
+                                                : String(localized: "第 \(hit.index + 1) 页 · 匹配 \(result.request.displayed + index + 1)")
+                                            let pendingVertical = hasAuthoredScrolling(document) ||
+                                                hasVerticalEPUB(document) && !hasSettledPageNumbers(document)
+                                            let location = pendingVertical ? document.chapters[entry.chapter].title
+                                                : entry.title.isEmpty ? page : "\(entry.title) · \(page)"
+                                            MobileSearchHitLabel(excerpt: hit.excerpt, location: location)
+                                        }
+                                    }
+                                } else {
+                                    ProgressView("正在查找")
+                                }
+                            }
+                        } else if value == .progress || document.contents.isEmpty {
+                            if hasAuthoredScrolling(document) {
+                                if document.contents.isEmpty {
+                                    authoredChapterRows(document: document, pages: pages, dismissPanel: true)
+                                }
+                            } else if hasSettledPageNumbers(document) {
+                                pageRows(pages, dismissPanel: true)
+                            } else if value == .contents {
+                                Text("正在计算页数…").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .navigationTitle(LocalizedStringKey(value.rawValue))
+                .navigationBarTitleDisplayMode(value == .find || (value == .progress && dynamicType.isAccessibilitySize)
+                                               ? .inline : .automatic)
+                .toolbar {
+                    if value == .progress {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("取消") { panel = nil }
+                        }
+                    } else if value == .find {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭") { panel = nil }
+                        }
+                        if searchBatchIsReady {
+                            ToolbarItemGroup(placement: .primaryAction) {
+                                if !findHistory.isEmpty {
+                                    Button("上一批结果", systemImage: "chevron.left") {
+                                        findContinuation = findHistory.removeLast()
+                                    }
+                                    .labelStyle(.iconOnly)
+                                }
+                                if let next = nextFindRequest {
+                                    Button("更多结果", systemImage: "chevron.right") {
+                                        findHistory.append(findRequest)
+                                        findContinuation = next
+                                    }
+                                    .labelStyle(.iconOnly)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .presentationDetents(value == .text || value == .marks || value == .glossary ||
+                             (dynamicType.isAccessibilitySize && [.find, .ocr, .translate, .progress, .footnote].contains(value))
+                             ? [.large] : [.medium, .large])
+        .interactiveDismissDisabled(requestedEncoding != nil)
+    }
+
+    private var findRequest: FindRequest {
+        let query = findQuery
+        if let findContinuation, findContinuation.query == query { return findContinuation }
+        return FindRequest(query: query)
+    }
+
+    private var searchBatchIsReady: Bool {
+        if pdf != nil { return pdfSearchResult?.request == findRequest }
+        return textSearchResult?.request == findRequest
+    }
+
+    private var nextFindRequest: FindRequest? {
+        let next: MobileSearchCursor?
+        let count: Int
+        if pdf != nil, let result = pdfSearchResult, result.request == findRequest {
+            next = result.matches.next
+            count = result.matches.hits.count
+        } else if let result = textSearchResult, result.request == findRequest {
+            next = result.batch.next
+            count = result.batch.hits.count
+        } else { return nil }
+        return next.map { FindRequest(query: findQuery, cursor: $0, displayed: findRequest.displayed + count) }
+    }
+
+    private func searchText(_ request: FindRequest) async {
+        textSearchResult = nil
+        guard !request.query.term.isEmpty, !request.query.paginating, let document, let pages else { return }
+        do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+        let recognized = recognizedPages
+        let work = Task.detached(priority: .userInitiated) {
+            pages.searchBatch(request.query.term, in: document, recognizedPages: recognized, start: request.cursor)
+        }
+        let batch = await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+        }
+        guard !Task.isCancelled, findRequest == request else { return }
+        textSearchResult = (request, batch)
+    }
+
+    private func searchPDF(_ request: FindRequest) async {
+        let term = request.query.term
+        pdfSearchResult = nil
+        guard let document, pdf != nil, !term.isEmpty else { return }
+        do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+        let recognized = recognizedPages
+        let work = Task.detached(priority: .userInitiated) {
+            guard let pdf = document.makePDFDocument() else { return MobilePDFSearch.Results(hits: []) }
+            return MobilePDFSearch.find(term, in: pdf, recognizedPages: recognized, after: request.cursor)
+        }
+        let matches = await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+        }
+        guard !Task.isCancelled, findRequest == request else { return }
+        pdfSearchResult = (request, matches)
+    }
+
+    @ViewBuilder
+    private func page(_ document: ReaderDocument, pages: MobilePages, layout: MobileReaderLayout) -> some View {
+        if let pdf {
+            NativePDFPage(document: pdf, index: position, layout: layout, zoomRequest: fixedZoomRequest,
+                          onZoomChanged: { fixedZoom = $0 }, onPageChanged: jump,
+                          highlights: pdfHighlights,
+                          onSelectionChanged: { text, marks in
+                              pdfSelectionText = text
+                              pdfSelection = item.book == nil ? [] : marks
+                          },
+                          navigator: pdfNavigator, destination: pdfDestination)
+                .overlay(alignment: .bottomTrailing) {
+                    if !pdfSelectionText.isEmpty || !pdfSelection.isEmpty {
+                        VStack(alignment: .trailing, spacing: 4) {
+                            if !pdfSelectionText.isEmpty {
+                                Button("翻译", systemImage: "character.bubble") {
+                                    let selected = pdfSelectionText
+                                    clearPDFSelection()
+                                    translateSelection(selected)
+                                }
+                            }
+                            if !pdfSelection.isEmpty {
+                                Button("标记所选文字", systemImage: "highlighter") {
+                                    pendingPDFSelection = pdfSelection
+                                    panel = .pdfStyle
+                                }
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .padding(12)
+                    }
+                }
+        } else if document.fixedLayout && document.format != .cbz && layout != .continuous {
+            fixedPublication(document, pages: pages, layout: layout)
+        } else if layout == .continuous, let content = verticalScrollContent {
+            scrollingVerticalEPUB(document, content: content)
+                .id(content.chapters)
+        } else if layout == .continuous {
+            let chapter = pages.entries[position].chapter
+            let scope = flow(for: document).scrollChapters(at: chapter)
+            let range = scope.flatMap { chapters -> Range<Int>? in
+                guard let first = pages.index(chapter: chapters.lowerBound),
+                      let last = pages.index(chapter: chapters.upperBound - 1, offset: .max) else { return nil }
+                return first..<(last + 1)
+            } ?? pages.entries.indices
+            GeometryReader { frame in
+                let frameHeight = frame.size.height
+                let fixedPublication = document.fixedLayout && document.format != .cbz
+                let widthDependent = fixedPublication || document.format == .cbz
+                let widthReady = continuousRenderedWidth == frame.size.width
+                let returnPage = widthReady && canObserveReaderViewport ? continuousReturn?.page : nil
+                ScrollView {
+                    LazyVStack(spacing: fixedPublication ? 12 : 1) {
+                        ForEach(range, id: \.self) { index in
+                            Group {
+                                if fixedPublication {
+                                    fixedLeaf(index, document: document, width: frame.size.width, height: nil)
+                                } else {
+                                    leaf(index, document: document, pages: pages, verticalHeight: frame.size.height, layout: layout)
+                                }
+                            }
+                                .frame(minHeight: index == range.last ? frame.size.height : nil, alignment: .top)
+                                .onGeometryChange(for: ContinuousMeasurement.self) {
+                                    ContinuousMeasurement(frame: $0.frame(in: .scrollView(axis: .vertical)),
+                                                          isReturnTarget: index == returnPage)
+                                } action: { measurement in
+                                    let frame = measurement.frame
+                                    guard canObserveReaderViewport, widthReady, frame.height > 0 else { return }
+                                    if let scope {
+                                        guard isScrolling, let active = sourceAnchor?.chapter, scope.contains(active),
+                                              flow(for: document).scrollChapters(at: active) == scope else { return }
+                                    }
+                                    let atTop = frame.minY <= 1 && frame.maxY > 0
+                                    let visible = frame.maxY > 0 && frame.minY < frameHeight
+                                    if let target = continuousReturn?.page {
+                                        if index == target && visible {
+                                            let row = ContinuousRow(page: index, top: frame.minY, height: frame.height)
+                                            if continuousRow != row { continuousRow = row }
+                                        }
+                                        guard continuousPhase == .interacting || continuousPhase == .decelerating else { return }
+                                    }
+                                    guard atTop else { return }
+                                    if panel == nil {
+                                        let origin = ContinuousOrigin(page: index, fraction: min(1, max(0, -frame.minY / frame.height)))
+                                        if continuousOrigin != origin { continuousOrigin = origin }
+                                    }
+                                    guard !blocksPinchCompanions, index != position, scope == nil || panel == nil,
+                                          continuousPhase == .interacting || continuousPhase == .decelerating else { return }
+                                    continuousReturn = nil
+                                    userScrolledPage = index
+                                    jump(index)
+                                }
+                                .id(index)
+                        }
+                    }.scrollTargetLayout()
+                }
+                .scrollPosition($continuousPosition, anchor: .top)
+                .onScrollGeometryChange(for: ContinuousOffsetMeasurement.self) {
+                    ContinuousOffsetMeasurement(offset: $0.contentOffset.y + $0.contentInsets.top,
+                                                isSuspended: !canObserveReaderViewport)
+                } action: { _, measurement in
+                    if !measurement.isSuspended, continuousOffset != measurement.offset {
+                        continuousOffset = measurement.offset
+                    }
+                }
+                .task(id: pendingContinuousRestore) {
+                    guard let restore = pendingContinuousRestore else { return }
+                    // Wait for the lazy list's page estimate to settle before adjusting within the page.
+                    do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
+                    guard pendingContinuousRestore == restore else { return }
+                    var destination = restore.offset + restore.row.top + restore.row.height * restore.origin.fraction
+                    let saved = restore.origin.textProgress
+                    retainedTextPosition = saved?.visibleText
+                    if let saved,
+                       saved.typographyKey != textTypographyKey || saved.width != frame.size.width,
+                       let anchor = saved.visibleText, let textOffset = textViewportNavigator.scrollOffset(for: anchor) {
+                        destination = textOffset
+                    }
+                    continuousReturn = nil
+                    continuousPosition.scrollTo(y: destination)
+                }
+                .onScrollPhaseChange { _, phase in
+                    guard canObserveReaderViewport else { return }
+                    if let scope {
+                        guard isScrolling, let active = sourceAnchor?.chapter, scope.contains(active),
+                              flow(for: document).scrollChapters(at: active) == scope else { return }
+                    }
+                    if phase == .interacting && !blocksPinchCompanions { resizedScrollAnchor = nil }
+                    continuousPhase = phase
+                    recordAuthoredScrollPhase(phase, document: document, scrollingPane: true)
+                    if phase == .idle { saveReaderPosition() }
+                }
+                .onAppear {
+                    guard !closingReader else { return }
+                    continuousRenderedWidth = frame.size.width
+                    continuousPosition.scrollTo(id: position, anchor: .top)
+                }
+                .onChange(of: frame.size.width) { _, width in
+                    guard canObserveReaderViewport else { return }
+                    continuousRenderedWidth = width
+                    guard width > 0 else { return }
+                    let origin = continuousReturn ?? continuousOrigin
+                    let text = (origin?.textProgress ?? lastTextViewport).flatMap {
+                        $0.page == position && $0.anchor == sourceAnchor ? $0 : nil
+                    }
+                    guard widthDependent || text != nil else { return }
+                    let fraction = text?.fraction ?? (origin?.page == position ? origin?.fraction ?? 0 : 0)
+                    continuousReturn = ContinuousOrigin(page: position, fraction: fraction, textProgress: text)
+                    continuousRow = nil
+                    continuousPosition.scrollTo(id: position, anchor: .top)
+                }
+                .onChange(of: position) {
+                    guard !closingReader else { return }
+                    if userScrolledPage == position {
+                        userScrolledPage = nil
+                    } else {
+                        continuousPosition.scrollTo(id: position, anchor: .top)
+                    }
+                }
+            }
+            .id(scope)
+        } else {
+            GeometryReader { frame in
+                let visible = pages.visible(layout, from: position)
+                let hasScrollableVerticalLeaf = visible.contains {
+                    let chapter = pages.entries[$0].chapter
+                    return document.chapters[chapter].writingMode != .horizontal &&
+                        !pages.measuredVerticalChapters.contains(chapter)
+                }
+                let blankLeaf = layout == .facing && visible.count == 1 && !pages.measuredVerticalChapters.isEmpty
+                    ? measuredTextLayout?.leafSize : nil
+                ScrollView {
+                    HStack(alignment: .top, spacing: 1) {
+                        if document.rightToLeft, let blankLeaf {
+                            Color.clear.frame(width: blankLeaf.width, height: blankLeaf.height).accessibilityHidden(true)
+                        }
+                        ForEach(document.rightToLeft ? Array(visible.reversed()) : Array(visible), id: \.self) { index in
+                            leaf(index, document: document, pages: pages, verticalHeight: frame.size.height, layout: layout)
+                                .frame(width: measuredTextLayout?.leafWidth)
+                                .frame(maxWidth: .infinity)
+                        }
+                        if !document.rightToLeft, let blankLeaf {
+                            Color.clear.frame(width: blankLeaf.width, height: blankLeaf.height).accessibilityHidden(true)
+                        }
+                    }
+                    .overlay {
+                        if layout == .facing && visible.count == 2 && document.format != .cbz {
+                            let shadow = Color.black.opacity(palette == .night ? 0.29 : 0.14)
+                            LinearGradient(colors: [.clear, shadow, .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 14)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .frame(maxWidth: layout == .facing ? 1280 : 640)
+                }
+                .id(position)
+                .scrollPosition($pagedTextPosition)
+                .onScrollGeometryChange(for: Bool.self) {
+                    $0.contentOffset.y + $0.contentInsets.top <= 1
+                } action: { _, atTop in
+                    if canObserveReaderViewport { pagedTextAtTop = atTop }
+                }
+                .onScrollPhaseChange { _, phase in
+                    guard canObserveReaderViewport else { return }
+                    recordAuthoredScrollPhase(phase, document: document, scrollingPane: false)
+                    if phase == .idle { saveReaderPosition() }
+                }
+                .task(id: pagedResumeProgress?.visibleText ?? sourceAnchor) {
+                    defer { if !Task.isCancelled { pagedRestorePending = false } }
+                    guard !closingReader, let anchor = pagedResumeProgress?.visibleText ?? sourceAnchor,
+                          pages.entries.indices.contains(position),
+                          document.format != .cbz else { return }
+                    let entry = pages.entries[position]
+                    guard document.chapters[entry.chapter].writingMode == .horizontal,
+                          anchor.chapter == entry.chapter else { return }
+                    for _ in 0..<12 {
+                        guard !Task.isCancelled else { return }
+                        if let saved = pagedResumeProgress, let offset = saved.pagedOffset, offset.isFinite, offset >= 0,
+                           saved.typographyKey == pagedTypographyKey, let width = saved.width,
+                           let viewport = textViewportNavigator.viewport(in: entry), abs(viewport.width - width) < 1 {
+                            pagedTextPosition.scrollTo(y: offset)
+                            return
+                        } else if anchor.offset == entry.range.location {
+                            pagedTextPosition.scrollTo(edge: .top)
+                            return
+                        } else if NSLocationInRange(anchor.offset, entry.range),
+                                  let y = textViewportNavigator.scrollOffset(for: anchor) {
+                            pagedTextPosition.scrollTo(y: y)
+                            return
+                        }
+                        do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+                    }
+                }
+                .simultaneousGesture(pageSwipe(document, layout: layout, allowsTurning: !hasScrollableVerticalLeaf &&
+                                                    (document.format != .cbz || fixedZoom <= 1)))
+            }
+        }
+    }
+
+    private func recordAuthoredScrollPhase(_ phase: ScrollPhase, document: ReaderDocument, scrollingPane: Bool) {
+        guard document.hasAuthoredReadingFlow, isScrolling == scrollingPane, !blocksPinchCompanions else { return }
+        if phase == .interacting && panel == nil {
+            authoredScrollInteracted = true
+            retainedTextPosition = nil
+            if scrollingPane { continuousReturn = nil }
+        } else if phase == .idle && authoredScrollInteracted {
+            if panel == nil, let visible = captureTextScrollProgress()?.visibleText, visible != sourceAnchor {
+                sourceAnchor = visible
+                if let book = item.book { library.update(book.id) { $0.sourcePosition = visible } }
+            }
+            authoredScrollInteracted = false
+        }
+    }
+
+    private func refreshVerticalScrollContent(_ document: ReaderDocument, at chapter: Int) {
+        guard document.chapters[chapter].writingMode != .horizontal,
+              let chapters = flow(for: document).scrollChapters(at: chapter) else {
+            verticalScrollContent = nil
+            return
+        }
+        guard verticalScrollContent?.chapters != chapters else { return }
+        verticalScrollContent = MobileVerticalScrollContent(document: document, chapters: chapters)
+    }
+
+    private func scrollingVerticalEPUB(_ document: ReaderDocument, content: MobileVerticalScrollContent) -> some View {
+        let range = NSRange(0..<content.chapter.text.utf16.count)
+        let entry = MobilePage(chapter: content.chapters.lowerBound, range: range, title: content.chapter.title)
+        let marks = highlights.compactMap { highlight -> NSRange? in
+            guard content.chapters.contains(highlight.chapter) else { return nil }
+            let source = document.chapters[highlight.chapter].text
+            let original = MobilePage(chapter: highlight.chapter, range: NSRange(0..<source.utf16.count), title: "")
+            guard let mark = highlight.range(in: original, text: source) else { return nil }
+            return content.range(for: mark, chapter: highlight.chapter)
+        }
+        let page = MobileVerticalEPUB(chapter: content.chapter, page: entry, links: content.links, marks: marks,
+            fontSize: fontSize, typography: typography, night: palette == .night, linkColor: UIColor(palette.accent(for: contrast)),
+            anchorOffset: sourceAnchor.flatMap(content.offset), searchRange: activeTextMatch.flatMap {
+                content.range(for: $0.range, chapter: $0.chapter)
+            }, isJoinedScroll: true)
+        return MobileVerticalEPUBLeaf(document: document, page: page, dataStore: verticalDataStore, onLink: openInlineLink,
+            onTurn: nil, onSourceOffset: { offset in
+                guard verticalScrollContent?.chapters == content.chapters,
+                      let anchor = content.anchor(at: offset), let pages,
+                      let index = pages.index(chapter: anchor.chapter, offset: anchor.offset) else { return }
+                if index != position { jump(index, anchor: anchor, textMatch: activeTextMatch) }
+                else { saveVerticalOffset(anchor.offset, index: index, entry: pages.entries[index], document: document) }
+            }, onHighlight: item.book == nil ? nil : { range in
+                guard range.length > 0, let start = content.anchor(at: range.location),
+                      let end = content.anchor(at: NSMaxRange(range) - 1), start.chapter == end.chapter else { return }
+                let text = document.chapters[start.chapter].text
+                let entry = MobilePage(chapter: start.chapter, range: NSRange(0..<text.utf16.count), title: "")
+                storeHighlight(page: entry, range: NSRange(start.offset..<(end.offset + 1)), text: text)
+            }, onTranslate: translateSelection)
+            .id(verticalPresentationRevision)
+    }
+
+    private func toggleReadingTools() {
+        if tools {
+            if let focus = toolsAccessibilityFocus, focus != .toggle { toolsAccessibilityFocus = .toggle }
+            if let focus = toolsKeyboardFocus, focus != .toggle { toolsKeyboardFocus = .toggle }
+        }
+        tools.toggle()
+        saveReaderPosition()
+    }
+
+    private func pageSwipe(_ document: ReaderDocument, layout: MobileReaderLayout, allowsTurning: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 45).onEnded { value in
+            guard !blocksPinchCompanions else { return }
+            if let direction = layout.swipeTurn(value.translation, rightToLeft: document.rightToLeft,
+                                                allowsTurning: allowsTurning) {
+                move(direction, layout: layout, finishAtBoundary: true)
+            }
+        }
+    }
+
+    private func fixedPublication(_ document: ReaderDocument, pages: MobilePages, layout: MobileReaderLayout) -> some View {
+        GeometryReader { frame in
+            let visible = pages.visible(layout, from: position)
+            let ordered = document.rightToLeft ? Array(visible.reversed()) : Array(visible)
+            HStack(spacing: 4) {
+                ForEach(ordered, id: \.self) { index in
+                    fixedLeaf(index, document: document, width: MobilePublicationGeometry.leafWidth(frame.size.width, count: ordered.count),
+                              height: frame.size.height)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .simultaneousGesture(pageSwipe(document, layout: layout, allowsTurning: fixedZoom <= 1))
+        }
+    }
+
+    private func fixedLeaf(_ chapter: Int, document: ReaderDocument, width: CGFloat, height: CGFloat?) -> some View {
+        let sheet = document.fixedPages[chapter]
+        let geometry = MobilePublicationGeometry(sheet: sheet, width: width, height: height)
+        let fragment = sourceAnchor.flatMap { anchor in
+            anchor.chapter == chapter && anchor.offset > 0
+                ? document.chapters[chapter].anchors.sorted { $0.key < $1.key }.first { $0.value == anchor.offset }?.key
+                : nil
+        }
+        let positions = publicationPositions
+        let generation = positions.generation
+        return NativePublicationPage(document: document, chapter: chapter, fragment: fragment, baseZoom: geometry.baseZoom,
+                                     geometry: geometry, zoom: fixedZoom, continuous: height == nil,
+                                     initialCenter: positions.center(for: chapter, zoom: fixedZoom),
+                                     restorationID: positions.restorationID,
+                                     onAttach: { view in
+                                         if positions.generation == generation {
+                                             positions.observe(view, for: chapter)
+                                         }
+                                     },
+                                     onDetach: { center, zoom in
+                                         if positions.generation == generation {
+                                             positions.save(center, for: chapter, zoom: zoom)
+                                         }
+                                     },
+                                     onViewportSettled: {
+                                         if positions.generation == generation { saveReaderPosition() }
+                                     },
+                                     onZoomChanged: { fixedZoom = $0 },
+                                     onLink: openInlineLink)
+            .frame(width: geometry.size.width, height: geometry.size.height)
+    }
+
+    @ViewBuilder
+    private func leaf(_ index: Int, document: ReaderDocument, pages: MobilePages, verticalHeight: CGFloat,
+                      layout: MobileReaderLayout) -> some View {
+        if document.format == .cbz {
+            MobileComicLeaf(document: document, index: index, zoom: fixedZoom, request: fixedZoomRequest,
+                            navigator: comicNavigator, destination: comicDestination,
+                            isContinuous: layout == .continuous,
+                            onZoomChanged: { fixedZoom = $0 })
+        } else if document.chapters[pages.entries[index].chapter].writingMode != .horizontal {
+            let entry = pages.entries[index]
+            let text = pages.text(at: index, in: document)
+            let measured = layout != .continuous && pages.measuredVerticalChapters.contains(entry.chapter)
+                ? measuredTextLayout : nil
+            let viewport = measured?.leafSize
+            let canMeasure = measuredTextViewport == .zero || proposedTextLayout(for: document) != nil
+            if viewport == nil && layout != .continuous && !verticalPaginationFailed && canMeasure {
+                ProgressView()
+                    .accessibilityLabel("正在分页")
+                    .frame(height: max(1, verticalHeight))
+            } else {
+                let page = MobileVerticalEPUB(chapter: document.chapters[entry.chapter], page: entry,
+                                              links: pages.links(at: index, in: document),
+                                              marks: highlights.compactMap { $0.range(in: entry, text: text) },
+                                              fontSize: measured?.fontSize ?? fontSize,
+                                              typography: measured?.typography ?? typography, night: palette == .night,
+                                              linkColor: UIColor(palette.accent(for: contrast)),
+                                              anchorOffset: viewport == nil && index == position && sourceAnchor?.chapter == entry.chapter
+                                                  ? sourceAnchor?.offset : nil,
+                                              searchRange: activeTextMatch?.range(in: entry), viewport: viewport)
+                MobileVerticalEPUBLeaf(document: document, page: page, dataStore: verticalDataStore, onLink: openInlineLink,
+                                       onTurn: layout == .continuous || viewport != nil ? nil
+                                           : { move($0, layout: layout, finishAtBoundary: true) },
+                                       onSourceOffset: index == position && viewport == nil ? { offset in
+                                           saveVerticalOffset(offset, index: index, entry: entry, document: document)
+                                       } : nil,
+                                       onHighlight: item.book == nil ? nil : { range in
+                                           storeHighlight(page: entry, range: range, text: text)
+                                       }, onTranslate: translateSelection)
+                    .frame(height: viewport?.height ?? max(1, verticalHeight))
+                    // WebKit can retain the fallback columns' paint geometry when the viewport becomes measurable.
+                    .id(VerticalLeafIdentity(revision: verticalPresentationRevision, isMeasured: viewport != nil))
+            }
+        } else {
+            let entry = pages.entries[index]
+            let measured = layout != .continuous && pages.measuredChapters.contains(entry.chapter) ? measuredTextLayout : nil
+            VStack(alignment: .leading, spacing: MobileTextPageLayout.titleSpacing) {
+                if let title = entry.supplementalTitle(in: document) {
+                    if let measured {
+                        Text(document.format == .txt ? item.title : title)
+                            .font(.system(size: measured.titleSize, weight: .bold))
+                            .lineLimit(1).frame(height: measured.titleHeight)
+                    } else {
+                        Text(document.format == .txt ? item.title : title).font(.title2.bold())
+                    }
+                }
+                let blocks = pages.readingBlocks(at: entry, in: document)
+                let links = pages.links(at: index, in: document)
+                ForEach(blocks.indices, id: \.self) { block in
+                    switch blocks[block] {
+                    case .text(let range):
+                        selectableBlock(range, page: entry, document: document, links: links, measured: measured,
+                                        paragraphs: pages.paragraphDirections[entry.chapter])
+                    case .illustration(let illustration):
+                        MobilePublicationIllustration(document: document, illustration: illustration,
+                            measuredHeight: measured?.illustrationHeight(ratio: epubIllustrationRatios?[illustration.path]))
+                    }
+                }
+            }.frame(maxWidth: 640, alignment: .leading)
+                .padding(.horizontal, measured?.typography.sideMargin ?? typography.sideMargin)
+                .padding(.vertical, MobileTextPageLayout.pagePadding)
+        }
+    }
+
+    private func selectableBlock(_ sourceRange: NSRange, page: MobilePage, document: ReaderDocument,
+                                 links: [MobileInlineLink], measured: MobileTextPageLayout?,
+                                 paragraphs: MobileParagraphDirections?) -> some View {
+        let chapter = document.chapters[page.chapter]
+        let source = chapter.text as NSString
+        let range = measured != nil ? MobileTextPageLayout.renderedRange(sourceRange, in: source) : sourceRange
+        let entry = MobilePage(chapter: page.chapter, range: range, title: page.title)
+        let text = source.substring(with: range)
+        let relative = NSRange(location: range.location - page.range.location, length: range.length)
+        let visibleLinks = links.compactMap { link -> MobileInlineLink? in
+            let overlap = NSIntersectionRange(link.range, relative)
+            guard overlap.length > 0 else { return nil }
+            return MobileInlineLink(range: NSRange(location: overlap.location - relative.location, length: overlap.length),
+                                    destination: link.destination)
+        }
+        return ReaderSelectableText(text: text, fontSize: measured?.fontSize ?? fontSize,
+                                    typography: measured?.typography ?? typography,
+                                    ink: UIColor(palette.ink),
+                                    linkColor: UIColor(palette.accent(for: contrast)),
+                                    highlightColor: palette == .night ? UIColor(red: 0.39, green: 0.28, blue: 0.12, alpha: 1) :
+                                        UIColor(red: 1, green: 0.89, blue: 0.58, alpha: 1),
+                                    highlights: highlights.compactMap { $0.range(in: entry, text: text) },
+                                    links: visibleLinks, onLink: openInlineLink,
+                                    onHighlight: item.book == nil ? nil : { range in
+                                        storeHighlight(page: entry, range: range, text: text)
+                                    }, onTranslate: translateSelection, onUpdateView: { view in
+                                        textViewportNavigator.register(view, chapter: entry.chapter, range: range)
+                                    }, emphasis: chapter.emphasis.compactMap { $0.relative(to: range) },
+                                    searchRange: activeTextMatch?.range(in: entry),
+                                    paragraphDirections: paragraphs?.relativeSpans(in: range) ?? [])
+            .frame(height: measured != nil && range.length == 0 ? 0 : nil)
+    }
+
+    private func translateSelection(_ selected: String) {
+        translationText = selected
+        panel = .translate
+    }
+
+    private func openInlineLink(_ destination: MobileInlineLink.Destination) {
+        guard !blocksPinchCompanions else { return }
+        inlineLinkOpenedAt = .now
+        pendingReaderTap?.cancel()
+        switch destination {
+        case .footnote(let note):
+            footnoteText = note
+            footnoteCopied = false
+            panel = .footnote
+        case .location(let anchor):
+            if let page = pages?.index(chapter: anchor.chapter, offset: anchor.offset) {
+                jumpWithHistory(page, anchor: anchor)
+            }
+        }
+    }
+
+    private var pdfHighlights: [MobilePDFHighlight] {
+        guard let id = item.book?.id else { return [] }
+        return library.books.first { $0.id == id }?.pdfHighlights ?? []
+    }
+
+    private var highlights: [MobileTextHighlight] {
+        guard let id = item.book?.id else { return [] }
+        return library.books.first { $0.id == id }?.highlights ?? []
+    }
+
+    private func storeHighlight(page: MobilePage, range: NSRange, text: String) {
+        guard let book = item.book, let mark = MobileTextHighlight(page: page, selection: range, text: text) else { return }
+        library.update(book.id) {
+            var highlights = $0.highlights ?? []
+            if !highlights.contains(where: { $0.chapter == mark.chapter && $0.offset == mark.offset && $0.quote == mark.quote }) {
+                highlights.append(mark)
+                $0.highlights = highlights
+            }
+        }
+    }
+
+    private var marks: [MobileMark] {
+        guard let id = item.book?.id else { return [] }
+        return library.books.first { $0.id == id }?.marks ?? []
+    }
+
+    private func matchesAnnotation(_ type: AnnotationFilter, term: String, fields: [String]) -> Bool {
+        (annotationFilter == .all || annotationFilter == type)
+            && (term.isEmpty || fields.contains { $0.localizedCaseInsensitiveContains(term) })
+    }
+
+    private func annotationExcerpt(chapter: Int, offset: Int = 0, quote: String = "", note: String = "") -> MobileAnnotationExcerpt {
+        let location: String
+        if let document, document.format.hasPDFPages || document.fixedLayout {
+            location = String(localized: "第 \(chapter + 1) 页")
+        } else {
+            location = String(localized: "第 \(chapter + 1) 章 · 原文位置 \(offset + 1)")
+        }
+        return MobileAnnotationExcerpt(location: location, quote: quote, note: note)
+    }
+
+    private var annotationExcerpts: [MobileAnnotationExcerpt] {
+        let notes = marks.filter { !$0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.map {
+            ($0.chapter, $0.offset, annotationExcerpt(chapter: $0.chapter, offset: $0.offset, note: $0.note))
+        }
+        let text = highlights.map {
+            ($0.chapter, $0.offset, MobileAnnotationExcerpt.highlight($0, pages: pages))
+        }
+        let fixed = pdfHighlights.map {
+            ($0.page, 0, annotationExcerpt(chapter: $0.page, quote: $0.quote, note: $0.note ?? ""))
+        }
+        return (notes + text + fixed).sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
+    }
+
+    private func shareAnnotation(_ excerpt: MobileAnnotationExcerpt) -> some View {
+        ShareLink(item: excerpt.shareText(title: item.title, author: item.book?.author ?? "")) {
+            Label("共享标注", systemImage: "square.and.arrow.up")
+        }
+    }
+
+    private func locateGlossaryTerm(_ term: ReaderGlossaryItem) {
+        guard let index = pages?.index(chapter: term.chapter, offset: term.offset) else { return }
+        dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: term.chapter, offset: term.offset))
+    }
+
+    private var studyCards: [MobileStudyCards.Card] {
+        let notes = marks.compactMap { mark -> MobileStudyCards.Card? in
+            guard !mark.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let index = pages?.index(chapter: mark.chapter, offset: mark.offset) else { return nil }
+            return .init(chapter: mark.chapter, offset: mark.offset,
+                         excerpt: annotationExcerpt(chapter: mark.chapter, offset: mark.offset, note: mark.note)) {
+                dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: mark.chapter, offset: mark.offset))
+            }
+        }
+        let text = highlights.compactMap { mark -> MobileStudyCards.Card? in
+            guard let index = pages?.index(chapter: mark.chapter, offset: mark.offset) else { return nil }
+            return .init(chapter: mark.chapter, offset: mark.offset,
+                         excerpt: .highlight(mark, pages: pages)) {
+                dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: mark.chapter, offset: mark.offset))
+            }
+        }
+        let fixed = pdfHighlights.map { mark in
+            MobileStudyCards.Card(chapter: mark.page, offset: 0,
+                                  excerpt: annotationExcerpt(chapter: mark.page, quote: mark.quote, note: mark.note ?? "")) {
+                jumpToPDFHighlight(mark)
+                panel = nil
+            }
+        }
+        let glossary = (document?.glossary ?? []).compactMap { term -> MobileStudyCards.Card? in
+            guard pages?.index(chapter: term.chapter, offset: term.offset) != nil else { return nil }
+            return .init(chapter: term.chapter, offset: term.offset,
+                         excerpt: annotationExcerpt(chapter: term.chapter, offset: term.offset,
+                                                    quote: term.term, note: term.definition), isGlossary: true) {
+                locateGlossaryTerm(term)
+            }
+        }
+        return (notes + text + fixed).sorted { ($0.chapter, $0.offset) < ($1.chapter, $1.offset) } + glossary
+    }
+
+    private var currentMark: MobileMark? {
+        guard let entry = pages?.entries[position] else { return nil }
+        if let exact = marks.first(where: { $0.chapter == bookmarkDraftAnchor?.chapter && $0.offset == bookmarkDraftAnchor?.offset }) {
+            return exact
+        }
+        return marks.first { $0.chapter == entry.chapter && $0.offset == entry.range.location }
+            ?? marks.first { $0.chapter == entry.chapter && NSLocationInRange($0.offset, entry.range) }
+    }
+
+    private func saveMark() {
+        guard let book = item.book, let entry = pages?.entries[position] else { return }
+        let note = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let existingID = currentMark?.id
+        let anchor = bookmarkDraftAnchor.flatMap {
+            $0.chapter == entry.chapter && NSLocationInRange($0.offset, entry.range) ? $0 : nil
+        } ?? ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
+        library.update(book.id) {
+            var marks = $0.marks ?? []
+            if let index = marks.firstIndex(where: { $0.id == existingID }) {
+                marks[index].note = note
+            } else {
+                marks.append(MobileMark(chapter: anchor.chapter, offset: anchor.offset, note: note))
+            }
+            $0.marks = marks
+        }
+    }
+
+    private func finishAtEnd() {
+        guard let document, hasSettledPageNumbers(document), let book = item.book,
+              let record = library.books.first(where: { $0.id == book.id }),
+              record.finished == nil || record.isRereading else { return }
+        library.markFinished(book.id)
+    }
+
+    private func move(_ direction: Int, layout: MobileReaderLayout, finishAtBoundary: Bool = false) {
+        guard !blocksPinchCompanions, let pages else { return }
+        let target = pages.turn(layout, from: position, direction: direction)
+        guard target != position else {
+            if finishAtBoundary, direction > 0, layout != .continuous, !pages.entries.isEmpty,
+               pages.visible(layout, from: position).upperBound == pages.entries.count {
+                finishAtEnd()
+            }
+            return
+        }
+        let motion = turnMotion.resolve(layout: layout, reduceMotion: reduceMotion)
+        if motion != .none {
+            let physicalDirection = document?.rightToLeft == true ? -direction : direction
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                turnOpacity = motion == .fade ? 0.76 : 0.88
+                turnOffset = motion == .paper ? CGFloat(physicalDirection * 14) : 0
+                turnRevision += 1
+            }
+        }
+        let visible = pages.visible(layout, from: target)
+        let match = activeTextMatch.flatMap { match in
+            visible.contains { match.range(in: pages.entries[$0]) != nil } ? match : nil
+        }
+        jump(target, anchor: nil, textMatch: match)
+    }
+
+    private func moveChapter(_ direction: Int) {
+        guard !blocksPinchCompanions, let pages, pages.entries.indices.contains(position) else { return }
+        let chapter = pages.entries[position].chapter + direction
+        if let page = pages.index(chapter: chapter) {
+            jump(page, anchor: ReadingPosition(chapter: chapter, offset: 0))
+        }
+    }
+
+    private func jumpWithHistory(_ index: Int, anchor: ReadingPosition? = nil, match: MobileTextSearchMatch? = nil) {
+        guard let pages, pages.entries.indices.contains(index),
+              index != position || (anchor != nil && anchor != sourceAnchor) || match != activeTextMatch else { return }
+        if let sourceAnchor {
+            let origin = isScrolling || document?.hasAuthoredReadingFlow == true ? sourceAnchor
+                : (textViewportNavigator.visiblePosition(in: pages.entries[position], retaining: sourceAnchor) ?? sourceAnchor)
+            let fraction = continuousOrigin?.page == position ? continuousOrigin?.fraction : nil
+            jumpHistory.record(origin, pdf: pdfNavigator.capture(page: position, relativeZoom: fixedZoom),
+                               fraction: fraction, comic: comicNavigator.capture(page: position),
+                               publication: publicationPositions.capture(zoom: fixedZoom), textProgress: captureTextScrollProgress(),
+                               textMatch: activeTextMatch)
+        }
+        let entry = pages.entries[index]
+        let textProgress: MobileTextScrollProgress?
+        if let document, isScrolling(document, at: entry.chapter), !document.fixedLayout, !document.format.hasPDFPages,
+           document.format != .cbz, document.chapters[entry.chapter].writingMode == .horizontal,
+           let anchor, anchor.chapter == entry.chapter, anchor.offset > entry.range.location,
+           NSLocationInRange(anchor.offset, entry.range) {
+            textProgress = MobileTextScrollProgress(anchor: anchor, page: index, fraction: 0, visibleText: anchor)
+        } else {
+            textProgress = nil
+        }
+        jump(index, anchor: anchor, textProgress: textProgress, textMatch: match)
+    }
+
+    private func clearPDFSelection() {
+        pdfSelectionText = ""
+        pdfSelection = []
+        pdfNavigator.view?.clearSelection()
+    }
+
+    private func savePDFSelection(_ selected: [MobilePDFHighlight], style: MobilePDFMarkStyle, bookID: String) {
+        clearPDFSelection()
+        library.update(bookID) {
+            var marks = $0.pdfHighlights ?? []
+            for var mark in selected {
+                mark.style = style == .amber ? nil : style
+                if let index = marks.firstIndex(where: { $0.matches(mark) }) {
+                    marks[index].style = mark.style
+                } else {
+                    marks.append(mark)
+                }
+            }
+            $0.pdfHighlights = marks
+        }
+    }
+
+    private func editPDFNote(_ mark: MobilePDFHighlight) {
+        pdfNoteSaveFailed = false
+        pdfNoteDraft = mark.note ?? ""
+        pdfStyleDraft = mark.style ?? .amber
+        pdfNoteID = mark.id
+    }
+
+    private func savePDFNote(_ mark: MobilePDFHighlight) {
+        guard let book = item.book else { return }
+        let note = pdfNoteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try library.editPDFHighlight(bookID: book.id, markID: mark.id, note: note, style: pdfStyleDraft)
+            pdfNoteID = nil
+        } catch {
+            pdfNoteSaveFailed = true
+        }
+    }
+
+    private func jumpToPDFHighlight(_ mark: MobilePDFHighlight) {
+        guard let pdf, pdf.page(at: mark.page) != nil,
+              let region = mark.regions.first(where: \.isValid) else { return }
+        jumpToPDFDestination(MobilePDFDestination(page: mark.page, bounds: region.bounds))
+    }
+
+    private func jumpToPDFDestination(_ destination: MobilePDFDestination) {
+        if let sourceAnchor { jumpHistory.record(sourceAnchor, pdf: pdfNavigator.capture(page: position, relativeZoom: fixedZoom)) }
+        jump(destination.page)
+        pdfDestination = destination
+        saveReaderPosition()
+    }
+
+    private func returnToOrigin() {
+        guard let pages, let origin = jumpHistory.takePoint(),
+              let index = pages.index(chapter: origin.anchor.chapter, offset: origin.anchor.offset) else { return }
+        jump(index, anchor: origin.anchor, continuousFraction: origin.fraction,
+             textProgress: origin.textProgress, textMatch: origin.textMatch)
+        if let zoom = origin.pdf?.relativeZoom, MobileFixedZoom.range.contains(zoom), zoom != fixedZoom {
+            fixedZoom = zoom
+            fixedZoomRequest = .init(relative: zoom)
+        }
+        pdfDestination = origin.pdf.map {
+            MobilePDFDestination(page: $0.page, bounds: $0.bounds, alignViewport: $0.alignViewport,
+                                 relativeZoom: $0.relativeZoom)
+        }
+        if document?.format == .cbz { restoreComicViewport(origin.comic, at: index) }
+        if let document { restorePublicationViewport(origin.publication, in: document) }
+        saveReaderPosition()
+    }
+
+    private func restorePublicationViewport(_ viewport: MobilePublicationViewport?, in document: ReaderDocument) {
+        guard document.format == .epub, document.fixedLayout, let viewport, viewport.isValid else { return }
+        let centers = viewport.centers.filter { document.fixedPages.indices.contains($0.key) }
+        guard !centers.isEmpty else { return }
+        fixedZoom = viewport.zoom
+        publicationPositions.restore(MobilePublicationViewport(zoom: viewport.zoom, centers: centers))
+    }
+
+    private func restoreComicViewport(_ viewport: MobileComicViewport?, at index: Int) {
+        guard let viewport, viewport.page == index, viewport.isValid else { return }
+        fixedZoom = viewport.zoom
+        fixedZoomRequest = .init(relative: viewport.zoom)
+        comicDestination = MobileComicDestination(viewport: viewport)
+    }
+
+    private func jump(_ index: Int) { jump(index, anchor: nil) }
+
+    private func jump(_ index: Int, anchor: ReadingPosition?, continuousFraction: CGFloat? = nil,
+                      textProgress: MobileTextScrollProgress? = nil, textMatch: MobileTextSearchMatch? = nil) {
+        guard let pages, pages.entries.indices.contains(index),
+              position != index || anchor != nil || textMatch != activeTextMatch else { return }
+        bodyFontCommit = nil
+        bodyFontReflow = nil
+        resizedScrollAnchor = nil
+        activeTextMatch = textMatch
+        let entry = pages.entries[index]
+        let scrolling = document.map { isScrolling($0, at: entry.chapter) } ?? false
+        let oldScrollState = document.flatMap { document in sourceAnchor.flatMap { flow(for: document).scrollChapters(at: $0.chapter) } }
+        let newScrollState = document.flatMap { flow(for: $0).scrollChapters(at: entry.chapter) }
+        if userScrolledPage != index { authoredScrollInteracted = false }
+        if oldScrollState != newScrollState || !scrolling {
+            continuousOrigin = nil
+            continuousRow = nil
+            continuousPhase = .idle
+        }
+        if let document { refreshVerticalScrollContent(document, at: entry.chapter) }
+        publicationPositions.reset()
+        pdfDestination = nil
+        comicDestination = nil
+        pagedResumeProgress = nil
+        pagedRestorePending = false
+        retainedTextPosition = textProgress?.visibleText
+        lastTextViewport = nil
+        if scrolling, let textProgress, textProgress.page == index {
+            continuousRow = nil
+            continuousReturn = ContinuousOrigin(page: index, fraction: textProgress.fraction, textProgress: textProgress)
+        } else if scrolling, let continuousFraction, continuousFraction > 0 {
+            continuousReturn = ContinuousOrigin(page: index, fraction: continuousFraction)
+        } else {
+            continuousReturn = nil
+        }
+        if document?.format == .cbz && scrolling && userScrolledPage != index && continuousReturn == nil {
+            continuousReturn = ContinuousOrigin(page: index, fraction: 0)
+        }
+        position = index
+        if isCounting {
+            goals.record(readingTimer.markInteraction(uptime: ProcessInfo.processInfo.systemUptime, date: .now))
+        }
+        sourceAnchor = anchor ?? ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
+        saveReaderPosition()
+        if let book = item.book {
+            library.update(book.id) {
+                $0.location = index
+                $0.sourcePosition = sourceAnchor
+                $0.publicationProgress = nil
+                $0.pdfReadingViewport = nil
+                $0.comicReadingProgress = nil
+                $0.textScrollProgress = nil
+            }
+        }
+    }
+
+    private func printedLabels(document: ReaderDocument, pages: MobilePages, visible: Range<Int>) -> [String] {
+        if pages.entries.indices.contains(position),
+           document.chapters[pages.entries[position].chapter].writingMode != .horizontal {
+            return pages.currentPrintedPage(at: position, anchor: sourceAnchor, document: document).map { [$0.label] } ?? []
+        }
+        return Array(pages.printedPageLabels(in: visible, document: document).prefix(3))
+    }
+
+    private func saveVerticalOffset(_ offset: Int, index: Int, entry: MobilePage, document: ReaderDocument) {
+        guard !blocksPinchCompanions, position == index, NSLocationInRange(offset, entry.range) else { return }
+        let text = document.chapters[entry.chapter].text as NSString
+        let anchor = ReadingPosition(chapter: entry.chapter,
+                                     offset: text.rangeOfComposedCharacterSequence(at: offset).location)
+        guard sourceAnchor != anchor else { return }
+        sourceAnchor = anchor
+        saveReaderPosition()
+        if let book = item.book {
+            library.update(book.id) {
+                $0.location = index
+                $0.sourcePosition = anchor
+            }
+        }
+    }
+
+    private var previewPosition: MobilePreviewPosition? {
+        guard item.book == nil, document != nil else { return nil }
+        let viewport = continuousReturn ?? continuousOrigin
+        let pdfTarget = pdfDestination.flatMap { $0.page == position ? $0 : nil }
+        var pdfViewport = pdfTarget
+        if (pdfTarget == nil || pdfNavigator.appliedDestination == pdfTarget?.id),
+           var captured = pdfNavigator.capture(page: position, relativeZoom: fixedZoom) {
+            captured.searchRange = pdfTarget?.searchRange
+            pdfViewport = captured
+        }
+        let text = (viewport?.textProgress ?? lastTextViewport).flatMap {
+            $0.matches(anchor: sourceAnchor, page: position) ? $0 : nil
+        }
+        return MobilePreviewPosition(page: position, anchor: sourceAnchor, tools: tools,
+                                     origins: jumpHistory.origins,
+                                     textEncoding: textEncodingChoice == .automatic ? nil : textEncodingChoice,
+                                     continuousFraction: viewport?.page == position ? viewport?.fraction : nil,
+                                     originFractions: jumpHistory.fractions,
+                                     pdfViewport: pdfViewport.map(MobilePDFViewport.init),
+                                     originPDFViewports: jumpHistory.pdfViewports,
+                                     pdfZoom: pdf == nil ? nil : fixedZoom,
+                                     comicViewport: comicNavigator.checkpoint(page: position, pending: comicDestination),
+                                     originComicViewports: jumpHistory.comicViewports,
+                                     publicationViewport: publicationPositions.capture(zoom: fixedZoom),
+                                     originPublicationViewports: jumpHistory.publicationViewports,
+                                     textProgress: text, originTextProgress: jumpHistory.textProgress,
+                                     epubReadingLayout: epubReadingLayout)
+    }
+
+    private func saveReaderPosition() {
+        if retainsResizeCheckpoint {
+            if let previewPosition { onPreviewPosition?(previewPosition) }
+            return
+        }
+        let textProgress = captureTextScrollProgress()
+        if let textProgress, lastTextViewport != textProgress { lastTextViewport = textProgress }
+        if let previewPosition {
+            onPreviewPosition?(previewPosition)
+            return
+        }
+        guard let book = item.book, let anchor = sourceAnchor,
+              let stored = library.books.first(where: { $0.id == book.id }),
+              stored.location == position, stored.sourcePosition == anchor else { return }
+        if pdf != nil {
+            guard pdfDestination == nil || pdfNavigator.appliedDestination == pdfDestination?.id,
+                  let captured = pdfNavigator.capture(page: position, relativeZoom: fixedZoom) else { return }
+            let viewport = MobilePDFViewport(captured)
+            if stored.pdfReadingViewport != viewport {
+                library.update(book.id) { $0.pdfReadingViewport = viewport }
+            }
+            return
+        }
+        let scroll = continuousReturn ?? continuousOrigin
+        let fraction = scroll?.page == position ? scroll?.fraction : nil
+        if let document, !document.fixedLayout, !document.format.hasPDFPages, document.format != .cbz {
+            if continuousReturn?.textProgress == nil, let progress = textProgress {
+                if stored.textScrollProgress != progress {
+                    library.update(book.id) { $0.textScrollProgress = progress }
+                }
+            }
+            return
+        }
+        if document?.format == .cbz {
+            guard let viewport = comicNavigator.checkpoint(page: position, pending: comicDestination), viewport.isValid else { return }
+            let progress = MobileComicProgress(viewport: viewport, continuousFraction: fraction)
+            if stored.comicReadingProgress != progress {
+                library.update(book.id) { $0.comicReadingProgress = progress }
+            }
+            return
+        }
+        guard let viewport = publicationPositions.capture(zoom: fixedZoom),
+              viewport.centers[anchor.chapter] != nil else { return }
+        let progress = MobilePublicationProgress(anchor: anchor, viewport: viewport,
+            continuousFraction: fraction)
+        if stored.publicationProgress != progress {
+            library.update(book.id) { $0.publicationProgress = progress }
+        }
+    }
+
+}
+
+struct MobilePublicationGeometry {
+    static func leafWidth(_ viewportWidth: CGFloat, count: Int) -> CGFloat {
+        let leaves = max(1, count)
+        return max(1, (viewportWidth - 4 * CGFloat(leaves - 1)) / CGFloat(leaves))
+    }
+
+    let fitWidthZoom: Double
+    let baseZoom: CGFloat
+    let viewport: CGSize
+    let size: CGSize
+    let scale: CGFloat
+
+    init(sheet: ReaderFixedPage, width: CGFloat, height: CGFloat?) {
+        let original = CGSize(width: sheet.width, height: sheet.height)
+        baseZoom = min(1, 1600 / max(original.width, original.height))
+        viewport = CGSize(width: original.width * baseZoom, height: original.height * baseZoom)
+        let fit = min(max(width, 1) / original.width, height.map { max($0, 1) / original.height } ?? .infinity)
+        size = CGSize(width: original.width * fit, height: original.height * fit)
+        scale = fit / baseZoom
+        fitWidthZoom = MobileFixedZoom.clamp(Double(max(width, 1) / size.width))
+    }
+}
+
+private final class MobilePublicationPositions {
+    private struct Leaf {
+        weak var view: NativePublicationPage.PublicationScrollView?
+    }
+
+    private var centers: [Int: (point: CGPoint, zoom: Double)] = [:]
+    private var leaves: [Int: Leaf] = [:]
+    private(set) var generation = UUID()
+    private(set) var restorationID: UUID?
+
+    func observe(_ view: NativePublicationPage.PublicationScrollView, for chapter: Int) {
+        leaves[chapter] = Leaf(view: view)
+    }
+
+    func capture(zoom: Double) -> MobilePublicationViewport? {
+        var points = centers.compactMapValues { abs($0.zoom - zoom) < 0.0001 ? $0.point : nil }
+        for (chapter, leaf) in leaves {
+            if let center = leaf.view?.logicalCenter { points[chapter] = center }
+        }
+        let bounded = points.mapValues { point in
+            CGPoint(x: min(1, max(0, point.x)), y: min(1, max(0, point.y)))
+        }
+        let viewport = MobilePublicationViewport(zoom: zoom, centers: bounded)
+        return viewport.isValid ? viewport : nil
+    }
+
+    func restore(_ viewport: MobilePublicationViewport) {
+        centers = viewport.centers.mapValues { ($0, viewport.zoom) }
+        restorationID = UUID()
+    }
+
+    func center(for chapter: Int, zoom: Double) -> CGPoint? {
+        guard let saved = centers[chapter], abs(saved.zoom - zoom) < 0.0001 else { return nil }
+        return saved.point
+    }
+
+    func save(_ point: CGPoint, for chapter: Int, zoom: Double) {
+        centers[chapter] = (point, zoom)
+    }
+
+    func reset() {
+        generation = UUID()
+        centers.removeAll()
+        leaves.removeAll()
+        restorationID = nil
+    }
+}
+
+struct NativePublicationPage: UIViewRepresentable {
+    @Environment(\.mobileReaderKeyActions) private var keyActions
+    let document: ReaderDocument
+    let chapter: Int
+    let fragment: String?
+    let baseZoom: CGFloat
+    var geometry: MobilePublicationGeometry? = nil
+    var zoom: Double = 1
+    var continuous = false
+    var initialCenter: CGPoint? = nil
+    var restorationID: UUID? = nil
+    var onAttach: ((PublicationScrollView) -> Void)? = nil
+    var onDetach: ((CGPoint, Double) -> Void)? = nil
+    var onViewportSettled: (() -> Void)? = nil
+    var websiteDataStore: WKWebsiteDataStore? = nil
+    var onZoomChanged: ((Double) -> Void)? = nil
+    let onLink: (MobileInlineLink.Destination) -> Void
+
+    static let scheme = "seareader-publication"
+    private static let host = "book"
+
+    static func resourceURL(_ path: String, fragment: String? = nil) -> URL? {
+        var parts = URLComponents()
+        parts.scheme = scheme
+        parts.host = host
+        parts.path = "/" + path
+        parts.fragment = fragment
+        return parts.url
+    }
+
+    @MainActor private static let blockingRules = Task {
+        try await WKContentRuleListStore.default().compileContentRuleList(
+            forIdentifier: "SeaReaderFixedPublication",
+            encodedContentRuleList: """
+            [{"trigger":{"url-filter":".*"},"action":{"type":"block"}},
+             {"trigger":{"url-filter":"^seareader-publication://book/"},"action":{"type":"ignore-previous-rules"}},
+             {"trigger":{"url-filter":"^data:"},"action":{"type":"ignore-previous-rules"}}]
+            """
+        )
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(document: document) }
+
+    func makeUIView(context: Context) -> PublicationScrollView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = websiteDataStore ?? .nonPersistent()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        configuration.setURLSchemeHandler(context.coordinator, forURLScheme: Self.scheme)
+        let view = MobileReaderWebView(frame: .zero, configuration: configuration)
+        view.navigationDelegate = context.coordinator
+        view.scrollView.isScrollEnabled = false
+        view.isOpaque = true
+        view.backgroundColor = .white
+        return PublicationScrollView(web: view, initialCenter: initialCenter)
+    }
+
+    func updateUIView(_ scrollView: PublicationScrollView, context: Context) {
+        scrollView.onZoomChanged = onZoomChanged
+        scrollView.onViewportSettled = onViewportSettled
+        scrollView.continuous = continuous
+        scrollView.sync(geometry: geometry, zoom: zoom)
+        scrollView.restore(initialCenter, id: restorationID)
+        onAttach?(scrollView)
+        let view = scrollView.web
+        (view as? MobileReaderWebView)?.readerKeyActions = keyActions
+        let coordinator = context.coordinator
+        coordinator.onLink = onLink
+        coordinator.onDetach = onDetach
+        coordinator.chapter = chapter
+        if view.pageZoom != baseZoom { view.pageZoom = baseZoom }
+        guard let url = Self.resourceURL(document.chapters[chapter].id, fragment: fragment),
+              coordinator.requested != url else { return }
+        coordinator.requested = url
+        Task { @MainActor [weak view, weak coordinator] in
+            guard let rules = try? await Self.blockingRules.value,
+                  let view, let coordinator, coordinator.requested == url else { return }
+            if !coordinator.installedRules {
+                view.configuration.userContentController.add(rules)
+                coordinator.installedRules = true
+            }
+            view.load(URLRequest(url: url))
+        }
+    }
+
+    static func dismantleUIView(_ view: PublicationScrollView, coordinator: Coordinator) {
+        if let center = view.logicalCenter { coordinator.onDetach?(center, view.zoomScale) }
+    }
+
+    final class PublicationScrollView: UIScrollView, UIScrollViewDelegate {
+        let web: WKWebView
+        private let canvas = UIView()
+        private var geometry: MobilePublicationGeometry?
+        private var needsGeometryLayout = false
+        private var viewport = CGSize.zero
+        private var centerBeforeResize: CGPoint?
+        private var restoredCenter: (requested: CGPoint, actual: CGPoint)?
+        private var appliedRestoration: UUID?
+        private var desiredZoom = 1.0
+        private var applying = false
+        var continuous = false
+        var onZoomChanged: ((Double) -> Void)?
+        var onViewportSettled: (() -> Void)?
+
+        init(web: WKWebView, initialCenter: CGPoint? = nil) {
+            self.web = web
+            centerBeforeResize = initialCenter
+            super.init(frame: .zero)
+            minimumZoomScale = MobileFixedZoom.range.lowerBound
+            maximumZoomScale = MobileFixedZoom.range.upperBound
+            contentInsetAdjustmentBehavior = .never
+            bouncesZoom = false
+            clipsToBounds = true
+            canvas.addSubview(web)
+            addSubview(canvas)
+            delegate = self
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        func sync(geometry: MobilePublicationGeometry?, zoom: Double) {
+            let changed = geometry?.viewport != self.geometry?.viewport || geometry?.scale != self.geometry?.scale
+            self.geometry = geometry
+            desiredZoom = MobileFixedZoom.clamp(zoom)
+            if changed {
+                needsGeometryLayout = true
+                setNeedsLayout()
+            } else if !needsGeometryLayout && viewport != .zero && abs(zoomScale - desiredZoom) > 0.0001 {
+                restoredCenter = nil
+                applying = true
+                setZoomScale(desiredZoom, animated: false)
+                applying = false
+                notifyViewportSettled()
+            }
+        }
+
+        func restore(_ center: CGPoint?, id: UUID?) {
+            guard let center, let id, appliedRestoration != id else { return }
+            appliedRestoration = id
+            if viewport == .zero || needsGeometryLayout || bounds.size != viewport {
+                centerBeforeResize = center
+            } else {
+                alignPage(to: center)
+            }
+        }
+
+        private var viewportCenter: CGPoint? {
+            guard viewport != .zero, canvas.frame.width > 0, canvas.frame.height > 0 else { return nil }
+            return CGPoint(x: (contentOffset.x + viewport.width / 2 - canvas.frame.minX) / canvas.frame.width,
+                           y: (contentOffset.y + viewport.height / 2 - canvas.frame.minY) / canvas.frame.height)
+        }
+
+        var logicalCenter: CGPoint? {
+            if let centerBeforeResize { return centerBeforeResize }
+            guard !applying, var center = viewportCenter else { return nil }
+            if let restoredCenter {
+                // Keep a clamped axis until the reader moves it.
+                if abs(center.x - restoredCenter.actual.x) * canvas.frame.width < 0.5 {
+                    center.x = restoredCenter.requested.x
+                }
+                if abs(center.y - restoredCenter.actual.y) * canvas.frame.height < 0.5 {
+                    center.y = restoredCenter.requested.y
+                }
+            }
+            return center
+        }
+
+        private func preserveCenter() {
+            centerBeforeResize = logicalCenter
+        }
+
+        override var frame: CGRect {
+            willSet {
+                if newValue.size != frame.size { preserveCenter() }
+            }
+        }
+
+        override var bounds: CGRect {
+            willSet {
+                if newValue.size != bounds.size { preserveCenter() }
+            }
+        }
+
+        override func layoutSubviews() {
+            let resizing = needsGeometryLayout || bounds.size != viewport
+            if resizing { preserveCenter() }
+            super.layoutSubviews()
+            guard resizing, bounds.width > 0, bounds.height > 0 else { return }
+            let center = centerBeforeResize
+            centerBeforeResize = nil
+            needsGeometryLayout = false
+            viewport = bounds.size
+            applying = true
+            setZoomScale(1, animated: false)
+            canvas.frame = CGRect(origin: .zero, size: viewport)
+            let source = geometry?.viewport ?? viewport
+            let scale = geometry?.scale ?? 1
+            web.transform = .identity
+            web.bounds = CGRect(origin: .zero, size: source)
+            web.center = CGPoint(x: viewport.width / 2, y: viewport.height / 2)
+            web.transform = CGAffineTransform(scaleX: scale, y: scale)
+            contentSize = viewport
+            setZoomScale(desiredZoom, animated: false)
+            centerPage()
+            if let center { alignPage(to: center) }
+            applying = false
+        }
+
+        private func alignPage(to center: CGPoint) {
+            let x = canvas.frame.minX + center.x * canvas.frame.width - viewport.width / 2
+            let y = canvas.frame.minY + center.y * canvas.frame.height - viewport.height / 2
+            let maximumX = max(-contentInset.left, contentSize.width - viewport.width + contentInset.right)
+            let maximumY = max(-contentInset.top, contentSize.height - viewport.height + contentInset.bottom)
+            setContentOffset(CGPoint(x: min(maximumX, max(-contentInset.left, x)),
+                                     y: min(maximumY, max(-contentInset.top, y))), animated: false)
+            restoredCenter = viewportCenter.map { (center, $0) }
+        }
+
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if gestureRecognizer === panGestureRecognizer {
+                guard zoomScale > 1 else { return false }
+                if continuous && !canPan(toward: panGestureRecognizer.velocity(in: self)) { return false }
+            }
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
+
+        func canPan(toward velocity: CGPoint) -> Bool {
+            guard zoomScale > 1 else { return false }
+            if abs(velocity.x) > abs(velocity.y) {
+                return contentSize.width > bounds.width + 0.5
+            }
+            let first = -adjustedContentInset.top
+            let last = contentSize.height - bounds.height + adjustedContentInset.bottom
+            if velocity.y > 0 { return contentOffset.y > first + 0.5 }
+            if velocity.y < 0 { return contentOffset.y < last - 0.5 }
+            return false
+        }
+
+        override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+            if zoomScale > 1 { return MobileFixedZoom.panForAccessibility(direction, in: self) }
+            return super.accessibilityScroll(direction)
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { canvas }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            centerPage()
+            if !applying {
+                restoredCenter = nil
+                desiredZoom = MobileFixedZoom.clamp(zoomScale)
+                onZoomChanged?(desiredZoom)
+            }
+        }
+
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            if !decelerate { notifyViewportSettled() }
+        }
+
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+            notifyViewportSettled()
+        }
+
+        func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+            if !applying { notifyViewportSettled() }
+        }
+
+        private func notifyViewportSettled() {
+            guard onViewportSettled != nil else { return }
+            DispatchQueue.main.async { [weak self] in self?.onViewportSettled?() }
+        }
+
+        private func centerPage() {
+            let horizontal = max(0, (bounds.width - contentSize.width) / 2)
+            let vertical = max(0, (bounds.height - contentSize.height) / 2)
+            let inset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical, right: horizontal)
+            if contentInset != inset { contentInset = inset }
+        }
+    }
+
+    final class Coordinator: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
+        let document: ReaderDocument
+        var chapter = 0
+        var requested: URL?
+        var installedRules = false
+        var onLink: ((MobileInlineLink.Destination) -> Void)?
+        var onDetach: ((CGPoint, Double) -> Void)?
+
+        init(document: ReaderDocument) { self.document = document }
+
+        func webView(_ view: WKWebView, start task: any WKURLSchemeTask) {
+            guard let url = task.request.url, url.scheme == NativePublicationPage.scheme,
+                  url.host == NativePublicationPage.host else { task.didFailWithError(URLError(.badURL)); return }
+            let path = String(url.path.dropFirst())
+            do {
+                let data = try document.epubResource(path: path)
+                let headers = ["Content-Type": document.epubMediaType(path: path) ?? "application/octet-stream",
+                               "Content-Security-Policy": "default-src 'none'; img-src seareader-publication: data:; style-src seareader-publication: 'unsafe-inline'; font-src seareader-publication:; script-src 'none'; frame-src 'none'; connect-src 'none'; form-action 'none'"]
+                guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                                     headerFields: headers) else {
+                    task.didFailWithError(URLError(.badServerResponse))
+                    return
+                }
+                task.didReceive(response)
+                task.didReceive(data)
+                task.didFinish()
+            } catch { task.didFailWithError(error) }
+        }
+
+        func webView(_ view: WKWebView, stop task: any WKURLSchemeTask) {}
+
+        func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = action.request.url, url.scheme == NativePublicationPage.scheme,
+                  url.host == NativePublicationPage.host, action.targetFrame?.isMainFrame == true else {
+                decisionHandler(.cancel)
+                return
+            }
+            if action.navigationType == .other, url == requested {
+                decisionHandler(.allow)
+                return
+            }
+            decisionHandler(.cancel)
+            guard action.navigationType == .linkActivated else { return }
+            let source = document.chapters[chapter]
+            let base = NativePublicationPage.resourceURL(source.id)
+            if let note = source.links.first(where: {
+                $0.footnote != nil && URL(string: $0.href, relativeTo: base)?.absoluteURL == url
+            })?.footnote {
+                onLink?(.footnote(note))
+                return
+            }
+            let path = String(url.path.dropFirst())
+            guard let target = document.chapters.firstIndex(where: { $0.id == path }) else { return }
+            let offset: Int
+            if let fragment = url.fragment(percentEncoded: false) {
+                guard let matching = document.chapters[target].anchors[fragment] else { return }
+                offset = matching
+            } else { offset = 0 }
+            onLink?(.location(ReadingPosition(chapter: target, offset: offset)))
+        }
+    }
+}
+
+private struct MobilePrintedPages: View {
+    let document: ReaderDocument
+    let onSelect: (ReaderPrintedPage) -> Void
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
+
+    var body: some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = term.isEmpty ? Array(document.printedPages.indices) : document.printedPageMatches(term)
+        List {
+            TextField("查找", text: $query)
+                .accessibilityLabel("原书页码")
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($searchFocused)
+                .submitLabel(.search)
+                .onSubmit { searchFocused = false }
+            if matches.isEmpty {
+                ContentUnavailableView.search(text: term)
+            }
+            ForEach(matches, id: \.self) { index in
+                let page = document.printedPages[index]
+                Button {
+                    onSelect(page)
+                } label: {
+                    if document.format.hasPDFPages {
+                        let pageNumber = String(localized: "第 \(page.chapter + 1) 页")
+                        Text(verbatim: "\(page.label) · \(pageNumber)")
+                    } else {
+                        Text(verbatim: document.printedPageTitle(at: index))
+                    }
+                }
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("原书页码")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct MobilePageThumbnails: View {
+    let document: ReaderDocument
+    let count: Int
+    let selected: Int
+    let onSelect: (Int) -> Void
+    @State private var renderer: Renderer
+    @State private var websiteDataStore: WKWebsiteDataStore?
+    @State private var positioned = false
+    @Namespace private var viewportSpace
+
+    init(document: ReaderDocument, count: Int, selected: Int, onSelect: @escaping (Int) -> Void) {
+        self.document = document
+        self.count = count
+        self.selected = selected
+        self.onSelect = onSelect
+        _renderer = State(initialValue: Renderer(document: document))
+        _websiteDataStore = State(initialValue: document.format == .epub && document.fixedLayout ? .nonPersistent() : nil)
+    }
+
+    var body: some View {
+        GeometryReader { viewport in
+            ScrollViewReader { target in
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 105, maximum: 160), spacing: 12)], spacing: 14) {
+                        ForEach(0..<count, id: \.self) { index in
+                            ThumbnailTile(document: document, renderer: renderer, index: index, selectedIndex: selected,
+                                          viewportSpace: viewportSpace, viewportSize: viewport.size,
+                                          websiteDataStore: websiteDataStore) {
+                                onSelect(index)
+                            }
+                            .id(index)
+                        }
+                    }
+                    .frame(maxWidth: 610)
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
+                }
+                .coordinateSpace(name: viewportSpace)
+                .task {
+                    guard !positioned, selected > 0, selected < count else { return }
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    target.scrollTo(selected, anchor: .center)
+                    positioned = true
+                }
+            }
+        }
+        .navigationTitle("页面缩略图")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    actor Renderer {
+        private let document: ReaderDocument
+        private lazy var pdf = document.makePDFDocument()
+        private let cache = NSCache<NSNumber, CGImage>()
+
+        init(document: ReaderDocument) {
+            self.document = document
+            cache.totalCostLimit = 6 * 1024 * 1024
+        }
+
+        func image(at index: Int) -> CGImage? {
+            guard !Task.isCancelled else { return nil }
+            let key = NSNumber(value: index)
+            if let existing = cache.object(forKey: key) { return existing }
+            let image = MobileOCR.rasterPage(document, page: index, pdf: pdf, maximumPixels: 280)
+            if let image { cache.setObject(image, forKey: key, cost: image.bytesPerRow * image.height) }
+            return image
+        }
+    }
+
+    private struct ThumbnailTile: View {
+        let document: ReaderDocument
+        let renderer: Renderer
+        let index: Int
+        let selectedIndex: Int
+        let viewportSpace: Namespace.ID
+        let viewportSize: CGSize
+        let websiteDataStore: WKWebsiteDataStore?
+        let action: () -> Void
+        @State private var image: CGImage?
+        @State private var loaded = false
+        @State private var visible = false
+        @State private var publicationReadyToMount = false
+
+        private var selected: Bool { index == selectedIndex }
+
+        private var usesPublicationPage: Bool { document.format == .epub && document.fixedPages.indices.contains(index) }
+
+        var body: some View {
+            Button(action: action) {
+                VStack(spacing: 7) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8).fill(.quaternary)
+                        if usesPublicationPage {
+                            if visible && publicationReadyToMount {
+                                GeometryReader { frame in
+                                    let geometry = MobilePublicationGeometry(sheet: document.fixedPages[index],
+                                                                            width: frame.size.width, height: frame.size.height)
+                                    NativePublicationPage(document: document, chapter: index, fragment: nil,
+                                                          baseZoom: geometry.baseZoom, geometry: geometry,
+                                                          websiteDataStore: websiteDataStore, onLink: { _ in })
+                                        .frame(width: geometry.size.width, height: geometry.size.height)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                }
+                                .padding(5)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                            }
+                        } else if let image {
+                            Image(decorative: image, scale: 1).resizable().scaledToFit().padding(5)
+                        } else if loaded {
+                            Image(systemName: "doc")
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    .frame(height: 110)
+                    Label("第 \(index + 1) 页", systemImage: selected ? "checkmark.circle.fill" : "doc")
+                        .font(.caption)
+                        .lineLimit(1)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("第 \(index + 1) 页")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .background {
+                if usesPublicationPage {
+                    GeometryReader { tile in
+                        let isInViewport = tile.frame(in: .named(viewportSpace))
+                            .intersects(CGRect(origin: .zero, size: viewportSize))
+                        Color.clear.onChange(of: isInViewport, initial: true) { _, intersects in
+                            visible = intersects
+                        }
+                    }
+                }
+            }
+            .onDisappear {
+                visible = false
+                publicationReadyToMount = false
+            }
+            .task(id: visible) {
+                guard usesPublicationPage, visible else {
+                    publicationReadyToMount = false
+                    return
+                }
+                if !selected {
+                    // Start the current page first and spread out the remaining WebKit launches.
+                    let delay = 400 + min(abs(index - selectedIndex), 24) * 35
+                    do { try await Task.sleep(for: .milliseconds(delay)) }
+                    catch { return }
+                }
+                if !Task.isCancelled { publicationReadyToMount = true }
+            }
+            .task {
+                guard !usesPublicationPage else { return }
+                let preview = await renderer.image(at: index)
+                if !Task.isCancelled {
+                    image = preview
+                    loaded = true
+                }
+            }
+        }
+    }
+}
+
+enum MobileLineGuideMode: String, CaseIterable, Identifiable {
+    case off, soft, strong
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .off: "辅助线关闭"
+        case .soft: "柔和"
+        case .strong: "强化"
+        }
+    }
+
+    var opacity: Double { self == .strong ? 0.74 : 0.44 }
+}
+
+struct MobileLineGuide: View {
+    let mode: MobileLineGuideMode
+    let paper: Color
+    let accent: Color
+    let bandHeight: CGFloat
+    @Binding var position: Double
+    @State private var dragStartY: CGFloat?
+    @Namespace private var guideCoordinates
+
+    static func top(height: CGFloat, bandHeight: CGFloat, position: Double) -> CGFloat {
+        max(0, height - bandHeight) * min(max(position, 0), 1)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let height = geometry.size.height
+            let band = min(height, bandHeight)
+            let travel = height - band
+            let top = Self.top(height: height, bandHeight: band, position: position)
+            VStack(spacing: 0) {
+                paper.opacity(mode.opacity).frame(height: top)
+                Rectangle().strokeBorder(accent.opacity(0.62), lineWidth: 1).frame(height: band)
+                paper.opacity(mode.opacity).frame(height: max(0, travel - top))
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+
+            Image(systemName: "line.3.horizontal")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(paper)
+                .frame(width: 29, height: 29)
+                .background(accent, in: Capsule())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(guideCoordinates)).onChanged { value in
+                    guard travel > 0 else { return }
+                    if dragStartY == nil { dragStartY = top }
+                    position = min(max(((dragStartY ?? top) + value.translation.height) / travel, 0), 1)
+                }.onEnded { _ in dragStartY = nil })
+                .accessibilityRepresentation {
+                    Slider(value: $position, in: 0...1, step: 0.05) {
+                        Text("阅读辅助线")
+                    }
+                    .accessibilityValue(Text(position, format: .percent.precision(.fractionLength(0))))
+                }
+                .position(x: max(22, geometry.size.width - 24),
+                          y: min(max(top + band / 2, 22), max(22, height - 22)))
+        }
+        .coordinateSpace(name: guideCoordinates)
+    }
+}
+
+enum MobileFixedZoom {
+    static let range = 0.5...3.0
+
+    static func clamp(_ value: Double) -> Double {
+        min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    static func panForAccessibility(_ direction: UIAccessibilityScrollDirection, in scroll: UIScrollView,
+                                    restrictingTo page: CGRect? = nil) -> Bool {
+        let horizontal: Bool
+        let sign: CGFloat
+        switch direction {
+        case .left: (horizontal, sign) = (true, -1)
+        case .right: (horizontal, sign) = (true, 1)
+        case .up: (horizontal, sign) = (false, -1)
+        case .down: (horizontal, sign) = (false, 1)
+        default: return false
+        }
+        let inset = scroll.adjustedContentInset
+        let length = horizontal ? scroll.bounds.width : scroll.bounds.height
+        let contentLength = horizontal ? scroll.contentSize.width : scroll.contentSize.height
+        let first = -(horizontal ? inset.left : inset.top)
+        let last = contentLength - length + (horizontal ? inset.right : inset.bottom)
+        let pageStart = page.map { horizontal ? $0.minX : $0.minY } ?? first
+        let pageEnd = page.map { (horizontal ? $0.maxX : $0.maxY) - length } ?? last
+        let lower = max(first, pageStart)
+        let upper = min(last, pageEnd)
+        guard length > 0, upper - lower > 0.5 else { return false }
+        var offset = scroll.contentOffset
+        let start = horizontal ? offset.x : offset.y
+        let end = min(upper, max(lower, start + sign * length * 0.75))
+        guard (end - start) * sign > 0.5 else { return false }
+        if horizontal { offset.x = end } else { offset.y = end }
+        scroll.setContentOffset(offset, animated: false)
+        let percent = Double((end - lower) / (upper - lower)).formatted(.percent.precision(.fractionLength(0)))
+        let position = horizontal ? String(localized: "原稿横向位置 \(percent)") : String(localized: "原稿纵向位置 \(percent)")
+        UIAccessibility.post(notification: .pageScrolled, argument: position)
+        return true
+    }
+
+    struct Request: Equatable {
+        let id = UUID()
+        let relative: Double
+    }
+}
+
+private struct MobilePublicationIllustration: View {
+    let document: ReaderDocument
+    let illustration: ReaderIllustration
+    let measuredHeight: CGFloat?
+    @State private var image: CGImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(image, scale: 1, label: Text(illustration.description))
+                    .resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 560)
+            } else {
+                Color.clear.frame(height: 0).accessibilityHidden(true)
+            }
+        }
+        .frame(height: measuredHeight)
+        .task(id: illustration.path) {
+            let path = illustration.path
+            let document = document
+            let load = Task.detached(priority: .utility) { document.publicationImage(at: path, maximumPixels: 1120) }
+            let decoded = await withTaskCancellationHandler {
+                await load.value
+            } onCancel: {
+                load.cancel()
+            }
+            if !Task.isCancelled { image = decoded }
+        }
+    }
+}
+
+struct MobileComicViewport: Codable, Hashable {
+    let page: Int
+    let center: CGPoint
+    let zoom: Double
+
+    var isValid: Bool {
+        page >= 0 && (0...1).contains(center.x) && (0...1).contains(center.y) && MobileFixedZoom.range.contains(zoom)
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(page)
+        hasher.combine(center.x)
+        hasher.combine(center.y)
+        hasher.combine(zoom)
+    }
+}
+
+struct MobileComicProgress: Codable, Hashable {
+    let viewport: MobileComicViewport
+    let continuousFraction: CGFloat?
+}
+
+struct MobileComicDestination {
+    let id = UUID()
+    let viewport: MobileComicViewport
+}
+
+@MainActor
+final class MobileComicNavigator {
+    private let pages = NSMapTable<NSNumber, NativeComicPage.ComicScrollView>.strongToWeakObjects()
+
+    func register(_ view: NativeComicPage.ComicScrollView, page: Int) {
+        pages.setObject(view, forKey: NSNumber(value: page))
+    }
+
+    func capture(page: Int) -> MobileComicViewport? {
+        pages.object(forKey: NSNumber(value: page))?.capture(page: page)
+    }
+
+    func checkpoint(page: Int, pending: MobileComicDestination?) -> MobileComicViewport? {
+        let view = pages.object(forKey: NSNumber(value: page))
+        if let pending, pending.viewport.page == page, view?.appliedDestination != pending.id {
+            return pending.viewport
+        }
+        return view?.capture(page: page)
+    }
+}
+
+private struct MobileComicLeaf: View {
+    let document: ReaderDocument
+    let index: Int
+    let zoom: Double
+    let request: MobileFixedZoom.Request?
+    let navigator: MobileComicNavigator
+    let destination: MobileComicDestination?
+    let isContinuous: Bool
+    let onZoomChanged: (Double) -> Void
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let image {
+                NativeComicPage(image: image, index: index, zoom: zoom, request: request, onZoomChanged: onZoomChanged,
+                                navigator: navigator, destination: destination, isContinuous: isContinuous)
+            } else if failed {
+                ContentUnavailableView("无法显示第 \(index + 1) 页", systemImage: "photo")
+            } else {
+                ProgressView("正在打开第 \(index + 1) 页")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .aspectRatio(document.fixedPages[index].width / document.fixedPages[index].height, contentMode: .fit)
+        .task(id: index) {
+            guard let page = document.comicPageCGImage(at: index) else {
+                failed = true
+                return
+            }
+            if !Task.isCancelled { image = UIImage(cgImage: page) }
+        }
+    }
+}
+
+struct NativeComicPage: UIViewRepresentable {
+    @Environment(\.mobileReaderKeyActions) private var keyActions
+    let image: UIImage
+    let index: Int
+    let zoom: Double
+    let request: MobileFixedZoom.Request?
+    let onZoomChanged: (Double) -> Void
+    var navigator: MobileComicNavigator? = nil
+    var destination: MobileComicDestination? = nil
+    var isContinuous = false
+
+    func makeUIView(context: Context) -> ComicScrollView {
+        ComicScrollView()
+    }
+
+    func updateUIView(_ view: ComicScrollView, context: Context) {
+        view.readerKeyActions = keyActions
+        view.onZoomChanged = onZoomChanged
+        view.isContinuous = isContinuous
+        view.accessibilityLabel = String(localized: "第 \(index + 1) 页")
+        navigator?.register(view, page: index)
+        view.sync(image: image, initialZoom: zoom, request: request)
+        view.prepare(destination?.viewport.page == index ? destination : nil)
+    }
+
+    final class ComicScrollView: UIScrollView, UIScrollViewDelegate {
+        var readerKeyActions: MobileReaderKeyActions?
+
+        override var keyCommands: [UIKeyCommand]? {
+            readerKeyActions?.addingCommands(to: super.keyCommands, action: #selector(handleReaderKey(_:)))
+                ?? super.keyCommands
+        }
+
+        @objc private func handleReaderKey(_ command: UIKeyCommand) { readerKeyActions?.perform(command) }
+
+        private let canvas = UIImageView()
+        private var viewport = CGSize.zero
+        private var centerBeforeResize: CGPoint?
+        private var applying = false
+        private var initialZoom = 1.0
+        private var appliedRequest: UUID?
+        private var pendingDestination: MobileComicDestination?
+        private(set) var appliedDestination: UUID?
+        var onZoomChanged: ((Double) -> Void)?
+        var isContinuous = false
+
+        init() {
+            super.init(frame: .zero)
+            minimumZoomScale = MobileFixedZoom.range.lowerBound
+            maximumZoomScale = MobileFixedZoom.range.upperBound
+            contentInsetAdjustmentBehavior = .never
+            bouncesZoom = false
+            canvas.contentMode = .scaleAspectFit
+            canvas.isAccessibilityElement = false
+            addSubview(canvas)
+            delegate = self
+            isAccessibilityElement = true
+            accessibilityTraits = .image
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        func sync(image: UIImage, initialZoom: Double, request: MobileFixedZoom.Request?) {
+            let newImage = canvas.image !== image
+            let target: Double
+            if !newImage, let request, request.id != appliedRequest {
+                target = MobileFixedZoom.clamp(request.relative)
+            } else {
+                target = MobileFixedZoom.clamp(initialZoom)
+            }
+            appliedRequest = request?.id
+            if newImage { canvas.image = image }
+            self.initialZoom = target
+            if viewport != .zero && abs(zoomScale - target) > 0.0001 { apply(target) }
+        }
+
+        func capture(page: Int) -> MobileComicViewport? {
+            guard let center = viewportCenter else { return nil }
+            return MobileComicViewport(page: page, center: center, zoom: MobileFixedZoom.clamp(zoomScale))
+        }
+
+        private var viewportCenter: CGPoint? {
+            guard viewport != .zero, canvas.image != nil, canvas.frame.width > 0, canvas.frame.height > 0 else { return nil }
+            let x = (contentOffset.x + viewport.width / 2 - canvas.frame.minX) / canvas.frame.width
+            let y = (contentOffset.y + viewport.height / 2 - canvas.frame.minY) / canvas.frame.height
+            return CGPoint(x: min(1, max(0, x)), y: min(1, max(0, y)))
+        }
+
+        func prepare(_ destination: MobileComicDestination?) {
+            pendingDestination = destination
+            restorePendingViewport()
+        }
+
+        private func restorePendingViewport() {
+            guard let destination = pendingDestination, destination.id != appliedDestination,
+                  destination.viewport.isValid, viewport != .zero, canvas.image != nil else { return }
+            appliedDestination = destination.id
+            let saved = destination.viewport
+            apply(saved.zoom)
+            alignCanvas(to: saved.center)
+        }
+
+        private func alignCanvas(to center: CGPoint) {
+            let x = canvas.frame.minX + center.x * canvas.frame.width - bounds.width / 2
+            let y = canvas.frame.minY + center.y * canvas.frame.height - bounds.height / 2
+            let maximumX = max(-contentInset.left, contentSize.width - bounds.width + contentInset.right)
+            let maximumY = max(-contentInset.top, contentSize.height - bounds.height + contentInset.bottom)
+            setContentOffset(CGPoint(x: min(maximumX, max(-contentInset.left, x)),
+                                     y: min(maximumY, max(-contentInset.top, y))), animated: false)
+        }
+
+        // UIKit can clamp the offset as soon as a larger viewport is assigned.
+        override var frame: CGRect {
+            willSet {
+                if newValue.size != frame.size && centerBeforeResize == nil {
+                    centerBeforeResize = viewportCenter
+                }
+            }
+        }
+
+        override var bounds: CGRect {
+            willSet {
+                if newValue.size != bounds.size && centerBeforeResize == nil {
+                    centerBeforeResize = viewportCenter
+                }
+            }
+        }
+
+        override func layoutSubviews() {
+            let previousCenter = centerBeforeResize ?? viewportCenter
+            super.layoutSubviews()
+            guard bounds.size != viewport, bounds.width > 0, bounds.height > 0 else { return }
+            let target = viewport == .zero ? initialZoom : zoomScale
+            centerBeforeResize = nil
+            viewport = bounds.size
+            applying = true
+            setZoomScale(1, animated: false)
+            canvas.frame = CGRect(origin: .zero, size: viewport)
+            contentSize = viewport
+            setZoomScale(target, animated: false)
+            centerCanvas()
+            applying = false
+            if let previousCenter { alignCanvas(to: previousCenter) }
+            restorePendingViewport()
+        }
+
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if isContinuous && gestureRecognizer === panGestureRecognizer {
+                guard zoomScale > 1 else { return false }
+                let velocity = panGestureRecognizer.velocity(in: self)
+                if abs(velocity.y) >= abs(velocity.x) {
+                    let top = -adjustedContentInset.top
+                    let bottom = contentSize.height - bounds.height + adjustedContentInset.bottom
+                    guard velocity.y > 0 ? contentOffset.y > top + 0.5 : contentOffset.y < bottom - 0.5 else { return false }
+                }
+            }
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
+
+        override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+            if zoomScale > 1 { return MobileFixedZoom.panForAccessibility(direction, in: self) }
+            return super.accessibilityScroll(direction)
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { canvas }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            centerCanvas()
+            if !applying { onZoomChanged?(MobileFixedZoom.clamp(zoomScale)) }
+        }
+
+        private func apply(_ scale: Double) {
+            applying = true
+            setZoomScale(scale, animated: false)
+            centerCanvas()
+            applying = false
+        }
+
+        private func centerCanvas() {
+            let horizontal = max(0, (bounds.width - contentSize.width) / 2)
+            let vertical = max(0, (bounds.height - contentSize.height) / 2)
+            let insets = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical, right: horizontal)
+            if contentInset != insets { contentInset = insets }
+        }
+    }
+}
+
+private struct MobileSearchHitLabel: View {
+    let excerpt: String
+    let location: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(excerpt).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            Text(location).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct MobilePDFSearchResults: View {
+    let term: String
+    let result: MobilePDFSearch.Results?
+    let displayed: Int
+    let onSelect: (MobilePDFSearch.Hit) -> Void
+
+    var body: some View {
+        Group {
+            if !term.isEmpty {
+                if let result {
+                    if result.hits.isEmpty { Text("没有匹配结果").foregroundStyle(.secondary) }
+                    ForEach(Array(result.hits.enumerated()), id: \.element.id) { index, hit in
+                        Button {
+                            onSelect(hit)
+                        } label: {
+                            let location = hit.fromOCR
+                                ? String(localized: "OCR · 第 \(hit.page + 1) 页")
+                                : String(localized: "第 \(hit.page + 1) 页 · 匹配 \(displayed + index + 1)")
+                            MobileSearchHitLabel(excerpt: hit.excerpt, location: location)
+                        }
+                    }
+                } else {
+                    ProgressView("正在查找")
+                }
+            }
+        }
+    }
+}
+
+struct MobilePDFDestination {
+    let id = UUID()
+    let page: Int
+    let bounds: CGRect
+    var searchRange: NSRange? = nil
+    var alignViewport = false
+    var relativeZoom: Double? = nil
+}
+
+struct MobilePDFViewport: Codable, Hashable {
+    let page: Int
+    let bounds: CGRect
+    let searchRange: NSRange?
+    let alignViewport: Bool?
+    let relativeZoom: Double?
+
+    init(_ destination: MobilePDFDestination) {
+        page = destination.page
+        bounds = destination.bounds
+        searchRange = destination.searchRange
+        alignViewport = destination.alignViewport ? true : nil
+        relativeZoom = destination.relativeZoom
+    }
+
+    var destination: MobilePDFDestination? {
+        guard page >= 0, bounds.minX.isFinite, bounds.minY.isFinite, bounds.width.isFinite, bounds.height.isFinite,
+              !bounds.isEmpty else { return nil }
+        return MobilePDFDestination(page: page, bounds: bounds, searchRange: searchRange,
+                                    alignViewport: alignViewport == true, relativeZoom: relativeZoom)
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(page)
+        hasher.combine(bounds.origin.x)
+        hasher.combine(bounds.origin.y)
+        hasher.combine(bounds.size.width)
+        hasher.combine(bounds.size.height)
+        hasher.combine(searchRange)
+        hasher.combine(alignViewport)
+        hasher.combine(relativeZoom)
+    }
+}
+
+@MainActor
+final class MobilePDFNavigator {
+    weak var view: PDFView?
+    var appliedDestination: UUID?
+
+    func fitWidthZoom(page index: Int) -> Double? {
+        guard let view, let document = view.document, view.bounds.width > 0,
+              let page = document.page(at: index) else { return nil }
+        let fit = view.scaleFactorForSizeToFit
+        guard fit.isFinite, fit > 0, view.scaleFactor > 0 else { return nil }
+        var bounds = view.convert(page.bounds(for: view.displayBox), from: page)
+        if view.displayMode == .twoUp,
+           let facing = document.page(at: index.isMultiple(of: 2) ? index + 1 : index - 1) {
+            bounds = bounds.union(view.convert(facing.bounds(for: view.displayBox), from: facing))
+        }
+        let fittedWidth = bounds.width / view.scaleFactor * fit
+        guard fittedWidth.isFinite, fittedWidth > 0 else { return nil }
+        return MobileFixedZoom.clamp(Double(max(1, view.bounds.width / fittedWidth)))
+    }
+
+    func capture(page index: Int, relativeZoom: Double? = nil) -> MobilePDFDestination? {
+        guard let view, let page = view.document?.page(at: index), view.visiblePages.contains(page) else { return nil }
+        let bounds = view.convert(view.bounds, to: page).intersection(page.bounds(for: view.displayBox))
+        guard !bounds.isNull, !bounds.isEmpty else { return nil }
+        return MobilePDFDestination(page: index, bounds: bounds, alignViewport: true, relativeZoom: relativeZoom)
+    }
+}
+
+struct NativePDFPage: UIViewRepresentable {
+    @Environment(\.mobileReaderKeyActions) private var keyActions
+    let document: PDFDocument
+    let index: Int
+    let layout: MobileReaderLayout
+    let zoomRequest: MobileFixedZoom.Request?
+    let onZoomChanged: (Double) -> Void
+    let onPageChanged: (Int) -> Void
+    var highlights: [MobilePDFHighlight] = []
+    var onSelectionChanged: ((String, [MobilePDFHighlight]) -> Void)? = nil
+    var navigator: MobilePDFNavigator? = nil
+    var destination: MobilePDFDestination? = nil
+
+    var displayMode: PDFDisplayMode {
+        switch layout {
+        case .facing: .twoUp
+        case .continuous: .singlePageContinuous
+        default: .singlePage
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> PDFView {
+        let view = FittingPDFView()
+        view.autoScales = true
+        view.displaysAsBook = false
+        context.coordinator.observe(view)
+        view.onResize = { [weak coordinator = context.coordinator] view in
+            coordinator?.refit(view)
+            coordinator?.scheduleStartupDestination(in: view)
+        }
+        return view
+    }
+
+    func updateUIView(_ view: PDFView, context: Context) {
+        (view as? FittingPDFView)?.readerKeyActions = keyActions
+        context.coordinator.onDestinationApplied = { [weak navigator] id in navigator?.appliedDestination = id }
+        if view.document !== document {
+            context.coordinator.startupDestination = destination
+        }
+        context.coordinator.sync(view, document: document, index: index, mode: displayMode, zoomRequest: zoomRequest,
+                                 onZoomChanged: onZoomChanged, onPageChanged: onPageChanged)
+        context.coordinator.onSelectionChanged = onSelectionChanged
+        context.coordinator.showHighlights(highlights, in: view)
+        navigator?.view = view
+        if context.coordinator.startupDestination != nil {
+            context.coordinator.scheduleStartupDestination(in: view)
+        } else if let destination {
+            context.coordinator.navigate(to: destination, in: view)
+        }
+    }
+
+    static func dismantleUIView(_ view: PDFView, coordinator: Coordinator) {
+        coordinator.onSelectionChanged = nil
+        coordinator.clearHighlights()
+    }
+
+    private static func documentScroll(in view: PDFView) -> UIScrollView? {
+        var ancestor = view.documentView?.superview
+        while let candidate = ancestor, !(candidate is UIScrollView) {
+            ancestor = candidate.superview
+        }
+        return ancestor as? UIScrollView
+    }
+
+    final class FittingPDFView: PDFView {
+        var readerKeyActions: MobileReaderKeyActions?
+
+        override var keyCommands: [UIKeyCommand]? {
+            readerKeyActions?.addingCommands(to: super.keyCommands, action: #selector(handleReaderKey(_:)))
+                ?? super.keyCommands
+        }
+
+        @objc private func handleReaderKey(_ command: UIKeyCommand) { readerKeyActions?.perform(command) }
+
+        private var previousSize = CGSize.zero
+        var onResize: ((PDFView) -> Void)?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard bounds.size != previousSize else { return }
+            previousSize = bounds.size
+            onResize?(self)
+        }
+
+        override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+            if displayMode == .singlePage, scaleFactor > scaleFactorForSizeToFit * 1.001,
+               let page = currentPage, let scroll = NativePDFPage.documentScroll(in: self) {
+                let pageBounds = scroll.convert(convert(page.bounds(for: displayBox), from: page), from: self)
+                return MobileFixedZoom.panForAccessibility(direction, in: scroll, restrictingTo: pageBounds)
+            }
+            return super.accessibilityScroll(direction)
+        }
+    }
+
+    final class Coordinator {
+        private var observations: [NSObjectProtocol] = []
+        private var updating = false
+        private var selection: Int?
+        private var mode: PDFDisplayMode?
+        private var appliedZoom: UUID?
+        private var appliedDestination: UUID?
+        var startupDestination: MobilePDFDestination?
+        var onDestinationApplied: ((UUID) -> Void)?
+        private var relativeZoom = 1.0
+        private var fitScale: CGFloat = 0
+        private var publishPending = false
+        private var onZoomChanged: ((Double) -> Void)?
+        private var onPageChanged: ((Int) -> Void)?
+        var onSelectionChanged: ((String, [MobilePDFHighlight]) -> Void)?
+        private weak var highlightedDocument: PDFDocument?
+        private var highlights: [MobilePDFHighlight] = []
+        private var overlays: [(PDFPage, PDFAnnotation)] = []
+
+        deinit {
+            for observation in observations { NotificationCenter.default.removeObserver(observation) }
+        }
+
+        func observe(_ view: PDFView) {
+            let notifications = NotificationCenter.default
+            observations.append(notifications.addObserver(forName: .PDFViewPageChanged, object: view, queue: .main) { [weak self, weak view] _ in
+                guard let self, let view, !updating, startupDestination == nil, mode == .singlePageContinuous,
+                      let page = view.currentPage, let document = view.document else { return }
+                let index = document.index(for: page)
+                guard document.page(at: index) != nil, index != selection else { return }
+                selection = index
+                onPageChanged?(index)
+            })
+            observations.append(notifications.addObserver(forName: .PDFViewSelectionChanged, object: view, queue: .main) { [weak self, weak view] _ in
+                DispatchQueue.main.async { [weak self, weak view] in
+                    guard let self, let callback = onSelectionChanged else { return }
+                    guard let view, let selection = view.currentSelection, let document = view.document else {
+                        callback("", [])
+                        return
+                    }
+                    let text = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    callback(text, MobilePDFHighlight.capture(selection, in: document))
+                }
+            })
+            observations.append(notifications.addObserver(forName: .PDFViewScaleChanged, object: view, queue: .main) { [weak self, weak view] _ in
+                guard let self, let view, !updating, fitScale > 0 else { return }
+                relativeZoom = MobileFixedZoom.clamp(Double(view.scaleFactor / fitScale))
+                publishZoom()
+            })
+        }
+
+        func scheduleStartupDestination(in view: PDFView) {
+            guard startupDestination != nil else { return }
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view, let destination = startupDestination, !view.bounds.isEmpty else { return }
+                view.layoutIfNeeded()
+                if let page = view.document?.page(at: destination.page) {
+                    updating = true
+                    view.go(to: page)
+                    updating = false
+                }
+                navigate(to: destination, in: view)
+                startupDestination = nil
+            }
+        }
+
+        @discardableResult
+        func navigate(to destination: MobilePDFDestination, in view: PDFView) -> Bool {
+            guard appliedDestination != destination.id, !view.bounds.isEmpty,
+                  let page = view.document?.page(at: destination.page) else { return false }
+            let bounds = destination.bounds.intersection(page.bounds(for: view.displayBox))
+            guard !bounds.isNull, !bounds.isEmpty else { return false }
+            appliedDestination = destination.id
+            updating = true
+            defer { updating = false }
+            let searchSelection = destination.searchRange.flatMap { range -> PDFSelection? in
+                guard range.location >= 0, range.length > 0, range.location <= page.numberOfCharacters,
+                      range.length <= page.numberOfCharacters - range.location else { return nil }
+                return page.selection(for: range)
+            }
+            searchSelection?.color = UIColor.systemTeal.withAlphaComponent(0.42)
+            view.highlightedSelections = searchSelection.map { [$0] }
+            if !destination.alignViewport || !alignViewport(bounds, page: page, in: view) {
+                view.go(to: bounds, on: page)
+            }
+            onDestinationApplied?(destination.id)
+            return true
+        }
+
+        private func alignViewport(_ bounds: CGRect, page: PDFPage, in view: PDFView) -> Bool {
+            guard let scroll = NativePDFPage.documentScroll(in: view) else { return false }
+            view.layoutIfNeeded()
+            let target = scroll.convert(view.convert(bounds, from: page), from: view)
+            let inset = scroll.adjustedContentInset
+            let maximumY = max(-inset.top, scroll.contentSize.height - scroll.bounds.height + inset.bottom)
+            let maximumX = max(-inset.left, scroll.contentSize.width - scroll.bounds.width + inset.right)
+            let x = target.width < scroll.bounds.width - inset.left - inset.right - 1
+                ? scroll.contentOffset.x : min(maximumX, max(-inset.left, target.minX - inset.left))
+            let y = min(maximumY, max(-inset.top, target.minY - inset.top))
+            scroll.setContentOffset(CGPoint(x: x, y: y), animated: false)
+            return true
+        }
+
+        func clearHighlights() {
+            for (page, overlay) in overlays { page.removeAnnotation(overlay) }
+            overlays.removeAll()
+            highlightedDocument = nil
+            highlights = []
+        }
+
+        func showHighlights(_ marks: [MobilePDFHighlight], in view: PDFView) {
+            guard let document = view.document,
+                  highlightedDocument !== document || highlights != marks else { return }
+            clearHighlights()
+            highlights = marks
+            highlightedDocument = document
+            for mark in marks {
+                guard let page = document.page(at: mark.page) else { continue }
+                for region in mark.regions where region.isValid {
+                    let bounds = region.bounds.intersection(page.bounds(for: .cropBox))
+                    guard !bounds.isNull, !bounds.isEmpty else { continue }
+                    let style = mark.style ?? .amber
+                    let overlay = PDFAnnotation(bounds: bounds, forType: style == .underline ? .underline : .highlight,
+                                                withProperties: nil)
+                    switch style {
+                    case .amber: overlay.color = UIColor(red: 1, green: 0.78, blue: 0.21, alpha: 0.55)
+                    case .mint: overlay.color = UIColor.systemMint.withAlphaComponent(0.5)
+                    case .lavender: overlay.color = UIColor.systemPurple.withAlphaComponent(0.37)
+                    case .underline: overlay.color = UIColor.systemBlue
+                    }
+                    overlay.shouldPrint = false
+                    page.addAnnotation(overlay)
+                    overlays.append((page, overlay))
+                }
+            }
+            view.clearSelection()
+        }
+
+        private func publishZoom() {
+            guard !publishPending else { return }
+            publishPending = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                publishPending = false
+                onZoomChanged?(relativeZoom)
+            }
+        }
+
+        func refit(_ view: PDFView) {
+            guard !updating, view.document != nil else { return }
+            updating = true
+            defer { updating = false }
+            applyZoom(view, updateFit: true)
+        }
+
+        private func applyZoom(_ view: PDFView, updateFit: Bool) {
+            if updateFit || fitScale == 0 {
+                let sizeToFit = view.scaleFactorForSizeToFit
+                guard sizeToFit.isFinite, sizeToFit > 0 else { return }
+                fitScale = sizeToFit
+            }
+            view.autoScales = false
+            let minimum = fitScale * MobileFixedZoom.range.lowerBound
+            let maximum = fitScale * MobileFixedZoom.range.upperBound
+            // Assign the expanding bound first so neither setter temporarily crosses the other.
+            if minimum > view.maxScaleFactor {
+                view.maxScaleFactor = maximum
+                view.minScaleFactor = minimum
+            } else {
+                view.minScaleFactor = minimum
+                view.maxScaleFactor = maximum
+            }
+            let target = fitScale * relativeZoom
+            if abs(view.scaleFactor - target) > 0.0001 { view.scaleFactor = target }
+            publishZoom()
+        }
+
+        func sync(_ view: PDFView, document: PDFDocument, index: Int, mode: PDFDisplayMode,
+                  zoomRequest: MobileFixedZoom.Request? = nil, onZoomChanged: ((Double) -> Void)? = nil,
+                  onPageChanged: @escaping (Int) -> Void) {
+            self.onPageChanged = onPageChanged
+            self.onZoomChanged = onZoomChanged
+            let changedDocument = view.document !== document
+            let changedMode = self.mode != mode
+            let changedPage = selection != index
+            let changedZoom = zoomRequest != nil && appliedZoom != zoomRequest?.id
+            guard changedDocument || changedMode || changedPage || changedZoom else { return }
+            updating = true
+            defer { updating = false }
+            self.mode = mode
+            selection = index
+            if changedDocument {
+                relativeZoom = 1
+                fitScale = 0
+                view.document = document
+            }
+            if changedMode { view.displayMode = mode }
+            if changedZoom, let zoomRequest {
+                appliedZoom = zoomRequest.id
+                relativeZoom = MobileFixedZoom.clamp(zoomRequest.relative)
+            }
+            let updateFit = changedDocument || changedMode || changedPage
+            if changedDocument || changedPage { view.highlightedSelections = nil }
+            if updateFit, let page = document.page(at: index) { view.go(to: page) }
+            applyZoom(view, updateFit: updateFit)
+            if updateFit, let page = document.page(at: index) { view.go(to: page) }
+        }
+    }
+}
+
+private struct MobileCollectionsView: View {
+    @EnvironmentObject private var library: MobileLibrary
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var editing = false
+    @State private var editingID: UUID?
+    @State private var name = ""
+    @State private var pendingRemoval: MobileCollection?
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Button("新建书架", systemImage: "folder.badge.plus") { edit(nil) }
+                ForEach(library.collections) { shelf in
+                    HStack {
+                        Button { edit(shelf) } label: {
+                            LabeledContent {
+                                Text("\(shelf.bookIDs.count) 本")
+                            } label: {
+                                Text(shelf.name)
+                            }
+                        }
+                        NavigationLink {
+                            MobileCollectionMembersView(shelf: shelf)
+                        } label: {
+                            Label("编辑书架成员", systemImage: "checklist")
+                                .labelStyle(.iconOnly)
+                        }
+                        if horizontalSizeClass == .regular {
+                            Button("删除", systemImage: "trash", role: .destructive) { pendingRemoval = shelf }
+                                .labelStyle(.iconOnly)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("删除", role: .destructive) { pendingRemoval = shelf }
+                    }
+                }
+            }
+            .navigationTitle("管理书架")
+            .toolbar { Button("完成") { dismiss() } }
+            .alert(editingID == nil ? String(localized: "新建书架") : String(localized: "重命名书架"), isPresented: $editing) {
+                TextField("书架名称", text: $name)
+                Button("取消", role: .cancel) {}
+                Button("保存") {
+                    do { try library.saveCollection(named: name, id: editingID) }
+                    catch { self.error = error.localizedDescription }
+                }
+            }
+            .confirmationDialog("删除书架", isPresented: Binding(
+                get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
+            ), titleVisibility: .visible, presenting: pendingRemoval) { shelf in
+                Button("删除「\(shelf.name)」", role: .destructive) { library.removeCollection(shelf.id) }
+            } message: { _ in
+                Text("书籍会保留在书库中。")
+            }
+            .alert("无法保存书架", isPresented: Binding(
+                get: { error != nil }, set: { if !$0 { error = nil } }
+            )) {
+                Button("好", role: .cancel) {}
+            } message: { Text(error ?? "") }
+        }
+    }
+
+    private func edit(_ shelf: MobileCollection?) {
+        editingID = shelf?.id
+        name = shelf?.name ?? ""
+        editing = true
+    }
+}
+
+
+private struct MobileCollectionMembersView: View {
+    @EnvironmentObject private var library: MobileLibrary
+    @Environment(\.dismiss) private var dismiss
+    let shelf: MobileCollection
+    @State private var selected: Set<String>
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
+    @State private var error: String?
+
+    init(shelf: MobileCollection) {
+        self.shelf = shelf
+        _selected = State(initialValue: shelf.bookIDs)
+    }
+
+    private var matchingBooks: [MobileBook] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return library.books.filter { $0.matchesShelfSearch(term) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    var body: some View {
+        let results = matchingBooks
+        List(results) { book in
+            Toggle(isOn: Binding(
+                get: { selected.contains(book.id) },
+                set: { included in
+                    if included { selected.insert(book.id) } else { selected.remove(book.id) }
+                }
+            )) {
+                VStack(alignment: .leading) {
+                    Text(book.title)
+                    if !book.author.isEmpty { Text(book.author).font(.caption).foregroundStyle(.secondary) }
+                }
+            }
+        }
+        .overlay {
+            if results.isEmpty {
+                Text(library.books.isEmpty ? "暂无书籍" : "没有匹配的书籍")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField("搜索书名或作者", text: $query)
+                    .focused($searchFocused)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { searchFocused = false }
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Label("清除搜索", systemImage: "xmark.circle.fill")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal)
+            .frame(minHeight: 48)
+            .background(.bar)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle(shelf.name)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("保存") {
+                    do {
+                        try library.updateCollectionMembers(shelf.id, adding: selected.subtracting(shelf.bookIDs),
+                                                            removing: shelf.bookIDs.subtracting(selected))
+                        dismiss()
+                    } catch {
+                        self.error = error.localizedDescription
+                    }
+                }
+                .disabled(selected == shelf.bookIDs)
+            }
+        }
+        .alert("无法保存书架", isPresented: Binding(
+            get: { error != nil }, set: { if !$0 { error = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: { Text(error ?? "") }
+    }
+}

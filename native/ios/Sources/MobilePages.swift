@@ -1,0 +1,797 @@
+import Foundation
+import PDFKit
+
+struct MobilePage: Hashable {
+    let chapter: Int
+    let range: NSRange
+    let title: String
+
+    func supplementalTitle(in document: ReaderDocument) -> String? {
+        guard !title.isEmpty else { return nil }
+        guard document.format == .epub, range.length > 0 else { return title }
+        let source = document.chapters[chapter].text.drop(while: \.isWhitespace)
+        let firstLine = source.split(maxSplits: 1, whereSeparator: \.isNewline).first?
+            .trimmingCharacters(in: .whitespaces)
+        return firstLine == title.trimmingCharacters(in: .whitespaces) ? nil : title
+    }
+}
+
+struct MobileInlineLink: Hashable {
+    enum Destination: Hashable {
+        case location(ReadingPosition)
+        case footnote(String)
+    }
+
+    let range: NSRange
+    let destination: Destination
+}
+
+enum MobileReadingBlock {
+    case text(NSRange)
+    case illustration(ReaderIllustration)
+}
+
+struct MobileParagraphDirections {
+    private let paragraphs: [ReaderParagraphDirectionSpan]
+    private static let rtlLetters: CharacterSet = {
+        var letters = CharacterSet(charactersIn: "\u{0590}"..<"\u{0900}")
+        letters.formUnion(CharacterSet(charactersIn: "\u{FB1D}"..<"\u{FE00}"))
+        letters.formUnion(CharacterSet(charactersIn: "\u{FE70}"..<"\u{FF00}"))
+        letters.formUnion(CharacterSet(charactersIn: "\u{10840}"..<"\u{11000}"))
+        letters.formUnion(CharacterSet(charactersIn: "\u{1E800}"..<"\u{1EF00}"))
+        letters.formIntersection(.letters)
+        letters.insert(charactersIn: "\u{061C}\u{200F}")
+        return letters
+    }()
+    private static let strongLetters = CharacterSet.letters.union(CharacterSet(charactersIn: "\u{200E}\u{200F}\u{061C}"))
+
+    init(source: NSString, authored: [ReaderParagraphDirectionSpan], through end: Int) {
+        let coverage = NSRange(0..<min(source.length, end))
+        var spans: [ReaderParagraphDirectionSpan] = []
+        var authoredIndex = 0
+        if coverage.length > 0,
+           !authored.isEmpty || source.rangeOfCharacter(from: Self.rtlLetters, range: coverage).location != NSNotFound {
+            source.enumerateSubstrings(in: coverage, options: [.byParagraphs, .substringNotRequired]) { _, content, paragraph, stop in
+                if Task.isCancelled { stop.pointee = true; return }
+                while authoredIndex < authored.count, NSMaxRange(authored[authoredIndex].range) <= content.location {
+                    authoredIndex += 1
+                }
+                if authoredIndex < authored.count,
+                   NSIntersectionRange(authored[authoredIndex].range, content).length > 0 {
+                    spans.append(.init(range: NSIntersectionRange(coverage, paragraph), direction: authored[authoredIndex].direction))
+                } else {
+                    let first = source.rangeOfCharacter(from: Self.strongLetters, range: content)
+                    if first.location != NSNotFound,
+                       source.rangeOfCharacter(from: Self.rtlLetters, range: first).location != NSNotFound {
+                        spans.append(.init(range: NSIntersectionRange(coverage, paragraph), direction: .rightToLeft))
+                    }
+                }
+            }
+        }
+        paragraphs = spans
+    }
+
+    var isEmpty: Bool { paragraphs.isEmpty }
+
+    func relativeSpans(in source: NSRange) -> [ReaderParagraphDirectionSpan] {
+        var low = 0
+        var high = paragraphs.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            if NSMaxRange(paragraphs[middle].range) <= source.location { low = middle + 1 }
+            else { high = middle }
+        }
+        return paragraphs[low...].prefix { $0.range.location < NSMaxRange(source) }.compactMap { $0.relative(to: source) }
+    }
+}
+
+struct MobileSearchCursor: Equatable {
+    let index: Int
+    let offset: Int
+}
+
+struct MobileTextSearchMatch: Equatable {
+    let chapter: Int
+    let range: NSRange
+
+    func range(in page: MobilePage) -> NSRange? {
+        guard chapter == page.chapter else { return nil }
+        let visible = NSIntersectionRange(range, page.range)
+        guard visible.length > 0 else { return nil }
+        return NSRange(location: visible.location - page.range.location, length: visible.length)
+    }
+}
+
+struct MobilePages {
+    let entries: [MobilePage]
+    private let facingSpreads: [Range<Int>]
+    let measuredChapters: Set<Int>
+    let measuredVerticalChapters: Set<Int>
+    let paragraphDirections: [Int: MobileParagraphDirections]
+
+    init(measuredText: [MobilePage], measuredChapters: Set<Int> = [],
+         measuredVerticalChapters: Set<Int> = [],
+         paragraphDirections: [Int: MobileParagraphDirections] = [:], chapterBoundedSpreads: Bool = false) {
+        entries = measuredText
+        facingSpreads = measuredVerticalChapters.isEmpty && !chapterBoundedSpreads ? [] : Self.chapterSpreads(in: measuredText)
+        self.measuredChapters = measuredChapters
+        self.measuredVerticalChapters = measuredVerticalChapters
+        self.paragraphDirections = paragraphDirections
+    }
+
+    init(_ document: ReaderDocument, maximumPages: Int = .max) {
+        var built: [MobilePage] = []
+        var directions: [Int: MobileParagraphDirections] = [:]
+        for (chapter, item) in document.chapters.enumerated() {
+            if built.count >= maximumPages || Task.isCancelled { break }
+            let source = item.text as NSString
+            if document.format.hasPDFPages || document.fixedLayout || source.length == 0 {
+                built.append(MobilePage(chapter: chapter, range: NSRange(location: 0, length: source.length),
+                                        title: item.title))
+                continue
+            }
+
+            let verticalRuns = item.writingMode == .horizontal ? [] : Self.verticalRuns(in: item)
+            var runIndex = 0
+            var start = 0
+            while start < source.length && built.count < maximumPages && !Task.isCancelled {
+                let limit = min(start + 1400, source.length)
+                var end = limit
+                if limit < source.length {
+                    let line = source.range(of: "\n", options: .backwards, range: NSRange(start + 700..<limit))
+                    if line.location != NSNotFound { end = NSMaxRange(line) }
+                    else {
+                        let character = source.rangeOfComposedCharacterSequence(at: limit)
+                        end = character.location > start ? character.location : NSMaxRange(character)
+                    }
+                }
+                while runIndex < verticalRuns.count, NSMaxRange(verticalRuns[runIndex]) <= end {
+                    runIndex += 1
+                }
+                if runIndex < verticalRuns.count {
+                    let run = verticalRuns[runIndex]
+                    if run.location < end {
+                        // Keep the annotated text together without changing its chapter offsets.
+                        end = run.location > start ? run.location : NSMaxRange(run)
+                    }
+                }
+                built.append(MobilePage(chapter: chapter, range: NSRange(start..<end),
+                                        title: start == 0 ? item.title : ""))
+                start = end
+            }
+            if item.writingMode == .horizontal && (document.format == .txt || document.format == .epub) {
+                let paragraphs = MobileParagraphDirections(source: source, authored: item.paragraphDirections, through: start)
+                if !paragraphs.isEmpty { directions[chapter] = paragraphs }
+            }
+        }
+        entries = built
+        measuredChapters = []
+        measuredVerticalChapters = []
+        paragraphDirections = directions
+        var spreads: [Range<Int>] = []
+        let first: ReaderFixedPage.Side = document.rightToLeft ? .right : .left
+        let second: ReaderFixedPage.Side = document.rightToLeft ? .left : .right
+        var index = 0
+        while index < document.fixedPages.count {
+            let page = document.fixedPages[index]
+            var count = 1
+            if page.allowsSpread, page.side == .automatic || page.side == first,
+               document.fixedPages.indices.contains(index + 1) {
+                let next = document.fixedPages[index + 1]
+                if next.allowsSpread, next.side == .automatic || next.side == second { count = 2 }
+            }
+            spreads.append(index..<(index + count))
+            index += count
+        }
+        facingSpreads = document.hasAuthoredReadingFlow ? Self.chapterSpreads(in: built) : spreads
+    }
+
+    func replacingVerticalChapters(_ measured: [Int: [NSRange]], in document: ReaderDocument) -> Self {
+        guard !measured.isEmpty else { return self }
+        var combined: [MobilePage] = []
+        for entry in entries {
+            guard let replacements = measured[entry.chapter] else {
+                combined.append(entry)
+                continue
+            }
+            if entry.range.location == 0 {
+                let title = document.chapters[entry.chapter].title
+                combined.append(contentsOf: replacements.map { range in
+                    MobilePage(chapter: entry.chapter, range: range, title: range.location == 0 ? title : "")
+                })
+            }
+        }
+        return Self(measuredText: combined, measuredChapters: measuredChapters,
+                    measuredVerticalChapters: Set(measured.keys), paragraphDirections: paragraphDirections)
+    }
+
+    private static func verticalRuns(in chapter: ReaderChapter) -> [NSRange] {
+        let ordered = (chapter.ruby.map(\.range) + chapter.uprightRuns).sorted { $0.location < $1.location }
+        var runs: [NSRange] = []
+        for range in ordered where range.length > 0 {
+            if let last = runs.last, range.location < NSMaxRange(last) {
+                runs[runs.count - 1] = NSUnionRange(last, range)
+            } else {
+                runs.append(range)
+            }
+        }
+        // Extremely long annotations cannot fit in the ordinary page window.
+        return runs.filter { $0.length <= 1400 }
+    }
+
+    func visible(_ layout: MobileReaderLayout, from index: Int) -> Range<Int> {
+        if layout == .facing, let spread = facingSpreadIndex(containing: index) { return facingSpreads[spread] }
+        return layout.visiblePages(from: index, count: entries.count)
+    }
+
+    func turn(_ layout: MobileReaderLayout, from index: Int, direction: Int) -> Int {
+        guard layout == .facing,
+              let current = facingSpreadIndex(containing: index) else {
+            return layout.turn(from: index, direction: direction, count: entries.count)
+        }
+        let next = current + direction
+        return facingSpreads.indices.contains(next) ? facingSpreads[next].lowerBound : index
+    }
+
+    private static func chapterSpreads(in entries: [MobilePage]) -> [Range<Int>] {
+        var ranges: [Range<Int>] = []
+        var first = 0
+        while first < entries.count {
+            let next = first + 1
+            let pairs = entries.indices.contains(next) && entries[next].chapter == entries[first].chapter
+            let end = pairs ? next + 1 : next
+            ranges.append(first..<end)
+            first = end
+        }
+        return ranges
+    }
+
+    private func facingSpreadIndex(containing page: Int) -> Int? {
+        var low = 0
+        var high = facingSpreads.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if facingSpreads[mid].upperBound <= page { low = mid + 1 } else { high = mid }
+        }
+        return facingSpreads.indices.contains(low) && facingSpreads[low].contains(page) ? low : nil
+    }
+
+    func index(chapter: Int, offset: Int = 0) -> Int? {
+        // Both builders emit pages in chapter and source-offset order.
+        var lower = 0
+        var upper = entries.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            let entry = entries[middle]
+            if entry.chapter < chapter || (entry.chapter == chapter && entry.range.location <= offset) {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        guard lower > 0, entries[lower - 1].chapter == chapter else { return nil }
+        return lower - 1
+    }
+
+    func pageRange(for highlight: MobileTextHighlight) -> ClosedRange<Int>? {
+        let length = highlight.quote.utf16.count
+        guard length > 0, highlight.offset >= 0 else { return nil }
+        let (last, overflow) = highlight.offset.addingReportingOverflow(length - 1)
+        guard !overflow,
+              let firstPage = index(chapter: highlight.chapter, offset: highlight.offset),
+              let lastPage = index(chapter: highlight.chapter, offset: last),
+              NSLocationInRange(highlight.offset, entries[firstPage].range),
+              NSLocationInRange(last, entries[lastPage].range) else { return nil }
+        return firstPage...lastPage
+    }
+
+    func readingBlocks(at entry: MobilePage, in document: ReaderDocument) -> [MobileReadingBlock] {
+        let chapter = document.chapters[entry.chapter]
+        guard !chapter.illustrations.isEmpty else { return [.text(entry.range)] }
+        let source = chapter.text as NSString
+        let upper = NSMaxRange(entry.range)
+        var cursor = entry.range.location
+        var blocks: [MobileReadingBlock] = []
+        for image in chapter.illustrations {
+            let offset = min(image.offset, source.length)
+            guard offset >= entry.range.location, offset < upper || (offset == upper && upper == source.length) else {
+                continue
+            }
+            if offset > cursor { blocks.append(.text(NSRange(cursor..<offset))) }
+            blocks.append(.illustration(image))
+            let placeholder = offset < source.length && source.character(at: offset) == 0xfffc
+            cursor = max(cursor, offset + (placeholder ? 1 : 0))
+        }
+        if cursor < upper { blocks.append(.text(NSRange(cursor..<upper))) }
+        return blocks.isEmpty ? [.text(entry.range)] : blocks
+    }
+
+    func links(at index: Int, in document: ReaderDocument) -> [MobileInlineLink] {
+        guard document.format == .epub, entries.indices.contains(index) else { return [] }
+        return Self.links(in: entries[index], document: document)
+    }
+
+    static func links(in entry: MobilePage, document: ReaderDocument) -> [MobileInlineLink] {
+        let chapter = document.chapters[entry.chapter]
+        return chapter.links.compactMap { link in
+            let visible = NSIntersectionRange(link.range, entry.range)
+            guard visible.length > 0 else { return nil }
+            let destination: MobileInlineLink.Destination
+            if let note = link.footnote, !note.isEmpty { destination = .footnote(note) }
+            else if let target = document.epubLocation(from: chapter.id, href: link.href) {
+                destination = .location(ReadingPosition(chapter: target.chapter, offset: target.offset))
+            } else { return nil }
+            return MobileInlineLink(range: NSRange(location: visible.location - entry.range.location, length: visible.length),
+                                    destination: destination)
+        }
+    }
+
+    func printedPageLabels(in visible: Range<Int>, document: ReaderDocument) -> [String] {
+        guard !document.printedPages.isEmpty, entries.indices.contains(visible.lowerBound),
+              let last = visible.last, entries.indices.contains(last) else { return [] }
+        let first = entries[visible.lowerBound]
+        let end = entries[last]
+        let upperOffset = max(end.range.location, NSMaxRange(end.range) - 1)
+        var seen = Set<String>()
+        return document.printedPages.compactMap { printed in
+            guard (printed.chapter, printed.offset) >= (first.chapter, first.range.location),
+                  (printed.chapter, printed.offset) <= (end.chapter, upperOffset),
+                  seen.insert(printed.label).inserted else { return nil }
+            return printed.label
+        }
+    }
+
+    func currentPrintedPage(at index: Int, anchor: ReadingPosition?, document: ReaderDocument) -> ReaderPrintedPage? {
+        guard entries.indices.contains(index) else { return nil }
+        let entry = entries[index]
+        let offset = anchor.flatMap {
+            $0.chapter == entry.chapter && NSLocationInRange($0.offset, entry.range) ? $0.offset : nil
+        } ?? entry.range.location
+        return document.printedPages.lazy
+            .filter { ($0.chapter, $0.offset) <= (entry.chapter, offset) }
+            .max { ($0.chapter, $0.offset) < ($1.chapter, $1.offset) }
+    }
+
+    func currentSection(at index: Int, in document: ReaderDocument, anchor: ReadingPosition? = nil) -> ReaderContentsItem? {
+        guard entries.indices.contains(index) else { return nil }
+        let entry = entries[index]
+        let finalOffset: Int
+        if document.chapters[entry.chapter].writingMode == .horizontal {
+            finalOffset = max(entry.range.location, NSMaxRange(entry.range) - 1)
+        } else {
+            finalOffset = anchor.flatMap {
+                $0.chapter == entry.chapter && NSLocationInRange($0.offset, entry.range) ? $0.offset : nil
+            } ?? entry.range.location
+        }
+        return document.contents.lazy
+            .filter { ($0.chapter, $0.offset) <= (entry.chapter, finalOffset) }
+            .max { ($0.chapter, $0.offset) < ($1.chapter, $1.offset) }
+    }
+
+    struct SearchHit: Identifiable {
+        let index: Int
+        let isOCR: Bool
+        let anchor: ReadingPosition?
+        let excerpt: String
+        let match: MobileTextSearchMatch?
+        var id: String { "\(index):\(anchor?.offset ?? -1)" }
+    }
+
+    struct SearchBatch {
+        let hits: [SearchHit]
+        let next: MobileSearchCursor?
+    }
+
+    func search(_ query: String, in document: ReaderDocument, recognizedPages: [Int: String]) -> [SearchHit] {
+        searchBatch(query, in: document, recognizedPages: recognizedPages, start: nil, limit: .max).hits
+    }
+
+    func searchBatch(_ query: String, in document: ReaderDocument, recognizedPages: [Int: String],
+                     start: MobileSearchCursor?, limit: Int = MobilePDFSearch.limit) -> SearchBatch {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return SearchBatch(hits: [], next: nil) }
+        var hits: [SearchHit] = []
+        var chapter: Int?
+        var source: NSString = ""
+        // Foundation matches canonically equivalent spellings at their original source length.
+        let lookahead = term.decomposedStringWithCanonicalMapping.utf16.count - 1
+        for index in (start?.index ?? 0)..<entries.count {
+            guard !Task.isCancelled else { break }
+            let entry = entries[index]
+            if entry.chapter != chapter {
+                chapter = entry.chapter
+                source = document.chapters[entry.chapter].text as NSString
+            }
+            let end = NSMaxRange(entry.range)
+            let tentativeEnd = end + min(lookahead, source.length - end)
+            let searchEnd = tentativeEnd > end && tentativeEnd < source.length
+                ? NSMaxRange(source.rangeOfComposedCharacterSequence(at: tentativeEnd - 1))
+                : tentativeEnd
+            func find(from offset: Int) -> NSRange {
+                source.range(of: term, options: .caseInsensitive, range: NSRange(offset..<searchEnd), locale: .current)
+            }
+            let first = find(from: entry.range.location)
+            if first.location != NSNotFound && NSLocationInRange(first.location, entry.range) {
+                let resume = start.flatMap { $0.index == index ? $0.offset : nil } ?? first.location
+                var match = resume > first.location ? find(from: resume) : first
+                while !Task.isCancelled && match.length > 0 && NSLocationInRange(match.location, entry.range) {
+                    if hits.count == limit {
+                        return SearchBatch(hits: hits, next: MobileSearchCursor(index: index, offset: match.location))
+                    }
+                    let anchor = ReadingPosition(chapter: entry.chapter, offset: match.location)
+                    hits.append(SearchHit(index: index, isOCR: false, anchor: anchor,
+                                          excerpt: searchExcerpt(source, around: match, startingAt: entry.range.location),
+                                          match: document.fixedLayout ? nil
+                                              : MobileTextSearchMatch(chapter: entry.chapter, range: match)))
+                    match = find(from: NSMaxRange(match))
+                }
+            } else if let recognized = recognizedPages[entry.chapter],
+                      let range = recognized.range(of: term, options: .caseInsensitive, locale: .current) {
+                if hits.count == limit {
+                    return SearchBatch(hits: hits, next: MobileSearchCursor(index: index, offset: entry.range.location))
+                }
+                hits.append(SearchHit(index: index, isOCR: true, anchor: nil,
+                                      excerpt: searchExcerpt(recognized as NSString, around: NSRange(range, in: recognized)),
+                                      match: nil))
+            }
+        }
+        return SearchBatch(hits: hits, next: nil)
+    }
+
+    func text(at index: Int, in document: ReaderDocument) -> String {
+        let entry = entries[index]
+        return (document.chapters[entry.chapter].text as NSString).substring(with: entry.range)
+    }
+}
+
+enum MobilePDFSearch {
+    struct Hit: Identifiable {
+        let page: Int
+        let excerpt: String
+        let range: NSRange?
+        let bounds: CGRect?
+        var fromOCR: Bool { range == nil }
+        var id: String { "\(page):\(range?.location ?? -1)" }
+    }
+
+    struct Results {
+        let hits: [Hit]
+        var next: MobileSearchCursor? = nil
+    }
+
+    static let limit = 250
+
+    static func find(_ query: String, in document: PDFDocument, recognizedPages: [Int: String],
+                     after cursor: MobileSearchCursor? = nil) -> Results {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return Results(hits: []) }
+        var hits: [Hit] = []
+        for index in (cursor?.index ?? 0)..<document.pageCount {
+            guard !Task.isCancelled else { break }
+            guard let page = document.page(at: index) else { continue }
+            let text = (page.string ?? "") as NSString
+            var start = cursor.flatMap { $0.index == index ? $0.offset : nil } ?? 0
+            var foundText = start > 0
+            while start < text.length && !Task.isCancelled {
+                let match = text.range(of: term, options: .caseInsensitive,
+                                       range: NSRange(start..<text.length), locale: .current)
+                guard match.location != NSNotFound, match.length > 0 else { break }
+                if hits.count == limit {
+                    return Results(hits: hits, next: MobileSearchCursor(index: index, offset: match.location))
+                }
+                let selection = page.selection(for: match)
+                let firstLine = selection?.selectionsByLine().first ?? selection
+                let bounds = firstLine?.bounds(for: page).intersection(page.bounds(for: .cropBox))
+                hits.append(Hit(page: index, excerpt: searchExcerpt(text, around: match), range: match,
+                                bounds: bounds.flatMap { !$0.isNull && !$0.isEmpty ? $0 : nil }))
+                foundText = true
+                start = NSMaxRange(match)
+            }
+            if !foundText, let original = recognizedPages[index] {
+                let ocr = original as NSString
+                let match = ocr.range(of: term, options: .caseInsensitive, range: NSRange(0..<ocr.length), locale: .current)
+                if match.location != NSNotFound {
+                    if hits.count == limit { return Results(hits: hits, next: MobileSearchCursor(index: index, offset: 0)) }
+                    hits.append(Hit(page: index, excerpt: searchExcerpt(ocr, around: match), range: nil, bounds: nil))
+                }
+            }
+        }
+        return Results(hits: hits)
+    }
+
+}
+
+private func searchExcerpt(_ text: NSString, around match: NSRange, startingAt lowerBound: Int = 0) -> String {
+    let start = max(lowerBound, match.location - 24)
+    let end = min(text.length, NSMaxRange(match) + 36)
+    let range = text.rangeOfComposedCharacterSequences(for: NSRange(start..<end))
+    return text.substring(with: range).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+}
+
+struct MobileTXTAnchorMigration {
+    let source: ReaderDocument
+    let target: ReaderDocument
+    let sourcePages: MobilePages
+    let targetPages: MobilePages
+
+    func anchor(_ old: ReadingPosition) -> ReadingPosition {
+        guard old.chapter == 0 else { return old }
+        return ReadingPosition(chapter: 0, offset: offset(old.offset))
+    }
+
+    private func offset(_ value: Int, roundUp: Bool = false) -> Int {
+        ReaderTextEncoding.remapOffset(value, from: source.chapters[0].text, encoding: source.textEncoding,
+                                       to: target.chapters[0].text, encoding: target.textEncoding, roundUp: roundUp)
+    }
+
+    func remap(_ book: MobileBook, encoding: ReaderTextEncoding, position: ReadingPosition, page: Int) throws -> MobileBook {
+        var replacement = book
+        replacement.textEncodingOverride = encoding == .automatic ? nil : encoding
+        replacement.sourcePosition = position
+        replacement.location = page
+        if source.textEncoding == target.textEncoding { return replacement }
+
+        replacement.marks = book.marks?.map {
+            var mark = $0
+            if mark.chapter == 0 { mark.offset = offset(mark.offset) }
+            return mark
+        }
+        let before = source.chapters[0].text as NSString
+        let after = target.chapters[0].text as NSString
+        replacement.highlights = try book.highlights?.map {
+            var highlight = $0
+            let length = highlight.quote.utf16.count
+            guard highlight.chapter == 0, highlight.offset >= 0, highlight.offset <= before.length,
+                  length <= before.length - highlight.offset,
+                  before.substring(with: NSRange(location: highlight.offset, length: length)) == highlight.quote else {
+                throw LibraryError.readingExchange("现有高亮无法确认原文位置")
+            }
+            let start = offset(highlight.offset)
+            let end = offset(highlight.offset + length, roundUp: true)
+            guard start < end, end <= after.length else { throw LibraryError.readingExchange("高亮无法映射到新编码") }
+            highlight.offset = start
+            highlight.quote = after.substring(with: NSRange(start..<end))
+            return highlight
+        }
+        replacement.rereads = book.rereads?.map {
+            var round = $0
+            let original = round.previousAnchor ?? round.previousPage.flatMap { page in
+                sourcePages.entries.indices.contains(page)
+                    ? ReadingPosition(chapter: 0, offset: sourcePages.entries[page].range.location) : nil
+            }
+            if let original {
+                let mapped = anchor(original)
+                round.previousAnchor = mapped
+                round.previousPage = targetPages.index(chapter: mapped.chapter, offset: mapped.offset)
+                round.previousViewport = nil
+            }
+            return round
+        }
+        return replacement
+    }
+}
+
+enum MobileReaderLayout: String, Codable, CaseIterable, Identifiable {
+    case automatic = "自动", single = "单页", facing = "双页", continuous = "连续滚动"
+
+    var id: Self { self }
+
+    static func resolve(_ preferred: Self, width: CGFloat) -> Self {
+        if preferred == .automatic { return width >= 760 ? .facing : .single }
+        if preferred == .facing && width < 680 { return .single }
+        return preferred
+    }
+
+    func edgeTurn(at x: CGFloat, width: CGFloat, rightToLeft: Bool, bothAdvance: Bool) -> Int? {
+        guard self != .continuous, width > 0, (0...width).contains(x) else { return nil }
+        let edge = min(24, width * 0.08)
+        guard x <= edge || x >= width - edge else { return nil }
+        return bothAdvance || ((x >= width - edge) != rightToLeft) ? 1 : -1
+    }
+
+    func swipeTurn(_ translation: CGSize, rightToLeft: Bool, allowsTurning: Bool) -> Int? {
+        let horizontal = abs(translation.width)
+        guard self != .continuous, allowsTurning, horizontal >= 45,
+              horizontal > abs(translation.height) * 1.5 else { return nil }
+        return (translation.width < 0) != rightToLeft ? 1 : -1
+    }
+
+    func visiblePages(from index: Int, count: Int) -> Range<Int> {
+        let selected = min(max(index, 0), count)
+        let start = self == .facing && selected < count ? selected / 2 * 2 : selected
+        return start..<min(start + (self == .facing ? 2 : 1), count)
+    }
+
+    func turn(from index: Int, direction: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        let visible = visiblePages(from: index, count: count)
+        if direction > 0 { return visible.upperBound < count ? visible.upperBound : index }
+        if visible.lowerBound == 0 { return index }
+        return max(0, visible.lowerBound - (self == .facing ? 2 : 1))
+    }
+}
+
+enum MobileTurnMotion: String, CaseIterable, Identifiable {
+    case none, fade, paper
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .none: "无动效"
+        case .fade: "快速淡入"
+        case .paper: "纸页翻动"
+        }
+    }
+
+    func resolve(layout: MobileReaderLayout, reduceMotion: Bool) -> Self {
+        reduceMotion || layout == .continuous ? .none : self
+    }
+}
+
+struct MobileReaderViewport {
+    static let directoryWidth: CGFloat = 248
+    static let toolbarTarget: CGFloat = 44
+    static let toolbarInnerInset: CGFloat = 5
+    static let toolbarOuterInset: CGFloat = 16
+
+    static func toolbarNeedsScrolling(actionCount: Int, width: CGFloat) -> Bool {
+        width < CGFloat(actionCount) * toolbarTarget + 2 * (toolbarInnerInset + toolbarOuterInset)
+    }
+
+    let supportsDockedContents: Bool
+    let showsDockedContents: Bool
+    let readingWidth: CGFloat
+    let layout: MobileReaderLayout
+
+    init(width: CGFloat, docked: Bool, preferred: MobileReaderLayout) {
+        supportsDockedContents = width >= 820
+        showsDockedContents = supportsDockedContents && docked
+        readingWidth = width - (showsDockedContents ? Self.directoryWidth + 1 : 0)
+        layout = MobileReaderLayout.resolve(preferred, width: readingWidth)
+    }
+}
+
+struct MobilePreviewPosition: Codable, Equatable {
+    var page: Int
+    var anchor: ReadingPosition?
+    var tools: Bool
+    var origins: [ReadingPosition] = []
+    var textEncoding: ReaderTextEncoding? = nil
+    var continuousFraction: CGFloat? = nil
+    var originFractions: [CGFloat?]? = nil
+    var pdfViewport: MobilePDFViewport? = nil
+    var originPDFViewports: [MobilePDFViewport?]? = nil
+    var pdfZoom: Double? = nil
+    var comicViewport: MobileComicViewport? = nil
+    var originComicViewports: [MobileComicViewport?]? = nil
+    var publicationViewport: MobilePublicationViewport? = nil
+    var originPublicationViewports: [MobilePublicationViewport?]? = nil
+    var textProgress: MobileTextScrollProgress? = nil
+    var originTextProgress: [MobileTextScrollProgress?]? = nil
+    var epubReadingLayout: MobileReaderLayout? = nil
+
+    var resolvedTextProgress: MobileTextScrollProgress? {
+        guard let anchor else { return nil }
+        if let textProgress, textProgress.matches(anchor: anchor, page: page) { return textProgress }
+        guard let continuousFraction, (0...1).contains(continuousFraction) else { return nil }
+        return MobileTextScrollProgress(anchor: anchor, page: page, fraction: continuousFraction)
+    }
+
+    func index(in pages: MobilePages) -> Int {
+        let resolved = anchor.flatMap { pages.index(chapter: $0.chapter, offset: $0.offset) }
+        return min(max(0, resolved ?? page), max(0, pages.entries.count - 1))
+    }
+}
+
+struct MobilePublicationViewport: Codable, Hashable {
+    let zoom: Double
+    let centers: [Int: CGPoint]
+
+    var isValid: Bool {
+        MobileFixedZoom.range.contains(zoom) && !centers.isEmpty &&
+            centers.allSatisfy { page, point in
+                page >= 0 && (0...1).contains(point.x) && (0...1).contains(point.y)
+            }
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(zoom)
+        for (page, point) in centers.sorted(by: { $0.key < $1.key }) {
+            hasher.combine(page)
+            hasher.combine(point.x)
+            hasher.combine(point.y)
+        }
+    }
+}
+
+struct MobileTextScrollProgress: Codable, Hashable {
+    let anchor: ReadingPosition
+    let page: Int
+    let fraction: CGFloat
+    var visibleText: ReadingPosition? = nil
+    var typographyKey: String? = nil
+    var width: CGFloat? = nil
+    var paged: Bool? = nil
+    var pagedOffset: CGFloat? = nil
+
+    func matches(anchor: ReadingPosition?, page: Int) -> Bool {
+        self.anchor == anchor && self.page == page && page >= 0 && (0...1).contains(fraction)
+    }
+}
+
+struct MobilePublicationProgress: Codable, Hashable {
+    let anchor: ReadingPosition
+    let viewport: MobilePublicationViewport
+    let continuousFraction: CGFloat?
+}
+
+struct MobileJumpHistory {
+    struct Origin {
+        let anchor: ReadingPosition
+        let pdf: MobilePDFDestination?
+        let fraction: CGFloat?
+        let comic: MobileComicViewport?
+        let publication: MobilePublicationViewport?
+        let textProgress: MobileTextScrollProgress?
+        let textMatch: MobileTextSearchMatch?
+    }
+
+    private var points: [Origin]
+    var origins: [ReadingPosition] { points.map(\.anchor) }
+
+    var fractions: [CGFloat?]? {
+        let values = points.map(\.fraction)
+        return values.contains { $0 != nil } ? values : nil
+    }
+
+    var pdfViewports: [MobilePDFViewport?]? {
+        let values = points.map { $0.pdf.map(MobilePDFViewport.init) }
+        return values.contains { $0 != nil } ? values : nil
+    }
+
+    var comicViewports: [MobileComicViewport?]? {
+        let values = points.map(\.comic)
+        return values.contains { $0 != nil } ? values : nil
+    }
+
+    var publicationViewports: [MobilePublicationViewport?]? {
+        let values = points.map(\.publication)
+        return values.contains { $0 != nil } ? values : nil
+    }
+
+    var textProgress: [MobileTextScrollProgress?]? {
+        let values = points.map(\.textProgress)
+        return values.contains { $0 != nil } ? values : nil
+    }
+
+    init(origins: [ReadingPosition] = [], fractions: [CGFloat?]? = nil, pdfViewports: [MobilePDFViewport?]? = nil,
+         comicViewports: [MobileComicViewport?]? = nil, publicationViewports: [MobilePublicationViewport?]? = nil,
+         textProgress: [MobileTextScrollProgress?]? = nil) {
+        points = origins.indices.suffix(32).map { index in
+            let fraction = fractions?.count == origins.count ? fractions?[index] : nil
+            let viewport = pdfViewports?.count == origins.count ? pdfViewports?[index] : nil
+            let comic = comicViewports?.count == origins.count ? comicViewports?[index] : nil
+            let publication = publicationViewports?.count == origins.count ? publicationViewports?[index] : nil
+            let text = textProgress?.count == origins.count ? textProgress?[index] : nil
+            return Origin(anchor: origins[index], pdf: viewport?.destination,
+                          fraction: fraction.flatMap { (0...1).contains($0) ? $0 : nil },
+                          comic: comic.flatMap { $0.isValid ? $0 : nil },
+                          publication: publication.flatMap { $0.isValid ? $0 : nil },
+                          textProgress: text.flatMap { $0.matches(anchor: origins[index], page: $0.page) ? $0 : nil }, textMatch: nil)
+        }
+    }
+
+    var canReturn: Bool { !points.isEmpty }
+
+    mutating func record(_ origin: ReadingPosition, pdf: MobilePDFDestination? = nil,
+                         fraction: CGFloat? = nil, comic: MobileComicViewport? = nil,
+                         publication: MobilePublicationViewport? = nil, textProgress: MobileTextScrollProgress? = nil,
+                         textMatch: MobileTextSearchMatch? = nil) {
+        if points.count == 32 { points.removeFirst() }
+        points.append(Origin(anchor: origin, pdf: pdf, fraction: fraction, comic: comic, publication: publication,
+                             textProgress: textProgress, textMatch: textMatch))
+    }
+
+    mutating func takePoint() -> Origin? { points.popLast() }
+    mutating func takeOrigin() -> ReadingPosition? { takePoint()?.anchor }
+}

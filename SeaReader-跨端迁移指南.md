@@ -43,12 +43,25 @@ git show FETCH_HEAD:SeaReader-跨端功能验收.md
 
 颜色取自[书库主题](native/SeaReader.Native/MainWindow.LibraryTheme.cs)和[阅读主题](native/SeaReader.Native/MainWindow.ReaderTheme.cs)。系统高对比度优先，选中、失败和进度同时提供文字、形状或读屏状态。
 
-### 三套外观必须看得出布局差异
+### Windows 三套外观的布局差异
 
 - **暖纸**使用深绿导航和开放的续读区。**清透**使用浅蓝导航、青色选中标记、分开的浅色续读卡和目标卡，宽窗封面更大。**夜读**使用深墨色分区、琥珀色进度、深色书页。相同宽窗示例依次为六、五、六列。窗口收窄时按空间重排，保留封面比例。
 - 模块用圆角、间距和浅凹阴影过渡。避免默认网格线、逐项描边和装饰分隔条。滚动指示应低干扰，桌面可拖动。键盘焦点、触控目标与读屏名称保持清楚。
 - 书库的 `system` 随系统明暗选择暖纸或夜读，显式选择为 `light`、`cool`、`dark`。阅读器的 `system` 表示跟随书库，另可单选上述三种纸色或 `sepia` 护眼。切换书库后，已打开且跟随的阅读器立即更新，独立纸色保持。重启验证。旧书库值 `paper` 映射到暖纸，勿与翻页效果的同名值混用。
 - 书库外观是本机偏好。Windows 新开阅读窗口读取共享阅读偏好，逐书永久保存纸色不在当前契约中。v1 可交换的阅读外观含 `reading-appearance` 内的 `theme`。恢复到另一设备后，跟随模式使用该设备书库主题。对照[恢复校验](native/SeaReader.Native/LibraryReadingDataImport.cs)。
+
+### 移动端设计依据
+
+仓库可以追溯的 Windows 设计材料是三张原稿、原生界面源码和实机图。三张原稿随 Windows 提交 `655dcb4` 落库，另有 `267ce4e` 的跨端交接记录。仓库历史中未发现与这些材料关联的 `SKILL.md`。移动端沿用主题语义、封面规则和阅读行为，导航、操作面板和窗口重排以各系统规范为依据。
+
+| 平台 | 原生设计与验证重点 |
+| --- | --- |
+| iPhone | SwiftUI 标签栏承载首页、书库、书源。单列首页将续读和目标上下排列。阅读以单页为默认，目录和排版用临时面板，复测安全区、系统大字号和面板关闭后的原文位置。[Apple 布局指南](https://developer.apple.com/design/human-interface-guidelines/layout) · [Apple 标签栏指南](https://developer.apple.com/design/human-interface-guidelines/tab-bars) · [原生截图](native/ios/验收/2026-12-04/对照与实测.md) |
+| iPad | 用当前窗口宽度安排书库侧栏和阅读目录。固定目录占用宽度后重新计算单双页，分屏收窄时保留原文位置及目录入口。[Apple 布局指南](https://developer.apple.com/design/human-interface-guidelines/layout) · [原生截图](native/ios/验收/2026-12-04/对照与实测.md) |
+| Android | Kotlin 和 Android Views 实现手机底部导航、宽屏侧边导航和固定阅读目录。分屏或折叠按实时可用宽度重排，系统返回按当前面板和页面层级处理。[Android 移动布局与导航](https://developer.android.com/design/ui/mobile/guides/layout-and-content/layout-and-nav-patterns) · [Android Views 自适应导航](https://developer.android.com/develop/ui/views/layout/build-responsive-navigation) · [原生截图](native/android/验收/2026-12-04/对照与实测.md) |
+
+- Apple 的 **SwiftUI Specialist** 随 Xcode 27 提供，可导出供支持 Agent Skills 的工具使用。当前项目以 Xcode 26.4 构建，界面设计依据为表中的 Apple Human Interface Guidelines。[Apple 官方说明](https://developer.apple.com/videos/play/wwdc2026/269/?time=1377)
+- Google 发布了 **Android Skills**。其中 **Make app adaptive** 面向 Jetpack Compose 与 Navigation 3。当前 Android 项目采用 Kotlin 和原生 Views，导航和宽窗重排依据表中的 Android Views 指南。[Google 官方目录](https://developer.android.com/tools/agents/android-skills/browse) · [自适应 Skill 源码](https://raw.githubusercontent.com/android/skills/main/jetpack-compose/adaptive/SKILL.md)
 
 ## 各端共同的页面与状态
 

@@ -24,6 +24,8 @@ struct FormatFixtureTests {
             try await checkLargeTXT(fixtures, in: library)
         }
         try await checkVerticalWebKit(fixtures)
+        try await checkMeasuredVerticalReference(fixtures)
+        try checkAuthoredFlowMetadata(fixtures)
     }
 
     @MainActor
@@ -112,6 +114,7 @@ struct FormatFixtureTests {
 
     private static func checkEncodings(_ fixtures: URL) throws {
         let chinese = "第一章 样例\r\n锚点仍在原文。"
+        let traditional = "第一章 臺灣港灣的圖書館。\r\n第二章仍讀到原文。"
         let cases: [(String, ReaderTextEncoding, ReaderTextEncoding, String)] = [
             ("utf8-bom", .automatic, .utf8, chinese),
             ("utf16le", .automatic, .utf16LE, chinese),
@@ -119,6 +122,9 @@ struct FormatFixtureTests {
             ("utf32le", .automatic, .utf32LE, chinese),
             ("utf32be", .automatic, .utf32BE, chinese),
             ("gb18030", .gb18030, .gb18030, chinese),
+            ("gb18030", .automatic, .gb18030, chinese),
+            ("big5", .big5, .big5, traditional),
+            ("big5", .automatic, .big5, traditional),
             ("windows1252", .windows1252, .windows1252, "Chapter 1: Café\r\nRésumé and façade."),
             ("shiftjis", .shiftJIS, .shiftJIS, "第１話 サンプル\r\n港で手紙を読む。"),
         ]
@@ -129,7 +135,7 @@ struct FormatFixtureTests {
         }
         let chineseHeadings = try ReaderPlainTextIndex.detectedContents(in: chinese)
         try require(chineseHeadings.first?.offset == 0 && chineseHeadings.first?.title == "第一章 样例", "TXT chapter title and source offset")
-        print("PASS FMT-01a eight decoded encodings with exact CRLF text and TXT contents offset")
+        print("PASS FMT-01a eleven encoding paths with exact CRLF text and TXT contents offset")
     }
 
     @MainActor
@@ -386,6 +392,117 @@ struct FormatFixtureTests {
             try await checkVerticalCoverage(web, count: 3, text: longText)
             print("PASS FMT-02b WebKit \(rtl ? "vertical-rl" : "vertical-lr") pages=\(pair.pageCount) step=\(step?.offset ?? 0) exact=\(target) spread coverage, focus, resize and continuous edges")
         }
+    }
+
+    @MainActor
+    static func checkMeasuredVerticalReference(_ fixtures: URL) async throws {
+        let directions = [("rtl", true), ("ltr", false)]
+        var measuredBook: ReaderDocument?
+        for (direction, isRightToLeft) in directions {
+            let name = "mobile-measured-vertical-\(direction).epub"
+            let document = try DocumentLoader.load(url: fixtures.appendingPathComponent(name))
+            try require(document.epubPageProgressionRightToLeft == isRightToLeft, "\(name) retains spine progression")
+            try require(document.chapters.map(\.writingMode) == [.verticalRightToLeft, .horizontal, .verticalRightToLeft, .verticalLeftToRight],
+                        "\(name) retains mixed chapter order and removes the auxiliary spine note")
+            let right = document.chapters[0]
+            let middle = document.chapters[1]
+            let plate = document.chapters[2]
+            let left = document.chapters[3]
+            let target = (right.text as NSString).range(of: "潮の折返し標識。")
+            try require(target.location > 2_800 && right.anchors["right-target"] == target.location &&
+                        right.text.contains("👩‍👩‍👧‍👦") && right.ruby.count == 3 && right.uprightRuns.count == 3,
+                        "\(name) preserves deep UTF-16 target, graphemes, ruby and upright numbers")
+            let middleTarget = (middle.text as NSString).range(of: "Middle ledger exact anchor.").location
+            let outbound = document.epubLocation(from: right.id, href: "horizontal.xhtml#middle-entry")
+            let inbound = document.epubLocation(from: middle.id, href: "right.xhtml#right-target")
+            try require(outbound?.chapter == 1 && outbound?.offset == middleTarget &&
+                        inbound?.chapter == 0 && inbound?.offset == target.location &&
+                        right.links.contains { $0.footnote?.contains("潮の原注は読書順序の外にある。") == true },
+                        "\(name) resolves cross-chapter links, return and non-linear note")
+            let labels = document.printedPages.filter { $0.label == "8" }
+            try require(labels.map(\.chapter) == [0, 1] && labels.last?.offset == middleTarget &&
+                        document.printedPages.last?.offset == left.anchors["left-ending"],
+                        "\(name) keeps duplicate printed labels independently addressable")
+            try require(plate.text == "\u{fffc}" && plate.illustrations.first?.description == "Harbor beacon plate" &&
+                        left.illustrations.first?.description == "Wide channel diagram" && left.text.hasSuffix("左綴じの終着点。"),
+                        "\(name) retains standalone art, in-flow illustration and ending")
+            print("PASS FMT-02b \(name) canonical chapters, ruby and upright runs, plate, links, note and printed labels")
+            if isRightToLeft { measuredBook = document }
+        }
+        guard let document = measuredBook else { throw Failure(name: "Missing measured vertical reference book") }
+        let app = NSApplication.shared
+        let previousActivationPolicy = app.activationPolicy()
+        app.setActivationPolicy(.prohibited)
+        defer { app.setActivationPolicy(previousActivationPolicy) }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        for (chapterIndex, anchor) in [(0, "right-target"), (3, "left-ending")] {
+            let chapter = document.chapters[chapterIndex]
+            guard let wanted = chapter.anchors[anchor] else { throw Failure(name: "Missing anchor \(anchor)") }
+            let coordinator = ReaderVerticalSurface.Coordinator()
+            let web = ReaderVerticalSurface.makeWebView(coordinator: coordinator)
+            web.frame = window.contentLayoutRect
+            window.contentView = web
+            defer { ReaderVerticalSurface.dismantleNSView(web, coordinator: coordinator) }
+            var current: ReaderVerticalPosition?
+            coordinator.onPosition = { current = $0 }
+            var counts: [Int] = []
+            for (token, size) in [(1, 20.0), (2, 30.0)] {
+                let layout = VerticalPage.Layout(chapter: chapter, fontSize: size, lineSpacing: 6, margin: 22,
+                                                 ink: "#111", paper: "#fff", continuous: false, marks: [], facing: true)
+                coordinator.update(web, layout: layout, request: ReaderVerticalRequest(token: token, action: .reveal(wanted)))
+                try await waitForWebKit("measured cover \(anchor) \(size)") { current?.requestToken == token }
+                guard let position = current else { throw Failure(name: "Missing measured reference position") }
+                try require(position.offset == wanted && position.pageCount > 1,
+                            "Measured reference preserves \(anchor) across font sizes")
+                counts.append(position.pageCount)
+                // The macOS text renderer represents images with one source placeholder.
+                try await checkVerticalCoverage(web, count: position.pageCount,
+                                                text: chapter.text.replacingOccurrences(of: "\u{fffc}", with: "▧"))
+            }
+            try require(counts[0] < counts[1], "\(anchor) folios respond to actual font size")
+            print("PASS FMT-02b macOS \(chapter.writingMode) displayed source coverage \(counts[0])→\(counts[1]), anchor \(wanted)")
+        }
+    }
+
+    static func checkAuthoredFlowMetadata(_ fixtures: URL) throws {
+        let expected: [EPUBReadingFlow] = [
+            .scrolledContinuous, .scrolledContinuous, .scrolledDocument, .paginated, .auto, .scrolledContinuous
+        ]
+        for vertical in [false, true] {
+            let name = vertical ? "mobile-authored-flow-vertical.epub" : "mobile-authored-flow-horizontal.epub"
+            let document = try DocumentLoader.load(url: fixtures.appendingPathComponent(name))
+            try require(!document.fixedLayout && document.epubPageProgressionRightToLeft == vertical,
+                        "\(name) retains a reflowable spine with independent page progression")
+            try require(document.chapters.map(\.readingFlow) == expected &&
+                        document.chapters.allSatisfy { $0.writingMode == (vertical ? .verticalRightToLeft : .horizontal) },
+                        "\(name) inherits and overrides overflow behavior separately from writing direction")
+            try require(document.printedPages.map(\.label) == ["11", "17", "29", "35", "47", "52"] &&
+                        document.printedPages.map(\.chapter) == Array(expected.indices),
+                        "\(name) preserves each printed page and excludes the nonlinear note")
+            let bridge = document.chapters[1]
+            let chart = document.chapters[2]
+            let bridgeText = vertical ? "船橋の当直の原文標識。" : "Bridge watch exact interior anchor."
+            let chartText = vertical ? "海図の部屋の原文標識。" : "Chart room exact interior anchor."
+            let bridgeOffset = (bridge.text as NSString).range(of: bridgeText).location
+            let chartOffset = (chart.text as NSString).range(of: chartText).location
+            let outbound = document.epubLocation(from: bridge.id, href: "chart.xhtml#chart-anchor")
+            let inbound = document.epubLocation(from: chart.id, href: "bridge.xhtml#bridge-anchor")
+            try require(bridgeOffset != NSNotFound && chartOffset != NSNotFound &&
+                        outbound?.chapter == 2 && outbound?.offset == chartOffset &&
+                        inbound?.chapter == 1 && inbound?.offset == bridgeOffset &&
+                        document.printedPages[2].offset == chartOffset,
+                        "\(name) links and original pages resolve the same canonical positions across flow changes")
+            let note = vertical ? "測潮の注記は本文とは別に開く。" : "This tide note is outside the main reading order."
+            try require(chart.links.contains { $0.footnote == note }, "\(name) still resolves the auxiliary note")
+            print("PASS FMT-02b authored flow metadata and canonical anchors \(name), offsets \(bridgeOffset) / \(chartOffset)")
+        }
+        let fixed = try DocumentLoader.load(url: fixtures.appendingPathComponent("fixed-links-and-printed-pages.epub"))
+        try require(fixed.fixedLayout && fixed.fixedPages.count == 2 && fixed.chapters.allSatisfy { $0.readingFlow == .auto },
+                    "Fixed EPUB ignores both package and spine overflow declarations")
+        print("PASS FMT-02c physical pages ignore conflicting authored reflow metadata")
     }
 
     @MainActor

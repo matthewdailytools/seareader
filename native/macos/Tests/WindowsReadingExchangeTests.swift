@@ -5,6 +5,32 @@ private struct ExchangeCheckError: Error { let check: String }
 @MainActor
 enum WindowsReadingExchangeTests {
     static func run(fixtures: URL) async throws {
+        if let mobileExchange = ProcessInfo.processInfo.environment["SEAREADER_ANDROID_EPUB_HIGHLIGHTS"],
+           let mobileBook = ProcessInfo.processInfo.environment["SEAREADER_ANDROID_EPUB_BOOK"] {
+            try await verifyAndroidEPUBHighlights(book: URL(fileURLWithPath: mobileBook),
+                                                 exchange: URL(fileURLWithPath: mobileExchange), fixtures: fixtures)
+        }
+        if let mobileExchange = ProcessInfo.processInfo.environment["SEAREADER_ANDROID_EPUB_RESUME"],
+           let mobileBook = ProcessInfo.processInfo.environment["SEAREADER_ANDROID_EPUB_BOOK"] {
+            let library = LibraryStore(directory: fixtures.appendingPathComponent("android-epub-resume"))
+            let book = try await library.importBook(URL(fileURLWithPath: mobileBook))
+            let input = URL(fileURLWithPath: mobileExchange)
+            let wire = try value(WindowsReadingData.read(input).nativeEpubPositions.first { $0.bookId == book.digest })
+            let document = try await library.document(for: book)
+            let body = document.chapters[1].text as NSString
+            let offset = body.range(of: "Harbor ledger marker EPUB 2.").location
+            let preview = try await library.previewWindowsReadingData(from: input)
+            let report = try await library.importWindowsReadingData(preview)
+            let resumed = library.progress(for: book.id)
+            try check("macOS restores Android EPUB resume at the unique quotation in chapter two",
+                      report.unmappedLocations == 0 && offset != NSNotFound && offset > 0 &&
+                      resumed == ReadingPosition(chapter: 1, offset: offset))
+            let output = fixtures.appendingPathComponent("android-epub-resume-reexport.json")
+            _ = try await library.exportWindowsReadingData(to: output)
+            let exported = try WindowsReadingData.read(output).nativeEpubPositions
+            try check("macOS re-exports the original portable EPUB resume anchor",
+                      exported.contains { $0.bookId == book.digest && $0.position == wire.position })
+        }
         let sample = fixtures.appendingPathComponent("exchange-sample.txt")
         try Data("abc".utf8).write(to: sample)
         try await minimalWindowsSample(sample, fixtures: fixtures)
@@ -164,6 +190,38 @@ enum WindowsReadingExchangeTests {
                   WindowsReadingData.dayKey(3_652_058) == "9999-12-31")
         try await readingGoalHistory(fixtures: fixtures)
         try timing()
+    }
+
+    private static func verifyAndroidEPUBHighlights(book: URL, exchange: URL, fixtures: URL) async throws {
+        let library = LibraryStore(directory: fixtures.appendingPathComponent("android-epub-highlights"))
+        let imported = try await library.importBook(book)
+        let expected = try WindowsReadingData.read(exchange).annotations.filter { $0.bookId == imported.digest }
+        try check("Android exchange contains the single-page and cross-page EPUB highlights", expected.count == 3)
+        let preview = try await library.previewWindowsReadingData(from: exchange)
+        let result = try await library.importWindowsReadingData(preview)
+        _ = try await library.importWindowsReadingData(preview)
+        let marks = library.marks(for: imported.id).filter { $0.kind == .highlight }
+        let document = try await library.document(for: imported)
+        let exact = marks.allSatisfy { mark in
+            guard document.chapters.indices.contains(mark.position.chapter) else { return false }
+            let source = document.chapters[mark.position.chapter].text as NSString
+            let length = mark.quote.utf16.count
+            let offset = mark.position.offset
+            return offset >= 0 && length <= source.length - offset &&
+                source.substring(with: NSRange(location: offset, length: length)).utf16.elementsEqual(mark.quote.utf16)
+        }
+        try check("macOS imports Android EPUB ranges against the exact text and deduplicates reimport",
+                  result.unmappedLocations == 0 && marks.count == expected.count && exact)
+        let reexport = fixtures.appendingPathComponent("android-epub-highlights-reexport.json")
+        _ = try await library.exportWindowsReadingData(to: reexport)
+        let rows = try WindowsReadingData.read(reexport).annotations
+        try check("macOS re-exports each Android EPUB highlight with its original exchange position and quotation",
+                  rows.count == expected.count && expected.allSatisfy { wanted in
+                      rows.contains { $0.position == wanted.position && $0.quotation == wanted.quotation }
+                  })
+        if let destination = ProcessInfo.processInfo.environment["SEAREADER_MAC_EPUB_HIGHLIGHTS_OUTPUT"] {
+            try Data(contentsOf: reexport).write(to: URL(fileURLWithPath: destination), options: .atomic)
+        }
     }
 
     private static func minimalWindowsSample(_ sample: URL, fixtures: URL) async throws {

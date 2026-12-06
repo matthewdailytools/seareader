@@ -1,0 +1,7 @@
+s_glBindAttribLocation: bind attrib 0 name position
+s_glBindAttribLocation: bind attrib 1 name color
+s_glBindAttribLocation: bind attrib 2 name localCoord
+
+PASS: txt flowable body pinch 21 → 44 → 12 sp, rendered source 0:259 and rolled back canceled pinch
+PASS: horizontal flowable body pinch 21 → 44 → 12 sp, rendered source 7:338 and rolled back canceled pinch
+PASS: vertical flowable body pinch 21 → 44 → 12 sp, rendered source 4:767 and rolled back canceled pinch

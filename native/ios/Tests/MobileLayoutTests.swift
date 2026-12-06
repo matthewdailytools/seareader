@@ -1,0 +1,2007 @@
+import ImageIO
+import PDFKit
+import SwiftUI
+import WebKit
+import XCTest
+@testable import SeaReader
+
+@MainActor
+final class MobileLayoutTests: XCTestCase {
+    func testBodyPinchPreviewsSmoothlyAndCommitsOnlyMeaningfulClampedFontSizes() {
+        let anchor = ReadingPosition(chapter: 2, offset: 1540)
+        var resize = MobileBodyFontResize(anchor: anchor, pivot: .center, originalSize: 21, scale: 1.02)
+        XCTAssertEqual(resize.previewSize, 21.42, accuracy: 0.01)
+        XCTAssertNil(resize.committedSize)
+        resize.scale = 1.431
+        XCTAssertEqual(resize.previewSize, 30.051, accuracy: 0.001)
+        XCTAssertEqual(resize.committedSize, 30)
+        resize.scale = 0.3
+        XCTAssertEqual(resize.committedSize, 12)
+        resize.scale = 4
+        XCTAssertEqual(resize.committedSize, 44)
+        resize.scale = .nan
+        XCTAssertNil(resize.committedSize)
+        XCTAssertEqual(resize.anchor, anchor)
+    }
+
+    func testAuthoredEPUBFlowUsesSpineOverridesAndMeasuresOnlyPaginatedChapters() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/mobile-authored-flow-horizontal.epub")
+        let document = try DocumentLoader.load(url: url)
+        XCTAssertTrue(document.hasAuthoredReadingFlow)
+        XCTAssertEqual(document.chapters.map(\.readingFlow),
+                       [.scrolledContinuous, .scrolledContinuous, .scrolledDocument, .paginated, .auto, .scrolledContinuous])
+        XCTAssertEqual(document.printedPages.map(\.label), ["11", "17", "29", "35", "47", "52"])
+        let automatic = MobileEPUBReadingFlow(document: document, preference: .automatic)
+        XCTAssertEqual(automatic.scrollChapters(at: 1), 0..<2)
+        XCTAssertEqual(automatic.scrollChapters(at: 2), 2..<3)
+        XCTAssertNil(automatic.scrollChapters(at: 3))
+        XCTAssertNil(automatic.scrollChapters(at: 4))
+        XCTAssertEqual(automatic.scrollChapters(at: 5), 5..<6)
+        XCTAssertEqual(automatic.chaptersToPaginate, [3, 4])
+        let manualScrolling = MobileEPUBReadingFlow(document: document, preference: .continuous)
+        XCTAssertEqual(manualScrolling.scrollChapters(at: 2), 0..<6)
+        let manualFacing = MobileEPUBReadingFlow(document: document, preference: .facing)
+        XCTAssertEqual(manualFacing.flow(at: 2), .paginated)
+        XCTAssertNil(manualFacing.scrollChapters(at: 2))
+
+        let layout = try XCTUnwrap(MobileTextPageLayout(viewport: CGSize(width: 842, height: 570), facing: true,
+            fontSize: 21, titleSize: 22, typography: MobileTypographyPreset.classic.defaults))
+        let legacy = MobilePages(document)
+        let pages = layout.paginate(document, legacy: legacy, chaptersToPaginate: automatic.chaptersToPaginate)
+        XCTAssertEqual(pages.measuredChapters, [3, 4])
+        XCTAssertEqual(pages.entries.filter { $0.chapter <= 2 }, legacy.entries.filter { $0.chapter <= 2 })
+        for printed in document.printedPages {
+            let index = try XCTUnwrap(pages.index(chapter: printed.chapter, offset: printed.offset))
+            XCTAssertTrue(NSLocationInRange(printed.offset, pages.entries[index].range))
+        }
+        let lastOuter = try XCTUnwrap(pages.index(chapter: 3, offset: .max))
+        let spread = pages.visible(.facing, from: lastOuter)
+        XCTAssertTrue(spread.allSatisfy { pages.entries[$0].chapter == 3 })
+        XCTAssertEqual(pages.entries[pages.turn(.facing, from: lastOuter, direction: 1)].chapter, 4)
+    }
+
+    func testAuthoredVerticalFlowJoinsNativeColumnsAndRestoresCanonicalAnchor() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/mobile-authored-flow-vertical.epub")
+        let document = try DocumentLoader.load(url: url)
+        let flow = MobileEPUBReadingFlow(document: document, preference: .automatic)
+        let chapters = try XCTUnwrap(flow.scrollChapters(at: 0))
+        let content = MobileVerticalScrollContent(document: document, chapters: chapters)
+        let target = try XCTUnwrap(document.chapters[1].anchors["bridge-anchor"])
+        let anchor = ReadingPosition(chapter: 1, offset: target)
+        let offset = try XCTUnwrap(content.offset(of: anchor))
+        XCTAssertEqual(content.anchor(at: offset), anchor)
+        XCTAssertNil(content.offset(of: ReadingPosition(chapter: 2, offset: 0)))
+        let chart = try XCTUnwrap(document.chapters[2].anchors["chart-anchor"])
+        XCTAssertTrue(content.links.contains { $0.destination == .location(ReadingPosition(chapter: 2, offset: chart)) })
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "authored-flow-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let library = MobileLibrary(directory: directory)
+        let book = try await library.importFile(url)
+        let goals = MobileGoals(defaults: defaults)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        defer {
+            window.isHidden = true
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        func findWeb(in view: UIView) -> WKWebView? {
+            if let web = view as? WKWebView, web.navigationDelegate is MobileVerticalEPUBView.Coordinator { return web }
+            return view.subviews.lazy.compactMap { findWeb(in: $0) }.first
+        }
+
+        func open(_ library: MobileLibrary, width: CGFloat) async throws -> WKWebView {
+            let book = try XCTUnwrap(library.books.first)
+            let reader = MobileReader(item: .book(book), shelfTheme: .system)
+                .environmentObject(library).environmentObject(goals).defaultAppStorage(defaults)
+                .frame(width: width, height: 560)
+            let controller = UIHostingController(rootView: reader)
+            window.rootViewController = controller
+            window.isHidden = false
+            for _ in 0..<150 {
+                if let web = findWeb(in: controller.view),
+                   (web.navigationDelegate as? MobileVerticalEPUBView.Coordinator)?.ready == true { return web }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            return try XCTUnwrap(nil, "Joined vertical columns did not load")
+        }
+
+        let web = try await open(library, width: 370)
+        let contents = try await web.callAsyncJavaScript("""
+            return [getComputedStyle(document.body).writingMode, document.body.textContent,
+                    String(document.documentElement.scrollWidth - innerWidth)];
+            """, contentWorld: .defaultClient) as? [String]
+        let rendered = try XCTUnwrap(contents)
+        let text = rendered[1]
+        XCTAssertEqual(contents?.first, "vertical-rl")
+        XCTAssertTrue(text.contains("朝の見張りの終わり。\n船橋の当直の始まり。"))
+        XCTAssertFalse(text.contains("海図の部屋の始まり。"))
+        XCTAssertGreaterThan(try XCTUnwrap(Double(rendered[2])), 0)
+        _ = try await web.callAsyncJavaScript(MobileVerticalEPUB.restoreSourceScript,
+                                             arguments: ["offset": offset], contentWorld: .defaultClient)
+        let coordinator = try XCTUnwrap(web.navigationDelegate as? MobileVerticalEPUBView.Coordinator)
+        var sampled: ReadingPosition?
+        for _ in 0..<30 {
+            await coordinator.sample(in: web)
+            sampled = library.books.first?.sourcePosition
+            if sampled?.chapter == 1 { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let checkpoint = try XCTUnwrap(sampled)
+        XCTAssertEqual(checkpoint.chapter, 1)
+        XCTAssertGreaterThan(checkpoint.offset, 0)
+        let horizontalScroll = try await web.callAsyncJavaScript("return window.scrollX;",
+                                                                contentWorld: .defaultClient) as? Double
+        XCTAssertLessThan(try XCTUnwrap(horizontalScroll), -1)
+
+        let reloaded = MobileLibrary(directory: directory)
+        XCTAssertEqual(reloaded.books.first?.sourcePosition, checkpoint)
+        let reopened = try await open(reloaded, width: 430)
+        let expected = try XCTUnwrap(content.offset(of: checkpoint))
+        var visible = false
+        for _ in 0..<20 {
+            visible = try await reopened.callAsyncJavaScript("""
+                const node = Array.from(document.querySelectorAll('[data-source]'))
+                    .findLast(span => Number(span.dataset.source) <= offset);
+                if (!node?.firstChild) return false;
+                const range = document.createRange();
+                const index = offset - Number(node.dataset.source);
+                range.setStart(node.firstChild, index);
+                range.setEnd(node.firstChild, index + 1);
+                const rect = range.getBoundingClientRect();
+                return rect.left >= 0 && rect.right <= innerWidth;
+                """, arguments: ["offset": expected], contentWorld: .defaultClient) as? Bool == true
+            if visible { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(visible)
+        XCTAssertEqual(reloaded.books.first?.id, book.id)
+    }
+
+    func testAuthoredEPUBReadingLayoutSurvivesPreviewPromotionAndIsLocalToTheBook() async throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let horizontal = fixtures.appendingPathComponent("mobile-authored-flow-horizontal.epub")
+        let vertical = fixtures.appendingPathComponent("mobile-authored-flow-vertical.epub")
+        let document = try DocumentLoader.load(url: horizontal)
+        let offset = try XCTUnwrap(document.chapters[2].anchors["chart-anchor"])
+        let anchor = ReadingPosition(chapter: 2, offset: offset)
+        let page = try XCTUnwrap(MobilePages(document).index(chapter: anchor.chapter, offset: anchor.offset))
+        let preview = MobilePreviewPosition(page: page, anchor: anchor, tools: false, epubReadingLayout: .single)
+        let data = try JSONEncoder().encode(preview)
+        let cached = try JSONDecoder().decode(MobilePreviewPosition.self, from: data)
+        XCTAssertEqual(cached, preview)
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = MobileLibrary(directory: directory)
+        let promoted = try await library.importFile(horizontal, previewPosition: cached)
+        let unchanged = try await library.importFile(vertical)
+        let reopened = MobileLibrary(directory: directory)
+        XCTAssertEqual(reopened.books.first { $0.id == promoted.id }?.epubReadingLayout, .single)
+        XCTAssertEqual(reopened.books.first { $0.id == promoted.id }?.sourcePosition, anchor)
+        XCTAssertNil(reopened.books.first { $0.id == unchanged.id }?.epubReadingLayout)
+    }
+
+    func testMeasuredTXTUsesNativeVisibleLinesAndPreservesOriginalAnchors() throws {
+        let text = (1...160).map { line in
+            "Line \(line): 潮汐 Hafen e\u{301} 👩🏾‍🚀 " + String(repeating: "W", count: 73)
+                + (line.isMultiple(of: 2) ? "\r\n" : "\n")
+        }.joined()
+        let source = text as NSString
+        let document = ReaderDocument(url: URL(fileURLWithPath: "/layout.txt"), format: .txt,
+                                      title: "Layout", author: "",
+                                      chapters: [ReaderChapter(id: "0", title: "Layout", text: text)])
+        let normal = try XCTUnwrap(MobileTextPageLayout(viewport: CGSize(width: 390, height: 590),
+            facing: false, fontSize: 21, titleSize: 22, typography: MobileTypographyPreset.classic.defaults))
+        let large = try XCTUnwrap(MobileTextPageLayout(viewport: CGSize(width: 390, height: 590),
+            facing: false, fontSize: 30, titleSize: 22, typography: MobileTypographyPreset.airy.defaults))
+        let rotated = try XCTUnwrap(MobileTextPageLayout(viewport: CGSize(width: 840, height: 370),
+            facing: false, fontSize: 21, titleSize: 22, typography: MobileTypographyPreset.classic.defaults))
+        let facing = try XCTUnwrap(MobileTextPageLayout(viewport: CGSize(width: 920, height: 620),
+            facing: true, fontSize: 21, titleSize: 22, typography: MobileTypographyPreset.classic.defaults))
+        let marker = source.range(of: "Line 89:").location
+        XCTAssertGreaterThan(marker, 0)
+        let baseline = normal.paginate(document)
+        XCTAssertNotEqual(baseline.entries.count, MobilePages(document).entries.count)
+        XCTAssertGreaterThan(large.paginate(document).entries.count, baseline.entries.count)
+        XCTAssertEqual(normal.paginate(document, maximumPages: 6).entries, Array(baseline.entries.prefix(6)))
+        XCTAssertEqual(facing.leafWidth, 459)
+        let crlf = "潮水\r\n" as NSString
+        XCTAssertEqual(MobileTextPageLayout.renderedRange(NSRange(0..<crlf.length), in: crlf), NSRange(0..<2))
+        for layout in [normal, large, rotated, facing] {
+            let index = layout.paginate(document)
+            XCTAssertEqual(index.entries.map { source.substring(with: $0.range) }.joined(), text)
+            let page = try XCTUnwrap(index.index(chapter: 0, offset: marker))
+            XCTAssertTrue(NSLocationInRange(marker, index.entries[page].range))
+            for page in index.entries {
+                let end = NSMaxRange(page.range)
+                if end < source.length {
+                    XCTAssertFalse(source.character(at: end - 1) == 0x0D && source.character(at: end) == 0x0A)
+                }
+                let range = MobileTextPageLayout.renderedRange(page.range, in: source)
+                let selection = ReaderSelectableText(text: source.substring(with: range),
+                    fontSize: layout.fontSize, typography: layout.typography, ink: .black, linkColor: .blue,
+                    highlightColor: .yellow, highlights: [], links: [], onLink: { _ in },
+                    onHighlight: nil, onTranslate: { _ in })
+                let view = ReaderSelectableText.ReaderTextView()
+                view.isScrollEnabled = false
+                view.textContainerInset = .zero
+                view.textContainer.lineFragmentPadding = 0
+                view.attributedText = selection.attributedContent()
+                let fit = view.sizeThatFits(CGSize(width: layout.bodyWidth, height: .greatestFiniteMagnitude))
+                view.frame = CGRect(origin: .zero, size: fit)
+                view.layoutManager.ensureLayout(for: view.textContainer)
+                let occupied = view.layoutManager.usedRect(for: view.textContainer).maxY
+                let room = page.title.isEmpty ? layout.bodyHeight
+                    : layout.bodyHeight - layout.titleHeight - MobileTextPageLayout.titleSpacing
+                XCTAssertLessThanOrEqual(occupied, room + 1, "\(page.range), \(layout)")
+            }
+        }
+    }
+
+    func testPageLookupUsesLastSourceStartWithinTheRequestedChapter() {
+        let index = MobilePages(measuredText: [
+            MobilePage(chapter: 0, range: NSRange(0..<4), title: ""),
+            MobilePage(chapter: 0, range: NSRange(4..<11), title: ""),
+            MobilePage(chapter: 2, range: NSRange(0..<0), title: "Empty"),
+            MobilePage(chapter: 3, range: NSRange(0..<5), title: "Three")
+        ])
+        XCTAssertEqual(index.index(chapter: 0, offset: 3), 0)
+        XCTAssertEqual(index.index(chapter: 0, offset: 4), 1)
+        XCTAssertEqual(index.index(chapter: 0, offset: 11), 1)
+        XCTAssertEqual(index.index(chapter: 2), 2)
+        XCTAssertNil(index.index(chapter: 2, offset: -1))
+        XCTAssertNil(index.index(chapter: 1, offset: Int.max))
+        XCTAssertNil(index.index(chapter: 4))
+        XCTAssertNil(MobilePages(measuredText: []).index(chapter: 0))
+    }
+
+    func testArabicParagraphsAlignRightAndKeepTheDirectionAcrossPageSlices() throws {
+        let text = "٤٢ فاتحة الميناء.\nAn English line.\nكتب البحار في سجل (SeaReader B12)، ثم قرأ الصفحة ٤٢."
+        let source = text as NSString
+        let document = ReaderDocument(url: URL(fileURLWithPath: "/arabic.txt"), format: .txt, title: "Harbor", author: "",
+                                      chapters: [ReaderChapter(id: "ar", title: "", text: text)])
+        let original = MobilePages(document)
+        let directions = try XCTUnwrap(original.paragraphDirections[0])
+        let whole = NSRange(0..<source.length)
+        let continuation = NSRange(source.range(of: "SeaReader").location..<source.length)
+        XCTAssertEqual(directions.relativeSpans(in: continuation), [.init(range: NSRange(0..<continuation.length), direction: .rightToLeft)])
+        let appearance = MobileTypographyPreset.classic.defaults
+        let body = ReaderSelectableText(text: text, fontSize: 21, typography: appearance, ink: .black,
+            linkColor: .blue, highlightColor: .yellow, highlights: [], links: [], onLink: { _ in },
+            onHighlight: nil, onTranslate: { _ in }, paragraphDirections: directions.relativeSpans(in: whole))
+        let width: CGFloat = 315
+        let view = ReaderSelectableText.ReaderTextView(frame: CGRect(x: 0, y: 0, width: width, height: 300), textContainer: nil)
+        view.isScrollEnabled = false
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.attributedText = body.attributedContent()
+        let manager = view.layoutManager
+        manager.ensureLayout(for: view.textContainer)
+        let arabic = manager.lineFragmentUsedRect(forGlyphAt: 0, effectiveRange: nil)
+        let englishGlyph = manager.glyphIndexForCharacter(at: source.range(of: "An English").location)
+        let english = manager.lineFragmentUsedRect(forGlyphAt: englishGlyph, effectiveRange: nil)
+        XCTAssertEqual(arabic.maxX, width, accuracy: 2)
+        XCTAssertGreaterThan(arabic.minX, 10)
+        XCTAssertEqual(english.minX, 0, accuracy: 2)
+        let layout = try XCTUnwrap(MobileTextPageLayout(viewport: CGSize(width: 390, height: 490),
+            facing: false, fontSize: 21, titleSize: 22, typography: appearance))
+        let measured = layout.paginate(document, legacy: original)
+        XCTAssertEqual(measured.entries.map { source.substring(with: $0.range) }.joined(), text)
+        XCTAssertEqual(measured.paragraphDirections[0]?.relativeSpans(in: whole), directions.relativeSpans(in: whole))
+    }
+
+    func testAuthoredEPUBDirectionOverridesTheFirstStrongCharacter() throws {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mobile-epub-paragraph-direction", withExtension: "epub",
+                                                               subdirectory: "Fixtures"))
+        let document = try DocumentLoader.load(url: fixture)
+        let chapter = try XCTUnwrap(document.chapters.first)
+        let source = chapter.text as NSString
+        let original = MobilePages(document)
+        let directions = try XCTUnwrap(original.paragraphDirections[0])
+        let whole = NSRange(0..<source.length)
+        let appearance = MobileTypographyPreset.classic.defaults
+        let reader = ReaderSelectableText(text: chapter.text, fontSize: 21, typography: appearance, ink: .black,
+            linkColor: .blue, highlightColor: .yellow, highlights: [], links: [], onLink: { _ in },
+            onHighlight: nil, onTranslate: { _ in }, paragraphDirections: directions.relativeSpans(in: whole))
+        let width: CGFloat = 400
+        let view = ReaderSelectableText.ReaderTextView(frame: CGRect(x: 0, y: 0, width: width, height: 650), textContainer: nil)
+        view.isScrollEnabled = false
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.attributedText = reader.attributedContent()
+        let manager = view.layoutManager
+        manager.ensureLayout(for: view.textContainer)
+
+        let samples: [(String, String, ReaderParagraphDirection?)] = [
+            ("inherited", "SeaReader B12 مرحبًا.", .rightToLeft),
+            ("explicit-left", "مرحبا من اليسار.", .leftToRight),
+            ("automatic", "Natural English direction.", nil),
+            ("nested", "النص من القسم.", .leftToRight),
+            ("explicit-right", "Right within a left section.", .rightToLeft),
+            ("style-override", "هذا سطر ذو نمط.", .leftToRight),
+            ("after", "Ends in the inherited direction.", .rightToLeft),
+        ]
+        for (anchor, text, expected) in samples {
+            let range = source.range(of: text)
+            XCTAssertNotEqual(range.location, NSNotFound, anchor)
+            guard range.location != NSNotFound else { continue }
+            XCTAssertEqual(chapter.anchors[anchor], range.location, anchor)
+            XCTAssertEqual(directions.relativeSpans(in: range).first?.direction, expected, anchor)
+            let glyph = manager.glyphIndexForCharacter(at: range.location)
+            let line = manager.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
+            if expected == .rightToLeft {
+                XCTAssertEqual(line.maxX, width, accuracy: 2, anchor)
+            } else {
+                XCTAssertEqual(line.minX, 0, accuracy: 2, anchor)
+            }
+        }
+        let layout = try XCTUnwrap(MobileTextPageLayout(viewport: CGSize(width: 390, height: 210),
+            facing: false, fontSize: 21, titleSize: 22, typography: appearance))
+        let measured = layout.paginate(document, legacy: original)
+        let chapterPages = measured.entries.filter { $0.chapter == 0 }
+        XCTAssertGreaterThan(chapterPages.count, 1)
+        XCTAssertEqual(chapterPages.map { source.substring(with: $0.range) }.joined(), chapter.text)
+        XCTAssertEqual(measured.paragraphDirections[0]?.relativeSpans(in: whole), directions.relativeSpans(in: whole))
+        let after = try XCTUnwrap(chapter.anchors["after"])
+        let leaf = try XCTUnwrap(measured.index(chapter: 0, offset: after))
+        XCTAssertTrue(NSLocationInRange(after, measured.entries[leaf].range))
+    }
+
+    func testMeasuredEPUBFitsStyledTextAndIllustrationsAndKeepsAnchors() throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let document = try DocumentLoader.load(url: fixtures.appendingPathComponent("mobile-epub-emphasis.epub"))
+        let layout = try XCTUnwrap(MobileTextPageLayout(viewport: CGSize(width: 390, height: 540),
+            facing: false, fontSize: 24, titleSize: 22, typography: MobileTypographyPreset.airy.defaults))
+        let wider = try XCTUnwrap(MobileTextPageLayout(viewport: CGSize(width: 950, height: 700),
+            facing: true, fontSize: 20, titleSize: 22, typography: MobileTypographyPreset.classic.defaults))
+        let legacy = MobilePages(document)
+        let ratios = MobileTextPageLayout.illustrationRatios(in: document)
+        XCTAssertFalse(ratios.isEmpty)
+        let pages = layout.paginate(document, legacy: legacy, imageRatios: ratios)
+        let widePages = wider.paginate(document, legacy: legacy, imageRatios: ratios)
+        XCTAssertNotEqual(pages.entries.count, widePages.entries.count)
+        let chapter = try XCTUnwrap(document.chapters.first)
+        XCTAssertFalse(chapter.emphasis.isEmpty)
+        let source = chapter.text as NSString
+        let phrase = source.range(of: "Return to reset")
+        XCTAssertNotEqual(phrase.location, NSNotFound)
+        let chapterRange = MobilePage(chapter: 0, range: NSRange(0..<source.length), title: chapter.title)
+        let annotation = try XCTUnwrap(MobileTextHighlight(page: chapterRange, selection: phrase, text: chapter.text))
+        for index in [pages, widePages] {
+            let page = try XCTUnwrap(index.index(chapter: 0, offset: phrase.location))
+            XCTAssertTrue(NSLocationInRange(phrase.location, index.entries[page].range))
+            XCTAssertTrue(index.pageRange(for: annotation)?.contains(page) == true)
+            let leaves = index.entries.filter { $0.chapter == 0 }
+            XCTAssertEqual(leaves.map { source.substring(with: $0.range) }.joined(), chapter.text)
+            let link = index.links(at: page, in: document).first
+            guard case let .location(anchor) = link?.destination else { return XCTFail("Missing measured chapter link") }
+            XCTAssertEqual(anchor.offset, chapter.anchors["reset"])
+        }
+        var renderedImages = 0
+        for page in pages.entries {
+            let chapter = document.chapters[page.chapter]
+            let body = chapter.text as NSString
+            let blocks = pages.readingBlocks(at: page, in: document)
+            let hasTitle = page.supplementalTitle(in: document) != nil
+            var occupied = CGFloat(max(0, blocks.count - 1)) * MobileTextPageLayout.titleSpacing
+            if hasTitle { occupied += layout.titleHeight + MobileTextPageLayout.titleSpacing }
+            for block in blocks {
+                switch block {
+                case .illustration(let image):
+                    let height = layout.illustrationHeight(ratio: ratios[image.path])
+                    XCTAssertGreaterThan(height, 0)
+                    occupied += height
+                    renderedImages += 1
+                case .text(let raw):
+                    let range = MobileTextPageLayout.renderedRange(raw, in: body)
+                    guard range.length > 0 else { continue }
+                    let content = ReaderSelectableText(text: body.substring(with: range), fontSize: layout.fontSize,
+                        typography: layout.typography, ink: .black, linkColor: .blue, highlightColor: .yellow,
+                        highlights: [], links: [], onLink: { _ in }, onHighlight: nil, onTranslate: { _ in },
+                        emphasis: chapter.emphasis.compactMap { $0.relative(to: range) })
+                    let view = ReaderSelectableText.ReaderTextView()
+                    view.isScrollEnabled = false
+                    view.textContainerInset = .zero
+                    view.textContainer.lineFragmentPadding = 0
+                    view.attributedText = content.attributedContent()
+                    occupied += view.sizeThatFits(CGSize(width: layout.bodyWidth, height: .greatestFiniteMagnitude)).height
+                }
+            }
+            XCTAssertLessThanOrEqual(occupied, layout.bodyHeight + 1, "\(page)")
+        }
+        XCTAssertEqual(renderedImages, document.chapters.flatMap(\.illustrations).count)
+
+        let linked = try DocumentLoader.load(url: fixtures.appendingPathComponent("mobile-epub-links.epub"))
+        let linkedPages = layout.paginate(linked, legacy: MobilePages(linked), imageRatios: MobileTextPageLayout.illustrationRatios(in: linked))
+        let notes = linkedPages.entries.indices.flatMap { linkedPages.links(at: $0, in: linked) }
+        XCTAssertTrue(notes.contains { $0.destination == .footnote("Original footnote text from outside the reading order.") })
+
+        let published = try DocumentLoader.load(url: fixtures.appendingPathComponent("epub-printed-modern.epub"))
+        let publishedPages = layout.paginate(published, legacy: MobilePages(published))
+        let duplicateLabels = published.printedPages.filter { $0.label == "2" }
+        let targets = duplicateLabels.compactMap { publishedPages.index(chapter: $0.chapter, offset: $0.offset) }
+        XCTAssertEqual(Set(targets).count, 2)
+        XCTAssertTrue(targets.allSatisfy { publishedPages.printedPageLabels(in: $0..<($0 + 1), document: published).contains("2") })
+    }
+
+    func testMeasuredEPUBKeepsCanonicalVerticalChapterRangesInMixedBooks() throws {
+        let horizontal = ReaderChapter(id: "h", title: "Harbor", text: String(repeating: "Harbor light in the mist. ", count: 170))
+        var vertical = ReaderChapter(id: "v", title: "序章", text: String(repeating: "潮の光", count: 720))
+        vertical.writingMode = .verticalRightToLeft
+        vertical.ruby = [ReaderRubySpan(range: NSRange(1398..<1402), reading: "しお")]
+        let heading = "End of the voyage " + String(repeating: "over a quiet sea, ", count: 160) + "at dawn"
+        let longHeading = ReaderChapter(id: "long", title: heading, text: heading + "\nThe last entry.")
+        let book = ReaderDocument(url: URL(fileURLWithPath: "/mixed.epub"), format: .epub, title: "Mixed", author: "",
+                                  chapters: [horizontal, vertical, longHeading])
+        let canonical = MobilePages(book)
+        let layout = try XCTUnwrap(MobileTextPageLayout(viewport: CGSize(width: 390, height: 520),
+            facing: false, fontSize: 24, titleSize: 22, typography: MobileTypographyPreset.classic.defaults))
+        let measured = layout.paginate(book, legacy: canonical)
+        XCTAssertEqual(measured.measuredChapters, [0, 2])
+        XCTAssertEqual(measured.entries.filter { $0.chapter == 1 }, canonical.entries.filter { $0.chapter == 1 })
+        XCTAssertNotEqual(measured.entries.filter { $0.chapter == 0 }.count, canonical.entries.filter { $0.chapter == 0 }.count)
+        let middle = try XCTUnwrap(measured.index(chapter: 1, offset: 1400))
+        XCTAssertTrue(NSLocationInRange(1400, measured.entries[middle].range))
+        let opening = try XCTUnwrap(measured.entries.first { $0.chapter == 2 })
+        XCTAssertLessThan(opening.range.length, heading.utf16.count)
+        XCTAssertNil(opening.supplementalTitle(in: book))
+    }
+
+    func testMeasuredEPUBImageRatioUsesDisplayOrientation() throws {
+        let pixels = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 48, height: 24)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 48, height: 24))
+        }.cgImage)
+        let encoded = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(encoded, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, pixels, [kCGImagePropertyOrientation: 6] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        XCTAssertEqual(try XCTUnwrap(MobileTextPageLayout.illustrationRatio(from: encoded as Data)), 2, accuracy: 0.01)
+        XCTAssertNil(MobileTextPageLayout.illustrationRatio(from: Data([0, 1, 2])))
+    }
+
+    func testReaderBodyRespondersRouteFindAndEscape() throws {
+        let text = ReaderSelectableText.ReaderTextView()
+        let pdf = NativePDFPage.FittingPDFView()
+        let web = MobileVerticalEPUBView.VerticalWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let fixedPublication = MobileReaderWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let comic = NativeComicPage.ComicScrollView()
+        let thumbnail = MobileReaderWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        var actions: [String] = []
+        let handlers = MobileReaderKeyActions(find: { actions.append("find") }, escape: { actions.append("escape") })
+        text.readerKeyActions = handlers
+        pdf.readerKeyActions = handlers
+        web.readerKeyActions = handlers
+        fixedPublication.readerKeyActions = handlers
+        comic.readerKeyActions = handlers
+        for responder in [text as UIView, pdf, web, fixedPublication, comic] {
+            let find = try XCTUnwrap(responder.keyCommands?.first { $0.input == "f" && $0.modifierFlags == .command })
+            let escape = try XCTUnwrap(responder.keyCommands?.first {
+                $0.input == UIKeyCommand.inputEscape && $0.modifierFlags.isEmpty
+            })
+            XCTAssertTrue(find.wantsPriorityOverSystemBehavior)
+            let findAction = try XCTUnwrap(find.action)
+            let escapeAction = try XCTUnwrap(escape.action)
+            XCTAssertTrue(UIApplication.shared.sendAction(findAction, to: responder, from: find, for: nil))
+            XCTAssertTrue(UIApplication.shared.sendAction(escapeAction, to: responder, from: escape, for: nil))
+        }
+        XCTAssertEqual(actions, Array(repeating: ["find", "escape"], count: 5).flatMap { $0 })
+        let fixedAction = try XCTUnwrap(fixedPublication.keyCommands?.first?.action)
+        XCTAssertFalse((thumbnail.keyCommands ?? []).contains { $0.action == fixedAction })
+        let readerSelector = try XCTUnwrap(text.keyCommands?.first?.action)
+        text.readerKeyActions = nil
+        XCTAssertFalse((text.keyCommands ?? []).contains { $0.action == readerSelector })
+    }
+
+    func testVerticalEPUBKeepsRubyAndUprightRunsTogetherAtPageBoundaries() throws {
+        let ruby = "潮汐"
+        let digits = "12"
+        let first = String(repeating: "潮", count: 1399)
+        let between = String(repeating: "海", count: 1397)
+        let text = first + ruby + between + digits + "風"
+        let rubyRange = (text as NSString).range(of: ruby)
+        let digitRange = (text as NSString).range(of: digits)
+        for mode in [ReaderWritingMode.verticalRightToLeft, .verticalLeftToRight] {
+            let chapter = ReaderChapter(id: "chapter.xhtml", title: "", text: text, writingMode: mode,
+                                        ruby: [ReaderRubySpan(range: rubyRange, reading: "ちょうせき")],
+                                        uprightRuns: [digitRange])
+            let document = ReaderDocument(url: URL(fileURLWithPath: "/vertical.epub"), format: .epub,
+                                          title: "", author: "", chapters: [chapter])
+            let pages = MobilePages(document)
+            let source = text as NSString
+            XCTAssertEqual(pages.entries.map { source.substring(with: $0.range) }.joined(), text)
+            for (range, markup) in [(rubyRange, "<rt>ちょうせき</rt>"), (digitRange, "class=\"upright\">12</span>")] {
+                let index = try XCTUnwrap(pages.index(chapter: 0, offset: range.location))
+                XCTAssertEqual(pages.index(chapter: 0, offset: NSMaxRange(range) - 1), index)
+                XCTAssertEqual(pages.entries[index].range.location, range.location)
+                let page = MobileVerticalEPUB(chapter: chapter, page: pages.entries[index], links: [], marks: [],
+                                              fontSize: 24, typography: MobileTypographyPreset.classic.defaults,
+                                              night: false, linkColor: .blue, anchorOffset: range.location)
+                XCTAssertTrue(page.html.contains(markup))
+                let marked = MobileVerticalEPUB(chapter: chapter, page: pages.entries[index], links: [],
+                                                marks: [NSRange(location: 0, length: 1)], fontSize: 24,
+                                                typography: MobileTypographyPreset.classic.defaults, night: false,
+                                                linkColor: .blue, searchRange: NSRange(location: 1, length: 1))
+                XCTAssertTrue(marked.html.contains("class=\"mark\">"))
+                XCTAssertTrue(marked.html.contains("class=\"search\">"))
+
+            }
+        }
+    }
+
+    func testCoolShelfUsesLargerAdaptiveCovers() {
+        for theme in [ShelfTheme.warm, .cool, .night] {
+            guard case let .adaptive(minimum, maximum) = theme.coverGridColumn(accessibilitySize: false).size,
+                  case let .adaptive(accessibleMinimum, accessibleMaximum) = theme.coverGridColumn(accessibilitySize: true).size else {
+                XCTFail("Expected an adaptive shelf column")
+                return
+            }
+            XCTAssertEqual(minimum, theme == .cool ? 126 : 95)
+            XCTAssertEqual(maximum, theme == .cool ? 188 : 160)
+            XCTAssertEqual(accessibleMinimum, 156)
+            XCTAssertEqual(accessibleMaximum, 240)
+        }
+    }
+
+    func testVerticalEPUBSwipesTurnOnlyFromTheStartingEdge() {
+        let right = CGPoint(x: 90, y: 5)
+        let left = CGPoint(x: -90, y: 5)
+        let start = MobileVerticalPageEdges(offset: 0, extent: 120)
+        let middle = MobileVerticalPageEdges(offset: 50, extent: 120)
+        let end = MobileVerticalPageEdges(offset: 120, extent: 120)
+        XCTAssertNil(end.turn(with: right, rightToLeft: true))
+        XCTAssertNil(middle.turn(with: right, rightToLeft: true))
+        XCTAssertEqual(start.turn(with: right, rightToLeft: true), 1)
+        XCTAssertEqual(end.turn(with: left, rightToLeft: true), -1)
+        XCTAssertNil(start.turn(with: left, rightToLeft: false))
+        XCTAssertEqual(end.turn(with: left, rightToLeft: false), 1)
+        XCTAssertNil(end.turn(with: CGPoint(x: -90, y: 70), rightToLeft: false))
+        XCTAssertNil(end.turn(with: left, rightToLeft: false, columnsRightToLeft: true))
+        XCTAssertNil(start.turn(with: right, rightToLeft: true, columnsRightToLeft: false))
+        let fitted = MobileVerticalPageEdges(offset: 0, extent: 0)
+        XCTAssertEqual(fitted.turn(with: left, rightToLeft: false, columnsRightToLeft: true), 1)
+        XCTAssertEqual(fitted.turn(with: right, rightToLeft: true, columnsRightToLeft: false), 1)
+    }
+
+    func testVerticalEPUBRendersBothDirectionsAndRestoresSourceLocation() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/mobile-vertical.epub")
+        let book = try DocumentLoader.load(url: url)
+        let pages = MobilePages(book)
+        XCTAssertEqual(book.chapters.map(\.writingMode), [.verticalRightToLeft, .verticalLeftToRight])
+        XCTAssertTrue(book.rightToLeft)
+        let search = try XCTUnwrap(pages.search("the precise ledger target.", in: book, recognizedPages: [:]).first)
+        XCTAssertTrue(search.excerpt.contains("The precise ledger target."))
+        let anchor = try XCTUnwrap(search.anchor)
+        XCTAssertEqual(anchor.chapter, 1)
+        XCTAssertEqual(anchor.offset, book.chapters[1].anchors["ledger entry"])
+        XCTAssertEqual(search.index, pages.index(chapter: anchor.chapter, offset: anchor.offset))
+        let original = book.printedPages.filter { $0.label == "2" }
+        XCTAssertEqual(original.map(\.chapter), [0, 1])
+        XCTAssertEqual(original.map(\.offset),
+                       [book.chapters[0].anchors["first-original"], book.chapters[1].anchors["ledger entry"]].compactMap { $0 })
+        let right = try XCTUnwrap(original.first)
+        XCTAssertEqual(pages.currentPrintedPage(at: 0, anchor: nil, document: book)?.label, "1")
+        XCTAssertEqual(pages.currentPrintedPage(at: 0, anchor: ReadingPosition(chapter: 0, offset: right.offset - 1),
+                                               document: book)?.label, "1")
+        XCTAssertEqual(pages.currentPrintedPage(at: 0, anchor: ReadingPosition(chapter: 0, offset: right.offset),
+                                               document: book)?.label, "2")
+        XCTAssertEqual(pages.currentPrintedPage(at: search.index, anchor: ReadingPosition(chapter: 1, offset: anchor.offset - 1),
+                                               document: book)?.label, "12")
+        XCTAssertEqual(pages.currentPrintedPage(at: search.index, anchor: anchor, document: book)?.label, "2")
+        XCTAssertEqual(book.contents.map(\.depth), [0, 1, 0, 1])
+        XCTAssertEqual(book.contents.filter { $0.depth == 1 }.map(\.title), ["The top landing", "The ledger target"])
+        XCTAssertEqual(pages.currentSection(at: 0, in: book,
+                                            anchor: ReadingPosition(chapter: 0, offset: right.offset - 1))?.title,
+                       "Chapter 1: The Lighthouse")
+        XCTAssertEqual(pages.currentSection(at: 0, in: book,
+                                            anchor: ReadingPosition(chapter: 0, offset: right.offset))?.title, "The top landing")
+        XCTAssertEqual(pages.currentSection(at: search.index, in: book, anchor: anchor)?.title, "The ledger target")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true }
+
+        func webView(in view: UIView) -> WKWebView? {
+            if let web = view as? WKWebView { return web }
+            return view.subviews.lazy.compactMap { webView(in: $0) }.first
+        }
+
+        for (chapter, writing) in ["vertical-rl", "vertical-lr"].enumerated() {
+            let source = book.chapters[chapter]
+            let offset = chapter == 0 ? 0 : try XCTUnwrap(source.anchors["ledger entry"])
+            let index = try XCTUnwrap(pages.index(chapter: chapter, offset: offset))
+            let entry = pages.entries[index]
+            let marks = source.uprightRuns.first.map {
+                [NSRange(location: $0.location - entry.range.location, length: 1)]
+            } ?? []
+            let page = MobileVerticalEPUB(chapter: source, page: entry, links: pages.links(at: index, in: book),
+                                          marks: marks, fontSize: 24, typography: MobileTypographyPreset.classic.defaults,
+                                          night: false, linkColor: UIColor(red: 1, green: 0.84, blue: 0.62, alpha: 1),
+                                          anchorOffset: offset)
+            let controller = UIHostingController(rootView:
+                MobileVerticalEPUBView(document: book, page: page, dataStore: .nonPersistent(), onLink: { _ in })
+                    .frame(width: 340, height: 500))
+            window.rootViewController = controller
+            window.isHidden = false
+            var computed: [String]?
+            let deadline = ContinuousClock.now + .seconds(15)
+            while ContinuousClock.now < deadline {
+                if let web = webView(in: controller.view), !web.isLoading,
+                   let values = try? await web.callAsyncJavaScript("""
+                    const ruby = document.querySelector('ruby');
+                    const upright = document.querySelector('.upright-group');
+                    const members = upright ? Array.from(upright.querySelectorAll('[data-source]')) : [];
+                    const horizontal = members.length === 2 &&
+                        Math.abs(members[0].getBoundingClientRect().top - members[1].getBoundingClientRect().top) < 1 &&
+                        members[0].getBoundingClientRect().left < members[1].getBoundingClientRect().left;
+                    const image = document.querySelector('img');
+                    const target = Array.from(document.querySelectorAll('[data-source]'))
+                        .findLast(node => Number(node.dataset.source) <= offset);
+                    const text = target?.firstChild;
+                    let excerpt = '';
+                    if (text?.nodeType === Node.TEXT_NODE && text.length > 0) {
+                        const index = offset - Number(target.dataset.source);
+                        const range = document.createRange();
+                        range.setStart(text, index);
+                        range.setEnd(text, index + 1);
+                        const rect = range.getBoundingClientRect();
+                        if (rect.left >= 0 && rect.left < innerWidth) excerpt = text.textContent.slice(index).trim();
+                    }
+                    const link = document.querySelector('a');
+                    return [getComputedStyle(document.documentElement).writingMode,
+                            ruby?.querySelector('rt')?.textContent ?? '',
+                            upright ? upright.textContent + ':' + getComputedStyle(upright.querySelector('.upright-content')).writingMode : '',
+                            image?.naturalWidth > 0 ? image.alt : '',
+                            excerpt, link ? getComputedStyle(link).color : '',
+                            horizontal && members[0].classList.contains('mark') && !members[1].classList.contains('mark')
+                                ? 'partial highlight in one horizontal group' : '',
+                            String(visualViewport.scale)];
+                    """, arguments: ["offset": offset], contentWorld: .defaultClient) as? [String], values.first == writing {
+                    computed = values
+                    if chapter == 0 ? values[3] != "" : values[4].contains("The precise ledger target.") { break }
+                }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            let values = try XCTUnwrap(computed, "WebKit did not render the expected writing mode: \(writing)")
+            XCTAssertEqual(values[0], writing)
+            XCTAssertEqual(try XCTUnwrap(Double(values[7])), 1, accuracy: 0.02)
+            if chapter == 0 {
+                XCTAssertEqual(Array(values[1...3]), ["ちょうせき", "12:horizontal-tb", "港口图 & 潮汐"])
+                XCTAssertEqual(values[5], "rgb(255, 214, 158)")
+                XCTAssertEqual(values[6], "partial highlight in one horizontal group")
+            } else {
+                XCTAssertTrue(values[4].hasPrefix("The precise ledger target."), values[4])
+            }
+        }
+    }
+
+    func testVerticalEPUBSelectionReportsBaseTextAndRestoresSavedHighlight() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/mobile-vertical.epub")
+        let document = try DocumentLoader.load(url: url)
+        let pages = MobilePages(document)
+        let entry = try XCTUnwrap(pages.entries.first)
+        let text = pages.text(at: 0, in: document)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = MobileLibrary(directory: directory)
+        let book = try await library.importFile(url)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        defer {
+            window.isHidden = true
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        func findWeb(in view: UIView) -> WKWebView? {
+            if let web = view as? WKWebView { return web }
+            return view.subviews.lazy.compactMap { findWeb(in: $0) }.first
+        }
+
+        var selected: NSRange?
+        func launch(marks: [NSRange]) async throws -> WKWebView {
+            let page = MobileVerticalEPUB(chapter: document.chapters[entry.chapter], page: entry,
+                links: pages.links(at: 0, in: document), marks: marks, fontSize: 24,
+                typography: MobileTypographyPreset.classic.defaults, night: false, linkColor: .systemBlue)
+            let controller = UIHostingController(rootView: MobileVerticalEPUBView(document: document, page: page, dataStore: .nonPersistent(),
+                onLink: { _ in }, onSelection: { selected = $0 }).frame(width: 340, height: 500))
+            window.rootViewController = controller
+            window.isHidden = false
+            var readyView: WKWebView?
+            for _ in 0..<40 {
+                if let web = findWeb(in: controller.view),
+                   (web.navigationDelegate as? MobileVerticalEPUBView.Coordinator)?.ready == true {
+                    readyView = web
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            return try XCTUnwrap(readyView)
+        }
+
+        let web = try await launch(marks: [])
+        _ = try await web.callAsyncJavaScript("""
+            const base = document.querySelector('ruby span[data-source]').firstChild;
+            const number = document.querySelector('.upright').firstChild;
+            const range = document.createRange();
+            range.setStart(base, 0);
+            range.setEnd(number, number.length);
+            const selection = document.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            """, contentWorld: .defaultClient)
+        for _ in 0..<20 {
+            if selected != nil { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let range = try XCTUnwrap(selected)
+        let verticalPage = MobileVerticalEPUB(chapter: document.chapters[entry.chapter], page: entry,
+            links: [], marks: [], fontSize: 24, typography: MobileTypographyPreset.classic.defaults,
+            night: false, linkColor: .systemBlue)
+        XCTAssertEqual(verticalPage.selectedText(in: range), "潮汐 12")
+        XCTAssertNil(verticalPage.selectedText(in: NSRange(location: entry.range.length, length: 1)))
+        let highlight = try XCTUnwrap(MobileTextHighlight(page: entry, selection: range, text: text))
+        XCTAssertEqual(highlight.quote, "潮汐 12")
+        library.update(book.id) { $0.highlights = [highlight] }
+
+        let saved = try XCTUnwrap(MobileLibrary(directory: directory).books.first?.highlights?.first)
+        let restored = try XCTUnwrap(saved.range(in: entry, text: text))
+        let reopened = try await launch(marks: [restored])
+        let marked = try await reopened.callAsyncJavaScript("""
+            return Array.from(document.querySelectorAll('.mark'), span => span.textContent).join('');
+            """, contentWorld: .defaultClient) as? String
+        XCTAssertEqual(marked, highlight.quote)
+    }
+
+    func testEPUBWritingModeUsesChapterStructureAndCompoundSelectors() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/mobile-vertical-cascade.epub")
+        let chapters = try DocumentLoader.load(url: url).chapters
+        XCTAssertEqual(chapters.map(\.writingMode), [.verticalRightToLeft, .verticalLeftToRight, .horizontal])
+        let first = try XCTUnwrap(chapters.first)
+        XCTAssertEqual(first.uprightRuns.map { (first.text as NSString).substring(with: $0) }, ["12", "56"])
+        XCTAssertTrue(first.text.contains("34"))
+        XCTAssertTrue(first.text.contains("78"))
+        XCTAssertTrue(chapters.last?.text.contains("Horizontal chapter text.") == true)
+    }
+
+    func testVerticalEPUBScrollReportsAndRestoresTheVisibleSource() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/mobile-vertical.epub")
+        let document = try DocumentLoader.load(url: url)
+        let pages = MobilePages(document)
+        let entry = try XCTUnwrap(pages.entries.first)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "vertical-resume-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(MobileReaderLayout.continuous.rawValue, forKey: "mobileReaderLayout")
+        let library = MobileLibrary(directory: directory)
+        let book = try await library.importFile(url)
+        let goals = MobileGoals(defaults: defaults)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        defer {
+            window.isHidden = true
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        func webView(in view: UIView) -> WKWebView? {
+            if let web = view as? WKWebView { return web }
+            return view.subviews.lazy.compactMap { webView(in: $0) }.first
+        }
+
+        func launch(width: CGFloat, library: MobileLibrary) async throws -> WKWebView {
+            let book = try XCTUnwrap(library.books.first)
+            let controller = UIHostingController(rootView: MobileReader(item: .book(book), shelfTheme: .system)
+                .environmentObject(library).environmentObject(goals).defaultAppStorage(defaults)
+                .frame(width: width, height: 580))
+            window.rootViewController = controller
+            window.isHidden = false
+            for _ in 0..<120 {
+                if let web = webView(in: controller.view),
+                   let coordinator = web.navigationDelegate as? MobileVerticalEPUBView.Coordinator, coordinator.ready {
+                    return web
+                }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            throw NSError(domain: "Vertical EPUB view did not finish loading", code: 1)
+        }
+
+        let web = try await launch(width: 340, library: library)
+        let coordinator = try XCTUnwrap(web.navigationDelegate as? MobileVerticalEPUBView.Coordinator)
+        let scroll = web.scrollView
+        var moved = false
+        for _ in 0..<30 {
+            if coordinator.ready, scroll.contentOffset.x > 1 {
+                let target = max(0, scroll.contentOffset.x - 290)
+                scroll.setContentOffset(CGPoint(x: target, y: scroll.contentOffset.y), animated: false)
+            }
+            // WebKit can apply the DOM scroll after UIKit has already reached the leading offset.
+            moved = try await web.callAsyncJavaScript("return window.scrollX < -1;",
+                                                      contentWorld: .defaultClient) as? Bool ?? false
+            if moved, coordinator.ready { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(moved && coordinator.ready, "The vertical EPUB must scroll before sampling its source position")
+        await coordinator.sample(in: web)
+        let anchor = try XCTUnwrap(library.books.first(where: { $0.id == book.id })?.sourcePosition)
+        XCTAssertGreaterThan(anchor.offset, entry.range.location)
+        XCTAssertEqual(pages.index(chapter: anchor.chapter, offset: anchor.offset), 0)
+
+        func showsAnchor(in web: WKWebView) async throws -> Bool {
+            try await web.callAsyncJavaScript("""
+                const spans = Array.from(document.querySelectorAll('[data-source]'));
+                const node = spans.findLast(span => Number(span.dataset.source) <= offset);
+                if (!node) return false;
+                let rect = node.getBoundingClientRect();
+                if (node.firstChild?.nodeType === Node.TEXT_NODE) {
+                    const range = document.createRange();
+                    const index = offset - Number(node.dataset.source);
+                    range.setStart(node.firstChild, index);
+                    range.setEnd(node.firstChild, index + 1);
+                    rect = range.getBoundingClientRect();
+                }
+                return rect.right > 0 && rect.left < innerWidth;
+                """, arguments: ["offset": anchor.offset], contentWorld: .defaultClient) as? Bool ?? false
+        }
+
+        let oldWidth = web.bounds.width
+        web.frame.size.width = oldWidth - 80
+        web.setNeedsLayout()
+        web.layoutIfNeeded()
+        XCTAssertFalse(coordinator.ready)
+        for _ in 0..<30 where !coordinator.ready {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(coordinator.ready)
+        let visibleAfterResize = try await showsAnchor(in: web)
+        XCTAssertTrue(visibleAfterResize)
+
+        let reopenedLibrary = MobileLibrary(directory: directory)
+        XCTAssertEqual(reopenedLibrary.books.first?.sourcePosition, anchor)
+        let reopened = try await launch(width: 420, library: reopenedLibrary)
+        let visibleAfterReopen = try await showsAnchor(in: reopened)
+        XCTAssertTrue(visibleAfterReopen)
+    }
+
+    func testFixedEPUBSwipeTurnsAuthoredSpreadsAndPreservesZoomedPan() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/mobile-fixed-epub.epub")
+        let book = try DocumentLoader.load(url: url)
+        let pages = MobilePages(book)
+        let left = CGSize(width: -72, height: 12)
+        let right = CGSize(width: 72, height: 12)
+        for layout in [MobileReaderLayout.single, .facing] {
+            for rtl in [false, true] {
+                let forward = try XCTUnwrap(layout.swipeTurn(rtl ? right : left, rightToLeft: rtl, allowsTurning: true))
+                let back = try XCTUnwrap(layout.swipeTurn(rtl ? left : right, rightToLeft: rtl, allowsTurning: true))
+                let next = pages.turn(layout, from: 0, direction: forward)
+                XCTAssertEqual(next, 1)
+                XCTAssertEqual(pages.turn(layout, from: next, direction: back), 0)
+                XCTAssertNil(layout.swipeTurn(left, rightToLeft: rtl, allowsTurning: false))
+            }
+            XCTAssertNil(layout.swipeTurn(CGSize(width: -35, height: 0), rightToLeft: false, allowsTurning: true))
+            XCTAssertNil(layout.swipeTurn(CGSize(width: -60, height: 60), rightToLeft: false, allowsTurning: true))
+        }
+        XCTAssertNil(MobileReaderLayout.continuous.swipeTurn(left, rightToLeft: false, allowsTurning: true))
+    }
+
+    func testFixedEPUBNativeRendererLoadsLocalStyles() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures/mobile-fixed-epub.epub")
+        let book = try DocumentLoader.load(url: url)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIHostingController(rootView: NativePublicationPage(document: book, chapter: 0, fragment: nil,
+                                                                            baseZoom: 1, onLink: { _ in })
+            .frame(width: 640, height: 900))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func publicationView(in view: UIView) -> WKWebView? {
+            if let web = view as? WKWebView { return web }
+            return view.subviews.lazy.compactMap { publicationView(in: $0) }.first
+        }
+        let expected = "rgb(163, 55, 84)"
+        let deadline = ContinuousClock.now + .seconds(12)
+        while ContinuousClock.now < deadline {
+            if let web = publicationView(in: controller.view), web.url != nil, !web.isLoading,
+               let color = try? await web.callAsyncJavaScript(
+                "return getComputedStyle(document.querySelector('.fixed-square')).backgroundColor",
+                contentWorld: .defaultClient
+               ) as? String, color == expected {
+                XCTAssertEqual(web.url?.host, "book")
+                let surface = try XCTUnwrap(web.superview?.superview as? NativePublicationPage.PublicationScrollView)
+                var reported: Double?
+                surface.onZoomChanged = { reported = $0 }
+                surface.setZoomScale(1.75, animated: false)
+                XCTAssertEqual(surface.zoomScale, 1.75, accuracy: 0.001)
+                XCTAssertEqual(reported, 1.75)
+                XCTAssertGreaterThan(surface.contentSize.width, surface.bounds.width)
+                surface.sync(geometry: nil, zoom: 0.5)
+                XCTAssertEqual(surface.zoomScale, 0.5, accuracy: 0.001)
+                XCTAssertGreaterThan(surface.contentInset.left, 0)
+                surface.sync(geometry: nil, zoom: 1)
+                XCTAssertEqual(surface.zoomScale, 1, accuracy: 0.001)
+                XCTAssertEqual(web.url, NativePublicationPage.resourceURL(book.chapters[0].id))
+                return
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTFail("Fixed publication did not render its packaged CSS")
+    }
+
+    func testContinuousFixedEPUBPanYieldsToBookAtPageEdges() {
+        let surface = NativePublicationPage.PublicationScrollView(web: WKWebView())
+        surface.frame = CGRect(x: 0, y: 0, width: 320, height: 450)
+        surface.continuous = true
+        surface.layoutIfNeeded()
+        let down = CGPoint(x: 0, y: 150)
+        let up = CGPoint(x: 0, y: -150)
+        XCTAssertFalse(surface.canPan(toward: up))
+        surface.sync(geometry: nil, zoom: 2)
+        surface.contentOffset = .zero
+        XCTAssertFalse(surface.canPan(toward: down))
+        XCTAssertTrue(surface.canPan(toward: up))
+        surface.contentOffset.y = surface.contentSize.height - surface.bounds.height
+        XCTAssertTrue(surface.canPan(toward: down))
+        XCTAssertFalse(surface.canPan(toward: up))
+        XCTAssertTrue(surface.canPan(toward: CGPoint(x: 150, y: 0)))
+        surface.sync(geometry: nil, zoom: 1)
+        XCTAssertFalse(surface.canPan(toward: down))
+        XCTAssertFalse(surface.canPan(toward: up))
+    }
+
+    func testFixedEPUBResizeKeepsPannedOriginalPosition() {
+        let surface = NativePublicationPage.PublicationScrollView(web: WKWebView())
+        let page = ReaderFixedPage(width: 320, height: 480, side: .center, allowsSpread: false)
+        func resize(_ surface: NativePublicationPage.PublicationScrollView, width: CGFloat, height: CGFloat) {
+            let geometry = MobilePublicationGeometry(sheet: page, width: width, height: height)
+            surface.frame.size = geometry.size
+            surface.sync(geometry: geometry, zoom: 2.3)
+            surface.setNeedsLayout()
+            surface.layoutIfNeeded()
+        }
+        resize(surface, width: 320, height: 480)
+        surface.contentOffset = CGPoint(x: 46, y: 560)
+
+        func originalCenter(_ surface: NativePublicationPage.PublicationScrollView) -> CGPoint {
+            surface.web.convert(CGPoint(x: surface.bounds.midX, y: surface.bounds.midY), from: surface)
+        }
+
+        let center = originalCenter(surface)
+        for size in [CGSize(width: 680, height: 300), CGSize(width: 320, height: 480)] {
+            resize(surface, width: size.width, height: size.height)
+            XCTAssertEqual(surface.zoomScale, 2.3, accuracy: 0.001)
+            XCTAssertEqual(originalCenter(surface).x, center.x, accuracy: 0.5)
+            XCTAssertEqual(originalCenter(surface).y, center.y, accuracy: 0.5)
+        }
+        XCTAssertEqual(surface.contentOffset.x, 46, accuracy: 0.5)
+        XCTAssertEqual(surface.contentOffset.y, 560, accuracy: 0.5)
+
+        let rebuilt = NativePublicationPage.PublicationScrollView(web: WKWebView(), initialCenter: surface.logicalCenter)
+        resize(rebuilt, width: 680, height: 300)
+        XCTAssertEqual(rebuilt.zoomScale, 2.3, accuracy: 0.001)
+        XCTAssertEqual(originalCenter(rebuilt).x, center.x, accuracy: 0.5)
+        XCTAssertEqual(originalCenter(rebuilt).y, center.y, accuracy: 0.5)
+
+        var history = MobileJumpHistory()
+        let origin = ReadingPosition(chapter: 0, offset: 42)
+        if let logicalCenter = surface.logicalCenter {
+            history.record(origin, publication: MobilePublicationViewport(zoom: 2.3, centers: [0: logicalCenter]))
+        }
+        surface.sync(geometry: MobilePublicationGeometry(sheet: page, width: 320, height: 480), zoom: 1)
+        let returned = history.takePoint()
+        XCTAssertEqual(returned?.anchor, origin)
+        guard let publication = returned?.publication else { return XCTFail("Missing publication viewport") }
+        surface.sync(geometry: MobilePublicationGeometry(sheet: page, width: 320, height: 480), zoom: publication.zoom)
+        let restorationID = UUID()
+        surface.restore(publication.centers[0], id: restorationID)
+        XCTAssertEqual(surface.contentOffset.x, 46, accuracy: 0.5)
+        XCTAssertEqual(surface.contentOffset.y, 560, accuracy: 0.5)
+        surface.contentOffset.y = 430
+        surface.restore(publication.centers[0], id: restorationID)
+        XCTAssertEqual(surface.contentOffset.y, 430, accuracy: 0.5)
+    }
+
+    func testFixedEPUBThumbnailsRenderBothAuthoredPages() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures/mobile-fixed-epub.epub")
+        let book = try DocumentLoader.load(url: url)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIHostingController(rootView: MobilePageThumbnails(document: book, count: 2, selected: 1) { _ in })
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        func webViews(in view: UIView) -> [WKWebView] {
+            if let web = view as? WKWebView { return [web] }
+            return view.subviews.flatMap { webViews(in: $0) }
+        }
+
+        for _ in 0..<50 {
+            let rendered = webViews(in: controller.view).filter { !$0.isLoading && $0.url != nil }
+            if rendered.count == 2 {
+                let paths = Set(rendered.compactMap { $0.url?.path })
+                XCTAssertEqual(paths, Set(book.chapters.map { "/" + $0.id }))
+                for web in rendered {
+                    let color = try await web.callAsyncJavaScript(
+                        "return getComputedStyle(document.querySelector('.fixed-square')).backgroundColor",
+                        contentWorld: .defaultClient
+                    ) as? String
+                    XCTAssertEqual(color, "rgb(163, 55, 84)")
+                }
+                return
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTFail("The thumbnail grid did not render both authored pages")
+    }
+
+    func testLargeFixedEPUBThumbnailGridLoadsOnlyVisibleRegion() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/mobile-fixed-thumbnail-stress.epub")
+        let book = try DocumentLoader.load(url: url)
+        XCTAssertEqual(book.fixedPages.count, 120)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+
+        func descendants(in view: UIView) -> [UIView] {
+            [view] + view.subviews.flatMap { descendants(in: $0) }
+        }
+
+        func loadedPage(_ number: Int) async throws -> WKWebView {
+            let controller = UIHostingController(rootView:
+                MobilePageThumbnails(document: book, count: 120, selected: number - 1) { _ in })
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = controller
+            window.isHidden = false
+            defer { window.isHidden = true }
+            for _ in 0..<150 {
+                let pages = descendants(in: controller.view).compactMap { $0 as? WKWebView }
+                if let page = pages.first(where: { $0.url?.path == "/EPUB/p\(number).xhtml" && !$0.isLoading }) {
+                    XCTAssertLessThan(pages.count, 60)
+                    return page
+                }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            let paths = descendants(in: controller.view).compactMap { ($0 as? WKWebView)?.url?.lastPathComponent }
+            return try XCTUnwrap(nil as WKWebView?, "Thumbnail \(number) did not load. Active pages: \(paths)")
+        }
+
+        let nearSelection = try await loadedPage(91)
+        let selectedColor = try await nearSelection.callAsyncJavaScript(
+            "return getComputedStyle(document.body).backgroundColor", contentWorld: .defaultClient
+        ) as? String
+        XCTAssertEqual(selectedColor, "rgb(141, 109, 142)")
+        let first = try await loadedPage(1)
+        let firstColor = try await first.callAsyncJavaScript(
+            "return getComputedStyle(document.body).backgroundColor", contentWorld: .defaultClient
+        ) as? String
+        XCTAssertEqual(firstColor, "rgb(51, 199, 52)")
+    }
+
+    func testFixedEPUBPreservesAuthoredLeavesAndPageGeometry() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures/mobile-fixed-epub.epub")
+        let book = try DocumentLoader.load(url: url)
+        let pages = MobilePages(book)
+        XCTAssertTrue(book.fixedLayout)
+        XCTAssertEqual(pages.entries.count, book.chapters.count)
+        XCTAssertEqual(pages.entries.count, 2)
+        XCTAssertEqual(pages.visible(.facing, from: 0), 0..<1)
+        XCTAssertEqual(pages.turn(.facing, from: 0, direction: 1), 1)
+        XCTAssertEqual(pages.turn(.facing, from: 1, direction: -1), 0)
+        let geometry = MobilePublicationGeometry(sheet: book.fixedPages[0], width: 320, height: 600)
+        XCTAssertEqual(geometry.viewport, CGSize(width: 640, height: 900))
+        XCTAssertEqual(geometry.size, CGSize(width: 320, height: 450))
+        XCTAssertEqual(geometry.fitWidthZoom, 1, accuracy: 0.01)
+        let spreadLeafWidth = MobilePublicationGeometry.leafWidth(804, count: 2)
+        XCTAssertEqual(spreadLeafWidth, 400)
+        let fitted = MobilePublicationGeometry(sheet: book.fixedPages[0], width: spreadLeafWidth, height: 450)
+        XCTAssertEqual(fitted.fitWidthZoom, 1.25, accuracy: 0.01)
+        XCTAssertEqual(fitted.size.width * fitted.fitWidthZoom, spreadLeafWidth, accuracy: 0.01)
+        let continuous = MobilePublicationGeometry(sheet: book.fixedPages[0], width: 400, height: nil)
+        XCTAssertEqual(continuous.fitWidthZoom, 1, accuracy: 0.01)
+        XCTAssertEqual(book.epubMediaType(path: "EPUB/fixed.css"), "text/css")
+        XCTAssertTrue(String(decoding: try book.epubResource(path: "EPUB/fixed.css"), as: UTF8.self).contains("#a33754"))
+        let target = try XCTUnwrap(book.epubLocation(from: book.chapters[0].id, href: "chapter-2.xhtml#ledger%20entry"))
+        XCTAssertEqual(pages.index(chapter: target.chapter, offset: target.offset), 1)
+    }
+
+    func testHorizontalSearchCarriesExactUTF16Anchor() throws {
+        let prefix = String(repeating: "潮汐 🌊 Reading notes.\n", count: 180)
+        let text = prefix + "Unique harbor entry"
+        let document = ReaderDocument(url: URL(fileURLWithPath: "/test.txt"), format: .txt,
+            title: "Test", author: "", chapters: [ReaderChapter(id: "text", title: "Test", text: text)])
+        let pages = MobilePages(document)
+        let hit = try XCTUnwrap(pages.search("unique harbor entry", in: document, recognizedPages: [:]).first)
+        XCTAssertGreaterThan(hit.index, 0)
+        XCTAssertEqual(hit.anchor, ReadingPosition(chapter: 0, offset: prefix.utf16.count))
+    }
+
+    func testTextSearchMatchesAcrossPagesWithoutCrossingChapters() throws {
+        let term = "Tide🌊Ledger"
+        let prefix = String(repeating: "x", count: 1396)
+        for format in [ReaderFormat.txt, .epub] {
+            let document = ReaderDocument(url: URL(fileURLWithPath: "/search"), format: format,
+                title: "Test", author: "", chapters: [
+                    ReaderChapter(id: "first", title: "First", text: prefix + term + " TailMarker"),
+                    ReaderChapter(id: "second", title: "Second", text: "NextChapter")
+                ])
+            let pages = MobilePages(document)
+            XCTAssertTrue(pages.text(at: 0, in: document).hasSuffix("Tide"))
+            XCTAssertTrue(pages.text(at: 1, in: document).hasPrefix("🌊Ledger"))
+            let hits = pages.search("tide🌊ledger", in: document, recognizedPages: [:])
+            XCTAssertEqual(hits.count, 1)
+            let hit = try XCTUnwrap(hits.first)
+            XCTAssertEqual(hit.index, 0)
+            XCTAssertEqual(hit.anchor, ReadingPosition(chapter: 0, offset: prefix.utf16.count))
+            XCTAssertTrue(hit.excerpt.contains(term + " TailMarker"))
+            XCTAssertFalse(hit.excerpt.contains("NextChapter"))
+            let match = try XCTUnwrap(hit.match)
+            let ranges = [try XCTUnwrap(match.range(in: pages.entries[0])), try XCTUnwrap(match.range(in: pages.entries[1]))]
+            XCTAssertNil(match.range(in: pages.entries[2]))
+            XCTAssertEqual(ranges, [NSRange(location: 1396, length: 4), NSRange(location: 0, length: 8)])
+            for (index, range) in ranges.enumerated() {
+                let text = pages.text(at: index, in: document)
+                let view = ReaderSelectableText(text: text, fontSize: 20, typography: MobileTypographyPreset.classic.defaults,
+                                                ink: .black, linkColor: .blue, highlightColor: .yellow, highlights: [], links: [],
+                                                onLink: { _ in }, onHighlight: nil, onTranslate: { _ in }, searchRange: range)
+                let attributes = view.attributedContent()
+                XCTAssertEqual(attributes.attribute(.underlineStyle, at: range.location, effectiveRange: nil) as? Int,
+                               NSUnderlineStyle.single.rawValue)
+                XCTAssertEqual(attributes.attribute(.backgroundColor, at: range.location, effectiveRange: nil) as? UIColor,
+                               UIColor.blue.withAlphaComponent(0.28))
+            }
+            var history = MobileJumpHistory()
+            history.record(ReadingPosition(chapter: 0, offset: 37), textMatch: match)
+            XCTAssertEqual(history.takePoint()?.textMatch, match)
+
+            XCTAssertEqual(pages.search("TailMarker", in: document, recognizedPages: [:]).map(\.index), [1])
+            XCTAssertTrue(pages.search("TailMarkerNextChapter", in: document, recognizedPages: [:]).isEmpty)
+        }
+    }
+
+    func testSearchDoesNotSplitCombiningCharactersAtPageBoundary() throws {
+        let prefix = String(repeating: "a", count: 1399)
+        let accent = "e\u{301}"
+        for format in [ReaderFormat.txt, .epub] {
+            let document = ReaderDocument(url: URL(fileURLWithPath: "/unicode-search"), format: format,
+                title: "Unicode search", author: "", chapters: [
+                    ReaderChapter(id: "first", title: "First", text: prefix + "x" + accent + " at the harbor"),
+                    ReaderChapter(id: "second", title: "Second", text: "Next chapter")
+                ])
+            let pages = MobilePages(document)
+            XCTAssertTrue(pages.text(at: 0, in: document).hasSuffix("x"))
+            XCTAssertTrue(pages.text(at: 1, in: document).hasPrefix(accent))
+            XCTAssertTrue(pages.search("xe", in: document, recognizedPages: [:]).isEmpty)
+            let hits = pages.search("XÉ", in: document, recognizedPages: [:])
+            XCTAssertEqual(hits.map(\.anchor), [ReadingPosition(chapter: 0, offset: 1399)])
+            let hit = try XCTUnwrap(hits.first)
+            XCTAssertEqual(hit.index, 0)
+            let match = try XCTUnwrap(hit.match)
+            XCTAssertEqual(match.range(in: pages.entries[0]), NSRange(location: 1399, length: 1))
+            XCTAssertEqual(match.range(in: pages.entries[1]), NSRange(location: 0, length: 2))
+            XCTAssertTrue(hit.excerpt.contains("xé at the harbor"))
+        }
+    }
+
+    func testSamePageSearchBatchesKeepEveryMatchAndAnchor() throws {
+        let limit = MobilePDFSearch.limit
+        let document = ReaderDocument(url: URL(fileURLWithPath: "/search.txt"), format: .txt,
+            title: "Test", author: "",
+            chapters: [ReaderChapter(id: "chapter", title: "", text: String(repeating: "q ", count: limit + 5))])
+        let pages = MobilePages(document)
+        let recognized = [0: "Q OCR"]
+        let first = pages.searchBatch("Q", in: document, recognizedPages: recognized, start: nil)
+        let last = pages.searchBatch("Q", in: document, recognizedPages: recognized, start: try XCTUnwrap(first.next))
+        XCTAssertEqual(first.hits.count, limit)
+        XCTAssertEqual(last.hits.count, 5)
+        XCTAssertNil(last.next)
+        let hits = first.hits + last.hits
+        XCTAssertTrue(hits.allSatisfy { $0.index == 0 && !$0.isOCR })
+        XCTAssertEqual(hits.compactMap { $0.anchor?.offset }, (0..<limit + 5).map { $0 * 2 })
+        XCTAssertEqual(Set(hits.map(\.id)).count, hits.count)
+    }
+
+    func testEPUBPrintedPagesKeepRepeatedLabelsAtDistinctDestinations() throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        for edition in ["modern", "legacy"] {
+            let document = try DocumentLoader.load(url: fixtures.appendingPathComponent("epub-printed-" + edition + ".epub"))
+            let pages = MobilePages(document)
+            XCTAssertEqual(document.printedPages.map(\.label), ["2", "2", "12"])
+            let matches = document.printedPageMatches("2")
+            XCTAssertEqual(matches, [0, 1, 2])
+            let sameLabel = matches.prefix(2).map { document.printedPages[$0] }
+            let leaves = sameLabel.compactMap { pages.index(chapter: $0.chapter, offset: $0.offset) }
+            XCTAssertEqual(leaves.first, 0)
+            XCTAssertGreaterThan(try XCTUnwrap(leaves.last), 1)
+            XCTAssertNotEqual(document.printedPageTitle(at: 0), document.printedPageTitle(at: 1))
+            XCTAssertEqual(pages.printedPageLabels(in: 0..<1, document: document), ["2"])
+            let target = try XCTUnwrap(leaves.last)
+            XCTAssertEqual(pages.printedPageLabels(in: target..<(target + 1), document: document), ["2"])
+            XCTAssertTrue(pages.text(at: target, in: document).contains("The precise ledger target."))
+            XCTAssertTrue(document.printedPageMatches("不存在").isEmpty)
+        }
+    }
+
+    func testEPUBInlineLinksResolveFragmentsAndOffSpineNotes() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/mobile-epub-links.epub")
+        let document = try DocumentLoader.load(url: url)
+        let pages = MobilePages(document)
+        XCTAssertEqual(document.chapters.count, 2)
+        let links = pages.links(at: 0, in: document)
+        let body = pages.text(at: 0, in: document) as NSString
+        XCTAssertEqual(links.map { body.substring(with: $0.range) }, ["Jump to the ledger entry", "Read note one"])
+        let figure = try XCTUnwrap(document.chapters.first?.illustrations.first)
+        XCTAssertEqual(document.chapters.first?.illustrations.count, 1)
+        XCTAssertEqual(figure.description, "港口图 & 潮汐")
+        XCTAssertNotNil(document.publicationImage(at: figure.path, maximumPixels: 128))
+        let firstPage = try XCTUnwrap(pages.entries.first)
+        let blocks = pages.readingBlocks(at: firstPage, in: document)
+        XCTAssertTrue(blocks.contains {
+            if case .illustration = $0 { return true }
+            return false
+        })
+        guard case let .location(anchor) = links.first?.destination else { return XCTFail("Missing chapter link") }
+        XCTAssertEqual(anchor.chapter, 1)
+        let target = try XCTUnwrap(pages.index(chapter: anchor.chapter, offset: anchor.offset))
+        XCTAssertGreaterThan(target, 1)
+        XCTAssertTrue(pages.text(at: target, in: document).contains("The precise ledger target."))
+        XCTAssertEqual(links.last?.destination, .footnote("Original footnote text from outside the reading order."))
+    }
+
+    func testTXTEncodingChangeMigratesBookmarksHighlightsAndRereadOrigin() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("anchors.txt")
+        try XCTUnwrap((String(repeating: "éZ", count: 1600) + "END").data(using: .windowsCP1252)).write(to: file)
+        let old = try DocumentLoader.load(url: file, textEncoding: .windows1252)
+        let new = try DocumentLoader.load(url: file, textEncoding: .gb18030)
+        let before = MobilePages(old)
+        let after = MobilePages(new)
+        let migration = MobileTXTAnchorMigration(source: old, target: new, sourcePages: before, targetPages: after)
+        let store = MobileLibrary(directory: root.appendingPathComponent("library"))
+        try await store.importFile(file)
+        let id = try XCTUnwrap(store.books.first?.id)
+        let originalAnchor = ReadingPosition(chapter: 0, offset: 1300)
+        let selected = try XCTUnwrap(MobileTextHighlight(page: before.entries[0], selection: NSRange(location: 1299, length: 1),
+                                                          text: before.text(at: 0, in: old)))
+        store.update(id) {
+            $0.textEncodingOverride = .windows1252
+            $0.marks = [MobileMark(chapter: 0, offset: 0, note: "first"), MobileMark(chapter: 0, offset: 1300, note: "second")]
+            $0.highlights = [selected]
+            $0.rereads = [MobileReread(started: .now, previousPage: 0, previousAnchor: originalAnchor)]
+        }
+        let original = try XCTUnwrap(store.books.first)
+        let anchor = migration.anchor(originalAnchor)
+        XCTAssertEqual(anchor.offset, 650)
+        let updated = try migration.remap(original, encoding: .gb18030, position: anchor, page: 0)
+        try store.commitTextEncoding(original: original, replacement: updated)
+        let saved = try XCTUnwrap(MobileLibrary(directory: store.directory).books.first)
+        XCTAssertEqual(saved.marks?.map(\.id), original.marks?.map(\.id))
+        XCTAssertEqual(saved.marks?.map(\.offset), [0, 650])
+        XCTAssertEqual(saved.marks?.map(\.note), ["first", "second"])
+        XCTAssertEqual(saved.rereads?.first?.previousAnchor?.offset, 650)
+        let highlight = try XCTUnwrap(saved.highlights?.first)
+        XCTAssertEqual(highlight.id, selected.id)
+        XCTAssertEqual(highlight.offset, 649)
+        XCTAssertEqual(highlight.range(in: after.entries[0], text: after.text(at: 0, in: new)), NSRange(location: 649, length: 1))
+    }
+
+    func testExplicitTextEncodingMapsTheSameBytesAndPersistsInBookIndex() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let url = root.appendingPathComponent("encoding.txt")
+        let text = String(repeating: "CaféZ ", count: 700) + "MARKER"
+        try XCTUnwrap(text.data(using: .windowsCP1252)).write(to: url)
+        let west = try DocumentLoader.load(url: url, textEncoding: .windows1252)
+        let gb = try DocumentLoader.load(url: url, textEncoding: .gb18030)
+        let source = (west.chapters[0].text as NSString).range(of: "MARKER").location
+        let expected = (gb.chapters[0].text as NSString).range(of: "MARKER").location
+        XCTAssertNotEqual(source, expected)
+        XCTAssertEqual(ReaderTextEncoding.remapOffset(source, from: west.chapters[0].text, encoding: west.textEncoding,
+                                                      to: gb.chapters[0].text, encoding: gb.textEncoding), expected)
+        XCTAssertThrowsError(try DocumentLoader.load(url: url, textEncoding: .utf8))
+        let libraryRoot = root.appendingPathComponent("library")
+        let library = MobileLibrary(directory: libraryRoot)
+        try await library.importFile(url)
+        let book = try XCTUnwrap(library.books.first)
+        library.update(book.id) { $0.textEncodingOverride = .windows1252 }
+        XCTAssertEqual(MobileLibrary(directory: libraryRoot).books.first?.textEncodingOverride, .windows1252)
+    }
+
+    func testLargeTXTPremiereMatchesCompletedPaginationAndChapterOffsets() throws {
+        let count = 14 * 1024 * 1024
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        defer { try? FileManager.default.removeItem(at: url) }
+        for multiline in [true, false] {
+            let unit = multiline ? String(repeating: "text content ", count: 8) + "\n" : "x"
+            let heading = multiline ? "Chapter 1: First\n" : ""
+            let end = multiline ? "\nChapter 2: Last\nEND" : "END"
+            let text = heading + String(repeating: unit, count: count / unit.utf8.count) + end
+            try Data(text.utf8).write(to: url)
+            let start = ContinuousClock.now
+            let document = try DocumentLoader.load(url: url)
+            let first = MobilePages(document, maximumPages: 6)
+            let prefix = first.entries.indices.map { first.text(at: $0, in: document) }
+            let firstTime = start.duration(to: .now)
+            let complete = MobilePages(document)
+            let completeTime = start.duration(to: .now)
+            let contents = try XCTUnwrap(document.plainTextIndex).detectedContents()
+            let contentsTime = start.duration(to: .now)
+            XCTAssertEqual(first.entries.count, 6)
+            XCTAssertTrue(prefix.allSatisfy { !$0.isEmpty })
+            XCTAssertEqual(first.entries, Array(complete.entries.prefix(6)))
+            XCTAssertGreaterThan(complete.entries.count, 10_000)
+            XCTAssertTrue(try XCTUnwrap(complete.entries.last).range.upperBound == text.utf16.count)
+            XCTAssertTrue(complete.text(at: complete.entries.count - 1, in: document).hasSuffix("END"))
+            if multiline {
+                XCTAssertEqual(contents.map(\.title), ["Chapter 1: First", "Chapter 2: Last"])
+                let heading = try XCTUnwrap(contents.last)
+                let index = try XCTUnwrap(complete.index(chapter: heading.chapter, offset: heading.offset))
+                XCTAssertTrue(complete.text(at: index, in: document).contains("Chapter 2: Last"))
+            } else {
+                XCTAssertTrue(contents.isEmpty)
+            }
+            func milliseconds(_ duration: Duration) -> Int64 {
+                let parts = duration.components
+                return parts.seconds * 1_000 + parts.attoseconds / 1_000_000_000_000_000
+            }
+            let sample = multiline ? "multiline" : "single-line"
+            let report = "TXT 14 MiB \(sample): prefix \(milliseconds(firstTime)) ms, "
+                + "pagination \(milliseconds(completeTime)) ms, stable index \(milliseconds(contentsTime)) ms"
+            let attachment = XCTAttachment(string: report)
+            attachment.name = "TXT 14 MiB \(sample)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+    }
+
+    func testFixedPageThumbnailRendererUsesTheRequestedLeaf() async throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        for suffix in ["pdf", "azw4", "cbz"] {
+            let book = try DocumentLoader.load(url: fixtures.appendingPathComponent("harbor-notes." + suffix))
+            let renderer = MobilePageThumbnails.Renderer(document: book)
+            let first = await renderer.image(at: 0)
+            let second = await renderer.image(at: 1)
+            let invalid = await renderer.image(at: book.chapters.count)
+            let image = try XCTUnwrap(first)
+            XCTAssertLessThanOrEqual(max(image.width, image.height), 280)
+            XCTAssertNotNil(second)
+            XCTAssertNil(invalid)
+        }
+    }
+
+    func testReadingGuidePositionClampsToTheViewport() {
+        XCTAssertEqual(MobileLineGuide.top(height: 300, bandHeight: 40, position: -1), 0)
+        XCTAssertEqual(MobileLineGuide.top(height: 300, bandHeight: 40, position: 0.5), 130)
+        XCTAssertEqual(MobileLineGuide.top(height: 300, bandHeight: 40, position: 2), 260)
+        XCTAssertEqual(MobileLineGuide.top(height: 20, bandHeight: 40, position: 0.6), 0)
+        XCTAssertGreaterThan(MobileLineGuideMode.strong.opacity, MobileLineGuideMode.soft.opacity)
+    }
+
+    func testPageTurnMotionRespectsReducedMotionAndContinuousReading() {
+        XCTAssertEqual(MobileTurnMotion.fade.resolve(layout: .single, reduceMotion: false), .fade)
+        XCTAssertEqual(MobileTurnMotion.paper.resolve(layout: .facing, reduceMotion: false), .paper)
+        for motion in MobileTurnMotion.allCases {
+            XCTAssertEqual(motion.resolve(layout: .single, reduceMotion: true), .none)
+            XCTAssertEqual(motion.resolve(layout: .continuous, reduceMotion: false), .none)
+        }
+    }
+
+    func testPageEdgeTurnsRespectReadingDirectionAndContinuousLayout() {
+        let layout = MobileReaderLayout.single
+        XCTAssertEqual(layout.edgeTurn(at: 8, width: 400, rightToLeft: false, bothAdvance: false), -1)
+        XCTAssertEqual(layout.edgeTurn(at: 8, width: 400, rightToLeft: true, bothAdvance: false), 1)
+        for rtl in [false, true] {
+            XCTAssertEqual(layout.edgeTurn(at: 8, width: 400, rightToLeft: rtl, bothAdvance: true), 1)
+            XCTAssertEqual(layout.edgeTurn(at: 392, width: 400, rightToLeft: rtl, bothAdvance: true), 1)
+        }
+        XCTAssertNil(layout.edgeTurn(at: 200, width: 400, rightToLeft: false, bothAdvance: true))
+        XCTAssertNil(MobileReaderLayout.continuous.edgeTurn(at: 8, width: 400, rightToLeft: false, bothAdvance: true))
+    }
+
+    func testDockedContentsUsesRemainingWidthAndHidesWhenNarrow() {
+        let wide = MobileReaderViewport(width: 1194, docked: true, preferred: .automatic)
+        XCTAssertTrue(wide.showsDockedContents)
+        XCTAssertEqual(wide.layout, .facing)
+
+        let portrait = MobileReaderViewport(width: 834, docked: true, preferred: .facing)
+        XCTAssertTrue(portrait.showsDockedContents)
+        XCTAssertEqual(portrait.layout, .single)
+
+        let narrow = MobileReaderViewport(width: 640, docked: true, preferred: .facing)
+        XCTAssertFalse(narrow.supportsDockedContents)
+        XCTAssertFalse(narrow.showsDockedContents)
+        XCTAssertEqual(narrow.layout, .single)
+
+        let closed = MobileReaderViewport(width: 834, docked: false, preferred: .facing)
+        XCTAssertTrue(closed.supportsDockedContents)
+        XCTAssertFalse(closed.showsDockedContents)
+        XCTAssertEqual(closed.layout, .facing)
+
+        XCTAssertTrue(MobileReaderViewport.toolbarNeedsScrolling(actionCount: 6, width: 305))
+        XCTAssertFalse(MobileReaderViewport.toolbarNeedsScrolling(actionCount: 6, width: 306))
+        XCTAssertFalse(MobileReaderViewport.toolbarNeedsScrolling(actionCount: 5, width: 280))
+    }
+
+    func testProgressShowsContentsOnlyWhenBookHasSections() throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let book = try DocumentLoader.load(url: fixtures.appendingPathComponent("harbor-notes.epub"))
+        let pages = MobilePages(book)
+        XCTAssertTrue(pages.currentSection(at: 0, in: book)?.title.contains("Lighthouse") == true)
+        XCTAssertTrue(pages.currentSection(at: 1, in: book)?.title.contains("Tide Ledger") == true)
+        XCTAssertNil(pages.currentSection(at: -1, in: book))
+        var unstructured = book
+        unstructured.contents = []
+        XCTAssertNil(pages.currentSection(at: 0, in: unstructured))
+    }
+
+    func testEPUBSupplementalTitleDoesNotRepeatTheFirstBodyLine() throws {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/harbor-notes.epub")
+        let book = try DocumentLoader.load(url: fixture)
+        let pages = MobilePages(book)
+        for (index, entry) in pages.entries.enumerated() {
+            XCTAssertNil(entry.supplementalTitle(in: book))
+            XCTAssertTrue(pages.text(at: index, in: book).hasPrefix(entry.title))
+            XCTAssertEqual(pages.currentSection(at: index, in: book)?.title, entry.title)
+        }
+
+        let chapters = [
+            ReaderChapter(id: "first", title: "A chapter", text: " \nA chapter\nBody text."),
+            ReaderChapter(id: "second", title: "Another chapter", text: "Another chapter begins here.\nBody text."),
+            ReaderChapter(id: "third", title: "A later line", text: "Body text.\nA later line")
+        ]
+        let custom = ReaderDocument(url: fixture, format: .epub, title: "", author: "", chapters: chapters)
+        XCTAssertEqual(MobilePages(custom).entries.map { $0.supplementalTitle(in: custom) },
+                       [nil, "Another chapter", "A later line"])
+    }
+
+    func testReaderPaperFollowsShelfUnlessReaderOverridesIt() {
+        let followsSystem = ShelfTheme.system.readerTheme(following: .system)
+        XCTAssertEqual(followsSystem.resolved(.light), .warm)
+        XCTAssertEqual(followsSystem.resolved(.dark), .night)
+        for theme in [ShelfTheme.warm, .cool, .night] {
+            XCTAssertEqual(ShelfTheme.system.readerTheme(following: theme), theme)
+            XCTAssertEqual(ShelfTheme.system.readerTheme(following: theme).resolved(.dark), theme)
+            XCTAssertEqual(ShelfTheme.sepia.readerTheme(following: theme), .sepia)
+        }
+        XCTAssertTrue(ShelfTheme.readerChoices.contains(.sepia))
+        XCTAssertFalse(ShelfTheme.libraryChoices.contains(.sepia))
+        XCTAssertEqual(ShelfTheme(rawValue: "墨色夜读"), .night)
+    }
+
+    func testFacingUsesStablePairsAndNarrowLayoutKeepsSelection() {
+        let facing = MobileReaderLayout.resolve(.automatic, width: 834)
+        let narrow = MobileReaderLayout.resolve(.facing, width: 420)
+        XCTAssertEqual(facing, .facing)
+        XCTAssertEqual(narrow, .single)
+        XCTAssertEqual(facing.visiblePages(from: 1, count: 5), 0..<2)
+        XCTAssertEqual(facing.turn(from: 1, direction: -1, count: 5), 1)
+        XCTAssertEqual(facing.turn(from: 1, direction: 1, count: 5), 2)
+        XCTAssertEqual(facing.turn(from: 2, direction: 1, count: 5), 4)
+        XCTAssertEqual(facing.visiblePages(from: 4, count: 5), 4..<5)
+        XCTAssertEqual(facing.turn(from: 4, direction: 1, count: 5), 4)
+        XCTAssertEqual(facing.turn(from: 4, direction: -1, count: 5), 2)
+        XCTAssertEqual(narrow.visiblePages(from: 3, count: 5), 3..<4)
+        XCTAssertEqual(MobileReaderLayout.resolve(.continuous, width: 393), .continuous)
+        XCTAssertEqual(MobileReaderLayout.continuous.turn(from: 3, direction: 1, count: 5), 4)
+    }
+
+    func testJumpHistoryRestoresOriginalUTF16AnchorAcrossLayoutChanges() {
+        let text = String(repeating: "Harbor \u{1f30a} e\u{301} line\n", count: 400)
+        let document = ReaderDocument(url: URL(fileURLWithPath: "/book.txt"), format: .txt, title: "Book", author: "",
+                                      chapters: [ReaderChapter(id: "text", title: "Book", text: text)])
+        let pages = MobilePages(document)
+        let original = ReadingPosition(chapter: 0, offset: pages.entries[1].range.location + 3)
+        let textProgress = MobileTextScrollProgress(anchor: original, page: 1, fraction: 0.375,
+            visibleText: ReadingPosition(chapter: 0, offset: original.offset + 21),
+            typographyKey: "serif", width: 393)
+        var history = MobileJumpHistory()
+        history.record(original, fraction: 0.375, textProgress: textProgress)
+        history.record(ReadingPosition(chapter: 0, offset: pages.entries[2].range.location))
+        XCTAssertTrue(history.canReturn)
+        XCTAssertEqual(history.takeOrigin()?.offset, pages.entries[2].range.location)
+        let restored = history.takePoint()
+        XCTAssertEqual(restored?.anchor, original)
+        XCTAssertEqual(restored?.fraction, 0.375)
+        XCTAssertEqual(restored?.textProgress, textProgress)
+        XCTAssertEqual(restored.flatMap { pages.index(chapter: $0.anchor.chapter, offset: $0.anchor.offset) }, 1)
+        XCTAssertFalse(history.canReturn)
+    }
+
+    func testFixedEPUBPreviewCheckpointRestoresCurrentViewportAndLinkOrigin() throws {
+        let origin = ReadingPosition(chapter: 0, offset: 0)
+        let source = MobilePublicationViewport(zoom: 2.3, centers: [0: CGPoint(x: 0.26, y: 0.72)])
+        let target = MobilePublicationViewport(zoom: 1.5, centers: [1: CGPoint(x: 0.41, y: 0.62)])
+        var history = MobileJumpHistory()
+        history.record(origin, fraction: 0.22, publication: source)
+        let resume = MobilePreviewResume(id: UUID(), position: .init(page: 1, anchor: nil, tools: false,
+            origins: history.origins, originFractions: history.fractions,
+            publicationViewport: target, originPublicationViewports: history.publicationViewports))
+        let checkpoint = try XCTUnwrap(MobilePreviewResume(sceneValue: resume.sceneValue)?.position)
+        XCTAssertEqual(checkpoint.publicationViewport, target)
+        var restored = MobileJumpHistory(origins: checkpoint.origins, fractions: checkpoint.originFractions,
+                                         publicationViewports: checkpoint.originPublicationViewports)
+        let point = try XCTUnwrap(restored.takePoint())
+        XCTAssertEqual(point.anchor, origin)
+        XCTAssertEqual(point.fraction, 0.22)
+        XCTAssertEqual(point.publication, source)
+
+        let old = try JSONDecoder().decode(MobilePreviewPosition.self,
+            from: Data(#"{"page":0,"tools":false,"origins":[]}"#.utf8))
+        XCTAssertNil(old.publicationViewport)
+        XCTAssertNil(old.originPublicationViewports)
+        var invalid = MobileJumpHistory(origins: [origin], publicationViewports: [
+            MobilePublicationViewport(zoom: 2.3, centers: [0: CGPoint(x: -1, y: 0.5)])
+        ])
+        XCTAssertNil(invalid.takePoint()?.publication)
+    }
+
+    func testComicPageZoomDoesNotReplaceImageOrReplayOlderCommand() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures/harbor-notes.cbz")
+        let doc = try DocumentLoader.load(url: url)
+        let image = UIImage(cgImage: try XCTUnwrap(doc.comicPageCGImage(at: 1)))
+        let view = NativeComicPage.ComicScrollView()
+        view.frame = CGRect(x: 0, y: 0, width: 320, height: 400)
+        let command = MobileFixedZoom.Request(relative: 1.25)
+        view.sync(image: image, initialZoom: 1, request: nil)
+        view.layoutIfNeeded()
+        view.sync(image: image, initialZoom: 1.25, request: command)
+        XCTAssertEqual(view.zoomScale, 1.25, accuracy: 0.01)
+        var latest = 0.0
+        view.onZoomChanged = { latest = $0 }
+        view.zoomScale = 2.28
+        XCTAssertEqual(latest, 2.28, accuracy: 0.01)
+        view.sync(image: image, initialZoom: latest, request: command)
+        XCTAssertEqual(view.zoomScale, 2.28, accuracy: 0.01)
+        let next = NativeComicPage.ComicScrollView()
+        next.frame = view.frame
+        next.sync(image: image, initialZoom: latest, request: command)
+        next.layoutIfNeeded()
+        XCTAssertEqual(next.zoomScale, 2.28, accuracy: 0.01)
+        view.sync(image: image, initialZoom: latest, request: .init(relative: 4))
+        XCTAssertEqual(view.zoomScale, 3, accuracy: 0.01)
+        view.sync(image: image, initialZoom: latest, request: .init(relative: 0.1))
+        XCTAssertEqual(view.zoomScale, 0.5, accuracy: 0.01)
+        view.sync(image: image, initialZoom: latest, request: .init(relative: 1))
+        XCTAssertEqual(view.zoomScale, 1, accuracy: 0.01)
+    }
+
+    func testComicViewportSurvivesPreviewCheckpointAndDeferredLayout() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures/harbor-notes.cbz")
+        let document = try DocumentLoader.load(url: url)
+        let image = UIImage(cgImage: try XCTUnwrap(document.comicPageCGImage(at: 0)))
+        let original = NativeComicPage.ComicScrollView()
+        original.frame = CGRect(x: 0, y: 0, width: 320, height: 400)
+        original.sync(image: image, initialZoom: 1.5, request: nil)
+        original.layoutIfNeeded()
+        original.contentOffset = CGPoint(x: 80, y: 115)
+        let viewport = try XCTUnwrap(original.capture(page: 0))
+
+        var history = MobileJumpHistory()
+        history.record(ReadingPosition(chapter: 0, offset: 0), comic: viewport)
+        let resume = MobilePreviewResume(id: UUID(), position: .init(page: 0, anchor: nil, tools: false,
+            origins: history.origins, comicViewport: viewport, originComicViewports: history.comicViewports))
+        let checkpoint = try XCTUnwrap(MobilePreviewResume(sceneValue: resume.sceneValue)?.position)
+        var restoredHistory = MobileJumpHistory(origins: checkpoint.origins, comicViewports: checkpoint.originComicViewports)
+        XCTAssertEqual(restoredHistory.takePoint()?.comic, viewport)
+
+        let restored = NativeComicPage.ComicScrollView()
+        restored.sync(image: image, initialZoom: 1, request: nil)
+        restored.prepare(.init(viewport: try XCTUnwrap(checkpoint.comicViewport)))
+        restored.frame = original.frame
+        restored.layoutIfNeeded()
+        XCTAssertEqual(restored.zoomScale, 1.5, accuracy: 0.001)
+        XCTAssertEqual(restored.contentOffset.x, original.contentOffset.x, accuracy: 0.5)
+        XCTAssertEqual(restored.contentOffset.y, original.contentOffset.y, accuracy: 0.5)
+
+        restored.frame.size = CGSize(width: 600, height: 750)
+        restored.layoutIfNeeded()
+        let resized = try XCTUnwrap(restored.capture(page: 0))
+        XCTAssertEqual(resized.zoom, viewport.zoom, accuracy: 0.001)
+        XCTAssertEqual(resized.center.x, viewport.center.x, accuracy: 0.002)
+        XCTAssertEqual(resized.center.y, viewport.center.y, accuracy: 0.002)
+    }
+
+    func testNativePDFFitWidthUsesOriginalPageGeometryAndKeepsPosition() throws {
+        let original = CGRect(x: 0, y: 0, width: 240, height: 720)
+        let buffer = UIGraphicsPDFRenderer(bounds: original).pdfData { render in
+            for _ in 0..<2 {
+                render.beginPage()
+                UIColor.blue.setFill()
+                render.fill(original)
+            }
+        }
+        let doc = try XCTUnwrap(PDFDocument(data: buffer))
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 360, height: 540))
+        let navigator = MobilePDFNavigator()
+        navigator.view = view
+        let coordinator = NativePDFPage.Coordinator()
+        coordinator.observe(view)
+        coordinator.sync(view, document: doc, index: 1, mode: .singlePage) { _ in }
+        let page = try XCTUnwrap(doc.page(at: 1))
+        let zoom = try XCTUnwrap(navigator.fitWidthZoom(page: 1))
+        XCTAssertGreaterThan(zoom, 1)
+        coordinator.sync(view, document: doc, index: 1, mode: .singlePage,
+                         zoomRequest: .init(relative: zoom)) { _ in }
+        let width = view.convert(page.bounds(for: view.displayBox), from: page).width
+        XCTAssertEqual(width, view.bounds.width, accuracy: 1)
+        XCTAssertEqual(view.currentPage.map(doc.index(for:)), 1)
+        XCTAssertEqual(try XCTUnwrap(navigator.fitWidthZoom(page: 1)), zoom, accuracy: 0.01)
+        coordinator.sync(view, document: doc, index: 1, mode: .singlePage,
+                         zoomRequest: .init(relative: 1)) { _ in }
+        XCTAssertEqual(view.currentPage.map(doc.index(for:)), 1)
+    }
+
+    func testEnlargedOriginalPagesPanWithAccessibilityAndKeepPageAndScale() throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let frame = CGRect(x: 0, y: 0, width: 360, height: 540)
+
+        func checkDirections(view: UIView, scroll: UIScrollView, file: StaticString = #filePath, line: UInt = #line) {
+            let original = scroll.contentOffset
+            XCTAssertTrue(view.accessibilityScroll(.right), file: file, line: line)
+            let right = scroll.contentOffset
+            XCTAssertGreaterThan(right.x, original.x, file: file, line: line)
+            XCTAssertTrue(view.accessibilityScroll(.left), file: file, line: line)
+            XCTAssertLessThan(scroll.contentOffset.x, right.x, file: file, line: line)
+            XCTAssertEqual(scroll.contentOffset.y, original.y, accuracy: 0.5, file: file, line: line)
+            XCTAssertTrue(view.accessibilityScroll(.down), file: file, line: line)
+            let down = scroll.contentOffset
+            XCTAssertGreaterThan(down.y, original.y, file: file, line: line)
+            XCTAssertTrue(view.accessibilityScroll(.up), file: file, line: line)
+            XCTAssertLessThan(scroll.contentOffset.y, down.y, file: file, line: line)
+            XCTAssertEqual(scroll.contentOffset.x, down.x, accuracy: 0.5, file: file, line: line)
+        }
+
+        for suffix in ["pdf", "azw4"] {
+            let book = try DocumentLoader.load(url: fixtures.appendingPathComponent("harbor-notes." + suffix))
+            let doc = try XCTUnwrap(book.makePDFDocument())
+            let view = NativePDFPage.FittingPDFView(frame: frame)
+            let coordinator = NativePDFPage.Coordinator()
+            coordinator.observe(view)
+            coordinator.sync(view, document: doc, index: 1, mode: .singlePage,
+                             zoomRequest: .init(relative: 2.3)) { _ in }
+            view.layoutIfNeeded()
+            var ancestor = view.documentView?.superview
+            while let candidate = ancestor, !(candidate is UIScrollView) { ancestor = candidate.superview }
+            let scroll = try XCTUnwrap(ancestor as? UIScrollView)
+            scroll.contentOffset = CGPoint(x: 0, y: 0)
+            let scale = view.scaleFactor
+            checkDirections(view: view, scroll: scroll)
+            XCTAssertEqual(view.currentPage.map(doc.index(for:)), 1)
+            XCTAssertEqual(view.scaleFactor, scale, accuracy: 0.001)
+        }
+
+        let comic = try DocumentLoader.load(url: fixtures.appendingPathComponent("harbor-notes.cbz"))
+        let image = UIImage(cgImage: try XCTUnwrap(comic.comicPageCGImage(at: 1)))
+        let view = NativeComicPage.ComicScrollView()
+        view.frame = frame
+        view.sync(image: image, initialZoom: 2.3, request: nil)
+        view.layoutIfNeeded()
+        view.contentOffset = .zero
+        checkDirections(view: view, scroll: view)
+        XCTAssertEqual(view.zoomScale, 2.3, accuracy: 0.001)
+        for _ in 0..<4 { _ = view.accessibilityScroll(.right) }
+        let edge = view.contentOffset
+        XCTAssertFalse(view.accessibilityScroll(.right))
+        XCTAssertEqual(view.contentOffset, edge)
+
+        let publication = NativePublicationPage.PublicationScrollView(web: WKWebView())
+        publication.frame = frame
+        publication.sync(geometry: nil, zoom: 2.3)
+        publication.layoutIfNeeded()
+        publication.contentOffset = .zero
+        checkDirections(view: publication, scroll: publication)
+        XCTAssertEqual(publication.zoomScale, 2.3, accuracy: 0.001)
+    }
+
+    func testNativeFixedPageZoomClampsAndDoesNotReplayAnOlderCommand() throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        for suffix in ["pdf", "azw4"] {
+            let book = try DocumentLoader.load(url: fixtures.appendingPathComponent("harbor-notes." + suffix))
+            let doc = try XCTUnwrap(book.makePDFDocument())
+            let page = min(1, doc.pageCount - 1)
+            let view = PDFView(frame: CGRect(x: 0, y: 0, width: 834, height: 720))
+            let coordinator = NativePDFPage.Coordinator()
+            coordinator.observe(view)
+            let request = MobileFixedZoom.Request(relative: 1.25)
+            coordinator.sync(view, document: doc, index: page, mode: .singlePage, zoomRequest: request) { _ in }
+            let fit = view.scaleFactorForSizeToFit
+            XCTAssertGreaterThan(fit, 0)
+            XCTAssertEqual(view.scaleFactor / fit, 1.25, accuracy: 0.01)
+            XCTAssertEqual(view.minScaleFactor / fit, 0.5, accuracy: 0.01)
+            XCTAssertEqual(view.maxScaleFactor / fit, 3, accuracy: 0.01)
+
+            for scale in [1.58, 2.28] {
+                view.scaleFactor = fit * scale
+                coordinator.sync(view, document: doc, index: page, mode: .singlePage, zoomRequest: request) { _ in }
+                XCTAssertEqual(view.scaleFactor / fit, scale, accuracy: 0.01)
+                XCTAssertEqual(view.currentPage.map(doc.index(for:)), page)
+            }
+            coordinator.sync(view, document: doc, index: page, mode: .singlePage,
+                             zoomRequest: .init(relative: 6)) { _ in }
+            XCTAssertEqual(view.scaleFactor / fit, 3, accuracy: 0.01)
+            coordinator.sync(view, document: doc, index: page, mode: .singlePage,
+                             zoomRequest: .init(relative: 0.1)) { _ in }
+            XCTAssertEqual(view.scaleFactor / fit, 0.5, accuracy: 0.01)
+            coordinator.sync(view, document: doc, index: page, mode: .singlePage,
+                             zoomRequest: .init(relative: 1)) { _ in }
+            XCTAssertEqual(view.scaleFactor / fit, 1, accuracy: 0.01)
+            XCTAssertEqual(view.currentPage.map(doc.index(for:)), page)
+        }
+    }
+
+    func testPDFDuplicatePrintedLabelsIncludePhysicalPageNumberMatch() throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let doc = try DocumentLoader.load(url: fixtures.appendingPathComponent("mobile-duplicate-page-labels.pdf"))
+        let labels = doc.printedPageMatches("1")
+        XCTAssertEqual(labels.map { doc.printedPages[$0].chapter }, [0, 1])
+        XCTAssertEqual(labels.map(doc.printedPageTitle), ["1 · 第 1 页", "1 · 第 2 页"])
+        let plain = try DocumentLoader.load(url: fixtures.appendingPathComponent("harbor-notes.pdf"))
+        XCTAssertTrue(plain.printedPages.isEmpty)
+    }
+
+    func testPDFOutlineMapsDirectAndNamedDestinationsToOriginalPages() throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        for (filename, format) in [("mobile-outline.pdf", ReaderFormat.pdf), ("harbor-notes.azw4", .azw4)] {
+            let document = try DocumentLoader.load(url: fixtures.appendingPathComponent(filename))
+            XCTAssertEqual(document.format, format)
+            XCTAssertEqual(document.contents.map(\.title), ["Start of the harbor", "Named end of the harbor"])
+            XCTAssertEqual(document.contents.map(\.depth), [0, 1])
+            XCTAssertEqual(document.contents.map(\.chapter), [0, 1])
+            let pages = MobilePages(document)
+            XCTAssertEqual(document.contents.compactMap { pages.index(chapter: $0.chapter, offset: $0.offset) }, [0, 1])
+        }
+    }
+
+    func testNativePDFTextSelectionRestoresPageHighlightsWithoutEditingTheFile() async throws {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/harbor-notes.pdf")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = MobileLibrary(directory: directory)
+        let book = try await library.importFile(fixture)
+        let file = library.url(for: book)
+        let original = try Data(contentsOf: file)
+        let document = try XCTUnwrap(PDFDocument(url: file))
+        let pageText = MobileTranslationInput.pageText(document.page(at: 1)?.string, recognized: "saved OCR")
+        XCTAssertTrue(pageText.contains("Harbor ledger marker PDF 2."))
+        XCTAssertFalse(pageText.contains("Harbor ledger marker PDF 1."))
+        XCTAssertEqual(MobileTranslationInput.pageText(" \n", recognized: "saved OCR"), "saved OCR")
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 400, height: 720))
+        let coordinator = NativePDFPage.Coordinator()
+        coordinator.observe(view)
+        coordinator.sync(view, document: document, index: 1, mode: .singlePage) { _ in }
+        let selection = try XCTUnwrap(document.findString("Harbor ledger marker PDF 2.", withOptions: []).first)
+        var captured: [MobilePDFHighlight] = []
+        var selectedText = ""
+        coordinator.onSelectionChanged = { text, marks in
+            selectedText = text
+            captured = marks
+        }
+        view.setCurrentSelection(selection, animate: false)
+        for _ in 0..<10 {
+            if !captured.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let highlight = try XCTUnwrap(captured.first)
+        XCTAssertEqual(captured.count, 1)
+        XCTAssertEqual(highlight.page, 1)
+        XCTAssertEqual(highlight.quote, "Harbor ledger marker PDF 2.")
+        XCTAssertEqual(selectedText, "Harbor ledger marker PDF 2.")
+        view.clearSelection()
+        for _ in 0..<10 {
+            if selectedText.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertTrue(selectedText.isEmpty)
+        XCTAssertTrue(captured.isEmpty)
+        XCTAssertFalse(highlight.regions.isEmpty)
+        library.update(book.id) { $0.pdfHighlights = [highlight] }
+
+        let reopened = MobileLibrary(directory: directory)
+        let marks = try XCTUnwrap(reopened.books.first?.pdfHighlights)
+        XCTAssertEqual(marks, [highlight])
+        let freshPDF = try XCTUnwrap(PDFDocument(url: file))
+        coordinator.sync(view, document: freshPDF, index: 1, mode: .twoUp) { _ in }
+        let page = try XCTUnwrap(freshPDF.page(at: 1))
+        let authored = PDFAnnotation(bounds: CGRect(x: 20, y: 20, width: 16, height: 16),
+                                     forType: .text, withProperties: nil)
+        authored.contents = "Author note"
+        page.addAnnotation(authored)
+        let authoredBounds = page.annotations.map(\.bounds)
+        XCTAssertTrue(page.annotations.contains { $0.contents == "Author note" })
+        let thumbnail = CGSize(width: 360, height: 480)
+        let unmarked = page.thumbnail(of: thumbnail, for: .cropBox).pngData()
+        coordinator.showHighlights(marks, in: view)
+        coordinator.showHighlights(marks, in: view)
+        XCTAssertNotEqual(page.thumbnail(of: thumbnail, for: .cropBox).pngData(), unmarked)
+        XCTAssertEqual(page.annotations.map(\.bounds), authoredBounds + highlight.regions.map(\.bounds))
+        XCTAssertTrue(freshPDF.page(at: 0)?.annotations.isEmpty == true)
+        XCTAssertEqual(try Data(contentsOf: file), original)
+
+        var styled = highlight
+        styled.style = .mint
+        coordinator.showHighlights([styled], in: view)
+        XCTAssertEqual(page.annotations.last?.color, UIColor.systemMint.withAlphaComponent(0.5))
+        styled.style = .lavender
+        coordinator.showHighlights([styled], in: view)
+        XCTAssertEqual(page.annotations.last?.color, UIColor.systemPurple.withAlphaComponent(0.37))
+        styled.style = .underline
+        coordinator.showHighlights([styled], in: view)
+        XCTAssertEqual(page.annotations.last?.type, "Underline")
+        XCTAssertEqual(page.annotations.map(\.bounds), authoredBounds + highlight.regions.map(\.bounds))
+
+        let exported = try MobileExchange.makeExport(books: reopened.books, directory: directory)
+        reopened.update(book.id) { $0.pdfHighlights = [] }
+        NativePDFPage.dismantleUIView(view, coordinator: coordinator)
+        XCTAssertEqual(page.annotations.map(\.bounds), authoredBounds)
+        XCTAssertTrue(page.annotations.contains { $0.contents == "Author note" })
+        XCTAssertEqual(MobileLibrary(directory: directory).books.first?.pdfHighlights, [])
+        let data = try WindowsReadingData.decode(exported.data)
+        let row = try XCTUnwrap(data.annotations.first)
+        XCTAssertEqual(row.quotation, highlight.quote)
+        XCTAssertEqual(row.highlight, "amber")
+        let plan = try MobileExchange.prepare(data, books: reopened.books, directory: directory)
+        XCTAssertEqual(plan.unmapped, 0)
+        try reopened.applyExchange(plan.changes)
+        try reopened.applyExchange(plan.changes)
+        let imported = try XCTUnwrap(MobileLibrary(directory: directory).books.first?.pdfHighlights)
+        XCTAssertEqual(imported.count, 1)
+        XCTAssertTrue(try XCTUnwrap(imported.first).matches(highlight))
+    }
+
+    func testPDFSearchBatchesResumeOnSamePageAndIncludeOCR() throws {
+        let limit = MobilePDFSearch.limit
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).pdfData { context in
+            context.beginPage()
+            for row in 0..<17 {
+                (String(repeating: "query ", count: 15) as NSString).draw(at: CGPoint(x: 30, y: 30 + row * 24),
+                    withAttributes: [.font: UIFont.systemFont(ofSize: 12)])
+            }
+            context.beginPage()
+            context.cgContext.fill(CGRect(x: 10, y: 10, width: 10, height: 10))
+        }
+        let document = try XCTUnwrap(PDFDocument(data: data))
+        let recognized = [0: "OCR query duplicate", 1: "Scanned query"]
+        let first = MobilePDFSearch.find("query", in: document, recognizedPages: recognized)
+        let last = MobilePDFSearch.find("query", in: document, recognizedPages: recognized, after: try XCTUnwrap(first.next))
+        XCTAssertEqual(first.hits.count, limit)
+        XCTAssertEqual(last.hits.count, 6)
+        XCTAssertNil(last.next)
+        let hits = first.hits + last.hits
+        XCTAssertEqual(hits.filter(\.fromOCR).map(\.page), [1])
+        XCTAssertEqual(Set(hits.map(\.id)).count, hits.count)
+        let offsets = hits.compactMap { $0.range?.location }
+        XCTAssertEqual(offsets, offsets.sorted())
+    }
+
+    func testPDFSearchFindsSamePageOccurrencesAndKeepsOCRResultsPageBased() throws {
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).pdfData { context in
+            context.beginPage()
+            for (label, y) in [("Upper passage", 70.0), ("Lower passage", 690.0)] {
+                (label as NSString).draw(at: CGPoint(x: 60, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: 20)])
+            }
+            context.beginPage()
+            context.cgContext.fill(CGRect(x: 10, y: 10, width: 10, height: 10))
+        }
+        let document = try XCTUnwrap(PDFDocument(data: data))
+        let results = MobilePDFSearch.find(" PASSAGE ", in: document,
+                                            recognizedPages: [0: "Duplicate OCR passage", 1: "Scanned passage"])
+        XCTAssertEqual(results.hits.map(\.page), [0, 0, 1])
+        XCTAssertEqual(results.hits.map(\.fromOCR), [false, false, true])
+        XCTAssertTrue(results.hits[0].excerpt.contains("Upper"))
+        XCTAssertTrue(results.hits[1].excerpt.contains("Lower"))
+        XCTAssertNil(results.hits[2].bounds)
+        XCTAssertNil(results.next)
+        XCTAssertTrue(MobilePDFSearch.find(" ", in: document, recognizedPages: [:]).hits.isEmpty)
+
+        let first = try XCTUnwrap(results.hits[0].bounds)
+        let second = try XCTUnwrap(results.hits[1].bounds)
+        XCTAssertGreaterThan(first.midY - second.midY, 500)
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 350, height: 450))
+        let coordinator = NativePDFPage.Coordinator()
+        coordinator.sync(view, document: document, index: 0, mode: .singlePage) { _ in }
+        let hits = results.hits.prefix(2)
+        for hit in hits {
+            coordinator.navigate(to: MobilePDFDestination(page: hit.page, bounds: try XCTUnwrap(hit.bounds),
+                                                           searchRange: hit.range), in: view)
+            let marked = try XCTUnwrap(view.highlightedSelections?.first)
+            XCTAssertEqual(marked.string, "passage")
+            XCTAssertEqual(marked.bounds(for: try XCTUnwrap(document.page(at: 0))).midY,
+                           try XCTUnwrap(hit.bounds).midY, accuracy: 1)
+            XCTAssertNil(view.currentSelection)
+        }
+        coordinator.navigate(to: MobilePDFDestination(page: 0, bounds: first), in: view)
+        XCTAssertTrue(view.highlightedSelections?.isEmpty != false)
+    }
+
+    func testPDFHighlightNavigationMovesBetweenSelectionsOnTheSamePageAndReturns() async throws {
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).pdfData { context in
+            context.beginPage()
+            for (label, y) in [("Upper passage", 70.0), ("Lower passage", 690.0)] {
+                (label as NSString).draw(at: CGPoint(x: 60, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: 20)])
+            }
+        }
+        let document = try XCTUnwrap(PDFDocument(data: data))
+        let page = try XCTUnwrap(document.page(at: 0))
+        let upper = try XCTUnwrap(document.findString("Upper passage", withOptions: []).first).bounds(for: page)
+        let lower = try XCTUnwrap(document.findString("Lower passage", withOptions: []).first).bounds(for: page)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 350, height: 450))
+        controller.view.addSubview(view)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        let coordinator = NativePDFPage.Coordinator()
+        coordinator.observe(view)
+        coordinator.sync(view, document: document, index: 0, mode: .singlePage,
+                         zoomRequest: .init(relative: 3)) { _ in }
+        let navigator = MobilePDFNavigator()
+        navigator.view = view
+        let upperRequest = MobilePDFDestination(page: 0, bounds: upper)
+        coordinator.navigate(to: upperRequest, in: view)
+
+        func waitForRegion(_ bounds: CGRect) async throws -> MobilePDFDestination {
+            for _ in 0..<20 {
+                if let viewport = navigator.capture(page: 0), viewport.bounds.intersects(bounds) { return viewport }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return try XCTUnwrap(nil as MobilePDFDestination?, "Requested PDF region did not enter the viewport")
+        }
+
+        let origin = try await waitForRegion(upper)
+        let zoom = view.scaleFactor
+        var history = MobileJumpHistory()
+        history.record(ReadingPosition(chapter: 0, offset: 0), pdf: origin)
+        let lowerRequest = MobilePDFDestination(page: 0, bounds: lower)
+        coordinator.navigate(to: lowerRequest, in: view)
+        let moved = try await waitForRegion(lower)
+        XCTAssertFalse(moved.bounds.intersects(upper))
+        let saved = try XCTUnwrap(history.takePoint()?.pdf)
+        let restored = MobilePDFDestination(page: saved.page, bounds: saved.bounds)
+        coordinator.navigate(to: restored, in: view)
+        coordinator.navigate(to: restored, in: view)
+        let returned = try await waitForRegion(upper)
+        XCTAssertFalse(returned.bounds.intersects(lower))
+        XCTAssertEqual(view.scaleFactor, zoom, accuracy: 0.0001)
+    }
+
+    func testNativePDFLayoutTransitionsPreserveSelectedPage() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/harbor-notes.pdf")
+        let doc = try XCTUnwrap(PDFDocument(url: url))
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 834, height: 720))
+        view.autoScales = true
+        view.displaysAsBook = false
+        let coordinator = NativePDFPage.Coordinator()
+        coordinator.observe(view)
+        var observed: [Int] = []
+
+        coordinator.sync(view, document: doc, index: 1, mode: .singlePage) { observed.append($0) }
+        XCTAssertEqual(view.displayMode, .singlePage)
+        XCTAssertEqual(view.currentPage.map(doc.index(for:)), 1)
+        coordinator.sync(view, document: doc, index: 1, mode: .twoUp) { observed.append($0) }
+        XCTAssertEqual(view.displayMode, .twoUp)
+        XCTAssertEqual(view.visiblePages.map(doc.index(for:)), [0, 1])
+        coordinator.sync(view, document: doc, index: 1, mode: .singlePageContinuous) { observed.append($0) }
+        XCTAssertEqual(view.displayMode, .singlePageContinuous)
+        XCTAssertEqual(view.currentPage.map(doc.index(for:)), 1)
+        XCTAssertTrue(observed.isEmpty)
+        view.go(to: try XCTUnwrap(doc.page(at: 0)))
+        XCTAssertEqual(observed.last, 0)
+    }
+}

@@ -2935,6 +2935,7 @@
                                     <ComboBox x:Name="EncodingPicker" AutomationProperties.Name="{DynamicResource Ui.TextEncoding}" SelectionChanged="OnEncodingChanged">
                                         <ComboBoxItem Content="UTF-8" Tag="utf-8"/>
                                         <ComboBoxItem Content="{DynamicResource Ui.Label148}" Tag="gb18030"/>
+                                        <ComboBoxItem Content="{DynamicResource Ui.TextEncodingBig5}" Tag="big5"/>
                                         <ComboBoxItem Content="{DynamicResource Ui.Label150}" Tag="windows-1252"/>
                                         <ComboBoxItem Content="{DynamicResource Ui.Label149}" Tag="shift_jis"/>
                                         <ComboBoxItem Content="UTF-16 LE" Tag="utf-16le"/>
