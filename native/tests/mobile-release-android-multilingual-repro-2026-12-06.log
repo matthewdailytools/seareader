@@ -1,0 +1,29 @@
+SeaReader Android 多语言 Release 仓库复跑，2026-12-06
+应用源码 f8c50449af1d5c26512c969cd68587b9a942cc3e。
+未签名 APK SHA-256 1014ce35ba2bc43cebf34e174ddbf9c1f6ae375f588ea3eb4e66bad0614f2b9d。
+以一次性测试证书分别签署 APK 和仪器测试包，签名前后逐个校验应用归档内的载荷。
+python3 -B native/tests/verify_android_multilingual.py --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+Android 15 Pixel 6 Google APIs arm64 手机模拟器，12/12。
+Android 14 Pixel Tablet AOSP arm64 平板模拟器，12/12，另通过固定版右起 EPUB 跨页。
+两端验证开篇、前进、后退、目录定位、重开位置、末页原文与返回。Big5 改码后保留 UTF-16 偏移 1712。
+两端核对日文 EPUB 竖排、注音和直排数字，以及阿拉伯文右对齐、混排拉丁文字和实际向右滑动前进。
+
+默认构建路径复测
+python3 -B native/tests/verify_android_multilingual.py --device tablet
+重新构建的未签名 APK SHA-256 与上述候选包完全相同。
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 121ms handled=true; 2@1128,760 145ms handled=true; 2@1431,760 172ms handled=true; 2@1733,760 199ms handled=true; 1@2036,760 226ms handled=true]
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
+INSTRUMENTATION_CODE: -1

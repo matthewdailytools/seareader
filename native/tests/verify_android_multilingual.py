@@ -1,0 +1,189 @@
+"""Run native multilingual reading tests on disposable Android emulators."""
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = "com.matthewdailytools.seareader"
+RUNNER = f"{APP}.test/{APP}.LibraryTestRunner"
+PROFILES = {
+    "phone": ("pixel_6", "android-35", "google_apis"),
+    "tablet": ("pixel_tablet", "android-34", "default"),
+}
+
+
+def run(*command, **options):
+    return subprocess.run(command, check=True, **options)
+
+
+def prepare_project(work):
+    android = work / "native/android"
+    app = android / "app"
+    app.mkdir(parents=True)
+    original = ROOT / "native/android"
+    for name in ("gradlew", "gradle.properties", "settings.gradle.kts"):
+        shutil.copy2(original / name, android)
+    shutil.copytree(original / "gradle", android / "gradle")
+    shutil.copy2(original / "app/build.gradle.kts", app)
+    shutil.copytree(original / "app/src", app / "src")
+    (android.parent / "SeaReader.Native").symlink_to(ROOT / "native/SeaReader.Native", target_is_directory=True)
+    samples = app / "src/androidTest/assets/multilingual"
+    run(sys.executable, "-B", str(ROOT / "native/tests/FormatFeed/multilingual_fixtures.py"), str(samples))
+    return android, {file.name for file in samples.iterdir() if file.suffix in (".txt", ".epub")}
+
+
+def payload(apk):
+    with zipfile.ZipFile(apk) as archive:
+        if archive.testzip() is not None:
+            raise RuntimeError(f"Corrupted APK {apk}")
+        return {entry.filename: hashlib.sha256(archive.read(entry)).digest()
+                for entry in archive.infolist() if not entry.is_dir() and
+                not (entry.filename.startswith("META-INF/") and
+                     entry.filename.endswith((".RSA", ".DSA", ".EC", ".SF", "/MANIFEST.MF")))}
+
+
+def sign_apks(work, signer, candidate, runner):
+    key = work / "qa.jks"
+    run("keytool", "-genkeypair", "-keystore", str(key), "-storepass", "android",
+        "-keypass", "android", "-alias", "qa", "-keyalg", "RSA", "-keysize", "2048",
+        "-validity", "2", "-dname", "CN=Disposable SeaReader QA",
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    signed = []
+    for original, name in ((candidate, "candidate.apk"), (runner, "runner.apk")):
+        target = work / name
+        run(str(signer), "sign", "--ks", str(key), "--ks-pass", "pass:android",
+            "--out", str(target), str(original))
+        run(str(signer), "verify", str(target))
+        signed.append(target)
+
+    if payload(candidate) != payload(signed[0]):
+        raise RuntimeError("Signing changed the Release APK payload")
+    print(f"Release APK SHA-256 {hashlib.sha256(candidate.read_bytes()).hexdigest()}", flush=True)
+    return signed
+
+
+def emulator_port():
+    for port in range(5580, 5680, 2):
+        with socket.socket() as console, socket.socket() as adb:
+            try:
+                console.bind(("127.0.0.1", port))
+                adb.bind(("127.0.0.1", port + 1))
+            except OSError:
+                continue
+            return port
+    raise RuntimeError("No emulator port pair is available")
+
+
+def wait_for_boot(emulator, adb, name):
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline and emulator.poll() is None:
+        avd = subprocess.run([*adb, "emu", "avd", "name"], text=True, capture_output=True)
+        if avd.returncode == 0 and avd.stdout.splitlines()[:1] == [name]:
+            boot = subprocess.run([*adb, "shell", "getprop", "sys.boot_completed"], text=True, capture_output=True)
+            if boot.returncode == 0 and boot.stdout.strip() == "1":
+                return
+        time.sleep(2)
+    raise RuntimeError(f"Simulator {name} did not boot on its assigned port")
+
+
+def instrument(adb, *options):
+    command = [*adb, "shell", "am", "instrument", "-w", "-r", *options, RUNNER]
+    output = subprocess.check_output(command, text=True)
+    print(output.rstrip(), flush=True)
+    if not re.search(r"^INSTRUMENTATION_CODE: -1$", output, re.MULTILINE):
+        raise RuntimeError("Android instrumentation failed")
+    return output
+
+
+def verify_profile(work, sdk, key, env, signed, samples):
+    device, version, flavor = PROFILES[key]
+    abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
+    name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
+    avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
+    run(str(avdmanager), "create", "avd", "--name", name, "--device", device,
+        "--package", f"system-images;{version};{flavor};{abi}",
+        input="no\n", text=True, env=env)
+    config = Path(env["ANDROID_AVD_HOME"]) / f"{name}.avd/config.ini"
+    config.write_text(re.sub(r"^disk.dataPartition.size\s*=.*$", "disk.dataPartition.size=2G",
+                             config.read_text(), flags=re.MULTILINE))
+
+    port = emulator_port()
+    adb = [str(sdk / "platform-tools/adb"), "-s", f"emulator-{port}"]
+    log = work / f"{key}-emulator.log"
+    with log.open("w") as output:
+        emulator = subprocess.Popen([str(sdk / "emulator/emulator"), "-avd", name, "-port", str(port),
+                                     "-no-window", "-no-audio", "-no-snapshot", "-gpu", "swiftshader_indirect"],
+                                    env=env, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            wait_for_boot(emulator, adb, name)
+            print(f"Testing {key} {version}", flush=True)
+            for apk in signed:
+                run(*adb, "install", str(apk))
+            debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
+            if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
+                raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
+            output = instrument(adb, "-e", "multilingual_reader_mode", "all", "-e", "multilingual_trace_swipe", "true")
+            filenames = re.findall(r"^PASS: (\S+\.(?:txt|epub)) ", output, re.MULTILINE)
+            if sorted(filenames) != sorted(samples):
+                raise RuntimeError(f"{key} did not pass every sample exactly once")
+            if key == "tablet":
+                output = instrument(adb, "-e", "fixed_authored_spreads_only", "true")
+                if "PASS: authored RTL cover" not in output:
+                    raise RuntimeError("Tablet did not pass the fixed-layout RTL spread test")
+        except Exception:
+            print("\n".join(log.read_text().splitlines()[-15:]), file=sys.stderr)
+            raise
+        finally:
+            if emulator.poll() is None:
+                emulator.terminate()
+                try:
+                    emulator.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    emulator.kill()
+                    emulator.wait()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--device", choices=("both", *PROFILES), default="both")
+    parser.add_argument("--apk", type=Path, help="Existing unsigned Release APK built from this source tree")
+    args = parser.parse_args()
+    default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
+    sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk).expanduser().resolve()
+    selection = PROFILES if args.device == "both" else [args.device]
+
+    with tempfile.TemporaryDirectory(prefix="seareader-android-multilingual-") as scratch:
+        work = Path(scratch).resolve()
+        avds = work / "avd"
+        avds.mkdir()
+        env = dict(os.environ, ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk), ANDROID_AVD_HOME=str(avds))
+        android, samples = prepare_project(work)
+        if len(samples) != 12:
+            raise RuntimeError("Expected twelve multilingual sample files")
+        command = [str(android / "gradlew"), "--console=plain", "-PseaReaderTestBuildType=release",
+                   ":app:assembleReleaseAndroidTest"]
+        if args.apk is None:
+            command.append(":app:assembleRelease")
+        run(*command, cwd=android, env=env)
+        output = android / "app/build/outputs/apk"
+        candidate = args.apk.resolve(strict=True) if args.apk else output / "release/app-release-unsigned.apk"
+        runner, = (output / "androidTest").rglob("*.apk")
+        signed = sign_apks(work, sdk / "build-tools/35.0.0/apksigner", candidate, runner)
+        for device in selection:
+            verify_profile(work, sdk, device, env, signed, samples)
+
+
+if __name__ == "__main__":
+    main()
