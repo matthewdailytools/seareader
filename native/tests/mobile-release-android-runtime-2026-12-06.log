@@ -120,3 +120,14 @@ Testing tablet android-34
 STUDY CARDS PASS mobile-epub-glossary-vertical.epub folios=1 / 2 → 2 / 2 → 1 / 2
 STUDY CARDS PASS mobile-epub-glossary-fixed.epub folios=1 / 2 → 2 / 2 → 1 / 2
 Both runs exited successfully.
+
+2026-12-07 Android 15 multilingual cold reopen at 200% system font scale
+python3 -B native/tests/verify_android_multilingual.py --device phone --large-text-only
+Release APK SHA-256 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905
+COLD PASS en.txt 46 / 46 ending=English closing marker.
+COLD PASS en.epub 40 / 40 ending=English closing marker.
+COLD PASS zh-hant-big5.txt 35 / 35 ending=繁體中文舊編碼終點。 final-page suffix=點。
+COLD PASS zh-hant-big5.epub 30 / 30 ending=繁體中文舊編碼終點。
+COLD PASS ar-rtl.txt 40 / 40 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 34 / 34 ending=خاتمة سجل الميناء.
+System picker import, folio input, actual final text, original Downloads file removal, new PID, and restored final folio. The Big5 TXT marker spans the previous and final pages at this font scale, so both fragments were checked. Exit 0.

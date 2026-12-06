@@ -174,18 +174,39 @@ class AndroidUI:
         )))
 
 
-def verify_cold_reopen(adb, assets):
+def verify_cold_reopen(adb, assets, sample_names=None):
     ui = AndroidUI(adb)
 
-    def show_folio(marker, last=False):
-        ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
+    def show_folio(marker=None, last=False):
+        if marker is not None:
+            ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
         def matches_folio(node):
             folio = re.match(r"(?:\d+[–-])?(\d+) / (\d+)(?:\n|$)", node.get("text", ""))
             return folio and (not last or folio[1] == folio[2])
         node = ui.wait_for(matches_folio)
         return node, node.get("text").split("\n")[0]
 
-    for sample in json.loads((assets / "manifest.json").read_text()):
+    def show_large_text_ending(marker):
+        _, final_folio = show_folio(last=True)
+        node = ui.wait_for(lambda candidate: candidate.get("package") == APP and
+                           candidate.get("text", "").rstrip().endswith(marker[-1:]))
+        ending = node.get("text").rstrip()
+        suffix = next(marker[index:] for index in range(len(marker)) if ending.endswith(marker[index:]))
+        prefix = marker[:len(marker) - len(suffix)]
+        if prefix:
+            ui.button("Previous Page", "上一页")
+            ui.wait_for(lambda candidate: candidate.get("package") == APP and
+                        candidate.get("text", "").rstrip().endswith(prefix))
+            ui.button("Next Page", "下一页")
+            _, final_folio = show_folio(suffix, last=True)
+        return final_folio, suffix
+
+    samples = json.loads((assets / "manifest.json").read_text())
+    if sample_names is not None:
+        samples = [sample for sample in samples if sample["name"] in sample_names]
+        if {sample["name"] for sample in samples} != sample_names:
+            raise RuntimeError("Missing large-text sample")
+    for sample in samples:
         for kind in ("TXT", "EPUB"):
             filename = f"{sample['name']}.{kind.lower()}"
             title = sample["name"] if kind == "TXT" else sample["title"]
@@ -200,7 +221,12 @@ def verify_cold_reopen(adb, assets):
                 ui.shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(current)))
             ui.shell("input", "text", first.split(" / ")[-1])
             ui.button("Go", "前往")
-            _, last = show_folio(sample["last"], last=True)
+            ending = sample["last"]
+            if sample_names is None:
+                _, last = show_folio(ending, last=True)
+                last_marker = ending
+            else:
+                last, last_marker = show_large_text_ending(ending)
             pid = ui.shell("pidof", APP)
             if not pid:
                 raise RuntimeError(f"No process while reading {filename}")
@@ -211,11 +237,12 @@ def verify_cold_reopen(adb, assets):
             ui.launch()
             ui.button("Library", "书库")
             ui.open_book(title, kind)
-            _, restored = show_folio(sample["last"], last=True)
+            _, restored = show_folio(last_marker, last=True)
             new_pid = ui.shell("pidof", APP)
             if not new_pid or new_pid == pid or restored != last:
                 raise RuntimeError(f"{filename}: process {pid} → {new_pid}, folio {last} → {restored}")
-            print(f"COLD PASS {filename} {restored} ending={sample['last']}", flush=True)
+            split = f" final-page suffix={last_marker}" if last_marker != ending else ""
+            print(f"COLD PASS {filename} {restored} ending={ending}{split}", flush=True)
             ui.shell("am", "force-stop", APP)
 
 
@@ -272,7 +299,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
         print(f"STUDY CARDS PASS {filename} folios={opening} → {destination} → {restored}", flush=True)
 
 
-def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None):
+def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -300,7 +327,15 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
             if cold_assets is not None:
-                verify_cold_reopen(adb, cold_assets)
+                selected = None
+                if large_text:
+                    ui = AndroidUI(adb)
+                    ui.shell("settings", "put", "system", "font_scale", "2.0")
+                    if float(ui.shell("settings", "get", "system", "font_scale")) != 2.0:
+                        raise RuntimeError("The emulator did not retain 200% system font scale")
+                    selected = {"en", "zh-hant-big5", "ar-rtl"}
+                    print("System font scale 200%", flush=True)
+                verify_cold_reopen(adb, cold_assets, selected)
                 return
             if study_assets is not None:
                 verify_study_cards(adb, study_assets, choose_single_page=key == "tablet")
@@ -332,6 +367,8 @@ def main():
     parser.add_argument("--apk", type=Path, help="Existing unsigned Release APK built from this source tree")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
+    modes.add_argument("--large-text-only", action="store_true",
+                       help="Verify system import and cold reopen at 200% for English, Big5, and Arabic")
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
     args = parser.parse_args()
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
@@ -364,8 +401,10 @@ def main():
         runner, = (output / "androidTest").rglob("*.apk")
         signed = sign_apks(work, sdk / "build-tools/35.0.0/apksigner", candidate, runner)
         for device in selection:
-            cold_assets = android / "app/src/androidTest/assets/multilingual" if args.cold_only else None
-            verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets)
+            cold_assets = (android / "app/src/androidTest/assets/multilingual"
+                           if args.cold_only or args.large_text_only else None)
+            verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets,
+                           large_text=args.large_text_only)
 
 
 if __name__ == "__main__":
