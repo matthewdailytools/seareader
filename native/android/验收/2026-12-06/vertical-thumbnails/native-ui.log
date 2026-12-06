@@ -1,0 +1,23 @@
+Debug instrumentation with isolated app ID and library.
+Fixtures: mobile-measured-vertical-rtl.epub and mobile-measured-vertical-ltr.epub.
+The test checks painted pixels within the second tile, injects a touchscreen tap, checks the displayed Japanese source range, then compares the original and returned canonical page and UTF-16 anchor.
+
+Android 8.0, API 26, WebView 58.0.3029.125
+PASS: rtl measured EPUB 31 → 67 → 101 screen pages, canonical 9:442, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor
+PASS: ltr measured EPUB 31 → 67 → 101 screen pages, canonical 9:442, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor
+
+Android 15, API 35
+PASS: rtl measured EPUB 29 → 64 → 97 screen pages, canonical 9:442, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor
+PASS: ltr measured EPUB 29 → 64 → 97 screen pages, canonical 9:442, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor
+
+Focused regressions, Android 8.0 with WebView and Android 15
+PASS: accessibility panned the enlarged PDF in four directions and adjusted reading brightness
+PASS: fixed EPUB retained its viewport and zoom after link navigation, rotation, paper changes and a facing-page layout round trip
+PASS: accessibility panned the enlarged PDF in four directions and adjusted reading brightness
+PASS: fixed EPUB retained its viewport and zoom after link navigation, rotation, paper changes and a facing-page layout round trip
+PASS: EPUB 27 to 68 measured pages, native illustration/styles/links, footnote, duplicate printed pages, canonical exchange, return history and legacy viewport resume
+PASS: measured ranges cover TXT and preserve UTF-16 anchors; native text size changed 76 to 196 pages; display page picker, return history and cross-canonical marks retained source positions. Synthetic 14 MiB: first pages 31ms, 25311 pages in 7971ms.
+PASS: EPUB 29 to 68 measured pages, native illustration/styles/links, footnote, duplicate printed pages, canonical exchange, return history and legacy viewport resume
+PASS: measured ranges cover TXT and preserve UTF-16 anchors; native text size changed 72 to 196 pages; display page picker, return history and cross-canonical marks retained source positions. Synthetic 14 MiB: first pages 31ms, 25311 pages in 27779ms.
+
+Separate API 26 emulator without a WebView provider: the existing fixed-layout EPUB reader crashed in fixedPublicationLeaf with MissingWebViewPackageException. TXT, horizontal EPUB and PDF passed there.

@@ -2471,6 +2471,15 @@ class LibraryTestRunner : Instrumentation() {
                     val pages = measured()
                     check(pages.count > epub.pageCount && pages.end(pages.count - 1) == source.length)
                     check(source.chapters.all { chapter -> pages.start(checkNotNull(pages.pageAt(chapter.first))) == chapter.first })
+                    val origin = library.books().single { it.id == book.id }
+                    check(source.writingAt(pages.start(1)) == EpubWriting.RIGHT)
+                    selectMeasuredThumbnail(activity, 1, pages.count, 2)
+                    folio(1)
+                    check(body(web()).getString(0) == source.slice(pages.start(1), pages.end(1)))
+                    press(R.string.return_to_origin)
+                    folio(0)
+                    val returned = library.books().single { it.id == book.id }
+                    check(returned.page == origin.page && returned.sourceOffset == origin.sourceOffset)
                     val spreadMethod = MainActivity::class.java.getDeclaredMethod("measuredSpread", NativeDocument::class.java,
                         MeasuredTextPages::class.java, ReaderLayout::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
                     for (chapter in source.chapters) {
@@ -2589,7 +2598,8 @@ class LibraryTestRunner : Instrumentation() {
                         runOnMainSync { activity.window.setLayout(originalBounds[0], originalBounds[1]) }
                     }
                     summary = "PASS: $direction measured EPUB ${pages.count} → ${enlarged.count} → $resizedCount screen pages, " +
-                        "canonical ${after.page}:${after.sourceOffset}, both column directions, distinct printed labels and two rendered images"
+                        "canonical ${after.page}:${after.sourceOffset}, both column directions, distinct printed labels and two rendered images, " +
+                        "painted vertical thumbnail page 2 and returned to its original anchor"
                 }
             }
         } finally {

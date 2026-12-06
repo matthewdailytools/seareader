@@ -4454,12 +4454,13 @@ class MainActivity : Activity() {
             })
 
     private fun loadVerticalPublication(view: WebView, book: Epub, path: String, html: String,
-                                        content: VerticalPublicationText, allowLinks: Boolean, ready: () -> Unit) {
+                                        content: VerticalPublicationText, allowLinks: Boolean,
+                                        thumbnail: Boolean = false, ready: () -> Unit) {
         val host = "seareader-publication.invalid"
         val pageURL = "https://$host/$path"
         val assets = content.images.mapTo(mutableSetOf()) { it.resource }
         // Only generated markup is navigable. Its CSP blocks document scripts.
-        view.settings.javaScriptEnabled = true
+        view.settings.javaScriptEnabled = !thumbnail
         view.settings.allowFileAccess = false
         view.settings.allowContentAccess = false
         view.settings.setSupportZoom(false)
@@ -4568,7 +4569,8 @@ class MainActivity : Activity() {
 
     private fun verticalScreenLeaf(
         book: Epub, source: EpubScreenSource, start: Int, end: Int, writing: EpubWriting,
-        chapterBreaks: Set<Int> = emptySet(), scrollAnchor: Int? = null, onOffsetChanged: () -> Unit = {}
+        chapterBreaks: Set<Int> = emptySet(), scrollAnchor: Int? = null, thumbnail: Boolean = false,
+        onOffsetChanged: () -> Unit = {}
     ): View {
         val paged = scrollAnchor == null
         val content = verticalScreenContent(source, start, end, writing)
@@ -4582,6 +4584,12 @@ class MainActivity : Activity() {
         val matchingPages = textSearchMatch.groupBy(TextHighlight::page)
         val matches = source.localMarks(start, end) { matchingPages[it].orEmpty() }
         val html = verticalReaderStyle().html(content, paged, marks, matches, chapterBreaks, scrollAnchor)
+        if (thumbnail) return WebView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setBackgroundColor(palette.paper)
+            loadVerticalPublication(this, book, "vertical-thumbnail/$start", html, content,
+                allowLinks = false, thumbnail = true) {}
+        }
         return VerticalPublicationWebView(this, writing == EpubWriting.RIGHT, measuredLeaf = paged, authoredScroll = !paged).apply {
             isHorizontalScrollBarEnabled = !paged
             setBackgroundColor(palette.paper)
@@ -4691,11 +4699,12 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun measuredTextLeaf(doc: NativeDocument, pages: MeasuredTextPages, start: Int, end: Int): View {
+    private fun measuredTextLeaf(doc: NativeDocument, pages: MeasuredTextPages, start: Int, end: Int,
+                                 thumbnail: Boolean = false): View {
         val source = (doc as? Epub)?.screenText
         val writing = source?.writingAt(start)
         if (doc is Epub && source != null && writing != null && writing != EpubWriting.HORIZONTAL) {
-                return verticalScreenLeaf(doc, source, start, end, writing)
+            return verticalScreenLeaf(doc, source, start, end, writing, thumbnail = thumbnail)
         }
         val figures = source?.figures(start, end).orEmpty()
         if (figures.isEmpty()) return measuredTextBlock(doc, start, end, padded = true)
@@ -5373,8 +5382,7 @@ class MainActivity : Activity() {
     }
 
     private fun supportsTextThumbnails(doc: NativeDocument): Boolean =
-        usesMeasuredText(doc, readerLayout) && !followsHybridEpubFlow(doc) &&
-            (doc.plainTextSource != null || (doc as? Epub)?.hasHorizontalScreenText == true)
+        usesMeasuredText(doc, readerLayout) && !followsHybridEpubFlow(doc)
 
     private fun showPages() {
         val doc = document ?: return
@@ -5722,6 +5730,21 @@ class MainActivity : Activity() {
             override fun onAttachedToWindow() {
                 super.onAttachedToWindow()
                 attachPublicationPreview()
+                attachTextPreview()
+            }
+
+            private fun attachTextPreview() {
+                val pages = textPages ?: return
+                if (!isAttachedToWindow || index < 0 || preview.childCount > 0) return
+                val leaf = measuredTextLeaf(doc, pages, pages.start(index), pages.end(index), thumbnail = true)
+                leaf.setBackgroundColor(palette.paper)
+                preview.addView(leaf, FrameLayout.LayoutParams(-1, -1))
+            }
+
+            private fun removeTextPreview() {
+                val web = preview.getChildAt(0) as? WebView
+                preview.removeAllViews()
+                web?.destroy()
             }
 
             private fun attachPublicationPreview() {
@@ -5735,6 +5758,7 @@ class MainActivity : Activity() {
                 request?.cancel(false)
                 request = null
                 if (publication != null) preview.removeAllViews()
+                if (textPages != null) removeTextPreview()
                 super.onDetachedFromWindow()
             }
 
@@ -5749,12 +5773,8 @@ class MainActivity : Activity() {
                 request?.cancel(false)
                 request = null
                 if (textPages != null) {
-                    if (changed) {
-                        preview.removeAllViews()
-                        val leaf = measuredTextLeaf(doc, textPages, textPages.start(target), textPages.end(target))
-                        leaf.setBackgroundColor(palette.paper)
-                        preview.addView(leaf, FrameLayout.LayoutParams(-1, -1))
-                    }
+                    if (changed) removeTextPreview()
+                    attachTextPreview()
                     return
                 }
                 if (publication != null) {
