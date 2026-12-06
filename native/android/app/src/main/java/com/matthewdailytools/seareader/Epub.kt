@@ -41,7 +41,9 @@ internal data class EpubPrintedPage(
 )
 
 internal data class EpubFixedSheet(val path: String, val width: Double, val height: Double,
-                                   val side: String?, val allowsSpread: Boolean)
+                                   val side: String?, val allowsSpread: Boolean, val landscapeSpreadOnly: Boolean) {
+    fun permitsSpread(landscape: Boolean): Boolean = allowsSpread && (!landscapeSpreadOnly || landscape)
+}
 
 internal data class EpubGlossaryEntry(val term: String, val definition: String, val page: Int, val offset: Int?)
 
@@ -206,18 +208,33 @@ internal class Epub private constructor(
 
     fun links(page: Int): List<EpubInlineLink> = pages.getOrNull(page)?.links.orEmpty()
 
-    val fixedSpreads: List<IntRange> = buildList {
+    private val portraitFixedSpreads = planFixedSpreads(landscape = false)
+    private val landscapeFixedSpreads = planFixedSpreads(landscape = true)
+
+    fun fixedSpreads(landscape: Boolean): List<IntRange> =
+        if (landscape) landscapeFixedSpreads else portraitFixedSpreads
+
+    private fun planFixedSpreads(landscape: Boolean): List<IntRange> = buildList {
         val first = if (rightToLeft) "right" else "left"
         val second = if (rightToLeft) "left" else "right"
         var index = 0
         while (index < fixedSheets.size) {
             val sheet = fixedSheets[index]
             val next = fixedSheets.getOrNull(index + 1)
-            val paired = next != null && sheet.allowsSpread && next.allowsSpread &&
-                (sheet.side == null || sheet.side == first) && (next.side == null || next.side == second)
+            val paired = next != null && sheet.permitsSpread(landscape) && next.permitsSpread(landscape) &&
+                (sheet.side == first || (index > 0 && sheet.side == null)) && (next.side == null || next.side == second)
             add(index..if (paired) index + 1 else index)
             index += if (paired) 2 else 1
         }
+    }
+
+    fun fixedSlots(visible: IntRange, landscape: Boolean): List<Int?> {
+        if (visible.first != visible.last) return if (rightToLeft) visible.reversed().toList() else visible.toList()
+        val page = visible.first
+        val sheet = fixedSheets[page]
+        if (!sheet.permitsSpread(landscape) || sheet.side == "center") return listOf(page)
+        val left = sheet.side == "left" || (sheet.side == null && ((page == 0) == rightToLeft))
+        return if (left) listOf(page, null) else listOf(null, page)
     }
 
     fun fixedTarget(path: String, fragment: String?): EpubInlineLink? = linkTargets[path to fragment]
@@ -622,7 +639,8 @@ internal class Epub private constructor(
             val spread = properties.firstOrNull { it.startsWith("rendition:spread-") }?.removePrefix("rendition:spread-")
                 ?: rendition["rendition:spread"]
             return EpubFixedSheet(path, dimension("width", previous?.width ?: if (landscape) 900.0 else 600.0),
-                dimension("height", previous?.height ?: if (landscape) 600.0 else 900.0), side, spread != "none")
+                dimension("height", previous?.height ?: if (landscape) 600.0 else 900.0), side, spread != "none",
+                landscapeSpreadOnly = spread == "landscape")
         }
 
         private data class OutlineReference(val title: String, val href: String, val level: Int)

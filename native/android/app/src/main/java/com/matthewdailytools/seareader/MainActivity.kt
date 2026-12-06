@@ -3680,13 +3680,22 @@ class MainActivity : Activity() {
             }
         } else {
             val visible = visibleReaderPages(doc, layout)
-            val columns = if (doc.rightToLeft) visible.reversed() else visible
-            val width = bodyWidth / if (layout == ReaderLayout.FACING) 2 else 1
+            val fixedEpub = (doc as? Epub)?.takeIf { layout == ReaderLayout.FACING && it.fixedSheets.isNotEmpty() }
+            val columns = fixedEpub?.fixedSlots(visible, readerLandscape())
+                ?: if (doc.rightToLeft) visible.reversed().toList() else visible.toList()
+            val width = bodyWidth / if (fixedEpub != null) columns.size else if (layout == ReaderLayout.FACING) 2 else 1
             val fallbackProbe = if (textViewportFallback === doc && supportsMeasuredText(doc, layout)) measuredTextProbe() else null
             var fallbackAnchor = pagedTextOffset ?: pagedViewport?.pagedTextOffset ?: localReaderTextAnchor(doc)
             val leaves = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
+                if (fixedEpub != null) layoutDirection = View.LAYOUT_DIRECTION_LTR
                 for ((column, index) in columns.withIndex()) {
+                    if (index == null) {
+                        addView(View(this@MainActivity).apply {
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        }, LinearLayout.LayoutParams(0, -1, 1f))
+                        continue
+                    }
                     val leaf = readerLeaf(doc, index, width, continuous = false, onOffsetChanged = ::updateFolio,
                         fixedCenter = fixedViewport?.centers?.get(index))
                     val view = if (doc.text(index) != null && !canRenderFixedEpub(doc) &&
@@ -3817,9 +3826,11 @@ class MainActivity : Activity() {
         content.addView(footer)
     }
 
+    private fun readerLandscape(): Boolean = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     private fun visibleReaderPages(doc: NativeDocument, layout: ReaderLayout, index: Int = page): IntRange {
         if (layout == ReaderLayout.FACING && doc is Epub) {
-            doc.fixedSpreads.firstOrNull { index in it }?.let { return it }
+            doc.fixedSpreads(readerLandscape()).firstOrNull { index in it }?.let { return it }
             if (doc.hasAuthoredReadingFlow && preferredReaderLayout() == ReaderLayout.AUTO) {
                 val chapter = doc.readingChapter(index)
                 val visible = layout.visible(index - chapter.first, chapter.last - chapter.first + 1)
@@ -4090,9 +4101,10 @@ class MainActivity : Activity() {
 
     private fun turnReader(doc: NativeDocument, layout: ReaderLayout, forward: Boolean): Int {
         if (doc is Epub) {
-            if (layout == ReaderLayout.FACING && doc.fixedSpreads.isNotEmpty()) {
-                val index = doc.fixedSpreads.indexOfFirst { page in it }
-                return doc.fixedSpreads.getOrNull(index + if (forward) 1 else -1)?.first ?: page
+            if (layout == ReaderLayout.FACING && doc.fixedSheets.isNotEmpty()) {
+                val spreads = doc.fixedSpreads(readerLandscape())
+                val index = spreads.indexOfFirst { page in it }
+                return spreads.getOrNull(index + if (forward) 1 else -1)?.first ?: page
             }
             if (effectiveEpubFlow(doc, page)?.scrolls == true) {
                 val chapter = doc.readingChapter(page)

@@ -67,6 +67,7 @@ class LibraryTestRunner : Instrumentation() {
     private var captureHomeResumeCards = false
     private var fixedPageAccessibilityOnly = false
     private var fixedPublicationAccessibilityOnly = false
+    private var fixedAuthoredSpreadsOnly = false
     private var libraryDropOnly = false
     private var queueFixture: String? = null
     private var queueFaults: String? = null
@@ -106,6 +107,7 @@ class LibraryTestRunner : Instrumentation() {
         epubLinkAccessibilityOnly = arguments?.getString("epub_link_accessibility_only") == "true"
         fixedPageAccessibilityOnly = arguments?.getString("fixed_page_accessibility_only") == "true"
         fixedPublicationAccessibilityOnly = arguments?.getString("fixed_publication_accessibility_only") == "true"
+        fixedAuthoredSpreadsOnly = arguments?.getString("fixed_authored_spreads_only") == "true"
         libraryDropOnly = arguments?.getString("library_drop_only") == "true"
         queueFixture = arguments?.getString("queue_fixture")
         queueFaults = arguments?.getString("queue_faults")
@@ -191,7 +193,7 @@ class LibraryTestRunner : Instrumentation() {
             })
             return
         }
-        if (readingGuideOnly || epubLinkAccessibilityOnly || fixedPageAccessibilityOnly || fixedPublicationAccessibilityOnly ||
+        if (readingGuideOnly || epubLinkAccessibilityOnly || fixedPageAccessibilityOnly || fixedPublicationAccessibilityOnly || fixedAuthoredSpreadsOnly ||
             libraryDropOnly) {
             val result = runCatching {
                 if (libraryDropOnly) {
@@ -210,6 +212,9 @@ class LibraryTestRunner : Instrumentation() {
                 } else if (fixedPageAccessibilityOnly) {
                     verifyFixedPanInReader()
                     "PASS: accessibility panned the enlarged PDF in four directions and adjusted reading brightness"
+                } else if (fixedAuthoredSpreadsOnly) {
+                    verifyFixedAuthoredSpreads()
+                    "PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes"
                 } else if (android.webkit.WebView.getCurrentWebViewPackage() == null) {
                     verifyFixedPublicationWithoutWebView()
                     "PASS: fixed EPUB without WebView showed its notice and native text, kept page navigation, and omitted the unavailable thumbnail grid"
@@ -961,7 +966,7 @@ class LibraryTestRunner : Instrumentation() {
     private fun verifyFixedSpreadAfterNarrowing() {
         val fixture = uniqueEpubFixture("mobile-fixed-epub.epub") { path, bytes ->
             if (!path.endsWith(".opf")) bytes else bytes.toString(Charsets.UTF_8)
-                .replace(" properties=\"rendition:page-spread-center\"", "").toByteArray()
+                .replace("rendition:page-spread-center", "page-spread-left").toByteArray()
         }
         withResumedTestBook("Fixed Spread QA.epub", fixture, "OFF", layout = ReaderLayout.FACING) { activity ->
             val first = activity.getString(R.string.physical_page, 1)
@@ -1027,6 +1032,82 @@ class LibraryTestRunner : Instrumentation() {
                 } finally {
                     preferences.edit().putString("reader_paper", paper).commit()
                 }
+            } finally {
+                if (owner !== activity) runOnMainSync { owner.finish() }
+            }
+        }
+    }
+
+    private fun verifyFixedAuthoredSpreads() {
+        val sides = listOf("", "page-spread-right", "page-spread-left", "rendition:page-spread-center",
+            "page-spread-right rendition:spread-landscape", "page-spread-left rendition:spread-landscape")
+        val colors = listOf("#ac4833", "#2476a7", "#438554", "#765297", "#ca793b", "#396868")
+        val fixture = ByteArrayOutputStream()
+        ZipOutputStream(fixture).use { zip ->
+            val mimetype = "application/epub+zip".toByteArray()
+            zip.putNextEntry(java.util.zip.ZipEntry("mimetype").apply {
+                method = java.util.zip.ZipEntry.STORED
+                size = mimetype.size.toLong()
+                crc = java.util.zip.CRC32().apply { update(mimetype) }.value
+            })
+            zip.write(mimetype)
+            zip.closeEntry()
+            fun entry(path: String, content: String) {
+                zip.putNextEntry(java.util.zip.ZipEntry(path))
+                zip.write(content.toByteArray())
+                zip.closeEntry()
+            }
+            entry("META-INF/container.xml", """<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""")
+            val items = sides.indices.joinToString("") { """<item id="p$it" href="p$it.xhtml" media-type="application/xhtml+xml"/>""" }
+            val spine = sides.withIndex().joinToString("") { (i, side) -> """<itemref idref="p$i" properties="$side"/>""" }
+            entry("book.opf", """<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:fixed-spread:${UUID.randomUUID()}</dc:identifier><dc:title>Fixed Spread QA</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-12-06T00:00:00Z</meta><meta property="rendition:layout">pre-paginated</meta></metadata><manifest>$items<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/></manifest><spine page-progression-direction="rtl">$spine</spine></package>""")
+            entry("nav.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="p0.xhtml">Cover</a></li></ol></nav></body></html>""")
+            colors.forEachIndexed { i, color ->
+                entry("p$i.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml"><head><meta name="viewport" content="width=640,height=900"/></head><body style="margin:0"><div style="width:640px;height:900px;background:$color;color:white;font-size:70px">LEAF ${i+1}</div></body></html>""")
+            }
+        }
+        withResumedTestBook("Fixed Authored Spread.epub", fixture.toByteArray(), "OFF", ReaderLayout.FACING) { activity ->
+            var owner = activity
+            try {
+                if (owner.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
+                    owner = rotateReader(owner, landscape = true)
+                }
+                fun folio(value: String) = waitForAccessibilityNode(owner.getString(R.string.page_of_count, value, 6)) { it.isClickable }
+                fun leafX(index: Int): Int = waitForReaderView(owner) { view ->
+                    (view as? FixedPublicationView)?.takeIf { it.originalPage == index && it.width > 0 }
+                        ?.let { leaf -> IntArray(2).also(leaf::getLocationOnScreen)[0] + leaf.width / 2 }
+                }
+                folio("1")
+                val coverX = leafX(0)
+                clickMultilingualControl(owner, R.string.next_page)
+                folio("2–3")
+                val left = leafX(2)
+                val right = leafX(1)
+                check(left < right && kotlin.math.abs(left - coverX) < 4)
+                val paintedLeft = waitForRenderedMarker(android.graphics.Color.parseColor(colors[2]))
+                val paintedRight = waitForRenderedMarker(android.graphics.Color.parseColor(colors[1]))
+                check(paintedLeft.x < paintedRight.x)
+                val screenshot = checkNotNull(uiAutomation.takeScreenshot())
+                try {
+                    File(targetContext.cacheDir, "fixed-authored-rtl.png").outputStream().use {
+                        check(screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                } finally {
+                    screenshot.recycle()
+                }
+                clickMultilingualControl(owner, R.string.next_page)
+                folio("4")
+                check(kotlin.math.abs(leafX(3) - (left + right) / 2) < 4)
+                selectPaintedThumbnail(owner, 4, 6, 6)
+                folio("5–6")
+                check(leafX(5) < leafX(4))
+                owner = rotateReader(owner, landscape = false)
+                folio("6")
+                leafX(5)
+                owner = rotateReader(owner, landscape = true)
+                folio("5–6")
+                clickMultilingualControl(owner, R.string.return_to_origin)
+                folio("4")
             } finally {
                 if (owner !== activity) runOnMainSync { owner.finish() }
             }
@@ -2500,7 +2581,7 @@ class LibraryTestRunner : Instrumentation() {
                     check(source.chapters.all { chapter -> pages.start(checkNotNull(pages.pageAt(chapter.first))) == chapter.first })
                     val origin = library.books().single { it.id == book.id }
                     check(source.writingAt(pages.start(1)) == EpubWriting.RIGHT)
-                    selectMeasuredThumbnail(activity, 1, pages.count, 2)
+                    selectPaintedThumbnail(activity, 1, pages.count, 2)
                     folio(1)
                     check(body(web()).getString(0) == source.slice(pages.start(1), pages.end(1)))
                     press(R.string.return_to_origin)
@@ -2638,7 +2719,7 @@ class LibraryTestRunner : Instrumentation() {
         return summary
     }
 
-    private fun selectMeasuredThumbnail(activity: Activity, current: Int, count: Int, target: Int) {
+    private fun selectPaintedThumbnail(activity: Activity, current: Int, count: Int, target: Int) {
         clickAccessibilityNode(activity.getString(R.string.page_of_count, current.toString(), count))
         clickAccessibilityNode(activity.getString(R.string.page_thumbnails))
         val page = activity.getString(R.string.physical_page, target)
@@ -2673,7 +2754,7 @@ class LibraryTestRunner : Instrumentation() {
             }
             SystemClock.sleep(120)
         }
-        check(painted) { "The measured thumbnail for $page did not paint page content" }
+        check(painted) { "The thumbnail for $page did not paint page content" }
 
         val down = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
@@ -2744,7 +2825,7 @@ class LibraryTestRunner : Instrumentation() {
 
                     originalCount = folio { page, count -> page == 1 && count > 6 }.second
                     val openingOffset = active().sourceOffset
-                    selectMeasuredThumbnail(activity, 1, originalCount, 2)
+                    selectPaintedThumbnail(activity, 1, originalCount, 2)
                     check(folio { page, _ -> page == 2 }.second == originalCount)
                     click(R.string.return_to_origin)
                     folio { page, _ -> page == 1 }
@@ -3218,7 +3299,7 @@ class LibraryTestRunner : Instrumentation() {
                         check(entry.segments == selection && entry.groupId != null)
                         library.deleteHighlightEntry(book.id, entry)
 
-                        selectMeasuredThumbnail(activity, 1, originalCount, 2)
+                        selectPaintedThumbnail(activity, 1, originalCount, 2)
                         folio { page, _ -> page == 2 }
                         val second = checkNotNull(saved().sourceOffset)
                         check(second > 0 && saved().page == document.pageAtOffset(second))
@@ -4176,7 +4257,7 @@ class LibraryTestRunner : Instrumentation() {
             check(book.pageCount == 2 && book.fixedSheets.size == 2)
             val first = book.fixedSheets.first()
             check(first.width == 640.0 && first.height == 900.0 && first.side == "center")
-            check(book.fixedSpreads == listOf(0..0, 1..1))
+            check(book.fixedSpreads(landscape = false) == listOf(0..0, 1..1))
             check(book.text(1).contains("The precise ledger target."))
             check(book.fixedResource("EPUB/fixed.css")?.first == "text/css")
             check(book.fixedResource("EPUB/fixed.css")?.second?.decodeToString()?.contains("#a33754") == true)

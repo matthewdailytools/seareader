@@ -1,0 +1,15 @@
+Debug · isolated application ID and library.
+Six-page fixed EPUB fixture with an RTL spine, automatic cover, explicit right/left pair, centered page, and a landscape-only pair.
+Pixel Tablet, Android 14, 800 dp minimum width: viewport checks and actual WebView pixels put leaf 3 on the left and leaf 2 on the right.
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
+
+Android 15, fixed EPUB regression
+PASS: fixed EPUB retained its viewport and zoom after link navigation, rotation, paper changes and a facing-page layout round trip
+
+Android 8.0, fixed EPUB regression with WebView
+
+The initial accessibility action on the link chooser returned false. The same build passed on replay.
+PASS: fixed EPUB retained its viewport and zoom after link navigation, rotation, paper changes and a facing-page layout round trip
+
+Android 8.0, no WebView provider
+PASS: fixed EPUB without WebView showed its notice and native text, kept page navigation, and omitted the unavailable thumbnail grid
