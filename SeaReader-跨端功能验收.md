@@ -136,9 +136,11 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 ### 多语言 TXT 与 EPUB 原生验收（2026-12-06）
 
-- 跨端定位专项在 Windows 实际保存续读时发现，数值位置已写库，但原文上下文只在书签等入口生成。修复后，Windows 原生阅读器用五份横排 EPUB 核对 SQLite 续读记录，简中、英文、韩文、繁体和阿拉伯文均在对应 UTF-16 偏移保存唯一原文。iPhone、iPad 与 Android 的移动端回归用各自夹具验证相同定位规则。实际导出文件经两端往返仍需专项验证。[Windows 原生回归](https://github.com/matthewdailytools/seareader/actions/runs/47634978686/job/146035909425) · [移动端回归](native/tests/epub-context-2026-12-06.log)
+- Windows 原生阅读器用五份横排 EPUB 核对 SQLite 续读记录，简中、英文、韩文、繁体和阿拉伯文均在对应 UTF-16 偏移保存唯一原文。后续用同一份英文 EPUB 原文件和 Windows 实际导出 JSON，修复了 Windows 分页书签漏写原句，以及 iOS/iPadOS、Android 和 macOS 共用解析器拒绝附带 Windows 分页坐标的问题。移动端按指定章节中的唯一原句恢复位置。两台 Apple 模拟器均恢复到第二章 UTF-16 偏移 4124，Android 15 模拟器恢复到分段 7、偏移 339。重复导入各保留一条书签，再导出时保留同一原句。[Windows 源导出](https://github.com/matthewdailytools/seareader/actions/runs/47636482057/job/146040738519) · [实测记录](native/tests/epub-exchange-roundtrip-2026-12-06.log)
 
 六种正文各制作一份 TXT 和 EPUB，共十二份。用 `python3 native/tests/FormatFeed/multilingual_fixtures.py <输出目录>` 生成样书和首段、第二章、末段的对照清单。[样书生成器](native/tests/FormatFeed/multilingual_fixtures.py)
+
+同一 EPUB 的 iOS 和 Android 实际再导出文件已由 Windows 原生读取器导入。两份均重开显示英文末段，书签都解析到 Windows 第二章 UTF-16 偏移 4162，分别导入两次仍只有一条书签。同一源码的首次 Windows 回归在阿拉伯文 TXT 等待正文时超时，重跑通过十二份样书和往返。[Windows 回读](https://github.com/matthewdailytools/seareader/actions/runs/47637398407/job/146044700036)
 
 | 正文语言 | TXT 样书 | EPUB 样书 |
 | --- | --- | --- |

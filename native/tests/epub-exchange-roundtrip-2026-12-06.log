@@ -1,0 +1,32 @@
+Windows Server 2025 source export: GitHub Actions run 47636482057, job 146040738519.
+Windows native reading store exported progress and bookmark together in the English EPUB at chapter index 1, UTF-16 offset 4162, context: English closing marker.
+The same source bytes and the unmodified Windows v1 JSON were supplied to all mobile tests.
+928976fac7a354c111eaff98f6459c3e4193cfe11df671469e25d76842cf51dd  Windows exchange JSON
+0365bbe91b0154f1b0bf8337405c1ef7f055311d792dacee1fbf8bdf3423a735  native/tests/FormatFeed/epub-exchange/en.epub
+
+iPhone 16 Pro and iPad Pro 11-inch (M4), 18.1 simulators
+WINDOWS_EPUB_PASS chapter=1 offset=4124 mark=4124
+Test Case '-[SeaReaderTests.MobileExchangeTests testActualWindowsEPUBExchange]' passed (0.060 seconds).
+Test Case '-[SeaReaderTests.MobileExchangeTests testEPUBChapterExchangeRequiresSharedSpineOrder]' passed (0.059 seconds).
+WINDOWS_EPUB_PASS chapter=1 offset=4124 mark=4124
+Test Case '-[SeaReaderTests.MobileExchangeTests testActualWindowsEPUBExchange]' passed (0.064 seconds).
+Test Case '-[SeaReaderTests.MobileExchangeTests testEPUBChapterExchangeRequiresSharedSpineOrder]' passed (0.055 seconds).
+
+Android 15 simulator
+PASS: actual Windows EPUB exchange, canonical progress (7, 339), bookmark (7, 339), duplicate merge and re-export
+
+Exported mobile files used for the Windows reverse leg
+b6be96b4b3f4e7cb1e74c1d046d33f64907d031e3698d37eed3767da4aaa8953  native/tests/FormatFeed/epub-exchange/from-ios.json
+9555bcc7c8ac93fa4183fe1d272f3e7e3c80353d427ef59971824b58e9d3ca34  native/tests/FormatFeed/epub-exchange/from-android.json
+
+macOS arm64 native smoke suite passed after the shared validator change.
+
+Windows reverse import (same build; attempt 2), GitHub Actions run 47637398407, job 146044700036.
+The first attempt timed out in the unrelated Arabic TXT viewport check before the reverse import step.
+PASS Windows opens the EPUB restored from ios.
+PASS ios visible glyph English closing marker. at 43.65850152960001,69.63686399999972,0,21.10333333333333.
+PASS Windows restores ios bookmark context at UTF-16 offset 4162 after two imports.
+PASS Windows opens the EPUB restored from android.
+PASS android visible glyph English closing marker. at 43.65850152960001,69.63686399999972,0,21.10333333333333.
+PASS Windows restores android bookmark context at UTF-16 offset 4162 after two imports.
+PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.
