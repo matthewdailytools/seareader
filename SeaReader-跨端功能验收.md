@@ -40,9 +40,9 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 ### 当前移动端发布候选包（2026-12-06）
 
 - 移动端候选包基于 `89e899e848357e03200cd34651df907e3b845648`，包含 Windows 与移动端交换 EPUB 进度和书签的修复。当前 iOS／iPadOS 候选包另包含选区高亮菜单本地化修复，Android 候选包另包含页码跳转及下载队列清理修复。包文件存放在本地构建路径，构建和校验记录随源码提交。当前候选包已通过静态校验。当前 Android AAB 已完成拆分安装及手机、平板模拟器回归。iOS／iPadOS 签名安装、Google Play 分发及真机验收待完成。[发布候选校验](native/tests/mobile-release-epub-context-2026-12-06.log) · [EPUB 交换实测](native/tests/epub-exchange-roundtrip-2026-12-06.log)
-- iOS/iPadOS 0.1.0（1）提供 [未签名应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) 和 [未签名 IPA](native/ios/build/SeaReader-unsigned.ipa)。两份归档的 18 个应用文件逐字节一致。主应用和系统分享扩展均为 arm64、最低 iOS 18.0，支持 iPhone 和 iPad，包含简中、英语和日语资源。主应用声明 EPUB、PDF 和 TXT 等十种文件关联。ZIP SHA-256 为 `fd3541f9dc976b527ddac2e6ba92fa6c0d6ccbb0220c13272a2a150990a26660`，IPA SHA-256 为 `c069fecbd7aabc8742fb564e2123bf1b70ebffff80b3a67fc7b68827a5de906b`。
+- iOS/iPadOS 0.1.0（1）提供 未签名应用 ZIP `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` 和 未签名 IPA `native/ios/build/SeaReader-unsigned.ipa`。两份归档的 18 个应用文件逐字节一致。主应用和系统分享扩展均为 arm64、最低 iOS 18.0，支持 iPhone 和 iPad，包含简中、英语和日语资源。主应用声明 EPUB、PDF 和 TXT 等十种文件关联。ZIP SHA-256 为 `fd3541f9dc976b527ddac2e6ba92fa6c0d6ccbb0220c13272a2a150990a26660`，IPA SHA-256 为 `c069fecbd7aabc8742fb564e2123bf1b70ebffff80b3a67fc7b68827a5de906b`。
 - 当前 Apple 源码的 Release 模拟器构建在 iPhone 16 Pro（iOS 18.1，单页）和 iPad Pro 11 英寸 M4（iPadOS 18.1，双页）的 Release 模拟器构建分别通过十二份多语言 TXT／EPUB。逐份验证系统文件打开、入库 SHA-256、首末段、翻页、返回原位以及终止进程后重开。同一用例现可从仓库一键复跑，复跑结果为 iPhone 和 iPad 各十二份全部通过。强化用例在 18.1 的两台模拟器上逐本从末页结束进程，重开后均恢复同一末页及末段原文。iPad Pro 11 英寸 M4 的 iPadOS 26.4 另以同一 Release 入口通过双页十二份及日语界面两项触屏高亮。设备 IPA 的签名安装待验收。[复跑脚本](native/tests/verify_apple_multilingual.py) · [Release 实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
-- Android 0.1.0（1）提供 [Release APK](native/android/app/build/outputs/apk/release/app-release-unsigned.apk) 和 [Release AAB](native/android/app/build/outputs/bundle/release/app-release.aab)。入口为 MainActivity，最低 API 26、目标 API 35。APK 和 AAB 通过归档完整性检查，APK 另通过 16 KB 对齐检查。Release Lint 无错误、111 项警告。APK SHA-256 为 `1014ce35ba2bc43cebf34e174ddbf9c1f6ae375f588ea3eb4e66bad0614f2b9d`，AAB SHA-256 为 `c1e398605ae8cb88aed9cc68d019636f039ef8e1d5969f8fab3e36e327cfbc95`。正式签名和真机验收待完成。
+- Android 0.1.0（1）提供 Release APK `native/android/app/build/outputs/apk/release/app-release-unsigned.apk` 和 Release AAB `native/android/app/build/outputs/bundle/release/app-release.aab`。入口为 MainActivity，最低 API 26、目标 API 35。APK 和 AAB 通过归档完整性检查，APK 另通过 16 KB 对齐检查。Release Lint 无错误、111 项警告。APK SHA-256 为 `1014ce35ba2bc43cebf34e174ddbf9c1f6ae375f588ea3eb4e66bad0614f2b9d`，AAB SHA-256 为 `c1e398605ae8cb88aed9cc68d019636f039ef8e1d5969f8fab3e36e327cfbc95`。正式签名和真机验收待完成。
 - 当前 Android Release APK 的多语言测试可从仓库复跑。Android 15 Pixel 6 和 Android 14 Pixel Tablet 模拟器分别通过十二份 TXT／EPUB，平板另通过固定版右起跨页。默认从源码构建的 APK 与本地候选包 SHA-256 相同，安装到平板复跑亦通过。另用临时界面脚本在同一候选 APK 上实测真实进程退出。两种设备经系统文件选择器打开 Big5 TXT、日文竖排 EPUB 和阿拉伯文 EPUB，跳到末页、强制停进程、重开，均恢复原页码和末段正文。[复跑脚本](native/tests/verify_android_multilingual.py) · [实测记录](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
 - 当前 Android AAB（含下载队列修复）经 bundletool 拆分安装。Android 15 手机和 Android 14 平板模拟器各通过十二份多语言样书，平板另通过固定 EPUB 右起跨页和队列故障恢复。两台设备安装的拆分 APK 校验值均与生成结果相同。[当前 AAB 实测](native/tests/mobile-release-android-aab-2026-12-06.log)
 - Android Release APK（`89e899e`）在 Android 14 平板模拟器上通过 12 份多语言 TXT／EPUB 实跑和固定版右起 EPUB 跨页回归。另导入 iOS 导出的 EPUB 阅读数据，确认原文进度与书签都落在同一位置，重复导入保留一条书签，再导出保留章节上下文。[该 APK 实跑](native/tests/mobile-release-android-runtime-2026-12-06.log)
@@ -111,7 +111,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 - macOS 26.4.1 原生 WebKit 参考通过。两份书均核对主章序、非线性脚注、跨章锚点、图像占位和两个原书页码「8」。在同一双页视口把字号从 20 调到 30，右起章节由 15 页增至 29 页，保持章内 UTF-16 偏移 3983。左起章节由 3 页增至 5 页，保持偏移 626。两次布局均遍历实绘页，核对每个字符按原序出现一次，以及最后一个跨页只显示剩余页。macOS 参考视图以原文占位符显示插图，移动端另核对图片实际渲染与断页。[参考测试](native/macos/Tests/FormatFixtureTests.swift)
 - iPhone 17 Pro（iOS 26.4）使用最终源码通过原生界面回归。21 pt 为 25 页，实际向右滑可从第 1 页前进。通过第二个原书页码「8」打开可见的横排原文，再通过「返回原位」回到第 2 页。跳到原书页码「23」后，以 30 pt 结束进程重开，末段显示为第 45／45 页。隔离书库的记录为第四章、UTF-16 偏移 626，与 macOS 同一样书的章内锚点一致。[iPhone 冷启动续读](native/ios/验收/2026-12-06/iPhone/epub-mixed-measured-resume.png)
 - iPad Pro 11 英寸（M4，iPadOS 18.1）原生界面验证两种书脊方向的双页往返、横竖章节衔接和图库页。最终源码重跑左至右翻页样书，以 30 pt 冷启动后恢复到显示实际插图的第 24／28 页。修复了 WebKit 页面冷启动超时后持续白屏的问题。测量改在当前阅读窗口进行，超时会重试并保留原文锚点，连续滚动可按原文位置继续读。iOS 18.1 最终布局套件 56 项首轮通过，另 1 项固定版 EPUB 缩略图因超时在同源码下单独重跑通过。[iPad 纯图页冷启动](native/ios/验收/2026-12-06/iPad/epub-mixed-measured-beacon.png)
-- Android 8（WebView 58）和 Android 14 各验证了 RTL、LTR，两台设备均从 21 sp 放大到 33 sp，再把窗口收窄约两成。Android 14 的全书页数依次为 45、95、163，三次保存的原文锚点均为分段 9、段内 UTF-16 偏移 573。Android 8 全书页数依次为 31、67、101，原文锚点保持分段 9、段内偏移 442。两端用系统触摸验证正反翻按书脊方向，逐页核对竖排可见正文及实际图片，并验证章内双页分组、原书页码、脚注、精确跳转与返回。Android 8 另修正旧系统在布局遍历期间移除测量视图引起的崩溃。Android 15 通过横排测量分页、EPUB 读屏、旧注音位置恢复及原生核心回归。[Android 逐端结果](native/android/app/build/reports/vertical-pagination/)
+- Android 8（WebView 58）和 Android 14 各验证了 RTL、LTR，两台设备均从 21 sp 放大到 33 sp，再把窗口收窄约两成。Android 14 的全书页数依次为 45、95、163，三次保存的原文锚点均为分段 9、段内 UTF-16 偏移 573。Android 8 全书页数依次为 31、67、101，原文锚点保持分段 9、段内偏移 442。两端用系统触摸验证正反翻按书脊方向，逐页核对竖排可见正文及实际图片，并验证章内双页分组、原书页码、脚注、精确跳转与返回。Android 8 另修正旧系统在布局遍历期间移除测量视图引起的崩溃。Android 15 通过横排测量分页、EPUB 读屏、旧注音位置恢复及原生核心回归。[Android 逐端结果](native/android/验收/2026-12-06/vertical-pagination/)
 - 本轮保留两张移动端实测截图、可再生样书和已校验的移动候选包。已清理当轮隔离应用与临时构建缓存。移动实测使用模拟器，正式签名和真机验收待完成。
 
 ### EPUB 原书阅读方式（2026-12-06）
@@ -121,9 +121,9 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 - iPhone 17 Pro（iOS 26.4）用原生 XCUITest 验证横排实际向上滚入第二章，独立滚动章在反复滚动后仍保留边界，经「下一章」进入分页章并能反向返回。日文样书通过实际向右滑滚入第二章，从原书页码「29」跳到独立滚动章，结束进程后重开仍显示同一列原文。隔离书库核对第三章、UTF-16 偏移 767。[日文原书第 29 页冷启动](native/ios/验收/2026-12-06/iPhone/epub-authored-vertical-resume.png)
 - iPhone 17 Pro 的最终源码复测修复刚跳转再切换排版时原文位置被页首覆盖的问题。进入横排样书原书页码「29」，切到单页并结束进程重开，核对第 14／32 页确实显示目标段落。切回自动后回到独立滚动。两次均在隔离书库确认第三章、UTF-16 偏移 1540。[横排单页冷启动](native/ios/验收/2026-12-06/iPhone/epub-authored-single-page-resume.png)
 - 最终源码另在 iPhone 16 Pro（iOS 18.1）通过 57 项原生布局回归，在 iPad Pro 11 英寸（M4，iPadOS 18.1）通过 3 项针对性测试，覆盖原书设置与书籍设置优先级、日文连续列的实际 WebKit 可见位置、不同阅读区宽度重开，以及下载预览入库保留手动选择、另一册独立使用自己的设置。
-- Android 8.0、14 与 15 的日文样书均在原生应用中以系统触摸跨入第二章，核对目标字形实际出现在屏幕上，再通过书内链接进入独立滚动章并返回。覆盖原书分页章节、`flow-auto`、单册切换单页及重开，保留第三章的本地分段 4、UTF-16 偏移 767。Android 8.0 的 WebView 58 已修复竖排跳转白页，竖排字列在正文内横向滚动，窗口保持水平。修复版结束进程后直接启动，截图可见原书第 29 页和同一竖排原文。[Android 8 冷启动](native/android/验收/2026-12-06/epub-authored-vertical-android8-resume.png) · [修复前白页](native/android/app/build/reports/authored-flow/api26-vertical-cold-blank.png) · [CSS 书写模式规范](https://www.w3.org/TR/css-writing-modes-3/#principal-writing-mode)
-- Android 8.0 另将同一样书改为左起竖排和左至右书脊。实测向左滑跨章，原书页码、链接往返、切换布局和重开均保留分段 4、段内 UTF-16 偏移 767。[左起竖排复测](native/android/app/build/reports/authored-flow/api26-vertical-left-fixed.log)
-- Android 8.0 与 Android 14 的横排样书通过连续跨章、独立章节边界、书内链接、布局覆盖和重开，核对本地分段 7、UTF-16 偏移 338。一台缺少系统 WebView 的 Android 8.0 模拟器验证能显示可选中的日文原文，并可按章前进。使用 Android 测试运行器的 `-e authored_epub_flow horizontal` 或 `-e authored_epub_flow vertical` 可复跑。Android 14 的既有横排和竖排设备分页用例复验通过，Android 15 原生核心回归通过。[Android 验收结果](native/android/app/build/reports/authored-flow/)
+- Android 8.0、14 与 15 的日文样书均在原生应用中以系统触摸跨入第二章，核对目标字形实际出现在屏幕上，再通过书内链接进入独立滚动章并返回。覆盖原书分页章节、`flow-auto`、单册切换单页及重开，保留第三章的本地分段 4、UTF-16 偏移 767。Android 8.0 的 WebView 58 已修复竖排跳转白页，竖排字列在正文内横向滚动，窗口保持水平。修复版结束进程后直接启动，截图可见原书第 29 页和同一竖排原文。[Android 8 冷启动](native/android/验收/2026-12-06/epub-authored-vertical-android8-resume.png) · [修复前白页](native/android/验收/2026-12-06/authored-flow/api26-vertical-cold-blank.png) · [CSS 书写模式规范](https://www.w3.org/TR/css-writing-modes-3/#principal-writing-mode)
+- Android 8.0 另将同一样书改为左起竖排和左至右书脊。实测向左滑跨章，原书页码、链接往返、切换布局和重开均保留分段 4、段内 UTF-16 偏移 767。[左起竖排复测](native/android/验收/2026-12-06/authored-flow/api26-vertical-left-fixed.log)
+- Android 8.0 与 Android 14 的横排样书通过连续跨章、独立章节边界、书内链接、布局覆盖和重开，核对本地分段 7、UTF-16 偏移 338。一台缺少系统 WebView 的 Android 8.0 模拟器验证能显示可选中的日文原文，并可按章前进。使用 Android 测试运行器的 `-e authored_epub_flow horizontal` 或 `-e authored_epub_flow vertical` 可复跑。Android 14 的既有横排和竖排设备分页用例复验通过，Android 15 原生核心回归通过。[Android 验收结果](native/android/验收/2026-12-06/authored-flow/)
 - iOS/iPadOS 和 Android 的未签名候选包已更新并校验归档。移动端实测使用模拟器，真机验收仍待完成。隔离测试应用和临时构建目录已清理，保留测试记录和画面。
 
 ### iOS/iPadOS 流式正文双指缩放（2026-12-06）
@@ -275,11 +275,11 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 - 当前源码在 iPhone 16 Pro 和 iPad Pro 11 英寸 18.1 模拟器分别通过 114 项原生测试，零失败。每台各跳过真实 KindleGen 混合样本和 Android 导出的跨页 TXT 两项，本轮未配置这些外部夹具。本地 HTTP 书源和下载故障用例均已运行。
 - Android 8.0 和 15 通过原生套件与本地 HTTP 下载、队列写入失败和故障恢复验证。Android 15 另验证中断的 EPUB 发起非零 Range 请求，服务端答复 HTTP 206，续传文件与原件逐字节一致。
-- 已更新含最新 KF8 样式修订的 [iOS/iPadOS 未签名候选包](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip)。主程序和系统分享扩展均为 arm64、最低系统 18.0，简中、英语和日语资源及 ZIP 完整性通过。正式签名安装和真机交互仍待验收。
+- 已更新含最新 KF8 样式修订的 iOS/iPadOS 未签名候选包 `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip`。主程序和系统分享扩展均为 arm64、最低系统 18.0，简中、英语和日语资源及 ZIP 完整性通过。正式签名安装和真机交互仍待验收。
 
 ### 移动端发布候选包复核（2026-12-05 21:13）
 
-- 已用包含 iPad 书架对齐及封面文字修订的源码更新本机 [iOS/iPadOS 未签名候选包](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip)。解包核对主程序和系统分享扩展均为 arm64、最低 18.0，含简中、英语和日语。主程序声明 iPhone 与 iPad，扩展点为系统分享。ZIP CRC 通过。
+- 已用包含 iPad 书架对齐及封面文字修订的源码更新本机 iOS/iPadOS 未签名候选包 `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip`。解包核对主程序和系统分享扩展均为 arm64、最低 18.0，含简中、英语和日语。主程序声明 iPhone 与 iPad，扩展点为系统分享。ZIP CRC 通过。
 - 复核含书架主题滚动修复的 Android APK 与 AAB，ZIP CRC、清单、DEX、四种 ABI 和共享封面资源通过。APK 最低 API 26、目标 API 35，APK 16 KB 打包对齐和两个 64 位 ABI 的 OCR 与翻译库 ELF 对齐通过。本次检查为包级检查。
 - Xcode 未检测到 Apple 实体设备，本地代码签名身份为零。ADB 仅列出模拟器。正式签名、实体设备安装及真机交互仍待验收。
 

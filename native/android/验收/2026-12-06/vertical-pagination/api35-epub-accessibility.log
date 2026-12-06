@@ -1,0 +1,2 @@
+
+PASS: accessibility opened an EPUB footnote and jumped to the linked text with return history, styled links retained their highlights, and vertical EPUB resumed after pagination migration, and text search marked the selected result

@@ -1,0 +1,3 @@
+Original fixture with vertical-lr writing and ltr spine; the test drags left to advance.
+
+PASS: vertical authored EPUB joined chapters with 6 native drags, isolated chart and link return, explicit pagination/auto, retained 4:767 through per-book layout/reopen
