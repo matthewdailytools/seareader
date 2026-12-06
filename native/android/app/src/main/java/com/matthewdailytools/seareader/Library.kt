@@ -1463,7 +1463,7 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
                 """第\h*[0-9０-９〇○零一二两兩三四五六七八九十百千万萬亿億壹贰貳叁參壱弐参肆伍陆陸柒捌玖拾佰仟廿卅卌]{1,12}\h*([章回话話篇編卷巻部节節])(.*)"""
             )
             val otherHeading = Regex(
-                """(?:(Chapter|Part|Book)\s+(?:\d+|[IVXLCDM]+)|序章|序言|楔子|引子|番外|终章|終章|尾声|尾聲|后记|後記|Prologue|Epilogue)(?:[ \t:：—–.·、「『《-].*|$)""",
+                """(?:(Chapter|Part|Book|Section)\s+(?:\d+|[IVXLCDM]+)|序章|序言|楔子|引子|番外|终章|終章|尾声|尾聲|后记|後記|Prologue|Epilogue)(?:[ \t:：—–.·、「『《-].*|$)""",
                 RegexOption.IGNORE_CASE
             )
             val localizedChapter = Regex(
@@ -1480,50 +1480,90 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
                 return title.length != suffix.length || (title.length <= 18 &&
                     first in '\u3040'..'\u9fff' && title.none { it in "。！？；，.!?;," })
             }
-            val entries = ArrayList<ContentsEntry>()
-            var insideVolume = false
-            var insideChapter = false
+            data class Heading(val offset: Int, val title: String, val volume: Boolean, val section: Boolean)
+            val headings = ArrayList<Heading>()
+            val frontTitles = HashSet<String>()
+            var frontIndex = false
+            var frontCount = 0
+            val frontLabels = setOf("目录", "目錄", "目次", "contents", "table of contents")
+            val headingInitials = "第序楔引番终終尾后後CPBEScpbes제ا"
+            val markdown = Regex("""#{1,6}\h+(.+)""")
+            val trailingHashes = Regex("""\h+#+$""")
+            val horizontalSpace = Regex("""\h+""")
+            fun contentsKey(title: String) = title.lowercase().replace(horizontalSpace, " ")
+
             var start = 0
-            while (start < source.length && !closed && entries.size < 10_000) {
+            while (start < source.length && !closed && headings.size < 10_000) {
+                val lineStart = start
                 var end = start
                 while (end < source.length && source[end] != '\n' && source[end] != '\r') end++
-                if (end - start in 1..160) {
-                    var first = start
-                    while (first < end && source[first].isWhitespace()) first++
-                    if (first < end && source[first] in "第序楔引番终終尾后後CPBEcpbe제ا") {
-                        val title = source.substring(first, end).trimEnd()
-                        val cjk = if (source[first] == '第') numberedCjk.matchEntire(title) else null
-                        val other = if (cjk == null) otherHeading.matchEntire(title) else null
-                        val heading = when (source[first]) {
-                            '第' -> cjk != null && isCjkTitleSuffix(cjk.groupValues[2])
-                            '제', 'ا' -> localizedChapter.matches(title)
-                            else -> other != null
-                        }
-                        if (heading) {
-                            val found = starts.binarySearch(first)
-                            val page = if (found >= 0) found else -found - 2
-                            if (page >= 0) {
-                                val unit = cjk?.groupValues?.get(1)
-                                val prefix = other?.groupValues?.get(1).orEmpty().lowercase()
-                                val volume = unit == "卷" || unit == "巻" || unit == "部" || prefix == "part" || prefix == "book"
-                                val section = unit == "节" || unit == "節"
-                                if (volume) {
-                                    insideVolume = true
-                                    insideChapter = false
-                                } else if (!section) {
-                                    insideChapter = true
-                                }
-                                val depth = if (volume) 0 else
-                                    (if (insideVolume) 1 else 0) + (if (section && insideChapter) 1 else 0)
-                                val local = (first - starts[page]).takeIf { it > 0 }
-                                entries.add(ContentsEntry(page, title, depth, local))
-                            }
-                        }
-                    }
-                }
                 start = if (end + 1 < source.length && source[end] == '\r' && source[end + 1] == '\n') end + 2 else end + 1
+                if (end - lineStart > 256) {
+                    frontIndex = false
+                    continue
+                }
+                var first = lineStart
+                while (first < end && source[first].isWhitespace()) first++
+                if (first == end) continue
+                val inFrontMatter = headings.isEmpty() && lineStart < 16 * 1024
+                if (!inFrontMatter && !frontIndex && source[first] != '#' && source[first] !in headingInitials) continue
+                val raw = source.substring(first, end).trimEnd()
+                val title = if (raw.first() == '#')
+                    markdown.matchEntire(raw)?.groupValues?.get(1)?.replace(trailingHashes, "")?.trim() ?: raw else raw
+                if (title.isEmpty()) continue
+                val dotLeader = title.contains("...") || title.contains("……") ||
+                    title.contains("···") || title.contains("．．．")
+                if (inFrontMatter && title.lowercase() in frontLabels) {
+                    frontIndex = true
+                    continue
+                }
+                if (dotLeader) continue
+                if (title.length !in 2..160 || title.first() !in headingInitials ||
+                    title.contains("://") || title.contains("](") ||
+                    title.contains("www.", ignoreCase = true) || title.contains("href=", ignoreCase = true)) {
+                    frontIndex = false
+                    continue
+                }
+                val cjk = if (title.first() == '第') numberedCjk.matchEntire(title) else null
+                val other = if (cjk == null) otherHeading.matchEntire(title) else null
+                val heading = when (title.first()) {
+                    '第' -> cjk != null && isCjkTitleSuffix(cjk.groupValues[2])
+                    '제', 'ا' -> localizedChapter.matches(title)
+                    else -> other != null
+                }
+                if (!heading) {
+                    frontIndex = false
+                    continue
+                }
+                if (frontIndex) {
+                    if (frontTitles.add(contentsKey(title))) frontCount++ else frontIndex = false
+                }
+                val unit = cjk?.groupValues?.get(1)
+                val prefix = other?.groupValues?.get(1).orEmpty().lowercase()
+                val volume = unit == "卷" || unit == "巻" || unit == "部" || prefix == "part" || prefix == "book"
+                val section = unit == "节" || unit == "節" || prefix == "section"
+                headings.add(Heading(first, title, volume, section))
             }
-            return entries
+
+            // Keep ordinary repeated chapter names and hide only a confirmed printed front index.
+            val body = if (frontCount >= 2 && headings.asSequence().drop(frontCount)
+                    .any { contentsKey(it.title) in frontTitles }) headings.subList(frontCount, headings.size) else headings
+            var insideVolume = false
+            var insideChapter = false
+            return body.mapNotNull { heading ->
+                if (heading.volume) {
+                    insideVolume = true
+                    insideChapter = false
+                } else if (!heading.section) {
+                    insideChapter = true
+                }
+                val depth = if (heading.volume) 0 else
+                    (if (insideVolume) 1 else 0) + (if (heading.section && insideChapter) 1 else 0)
+                val found = starts.binarySearch(heading.offset)
+                val page = if (found >= 0) found else -found - 2
+                if (page < 0) null else ContentsEntry(page, heading.title, depth,
+                    (heading.offset - starts[page]).takeIf { it > 0 })
+            }
         }
     }
 
