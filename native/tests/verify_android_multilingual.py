@@ -30,7 +30,7 @@ def run(*command, **options):
     return subprocess.run(command, check=True, **options)
 
 
-def prepare_project(work):
+def prepare_project(work, *, direction_variants=False):
     android = work / "native/android"
     app = android / "app"
     app.mkdir(parents=True)
@@ -42,7 +42,10 @@ def prepare_project(work):
     shutil.copytree(original / "app/src", app / "src")
     (android.parent / "SeaReader.Native").symlink_to(ROOT / "native/SeaReader.Native", target_is_directory=True)
     samples = app / "src/androidTest/assets/multilingual"
-    run(sys.executable, "-B", str(ROOT / "native/tests/FormatFeed/multilingual_fixtures.py"), str(samples))
+    command = [sys.executable, "-B", str(ROOT / "native/tests/FormatFeed/multilingual_fixtures.py"), str(samples)]
+    if direction_variants:
+        command.append("--direction-variants")
+    run(*command)
     return android, {file.name for file in samples.iterdir() if file.suffix in (".txt", ".epub")}
 
 
@@ -299,7 +302,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
         print(f"STUDY CARDS PASS {filename} folios={opening} → {destination} → {restored}", flush=True)
 
 
-def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False):
+def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, direction_only=False):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -340,11 +343,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if study_assets is not None:
                 verify_study_cards(adb, study_assets, choose_single_page=key == "tablet")
                 return
-            output = instrument(adb, "-e", "multilingual_reader_mode", "all", "-e", "multilingual_trace_swipe", "true")
+            mode = "direction" if direction_only else "all"
+            output = instrument(adb, "-e", "multilingual_reader_mode", mode, "-e", "multilingual_trace_swipe", "true")
             filenames = re.findall(r"^PASS: (\S+\.(?:txt|epub)) ", output, re.MULTILINE)
             if sorted(filenames) != sorted(samples):
                 raise RuntimeError(f"{key} did not pass every sample exactly once")
-            if key == "tablet":
+            if key == "tablet" and not direction_only:
                 output = instrument(adb, "-e", "fixed_authored_spreads_only", "true")
                 if "PASS: authored RTL cover" not in output:
                     raise RuntimeError("Tablet did not pass the fixed-layout RTL spread test")
@@ -369,6 +373,7 @@ def main():
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
     modes.add_argument("--large-text-only", action="store_true",
                        help="Verify system import and cold reopen at 200% for English, Big5, and Arabic")
+    modes.add_argument("--direction-only", action="store_true", help="Verify both vertical EPUBs with LTR spines")
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
     args = parser.parse_args()
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
@@ -380,9 +385,11 @@ def main():
         avds = work / "avd"
         avds.mkdir()
         env = dict(os.environ, ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk), ANDROID_AVD_HOME=str(avds))
-        android, samples = prepare_project(work)
-        if len(samples) != 12:
-            raise RuntimeError("Expected twelve multilingual sample files")
+        android, samples = prepare_project(work, direction_variants=args.direction_only)
+        if len(samples) != (14 if args.direction_only else 12):
+            raise RuntimeError("Unexpected number of multilingual sample files")
+        if args.direction_only:
+            samples = {name for name in samples if name.endswith("-ltr.epub")}
         study_assets = None
         if args.study_cards_only:
             generator = work / "native/tests/FormatFeed"
@@ -404,7 +411,7 @@ def main():
             cold_assets = (android / "app/src/androidTest/assets/multilingual"
                            if args.cold_only or args.large_text_only else None)
             verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets,
-                           large_text=args.large_text_only)
+                           large_text=args.large_text_only, direction_only=args.direction_only)
 
 
 if __name__ == "__main__":

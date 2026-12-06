@@ -131,3 +131,22 @@ COLD PASS zh-hant-big5.epub 30 / 30 ending=繁體中文舊編碼終點。
 COLD PASS ar-rtl.txt 40 / 40 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 34 / 34 ending=خاتمة سجل الميناء.
 System picker import, folio input, actual final text, original Downloads file removal, new PID, and restored final folio. The Big5 TXT marker spans the previous and final pages at this font scale, so both fragments were checked. Exit 0.
+
+2026-12-07 Android vertical EPUB page edges with an explicit LTR spine
+python3 -B native/tests/verify_android_multilingual.py --direction-only --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+python3 -B native/tests/verify_android_multilingual.py --device api26 --direction-only --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+Release APK SHA-256 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905
+Testing api26 android-26
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, right edge advances and left edge returns
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, right edge advances and left edge returns
+INSTRUMENTATION_CODE: -1
+Release APK SHA-256 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905
+Testing phone android-35
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns
+INSTRUMENTATION_CODE: -1
+Testing tablet android-34
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, right edge advances and left edge returns
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, right edge advances and left edge returns
+INSTRUMENTATION_CODE: -1
+Initial API 35 run timed out waiting for the first vertical-rl page turn and for the vertical-lr return control after the final page jump. Both passed on the isolated rerun without source changes. Cause unconfirmed.

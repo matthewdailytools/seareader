@@ -1874,10 +1874,13 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun verifyMultilingualReaders(selector: String): String {
-        val manifest = context.assets.open("multilingual/manifest.json").bufferedReader().use { org.json.JSONArray(it.readText()) }
+        val directionVariants = selector == "direction"
+        val manifestName = if (directionVariants) "direction-manifest.json" else "manifest.json"
+        val manifest = context.assets.open("multilingual/$manifestName").bufferedReader().use { org.json.JSONArray(it.readText()) }
         val samples = (0 until manifest.length()).map(manifest::getJSONObject)
-            .filter { selector == "all" || it.getString("name") == selector }
-        val formats = listOf("txt", "epub").filter { multilingualFormat == null || multilingualFormat == it }
+            .filter { directionVariants || selector == "all" || it.getString("name") == selector }
+        val formats = if (directionVariants) listOf("epub")
+            else listOf("txt", "epub").filter { multilingualFormat == null || multilingualFormat == it }
         check(samples.isNotEmpty()) { "Unknown reader sample $selector" }
         check(formats.isNotEmpty()) { "Unknown reader format $multilingualFormat" }
         val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
@@ -1962,7 +1965,9 @@ class LibraryTestRunner : Instrumentation() {
         return ", Arabic line ${geometry.left}..${geometry.right} of ${geometry.width}px"
     }
 
-    private fun multilingualVertical(activity: Activity, marker: String, verifyAnnotations: Boolean = true) {
+    private fun multilingualVertical(
+        activity: Activity, marker: String, verifyAnnotations: Boolean = true, writing: String = "vertical-rl"
+    ) {
         val quoted = JSONObject.quote(marker)
         val script = """
             (() => {
@@ -1982,7 +1987,7 @@ class LibraryTestRunner : Instrumentation() {
             if (ready.await(1, java.util.concurrent.TimeUnit.SECONDS)) {
                 lastState = result.get().orEmpty()
                 val state = runCatching { JSONObject(lastState) }.getOrNull()
-                if (state != null && state.optBoolean("marker") && state.optString("writing") == "vertical-rl" &&
+                if (state != null && state.optBoolean("marker") && state.optString("writing") == writing &&
                     (!verifyAnnotations || state.optString("ruby") == "ちょうせき" && state.optBoolean("upright"))) return
             }
             SystemClock.sleep(120)
@@ -2140,7 +2145,9 @@ class LibraryTestRunner : Instrumentation() {
         val file = "Multilingual $name QA.$extension"
         val title = if (epub) sample.getString("title") else file.substringBeforeLast('.')
         val bytes = if (epub) uniqueEpubFixture(asset) else context.assets.open(asset).use { it.readBytes() }
-        val vertical = epub && sample.getString("epub_writing") == "vertical-rl"
+        val writing = sample.getString("epub_writing")
+        val vertical = epub && writing.startsWith("vertical-")
+        val rightToLeft = sample.getString("page_progression") == "rtl"
         val arabic = sample.getString("paragraph_direction") == "rtl"
         val first = sample.getString("first")
         val nextHeading = sample.getJSONArray("headings").getString(1)
@@ -2166,7 +2173,7 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     fun show(activity: Activity, text: String, verifyArabic: Boolean = false): String {
                         if (!vertical) return multilingualText(activity, text, verifyArabic)
-                        multilingualVertical(activity, text)
+                        multilingualVertical(activity, text, writing = writing)
                         return ""
                     }
                     NativeDocument.open(library.file(book), book).use { doc ->
@@ -2174,7 +2181,7 @@ class LibraryTestRunner : Instrumentation() {
                             "Opening/ending marker absent in $name.$extension using ${doc.textEncoding}"
                         }
                         if (doc is Epub) {
-                            check(doc.rightToLeft == (sample.getString("page_progression") == "rtl"))
+                            check(doc.rightToLeft == rightToLeft)
                             check(doc.navigationContents.map { it.title } == listOf(sample.getJSONArray("headings").getString(0), nextHeading))
                         } else {
                             check(doc.textEncoding == sample.getString("encoding"))
@@ -2186,12 +2193,13 @@ class LibraryTestRunner : Instrumentation() {
                         val initial = multilingualFolio(activity, 1)
                         val alignment = show(activity, first, arabic)
                         val edgeTap = if (epub && (vertical || arabic)) {
-                            tapMultilingualPageEdge(activity, left = true, vertical = vertical)
+                            tapMultilingualPageEdge(activity, left = rightToLeft, vertical = vertical)
                             multilingualFolio(activity, 2)
-                            tapMultilingualPageEdge(activity, left = false, vertical = vertical)
+                            tapMultilingualPageEdge(activity, left = !rightToLeft, vertical = vertical)
                             multilingualFolio(activity, 1)
                             show(activity, first, arabic)
-                            ", left edge advances and right edge returns"
+                            if (rightToLeft) ", left edge advances and right edge returns"
+                            else ", right edge advances and left edge returns"
                         } else ""
                         val swipe = if (epub && arabic) swipeArabicEpubForward(activity) else {
                             clickMultilingualControl(activity, R.string.next_page)
@@ -2264,7 +2272,7 @@ class LibraryTestRunner : Instrumentation() {
                             clickAccessibilityNode(reopened.getString(R.string.go))
                             multilingualFolio(reopened, resumed.second)
                             if (requireFolioKeyboard) check(!keyboardIsVisible()) { "Keypad still visible after Go" }
-                            if (vertical) multilingualVertical(reopened, last, verifyAnnotations = false)
+                            if (vertical) multilingualVertical(reopened, last, verifyAnnotations = false, writing = writing)
                             else multilingualText(reopened, last)
                             clickMultilingualControl(reopened, R.string.return_to_origin)
                             multilingualFolio(reopened, savedFolio)

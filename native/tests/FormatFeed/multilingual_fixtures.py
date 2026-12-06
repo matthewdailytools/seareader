@@ -127,10 +127,17 @@ def main() -> None:
         write_epub(target, sample)
     if args.direction_variants:
         japanese = next(sample for sample in SAMPLES if sample.name == "ja-vertical")
-        for writing in ("vertical-lr", "vertical-rl"):
-            write_epub(target, replace(japanese, name=f"ja-{writing}-ltr",
-                                       title=f"港の縦書き日誌 ({writing})",
-                                       epub_writing=writing, page_progression="ltr"))
+        variants = [
+            replace(japanese, name=f"ja-{writing}-ltr", title=f"港の縦書き日誌 ({writing})",
+                    epub_writing=writing, page_progression="ltr")
+            for writing in ("vertical-lr", "vertical-rl")
+        ]
+        for variant in variants:
+            write_epub(target, variant)
+        (target / "direction-manifest.json").write_text(
+            json.dumps([asdict(variant) for variant in variants], ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
     (target / "manifest.json").write_text(json.dumps([asdict(sample) for sample in SAMPLES], ensure_ascii=False, indent=2) + "\n",
                                           encoding="utf-8")
 
