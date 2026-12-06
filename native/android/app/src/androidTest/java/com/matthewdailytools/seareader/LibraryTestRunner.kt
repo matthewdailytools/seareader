@@ -1891,10 +1891,15 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun verifyMultilingualReaders(selector: String): String {
         val directionVariants = selector == "direction"
+        val horizontalSelection = selector == "horizontal-selection"
         val manifestName = if (directionVariants) "direction-manifest.json" else "manifest.json"
         val manifest = context.assets.open("multilingual/$manifestName").bufferedReader().use { org.json.JSONArray(it.readText()) }
         val samples = (0 until manifest.length()).map(manifest::getJSONObject)
-            .filter { directionVariants || selector == "all" || it.getString("name") == selector }
+            .filter {
+                val name = it.getString("name")
+                directionVariants || selector == "all" || selector == name ||
+                    horizontalSelection && name in setOf("en", "ar-rtl")
+            }
         val formats = if (directionVariants) listOf("epub")
             else listOf("txt", "epub").filter { multilingualFormat == null || multilingualFormat == it }
         check(samples.isNotEmpty()) { "Unknown reader sample $selector" }
@@ -1908,10 +1913,14 @@ class LibraryTestRunner : Instrumentation() {
             if (selector == "all") verifyUnambiguousLegacyMultilingualEncodings()
             for (sample in samples) for (extension in formats) {
                 val name = sample.getString("name")
+                if (horizontalSelection && extension != (if (name == "en") "txt" else "epub")) continue
                 val result = runCatching {
                     val reading = verifyMultilingualReader(sample, extension)
                     if (directionVariants) {
                         verifyVerticalSelectionAtPageEdge(name, sample.getString("epub_writing"), forwardOnLeft = false)
+                        "$reading, selection dismissed before page turn"
+                    } else if (horizontalSelection) {
+                        verifyHorizontalSelectionAtPageEdge(sample, extension)
                         "$reading, selection dismissed before page turn"
                     } else reading
                 }
@@ -2153,6 +2162,48 @@ class LibraryTestRunner : Instrumentation() {
             multilingualFolio(activity, 2, after = forwardTap)
         }
         return "PASS: a real long press selected Japanese vertical text; the edge tap dismissed selection, then advanced"
+    }
+
+    private fun verifyHorizontalSelectionAtPageEdge(sample: JSONObject, extension: String) {
+        val name = sample.getString("name")
+        val asset = "multilingual/$name.$extension"
+        val source = if (extension == "epub") uniqueEpubFixture(asset) else context.assets.open(asset).use { it.readBytes() }
+        val marker = sample.getString("first")
+        val forwardOnLeft = extension == "epub" && sample.getString("page_progression") == "rtl"
+        withResumedTestBook("Selection $name.$extension", source, "OFF", ReaderLayout.SINGLE) { activity ->
+            multilingualFolio(activity, 1)
+            val field = waitForReaderView(activity, "selectable text containing '$marker'") { view ->
+                (view as? TextView)?.takeIf { it.isTextSelectable && it.layout != null && it.text.contains(marker) }
+            }
+            var x = 0
+            var y = 0
+            runOnMainSync {
+                val layout = checkNotNull(field.layout)
+                val at = field.text.indexOf(marker) + 2
+                val line = layout.getLineForOffset(at)
+                val origin = IntArray(2).also(field::getLocationOnScreen)
+                val localX = (layout.getPrimaryHorizontal(at) + layout.getPrimaryHorizontal(at + 1)) / 2
+                x = origin[0] + field.totalPaddingLeft - field.scrollX + localX.toInt()
+                y = origin[1] + field.totalPaddingTop - field.scrollY +
+                    (layout.getLineTop(line) + layout.getLineBottom(line)) / 2
+            }
+            val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 700")
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+            waitForReaderView(activity, "active text selection after long press at ($x, $y)") {
+                it.takeIf { it === field && field.hasSelection() }
+            }
+            val dismissalTap = tapMultilingualPageEdge(activity, left = forwardOnLeft, vertical = false)
+            waitForIdleSync()
+            check(multilingualFolio(activity).first == 1) { "$dismissalTap turned the page during text selection" }
+            waitForReaderView(activity, "cleared selection after $dismissalTap") {
+                it.takeIf { it === field && !field.hasSelection() }
+            }
+            val forwardTap = tapMultilingualPageEdge(activity, left = forwardOnLeft, vertical = false)
+            multilingualFolio(activity, 2, after = forwardTap)
+            val backTap = tapMultilingualPageEdge(activity, left = !forwardOnLeft, vertical = false)
+            multilingualFolio(activity, 1, after = backTap)
+            multilingualText(activity, marker)
+        }
     }
 
     private fun traceArabicOsSwipe(activity: Activity, left: Int, right: Int, y: Int): String {

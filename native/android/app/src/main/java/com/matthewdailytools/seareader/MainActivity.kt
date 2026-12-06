@@ -220,9 +220,11 @@ class MainActivity : Activity() {
     private var textSearchMatch: List<TextHighlight> = emptyList()
     private val jumpHistory = ArrayDeque<ReaderOrigin>()
     private var readerBody: View? = null
+    private var readerTextSelection: ActionMode? = null
     private data class ReaderSwipe(
         val x: Float, val y: Float, val time: Long, val edge: Boolean?, val rightToLeft: Boolean,
-        val canPanLeft: Boolean, val canPanRight: Boolean, val centerTap: Boolean, var intercepted: Boolean = false
+        val canPanLeft: Boolean, val canPanRight: Boolean, val centerTap: Boolean,
+        val textSelection: TextView?, var intercepted: Boolean = false
     )
     private var readerSwipe: ReaderSwipe? = null
     private val readerFontPinch by lazy { ReaderFontPinch(this) }
@@ -877,11 +879,15 @@ class MainActivity : Activity() {
                 } else null
                 // A swipe at the wrong end of a scrollable column range must not skip the remaining text.
                 val scrollOnly = leaf != null && (leaf.rightToLeft != rightToLeft && (canPanLeft || canPanRight))
-                if (leaf != null && (!leaf.readyForPageTurn || scrollOnly)) null else ReaderSwipe(
-                    event.rawX, event.rawY, event.eventTime, edge,
-                    rightToLeft, canPanLeft, canPanRight,
-                    leaf == null && fraction in 0.33f..0.67f
-                )
+                val selection = (body.findFocus() as? TextView)?.takeIf { it.isTextSelectable && it.hasSelection() }
+                when {
+                    leaf != null && (!leaf.readyForPageTurn || scrollOnly) -> null
+                    selection != null && edge == null -> null
+                    else -> ReaderSwipe(
+                        event.rawX, event.rawY, event.eventTime, edge, rightToLeft, canPanLeft, canPanRight,
+                        leaf == null && fraction in 0.33f..0.67f, selection
+                    )
+                }
             } else null
         }
         val swipe = readerSwipe ?: return super.dispatchTouchEvent(event)
@@ -894,7 +900,8 @@ class MainActivity : Activity() {
                 if (kotlin.math.abs(dy) >= threshold && kotlin.math.abs(dy) >= kotlin.math.abs(dx) ||
                     event.eventTime - swipe.time >= ViewConfiguration.getLongPressTimeout()) {
                     readerSwipe = null
-                } else if (paging && horizontalPageTurn(dx, dy, threshold, swipe.rightToLeft, swipe.canPanLeft, swipe.canPanRight) != null) {
+                } else if (paging && swipe.textSelection == null &&
+                    horizontalPageTurn(dx, dy, threshold, swipe.rightToLeft, swipe.canPanLeft, swipe.canPanRight) != null) {
                     swipe.intercepted = true
                     val cancellation = MotionEvent.obtain(event)
                     cancellation.action = MotionEvent.ACTION_CANCEL
@@ -918,7 +925,14 @@ class MainActivity : Activity() {
                     val cancellation = MotionEvent.obtain(event)
                     cancellation.action = MotionEvent.ACTION_CANCEL
                     try { super.dispatchTouchEvent(cancellation) } finally { cancellation.recycle() }
-                    performReaderTurn(doc, readerLayout, edge)
+                    if (swipe.textSelection != null) {
+                        readerTextSelection?.finish()
+                        val selectedText = swipe.textSelection.text as? Spannable
+                        if (selectedText != null) android.text.Selection.removeSelection(selectedText)
+                        swipe.textSelection.clearFocus()
+                    } else {
+                        performReaderTurn(doc, readerLayout, edge)
+                    }
                     return true
                 }
                 if (swipe.centerTap && tap) {
@@ -4824,6 +4838,7 @@ class MainActivity : Activity() {
                         menu.add(Menu.NONE, HIGHLIGHT_SELECTION, Menu.NONE, R.string.highlight_selection)
                     }
                     menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
+                    readerTextSelection = mode
                     return true
                 }
 
@@ -4853,7 +4868,9 @@ class MainActivity : Activity() {
                     return true
                 }
 
-                override fun onDestroyActionMode(mode: ActionMode) {}
+                override fun onDestroyActionMode(mode: ActionMode) {
+                    if (readerTextSelection === mode) readerTextSelection = null
+                }
             }
         }
     }
@@ -4912,6 +4929,7 @@ class MainActivity : Activity() {
                     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
                         if (book != null) menu.add(Menu.NONE, HIGHLIGHT_SELECTION, Menu.NONE, R.string.highlight_selection)
                         menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
+                        readerTextSelection = mode
                         return true
                     }
 
@@ -4942,7 +4960,9 @@ class MainActivity : Activity() {
                         return true
                     }
 
-                    override fun onDestroyActionMode(mode: ActionMode) {}
+                    override fun onDestroyActionMode(mode: ActionMode) {
+                        if (readerTextSelection === mode) readerTextSelection = null
+                    }
                 }
             }
             val figures = doc.illustrations(index)

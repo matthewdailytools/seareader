@@ -175,3 +175,27 @@ Testing phone android-35
 PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
 PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
 Initial tablet automation missed text selection on both books. Revised tests wait for the WebView visual state and long press a hit-tested visible glyph. Both reruns passed; the same test passed on API 26 and API 35. Reader code unchanged.
+
+2026-12-07 Android horizontal text selection and page-edge acceptance
+Previous APK 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905 (Android 15): Arabic EPUB left-edge tap at (62, 1194) turned the page during active text selection. The initial English long press did not activate selection.
+The reader now checks native selected text at touch-down. The first forward edge tap clears selection and stays on page 1; the next advances to page 2, and the opposite edge returns to the opening text.
+python3 -B native/tests/verify_android_multilingual.py --horizontal-selection-only
+python3 -B native/tests/verify_android_multilingual.py --device api26 --horizontal-selection-only --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+Release APK SHA-256 71c2476d8ef614302ac8e9ea73d4634c0fc73dd9b729c6b5ead03cc93bb6460b
+Testing phone android-35
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 9/17, rendered ending and returned to source, selection dismissed before page turn
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@587,1194 99ms handled=true; 2@601,1194 102ms handled=true; 2@725,1194 134ms handled=true; 1@849,1194 159ms handled=true], selection dismissed before page turn
+INSTRUMENTATION_CODE: -1
+Testing tablet android-34
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, selection dismissed before page turn
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, left edge advances and right edge returns, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 55ms handled=true; 2@1128,760 80ms handled=true; 2@1431,760 108ms handled=true; 2@1733,760 134ms handled=true; 1@2036,760 160ms handled=true], selection dismissed before page turn
+INSTRUMENTATION_CODE: -1
+Release APK SHA-256 71c2476d8ef614302ac8e9ea73d4634c0fc73dd9b729c6b5ead03cc93bb6460b
+Testing api26 android-26
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 13/25, rendered ending and returned to source, selection dismissed before page turn
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 32ms handled=true; 2@478,923 57ms handled=true; 2@601,923 82ms handled=true; 2@725,923 119ms handled=true; 1@849,923 145ms handled=true], selection dismissed before page turn
+INSTRUMENTATION_CODE: -1
+Android 15 full multilingual matrix: 12/12, including native Arabic swipe and Japanese vertical page edges.
+Release APK 71c2476d8ef614302ac8e9ea73d4634c0fc73dd9b729c6b5ead03cc93bb6460b; 16 KB zipalign verification passed.
+Release AAB fcce6288fbe0f203da13c326ce9c9b1387b518942bc0d030410340e813f186be; ZIP integrity passed.
+Release lint: 0 errors, 113 warnings.

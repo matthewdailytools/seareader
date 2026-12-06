@@ -302,7 +302,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
         print(f"STUDY CARDS PASS {filename} folios={opening} → {destination} → {restored}", flush=True)
 
 
-def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, direction_only=False):
+def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, direction_only=False, horizontal_selection=False):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -343,16 +343,16 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if study_assets is not None:
                 verify_study_cards(adb, study_assets, choose_single_page=key == "tablet")
                 return
-            mode = "direction" if direction_only else "all"
+            mode = "horizontal-selection" if horizontal_selection else "direction" if direction_only else "all"
             output = instrument(adb, "-e", "multilingual_reader_mode", mode, "-e", "multilingual_trace_swipe", "true")
             filenames = re.findall(r"^PASS: (\S+\.(?:txt|epub)) ", output, re.MULTILINE)
             if sorted(filenames) != sorted(samples):
                 raise RuntimeError(f"{key} did not pass every sample exactly once")
-            if direction_only:
-                selection = re.findall(r"^PASS: (\S+\.epub) .*selection dismissed before page turn$", output, re.MULTILINE)
+            if direction_only or horizontal_selection:
+                selection = re.findall(r"^PASS: (\S+) .*selection dismissed before page turn$", output, re.MULTILINE)
                 if sorted(selection) != sorted(samples):
-                    raise RuntimeError(f"{key} did not pass selection dismissal on both EPUBs")
-            if key == "tablet" and not direction_only:
+                    raise RuntimeError(f"{key} did not pass selection dismissal on both samples")
+            if key == "tablet" and mode == "all":
                 output = instrument(adb, "-e", "fixed_authored_spreads_only", "true")
                 if "PASS: authored RTL cover" not in output:
                     raise RuntimeError("Tablet did not pass the fixed-layout RTL spread test")
@@ -378,6 +378,8 @@ def main():
     modes.add_argument("--large-text-only", action="store_true",
                        help="Verify system import and cold reopen at 200% for English, Big5, and Arabic")
     modes.add_argument("--direction-only", action="store_true", help="Verify both vertical EPUBs with LTR spines")
+    modes.add_argument("--horizontal-selection-only", action="store_true",
+                       help="Verify native selection and page edges in English TXT and Arabic EPUB")
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
     args = parser.parse_args()
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
@@ -394,6 +396,8 @@ def main():
             raise RuntimeError("Unexpected number of multilingual sample files")
         if args.direction_only:
             samples = {name for name in samples if name.endswith("-ltr.epub")}
+        if args.horizontal_selection_only:
+            samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
         if args.study_cards_only:
             generator = work / "native/tests/FormatFeed"
@@ -415,7 +419,8 @@ def main():
             cold_assets = (android / "app/src/androidTest/assets/multilingual"
                            if args.cold_only or args.large_text_only else None)
             verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets,
-                           large_text=args.large_text_only, direction_only=args.direction_only)
+                           large_text=args.large_text_only, direction_only=args.direction_only,
+                           horizontal_selection=args.horizontal_selection_only)
 
 
 if __name__ == "__main__":
