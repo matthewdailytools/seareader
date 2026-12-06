@@ -99,6 +99,23 @@ internal static partial class ReaderStartupSpreadSmoke
 
                 Call(reader, "SaveCurrentPosition");
                 await (Task)Call(reader, "FlushPositionAsync")!;
+                if (key == "en.epub" && Environment.GetEnvironmentVariable("SEAREADER_WINDOWS_EXCHANGE_OUT") is { Length: > 0 } path)
+                {
+                    await (Task)Call(reader, "ChangeCurrentBookmarkAsync", false, true)!;
+                    var export = (Task)Call(store, "GetReadingDataExportAsync", CancellationToken.None)!;
+                    await export;
+                    var data = Read<object>(export, "Result");
+                    var writer = typeof(MainWindow).Assembly.GetType("SeaReader.Native.LibraryReadingDataExport", throwOnError: true)!;
+                    await (Task)writer.GetMethod("WriteJsonAsync", System.Reflection.BindingFlags.Static |
+                        System.Reflection.BindingFlags.NonPublic)!.Invoke(null, [path, data, CancellationToken.None])!;
+                    using var exchange = JsonDocument.Parse(File.ReadAllBytes(path));
+                    var snapshot = exchange.RootElement;
+                    Require(snapshot.GetProperty("bookmarks").EnumerateArray().Any(row =>
+                        row.GetProperty("bookId").GetString() == book.Id &&
+                        row.GetProperty("position").GetString()!.Contains("\"context\":\"", StringComparison.Ordinal)),
+                        "Windows exported an EPUB bookmark with exact chapter context.");
+                    Console.WriteLine("WINDOWS_EPUB_EXCHANGE_BASE64 " + Convert.ToBase64String(File.ReadAllBytes(path)));
+                }
                 if (epub && !vertical)
                 {
                     var savedPosition = await store.GetPositionAsync(book.Id);

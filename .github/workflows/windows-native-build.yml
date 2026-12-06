@@ -72,6 +72,7 @@ jobs:
           python ./native/tests/FormatFeed/multilingual_fixtures.py $env:SEAREADER_MULTILINGUAL_FIXTURES
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
           $transcript = Join-Path $env:RUNNER_TEMP 'seareader-windows-multilingual.txt'
+          $env:SEAREADER_WINDOWS_EXCHANGE_OUT = Join-Path $env:RUNNER_TEMP 'seareader-windows-epub-exchange.json'
           Start-Transcript -LiteralPath $transcript
           try {
             ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyMultilingual
@@ -82,7 +83,9 @@ jobs:
         if: ${{ always() && startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-') }}
         with:
           name: SeaReader-Windows-multilingual-${{ github.sha }}
-          path: ${{ runner.temp }}/seareader-windows-multilingual.txt
+          path: |
+            ${{ runner.temp }}/seareader-windows-multilingual.txt
+            ${{ runner.temp }}/seareader-windows-epub-exchange.json
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v6
