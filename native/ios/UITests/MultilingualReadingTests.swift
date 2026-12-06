@@ -145,13 +145,24 @@ final class MultilingualReadingTests: XCTestCase {
             default:
                 word = opening.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 12))
             }
-            word.press(forDuration: 1)
             // UIKit exposes horizontal selection actions as menu items on iOS 18.
             let highlight = app.descendants(matching: .any).matching(identifier: "高亮所选文字").firstMatch
-            for _ in 0..<3 where !highlight.waitForExistence(timeout: 2) {
-                let more = app.buttons.matching(NSPredicate(format: "label IN %@", ["Forward", "Next", "前进", "進む"])).firstMatch
-                if !more.exists { break }
-                more.tap()
+            func activateSelection(at point: XCUICoordinate) {
+                point.press(forDuration: 1)
+                for _ in 0..<3 where !highlight.waitForExistence(timeout: 2) {
+                    let more = app.buttons.matching(NSPredicate(format: "label IN %@",
+                                                                ["Forward", "Next", "前进", "進む"])).firstMatch
+                    if !more.exists { break }
+                    more.tap()
+                }
+            }
+            activateSelection(at: word)
+            if mixed && facing {
+                // After closing the docked directory, the vertical accessibility frame can include clipped glyphs.
+                for position in [0.25, 0.75] where !highlight.exists {
+                    let visibleOpening = try waitForOpening(marker)
+                    activateSelection(at: visibleOpening.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: position)))
+                }
             }
             XCTAssertTrue(highlight.waitForExistence(timeout: 10), app.debugDescription)
             forward.tap()

@@ -466,3 +466,35 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4
 SeaReader-iOS-0.1.0-unsigned.app.zip SHA-256 ec5640cb4aabc4c668d96e4ad6b233ed557f3875b576892af4e25e6c23fd88c5
 SeaReader-unsigned.ipa SHA-256 eac171da01769c3683afe6bf76da9a1e5add1f4373b063043b2e7a4833c333ef
 Unsigned archives contain 18 identical files. Main app and share extension are arm64, deployment target 18.0.
+
+2026-12-07 iOS/iPadOS 18.1 implicit EPUB page direction
+Application source 850dc86cdddb6678705f321a63b2d8548a5e4f58.
+Run: python3 -B native/tests/verify_apple_multilingual.py --direction-only (default iOS runtime 18.1).
+iPad initial long press after closing the docked directory did not activate the WebKit selection. Re-querying the visible opening text and trying another point in the same text element allowed the original selection and page-turn assertions to run.
+iPhone 16 Pro imported 6 files with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-mixed-default.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-mixed-default.epub forward=第 8 页，共 14 页，原书 23，第二章 夜の灯 back=第 7 页，共 14 页，原书 23，第二章 夜の灯
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-lr-ltr.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-lr-ltr.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-rl-ltr.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-rl-ltr.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 2 页，共 16 页，الفصل الأول: ضباب الصباح back=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 2 页，共 16 页，Chapter 1: Low Tide back=第 1 页，共 16 页，Chapter 1: Low Tide
+iPad Pro 11-inch (M4) imported 6 files with matching SHA-256
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-mixed-default.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-mixed-default.epub forward=第 7–8 页，共 8 页，原书 23，第二章 夜の灯 back=第 5–6 页，共 8 页，原书 23，第二章 夜の灯
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-lr-ltr.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-lr-ltr.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-rl-ltr.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-rl-ltr.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح back=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4 页，共 10 页，Chapter 1: Low Tide back=第 1–2 页，共 10 页，Chapter 1: Low Tide
+The reader source and unsigned candidate are unchanged. Isolated simulator instances were removed.
