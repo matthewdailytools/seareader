@@ -1927,7 +1927,7 @@ class LibraryTestRunner : Instrumentation() {
         return ", Arabic line ${geometry.left}..${geometry.right} of ${geometry.width}px"
     }
 
-    private fun multilingualVertical(activity: Activity, marker: String) {
+    private fun multilingualVertical(activity: Activity, marker: String, verifyAnnotations: Boolean = true) {
         val quoted = JSONObject.quote(marker)
         val script = """
             (() => {
@@ -1948,7 +1948,7 @@ class LibraryTestRunner : Instrumentation() {
                 lastState = result.get().orEmpty()
                 val state = runCatching { JSONObject(lastState) }.getOrNull()
                 if (state != null && state.optBoolean("marker") && state.optString("writing") == "vertical-rl" &&
-                    state.optString("ruby") == "ちょうせき" && state.optBoolean("upright")) return
+                    (!verifyAnnotations || state.optString("ruby") == "ちょうせき" && state.optBoolean("upright"))) return
             }
             SystemClock.sleep(120)
         }
@@ -2117,12 +2117,25 @@ class LibraryTestRunner : Instrumentation() {
                         val reopened = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         try {
-                            multilingualFolio(reopened, savedFolio)
+                            val resumed = multilingualFolio(reopened, savedFolio)
                             val restored = active()
                             check(restored.page == saved.page && restored.sourceOffset == saved.sourceOffset)
                             if (jumpByContents) show(reopened, chapterMarker)
+                            clickAccessibilityNode(reopened.getString(R.string.page_of_count, savedFolio.toString(), resumed.second))
+                            val number = waitForAccessibilityNode(reopened.getString(R.string.page_number)) { it.isEditable }
+                            check(number.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, resumed.second.toString())
+                            }))
+                            clickAccessibilityNode(reopened.getString(R.string.go))
+                            multilingualFolio(reopened, resumed.second)
+                            if (vertical) multilingualVertical(reopened, last, verifyAnnotations = false)
+                            else multilingualText(reopened, last)
+                            clickMultilingualControl(reopened, R.string.return_to_origin)
+                            multilingualFolio(reopened, savedFolio)
+                            val returned = active()
+                            check(returned.page == saved.page && returned.sourceOffset == saved.sourceOffset)
                             val direction = if (vertical) "vertical ruby/upright" else if (arabic) "RTL with embedded Latin" else "horizontal"
-                            report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${initial.second}" +
+                            report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${resumed.second}, rendered ending and returned to source" +
                                 (if (explicitBig5) ", manual GB18030→Big5 preserved source offset ${saved.sourceOffset}" else "") + alignment + swipe
                         } finally {
                             runOnMainSync { reopened.finish() }

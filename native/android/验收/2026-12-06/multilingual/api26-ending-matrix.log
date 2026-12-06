@@ -1,0 +1,17 @@
+Android native Debug, isolated app and library.
+Application source snapshot: 6b8d4bbef62be17be4a896b510fd1eea3d21de64.
+Generated with native/tests/FormatFeed/multilingual_fixtures.py. The reader verifies the ending after a native page picker jump and compares the original page and UTF-16 offset after return.
+
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 2/20, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 2/25, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 11/20, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 2/20, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 28ms handled=true; 2@478,923 57ms handled=true; 2@601,923 87ms handled=true; 2@725,923 116ms handled=true; 1@849,923 142ms handled=true]
+PASS: 12 multilingual TXT and EPUB reader sessions
