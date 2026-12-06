@@ -101,6 +101,7 @@ final class MultilingualReadingTests: XCTestCase {
             return try XCTUnwrap(visibleText())
         }
         for (name, title, marker, format, rightToLeft) in [
+            ("ja-mixed-vertical-first", "港の縦横日誌", "第二章の最初の行。", "EPUB", false),
             ("ja-mixed-default", "港の章方向日誌", "第二章の最初の行。", "EPUB", true),
             ("ja-vertical-lr-ltr", "港の縦書き日誌 (vertical-lr)", "日本語の読み始め。", "EPUB", false),
             ("ja-vertical-rl-ltr", "港の縦書き日誌 (vertical-rl)", "日本語の読み始め。", "EPUB", false),
@@ -114,7 +115,7 @@ final class MultilingualReadingTests: XCTestCase {
                 (name == "ja-vertical" ? " AND NOT (label CONTAINS '(vertical-')" : "")
             tap(app.buttons.matching(NSPredicate(format: predicate, title, format)).firstMatch)
             let cover = waitForFolio { $0.hasPrefix(facing ? "第 1–2 页，共 " : "第 1 页，共 ") }
-            let mixed = name == "ja-mixed-default"
+            let mixed = name.hasPrefix("ja-mixed-")
             let y = app.frame.height * 0.52
             let edge = app.coordinate(withNormalizedOffset: .zero)
             let left = edge.withOffset(CGVector(dx: 12, dy: y))
@@ -122,16 +123,22 @@ final class MultilingualReadingTests: XCTestCase {
             let secondChapter = "第二章 夜の灯"
             let first: String
             if mixed {
-                let horizontalOpening = "日本語の読み始め。"
-                _ = try waitForOpening(horizontalOpening)
-                right.tap()
-                let horizontalNext = waitForFolio {
+                let firstChapterOpening = "日本語の読み始め。"
+                let verticalFirst = !rightToLeft
+                let firstOpening = try waitForOpening(firstChapterOpening)
+                if facing {
+                    XCTAssertEqual(firstOpening.frame.midX > app.frame.midX, verticalFirst)
+                }
+                let firstForward = verticalFirst ? left : right
+                let firstBack = verticalFirst ? right : left
+                firstForward.tap()
+                let chapterNext = waitForFolio {
                     $0.hasPrefix(facing ? "第 3–4 页，共 " : "第 2 页，共 ")
                 }
-                left.tap()
+                firstBack.tap()
                 _ = waitForFolio { $0 == cover }
-                _ = try waitForOpening(horizontalOpening)
-                print("APPLE_MULTILINGUAL_MIXED_HORIZONTAL_PASS forward=\(horizontalNext) back=\(cover)")
+                _ = try waitForOpening(firstChapterOpening)
+                print("APPLE_MULTILINGUAL_MIXED_FIRST_CHAPTER_PASS \(name) forward=\(chapterNext) back=\(cover)")
                 tap(app.buttons["阅读工具"].firstMatch)
                 tap(app.buttons["目录"].firstMatch)
                 tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", secondChapter)).firstMatch)
@@ -142,6 +149,9 @@ final class MultilingualReadingTests: XCTestCase {
                 first = cover
             }
             let opening = try waitForOpening(marker)
+            if mixed && facing {
+                XCTAssertEqual(opening.frame.midX > app.frame.midX, rightToLeft)
+            }
 
             let forward = rightToLeft ? left : right
             let back = rightToLeft ? right : left
@@ -167,7 +177,7 @@ final class MultilingualReadingTests: XCTestCase {
                 }
             }
             activateSelection(at: word)
-            if mixed && facing {
+            if mixed && facing && rightToLeft {
                 // After closing the docked directory, the vertical accessibility frame can include clipped glyphs.
                 for position in [0.25, 0.75] where !highlight.exists {
                     let visibleOpening = try waitForOpening(marker)

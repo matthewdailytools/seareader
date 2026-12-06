@@ -51,7 +51,7 @@ def prepare_project(work, *, direction_variants=False):
     samples = work / "samples"
     command = [sys.executable, "-B", str(ROOT / "native/tests/FormatFeed/multilingual_fixtures.py"), str(samples)]
     if direction_variants:
-        command.extend(["--direction-variants", "--mixed-default-direction"])
+        command.extend(["--direction-variants", "--mixed-default-direction", "--mixed-vertical-first"])
     subprocess.run(command, check=True)
     generated = ios / "UITests/Generated"
     generated.mkdir(exist_ok=True)
@@ -130,6 +130,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
             selection = re.findall(r"^APPLE_MULTILINGUAL_SELECTION_EDGE_PASS (\S+)", output, re.MULTILINE)
             if sorted(selection) != expected:
                 raise RuntimeError(f"{label} did not pass the selection and page edge checks")
+            first_chapters = re.findall(r"^APPLE_MULTILINGUAL_MIXED_FIRST_CHAPTER_PASS (\S+)", output, re.MULTILINE)
+            if sorted(first_chapters) != ["ja-mixed-default", "ja-mixed-vertical-first"]:
+                raise RuntimeError(f"{label} did not verify both opening chapter directions")
         return
     passes = re.findall(r"^APPLE_MULTILINGUAL_PASS (\S+)", output, re.MULTILINE)
     if mode != "highlights":
@@ -183,14 +186,14 @@ def main():
         work = Path(directory).resolve()
         ios, fixtures = prepare_project(work, direction_variants=args.mode == "direction")
         samples = sorted(path for path in fixtures.iterdir() if path.suffix in (".txt", ".epub"))
-        if len(samples) != (15 if args.mode == "direction" else 12):
+        if len(samples) != (16 if args.mode == "direction" else 12):
             raise RuntimeError("Unexpected number of multilingual sample files")
         if args.mode == "highlights":
             samples = [sample for sample in samples if sample.stem == "en"]
         if args.mode == "big5":
             samples = [fixtures / "zh-hant-big5.txt"]
         if args.mode == "direction":
-            samples = [fixtures / name for name in ("ja-mixed-default.epub", "ja-vertical.epub", "ja-vertical-lr-ltr.epub",
+            samples = [fixtures / name for name in ("ja-mixed-default.epub", "ja-mixed-vertical-first.epub", "ja-vertical.epub", "ja-vertical-lr-ltr.epub",
                                                      "ja-vertical-rl-ltr.epub", "ar-rtl.epub", "en.txt")]
         if args.mode == "large-text":
             samples = [sample for sample in samples if sample.stem in ("en", "zh-hant-big5", "ar-rtl")]
