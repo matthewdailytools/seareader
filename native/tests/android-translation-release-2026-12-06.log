@@ -1,0 +1,14 @@
+SeaReader Android RD-04 Release 翻译模型与断网复跑，2026-12-06
+应用源码 f8c50449af1d5c26512c969cd68587b9a942cc3e。
+未签名 APK SHA-256 1014ce35ba2bc43cebf34e174ddbf9c1f6ae375f588ea3eb4e66bad0614f2b9d。
+Android 15 Google APIs arm64 独立手机模拟器。Release APK 与仪器测试器以同一个一次性测试证书签名。
+首次安装没有中文模型，禁止自动下载时返回需要模型状态。
+随后按需下载日语模型，实际核对英语译日语、日语译英语。
+打开飞行模式，关闭 Wi-Fi 和蜂窝数据，确认无活动默认网络。强制停止应用后以已下载模型重跑两个方向。
+uncached INSTRUMENTATION_CODE: -1
+japanese-download INSTRUMENTATION_CODE: -1
+japanese-cached INSTRUMENTATION_CODE: -1
+Active default network: none
+PASS offline Release reader translated exact original to Japanese (灯台は海岸にあります。) and retained Reading Progress, page 1 of 1
+断网状态下通过系统文件选择器导入 TXT，从原生阅读工具打开翻译，核对原文、日语译文及关闭后的阅读进度。
+Apple Translation 在模拟器编译目标有明确不可用提示，本机 CoreDevice 未发现可运行的实体设备。Apple 模型与真机验证仍待验收。
