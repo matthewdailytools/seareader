@@ -116,3 +116,33 @@ PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, re
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px
 INSTRUMENTATION_CODE: -1 × 2
 本轮使用一次性测试签名。Google Play 分发及实体设备仍待验收。
+
+2026-12-07 Android Release split installation after the horizontal selection fix
+Application source 55dab887cfb222f98918e1617918bb635d2e91a2
+Bundletool 1.17.2 and a disposable QA certificate.
+python3 -B native/tests/verify_android_multilingual.py --horizontal-selection-only --bundle native/android/app/build/outputs/bundle/release/app-release.aab
+Repeat with --device api26 for the minimum supported OS. Pass --bundletool if the command is outside PATH.
+Release AAB SHA-256 fcce6288fbe0f203da13c326ce9c9b1387b518942bc0d030410340e813f186be
+Testing phone android-35
+INSTALLED_SPLIT base-master_2.apk ec0ec0799e5641551b6eca45d2c117e5048160d0f0b077c55c8a8833fb3c3618
+INSTALLED_SPLIT base-arm64_v8a.apk 372fe88553dc177069d83281df607b2c3df487a5647499066c05c2e37a71f776
+INSTALLED_SPLIT base-xxhdpi.apk 8dbbd0d148656f0815c086e8cf1db2921db9448df6545bbfae7bd2ec4c012b3f
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 9/17, rendered ending and returned to source, selection dismissed before page turn
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 56ms handled=true; 2@478,1194 101ms handled=true; 2@601,1194 128ms handled=true; 2@725,1194 152ms handled=true; 1@849,1194 177ms handled=true], selection dismissed before page turn
+INSTRUMENTATION_CODE: -1
+Testing tablet android-34
+INSTALLED_SPLIT base-master_2.apk ec0ec0799e5641551b6eca45d2c117e5048160d0f0b077c55c8a8833fb3c3618
+INSTALLED_SPLIT base-arm64_v8a.apk 372fe88553dc177069d83281df607b2c3df487a5647499066c05c2e37a71f776
+INSTALLED_SPLIT base-xhdpi.apk 6062f97972089728a3449f37f7606a897882d58a90061adcb5e3aad0bfaec954
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, selection dismissed before page turn
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, left edge advances and right edge returns, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 49ms handled=true; 2@1128,760 76ms handled=true; 2@1431,760 103ms handled=true; 2@1733,760 130ms handled=true; 1@2036,760 157ms handled=true], selection dismissed before page turn
+INSTRUMENTATION_CODE: -1
+Release AAB SHA-256 fcce6288fbe0f203da13c326ce9c9b1387b518942bc0d030410340e813f186be
+Testing api26 android-26
+INSTALLED_SPLIT base-master.apk 1f7b7d9bc070ce957c369a74d1e77c9c442a1ac8cf52c6c5c0b9e4df58ac0135
+INSTALLED_SPLIT base-arm64_v8a.apk b11aa1642ae8d26bfe78321ddef0ef8f29a3d33075bfbc9d6121920bd6d9cf21
+INSTALLED_SPLIT base-xxhdpi.apk 4e77c3c89137cd87b4d742249abe1508f8fec8e6ffef01683bf9a08acb41651d
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 13/25, rendered ending and returned to source, selection dismissed before page turn
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 26ms handled=true; 2@478,923 52ms handled=true; 2@601,923 77ms handled=true; 2@725,923 104ms handled=true; 1@849,923 129ms handled=true], selection dismissed before page turn
+INSTRUMENTATION_CODE: -1
+All 9 installed hashes match the extracted splits. All splits passed 16 KB ZIP alignment. The app was non-debuggable and all six instrumented scenarios passed.

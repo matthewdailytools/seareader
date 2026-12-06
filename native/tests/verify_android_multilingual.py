@@ -59,25 +59,63 @@ def payload(apk):
                      entry.filename.endswith((".RSA", ".DSA", ".EC", ".SF", "/MANIFEST.MF")))}
 
 
-def sign_apks(work, signer, candidate, runner):
+def sign_apks(work, sdk, candidate, runner, bundle, bundletool):
     key = work / "qa.jks"
     run("keytool", "-genkeypair", "-keystore", str(key), "-storepass", "android",
         "-keypass", "android", "-alias", "qa", "-keyalg", "RSA", "-keysize", "2048",
         "-validity", "2", "-dname", "CN=Disposable SeaReader QA",
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    signer = sdk / "build-tools/35.0.0/apksigner"
     signed = []
-    for original, name in ((candidate, "candidate.apk"), (runner, "runner.apk")):
+    packages = [(runner, "runner.apk")]
+    if candidate is not None:
+        packages.insert(0, (candidate, "candidate.apk"))
+    for original, name in packages:
         target = work / name
         run(str(signer), "sign", "--ks", str(key), "--ks-pass", "pass:android",
             "--out", str(target), str(original))
         run(str(signer), "verify", str(target))
         signed.append(target)
 
-    if payload(candidate) != payload(signed[0]):
-        raise RuntimeError("Signing changed the Release APK payload")
-    print(f"Release APK SHA-256 {hashlib.sha256(candidate.read_bytes()).hexdigest()}", flush=True)
-    return signed
+    if candidate is not None:
+        if payload(candidate) != payload(signed[0]):
+            raise RuntimeError("Signing changed the Release APK payload")
+        print(f"Release APK SHA-256 {hashlib.sha256(candidate.read_bytes()).hexdigest()}", flush=True)
+        return signed, None
+
+    archive = work / "candidate.apks"
+    run(bundletool, "validate", f"--bundle={bundle}")
+    run(bundletool, "build-apks", f"--bundle={bundle}", f"--output={archive}",
+        f"--aapt2={sdk / 'build-tools/35.0.0/aapt2'}", f"--ks={key}", "--ks-pass=pass:android",
+        "--ks-key-alias=qa", "--key-pass=pass:android")
+    print(f"Release AAB SHA-256 {hashlib.sha256(bundle.read_bytes()).hexdigest()}", flush=True)
+    return signed, archive
+
+
+def install_split_apks(work, sdk, key, adb, bundletool, archive):
+    spec = work / f"{key}-device.json"
+    splits = work / f"{key}-splits"
+    run(bundletool, "get-device-spec", f"--adb={adb[0]}", f"--device-id={adb[2]}", f"--output={spec}")
+    run(bundletool, "extract-apks", f"--apks={archive}", f"--device-spec={spec}", f"--output-dir={splits}")
+    apks = sorted(splits.rglob("*.apk"))
+    if len(apks) < 2:
+        raise RuntimeError(f"Expected multiple APK splits for {key}")
+    for apk in apks:
+        run(str(sdk / "build-tools/35.0.0/zipalign"), "-c", "-P", "16", "4", str(apk))
+    run(*adb, "install-multiple", *map(str, apks))
+    expected = {hashlib.sha256(apk.read_bytes()).hexdigest(): apk.name for apk in apks}
+    paths = subprocess.check_output([*adb, "shell", "pm", "path", APP], text=True).splitlines()
+    actual = set()
+    for row in paths:
+        path = row.removeprefix("package:")
+        digest = subprocess.check_output([*adb, "shell", "sha256sum", path], text=True).split()[0]
+        if digest not in expected:
+            raise RuntimeError(f"Installed APK bytes differ: {path}")
+        actual.add(digest)
+        print(f"INSTALLED_SPLIT {expected[digest]} {digest}", flush=True)
+    if actual != set(expected):
+        raise RuntimeError(f"Installed split set differs for {key}")
 
 
 def emulator_port():
@@ -302,7 +340,8 @@ def verify_study_cards(adb, assets, *, choose_single_page):
         print(f"STUDY CARDS PASS {filename} folios={opening} → {destination} → {restored}", flush=True)
 
 
-def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, direction_only=False, horizontal_selection=False):
+def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, direction_only=False, horizontal_selection=False,
+                   split_archive=None, bundletool=None):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -324,6 +363,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
         try:
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
+            if split_archive is not None:
+                install_split_apks(work, sdk, key, adb, bundletool, split_archive)
             for apk in signed:
                 run(*adb, "install", str(apk))
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
@@ -372,7 +413,10 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=("both", *PROFILES), default="both")
-    parser.add_argument("--apk", type=Path, help="Existing unsigned Release APK built from this source tree")
+    packages = parser.add_mutually_exclusive_group()
+    packages.add_argument("--apk", type=Path, help="Existing unsigned Release APK built from this source tree")
+    packages.add_argument("--bundle", type=Path, help="Existing Release AAB to verify as device-specific APK splits")
+    parser.add_argument("--bundletool", default="bundletool", help="Bundletool command for split installation")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
     modes.add_argument("--large-text-only", action="store_true",
@@ -408,19 +452,22 @@ def main():
             study_assets = android / "app/src/androidTest/assets"
         command = [str(android / "gradlew"), "--console=plain", "-PseaReaderTestBuildType=release",
                    ":app:assembleReleaseAndroidTest"]
-        if args.apk is None:
+        if args.apk is None and args.bundle is None:
             command.append(":app:assembleRelease")
         run(*command, cwd=android, env=env)
         output = android / "app/build/outputs/apk"
-        candidate = args.apk.resolve(strict=True) if args.apk else output / "release/app-release-unsigned.apk"
+        bundle = args.bundle.resolve(strict=True) if args.bundle else None
+        candidate = None if bundle else (args.apk.resolve(strict=True) if args.apk else
+                                         output / "release/app-release-unsigned.apk")
         runner, = (output / "androidTest").rglob("*.apk")
-        signed = sign_apks(work, sdk / "build-tools/35.0.0/apksigner", candidate, runner)
+        signed, archive = sign_apks(work, sdk, candidate, runner, bundle, args.bundletool)
         for device in selection:
             cold_assets = (android / "app/src/androidTest/assets/multilingual"
                            if args.cold_only or args.large_text_only else None)
             verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets,
                            large_text=args.large_text_only, direction_only=args.direction_only,
-                           horizontal_selection=args.horizontal_selection_only)
+                           horizontal_selection=args.horizontal_selection_only,
+                           split_archive=archive, bundletool=args.bundletool)
 
 
 if __name__ == "__main__":
