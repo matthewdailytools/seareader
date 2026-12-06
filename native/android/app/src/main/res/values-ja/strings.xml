@@ -151,6 +151,7 @@
     <string name="reader_source_section_range">%1$s の範囲で原文区間を入力してください</string>
     <string name="epub_follow_book_layout">書籍の設定に従う</string>
     <string name="epub_vertical_engine_unavailable">システムの WebView を利用できないため、縦書きの本文を横書きで表示します</string>
+    <string name="epub_fixed_engine_unavailable">システムの WebView を利用できません。元のレイアウトを表示できないため、取得できるページの内容を表示します。</string>
     <string name="reader_exact_pages_unavailable">原文区間 %1$s、現在のページ数は利用できません</string>
     <string name="physical_page">%1$d ページ</string>
     <string name="original_page_label">原書 %1$s</string>

@@ -151,6 +151,7 @@
     <string name="reader_source_section_range">请输入范围 %1$s 内的原文区段编号</string>
     <string name="epub_follow_book_layout">遵循原书</string>
     <string name="epub_vertical_engine_unavailable">系统 WebView 不可用，竖排正文暂以横排显示</string>
+    <string name="epub_fixed_engine_unavailable">系统 WebView 不可用。原书版式无法显示，页面会显示可提取的内容。</string>
     <string name="reader_exact_pages_unavailable">原文区段 %1$s，当前排版页数不可用</string>
     <string name="physical_page">第 %1$d 页</string>
     <string name="original_page_label">原书 %1$s</string>

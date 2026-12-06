@@ -1,0 +1,11 @@
+Isolated Android Debug instrumentation with the two-page mobile-fixed-epub.epub fixture.
+Previous build on API 26 with no WebView provider: MissingWebViewPackageException in fixedPublicationLeaf.
+
+api26-no-webview-final
+PASS: fixed EPUB without WebView showed its notice and native text, kept page navigation, and omitted the unavailable thumbnail grid
+
+api26-webview
+PASS: fixed EPUB retained its viewport and zoom after link navigation, rotation, paper changes and a facing-page layout round trip
+
+api35-webview
+PASS: fixed EPUB retained its viewport and zoom after link navigation, rotation, paper changes and a facing-page layout round trip

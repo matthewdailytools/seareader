@@ -3427,6 +3427,12 @@ class MainActivity : Activity() {
             titleView.setPadding(dp(12), 0, dp(12), dp(6))
             content.addView(titleView, LinearLayout.LayoutParams(-1, -2))
         }
+        val fixedEpubFallback = (doc as? Epub)?.fixedSheets?.isNotEmpty() == true && !hasReaderWebView
+        if (fixedEpubFallback) {
+            content.addView(label(getString(R.string.epub_fixed_engine_unavailable), 14).apply {
+                setPadding(dp(16), dp(6), dp(16), dp(6))
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
         val body = FrameLayout(this).apply { setBackgroundColor(palette.paper) }
         readerBody = body
         val layout = readerLayout
@@ -3471,7 +3477,7 @@ class MainActivity : Activity() {
         val nextLabel = getString(nextPageLabel)
         val next = if (compactChrome) readerIcon(nextLabel, R.drawable.ic_reader_next, nextAction)
             else button(nextLabel, nextAction)
-        zoomButton = if (doc.hasFixedPages || !(doc as? Epub)?.fixedSheets.isNullOrEmpty()) button(zoomLabel(), ::chooseFixedZoom).apply {
+        zoomButton = if (doc.hasFixedPages || canRenderFixedEpub(doc)) button(zoomLabel(), ::chooseFixedZoom).apply {
             contentDescription = getString(R.string.zoom_value, zoomLabel())
             if (compactChrome) {
                 setPadding(dp(3), 0, dp(3), 0)
@@ -3683,7 +3689,7 @@ class MainActivity : Activity() {
                 for ((column, index) in columns.withIndex()) {
                     val leaf = readerLeaf(doc, index, width, continuous = false, onOffsetChanged = ::updateFolio,
                         fixedCenter = fixedViewport?.centers?.get(index))
-                    val view = if (doc.text(index) != null && (doc as? Epub)?.fixedSheets.isNullOrEmpty() &&
+                    val view = if (doc.text(index) != null && !canRenderFixedEpub(doc) &&
                         leaf !is VerticalPublicationWebView) ScrollView(this@MainActivity).apply {
                         addView(leaf)
                         if (index == page && (pagedTextOffset != null || pagedViewport?.page == index)) {
@@ -4200,6 +4206,9 @@ class MainActivity : Activity() {
         }
         return frame
     }
+
+    private fun canRenderFixedEpub(doc: NativeDocument): Boolean =
+        doc is Epub && doc.fixedSheets.isNotEmpty() && hasReaderWebView
 
     private class VerticalPublicationWebView(
         context: Context, val rightToLeft: Boolean, private val measuredLeaf: Boolean = false,
@@ -4828,7 +4837,7 @@ class MainActivity : Activity() {
         fixedCenter: android.graphics.PointF? = null
     ): View {
         if (doc is Epub) {
-            if (doc.fixedSheets.isNotEmpty()) return fixedPublicationLeaf(doc, index, width, continuous, fixedCenter = fixedCenter)
+            if (canRenderFixedEpub(doc)) return fixedPublicationLeaf(doc, index, width, continuous, fixedCenter = fixedCenter)
             if (doc.writing(index) != EpubWriting.HORIZONTAL && hasReaderWebView) {
                 return verticalPublicationLeaf(doc, index, continuous, onOffsetChanged)
             }
@@ -5475,7 +5484,7 @@ class MainActivity : Activity() {
             })
         }
         val textThumbnails = supportsTextThumbnails(doc)
-        val thumbnails = if (textThumbnails || doc.hasFixedPages || !(doc as? Epub)?.fixedSheets.isNullOrEmpty()) {
+        val thumbnails = if (textThumbnails || doc.hasFixedPages || canRenderFixedEpub(doc)) {
             button(getString(R.string.page_thumbnails)) {
                 dialog.dismiss()
                 showPageThumbnails()
@@ -5657,10 +5666,11 @@ class MainActivity : Activity() {
     private fun showPageThumbnails() {
         val doc = document ?: return
         val file = current?.let(library::file) ?: previewFile ?: return
-        val publication = (doc as? Epub)?.takeIf { it.fixedSheets.isNotEmpty() }
+        val publication = (doc as? Epub)?.takeIf(::canRenderFixedEpub)
         val textPages = if (supportsTextThumbnails(doc)) {
             screenTextPages(doc)?.takeIf { it.isComplete } ?: return
         } else null
+        if (publication == null && textPages == null && !doc.hasFixedPages) return
         val measurement = requestedTextMeasurement
         val count = textPages?.count ?: doc.pageCount
         val initial = textPages?.pageAt(currentMeasuredAnchor(doc)) ?: page

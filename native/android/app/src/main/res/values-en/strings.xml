@@ -151,6 +151,7 @@
     <string name="reader_source_section_range">Enter a source section in the range %1$s</string>
     <string name="epub_follow_book_layout">Follow Book</string>
     <string name="epub_vertical_engine_unavailable">System WebView is unavailable. Showing vertical text in horizontal rows.</string>
+    <string name="epub_fixed_engine_unavailable">System WebView is unavailable. The original layout requires WebView. Available page content is shown below.</string>
     <string name="reader_exact_pages_unavailable">Source section %1$s, layout page count unavailable</string>
     <string name="physical_page">Page %1$d</string>
     <string name="original_page_label">Original %1$s</string>

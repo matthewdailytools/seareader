@@ -210,6 +210,9 @@ class LibraryTestRunner : Instrumentation() {
                 } else if (fixedPageAccessibilityOnly) {
                     verifyFixedPanInReader()
                     "PASS: accessibility panned the enlarged PDF in four directions and adjusted reading brightness"
+                } else if (android.webkit.WebView.getCurrentWebViewPackage() == null) {
+                    verifyFixedPublicationWithoutWebView()
+                    "PASS: fixed EPUB without WebView showed its notice and native text, kept page navigation, and omitted the unavailable thumbnail grid"
                 } else {
                     verifyFixedPublicationPanInReader()
                     verifyFixedSpreadAfterNarrowing()
@@ -824,6 +827,30 @@ class LibraryTestRunner : Instrumentation() {
         val event = uiAutomation.executeAndWaitForEvent({ check(leaf.performAction(action.id)) },
             { it.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && it.contentDescription?.toString() == label }, 5_000)
         return (event.scrollX to event.scrollY).also { event.recycle() }
+    }
+
+    private fun verifyFixedPublicationWithoutWebView() {
+        withResumedTestBook("Fixed EPUB Fallback.epub", uniqueEpubFixture("mobile-fixed-epub.epub"),
+            "OFF", ReaderLayout.SINGLE) { activity ->
+            fun text(marker: String) = waitForReaderView(activity) { view ->
+                (view as? TextView)?.takeIf { it.isTextSelectable && marker in it.text }
+            }
+            val notice = activity.getString(R.string.epub_fixed_engine_unavailable)
+            waitForAccessibilityNode(notice) { it.text?.toString() == notice && it.isVisibleToUser }
+            text("Harbor ledger marker EPUB 1.")
+            clickAccessibilityNode(activity.getString(R.string.page_of_count, "1", 2))
+            val cancel = activity.getString(R.string.cancel)
+            waitForAccessibilityNode(cancel) { it.isClickable }
+            val thumbnails = activity.getString(R.string.page_thumbnails)
+            check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(thumbnails).isEmpty())
+            clickAccessibilityNode(cancel)
+            clickMultilingualControl(activity, R.string.next_page)
+            multilingualFolio(activity, 2)
+            text("Harbor ledger marker EPUB 2.")
+            clickMultilingualControl(activity, R.string.previous_page)
+            multilingualFolio(activity, 1)
+            text("Harbor ledger marker EPUB 1.")
+        }
     }
 
     private fun verifyFixedPublicationPanInReader() {
