@@ -142,6 +142,20 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.matthewdailytools.seareader.tests
+  SeaReaderMultilingualUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+        excludes: [Generated]
+      - path: UITests/Generated/manifest.json
+        buildPhase: resources
+        optional: true
+    dependencies:
+      - target: SeaReader
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.matthewdailytools.seareader.multilingualuitests
 schemes:
   SeaReader:
     build:
@@ -149,3 +163,10 @@ schemes:
         SeaReader: all
     test:
       targets: [SeaReaderTests]
+  SeaReaderMultilingualQA:
+    build:
+      targets:
+        SeaReader: all
+    test:
+      config: Release
+      targets: [SeaReaderMultilingualUITests]

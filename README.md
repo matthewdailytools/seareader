@@ -28,6 +28,8 @@ adb shell am instrument -w \
 
 复验 Android Release 时，从 `native/android` 执行 `./gradlew -PseaReaderTestBuildType=release :app:assembleRelease :app:assembleReleaseAndroidTest`。用同一份测试证书签署两份 APK，再安装并运行上述仪器测试命令。测试包须与目标 APK 使用相同构建类型，才能调用该构建类型下的 Kotlin 方法。
 
+在 Mac 上从仓库根目录运行 `python3 -B native/tests/verify_apple_multilingual.py`，可复跑 iPhone 和 iPad 的 Release 多语言界面验收。默认使用 iOS 18.1 模拟器，可用 `--device iphone` 或 `--device ipad` 单独运行。脚本用系统文件入口导入十二份 TXT／EPUB，逐本核对字节、翻页、末页原文、返回原位和冷重开，结束后清理临时模拟器和构建目录。
+
 从仓库根目录构建移动端候选包。每次先以 `project.yml` 重新生成 iOS 工程，确保 Release 编译当前的源文件。
 
 ```sh

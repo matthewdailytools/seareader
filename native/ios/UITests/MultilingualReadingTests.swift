@@ -1,0 +1,98 @@
+import UIKit
+import XCTest
+
+final class MultilingualReadingTests: XCTestCase {
+    private struct Sample: Decodable {
+        let name: String
+        let title: String
+        let first: String
+        let last: String
+    }
+
+    func testReleaseReading() throws {
+        continueAfterFailure = false
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"),
+                                    "Run native/tests/verify_apple_multilingual.py to generate the samples.")
+        let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: fixture))
+        XCTAssertEqual(samples.count, 6)
+
+        let app = XCUIApplication()
+        let facing = UIDevice.current.userInterfaceIdiom == .pad
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
+                               "-mobileReaderLayout", facing ? "双页" : "单页"]
+        app.launch()
+        let progress = app.buttons["阅读进度"].firstMatch
+
+        func status() -> String { progress.value as? String ?? "" }
+        func totalPages(_ value: String) -> String? {
+            value.range(of: #"共 [0-9]+ 页"#, options: .regularExpression).map { value[$0].filter(\.isNumber) }
+        }
+        func waitForStatus(_ predicate: @escaping (String) -> Bool) -> String {
+            let match = NSPredicate { _, _ in progress.exists && predicate(status()) }
+            let expectation = XCTNSPredicateExpectation(predicate: match, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 20), .completed, app.debugDescription)
+            return status()
+        }
+        func waitForMarker(_ marker: String) {
+            let match = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker)
+            let texts = app.descendants(matching: .any).matching(match)
+            let visible = NSPredicate { _, _ in
+                let window = app.frame
+                return texts.allElementsBoundByIndex.contains {
+                    [.staticText, .textView].contains($0.elementType) && !$0.frame.isEmpty && window.intersects($0.frame)
+                }
+            }
+            let expectation = XCTNSPredicateExpectation(predicate: visible, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed,
+                           "Missing visible marker \(marker)\n\(app.debugDescription)")
+        }
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), element.debugDescription, file: file, line: line)
+            element.tap()
+        }
+        func open(_ title: String, format: String) {
+            tap(app.buttons["书库"].firstMatch)
+            let match = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, format.uppercased())
+            let book = app.buttons.matching(match).firstMatch
+            for _ in 0..<7 where !book.isHittable { app.swipeUp() }
+            tap(book)
+        }
+
+        for sample in samples {
+            for format in ["txt", "epub"] {
+                let title = format == "txt" ? sample.name : sample.title
+                let filename = "\(sample.name).\(format)"
+                print("APPLE_MULTILINGUAL_START \(filename)")
+                open(title, format: format)
+                let origin = waitForStatus { totalPages($0) != nil }
+                waitForMarker(sample.first)
+                tap(app.buttons["下一页"].firstMatch)
+                _ = waitForStatus { $0 != origin && totalPages($0) != nil }
+                tap(app.buttons["上一页"].firstMatch)
+                _ = waitForStatus { $0 == origin }
+
+                let total = try XCTUnwrap(totalPages(origin))
+                tap(progress)
+                let field = app.textFields["页码"].firstMatch
+                tap(field)
+                let existing = try XCTUnwrap(field.value as? String)
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + total)
+                tap(app.buttons["前往"].firstMatch)
+                waitForMarker(sample.last)
+                let ending = waitForStatus { totalPages($0) == total && $0 != origin }
+                tap(app.buttons["返回原位"].firstMatch)
+                _ = waitForStatus { $0 == origin }
+                waitForMarker(sample.first)
+
+                app.terminate()
+                app.launch()
+                open(title, format: format)
+                _ = waitForStatus { $0 == origin }
+                waitForMarker(sample.first)
+                app.terminate()
+                app.launch()
+                print("APPLE_MULTILINGUAL_PASS \(filename) opening=\(origin) ending=\(ending) returned and cold-reopened")
+            }
+        }
+    }
+}

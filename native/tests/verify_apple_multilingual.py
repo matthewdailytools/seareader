@@ -1,0 +1,144 @@
+"""Run the multilingual Release UI matrix on disposable iPhone and iPad simulators."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+BUNDLE_ID = "com.matthewdailytools.seareader"
+SCHEME = "SeaReaderMultilingualQA"
+DEVICES = {
+    "iphone": ("iPhone 16 Pro", "iPhone-16-Pro"),
+    "ipad": ("iPad Pro 11-inch (M4)", "iPad-Pro-11-inch-M4-8GB"),
+}
+
+
+def sim(*arguments):
+    return subprocess.check_output(["xcrun", "simctl", *arguments], text=True).strip()
+
+
+def recorded_run(command, log, *, cwd=None, label=None):
+    with log.open("w") as output:
+        process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True)
+        with process.stdout as lines:
+            for line in lines:
+                output.write(line)
+                if label and line.startswith("APPLE_MULTILINGUAL_"):
+                    print(f"{label} {line.rstrip()}", flush=True)
+    if process.wait() != 0:
+        raise RuntimeError("\n".join(log.read_text().splitlines()[-100:]))
+
+
+def prepare_project(work):
+    ios = work / "native/ios"
+    ios.mkdir(parents=True)
+    for directory in ("Sources", "Shared", "ShareExtension", "Tests", "UITests"):
+        shutil.copytree(ROOT / "native/ios" / directory, ios / directory)
+    shutil.copy2(ROOT / "native/ios/project.yml", ios)
+    for directory in ("macos", "SeaReader.Native"):
+        (ios.parent / directory).symlink_to(ROOT / "native" / directory, target_is_directory=True)
+
+    samples = work / "samples"
+    subprocess.run([sys.executable, "-B", str(ROOT / "native/tests/FormatFeed/multilingual_fixtures.py"),
+                    str(samples)], check=True)
+    generated = ios / "UITests/Generated"
+    generated.mkdir(exist_ok=True)
+    shutil.copy2(samples / "manifest.json", generated)
+    return ios, samples
+
+
+def import_samples(device, app, samples):
+    sim("install", device, str(app))
+    shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+    sim("launch", device, BUNDLE_ID, "-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO")
+    for source in samples:
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        sim("openurl", device, source.as_uri())
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            try:
+                index = json.loads((shelf / "library.json").read_text())
+                row = next(book for book in index["books"] if book["id"] == digest and book.get("opened"))
+                imported = (shelf / row["filename"]).read_bytes()
+            except (FileNotFoundError, StopIteration):
+                time.sleep(0.25)
+                continue
+            if hashlib.sha256(imported).hexdigest() != digest:
+                raise RuntimeError(f"Imported bytes differ for {source.name}")
+            break
+        else:
+            raise RuntimeError(f"Could not open {source.name} using the simulator's file URL handler")
+    sim("terminate", device, BUNDLE_ID)
+
+
+def verify_device(device, label, app, test_plan, samples, work):
+    sim("bootstatus", device, "-b")
+    import_samples(device, app, samples)
+    print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
+    log = work / f"{device}.log"
+    recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
+                  "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                  "-resultBundlePath", str(work / f"{device}.xcresult")],
+                 log, label=label)
+    passes = re.findall(r"^APPLE_MULTILINGUAL_PASS (\S+)", log.read_text(), re.MULTILINE)
+    if sorted(passes) != sorted(sample.name for sample in samples):
+        raise RuntimeError(f"{label} did not report one pass for each imported sample")
+    print(f"{label} passed all {len(passes)} Release reading sessions", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--device", choices=("both", *DEVICES), default="both")
+    parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
+    args = parser.parse_args()
+    selection = DEVICES if args.device == "both" else [args.device]
+
+    with tempfile.TemporaryDirectory(prefix="seareader-apple-multilingual-") as directory:
+        work = Path(directory).resolve()
+        ios, fixtures = prepare_project(work)
+        samples = sorted(path for path in fixtures.iterdir() if path.suffix in (".txt", ".epub"))
+        if len(samples) != 12:
+            raise RuntimeError("Expected twelve multilingual sample files")
+
+        devices = {}
+        try:
+            for key in selection:
+                label, device_type = DEVICES[key]
+                identifier = sim("create", f"SeaReader Multilingual QA {label}",
+                                 f"com.apple.CoreSimulator.SimDeviceType.{device_type}", args.runtime)
+                devices[identifier] = label
+                sim("boot", identifier)
+
+            subprocess.run(["xcodegen", "generate"], cwd=ios, check=True)
+            build = work / "build"
+            print("Building SeaReader and the Release UI test runner", flush=True)
+            recorded_run(["xcodebuild", "-scheme", SCHEME, "-configuration", "Release",
+                          "-destination", "generic/platform=iOS Simulator", "-derivedDataPath", str(build),
+                          f"ARCHS={platform.machine()}", "CODE_SIGNING_ALLOWED=NO", "build-for-testing"],
+                         work / "build.log", cwd=ios)
+            products = build / "Build/Products"
+            test_plan, = products.glob("*.xctestrun")
+            app = products / "Release-iphonesimulator/SeaReader.app"
+            with ThreadPoolExecutor(max_workers=len(devices)) as workers:
+                runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work)
+                        for device, label in devices.items()]
+                for run in runs:
+                    run.result()
+        finally:
+            for device in devices:
+                subprocess.run(["xcrun", "simctl", "shutdown", device], check=False, capture_output=True)
+                subprocess.run(["xcrun", "simctl", "delete", device], check=True)
+
+
+if __name__ == "__main__":
+    main()

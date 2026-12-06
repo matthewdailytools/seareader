@@ -51,3 +51,10 @@ IOS_RELEASE_PASS ja-vertical.epub opening=第 1–2 页，共 8 页，原书 12�
 IOS_RELEASE_PASS ar-rtl.txt opening=第 1–2 页，共 10 页，الفصل الأول: ضباب الصباح ending=第 9–10 页，共 10 页，الفصل الثاني: مصباح المساء returned and cold-reopened
 IOS_RELEASE_PASS ar-rtl.epub opening=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح ending=第 7–8 页，共 8 页，الفصل الثاني: مصباح المساء returned and cold-reopened
 XCTest 1 passed, 0 failed; TEST EXECUTE SUCCEEDED
+
+仓库复跑入口
+python3 -B native/tests/verify_apple_multilingual.py
+构建输入基线 8728a4211596ba6b9a80127619916d0d5ed7ae35，另加入本次测试工程和脚本。
+iPhone 16 Pro（iOS 18.1，单页）12/12，iPad Pro 11-inch M4（iPadOS 18.1，双页）12/12。
+XCTest 两端各一项通过、零失败，每项逐本断言十二次。导入字节 SHA-256 全部匹配。
+两台独立模拟器及临时项目、构建和报告已清理。
