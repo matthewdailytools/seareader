@@ -36,3 +36,14 @@ PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rend
 PASS: 12 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_RESULT: stream=PASS: iOS EPUB context imported into Android Release, restored progress and bookmark at (7, 339), duplicate import kept one bookmark, re-export preserved chapter context
 INSTRUMENTATION_CODE: -1
+
+2026-12-07 Android vertical and fixed-layout EPUB study cards
+Reproduce: python3 -B native/tests/verify_android_multilingual.py --study-cards-only
+Release APK SHA-256 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905
+Pixel 6 Android 15
+STUDY CARDS PASS mobile-epub-glossary-vertical.epub pages=1→2→1
+STUDY CARDS PASS mobile-epub-glossary-fixed.epub pages=1→2→1
+Pixel Tablet Android 14, explicit Single Page
+STUDY CARDS PASS mobile-epub-glossary-vertical.epub pages=1→2→1
+STUDY CARDS PASS mobile-epub-glossary-fixed.epub pages=1→2→1
+Imported both EPUBs using the system file picker. Verified all three terms and their order, the multi-paragraph definition, forward/backward card navigation, reset to the term side, and the original-text jump and return.

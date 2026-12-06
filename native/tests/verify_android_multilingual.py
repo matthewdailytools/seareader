@@ -114,96 +114,160 @@ def instrument(adb, *options):
     return output
 
 
-def verify_cold_reopen(adb, assets):
-    def shell(*args):
-        return subprocess.check_output([*adb, "shell", *args], text=True, timeout=30).strip()
+class AndroidUI:
+    def __init__(self, adb):
+        self.adb = adb
 
-    def wait_for(predicate):
-        deadline = time.monotonic() + 35
-        nodes = []
-        while time.monotonic() < deadline:
-            dumped = shell("uiautomator", "dump", "/sdcard/seareader-qa.xml")
-            if "dumped to:" in dumped:
-                nodes = list(ET.fromstring(shell("cat", "/sdcard/seareader-qa.xml")).iter("node"))
-                found = next((node for node in reversed(nodes) if predicate(node)), None)
-                if found is not None:
-                    return found
-        texts = [label for node in nodes for label in labels(node) if label]
-        raise RuntimeError(f"Expected control or text was absent. Visible labels: {texts[:35]}")
+    def shell(self, *args):
+        return subprocess.check_output([*self.adb, "shell", *args], text=True, timeout=30).strip()
 
-    def tap(node):
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
-        shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
-
+    @staticmethod
     def labels(node):
         return node.get("text", ""), node.get("content-desc", "")
 
-    def button(*names):
+    def wait_for(self, predicate):
+        deadline = time.monotonic() + 35
+        nodes = []
+        while time.monotonic() < deadline:
+            dumped = self.shell("uiautomator", "dump", "/sdcard/seareader-qa.xml")
+            if "dumped to:" in dumped:
+                nodes = list(ET.fromstring(self.shell("cat", "/sdcard/seareader-qa.xml")).iter("node"))
+                found = next((node for node in reversed(nodes) if predicate(node)), None)
+                if found is not None:
+                    return found
+        texts = [label for node in nodes for label in self.labels(node) if label]
+        raise RuntimeError(f"Expected control or text was absent. Visible labels: {texts[:35]}")
+
+    def tap(self, node):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+        self.shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+    def exact(self, *names):
         choices = {name.casefold() for name in names}
-        tap(wait_for(lambda node: any(label.casefold() in choices for label in labels(node))))
+        return self.wait_for(lambda node: any(label.casefold() in choices for label in self.labels(node)))
+
+    def button(self, *names):
+        self.tap(self.exact(*names))
+
+    def launch(self):
+        self.shell("am", "start", "-W", "-a", "android.intent.action.MAIN", "-c",
+                   "android.intent.category.LAUNCHER", "-n", f"{APP}/.MainActivity")
+
+    def import_book(self, source):
+        filename = source.name
+        path = f"/sdcard/Download/{filename}"
+        run(*self.adb, "push", str(source), path, stdout=subprocess.DEVNULL)
+        self.launch()
+        self.button("Library", "书库")
+        self.button("Import", "导入")
+        item = self.wait_for(lambda node: filename in self.labels(node) or
+                             any(label in ("Show roots", "Open navigation drawer") for label in self.labels(node)))
+        self.tap(item)
+        if filename not in self.labels(item):
+            self.button("Downloads")
+            self.button(filename)
+        return path
+
+    def open_book(self, title, kind):
+        self.tap(self.wait_for(lambda node: node.get("package") == APP and any(
+            label == title or (label.startswith(title) and kind in label) for label in self.labels(node)
+        )))
+
+
+def verify_cold_reopen(adb, assets):
+    ui = AndroidUI(adb)
 
     def show_folio(marker, last=False):
-        wait_for(lambda node: any(marker in label for label in labels(node)))
+        ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
         def matches_folio(node):
             folio = re.match(r"(?:\d+[–-])?(\d+) / (\d+)(?:\n|$)", node.get("text", ""))
             return folio and (not last or folio[1] == folio[2])
-        node = wait_for(matches_folio)
+        node = ui.wait_for(matches_folio)
         return node, node.get("text").split("\n")[0]
-
-    def launch():
-        shell("am", "start", "-W", "-a", "android.intent.action.MAIN", "-c",
-              "android.intent.category.LAUNCHER", "-n", f"{APP}/.MainActivity")
-
-    def open_book(title, kind):
-        tap(wait_for(lambda node: node.get("package") == APP and any(
-            label == title or (label.startswith(title) and kind in label) for label in labels(node)
-        )))
 
     for sample in json.loads((assets / "manifest.json").read_text()):
         for kind in ("TXT", "EPUB"):
             filename = f"{sample['name']}.{kind.lower()}"
-            path = f"/sdcard/Download/{filename}"
             title = sample["name"] if kind == "TXT" else sample["title"]
-            run(*adb, "push", str(assets / filename), path, stdout=subprocess.DEVNULL)
-            launch()
-            button("Library", "书库")
-            button("Import", "导入")
-            item = wait_for(lambda node: filename in labels(node) or
-                            any(label in ("Show roots", "Open navigation drawer") for label in labels(node)))
-            tap(item)
-            if filename not in labels(item):
-                button("Downloads")
-                button(filename)
-            open_book(title, kind)
+            path = ui.import_book(assets / filename)
+            ui.open_book(title, kind)
             progress, first = show_folio(sample["first"])
-            tap(progress)
-            field = wait_for(lambda node: node.get("class") == "android.widget.EditText")
-            tap(field)
+            ui.tap(progress)
+            field = ui.wait_for(lambda node: node.get("class") == "android.widget.EditText")
+            ui.tap(field)
             current = field.get("text", "")
             if current.isdecimal():
-                shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(current)))
-            shell("input", "text", first.split(" / ")[-1])
-            button("Go", "前往")
+                ui.shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(current)))
+            ui.shell("input", "text", first.split(" / ")[-1])
+            ui.button("Go", "前往")
             _, last = show_folio(sample["last"], last=True)
-            pid = shell("pidof", APP)
+            pid = ui.shell("pidof", APP)
             if not pid:
                 raise RuntimeError(f"No process while reading {filename}")
-            shell("am", "force-stop", APP)
+            ui.shell("am", "force-stop", APP)
             if subprocess.run([*adb, "shell", "pidof", APP], timeout=10, capture_output=True).stdout.strip():
                 raise RuntimeError(f"Force-stop left the process running for {filename}")
-            shell("rm", path)
-            launch()
-            button("Library", "书库")
-            open_book(title, kind)
+            ui.shell("rm", path)
+            ui.launch()
+            ui.button("Library", "书库")
+            ui.open_book(title, kind)
             _, restored = show_folio(sample["last"], last=True)
-            new_pid = shell("pidof", APP)
+            new_pid = ui.shell("pidof", APP)
             if not new_pid or new_pid == pid or restored != last:
                 raise RuntimeError(f"{filename}: process {pid} → {new_pid}, folio {last} → {restored}")
             print(f"COLD PASS {filename} {restored} ending={sample['last']}", flush=True)
-            shell("am", "force-stop", APP)
+            ui.shell("am", "force-stop", APP)
 
 
-def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None):
+def verify_study_cards(adb, assets, *, choose_single_page):
+    ui = AndroidUI(adb)
+
+    def page(number):
+        ui.wait_for(lambda node: re.match(rf"^{number} / \d+(?:\n|$)", node.get("text", "")))
+
+    def text(marker):
+        ui.wait_for(lambda node: marker in node.get("text", ""))
+
+    for layout in ("vertical", "fixed"):
+        filename = f"mobile-epub-glossary-{layout}.epub"
+        source = ui.import_book(assets / filename)
+        ui.open_book(f"Harbor Notes ({layout})", "EPUB")
+        tools = ui.wait_for(lambda node: any(
+            label.startswith(("Reading Tools", "阅读工具")) for label in ui.labels(node)
+        ))
+        ui.tap(tools)
+        if choose_single_page:
+            ui.button("Layout", "排版")
+            ui.button("Reading Layout", "阅读布局")
+            ui.button("Single Page", "单页")
+        page(1)
+        ui.button("Annotations", "标注")
+        ui.button("Study Cards", "学习卡片")
+        ui.exact("Card 1 of 3", "第 1 张，共 3 张")
+        ui.exact("Tide Ledger")
+        ui.button("Show Definition", "显示释义")
+        text("A daily record of the tides.")
+        text("Kept at the harbor.")
+        ui.button("Next Card", "下一张")
+        ui.exact("Card 2 of 3", "第 2 张，共 3 张")
+        ui.exact("Harbor Register")
+        ui.button("Next Card", "下一张")
+        ui.exact("Card 3 of 3", "第 3 张，共 3 张")
+        ui.exact("Sounding")
+        ui.button("Show Definition", "显示释义")
+        text("A measurement of water depth.")
+        ui.button("Previous Card", "上一张")
+        ui.exact("Harbor Register")
+        ui.button("Go to Original", "跳转")
+        page(2)
+        ui.button("Return to Previous Location", "返回原位")
+        page(1)
+        ui.shell("am", "force-stop", APP)
+        ui.shell("rm", source)
+        print(f"STUDY CARDS PASS {filename} pages=1→2→1", flush=True)
+
+
+def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -233,6 +297,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None):
             if cold_assets is not None:
                 verify_cold_reopen(adb, cold_assets)
                 return
+            if study_assets is not None:
+                verify_study_cards(adb, study_assets, choose_single_page=key == "tablet")
+                return
             output = instrument(adb, "-e", "multilingual_reader_mode", "all", "-e", "multilingual_trace_swipe", "true")
             filenames = re.findall(r"^PASS: (\S+\.(?:txt|epub)) ", output, re.MULTILINE)
             if sorted(filenames) != sorted(samples):
@@ -258,7 +325,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=("both", *PROFILES), default="both")
     parser.add_argument("--apk", type=Path, help="Existing unsigned Release APK built from this source tree")
-    parser.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
+    modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
     args = parser.parse_args()
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk).expanduser().resolve()
@@ -272,6 +341,14 @@ def main():
         android, samples = prepare_project(work)
         if len(samples) != 12:
             raise RuntimeError("Expected twelve multilingual sample files")
+        study_assets = None
+        if args.study_cards_only:
+            generator = work / "native/tests/FormatFeed"
+            generator.mkdir(parents=True)
+            for name in ("mobile_fixtures.py", "fixtures.py"):
+                shutil.copy2(ROOT / "native/tests/FormatFeed" / name, generator)
+            run(sys.executable, "-B", str(generator / "mobile_fixtures.py"))
+            study_assets = android / "app/src/androidTest/assets"
         command = [str(android / "gradlew"), "--console=plain", "-PseaReaderTestBuildType=release",
                    ":app:assembleReleaseAndroidTest"]
         if args.apk is None:
@@ -283,7 +360,7 @@ def main():
         signed = sign_apks(work, sdk / "build-tools/35.0.0/apksigner", candidate, runner)
         for device in selection:
             cold_assets = android / "app/src/androidTest/assets/multilingual" if args.cold_only else None
-            verify_profile(work, sdk, device, env, signed, samples, cold_assets)
+            verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets)
 
 
 if __name__ == "__main__":
