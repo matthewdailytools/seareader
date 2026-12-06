@@ -71,3 +71,48 @@ PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and sele
 INSTRUMENTATION_CODE: -1
 PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit
 INSTRUMENTATION_CODE: -1
+
+并发导入修复候选 AAB 拆分实测
+应用源码 5b7ee3d53cd32223081c9c2b5a70fc384074f102
+AAB SHA-256 1ba563776fc94d08759f9134ade206607b2e71278f6048ebfad36c5313ec7180
+bundletool 1.17.2 validate、build-apks 和 install-apks 通过。配置报告 PAGE_ALIGNMENT_16K。
+APK 与 AAB 中 4 个 ABI 的 8 个原生库逐字节相同。Android 8.0 选出的三个拆分包均通过 zipalign -c -P 16 4。
+设备侧三个已安装 APK 的 SHA-256 均匹配生成的拆分包。run-as 确认为不可调试的 Release。
+两台设备均通过通用原生回归，包括两路同时导入、按内容去重、原件完整以及重开后的进度和标注；随后分别通过十二份多语言样书。平板另通过固定版右起跨页及旋转。
+
+Android 14 Pixel Tablet（API 34，ARM64）
+Matched installed split splits/base-master_2.apk c9048806fc557ebd9c9ec9fa9d847e607ce5b4546b78e097b62995cf84692bdc
+Matched installed split splits/base-arm64_v8a.apk 14001defb1eebf8672fb4ddb9247ea3825bdb99b62f8a56b54cfe59f92f38ba9
+Matched installed split splits/base-xhdpi.apk 63f1ea4c46874217cda427c6db30103378fc4b560df5d3c914c86ad063858de5
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px
+INSTRUMENTATION_CODE: -1 × 3
+
+Android 8.0 Pixel 2（API 26，ARM64）
+Matched installed split splits/base-master.apk 9497b48063fa684d8c12ef3e7a5b7fd46bff304438f92ad45e54957bdb4f9978
+Matched installed split splits/base-arm64_v8a.apk 95b8c74dbe24e90e7c99ba2751ff01e468b9682bb09768b591853b0f87480c2a
+Matched installed split splits/base-xxhdpi.apk 711f8d47112000916969345611c882688b9de3e4e8f7ba90c4b78900e407fe9d
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 13/25, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 11/20, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px
+INSTRUMENTATION_CODE: -1 × 2
+本轮使用一次性测试签名。Google Play 分发及实体设备仍待验收。
