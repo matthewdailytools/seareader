@@ -366,3 +366,22 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4
 SeaReader-iOS-0.1.0-unsigned.app.zip SHA-256 41c5948c66ce554d8140667f15a6e7915ffb98bc821f2a7f2067f853e0c4e5e5
 SeaReader-unsigned.ipa SHA-256 1f0a2bdb9a609949672842b3c5c72d26d859678d232906869371825d4c32a09c
 Unsigned device build: 18 archive files match byte for byte; both executables are arm64, platform IOS and deployment target 18.0.
+
+2026-12-07 Native TXT and EPUB highlight lifecycle after the selection fix
+Source 78a85e1606f6a615af75dc31bbd998d27dfd32eb app; one Release build used for both iOS runtimes.
+python3 -B native/tests/verify_apple_multilingual.py --highlights-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4
+Testing com.apple.CoreSimulator.SimRuntime.iOS-18-1
+iPhone 16 Pro imported 2 files with matching SHA-256
+iPad Pro 11-inch (M4) imported 2 files with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=en selected, saved, reopened, deleted, reopened
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=ja selected, saved, reopened, deleted, reopened
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
+iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=en selected, saved, reopened, deleted, reopened
+Testing com.apple.CoreSimulator.SimRuntime.iOS-26-4
+iPhone 16 Pro imported 2 files with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=en selected, saved, reopened, deleted, reopened
+iPad Pro 11-inch (M4) imported 2 files with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=en selected, saved, reopened, deleted, reopened
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=ja selected, saved, reopened, deleted, reopened
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
+Exit 0; all temporary simulators removed.

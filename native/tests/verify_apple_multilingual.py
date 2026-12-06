@@ -147,15 +147,37 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
           f"{label} passed {len(passes)} reading sessions and both highlighting scenarios", flush=True)
 
 
+def verify_runtime(runtime, selection, app, test_plan, samples, work, mode):
+    print(f"Testing {runtime}", flush=True)
+    devices = {}
+    try:
+        for key in selection:
+            label, device_type = DEVICES[key]
+            identifier = sim("create", f"SeaReader Multilingual QA {label}",
+                             f"com.apple.CoreSimulator.SimDeviceType.{device_type}", runtime)
+            devices[identifier] = label
+            sim("boot", identifier)
+        with ThreadPoolExecutor(max_workers=len(devices)) as workers:
+            runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work, mode)
+                    for device, label in devices.items()]
+            for run in runs:
+                run.result()
+    finally:
+        for device in devices:
+            subprocess.run(["xcrun", "simctl", "shutdown", device], check=False, capture_output=True)
+            subprocess.run(["xcrun", "simctl", "delete", device], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
-    parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
+    parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
     for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
+    runtimes = args.runtime or ["com.apple.CoreSimulator.SimRuntime.iOS-18-1"]
 
     with tempfile.TemporaryDirectory(prefix="seareader-apple-multilingual-") as directory:
         work = Path(directory).resolve()
@@ -198,35 +220,18 @@ def main():
                                     f"  ## {first} ##\r\n" + bridge + second).encode())
                 samples.append(source)
 
-        devices = {}
-        try:
-            for key in selection:
-                label, device_type = DEVICES[key]
-                identifier = sim("create", f"SeaReader Multilingual QA {label}",
-                                 f"com.apple.CoreSimulator.SimDeviceType.{device_type}", args.runtime)
-                devices[identifier] = label
-                sim("boot", identifier)
-
-            subprocess.run(["xcodegen", "generate"], cwd=ios, check=True)
-            build = work / "build"
-            print("Building SeaReader and the Release UI test runner", flush=True)
-            recorded_run(["xcodebuild", "-scheme", SCHEME, "-configuration", "Release",
-                          "-destination", "generic/platform=iOS Simulator", "-derivedDataPath", str(build),
-                          f"ARCHS={platform.machine()}", "CODE_SIGNING_ALLOWED=NO", "build-for-testing"],
-                         work / "build.log", cwd=ios)
-            products = build / "Build/Products"
-            test_plan, = products.glob("*.xctestrun")
-            app = products / "Release-iphonesimulator/SeaReader.app"
-            with ThreadPoolExecutor(max_workers=len(devices)) as workers:
-                runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work,
-                                       args.mode)
-                        for device, label in devices.items()]
-                for run in runs:
-                    run.result()
-        finally:
-            for device in devices:
-                subprocess.run(["xcrun", "simctl", "shutdown", device], check=False, capture_output=True)
-                subprocess.run(["xcrun", "simctl", "delete", device], check=True)
+        subprocess.run(["xcodegen", "generate"], cwd=ios, check=True)
+        build = work / "build"
+        print("Building SeaReader and the Release UI test runner", flush=True)
+        recorded_run(["xcodebuild", "-scheme", SCHEME, "-configuration", "Release",
+                      "-destination", "generic/platform=iOS Simulator", "-derivedDataPath", str(build),
+                      f"ARCHS={platform.machine()}", "CODE_SIGNING_ALLOWED=NO", "build-for-testing"],
+                     work / "build.log", cwd=ios)
+        products = build / "Build/Products"
+        test_plan, = products.glob("*.xctestrun")
+        app = products / "Release-iphonesimulator/SeaReader.app"
+        for runtime in runtimes:
+            verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode)
 
 
 if __name__ == "__main__":
