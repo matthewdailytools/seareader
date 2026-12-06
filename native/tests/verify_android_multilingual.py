@@ -222,8 +222,10 @@ def verify_cold_reopen(adb, assets):
 def verify_study_cards(adb, assets, *, choose_single_page):
     ui = AndroidUI(adb)
 
-    def page(number):
-        ui.wait_for(lambda node: re.match(rf"^{number} / \d+(?:\n|$)", node.get("text", "")))
+    def folio(pattern, chapter):
+        node = ui.wait_for(lambda node: re.match(pattern, node.get("text", "")) and
+                           chapter in node.get("text", ""))
+        return node.get("text").splitlines()[0]
 
     def text(marker):
         ui.wait_for(lambda node: marker in node.get("text", ""))
@@ -240,7 +242,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
             ui.button("Layout", "排版")
             ui.button("Reading Layout", "阅读布局")
             ui.button("Single Page", "单页")
-        page(1)
+        opening = folio(r"^1 / \d+\n", "Chapter 1: The Lighthouse")
         ui.button("Annotations", "标注")
         ui.button("Study Cards", "学习卡片")
         ui.exact("Card 1 of 3", "第 1 张，共 3 张")
@@ -259,12 +261,15 @@ def verify_study_cards(adb, assets, *, choose_single_page):
         ui.button("Previous Card", "上一张")
         ui.exact("Harbor Register")
         ui.button("Go to Original", "跳转")
-        page(2)
+        destination_pattern = r"^2 / \d+\n" if layout == "fixed" else r"^(?:[2-9]|[1-9]\d+) / \d+\n"
+        destination = folio(destination_pattern, "Chapter 2: The Tide Ledger")
         ui.button("Return to Previous Location", "返回原位")
-        page(1)
+        restored = folio(r"^1 / \d+\n", "Chapter 1: The Lighthouse")
+        if restored != opening:
+            raise RuntimeError(f"{filename}: did not return to the opening folio {opening}")
         ui.shell("am", "force-stop", APP)
         ui.shell("rm", source)
-        print(f"STUDY CARDS PASS {filename} pages=1→2→1", flush=True)
+        print(f"STUDY CARDS PASS {filename} folios={opening} → {destination} → {restored}", flush=True)
 
 
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None):

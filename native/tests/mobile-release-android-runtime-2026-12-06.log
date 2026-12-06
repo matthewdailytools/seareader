@@ -102,3 +102,21 @@ PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, re
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 28ms handled=true; 2@478,923 53ms handled=true; 2@601,923 78ms handled=true; 2@725,923 106ms handled=true; 1@849,923 132ms handled=true]
 PASS: 12 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
+
+2026-12-07 Android study cards across the minimum and current OS versions
+python3 -B native/tests/verify_android_multilingual.py --device api26 --study-cards-only
+python3 -B native/tests/verify_android_multilingual.py --study-cards-only
+On API 26 the vertical EPUB starts chapter 2 on device folio 3 of 4. The original test expected device folio 2.
+The revised assertion checks the target chapter and restored opening folio. Fixed-layout EPUB still requires device folio 2.
+Release APK SHA-256 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905
+Testing api26 android-26
+STUDY CARDS PASS mobile-epub-glossary-vertical.epub folios=1 / 4 → 3 / 4 → 1 / 4
+STUDY CARDS PASS mobile-epub-glossary-fixed.epub folios=1 / 2 → 2 / 2 → 1 / 2
+Release APK SHA-256 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905
+Testing phone android-35
+STUDY CARDS PASS mobile-epub-glossary-vertical.epub folios=1 / 2 → 2 / 2 → 1 / 2
+STUDY CARDS PASS mobile-epub-glossary-fixed.epub folios=1 / 2 → 2 / 2 → 1 / 2
+Testing tablet android-34
+STUDY CARDS PASS mobile-epub-glossary-vertical.epub folios=1 / 2 → 2 / 2 → 1 / 2
+STUDY CARDS PASS mobile-epub-glossary-fixed.epub folios=1 / 2 → 2 / 2 → 1 / 2
+Both runs exited successfully.
