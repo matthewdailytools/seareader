@@ -22,3 +22,13 @@ PASS ar-rtl.epub left edge advances and right edge returns to the opening source
 PASS ar-rtl.epub reopened at its closing marker.
 PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.
 Verified portable archive SHA-256 491109508cd1e19eb899e889be96529393c9cf53e83149fa61f4f0e9c7703c46 and 184920397 bytes
+
+Windows current-source rerun, 2026-12-07 local time
+Windows Server 2025 hosted desktop, packaged native reader.
+Source 9b536087946cf10122894b70f6165454e745db49
+GitHub Actions run 47673385609. Attempt 1 job 146157522410 failed: ko.txt decoded the exact closing marker, then timed out waiting for the marker to paint inside the viewport. The other eleven sample sessions completed.
+Attempt 2 job 146158760653, same source, conclusion success.
+PASS ko.txt reopened at its closing marker.
+PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.
+Verified portable archive SHA-256 c85e7bca42fb4a00a535a4d7646d4fdd1099342615ccec7a33b094f4f5d7c0f6 and 184920456 bytes.
+The first-attempt timeout did not reproduce in the rerun. Its cause remains unverified.
