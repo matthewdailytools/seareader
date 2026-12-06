@@ -291,7 +291,9 @@ private enum PlainTextContents {
     private static let proseBeginnings = ["讲述", "講述", "介绍", "介紹", "主要", "写到", "寫到", "提到", "还有", "還有", "的内容", "的內容"]
     private static let separators = Set(":：—–-·.、「『《")
     private static let cjkTitlePunctuation = Set("。！？；，.!?;,")
-    private static let contentsLabels: Set<String> = ["目录", "目錄", "目次", "contents", "table of contents"]
+    private static let contentsLabels: Set<String> = [
+        "目录", "目錄", "目次", "contents", "table of contents", "목차", "جدول المحتويات", "فهرس المحتويات"
+    ]
     private static let localizedChapter = try? NSRegularExpression(
         pattern: #"\A(?:제\h*\p{Nd}{1,8}\h*장(?:\h+.*|[:：—.-].*|)|الفصل\h+(?:\p{Nd}{1,8}|الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر)(?:\h*[:：—.-].*|))\z"#
     )
@@ -347,7 +349,7 @@ private enum PlainTextContents {
                     else { readingFrontIndex = false }
                 }
                 headings.append(Heading(offset: target, title: line, kind: kind))
-            } else if start < 16 * 1024, headings.isEmpty, contentsLabels.contains(line.lowercased()) {
+            } else if start < 16 * 1024, headings.isEmpty, contentsLabels.contains(contentsKey(line)) {
                 frontTitles.removeAll()
                 readingFrontIndex = true
             } else if readingFrontIndex, !hasDotLeaders(line) {

@@ -259,6 +259,7 @@ class LibraryTestRunner : Instrumentation() {
             verifyLargeMultilingualText(folder)
             verifyCjkTextDirectory(folder)
             verifyPrintedTextDirectory(folder)
+            verifyLocalizedPrintedTextDirectories(folder)
             verifyTextEncoding(name, folder)
             verifyPreviewImport(folder)
             verifyEncodingAnnotationMigration()
@@ -3623,6 +3624,38 @@ class LibraryTestRunner : Instrumentation() {
             clickMultilingualControl(activity, R.string.return_to_origin)
             multilingualFolio(activity, 1)
             multilingualText(activity, "目次")
+        }
+    }
+
+    private fun verifyLocalizedPrintedTextDirectories(folder: File) {
+        val samples = listOf(
+            Triple("목차", "제1장 새벽 안개", "제２장 돌아오는 배"),
+            Triple("جدول المحتويات", "الفصل الأول: ضباب الصباح", "الفصل الثاني: مصباح المساء")
+        )
+        for ((index, sample) in samples.withIndex()) {
+            val (label, first, second) = sample
+            val front = "$label\r\n$first\r\n$second\r\n"
+            val bridge = "📖 النص هنا. 책의 본문입니다.\r\n".repeat(100)
+            val bodyHeading = "## $first ##"
+            val source = front + bridge + "  $bodyHeading\r\n" + bridge + second
+            val file = File(folder, "localized-printed-directory-$index.txt").apply { writeText(source) }
+            NativeDocument.open(file).use { document ->
+                val entries = document.navigationContents
+                check(entries.map { it.title } == listOf(first, second)) { entries }
+                val offsets = entries.map { checkNotNull(document.sourceOffset(it.page)) + (it.offset ?: 0) }
+                check(offsets == listOf(source.indexOf(bodyHeading), source.lastIndexOf(second))) { offsets }
+            }
+            withResumedTestBook(file.name, source.toByteArray(), "OFF", ReaderLayout.SINGLE) { activity ->
+                multilingualText(activity, label)
+                clickMultilingualControl(activity, R.string.reading_tools)
+                clickMultilingualControl(activity, R.string.contents)
+                chooseVisibleReaderOption(first)
+                check(multilingualFolio(activity).first > 1)
+                multilingualText(activity, bodyHeading)
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                multilingualFolio(activity, 1)
+                multilingualText(activity, label)
+            }
         }
     }
 

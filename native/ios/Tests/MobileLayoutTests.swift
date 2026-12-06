@@ -1347,12 +1347,13 @@ final class MobileLayoutTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
         defer { try? FileManager.default.removeItem(at: url) }
         let cases = [
-            ("제1장 새벽 안개", "제２장 돌아오는 배", "제2장에서는 배가 돌아온다."),
-            ("الفصل الأول: ضباب الصباح", "الفصل الثاني: مصباح المساء", "الفصل الثاني يتحدث عن الميناء."),
-            ("الفصل ١", "الفصل ٢: العودة", "الفصل ٢ يتحدث عن الميناء.")
+            ("목차", "제1장 새벽 안개", "제２장 돌아오는 배", "제2장에서는 배가 돌아온다."),
+            ("جدول  المحتويات", "الفصل الأول: ضباب الصباح", "الفصل الثاني: مصباح المساء", "الفصل الثاني يتحدث عن الميناء."),
+            ("فهرس المحتويات", "الفصل ١", "الفصل ٢: العودة", "الفصل ٢ يتحدث عن الميناء.")
         ]
-        for (first, second, prose) in cases {
-            let source = first + "\r\n" + String(repeating: prose + " 📖\r\n", count: 30) +
+        for (label, first, second, prose) in cases {
+            let front = label + "\r\n" + first + "\r\n" + second + "\r\n"
+            let source = front + String(repeating: prose + " 📖\r\n", count: 30) + first + "\r\n" +
                 "  " + second + "\r\n" + prose
             try Data(source.utf8).write(to: url)
             let document = try DocumentLoader.load(url: url)
@@ -1360,7 +1361,7 @@ final class MobileLayoutTests: XCTestCase {
             let contents = try document.plainTextIndex?.detectedContents() ?? ReaderPlainTextIndex.detectedContents(in: loaded)
             XCTAssertEqual(contents.map(\.title), [first, second])
             let heading = try XCTUnwrap(contents.last)
-            XCTAssertEqual(heading.offset, (source as NSString).range(of: second).location)
+            XCTAssertEqual(heading.offset, (source as NSString).range(of: second, options: .backwards).location)
             let pages = MobilePages(document)
             let page = try XCTUnwrap(pages.index(chapter: heading.chapter, offset: heading.offset))
             XCTAssertTrue(NSLocationInRange(heading.offset, pages.entries[page].range))

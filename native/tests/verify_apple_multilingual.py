@@ -98,7 +98,8 @@ def verify_device(device, label, app, test_plan, samples, work, highlights_only,
     recorded_run(command, log, label=label)
     output = log.read_text()
     if directory_only:
-        if output.splitlines().count("APPLE_MULTILINGUAL_DIRECTORY_PASS printed-directory.txt") != 1:
+        directories = re.findall(r"^APPLE_MULTILINGUAL_DIRECTORY_PASS (\S+)", output, re.MULTILINE)
+        if sorted(directories) != sorted(sample.name for sample in samples):
             raise RuntimeError(f"{label} did not pass printed directory navigation")
         return
     passes = re.findall(r"^APPLE_MULTILINGUAL_PASS (\S+)", output, re.MULTILINE)
@@ -140,6 +141,15 @@ def main():
                                 bridge + "  Chapter 2: The Lantern\r\nSection IV: The Pier\r\n" +
                                 "Chapter 4: https://example.invalid/\r\n  Chapter 2: The Lantern").encode())
             samples = [source]
+            for name, label, first, second in (
+                ("printed-ko", "목차", "제1장 새벽 안개", "제２장 돌아오는 배"),
+                ("printed-ar", "جدول المحتويات", "الفصل الأول: ضباب الصباح", "الفصل الثاني: مصباح المساء"),
+            ):
+                source = fixtures / f"{name}.txt"
+                bridge = "📖 النص هنا. 책의 본문입니다.\r\n" * 100
+                source.write_bytes((f"{label}\r\n{first}\r\n{second}\r\n" + bridge +
+                                    f"  ## {first} ##\r\n" + bridge + second).encode())
+                samples.append(source)
 
         devices = {}
         try:

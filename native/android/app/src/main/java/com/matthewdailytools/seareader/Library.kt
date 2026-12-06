@@ -1492,7 +1492,8 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
             val frontTitles = HashSet<String>()
             var frontIndex = false
             var frontCount = 0
-            val frontLabels = setOf("目录", "目錄", "目次", "contents", "table of contents")
+            val frontLabels = setOf("目录", "目錄", "目次", "contents", "table of contents",
+                "목차", "جدول المحتويات", "فهرس المحتويات")
             val headingInitials = "第序楔引番终終尾后後CPBEScpbes제ا"
             val markdown = Regex("""#{1,6}\h+(.+)""")
             val trailingHashes = Regex("""\h+#+$""")
@@ -1520,7 +1521,7 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
                 if (title.isEmpty()) continue
                 val dotLeader = title.contains("...") || title.contains("……") ||
                     title.contains("···") || title.contains("．．．")
-                if (inFrontMatter && title.lowercase() in frontLabels) {
+                if (inFrontMatter && contentsKey(title) in frontLabels) {
                     frontIndex = true
                     continue
                 }
