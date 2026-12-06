@@ -83,6 +83,8 @@ class LibraryTestRunner : Instrumentation() {
     private var keepExchangeFixture = false
     private var verifyMacEpubHighlights = false
     private var verifyIOSCrossPageTxt = false
+    private var crossPageTxtExchange = false
+    private var crossPageTxtReturn: String? = null
     private var pdfExchangeSource: String? = null
     private var expectedPdfExchangeNote: String? = null
     private var verifyPdfExchangeStyles = false
@@ -128,12 +130,21 @@ class LibraryTestRunner : Instrumentation() {
         keepExchangeFixture = arguments?.getString("keep_exchange_fixture") == "true"
         verifyMacEpubHighlights = arguments?.getString("verify_mac_epub_highlights") == "true"
         verifyIOSCrossPageTxt = arguments?.getString("verify_ios_cross_page_txt") == "true"
+        crossPageTxtExchange = arguments?.getString("cross_page_txt_exchange") == "true"
+        crossPageTxtReturn = arguments?.getString("cross_page_txt_return")
         pdfExchangeSource = arguments?.getString("verify_pdf_exchange")?.takeIf { it == "macos" || it == "ios" }
             ?: "macos".takeIf { arguments?.getString("verify_mac_pdf_exchange") == "true" }
         start()
     }
 
     override fun onStart() {
+        if (crossPageTxtExchange) {
+            val result = runCatching { verifyCrossPageTxtHighlight() }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + result.fold({ checkNotNull(it) }, Throwable::stackTraceToString))
+            })
+            return
+        }
         bodyPinchFormat?.let { format ->
             val result = runCatching { verifyFlowableBodyPinch(format) }
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
@@ -1665,7 +1676,8 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun verifyCrossPageTxtHighlight() {
+    private fun verifyCrossPageTxtHighlight(): String? {
+        var report: String? = null
         val name = "cross-page-txt-${UUID.randomUUID()}.db"
         val folder = File(targetContext.cacheDir, name)
         val original = "éZ".repeat(1600)
@@ -1696,14 +1708,20 @@ class LibraryTestRunner : Instrumentation() {
                         File(targetContext.cacheDir, "cross-page-txt-android.json").writeBytes(reexported.bytes)
                         File(targetContext.cacheDir, "cross-page-txt-android.txt").writeBytes(store.file(book).readBytes())
                     }
-                    if (verifyIOSCrossPageTxt) {
-                        val fromIOS = File(targetContext.cacheDir, "cross-page-txt-ios.json").inputStream().use {
-                            ReadingExchange.prepare(it, store)
-                        }
+                    if (crossPageTxtExchange) {
+                        val encode = { bytes: ByteArray -> android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP) }
+                        report = "CROSS_PAGE_TXT ${encode(store.file(book).readBytes())}\nCROSS_PAGE_JSON ${encode(reexported.bytes)}"
+                    }
+                    if (verifyIOSCrossPageTxt || crossPageTxtReturn != null) {
+                        val input = crossPageTxtReturn?.let {
+                            android.util.Base64.decode(it, android.util.Base64.NO_WRAP).inputStream()
+                        } ?: File(targetContext.cacheDir, "cross-page-txt-ios.json").inputStream()
+                        val fromIOS = input.use { ReadingExchange.prepare(it, store) }
                         check(fromIOS.matched == 1 && fromIOS.unmapped == 0)
                         check(fromIOS.changes.single().highlightGroups.single() == entry)
                         store.applyExchange(fromIOS.changes)
                         check(store.highlightEntries(book.id).single() == entry)
+                        if (crossPageTxtExchange) report = "PASS: iOS round trip restored both segments and one annotation"
                     }
                     NativeDocument.open(store.file(book), encodingOverride = TextEncoding.GB18030).use { after ->
                         store.remapTextEncoding(book.id, TextEncoding.GB18030.name, before, after, 0, 0)
@@ -1716,6 +1734,7 @@ class LibraryTestRunner : Instrumentation() {
             targetContext.deleteDatabase(name)
             folder.deleteRecursively()
         }
+        return report
     }
 
     private fun verifyTextEncoding(name: String, folder: File) {

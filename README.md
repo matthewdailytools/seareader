@@ -34,6 +34,8 @@ adb shell am instrument -w \
 
 运行 `python3 -B native/tests/verify_android_multilingual.py` 可复跑 Android Release 多语言验收。需要 Android 模拟器、Command-line Tools、Build Tools 35.0.0 及宿主架构对应的 Android 35 Google APIs 和 Android 34 AOSP 系统镜像。默认依次测试 Pixel 6 和 Pixel Tablet，也可用 `--device phone` 或 `--device tablet` 单独运行。指定 `--apk` 可复用同一源码构建的未签名 APK。脚本生成并清理临时模拟器、测试证书及构建目录。
 
+用 Android 原生读取器生成跨页 TXT 交换样本时，在 Android 验收脚本传入 `--device phone --cross-page-txt-exchange-dir <目录>`。将该目录的 `cross-page-txt-android.txt` 和 `cross-page-txt-android.json` 放入隔离 iOS 模拟器的应用缓存，以 `TEST_RUNNER_SEAREADER_ANDROID_CROSS_PAGE_TXT=1` 运行 `MobileExchangeTests/testCrossPageTXTExchangeFromAndroid`。测试在同一缓存写出 `cross-page-txt-ios.json`。在原 Android 命令附加 `--cross-page-txt-return <iOS 导出文件>`，可核对回读分段及重复导入。
+
 从仓库根目录构建移动端候选包。每次先以 `project.yml` 重新生成 iOS 工程，确保 Release 编译当前的源文件。
 
 ```sh

@@ -1,6 +1,7 @@
 """Run native multilingual reading tests on disposable Android emulators."""
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -341,7 +342,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 
 
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, direction_only=False, horizontal_selection=False,
-                   split_archive=None, bundletool=None, native_only=False, download_port=None):
+                   split_archive=None, bundletool=None, native_only=False, download_port=None, cross_page_directory=None, cross_page_return=None):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -383,6 +384,23 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if study_assets is not None:
                 verify_study_cards(adb, study_assets, choose_single_page=key == "tablet")
+                return
+            if cross_page_directory is not None:
+                options = ["-e", "cross_page_txt_exchange", "true"]
+                if cross_page_return is not None:
+                    options.extend(["-e", "cross_page_txt_return",
+                                    base64.b64encode(cross_page_return.read_bytes()).decode("ascii")])
+                output = instrument(adb, *options)
+                if cross_page_return is not None:
+                    if "PASS: iOS round trip restored both segments and one annotation" not in output:
+                        raise RuntimeError(f"{key} did not verify the iOS annotation")
+                else:
+                    for marker, suffix in (("TXT", "txt"), ("JSON", "json")):
+                        match = re.search(rf"^CROSS_PAGE_{marker} ([A-Za-z0-9+/=]+)$", output, re.MULTILINE)
+                        if not match:
+                            raise RuntimeError(f"{key} did not export {suffix}")
+                        (cross_page_directory / f"cross-page-txt-android.{suffix}").write_bytes(
+                            base64.b64decode(match[1], validate=True))
                 return
             if native_only:
                 options = []
@@ -440,9 +458,18 @@ def main():
     modes.add_argument("--horizontal-selection-only", action="store_true",
                        help="Verify native selection and page edges in English TXT and Arabic EPUB")
     modes.add_argument("--native-only", action="store_true", help="Run the general native instrumentation suite")
+    modes.add_argument("--cross-page-txt-exchange-dir", type=Path,
+                       help="Write cross-page TXT exchange fixtures from a single Android device profile")
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
+    parser.add_argument("--cross-page-txt-return", type=Path, help="Verify a TXT annotation re-exported by iOS")
     args = parser.parse_args()
+    if args.cross_page_txt_return and not args.cross_page_txt_exchange_dir:
+        parser.error("--cross-page-txt-return requires --cross-page-txt-exchange-dir")
+    if args.cross_page_txt_exchange_dir:
+        if args.device == "both":
+            parser.error("--cross-page-txt-exchange-dir requires one device profile")
+        args.cross_page_txt_exchange_dir.mkdir(parents=True, exist_ok=True)
     if args.download_fixture_port is not None:
         if not args.native_only:
             parser.error("--download-fixture-port requires --native-only")
@@ -491,7 +518,9 @@ def main():
                            large_text=args.large_text_only, direction_only=args.direction_only,
                            horizontal_selection=args.horizontal_selection_only,
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
-                           download_port=args.download_fixture_port)
+                           download_port=args.download_fixture_port,
+                           cross_page_directory=args.cross_page_txt_exchange_dir,
+                           cross_page_return=args.cross_page_txt_return)
 
 
 if __name__ == "__main__":

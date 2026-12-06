@@ -401,3 +401,19 @@ Test Case '-[SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample]'
 Test Case '-[SeaReaderTests.MobileVerticalPaginationTests testMeasuredVerticalLeafPaintKeepsItsTopMarginWithUprightDigits]' skipped (0.001 seconds).
 Executed 144 tests, with 3 tests skipped and 0 failures
 Both tests passed valid HTTP 206 resume at 131072 bytes, and rejected the fixture advertising 131073 when 131072 was requested. Exit 0.
+
+2026-12-07 Cross-page Windows-1252 TXT round trip on current mobile Release builds
+Android exported an actual reading-data JSON and its original TXT via --device phone --cross-page-txt-exchange-dir DIR.
+Android Release APK SHA-256 71c2476d8ef614302ac8e9ea73d4634c0fc73dd9b729c6b5ead03cc93bb6460b.
+Same SHA-256 09e8412524dbf2d084ab41d3619cb1a327c7cb9e6f1fa4f6c2f60411d13eec97; windows-1252 UTF-16 1296..1306; quotation éZéZéZéZéZ; note One note across pages; color amber.
+Testing iphone com.apple.CoreSimulator.SimRuntime.iOS-18-1
+Test Case '-[SeaReaderTests.MobileExchangeTests testCrossPageTXTExchangeFromAndroid]' passed (0.031 seconds).
+Testing started
+Testing ipad com.apple.CoreSimulator.SimRuntime.iOS-26-4
+Test Case '-[SeaReaderTests.MobileExchangeTests testCrossPageTXTExchangeFromAndroid]' passed (0.029 seconds).
+Testing started
+iphone re-export: Testing phone android-35
+PASS: iOS round trip restored both segments and one annotation
+ipad re-export: Testing api26 android-26
+PASS: iOS round trip restored both segments and one annotation
+Repeated import on iOS remained one annotation. API 35 read the iPhone re-export and API 26 read the iPad re-export, both with two source-page segments and one annotation.
