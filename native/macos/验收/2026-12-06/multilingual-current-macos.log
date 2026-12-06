@@ -14,3 +14,7 @@ PASS ja-vertical.txt opening=阅读位置，页 1 / 18 · 章 1 / 2 · 本章余
 PASS ar-rtl.txt opening=阅读位置，页 1 / 18 · 章 1 / 2 · 本章余 8 页 next=阅读位置，页 2 / 18 · 章 1 / 2 · 本章余 7 页 second=阅读位置，页 9 / 18 · 章 1 / 2 · 本章余 0 页 ending=阅读位置，页 18 / 18 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 18 / 18 · 章 2 / 2 · 本章余 0 页
 PASS ar-rtl.epub opening=阅读位置，页 1 / 14 · 章 1 / 2 · 本章余 6 页 next=阅读位置，页 2 / 14 · 章 1 / 2 · 本章余 5 页 second=阅读位置，页 8 / 14 · 章 2 / 2 · 本章余 6 页 ending=阅读位置，页 14 / 14 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 14 / 14 · 章 2 / 2 · 本章余 0 页
 PASS ja-vertical.epub opening=阅读位置，本章页 1 / 8 · 章 1 / 2 · 本章余 7 页 next=阅读位置，本章页 2 / 8 · 章 1 / 2 · 本章余 6 页 second=阅读位置，本章页 1 / 8 · 章 2 / 2 · 本章余 7 页 ending=阅读位置，本章页 8 / 8 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，本章页 8 / 8 · 章 2 / 2 · 本章余 0 页
+
+2026-12-07 macOS arm64 复核（源码 775cba305aa912029f1a0628d34d09c0489c6fd1）
+bash native/macos/Tests/smoke.sh
+127 项通过，退出码 0。覆盖 TXT 目录层级及 UTF-16 偏移、竖排滚动方向、Windows v1 阅读位置和数据导出回读。这次执行为原生模型和文档冒烟检查。十二份样书的可见窗口结果见前述窗口测试。
