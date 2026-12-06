@@ -2110,6 +2110,16 @@ class LibraryTestRunner : Instrumentation() {
                             show(activity, chapterMarker)
                             check(active().sourceOffset == anchor) { "Big5 remap returned ${active().sourceOffset}, expected $anchor" }
                         }
+                        if (jumpByContents && uiAutomation.rootInActiveWindow
+                                ?.findAccessibilityNodeInfosByText(activity.getString(R.string.close_contents))
+                                ?.any { it.isVisibleToUser && it.isClickable } == true) {
+                            val narrow = active()
+                            clickMultilingualControl(activity, R.string.close_contents)
+                            multilingualFolio(activity)
+                            show(activity, chapterMarker)
+                            val wide = active()
+                            check(wide.page == narrow.page && wide.sourceOffset == narrow.sourceOffset)
+                        }
                         val saved = active()
                         val savedFolio = multilingualFolio(activity).first
                         runOnMainSync { activity.finish() }

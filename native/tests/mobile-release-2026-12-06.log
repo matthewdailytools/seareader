@@ -1,0 +1,42 @@
+Mobile Release candidate built from app source 44a699b3215e03819e8f12e0d4d1730d265fe932.
+Builds are unsigned; Android simulator installation used a temporary test certificate.
+iOS regenerated the Xcode project from project.yml before building.
+
+iOS/iPadOS device Release
+** BUILD SUCCEEDED **
+com.matthewdailytools.seareader 0.1.0 1 arm64 18.0 ['en', 'ja', 'zh-Hans']
+Document types: 10
+com.matthewdailytools.seareader.share 0.1.0 1 arm64 18.0 ['en', 'ja', 'zh-Hans']
+Matching application files: 18
+d64786a0da8c1e0bdfb9e9d147bf0acc00b1b207fa3365a9cec0344b45ffac27 SeaReader-iOS-0.1.0-unsigned.app.zip
+df1c8cc48b112d02e5f5955e8ebbdedd306539b26e21212d5fadfe6046ac4ed4 SeaReader-unsigned.ipa
+
+Android Release
+BUILD SUCCESSFUL in 8m
+0 errors, 111 warnings
+APK and AAB ZIP integrity passed; APK zipalign -c -P 16 4 passed.
+MainActivity, application ID com.matthewdailytools.seareader, minimum API 26, target API 35.
+f24d813c6806f85fcde6c9c1f51a5a70040b49cfdd4b6a0d1f157dac00b3d281  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+2a156e9c152b4ded293834450cf473ebe2a4dcc46712c1814fb362d4db88580e  native/android/app/build/outputs/bundle/release/app-release.aab
+
+Android 14 Pixel Tablet simulator with isolated cloned AVD data
+    versionName=0.1.0
+    pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
+
+Offline reading rerun on the same APK. The isolated AVD only had Google Play Services and Settings Intelligence disabled after its Google FontsProvider process terminated during the first run.
+
+The test closes the docked contents panel after checking the source anchor, then compares folios at the same width on reopen.
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 60ms handled=true; 2@1128,760 107ms handled=true; 2@1431,760 133ms handled=true; 2@1733,760 159ms handled=true; 1@2036,760 185ms handled=true]
+PASS: 12 multilingual TXT and EPUB reader sessions

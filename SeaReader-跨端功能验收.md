@@ -39,8 +39,10 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 ### 当前移动端发布候选包（2026-12-06）
 
-- iOS/iPadOS 0.1.0（1）提供 [未签名应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) 和 [未签名 IPA](native/ios/build/SeaReader-unsigned.ipa)。两份归档的 18 个应用文件逐字节一致。主应用和系统分享扩展均为 arm64、最低 iOS 18.0，支持 iPhone 和 iPad，包含简中、英语和日语资源。主应用保留 EPUB 文件关联。ZIP SHA-256 为 `8cab4cc350e791f38493be5de1bbf09c57f5a992b59d8d15a22fb17c9f887198`，IPA SHA-256 为 `7cbd214c6752e5b6f0cf8daab528540aea1022299a5f77bec060b4ebf28baf96`。
-- Android 0.1.0（1）提供 [Release APK](native/android/app/build/outputs/apk/release/app-release-unsigned.apk) 和 [Release AAB](native/android/app/build/outputs/bundle/release/app-release.aab)。入口为 MainActivity，最低 API 26、目标 API 35。APK 和 AAB 通过归档完整性检查，APK 另通过 16 KB 对齐检查，Release Lint 无错误、110 项警告。APK SHA-256 为 `cf29d71c202c577e86d632e0d04067571ea12e80410d4d8e355e3e88c124f372`，AAB SHA-256 为 `057b7cef9d5bc9d410b1cd891a618024e8d8276e844fed2ac2b27618d2c40fc9`。正式签名和真机验收待完成。
+- 候选包基于 `44a699b3215e03819e8f12e0d4d1730d265fe932` 的移动端源码。包文件存放在本地构建路径，构建和校验记录随源码提交。[发布候选校验](native/tests/mobile-release-2026-12-06.log)
+- iOS/iPadOS 0.1.0（1）提供 [未签名应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) 和 [未签名 IPA](native/ios/build/SeaReader-unsigned.ipa)。两份归档的 18 个应用文件逐字节一致。主应用和系统分享扩展均为 arm64、最低 iOS 18.0，支持 iPhone 和 iPad，包含简中、英语和日语资源。主应用声明 EPUB、PDF 和 TXT 等十种文件关联。ZIP SHA-256 为 `d64786a0da8c1e0bdfb9e9d147bf0acc00b1b207fa3365a9cec0344b45ffac27`，IPA SHA-256 为 `df1c8cc48b112d02e5f5955e8ebbdedd306539b26e21212d5fadfe6046ac4ed4`。
+- Android 0.1.0（1）提供 [Release APK](native/android/app/build/outputs/apk/release/app-release-unsigned.apk) 和 [Release AAB](native/android/app/build/outputs/bundle/release/app-release.aab)。入口为 MainActivity，最低 API 26、目标 API 35。APK 和 AAB 通过归档完整性检查，APK 另通过 16 KB 对齐检查。Release Lint 无错误、111 项警告。APK SHA-256 为 `f24d813c6806f85fcde6c9c1f51a5a70040b49cfdd4b6a0d1f157dac00b3d281`，AAB SHA-256 为 `2a156e9c152b4ded293834450cf473ebe2a4dcc46712c1814fb362d4db88580e`。正式签名和真机验收待完成。
+- Android 14 Pixel Tablet 的隔离模拟器安装测试签名的同一 Release APK，固定版右起 EPUB 跨页和十二份多语言样书全部通过。平板目录收起前后比较原文锚点，再以相同正文宽度核对续读页码。模拟器的 Google 字体服务首轮退出，隔离副本停用该服务后完成离线阅读复测。[Release 实跑日志](native/tests/mobile-release-2026-12-06.log)
 
 ### 横排 TXT 原生动态分页（2026-12-06）
 
