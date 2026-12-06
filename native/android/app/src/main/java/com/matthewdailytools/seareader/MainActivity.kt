@@ -5372,6 +5372,10 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun supportsTextThumbnails(doc: NativeDocument): Boolean =
+        usesMeasuredText(doc, readerLayout) && !followsHybridEpubFlow(doc) &&
+            (doc.plainTextSource != null || (doc as? Epub)?.hasHorizontalScreenText == true)
+
     private fun showPages() {
         val doc = document ?: return
         val largeText = resources.configuration.fontScale >= 1.5f
@@ -5462,16 +5466,23 @@ class MainActivity : Activity() {
                     .setNegativeButton(getString(R.string.close), null).show()
             })
         }
-        if (doc.hasFixedPages || !(doc as? Epub)?.fixedSheets.isNullOrEmpty()) panel.addView(button(getString(R.string.page_thumbnails)) {
-            dialog.dismiss()
-            showPageThumbnails()
-        })
+        val textThumbnails = supportsTextThumbnails(doc)
+        val thumbnails = if (textThumbnails || doc.hasFixedPages || !(doc as? Epub)?.fixedSheets.isNullOrEmpty()) {
+            button(getString(R.string.page_thumbnails)) {
+                dialog.dismiss()
+                showPageThumbnails()
+            }.apply {
+                isEnabled = !textThumbnails || !presentedPaginationPending(doc)
+                panel.addView(this)
+            }
+        } else null
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.show()
         if (hybridPaged) return
         refreshPageDialogOnPagination(doc, dialog) {
             dialog.setTitle(pageRangeTitle())
             error.text = pageRangeMessage()
+            if (textThumbnails) thumbnails?.isEnabled = !presentedPaginationPending(doc)
         }
         val go = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         go.setOnClickListener {
@@ -5639,8 +5650,12 @@ class MainActivity : Activity() {
         val doc = document ?: return
         val file = current?.let(library::file) ?: previewFile ?: return
         val publication = (doc as? Epub)?.takeIf { it.fixedSheets.isNotEmpty() }
-        val count = doc.pageCount
-        val initial = page
+        val textPages = if (supportsTextThumbnails(doc)) {
+            screenTextPages(doc)?.takeIf { it.isComplete } ?: return
+        } else null
+        val measurement = requestedTextMeasurement
+        val count = textPages?.count ?: doc.pageCount
+        val initial = textPages?.pageAt(currentMeasuredAnchor(doc)) ?: page
         val renderer = Executors.newSingleThreadExecutor()
         // Access the thumbnail document only on its own worker, independently of reading and OCR.
         var thumbnailDocument: NativeDocument? = null
@@ -5649,7 +5664,42 @@ class MainActivity : Activity() {
         }
 
         class Tile : LinearLayout(this@MainActivity) {
-            val preview = FrameLayout(this@MainActivity)
+            val preview = object : FrameLayout(this@MainActivity) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                    if (textPages == null || measurement == null) return
+                    getChildAt(0)?.measure(
+                        MeasureSpec.makeMeasureSpec(measurement.leafWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(measurement.leafHeight, MeasureSpec.EXACTLY)
+                    )
+                }
+
+                override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                    if (textPages == null) {
+                        super.onLayout(changed, left, top, right, bottom)
+                        return
+                    }
+                    val leaf = getChildAt(0) ?: return
+                    val width = leaf.measuredWidth
+                    val height = leaf.measuredHeight
+                    if (width == 0 || height == 0) return
+                    val scale = minOf(this.width.toFloat() / width, this.height.toFloat() / height, 1f)
+                    leaf.layout(0, 0, width, height)
+                    leaf.pivotX = 0f
+                    leaf.pivotY = 0f
+                    leaf.scaleX = scale
+                    leaf.scaleY = scale
+                    leaf.translationX = (this.width - width * scale) / 2
+                    leaf.translationY = (this.height - height * scale) / 2
+                }
+
+                override fun onInterceptTouchEvent(event: MotionEvent) = textPages != null || super.onInterceptTouchEvent(event)
+            }.apply {
+                if (textPages != null) {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                }
+            }
             val image = ImageView(this@MainActivity).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -5664,7 +5714,7 @@ class MainActivity : Activity() {
             init {
                 orientation = VERTICAL
                 setPadding(dp(5), dp(6), dp(5), dp(6))
-                if (publication == null) preview.addView(image, FrameLayout.LayoutParams(-1, -1))
+                if (publication == null && textPages == null) preview.addView(image, FrameLayout.LayoutParams(-1, -1))
                 addView(preview, LayoutParams(-1, dp(106)))
                 addView(caption, LayoutParams(-1, dp(30)))
             }
@@ -5698,6 +5748,15 @@ class MainActivity : Activity() {
                 setBackground(rounded(if (isSelected) palette.selected else palette.paper, 10))
                 request?.cancel(false)
                 request = null
+                if (textPages != null) {
+                    if (changed) {
+                        preview.removeAllViews()
+                        val leaf = measuredTextLeaf(doc, textPages, textPages.start(target), textPages.end(target))
+                        leaf.setBackgroundColor(palette.paper)
+                        preview.addView(leaf, FrameLayout.LayoutParams(-1, -1))
+                    }
+                    return
+                }
                 if (publication != null) {
                     if (changed) preview.removeAllViews()
                     attachPublicationPreview()
@@ -5745,7 +5804,8 @@ class MainActivity : Activity() {
             .setNegativeButton(getString(R.string.close), null).create()
         grid.setOnItemClickListener { _, _, target, _ ->
             dialog.dismiss()
-            jump(target)
+            if (textPages == null) jump(target)
+            else if (screenTextPages(doc) === textPages) jumpToPresentedPage(doc, target)
         }
         dialog.setOnDismissListener {
             if (pageThumbnailDialog === dialog) pageThumbnailDialog = null

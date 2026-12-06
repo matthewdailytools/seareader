@@ -2601,6 +2601,52 @@ class LibraryTestRunner : Instrumentation() {
         return summary
     }
 
+    private fun selectMeasuredThumbnail(activity: Activity, current: Int, count: Int, target: Int) {
+        clickAccessibilityNode(activity.getString(R.string.page_of_count, current.toString(), count))
+        clickAccessibilityNode(activity.getString(R.string.page_thumbnails))
+        val page = activity.getString(R.string.physical_page, target)
+        val tile = waitForAccessibilityNode(page) { it.isVisibleToUser && it.contentDescription?.toString() == page }
+        val bounds = Rect().apply { tile.getBoundsInScreen(this) }
+        check(!bounds.isEmpty)
+        fun hasPaintedContent(): Boolean {
+            val screenshot = uiAutomation.takeScreenshot() ?: return false
+            try {
+                val left = bounds.left + bounds.width() / 5
+                val width = bounds.width() * 3 / 5
+                val pixels = IntArray(width)
+                val bottom = bounds.top + bounds.height() * 2 / 3
+                return (bounds.top + 8 until bottom).any { y ->
+                    screenshot.getPixels(pixels, 0, width, left, y, width, 1)
+                    pixels.count {
+                        val r = android.graphics.Color.red(it)
+                        val g = android.graphics.Color.green(it)
+                        val b = android.graphics.Color.blue(it)
+                        maxOf(r, g, b) < 140 || maxOf(r, g, b) - minOf(r, g, b) > 65
+                    } > 3
+                }
+            } finally {
+                screenshot.recycle()
+            }
+        }
+        var painted = false
+        for (attempt in 0 until 12) {
+            if (hasPaintedContent()) {
+                painted = true
+                break
+            }
+            SystemClock.sleep(120)
+        }
+        check(painted) { "The measured thumbnail for $page did not paint page content" }
+
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                bounds.exactCenterX(), bounds.exactCenterY(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try { check(uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+        }
+    }
+
     private fun verifyMeasuredEpubPages(): String {
         val title = "Measured EPUB Harbor QA"
         val asset = "measured-epub-harbor.epub"
@@ -2660,6 +2706,12 @@ class LibraryTestRunner : Instrumentation() {
                     library.deleteHighlightEntry(book.id, grouped)
 
                     originalCount = folio { page, count -> page == 1 && count > 6 }.second
+                    val openingOffset = active().sourceOffset
+                    selectMeasuredThumbnail(activity, 1, originalCount, 2)
+                    check(folio { page, _ -> page == 2 }.second == originalCount)
+                    click(R.string.return_to_origin)
+                    folio { page, _ -> page == 1 }
+                    check(active().sourceOffset == openingOffset)
                     waitForReaderView(activity) { view ->
                         val text = (view as? TextView)?.text as? Spanned ?: return@waitForReaderView null
                         val start = text.indexOf(styled)
@@ -3129,7 +3181,7 @@ class LibraryTestRunner : Instrumentation() {
                         check(entry.segments == selection && entry.groupId != null)
                         library.deleteHighlightEntry(book.id, entry)
 
-                        click(activity.getString(R.string.next_page))
+                        selectMeasuredThumbnail(activity, 1, originalCount, 2)
                         folio { page, _ -> page == 2 }
                         val second = checkNotNull(saved().sourceOffset)
                         check(second > 0 && saved().page == document.pageAtOffset(second))

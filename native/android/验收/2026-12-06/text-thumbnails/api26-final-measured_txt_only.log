@@ -1,0 +1,2 @@
+
+PASS: measured ranges cover TXT and preserve UTF-16 anchors; native text size changed 76 to 196 pages; display page picker, return history and cross-canonical marks retained source positions. Synthetic 14 MiB: first pages 37ms, 25311 pages in 11179ms.

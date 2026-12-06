@@ -1,0 +1,2 @@
+
+PASS: fixed EPUB retained its viewport and zoom after link navigation, rotation, paper changes and a facing-page layout round trip
