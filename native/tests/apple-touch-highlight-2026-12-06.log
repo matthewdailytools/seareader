@@ -1,0 +1,18 @@
+SeaReader iOS/iPadOS RD-04 触屏正文高亮，2026-12-06
+测试基线 1fa492caa56d7720c3c7a6e14cf5af4293985644，另加入 ReaderSelectableText 的菜单本地化修复。
+iOS/iPadOS 18.1 · arm64 · Debug XCUITest · 独立模拟器。
+修复前 UITextView 的高亮动作直接使用简体中文标题，在 iPad 简中界面实测原动作有效。
+iPhone 首轮脚本需要跨到系统菜单下一屏。修正脚本以识别系统「前进」控制，再验证本地化版本。
+修复后 iPhone 16 Pro 英语菜单为 Highlight Selection，iPad Pro 11 英寸 M4 日语菜单为 選択範囲をハイライト。
+各从系统文件入口打开样本。以坐标长按选词，点系统菜单存高亮，核对原文，结束进程重开并滑动删除，再次重开确认没有残留。
+TXT phone-localized APPLE_TOUCH_HIGHLIGHT_PASS language=en selected, saved, reopened, deleted, reopened
+TXT pad-localized APPLE_TOUCH_HIGHLIGHT_PASS language=ja selected, saved, reopened, deleted, reopened
+EPUB phone-epub APPLE_TOUCH_HIGHLIGHT_PASS language=en selected, saved, reopened, deleted, reopened
+EPUB pad-epub APPLE_TOUCH_HIGHLIGHT_PASS language=ja selected, saved, reopened, deleted, reopened
+
+iOS/iPadOS 设备 Release 通用构建及归档已校验。
+SeaReader 与分享扩展均为 arm64、最低 iOS 18.0、兼容 iPhone 和 iPad，均有简中、英、日资源。
+ZIP 和 IPA 共含相同的 18 个应用文件，完整性验证及逐文件 SHA-256 比对通过，均未签名。
+fd3541f9dc976b527ddac2e6ba92fa6c0d6ccbb0220c13272a2a150990a26660  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+c069fecbd7aabc8742fb564e2123bf1b70ebffff80b3a67fc7b68827a5de906b  native/ios/build/SeaReader-unsigned.ipa
+现场签名安装和真机仍待验收。

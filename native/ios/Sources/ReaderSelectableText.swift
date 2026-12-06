@@ -463,7 +463,7 @@ struct ReaderSelectableText: UIViewRepresentable {
             guard range.length > 0 else { return nil }
             var actions = suggestedActions
             if let onHighlight {
-                actions.append(UIAction(title: "高亮", image: UIImage(systemName: "highlighter")) { _ in
+                actions.append(UIAction(title: String(localized: "高亮所选文字"), image: UIImage(systemName: "highlighter")) { _ in
                     onHighlight(range)
                     textView.selectedRange = NSRange(location: range.location, length: 0)
                 })
