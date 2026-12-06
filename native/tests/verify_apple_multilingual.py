@@ -81,7 +81,7 @@ def import_samples(device, app, samples):
     sim("terminate", device, BUNDLE_ID)
 
 
-def verify_device(device, label, app, test_plan, samples, work, highlights_only, directory_only, big5_only):
+def verify_device(device, label, app, test_plan, samples, work, mode):
     sim("bootstatus", device, "-b")
     import_samples(device, app, samples)
     print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
@@ -89,17 +89,18 @@ def verify_device(device, label, app, test_plan, samples, work, highlights_only,
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if highlights_only:
+    if mode == "highlights":
         command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
-    if directory_only:
-        command.append("-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testPrintedDirectoryJumpsToBody")
-    else:
-        command.append("-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testPrintedDirectoryJumpsToBody")
-    big5_test = "SeaReaderMultilingualUITests/MultilingualReadingTests/testBig5ManualEncodingSurvivesColdReopen"
-    command.append(f"-{'only' if big5_only else 'skip'}-testing:{big5_test}")
+    for specialty, test in {
+        "directory": "testPrintedDirectoryJumpsToBody",
+        "big5": "testBig5ManualEncodingSurvivesColdReopen",
+        "direction": "testRightToLeftEPUBPageEdges",
+    }.items():
+        command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
+                       f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     recorded_run(command, log, label=label)
     output = log.read_text()
-    if big5_only:
+    if mode == "big5":
         if not re.search(r"^APPLE_MULTILINGUAL_BIG5_PASS folio=.+$", output, re.MULTILINE):
             raise RuntimeError(f"{label} did not pass Big5 cold reopen")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
@@ -109,13 +110,13 @@ def verify_device(device, label, app, test_plan, samples, work, highlights_only,
             raise RuntimeError(f"{label} did not retain the selected Big5 encoding and source anchor")
         print(f"{label} persisted big5 and source anchor {book['sourcePosition']}", flush=True)
         return
-    if directory_only:
-        directories = re.findall(r"^APPLE_MULTILINGUAL_DIRECTORY_PASS (\S+)", output, re.MULTILINE)
-        if sorted(directories) != sorted(sample.name for sample in samples):
-            raise RuntimeError(f"{label} did not pass printed directory navigation")
+    if mode in ("directory", "direction"):
+        result = re.findall(rf"^APPLE_MULTILINGUAL_{mode.upper()}_PASS (\S+)", output, re.MULTILINE)
+        if sorted(result) != sorted(sample.name for sample in samples):
+            raise RuntimeError(f"{label} did not pass the {mode} checks")
         return
     passes = re.findall(r"^APPLE_MULTILINGUAL_PASS (\S+)", output, re.MULTILINE)
-    if not highlights_only:
+    if mode != "highlights":
         expected = sorted(sample.name for sample in samples)
         chapters = re.findall(r"^APPLE_MULTILINGUAL_CHAPTER_PASS (\S+)", output, re.MULTILINE)
         if sorted(passes) != expected or sorted(chapters) != expected:
@@ -123,7 +124,7 @@ def verify_device(device, label, app, test_plan, samples, work, highlights_only,
     highlights = re.findall(r"^APPLE_MULTILINGUAL_HIGHLIGHT_PASS (\S+)", output, re.MULTILINE)
     if sorted(highlights) != ["EPUB", "TXT"]:
         raise RuntimeError(f"{label} did not pass both localized highlighting scenarios")
-    print(f"{label} passed both highlighting scenarios" if highlights_only else
+    print(f"{label} passed both highlighting scenarios" if mode == "highlights" else
           f"{label} passed {len(passes)} reading sessions and both highlighting scenarios", flush=True)
 
 
@@ -132,9 +133,8 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--highlights-only", action="store_true")
-    modes.add_argument("--directory-only", action="store_true")
-    modes.add_argument("--big5-only", action="store_true")
+    for mode in ("highlights", "directory", "big5", "direction"):
+        modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
 
@@ -144,11 +144,13 @@ def main():
         samples = sorted(path for path in fixtures.iterdir() if path.suffix in (".txt", ".epub"))
         if len(samples) != 12:
             raise RuntimeError("Expected twelve multilingual sample files")
-        if args.highlights_only:
+        if args.mode == "highlights":
             samples = [sample for sample in samples if sample.stem == "en"]
-        if args.big5_only:
+        if args.mode == "big5":
             samples = [fixtures / "zh-hant-big5.txt"]
-        if args.directory_only:
+        if args.mode == "direction":
+            samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.epub")]
+        if args.mode == "directory":
             source = fixtures / "printed-directory.txt"
             bridge = "本文をここから読む。📖\r\n" * 120
             source.write_bytes(("目次\r\nChapter 1: The Harbor\r\nChapter 2: The Lantern\r\n"
@@ -187,7 +189,7 @@ def main():
             app = products / "Release-iphonesimulator/SeaReader.app"
             with ThreadPoolExecutor(max_workers=len(devices)) as workers:
                 runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work,
-                                       args.highlights_only, args.directory_only, args.big5_only)
+                                       args.mode)
                         for device, label in devices.items()]
                 for run in runs:
                     run.result()

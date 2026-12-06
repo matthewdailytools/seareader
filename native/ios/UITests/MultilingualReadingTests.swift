@@ -10,6 +10,59 @@ final class MultilingualReadingTests: XCTestCase {
         let last: String
     }
 
+    func testRightToLeftEPUBPageEdges() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let facing = UIDevice.current.userInterfaceIdiom == .pad
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
+                               "-readerBothEdgesAdvance", "NO", "-mobileReaderLayout", facing ? "双页" : "单页"]
+        let progress = app.buttons["阅读进度"].firstMatch
+        func tap(_ element: XCUIElement) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), element.debugDescription)
+            element.tap()
+        }
+        func waitForFolio(_ predicate: @escaping (String) -> Bool) -> String {
+            let test = NSPredicate { _, _ in predicate(progress.value as? String ?? "") }
+            let ready = XCTNSPredicateExpectation(predicate: test, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed, app.debugDescription)
+            return progress.value as? String ?? ""
+        }
+        func openingText(_ marker: String) -> XCUIElementQuery {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@",
+                                                                 marker, marker))
+        }
+        func waitForOpening(_ marker: String) {
+            let content = openingText(marker)
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                content.allElementsBoundByIndex.contains {
+                    [.staticText, .textView].contains($0.elementType) && !$0.frame.isEmpty && app.frame.intersects($0.frame)
+                }
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed, "Missing opening text: \(marker)")
+        }
+        for (name, title, marker) in [
+            ("ja-vertical", "港の縦書き日誌", "日本語の読み始め。"),
+            ("ar-rtl", "يوميات الميناء", "فاتحة الميناء الهادئ.")
+        ] {
+            app.launch()
+            tap(app.buttons["书库"].firstMatch)
+            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                 title, "EPUB")).firstMatch)
+            let first = waitForFolio { $0.hasPrefix(facing ? "第 1–2 页，共 " : "第 1 页，共 ") }
+            waitForOpening(marker)
+
+            let y = app.frame.height * 0.52
+            let edge = app.coordinate(withNormalizedOffset: .zero)
+            edge.withOffset(CGVector(dx: 12, dy: y)).tap()
+            let second = waitForFolio { $0.hasPrefix(facing ? "第 3–4 页，共 " : "第 2 页，共 ") }
+            edge.withOffset(CGVector(dx: app.frame.width - 12, dy: y)).tap()
+            _ = waitForFolio { $0 == first }
+            waitForOpening(marker)
+            app.terminate()
+            print("APPLE_MULTILINGUAL_DIRECTION_PASS \(name).epub left=\(second) right=\(first)")
+        }
+    }
+
     func testBig5ManualEncodingSurvivesColdReopen() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

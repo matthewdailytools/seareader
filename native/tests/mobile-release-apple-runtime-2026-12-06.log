@@ -137,3 +137,13 @@ python3 -B native/tests/verify_apple_multilingual.py --big5-only --runtime com.a
 iPhone 16 Pro：第 16／16 页，UTF-16 偏移 3281。
 iPad Pro 11 英寸 M4：第 9–10／10 页，UTF-16 偏移 3112。
 本轮临时模拟器和构建已清理。实体设备待验收。
+
+日文竖排与阿拉伯文 EPUB 实际页缘触控（2026-12-07）
+应用源码 c27b48a2ed449bb3001b8f70e5f50cca8e1f8293，iPhone 16 Pro 与 iPad Pro 11 英寸 M4，iOS/iPadOS 26.4 Release。
+python3 -B native/tests/verify_apple_multilingual.py --direction-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4
+两台设备均经系统入口导入两份样书并校验入库字节。关闭两侧页缘均前进选项，用触屏坐标点左缘前进、右缘返回，核对页脚及返回后可见开篇正文。
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub left=第 2 页，共 16 页，原书 12，第一章 朝の霧 right=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub left=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 right=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub left=第 2 页，共 16 页，الفصل الأول: ضباب الصباح right=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub left=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح right=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح
+临时模拟器和构建目录已清理。真机待验收。
