@@ -150,3 +150,15 @@ PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened
 PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, right edge advances and left edge returns
 INSTRUMENTATION_CODE: -1
 Initial API 35 run timed out waiting for the first vertical-rl page turn and for the vertical-lr return control after the final page jump. Both passed on the isolated rerun without source changes. Cause unconfirmed.
+
+2026-12-07 Android vertical page-edge timeout investigation
+Release instrumentation records the expected action, window focus, visible controls and enabled state on timeout. Folio assertions after an edge tap also report its coordinates, visible leaf bounds, edge availability and horizontal panning state.
+Testing phone android-35
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns
+INSTRUMENTATION_CODE: -1
+Testing api26 android-26
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, right edge advances and left edge returns
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, right edge advances and left edge returns
+INSTRUMENTATION_CODE: -1
+Neither the earlier Android 15 edge-turn timeout nor the missing Return to Previous Location control reproduced on these runs. No reader source changes were made.

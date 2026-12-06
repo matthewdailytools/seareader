@@ -1827,7 +1827,9 @@ class LibraryTestRunner : Instrumentation() {
         error("Missing reader choice $label")
     }
 
-    private fun <T> waitForReaderView(activity: Activity, predicate: (View) -> T?): T {
+    private fun <T> waitForReaderView(
+        activity: Activity, expected: String = "measured reader view", predicate: (View) -> T?
+    ): T {
         repeat(100) {
             var found: T? = null
             runOnMainSync {
@@ -1843,7 +1845,21 @@ class LibraryTestRunner : Instrumentation() {
             found?.let { return it }
             SystemClock.sleep(100)
         }
-        error("Measured reader view did not settle")
+        var state = ""
+        runOnMainSync {
+            val controls = mutableListOf<String>()
+            fun collect(view: View) {
+                if (!view.isShown) return
+                if (view.isClickable) {
+                    val label = view.contentDescription ?: (view as? TextView)?.text
+                    if (!label.isNullOrBlank()) controls.add("${label.toString().lineSequence().first()} (enabled=${view.isEnabled})")
+                }
+                if (view is ViewGroup) for (index in 0 until view.childCount) collect(view.getChildAt(index))
+            }
+            collect(activity.findViewById(android.R.id.content))
+            state = "windowFocus=${activity.hasWindowFocus()}, controls=${controls.take(24)}"
+        }
+        error("Timed out waiting for $expected: $state")
     }
 
     private fun probeMultilingualBig5(): String {
@@ -1923,16 +1939,17 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun multilingualFolio(activity: Activity, desired: Int? = null): Pair<Int, Int> = waitForReaderView(activity) { view ->
-        val text = (view as? TextView)?.text ?: return@waitForReaderView null
-        val match = Regex("^(\\d+) / (\\d+)").find(text) ?: return@waitForReaderView null
-        val (position, count) = match.destructured
-        (position.toInt() to count.toInt()).takeIf { desired == null || it.first == desired }
-    }
+    private fun multilingualFolio(activity: Activity, desired: Int? = null, after: String = "navigation"): Pair<Int, Int> =
+        waitForReaderView(activity, "folio ${desired ?: "with its total"} after $after") { view ->
+            val text = (view as? TextView)?.text ?: return@waitForReaderView null
+            val match = Regex("^(\\d+) / (\\d+)").find(text) ?: return@waitForReaderView null
+            val (position, count) = match.destructured
+            (position.toInt() to count.toInt()).takeIf { desired == null || it.first == desired }
+        }
 
     private fun clickMultilingualControl(activity: Activity, resource: Int) {
         val label = activity.getString(resource)
-        val button = waitForReaderView(activity) { view ->
+        val button = waitForReaderView(activity, "reader control '$label'") { view ->
             view.takeIf {
                 activity.hasWindowFocus() && it.isEnabled && it.isClickable && ((it as? TextView)?.text?.toString() == label ||
                     it.contentDescription?.startsWith(label) == true)
@@ -2030,16 +2047,18 @@ class LibraryTestRunner : Instrumentation() {
         return ", RTL through shell input"
     }
 
-    private fun tapMultilingualPageEdge(activity: Activity, left: Boolean, vertical: Boolean) {
-        if (vertical) {
-            waitForReaderView(activity) { view ->
+    private fun tapMultilingualPageEdge(activity: Activity, left: Boolean, vertical: Boolean): String {
+        val side = if (left) "left" else "right"
+        val leaf = if (vertical) {
+            waitForReaderView(activity, "rendered vertical page before $side edge tap") { view ->
                 val web = view as? android.webkit.WebView ?: return@waitForReaderView null
                 val ready = web.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
                 web.takeIf { ready.invoke(it) == true }
             }
-        }
+        } else null
         var x = 0
         var y = 0
+        var state = ""
         runOnMainSync {
             val content = MainActivity::class.java.getDeclaredField("readerBody").apply { isAccessible = true }
                 .get(activity) as View
@@ -2047,11 +2066,20 @@ class LibraryTestRunner : Instrumentation() {
             val inset = (14 * content.resources.displayMetrics.density).toInt()
             x = origin[0] + if (left) inset else content.width - inset
             y = origin[1] + content.height / 2
+            if (leaf != null) {
+                val pan = leaf.javaClass.getDeclaredMethod("canPanColumns", Int::class.javaPrimitiveType)
+                    .apply { isAccessible = true }
+                val edge = leaf.javaClass.getDeclaredMethod("getAllowsEdgeTap").apply { isAccessible = true }
+                val bounds = Rect().also(leaf::getGlobalVisibleRect)
+                state = ", leaf=$bounds, edgeEnabled=${edge.invoke(leaf)}, " +
+                    "canPanLeft=${pan.invoke(leaf, -1)}, canPanRight=${pan.invoke(leaf, 1)}"
+            }
         }
         val command = uiAutomation.executeShellCommand("input touchscreen tap $x $y")
         android.os.ParcelFileDescriptor.AutoCloseInputStream(command).use {
             check(it.bufferedReader().readText().isBlank())
         }
+        return "$side edge tap at ($x, $y)$state"
     }
 
     private fun verifyVerticalSelectionAtPageEdge(): String {
@@ -2193,10 +2221,10 @@ class LibraryTestRunner : Instrumentation() {
                         val initial = multilingualFolio(activity, 1)
                         val alignment = show(activity, first, arabic)
                         val edgeTap = if (epub && (vertical || arabic)) {
-                            tapMultilingualPageEdge(activity, left = rightToLeft, vertical = vertical)
-                            multilingualFolio(activity, 2)
-                            tapMultilingualPageEdge(activity, left = !rightToLeft, vertical = vertical)
-                            multilingualFolio(activity, 1)
+                            val forwardTap = tapMultilingualPageEdge(activity, left = rightToLeft, vertical = vertical)
+                            multilingualFolio(activity, 2, after = forwardTap)
+                            val backTap = tapMultilingualPageEdge(activity, left = !rightToLeft, vertical = vertical)
+                            multilingualFolio(activity, 1, after = backTap)
                             show(activity, first, arabic)
                             if (rightToLeft) ", left edge advances and right edge returns"
                             else ", right edge advances and left edge returns"
