@@ -20,3 +20,24 @@ Release 安装回归
 通过独立签名的 Release 仪器运行器复测。服务端实收 Range 从第 512 字节恢复，回归比较完成文件的全部字节，并以原生 EPUB 预览打开。
 PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
 INSTRUMENTATION_CODE: -1
+
+Release 后台网络切换
+同一测试签名 APK，独立 Android 15 Google APIs arm64 手机模拟器。
+应用自身不可调试。使用模拟器的 ADB 读取测试预览和书库数据。
+从原生书源界面发起真实 HTTP 下载，按 Home，服务器送出前 131072 字节。
+关闭 Wi-Fi 并确认蜂窝成为已验证默认网络。三次均在应用活动留在后台时收到 HTTP 206 Range 续传。
+Initial prefix delivered, monitor foreground service active=False
+Validated cellular default; app activity stayed backgrounded
+Background observation 3.2s, Range received=True, monitor=False
+At foreground entry Range received=True
+Initial prefix delivered, monitor foreground service active=True
+Validated cellular default; app activity stayed backgrounded
+Background observation 68.4s, Range received=True, monitor=False
+At foreground entry Range received=True
+Initial prefix delivered, monitor foreground service active=True
+Validated cellular default; app activity stayed backgrounded
+Background observation 54.2s, Range received=True, monitor=False
+At foreground entry Range received=True
+前两轮的预览定位脚本未完成；第三轮在同一已完成任务上从下载队列点「Preview」，看到 Lighthouse / Harbor ledger 正文。
+预览缓存与原始 EPUB 共 264589 字节逐字节一致，SHA-256 250fcf2656ea102db299cefe44a312c369f37a6b803783ddc7503ff600156225，书库仍为 0 本。
+以上时间是模拟器观察值。真机、不同运营商和系统调度时效仍待验收。
