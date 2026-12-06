@@ -1003,6 +1003,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **RD-04 移动端竖排 EPUB 选区翻译。** iOS/iPadOS 的竖排选区显示原生翻译按钮，Android 通过系统选区菜单打开应用翻译面板。两端按正文偏移取值。iPhone 16 Pro 与 iPad Pro 11 英寸模拟器从含注音及组合数字的 WebKit 选区核对正文为「潮汐 12」，并验证已有高亮仍可恢复。Android 14 模拟器长按竖排 EPUB 中的 Chapter，核对翻译面板输入仅为该词，关闭后原页仍可读，未新增高亮。Android 8.0 原生回归、两端 Release 构建和 Android Release lint 通过。该专项未发起模型下载。
 
+**RD-04 Android 竖排选字菜单三语。** Android 15 手机模拟器以当前测试签名的 Release APK，分别用简中、英语、日语界面长按竖排 EPUB 的「Chapter」。三语均使用对应语言的菜单动作，日语经系统溢出菜单进入，翻译框和保存的高亮只包含被选词。[三语 Release 实测](native/tests/android-vertical-selection-locale-2026-12-06.log)
+
 **RD-04 移动端 PDF 选区翻译。** PDF 和使用 PDF 原稿的 AZW4 共用选区操作，已入库和临时预览均可将选中原文交给翻译面板。iPhone 16 Pro 与 iPad Pro 11 英寸模拟器的 PDFKit 测试核对第 2 页所选句子、清除选区及原始文档保持不变，iPhone 共通过 42 项阅读布局回归。Android 14 和 15 模拟器分别用旧版 PDF 文本回退和系统 PDF 文本 API 从原稿选中 marker，核对翻译面板只收到该词，关闭后同一页可继续复制到查找框并保存高亮。Android 8.0 原生回归及 Release lint 通过。本轮验证选区交接，未运行翻译模型。
 
 **RD-04 移动端翻译当前 PDF 页。** 从阅读工具打开翻译时，PDF 和采用 PDF 原稿的 AZW4 优先载入当前页的文字层。扫描页沿用该页保存的 OCR。Android 后台读取当前页，完成时保留用户已经输入的内容。iPhone 和 iPad 模拟器测试核对 PDF 第 2 页原文、排除第 1 页及已有 OCR 干扰。Android 14 和 15 模拟器通过原生翻译面板核对第 2 页只载入本页原文，以及扫描件只载入已保存的 OCR。Android 8.0 和 15 通过原生回归，覆盖有文字、无文字和无效页索引。两端 Release 构建及 Android Release lint 通过。本轮未发起模型翻译。

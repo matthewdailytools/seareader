@@ -1,0 +1,14 @@
+SeaReader Android RD-04 竖排 EPUB 选字菜单，2026-12-06
+应用源码 f8c50449af1d5c26512c969cd68587b9a942cc3e。
+Release APK SHA-256 1014ce35ba2bc43cebf34e174ddbf9c1f6ae375f588ea3eb4e66bad0614f2b9d，一次性测试签名。
+Android 15 Google APIs arm64 独立手机模拟器。使用 mobile-vertical.epub，单页模式。
+以系统应用语言接口依次设为英语、日语和简体中文。临时仪器用例注入长按实际选中 Chapter，分别点击可见的翻译和高亮动作。
+翻译框只接收 Chapter，高亮保存的原文也只包含 Chapter。未执行远程翻译或下载语言模型。
+英语实测 Highlight selection / Translate，日语为 選択範囲をハイライト / 翻訳，简中为 高亮所选文字 / 翻译。
+日语狭窄工具栏把动作放入「その他のオプション」，测试打开该菜单后通过。测试需要读取浮动工具栏所在的可交互系统窗口。
+PASS: en localized vertical EPUB selection menu saved Chapter and passed only Chapter to translation
+INSTRUMENTATION_CODE: -1
+PASS: ja localized vertical EPUB selection menu saved Chapter and passed only Chapter to translation
+INSTRUMENTATION_CODE: -1
+PASS: zh-Hans localized vertical EPUB selection menu saved Chapter and passed only Chapter to translation
+INSTRUMENTATION_CODE: -1
