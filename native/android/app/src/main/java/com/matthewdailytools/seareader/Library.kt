@@ -521,46 +521,53 @@ class Library(
                 }
             }
             val id = digest.digest().joinToString("") { "%02x".format(it) }
-            books().firstOrNull { it.id == id }?.let {
-                if (!file(it).exists()) {
-                    check(stage.renameTo(file(it))) { "无法恢复原书" }
-                    absentThumbnail(it).delete()
+            fun reuseImportedBook(): Book? {
+                val existing = books().firstOrNull { it.id == id } ?: return null
+                if (!file(existing).exists()) {
+                    check(stage.renameTo(file(existing))) { "无法恢复原书" }
+                    absentThumbnail(existing).delete()
                 }
-                return it
+                return existing
             }
+
+            bookTransaction { reuseImportedBook() }?.let { return it }
             val details = preview ?: NativeDocument.open(stage, initialTextPages = 1).use {
                 ImportDetails(it.format, it.title, it.author)
             }
-            // Persist the pagination that produced the preview's saved position.
-            val keepVerticalRuns = preview?.keepVerticalRunsTogether ?: (details.format == "EPUB")
-            val title = details.title ?: name.substringBeforeLast('.', name).trim().ifEmpty { "未命名书籍" }
-            val destination = File(files, id)
-            check(stage.renameTo(destination)) { "无法保存原书" }
-            val now = System.currentTimeMillis()
-            try {
-                writableDatabase.insertOrThrow("books", null, ContentValues().apply {
-                    put("id", id)
-                    put("title", title)
-                    put("format", details.format)
-                    put("imported", now)
-                    put("author", details.author)
-                    put("keep_vertical_runs", if (keepVerticalRuns) 1 else 0)
-                    if (preview != null) {
-                        put("opened", now)
-                        put("page", details.page)
-                        put("source_offset", details.sourceOffset)
-                        put("text_encoding_override", details.encoding)
-                        put("reading_layout_override", details.readingLayout?.name)
-                        details.viewport?.let { put("publication_viewport", it.saveCheckpoint().toString()) }
-                    }
-                })
-            } catch (error: Exception) {
-                destination.delete()
-                throw error
+            return bookTransaction {
+                // Another Library instance may have imported the same bytes during parsing.
+                reuseImportedBook()?.let { return@bookTransaction it }
+                // Persist the pagination that produced the preview's saved position.
+                val keepVerticalRuns = preview?.keepVerticalRunsTogether ?: (details.format == "EPUB")
+                val title = details.title ?: name.substringBeforeLast('.', name).trim().ifEmpty { "未命名书籍" }
+                val destination = File(files, id)
+                check(stage.renameTo(destination)) { "无法保存原书" }
+                val now = System.currentTimeMillis()
+                try {
+                    insertOrThrow("books", null, ContentValues().apply {
+                        put("id", id)
+                        put("title", title)
+                        put("format", details.format)
+                        put("imported", now)
+                        put("author", details.author)
+                        put("keep_vertical_runs", if (keepVerticalRuns) 1 else 0)
+                        if (preview != null) {
+                            put("opened", now)
+                            put("page", details.page)
+                            put("source_offset", details.sourceOffset)
+                            put("text_encoding_override", details.encoding)
+                            put("reading_layout_override", details.readingLayout?.name)
+                            details.viewport?.let { put("publication_viewport", it.saveCheckpoint().toString()) }
+                        }
+                    })
+                } catch (error: Exception) {
+                    destination.delete()
+                    throw error
+                }
+                Book(id, title, details.format, now, if (preview != null) now else 0, details.page,
+                    false, details.author, sourceOffset = details.sourceOffset, textEncodingOverride = details.encoding,
+                    keepVerticalRunsTogether = keepVerticalRuns, readingLayoutOverride = details.readingLayout?.name)
             }
-            return Book(id, title, details.format, now, if (preview != null) now else 0, details.page,
-                false, details.author, sourceOffset = details.sourceOffset, textEncodingOverride = details.encoding,
-                keepVerticalRunsTogether = keepVerticalRuns, readingLayoutOverride = details.readingLayout?.name)
         } finally {
             stage.delete()
         }

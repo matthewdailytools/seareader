@@ -38,10 +38,14 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -1529,7 +1533,29 @@ class LibraryTestRunner : Instrumentation() {
     private fun verifyImportAndResume(name: String, folder: File) {
         val text = "第一章 港口\n" + "海岸潮汐。\n".repeat(500) + "END"
         val book = Library(targetContext, name, folder).use { library ->
-            val imported = library.importBook("潮汐.txt", text.byteInputStream())
+            val workers = Executors.newSingleThreadExecutor()
+            val barrier = CyclicBarrier(2)
+            val bytes = text.toByteArray()
+            fun input() = object : ByteArrayInputStream(bytes) {
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    val count = super.read(buffer, offset, length)
+                    if (count == -1) barrier.await(10, TimeUnit.SECONDS)
+                    return count
+                }
+            }
+            library.writableDatabase
+            val imported = try {
+                val other = workers.submit<Book> {
+                    Library(targetContext, name, folder).use { it.importBook("潮汐.txt", input()) }
+                }
+                library.importBook("潮汐.txt", input()).also {
+                    check(other.get(10, TimeUnit.SECONDS) == it)
+                    check(library.file(it).readBytes().contentEquals(bytes))
+                }
+            } finally {
+                workers.shutdownNow()
+                workers.awaitTermination(10, TimeUnit.SECONDS)
+            }
             val duplicate = library.importBook("改名.txt", text.byteInputStream())
             check(duplicate.id == imported.id)
             check(library.books().single().title == "潮汐")
