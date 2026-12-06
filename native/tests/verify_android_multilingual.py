@@ -45,7 +45,7 @@ def prepare_project(work, *, direction_variants=False):
     samples = app / "src/androidTest/assets/multilingual"
     command = [sys.executable, "-B", str(ROOT / "native/tests/FormatFeed/multilingual_fixtures.py"), str(samples)]
     if direction_variants:
-        command.append("--direction-variants")
+        command.extend(["--direction-variants", "--mixed-default-direction"])
     run(*command)
     return android, {file.name for file in samples.iterdir() if file.suffix in (".txt", ".epub")}
 
@@ -429,8 +429,10 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 raise RuntimeError(f"{key} did not pass every sample exactly once")
             if direction_only or horizontal_selection:
                 selection = re.findall(r"^PASS: (\S+) .*selection dismissed before page turn$", output, re.MULTILINE)
-                if sorted(selection) != sorted(samples):
+                if sorted(selection) != sorted(samples - {"ja-mixed-default.epub"}):
                     raise RuntimeError(f"{key} did not pass selection dismissal on both samples")
+                if direction_only and "PASS: ja-mixed-default.epub chapter direction matched both page edges" not in output:
+                    raise RuntimeError(f"{key} did not follow the implicit vertical chapter direction")
             if key == "tablet" and mode == "all":
                 output = instrument(adb, "-e", "fixed_authored_spreads_only", "true")
                 if "PASS: authored RTL cover" not in output:
@@ -459,7 +461,7 @@ def main():
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
     modes.add_argument("--large-text-only", action="store_true",
                        help="Verify system import and cold reopen at 200% for English, Big5, and Arabic")
-    modes.add_argument("--direction-only", action="store_true", help="Verify both vertical EPUBs with LTR spines")
+    modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
     modes.add_argument("--horizontal-selection-only", action="store_true",
                        help="Verify native selection and page edges in English TXT and Arabic EPUB")
     modes.add_argument("--native-only", action="store_true", help="Run the general native instrumentation suite")
@@ -496,10 +498,10 @@ def main():
         avds.mkdir()
         env = dict(os.environ, ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk), ANDROID_AVD_HOME=str(avds))
         android, samples = prepare_project(work, direction_variants=args.direction_only)
-        if len(samples) != (14 if args.direction_only else 12):
+        if len(samples) != (15 if args.direction_only else 12):
             raise RuntimeError("Unexpected number of multilingual sample files")
         if args.direction_only:
-            samples = {name for name in samples if name.endswith("-ltr.epub")}
+            samples = {name for name in samples if name.endswith("-ltr.epub") or name == "ja-mixed-default.epub"}
         if args.horizontal_selection_only:
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None

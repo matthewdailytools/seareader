@@ -199,3 +199,26 @@ Android 15 full multilingual matrix: 12/12, including native Arabic swipe and Ja
 Release APK 71c2476d8ef614302ac8e9ea73d4634c0fc73dd9b729c6b5ead03cc93bb6460b; 16 KB zipalign verification passed.
 Release AAB fcce6288fbe0f203da13c326ce9c9b1387b518942bc0d030410340e813f186be; ZIP integrity passed.
 Release lint: 0 errors, 113 warnings.
+
+2026-12-07 Android EPUB implicit spine and mixed writing modes
+Same ja-mixed-default.epub as Apple mobile: horizontal chapter one, vertical-rl chapter two, no authored page-progression-direction.
+python3 -B native/tests/verify_android_multilingual.py --direction-only --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+Repeat with --device api26 for the minimum supported version.
+Release APK SHA-256 71c2476d8ef614302ac8e9ea73d4634c0fc73dd9b729c6b5ead03cc93bb6460b
+Testing phone android-35
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-mixed-default.epub chapter direction matched both page edges, folio 6→7→6 of 12
+INSTRUMENTATION_CODE: -1
+Testing tablet android-34
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-mixed-default.epub chapter direction matched both page edges, folio 4→5→4 of 5
+INSTRUMENTATION_CODE: -1
+Release APK SHA-256 71c2476d8ef614302ac8e9ea73d4634c0fc73dd9b729c6b5ead03cc93bb6460b
+Testing api26 android-26
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-mixed-default.epub chapter direction matched both page edges, folio 9→10→9 of 16
+INSTRUMENTATION_CODE: -1
+Single-page mode: entered the vertical chapter via the table of contents, tapped left to advance, tapped right to return, and verified the opening text and same original folio. Both explicit-LTR vertical books passed the selection and direction regression on all three profiles.
