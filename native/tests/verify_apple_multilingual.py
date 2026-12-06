@@ -90,10 +90,14 @@ def verify_device(device, label, app, test_plan, samples, work):
                   "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                   "-resultBundlePath", str(work / f"{device}.xcresult")],
                  log, label=label)
-    passes = re.findall(r"^APPLE_MULTILINGUAL_PASS (\S+)", log.read_text(), re.MULTILINE)
+    output = log.read_text()
+    passes = re.findall(r"^APPLE_MULTILINGUAL_PASS (\S+)", output, re.MULTILINE)
     if sorted(passes) != sorted(sample.name for sample in samples):
         raise RuntimeError(f"{label} did not report one pass for each imported sample")
-    print(f"{label} passed all {len(passes)} Release reading sessions", flush=True)
+    highlights = re.findall(r"^APPLE_MULTILINGUAL_HIGHLIGHT_PASS (\S+)", output, re.MULTILINE)
+    if sorted(highlights) != ["EPUB", "TXT"]:
+        raise RuntimeError(f"{label} did not pass both localized highlighting scenarios")
+    print(f"{label} passed {len(passes)} reading sessions and both highlighting scenarios", flush=True)
 
 
 def main():

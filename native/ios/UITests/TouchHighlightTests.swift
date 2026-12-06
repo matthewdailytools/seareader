@@ -1,0 +1,69 @@
+import UIKit
+import XCTest
+
+final class TouchHighlightTests: XCTestCase {
+    func testTXTSelectionPersistsAndDeletes() {
+        verifySelection(title: "en", format: "TXT")
+    }
+
+    func testEPUBSelectionPersistsAndDeletes() {
+        verifySelection(title: "Harbor Reading Log", format: "EPUB")
+    }
+
+    private func verifySelection(title: String, format: String) {
+        continueAfterFailure = false
+        let japanese = UIDevice.current.userInterfaceIdiom == .pad
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", japanese ? "(ja)" : "(en)", "-resumeOnLaunch", "NO",
+                               "-mobileReaderLayout", "单页"]
+        let word = "Chapter"
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 10), app.debugDescription, file: file, line: line)
+            element.tap()
+        }
+        func openBook() {
+            app.launch()
+            tap(app.buttons[japanese ? "ライブラリ" : "Library"].firstMatch)
+            let match = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, format)
+            let book = app.buttons.matching(match).firstMatch
+            for _ in 0..<7 where !book.isHittable { app.swipeUp() }
+            tap(book)
+            XCTAssertTrue(app.buttons[japanese ? "読書の進捗" : "Reading Progress"].waitForExistence(timeout: 15))
+        }
+        func openAnnotations() {
+            tap(app.buttons[japanese ? "読書ツール" : "Reading Tools"].firstMatch)
+            tap(app.buttons[japanese ? "注釈" : "Annotations"].firstMatch)
+        }
+
+        openBook()
+        let match = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", word, word)
+        let body = app.textViews.matching(match).firstMatch
+        XCTAssertTrue(body.waitForExistence(timeout: 15), app.debugDescription)
+        let firstWord = body.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 12))
+        firstWord.press(forDuration: 1)
+        let highlight = app.menuItems[japanese ? "選択範囲をハイライト" : "Highlight Selection"].firstMatch
+        for _ in 0..<3 where !highlight.waitForExistence(timeout: 2) {
+            let forward = app.buttons.matching(NSPredicate(format: "label IN %@", ["Forward", "Next", "前进", "進む"])).firstMatch
+            if !forward.exists { break }
+            forward.tap()
+        }
+        tap(highlight)
+
+        openAnnotations()
+        let quote = app.buttons[word].firstMatch
+        XCTAssertTrue(quote.waitForExistence(timeout: 10), app.debugDescription)
+        app.terminate()
+        openBook()
+        openAnnotations()
+        XCTAssertTrue(quote.waitForExistence(timeout: 10), app.debugDescription)
+        quote.swipeLeft(velocity: .slow)
+        tap(app.buttons[japanese ? "削除" : "Delete"].firstMatch)
+        XCTAssertTrue(quote.waitForNonExistence(timeout: 10), app.debugDescription)
+        app.terminate()
+        openBook()
+        openAnnotations()
+        XCTAssertFalse(quote.exists, app.debugDescription)
+        print("APPLE_MULTILINGUAL_HIGHLIGHT_PASS \(format) locale=\(japanese ? "ja" : "en") selected, saved, reopened, deleted, reopened")
+    }
+}

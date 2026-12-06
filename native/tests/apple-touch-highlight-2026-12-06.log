@@ -16,3 +16,14 @@ ZIP 和 IPA 共含相同的 18 个应用文件，完整性验证及逐文件 SHA
 fd3541f9dc976b527ddac2e6ba92fa6c0d6ccbb0220c13272a2a150990a26660  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 c069fecbd7aabc8742fb564e2123bf1b70ebffff80b3a67fc7b68827a5de906b  native/ios/build/SeaReader-unsigned.ipa
 现场签名安装和真机仍待验收。
+
+Release 模拟器复跑
+应用源码 571177661f3c237711281d7a2c35196bb8d506e6。
+仓库入口 python3 -B native/tests/verify_apple_multilingual.py。
+iOS/iPadOS 18.1 arm64，Release 模拟器应用，每台十二份多语言阅读和两份原生触屏高亮场景。
+iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=en selected, saved, reopened, deleted, reopened
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=ja selected, saved, reopened, deleted, reopened
+iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=en selected, saved, reopened, deleted, reopened
+iPhone 16 Pro passed 12 reading sessions and both highlighting scenarios
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
+iPad Pro 11-inch (M4) passed 12 reading sessions and both highlighting scenarios
