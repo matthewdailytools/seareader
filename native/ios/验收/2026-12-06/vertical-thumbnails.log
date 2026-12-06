@@ -1,0 +1,19 @@
+Debug · arm64 simulator · 18.1
+Sample: mobile-measured-vertical-rtl.epub from shared FormatFeed fixtures.
+Native UI harness used an isolated app bundle and library. Screenshots confirmed painted Japanese text columns.
+
+iPhone 16 Pro
+VERTICAL_THUMBNAILS_PASS origin=第 1 页，共 25 页，原书 8，Right columns destination=第 3 页，共 25 页，原书 8，Right columns
+** TEST EXECUTE SUCCEEDED **
+
+iPad Pro 11-inch (M4)
+VERTICAL_THUMBNAILS_PASS origin=第 1–2 页，共 17 页，原书 8，Right columns destination=第 3–4 页，共 17 页，原书 8，Right columns
+** TEST EXECUTE SUCCEEDED **
+
+iPhone focused XCTest
+Test Case '-[SeaReaderTests.MobileLayoutTests testFixedEPUBThumbnailsRenderBothAuthoredPages]' passed (1.627 seconds).
+Test Case '-[SeaReaderTests.MobileVerticalPaginationTests testBreaksPreserveComposedCharactersAndAtomicAnnotations]' passed (0.017 seconds).
+Test Case '-[SeaReaderTests.MobileVerticalPaginationTests testMeasuredVerticalLeafPaintKeepsItsTopMarginWithUprightDigits]' passed (2.105 seconds).
+Test Case '-[SeaReaderTests.MobileVerticalPaginationTests testMixedEPUBUsesNativeGeometryAndOneCanonicalIndex]' passed (5.633 seconds).
+Test Case '-[SeaReaderTests.MobileVerticalPaginationTests testWebKitTimeoutIgnoresLateCompletion]' passed (0.032 seconds).
+** TEST EXECUTE SUCCEEDED **

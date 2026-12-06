@@ -3320,11 +3320,15 @@ struct MobileReader: View {
                                     }
                                 }
                                 if settled, !authoredScrolling, let measured = measuredTextLayout,
-                                   !isScrolling, pages.measuredVerticalChapters.isEmpty,
-                                   pages.entries.allSatisfy({ pages.measuredChapters.contains($0.chapter) }) {
+                                   !isScrolling,
+                                   pages.entries.allSatisfy({ pages.measuredChapters.contains($0.chapter) ||
+                                       pages.measuredVerticalChapters.contains($0.chapter) }) {
                                     NavigationLink("页面缩略图") {
                                         MobilePageThumbnails(document: document, count: pages.entries.count,
                                                              selected: position, textPageSize: measured.leafSize,
+                                                             verticalTextPage: { index in
+                                            pages.measuredVerticalChapters.contains(pages.entries[index].chapter)
+                                        },
                                                              textPage: { index in
                                             AnyView(leaf(index, document: document, pages: pages,
                                                          verticalHeight: measured.leafSize.height, layout: .single,
@@ -3912,18 +3916,23 @@ struct MobileReader: View {
                                               anchorOffset: viewport == nil && index == position && sourceAnchor?.chapter == entry.chapter
                                                   ? sourceAnchor?.offset : nil,
                                               searchRange: activeTextMatch?.range(in: entry), viewport: viewport)
-                MobileVerticalEPUBLeaf(document: document, page: page, dataStore: verticalDataStore, onLink: openInlineLink,
-                                       onTurn: layout == .continuous || viewport != nil ? nil
-                                           : { move($0, layout: layout, finishAtBoundary: true) },
-                                       onSourceOffset: index == position && viewport == nil ? { offset in
-                                           saveVerticalOffset(offset, index: index, entry: entry, document: document)
-                                       } : nil,
-                                       onHighlight: item.book == nil ? nil : { range in
-                                           storeHighlight(page: entry, range: range, text: text)
-                                       }, onTranslate: translateSelection)
-                    .frame(height: viewport?.height ?? max(1, verticalHeight))
-                    // WebKit can retain the fallback columns' paint geometry when the viewport becomes measurable.
-                    .id(VerticalLeafIdentity(revision: verticalPresentationRevision, isMeasured: viewport != nil))
+                if thumbnail {
+                    MobileVerticalEPUBView(document: document, page: page, dataStore: verticalDataStore, onLink: { _ in })
+                        .frame(height: viewport?.height)
+                } else {
+                    MobileVerticalEPUBLeaf(document: document, page: page, dataStore: verticalDataStore, onLink: openInlineLink,
+                                           onTurn: layout == .continuous || viewport != nil ? nil
+                                               : { move($0, layout: layout, finishAtBoundary: true) },
+                                           onSourceOffset: index == position && viewport == nil ? { offset in
+                                               saveVerticalOffset(offset, index: index, entry: entry, document: document)
+                                           } : nil,
+                                           onHighlight: item.book == nil ? nil : { range in
+                                               storeHighlight(page: entry, range: range, text: text)
+                                           }, onTranslate: translateSelection)
+                        .frame(height: viewport?.height ?? max(1, verticalHeight))
+                        // WebKit can retain the fallback columns' paint geometry when the viewport becomes measurable.
+                        .id(VerticalLeafIdentity(revision: verticalPresentationRevision, isMeasured: viewport != nil))
+                }
             }
         } else {
             let entry = pages.entries[index]
@@ -4913,6 +4922,7 @@ struct MobilePageThumbnails: View {
     let selected: Int
     let onSelect: (Int) -> Void
     private let textPageSize: CGSize?
+    private let verticalTextPage: ((Int) -> Bool)?
     private let textPage: ((Int) -> AnyView)?
     @State private var renderer: Renderer
     @State private var websiteDataStore: WKWebsiteDataStore?
@@ -4920,13 +4930,15 @@ struct MobilePageThumbnails: View {
     @Namespace private var viewportSpace
 
     init(document: ReaderDocument, count: Int, selected: Int,
-         textPageSize: CGSize? = nil, textPage: ((Int) -> AnyView)? = nil,
+         textPageSize: CGSize? = nil, verticalTextPage: ((Int) -> Bool)? = nil,
+         textPage: ((Int) -> AnyView)? = nil,
          onSelect: @escaping (Int) -> Void) {
         self.document = document
         self.count = count
         self.selected = selected
         self.onSelect = onSelect
         self.textPageSize = textPageSize
+        self.verticalTextPage = verticalTextPage
         self.textPage = textPage
         _renderer = State(initialValue: Renderer(document: document))
         _websiteDataStore = State(initialValue: document.format == .epub && document.fixedLayout ? .nonPersistent() : nil)
@@ -4941,6 +4953,7 @@ struct MobilePageThumbnails: View {
                             ThumbnailTile(document: document, renderer: renderer, index: index, selectedIndex: selected,
                                           viewportSpace: viewportSpace, viewportSize: viewport.size,
                                           websiteDataStore: websiteDataStore, textPageSize: textPageSize,
+                                          verticalTextPage: verticalTextPage?(index) == true,
                                           textPage: textPage) {
                                 onSelect(index)
                             }
@@ -4994,6 +5007,7 @@ struct MobilePageThumbnails: View {
         let viewportSize: CGSize
         let websiteDataStore: WKWebsiteDataStore?
         let textPageSize: CGSize?
+        let verticalTextPage: Bool
         let textPage: ((Int) -> AnyView)?
         let action: () -> Void
         @State private var image: CGImage?
@@ -5005,6 +5019,8 @@ struct MobilePageThumbnails: View {
 
         private var usesPublicationPage: Bool { document.format == .epub && document.fixedPages.indices.contains(index) }
 
+        private var usesWebPreview: Bool { usesPublicationPage || verticalTextPage }
+
         var body: some View {
             Button(action: action) {
                 VStack(spacing: 7) {
@@ -5013,12 +5029,14 @@ struct MobilePageThumbnails: View {
                         if let size = textPageSize, let textPage {
                             GeometryReader { frame in
                                 let scale = min(frame.size.width / size.width, frame.size.height / size.height, 1)
-                                textPage(index)
-                                    .frame(width: size.width, height: size.height, alignment: .topLeading)
-                                    .background(.background)
-                                    .clipped()
-                                    .scaleEffect(scale)
-                                    .position(x: frame.size.width / 2, y: frame.size.height / 2)
+                                if !verticalTextPage || (visible && publicationReadyToMount) {
+                                    textPage(index)
+                                        .frame(width: size.width, height: size.height, alignment: .topLeading)
+                                        .background(.background)
+                                        .clipped()
+                                        .scaleEffect(scale)
+                                        .position(x: frame.size.width / 2, y: frame.size.height / 2)
+                                }
                             }
                             .padding(5)
                             .allowsHitTesting(false)
@@ -5056,7 +5074,7 @@ struct MobilePageThumbnails: View {
             .accessibilityLabel("第 \(index + 1) 页")
             .accessibilityAddTraits(selected ? .isSelected : [])
             .background {
-                if usesPublicationPage {
+                if usesWebPreview {
                     GeometryReader { tile in
                         let isInViewport = tile.frame(in: .named(viewportSpace))
                             .intersects(CGRect(origin: .zero, size: viewportSize))
@@ -5071,7 +5089,7 @@ struct MobilePageThumbnails: View {
                 publicationReadyToMount = false
             }
             .task(id: visible) {
-                guard usesPublicationPage, visible else {
+                guard usesWebPreview, visible else {
                     publicationReadyToMount = false
                     return
                 }

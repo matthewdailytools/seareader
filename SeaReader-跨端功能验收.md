@@ -70,8 +70,13 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 ### iOS/iPadOS 横排正文缩略图（2026-12-06）
 
-- **RD-02**。TXT 和横排流式 EPUB 完成原生分页后，可从「阅读进度」打开「页面缩略图」。网格缩绘当前字号、纸色和页尺寸下的实际正文及 EPUB 插图。「返回原位」恢复跳转前的原文锚点。竖排、连续滚动和采用原书混合滚动章的 EPUB 仍使用各自的阅读定位入口。
+- **RD-02**。TXT 和横排流式 EPUB 完成原生分页后，可从「阅读进度」打开「页面缩略图」。网格缩绘当前字号、纸色和页尺寸下的实际正文及 EPUB 插图。「返回原位」恢复跳转前的原文锚点。连续滚动和采用原书混合滚动章的 EPUB 仍使用各自的阅读定位入口。
 - 在 iPhone 16 Pro（iOS 18.1）及 iPad Pro 11 英寸 M4（iPadOS 18.1）模拟器中，用中英混排 TXT 与含插图的横排 EPUB 执行原生界面测试。iPhone 从第 1 页跳到第 3 页并返回，iPad 从第 1–2 页跳到第 3–4 页并返回。[iPhone 验收记录](native/ios/验收/2026-12-06/iPhone/flow-text-thumbnails.log) · [iPad 验收记录](native/ios/验收/2026-12-06/iPad/flow-text-thumbnails.log) · [iPad EPUB 缩略图](native/ios/验收/2026-12-06/iPad/flow-epub-thumbnails.png)
+
+### iOS/iPadOS 日文竖排 EPUB 缩略图（2026-12-06）
+
+- **RD-02**。当 EPUB 的正文都已按设备尺寸分页时，包含横排和竖排章节的书共用同一缩略图网格。竖排缩略图按正文 WebKit 版面绘制，只在可见范围内加载，点按后通过设备页对应的原文锚点跳转。
+- iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 模拟器用右起翻页的日文 EPUB 样书验证，截图确认网格绘制了实际竖排字列。iPhone 从第 1 页跳到第 3 页，再恢复第 1 页。iPad 从第 1–2 页跳到第 3–4 页，再恢复第 1–2 页。混排分页与固定版 EPUB 缩略图等五项原生回归通过。[验收日志](native/ios/验收/2026-12-06/vertical-thumbnails.log) · [iPhone 缩略图](native/ios/验收/2026-12-06/iPhone/vertical-epub-thumbnails.png) · [iPad 缩略图](native/ios/验收/2026-12-06/iPad/vertical-epub-thumbnails.png)
 
 ### 竖排与混排 EPUB 设备分页（2026-12-06）
 
