@@ -2021,6 +2021,30 @@ class LibraryTestRunner : Instrumentation() {
         return ", RTL through shell input"
     }
 
+    private fun tapMultilingualPageEdge(activity: Activity, left: Boolean, vertical: Boolean) {
+        if (vertical) {
+            waitForReaderView(activity) { view ->
+                val web = view as? android.webkit.WebView ?: return@waitForReaderView null
+                val ready = web.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
+                web.takeIf { ready.invoke(it) == true }
+            }
+        }
+        var x = 0
+        var y = 0
+        runOnMainSync {
+            val content = MainActivity::class.java.getDeclaredField("readerBody").apply { isAccessible = true }
+                .get(activity) as View
+            val origin = IntArray(2).also(content::getLocationOnScreen)
+            val inset = (14 * content.resources.displayMetrics.density).toInt()
+            x = origin[0] + if (left) inset else content.width - inset
+            y = origin[1] + content.height / 2
+        }
+        val command = uiAutomation.executeShellCommand("input touchscreen tap $x $y")
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(command).use {
+            check(it.bufferedReader().readText().isBlank())
+        }
+    }
+
     private fun traceArabicOsSwipe(activity: Activity, left: Int, right: Int, y: Int): String {
         val events = mutableListOf<String>()
         lateinit var previous: Window.Callback
@@ -2109,6 +2133,14 @@ class LibraryTestRunner : Instrumentation() {
                         }
                         val initial = multilingualFolio(activity, 1)
                         val alignment = show(activity, first, arabic)
+                        val edgeTap = if (epub && (vertical || arabic)) {
+                            tapMultilingualPageEdge(activity, left = true, vertical = vertical)
+                            multilingualFolio(activity, 2)
+                            tapMultilingualPageEdge(activity, left = false, vertical = vertical)
+                            multilingualFolio(activity, 1)
+                            show(activity, first, arabic)
+                            ", left edge advances and right edge returns"
+                        } else ""
                         val swipe = if (epub && arabic) swipeArabicEpubForward(activity) else {
                             clickMultilingualControl(activity, R.string.next_page)
                             ""
@@ -2189,7 +2221,8 @@ class LibraryTestRunner : Instrumentation() {
                             val direction = if (vertical) "vertical ruby/upright" else if (arabic) "RTL with embedded Latin" else "horizontal"
                             val keyboard = if (requireFolioKeyboard) ", opened and dismissed system keypad" else ""
                             report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${resumed.second}, rendered ending and returned to source$keyboard" +
-                                (if (explicitBig5) ", manual GB18030→Big5 preserved source offset ${saved.sourceOffset}" else "") + alignment + swipe
+                                (if (explicitBig5) ", manual GB18030→Big5 preserved source offset ${saved.sourceOffset}" else "") +
+                                alignment + edgeTap + swipe
                         } finally {
                             runOnMainSync { reopened.finish() }
                             waitForIdleSync()

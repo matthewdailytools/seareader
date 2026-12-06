@@ -866,17 +866,19 @@ class MainActivity : Activity() {
                 guideGrip?.let { !containsTouch(it, event, 0) } != false) {
                 val rect = Rect()
                 body.getGlobalVisibleRect(rect)
-                val edge = pageEdgeTurn(event.rawX - rect.left, rect.width().toFloat(), dp(24).toFloat(),
-                    doc.rightToLeft, preferences.getBoolean("reader_both_edges_advance", false))
                 val fraction = (event.rawX - rect.left) / rect.width().coerceAtLeast(1)
                 val leaf = verticalLeaf(body)
                 val rightToLeft = (doc as? Epub)?.pageProgressionRightToLeft ?: leaf?.rightToLeft ?: doc.rightToLeft
                 val canPanLeft = leaf?.canPanColumns(-1) == true
                 val canPanRight = leaf?.canPanColumns(1) == true
+                val edge = if (paging && (leaf == null || !canPanLeft && !canPanRight && leaf.allowsEdgeTap)) {
+                    pageEdgeTurn(event.rawX - rect.left, rect.width().toFloat(), dp(24).toFloat(),
+                        rightToLeft, preferences.getBoolean("reader_both_edges_advance", false))
+                } else null
                 // A swipe at the wrong end of a scrollable column range must not skip the remaining text.
                 val scrollOnly = leaf != null && (leaf.rightToLeft != rightToLeft && (canPanLeft || canPanRight))
                 if (leaf != null && (!leaf.readyForPageTurn || scrollOnly)) null else ReaderSwipe(
-                    event.rawX, event.rawY, event.eventTime, edge.takeIf { paging && leaf == null },
+                    event.rawX, event.rawY, event.eventTime, edge,
                     rightToLeft, canPanLeft, canPanRight,
                     leaf == null && fraction in 0.33f..0.67f
                 )
@@ -4255,6 +4257,9 @@ class MainActivity : Activity() {
         var readyForPageTurn = false
             private set
 
+        private var selectionActive = false
+        val allowsEdgeTap: Boolean get() = !authoredScroll && !selectionActive
+
         var onSourceOffset: ((Int) -> Unit)? = null
         var onHighlight: ((Int, Int) -> Unit)? = null
         var onTranslate: ((Int, Int) -> Unit)? = null
@@ -4286,6 +4291,7 @@ class MainActivity : Activity() {
                         menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                             .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                     }
+                    selectionActive = true
                     return true
                 }
 
@@ -4309,7 +4315,10 @@ class MainActivity : Activity() {
                     return true
                 }
 
-                override fun onDestroyActionMode(mode: ActionMode) = callback.onDestroyActionMode(mode)
+                override fun onDestroyActionMode(mode: ActionMode) {
+                    selectionActive = false
+                    callback.onDestroyActionMode(mode)
+                }
 
                 override fun onGetContentRect(mode: ActionMode, view: View, outRect: Rect) {
                     if (callback is ActionMode.Callback2) callback.onGetContentRect(mode, view, outRect)

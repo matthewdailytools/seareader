@@ -113,3 +113,18 @@ COLD PASS ja-vertical.txt 20 / 20 ending=日本語の読み終わり。
 COLD PASS ja-vertical.epub 16 / 16 ending=日本語の読み終わり。
 COLD PASS ar-rtl.txt 25 / 25 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 20 / 20 ending=خاتمة سجل الميناء.
+
+日文竖排与阿拉伯文 EPUB 页缘触控（2026-12-07）
+应用 APK SHA-256 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905。
+修复前 Android 15 点左缘时日文竖排未翻至第 2 页，阿拉伯文 EPUB 同一测试通过。
+修复后对无需横向滚动的竖排分页启用页缘翻页。存在可继续滚动的列、书内滚动布局及选中文字时，竖排视图保留自己的交互。
+Android 8.0、15 手机和 Android 14 平板模拟器用单页布局实际注入系统触摸，点左缘前进、右缘返回，再核对开篇正文。三台设备各通过十二份样书，平板另通过固定版右起 EPUB 的双页与旋转。
+Testing phone android-35
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, left edge advances and right edge returns
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns
+Testing tablet android-34
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, left edge advances and right edge returns
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, left edge advances and right edge returns
+Testing api26 android-26
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, left edge advances and right edge returns
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns
