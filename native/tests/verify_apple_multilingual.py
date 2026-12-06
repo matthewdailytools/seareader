@@ -81,7 +81,7 @@ def import_samples(device, app, samples):
     sim("terminate", device, BUNDLE_ID)
 
 
-def verify_device(device, label, app, test_plan, samples, work, highlights_only, directory_only):
+def verify_device(device, label, app, test_plan, samples, work, highlights_only, directory_only, big5_only):
     sim("bootstatus", device, "-b")
     import_samples(device, app, samples)
     print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
@@ -95,8 +95,20 @@ def verify_device(device, label, app, test_plan, samples, work, highlights_only,
         command.append("-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testPrintedDirectoryJumpsToBody")
     else:
         command.append("-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testPrintedDirectoryJumpsToBody")
+    big5_test = "SeaReaderMultilingualUITests/MultilingualReadingTests/testBig5ManualEncodingSurvivesColdReopen"
+    command.append(f"-{'only' if big5_only else 'skip'}-testing:{big5_test}")
     recorded_run(command, log, label=label)
     output = log.read_text()
+    if big5_only:
+        if not re.search(r"^APPLE_MULTILINGUAL_BIG5_PASS folio=.+$", output, re.MULTILINE):
+            raise RuntimeError(f"{label} did not pass Big5 cold reopen")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        digest = hashlib.sha256(samples[0].read_bytes()).hexdigest()
+        book, = [row for row in json.loads((shelf / "library.json").read_text())["books"] if row["id"] == digest]
+        if book.get("textEncodingOverride") != "big5" or not book.get("sourcePosition"):
+            raise RuntimeError(f"{label} did not retain the selected Big5 encoding and source anchor")
+        print(f"{label} persisted big5 and source anchor {book['sourcePosition']}", flush=True)
+        return
     if directory_only:
         directories = re.findall(r"^APPLE_MULTILINGUAL_DIRECTORY_PASS (\S+)", output, re.MULTILINE)
         if sorted(directories) != sorted(sample.name for sample in samples):
@@ -122,6 +134,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--highlights-only", action="store_true")
     modes.add_argument("--directory-only", action="store_true")
+    modes.add_argument("--big5-only", action="store_true")
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
 
@@ -133,6 +146,8 @@ def main():
             raise RuntimeError("Expected twelve multilingual sample files")
         if args.highlights_only:
             samples = [sample for sample in samples if sample.stem == "en"]
+        if args.big5_only:
+            samples = [fixtures / "zh-hant-big5.txt"]
         if args.directory_only:
             source = fixtures / "printed-directory.txt"
             bridge = "本文をここから読む。📖\r\n" * 120
@@ -172,7 +187,7 @@ def main():
             app = products / "Release-iphonesimulator/SeaReader.app"
             with ThreadPoolExecutor(max_workers=len(devices)) as workers:
                 runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work,
-                                       args.highlights_only, args.directory_only)
+                                       args.highlights_only, args.directory_only, args.big5_only)
                         for device, label in devices.items()]
                 for run in runs:
                     run.result()

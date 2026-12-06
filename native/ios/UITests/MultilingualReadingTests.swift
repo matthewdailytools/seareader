@@ -10,6 +10,81 @@ final class MultilingualReadingTests: XCTestCase {
         let last: String
     }
 
+    func testBig5ManualEncodingSurvivesColdReopen() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
+                               "-mobileReaderLayout", UIDevice.current.userInterfaceIdiom == .pad ? "双页" : "单页"]
+        app.launch()
+        let progress = app.buttons["阅读进度"].firstMatch
+        let big5 = "Big5 繁体中文"
+        let gb18030 = "GB18030 简体中文"
+        let ending = "繁體中文舊編碼終點。"
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), element.debugDescription, file: file, line: line)
+            element.tap()
+        }
+        func waitFor(_ predicate: @escaping () -> Bool, message: String) {
+            let test = NSPredicate { _, _ in predicate() }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: test, object: nil)], timeout: 20),
+                           .completed, message)
+        }
+        func status() -> String { progress.value as? String ?? "" }
+        func body(_ marker: String) -> XCUIElement {
+            app.textViews.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker)).firstMatch
+        }
+        func openBook() {
+            tap(app.buttons["书库"].firstMatch)
+            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                 "zh-hant-big5", "TXT")).firstMatch)
+            waitFor({ status().contains("，共 ") }, message: "The reader did not finish paginating")
+        }
+        func layout() {
+            if !app.buttons["排版"].firstMatch.exists { tap(app.buttons["阅读工具"].firstMatch) }
+            tap(app.buttons["排版"].firstMatch)
+        }
+        func choose(_ encoding: String) {
+            layout()
+            let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "文本编码")).firstMatch
+            XCTAssertTrue(picker.waitForExistence(timeout: 15), app.debugDescription)
+            for _ in 0..<3 where !picker.isHittable { app.swipeUp() }
+            tap(picker)
+            tap(app.buttons[encoding].firstMatch)
+            let done = app.buttons["完成"].firstMatch
+            waitFor({ done.exists && done.isEnabled }, message: "Encoding change did not finish")
+            tap(done)
+        }
+
+        openBook()
+        XCTAssertTrue(body("繁體中文舊編碼起點。").waitForExistence(timeout: 15))
+        let initial = status()
+        let count = try XCTUnwrap(initial.range(of: #"共 [0-9]+ 页"#, options: .regularExpression))
+        tap(progress)
+        let field = app.textFields["页码"].firstMatch
+        tap(field)
+        let existing = try XCTUnwrap(field.value as? String)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) +
+                       initial[count].filter(\.isNumber))
+        tap(app.buttons["前往"].firstMatch)
+        XCTAssertTrue(body(ending).waitForExistence(timeout: 15))
+        let expected = status()
+        XCTAssertNotEqual(expected, initial)
+
+        choose(gb18030)
+        waitFor({ !body(ending).exists }, message: "GB18030 still showed the Big5 marker")
+        choose(big5)
+        XCTAssertTrue(body(ending).waitForExistence(timeout: 15))
+        waitFor({ status() == expected }, message: "Big5 did not restore the original folio")
+
+        app.terminate()
+        app.launch()
+        openBook()
+        XCTAssertTrue(body(ending).waitForExistence(timeout: 15))
+        waitFor({ status() == expected }, message: "Cold reopen did not restore the original folio")
+        print("APPLE_MULTILINGUAL_BIG5_PASS folio=\(expected)")
+    }
+
     func testPrintedDirectoryJumpsToBody() {
         continueAfterFailure = false
         let app = XCUIApplication()

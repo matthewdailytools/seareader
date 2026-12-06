@@ -128,3 +128,12 @@ python3 -B native/tests/verify_apple_multilingual.py --directory-only --runtime 
 iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTORY_PASS printed-directory.txt
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTORY_PASS printed-directory.txt
 本轮模拟器、样书和构建目录已清理。真机仍待验收。
+
+Big5 手动改码与冷启动专项（2026-12-07）
+应用源码 c7cf22bfe91d40fe6c35834fad81879e3096ada8。iOS/iPadOS 26.4，iPhone 16 Pro 单页及 iPad Pro 11 英寸 M4 双页 Release。
+python3 -B native/tests/verify_apple_multilingual.py --big5-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4
+系统文件入口导入无 BOM 的 Big5 TXT 并校验入库字节。自动识别时开篇正文可见；跳到末页，改为 GB18030 时正确末段消失，改回 Big5 后重新出现并恢复同一末页。
+每台设备从末页结束进程，经书库重开，均核对末段、页码和第二章标签。书库文件分别保留手选 big5 与原文位置。
+iPhone 16 Pro：第 16／16 页，UTF-16 偏移 3281。
+iPad Pro 11 英寸 M4：第 9–10／10 页，UTF-16 偏移 3112。
+本轮临时模拟器和构建已清理。实体设备待验收。
