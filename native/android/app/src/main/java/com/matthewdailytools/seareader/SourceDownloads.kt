@@ -111,6 +111,18 @@ internal class SourceDownloads(context: Context) {
             state.rejection, stored.optBoolean("wifiOnly"), state.pause, cleanupDeferred || state.needsCleanup)
     }.sortedByDescending { it.queueOrder }
 
+    data class Snapshot(val records: List<Download>, val needsMonitoring: Boolean)
+
+    fun snapshot(): Snapshot = synchronized(entries) {
+        val records = records()
+        val pending = records.any { it.isActive || it.needsCleanup } ||
+            enqueueJournal.contains(KNOWN_DOWNLOADS) || entries.all.values.any { value ->
+                val cleanup = runCatching { JSONObject(value as String).optString(CLEANUP) }.getOrNull()
+                cleanup == KEEP_RECORD || cleanup == REMOVE_RECORD
+            }
+        Snapshot(records, pending)
+    }
+
     private fun recordedRejection(record: JSONObject): Rejection? =
         Rejection.entries.firstOrNull { it.name == record.optString("rejection") }
 

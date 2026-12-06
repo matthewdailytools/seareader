@@ -5462,7 +5462,13 @@ class LibraryTestRunner : Instrumentation() {
                 if (cancel) {
                     check(reopened.records().single { it.id == id }.status == SourceDownloads.CANCELLED)
                 } else {
-                    check(reopened.records().none { it.id == id })
+                    failCommit = true
+                    val interruptedCleanup = reopened.snapshot()
+                    check(interruptedCleanup.records.none { it.id == id })
+                    check(interruptedCleanup.needsMonitoring) { "Hidden removal still needs a cleanup retry" }
+                    val recovered = reopened.snapshot()
+                    check(recovered.records.none { it.id == id } && !recovered.needsMonitoring)
+                    check(!preferences.contains(id.toString()))
                 }
                 check(runCatching { reopened.open(id).close() }.isFailure)
                 manager.query(DownloadManager.Query().setFilterById(id)).use { check(!it.moveToFirst()) }

@@ -56,7 +56,7 @@ internal class DownloadMonitorService : Service() {
 
     private fun checkDownloads(startId: Int) {
         if (startId != latestStart) return
-        val active = runCatching { downloads.records().any { it.isActive || it.needsCleanup } }.getOrDefault(false)
+        val active = runCatching { downloads.snapshot().needsMonitoring }.getOrDefault(false)
         if (startId != latestStart) return
         if (active) worker.postDelayed({ checkDownloads(startId) }, 750)
         else stopSelfResult(startId)

@@ -761,15 +761,15 @@ class MainActivity : Activity() {
         if (!foreground || downloadPollRunning) return
         downloadPollRunning = true
         worker.execute {
-            val checked = runCatching { downloads.records() }.getOrNull()
+            val snapshot = runCatching { downloads.snapshot() }.getOrNull()
             runOnUiThread {
                 downloadPollRunning = false
-                if (!foreground || isDestroyed || isFinishing || checked == null) return@runOnUiThread
+                if (!foreground || isDestroyed || isFinishing || snapshot == null) return@runOnUiThread
+                val (checked, active) = snapshot
                 if (tab == 2 && sourceCatalog == null && showingDownloads && document == null &&
                     !opening && checked != renderedDownloads) {
                     showShelf(sourceY = sourceScroll?.scrollY ?: 0)
                 }
-                val active = checked.any { it.isActive }
                 if (resumeDownloadMonitor && active) DownloadMonitorService.start(this)
                 resumeDownloadMonitor = false
                 if (active) scheduleDownloadCheck()
@@ -2097,7 +2097,10 @@ class MainActivity : Activity() {
                             worker.execute {
                                 val failed = runCatching { downloads.removeCompleted(ids) }.isFailure
                                 runOnUiThread {
-                                    if (isDestroyed || isFinishing || tab != 2 || !showingDownloads ||
+                                    if (isDestroyed || isFinishing) return@runOnUiThread
+                                    resumeDownloadMonitor = true
+                                    scheduleDownloadCheck()
+                                    if (tab != 2 || !showingDownloads ||
                                         sourceCatalog != null || document != null || opening) return@runOnUiThread
                                     showShelf()
                                     if (failed) alert(getString(R.string.downloads), getString(R.string.download_change_failed))
@@ -2180,6 +2183,8 @@ class MainActivity : Activity() {
                                 downloads.remove(job.id)
                                 (records.getOrNull(index + 1) ?: records.getOrNull(index - 1))?.id
                             }
+                            resumeDownloadMonitor = true
+                            scheduleDownloadCheck()
                             if (anchor != null) showShelf(downloadViewport = viewportFor(anchor))
                             else showShelf(sourceY = sourceScroll?.scrollY ?: 0)
                         } catch (_: Exception) { alert(getString(R.string.downloads), getString(R.string.download_change_failed)) }

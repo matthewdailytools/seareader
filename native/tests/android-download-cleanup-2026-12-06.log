@@ -1,0 +1,14 @@
+SeaReader Android SRC-02 下载清理回归，2026-12-06
+Android 14 AOSP arm64 独立模拟器，Debug 仪器测试。
+单条移除先模拟写入清理标记后中断，再模拟系统删除后清理索引的提交失败。
+断言第一轮对界面隐藏已移除任务，监控仍认为存在工作，下一轮成功提交并清空清理标记。
+套件还覆盖正式入库数据不被清理、取消、失败重试、HTML 拦截、大小上限和非零 HTTP Range 续传。
+
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
+INSTRUMENTATION_CODE: -1
+
+Release assembleRelease、bundleRelease 和 lintRelease 通过。
+两包 ZIP 完整性校验通过，APK 通过 16 KB 对齐校验。Lint 0 errors、111 warnings。
+1014ce35ba2bc43cebf34e174ddbf9c1f6ae375f588ea3eb4e66bad0614f2b9d  app-release-unsigned.apk
+c1e398605ae8cb88aed9cc68d019636f039ef8e1d5969f8fab3e36e327cfbc95  app-release.aab
+本轮运行证据来自 Debug 模拟器。跨网络切换的后台恢复时效仍待实测。
