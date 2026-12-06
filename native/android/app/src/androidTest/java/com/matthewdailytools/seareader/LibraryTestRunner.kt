@@ -257,6 +257,7 @@ class LibraryTestRunner : Instrumentation() {
             verifyCanonicalSearch(folder)
             verifyTextSearchBatches(folder)
             verifyLargeMultilingualText(folder)
+            verifyCjkTextDirectory(folder)
             verifyTextEncoding(name, folder)
             verifyPreviewImport(folder)
             verifyEncodingAnnotationMigration()
@@ -3559,6 +3560,34 @@ class LibraryTestRunner : Instrumentation() {
                 check(document.text(document.pageCount - 1)?.endsWith("末尾𠮷") == true)
                 android.util.Log.i("SeaReaderTest", "Multilingual TXT ${charset.name()}: ${file.length()} bytes, ${document.pageCount} pages")
             }
+        }
+    }
+
+    private fun verifyCjkTextDirectory(folder: File) {
+        val headings = listOf("引子", "第　一 巻　夜の港", "第２話 潮騒", "第三節 月明かり",
+            "第貳編帰港", "第十萬話 重逢", "番外：港の灯")
+        val source = headings.joinToString("\r\n" + "叙事文字と潮の音📖。".repeat(165) + "\r\n  ") +
+            "\r\n第二話的內容另見附錄。\r\n第３章 主要介紹潮水。"
+        val file = File(folder, "cjk-directory.txt")
+        file.writeText(source)
+        NativeDocument.open(file).use { document ->
+            val directory = document.navigationContents
+            check(directory.map { it.title } == headings) { directory }
+            check(directory.map { it.depth } == listOf(0, 0, 1, 2, 1, 1, 1)) { directory }
+            for (entry in directory) {
+                val offset = checkNotNull(document.sourceOffset(entry.page)) + (entry.offset ?: 0)
+                check(offset == source.indexOf(entry.title)) { entry }
+            }
+        }
+        withResumedTestBook(file.name, source.toByteArray(), "OFF", ReaderLayout.SINGLE) { activity ->
+            multilingualText(activity, headings.first())
+            clickMultilingualControl(activity, R.string.reading_tools)
+            clickMultilingualControl(activity, R.string.contents)
+            chooseVisibleReaderOption("　" + headings[2])
+            multilingualText(activity, headings[2])
+            clickMultilingualControl(activity, R.string.return_to_origin)
+            multilingualFolio(activity, 1)
+            multilingualText(activity, headings.first())
         }
     }
 

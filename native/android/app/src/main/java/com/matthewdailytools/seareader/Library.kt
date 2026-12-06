@@ -1459,14 +1459,30 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
         }
 
         private fun detectHeadings(starts: IntArray): List<ContentsEntry> {
-            val heading = Regex(
-                """^(?:第[〇零一二三四五六七八九十百千万两兩壹贰叁肆伍陆柒捌玖拾\d]+[章回卷节節](?:[ \t:：—.-].*|$)|(?:Chapter|Part|Book)\s+(?:\d+|[IVXLCDM]+)(?:[ \t:：—.-].*|$)|(?:序章|楔子|终章|終章|尾声|尾聲|后记|後記|Prologue|Epilogue)(?:[ \t:：—.-].*|$))""",
+            val numberedCjk = Regex(
+                """第\h*[0-9０-９〇○零一二两兩三四五六七八九十百千万萬亿億壹贰貳叁參壱弐参肆伍陆陸柒捌玖拾佰仟廿卅卌]{1,12}\h*([章回话話篇編卷巻部节節])(.*)"""
+            )
+            val otherHeading = Regex(
+                """(?:(Chapter|Part|Book)\s+(?:\d+|[IVXLCDM]+)|序章|序言|楔子|引子|番外|终章|終章|尾声|尾聲|后记|後記|Prologue|Epilogue)(?:[ \t:：—–.·、「『《-].*|$)""",
                 RegexOption.IGNORE_CASE
             )
             val localizedChapter = Regex(
                 """(?:제\h*\p{Nd}{1,8}\h*장(?:\h+.*|[:：—.-].*|)|الفصل\h+(?:\p{Nd}{1,8}|الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر)(?:\h*[:：—.-].*|))"""
             )
+            val separators = ":：—–-·.、「『《"
+            val proseBeginnings = listOf("讲述", "講述", "介绍", "介紹", "主要", "写到", "寫到",
+                "提到", "还有", "還有", "的内容", "的內容")
+            fun isCjkTitleSuffix(suffix: String): Boolean {
+                val title = suffix.trimStart()
+                val first = title.firstOrNull() ?: return true
+                if (first in separators) return true
+                if (first in "的中里裡内內是" || proseBeginnings.any(title::startsWith)) return false
+                return title.length != suffix.length || (title.length <= 18 &&
+                    first in '\u3040'..'\u9fff' && title.none { it in "。！？；，.!?;," })
+            }
             val entries = ArrayList<ContentsEntry>()
+            var insideVolume = false
+            var insideChapter = false
             var start = 0
             while (start < source.length && !closed && entries.size < 10_000) {
                 var end = start
@@ -1474,15 +1490,33 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
                 if (end - start in 1..160) {
                     var first = start
                     while (first < end && source[first].isWhitespace()) first++
-                    if (first < end && source[first] in "第序楔终終尾后後CPBEcpbe제ا") {
+                    if (first < end && source[first] in "第序楔引番终終尾后後CPBEcpbe제ا") {
                         val title = source.substring(first, end).trimEnd()
-                        val pattern = if (source[first] == '제' || source[first] == 'ا') localizedChapter else heading
-                        if (pattern.matches(title)) {
+                        val cjk = if (source[first] == '第') numberedCjk.matchEntire(title) else null
+                        val other = if (cjk == null) otherHeading.matchEntire(title) else null
+                        val heading = when (source[first]) {
+                            '第' -> cjk != null && isCjkTitleSuffix(cjk.groupValues[2])
+                            '제', 'ا' -> localizedChapter.matches(title)
+                            else -> other != null
+                        }
+                        if (heading) {
                             val found = starts.binarySearch(first)
                             val page = if (found >= 0) found else -found - 2
                             if (page >= 0) {
+                                val unit = cjk?.groupValues?.get(1)
+                                val prefix = other?.groupValues?.get(1).orEmpty().lowercase()
+                                val volume = unit == "卷" || unit == "巻" || unit == "部" || prefix == "part" || prefix == "book"
+                                val section = unit == "节" || unit == "節"
+                                if (volume) {
+                                    insideVolume = true
+                                    insideChapter = false
+                                } else if (!section) {
+                                    insideChapter = true
+                                }
+                                val depth = if (volume) 0 else
+                                    (if (insideVolume) 1 else 0) + (if (section && insideChapter) 1 else 0)
                                 val local = (first - starts[page]).takeIf { it > 0 }
-                                entries.add(ContentsEntry(page, title, offset = local))
+                                entries.add(ContentsEntry(page, title, depth, local))
                             }
                         }
                     }
