@@ -1,0 +1,11 @@
+iPad Pro 11-inch (M4) · iPadOS 18.1 · Debug · arm64 simulator
+Source: same application source as the commit. The UI harness used an isolated bundle and test library.
+Samples: 400-paragraph Chinese/English TXT and illustrated horizontal EPUB.
+UI assertions: open the native reader, wait for measured folios, select page 3, return to the exact original folio label, then return to the library.
+FLOW_THUMBNAILS_PASS txt origin=第 1–2 页，共 27 页，第一章 暮潮 destination=第 3–4 页，共 27 页，第一章 暮潮
+FLOW_THUMBNAILS_PASS epub origin=第 1–2 页，共 14 页，原书 2，Harbor Gates destination=第 3–4 页，共 14 页，Harbor Gates
+Test Case '-[FlowThumbnailUI.FlowThumbnailUI testTextThumbnailJumpsAndReturns]' passed (62.404 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[SeaReaderTests.MobileLayoutTests testFixedEPUBThumbnailsRenderBothAuthoredPages]' passed (3.539 seconds).
+Test Case '-[SeaReaderTests.MobileLayoutTests testMeasuredTXTUsesNativeVisibleLinesAndPreservesOriginalAnchors]' passed (4.674 seconds).
+** TEST EXECUTE SUCCEEDED **

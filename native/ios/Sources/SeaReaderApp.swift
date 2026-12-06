@@ -3319,7 +3319,27 @@ struct MobileReader: View {
                                         }
                                     }
                                 }
-                                if document.format.hasPDFPages || document.format == .cbz || document.fixedLayout {
+                                if settled, !authoredScrolling, let measured = measuredTextLayout,
+                                   !isScrolling, pages.measuredVerticalChapters.isEmpty,
+                                   pages.entries.allSatisfy({ pages.measuredChapters.contains($0.chapter) }) {
+                                    NavigationLink("页面缩略图") {
+                                        MobilePageThumbnails(document: document, count: pages.entries.count,
+                                                             selected: position, textPageSize: measured.leafSize,
+                                                             textPage: { index in
+                                            AnyView(leaf(index, document: document, pages: pages,
+                                                         verticalHeight: measured.leafSize.height, layout: .single,
+                                                         thumbnail: true)
+                                                .frame(width: measured.leafSize.width, height: measured.leafSize.height,
+                                                       alignment: .topLeading)
+                                                .background(palette.background))
+                                        }) { index in
+                                            let entry = pages.entries[index]
+                                            dismissPanelAndJump(to: index, anchor: ReadingPosition(
+                                                chapter: entry.chapter, offset: entry.range.location
+                                            ))
+                                        }
+                                    }
+                                } else if document.format.hasPDFPages || document.format == .cbz || document.fixedLayout {
                                     NavigationLink("页面缩略图") {
                                         MobilePageThumbnails(document: document, count: pages.entries.count, selected: position) { index in
                                             jumpWithHistory(index)
@@ -3865,7 +3885,7 @@ struct MobileReader: View {
 
     @ViewBuilder
     private func leaf(_ index: Int, document: ReaderDocument, pages: MobilePages, verticalHeight: CGFloat,
-                      layout: MobileReaderLayout) -> some View {
+                      layout: MobileReaderLayout, thumbnail: Bool = false) -> some View {
         if document.format == .cbz {
             MobileComicLeaf(document: document, index: index, zoom: fixedZoom, request: fixedZoomRequest,
                             navigator: comicNavigator, destination: comicDestination,
@@ -3924,10 +3944,11 @@ struct MobileReader: View {
                     switch blocks[block] {
                     case .text(let range):
                         selectableBlock(range, page: entry, document: document, links: links, measured: measured,
-                                        paragraphs: pages.paragraphDirections[entry.chapter])
+                                        paragraphs: pages.paragraphDirections[entry.chapter], thumbnail: thumbnail)
                     case .illustration(let illustration):
                         MobilePublicationIllustration(document: document, illustration: illustration,
-                            measuredHeight: measured?.illustrationHeight(ratio: epubIllustrationRatios?[illustration.path]))
+                            measuredHeight: measured?.illustrationHeight(ratio: epubIllustrationRatios?[illustration.path]),
+                            maximumPixels: thumbnail ? 320 : 1120)
                     }
                 }
             }.frame(maxWidth: 640, alignment: .leading)
@@ -3938,7 +3959,7 @@ struct MobileReader: View {
 
     private func selectableBlock(_ sourceRange: NSRange, page: MobilePage, document: ReaderDocument,
                                  links: [MobileInlineLink], measured: MobileTextPageLayout?,
-                                 paragraphs: MobileParagraphDirections?) -> some View {
+                                 paragraphs: MobileParagraphDirections?, thumbnail: Bool = false) -> some View {
         let chapter = document.chapters[page.chapter]
         let source = chapter.text as NSString
         let range = measured != nil ? MobileTextPageLayout.renderedRange(sourceRange, in: source) : sourceRange
@@ -3959,13 +3980,14 @@ struct MobileReader: View {
                                         UIColor(red: 1, green: 0.89, blue: 0.58, alpha: 1),
                                     highlights: highlights.compactMap { $0.range(in: entry, text: text) },
                                     links: visibleLinks, onLink: openInlineLink,
-                                    onHighlight: item.book == nil ? nil : { range in
+                                    onHighlight: thumbnail || item.book == nil ? nil : { range in
                                         storeHighlight(page: entry, range: range, text: text)
-                                    }, onTranslate: translateSelection, onUpdateView: { view in
+                                    }, onTranslate: translateSelection, onUpdateView: thumbnail ? nil : { view in
                                         textViewportNavigator.register(view, chapter: entry.chapter, range: range)
                                     }, emphasis: chapter.emphasis.compactMap { $0.relative(to: range) },
                                     searchRange: activeTextMatch?.range(in: entry),
-                                    paragraphDirections: paragraphs?.relativeSpans(in: range) ?? [])
+                                    paragraphDirections: paragraphs?.relativeSpans(in: range) ?? [],
+                                    allowsSelection: !thumbnail)
             .frame(height: measured != nil && range.length == 0 ? 0 : nil)
     }
 
@@ -4890,16 +4912,22 @@ struct MobilePageThumbnails: View {
     let count: Int
     let selected: Int
     let onSelect: (Int) -> Void
+    private let textPageSize: CGSize?
+    private let textPage: ((Int) -> AnyView)?
     @State private var renderer: Renderer
     @State private var websiteDataStore: WKWebsiteDataStore?
     @State private var positioned = false
     @Namespace private var viewportSpace
 
-    init(document: ReaderDocument, count: Int, selected: Int, onSelect: @escaping (Int) -> Void) {
+    init(document: ReaderDocument, count: Int, selected: Int,
+         textPageSize: CGSize? = nil, textPage: ((Int) -> AnyView)? = nil,
+         onSelect: @escaping (Int) -> Void) {
         self.document = document
         self.count = count
         self.selected = selected
         self.onSelect = onSelect
+        self.textPageSize = textPageSize
+        self.textPage = textPage
         _renderer = State(initialValue: Renderer(document: document))
         _websiteDataStore = State(initialValue: document.format == .epub && document.fixedLayout ? .nonPersistent() : nil)
     }
@@ -4912,7 +4940,8 @@ struct MobilePageThumbnails: View {
                         ForEach(0..<count, id: \.self) { index in
                             ThumbnailTile(document: document, renderer: renderer, index: index, selectedIndex: selected,
                                           viewportSpace: viewportSpace, viewportSize: viewport.size,
-                                          websiteDataStore: websiteDataStore) {
+                                          websiteDataStore: websiteDataStore, textPageSize: textPageSize,
+                                          textPage: textPage) {
                                 onSelect(index)
                             }
                             .id(index)
@@ -4964,6 +4993,8 @@ struct MobilePageThumbnails: View {
         let viewportSpace: Namespace.ID
         let viewportSize: CGSize
         let websiteDataStore: WKWebsiteDataStore?
+        let textPageSize: CGSize?
+        let textPage: ((Int) -> AnyView)?
         let action: () -> Void
         @State private var image: CGImage?
         @State private var loaded = false
@@ -4979,7 +5010,20 @@ struct MobilePageThumbnails: View {
                 VStack(spacing: 7) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 8).fill(.quaternary)
-                        if usesPublicationPage {
+                        if let size = textPageSize, let textPage {
+                            GeometryReader { frame in
+                                let scale = min(frame.size.width / size.width, frame.size.height / size.height, 1)
+                                textPage(index)
+                                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+                                    .background(.background)
+                                    .clipped()
+                                    .scaleEffect(scale)
+                                    .position(x: frame.size.width / 2, y: frame.size.height / 2)
+                            }
+                            .padding(5)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                        } else if usesPublicationPage {
                             if visible && publicationReadyToMount {
                                 GeometryReader { frame in
                                     let geometry = MobilePublicationGeometry(sheet: document.fixedPages[index],
@@ -5040,7 +5084,7 @@ struct MobilePageThumbnails: View {
                 if !Task.isCancelled { publicationReadyToMount = true }
             }
             .task {
-                guard !usesPublicationPage else { return }
+                guard !usesPublicationPage, textPage == nil else { return }
                 let preview = await renderer.image(at: index)
                 if !Task.isCancelled {
                     image = preview
@@ -5168,6 +5212,7 @@ private struct MobilePublicationIllustration: View {
     let document: ReaderDocument
     let illustration: ReaderIllustration
     let measuredHeight: CGFloat?
+    var maximumPixels = 1120
     @State private var image: CGImage?
 
     var body: some View {
@@ -5184,7 +5229,8 @@ private struct MobilePublicationIllustration: View {
         .task(id: illustration.path) {
             let path = illustration.path
             let document = document
-            let load = Task.detached(priority: .utility) { document.publicationImage(at: path, maximumPixels: 1120) }
+            let limit = maximumPixels
+            let load = Task.detached(priority: .utility) { document.publicationImage(at: path, maximumPixels: limit) }
             let decoded = await withTaskCancellationHandler {
                 await load.value
             } onCancel: {

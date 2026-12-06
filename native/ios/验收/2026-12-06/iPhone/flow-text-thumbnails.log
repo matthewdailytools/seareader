@@ -1,0 +1,10 @@
+iPhone 16 Pro · iOS 18.1 · Debug · arm64 simulator
+Source: same application source as the commit. The UI harness used an isolated bundle and test library.
+Samples: 400-paragraph Chinese/English TXT and illustrated horizontal EPUB.
+UI assertions: open the native reader, wait for measured folios, select page 3, return to the exact original folio label, then return to the library.
+FLOW_THUMBNAILS_PASS txt origin=第 1 页，共 43 页，第一章 暮潮 destination=第 3 页，共 43 页，第一章 暮潮
+Test Case '-[FlowThumbnailUI.FlowThumbnailUI testTXTThumbnail]' passed (26.016 seconds).
+** TEST EXECUTE SUCCEEDED **
+FLOW_THUMBNAILS_PASS epub origin=第 1 页，共 24 页，原书 2，Harbor Gates destination=第 3 页，共 24 页，Harbor Gates
+Test Case '-[FlowThumbnailUI.FlowThumbnailUI testEPUBThumbnail]' passed (22.643 seconds).
+** TEST EXECUTE SUCCEEDED **

@@ -357,13 +357,14 @@ struct ReaderSelectableText: UIViewRepresentable {
     var emphasis: [ReaderEmphasis] = []
     var searchRange: NSRange? = nil
     var paragraphDirections: [ReaderParagraphDirectionSpan] = []
+    var allowsSelection = true
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UITextView {
         let view = ReaderTextView()
         view.isEditable = false
-        view.isSelectable = true
+        view.isSelectable = allowsSelection
         view.isScrollEnabled = false
         view.backgroundColor = .clear
         view.textContainerInset = .zero
