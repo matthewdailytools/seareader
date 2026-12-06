@@ -159,3 +159,19 @@ iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub left=第 2 页�
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub left=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 right=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
 iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub left=第 2 页，共 16 页，الفصل الأول: ضباب الصباح right=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub left=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح right=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح
+
+横排选字与页缘回归（2026-12-07）
+应用源码 f9d5094cfde1b3f04d485473a82935fd2eb73891，iPhone 16 Pro 与 iPad Pro 11 英寸 M4 Release，运行 iOS/iPadOS 26.4。
+方向专项增加横排英文 TXT 与阿拉伯文 EPUB 的实际长按选字。系统文件入口导入并核对三份样书原件字节。选区菜单出现后点前进页缘，保持原页及开篇。选区关闭后按原读向前进和返回。日文竖排一并复测。
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 2 页，共 16 页，الفصل الأول: ضباب الصباح back=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 2 页，共 16 页，Chapter 1: Low Tide back=第 1 页，共 16 页，Chapter 1: Low Tide
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح back=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4 页，共 10 页，Chapter 1: Low Tide back=第 1–2 页，共 10 页，Chapter 1: Low Tide

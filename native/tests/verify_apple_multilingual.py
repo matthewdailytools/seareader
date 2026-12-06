@@ -94,7 +94,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
     for specialty, test in {
         "directory": "testPrintedDirectoryJumpsToBody",
         "big5": "testBig5ManualEncodingSurvivesColdReopen",
-        "direction": "testRightToLeftEPUBPageEdges",
+        "direction": "testReadingPageEdges",
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
@@ -112,8 +112,13 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
         return
     if mode in ("directory", "direction"):
         result = re.findall(rf"^APPLE_MULTILINGUAL_{mode.upper()}_PASS (\S+)", output, re.MULTILINE)
-        if sorted(result) != sorted(sample.name for sample in samples):
+        expected = sorted(sample.name for sample in samples)
+        if sorted(result) != expected:
             raise RuntimeError(f"{label} did not pass the {mode} checks")
+        if mode == "direction":
+            selection = re.findall(r"^APPLE_MULTILINGUAL_SELECTION_EDGE_PASS (\S+)", output, re.MULTILINE)
+            if sorted(selection) != expected:
+                raise RuntimeError(f"{label} did not pass the selection and page edge checks")
         return
     passes = re.findall(r"^APPLE_MULTILINGUAL_PASS (\S+)", output, re.MULTILINE)
     if mode != "highlights":
@@ -149,7 +154,7 @@ def main():
         if args.mode == "big5":
             samples = [fixtures / "zh-hant-big5.txt"]
         if args.mode == "direction":
-            samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.epub")]
+            samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.epub", "en.txt")]
         if args.mode == "directory":
             source = fixtures / "printed-directory.txt"
             bridge = "本文をここから読む。📖\r\n" * 120

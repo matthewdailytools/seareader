@@ -10,7 +10,7 @@ final class MultilingualReadingTests: XCTestCase {
         let last: String
     }
 
-    func testRightToLeftEPUBPageEdges() throws {
+    func testReadingPageEdges() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         let facing = UIDevice.current.userInterfaceIdiom == .pad
@@ -44,37 +44,57 @@ final class MultilingualReadingTests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed, "Missing opening text: \(marker)")
             return try XCTUnwrap(visibleText())
         }
-        for (name, title, marker) in [
-            ("ja-vertical", "港の縦書き日誌", "日本語の読み始め。"),
-            ("ar-rtl", "يوميات الميناء", "فاتحة الميناء الهادئ.")
+        for (name, title, marker, format, rightToLeft) in [
+            ("ja-vertical", "港の縦書き日誌", "日本語の読み始め。", "EPUB", true),
+            ("ar-rtl", "يوميات الميناء", "فاتحة الميناء الهادئ.", "EPUB", true),
+            ("en", "en", "English opening marker.", "TXT", false)
         ] {
             app.launch()
             tap(app.buttons["书库"].firstMatch)
             tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                 title, "EPUB")).firstMatch)
+                                                 title, format)).firstMatch)
             let first = waitForFolio { $0.hasPrefix(facing ? "第 1–2 页，共 " : "第 1 页，共 ") }
             let opening = try waitForOpening(marker)
 
             let y = app.frame.height * 0.52
             let edge = app.coordinate(withNormalizedOffset: .zero)
-            if name == "ja-vertical" {
-                opening.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1)
-                let highlight = app.buttons["高亮所选文字"].firstMatch
-                XCTAssertTrue(highlight.waitForExistence(timeout: 10), app.debugDescription)
-                edge.withOffset(CGVector(dx: 12, dy: y)).tap()
-                if highlight.exists { opening.tap() }
-                XCTAssertTrue(highlight.waitForNonExistence(timeout: 8))
-                XCTAssertEqual(progress.value as? String, first, "The edge tap turned the page during text selection")
-                _ = try waitForOpening(marker)
-                print("APPLE_MULTILINGUAL_SELECTION_EDGE_PASS \(name).epub")
+            let left = edge.withOffset(CGVector(dx: 12, dy: y))
+            let right = edge.withOffset(CGVector(dx: app.frame.width - 12, dy: y))
+            let forward = rightToLeft ? left : right
+            let back = rightToLeft ? right : left
+            let word: XCUICoordinate
+            switch name {
+            case "ja-vertical":
+                word = opening.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            case "ar-rtl":
+                word = opening.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0))
+                    .withOffset(CGVector(dx: 0, dy: 12))
+            default:
+                word = opening.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 12))
             }
-            edge.withOffset(CGVector(dx: 12, dy: y)).tap()
+            word.press(forDuration: 1)
+            let highlight = app.buttons["高亮所选文字"].firstMatch
+            for _ in 0..<3 where !highlight.waitForExistence(timeout: 2) {
+                let more = app.buttons.matching(NSPredicate(format: "label IN %@", ["Forward", "Next", "前进", "進む"])).firstMatch
+                if !more.exists { break }
+                more.tap()
+            }
+            XCTAssertTrue(highlight.waitForExistence(timeout: 10), app.debugDescription)
+            forward.tap()
+            if highlight.exists { opening.tap() }
+            XCTAssertTrue(highlight.waitForNonExistence(timeout: 8))
+            XCTAssertEqual(progress.value as? String, first, "The edge tap turned the page during text selection")
+            _ = try waitForOpening(marker)
+            let filename = "\(name).\(format.lowercased())"
+            print("APPLE_MULTILINGUAL_SELECTION_EDGE_PASS \(filename)")
+
+            forward.tap()
             let second = waitForFolio { $0.hasPrefix(facing ? "第 3–4 页，共 " : "第 2 页，共 ") }
-            edge.withOffset(CGVector(dx: app.frame.width - 12, dy: y)).tap()
+            back.tap()
             _ = waitForFolio { $0 == first }
             _ = try waitForOpening(marker)
             app.terminate()
-            print("APPLE_MULTILINGUAL_DIRECTION_PASS \(name).epub left=\(second) right=\(first)")
+            print("APPLE_MULTILINGUAL_DIRECTION_PASS \(filename) forward=\(second) back=\(first)")
         }
     }
 
