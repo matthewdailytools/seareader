@@ -81,29 +81,33 @@ def import_samples(device, app, samples):
     sim("terminate", device, BUNDLE_ID)
 
 
-def verify_device(device, label, app, test_plan, samples, work):
+def verify_device(device, label, app, test_plan, samples, work, highlights_only):
     sim("bootstatus", device, "-b")
     import_samples(device, app, samples)
     print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
     log = work / f"{device}.log"
-    recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
-                  "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
-                  "-resultBundlePath", str(work / f"{device}.xcresult")],
-                 log, label=label)
+    command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
+               "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+               "-resultBundlePath", str(work / f"{device}.xcresult")]
+    if highlights_only:
+        command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
+    recorded_run(command, log, label=label)
     output = log.read_text()
     passes = re.findall(r"^APPLE_MULTILINGUAL_PASS (\S+)", output, re.MULTILINE)
-    if sorted(passes) != sorted(sample.name for sample in samples):
+    if not highlights_only and sorted(passes) != sorted(sample.name for sample in samples):
         raise RuntimeError(f"{label} did not report one pass for each imported sample")
     highlights = re.findall(r"^APPLE_MULTILINGUAL_HIGHLIGHT_PASS (\S+)", output, re.MULTILINE)
     if sorted(highlights) != ["EPUB", "TXT"]:
         raise RuntimeError(f"{label} did not pass both localized highlighting scenarios")
-    print(f"{label} passed {len(passes)} reading sessions and both highlighting scenarios", flush=True)
+    print(f"{label} passed both highlighting scenarios" if highlights_only else
+          f"{label} passed {len(passes)} reading sessions and both highlighting scenarios", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1")
+    parser.add_argument("--highlights-only", action="store_true")
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
 
@@ -113,6 +117,8 @@ def main():
         samples = sorted(path for path in fixtures.iterdir() if path.suffix in (".txt", ".epub"))
         if len(samples) != 12:
             raise RuntimeError("Expected twelve multilingual sample files")
+        if args.highlights_only:
+            samples = [sample for sample in samples if sample.stem == "en"]
 
         devices = {}
         try:
@@ -134,7 +140,7 @@ def main():
             test_plan, = products.glob("*.xctestrun")
             app = products / "Release-iphonesimulator/SeaReader.app"
             with ThreadPoolExecutor(max_workers=len(devices)) as workers:
-                runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work)
+                runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work, args.highlights_only)
                         for device, label in devices.items()]
                 for run in runs:
                     run.result()

@@ -42,7 +42,14 @@ final class TouchHighlightTests: XCTestCase {
         XCTAssertTrue(body.waitForExistence(timeout: 15), app.debugDescription)
         let firstWord = body.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 12))
         firstWord.press(forDuration: 1)
-        let highlight = app.menuItems[japanese ? "選択範囲をハイライト" : "Highlight Selection"].firstMatch
+        let highlightTitle = japanese ? "選択範囲をハイライト" : "Highlight Selection"
+        // UIKit exposes this edit-menu action as a button on iOS 26 and a menu item on iOS 18.
+        let highlight: XCUIElement
+        if #available(iOS 26.0, *) {
+            highlight = app.buttons[highlightTitle].firstMatch
+        } else {
+            highlight = app.menuItems[highlightTitle].firstMatch
+        }
         for _ in 0..<3 where !highlight.waitForExistence(timeout: 2) {
             let forward = app.buttons.matching(NSPredicate(format: "label IN %@", ["Forward", "Next", "前进", "進む"])).firstMatch
             if !forward.exists { break }

@@ -27,3 +27,16 @@ iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=en selected, saved, r
 iPhone 16 Pro passed 12 reading sessions and both highlighting scenarios
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
 iPad Pro 11-inch (M4) passed 12 reading sessions and both highlighting scenarios
+
+iOS 26.4 Release 兼容性复跑
+应用源码 571177661f3c237711281d7a2c35196bb8d506e6。
+iPhone 16 Pro（iOS 26.4），同一批十二份样书通过系统文件导入和 SHA-256 校验，阅读项 12/12。
+首次高亮测试中两项未通过。辅助功能树包含可见的 Highlight Selection 按钮，测试只查找 MenuItem，因此没有点到该按钮。
+测试改成按系统版本定位动作后，使用 --highlights-only 在 iOS 26.4 iPhone 与 iPadOS 18.1 iPad 分别完成复测。
+iPhone 16 Pro APPLE_MULTILINGUAL_PASS zh-hant-big5.txt opening=第 1 页，共 16 页，第一章 晨霧 ending=第 16 页，共 16 页，第二章 歸帆 returned and cold-reopened
+iPhone 16 Pro APPLE_MULTILINGUAL_PASS ja-vertical.epub opening=第 1 页，共 16 页，原书 12，第一章 朝の霧 ending=第 16 页，共 16 页，原书 23，第二章 夜の灯 returned and cold-reopened
+iPhone 16 Pro APPLE_MULTILINGUAL_PASS ar-rtl.epub opening=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح ending=第 16 页，共 16 页，الفصل الثاني: مصباح المساء returned and cold-reopened
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=ja selected, saved, reopened, deleted, reopened
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
+iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=en selected, saved, reopened, deleted, reopened
+iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=en selected, saved, reopened, deleted, reopened
