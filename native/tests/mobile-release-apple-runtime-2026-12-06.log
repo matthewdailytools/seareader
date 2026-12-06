@@ -1,0 +1,53 @@
+SeaReader Apple 原生 Release 模拟器回归，2026-12-06
+构建来源 fe0fdcf697299c2bb50492ed04843521b7db3027
+iOS/iPadOS 应用与共用源码相对设备候选构建 89e899e848357e03200cd34651df907e3b845648 无差异。
+Xcode Release，Swift whole-module -O，应用为 iOS Simulator 构建，实际运行架构 arm64。
+模拟器主可执行文件 SHA-256 551c752f07d007ffab17d61701714ad66daf3e59ee94e6bf3e9a7d7e20790aa7
+通过系统文件 URL 导入样书。两台独立模拟器的入库文件 SHA-256 逐份与样书相符。
+临时 XCUITest 逐本读取首段、前后翻页、用页码到末页核对末段、返回原位、终止进程重开并再次核对起点。
+日文竖排与阿拉伯文样书在本轮核对可见原文和阅读流程。字形方向专项另见 iOS 的多语言验收记录。
+本机无可用 Apple 签名身份，CoreDevice 未发现设备。设备 IPA 的签名安装尚待验收。
+
+两台模拟器的相同系统导入结果
+IMPORT ar-rtl.epub title=يوميات الميناء digest=1155074611f3aea5f1ee7836069bdf007ced30c7fdd2dd618fed30018b98dc27
+IMPORT ar-rtl.txt title=ar-rtl digest=d1aab9477081c05da2286ba3d28bb5b3ab5f76ea2610d6e03d1b9f5fdf5a186b
+IMPORT en.epub title=Harbor Reading Log digest=35619a367e55d71a8a74f36b0eb44a06380e3822491955003ed279c9919d67ba
+IMPORT en.txt title=en digest=fecad16672ae823d35e12e7676f1393c2fc9d8d8d435f97c3781fd7a5705e569
+IMPORT ja-vertical.epub title=港の縦書き日誌 digest=1d6ca4b49021d79690b7455c53c5ce75d1ece2a5df282541bc22c835023c1d56
+IMPORT ja-vertical.txt title=ja-vertical digest=07eee481d327f8055c57953b375ce3015d317d567976c7729d6b5e8ffe5c6d34
+IMPORT ko.epub title=항구 독서 기록 digest=12378b9311ac8074a0acd247f07e87577a9ac3eb3cf38075c462696f2bad88c9
+IMPORT ko.txt title=ko digest=c6f9ee7429e7647ffa2699c6e3137d6a01b46ac2e3f288a7dc360fdf00fa189b
+IMPORT zh-hans.epub title=港湾札记 digest=c6f689ba2bd9ae566e22e72c2d25a328e0cc8ac1afc4d2d9c9f7365b409e6126
+IMPORT zh-hans.txt title=zh-hans digest=099a38520c67c0b8e12281c13d3ab0ec18fa9d217047d6c623a18e8b726dfe33
+IMPORT zh-hant-big5.epub title=港灣閱讀紀錄 digest=5eddbaeb54e9536cea79bf82ff2c7ea0b4a0a240b68309e2b9f19e9beea4edbf
+IMPORT zh-hant-big5.txt title=zh-hant-big5 digest=ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa
+
+iPhone 16 Pro · 18.1 · 单页
+IOS_RELEASE_PASS zh-hans.txt opening=第 1 页，共 16 页，第一章 晨雾 ending=第 16 页，共 16 页，第二章 归帆 returned and cold-reopened
+IOS_RELEASE_PASS zh-hans.epub opening=第 1 页，共 12 页，原书 12，第一章 晨雾 ending=第 12 页，共 12 页，第二章 归帆 returned and cold-reopened
+IOS_RELEASE_PASS en.txt opening=第 1 页，共 16 页，Chapter 1: Low Tide ending=第 16 页，共 16 页，Chapter 2: The Lantern returned and cold-reopened
+IOS_RELEASE_PASS en.epub opening=第 1 页，共 12 页，原书 12，Chapter 1: Low Tide ending=第 12 页，共 12 页，Chapter 2: The Lantern returned and cold-reopened
+IOS_RELEASE_PASS ko.txt opening=第 1 页，共 16 页，제1장 새벽 안개 ending=第 16 页，共 16 页，제2장 돌아오는 배 returned and cold-reopened
+IOS_RELEASE_PASS ko.epub opening=第 1 页，共 12 页，原书 12，제1장 새벽 안개 ending=第 12 页，共 12 页，제2장 돌아오는 배 returned and cold-reopened
+IOS_RELEASE_PASS zh-hant-big5.txt opening=第 1 页，共 16 页，第一章 晨霧 ending=第 16 页，共 16 页，第二章 歸帆 returned and cold-reopened
+IOS_RELEASE_PASS zh-hant-big5.epub opening=第 1 页，共 12 页，原书 12，第一章 晨霧 ending=第 12 页，共 12 页，第二章 歸帆 returned and cold-reopened
+IOS_RELEASE_PASS ja-vertical.txt opening=第 1 页，共 16 页，第一章 朝の霧 ending=第 16 页，共 16 页，第二章 夜の灯 returned and cold-reopened
+IOS_RELEASE_PASS ja-vertical.epub opening=第 1 页，共 16 页，原书 12，第一章 朝の霧 ending=第 16 页，共 16 页，原书 23，第二章 夜の灯 returned and cold-reopened
+IOS_RELEASE_PASS ar-rtl.txt opening=第 1 页，共 20 页，الفصل الأول: ضباب الصباح ending=第 20 页，共 20 页，الفصل الثاني: مصباح المساء returned and cold-reopened
+IOS_RELEASE_PASS ar-rtl.epub opening=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح ending=第 16 页，共 16 页，الفصل الثاني: مصباح المساء returned and cold-reopened
+XCTest 1 passed, 0 failed; TEST EXECUTE SUCCEEDED
+
+iPad Pro 11-inch (M4) · 18.1 · 双页
+IOS_RELEASE_PASS zh-hans.txt opening=第 1–2 页，共 10 页，第一章 晨雾 ending=第 9–10 页，共 10 页，第二章 归帆 returned and cold-reopened
+IOS_RELEASE_PASS zh-hans.epub opening=第 1–2 页，共 8 页，原书 12，第一章 晨雾 ending=第 7–8 页，共 8 页，第二章 归帆 returned and cold-reopened
+IOS_RELEASE_PASS en.txt opening=第 1–2 页，共 10 页，Chapter 1: Low Tide ending=第 9–10 页，共 10 页，Chapter 2: The Lantern returned and cold-reopened
+IOS_RELEASE_PASS en.epub opening=第 1–2 页，共 8 页，原书 12，Chapter 1: Low Tide ending=第 7–8 页，共 8 页，Chapter 2: The Lantern returned and cold-reopened
+IOS_RELEASE_PASS ko.txt opening=第 1–2 页，共 10 页，제1장 새벽 안개 ending=第 9–10 页，共 10 页，제2장 돌아오는 배 returned and cold-reopened
+IOS_RELEASE_PASS ko.epub opening=第 1–2 页，共 8 页，原书 12，제1장 새벽 안개 ending=第 7–8 页，共 8 页，제2장 돌아오는 배 returned and cold-reopened
+IOS_RELEASE_PASS zh-hant-big5.txt opening=第 1–2 页，共 10 页，第一章 晨霧 ending=第 9–10 页，共 10 页，第二章 歸帆 returned and cold-reopened
+IOS_RELEASE_PASS zh-hant-big5.epub opening=第 1–2 页，共 8 页，原书 12，第一章 晨霧 ending=第 7–8 页，共 8 页，第二章 歸帆 returned and cold-reopened
+IOS_RELEASE_PASS ja-vertical.txt opening=第 1–2 页，共 10 页，第一章 朝の霧 ending=第 9–10 页，共 10 页，第二章 夜の灯 returned and cold-reopened
+IOS_RELEASE_PASS ja-vertical.epub opening=第 1–2 页，共 8 页，原书 12，第一章 朝の霧 ending=第 7–8 页，共 8 页，原书 23，第二章 夜の灯 returned and cold-reopened
+IOS_RELEASE_PASS ar-rtl.txt opening=第 1–2 页，共 10 页，الفصل الأول: ضباب الصباح ending=第 9–10 页，共 10 页，الفصل الثاني: مصباح المساء returned and cold-reopened
+IOS_RELEASE_PASS ar-rtl.epub opening=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح ending=第 7–8 页，共 8 页，الفصل الثاني: مصباح المساء returned and cold-reopened
+XCTest 1 passed, 0 failed; TEST EXECUTE SUCCEEDED
