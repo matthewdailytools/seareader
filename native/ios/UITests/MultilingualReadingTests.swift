@@ -101,14 +101,17 @@ final class MultilingualReadingTests: XCTestCase {
             return try XCTUnwrap(visibleText())
         }
         for (name, title, marker, format, rightToLeft) in [
+            ("ja-vertical-lr-ltr", "港の縦書き日誌 (vertical-lr)", "日本語の読み始め。", "EPUB", false),
+            ("ja-vertical-rl-ltr", "港の縦書き日誌 (vertical-rl)", "日本語の読み始め。", "EPUB", false),
             ("ja-vertical", "港の縦書き日誌", "日本語の読み始め。", "EPUB", true),
             ("ar-rtl", "يوميات الميناء", "فاتحة الميناء الهادئ.", "EPUB", true),
             ("en", "en", "English opening marker.", "TXT", false)
         ] {
             app.launch()
             tap(app.buttons["书库"].firstMatch)
-            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                 title, format)).firstMatch)
+            let predicate = "label CONTAINS %@ AND label CONTAINS %@" +
+                (name == "ja-vertical" ? " AND NOT (label CONTAINS '(vertical-')" : "")
+            tap(app.buttons.matching(NSPredicate(format: predicate, title, format)).firstMatch)
             let first = waitForFolio { $0.hasPrefix(facing ? "第 1–2 页，共 " : "第 1 页，共 ") }
             let opening = try waitForOpening(marker)
 
@@ -120,7 +123,7 @@ final class MultilingualReadingTests: XCTestCase {
             let back = rightToLeft ? right : left
             let word: XCUICoordinate
             switch name {
-            case "ja-vertical":
+            case "ja-vertical", "ja-vertical-lr-ltr", "ja-vertical-rl-ltr":
                 word = opening.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             case "ar-rtl":
                 word = opening.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0))

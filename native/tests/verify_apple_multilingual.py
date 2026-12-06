@@ -39,7 +39,7 @@ def recorded_run(command, log, *, cwd=None, label=None):
         raise RuntimeError("\n".join(log.read_text().splitlines()[-100:]))
 
 
-def prepare_project(work):
+def prepare_project(work, *, direction_variants=False):
     ios = work / "native/ios"
     ios.mkdir(parents=True)
     for directory in ("Sources", "Shared", "ShareExtension", "Tests", "UITests"):
@@ -49,8 +49,10 @@ def prepare_project(work):
         (ios.parent / directory).symlink_to(ROOT / "native" / directory, target_is_directory=True)
 
     samples = work / "samples"
-    subprocess.run([sys.executable, "-B", str(ROOT / "native/tests/FormatFeed/multilingual_fixtures.py"),
-                    str(samples)], check=True)
+    command = [sys.executable, "-B", str(ROOT / "native/tests/FormatFeed/multilingual_fixtures.py"), str(samples)]
+    if direction_variants:
+        command.append("--direction-variants")
+    subprocess.run(command, check=True)
     generated = ios / "UITests/Generated"
     generated.mkdir(exist_ok=True)
     shutil.copy2(samples / "manifest.json", generated)
@@ -157,16 +159,17 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="seareader-apple-multilingual-") as directory:
         work = Path(directory).resolve()
-        ios, fixtures = prepare_project(work)
+        ios, fixtures = prepare_project(work, direction_variants=args.mode == "direction")
         samples = sorted(path for path in fixtures.iterdir() if path.suffix in (".txt", ".epub"))
-        if len(samples) != 12:
-            raise RuntimeError("Expected twelve multilingual sample files")
+        if len(samples) != (14 if args.mode == "direction" else 12):
+            raise RuntimeError("Unexpected number of multilingual sample files")
         if args.mode == "highlights":
             samples = [sample for sample in samples if sample.stem == "en"]
         if args.mode == "big5":
             samples = [fixtures / "zh-hant-big5.txt"]
         if args.mode == "direction":
-            samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.epub", "en.txt")]
+            samples = [fixtures / name for name in ("ja-vertical.epub", "ja-vertical-lr-ltr.epub",
+                                                     "ja-vertical-rl-ltr.epub", "ar-rtl.epub", "en.txt")]
         if args.mode == "large-text":
             samples = [sample for sample in samples if sample.stem in ("en", "zh-hant-big5", "ar-rtl")]
         if args.mode == "study-cards":

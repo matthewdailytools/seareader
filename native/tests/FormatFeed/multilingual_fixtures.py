@@ -1,7 +1,7 @@
 """Generate original multilingual reader samples and their expected markers."""
 
 import argparse
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import json
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -97,7 +97,7 @@ def epub_entries(sample: Sample) -> dict[str, str]:
         body = f'<h1 id="opening">{escape(heading)}</h1>'
         for paragraph in paragraphs(sample, index):
             content = escape(paragraph)
-            if sample.epub_writing == "vertical-rl":
+            if sample.epub_writing.startswith("vertical-"):
                 content = content.replace("潮汐", "<ruby>潮汐<rt>ちょうせき</rt></ruby>")
                 content = content.replace("2026", '<span class="upright">2026</span>')
             body += f"<p>{content}</p>"
@@ -105,20 +105,32 @@ def epub_entries(sample: Sample) -> dict[str, str]:
     return entries
 
 
+def write_epub(target: Path, sample: Sample) -> None:
+    with ZipFile(target / f"{sample.name}.epub", "w") as book:
+        for name, content in epub_entries(sample).items():
+            info = ZipInfo(name, date_time=(2026, 12, 6, 0, 0, 0))
+            compression = ZIP_STORED if name == "mimetype" else ZIP_DEFLATED
+            book.writestr(info, content.encode("utf-8"), compress_type=compression)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    target = parser.parse_args().directory
+    parser.add_argument("--direction-variants", action="store_true", help="Add Japanese EPUBs with LTR spines")
+    args = parser.parse_args()
+    target = args.directory
     target.mkdir(parents=True, exist_ok=True)
     for sample in SAMPLES:
         contents = "\n\n".join("\n\n".join([heading, *paragraphs(sample, chapter)])
                                 for chapter, heading in enumerate(sample.headings, 1)) + "\n"
         (target / f"{sample.name}.txt").write_bytes(contents.encode(sample.encoding))
-        with ZipFile(target / f"{sample.name}.epub", "w") as book:
-            for name, content in epub_entries(sample).items():
-                info = ZipInfo(name, date_time=(2026, 12, 6, 0, 0, 0))
-                compression = ZIP_STORED if name == "mimetype" else ZIP_DEFLATED
-                book.writestr(info, content.encode("utf-8"), compress_type=compression)
+        write_epub(target, sample)
+    if args.direction_variants:
+        japanese = next(sample for sample in SAMPLES if sample.name == "ja-vertical")
+        for writing in ("vertical-lr", "vertical-rl"):
+            write_epub(target, replace(japanese, name=f"ja-{writing}-ltr",
+                                       title=f"港の縦書き日誌 ({writing})",
+                                       epub_writing=writing, page_progression="ltr"))
     (target / "manifest.json").write_text(json.dumps([asdict(sample) for sample in SAMPLES], ensure_ascii=False, indent=2) + "\n",
                                           encoding="utf-8")
 
