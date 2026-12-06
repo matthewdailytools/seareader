@@ -145,10 +145,12 @@ public partial class MainWindow
         if (selection.Pages is { } pages && selection.Page is int page)
         {
             var start = pages.GetPage(page, out var index);
-            return SerializeTextPosition(Math.Max(0, start.Offset), start.Fraction, textPosition: start, locationChapter: index);
+            return SerializeTextPosition(Math.Max(0, start.Offset), start.Fraction, textPosition: start, locationChapter: index,
+                context: start.Illustration == null ? CaptureEpubContext(start.Offset, index) : null);
         }
         return location.TextPosition is { } position ? SerializeTextPosition(location.Offset, location.Fraction,
-            textPosition: position, locationChapter: location.Chapter) : selection.Position;
+            textPosition: position, locationChapter: location.Chapter,
+            context: position.Illustration == null ? CaptureEpubContext(location.Offset, location.Chapter) : null) : selection.Position;
     }
 
     private bool HasBookmarkOnActivePage()

@@ -962,8 +962,13 @@ public partial class MainWindow : Window
         return SerializeTextPosition(anchor.Offset, anchor.Fraction, context: CaptureEpubContext(anchor.Offset));
     }
 
-    private string? CaptureEpubContext(int offset) => epub is EpubDocument && text != null
-        ? EpubExchangeContext.Create(text.Text, offset) : null;
+    private string? CaptureEpubContext(int offset, int? locationChapter = null)
+    {
+        if (epub is not EpubDocument) return null;
+        var document = locationChapter == null || locationChapter == chapter
+            ? text : facingPage?.Chapter == locationChapter ? facingPage?.Document : null;
+        return document == null ? null : EpubExchangeContext.Create(document.Text, offset);
+    }
 
     private string SerializeTextPosition(int offset, double fraction = 0, int? end = null, TextPageStart? textPosition = null,
         int? locationChapter = null, VerticalEpubAnchor? vertical = null, VerticalScrollPosition? verticalScroll = null,
