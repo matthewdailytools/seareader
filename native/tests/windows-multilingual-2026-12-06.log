@@ -1,0 +1,24 @@
+Windows Server 2025 hosted desktop, packaged native reader.
+Source abcf3f4a48340a2191f777f0b8c1dce668bf719c
+GitHub Actions run 47632753443, job 146028818563.
+
+PASS zh-hans.txt reopened at its closing marker.
+PASS zh-hans.epub reopened at its closing marker.
+PASS en.txt reopened at its closing marker.
+PASS en.epub reopened at its closing marker.
+PASS ko.txt reopened at its closing marker.
+PASS ko.epub reopened at its closing marker.
+PASS zh-hant-big5.txt reopens with the stored Big5 setting.
+PASS zh-hant-big5.txt reopened at its closing marker.
+PASS zh-hant-big5.epub reopened at its closing marker.
+PASS ja-vertical.txt reopened at its closing marker.
+PASS ja-vertical.epub left edge moves WebView2 columns from 0 to -260.0999755859375.
+PASS ja-vertical.epub right edge restores the opening WebView2 scroll position.
+PASS ja-vertical.epub reopens on the same final chapter, leaf and WebView2 scroll position.
+PASS ja-vertical.epub reopened at its closing marker.
+PASS ar-rtl.txt reopened at its closing marker.
+PASS ar-rtl.epub retains the authored right-to-left spine.
+PASS ar-rtl.epub left edge advances and right edge returns to the opening source.
+PASS ar-rtl.epub reopened at its closing marker.
+PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.
+Verified portable archive SHA-256 491109508cd1e19eb899e889be96529393c9cf53e83149fa61f4f0e9c7703c46 and 184920397 bytes

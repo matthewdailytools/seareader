@@ -147,7 +147,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | 日文 | UTF-8 横排日文 | 右起竖排，含注音、直排数字和跨章 |
 | 阿拉伯文 | UTF-8 阿拉伯文，混排拉丁字母及数字 | 阿拉伯文段落从右向左，书脊声明 `rtl`，用左侧前进 |
 
-- Windows Server 2025 托管桌面的原生 WPF 应用使用快照 `393919076caa6efa467061fb1201ae94b3b2172d`，通过十二份样书，逐本核对开篇、第二章、末段和重开续读。Big5 验证自动识别、手动改码并重开。日文 EPUB 核对实际 WebView2 竖排、注音和直排数字，左侧前进、右侧返回，在第二章第 11 页重开时保持字面和滚动位置。阿拉伯文核对 TXT 字形坐标及 EPUB 左侧前进、右侧返回。当前工作区中的 EPUB 交换锚点和书签位置改动仍需在 Windows 上复跑。[Windows 原生运行](https://github.com/matthewdailytools/seareader/actions/runs/47604040757/job/145938488744)
+- Windows Server 2025 托管桌面的原生 WPF 应用使用快照 `393919076caa6efa467061fb1201ae94b3b2172d`，通过十二份样书，逐本核对开篇、第二章、末段和重开续读。Big5 验证自动识别、手动改码并重开。日文 EPUB 核对实际 WebView2 竖排、注音和直排数字，左侧前进、右侧返回，在第二章第 11 页重开时保持字面和滚动位置。阿拉伯文核对 TXT 字形坐标及 EPUB 左侧前进、右侧返回。[Windows 原生运行](https://github.com/matthewdailytools/seareader/actions/runs/47604040757/job/145938488744)
+- Windows 当前应用源码在 Windows Server 2025 重新打包，十二份样书均通过原生窗口开篇、第二章、末段和重开续读。Big5 保留手动改码，日文 EPUB 重开保持第二章第 11 页与 WebView2 滚动位置，阿拉伯文 EPUB 左缘前进、右缘返回通过。这轮覆盖合入 EPUB 交换和书签改动后的阅读流程。交换文件的专项往返另行验收。[Windows 原生复跑](https://github.com/matthewdailytools/seareader/actions/runs/47632753443/job/146028818563) · [验收摘录](native/tests/windows-multilingual-2026-12-06.log)
 - macOS 26.4.1 在本机原生窗口和隔离书库通过十二份样书。核对实际正文、顺翻和反翻、重开续读、第二章和末段。Big5 从自动识别和手动选码两个入口复测，强制选 GB18030 时重现乱码，改回 Big5 后恢复正确正文并在重开时保留。日文 EPUB 验证同一列字形从上到下，截图核对注音和直排数字，从左侧前进。阿拉伯文 TXT 与 EPUB 均核对行内字形从右到左，EPUB 另验证从左侧前进、返回。简中两份和日文 EPUB 的首次窗口自动化有超时，调整焦点与页面等待后在同一构建重跑通过。[日文竖排](native/macos/验收/2026-12-06/ja-vertical-epub.png) · [阿拉伯文](native/macos/验收/2026-12-06/ar-rtl-epub.png)
 - 同一台 Mac 的 arm64 格式和阅读冒烟套件另有 151 条通过记录，涵盖精确 CRLF 解码、两个 14 MiB TXT、PDF、EPUB、WebKit 竖排与跨章定位。
 - iPhone 16 Pro（iOS 18.1）原生 XCUITest 的十二份样书全部通过，逐本检查实际可见的正文、翻页后的新原文、结束进程后相同的正文与页码。日文 EPUB 核对可见竖排和注音，实际滑动从第 1 页到第 2 页。阿拉伯文 EPUB 的左侧前进、右侧返回均通过。
