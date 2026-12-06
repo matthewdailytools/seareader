@@ -1,0 +1,30 @@
+SeaReader 原生移动端 Release 候选包校验
+源码 89e899e848357e03200cd34651df907e3b845648
+变更包含 Windows 与移动端交换 EPUB 进度和书签的修复。
+运行证据见同目录 epub-exchange-roundtrip-2026-12-06.log。
+
+iOS/iPadOS
+xcodebuild SeaReader Release / generic iOS / CODE_SIGNING_ALLOWED=NO
+BUILD SUCCEEDED
+com.matthewdailytools.seareader 0.1.0 (1)
+com.matthewdailytools.seareader.share 0.1.0 (1)
+两者均为 arm64，最低系统 iOS 18.0，UIDeviceFamily [1, 2]。
+两者均包含 en、ja、zh-Hans 资源。主应用声明十种文件关联，含 TXT、EPUB、PDF。
+扩展声明 com.apple.share-services。codesign 确认主应用和扩展均未签名。
+ZIP 和 IPA 均通过完整性校验，18 个应用文件逐一比对 SHA-256 一致。
+
+Android
+Gradle offline :app:assembleRelease :app:bundleRelease :app:lintRelease
+BUILD SUCCESSFUL，Release Lint 0 errors、111 warnings。
+包名 com.matthewdailytools.seareader，版本 0.1.0 (1)，入口 MainActivity。
+最低 API 26、目标 API 35。ABI 为 arm64-v8a、armeabi-v7a、x86、x86_64。
+APK 和 AAB 均通过 unzip -tq。APK 通过 zipalign -c -P 16 4。
+apksigner 和 jarsigner 分别确认 APK 与 AAB 为未签名产物。
+
+本地发布候选包 SHA-256
+bf3c4e0cf368e2fa46307b761275ac64e574e5958e6b2859b8b36e219af42a92  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+7bc62ae99e22bdddefb9492de9ecba6bee0713952fe045808045f81e58eed7df  native/ios/build/SeaReader-unsigned.ipa
+b1e18e861f49ee21c4b144327a6833afa3e1915e5726834036e2bc4705400b47  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+73a2674e14956687302a588ce35f378af3753cc9c49e7d643090eaa1436c54e4  native/android/app/build/outputs/bundle/release/app-release.aab
+
+本轮验收范围为 Release 构建、归档和包结构。新候选包的签名安装和运行回归待验收。

@@ -39,10 +39,10 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 ### 当前移动端发布候选包（2026-12-06）
 
-- 候选包基于 `44a699b3215e03819e8f12e0d4d1730d265fe932` 的移动端源码。包文件存放在本地构建路径，构建和校验记录随源码提交。[发布候选校验](native/tests/mobile-release-2026-12-06.log)
-- iOS/iPadOS 0.1.0（1）提供 [未签名应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) 和 [未签名 IPA](native/ios/build/SeaReader-unsigned.ipa)。两份归档的 18 个应用文件逐字节一致。主应用和系统分享扩展均为 arm64、最低 iOS 18.0，支持 iPhone 和 iPad，包含简中、英语和日语资源。主应用声明 EPUB、PDF 和 TXT 等十种文件关联。ZIP SHA-256 为 `d64786a0da8c1e0bdfb9e9d147bf0acc00b1b207fa3365a9cec0344b45ffac27`，IPA SHA-256 为 `df1c8cc48b112d02e5f5955e8ebbdedd306539b26e21212d5fadfe6046ac4ed4`。
-- Android 0.1.0（1）提供 [Release APK](native/android/app/build/outputs/apk/release/app-release-unsigned.apk) 和 [Release AAB](native/android/app/build/outputs/bundle/release/app-release.aab)。入口为 MainActivity，最低 API 26、目标 API 35。APK 和 AAB 通过归档完整性检查，APK 另通过 16 KB 对齐检查。Release Lint 无错误、111 项警告。APK SHA-256 为 `f24d813c6806f85fcde6c9c1f51a5a70040b49cfdd4b6a0d1f157dac00b3d281`，AAB SHA-256 为 `2a156e9c152b4ded293834450cf473ebe2a4dcc46712c1814fb362d4db88580e`。正式签名和真机验收待完成。
-- Android 14 Pixel Tablet 的隔离模拟器安装测试签名的同一 Release APK，固定版右起 EPUB 跨页和十二份多语言样书全部通过。平板目录收起前后比较原文锚点，再以相同正文宽度核对续读页码。模拟器的 Google 字体服务首轮退出，隔离副本停用该服务后完成离线阅读复测。[Release 实跑日志](native/tests/mobile-release-2026-12-06.log)
+- 候选包基于 `89e899e848357e03200cd34651df907e3b845648`，包含 Windows 与移动端交换 EPUB 进度和书签的修复。包文件存放在本地构建路径，构建和校验记录随源码提交。当前候选包已通过静态校验，签名安装和运行回归待验收。[发布候选校验](native/tests/mobile-release-epub-context-2026-12-06.log) · [EPUB 交换实测](native/tests/epub-exchange-roundtrip-2026-12-06.log)
+- iOS/iPadOS 0.1.0（1）提供 [未签名应用 ZIP](release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip) 和 [未签名 IPA](native/ios/build/SeaReader-unsigned.ipa)。两份归档的 18 个应用文件逐字节一致。主应用和系统分享扩展均为 arm64、最低 iOS 18.0，支持 iPhone 和 iPad，包含简中、英语和日语资源。主应用声明 EPUB、PDF 和 TXT 等十种文件关联。ZIP SHA-256 为 `bf3c4e0cf368e2fa46307b761275ac64e574e5958e6b2859b8b36e219af42a92`，IPA SHA-256 为 `7bc62ae99e22bdddefb9492de9ecba6bee0713952fe045808045f81e58eed7df`。
+- Android 0.1.0（1）提供 [Release APK](native/android/app/build/outputs/apk/release/app-release-unsigned.apk) 和 [Release AAB](native/android/app/build/outputs/bundle/release/app-release.aab)。入口为 MainActivity，最低 API 26、目标 API 35。APK 和 AAB 通过归档完整性检查，APK 另通过 16 KB 对齐检查。Release Lint 无错误、111 项警告。APK SHA-256 为 `b1e18e861f49ee21c4b144327a6833afa3e1915e5726834036e2bc4705400b47`，AAB SHA-256 为 `73a2674e14956687302a588ce35f378af3753cc9c49e7d643090eaa1436c54e4`。正式签名和真机验收待完成。
+- 上一候选包（`44a699b`）经测试签名后安装到 Android 14 Pixel Tablet 隔离模拟器，固定版右起 EPUB 跨页和十二份多语言样书全部通过。平板目录收起前后比较原文锚点，再以相同正文宽度核对续读页码。模拟器的 Google 字体服务首轮退出，隔离副本停用该服务后完成离线阅读复测。[Release 实跑日志](native/tests/mobile-release-2026-12-06.log)
 
 ### 横排 TXT 原生动态分页（2026-12-06）
 
