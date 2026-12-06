@@ -26,6 +26,8 @@ adb shell am instrument -w \
   com.matthewdailytools.seareader.test/com.matthewdailytools.seareader.LibraryTestRunner
 ```
 
+复验 iOS 原生 XCTest 的 Release 构建时，在上面的 `xcodebuild` 命令加上 `-configuration Release ENABLE_TESTABILITY=YES`，让测试 target 能通过 `@testable import SeaReader` 读取应用模块。
+
 复验 Android Release 时，从 `native/android` 执行 `./gradlew -PseaReaderTestBuildType=release :app:assembleRelease :app:assembleReleaseAndroidTest`。用同一份测试证书签署两份 APK，再安装并运行上述仪器测试命令。测试包须与目标 APK 使用相同构建类型，才能调用该构建类型下的 Kotlin 方法。
 
 在 Mac 上从仓库根目录运行 `python3 -B native/tests/verify_apple_multilingual.py`，可复跑 iPhone 和 iPad 的 Release 多语言界面验收。默认使用 iOS 18.1 模拟器，可用 `--device iphone` 或 `--device ipad` 单独运行，或用 `--runtime` 指定已安装的系统运行时。可重复传入 `--runtime`，用同一构建依次测试多个系统版本。脚本用系统文件入口导入十二份 TXT／EPUB，逐本核对字节、翻页和返回原位，再从末页结束进程，核对冷重开恢复同一末页及末段原文。另在 iPhone 英语和 iPad 日语界面核对 TXT／EPUB 的触屏选字、高亮及删除，可用 `--highlights-only` 单独复跑。结束后清理临时模拟器和构建目录。

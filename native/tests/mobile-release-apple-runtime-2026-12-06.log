@@ -385,3 +385,19 @@ iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=en selected, saved, r
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=ja selected, saved, reopened, deleted, reopened
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
 Exit 0; all temporary simulators removed.
+
+2026-12-07 Current iOS/iPadOS native Release XCTest and local download regression
+Application source 78a85e1606f6a615af75dc31bbd998d27dfd32eb; updated the stale localized highlight action assertion.
+Built once with xcodebuild -scheme SeaReader -configuration Release -destination generic/platform=iOS\ Simulator CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ENABLE_TESTABILITY=YES build-for-testing.
+Ran test-without-building sequentially on disposable iPhone 16 Pro (18.1) and iPad Pro 11-inch (M4, 26.4).
+FormatFeed/server.py --download-faults supplied the loopback RSS origin, download and fault fixtures via TEST_RUNNER_SEAREADER_SOURCE_FIXTURE_URL and TEST_RUNNER_SEAREADER_QUEUE_FAULTS.
+Testing iphone com.apple.CoreSimulator.SimRuntime.iOS-18-1
+Test Case '-[SeaReaderTests.MobileExchangeTests testCrossPageTXTExchangeFromAndroid]' skipped (0.003 seconds).
+Test Case '-[SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample]' skipped (0.004 seconds).
+Executed 144 tests, with 2 tests skipped and 0 failures
+Testing ipad com.apple.CoreSimulator.SimRuntime.iOS-26-4
+Test Case '-[SeaReaderTests.MobileExchangeTests testCrossPageTXTExchangeFromAndroid]' skipped (0.008 seconds).
+Test Case '-[SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample]' skipped (0.011 seconds).
+Test Case '-[SeaReaderTests.MobileVerticalPaginationTests testMeasuredVerticalLeafPaintKeepsItsTopMarginWithUprightDigits]' skipped (0.001 seconds).
+Executed 144 tests, with 3 tests skipped and 0 failures
+Both tests passed valid HTTP 206 resume at 131072 bytes, and rejected the fixture advertising 131073 when 131072 was requested. Exit 0.

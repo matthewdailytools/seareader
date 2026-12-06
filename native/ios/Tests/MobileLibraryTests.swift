@@ -1219,7 +1219,7 @@ final class MobileLibraryTests: XCTestCase {
         coordinator.onHighlight = { _ in }
         let copy = UIAction(title: "Copy") { _ in }
         let menu = coordinator.textView(UITextView(), editMenuForTextIn: emoji, suggestedActions: [copy])
-        XCTAssertEqual(menu?.children.map(\.title), ["Copy", "高亮"])
+        XCTAssertEqual(menu?.children.map(\.title), ["Copy", String(localized: "高亮所选文字", bundle: .main)])
     }
 
     func testTranslationSelectionMenuAndInputLimits() {

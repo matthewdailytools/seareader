@@ -308,6 +308,11 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 - 两项外部样本已单独补验。三台 Apple 模拟器均通过 Android 跨页 TXT 导入和真实 KindleGen 混合书测试。各自导出的引文、笔记、高亮色以及 Windows-1252 下的 UTF-16 范围 1296–1306 一致，Android API 26、34、35 分别读回三份导出，通过去重并保持一条标注。Android API 35 另用同一本真实书核对两版正文和插图。样本按 [libmobi 固定版本](https://github.com/bfabiszewski/libmobi/blob/906274205c11944b628da1c553b255acb1af7c55/tests/samples/sample-multimedia.mobi) 下载并比对已有 SHA-256。
 - Android API 26、34、35 以测试签名安装 Release APK 与匹配的仪器测试，三端完整回归通过。API 35 额外通过真实阅读界面竖排旧书迁移、链接与高亮用例，以及本地下载队列故障回归。测试后已恢复 Debug 安装。APK 通过 16 KB 文件对齐检查，AAB 压缩包完整性通过。 iOS 通用设备版 Release 已更新未签名候选包，主应用与分享扩展均为 arm64、最低 18.0，三语资源和 ZIP 完整性通过。
 
+### 当前 iOS/iPadOS Release 通用回归（2026-12-07）
+
+- 选字页缘修复后的源码用同一 Release 测试构建依次跑完 iPhone 18.1 和 iPad 26.4 原生 XCTest。各运行 144 项，分别通过 142 和 141 项，均零失败。两端跳过可选 KindleGen 实样和 Android 跨页 TXT 导出，iPad 另跳过仅适用于手机尺寸的竖排绘制用例。已修订高亮菜单断言，按当前语言检查菜单及保留的复制操作。
+- 本地书源在两端均记录到 131072 字节的 HTTP 206 续传，测试还核对服务器错报 131073 时拒绝续写。书库、阅读、数据交换和 OCR 随同一套件通过。[Release 实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
 ### 当前 iOS/iPadOS 完整回归（2026-12-06）
 
 - 当前源码在 iPhone 16 Pro、iPad Pro 11 英寸（M4）的 18.1，以及 iPhone 17 Pro、iPad Pro 11 英寸（M5）的 26.4 模拟器各通过 120 项，零跳过。提供本地 HTTP 书源、断流与异常响应、真实 KindleGen 混合书及 Android 跨页 TXT 导出夹具。
