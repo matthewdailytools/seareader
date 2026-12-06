@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
+using System.Windows.Input;
 using SeaReader.Native;
 
 internal static partial class ReaderStartupSpreadSmoke
@@ -50,6 +51,10 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         if (failures.Count > 0)
             throw new InvalidOperationException($"Multilingual reader failures: {string.Join(", ", failures)}.");
+        await CheckLocalizedDirectory("ko", "목차", "제1장 새벽 안개", "제２장 돌아오는 배",
+            "제2장에서는 배가 돌아온다.");
+        await CheckLocalizedDirectory("ar", "جدول  المحتويات", "الفصل الأول: ضباب الصباح", "الفصل ٢: العودة",
+            "الفصل ٢ يتحدث عن الميناء.");
         Require(contextualPositions > 0, "The Windows reading store retains chapter-local EPUB context for portable progress.");
         if (Environment.GetEnvironmentVariable("SEAREADER_MOBILE_EXCHANGE_FIXTURES") is { Length: > 0 } returns)
         {
@@ -57,6 +62,47 @@ internal static partial class ReaderStartupSpreadSmoke
                 await CheckReturnedExchange(returns, platform);
         }
         Console.WriteLine("PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.");
+
+        async Task CheckLocalizedDirectory(string language, string label, string first, string second, string prose)
+        {
+            var bridge = string.Concat(Enumerable.Repeat(prose + " 📖\r\n", 92));
+            var source = $"{label}\r\n{first}\r\n{second}\r\n{bridge}  ## {first} ##\r\n{bridge}{second}";
+            var path = Path.Combine(scratch, $"printed-directory-{language}.txt");
+            await File.WriteAllTextAsync(path, source);
+            var book = await store.ImportAsync(path);
+            var reader = MakeReader(book);
+            try
+            {
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!,
+                    $"{language} printed directory fixture opens from the library.");
+                var body = Named<RichTextBox>(reader, "TextList");
+                await CheckPainted(body, label, language, rightToLeft: language == "ar");
+                var hwnd = Handle(reader);
+                SetActiveWindow(hwnd);
+                if (!reader.IsActive) SendResizeMessage(hwnd, 0x0006, 1, 0);
+                Call(reader, "FocusReadingSurface");
+                await ModifiedKey(reader, hwnd, Key.T, ModifierKeys.Control);
+                var contents = Named<ListBox>(reader, "ContentsList");
+                await Wait(() => contents.IsVisible && contents.IsKeyboardFocusWithin && contents.Items.Count > 0,
+                    $"{language} opens the native TXT directory.", 8);
+                var entries = contents.Items.Cast<object>().ToArray();
+                Require(entries.Select(entry => Read<string>(entry, "Title")).SequenceEqual([first, second]) &&
+                    entries.Select(entry => Read<int?>(entry, "SourceOffset")).SequenceEqual(
+                        [(int?)source.IndexOf($"## {first}", StringComparison.Ordinal), source.LastIndexOf(second, StringComparison.Ordinal)]),
+                    $"{language} directory retains two exact body anchors and skips its printed front index.");
+                contents.SelectedIndex = 0;
+                PressKey(hwnd, 0x0d);
+                await CheckPainted(body, $"## {first} ##", language, rightToLeft: false);
+                var back = Named<Button>(reader, "ReaderJumpBackButton");
+                await Wait(() => back.IsVisible && back.IsEnabled, $"{language} offers Return to Previous Location.", 8);
+                Invoke(back);
+                await CheckPainted(body, label, language, rightToLeft: language == "ar");
+            }
+            finally
+            {
+                await CloseReader(reader);
+            }
+        }
 
         async Task CheckReturnedExchange(string directory, string platform)
         {

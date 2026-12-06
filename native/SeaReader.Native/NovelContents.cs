@@ -10,7 +10,7 @@ internal static partial class NovelContents
     private const int MaximumIndentedLineLength = 256;
     private const int FrontMatterLength = 16 * 1024;
     private const int MaximumEntries = 20_000;
-    private const string HeadingInitials = "第序楔引番尾终終后後CPBEScpbes";
+    private const string HeadingInitials = "第序楔引番尾终終后後CPBEScpbes제ا";
     private const string CjkNumerals = "〇○零一二两兩三四五六七八九十百千万萬亿億壹贰貳叁參壱弐参肆伍陆陸柒捌玖拾佰仟廿卅卌";
     private static readonly string[] CjkSpecialHeadings = ["序章", "序言", "楔子", "引子", "番外", "尾声", "尾聲", "终章", "終章", "后记", "後記"];
     private static readonly string[] EnglishSpecialHeadings = ["Prologue", "Epilogue"];
@@ -115,6 +115,8 @@ internal static partial class NovelContents
             line.Contains("://", StringComparison.Ordinal) || line.Contains("](", StringComparison.Ordinal) ||
             line.Contains("www.", StringComparison.OrdinalIgnoreCase) || line.Contains("href=", StringComparison.OrdinalIgnoreCase)) return false;
 
+        if (line[0] is '제' or 'ا') return LocalizedChapter().IsMatch(line);
+
         if (line[0] == '第')
         {
             var counter = line[1..].TrimStart();
@@ -196,9 +198,13 @@ internal static partial class NovelContents
     private static string ContentsKey(string title) =>
         string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-    private static bool IsContentsLabel(ReadOnlySpan<char> line) => line.SequenceEqual("目录") || line.SequenceEqual("目錄") ||
-        line.SequenceEqual("目次") || line.Equals("Contents", StringComparison.OrdinalIgnoreCase) ||
-        line.Equals("Table of Contents", StringComparison.OrdinalIgnoreCase);
+    private static bool IsContentsLabel(ReadOnlySpan<char> line) =>
+        ContentsKey(line.ToString()).ToLowerInvariant() is
+            "目录" or "目錄" or "目次" or "contents" or "table of contents" or "목차" or "جدول المحتويات" or "فهرس المحتويات";
+
+    [GeneratedRegex(@"\A(?:제[\p{Zs}\t]*\p{Nd}{1,8}[\p{Zs}\t]*장(?:[\p{Zs}\t]+.*|[:：—.-].*|)|الفصل[\p{Zs}\t]+(?:\p{Nd}{1,8}|الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر)(?:[\p{Zs}\t]*[:：—.-].*|))\z",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex LocalizedChapter();
 
     [GeneratedRegex(@"\AM{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
