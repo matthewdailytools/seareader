@@ -115,9 +115,23 @@ final class MultilingualReadingTests: XCTestCase {
             tap(app.buttons.matching(NSPredicate(format: predicate, title, format)).firstMatch)
             let cover = waitForFolio { $0.hasPrefix(facing ? "第 1–2 页，共 " : "第 1 页，共 ") }
             let mixed = name == "ja-mixed-default"
+            let y = app.frame.height * 0.52
+            let edge = app.coordinate(withNormalizedOffset: .zero)
+            let left = edge.withOffset(CGVector(dx: 12, dy: y))
+            let right = edge.withOffset(CGVector(dx: app.frame.width - 12, dy: y))
             let secondChapter = "第二章 夜の灯"
             let first: String
             if mixed {
+                let horizontalOpening = "日本語の読み始め。"
+                _ = try waitForOpening(horizontalOpening)
+                right.tap()
+                let horizontalNext = waitForFolio {
+                    $0.hasPrefix(facing ? "第 3–4 页，共 " : "第 2 页，共 ")
+                }
+                left.tap()
+                _ = waitForFolio { $0 == cover }
+                _ = try waitForOpening(horizontalOpening)
+                print("APPLE_MULTILINGUAL_MIXED_HORIZONTAL_PASS forward=\(horizontalNext) back=\(cover)")
                 tap(app.buttons["阅读工具"].firstMatch)
                 tap(app.buttons["目录"].firstMatch)
                 tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", secondChapter)).firstMatch)
@@ -129,10 +143,6 @@ final class MultilingualReadingTests: XCTestCase {
             }
             let opening = try waitForOpening(marker)
 
-            let y = app.frame.height * 0.52
-            let edge = app.coordinate(withNormalizedOffset: .zero)
-            let left = edge.withOffset(CGVector(dx: 12, dy: y))
-            let right = edge.withOffset(CGVector(dx: app.frame.width - 12, dy: y))
             let forward = rightToLeft ? left : right
             let back = rightToLeft ? right : left
             let word: XCUICoordinate
