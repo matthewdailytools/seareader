@@ -57,6 +57,14 @@ final class MultilingualReadingTests: XCTestCase {
             for _ in 0..<7 where !book.isHittable { app.swipeUp() }
             tap(book)
         }
+        func jump(to page: String) throws {
+            tap(progress)
+            let field = app.textFields["页码"].firstMatch
+            tap(field)
+            let existing = try XCTUnwrap(field.value as? String)
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + page)
+            tap(app.buttons["前往"].firstMatch)
+        }
 
         for sample in samples {
             for format in ["txt", "epub"] {
@@ -72,26 +80,28 @@ final class MultilingualReadingTests: XCTestCase {
                 _ = waitForStatus { $0 == origin }
 
                 let total = try XCTUnwrap(totalPages(origin))
-                tap(progress)
-                let field = app.textFields["页码"].firstMatch
-                tap(field)
-                let existing = try XCTUnwrap(field.value as? String)
-                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + total)
-                tap(app.buttons["前往"].firstMatch)
+                try jump(to: total)
                 waitForMarker(sample.last)
                 let ending = waitForStatus { totalPages($0) == total && $0 != origin }
                 tap(app.buttons["返回原位"].firstMatch)
                 _ = waitForStatus { $0 == origin }
                 waitForMarker(sample.first)
 
+                try jump(to: total)
+                _ = waitForStatus { $0 == ending }
+                waitForMarker(sample.last)
                 app.terminate()
                 app.launch()
                 open(title, format: format)
+                let restored = waitForStatus { $0 == ending }
+                waitForMarker(sample.last)
+
+                try jump(to: "1")
                 _ = waitForStatus { $0 == origin }
                 waitForMarker(sample.first)
                 app.terminate()
                 app.launch()
-                print("APPLE_MULTILINGUAL_PASS \(filename) opening=\(origin) ending=\(ending) returned and cold-reopened")
+                print("APPLE_MULTILINGUAL_PASS \(filename) opening=\(origin) ending=\(ending) cold-restored=\(restored)")
             }
         }
     }
