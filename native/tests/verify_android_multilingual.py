@@ -342,7 +342,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 
 
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, direction_only=False, horizontal_selection=False,
-                   split_archive=None, bundletool=None, native_only=False, download_port=None, cross_page_directory=None, cross_page_return=None):
+                   split_archive=None, bundletool=None, native_only=False, download_port=None, cross_page_directory=None, cross_page_return=None, kindlegen_port=None):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -411,6 +411,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     options = ["-e", "queue_fixture", f"{download_origin}/books/harbor-notes.epub",
                                "-e", "queue_faults", download_origin,
                                "-e", "resumable_queue_fixture", download_origin]
+                if kindlegen_port is not None:
+                    port = f"tcp:{kindlegen_port}"
+                    run(*adb, "reverse", port, port)
+                    options.extend(["-e", "hybrid_fixture",
+                                    f"http://127.0.0.1:{kindlegen_port}/sample-multimedia.mobi"])
                 output = instrument(adb, *options)
                 if "PASS: TXT import, deduplication, reopen" not in output:
                     raise RuntimeError(f"{key} did not complete the native reader suite")
@@ -463,7 +468,13 @@ def main():
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
     parser.add_argument("--cross-page-txt-return", type=Path, help="Verify a TXT annotation re-exported by iOS")
+    parser.add_argument("--kindlegen-fixture-port", type=int, help="Host port serving the pinned sample-multimedia.mobi")
     args = parser.parse_args()
+    if args.kindlegen_fixture_port is not None:
+        if not args.native_only:
+            parser.error("--kindlegen-fixture-port requires --native-only")
+        if not 1 <= args.kindlegen_fixture_port <= 65535:
+            parser.error("--kindlegen-fixture-port must be between 1 and 65535")
     if args.cross_page_txt_return and not args.cross_page_txt_exchange_dir:
         parser.error("--cross-page-txt-return requires --cross-page-txt-exchange-dir")
     if args.cross_page_txt_exchange_dir:
@@ -520,7 +531,8 @@ def main():
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
                            download_port=args.download_fixture_port,
                            cross_page_directory=args.cross_page_txt_exchange_dir,
-                           cross_page_return=args.cross_page_txt_return)
+                           cross_page_return=args.cross_page_txt_return,
+                           kindlegen_port=args.kindlegen_fixture_port)
 
 
 if __name__ == "__main__":

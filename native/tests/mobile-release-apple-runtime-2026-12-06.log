@@ -417,3 +417,17 @@ PASS: iOS round trip restored both segments and one annotation
 ipad re-export: Testing api26 android-26
 PASS: iOS round trip restored both segments and one annotation
 Repeated import on iOS remained one annotation. API 35 read the iPhone re-export and API 26 read the iPad re-export, both with two source-page segments and one annotation.
+
+2026-12-07 KindleGen hybrid sample on current mobile Release builds
+Sample libmobi 906274205c11944b628da1c553b255acb1af7c55 tests/samples/sample-multimedia.mobi.
+SHA-256 a301cce8187f1f1ea9562196c46328ca75585da280d4b742827cebd4698697c9; three successful loopback HTTP downloads.
+Apple Release XCTest used TEST_RUNNER_SEAREADER_HYBRID_FIXTURE_URL and MobileLibraryTests/testNativeHybridKindleGenSample.
+Testing iphone com.apple.CoreSimulator.SimRuntime.iOS-18-1
+Test Case '-[SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample]' passed (0.304 seconds).
+Testing ipad com.apple.CoreSimulator.SimRuntime.iOS-26-4
+Test Case '-[SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample]' passed (0.301 seconds).
+Release APK SHA-256 71c2476d8ef614302ac8e9ea73d4634c0fc73dd9b729c6b5ead03cc93bb6460b
+Testing phone android-35
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start
+INSTRUMENTATION_CODE: -1
+Android used --native-only --kindlegen-fixture-port PORT with ADB reverse. Each platform checked KF8 title, reading text and contents, and validated the original JPEG in both KF8 and legacy MOBI.

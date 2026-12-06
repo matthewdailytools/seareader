@@ -313,6 +313,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 - 选字页缘修复后的源码用同一 Release 测试构建依次跑完 iPhone 18.1 和 iPad 26.4 原生 XCTest。各运行 144 项，分别通过 142 和 141 项，均零失败。两端跳过可选 KindleGen 实样和 Android 跨页 TXT 导出，iPad 另跳过仅适用于手机尺寸的竖排绘制用例。已修订高亮菜单断言，按当前语言检查菜单及保留的复制操作。
 - 本地书源在两端均记录到 131072 字节的 HTTP 206 续传，测试还核对服务器错报 131073 时拒绝续写。书库、阅读、数据交换和 OCR 随同一套件通过。[Release 实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 - 已补验上一轮跳过的 Android 跨页 TXT。Android 15 Release 实际导出，iPhone 18.1 与 iPad 26.4 各重复导入并再导出，保留同一原件标识、Windows-1252 的 UTF-16 范围 1296–1306、摘录、笔记和琥珀色。Android 15 回读 iPhone 导出，Android 8.0 回读 iPad 导出，两端均恢复两个原文分段并保持一条标注。[往返记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+- 另补验真实 KindleGen 混合样本。iPhone 18.1、iPad 26.4 和 Android 15 使用同一份经 SHA-256 验证的文件，均通过 KF8 书名、正文与目录，以及 KF8 和旧版 MOBI 的原始插图检查。Apple 两端核对同一 JPEG 的哈希，Android 核对解码尺寸及像素。[实样回归](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 
 ### 当前 iOS/iPadOS 完整回归（2026-12-06）
 
