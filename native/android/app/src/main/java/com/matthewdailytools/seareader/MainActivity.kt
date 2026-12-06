@@ -3926,12 +3926,12 @@ class MainActivity : Activity() {
     private fun presentedPaginationPending(doc: NativeDocument): Boolean =
         if (usesMeasuredText(doc, readerLayout)) screenTextPages(doc)?.isComplete != true else doc.textPaginationPending
 
-    private fun jumpToPresentedPage(doc: NativeDocument, index: Int) {
+    private fun jumpToPresentedPage(doc: NativeDocument, index: Int, pageSnapshot: MeasuredTextPages? = null) {
         if (!usesMeasuredText(doc, readerLayout)) {
             jump(index)
             return
         }
-        val pages = screenTextPages(doc) ?: return
+        val pages = pageSnapshot ?: screenTextPages(doc) ?: return
         val (canonical, anchor) = measuredPosition(doc, pages.start(index)) ?: return
         jump(canonical, anchor)
     }
@@ -5412,7 +5412,11 @@ class MainActivity : Activity() {
         val authoredSections = effectiveEpubFlow(doc, page)?.scrolls == true
         if (authoredSections) suspendVerticalReadingSample()
         val hybridPaged = followsHybridEpubFlow(doc) && !authoredSections
-        val range = "1–${presentedPageCount(doc)}"
+        // The number entered in the dialog refers to the reading viewport, even if the IME resizes it.
+        val pageSnapshot = screenTextPages(doc)?.takeIf { it.isComplete }
+        fun pageCount() = pageSnapshot?.count ?: presentedPageCount(doc)
+        fun paginationPending() = pageSnapshot == null && presentedPaginationPending(doc)
+        val range = "1–${pageCount()}"
         val input = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO or
@@ -5425,14 +5429,14 @@ class MainActivity : Activity() {
         fun pageRangeTitle() = when {
             hybridPaged -> getString(R.string.reading_progress)
             legacySections || authoredSections -> getString(R.string.reader_source_section, range)
-            presentedPaginationPending(doc) -> getString(R.string.reading_progress)
-            else -> getString(R.string.go_to_range, presentedPageCount(doc))
+            paginationPending() -> getString(R.string.reading_progress)
+            else -> getString(R.string.go_to_range, pageCount())
         }
         fun pageRangeMessage() = when {
             legacySections -> getString(R.string.reader_exact_pages_unavailable, range)
             authoredSections -> getString(R.string.reader_source_section_range, range)
-            presentedPaginationPending(doc) -> getString(R.string.reader_calculating_pages)
-            else -> getString(R.string.page_input_range, presentedPageCount(doc))
+            paginationPending() -> getString(R.string.reader_calculating_pages)
+            else -> getString(R.string.page_input_range, pageCount())
         }
         val error = label(pageRangeMessage(), 14).apply {
             visibility = View.GONE
@@ -5505,7 +5509,8 @@ class MainActivity : Activity() {
                 panel.addView(this)
             }
         } else null
-        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
         if (hybridPaged) return
         refreshPageDialogOnPagination(doc, dialog) {
@@ -5517,13 +5522,15 @@ class MainActivity : Activity() {
         go.setOnClickListener {
             if (document !== doc) return@setOnClickListener
             val target = numericPageInput(input.text.toString())?.toIntOrNull()
-            if (target == null || target !in 1..presentedPageCount(doc)) {
+            if (target == null || target !in 1..pageCount()) {
                 error.text = pageRangeMessage()
                 error.visibility = View.VISIBLE
                 input.requestFocus()
             } else {
+                getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                    ?.hideSoftInputFromWindow(input.windowToken, 0)
                 dialog.dismiss()
-                jumpToPresentedPage(doc, target - 1)
+                jumpToPresentedPage(doc, target - 1, pageSnapshot)
             }
         }
         input.setOnEditorActionListener { _, action, _ ->

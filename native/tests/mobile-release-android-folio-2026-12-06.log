@@ -1,0 +1,49 @@
+SeaReader Android Release 数字键盘与页码跳转，2026-12-06
+Android 候选基线 89e899e848357e03200cd34651df907e3b845648
+MainActivity.kt 修复版本 Git blob 59f98c6787468673db7275d64258138e761728d9
+问题与修复前测量记录见 mobile-release-android-aab-2026-12-06.log。
+修复后打开跳页对话框时保留已完成的设备分页，确认时收起输入法，再跳至对应的原文位置。
+用 AAB 的 arm64 / 密度拆分包测试。设备上的三个 APK 与 bundletool 生成的对应文件逐字节一致。
+Android 8.0 手机使用 WebView 58.0.3029.125，Android 14 使用 AOSP 平板镜像。
+
+Android 8.0，完整语言回归
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 2/20, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 2/25, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 11/20, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 2/20, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@422,923 44ms handled=true; 2@478,923 58ms handled=true; 2@601,923 88ms handled=true; 2@725,923 114ms handled=true; 1@849,923 141ms handled=true]
+PASS: 12 multilingual TXT and EPUB reader sessions
+
+Android 14，完整语言回归及固定版右起跨页
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 2/9, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 102ms handled=true; 2@1128,760 130ms handled=true; 2@1431,760 156ms handled=true; 2@1733,760 183ms handled=true; 1@2036,760 210ms handled=true]
+PASS: 12 multilingual TXT and EPUB reader sessions
+
+Release 构建与归档
+APK 和 AAB 均通过 ZIP 完整性检查，APK 通过 zipalign -c -P 16 4。
+bundletool validate 通过。Release Lint 0 errors、111 warnings。
+650664d2f8973339dca39f06b96bf92bd14b3691a02ad8e767a94fd9b38237ee  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+c9e1b7db55b45c12ba9f71a0c18e37e74b3735370a372bf0a63647c1d896f7d3  native/android/app/build/outputs/bundle/release/app-release.aab
+
+仓库回归入口（Android 8.0）
+am instrument -w -e multilingual_reader_mode ja-vertical -e multilingual_format epub -e require_folio_keyboard true com.matthewdailytools.seareader.test/com.matthewdailytools.seareader.LibraryTestRunner
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, opened and dismissed system keypad
+PASS: 1 multilingual TXT and EPUB reader sessions

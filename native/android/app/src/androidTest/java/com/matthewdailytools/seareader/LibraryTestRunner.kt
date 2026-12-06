@@ -60,6 +60,7 @@ class LibraryTestRunner : Instrumentation() {
     private var multilingualFormat: String? = null
     private var multilingualDirectSwipe = false
     private var multilingualTraceSwipe = false
+    private var requireFolioKeyboard = false
     private var readingGuideOnly = false
     private var epubLinkAccessibilityOnly = false
     private var homeResumeCardsOnly = false
@@ -103,6 +104,7 @@ class LibraryTestRunner : Instrumentation() {
         multilingualFormat = arguments?.getString("multilingual_format")
         multilingualDirectSwipe = arguments?.getString("multilingual_direct_swipe") == "true"
         multilingualTraceSwipe = arguments?.getString("multilingual_trace_swipe") == "true"
+        requireFolioKeyboard = arguments?.getString("require_folio_keyboard") == "true"
         readingGuideOnly = arguments?.getString("reading_guide_only") == "true"
         epubLinkAccessibilityOnly = arguments?.getString("epub_link_accessibility_only") == "true"
         fixedPageAccessibilityOnly = arguments?.getString("fixed_page_accessibility_only") == "true"
@@ -2133,11 +2135,27 @@ class LibraryTestRunner : Instrumentation() {
                             if (jumpByContents) show(reopened, chapterMarker)
                             clickAccessibilityNode(reopened.getString(R.string.page_of_count, savedFolio.toString(), resumed.second))
                             val number = waitForAccessibilityNode(reopened.getString(R.string.page_number)) { it.isEditable }
+                            fun keyboardIsVisible(): Boolean = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                                uiAutomation.executeShellCommand("dumpsys input_method")
+                            ).bufferedReader().use { "mInputShown=true" in it.readText() }
+                            if (requireFolioKeyboard) {
+                                val bounds = Rect()
+                                number.getBoundsInScreen(bounds)
+                                android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(
+                                    "input tap ${bounds.centerX()} ${bounds.centerY()}"
+                                )).use { it.readBytes() }
+                                for (attempt in 0 until 10) {
+                                    if (keyboardIsVisible()) break
+                                    SystemClock.sleep(100)
+                                }
+                                check(keyboardIsVisible()) { "Page number keypad did not open" }
+                            }
                             check(number.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, resumed.second.toString())
                             }))
                             clickAccessibilityNode(reopened.getString(R.string.go))
                             multilingualFolio(reopened, resumed.second)
+                            if (requireFolioKeyboard) check(!keyboardIsVisible()) { "Keypad still visible after Go" }
                             if (vertical) multilingualVertical(reopened, last, verifyAnnotations = false)
                             else multilingualText(reopened, last)
                             clickMultilingualControl(reopened, R.string.return_to_origin)
@@ -2145,7 +2163,8 @@ class LibraryTestRunner : Instrumentation() {
                             val returned = active()
                             check(returned.page == saved.page && returned.sourceOffset == saved.sourceOffset)
                             val direction = if (vertical) "vertical ruby/upright" else if (arabic) "RTL with embedded Latin" else "horizontal"
-                            report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${resumed.second}, rendered ending and returned to source" +
+                            val keyboard = if (requireFolioKeyboard) ", opened and dismissed system keypad" else ""
+                            report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${resumed.second}, rendered ending and returned to source$keyboard" +
                                 (if (explicitBig5) ", manual GB18030→Big5 preserved source offset ${saved.sourceOffset}" else "") + alignment + swipe
                         } finally {
                             runOnMainSync { reopened.finish() }
