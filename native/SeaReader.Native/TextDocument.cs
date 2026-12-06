@@ -36,13 +36,14 @@ public sealed class TextDocument
     private readonly EpubReference[] references;
     private readonly EpubIllustration[] illustrations;
     private readonly Dictionary<int, int> continuedParagraphs = new();
+    private HashSet<int>? plainRightToLeftParagraphs;
 
     static TextDocument() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     private TextDocument(string text, string encodingName, CancellationToken cancellationToken, TextStyleSpan[]? styles = null,
         string? languageTag = null, EpubReference[]? references = null, EpubIllustration[]? illustrations = null,
         TextHeadingSpan[]? headings = null, int[]? structuralSpacers = null, bool includeTerminalEmptyRow = true,
-        TextDirectionSpan[]? directions = null)
+        TextDirectionSpan[]? directions = null, bool inferPlainParagraphDirection = false)
     {
         Text = text;
         EncodingName = encodingName;
@@ -61,6 +62,8 @@ public sealed class TextDocument
             starts.Add(paragraphStart);
             var newline = text.AsSpan(paragraphStart).IndexOfAny('\r', '\n');
             var paragraphEnd = newline < 0 ? text.Length : paragraphStart + newline;
+            if (inferPlainParagraphDirection && IsPlainParagraphRightToLeft(text.AsSpan(paragraphStart, paragraphEnd - paragraphStart)))
+                (plainRightToLeftParagraphs ??= []).Add(paragraphStart);
 
             for (var rowStart = paragraphStart; paragraphEnd - rowStart > MaximumRowLength;)
             {
@@ -118,8 +121,23 @@ public sealed class TextDocument
         int[]? structuralSpacers = null, TextDirectionSpan[]? directions = null) =>
         new(value, "utf-8", ct, styles, languageTag, references, illustrations, headings, structuralSpacers, directions: directions);
 
+    private static bool IsPlainParagraphRightToLeft(ReadOnlySpan<char> paragraph)
+    {
+        foreach (var character in paragraph.EnumerateRunes())
+        {
+            if (character.Value is 0x061c or 0x200f) return true;
+            if (character.Value == 0x200e) return false;
+            if (!Rune.IsLetter(character)) continue;
+            // Infer the base direction from the first letter of plain text without authored direction.
+            return character.Value is >= 0x0590 and <= 0x08ff or >= 0xfb1d and <= 0xfdff or
+                >= 0xfe70 and <= 0xfeff or >= 0x10800 and <= 0x10fff or >= 0x1e800 and <= 0x1eeff;
+        }
+        return false;
+    }
+
     internal bool IsParagraphRightToLeft(int paragraphOffset)
     {
+        if (plainRightToLeftParagraphs?.Contains(paragraphOffset) == true) return true;
         int start = FirstDirectionAtOrAfter(paragraphOffset);
         return start < directions.Length && directions[start].Offset <= paragraphOffset && directions[start].ParagraphRightToLeft;
     }
@@ -228,7 +246,7 @@ public sealed class TextDocument
             }
             catch (DecoderFallbackException)
             {
-                return await ReadAsync(path, ResolveEncoding("gb18030"), detectBom: false, cancellationToken).ConfigureAwait(false);
+                return await ReadLegacyChineseAsync(path, cancellationToken).ConfigureAwait(false);
             }
         }, cancellationToken);
     }
@@ -270,6 +288,33 @@ public sealed class TextDocument
         }, cancellationToken);
     }
 
+    private static async Task<TextDocument> ReadLegacyChineseAsync(string path, CancellationToken cancellationToken)
+    {
+        var gb18030 = Encoding.GetEncoding("gb18030", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        TextDocument? simplified = null;
+        try
+        {
+            simplified = await ReadAsync(path, gb18030, detectBom: false, cancellationToken).ConfigureAwait(false);
+            if (PrivateUseCharacters(simplified.Text) == 0) return simplified;
+        }
+        catch (DecoderFallbackException) { }
+
+        var big5 = Encoding.GetEncoding("big5", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        try
+        {
+            var traditional = await ReadAsync(path, big5, detectBom: false, cancellationToken).ConfigureAwait(false);
+            // Preserve the existing GB18030 reading when both byte sequences are plausible.
+            // Big5 byte pairs can otherwise map to large runs of GB18030 private-use glyphs.
+            if (simplified is null || (PrivateUseCharacters(simplified.Text) >= 4 && PrivateUseCharacters(traditional.Text) == 0))
+                return traditional;
+        }
+        catch (DecoderFallbackException) { }
+
+        return simplified ?? await ReadAsync(path, ResolveEncoding("gb18030"), detectBom: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static int PrivateUseCharacters(string text) => text.Count(character => character is >= '\ue000' and <= '\uf8ff');
+
     private static async Task<TextDocument> ReadAsync(string path, Encoding encoding, bool detectBom, CancellationToken cancellationToken)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, ReadBufferSize,
@@ -282,7 +327,8 @@ public sealed class TextDocument
             1201 => "utf-16be",
             _ => reader.CurrentEncoding.WebName,
         };
-        return new TextDocument(text, name, cancellationToken, includeTerminalEmptyRow: false);
+        return new TextDocument(text, name, cancellationToken, includeTerminalEmptyRow: false,
+            inferPlainParagraphDirection: true);
     }
 
     private static Encoding ResolveEncoding(string name) => name.ToLowerInvariant() switch

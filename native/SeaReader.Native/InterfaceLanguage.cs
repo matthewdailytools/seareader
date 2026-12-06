@@ -247,6 +247,7 @@ internal static class InterfaceLanguage
         ("Ui.Label146", "添加当前位置", "Add current position", "現在位置を追加"),
         ("Ui.Label147", "显示更多系列", "Show more series", "さらにシリーズを表示"),
         ("Ui.Label148", "简体中文 (GB18030)", "Simplified Chinese (GB18030)", "簡体字中国語 (GB18030)"),
+        ("Ui.TextEncodingBig5", "繁体中文 (Big5)", "Traditional Chinese (Big5)", "繁体字中国語 (Big5)"),
         ("Ui.Label149", "日语 (Shift_JIS)", "Japanese (Shift_JIS)", "日本語 (Shift_JIS)"),
         ("Ui.Label150", "西欧 (Windows-1252)", "Western European (Windows-1252)", "西ヨーロッパ言語 (Windows-1252)"),
         ("Ui.Label151", "切换到上下滚动", "Switch to vertical scrolling", "縦スクロールに切り替える"),

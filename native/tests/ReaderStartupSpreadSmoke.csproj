@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="ReaderStartupSpreadSmoke.cs" />
+    <Compile Include="ReaderMultilingualSmoke.cs" />
     <Compile Include="ReaderLiveResizeSmoke.cs" />
     <Compile Include="ReaderFullScreenNavigationSmoke.cs" />
     <Compile Include="ReaderDisplayAwakeSmoke.cs" />
