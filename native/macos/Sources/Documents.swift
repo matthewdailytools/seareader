@@ -279,7 +279,7 @@ struct ReaderPlainTextIndex: @unchecked Sendable {
 // The same heading rules as Windows 246, with locations in the original UTF-16 text.
 private enum PlainTextContents {
     private static let lineBreaks = CharacterSet(charactersIn: "\r\n")
-    private static let headingInitials = Set("第序楔引番尾终終后後CPBEScpbes")
+    private static let headingInitials = Set("第序楔引番尾终終后後CPBEScpbes제ا")
     private static let cjkNumerals = Set("〇○零一二两兩三四五六七八九十百千万萬亿億壹贰貳叁參壱弐参肆伍陆陸柒捌玖拾佰仟廿卅卌")
     private static let cjkSpecial = ["序章", "序言", "楔子", "引子", "番外", "尾声", "尾聲", "终章", "終章", "后记", "後記"]
     private static let englishSpecial = ["Prologue", "Epilogue"]
@@ -287,6 +287,9 @@ private enum PlainTextContents {
     private static let separators = Set(":：—–-·.、「『《")
     private static let cjkTitlePunctuation = Set("。！？；，.!?;,")
     private static let contentsLabels: Set<String> = ["目录", "目錄", "目次", "contents", "table of contents"]
+    private static let localizedChapter = try? NSRegularExpression(
+        pattern: #"\A(?:제\h*\p{Nd}{1,8}\h*장(?:\h+.*|[:：—.-].*|)|الفصل\h+(?:\p{Nd}{1,8}|الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر)(?:\h*[:：—.-].*|))\z"#
+    )
     private static let romanNumber = try? NSRegularExpression(
         pattern: #"\AM{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})\z"#, options: .caseInsensitive
     )
@@ -401,6 +404,11 @@ private enum PlainTextContents {
               !line.contains("://"), !line.contains("]("),
               line.range(of: "www.", options: .caseInsensitive) == nil,
               line.range(of: "href=", options: .caseInsensitive) == nil else { return nil }
+
+        if first == "제" || first == "ا" {
+            let range = NSRange(line.startIndex..., in: line)
+            return localizedChapter?.firstMatch(in: line, range: range) == nil ? nil : .chapter
+        }
 
         if first == "第" {
             let counter = title.dropFirst().drop(while: \.isWhitespace)

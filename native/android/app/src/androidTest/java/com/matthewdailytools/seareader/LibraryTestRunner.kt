@@ -1932,7 +1932,8 @@ class LibraryTestRunner : Instrumentation() {
         val second = sample.getString("second")
         val last = sample.getString("last")
         val explicitBig5 = !epub && sample.getString("encoding") == "big5"
-        val chapterMarker = if (explicitBig5) nextHeading else second
+        val jumpByContents = epub || explicitBig5 || name in listOf("ko", "ar-rtl")
+        val chapterMarker = if (epub) second else nextHeading
         var report = ""
         var id: String? = null
         try {
@@ -1961,7 +1962,15 @@ class LibraryTestRunner : Instrumentation() {
                         if (doc is Epub) {
                             check(doc.rightToLeft == (sample.getString("page_progression") == "rtl"))
                             check(doc.navigationContents.map { it.title } == listOf(sample.getJSONArray("headings").getString(0), nextHeading))
-                        } else check(doc.textEncoding == sample.getString("encoding"))
+                        } else {
+                            check(doc.textEncoding == sample.getString("encoding"))
+                            if (jumpByContents) {
+                                val heading = doc.navigationContents.single { it.title == nextHeading }
+                                val offset = checkNotNull(doc.sourceOffset(heading.page)) + (heading.offset ?: 0)
+                                check(offset == bytes.toString(java.nio.charset.Charset.forName(checkNotNull(doc.textEncoding)))
+                                    .indexOf(nextHeading)) { "Wrong chapter anchor for $name" }
+                            }
+                        }
                         val initial = multilingualFolio(activity, 1)
                         val alignment = show(activity, first, arabic)
                         val swipe = if (epub && arabic) swipeArabicEpubForward(activity) else {
@@ -1973,7 +1982,7 @@ class LibraryTestRunner : Instrumentation() {
                             val shown = runCatching { multilingualFolio(activity) }.getOrNull()
                             error("Rightward Arabic EPUB swipe left folio $shown at canonical ${active().page}:${active().sourceOffset}")
                         }
-                        if (epub || explicitBig5) {
+                        if (jumpByContents) {
                             clickMultilingualControl(activity, R.string.reading_tools)
                             clickMultilingualControl(activity, R.string.contents)
                             chooseVisibleReaderOption(nextHeading)
@@ -2003,7 +2012,7 @@ class LibraryTestRunner : Instrumentation() {
                             multilingualFolio(reopened, savedFolio)
                             val restored = active()
                             check(restored.page == saved.page && restored.sourceOffset == saved.sourceOffset)
-                            if (epub || explicitBig5) show(reopened, chapterMarker)
+                            if (jumpByContents) show(reopened, chapterMarker)
                             val direction = if (vertical) "vertical ruby/upright" else if (arabic) "RTL with embedded Latin" else "horizontal"
                             report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${initial.second}" +
                                 (if (explicitBig5) ", manual GB18030→Big5 preserved source offset ${saved.sourceOffset}" else "") + alignment + swipe

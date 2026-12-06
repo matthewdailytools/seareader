@@ -1318,6 +1318,30 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertEqual(MobileLibrary(directory: libraryRoot).books.first?.textEncodingOverride, .windows1252)
     }
 
+    func testKoreanAndArabicTXTContentsKeepExactReadingAnchors() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let cases = [
+            ("제1장 새벽 안개", "제２장 돌아오는 배", "제2장에서는 배가 돌아온다."),
+            ("الفصل الأول: ضباب الصباح", "الفصل الثاني: مصباح المساء", "الفصل الثاني يتحدث عن الميناء."),
+            ("الفصل ١", "الفصل ٢: العودة", "الفصل ٢ يتحدث عن الميناء.")
+        ]
+        for (first, second, prose) in cases {
+            let source = first + "\r\n" + String(repeating: prose + " 📖\r\n", count: 30) +
+                "  " + second + "\r\n" + prose
+            try Data(source.utf8).write(to: url)
+            let document = try DocumentLoader.load(url: url)
+            let loaded = try XCTUnwrap(document.chapters.first?.text)
+            let contents = try document.plainTextIndex?.detectedContents() ?? ReaderPlainTextIndex.detectedContents(in: loaded)
+            XCTAssertEqual(contents.map(\.title), [first, second])
+            let heading = try XCTUnwrap(contents.last)
+            XCTAssertEqual(heading.offset, (source as NSString).range(of: second).location)
+            let pages = MobilePages(document)
+            let page = try XCTUnwrap(pages.index(chapter: heading.chapter, offset: heading.offset))
+            XCTAssertTrue(NSLocationInRange(heading.offset, pages.entries[page].range))
+        }
+    }
+
     func testLargeTXTPremiereMatchesCompletedPaginationAndChapterOffsets() throws {
         let count = 14 * 1024 * 1024
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")

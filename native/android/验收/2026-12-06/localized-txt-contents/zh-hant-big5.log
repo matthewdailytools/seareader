@@ -1,0 +1,4 @@
+
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 10/19, manual GB18030→Big5 preserved source offset 1712
+
+PASS: 1 multilingual TXT and EPUB reader sessions

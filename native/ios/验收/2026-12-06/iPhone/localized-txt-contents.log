@@ -1,0 +1,3 @@
+Test Case '-[SeaReaderTests.MobileLayoutTests testKoreanAndArabicTXTContentsKeepExactReadingAnchors]' passed (0.063 seconds).
+Test Case '-[SeaReaderTests.MobileLayoutTests testMeasuredTXTUsesNativeVisibleLinesAndPreservesOriginalAnchors]' passed (2.730 seconds).
+** TEST SUCCEEDED **

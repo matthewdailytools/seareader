@@ -1456,6 +1456,9 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
                 """^(?:第[〇零一二三四五六七八九十百千万两兩壹贰叁肆伍陆柒捌玖拾\d]+[章回卷节節](?:[ \t:：—.-].*|$)|(?:Chapter|Part|Book)\s+(?:\d+|[IVXLCDM]+)(?:[ \t:：—.-].*|$)|(?:序章|楔子|终章|終章|尾声|尾聲|后记|後記|Prologue|Epilogue)(?:[ \t:：—.-].*|$))""",
                 RegexOption.IGNORE_CASE
             )
+            val localizedChapter = Regex(
+                """(?:제\h*\p{Nd}{1,8}\h*장(?:\h+.*|[:：—.-].*|)|الفصل\h+(?:\p{Nd}{1,8}|الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر)(?:\h*[:：—.-].*|))"""
+            )
             val entries = ArrayList<ContentsEntry>()
             var start = 0
             while (start < source.length && !closed && entries.size < 10_000) {
@@ -1464,9 +1467,10 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
                 if (end - start in 1..160) {
                     var first = start
                     while (first < end && source[first].isWhitespace()) first++
-                    if (first < end && source[first] in "第序楔终終尾后後CPBEcpbe") {
+                    if (first < end && source[first] in "第序楔终終尾后後CPBEcpbe제ا") {
                         val title = source.substring(first, end).trimEnd()
-                        if (heading.matches(title)) {
+                        val pattern = if (source[first] == '제' || source[first] == 'ا') localizedChapter else heading
+                        if (pattern.matches(title)) {
                             val found = starts.binarySearch(first)
                             val page = if (found >= 0) found else -found - 2
                             if (page >= 0) {
