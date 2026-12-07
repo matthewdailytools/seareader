@@ -2129,7 +2129,8 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun multilingualVertical(
-        activity: Activity, marker: String, verifyAnnotations: Boolean = true, writing: String = "vertical-rl", right: Boolean? = null
+        activity: Activity, marker: String, verifyAnnotations: Boolean = true, writing: String = "vertical-rl",
+        right: Boolean? = null, verifySearchMark: Boolean = false
     ) {
         val quoted = JSONObject.quote(marker)
         val script = """
@@ -2138,7 +2139,8 @@ class LibraryTestRunner : Instrumentation() {
                const upright = [...document.querySelectorAll('.upright, .upright-group')].some(n => n.textContent === '2026');
                return { marker: !!document.body && document.body.textContent.includes($quoted),
                    writing: getComputedStyle(document.documentElement).writingMode,
-                   ruby: ruby && ruby.textContent, upright: upright };
+                   ruby: ruby && ruby.textContent, upright: upright,
+                   search: [...document.querySelectorAll('.search')].map(node => node.textContent).join('') };
             })()
         """.trimIndent()
         var lastState = "unavailable"
@@ -2151,7 +2153,8 @@ class LibraryTestRunner : Instrumentation() {
                 lastState = result.get().orEmpty()
                 val state = runCatching { JSONObject(lastState) }.getOrNull()
                 if (state != null && state.optBoolean("marker") && state.optString("writing") == writing &&
-                    (!verifyAnnotations || state.optString("ruby") == "ちょうせき" && state.optBoolean("upright"))) return
+                    (!verifyAnnotations || state.optString("ruby") == "ちょうせき" && state.optBoolean("upright")) &&
+                    (!verifySearchMark || state.optString("search") == marker)) return
             }
             SystemClock.sleep(120)
         }
@@ -2651,15 +2654,27 @@ class LibraryTestRunner : Instrumentation() {
                             check(returned.page == saved.page && returned.sourceOffset == saved.sourceOffset)
                             val search = if (verifySearch && (vertical || arabic)) {
                                 findMultilingualEnding(reopened, last)
-                                fun verifyEnding(owner: Activity) {
-                                    if (vertical) multilingualVertical(owner, last, verifyAnnotations = false, writing = writing)
-                                    else multilingualText(owner, last)
+                                fun verifyEnding(owner: Activity, searchMark: Boolean = false) {
+                                    if (vertical) {
+                                        multilingualVertical(owner, last, verifyAnnotations = false, writing = writing,
+                                            verifySearchMark = searchMark)
+                                    } else {
+                                        multilingualText(owner, last)
+                                        if (searchMark) waitForReaderView(owner, "underline on the Arabic search result") { view ->
+                                            val text = (view as? TextView)?.text as? Spanned ?: return@waitForReaderView null
+                                            view.takeIf {
+                                                text.getSpans(0, text.length, android.text.style.UnderlineSpan::class.java).any { mark ->
+                                                    text.subSequence(text.getSpanStart(mark), text.getSpanEnd(mark)).toString() == last
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                verifyEnding(reopened)
+                                verifyEnding(reopened, searchMark = true)
                                 val initialLandscape = reopened.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                                 var reader = rotateReader(reopened, landscape = !initialLandscape)
                                 try {
-                                    verifyEnding(reader)
+                                    verifyEnding(reader, searchMark = true)
                                     clickMultilingualControl(reader, R.string.return_to_origin)
                                     show(reader, chapterMarker)
                                     reader = rotateReader(reader, landscape = initialLandscape)
@@ -2679,7 +2694,7 @@ class LibraryTestRunner : Instrumentation() {
                                     runOnMainSync { reader.finish() }
                                     waitForIdleSync()
                                 }
-                                ", found original-script ending and restored source after search and rotation"
+                                ", kept original-script search marking across rotation and returned to source"
                             } else ""
                             val direction = if (vertical) "vertical ruby/upright" else if (arabic) "RTL with embedded Latin" else "horizontal"
                             val keyboard = if (requireFolioKeyboard) ", opened and dismissed system keypad" else ""

@@ -542,9 +542,10 @@ class MainActivity : Activity() {
             historyPages.indices.forEach { index ->
                 val fixedOrigin = FixedReaderViewport.restore(state?.getBundle("jumpFixedViewport$index"))
                 val restored = state?.getString("jumpOrigin$index")?.let { restoreOriginCheckpoint(JSONObject(it)) }
-                jumpHistory.add(restored ?: ReaderOrigin(historyPages[index], historyOffsets[index].takeIf { it >= 0 },
+                val origin = restored ?: ReaderOrigin(historyPages[index], historyOffsets[index].takeIf { it >= 0 },
                     pdfHit = restorePdfMatch(state?.getBundle("jumpPdfMatch$index")), fixedViewport = fixedOrigin,
-                    continuousFraction = state?.getFloat("jumpContinuousFraction$index", -1f)?.takeIf { it in 0f..1f }))
+                    continuousFraction = state?.getFloat("jumpContinuousFraction$index", -1f)?.takeIf { it in 0f..1f })
+                jumpHistory.add(origin.copy(textMatch = restoreTextMatch(state?.getBundle("jumpTextMatch$index"))))
             }
         }
         checkpoint?.optJSONArray("history")?.let { history ->
@@ -560,17 +561,18 @@ class MainActivity : Activity() {
             ?: restoreFixedCheckpoint(checkpoint?.optJSONObject("viewport"))
         val pdfMatch = restorePdfMatch(state?.getBundle("pdfMatch"))
             ?: restoreMatchCheckpoint(checkpoint?.optJSONObject("match"))
+        val textMatch = restoreTextMatch(state?.getBundle("textMatch"))
         val continuousFraction = (state?.getFloat("continuousFraction", -1f)
             ?: checkpoint?.optDouble("continuousFraction", -1.0)?.toFloat())?.takeIf { it in 0f..1f }
         val continuousViewport = state?.getString("continuousViewport")?.let { restoreOriginCheckpoint(JSONObject(it)) }
             ?: checkpoint?.optJSONObject("continuousViewport")?.let(::restoreOriginCheckpoint)
         if (book != null) {
             openReader(book.title, book, viewport, restoredTools, restoredFixedViewport = fixedViewport,
-                restoredPdfMatch = pdfMatch, restoredContinuousFraction = continuousFraction,
+                restoredPdfMatch = pdfMatch, restoredTextMatch = textMatch, restoredContinuousFraction = continuousFraction,
                 restoredContinuousViewport = continuousViewport) { library.file(book) }
         } else if (job != null && preview != null) {
             openReader(job.name, null, restoreTools = restoredTools, preview = preview, restoredFixedViewport = fixedViewport,
-                restoredPdfMatch = pdfMatch, restoredContinuousFraction = continuousFraction,
+                restoredPdfMatch = pdfMatch, restoredTextMatch = textMatch, restoredContinuousFraction = continuousFraction,
                 restoredContinuousViewport = continuousViewport) {
                 downloads.copyPreview(job.id, cacheDir)
             }
@@ -663,6 +665,7 @@ class MainActivity : Activity() {
         if (fixedViewport != null) out.putBundle("fixedViewport", fixedViewport.save())
         else captureTextViewport()?.let { out.putString("continuousViewport", it.saveCheckpoint().toString()) }
         pdfSearchHit?.let { out.putBundle("pdfMatch", it.saveMatch()) }
+        textSearchMatch.saveTextMatch()?.let { out.putBundle("textMatch", it) }
         out.putString("book", current?.id ?: pendingOpenId)
         out.putString("shelfQuery", query)
         out.putBoolean("shelfFavorites", favorites)
@@ -704,6 +707,7 @@ class MainActivity : Activity() {
         out.putIntArray("jumpHistoryOffsets", jumpHistory.map { it.sourceOffset ?: -1 }.toIntArray())
         jumpHistory.forEachIndexed { index, origin ->
             out.putString("jumpOrigin$index", origin.saveCheckpoint().toString())
+            origin.textMatch.saveTextMatch()?.let { out.putBundle("jumpTextMatch$index", it) }
         }
         super.onSaveInstanceState(out)
     }
@@ -3044,6 +3048,7 @@ class MainActivity : Activity() {
                            restoreTools: Boolean = false, preview: PreviewResume? = null,
                            restoredFixedViewport: FixedReaderViewport? = null,
                            restoredPdfMatch: AndroidPdfSearch.Hit? = null,
+                           restoredTextMatch: List<TextHighlight> = emptyList(),
                            restoredContinuousFraction: Float? = null,
                            restoredContinuousViewport: ReaderOrigin? = null, migrateVerticalPagination: Boolean = false,
                            restoreResumeFocus: ResumeFocus? = null,
@@ -3126,7 +3131,7 @@ class MainActivity : Activity() {
                     previewTitle = if (book == null) title else null
                     previewFile = temporary
                     document = opened
-                    textSearchMatch = emptyList()
+                    textSearchMatch = restoredTextMatch
                     pdfSearchHit = restoredPdfMatch?.takeIf { opened.pdfSource != null && it.page in 0 until opened.pageCount }
                     val savedOffset = readerBook?.sourceOffset ?: preview?.offset
                     page = (savedOffset?.let(opened::pageAtOffset) ?: readerBook?.page ?: preview?.page ?: 0)

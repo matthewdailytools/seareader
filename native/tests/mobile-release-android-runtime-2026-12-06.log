@@ -545,3 +545,18 @@ PASS: 12 multilingual TXT and EPUB reader sessions
 APK and AAB passed CRC. The APK passed 16 KB alignment and matched the tested Android 8.0 and 15 APK. Release lint reported 0 errors and 113 warnings.
 8745cc7c8ea6a482ad8f70af0d2e33497ec29f55141c16b940a3c461908c91f1  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
 1f9cc07ec1ef328a9f7e0f511120ab6c29b0df992151b28b4f0d192eb9852958  native/android/app/build/outputs/bundle/release/app-release.aab
+
+2026-12-07 Android search-result rendering after activity recreation
+Verified native underline spans for Arabic TXT/EPUB and WebView search spans for Japanese vertical EPUB before and after rotation. Return restored the saved chapter and source offset.
+Release APK SHA-256 ededc06a115f0cb7f02304ded4bb40b9ec818d5f437e24be7f31c7638e9d908d
+Testing api26 android-26
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, left edge advances and right edge returns, kept original-script search marking across rotation and returned to source
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, kept original-script search marking across rotation and returned to source, jumped to folio using ٢٥ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 27ms handled=true; 2@478,923 53ms handled=true; 2@601,923 78ms handled=true; 2@725,923 106ms handled=true; 1@849,923 131ms handled=true], kept original-script search marking across rotation and returned to source, jumped to folio using ۲۰ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
+Release APK SHA-256 ededc06a115f0cb7f02304ded4bb40b9ec818d5f437e24be7f31c7638e9d908d
+Testing phone android-35
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, left edge advances and right edge returns, kept original-script search marking across rotation and returned to source
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, kept original-script search marking across rotation and returned to source, jumped to folio using ١٧ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 35ms handled=true; 2@478,1194 68ms handled=true; 2@601,1194 94ms handled=true; 2@725,1194 119ms handled=true; 1@849,1194 145ms handled=true], kept original-script search marking across rotation and returned to source, jumped to folio using ۱۴ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions

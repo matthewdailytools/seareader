@@ -111,6 +111,32 @@ internal fun restorePdfMatch(state: Bundle?): AndroidPdfSearch.Hit? {
     return AndroidPdfSearch.Hit(page, regions, "", 1)
 }
 
+private const val MAX_SAVED_TEXT_MATCH_PARTS = 32
+private const val MAX_SAVED_TEXT_MATCH_LENGTH = 1024
+
+internal fun List<TextHighlight>.saveTextMatch(): Bundle? {
+    if (isEmpty() || size > MAX_SAVED_TEXT_MATCH_PARTS || sumOf { it.quote.length } > MAX_SAVED_TEXT_MATCH_LENGTH) return null
+    return Bundle().apply {
+        putIntArray("ranges", flatMap { listOf(it.page, it.start, it.end) }.toIntArray())
+        putStringArrayList("quotes", ArrayList(map(TextHighlight::quote)))
+    }
+}
+
+internal fun restoreTextMatch(state: Bundle?): List<TextHighlight> {
+    val ranges = state?.getIntArray("ranges") ?: return emptyList()
+    val quotes = state.getStringArrayList("quotes") ?: return emptyList()
+    if (quotes.size > MAX_SAVED_TEXT_MATCH_PARTS || ranges.size != quotes.size * 3 ||
+        quotes.sumOf(String::length) > MAX_SAVED_TEXT_MATCH_LENGTH) return emptyList()
+    val result = quotes.mapIndexed { index, quote ->
+        val page = ranges[index * 3]
+        val start = ranges[index * 3 + 1]
+        val end = ranges[index * 3 + 2]
+        if (page < 0 || start < 0 || end <= start || end - start != quote.length) return emptyList()
+        TextHighlight(page, start, end, quote)
+    }
+    return result
+}
+
 // Continuous scrolling can keep several short original pages in the viewport.
 private const val MAX_CHECKPOINT_PAGE_CENTERS = 64
 
