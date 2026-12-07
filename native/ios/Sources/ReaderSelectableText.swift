@@ -304,12 +304,20 @@ enum MobileTypographyPreset: String, CaseIterable, Identifiable {
 struct MobileReaderKeyActions {
     let find: () -> Void
     let escape: (() -> Void)?
+    let turn: (Int) -> Void
 
     func addingCommands(to inherited: [UIKeyCommand]?, action: Selector) -> [UIKeyCommand] {
         let findCommand = UIKeyCommand(input: "f", modifierFlags: .command, action: action)
         findCommand.discoverabilityTitle = String(localized: "查找")
         findCommand.wantsPriorityOverSystemBehavior = true
         var commands = [findCommand]
+        for (input, title) in [(UIKeyCommand.inputPageUp, String(localized: "上一页")),
+                               (UIKeyCommand.inputPageDown, String(localized: "下一页"))] {
+            let page = UIKeyCommand(input: input, modifierFlags: [], action: action)
+            page.discoverabilityTitle = title
+            page.wantsPriorityOverSystemBehavior = true
+            commands.append(page)
+        }
         if escape != nil {
             let close = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: action)
             close.wantsPriorityOverSystemBehavior = true
@@ -323,8 +331,14 @@ struct MobileReaderKeyActions {
     func perform(_ command: UIKeyCommand) {
         if command.input == "f", command.modifierFlags == .command {
             find()
-        } else if command.input == UIKeyCommand.inputEscape, command.modifierFlags.isEmpty {
-            escape?()
+            return
+        }
+        guard command.modifierFlags.isEmpty else { return }
+        switch command.input {
+        case UIKeyCommand.inputEscape: escape?()
+        case UIKeyCommand.inputPageUp: turn(-1)
+        case UIKeyCommand.inputPageDown: turn(1)
+        default: break
         }
     }
 }

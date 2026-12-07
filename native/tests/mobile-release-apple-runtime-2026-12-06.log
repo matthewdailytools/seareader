@@ -926,3 +926,11 @@ iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=en selected, saved, r
 iPhone 16 Pro passed 12 reading sessions and both highlighting scenarios
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
 iPad Pro 11-inch (M4) passed 12 reading sessions and both highlighting scenarios
+
+2026-12-07 UIKit reader page commands
+MobileLayoutTests on iPhone 16 Pro iOS 18.1 and iPad Pro 11-inch M5 iPadOS 26.4 both passed 60 tests.
+Native action dispatch exercised Page Up, Page Down, Command-F and Escape on selectable text, PDF, vertical EPUB, fixed EPUB and comic responders.
+An exploratory iPadOS 26.4 Release XCUITest typeKey Page Down after opening English TXT remained at page 1. A temporary idle responder experiment also failed and was removed. Physical keyboard input remains unverified.
+Unsigned device Release build succeeded. Verified matching 18 application files across ZIP and IPA, and both executables target iOS 18.0.
+16c5bb40294cdfbeeca94e642de9b61d78e62417ae82ec6b0b6df082424794ae  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+fe2ff1d7fa2f8452df8b19f232a5297a292bce61cdbd92dade3160cf24e6b9f5  native/ios/build/SeaReader-unsigned.ipa

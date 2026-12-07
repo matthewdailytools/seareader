@@ -1701,7 +1701,7 @@ struct MobileReader: View {
     }
 
     private func readerKeyActions(viewport: MobileReaderViewport) -> MobileReaderKeyActions? {
-        guard panel == nil, pages != nil, !importingPreview else { return nil }
+        guard panel == nil, pages != nil, document != nil, !importingPreview else { return nil }
         let close: (() -> Void)?
         if viewport.showsDockedContents {
             close = { dockedContents = false }
@@ -1710,7 +1710,9 @@ struct MobileReader: View {
         } else {
             close = nil
         }
-        return MobileReaderKeyActions(find: { panel = .find }, escape: close)
+        return MobileReaderKeyActions(find: { panel = .find }, escape: close, turn: { direction in
+            moveFromReaderControl(direction, layout: viewport.layout)
+        })
     }
 
     private var findQuery: FindQuery {
@@ -1965,7 +1967,7 @@ struct MobileReader: View {
                     let chapterFlow = flow(for: document).flow(at: chapterIndex)
                     let movesByChapter = document.hasAuthoredReadingFlow && chapterFlow.scrolls
                     readerControl(movesByChapter ? "上一章" : "上一页", symbol: "chevron.left", compact: compactControls) {
-                        if movesByChapter { moveChapter(-1) } else { move(-1, layout: layout) }
+                        moveFromReaderControl(-1, layout: layout)
                     }
                         .keyboardShortcut(panel == nil ? KeyboardShortcut(.pageUp, modifiers: []) : nil)
                         .disabled(movesByChapter ? chapterIndex == 0 : visible.lowerBound == 0)
@@ -2040,7 +2042,7 @@ struct MobileReader: View {
                         .disabled(finished)
                     } else {
                         readerControl(movesByChapter ? "下一章" : "下一页", symbol: "chevron.right", compact: compactControls) {
-                            if movesByChapter { moveChapter(1) } else { move(1, layout: layout) }
+                            moveFromReaderControl(1, layout: layout)
                         }
                             .keyboardShortcut(panel == nil ? KeyboardShortcut(.pageDown, modifiers: []) : nil)
                             .disabled(movesByChapter ? chapterIndex + 1 >= document.chapters.count
@@ -4181,6 +4183,16 @@ struct MobileReader: View {
               let record = library.books.first(where: { $0.id == book.id }),
               record.finished == nil || record.isRereading else { return }
         library.markFinished(book.id)
+    }
+
+    private func moveFromReaderControl(_ direction: Int, layout: MobileReaderLayout) {
+        guard let document, let pages, pages.entries.indices.contains(position) else { return }
+        let chapter = pages.entries[position].chapter
+        if document.hasAuthoredReadingFlow && flow(for: document).flow(at: chapter).scrolls {
+            moveChapter(direction)
+        } else {
+            move(direction, layout: layout)
+        }
     }
 
     private func move(_ direction: Int, layout: MobileReaderLayout, finishAtBoundary: Bool = false) {

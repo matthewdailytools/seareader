@@ -466,7 +466,7 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertNil(MobileTextPageLayout.illustrationRatio(from: Data([0, 1, 2])))
     }
 
-    func testReaderBodyRespondersRouteFindAndEscape() throws {
+    func testReaderBodyRespondersRouteFindEscapeAndPaging() throws {
         let text = ReaderSelectableText.ReaderTextView()
         let pdf = NativePDFPage.FittingPDFView()
         let web = MobileVerticalEPUBView.VerticalWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -474,7 +474,8 @@ final class MobileLayoutTests: XCTestCase {
         let comic = NativeComicPage.ComicScrollView()
         let thumbnail = MobileReaderWebView(frame: .zero, configuration: WKWebViewConfiguration())
         var actions: [String] = []
-        let handlers = MobileReaderKeyActions(find: { actions.append("find") }, escape: { actions.append("escape") })
+        let handlers = MobileReaderKeyActions(find: { actions.append("find") }, escape: { actions.append("escape") },
+                                              turn: { actions.append("page \($0)") })
         text.readerKeyActions = handlers
         pdf.readerKeyActions = handlers
         web.readerKeyActions = handlers
@@ -490,8 +491,13 @@ final class MobileLayoutTests: XCTestCase {
             let escapeAction = try XCTUnwrap(escape.action)
             XCTAssertTrue(UIApplication.shared.sendAction(findAction, to: responder, from: find, for: nil))
             XCTAssertTrue(UIApplication.shared.sendAction(escapeAction, to: responder, from: escape, for: nil))
+            for input in [UIKeyCommand.inputPageUp, UIKeyCommand.inputPageDown] {
+                let paging = try XCTUnwrap(responder.keyCommands?.first { $0.input == input && $0.modifierFlags.isEmpty })
+                XCTAssertTrue(paging.wantsPriorityOverSystemBehavior)
+                XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(paging.action), to: responder, from: paging, for: nil))
+            }
         }
-        XCTAssertEqual(actions, Array(repeating: ["find", "escape"], count: 5).flatMap { $0 })
+        XCTAssertEqual(actions, Array(repeating: ["find", "escape", "page -1", "page 1"], count: 5).flatMap { $0 })
         let fixedAction = try XCTUnwrap(fixedPublication.keyCommands?.first?.action)
         XCTAssertFalse((thumbnail.keyCommands ?? []).contains { $0.action == fixedAction })
         let readerSelector = try XCTUnwrap(text.keyCommands?.first?.action)
