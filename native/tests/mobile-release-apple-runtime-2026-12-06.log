@@ -1907,3 +1907,24 @@ iPad Pro 11-inch (M4) imported 2 files with matching SHA-256
 iPad Pro 11-inch (M4) installed candidate executable SHA-256 4b935b25b532cb8fab6d4ef0a6adae3d5b7796d509dee1215b4602b1b954f40d
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SPLIT_PASS ja-vertical.epub width=834/504/834
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SPLIT_PASS ar-rtl.txt width=834/504/834
+
+=== iPadOS 18.1 Release multilingual cold reopen at maximum accessibility text size, 2026-12-08 ===
+Checkout 3a71627. Application production sources through aebed02.
+Command: python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --large-text-only
+iPad Pro 11-inch (M4) content size accessibility-extra-extra-extra-large
+iPad Pro 11-inch (M4) imported 12 files with matching SHA-256
+iPad Pro 11-inch (M4) installed candidate executable SHA-256 b195ed480f1b27aaecee34516500bdeb0816c837bf0cbb5407b029df2b2ba342
+All 12 reported APPLE_MULTILINGUAL_CHAPTER_PASS and APPLE_MULTILINGUAL_PASS with matching ending and cold-restored folios:
+zh-hans.txt 11 / 11 第二章 归帆
+zh-hans.epub 7–8 / 8 第二章 归帆
+en.txt 11 / 11 Chapter 2: The Lantern
+en.epub 7–8 / 8 Chapter 2: The Lantern
+ko.txt 11 / 11 제2장 돌아오는 배
+ko.epub 7–8 / 8 제2장 돌아오는 배
+zh-hant-big5.txt 11 / 11 第二章 歸帆
+zh-hant-big5.epub 7–8 / 8 第二章 歸帆
+ja-vertical.txt 11 / 11 第二章 夜の灯
+ja-vertical.epub 7–8 / 8 原書 23 第二章 夜の灯
+ar-rtl.txt 11 / 11 الفصل الثاني: مصباح المساء
+ar-rtl.epub 7–8 / 8 الفصل الثاني: مصباح المساء
+iPad Pro 11-inch (M4) passed 12 reading sessions at maximum accessibility text size.

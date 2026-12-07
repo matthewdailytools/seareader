@@ -1781,3 +1781,7 @@ Android 15 Pixel 6 模拟器用 `444619c` 的 Release 复跑简体中文、英�
 从含大 TXT 正文修复的 `12bc1e9` 构建 Android 0.1.0 的未签名 APK 和 AAB。Release lint 通过。两个归档均通过 ZIP 完整性和 SHA-256 核对，APK 哈希与 Android 15 多语言冷启动测试使用的包一致。新增 `python3 -B native/android/check.py --package-release`，在隔离的临时工程里构建，只保留校验后的两个候选包和 SHA-256 清单。当前候选目录为 `release/android/81859e1d4990-5d9c040f9182/`，候选包留在本地工作区。正式签名和分发另行验收。
 
 Android 15 Pixel 6 模拟器另用 bundletool 1.17.2 验证该 AAB，安装临时签名的基础、ARM64 和 xxhdpi 三个拆分包。三个设备侧哈希均与生成的拆分包相同。约 14 MiB 的中英混排 TXT 从系统文件选择器导入后，开篇繁体正文可见，经目录跳到第 17,560 页并返回第 1 页。删除下载原件并结束应用后，新进程仍能从书库恢复第 17,560 页和末段正文。[AAB 实测日志](native/tests/mobile-release-android-aab-2026-12-06.log)
+
+### VIS-03／SYS-02 iPadOS 18.1 最大辅助字号多语言复验（2026-12-08）
+
+iPad Pro 11 英寸（M4）Release 模拟器设为系统最大辅助字号，通过系统文件 URL 导入 12 份样书，逐份比对入库文件 SHA-256。简体中文、英语、韩文、繁体中文、日文和阿拉伯文的 TXT、EPUB 全部通过界面章节跳转及冷启动复验。繁体 Big5 TXT 恢复第 11／11 页，日文竖排 EPUB 恢复第 7–8／8 页及原书页码 23，阿拉伯文 TXT 和 EPUB 分别恢复第 11／11 和第 7–8／8 页，末段正文均可见。这补齐了最低支持版本 iPad 在最大辅助字号下的样书覆盖。实体设备签名和验收仍待进行。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
