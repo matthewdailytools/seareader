@@ -1932,7 +1932,10 @@ class LibraryTestRunner : Instrumentation() {
         val reports = mutableListOf<String>()
         try {
             check(settings.edit().putInt(sizeKey, 21).commit())
-            if (selector == "all") verifyUnambiguousLegacyMultilingualEncodings()
+            if (selector == "all") {
+                verifyUnambiguousLegacyMultilingualEncodings()
+                verifyShortTraditionalAndSimplifiedChinese()
+            }
             for (sample in samples) for (extension in formats) {
                 val name = sample.getString("name")
                 if (horizontalSelection && extension != (if (name == "en") "txt" else "epub")) continue
@@ -1989,6 +1992,28 @@ class LibraryTestRunner : Instrumentation() {
             }
         } finally {
             fixture.delete()
+        }
+    }
+
+    private fun verifyShortTraditionalAndSimplifiedChinese() {
+        val samples = listOf(
+            TextEncoding.BIG5 to "臺灣圖書館舊藏書目。",
+            TextEncoding.GB18030 to "台湾图书馆旧藏书目。",
+        )
+        for ((mode, expected) in samples) {
+            val name = "Short ${mode.name} QA.txt"
+            withResumedTestBook(name, expected.toByteArray(mode.charset), "OFF", ReaderLayout.SINGLE) { activity ->
+                Library(targetContext).use { library ->
+                    val book = library.books().single { it.title == name.substringBeforeLast('.') }
+                    NativeDocument.open(library.file(book), book).use { document ->
+                        check(document.textEncoding == mode.charset.name().lowercase() && document.plainTextSource == expected) {
+                            "$name resolved as ${document.textEncoding}: ${document.plainTextSource}"
+                        }
+                    }
+                }
+                multilingualText(activity, expected)
+            }
+            sendStatus(1, Bundle().apply { putString("stream", "\nPASS: short ${mode.name} TXT decoded and rendered exactly\n") })
         }
     }
 

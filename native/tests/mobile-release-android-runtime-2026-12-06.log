@@ -381,3 +381,18 @@ PASS: ja-mixed-default.epub chapter direction matched both page edges and opposi
 PASS: ja-mixed-vertical-first.epub chapter direction matched both page edges and opposing swipes, vertical 1→2→1 of 16, horizontal 9→10→9 of 16
 PASS: 4 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
+
+2026-12-07 Android 8.0 and 15 Release short Chinese encoding
+Built from c8bd5ef with the short-sample instrumentation patch. Both readers displayed the exact short Big5 and GB18030 samples and passed the 12-book regression.
+Release APK SHA-256 22106d5518d73a4014ea2760862bcc272484ad03f72fc49e59bfa3b62ffad669
+Testing phone android-35
+PASS: short BIG5 TXT decoded and rendered exactly
+PASS: short GB18030 TXT decoded and rendered exactly
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+Release APK SHA-256 22106d5518d73a4014ea2760862bcc272484ad03f72fc49e59bfa3b62ffad669
+Testing api26 android-26
+PASS: short BIG5 TXT decoded and rendered exactly
+PASS: short GB18030 TXT decoded and rendered exactly
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
