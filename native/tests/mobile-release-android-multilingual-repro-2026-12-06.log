@@ -236,3 +236,20 @@ COLD PASS ja-vertical.txt 13–14 / 14 ending=日本語の読み終わり。
 COLD PASS ja-vertical.epub 10 / 10 ending=日本語の読み終わり。
 COLD PASS ar-rtl.txt 13–14 / 14 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 9–10 / 10 ending=خاتمة سجل الميناء.
+
+2026-12-07 Android 15 Pixel 6 Release rebuild and system picker cold reopen
+python3 -u native/tests/verify_android_multilingual.py --device phone --cold-only
+Source db9b136. Disposable emulator and APKs. Each sample opened visibly at its opening and closing marker, then restored the same closing folio after force-stop and deletion of the Downloads copy.
+Release APK SHA-256 22106d5518d73a4014ea2760862bcc272484ad03f72fc49e59bfa3b62ffad669
+COLD PASS zh-hans.txt 14 / 14 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 11 / 11 ending=简体中文阅读终点。
+COLD PASS en.txt 17 / 17 ending=English closing marker.
+COLD PASS en.epub 14 / 14 ending=English closing marker.
+COLD PASS ko.txt 14 / 14 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 11 / 11 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 14 / 14 ending=繁體中文舊編碼終點。
+COLD PASS zh-hant-big5.epub 11 / 11 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 14 / 14 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 14 / 14 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 17 / 17 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 14 / 14 ending=خاتمة سجل الميناء.
