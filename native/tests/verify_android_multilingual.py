@@ -160,25 +160,31 @@ class AndroidUI:
     def __init__(self, adb):
         self.adb = adb
 
-    def shell(self, *args):
-        return subprocess.check_output([*self.adb, "shell", *args], text=True, timeout=30).strip()
+    def shell(self, *args, timeout=30):
+        return subprocess.check_output([*self.adb, "shell", *args], text=True, timeout=timeout).strip()
 
     @staticmethod
     def labels(node):
         return node.get("text", ""), node.get("content-desc", "")
 
     def wait_for(self, predicate):
-        deadline = time.monotonic() + 35
+        deadline = time.monotonic() + 45
         nodes = []
-        while time.monotonic() < deadline:
-            dumped = self.shell("uiautomator", "dump", "/sdcard/seareader-qa.xml")
+        dump_timeouts = 0
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                dumped = self.shell("uiautomator", "dump", "/sdcard/seareader-qa.xml", timeout=min(12, remaining))
+            except subprocess.TimeoutExpired:
+                dump_timeouts += 1
+                continue
             if "dumped to:" in dumped:
                 nodes = list(ET.fromstring(self.shell("cat", "/sdcard/seareader-qa.xml")).iter("node"))
                 found = next((node for node in reversed(nodes) if predicate(node)), None)
                 if found is not None:
                     return found
         texts = [label for node in nodes for label in self.labels(node) if label]
-        raise RuntimeError(f"Expected control or text was absent. Visible labels: {texts[:35]}")
+        raise RuntimeError(f"Expected control or text was absent after {dump_timeouts} UI dump timeouts. "
+                           f"Visible labels: {texts[:35]}")
 
     def tap(self, node):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
@@ -361,8 +367,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
         "--package", f"system-images;{version};{flavor};{abi}",
         input="no\n", text=True, env=env)
     config = Path(env["ANDROID_AVD_HOME"]) / f"{name}.avd/config.ini"
-    config.write_text(re.sub(r"^disk.dataPartition.size\s*=.*$", "disk.dataPartition.size=2G",
-                             config.read_text(), flags=re.MULTILINE))
+    settings, replaced = re.subn(r"^disk\.dataPartition\.size\s*=.*$", "disk.dataPartition.size=2G",
+                                 config.read_text(), flags=re.MULTILINE)
+    if not replaced:
+        settings = settings.rstrip("\n") + "\ndisk.dataPartition.size=2G\n"
+    config.write_text(settings)
 
     port = emulator_port()
     adb = [str(sdk / "platform-tools/adb"), "-s", f"emulator-{port}"]
