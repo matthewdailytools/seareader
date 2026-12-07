@@ -1125,6 +1125,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **RD-02 移动端查找页码。** 原生书内查找接受关键词和设备页码。输入普通或全角数字时，存在相应设备页就提供「前往第几页」，越界时显示提示，数字正文查询仍可使用。iPhone 16 Pro、iPad Pro 11 英寸和 Android 14 模拟器用同一 PDF 验证输入 2 后能跳到第 2 页、返回第 1 页，也可把数字作为正文关键词，输入 9 时显示越界提示。Android 并行构建期间有一次模拟器响应超时，复跑通过。iPhone 42 项阅读布局回归、两端 Release 构建及 Android Release lint 通过。
 
+**RD-02 Windows 原文数字跳页。** 原生跳页面板和书内查找共用 Unicode 十进制数字识别。Windows Server 2025 托管桌面用「٣١」及「۳۱」从第 1 页跳至阿拉伯文 TXT 第 31 页并核对实际末句。另用同样两个输入核对查找解析目标页。首轮在原有末页测试中停在第 28 页，尚未进入新增用例。同一构建复跑通过两种数字及全部十二份共享样书。[首轮日志](https://github.com/matthewdailytools/seareader/actions/runs/47795404724/job/146547791167) · [复跑日志](https://github.com/matthewdailytools/seareader/actions/runs/47795404724/job/146550440185)
+
 **RD-02 macOS 原文数字跳页。** 原生书内查找和阅读位置面板接受 Unicode 十进制数字。arm64 Release 原生窗口打开共享阿拉伯文 TXT，用波斯数字「۱۹」在查找中选择「前往第 19 页」，再用阿拉伯-印度数字「١٩」从阅读位置面板跳到同一页，两个入口均核对实际末句，返回后恢复第 1 页和开篇。127 项原生冒烟检查通过。
 
 **RD-02 iOS/iPadOS 原文数字跳页。** 阅读进度和书内查找接受 Unicode 十进制数字。iPhone 16 Pro 和 iPad Pro M4 的 26.4 Release 模拟器各在阿拉伯文 TXT 输入阿拉伯-印度数字，在阿拉伯文 EPUB 输入波斯数字，核对两个入口均可跳到末页，末句可见，返回可恢复原页。原文查找与旋转复跑六组通过。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
