@@ -557,12 +557,15 @@ final class MobileTextViewportNavigator {
         return nil
     }
 
-    func viewport(in page: MobilePage) -> (offset: CGFloat, width: CGFloat)? {
+    func viewport(in page: MobilePage) -> (offset: CGFloat, width: CGFloat, maximumOffset: CGFloat)? {
         for block in blocks.values where block.chapter == page.chapter &&
             NSIntersectionRange(page.range, block.range).length > 0 {
             guard let view = block.view, view.window != nil, let scroll = enclosingScrollView(of: view),
-                  scroll.bounds.width > 0 else { continue }
-            return (max(0, scroll.contentOffset.y + scroll.adjustedContentInset.top), scroll.bounds.width)
+                  scroll.bounds.width > 0, scroll.bounds.height > 0, scroll.contentSize.height > 0 else { continue }
+            let inset = scroll.adjustedContentInset
+            let maximum = max(0, scroll.contentSize.height + inset.top + inset.bottom - scroll.bounds.height)
+            let offset = min(maximum, max(0, scroll.contentOffset.y + inset.top))
+            return (offset, scroll.bounds.width, maximum)
         }
         return nil
     }

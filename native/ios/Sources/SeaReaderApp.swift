@@ -3734,6 +3734,17 @@ struct MobileReader: View {
                 } action: { _, atTop in
                     if canObserveReaderViewport { pagedTextAtTop = atTop }
                 }
+                .onScrollGeometryChange(for: CGFloat?.self) { geometry in
+                    let offset = geometry.contentOffset.y + geometry.contentInsets.top
+                    let maximum = max(0, geometry.contentSize.height + geometry.contentInsets.top +
+                                      geometry.contentInsets.bottom - geometry.containerSize.height)
+                    return offset > maximum + 1 ? maximum : nil
+                } action: { _, clamped in
+                    // A fallback page can be replaced by a shorter measured leaf during cold reopen.
+                    guard let clamped else { return }
+                    if clamped == 0 { pagedTextPosition.scrollTo(edge: .top) }
+                    else { pagedTextPosition.scrollTo(y: clamped) }
+                }
                 .onScrollPhaseChange { _, phase in
                     guard canObserveReaderViewport else { return }
                     recordAuthoredScrollPhase(phase, document: document, scrollingPane: false)
@@ -3749,17 +3760,18 @@ struct MobileReader: View {
                           anchor.chapter == entry.chapter else { return }
                     for _ in 0..<12 {
                         guard !Task.isCancelled else { return }
+                        let viewport = textViewportNavigator.viewport(in: entry)
                         if let saved = pagedResumeProgress, let offset = saved.pagedOffset, offset.isFinite, offset >= 0,
                            saved.typographyKey == pagedTypographyKey, let width = saved.width,
-                           let viewport = textViewportNavigator.viewport(in: entry), abs(viewport.width - width) < 1 {
+                           let viewport, abs(viewport.width - width) < 1, offset <= viewport.maximumOffset {
                             pagedTextPosition.scrollTo(y: offset)
                             return
                         } else if anchor.offset == entry.range.location {
                             pagedTextPosition.scrollTo(edge: .top)
                             return
-                        } else if NSLocationInRange(anchor.offset, entry.range),
+                        } else if NSLocationInRange(anchor.offset, entry.range), let viewport,
                                   let y = textViewportNavigator.scrollOffset(for: anchor) {
-                            pagedTextPosition.scrollTo(y: y)
+                            pagedTextPosition.scrollTo(y: min(y, viewport.maximumOffset))
                             return
                         }
                         do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
