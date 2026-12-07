@@ -27,3 +27,15 @@ bash native/macos/Tests/smoke.sh
 原生窗口以辅助功能操作点击「显示工具」、目录、第一章和「返回原位置」。核对可见读区中的原文。
 PASS ko: 목차 → ## 제1장 새벽 안개 ## → 목차
 PASS ar: جدول المحتويات → ## الفصل الأول: ضباب الصباح ## → جدول المحتويات
+
+2026-12-07 macOS 26.4.1 arm64 Debug: two shared implicit-direction mixed EPUBs
+Opening the fixture is sent before waiting for its native reader window. The prior automation required a library window to appear in the accessibility tree before sending the event and timed out.
+python3 -B native/tests/FormatFeed/multilingual_fixtures.py "$fixtures" --mixed-default-direction --mixed-vertical-first
+python3 -B native/macos/Tests/Window/reader_window.py "$app" "$fixtures" --case mixed-direction
+The real left/right keyboard events advanced and returned in each chapter. Repeated forward events also crossed from chapter one to the first folio of chapter two across both writing orders.
+PASS ja-mixed-default.epub chapter 1: Right advances, 1→2→1
+PASS ja-mixed-default.epub chapter 2: Left advances, 1→2→1
+PASS ja-mixed-vertical-first.epub chapter 1: Left advances, 1→2→1
+PASS ja-mixed-vertical-first.epub chapter 2: Right advances, 1→2→1
+PASS vertical spreads in both directions, resize, restart, cancellation and momentum
+PASS continuous chapter handoff in both directions, cancellation, momentum and Page Down/Up

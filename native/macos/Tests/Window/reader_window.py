@@ -1,6 +1,6 @@
-"""Exercise vertical spreads and continuous chapter handoff in a foreground macOS reader.
+"""Exercise vertical spreads, chapter handoff, and mixed reading direction on macOS.
 
-Pass SeaReader.app and the format fixture directory containing mixed-vertical.epub.
+Pass SeaReader.app and the directory containing the selected EPUB fixtures.
 Requires Accessibility permission for the terminal. Keep the test window in front.
 """
 
@@ -8,6 +8,7 @@ import argparse
 from contextlib import contextmanager
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import time
@@ -151,18 +152,60 @@ def continuous(app, fixture, probe, home):
     print("PASS continuous chapter handoff in both directions, cancellation, momentum and Page Down/Up")
 
 
+def mixed_direction(app, fixtures, probe, root):
+    for name, vertical_first in [("ja-mixed-default", False), ("ja-mixed-vertical-first", True)]:
+        fixture = (fixtures / f"{name}.epub").resolve(strict=True)
+        with launch(app, fixture, probe, root / name, "单页") as reader:
+            def folio(predicate):
+                deadline = time.monotonic() + 20
+                while True:
+                    status = next((line for line in reader.run("read") if line.startswith("阅读位置")), "")
+                    page = re.search(r"页 (\d+) / \d+", status)
+                    chapter = re.search(r"章 (\d+) / 2", status)
+                    if page and chapter:
+                        state = (int(chapter[1]), int(page[1]))
+                        if predicate(state):
+                            return state
+                    if time.monotonic() >= deadline:
+                        raise AssertionError(f"{name}: unexpected reader position {status}")
+                    time.sleep(0.15)
+
+            first = folio(lambda state: state == (1, 1))
+            for chapter in (1, 2):
+                vertical = vertical_first if chapter == 1 else not vertical_first
+                forward, back = (123, 124) if vertical else (124, 123)
+                reader.run("key", forward)
+                advanced = folio(lambda state: state == (chapter, first[1] + 1))
+                reader.run("key", back)
+                returned = folio(lambda state: state == first)
+                key = "Left" if vertical else "Right"
+                print(f"PASS {name}.epub chapter {chapter}: {key} advances, "
+                      f"{first[1]}→{advanced[1]}→{returned[1]}", flush=True)
+                if chapter == 1:
+                    for _ in range(24):
+                        previous = first
+                        reader.run("key", forward)
+                        first = folio(lambda state: state[0] == 2 or state[1] > previous[1])
+                        if first[0] == 2:
+                            break
+                    assert first == (2, 1), first
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("fixtures", type=Path)
-    parser.add_argument("--case", choices=("spreads", "continuous", "both"), default="both")
+    parser.add_argument("--case", choices=("spreads", "continuous", "both", "mixed-direction"), default="both")
     args = parser.parse_args()
-    fixture = (args.fixtures / "mixed-vertical.epub").resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="seareader-reader-") as directory:
         root = Path(directory)
         probe = root / "probe"
         source = Path(__file__).with_name("ReaderProbe.swift")
         subprocess.run(["xcrun", "swiftc", source, "-o", probe], check=True)
+        if args.case == "mixed-direction":
+            mixed_direction(args.app, args.fixtures, probe, root)
+            return
+        fixture = (args.fixtures / "mixed-vertical.epub").resolve(strict=True)
         if args.case != "continuous":
             spreads(args.app, fixture, probe, root / "spreads")
         if args.case != "spreads":

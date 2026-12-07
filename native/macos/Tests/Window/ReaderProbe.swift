@@ -52,7 +52,7 @@ if args[1] == "quit" {
     exit(0)
 }
 if args[1] == "open" {
-    guard windows.contains(where: { text($0, kAXIdentifierAttribute) == "library" }) else { exit(3) }
+    // The initial SwiftUI scene may not yet be exposed in the accessibility tree.
     process.activate()
     let event = NSAppleEventDescriptor(
         eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenDocuments),
