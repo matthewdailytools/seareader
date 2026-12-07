@@ -612,3 +612,44 @@ python3 -B native/tests/verify_android_multilingual.py --native-only --device ph
 Release APK SHA-256 3b0aaab195ff63153937bbad4c90aadfdeb4e3b6b4c11e5579d57fce5dc3c5d2
 General native instrumentation suite passed (INSTRUMENTATION_CODE: -1). Verified preset margin 36 import/export, 52 clamped to 48, existing 36 retained after importing 16, and rejection of boolean/string/out-of-range values.
 Source a84eeb9. APK rebuilt from the working checkout matches the tested APK SHA-256. Release AAB SHA-256 6c1f8c21df917b505e47d1d2b772dcc6bdd5759685612770752fd102f229ad86. Both passed ZIP CRC checks; APK passed 16 KB zipalign. Release lint: 0 errors, 113 warnings.
+
+2026-12-07 Android current Release full shared multilingual matrix (f02157d)
+python3 -B native/tests/verify_android_multilingual.py --device api26 or phone --apk <current unsigned APK>
+Release APK SHA-256 3b0aaab195ff63153937bbad4c90aadfdeb4e3b6b4c11e5579d57fce5dc3c5d2
+Testing api26 android-26
+PASS: Big5-HKSCS selected in Layout and rendered after reopening
+PASS: EUC-KR selected in Layout and rendered after reopening
+PASS: windows-1256 selected in Layout and rendered after reopening
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 13/25, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 11/20, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, left edge advances and right edge returns, restored original-script search marking and both return points across rotation
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, restored original-script search marking and both return points across rotation, jumped to folio using ٢٥ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 26ms handled=true; 2@478,923 51ms handled=true; 2@601,923 77ms handled=true; 2@725,923 102ms handled=true; 1@849,923 128ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۲۰ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+Release APK SHA-256 3b0aaab195ff63153937bbad4c90aadfdeb4e3b6b4c11e5579d57fce5dc3c5d2
+Testing phone android-35
+PASS: Big5-HKSCS selected in Layout and rendered after reopening
+PASS: EUC-KR selected in Layout and rendered after reopening
+PASS: windows-1256 selected in Layout and rendered after reopening
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 6/11, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 9/17, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 8/14, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 6/11, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 6/11, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, left edge advances and right edge returns, restored original-script search marking and both return points across rotation
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, restored original-script search marking and both return points across rotation, jumped to folio using ١٧ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 74ms handled=true; 2@478,1194 100ms handled=true; 2@601,1194 126ms handled=true; 2@725,1194 151ms handled=true; 1@849,1194 176ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۱۴ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
