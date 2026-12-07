@@ -1645,3 +1645,9 @@ Android 首轮在系统文件选择器停留。测试改为优先点按文件整
 用 bundletool 1.17.2 从生产源码 `94071d6` 对应的 Release AAB 生成拆分包，以临时证书安装到 Android 15 Pixel 6 和 Android 14 Pixel Tablet。阿拉伯文 TXT 在两种设备均通过五个阶段。日文竖排 EPUB 的首次暖纸通过。手机多次复跑中，正文节点在系统切到深色或选护眼后缺失。平板通过深色、护眼及回到系统浅色时保留护眼三项，恢复跟随书库后正文节点缺失。
 
 手机深色阶段的截图采样有 9,174／10,200 点命中预期纸色。平板恢复跟随后有 13,597／16,000 点命中预期暖纸。按同一坐标与已核对开篇的浅色截图比较，非纸色采样点分别完全重合（1,026／1,026、2,403／2,403）。这两步的视觉证据支持正文仍在原位，但未来仍需用持续连接的无障碍客户端辨别 WebView 暴露问题与单次 UI dump 问题。原文节点检查保留，Android 专项按部分通过记录。Android 自动化新增 bundletool 前置检查及失败截图采样诊断。[AAB 实测](native/tests/mobile-release-android-aab-2026-12-06.log)
+
+### VIS-02a / SYS-01 Android 竖排正文无障碍持续连接复验（2026-12-08）
+
+新增 `--theme-accessibility-only`，在同一原生仪器测试内保持 Android UiAutomation 连接，同时遍历可见正文节点并采样截图。以生产源码 `94071d6` 的 Release APK 实测，Android 15 手机通过 7／10 项，Android 14 平板通过 9／10 项，两端阿拉伯文 TXT 均通过五个阶段。日文竖排 EPUB 在手机选择护眼后、平板恢复跟随书库后，截图显示预期纸色，WebView 都有可见的容器节点，但 WebView 虚拟根节点子节点数为零。Android 15 的 Release AAB 拆分安装也在护眼阶段复现，说明单次 UI dump 的连接方式无法解释该现象。
+
+尝试为重建的竖排 WebView 在画面就绪时发出正文子树变化通知。试验 Release 在手机切入夜读后仍丢失正文节点，因此撤回试验改动。专项仍为部分通过。实体设备 TalkBack 待验收。[持续连接实测](native/tests/mobile-release-android-runtime-2026-12-06.log)

@@ -545,7 +545,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 
 
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False,
-                   system_theme_only=False, direction_only=False, horizontal_selection=False, replacement=None,
+                   system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False, replacement=None,
                    split_archive=None, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None):
@@ -589,6 +589,14 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if appearance_only or system_theme_only:
                 verify_reader_appearance(adb, cold_assets, system_only=system_theme_only)
+                return
+            if theme_accessibility_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "theme-accessibility")
+                expected = {(file, phase) for file in ("ar-rtl.txt", "ja-vertical.epub")
+                            for phase in ("light", "dark", "sepia", "sepia-in-light", "follow-restored")}
+                checks = re.findall(r"^THEME ACCESSIBILITY PASS (\S+) (\S+) paper=\d+/\d+$", output, re.MULTILINE)
+                if len(checks) != len(expected) or set(checks) != expected:
+                    raise RuntimeError(f"{key} did not verify every continuously connected accessibility phase")
                 return
             if cold_assets is not None:
                 if large_text:
@@ -702,6 +710,8 @@ def main():
                        help="Verify persisted reader paper colors with Arabic TXT and Japanese vertical EPUB")
     modes.add_argument("--system-theme-only", action="store_true",
                        help="Verify live system appearance and independent reader paper with multilingual books")
+    modes.add_argument("--theme-accessibility-only", action="store_true",
+                       help="Verify the same theme transitions with a continuously connected Android accessibility client")
     modes.add_argument("--large-text-only", action="store_true",
                        help="Verify all 12 system imports and cold reopens at 200%% font size")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
@@ -784,7 +794,8 @@ def main():
                            if args.cold_only or args.large_text_only or args.appearance_only or args.system_theme_only
                            else None)
             verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets,
-                           large_text=args.large_text_only, appearance_only=args.appearance_only,
+                               large_text=args.large_text_only, appearance_only=args.appearance_only,
+                               theme_accessibility_only=args.theme_accessibility_only,
                            system_theme_only=args.system_theme_only, direction_only=args.direction_only,
                            horizontal_selection=args.horizontal_selection_only, replacement=replacement,
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,

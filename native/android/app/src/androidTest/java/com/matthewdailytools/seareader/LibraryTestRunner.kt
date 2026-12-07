@@ -183,7 +183,11 @@ class LibraryTestRunner : Instrumentation() {
         val multilingual = multilingualReaderMode
         if (multilingual != null) {
             val result = runCatching {
-                if (multilingual == "probe-big5") probeMultilingualBig5() else verifyMultilingualReaders(multilingual)
+                when (multilingual) {
+                    "probe-big5" -> probeMultilingualBig5()
+                    "theme-accessibility" -> verifyMultilingualThemeAccessibility()
+                    else -> verifyMultilingualReaders(multilingual)
+                }
             }
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
                 putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
@@ -718,6 +722,124 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun clickAccessibilityNode(label: String) {
         check(waitForAccessibilityNode(label) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private fun verifyMultilingualThemeAccessibility(): String {
+        val automation = uiAutomation
+        val manifest = context.assets.open("multilingual/manifest.json").bufferedReader()
+            .use { JSONArray(it.readText()) }
+        val prefs = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val savedPaper = prefs.getString("reader_paper", null)
+        val savedTheme = prefs.all["theme"] as? Int
+        fun night(mode: String = ""): String =
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                automation.executeShellCommand("cmd uimode night" + if (mode.isEmpty()) "" else " $mode")
+            ).bufferedReader().use { it.readText() }
+        val savedNight = night().substringAfterLast(':').trim()
+        fun setNight(enabled: Boolean) {
+            night(if (enabled) "yes" else "no")
+            val expected = if (enabled) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            repeat(60) {
+                if ((targetContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == expected) {
+                    waitForIdleSync()
+                    return
+                }
+                SystemClock.sleep(100)
+            }
+            error("System night mode did not settle: $enabled")
+        }
+        fun click(resource: Int) = clickAccessibilityNode(targetContext.getString(resource))
+        fun choosePaper(resource: Int) {
+            val layout = targetContext.getString(R.string.layout)
+            if (automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(layout)
+                    .orEmpty().none { it.refresh() && it.isVisibleToUser && it.isClickable &&
+                        (it.text?.toString() == layout || it.contentDescription?.toString() == layout) }) {
+                click(R.string.reading_tools)
+            }
+            val layoutButton = waitForAccessibilityNode(layout) {
+                it.isVisibleToUser && it.isClickable &&
+                    (it.text?.toString() == layout || it.contentDescription?.toString() == layout)
+            }
+            check(layoutButton.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            chooseVisibleReaderOption(targetContext.getString(R.string.paper_color))
+            chooseVisibleReaderOption(targetContext.getString(resource))
+        }
+        fun exposesOpening(node: AccessibilityNodeInfo?, marker: String, describe: Boolean = false): Boolean {
+            if (node == null) return false
+            val matches = node.text?.contains(marker) == true
+            if (describe && (matches || node.className == "android.webkit.WebView")) {
+                val bounds = Rect().apply { node.getBoundsInScreen(this) }
+                sendStatus(1, Bundle().apply {
+                    putString("stream", "\nTHEME ACCESSIBILITY NODE ${node.className} children=${node.childCount} "
+                        + "opening=$matches visible=${node.isVisibleToUser} bounds=$bounds\n")
+                })
+            }
+            if (node.isVisibleToUser && matches) return true
+            return (0 until node.childCount).any { exposesOpening(node.getChild(it), marker, describe) }
+        }
+        try {
+            for ((name, extension) in listOf("ar-rtl" to "txt", "ja-vertical" to "epub")) {
+                val sample = (0 until manifest.length()).map(manifest::getJSONObject)
+                    .single { it.getString("name") == name }
+                val marker = sample.getString("first")
+                val file = "$name.$extension"
+                val data = context.assets.open("multilingual/$file").use { it.readBytes() }
+                setNight(false)
+                check(prefs.edit().putString("reader_paper", "FOLLOW").putInt("theme", 0).commit())
+                withResumedTestBook(file, data, "OFF", ReaderLayout.SINGLE) {
+                    fun verify(phase: String, rgb: Int) {
+                        val expected = rgb or (0xff shl 24)
+                        val deadline = SystemClock.elapsedRealtime() + 15_000
+                        var paper = 0
+                        var total = 0
+                        var exposed = false
+                        while (SystemClock.elapsedRealtime() < deadline) {
+                            exposed = exposesOpening(automation.rootInActiveWindow, marker)
+                            val screenshot = automation.takeScreenshot()
+                            if (screenshot != null) {
+                                paper = 0
+                                total = 0
+                                try {
+                                    for (y in screenshot.height / 4 until screenshot.height * 3 / 4 step 8) {
+                                        for (x in screenshot.width / 4 until screenshot.width * 3 / 4 step 8) {
+                                            if (screenshot.getPixel(x, y) == expected) paper++
+                                            total++
+                                        }
+                                    }
+                                } finally {
+                                    screenshot.recycle()
+                                }
+                            }
+                            if (exposed && paper > total / 2 && total - paper > total / 20) {
+                                sendStatus(1, Bundle().apply {
+                                    putString("stream", "\nTHEME ACCESSIBILITY PASS $file $phase paper=$paper/$total\n")
+                                })
+                                return
+                            }
+                            SystemClock.sleep(220)
+                        }
+                        exposesOpening(automation.rootInActiveWindow, marker, describe = true)
+                        error("$file $phase: opening accessible=$exposed; expected paper=$paper/$total")
+                    }
+                    verify("light", 0xfffdf7)
+                    setNight(true)
+                    verify("dark", 0x252f29)
+                    choosePaper(R.string.paper_sepia)
+                    verify("sepia", 0xf3e6cc)
+                    setNight(false)
+                    verify("sepia-in-light", 0xf3e6cc)
+                    choosePaper(R.string.paper_follow)
+                    verify("follow-restored", 0xfffdf7)
+                    click(R.string.back)
+                }
+            }
+        } finally {
+            val edit = prefs.edit().putString("reader_paper", savedPaper)
+            if (savedTheme == null) edit.remove("theme") else edit.putInt("theme", savedTheme)
+            edit.commit()
+            if (savedNight in listOf("auto", "no", "yes", "custom")) night(savedNight)
+        }
+        return "PASS: continuous accessibility and paper through live theme changes"
     }
 
     @androidx.annotation.RequiresApi(29)

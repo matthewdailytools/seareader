@@ -878,3 +878,65 @@ APPEARANCE PASS ar-rtl.txt Cool Light #f9fcff 7635/8160 central samples; opening
 APPEARANCE PASS ja-vertical.epub Cool Light #f9fcff 6755/8160 central samples; opening=日本語の読み始め。
 APPEARANCE PASS ar-rtl.txt Ink Dark #252f29 7635/8160 central samples; opening=فاتحة الميناء الهادئ.
 APPEARANCE PASS ja-vertical.epub Ink Dark #252f29 6755/8160 central samples; opening=日本語の読み始め。
+
+
+=== Continuous native accessibility during live theme changes, 2026-12-08 ===
+Baseline production source 94071d6. Sample assets installed through the instrumented test's library import helper.
+Command: python3 -B native/tests/verify_android_multilingual.py --theme-accessibility-only --device <phone|tablet> --apk <Release APK>
+
+Android 15, baseline AAB (7/10):
+Release AAB SHA-256 a6e55f1f7d2314df2516bc449a967ac74ef3a89988b1f695ff34a283021ca3fb
+Testing phone android-35
+THEME ACCESSIBILITY PASS ar-rtl.txt light paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt dark paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia-in-light paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt follow-restored paper=9409/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub light paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub dark paper=9174/10200
+java.lang.IllegalStateException: ja-vertical.epub sepia: opening accessible=false; expected paper=9174/10200
+INSTRUMENTATION_CODE: 0
+
+Android 15, experimental subtree notification (6/10):
+Release APK SHA-256 b70a773ff4c55d5261649249fbaa7356f115c6794fdda5ac6cd3717c4ea694f1
+Testing phone android-35
+THEME ACCESSIBILITY PASS ar-rtl.txt light paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt dark paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia-in-light paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt follow-restored paper=9409/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub light paper=9174/10200
+java.lang.IllegalStateException: ja-vertical.epub dark: opening accessible=false; expected paper=9174/10200
+INSTRUMENTATION_CODE: 0
+
+Android 15, baseline APK with node inspection (7/10):
+Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+Testing phone android-35
+THEME ACCESSIBILITY PASS ar-rtl.txt light paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt dark paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia-in-light paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt follow-restored paper=9409/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub light paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub dark paper=9174/10200
+THEME ACCESSIBILITY NODE android.webkit.WebView children=1 opening=false visible=true bounds=Rect(26, 189 - 1054, 2200)
+THEME ACCESSIBILITY NODE android.webkit.WebView children=0 opening=false visible=true bounds=Rect(26, 189 - 1055, 2203)
+java.lang.IllegalStateException: ja-vertical.epub sepia: opening accessible=false; expected paper=9174/10200
+INSTRUMENTATION_CODE: 0
+
+Android 14, baseline APK with node inspection (9/10):
+Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+Testing tablet android-34
+THEME ACCESSIBILITY PASS ar-rtl.txt light paper=14970/16000
+THEME ACCESSIBILITY PASS ar-rtl.txt dark paper=14970/16000
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia paper=14970/16000
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia-in-light paper=14970/16000
+THEME ACCESSIBILITY PASS ar-rtl.txt follow-restored paper=14970/16000
+THEME ACCESSIBILITY PASS ja-vertical.epub light paper=13668/16000
+THEME ACCESSIBILITY PASS ja-vertical.epub dark paper=13668/16000
+THEME ACCESSIBILITY PASS ja-vertical.epub sepia paper=13668/16000
+THEME ACCESSIBILITY PASS ja-vertical.epub sepia-in-light paper=13668/16000
+THEME ACCESSIBILITY NODE android.webkit.WebView children=1 opening=false visible=true bounds=Rect(20, 144 - 2540, 1376)
+THEME ACCESSIBILITY NODE android.webkit.WebView children=0 opening=false visible=true bounds=Rect(20, 144 - 2540, 1376)
+java.lang.IllegalStateException: ja-vertical.epub follow-restored: opening accessible=false; expected paper=13668/16000
+INSTRUMENTATION_CODE: 0
