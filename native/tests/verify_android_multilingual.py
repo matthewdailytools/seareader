@@ -367,11 +367,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
         "--package", f"system-images;{version};{flavor};{abi}",
         input="no\n", text=True, env=env)
     config = Path(env["ANDROID_AVD_HOME"]) / f"{name}.avd/config.ini"
-    settings, replaced = re.subn(r"^disk\.dataPartition\.size\s*=.*$", "disk.dataPartition.size=2G",
-                                 config.read_text(), flags=re.MULTILINE)
-    if not replaced:
-        settings = settings.rstrip("\n") + "\ndisk.dataPartition.size=2G\n"
-    config.write_text(settings)
+    config.write_text(re.sub(r"^disk.dataPartition.size\s*=.*$", "disk.dataPartition.size=2G",
+                             config.read_text(), flags=re.MULTILINE))
 
     port = emulator_port()
     adb = [str(sdk / "platform-tools/adb"), "-s", f"emulator-{port}"]

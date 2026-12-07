@@ -408,3 +408,15 @@ Android 8.0 and 15 Release native instrumentation, code -1 on both. Verified UTF
 Release APK and AAB passed archive checks. APK passed zipalign -c -P 16. Lint reported 0 errors and 113 warnings.
 70ba6162b55d0f00d14b67f0c6d2ffa187fcecb90a9ff76c369160c26e87d11d  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
 3838c9291ca1aa82c25b5fc6e5e3d743e264d736ff1b92d8f0fe8c8a5d68fdb5  native/android/app/build/outputs/bundle/release/app-release.aab
+
+2026-12-07 current Android 15 Release 200% system font cold reopen
+First run exceeded a 30-second UIAutomator dump while opening the system file picker before the Big5 samples. A concurrent rerun could not allocate the emulator's 6 GB data partition while the Apple simulators were active. The emulator overwrote the experimental 2 GB config and retained 5.8 GB of guest filesystem capacity, so the partition change was removed.
+With the bounded UI tree read retry and after the Apple simulators were deleted, the same APK completed all six system-picker import and cold reopen checks.
+Release APK SHA-256 70ba6162b55d0f00d14b67f0c6d2ffa187fcecb90a9ff76c369160c26e87d11d
+System font scale 200%
+COLD PASS en.txt 46 / 46 ending=English closing marker.
+COLD PASS en.epub 40 / 40 ending=English closing marker.
+COLD PASS zh-hant-big5.txt 35 / 35 ending=繁體中文舊編碼終點。 final-page suffix=點。
+COLD PASS zh-hant-big5.epub 30 / 30 ending=繁體中文舊編碼終點。
+COLD PASS ar-rtl.txt 40 / 40 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 34 / 34 ending=خاتمة سجل الميناء.

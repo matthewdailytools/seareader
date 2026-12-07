@@ -244,6 +244,7 @@ Windows 的 TXT 末页回归改用完成分页后与页码控件共用的跳转�
 - Android 15 手机模拟器使用 200% 系统字号，经系统文件选择器导入英文、Big5 繁体和阿拉伯文的 TXT／EPUB 共六份。逐本通过页码输入跳至末页、删除 Downloads 原文件、结束进程并从书库重开，核对新进程和同一末页。Big5 TXT 末句跨第 34、35 页，按实际分页核对两部分，重开仍在第 35 页。[大字号实测](native/tests/mobile-release-android-runtime-2026-12-06.log)
 
 - iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 26.4 模拟器在系统最大辅助字号下各导入英文、繁体中文及阿拉伯文 TXT／EPUB 六份。12 组均通过前后翻页、第二章和按页码跳转、返回原位及结束进程后恢复末页。繁体 TXT 为旧 Big5 编码。iPhone 单页与 iPad 双页分别核对实际正文。[Apple 大字号实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+- 当前 Release 再次通过大字号专项。iPhone、iPad 和 Android 15 各用六份英文、Big5 繁体与阿拉伯文 TXT／EPUB 实际重开末页。阿拉伯文 EPUB 分别恢复 iPhone 第 20／20 页、iPad 第 7–8／8 页和 Android 第 34／34 页。Android 首轮文件选择器界面树读取超时，第二轮因磁盘空间不足未启动模拟器。改进界面树读超时重试，并在 Apple 临时设备清理后串行通过。
 
 - iPhone 单页、iPad 双页的 26.4 模拟器补测两种日文竖排列方向与从左到右的书脊。两份 EPUB 均右缘前进、左缘返回，选字时点前进页缘保持原页。原日文右至左 EPUB、阿拉伯文 EPUB 与英文 TXT 一并复跑，两台合计十组通过。[页缘实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 
