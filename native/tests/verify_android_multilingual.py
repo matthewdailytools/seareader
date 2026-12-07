@@ -289,16 +289,30 @@ def verify_reader_appearance(adb, assets, *, system_only=False):
         rows = range(height // 4, height * 3 // 4, 8)
         columns = range(width // 4, width * 3 // 4, 8)
         offsets = ((y * width + x) * 4 for y in rows for x in columns)
-        matches = sum(pixels[offset:offset + 3] == expected for offset in offsets)
-        sampled = len(rows) * len(columns)
-        return matches, sampled
+        return tuple(pixels[offset:offset + 3] == expected for offset in offsets)
+
+    opening_masks = {}
 
     def check_paper(filename, mode, rgb, marker):
         deadline = time.monotonic() + 20
         while True:
-            ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
-            matches, sampled = sample_paper(rgb)
+            try:
+                ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
+            except RuntimeError as error:
+                paper = sample_paper(rgb)
+                reference = opening_masks.get(filename)
+                if reference and len(reference) == len(paper):
+                    overlap = sum(not before and not after for before, after in zip(reference, paper))
+                    union = sum(not before or not after for before, after in zip(reference, paper))
+                    print(f"APPEARANCE DIAGNOSTIC {filename} {mode}: "
+                          f"non-paper sample overlap {overlap}/{union} against the verified opening", flush=True)
+                raise RuntimeError(f"{filename} / {mode}: opening {marker!r} was absent; "
+                                   f"#{rgb} covers {sum(paper)}/{len(paper)} central samples") from error
+            paper = sample_paper(rgb)
+            matches, sampled = sum(paper), len(paper)
             if matches > sampled // 2:
+                if system_only and filename.endswith(".epub") and mode == "system light":
+                    opening_masks[filename] = paper
                 print(f"APPEARANCE PASS {filename} {mode} #{rgb} "
                       f"{matches}/{sampled} central samples; opening={marker}", flush=True)
                 return
@@ -703,6 +717,9 @@ def main():
     parser.add_argument("--cross-page-txt-return", type=Path, help="Verify a TXT annotation re-exported by iOS")
     parser.add_argument("--kindlegen-fixture-port", type=int, help="Host port serving the pinned sample-multimedia.mobi")
     args = parser.parse_args()
+    if args.bundle and shutil.which(args.bundletool) is None:
+        parser.error(f"--bundle requires bundletool; cannot run {args.bundletool!r}. "
+                     "Add it to PATH or pass an executable with --bundletool.")
     if args.upgrade_from and (not args.apk or not args.cold_only):
         parser.error("--upgrade-from requires --apk and --cold-only")
     if args.kindlegen_fixture_port is not None:

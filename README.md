@@ -32,7 +32,9 @@ adb shell am instrument -w \
 
 在 Mac 上从仓库根目录运行 `python3 -B native/tests/verify_apple_multilingual.py`，可复跑 iPhone 和 iPad 的 Release 多语言界面验收。默认使用 iOS 18.1 模拟器，可用 `--device iphone` 或 `--device ipad` 单独运行，或用 `--runtime` 指定已安装的系统运行时。可重复传入 `--runtime`，用同一构建依次测试多个系统版本。脚本用系统文件入口导入十二份 TXT／EPUB，逐本核对字节、翻页和返回原位，再从末页结束进程，核对冷重开恢复同一末页及末段原文。另在 iPhone 英语和 iPad 日语界面核对 TXT／EPUB 的触屏选字、高亮及删除，可用 `--highlights-only` 单独复跑。用 `--search-only` 可复跑日文竖排 EPUB 与阿拉伯文 TXT／EPUB 的原文查找、旋转及返回原位。结束后清理临时模拟器和构建目录。
 
-运行 `python3 -B native/tests/verify_android_multilingual.py` 可复跑 Android Release 多语言验收。需要 Android 模拟器、Command-line Tools、Build Tools 35.0.0 及宿主架构对应的 Android 35 Google APIs 和 Android 34 AOSP 系统镜像。默认依次测试 Pixel 6 和 Pixel Tablet，也可用 `--device phone` 或 `--device tablet` 单独运行。指定 `--apk` 可复用同一源码构建的未签名 APK。脚本生成并清理临时模拟器、测试证书及构建目录。
+运行 `python3 -B native/tests/verify_android_multilingual.py` 可复跑 Android Release 多语言验收。需要 Android 模拟器、Command-line Tools、Build Tools 35.0.0 及宿主架构对应的 Android 35 Google APIs 和 Android 34 AOSP 系统镜像。默认依次测试 Pixel 6 和 Pixel Tablet，也可用 `--device phone` 或 `--device tablet` 单独运行。指定 `--apk` 可复用同一源码构建的未签名 APK。使用 `--bundle <AAB>` 时，脚本通过 `bundletool` 安装设备拆分包。可用 `--bundletool <可执行文件>` 指定本地工具。脚本生成并清理临时模拟器、测试证书及构建目录。
+
+Apple 和 Android 脚本均支持 `--system-theme-only`，可用日文竖排 EPUB 和阿拉伯文 TXT 复验系统深浅色实时切换、独立护眼纸色和恢复跟随书库。两端核对实际截图中的纸色和开篇正文。
 
 用 Android 原生读取器生成跨页 TXT 交换样本时，在 Android 验收脚本传入 `--device phone --cross-page-txt-exchange-dir <目录>`。将该目录的 `cross-page-txt-android.txt` 和 `cross-page-txt-android.json` 放入隔离 iOS 模拟器的应用缓存，以 `TEST_RUNNER_SEAREADER_ANDROID_CROSS_PAGE_TXT=1` 运行 `MobileExchangeTests/testCrossPageTXTExchangeFromAndroid`。测试在应用缓存写出 `cross-page-txt-ios.json`。测试安装可能更换容器路径，取回文件前用 `simctl get_app_container` 重新查询数据容器。在原 Android 命令附加 `--cross-page-txt-return <iOS 导出文件>`，可核对回读分段及重复导入。
 
