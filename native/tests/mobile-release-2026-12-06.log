@@ -76,3 +76,8 @@ PASS: ja-mixed-vertical-first.epub chapter direction matched both page edges, ve
 PASS: facing ja-mixed-vertical-first.epub chapter direction matched both page edges, vertical 1–2→3–4→1–2 of 10, horizontal 6–7→8–9→6–7 of 10
 PASS: 6 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
+
+2026-12-07 mobile build cleanup and candidate handoff
+Removed repository-local Android Gradle state, intermediates, generated files, and compiler scratch directories. Android app/build allocated usage fell from 908 MiB to 228 MiB. The release outputs and lint reports remain available.
+All four unsigned candidates passed ZIP checks after cleanup. Android APK and AAB match the hashes in the latest Android build entry above. iOS ZIP and IPA match the cold-reopen fix build in mobile-release-apple-runtime-2026-12-06.log. Android APK still passes 16 KB file alignment.
+No physical devices available for this handoff check. Android adb reported emulators only, and devicectl found no Apple devices.
