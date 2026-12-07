@@ -165,6 +165,7 @@
     <string name="chapter_number">Chapter %1$d</string>
     <string name="paper_color">Paper Color</string>
     <string name="reader_brightness">Reading Brightness</string>
+    <string name="reading_display_awake">Keep Screen Awake (Up to 10 Minutes)</string>
     <string name="reader_brightness_value">Reading Brightness %1$s</string>
     <string name="find_in_book">Find in Book</string>
     <string name="search_results">Search Results</string>

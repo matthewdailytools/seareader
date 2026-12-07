@@ -165,6 +165,7 @@
     <string name="chapter_number">第%1$d章</string>
     <string name="paper_color">紙色</string>
     <string name="reader_brightness">読書画面の明るさ</string>
+    <string name="reading_display_awake">画面の自動消灯を延期（最大10分）</string>
     <string name="reader_brightness_value">読書画面の明るさ %1$s</string>
     <string name="find_in_book">書籍内を検索</string>
     <string name="search_results">検索結果</string>

@@ -59,6 +59,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.widget.AbsListView
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -319,6 +320,9 @@ class MainActivity : Activity() {
     private var shelfSnapshotTime: Long? = null
     private val shelfExpiry = Runnable { refreshShelfArrivals() }
     private val readingHandler = Handler(Looper.getMainLooper())
+    private val releaseReadingDisplay = Runnable {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
     private var foreground = false
     private val shelfClockChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -731,6 +735,7 @@ class MainActivity : Activity() {
             }
         }
         foreground = true
+        renewReadingDisplay()
         readingHandler.removeCallbacks(readingTick)
         readingHandler.post(readingTick)
         refreshShelfArrivals()
@@ -740,6 +745,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         foreground = false
+        stopReadingDisplay()
         cancelReaderFontPinch()
         unregisterReceiver(shelfClockChanges)
         saveLibraryReaderViewport()
@@ -754,7 +760,21 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus && document != null) cancelReaderFontPinch()
+        if (hasFocus) renewReadingDisplay() else stopReadingDisplay()
         sampleReading()
+    }
+
+    private fun renewReadingDisplay() {
+        if (!foreground || !hasWindowFocus() || document == null ||
+            !preferences.getBoolean("reading-display-awake", false)) return
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        readingHandler.removeCallbacks(releaseReadingDisplay)
+        readingHandler.postDelayed(releaseReadingDisplay, 10 * 60_000L)
+    }
+
+    private fun stopReadingDisplay() {
+        readingHandler.removeCallbacks(releaseReadingDisplay)
+        releaseReadingDisplay.run()
     }
 
     private fun scheduleDownloadCheck() {
@@ -791,6 +811,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopReadingDisplay()
         pageThumbnailDialog?.dismiss()
         encodingProgress?.dismiss()
         previewImportProgress?.dismiss()
@@ -842,6 +863,7 @@ class MainActivity : Activity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && document != null) {
+            renewReadingDisplay()
             goals.record(readingClock.interaction(SystemClock.elapsedRealtime(), ZonedDateTime.now()))
         }
         val doc = document
@@ -3365,6 +3387,7 @@ class MainActivity : Activity() {
         }
 
     private fun leaveReader() {
+        stopReadingDisplay()
         cancelReaderFontPinch()
         saveLibraryReaderViewport()
         val sourceY = previewResume?.queueY
@@ -3410,6 +3433,7 @@ class MainActivity : Activity() {
     ) {
         val title = current?.title ?: previewTitle ?: return
         val doc = document ?: return
+        renewReadingDisplay()
         cancelReaderFontPinch()
         suspendVerticalReadingSample()
         if (textViewportFallback !== doc) textViewportFallback = null
@@ -5259,6 +5283,7 @@ class MainActivity : Activity() {
     }
 
     private fun recordPage(target: Int, sourceOffset: Int? = document?.sourceOffset(target)) {
+        if (target != page) renewReadingDisplay()
         if (target != page || sourceOffset != readerSourceOffset) pendingMeasuredForward = null
         page = target
         readerSourceOffset = sourceOffset
@@ -6905,6 +6930,11 @@ class MainActivity : Activity() {
             add(getString(R.string.reading_layout) to ::chooseReaderLayout)
             add(getString(R.string.paper_color) to ::chooseReaderPaper)
             if (!usesHighContrast()) add(getString(R.string.reader_brightness) to ::chooseReaderBrightness)
+            val keepAwake = preferences.getBoolean("reading-display-awake", false)
+            add(layoutOption(R.string.reading_display_awake, if (keepAwake) R.string.option_on else R.string.option_off) to {
+                preferences.edit().putBoolean("reading-display-awake", !keepAwake).apply()
+                if (keepAwake) stopReadingDisplay() else renewReadingDisplay()
+            })
             if (readerLayout != ReaderLayout.CONTINUOUS) {
                 if (ValueAnimator.areAnimatorsEnabled()) {
                     add(layoutOption(R.string.turn_title, turnMotion().titleResource) to ::chooseTurnMotion)

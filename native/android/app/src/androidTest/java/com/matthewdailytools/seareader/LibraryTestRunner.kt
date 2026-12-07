@@ -52,6 +52,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 class LibraryTestRunner : Instrumentation() {
+    private var readingDisplayOnly = false
     private var resumeAccessibilityOnly = false
     private var largeTextOnly = false
     private var measuredTextOnly = false
@@ -115,6 +116,7 @@ class LibraryTestRunner : Instrumentation() {
         argumentsForMixedFacing = arguments?.getString("multilingual_mixed_facing") == "true"
         requireFolioKeyboard = arguments?.getString("require_folio_keyboard") == "true"
         readingGuideOnly = arguments?.getString("reading_guide_only") == "true"
+        readingDisplayOnly = arguments?.getString("reading_display_only") == "true"
         epubLinkAccessibilityOnly = arguments?.getString("epub_link_accessibility_only") == "true"
         fixedPageAccessibilityOnly = arguments?.getString("fixed_page_accessibility_only") == "true"
         fixedPublicationAccessibilityOnly = arguments?.getString("fixed_publication_accessibility_only") == "true"
@@ -217,13 +219,16 @@ class LibraryTestRunner : Instrumentation() {
             })
             return
         }
-        if (readingGuideOnly || epubLinkAccessibilityOnly || fixedPageAccessibilityOnly || fixedPublicationAccessibilityOnly || fixedAuthoredSpreadsOnly ||
+        if (readingDisplayOnly || readingGuideOnly || epubLinkAccessibilityOnly || fixedPageAccessibilityOnly || fixedPublicationAccessibilityOnly || fixedAuthoredSpreadsOnly ||
             libraryDropOnly) {
             val result = runCatching {
                 if (libraryDropOnly) {
                     check(android.os.Build.VERSION.SDK_INT >= 29)
                     verifyLibraryDrop()
                     "PASS: native drag imported the PDF and TXT, deduplicated the renamed copy and reported the damaged EPUB"
+                } else if (readingDisplayOnly) {
+                    verifyReadingDisplay()
+                    "PASS: reader display default, preference, modal focus and shelf release"
                 } else if (readingGuideOnly) {
                     verifyReadingGuideControls()
                     "PASS: native reading guide range actions, keyboard controls and 48 dp target"
@@ -1203,6 +1208,61 @@ class LibraryTestRunner : Instrumentation() {
             } finally {
                 runOnMainSync { reopened.finish() }
             }
+        }
+    }
+
+    private fun verifyReadingDisplay() {
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val key = "reading-display-awake"
+        val previous = settings.all[key] as? Boolean
+        val name = "Reading Display QA"
+        val text = "$name ${UUID.randomUUID()}\n\n" + "Read this line.\n".repeat(300)
+        fun awaitDisplay(activity: Activity, expected: Boolean) {
+            repeat(50) {
+                var held = false
+                runOnMainSync {
+                    held = (activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
+                }
+                if (held == expected) return
+                SystemClock.sleep(100)
+            }
+            error("Reader display hold did not change to $expected")
+        }
+        fun openLayout(activity: Activity) = clickMultilingualControl(activity, R.string.layout)
+        fun choose(activity: Activity, enabled: Boolean) = chooseVisibleReaderOption(activity.getString(
+            R.string.layout_option_value, activity.getString(R.string.reading_display_awake),
+            activity.getString(if (enabled) R.string.option_on else R.string.option_off)))
+        try {
+            check(settings.edit().remove(key).commit())
+            withResumedTestBook("$name.txt", text.toByteArray(), "OFF", ReaderLayout.SINGLE) { activity ->
+                multilingualFolio(activity, 1)
+                awaitDisplay(activity, false)
+                clickMultilingualControl(activity, R.string.reading_tools)
+                openLayout(activity)
+                choose(activity, enabled = false)
+                awaitDisplay(activity, true)
+                openLayout(activity)
+                awaitDisplay(activity, false)
+                sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                awaitDisplay(activity, true)
+                check(settings.getBoolean(key, false))
+                sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                awaitDisplay(activity, false)
+            }
+            withResumedTestBook("$name.txt", text.toByteArray(), "OFF", ReaderLayout.SINGLE) { activity ->
+                multilingualFolio(activity, 1)
+                awaitDisplay(activity, true)
+                clickMultilingualControl(activity, R.string.reading_tools)
+                openLayout(activity)
+                choose(activity, enabled = true)
+                awaitDisplay(activity, false)
+                check(!settings.getBoolean(key, true))
+            }
+        } finally {
+            val edit = settings.edit()
+            if (previous == null) edit.remove(key) else edit.putBoolean(key, previous)
+            check(edit.commit())
         }
     }
 

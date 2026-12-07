@@ -728,3 +728,14 @@ PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, r
 PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, Page Down advanced and Page Up restored the opening, restored original-script search marking and both return points across rotation, jumped to folio using ٩ in progress and find
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, Page Down advanced and Page Up restored the opening, left edge advances and right edge returns, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 47ms handled=true; 2@1128,760 72ms handled=true; 2@1431,760 99ms handled=true; 2@1733,760 125ms handled=true; 1@2036,760 149ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۶ in progress and find
 Both profiles passed all 12 reading sessions. Harness exit code 0.
+
+2026-12-08 Android native foreground reader keep-awake QA
+Command: python3 -B native/tests/verify_android_multilingual.py --device both --reading-display-only
+Release APK SHA-256 802a44bc664aae6d5032c23ca2fb8fa3aac480ca1a608e808a6a04ef0c0991d1
+Testing phone android-35
+PASS: reader display default, preference, modal focus and shelf release
+INSTRUMENTATION_CODE: -1
+Testing tablet android-34
+PASS: reader display default, preference, modal focus and shelf release
+INSTRUMENTATION_CODE: -1
+Harness exit code 0. Test checks the native window flag, not physical sleep timing.

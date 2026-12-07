@@ -1579,3 +1579,7 @@ Android 15 分行样本完整索引中位数由 161 ms 增至 176 ms，单轮最
 | 阿拉伯文 RTL TXT | 第 7／14 页可见第二章锚句「هنا يبدأ الفصل الثاني.」 | 回到第 7–8／14 页，同一锚句可见，和分屏前一致 |
 
 这轮核对正文锚点与单双页切换。实体 Android 平板分屏仍待验收。[复测记录](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
+
+### RD-03 Android 阅读时暂缓熄屏（2026-12-08）
+
+原生排版面板新增「暂缓熄屏（最多 10 分钟）」，默认关闭。阅读窗口在前台且有焦点时使用 Android 的窗口标记。回到阅读器、触摸或翻页会重新开始限时，打开独立对话框、退到后台或返回书库时会释放标记。Android 15 Pixel 6 和 Android 14 Pixel Tablet 的 Release 模拟器均通过默认关闭、开启、打开和关闭对话框、返回书库、重开后保留设置及手动关闭。真实屏幕熄灭时间、实体设备和 iOS／iPadOS 对应入口仍待验收。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)

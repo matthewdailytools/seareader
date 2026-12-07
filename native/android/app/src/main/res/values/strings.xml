@@ -165,6 +165,7 @@
     <string name="chapter_number">第 %1$d 章</string>
     <string name="paper_color">纸色</string>
     <string name="reader_brightness">阅读亮度</string>
+    <string name="reading_display_awake">暂缓熄屏（最多 10 分钟）</string>
     <string name="reader_brightness_value">阅读亮度 %1$s</string>
     <string name="find_in_book">书内查找</string>
     <string name="search_results">搜索结果</string>

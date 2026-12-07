@@ -518,7 +518,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False,
                    system_theme_only=False, direction_only=False, horizontal_selection=False, replacement=None,
-                   split_archive=None, bundletool=None, native_only=False, download_port=None, cross_page_directory=None, cross_page_return=None, kindlegen_port=None):
+                   split_archive=None, bundletool=None, native_only=False, reading_display_only=False, download_port=None, cross_page_directory=None, cross_page_return=None, kindlegen_port=None):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -547,6 +547,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
+            if reading_display_only:
+                output = instrument(adb, "-e", "reading_display_only", "true")
+                if "PASS: reader display default, preference, modal focus and shelf release" not in output:
+                    raise RuntimeError(f"{key} did not verify the reader display hold")
+                return
             if appearance_only or system_theme_only:
                 verify_reader_appearance(adb, cold_assets, system_only=system_theme_only)
                 return
@@ -668,6 +673,7 @@ def main():
     modes.add_argument("--horizontal-selection-only", action="store_true",
                        help="Verify native selection and page edges in English TXT and Arabic EPUB")
     modes.add_argument("--native-only", action="store_true", help="Run the general native instrumentation suite")
+    modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
     modes.add_argument("--cross-page-txt-exchange-dir", type=Path,
                        help="Write cross-page TXT exchange fixtures from a single Android device profile")
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
@@ -743,6 +749,7 @@ def main():
                            system_theme_only=args.system_theme_only, direction_only=args.direction_only,
                            horizontal_selection=args.horizontal_selection_only, replacement=replacement,
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
+                           reading_display_only=args.reading_display_only,
                            download_port=args.download_fixture_port,
                            cross_page_directory=args.cross_page_txt_exchange_dir,
                            cross_page_return=args.cross_page_txt_return,
