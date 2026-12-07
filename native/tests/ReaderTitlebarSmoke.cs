@@ -113,25 +113,32 @@ internal static class ReaderTitlebarSmoke
             Call(reader, "AttachReadingWindows", manager, book);
             reader.Width = width;
             reader.Height = height;
-            reader.Show();
+            var window = new WindowInteropHelper(reader).EnsureHandle();
+            var scale = VisualTreeHelper.GetDpi(reader);
+            var pixelWidth = (int)Math.Round(width * scale.DpiScaleX);
+            var pixelHeight = (int)Math.Round(height * scale.DpiScaleY);
+            // Give the test window the requested tracking bounds before WPF caches them for layout.
+            nint AllowTestViewport(nint handle, uint message, nint wParam, nint lParam, nuint id, nuint data)
+            {
+                const uint getMinMaxInfo = 0x0024;
+                if (message == getMinMaxInfo)
+                {
+                    var bounds = Marshal.PtrToStructure<NativeMinMaxInfo>(lParam);
+                    bounds.MaximumTrackWidth = Math.Max(bounds.MaximumTrackWidth, pixelWidth);
+                    bounds.MaximumTrackHeight = Math.Max(bounds.MaximumTrackHeight, pixelHeight);
+                    Marshal.StructureToPtr(bounds, lParam, false);
+                }
+                return DefSubclassProc(handle, message, wParam, lParam);
+            }
+            WindowSubclass resize = AllowTestViewport;
+            if (!SetWindowSubclass(window, resize, 1, 0))
+                throw new InvalidOperationException("Could not configure the test window's tracking bounds.");
             try
             {
-                // Window creation can limit the requested size to the hosted desktop's tracking bounds.
-                // Resize the HWND programmatically so the wide case still exercises its specified viewport.
-                var source = (HwndSource)PresentationSource.FromVisual(reader)!;
-                var scale = VisualTreeHelper.GetDpi(reader);
+                reader.Show();
                 const uint noMoveNoZOrderNoActivate = 0x0016;
-                const uint noSendChanging = 0x0400;
-                var bounds = WindowBounds(source.Handle);
-                var pixelWidth = (int)Math.Round(width * scale.DpiScaleX);
-                var pixelHeight = (int)Math.Round(height * scale.DpiScaleY);
-                if (Math.Abs(bounds.Width - pixelWidth) > 1 || Math.Abs(bounds.Height - pixelHeight) > 1)
-                {
-                    if (!SetWindowPos(source.Handle, 0, 0, 0, pixelWidth, pixelHeight, noMoveNoZOrderNoActivate | noSendChanging))
-                        throw new InvalidOperationException($"Could not size the reader HWND to {pixelWidth} × {pixelHeight} pixels, Win32 error {Marshal.GetLastWin32Error()}.");
-                    Console.WriteLine($"Resized reader HWND from {bounds.Size} to {WindowBounds(source.Handle).Size} pixels for {width} DIP.");
-                }
-
+                if (!SetWindowPos(window, 0, 0, 0, pixelWidth, pixelHeight, noMoveNoZOrderNoActivate))
+                    throw new InvalidOperationException($"Could not size the reader HWND, Win32 error {Marshal.GetLastWin32Error()}.");
                 Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!,
                     $"{width} DIP opens a dedicated {book.Format.ToUpperInvariant()} reader.");
                 await VerifyCaption(reader, width, expectedTitle, split);
@@ -142,6 +149,7 @@ internal static class ReaderTitlebarSmoke
                 reader.Closed += (_, _) => closed.TrySetResult();
                 reader.Close();
                 await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                GC.KeepAlive(resize);
             }
         }
     }
@@ -1198,6 +1206,22 @@ internal static class ReaderTitlebarSmoke
         if (!condition) throw new InvalidOperationException(status);
         Console.WriteLine("PASS " + status);
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMinMaxInfo
+    {
+        public int ReservedX, ReservedY, MaximumWidth, MaximumHeight, MaximumX, MaximumY;
+        public int MinimumTrackWidth, MinimumTrackHeight, MaximumTrackWidth, MaximumTrackHeight;
+    }
+
+    private delegate nint WindowSubclass(nint handle, uint message, nint wParam, nint lParam, nuint id, nuint data);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowSubclass(nint handle, WindowSubclass callback, nuint id, nuint data);
+
+    [DllImport("comctl32.dll")]
+    private static extern nint DefSubclassProc(nint handle, uint message, nint wParam, nint lParam);
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint window, uint message, nint wParam, nint lParam);
