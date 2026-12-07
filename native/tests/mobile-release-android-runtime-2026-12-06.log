@@ -606,3 +606,8 @@ Release APK SHA-256 ededc06a115f0cb7f02304ded4bb40b9ec818d5f437e24be7f31c7638e9d
 Testing api26 android-26
 PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start
 INSTRUMENTATION_CODE: -1
+
+2026-12-07 Android 15 Pixel 6 Release Windows v1 margin exchange
+python3 -B native/tests/verify_android_multilingual.py --native-only --device phone
+Release APK SHA-256 3b0aaab195ff63153937bbad4c90aadfdeb4e3b6b4c11e5579d57fce5dc3c5d2
+General native instrumentation suite passed (INSTRUMENTATION_CODE: -1). Verified preset margin 36 import/export, 52 clamped to 48, existing 36 retained after importing 16, and rejection of boolean/string/out-of-range values.

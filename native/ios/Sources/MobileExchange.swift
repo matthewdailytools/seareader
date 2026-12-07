@@ -102,6 +102,7 @@ struct MobileReaderPreferences {
     private let paper: ShelfTheme?
     private let layout: MobileReaderLayout?
     private let fontSize: Double?
+    private let sideMargin: Double?
     private let brightness: Int?
     private let lineGuide: MobileLineGuideMode?
     private let motion: MobileTurnMotion?
@@ -116,6 +117,7 @@ struct MobileReaderPreferences {
         paper = text("theme").flatMap { Self.papers[$0] }
         layout = (exchange[Self.layoutKey] ?? text("layout")).flatMap { Self.layouts[$0] }
         fontSize = Self.parseFontSize(object["size"])
+        sideMargin = Self.parseSideMargin(object["margin"])
         brightness = Self.percent(object["brightness"])
         lineGuide = text("lineGuide").flatMap(MobileLineGuideMode.init(rawValue:))
         motion = text("pageTurnStyle").flatMap(MobileTurnMotion.init(rawValue:)) ??
@@ -141,6 +143,11 @@ struct MobileReaderPreferences {
         preset = defaults.string(forKey: "readerTypographyPreset").flatMap(MobileTypographyPreset.init(rawValue:))
         let activePreset = preset ?? .classic
         let activeStyle = Self.savedTypography(in: defaults)?[activePreset.rawValue]
+        if let activeStyle {
+            sideMargin = Self.parseSideMargin(activeStyle.sideMargin)
+        } else {
+            sideMargin = activePreset == .classic ? Self.parseSideMargin(defaults.object(forKey: "readerSideMargin")) : nil
+        }
         font = activeStyle?.font ?? (activePreset == .classic
             ? defaults.string(forKey: "readerFontFamily").flatMap(MobileReaderFont.init(rawValue:))
             : nil)
@@ -163,6 +170,12 @@ struct MobileReaderPreferences {
         return number.doubleValue.rounded()
     }
 
+    private static func parseSideMargin(_ value: Any?) -> Double? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              (8...52).contains(number.doubleValue) else { return nil }
+        return min(48, number.doubleValue.rounded())
+    }
+
     private static func percent(_ value: Any?) -> Int? {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
               (70...100).contains(number.doubleValue), number.doubleValue.rounded() == number.doubleValue else { return nil }
@@ -173,6 +186,7 @@ struct MobileReaderPreferences {
         var object: [String: Any] = [:]
         object["theme"] = Self.papers.first { $0.value == paper }?.key
         object["size"] = fontSize
+        object["margin"] = sideMargin
         object["brightness"] = brightness
         object["lineGuide"] = lineGuide?.rawValue
         object["pageTurnStyle"] = motion?.rawValue
@@ -204,16 +218,17 @@ struct MobileReaderPreferences {
         fill("readerTurnMotion", motion?.rawValue)
         fill("readerBothEdgesAdvance", bothEdges)
         fill("readerTypographyPreset", preset?.rawValue)
-        guard font != nil || bold != nil else { return }
+        guard font != nil || bold != nil || sideMargin != nil else { return }
         let target = preset ?? .classic
         guard var styles = Self.savedTypography(in: defaults), styles[target.rawValue] == nil else { return }
         var style = target.defaults
         if target == .classic {
             style.font = defaults.string(forKey: "readerFontFamily").flatMap(MobileReaderFont.init(rawValue:)) ?? font ?? style.font
             style.lineSpacing = defaults.object(forKey: "readerLineSpacing") as? Double ?? style.lineSpacing
-            style.sideMargin = defaults.object(forKey: "readerSideMargin") as? Double ?? style.sideMargin
-        } else if let font {
-            style.font = font
+            style.sideMargin = defaults.object(forKey: "readerSideMargin") as? Double ?? sideMargin ?? style.sideMargin
+        } else {
+            if let font { style.font = font }
+            if let sideMargin { style.sideMargin = sideMargin }
         }
         if let bold { style.bold = bold }
         styles[target.rawValue] = style

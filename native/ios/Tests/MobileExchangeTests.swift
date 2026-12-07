@@ -844,7 +844,7 @@ final class MobileExchangeTests: XCTestCase {
         var data = WindowsReadingData(exportedAt: WindowsReadingData.exportDate(.now))
         data.preferences = [
             "reading-page-layout": "double",
-            "reading-appearance": #"{"theme":"sepia","size":27.5,"brightness":74,"bothPageEdgesAdvance":true,"lineGuide":"strong","pageTurnStyle":"fade","typographyPreset":"airy","font":"system-ui","bold":true}"#
+            "reading-appearance": #"{"theme":"sepia","size":27.5,"margin":36,"brightness":74,"bothPageEdgesAdvance":true,"lineGuide":"strong","pageTurnStyle":"fade","typographyPreset":"airy","font":"system-ui","bold":true}"#
         ]
         let directory = FileManager.default.temporaryDirectory
         let plan = try MobileExchange.prepare(WindowsReadingData.decode(data.encoded()), books: [], directory: directory)
@@ -872,20 +872,31 @@ final class MobileExchangeTests: XCTestCase {
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(appearance.utf8)) as? [String: Any])
         XCTAssertEqual(object["brightness"] as? Int, 90)
         XCTAssertEqual(object["size"] as? Int, 28)
+        XCTAssertEqual(object["margin"] as? Int, 36)
         XCTAssertEqual(object["bothPageEdgesAdvance"] as? Bool, false)
         XCTAssertEqual(object["font"] as? String, "sans-serif")
         XCTAssertEqual(object["bold"] as? Bool, true)
 
-        MobileReaderPreferences(exchange: ["reading-appearance": #"{"typographyPreset":"airy","font":"serif","bold":false}"#])
+        MobileReaderPreferences(exchange: ["reading-appearance": #"{"typographyPreset":"airy","font":"serif","bold":false,"margin":16}"#])
             .merge(into: defaults)
-        MobileReaderPreferences(exchange: ["reading-appearance": #"{"typographyPreset":"bold","bold":false}"#])
+        MobileReaderPreferences(exchange: ["reading-appearance": #"{"typographyPreset":"bold","bold":false,"margin":52}"#])
             .merge(into: defaults)
         let overrides = try XCTUnwrap(defaults.data(forKey: MobileReaderPreferences.typographyOverridesKey))
         let styles = try JSONDecoder().decode([String: MobileTypography].self, from: overrides)
         XCTAssertEqual(styles["airy"]?.font, .sansSerif)
         XCTAssertEqual(styles["airy"]?.bold, true)
         XCTAssertEqual(styles["airy"]?.lineSpacing, MobileTypographyPreset.airy.defaults.lineSpacing)
+        XCTAssertEqual(styles["airy"]?.sideMargin, 36)
         XCTAssertEqual(styles["bold"]?.bold, false)
+        XCTAssertEqual(styles["bold"]?.sideMargin, 48)
+        for value in ["true", #""32""#, "7", "53"] {
+            let invalid = MobileReaderPreferences(exchange: ["reading-appearance": "{\"margin\":\(value)}"])
+            XCTAssertTrue(invalid.exchange.isEmpty)
+        }
+        defaults.set(20.0, forKey: "readerSideMargin")
+        MobileReaderPreferences(exchange: ["reading-appearance": #"{"margin":36}"#]).merge(into: defaults)
+        let rebased = try XCTUnwrap(defaults.data(forKey: MobileReaderPreferences.typographyOverridesKey))
+        XCTAssertEqual(try JSONDecoder().decode([String: MobileTypography].self, from: rebased)["classic"]?.sideMargin, 20)
         XCTAssertEqual(defaults.string(forKey: "readerTypographyPreset"), "airy")
         XCTAssertTrue(MobileReaderPreferences(exchange: ["reading-appearance": #"{"font":"monospaced","bold":1}"#])
             .exchange.isEmpty)

@@ -7099,9 +7099,11 @@ class MainActivity : Activity() {
     }
 
     private fun chooseReaderSpacing(title: Int, key: String, default: Int, choices: IntArray) {
+        val current = preferences.getInt(key, default)
+        val displayed = if (current in choices) choices else (choices + current).sortedArray()
         AlertDialog.Builder(this).setTitle(title)
-            .setSingleChoiceItems(choices.map { "$it dp" }.toTypedArray(), choices.indexOf(preferences.getInt(key, default))) { dialog, index ->
-                preferences.edit().putInt(key, choices[index]).apply()
+            .setSingleChoiceItems(displayed.map { "$it dp" }.toTypedArray(), displayed.indexOf(current)) { dialog, index ->
+                preferences.edit().putInt(key, displayed[index]).apply()
                 dialog.dismiss()
                 refreshReaderTypography()
             }.setNegativeButton(getString(R.string.cancel), null).show()

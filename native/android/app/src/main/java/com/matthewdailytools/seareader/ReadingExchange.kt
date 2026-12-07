@@ -106,6 +106,7 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
         val preset = values[PRESET_LOCAL] as? String ?: "CLASSIC"
         val font = values[presetKey("reader_font", preset)]
         fonts.entries.firstOrNull { it.value == font }?.let { objectValue.put("font", it.key) }
+        values[presetKey("reader_side_margin", preset)]?.let { objectValue.put("margin", it) }
         values[presetKey("reader_bold", preset)]?.let { objectValue.put("bold", it) }
         if (objectValue.length() > 0) output.put(APPEARANCE, objectValue.toString())
         layouts.entries.firstOrNull { it.value == values[LAYOUT_LOCAL] }?.let { output.put(LAYOUT, it.key) }
@@ -141,6 +142,8 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
                 val preset = get(PRESET_LOCAL) as? String ?: "CLASSIC"
                 val fontKey = presetKey("reader_font", preset)
                 val boldKey = presetKey("reader_bold", preset)
+                val marginKey = presetKey("reader_side_margin", preset)
+                (local[marginKey] as? Int)?.takeIf { it in 8..48 }?.let { put(marginKey, it) }
                 (local[fontKey] as? String)?.takeIf(fonts::containsValue)?.let { put(fontKey, it) }
                 (local[boldKey] as? Boolean)?.let { put(boldKey, it) }
                 (local[LAYOUT_LOCAL] as? String)?.takeIf(layouts::containsValue)?.let { put(LAYOUT_LOCAL, it) }
@@ -165,6 +168,9 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
                 val font = (appearance?.opt("font") as? String)?.let { if (it == "system-ui") "sans-serif" else it }
                 fonts[font]?.let { put(presetKey("reader_font", preset), it) }
                 (appearance?.opt("bold") as? Boolean)?.let { put(presetKey("reader_bold", preset), it) }
+                (appearance?.opt("margin") as? Number)?.toDouble()?.let {
+                    if (it in 8.0..52.0) put(presetKey("reader_side_margin", preset), it.roundToInt().coerceAtMost(48))
+                }
                 if (!containsKey("reader_turn_motion")) {
                     (appearance?.opt("animatePageTurns") as? Boolean)?.let {
                         put("reader_turn_motion", if (it) "PAPER" else "NONE")
