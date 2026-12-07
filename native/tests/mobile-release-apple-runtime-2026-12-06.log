@@ -1234,3 +1234,11 @@ SeaReaderTests.MobileExchangeTests testCrossPageTXTExchangeFromAndroid] : Test s
 SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample] : Test skipped - The KindleGen hybrid sample is optional.
 SeaReaderTests.MobileVerticalPaginationTests testMeasuredVerticalLeafPaintKeepsItsTopMarginWithUprightDigits] : Test skipped - The iPad spread is verified in the app.
 Host feed recorded 4 HTTP 206 responses across the range validation cases.
+
+2026-12-07 current Android Release ↔ iOS/iPadOS 18.1 Release cross-page TXT exchange
+Source 4c1d4b27c63ca598336a632bb11d62bf3c7eace2. Android 15 exported the Windows-1252 TXT annotation. iPhone 16 Pro and iPad Pro M4 each imported twice, reopened with one highlight and note, and re-exported. Android 8.0 reimported the iPhone file and Android 15 reimported the iPad file; both restored two segments and one annotation.
+The first iPhone XCTest passed. Copying out its result from the pre-test app container failed after test installation changed the container path. The retry resolved the data container again after XCTest.
+TXT SHA-256 09e8412524dbf2d084ab41d3619cb1a327c7cb9e6f1fa4f6c2f60411d13eec97; UTF-16 1296–1306, amber, quotation and note unchanged.
+034625fd48cf099a6a153081e8b7282b60d12e20d5270ef2a8d0b2a8ce2334af  cross-page-txt-android.json
+b2c5f11b13d6b110d22ff09d5f11d5182596b338225918c5f3204a379297b566  phone-return.json
+8a463b9e58391ac078c920b843c87bbedb214d9e32665cb9259adc3c28c3032b  tablet-return.json
