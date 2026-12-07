@@ -10,6 +10,7 @@ enum ShareInbox {
 
     static func publish(in directory: URL, named names: [String],
                         copy: (Int, URL) async throws -> Void) async throws -> (saved: Int, failures: [String]) {
+        try Task.checkCancellation()
         let manager = FileManager.default
         let name = UUID().uuidString
         let staging = directory.appendingPathComponent("." + name, isDirectory: true)
@@ -19,16 +20,20 @@ enum ShareInbox {
         var saved = 0
         var failures: [String] = []
         for (index, filename) in names.enumerated() {
+            try Task.checkCancellation()
             let slot = staging.appendingPathComponent(String(format: "%06d", index), isDirectory: true)
             do {
                 try manager.createDirectory(at: slot, withIntermediateDirectories: false)
                 try await copy(index, slot)
                 saved += 1
+            } catch let cancellation as CancellationError {
+                throw cancellation
             } catch {
                 if manager.fileExists(atPath: slot.path) { try manager.removeItem(at: slot) }
                 failures.append("\(filename): \(error.localizedDescription)")
             }
         }
+        try Task.checkCancellation()
         if saved > 0 {
             try manager.moveItem(at: staging, to: directory.appendingPathComponent(name, isDirectory: true))
         }

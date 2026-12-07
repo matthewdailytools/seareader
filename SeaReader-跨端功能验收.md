@@ -1789,3 +1789,9 @@ iPad Pro 11 英寸（M4）Release 模拟器设为系统最大辅助字号，通�
 ### FMT-01a Android Release 单行大 TXT 界面实测（2026-12-08）
 
 Android 15 Pixel 6 和 Android 8.0 Pixel 2 模拟器复跑 `--large-txt-import-only`，在原分行样书之外新增 14,680,011 字节的单行 UTF-8 中英混排 TXT。两台设备各通过系统文件选择器导入两本书，开篇繁体中文可见。分行版本用目录跳到末章，单行版本输入最后一页页码，核对末字并返回第 1 页。删除下载原件并结束应用后，新进程从书库分别恢复到 Android 15 的第 17,560 页和 Android 8.0 的第 25,755 页。四组均通过。单行样书在临时目录生成。首屏耗时和实体设备另待验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### SYS-02 iOS／iPadOS 分享导入取消与重试（2026-12-08）
+
+在复制最后一个附件后取消任务，旧实现仍发布了两个文件。修复后，暂存批次会检查取消状态，清除未发布文件；重新分享时两个附件均可正常发布。书库消费者会在复制或解析结束后再次检查取消状态，再决定是否写入书库。已发布批次遇书库写入失败时继续保留，可在存储恢复后重试，已入库书目按内容哈希去重。
+
+iOS 18.1 的 iPhone 16 Pro 和 iPadOS 26.4 的 iPad Pro 11 英寸 M5 模拟器分别执行 46 项书库 Release XCTest，各通过 45 项，跳过 1 项可选样本，零失败。本轮覆盖共享暂存和书库消费逻辑，外部应用系统分享面板与真机 App Group 验收仍待进行。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)

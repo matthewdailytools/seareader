@@ -146,6 +146,32 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: inbox.path).isEmpty)
     }
 
+    func testCancelledShareDoesNotPublishPartiallyCopiedBatch() async throws {
+        let inbox = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: inbox) }
+        let names = ["first.txt", "last.txt"]
+        let copy = Task {
+            try await ShareInbox.publish(in: inbox, named: names) { index, slot in
+                try Data(names[index].utf8).write(to: slot.appendingPathComponent(names[index]))
+                if index == names.count - 1 { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+        }
+        do {
+            _ = try await copy.value
+            XCTFail("Canceled share published its staged files")
+        } catch is CancellationError {}
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: inbox.path).isEmpty)
+
+        let retried = try await ShareInbox.publish(in: inbox, named: names) { index, slot in
+            try Data(names[index].utf8).write(to: slot.appendingPathComponent(names[index]))
+        }
+        XCTAssertEqual(retried.saved, names.count)
+        let batches = try ShareInbox.batches(in: inbox)
+        XCTAssertEqual(batches.count, 1)
+        let batch = try XCTUnwrap(batches.first)
+        XCTAssertEqual(try ShareInbox.files(in: batch).map(\.lastPathComponent), names)
+    }
+
     func testSharedBatchImportsAllFilesAndIgnoresUnfinishedStaging() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

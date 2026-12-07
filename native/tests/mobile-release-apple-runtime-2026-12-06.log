@@ -1928,3 +1928,20 @@ ja-vertical.epub 7–8 / 8 原書 23 第二章 夜の灯
 ar-rtl.txt 11 / 11 الفصل الثاني: مصباح المساء
 ar-rtl.epub 7–8 / 8 الفصل الثاني: مصباح المساء
 iPad Pro 11-inch (M4) passed 12 reading sessions at maximum accessibility text size.
+
+=== Apple shared batch cancellation and retry, 2026-12-08 ===
+Checkout 8ef5193 with ShareInbox cancellation checks and MobileLibrary pre-commit cancellation checks.
+Probe against previous ShareInbox: cancel after the last attachment was written -> saved=2 batches=1.
+Same probe against the fixed source -> cancelled inboxEntries=0.
+Command: xcodebuild -scheme SeaReader -configuration Release -only-testing:SeaReaderTests/MobileLibraryTests test
+iPhone 16 Pro, iOS 18.1: 46 cases, 45 passed, 1 optional fixture skipped, 0 failed.
+PASS testCancelledShareDoesNotPublishPartiallyCopiedBatch
+PASS testSharedBatchCanRetryAfterLibraryWriteFailure
+PASS testSharedBatchImportsAllFilesAndIgnoresUnfinishedStaging
+PASS testSharePublishesReadableFilesAndRejectsUnreadableOrOversizedAttachments
+iPad Pro 11-inch (M5), iPadOS 26.4: 46 cases, 45 passed, 1 optional fixture skipped, 0 failed.
+PASS testCancelledShareDoesNotPublishPartiallyCopiedBatch
+PASS testSharedBatchCanRetryAfterLibraryWriteFailure
+PASS testSharedBatchImportsAllFilesAndIgnoresUnfinishedStaging
+PASS testSharePublishesReadableFilesAndRejectsUnreadableOrOversizedAttachments
+The XCTest exercises the shared publisher and library consumer. The external host share sheet and physical-device App Group signing are not covered.

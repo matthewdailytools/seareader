@@ -516,6 +516,7 @@ final class MobileLibrary: ObservableObject {
 
     private func importBook(_ source: URL, previewPosition: MobilePreviewPosition?) async throws
         -> (book: MobileBook, preparedText: ReaderDocument?) {
+        try Task.checkCancellation()
         if let indexLoadError { throw indexLoadError }
         let folder = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -526,11 +527,13 @@ final class MobileLibrary: ObservableObject {
             try BookImportCopy.copy(from: source, to: stage) { digest.update(data: $0) }
             return digest.finalize().map { String(format: "%02x", $0) }.joined()
         }.value
+        try Task.checkCancellation()
         if let existing = try reuseImportedBook(id: id, stagedAt: stage) { return (existing, nil) }
         let encoding = previewPosition?.textEncoding ?? .automatic
         let document = try await Task.detached(priority: .userInitiated) {
             try DocumentLoader.load(url: stage, textEncoding: encoding)
         }.value
+        try Task.checkCancellation()
         // Another import may have installed the same bytes while this task parsed them.
         if let existing = try reuseImportedBook(id: id, stagedAt: stage) { return (existing, nil) }
         let filename = id + (source.pathExtension.isEmpty ? "" : "." + source.pathExtension)
