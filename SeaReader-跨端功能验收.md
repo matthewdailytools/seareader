@@ -1106,6 +1106,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **RD-02 Android 多级搜索返回历史。** Android 15 Pixel 6 与 Android 14 Pixel Tablet Release 模拟器用日文竖排 EPUB、阿拉伯文 TXT／EPUB 各执行原文查找、旋转、跳第 1 页及旋回初始方向。第一次「返回原位」恢复末句及搜索标记，第二次恢复查找前的章节、页码和原文偏移。两种设备同轮各通过十二份共享样书。重建的 APK 与手机实测哈希一致，AAB 分包在平板校验安装，APK 通过 16 KB 对齐。[手机与归档](native/tests/mobile-release-android-runtime-2026-12-06.log) · [平板分包](native/tests/mobile-release-android-aab-2026-12-06.log)
 
+**Android 8.0 当前 Release 回归。** 与 Android 15 手机实测 APK 哈希一致。十二份样书及日文竖排、阿拉伯文两级搜索返回均通过。通用原生仪器套件覆盖导入、格式解析、书源、标注、阅读数据交换及 OCR 等。下载首轮未到达测试服务器，同一 APK 改用固定 ADB 转发端口后复跑通过，服务端记录 EPUB 续传 HTTP 206。[最低 API 实测](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
 **RD-02 iOS/iPadOS 正文搜索标记随旋转保留。** iPhone 16 Pro 和 iPad Pro M4 的 26.4 Release 模拟器各用日文竖排 EPUB、阿拉伯文 TXT／EPUB，在暖纸主题下取样实际正文截图。三份样书均在旋转前后检测到命中颜色，点「返回原位」后均为零。六组原文查找和旋转、四组原文数字跳页复跑通过。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 
 **RD-02 iOS/iPadOS 多级搜索返回历史。** iPhone 16 Pro 和 iPad Pro M4 的 26.4 Release 模拟器各用日文竖排 EPUB、阿拉伯文 TXT／EPUB，查找末句后转横屏、跳第 1 页并转回竖屏。第一次返回恢复末句和命中颜色，第二次恢复原页码和开篇，命中颜色像素为零。六组通过，阿拉伯-印度数字和波斯数字跳页另复跑四组通过。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)

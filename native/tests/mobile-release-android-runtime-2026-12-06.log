@@ -572,3 +572,30 @@ PASS: 12 multilingual TXT and EPUB reader sessions
 Both Release archives passed CRC, APK passed 16 KB zipalign, and release lint reported 0 errors, 113 warnings.
 ededc06a115f0cb7f02304ded4bb40b9ec818d5f437e24be7f31c7638e9d908d  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
 e4f37dd163771d2271b7be7d9e63a85fbbb910d691ce2ab92688a6740aceb53f  native/android/app/build/outputs/bundle/release/app-release.aab
+
+2026-12-07 Android 8.0 final APK multilingual and general native regression
+Release APK SHA-256 ededc06a115f0cb7f02304ded4bb40b9ec818d5f437e24be7f31c7638e9d908d
+Testing api26 android-26
+PASS: short BIG5 TXT decoded and rendered exactly
+PASS: short GB18030 TXT decoded and rendered exactly
+PASS: Big5-HKSCS selected in Layout and rendered after reopening
+PASS: EUC-KR selected in Layout and rendered after reopening
+PASS: windows-1256 selected in Layout and rendered after reopening
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 13/25, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 11/20, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, left edge advances and right edge returns, restored original-script search marking and both return points across rotation
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, restored original-script search marking and both return points across rotation, jumped to folio using ٢٥ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 33ms handled=true; 2@478,923 60ms handled=true; 2@601,923 85ms handled=true; 2@725,923 109ms handled=true; 1@849,923 134ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۲۰ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+Testing api26 android-26
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
+INSTRUMENTATION_CODE: -1
+The first download run on an ephemeral reverse port timed out before the host received a request. Rerun on port 17831 passed using the same APK; server recorded HTTP 206 for resumed EPUB.
