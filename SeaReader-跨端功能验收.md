@@ -193,6 +193,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 六种正文各制作一份 TXT 和 EPUB，共十二份。用 `python3 native/tests/FormatFeed/multilingual_fixtures.py <输出目录>` 生成样书和首段、第二章、末段的对照清单。[样书生成器](native/tests/FormatFeed/multilingual_fixtures.py)
 
+本轮 Release 复跑覆盖 Windows 原生托管桌面、Android 15 Pixel 6 模拟器，以及 iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro M4。每个环境均通过十二份样书的可见末段与重开。Windows 与两台 Apple 模拟器另核对第二章，Windows 另通过两份日文混合横竖排样书。Android 从系统文件选择器导入，删除 Downloads 源文件并结束进程后重开同一末页。macOS 当前源码通过 127 项冒烟检查，十二份样书的可见窗口实测见本节既有记录。移动真机仍待测。[Windows 复跑](https://github.com/matthewdailytools/seareader/actions/runs/47747851614/job/146393666587) · [Android 日志](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log) · [iOS／iPadOS 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
 同一 EPUB 的 iOS 和 Android 实际再导出文件已由 Windows 原生读取器导入。两份均重开显示英文末段，书签都解析到 Windows 第二章 UTF-16 偏移 4162，分别导入两次仍只有一条书签。同一源码的首次 Windows 回归在阿拉伯文 TXT 等待正文时超时，重跑通过十二份样书和往返。[Windows 回读](https://github.com/matthewdailytools/seareader/actions/runs/47637398407/job/146044700036)
 
 | 正文语言 | TXT 样书 | EPUB 样书 |
