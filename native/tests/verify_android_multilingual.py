@@ -263,6 +263,45 @@ class AndroidUI:
         )))
 
 
+def verify_large_txt_import(adb, work):
+    ui = AndroidUI(adb)
+    source = work / "large-txt-harbor.txt"
+    line = "Harbor lanterns guide the ferry. 潮來潮往，港灣的燈照著岸邊。\n".encode()
+    with source.open("wb") as book:
+        book.write(b"Chapter 1: Harbor entrance\n")
+        book.write(line * (14 * 1024 * 1024 // len(line)))
+        book.write(b"\nChapter 2: Harbor departure\nHarbor final marker.\n")
+
+    def reader_text(marker):
+        return ui.wait_for(lambda node: node.get("package") == APP and marker in node.get("text", ""))
+
+    def folio(match_page):
+        def match(node):
+            found = re.match(r"^(\d+) / (\d+)(?:\n|$)", node.get("text", ""))
+            return found and node.get("package") == APP and match_page(*map(int, found.groups()))
+
+        return ui.wait_for(match).get("text").splitlines()[0]
+
+    imported = ui.import_book(source)
+    ui.open_book(source.stem, "TXT")
+    reader_text("Chapter 1: Harbor entrance")
+    first = folio(lambda page, total: page == 1 and total > 1000)
+    ui.tap(ui.wait_for(lambda node: any(
+        label.startswith(("Reading Tools", "阅读工具")) for label in ui.labels(node)
+    )))
+    ui.button("Contents", "目录")
+    ui.button("Chapter 2: Harbor departure")
+    reader_text("Harbor final marker.")
+    last = folio(lambda page, total: page == total and total > 1000)
+    ui.button("Return to Previous Location", "返回原位")
+    reader_text("Chapter 1: Harbor entrance")
+    restored = folio(lambda page, total: page == 1 and total > 1000)
+    if restored != first or last.split(" / ")[1] != first.split(" / ")[1]:
+        raise RuntimeError(f"Large TXT folios changed: {first} → {last} → {restored}")
+    ui.shell("rm", imported)
+    print(f"LARGE TXT IMPORT PASS {source.stat().st_size} bytes {first} → {last} → {restored}", flush=True)
+
+
 def verify_reader_appearance(adb, assets, *, system_only=False):
     ui = AndroidUI(adb)
     samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
@@ -547,7 +586,8 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False,
                    system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False,
-                   vertical_reflow_only=False, large_txt_index_only=False, measured_txt_only=False, replacement=None,
+                   vertical_reflow_only=False, large_txt_index_only=False, measured_txt_only=False,
+                   large_txt_import_only=False, replacement=None,
                    split_archive=None, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None):
@@ -594,6 +634,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "epub_default_only", "true")
                 if "PASS: imported EPUB and TXT defaults" not in output:
                     raise RuntimeError(f"{key} did not verify imported reading mode defaults")
+                return
+            if large_txt_import_only:
+                verify_large_txt_import(adb, work)
                 return
             if measured_txt_only:
                 output = instrument(adb, "-e", "measured_txt_only", "true")
@@ -750,6 +793,8 @@ def main():
                        help="Verify initial and complete indexes for two 14 MiB TXT books")
     modes.add_argument("--measured-txt-only", action="store_true",
                        help="Verify native TXT page layout, resizing, navigation and measured pagination")
+    modes.add_argument("--large-txt-import-only", action="store_true",
+                       help="Import a 14 MiB TXT via Files and verify end chapter and return navigation")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
     modes.add_argument("--vertical-reflow-only", action="store_true",
                        help="Verify vertical EPUB pagination, exact text anchors and window narrowing")
@@ -837,6 +882,7 @@ def main():
                            system_theme_only=args.system_theme_only, direction_only=args.direction_only,
                            horizontal_selection=args.horizontal_selection_only, vertical_reflow_only=args.vertical_reflow_only,
                            large_txt_index_only=args.large_txt_index_only, measured_txt_only=args.measured_txt_only,
+                           large_txt_import_only=args.large_txt_import_only,
                            replacement=replacement,
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
                            reading_display_only=args.reading_display_only,
