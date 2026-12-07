@@ -1044,3 +1044,17 @@ COLD PASS ja-vertical.txt 34 / 34 ending=日本語の読み終わり。
 COLD PASS ja-vertical.epub 45 / 45 ending=日本語の読み終わり。
 COLD PASS ar-rtl.txt 40 / 40 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 34 / 34 ending=خاتمة سجل الميناء.
+
+
+=== Android 14 tablet current Release Japanese page direction, 2026-12-08 ===
+Checkout a1b3fde. Command: python3 -B native/tests/verify_android_multilingual.py --direction-only --device tablet
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing tablet android-34
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, Page Down advanced and Page Up restored the opening, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, Page Down advanced and Page Up restored the opening, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-mixed-default.epub chapter direction matched both page edges and opposing swipes, horizontal 1→2→1 of 5, vertical 4→5→4 of 5
+PASS: facing ja-mixed-default.epub chapter direction matched both page edges and opposing swipes, horizontal 1–2→3–4→1–2 of 10, vertical 6–7→8–9→6–7 of 10
+PASS: ja-mixed-vertical-first.epub chapter direction matched both page edges and opposing swipes, vertical 1→2→1 of 5, horizontal 3→4→3 of 5
+PASS: facing ja-mixed-vertical-first.epub chapter direction matched both page edges and opposing swipes, vertical 1–2→3–4→1–2 of 10, horizontal 6–7→8–9→6–7 of 10
+PASS: 6 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1

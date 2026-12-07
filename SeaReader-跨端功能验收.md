@@ -1691,3 +1691,7 @@ iPhone 16 Pro 与 iPad Pro M4 在 iOS 18.1 模拟器运行当前 SwiftUI Release
 ### RD-02／SYS-01 Android 15 当前 Release 200% 字号续读（2026-12-08）
 
 在 Pixel 6 模拟器以系统 200% 字号，经文件选择器导入六语种十二份 TXT／EPUB，逐本使用原生进度跳到末页、删除导入原件、结束进程并重开，12／12 通过。日文竖排 EPUB 恢复第 45／45 页，阿拉伯文 TXT 与 EPUB 分别恢复第 40／40 页和第 34／34 页，均核对末段。繁体 Big5 TXT 的末句跨两页，核对前页句首和末页「點。」，重开恢复同一末页第 35／35 页及末句尾部。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### FMT-02b／RD-01 Android 14 平板当前 Release 日文横竖混排（2026-12-08）
+
+Pixel Tablet Release 实测六项通过。两本书脊从左到右的竖排 EPUB 分别使用左右两种竖排列序，均核对注音、直排数字、触屏选字后首次点页缘关闭选区及后续翻页。另用横排开篇和竖排开篇的两本混排 EPUB，在单页和双页各验证页面左右边缘及相反手势按当前章节方向前进和返回，原跨页恢复正确。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
