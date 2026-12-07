@@ -817,3 +817,14 @@ INSTRUMENTATION_CODE: -1
 PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
 INSTRUMENTATION_CODE: -1
 The test replaces Arabic text via the accessibility action on Clear Search, checks the field is empty, and enters the Arabic/Persian page digits. Harness exit code 0.
+
+2026-12-08 Android native Release regression, checkout 94071d6
+Android 15 phone --native-only; Android 14 tablet --native-only --download-fixture-port with loopback FormatFeed --download-faults.
+Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+Testing phone android-35
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start
+INSTRUMENTATION_CODE: -1
+Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+Testing tablet android-34
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
+INSTRUMENTATION_CODE: -1

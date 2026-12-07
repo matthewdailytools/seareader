@@ -1611,3 +1611,9 @@ iPad Pro 11 英寸（M4）、iPadOS 18.1 Release 模拟器通过原生多任务�
 ### RD-02 Android 清除查找内容与本地数字跳页（2026-12-08）
 
 Android 原生查找框新增带辅助功能名称的清除按钮，输入框有内容时显示，清除后焦点回到输入框。Android 15 手机与 Android 14 平板 Release 模拟器用阿拉伯文 TXT 和 EPUB 验证清除旧查询并输入本地数字，经原生跳页入口到达末段，再返回原文。日文竖排搜索与旋转后定位也通过。两端各十二份样书回归全通过。APK 和 AAB 已重建，本轮模拟器使用 APK 测试签名包。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### 当前移动端通用原生回归与本地故障书源（2026-12-08）
+
+从 `94071d6` 复跑。iPhone 16 Pro（18.1）XCTest 共 150 项，140 项通过，10 项跳过，零失败。iPad Pro M4（18.1）接入本地正常与故障书源后，147 项通过，3 项跳过，零失败，书源套件 19 项全通过。iPad 跳过的三项分别需要 Android 导出的跨页 TXT 文件、可选 KindleGen 实样或由 iPhone 测试负责的竖排列测量。
+
+Android 15 手机与 Android 14 平板的 Release 原生仪器回归通过，覆盖书库、文档解析、原稿缩放、OCR、标注和数据交换。平板接入本地故障书源，另验证下载失败、取消、重试、队列恢复、错误 HTML 响应、体积上限，以及 EPUB 断流后通过非零 HTTP Range 续传并与原文件逐字节一致。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

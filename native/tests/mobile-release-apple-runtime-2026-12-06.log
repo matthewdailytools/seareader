@@ -1593,3 +1593,8 @@ iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.epub
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.epub
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.epub
 In the baseline run the iPhone missed the find sheet’s localized TXT page jump after replacing an Arabic query. The final test clears the field via the native button and verifies the pasted digits before jumping. Harness exit code 0.
+
+2026-12-08 Apple native regression, checkout 94071d6
+iPhone 16 Pro iOS 18.1 Debug XCTest: 150 total, 140 passed, 10 skipped, 0 failures.
+iPad Pro M4 iPadOS 18.1 Debug XCTest: 150 total, 147 passed, 3 skipped, 0 failures.
+iPad configured TEST_RUNNER_SEAREADER_SOURCE_FIXTURE_URL and TEST_RUNNER_SEAREADER_QUEUE_FAULTS with the loopback FormatFeed server. MobileSourceTests: 19 passed.
