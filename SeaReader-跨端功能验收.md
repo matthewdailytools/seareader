@@ -1687,3 +1687,7 @@ iPhone 16 Pro 与 iPad Pro M4 在 iOS 18.1 模拟器运行当前 SwiftUI Release
 ### SRC-01／SRC-02 Android 当前 Release 下载故障与续传（2026-12-08）
 
 从 `8b2194e` 构建的同一 Release APK 在 Android 15 Pixel 6、Android 14 Pixel Tablet 和 Android 8.0 Pixel 2 模拟器通过本地 HTTP 下载回归。覆盖正常下载入库、取消与重试、队列写入失败后的恢复、断流后恢复、拒绝伪装成 EPUB 的 HTML，以及大小上限。三个环境的服务端记录均确认断流 EPUB 以非零 Range 取得 HTTP 206，Android 8.0 日志记录起点为 512 字节。三端均校验续传结果与完整原件逐字节相同，并打开 EPUB 预览。实体设备在 Wi-Fi 与蜂窝切换下的行为继续待验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### RD-02／SYS-01 Android 15 当前 Release 200% 字号续读（2026-12-08）
+
+在 Pixel 6 模拟器以系统 200% 字号，经文件选择器导入六语种十二份 TXT／EPUB，逐本使用原生进度跳到末页、删除导入原件、结束进程并重开，12／12 通过。日文竖排 EPUB 恢复第 45／45 页，阿拉伯文 TXT 与 EPUB 分别恢复第 40／40 页和第 34／34 页，均核对末段。繁体 Big5 TXT 的末句跨两页，核对前页句首和末页「點。」，重开恢复同一末页第 35／35 页及末句尾部。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

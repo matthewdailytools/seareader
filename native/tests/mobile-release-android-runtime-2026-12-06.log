@@ -1024,3 +1024,23 @@ PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering a
 INSTRUMENTATION_CODE: -1
 127.0.0.1 - - [08/Dec/2026 04:39:07] "GET /faults/64e94a10-5e89-4463-bd92-8b01fc564634/resumable.epub HTTP/1.1" 206 -
 127.0.0.1 - - [08/Dec/2026 04:39:07] EPUB range requested at 512, advertised start 512
+
+
+=== Android 15 current Release multilingual cold reopen at 200 percent, 2026-12-08 ===
+Checkout eca49d7; production changes through a26616d.
+Command: python3 -B native/tests/verify_android_multilingual.py --device phone --large-text-only
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing phone android-35
+System font scale 200%
+COLD PASS zh-hans.txt 34 / 34 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 29 / 29 ending=简体中文阅读终点。
+COLD PASS en.txt 46 / 46 ending=English closing marker.
+COLD PASS en.epub 40 / 40 ending=English closing marker.
+COLD PASS ko.txt 34 / 34 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 29 / 29 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 35 / 35 ending=繁體中文舊編碼終點。 final-page suffix=點。
+COLD PASS zh-hant-big5.epub 30 / 30 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 34 / 34 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 45 / 45 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 40 / 40 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 34 / 34 ending=خاتمة سجل الميناء.
