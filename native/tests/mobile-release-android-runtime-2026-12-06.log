@@ -653,3 +653,8 @@ PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, ren
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 74ms handled=true; 2@478,1194 100ms handled=true; 2@601,1194 126ms handled=true; 2@725,1194 151ms handled=true; 1@849,1194 176ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۱۴ in progress and find
 PASS: 12 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
+
+2026-12-07 Android 15 Pixel 6 Release narrow margin Windows v1 compatibility
+General native instrumentation passed (INSTRUMENTATION_CODE: -1). Preserved local margin 8; exported margin 12, with the current font size also retained.
+Tested unsigned APK SHA-256 0936c23c31092c5c21fa4c515fb47cae012fe7154c261fc342532bdecd3647d7
+Rebuilt Release APK matched the tested hash. Release AAB SHA-256 a0b64d656e8a6bc6428d923f3f3a224607065945cfa36f50f8aaea26d989323a. Both passed ZIP CRC; APK passed 16 KB zipalign. Release lint 0 errors, 113 warnings.

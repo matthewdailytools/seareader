@@ -106,7 +106,7 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
         val preset = values[PRESET_LOCAL] as? String ?: "CLASSIC"
         val font = values[presetKey("reader_font", preset)]
         fonts.entries.firstOrNull { it.value == font }?.let { objectValue.put("font", it.key) }
-        values[presetKey("reader_side_margin", preset)]?.let { objectValue.put("margin", it) }
+        (values[presetKey("reader_side_margin", preset)] as? Int)?.let { objectValue.put("margin", it.coerceAtLeast(12)) }
         values[presetKey("reader_bold", preset)]?.let { objectValue.put("bold", it) }
         if (objectValue.length() > 0) output.put(APPEARANCE, objectValue.toString())
         layouts.entries.firstOrNull { it.value == values[LAYOUT_LOCAL] }?.let { output.put(LAYOUT, it.key) }

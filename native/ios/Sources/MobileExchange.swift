@@ -186,7 +186,7 @@ struct MobileReaderPreferences {
         var object: [String: Any] = [:]
         object["theme"] = Self.papers.first { $0.value == paper }?.key
         object["size"] = fontSize
-        object["margin"] = sideMargin
+        object["margin"] = sideMargin.map { max(12, $0) }
         object["brightness"] = brightness
         object["lineGuide"] = lineGuide?.rawValue
         object["pageTurnStyle"] = motion?.rawValue

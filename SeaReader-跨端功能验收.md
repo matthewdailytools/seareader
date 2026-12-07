@@ -910,6 +910,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **SYS-02 移动端左右边距交换。** iOS/iPadOS 与 Android 支持 Windows v1 阅读外观的 `margin`，按排版预设保存并导出。导入有限范围内的数值时取整，超出移动端上限的 49～52 折到 48。已设定的目标预设值保留。Android 排版菜单会显示导入的非预设档位。iPhone 16 Pro 与 iPad Pro M4 18.1 Release 的原生 XCTest 各通过一项，Android 15 Pixel 6 Release 的通用仪器套件通过，核对 36 往返、52 调整为 48、重复导入、保留本机设置及拒绝非法值。Android 当前 APK 与 AAB 通过归档检查，APK 通过 16 KB 对齐检查。Release lint 为 0 错误、113 项警告。[iOS 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
 
+**SYS-02 窄边距导出兼容。** Windows 与 macOS 的 v1 阅读外观验证要求 `margin` 在 12～52 之间。移动端将本机 8～11 的边距导出为 12，本机原值和其他导出字段保留。iPhone 与 iPad 18.1 Release 各通过一项 XCTest，确认共享的桌面验证器接受完整外观对象，字号 26 和边距 12 均可读取，本机边距仍为 8。Android 15 Release 通用仪器回归核对同一规则和字号保留。两端本地设备候选包均已重建。正式签名与真机安装待验收。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
 **iOS／iPadOS 设备候选包。** 从 `fa60b4b` 的生产源码重建 0.1.0（1），含阅读页边距交换。主应用与系统分享扩展均为 arm64，最低系统版本 iOS 18.0，版本号一致。APP ZIP 与 IPA 各 18 个业务文件，逐文件 SHA-256 一致，并通过 ZIP 完整性检查。可用 `bash native/ios/build-ios.sh` 复建。当前为未签名包，真机安装待验收。[构建记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 
 **SYS-02 iOS／iPadOS 字体与加粗交换。** Windows v1 的通用衬线、无衬线及加粗导入文件指定的排版预设，旧文件省略预设时使用经典。系统字体映射为无衬线，已有本机预设覆盖整体保留。导出当前预设的通用字体与加粗。iPhone 16 Pro（iOS 18.1）和 iPad Pro 11 英寸 M5（iPadOS 26.4）各通过 14 项阅读数据交换 XCTest，各有 1 项依赖 Android 跨页样本的回归跳过。已重建并核对未签名安装包。Windows 应用界面往返及真机待验收。

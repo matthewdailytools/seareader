@@ -897,6 +897,17 @@ final class MobileExchangeTests: XCTestCase {
         MobileReaderPreferences(exchange: ["reading-appearance": #"{"margin":36}"#]).merge(into: defaults)
         let rebased = try XCTUnwrap(defaults.data(forKey: MobileReaderPreferences.typographyOverridesKey))
         XCTAssertEqual(try JSONDecoder().decode([String: MobileTypography].self, from: rebased)["classic"]?.sideMargin, 20)
+        let narrowSuite = "mobile-reader-narrow-exchange-" + UUID().uuidString
+        let narrow = try XCTUnwrap(UserDefaults(suiteName: narrowSuite))
+        defer { narrow.removePersistentDomain(forName: narrowSuite) }
+        narrow.set(8.0, forKey: "readerSideMargin")
+        narrow.set(26.0, forKey: MobileReaderPreferences.fontSizeKey)
+        let portable = try XCTUnwrap(MobileReaderPreferences(defaults: narrow).exchange["reading-appearance"])
+        XCTAssertTrue(WindowsReadingData.preferenceValueSupported("reading-appearance", portable))
+        let narrowObject = try XCTUnwrap(WindowsReadingData.preferenceObject(portable))
+        XCTAssertEqual(narrowObject["margin"] as? Int, 12)
+        XCTAssertEqual(narrowObject["size"] as? Int, 26)
+        XCTAssertEqual(narrow.double(forKey: "readerSideMargin"), 8)
         XCTAssertEqual(defaults.string(forKey: "readerTypographyPreset"), "airy")
         XCTAssertTrue(MobileReaderPreferences(exchange: ["reading-appearance": #"{"font":"monospaced","bold":1}"#])
             .exchange.isEmpty)

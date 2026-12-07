@@ -6419,6 +6419,12 @@ class LibraryTestRunner : Instrumentation() {
                 val mono = JSONObject()
                 ReaderDisplaySettings.fromLocal(prefs).writeExchange(mono)
                 check(!JSONObject(mono.getString("reading-appearance")).has("font"))
+                check(prefs.edit().putInt("reader_side_margin_AIRY", 8).commit())
+                val narrow = JSONObject()
+                ReaderDisplaySettings.fromLocal(prefs).writeExchange(narrow)
+                val narrowAppearance = JSONObject(narrow.getString("reading-appearance"))
+                check(narrowAppearance.getInt("margin") == 12 && narrowAppearance.getInt("size") == 28)
+                check(prefs.getInt("reader_side_margin_AIRY", 0) == 8)
             }
             val legacy = JSONObject().put("reading-appearance", """{"animatePageTurns":false,"layout":"single","font":"system-ui","bold":"true"}""")
             val output = JSONObject()

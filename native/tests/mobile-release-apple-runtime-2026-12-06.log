@@ -1381,3 +1381,12 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS ar-rtl.epub opening=第 1–2 页�
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=ja selected, saved, reopened, deleted, reopened
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
 iPad Pro 11-inch (M4) passed 12 reading sessions and both highlighting scenarios
+
+2026-12-07 iPhone and iPad 18.1 Release narrow margin Windows v1 compatibility
+Both devices: testReaderPreferencesExchangePreservesLocalFieldsAndUsesWindowsVocabulary passed. A local margin of 8 was preserved. Export contained margin 12 and size 26 and passed the shared desktop appearance validator.
+Rebuilt unsigned device archives using bash native/ios/build-ios.sh.
+com.matthewdailytools.seareader arm64 iOS 18.0
+com.matthewdailytools.seareader.share arm64 iOS 18.0
+e167bb285654d7495c90f73a4ce0bf99ec8a6fea8842210a93a74c5ab80f5128  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+cdcec3c83790f16c1b8f4ce5c2d77393638f311d41e846f7256d23e14726f29c  native/ios/build/SeaReader-unsigned.ipa
+Verified 18 matching files in both unsigned archives, version 0.1.0 (1).
