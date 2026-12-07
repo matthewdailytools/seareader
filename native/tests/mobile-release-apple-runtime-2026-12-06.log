@@ -1945,3 +1945,11 @@ PASS testSharedBatchCanRetryAfterLibraryWriteFailure
 PASS testSharedBatchImportsAllFilesAndIgnoresUnfinishedStaging
 PASS testSharePublishesReadableFilesAndRejectsUnreadableOrOversizedAttachments
 The XCTest exercises the shared publisher and library consumer. The external host share sheet and physical-device App Group signing are not covered.
+
+=== Apple unsigned device archives after shared batch cancellation fix, 2026-12-08 ===
+Source c672400. Command: bash native/ios/build-ios.sh
+com.matthewdailytools.seareader arm64 iOS 18.0
+com.matthewdailytools.seareader.share arm64 iOS 18.0
+Verified 18 matching files across unsigned ZIP and IPA. Both plists declare iPhoneOS, version 0.1.0 (1), minimum iOS 18.0.
+6fe4c0e6e27284f27175a2c1c26522a9767f4eef8e58347470ed05171633db93  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+c6a96d42e7f4dd5de5995c3ffb8cd717a011d4a866233b3303d44a2ed6d43a58  native/ios/build/SeaReader-unsigned.ipa

@@ -1795,3 +1795,7 @@ Android 15 Pixel 6 和 Android 8.0 Pixel 2 模拟器复跑 `--large-txt-import-o
 在复制最后一个附件后取消任务，旧实现仍发布了两个文件。修复后，暂存批次会检查取消状态，清除未发布文件；重新分享时两个附件均可正常发布。书库消费者会在复制或解析结束后再次检查取消状态，再决定是否写入书库。已发布批次遇书库写入失败时继续保留，可在存储恢复后重试，已入库书目按内容哈希去重。
 
 iOS 18.1 的 iPhone 16 Pro 和 iPadOS 26.4 的 iPad Pro 11 英寸 M5 模拟器分别执行 46 项书库 Release XCTest，各通过 45 项，跳过 1 项可选样本，零失败。本轮覆盖共享暂存和书库消费逻辑，外部应用系统分享面板与真机 App Group 验收仍待进行。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### SYS-02 分享取消修复后的 Apple 设备候选包（2026-12-08）
+
+从含分享取消修复的 `c672400` 构建。未签名 ZIP 和 IPA 各含相同的 18 个应用文件，逐文件核对一致。主应用及分享扩展均为 arm64，最低系统为 iOS 18.0，版本为 0.1.0（1）。当前候选包位于 `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` 及 `native/ios/build/SeaReader-unsigned.ipa`。构建临时目录已清理。正式签名、真机安装和系统分享验收仍待进行。[Apple 归档日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
