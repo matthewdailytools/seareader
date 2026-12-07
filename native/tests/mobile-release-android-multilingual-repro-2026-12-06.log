@@ -138,3 +138,70 @@ PASS: vertical authored EPUB joined chapters with 8 native drags, isolated chart
 PASS: isolated chart drag reused its WebView and saved source (4, 767) to (4, 1082), column scroll 683.047607421875 to 175.61904907226562
 PASS: a real long press selected Japanese vertical text; the edge tap dismissed selection, then advanced
 INSTRUMENTATION_CODE: -1
+
+2026-12-07 full multilingual regression after the latest mixed-direction fix
+python3 -B native/tests/verify_android_multilingual.py --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+Repeat with --device api26. The native instrumentation reopens the reader activity and checks its saved source anchor.
+Release APK SHA-256 9ca1bb829ea70bb891be98ef34666a5aab89666b1c89f79e0754c9ca2f959634
+Testing phone android-35
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 6/11, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 9/17, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 8/14, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 6/11, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 6/11, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 7/14, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, left edge advances and right edge returns
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@429,1194 99ms handled=true; 2@478,1194 112ms handled=true; 2@601,1194 139ms handled=true; 2@725,1194 173ms handled=true; 1@849,1194 199ms handled=true]
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+Testing tablet android-34
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, left edge advances and right edge returns
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, left edge advances and right edge returns, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 60ms handled=true; 2@1128,760 87ms handled=true; 2@1431,760 112ms handled=true; 2@1733,760 137ms handled=true; 1@2036,760 164ms handled=true]
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
+INSTRUMENTATION_CODE: -1
+Release APK SHA-256 9ca1bb829ea70bb891be98ef34666a5aab89666b1c89f79e0754c9ca2f959634
+Testing api26 android-26
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 13/25, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 11/20, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, left edge advances and right edge returns
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 27ms handled=true; 2@478,923 54ms handled=true; 2@601,923 79ms handled=true; 2@725,923 108ms handled=true; 1@849,923 135ms handled=true]
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+Android 8.0 system picker, separate cold process test. The initial tap left the first sample visible inside Downloads. The test now rechecks the foreground screen and retries only if DocumentsUI still shows the target.
+python3 -B native/tests/verify_android_multilingual.py --cold-only --device api26 --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+COLD PASS zh-hans.txt 20 / 20 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 16 / 16 ending=简体中文阅读终点。
+COLD PASS en.txt 25 / 25 ending=English closing marker.
+COLD PASS en.epub 20 / 20 ending=English closing marker.
+COLD PASS ko.txt 20 / 20 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 16 / 16 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 20 / 20 ending=繁體中文舊編碼終點。
+COLD PASS zh-hant-big5.epub 16 / 16 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 20 / 20 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 16 / 16 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 25 / 25 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 20 / 20 ending=خاتمة سجل الميناء.

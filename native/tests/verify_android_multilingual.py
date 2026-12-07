@@ -202,12 +202,22 @@ class AndroidUI:
         self.launch()
         self.button("Library", "书库")
         self.button("Import", "导入")
-        item = self.wait_for(lambda node: filename in self.labels(node) or
+        def is_file(node):
+            return node.get("package") != APP and filename in self.labels(node)
+
+        item = self.wait_for(lambda node: is_file(node) or
                              any(label in ("Show roots", "Open navigation drawer") for label in self.labels(node)))
-        self.tap(item)
-        if filename not in self.labels(item):
+        if not is_file(item):
+            self.tap(item)
             self.button("Downloads")
-            self.button(filename)
+        self.tap(self.wait_for(is_file))
+
+        # Old DocumentsUI may display the target before its list handles the first tap.
+        # Wait for the current screen before tapping again, with no action after returning to SeaReader.
+        settled = self.wait_for(lambda node: node.get("package") == APP or is_file(node))
+        if is_file(settled):
+            self.tap(settled)
+            self.wait_for(lambda node: node.get("package") == APP)
         return path
 
     def open_book(self, title, kind):
