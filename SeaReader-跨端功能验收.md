@@ -1141,6 +1141,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **RD-02 Windows 原文数字跳页。** 原生跳页面板和书内查找共用 Unicode 十进制数字识别。Windows Server 2025 托管桌面用「٣١」及「۳۱」从第 1 页跳至阿拉伯文 TXT 第 31 页并核对实际末句。另用同样两个输入核对查找解析目标页。首轮在原有末页测试中停在第 28 页，尚未进入新增用例。同一构建复跑通过两种数字及全部十二份共享样书。[首轮日志](https://github.com/matthewdailytools/seareader/actions/runs/47795404724/job/146547791167) · [复跑日志](https://github.com/matthewdailytools/seareader/actions/runs/47795404724/job/146550440185)
 
+**RD-02 Windows 窄窗 TXT 索引跳页。** 首次定位若未到达索引目标，等待布局队列并核对会话和索引，再以目标原文重建排版窗口。Windows Server 2025 托管原生桌面复测 `60a98f6`，阿拉伯文 TXT 在实际阅读区 248.29 × 324、322.05 × 468 和 298.57 × 432 DIP 均可往返首页与末页并显示对应原句。默认布局仍通过阿拉伯及波斯数字跳到第 31 页，十二份共享 TXT／EPUB 均通过。该轮通过日志记录的是最终页面和原文，未单独记录是否触发恢复分支。[Windows 原生回归](https://github.com/matthewdailytools/seareader/actions/runs/47820761599/job/146634360723)
+
 **RD-02 macOS 原文数字跳页。** 原生书内查找和阅读位置面板接受 Unicode 十进制数字。arm64 Release 原生窗口打开共享阿拉伯文 TXT，用波斯数字「۱۹」在查找中选择「前往第 19 页」，再用阿拉伯-印度数字「١٩」从阅读位置面板跳到同一页，两个入口均核对实际末句，返回后恢复第 1 页和开篇。127 项原生冒烟检查通过。
 
 **RD-02 iOS/iPadOS 原文数字跳页。** 阅读进度和书内查找接受 Unicode 十进制数字。iPhone 16 Pro 和 iPad Pro M4 的 26.4 Release 模拟器各在阿拉伯文 TXT 输入阿拉伯-印度数字，在阿拉伯文 EPUB 输入波斯数字，核对两个入口均可跳到末页，末句可见，返回可恢复原页。原文查找与旋转复跑六组通过。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
