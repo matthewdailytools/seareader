@@ -709,7 +709,7 @@ def main():
     packages.add_argument("--apk", type=Path, help="Existing unsigned Release APK built from this source tree")
     packages.add_argument("--bundle", type=Path, help="Existing Release AAB to verify as device-specific APK splits")
     parser.add_argument("--upgrade-from", type=Path,
-                        help="Previous unsigned APK for a --cold-only in-place upgrade to --apk")
+                        help="Previous unsigned APK for --cold-only in-place upgrade to the current Release or --apk")
     parser.add_argument("--bundletool", default="bundletool", help="Bundletool command for split installation")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
@@ -737,8 +737,8 @@ def main():
     if args.bundle and shutil.which(args.bundletool) is None:
         parser.error(f"--bundle requires bundletool; cannot run {args.bundletool!r}. "
                      "Add it to PATH or pass an executable with --bundletool.")
-    if args.upgrade_from and (not args.apk or not args.cold_only):
-        parser.error("--upgrade-from requires --apk and --cold-only")
+    if args.upgrade_from and (args.bundle or not args.cold_only):
+        parser.error("--upgrade-from requires --cold-only and an APK candidate")
     if args.kindlegen_fixture_port is not None:
         if not args.native_only:
             parser.error("--kindlegen-fixture-port requires --native-only")

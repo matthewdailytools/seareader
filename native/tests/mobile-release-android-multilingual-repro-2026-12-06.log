@@ -328,3 +328,20 @@ SeaReader frame=[1290,0][2560,1600]; display density=320 dpi. Focused SeaReader 
 Dragged the system divider from x=1280 to x=2 at y=800 to restore the reader. Fullscreen width=2560 px.
 ja-vertical.epub: narrow 6 / 10, Original 23, 第二章の最初の行。; fullscreen 6–7 / 10, Original 23, same marker. An earlier split exit also showed the marker in spread 7–8 / 12 with Original 23.
 ar-rtl.txt: fullscreen 7–8 / 14 → narrow 7 / 14 → fullscreen 7–8 / 14. هنا يبدأ الفصل الثاني. visible at every step.
+
+
+=== Current Android Release in-place replacement, 2026-12-08 ===
+Previous production source 2343a7e; current checkout d7daa58, production through a26616d. Both packages 0.1.0 (1), signed with the same temporary test certificate.
+Command: python3 -B native/tests/verify_android_multilingual.py --device both --cold-only --upgrade-from <previous unsigned APK>
+Previous APK SHA-256 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing phone android-35
+Installed replacement SHA-256 be6c914b451d791b68ce5f53bc67800569e8f2d56512142102e52ec2ad6bb7d0
+UPDATE PASS zh-hant-big5.txt 14 / 14 → 14 / 14 ending=繁體中文舊編碼終點。
+UPDATE PASS ja-vertical.epub 14 / 14 → 14 / 14 ending=日本語の読み終わり。
+UPDATE PASS ar-rtl.txt 17 / 17 → 17 / 17 ending=خاتمة سجل الميناء.
+Testing tablet android-34
+Installed replacement SHA-256 be6c914b451d791b68ce5f53bc67800569e8f2d56512142102e52ec2ad6bb7d0
+UPDATE PASS zh-hant-big5.txt 13–14 / 14 → 13–14 / 14 ending=繁體中文舊編碼終點。
+UPDATE PASS ja-vertical.epub 10 / 10 → 10 / 10 ending=日本語の読み終わり。
+UPDATE PASS ar-rtl.txt 13–14 / 14 → 13–14 / 14 ending=خاتمة سجل الميناء.

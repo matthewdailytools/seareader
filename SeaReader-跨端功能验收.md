@@ -1715,3 +1715,7 @@ Android APK 与 AAB 通过归档完整性校验。APK 和从 AAB 安装的三个
 ### FMT-01／FMT-02 Android 最低支持版本最新多语言验收（2026-12-08）
 
 从 `cab1389` 构建 Release APK，在 Android 8.0 Pixel 2 模拟器通过十二份 TXT／EPUB。核对开篇、第二章、末段、页缘和续读。繁体 Big5 切换编码后保留原文位置。日文竖排 EPUB 通过注音、直排数字及左缘前进和右缘返回。日文和阿拉伯文书目通过旋转后的原文搜索及返回，阿拉伯文 TXT 与 EPUB 另通过当地数字的进度及查找跳页。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### SYS-02 当前 Android Release 覆盖安装续读（2026-12-08）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 各从 `2343a7e` 旧版经系统文件选择器导入繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 TXT。逐本保存末页并删除下载原件，用同一测试密钥覆盖安装生产源码 `a26616d` 的当前 Release。核对安装哈希和进程变化，六项均恢复同一末页和对应末段。两个 APK 的版本均为 0.1.0（1）。复现脚本可自行隔离构建当前 APK，仅需提供旧版包。[实测日志](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
