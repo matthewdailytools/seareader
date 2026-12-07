@@ -27,6 +27,11 @@ internal static partial class ReaderStartupSpreadSmoke
         var failures = new List<string>();
         var contextualPositions = 0;
 
+        await CheckLegacyTextExchange("euc-kr", "C7D7B1B8C0C720BFC0B7A1B5C820B5B5BCADB0FC2E",
+            "항구의 오래된 도서관.", "도서관", rightToLeft: false);
+        await CheckLegacyTextExchange("windows-1256", "CEC7CAE3C920D3CCE120C7E1E3EDE4C7C120536561526561646572204231322E",
+            "خاتمة سجل الميناء SeaReader B12.", "الميناء", rightToLeft: true);
+
         foreach (var sample in manifest.RootElement.EnumerateArray())
         {
             var name = sample.GetProperty("name").GetString()!;
@@ -212,6 +217,60 @@ internal static partial class ReaderStartupSpreadSmoke
             {
                 await CloseReader(reader);
             }
+        }
+
+        async Task CheckLegacyTextExchange(string encoding, string hex, string original, string excerpt, bool rightToLeft)
+        {
+            var source = Path.Combine(scratch, $"legacy-{encoding}.txt");
+            await File.WriteAllBytesAsync(source, Convert.FromHexString(hex));
+            var restored = new LibraryStore(Path.Combine(scratch, $"legacy-exchange-{encoding}"));
+            await restored.InitializeAsync();
+            await restored.SavePreferenceAsync("reading-page-layout", "single");
+            await restored.SavePreferenceAsync("txt-reading-mode", "page");
+            var book = await restored.ImportAsync(source);
+            var export = (Task)Call(restored, "GetReadingDataExportAsync", CancellationToken.None)!;
+            await export;
+            var exchange = JsonSerializer.SerializeToNode(Read<object>(export, "Result"), JsonSerializerOptions.Web)!.AsObject();
+            var offset = original.IndexOf(excerpt, StringComparison.Ordinal);
+            var anchor = JsonSerializer.Serialize(new { offset, encoding, lineFraction = 0 });
+            var range = JsonSerializer.Serialize(new { offset, encoding, lineFraction = 0, end = offset + excerpt.Length });
+            exchange["readingPositions"] = new JsonArray(new JsonObject { ["bookId"] = book.Id, ["position"] = anchor });
+            exchange["bookmarks"] = new JsonArray(new JsonObject
+            {
+                ["id"] = 1, ["bookId"] = book.Id, ["position"] = anchor, ["createdAt"] = 0,
+            });
+            exchange["annotations"] = new JsonArray(new JsonObject
+            {
+                ["id"] = 1, ["bookId"] = book.Id, ["position"] = range, ["quotation"] = excerpt,
+                ["note"] = "Legacy note", ["updatedAt"] = 0, ["highlight"] = "amber",
+            });
+            var path = Path.Combine(scratch, $"legacy-exchange-{encoding}.json");
+            await File.WriteAllTextAsync(path, exchange.ToJsonString());
+            var decoder = typeof(MainWindow).Assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
+            var read = (Task)decoder.GetMethod("ReadJsonAsync", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(null, [path, CancellationToken.None])!;
+            await read;
+            for (var attempt = 0; attempt < 2; attempt++)
+                await (Task)Call(restored, "RestoreReadingDataAsync", Read<object>(read, "Result"), CancellationToken.None)!;
+            var annotation = (await restored.ListAnnotationsAsync(book.Id)).Single();
+            Require(await restored.GetPositionAsync(book.Id) == anchor &&
+                (await restored.ListBookmarksAsync(book.Id)).Single().Position == anchor &&
+                annotation.Position == range && annotation.Quotation == excerpt && annotation.Note == "Legacy note" &&
+                annotation.Highlight == AnnotationHighlight.Amber, $"{encoding} restores the resume, bookmark and highlight once.");
+
+            var reader = MakeReader(book, restored);
+            try
+            {
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)! &&
+                    Read<TextDocument>(reader, "text") is { } text && text.EncodingName == encoding && text.Text == original,
+                    $"{encoding} opens the exact original TXT through the restored position.");
+                await CheckPainted(Named<RichTextBox>(reader, "TextList"), excerpt, encoding, rightToLeft);
+            }
+            finally
+            {
+                await CloseReader(reader);
+            }
+            Console.WriteLine($"PASS Windows v1 {encoding} resume, bookmark and highlight at UTF-16 offset {offset}; original text painted.");
         }
 
         async Task CheckReturnedUTF32Text(string exchangePath)
