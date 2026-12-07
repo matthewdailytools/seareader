@@ -59,7 +59,15 @@ public partial class MainWindow
     private static ReaderAppearance ReadSavedAppearance(string? saved)
     {
         ReaderAppearance value;
-        try { value = saved == null ? new() : JsonSerializer.Deserialize<ReaderAppearance>(saved, PositionJson) ?? new(); }
+        var fields = default(JsonElement);
+        try
+        {
+            using var document = saved == null ? null : JsonDocument.Parse(saved);
+            var root = document?.RootElement;
+            value = root?.Deserialize<ReaderAppearance>(PositionJson) ?? new();
+            if (root is { ValueKind: JsonValueKind.Object } objectRoot && value.TypographyPreset != null)
+                fields = objectRoot.Clone();
+        }
         catch (JsonException) { value = new(); }
         if (value.WordSpacing is < TextPagination.MinimumWordSpacing or > TextPagination.MaximumWordSpacing)
             value = value with { WordSpacing = TextPagination.DefaultWordSpacing };
@@ -71,8 +79,20 @@ public partial class MainWindow
             ?? new Dictionary<string, ReaderTypography>(StringComparer.Ordinal);
         // Older settings stored one effective layout and an optional separate custom snapshot.
         var legacy = NormalizeTypography(ReadTypography(value));
-        if (value.TypographyPreset == null && IsUsableTypography(legacy) && legacy != TypographyStyles[active])
+        var baseline = TypographyStyles[active];
+        if (value.TypographyPreset == null && IsUsableTypography(legacy) && legacy != baseline)
             overrides[active] = legacy;
+        // Mobile exchange includes only portable font and weight fields for the active preset.
+        if (fields.ValueKind == JsonValueKind.Object && !overrides.ContainsKey(active))
+        {
+            var portable = baseline with
+            {
+                Font = fields.TryGetProperty("font", out _) ? value.Font : baseline.Font,
+                Bold = fields.TryGetProperty("bold", out _) ? value.Bold : baseline.Bold
+            };
+            if (IsUsableTypography(portable) && portable != baseline)
+                overrides[active] = portable;
+        }
         return value with { TypographyPreset = active, TypographyOverrides = overrides.Count == 0 ? null : overrides,
             CustomTypography = IsUsableTypography(value.CustomTypography) ? value.CustomTypography : null };
     }

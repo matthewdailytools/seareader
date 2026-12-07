@@ -174,7 +174,23 @@ internal static class ReaderTitlebarSmoke
     {
         var store = new LibraryStore(Path.Combine(scratch, "shared-appearance-library"));
         await store.InitializeAsync();
-        await store.SavePreferenceAsync("reading-appearance", """{"theme":"light","size":18,"typographyPreset":"classic"}""");
+        var exchange = Path.Combine(scratch, "portable-typography.json");
+        await File.WriteAllTextAsync(exchange, """
+            {
+              "schema":"seareader.windows.reading-data","version":1,"exportedAt":"2026-12-07T00:00:00Z",
+              "books":[],"readingPositions":[],"nativeEpubPositions":[],"bookmarks":[],"annotations":[],
+              "recognizedPages":[],"collections":[],"collectionMemberships":[],"manualOrder":[],
+              "readingGoals":{"days":[],"finishes":[]},
+              "preferences":{"reading-appearance":"{\"theme\":\"light\",\"size\":18,\"typographyPreset\":\"classic\",\"font\":\"sans-serif\",\"bold\":false}"}
+            }
+            """);
+        var decoder = typeof(MainWindow).Assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
+        var read = (Task)decoder.GetMethod("ReadJsonAsync", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [exchange, CancellationToken.None])!;
+        await read;
+        var data = read.GetType().GetProperty("Result")!.GetValue(read)!;
+        await (Task)typeof(LibraryStore).GetMethod("RestoreReadingDataAsync", Members)!
+            .Invoke(store, [data, CancellationToken.None])!;
         var first = await store.ImportAsync(firstFile);
         var second = await store.ImportAsync(secondFile);
         var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
@@ -184,6 +200,10 @@ internal static class ReaderTitlebarSmoke
             var a = await Open(first);
             var b = await Open(second);
             await ShowAppearance(a);
+            Element<Expander>(a, "TypographyDetails").IsExpanded = true;
+            Require(Element<ComboBox>(a, "FontPicker").SelectedItem is ComboBoxItem { Tag: "sans-serif" } &&
+                Element<CheckBox>(a, "ReaderBoldToggle").IsChecked == false,
+                "The reader uses portable font and weight from mobile appearance settings.");
             var themes = Element<Panel>(a, "ThemeChoices");
             themes.Children.OfType<RadioButton>().Single(button => Equals(button.Tag, "dark")).IsChecked = true;
             await Flush(a);
@@ -214,7 +234,8 @@ internal static class ReaderTitlebarSmoke
             await Flush(b);
             var afterPreset = await ReadSaved();
             Require(afterPreset.GetProperty("typographyPreset").GetString() == "airy" &&
-                afterPreset.GetProperty("typographyOverrides").GetProperty("classic").GetProperty("bold").GetBoolean(),
+                afterPreset.GetProperty("typographyOverrides").GetProperty("classic").GetProperty("bold").GetBoolean() &&
+                afterPreset.GetProperty("typographyOverrides").GetProperty("classic").GetProperty("font").GetString() == "sans-serif",
                 "Editing the older window's classic typography preserves the active airy preset and its separate override.");
             Element<Popup>(b, "AppearancePopup").IsOpen = false;
 
