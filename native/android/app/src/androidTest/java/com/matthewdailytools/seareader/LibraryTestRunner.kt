@@ -2142,6 +2142,35 @@ class LibraryTestRunner : Instrumentation() {
         return "$side edge tap at ($x, $y)$state"
     }
 
+    private fun swipeMixedPage(activity: Activity, rightward: Boolean, vertical: Boolean): String {
+        val content = MainActivity::class.java.getDeclaredField("readerBody").apply { isAccessible = true }
+        val bounds = waitForReaderView(activity, "reader body before swipe") { view ->
+            if (view !== content.get(activity) || view.width <= 0 || view.height <= 0) return@waitForReaderView null
+            val origin = IntArray(2).also(view::getLocationOnScreen)
+            Rect(origin[0], origin[1], origin[0] + view.width, origin[1] + view.height)
+        }
+        val left = bounds.left + bounds.width() / 4
+        val right = bounds.right - bounds.width() / 4
+        val start = if (rightward) left else right
+        val end = if (rightward) right else left
+        val y = bounds.centerY()
+        if (vertical) {
+            waitForReaderView(activity, "ready vertical leaf under swipe start ($start, $y)") { view ->
+                val web = view as? android.webkit.WebView ?: return@waitForReaderView null
+                val origin = IntArray(2).also(web::getLocationOnScreen)
+                if (start !in origin[0] until origin[0] + web.width || y !in origin[1] until origin[1] + web.height)
+                    return@waitForReaderView null
+                val ready = web.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
+                web.takeIf { ready.invoke(it) == true }
+            }
+        }
+        val swipe = uiAutomation.executeShellCommand("input touchscreen swipe $start $y $end $y 160")
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(swipe).use {
+            check(it.bufferedReader().readText().isBlank())
+        }
+        return "system swipe ($start, $y)→($end, $y)"
+    }
+
     private fun verifyMixedDefaultDirection(name: String, verticalFirst: Boolean, facing: Boolean = false): String {
         val source = uniqueEpubFixture("multilingual/$name")
         var report = ""
@@ -2169,6 +2198,11 @@ class LibraryTestRunner : Instrumentation() {
                 val returned = folio(first.first.first, after = back)
                 verifyOpening()
                 check(returned == first)
+                val swipeForward = swipeMixedPage(activity, rightward = vertical, vertical = vertical)
+                check(folio(next.first.first, after = swipeForward) == next)
+                val swipeBack = swipeMixedPage(activity, rightward = !vertical, vertical = vertical)
+                check(folio(first.first.first, after = swipeBack) == first)
+                verifyOpening()
                 fun label(folio: Pair<IntRange, Int>) =
                     if (facing) "${folio.first.first}–${folio.first.last}" else folio.first.first.toString()
                 return "${if (vertical) "vertical" else "horizontal"} ${label(first)}→${label(next)}→${label(returned)} of ${first.second}"
@@ -2184,7 +2218,7 @@ class LibraryTestRunner : Instrumentation() {
                 clickMultilingualControl(activity, R.string.close_contents)
             }
             val second = verifyChapter(!verticalFirst, "第二章の最初の行。")
-            report = "chapter direction matched both page edges, $first, $second"
+            report = "chapter direction matched both page edges and opposing swipes, $first, $second"
         }
         return report
     }

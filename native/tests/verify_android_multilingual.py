@@ -444,7 +444,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 selection = re.findall(r"^PASS: (\S+) .*selection dismissed before page turn$", output, re.MULTILINE)
                 if sorted(selection) != sorted({name for name in samples if not name.startswith("ja-mixed-")}):
                     raise RuntimeError(f"{key} did not pass selection dismissal on both samples")
-                if direction_only and output.count("chapter direction matched both page edges") != (4 if key == "tablet" else 2):
+                if direction_only and output.count("chapter direction matched both page edges and opposing swipes") != (4 if key == "tablet" else 2):
                     raise RuntimeError(f"{key} did not follow the implicit vertical chapter direction")
             if key == "tablet" and mode == "all":
                 output = instrument(adb, "-e", "fixed_authored_spreads_only", "true")
