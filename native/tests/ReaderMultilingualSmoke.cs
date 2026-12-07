@@ -450,30 +450,37 @@ internal static partial class ReaderStartupSpreadSmoke
                             numberBox.Text = digits;
                             await (Task)Call(reader, "SeekEnteredPageAsync")!;
                         }
-                        foreach (var width in new[] { 720d, 680d, 760d, 720d })
+                        var viewport = Read<ScrollViewer>(reader, "textScroll");
+                        foreach (var size in new[] { new Size(720, 630), new Size(500, 510), new Size(760, 690), new Size(720, 630) })
                         {
-                            reader.Width = width;
+                            var before = new Size(viewport.ViewportWidth, viewport.ViewportHeight);
+                            var resizing = reader.Width != size.Width || reader.Height != size.Height;
+                            reader.Width = size.Width;
+                            reader.Height = size.Height;
                             reader.UpdateLayout();
                             await Wait(() => Read<bool>(reader, "HasFinalNavigationPageCount") &&
                                 Read<int>(reader, "NavigationPageCount") > 0 && !Read<bool>(reader, "seekingPosition") &&
                                 Read<object>(reader, "paginationLayout") is { } layout &&
-                                Read<ScrollViewer>(reader, "textScroll") is { } viewport &&
-                                Math.Abs(Read<double>(layout, "Width") - viewport.ViewportWidth) < .01,
-                                $"{key} has a final page index at window width {width}.", 15);
+                                Math.Abs(Read<double>(layout, "Width") - viewport.ViewportWidth) < .01 &&
+                                Math.Abs(Read<double>(layout, "Height") - viewport.ViewportHeight) < .01 &&
+                                (!resizing || Math.Abs(before.Width - viewport.ViewportWidth) > 1 ||
+                                    Math.Abs(before.Height - viewport.ViewportHeight) > 1),
+                                $"{key} has a final page index at window {size.Width} × {size.Height}.", 15);
+                            var paper = $"{viewport.ViewportWidth:F2} × {viewport.ViewportHeight:F2}";
                             var target = Read<int>(reader, "NavigationPageCount") - 1;
                             Require(await (Task<bool>)Call(reader, "SeekPageAsync", 0, false, null!)!,
-                                $"{key} returns to the first indexed page at window width {width}.");
+                                $"{key} returns to the first indexed page with reader viewport {paper}.");
                             await CheckPainted(body, marker, key, rightToLeft);
                             if (!await (Task<bool>)Call(reader, "SeekPageAsync", target, false, null!)!)
                             {
                                 var index = Read<object>(reader, "NavigationTextPages");
                                 var wanted = Call(index, "GetPage", target, 0);
                                 var visible = Call(reader, "ReadTextPagePosition");
-                                throw new InvalidOperationException($"{key} at window width {width} missed final page {target + 1}. " +
+                                throw new InvalidOperationException($"{key} with reader viewport {paper} missed final page {target + 1}. " +
                                     $"Requested={wanted}; visible={visible}; actual page={Call(reader, "CurrentConfirmedTextPage", index)}.");
                             }
                             await CheckPainted(body, last, key, rightToLeft);
-                            Console.WriteLine($"PASS {key} reaches both indexed ends at window width {width}.");
+                            Console.WriteLine($"PASS {key} reaches both indexed ends with reader viewport {paper}.");
                         }
                     }
                 }
