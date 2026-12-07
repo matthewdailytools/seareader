@@ -1739,3 +1739,7 @@ iPhone 16 Pro 改在 iOS 26.4 隔离模拟器单独复跑 `e922a87` 到当前 Re
 ### FMT-02b／RD-02 Android 当前 Release 竖排 EPUB 窗口重排（2026-12-08）
 
 Android 14 Pixel Tablet 和 Android 8.0 Pixel 2 的 Release 模拟器各用两种书脊方向实测。逐页核对正文与原文范围、两种竖排列序、插图、同名原书页码、可见缩略图、脚注和回到原位。将阅读字号从 21 sp 增至 33 sp，再把应用窗口宽度缩到原正文宽度的 80%。平板两份样书均从 11→18→23 页，Android 8.0 从 31→67→101 页。放大和收窄后均保留原文锚点并渲染对应正文，4／4 通过。新增 `--vertical-reflow-only` 可隔离复跑。本轮使用应用窗口缩窄用例，系统分屏另见对应记录。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### FMT-02b／RD-02 Android 竖排窗口过窄时回退到原文章节（2026-12-08）
+
+在 Android 14 Pixel Tablet 和 Android 8.0 Pixel 2 的 Release 模拟器，用左右两种书脊方向将应用窗口收窄至 48 dp。宽度不足以正常分页时，阅读器显示原文分段而非设备页码。测试核对了竖排 WebView 的原文分段全文、排版方向和书库保存的原文位置。恢复窗口后重新计算页数，并核对原锚点对应的整页正文，4／4 通过。此宽度由仪器测试注入，用于验证降级边界；未做该宽度下的字形像素或实际分屏验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

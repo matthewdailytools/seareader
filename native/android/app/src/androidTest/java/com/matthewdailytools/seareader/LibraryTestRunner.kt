@@ -3509,9 +3509,38 @@ class LibraryTestRunner : Instrumentation() {
                     } finally {
                         runOnMainSync { activity.window.setLayout(originalBounds[0], originalBounds[1]) }
                     }
+                    folio(index)
+                    try {
+                        runOnMainSync {
+                            activity.window.setLayout((48 * activity.resources.displayMetrics.density).toInt(),
+                                originalBounds[1])
+                        }
+                        val section = activity.getString(R.string.reader_source_section, (after.page + 1).toString())
+                        waitForReaderView(activity, "source section under the measured-width limit") {
+                            (it as? TextView)?.takeIf { label -> label.text.startsWith(section) && label.isShown }
+                        }
+                        val fallback = waitForReaderView(activity, "vertical source-section WebView") { view ->
+                            (view as? android.webkit.WebView)?.takeIf { it.isShown && it.width > 0 &&
+                                it.url?.contains("/vertical-page/${after.page}") == true }
+                        }
+                        val fallbackText = body(fallback)
+                        check(fallbackText.getString(0) == epub.text(after.page)) { "Narrow view lost original section text" }
+                        check(fallbackText.getString(1) == source.writingAt(anchor).css)
+                        val retained = library.books().single { it.id == book.id }
+                        check(retained.page == after.page && retained.sourceOffset == after.sourceOffset)
+                    } finally {
+                        runOnMainSync { activity.window.setLayout(originalBounds[0], originalBounds[1]) }
+                    }
+                    val restored = measured()
+                    val restoredIndex = checkNotNull(restored.pageAt(anchor))
+                    folio(restoredIndex)
+                    check(restored.count == enlarged.count)
+                    check(body(web()).getString(0) == source.slice(restored.start(restoredIndex), restored.end(restoredIndex)))
+                    val recovered = library.books().single { it.id == book.id }
+                    check(recovered.page == after.page && recovered.sourceOffset == after.sourceOffset)
                     summary = "PASS: $direction measured EPUB ${pages.count} → ${enlarged.count} → $resizedCount screen pages, " +
                         "canonical ${after.page}:${after.sourceOffset}, both column directions, distinct printed labels and two rendered images, " +
-                        "painted vertical thumbnail page 2 and returned to its original anchor"
+                        "painted vertical thumbnail page 2 and returned to its original anchor, source-section fallback and measured recovery"
                 }
             }
         } finally {

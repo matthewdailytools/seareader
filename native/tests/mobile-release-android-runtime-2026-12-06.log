@@ -1101,3 +1101,20 @@ PASS: rtl measured EPUB 31 → 67 → 101 screen pages, canonical 9:442, both co
 INSTRUMENTATION_CODE: -1
 PASS: ltr measured EPUB 31 → 67 → 101 screen pages, canonical 9:442, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor
 INSTRUMENTATION_CODE: -1
+
+
+=== Current Android Release vertical EPUB source-section fallback, 2026-12-08 ===
+Checkout 6b3d85e with the narrow-window test additions. Production source a26616d.
+Command: python3 -B native/tests/verify_android_multilingual.py --vertical-reflow-only --device <tablet|api26>
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing tablet android-34
+PASS: rtl measured EPUB 11 → 18 → 23 screen pages, canonical 9:607, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor, source-section fallback and measured recovery
+INSTRUMENTATION_CODE: -1
+PASS: ltr measured EPUB 11 → 18 → 23 screen pages, canonical 9:607, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor, source-section fallback and measured recovery
+INSTRUMENTATION_CODE: -1
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing api26 android-26
+PASS: rtl measured EPUB 31 → 67 → 101 screen pages, canonical 9:442, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor, source-section fallback and measured recovery
+INSTRUMENTATION_CODE: -1
+PASS: ltr measured EPUB 31 → 67 → 101 screen pages, canonical 9:442, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor, source-section fallback and measured recovery
+INSTRUMENTATION_CODE: -1
