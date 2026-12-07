@@ -1611,3 +1611,24 @@ KindleGen sample SHA-256 a301cce8187f1f1ea9562196c46328ca75585da280d4b742827cebd
 Release XCTest testNativeHybridKindleGenSample, ENABLE_TESTABILITY=YES, TEST_RUNNER_SEAREADER_HYBRID_FIXTURE_URL on loopback.
 iPhone 16 Pro Release PASS: native KindleGen hybrid, KF8 and legacy JPEG
 iPad Pro M4 Release PASS: native KindleGen hybrid, KF8 and legacy JPEG
+
+
+=== Current Release reading appearance, 2026-12-08 ===
+Checkout d0f724d; application source last changed at aebed02. Runtime iOS 18.1.
+Command: python3 -B native/tests/verify_apple_multilingual.py --appearance-only
+iPad Pro 11-inch (M4) imported 2 files with matching SHA-256
+iPad Pro 11-inch (M4) installed candidate executable SHA-256 765b8717d1fd779e2836210a7e53d64d87c546cd869274d811f776188aef066e
+iPhone 16 Pro imported 2 files with matching SHA-256
+iPhone 16 Pro installed candidate executable SHA-256 765b8717d1fd779e2836210a7e53d64d87c546cd869274d811f776188aef066e
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 暖纸书房 pixels=45814
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 暖纸书房 pixels=55995
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 暖纸书房 pixels=52548
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 暖纸书房 pixels=44065
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 清透浅色 pixels=45820
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 清透浅色 pixels=56095
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 清透浅色 pixels=44082
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 清透浅色 pixels=52664
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 墨色夜读 pixels=45826
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 墨色夜读 pixels=56941
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 墨色夜读 pixels=44097
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 墨色夜读 pixels=53530

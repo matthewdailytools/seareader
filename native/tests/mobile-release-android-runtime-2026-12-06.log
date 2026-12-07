@@ -849,3 +849,32 @@ Verifier: --device api26 --native-only --kindlegen-fixture-port PORT --apk RELEA
 Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
 PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start
 INSTRUMENTATION_CODE: -1
+
+
+=== Current Release reading appearance, 2026-12-08 ===
+Release APK source 94071d6. Import automation selects the full DocumentsUI row, with a title fallback for legacy layouts.
+Command: python3 -B native/tests/verify_android_multilingual.py --device both --appearance-only --apk <Release APK>
+API 26 repeat: replace --device both with --device api26.
+Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+Testing phone android-35
+APPEARANCE PASS ar-rtl.txt Warm Paper #fffdf7 9427/10200 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Warm Paper #fffdf7 9174/10200 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ar-rtl.txt Cool Light #f9fcff 9427/10200 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Cool Light #f9fcff 9174/10200 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ar-rtl.txt Ink Dark #252f29 9427/10200 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Ink Dark #252f29 9174/10200 central samples; opening=日本語の読み始め。
+Testing tablet android-34
+APPEARANCE PASS ar-rtl.txt Warm Paper #fffdf7 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Warm Paper #fffdf7 13597/16000 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ar-rtl.txt Cool Light #f9fcff 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Cool Light #f9fcff 13597/16000 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ar-rtl.txt Ink Dark #252f29 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Ink Dark #252f29 13597/16000 central samples; opening=日本語の読み始め。
+Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+Testing api26 android-26
+APPEARANCE PASS ar-rtl.txt Warm Paper #fffdf7 7635/8160 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Warm Paper #fffdf7 6755/8160 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ar-rtl.txt Cool Light #f9fcff 7635/8160 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Cool Light #f9fcff 6755/8160 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ar-rtl.txt Ink Dark #252f29 7635/8160 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Ink Dark #252f29 6755/8160 central samples; opening=日本語の読み始め。

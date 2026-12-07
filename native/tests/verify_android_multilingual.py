@@ -227,18 +227,32 @@ class AndroidUI:
         def is_file(node):
             return node.get("package") != APP and filename in self.labels(node)
 
+        def file_item(nodes):
+            row = next((node for node in reversed(nodes) if node.get("clickable") == "true" and
+                        any(is_file(child) for child in node.iter("node"))), None)
+            # Older DocumentsUI can expose the title without a clickable row.
+            return row if row is not None else next((node for node in nodes if is_file(node)), None)
+
         item = self.wait_for(lambda node: is_file(node) or
                              any(label in ("Show roots", "Open navigation drawer") for label in self.labels(node)))
         if not is_file(item):
             self.tap(item)
             self.button("Downloads")
-        self.tap(self.wait_for(is_file))
+        # Select the whole file row, rather than tapping a nested title beside the preview control.
+        self.tap(self.wait_for_match(file_item))
 
         # Old DocumentsUI may display the target before its list handles the first tap.
         # Wait for the current screen before tapping again, with no action after returning to SeaReader.
-        settled = self.wait_for(lambda node: node.get("package") == APP or is_file(node))
-        if is_file(settled):
-            self.tap(settled)
+        def after_tap(nodes):
+            if any(node.get("package") == APP for node in nodes):
+                return False, None
+            row = file_item(nodes)
+            if row is not None:
+                return True, row
+
+        retry, row = self.wait_for_match(after_tap)
+        if retry:
+            self.tap(row)
             self.wait_for(lambda node: node.get("package") == APP)
         return path
 
