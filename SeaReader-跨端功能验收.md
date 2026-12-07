@@ -272,7 +272,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 - Android 竖排选字自动化改为在可见且命中检测通过的日文字形中央长按，并在点页缘前确认 WebView 选中了非空原文范围。Android 8.0、14、15 各通过两份日文竖排样书，首次点页缘只关闭选区，第二次才前进。另通过八组混合排版单页和双页对照。[Android 原文选区实测](native/tests/mobile-release-android-runtime-2026-12-06.log)
 
-- 当前 Android Release APK 在 Android 8.0、14、15 各复跑十二份 TXT／EPUB。36 组核对开篇、翻页、第二章、阅读活动重开及末段，Big5 三端均核对换码后保留 UTF-16 偏移 1712。平板另通过固定版右起跨页。Android 8.0 另通过十二份样书的系统文件选择、结束进程、删除下载目录原文件和末页冷重开。修正了测试脚本在旧文件选择器仍停留时的点按处理。[完整多语言实测](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
+- 当前 Android Release APK 在 Android 8.0、14、15 各复跑十二份 TXT／EPUB。36 组核对开篇、翻页、第二章、阅读活动重开及末段，Big5 三端均核对换码后保留 UTF-16 偏移 1712。平板另通过固定版右起跨页。Android 8.0 另通过十二份样书的系统文件选择、结束进程、删除下载目录原文件和末页冷重开。修正了测试脚本在旧文件选择器仍停留时的点按处理。同一候选包随后在 Android 15 手机和 Android 14 平板分别补跑十二份样书的系统文件选择与冷启动续读，全部通过。平板日文竖排 EPUB 恢复第 10／10 页，阿拉伯文 EPUB 恢复第 9–10／10 页，均确认末段可见。[完整多语言实测](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
 
 - iPadOS 修复双页冷启动续读后正文移出视口的问题。旧版韩文 EPUB 页脚恢复第 7–8 页，但末句超出屏幕顶部。修复后根据当前正文高度校验保存的像素位置，超出时按原文锚点恢复，并在正文缩短时校正滚动范围。iPadOS 26.4 原断言复跑通过，十二份样书及两组高亮回归全部通过。 iPadOS 18.1 单独复跑也通过十二份样书及两组高亮。韩文 EPUB 冷启动仍恢复第 7–8 页，并确认末句在屏幕内。同一修复版模拟器构建在 iPhone 最大辅助字号通过六份样书续读，未签名设备 ZIP 与 IPA 已重建并核对 18 个文件一致。[Apple 实测及候选包](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 

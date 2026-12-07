@@ -205,3 +205,34 @@ COLD PASS ja-vertical.txt 20 / 20 ending=日本語の読み終わり。
 COLD PASS ja-vertical.epub 16 / 16 ending=日本語の読み終わり。
 COLD PASS ar-rtl.txt 25 / 25 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 20 / 20 ending=خاتمة سجل الميناء.
+
+2026-12-07 Android 14/15 cold reopen from system file picker on the current Release APK
+python3 -B native/tests/verify_android_multilingual.py --cold-only --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+Each sample was opened from the system picker, advanced to its terminal folio, force-stopped and relaunched after removing the Downloads fixture. The app PID changed, and the terminal folio and visible source marker matched.
+Release APK SHA-256 9ca1bb829ea70bb891be98ef34666a5aab89666b1c89f79e0754c9ca2f959634
+Testing phone android-35
+COLD PASS zh-hans.txt 14 / 14 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 11 / 11 ending=简体中文阅读终点。
+COLD PASS en.txt 17 / 17 ending=English closing marker.
+COLD PASS en.epub 14 / 14 ending=English closing marker.
+COLD PASS ko.txt 14 / 14 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 11 / 11 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 14 / 14 ending=繁體中文舊編碼終點。
+COLD PASS zh-hant-big5.epub 11 / 11 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 14 / 14 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 14 / 14 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 17 / 17 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 14 / 14 ending=خاتمة سجل الميناء.
+Testing tablet android-34
+COLD PASS zh-hans.txt 13–14 / 14 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 9–10 / 10 ending=简体中文阅读终点。
+COLD PASS en.txt 17–18 / 18 ending=English closing marker.
+COLD PASS en.epub 13–14 / 14 ending=English closing marker.
+COLD PASS ko.txt 13–14 / 14 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 9–10 / 10 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 13–14 / 14 ending=繁體中文舊編碼終點。
+COLD PASS zh-hant-big5.epub 9–10 / 10 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 13–14 / 14 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 10 / 10 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 13–14 / 14 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 9–10 / 10 ending=خاتمة سجل الميناء.
