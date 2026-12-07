@@ -5426,10 +5426,14 @@ class MainActivity : Activity() {
     }
 
     private fun numericPageInput(value: String): String? {
-        val digits = value.trim().map { char ->
-            if (char in '０'..'９') '0' + (char - '０') else char
-        }.joinToString("")
-        return digits.takeIf { it.isNotEmpty() && it.all { char -> char in '0'..'9' } }
+        val digits = StringBuilder()
+        val codePoints = value.trim().codePoints().iterator()
+        while (codePoints.hasNext()) {
+            val digit = Character.digit(codePoints.nextInt(), 10)
+            if (digit < 0) return null
+            digits.append('0' + digit)
+        }
+        return digits.toString().takeIf { it.isNotEmpty() }
     }
 
     private fun refreshPageDialogOnPagination(doc: NativeDocument, dialog: AlertDialog, refresh: () -> Unit) {
@@ -5457,7 +5461,8 @@ class MainActivity : Activity() {
         fun paginationPending() = pageSnapshot == null && presentedPaginationPending(doc)
         val range = "1–${pageCount()}"
         val input = EditText(this).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            // Keep the numeric IME without the locale-specific DigitsKeyListener filtering pasted digits.
+            setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO or
                 android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setText((screenTextPages(doc)?.pageAt(currentMeasuredAnchor(doc))?.plus(1)

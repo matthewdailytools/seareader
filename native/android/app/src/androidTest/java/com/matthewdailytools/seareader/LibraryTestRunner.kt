@@ -2474,7 +2474,7 @@ class LibraryTestRunner : Instrumentation() {
         return ", OS-injected RTL with trace [$trace]"
     }
 
-    private fun findMultilingualEnding(activity: Activity, term: String) {
+    private fun enterMultilingualSearch(activity: Activity, term: String) {
         val find = activity.getString(R.string.find)
         val visibleFind = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(find)
             ?.firstOrNull { it.isVisibleToUser && it.isClickable && it.contentDescription?.toString() == find }
@@ -2485,7 +2485,11 @@ class LibraryTestRunner : Instrumentation() {
         check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, term)
         }))
-        clickAccessibilityNode(find)
+    }
+
+    private fun findMultilingualEnding(activity: Activity, term: String) {
+        enterMultilingualSearch(activity, term)
+        clickAccessibilityNode(activity.getString(R.string.find))
         val excerpt = waitForAccessibilityNode(term) { it.isVisibleToUser && it.text?.contains(term) == true }
         var result: AccessibilityNodeInfo? = excerpt
         while (result != null && !result.isClickable) result = result.parent
@@ -2620,8 +2624,13 @@ class LibraryTestRunner : Instrumentation() {
                                 }
                                 check(keyboardIsVisible()) { "Page number keypad did not open" }
                             }
+                            val lastPageInput = resumed.second.toString()
+                            val pageDigits = if (arabic) {
+                                val zero = if (epub) '۰' else '٠'
+                                lastPageInput.map { zero + (it - '0') }.joinToString("")
+                            } else lastPageInput
                             check(number.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-                                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, resumed.second.toString())
+                                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, pageDigits)
                             }))
                             clickAccessibilityNode(reopened.getString(R.string.go))
                             multilingualFolio(reopened, resumed.second)
@@ -2650,6 +2659,14 @@ class LibraryTestRunner : Instrumentation() {
                                     val restoredFromSearch = active()
                                     check(restoredFromSearch.page == saved.page && restoredFromSearch.sourceOffset == saved.sourceOffset)
                                     show(reader, chapterMarker)
+                                    if (arabic) {
+                                        enterMultilingualSearch(reader, pageDigits)
+                                        clickAccessibilityNode(reader.getString(R.string.search_go_to_page, resumed.second))
+                                        verifyEnding(reader)
+                                        clickMultilingualControl(reader, R.string.return_to_origin)
+                                        multilingualFolio(reader, savedFolio, after = "returning from the page number search")
+                                        show(reader, chapterMarker)
+                                    }
                                 } finally {
                                     runOnMainSync { reader.finish() }
                                     waitForIdleSync()
@@ -2658,9 +2675,11 @@ class LibraryTestRunner : Instrumentation() {
                             } else ""
                             val direction = if (vertical) "vertical ruby/upright" else if (arabic) "RTL with embedded Latin" else "horizontal"
                             val keyboard = if (requireFolioKeyboard) ", opened and dismissed system keypad" else ""
+                            val localizedDigits = if (arabic) ", jumped to folio using $pageDigits in progress" +
+                                if (verifySearch) " and find" else "" else ""
                             report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${resumed.second}, rendered ending and returned to source$keyboard" +
                                 (if (explicitBig5) ", manual GB18030→Big5 preserved source offset ${saved.sourceOffset}" else "") +
-                                alignment + edgeTap + swipe + search
+                                alignment + edgeTap + swipe + search + localizedDigits
                         } finally {
                             runOnMainSync { reopened.finish() }
                             waitForIdleSync()

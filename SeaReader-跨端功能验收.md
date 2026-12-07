@@ -1125,6 +1125,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **RD-02 移动端查找页码。** 原生书内查找接受关键词和设备页码。输入普通或全角数字时，存在相应设备页就提供「前往第几页」，越界时显示提示，数字正文查询仍可使用。iPhone 16 Pro、iPad Pro 11 英寸和 Android 14 模拟器用同一 PDF 验证输入 2 后能跳到第 2 页、返回第 1 页，也可把数字作为正文关键词，输入 9 时显示越界提示。Android 并行构建期间有一次模拟器响应超时，复跑通过。iPhone 42 项阅读布局回归、两端 Release 构建及 Android Release lint 通过。
 
+**RD-02 Android 原文数字跳页。** 书内查找和阅读进度面板识别 Unicode 十进制数字，进度面板仍请求系统数字键盘。Android 8.0 和 15 Release 模拟器分别在阿拉伯文 TXT 和 EPUB 用阿拉伯-印度数字、波斯数字跳到末页，两个入口均显示实际末句，返回后显示先前章节及页码。两台各通过十二份共享样书。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
 **RD-02 移动端分页期间的页码面板。** 首屏可读后，页码面板和查找入口区分当前已生成页面与最终页数。Android 在后台分页完成时刷新已打开的页码面板和查找提示，并保留输入。两端的查找与页码面板共用普通及全角数字规则。Android 14 模拟器用约 53 MiB TXT 在分页结束前打开页码面板，核对同一面板更新为 43,385 页，随后跳到第 200 页并返回第 1 页。 iPhone 42 项阅读布局回归、Android 8.0 原生回归、两端 Release 构建及 Android Release lint 通过。
 
 **RD-02 iOS/iPadOS 连续滚动变宽及跳转返回。** 横排正文在稳定滚动位置记录页内比例、读区宽度、排版与可见原文位置。旋转改变宽度时按原文位置定位，返回到相同宽度和排版时按页内比例恢复。跳转历史保留该记录。iPhone 16 Pro、iPad Pro 11 英寸（M4）的 18.1 模拟器各用 TXT 和带插图的横排 EPUB，在第 1 页内下滚，横竖屏往返，通过进度面板跳到第 3 页，保持横屏点「返回原位」。4 项界面测试通过。各项在竖屏往返及横屏跳转前后分别对照正文截图，取样区域无显著像素差异。iPad 书库和布局回归 74 项通过，1 项可选 KindleGen 样本缺失而跳过。另通过原文跳转历史专项 XCTest。[iPhone 竖屏 EPUB](native/ios/验收/2026-12-05/iPhone/epub-rotation-anchor-portrait.png)／[横屏跳转前](native/ios/验收/2026-12-05/iPhone/epub-rotation-anchor-before.png)／[返回后](native/ios/验收/2026-12-05/iPhone/epub-rotation-anchor-returned.png)，[iPad 竖屏 TXT](native/ios/验收/2026-12-05/iPad/txt-rotation-anchor-portrait.png)／[横屏跳转前](native/ios/验收/2026-12-05/iPad/txt-rotation-anchor-before.png)／[返回后](native/ios/验收/2026-12-05/iPad/txt-rotation-anchor-returned.png)。

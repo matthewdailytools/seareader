@@ -456,9 +456,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 for encoding in ("Big5-HKSCS", "EUC-KR", "windows-1256"):
                     if f"PASS: {encoding} selected in Layout and rendered after reopening" not in output:
                         raise RuntimeError(f"{key} did not pass manual {encoding} selection and reopen")
-                search = re.findall(r"^PASS: (\S+) .*found original-script ending and restored source after search and rotation$", output, re.MULTILINE)
+                search = re.findall(r"^PASS: (\S+) .*found original-script ending and restored source after search and rotation(?:, jumped to folio using .+ in progress and find)?$", output, re.MULTILINE)
                 if sorted(search) != ["ar-rtl.epub", "ar-rtl.txt", "ja-vertical.epub"]:
                     raise RuntimeError(f"{key} did not pass Japanese and Arabic in-book search and return")
+                localized = re.findall(r"^PASS: (\S+) .*jumped to folio using [٠-٩۰-۹]+ in progress and find$", output, re.MULTILINE)
+                if sorted(localized) != ["ar-rtl.epub", "ar-rtl.txt"]:
+                    raise RuntimeError(f"{key} did not verify Arabic and Persian page digits")
             if direction_only or horizontal_selection:
                 selection = re.findall(r"^PASS: (\S+) .*selection dismissed before page turn$", output, re.MULTILINE)
                 if sorted(selection) != sorted({name for name in samples if not name.startswith("ja-mixed-")}):

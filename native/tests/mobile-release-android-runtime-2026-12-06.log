@@ -528,3 +528,15 @@ PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, 
 PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, found original-script ending and restored source after search and rotation
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 65ms handled=true; 2@478,1194 91ms handled=true; 2@601,1194 116ms handled=true; 2@725,1194 141ms handled=true; 1@849,1194 166ms handled=true], found original-script ending and restored source after search and rotation
 PASS: 12 multilingual TXT and EPUB reader sessions
+
+2026-12-07 Android Arabic-Indic and Persian page numbers
+Release APK SHA-256 8745cc7c8ea6a482ad8f70af0d2e33497ec29f55141c16b940a3c461908c91f1
+Testing api26 android-26
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, found original-script ending and restored source after search and rotation, jumped to folio using ٢٥ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@601,923 82ms handled=true; 2@725,923 108ms handled=true; 1@849,923 146ms handled=true], found original-script ending and restored source after search and rotation, jumped to folio using ۲۰ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
+Release APK SHA-256 8745cc7c8ea6a482ad8f70af0d2e33497ec29f55141c16b940a3c461908c91f1
+Testing phone android-35
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, found original-script ending and restored source after search and rotation, jumped to folio using ١٧ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 50ms handled=true; 2@478,1194 85ms handled=true; 2@601,1194 111ms handled=true; 2@725,1194 136ms handled=true; 1@849,1194 161ms handled=true], found original-script ending and restored source after search and rotation, jumped to folio using ۱۴ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
