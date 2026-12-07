@@ -146,6 +146,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
         expected = sorted(sample.name for sample in samples)
         if sorted(result) != expected:
             raise RuntimeError(f"{label} did not pass the {mode} checks")
+        if mode == "search":
+            rotated = re.findall(r"^APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS (\S+)", output, re.MULTILINE)
+            if sorted(rotated) != expected:
+                raise RuntimeError(f"{label} did not verify original text and return across rotation")
         if mode == "direction":
             selection = re.findall(r"^APPLE_MULTILINGUAL_SELECTION_EDGE_PASS (\S+)", output, re.MULTILINE)
             if sorted(selection) != expected:

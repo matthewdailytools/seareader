@@ -405,6 +405,13 @@ final class MultilingualReadingTests: XCTestCase {
         app.launch()
         let progress = app.buttons["阅读进度"].firstMatch
 
+        func rotate(_ orientation: UIDeviceOrientation) {
+            XCUIDevice.shared.orientation = orientation
+            let resized = NSPredicate { _, _ in (app.frame.width > app.frame.height) == orientation.isLandscape }
+            let expectation = XCTNSPredicateExpectation(predicate: resized, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed)
+        }
+
         func status() -> String { progress.value as? String ?? "" }
         func totalPages(_ value: String) -> String? {
             value.range(of: #"共 [0-9]+ 页"#, options: .regularExpression).map { value[$0].filter(\.isNumber) }
@@ -454,6 +461,7 @@ final class MultilingualReadingTests: XCTestCase {
                 let filename = "\(sample.name).\(format)"
                 if searchOnly && !["ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub"].contains(filename) { continue }
                 print("APPLE_MULTILINGUAL_START \(filename)")
+                if searchOnly { rotate(.portrait) }
                 open(title, format: format)
                 let origin = waitForStatus { totalPages($0) != nil }
                 waitForMarker(sample.first)
@@ -474,9 +482,17 @@ final class MultilingualReadingTests: XCTestCase {
                     tap(hit)
                     waitForMarker(sample.last)
                     _ = waitForStatus { $0 != origin && totalPages($0) != nil }
+
+                    rotate(.landscapeLeft)
+                    _ = waitForStatus { totalPages($0) != nil }
+                    waitForMarker(sample.last)
                     tap(app.buttons["返回原位"].firstMatch)
+                    waitForMarker(sample.first)
+
+                    rotate(.portrait)
                     _ = waitForStatus { $0 == origin }
                     waitForMarker(sample.first)
+                    print("APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS \(filename)")
                     app.terminate()
                     app.launch()
                     print("APPLE_MULTILINGUAL_SEARCH_PASS \(filename)")

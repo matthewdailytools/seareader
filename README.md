@@ -30,7 +30,7 @@ adb shell am instrument -w \
 
 复验 Android Release 时，从 `native/android` 执行 `./gradlew -PseaReaderTestBuildType=release :app:assembleRelease :app:assembleReleaseAndroidTest`。用同一份测试证书签署两份 APK，再安装并运行上述仪器测试命令。测试包须与目标 APK 使用相同构建类型，才能调用该构建类型下的 Kotlin 方法。
 
-在 Mac 上从仓库根目录运行 `python3 -B native/tests/verify_apple_multilingual.py`，可复跑 iPhone 和 iPad 的 Release 多语言界面验收。默认使用 iOS 18.1 模拟器，可用 `--device iphone` 或 `--device ipad` 单独运行，或用 `--runtime` 指定已安装的系统运行时。可重复传入 `--runtime`，用同一构建依次测试多个系统版本。脚本用系统文件入口导入十二份 TXT／EPUB，逐本核对字节、翻页和返回原位，再从末页结束进程，核对冷重开恢复同一末页及末段原文。另在 iPhone 英语和 iPad 日语界面核对 TXT／EPUB 的触屏选字、高亮及删除，可用 `--highlights-only` 单独复跑。结束后清理临时模拟器和构建目录。
+在 Mac 上从仓库根目录运行 `python3 -B native/tests/verify_apple_multilingual.py`，可复跑 iPhone 和 iPad 的 Release 多语言界面验收。默认使用 iOS 18.1 模拟器，可用 `--device iphone` 或 `--device ipad` 单独运行，或用 `--runtime` 指定已安装的系统运行时。可重复传入 `--runtime`，用同一构建依次测试多个系统版本。脚本用系统文件入口导入十二份 TXT／EPUB，逐本核对字节、翻页和返回原位，再从末页结束进程，核对冷重开恢复同一末页及末段原文。另在 iPhone 英语和 iPad 日语界面核对 TXT／EPUB 的触屏选字、高亮及删除，可用 `--highlights-only` 单独复跑。用 `--search-only` 可复跑日文竖排 EPUB 与阿拉伯文 TXT／EPUB 的原文查找、旋转及返回原位。结束后清理临时模拟器和构建目录。
 
 运行 `python3 -B native/tests/verify_android_multilingual.py` 可复跑 Android Release 多语言验收。需要 Android 模拟器、Command-line Tools、Build Tools 35.0.0 及宿主架构对应的 Android 35 Google APIs 和 Android 34 AOSP 系统镜像。默认依次测试 Pixel 6 和 Pixel Tablet，也可用 `--device phone` 或 `--device tablet` 单独运行。指定 `--apk` 可复用同一源码构建的未签名 APK。脚本生成并清理临时模拟器、测试证书及构建目录。
 

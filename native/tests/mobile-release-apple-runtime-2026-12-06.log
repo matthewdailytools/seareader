@@ -1122,3 +1122,14 @@ iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ja-vertical.epub
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.epub
 iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.txt
 iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.epub
+
+2026-12-07 iOS/iPadOS 26.4 Release original-script search and return across rotation
+The UI test changed from portrait to landscape after selecting each result, confirmed the original-script ending after reflow, returned to the opening while still in landscape, and verified the original folio and opening text again in portrait.
+iPhone 16 Pro imported 3 files with matching SHA-256
+iPad Pro 11-inch (M4) imported 3 files with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.epub

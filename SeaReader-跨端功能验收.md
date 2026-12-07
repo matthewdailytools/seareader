@@ -1095,7 +1095,7 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **RD-02／RD-04 Android 横排高亮定位。** 标注列表和学习卡片共用正文定位，在连续滚动时根据高亮的起始位置定位所在文字行。Android 14 模拟器在第 1 页下滚后，分别从 TXT 标注列表和 EPUB 学习卡片点按「前往原文」。两项均在第 4 页读区顶部显示目标高亮，分别为第 027 段与第 125 段；记录的页内 UTF-16 偏移为 302 与 750。两项「返回原位」均恢复原页内像素偏移。Android 8.0 和 15 原生回归通过。真机待验收。[TXT 跳转前](native/android/验收/2026-12-05/手机/txt-continuous-highlight-before.png)／[高亮](native/android/验收/2026-12-05/手机/txt-continuous-highlight-highlight.png)／[返回后](native/android/验收/2026-12-05/手机/txt-continuous-highlight-returned.png)，[EPUB 跳转前](native/android/验收/2026-12-05/手机/epub-continuous-highlight-before.png)／[高亮](native/android/验收/2026-12-05/手机/epub-continuous-highlight-highlight.png)／[返回后](native/android/验收/2026-12-05/手机/epub-continuous-highlight-returned.png)。
 
-**RD-02 iOS/iPadOS 日文竖排和阿拉伯文书内查找。** iPhone 16 Pro 单页和 iPad Pro M4 双页的 26.4 Release 模拟器各从系统文件入口导入日文竖排 EPUB、阿拉伯文 TXT 和 EPUB，核对原件哈希。在原生查找框粘贴各自末句，点选结果后核对目标页正文，再返回原页并确认开篇仍可见。六组均通过。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+**RD-02 iOS/iPadOS 日文竖排和阿拉伯文书内查找。** iPhone 16 Pro 单页和 iPad Pro M4 双页的 26.4 Release 模拟器各从系统文件入口导入日文竖排 EPUB、阿拉伯文 TXT 和 EPUB，核对原件哈希。在原生查找框粘贴各自末句，点选结果后核对目标页正文，再返回原页并确认开篇仍可见。扩展用例在命中后转横屏，核对重排后仍见末句，在横屏返回，再转回竖屏核对原页和开篇。两端各三份样书均通过。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 
 **RD-02 Android 日文竖排和阿拉伯文书内查找。** Android 8.0 和 15 Release 模拟器用原生查找输入框输入日文竖排 EPUB 及阿拉伯文 TXT／EPUB 各自的原文末句，点开命中并核对读区文字。点「返回原位」恢复原章内容、页码及保存的原文偏移。两台同轮各通过十二份共享样书。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)
 
