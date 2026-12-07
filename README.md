@@ -41,6 +41,8 @@ Android 另可用 `--theme-accessibility-only` 在同一次原生仪器测试中
 
 Android 可用 `--vertical-reflow-only` 验证竖排 EPUB 在增大阅读字号和缩窄窗口时重新分页，逐页核对原文和原文锚点，并检查竖排缩略图、脚注及插图。
 
+Android 可用 `--large-txt-index-only` 复验两份约 14 MiB TXT 的前六页、完整索引和末段定位。用 `--device api26` 在 Android 8.0 模拟器复跑。输出记录的是文档引擎耗时，首屏绘制另行验收。
+
 已安装 Android 35 的 Google APIs 16 KB 页大小镜像（`google_apis_ps16k`）时，可传入 `--device phone16k`。脚本先核对模拟器实际报告的页大小为 16,384 字节，再安装候选包并执行所选验收。
 
 使用 `--cold-only --upgrade-from <旧版未签名APK>` 可验证覆盖安装后续读。脚本默认在临时目录构建当前 Release APK，也可用 `--apk` 指定已构建的新包。两个 APK 使用同一测试证书，升级后核对 APK 哈希、末页和原文。

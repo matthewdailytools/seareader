@@ -1135,3 +1135,19 @@ PASS: rtl measured EPUB 31 → 67 → 101 screen pages, canonical 9:442, both co
 INSTRUMENTATION_CODE: -1
 PASS: ltr measured EPUB 31 → 67 → 101 screen pages, canonical 9:442, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor, painted source-section fallback and measured recovery
 INSTRUMENTATION_CODE: -1
+
+=== Android Release 14 MiB TXT index, 2026-12-08 ===
+Checkout e67e56a with the new isolated index test mode.
+Command: python3 -B native/tests/verify_android_multilingual.py --large-txt-index-only --device <api26|tablet>
+The host JBR 17.0.7 crashed during Release lint on the first attempt. Retried with JAVA_TOOL_OPTIONS=-XX:-TieredCompilation and built Release with lint enabled.
+Engine-only timing from NativeDocument.open through index publication. Both cases require stable initial six page texts, more than 10,000 final pages, an exact last-page source offset and final END text. The multiline sample additionally requires both chapter titles and a matching last chapter destination.
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing api26 android-26
+TXT 14 MiB multiline=true: prefix 87 ms, stable index 148 ms
+TXT 14 MiB multiline=false: prefix 68 ms, stable index 94 ms
+INSTRUMENTATION_CODE: -1
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing tablet android-34
+TXT 14 MiB multiline=true: prefix 102 ms, stable index 218 ms
+TXT 14 MiB multiline=false: prefix 81 ms, stable index 122 ms
+INSTRUMENTATION_CODE: -1

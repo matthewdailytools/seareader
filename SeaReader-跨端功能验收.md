@@ -1747,3 +1747,7 @@ Android 14 Pixel Tablet 和 Android 8.0 Pixel 2 的 Release 模拟器各用两�
 ### FMT-02b Android 竖排极窄窗口的截图渲染复验（2026-12-08）
 
 在前一轮 48 dp 原文分段降级用例中补充实际截图采样。Android 14 平板和 Android 8.0 手机模拟器各用两种书脊方向，读取当前正文颜色，并在屏幕截图的可见 WebView 区域核对该颜色的像素。四组都有正文颜色的实际绘制，原文分段、锚点和恢复宽度后的重新分页断言也均通过。该检查证明窄窗内有实际正文像素，逐字形质量和实体设备分屏仍待另验。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### FMT-01a Android 当前 Release 大 TXT 索引复验（2026-12-08）
+
+Android 8.0 Pixel 2 和 Android 14 Pixel Tablet 模拟器各跑一份约 14 MiB 的分行 TXT 和单行 TXT。四组均先交付六页，完整索引发布后前六页正文保持一致，末页原文偏移可准确反查到末页，末段均读到预设结束标记。两份分行用例也核对了首末章标题和末章跳转正文。Android 8.0 分行／单行首批页分别为 87／68 ms，完整索引为 148／94 ms。Android 14 首批页为 102／81 ms，完整索引为 218／122 ms。以上是单轮文档引擎耗时，首屏绘制和实体设备性能另待复验。可用 `--large-txt-index-only` 单独运行。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
