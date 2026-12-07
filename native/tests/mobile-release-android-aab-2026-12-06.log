@@ -296,3 +296,32 @@ PASS: 12 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
 PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
 INSTRUMENTATION_CODE: -1
+
+2026-12-07 Android 14 Pixel Tablet (API 34), current production Release source 9dce6b6
+Command: python3 -B native/tests/verify_android_multilingual.py --device tablet --bundle <Release AAB> --bundletool <bundletool 1.17.2>
+Release AAB SHA-256 0f2b526dfb32a6b331cdbb901b2222c141c9d5fe06b80a5f478fc07ee698d2fa
+INSTALLED_SPLIT base-master_2.apk 34a046417621e61e16aadaab727bf657525f6c5ceac35dc997ca1ad6e60c3fec
+INSTALLED_SPLIT base-arm64_v8a.apk bb8acbf9b488ad2cacf36bb8f88ee4ef1435ef76b48320649657e47aacbab2f2
+INSTALLED_SPLIT base-xhdpi.apk 1acfa05c809f45e64b9c99147e0f8b6c5309cfe468ae1c9c489a0faaa3ad2f0b
+PASS: short BIG5 TXT decoded and rendered exactly
+PASS: short GB18030 TXT decoded and rendered exactly
+PASS: Big5-HKSCS selected in Layout and rendered after reopening
+PASS: EUC-KR selected in Layout and rendered after reopening
+PASS: windows-1256 selected in Layout and rendered after reopening
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, left edge advances and right edge returns, restored original-script search marking and both return points across rotation
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, restored original-script search marking and both return points across rotation, jumped to folio using ٩ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, left edge advances and right edge returns, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 71ms handled=true; 2@1128,760 98ms handled=true; 2@1431,760 123ms handled=true; 2@1733,760 148ms handled=true; 1@2036,760 175ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۶ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
+INSTRUMENTATION_CODE: -1
+Harness exit code 0. Disposable build and AVD removed.
