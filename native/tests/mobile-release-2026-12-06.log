@@ -96,3 +96,9 @@ com.matthewdailytools.seareader.share arm64 iOS 18.0
 9cd0ad6d120739ecf5479d22f6d1aa5333945186aba41bd7c82e70782adb6443  native/ios/build/SeaReader-unsigned.ipa
 Verified 18 matching files in both unsigned archives, version 0.1.0 (1).
 The local unsigned device archives include the new TXT and EPUB exchange defaults and bounded keep-awake option. No Apple physical device was connected.
+
+2026-12-08 Android Release packages rebuilt from production source 0ac2ffd
+assembleRelease, bundleRelease, and lintRelease succeeded; 0 errors and 114 warnings. ZIP integrity and APK 16 KB alignment passed.
+ecf44df853d064c853cec6f1d93a2db0d7cc3f1d1998dd0dcb97da11a9c09502 native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+3f72df5d67c11103a933a278ecb47a4bffa90481daa0fac27bd6825c1a132a9e native/android/app/build/outputs/bundle/release/app-release.aab
+Android 8.0 and 15 APK and Android 14 AAB split simulators: 36 of 36 multilingual reader sessions passed.
