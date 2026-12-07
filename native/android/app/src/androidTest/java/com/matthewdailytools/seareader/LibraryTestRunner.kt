@@ -5318,7 +5318,7 @@ class LibraryTestRunner : Instrumentation() {
                 searchMatches = listOf(TextHighlight(0, number + 1, number + 2, "2")))
             check("class=\"mark\">1</span><span data-source=\"${number + 1}\" class=\"search\">2</span>" in selected)
             check("港口图 &amp; 潮汐" in view)
-            check("a { color:#ffdaa6; text-decoration:underline; }" in view)
+            check("--link:#ffdaa6;" in view && "a { color:var(--link); text-decoration:underline; }" in view)
         }
         verifyVerticalPaginationCompatibility(folder)
     }

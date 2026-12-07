@@ -1665,3 +1665,7 @@ Android 8.0 Pixel 2 的 Release APK 另通过四份原文方向回归，覆盖�
 ### LIB-01／SYS-02 Android 14 平板最新系统文件导入与冷启动（2026-12-08）
 
 从 `a26616d` 构建 Release APK。Pixel Tablet（Android 14）经系统文件选择器逐本导入六语种十二份 TXT／EPUB，12／12 通过。逐本核对开篇，使用原生进度跳到末页，核对末段。随后强制结束进程，验证进程已停止并删除下载目录原件。冷启动书库后确认进程 ID 已变，每本书恢复测试前的末页页码及末段原文。日文竖排 EPUB 恢复单页第 10／10 页，阿拉伯文 EPUB 恢复第 9–10／10 页。[Release 实测](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### Android 15 当前原生通用回归（2026-12-08）
+
+使用含竖排换纸色修复的 Release APK，在 Pixel 6 模拟器运行通用仪器测试。首轮竖排链接色断言仍查找旧的内联值。更新后同时检查 CSS 颜色变量及链接规则。复跑通过，覆盖书库文件识别与去重、垂直排版和书内链接、固定页缩放、原文锚点、阅读设置、标注、PDF／CBZ／AZW4 OCR、RSS／OPDS 解析以及阅读目标和重读轮次。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

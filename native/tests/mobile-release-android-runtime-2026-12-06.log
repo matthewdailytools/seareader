@@ -995,3 +995,12 @@ COLD PASS ja-vertical.txt 13–14 / 14 ending=日本語の読み終わり。
 COLD PASS ja-vertical.epub 10 / 10 ending=日本語の読み終わり。
 COLD PASS ar-rtl.txt 13–14 / 14 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 9–10 / 10 ending=خاتمة سجل الميناء.
+
+
+=== Android 15 general native Release suite after paper update, 2026-12-08 ===
+Checkout a4572b9 with the vertical link palette assertion updated for the CSS variable. Production changes through a26616d.
+Command: python3 -B native/tests/verify_android_multilingual.py --device phone --native-only
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing phone android-35
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start
+INSTRUMENTATION_CODE: -1
