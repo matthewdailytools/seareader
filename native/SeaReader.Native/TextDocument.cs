@@ -344,11 +344,17 @@ public sealed class TextDocument
             inferPlainParagraphDirection: true);
     }
 
-    private static Encoding ResolveEncoding(string name) => name.ToLowerInvariant() switch
+    internal static string NormalizeEncodingName(string name) => name.ToLowerInvariant() switch
+    {
+        "big-5" or "cp950" or "windows-950" => "big5",
+        _ => name
+    };
+
+    private static Encoding ResolveEncoding(string name) => NormalizeEncodingName(name).ToLowerInvariant() switch
     {
         "utf-16le" => Encoding.Unicode,
         "utf-16be" => Encoding.BigEndianUnicode,
-        _ => Encoding.GetEncoding(name),
+        _ => Encoding.GetEncoding(NormalizeEncodingName(name)),
     };
 
     private static int FindSplit(string text, int start)

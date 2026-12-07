@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -81,6 +82,37 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(text.EncodingName == encoding && text.Text == marker,
                     $"Short {encoding} TXT automatically resolves to its exact original text.");
                 await CheckPainted(Named<RichTextBox>(reader, "TextList"), marker, $"short {encoding} TXT", rightToLeft: false);
+            }
+            finally
+            {
+                await CloseReader(reader);
+            }
+        }
+
+        foreach (var alias in new[] { "Big-5", "CP950", "Windows-950" })
+        {
+            var restored = new LibraryStore(Path.Combine(scratch, $"big5-alias-{alias}"));
+            await restored.InitializeAsync();
+            var book = await restored.ImportAsync(Path.Combine(scratch, "short-big5.txt"));
+            var export = (Task)Call(restored, "GetReadingDataExportAsync", CancellationToken.None)!;
+            await export;
+            var exchange = JsonSerializer.SerializeToNode(Read<object>(export, "Result"), JsonSerializerOptions.Web)!.AsObject();
+            var anchor = JsonSerializer.Serialize(new { offset = 2, encoding = alias });
+            exchange["readingPositions"] = new JsonArray(new JsonObject { ["bookId"] = book.Id, ["position"] = anchor });
+            var path = Path.Combine(scratch, $"big5-alias-{alias}.json");
+            await File.WriteAllTextAsync(path, exchange.ToJsonString());
+            var decoder = typeof(MainWindow).Assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
+            var read = (Task)decoder.GetMethod("ReadJsonAsync", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(null, [path, CancellationToken.None])!;
+            await read;
+            await (Task)Call(restored, "RestoreReadingDataAsync", Read<object>(read, "Result"), CancellationToken.None)!;
+            Require(await restored.GetPositionAsync(book.Id) == anchor, $"Big5 alias {alias} retains the imported UTF-16 anchor.");
+            var reader = MakeReader(book, restored);
+            try
+            {
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)! &&
+                    Read<TextDocument>(reader, "text") is { EncodingName: "big5", Text: "臺灣圖書館舊藏書目。" },
+                    $"Big5 alias {alias} opens the exact original TXT through the saved position.");
             }
             finally
             {

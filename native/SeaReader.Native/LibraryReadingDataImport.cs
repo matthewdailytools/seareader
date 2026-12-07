@@ -203,6 +203,7 @@ internal static class LibraryReadingDataImport
     private static bool ValidEncoding(string? name)
     {
         if (name is not { Length: > 0 and <= 128 } || name.AsSpan().Contains('\0')) return false;
+        name = TextDocument.NormalizeEncodingName(name);
         if (name.Equals("utf-16le", StringComparison.OrdinalIgnoreCase) || name.Equals("utf-16be", StringComparison.OrdinalIgnoreCase)) return true;
         try
         {

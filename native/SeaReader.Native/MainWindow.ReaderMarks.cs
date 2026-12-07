@@ -176,7 +176,7 @@ internal readonly record struct TextReaderMark(int Start, int End, AnnotationHig
     internal AnnotationEntry? Entry { get; init; }
 
     internal bool CanDraw(TextDocument document) => End <= document.Text.Length &&
-        (Encoding == null || string.Equals(Encoding, document.EncodingName, StringComparison.OrdinalIgnoreCase) ||
+        (Encoding == null || string.Equals(TextDocument.NormalizeEncodingName(Encoding), document.EncodingName, StringComparison.OrdinalIgnoreCase) ||
         Quotation.Length == End - Start && document.Text.AsSpan(Start, End - Start).SequenceEqual(Quotation.AsSpan()));
 }
 
