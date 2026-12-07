@@ -87,3 +87,12 @@ Android 8.0 and 15 native Release instrumentation passed on the same APK. Reader
 assembleRelease, bundleRelease and lintRelease succeeded. Lint: 0 errors, 113 warnings. APK and AAB ZIP checks passed, APK 16 KB alignment passed.
 22106d5518d73a4014ea2760862bcc272484ad03f72fc49e59bfa3b62ffad669 native/android/app/build/outputs/apk/release/app-release-unsigned.apk
 cb3cca194338bd6c9150047abdd523db7b40dfea911f70519c4e6049d76019a5 native/android/app/build/outputs/bundle/release/app-release.aab
+
+2026-12-08 iPhone and iPad device candidates rebuilt from production source 0ac2ffd
+Command: native/ios/build-ios.sh
+com.matthewdailytools.seareader arm64 iOS 18.0
+com.matthewdailytools.seareader.share arm64 iOS 18.0
+0a161705885f76ce20348ed08dee78f200cc6d073c397b964b5b79e77a60c9bb  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+9cd0ad6d120739ecf5479d22f6d1aa5333945186aba41bd7c82e70782adb6443  native/ios/build/SeaReader-unsigned.ipa
+Verified 18 matching files in both unsigned archives, version 0.1.0 (1).
+The local unsigned device archives include the new TXT and EPUB exchange defaults and bounded keep-awake option. No Apple physical device was connected.
