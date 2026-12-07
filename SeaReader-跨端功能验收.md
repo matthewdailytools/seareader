@@ -37,7 +37,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | SYS-01 | 中英日静态和动态文案、错误消息、键盘或触屏焦点、系统读屏。桌面测试全屏进出和窗口管理；移动端测试系统返回及平板分屏。 | 部分 | 部分 | 部分 | 部分 |
 | SYS-02 | 设置持久化；阅读数据可导出和恢复，失败可提示且保护已有数据；重启后恢复书库与阅读位置。 | 部分 | 部分 | 部分 | 部分 |
 
-### 四端十二份多语言样书验收汇总（2026-12-07）
+### 四端十二份多语言样书验收汇总（2026-12-08）
 
 四端实际运行原生阅读器，使用同一脚本生成简体中文、英语、韩文、繁体中文、日文和阿拉伯文各一份 TXT 和一份 EPUB。繁体中文旧编码用 Big5 TXT 验证，同语种 EPUB 内文为 UTF-8。日文 TXT 验证横排，日文 EPUB 验证右起竖排、注音及直排数字。阿拉伯文样书包含从右往左的正文、拉丁字母和数字，EPUB 另声明右起翻页方向。[样书生成脚本](native/tests/FormatFeed/multilingual_fixtures.py)
 
@@ -45,7 +45,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `60a98f6`。[Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/47820761599/job/146634360723) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `b27c737`。同一日志另有当前混排和竖排专项、158 项冒烟及较早 Debug 记录。[Release 窗口日志](native/macos/验收/2026-12-06/multilingual-current-macos.log#L66) |
-| iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、第二章、末段及结束进程后同页重开。两台设备各通过 TXT／EPUB 选字高亮、重开与删除。 | 合入每本 EPUB 阅读模式交换后的生产源码 `9dce6b6`。两端安装的可执行文件均匹配本轮 arm64 模拟器构建，SHA-256 `5bf1a51f…`。另有 iPhone 与 iPad 26.4 的实时深浅色及独立纸色专项。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) |
+| iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、第二章、末段及结束进程后同页重开。两台设备各通过 TXT／EPUB 选字高亮、重开与删除。 | 合入 TXT／EPUB 默认模式交换后的生产源码 `0ac2ffd`。两端安装的可执行文件均匹配本轮 arm64 模拟器构建，SHA-256 `c299bcb3…`。另有 iPhone 与 iPad 26.4 的实时深浅色及独立纸色专项。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) |
 | Android 8.0／15 手机及 14 平板原生 Release 模拟器 | 三种环境各 12／12。核对正反翻页、末段、重开、手动改码后原文位置，以及日文和阿拉伯文旋转后的搜索和返回。Android 14 平板安装实际 AAB 拆分包，另通过固定版右起跨页。 | 合入 TXT／EPUB 默认模式交换后的生产源码 `0ac2ffd`。签名前 APK SHA-256 `ecf44df8…`、AAB SHA-256 `3f72df5d…`。三台模拟器均使用测试签名。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log) |
 
 **真机缺口。** 当前没有已连接的 iPhone、iPad 或 Android 实体设备。实体设备需核对系统导入、冷启动、手势、读屏及平板分屏。另需验证正式签名分发包的安装。上表记录的是实际完成的桌面和模拟器测试。四端父项的其余条件按本清单逐项跟踪。
