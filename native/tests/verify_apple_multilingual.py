@@ -174,6 +174,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "study-cards": "testEPUBStudyCardsAcrossLayouts",
         "large-text": "testLargeTextReading",
         "search": "testOriginalScriptSearch",
+        "system-split": "testOriginalScriptSystemSplit",
         "appearance": "testMultilingualReaderFollowsPersistedLibraryAppearance",
         "system-theme": "testMultilingualReaderRespondsToSystemAppearance",
         "stored-epub-flow": "testStoredEPUBFlowControlsNativeReader",
@@ -217,6 +218,11 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "reading-display":
         if "APPLE_MULTILINGUAL_READING_DISPLAY_PASS" not in output:
             raise RuntimeError(f"{label} did not verify the persisted reading display setting")
+        return
+    if mode == "system-split":
+        passed = re.findall(r"^APPLE_MULTILINGUAL_SPLIT_PASS (\S+) width=\d+/\d+/\d+$", output, re.MULTILINE)
+        if sorted(passed) != sorted(sample.name for sample in samples):
+            raise RuntimeError(f"{label} did not preserve both chapter anchors during system Split View")
         return
     if mode in ("stored-epub-flow", "epub-default", "txt-default"):
         if "APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS" not in output:
@@ -322,11 +328,15 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "txt-default", "reading-display"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "txt-default", "reading-display", "system-split"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
+    if args.mode == "system-split":
+        if args.device == "iphone":
+            parser.error("--system-split-only requires an iPad")
+        selection = ["ipad"]
     runtimes = args.runtime or ["com.apple.CoreSimulator.SimRuntime.iOS-18-1"]
 
     with tempfile.TemporaryDirectory(prefix="seareader-apple-multilingual-") as directory:
@@ -337,7 +347,7 @@ def main():
             raise RuntimeError("Unexpected number of multilingual sample files")
         if args.replace_from_ref:
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
-        if args.mode in ("appearance", "system-theme"):
+        if args.mode in ("appearance", "system-theme", "system-split"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("stored-epub-flow", "epub-default", "reading-display"):
             samples = [fixtures / "en.epub"]

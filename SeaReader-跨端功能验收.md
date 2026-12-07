@@ -1599,3 +1599,7 @@ Android 通过 Windows v1 的 `epub-reading-mode` 交换流式 EPUB 的默认阅
 ### SYS-02 移动端 TXT 默认阅读模式交换（2026-12-08）
 
 Android 和 iOS／iPadOS 读取 Windows v1 的 `txt-reading-mode`。TXT 使用已保存的格式级模式，无设置时沿用通用布局。用户可以从 TXT 排版面板修改已存在的 TXT 模式，通用布局与 EPUB 设置保持各自的值。Android 15 Release 仪器测试核对导入后实际显示连续正文、修改为单页及重新导出。iPhone 16 Pro 与 iPad Pro M4 的 18.1 Release 界面测试用同一英文 TXT 样书核对连续滚动、重开及单页。iOS Windows v1 交换 XCTest 另验证导入、无效值、本机设置优先及重新导出。[Android 实测](native/tests/mobile-release-android-runtime-2026-12-06.log) · [Apple 实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### RD-02 iPadOS 日文竖排 EPUB 与阿拉伯文 TXT 系统分屏（2026-12-08）
+
+iPad Pro 11 英寸（M4）、iPadOS 18.1 Release 模拟器通过原生多任务菜单与 Safari 并排，再恢复全屏。窗口宽度为 834→504→834 pt。日文竖排 EPUB 三个阶段均可见第二章开篇。阿拉伯文 RTL TXT 在窄窗重新分页，第二章标题仍在正文页尾，开篇句移至后页。恢复全屏后同一开篇句再次可见。验收比对正文节点和阅读进度栏，实体设备仍待实测。[复测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)

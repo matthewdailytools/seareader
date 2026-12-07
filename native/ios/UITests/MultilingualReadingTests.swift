@@ -7,6 +7,7 @@ final class MultilingualReadingTests: XCTestCase {
         let title: String
         let headings: [String]
         let first: String
+        let second: String
         let last: String
     }
 
@@ -624,6 +625,11 @@ final class MultilingualReadingTests: XCTestCase {
         try checkReleaseReading(searchOnly: true)
     }
 
+    func testOriginalScriptSystemSplit() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        try checkReleaseReading(splitOnly: true)
+    }
+
     func testPrepareReadingForInPlaceUpdate() throws {
         try checkReleaseReading(updatePhase: "BEFORE")
     }
@@ -632,7 +638,7 @@ final class MultilingualReadingTests: XCTestCase {
         try checkReleaseReading(updatePhase: "AFTER")
     }
 
-    private func checkReleaseReading(searchOnly: Bool = false, updatePhase: String? = nil) throws {
+    private func checkReleaseReading(searchOnly: Bool = false, splitOnly: Bool = false, updatePhase: String? = nil) throws {
         continueAfterFailure = false
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"),
                                     "Run native/tests/verify_apple_multilingual.py to generate the samples.")
@@ -664,13 +670,14 @@ final class MultilingualReadingTests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 20), .completed, app.debugDescription)
             return status()
         }
-        func waitForMarker(_ marker: String) {
+        func waitForMarker(_ marker: String, textViewOnly: Bool = false) {
             let match = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker)
             let texts = app.descendants(matching: .any).matching(match)
             let visible = NSPredicate { _, _ in
                 let window = app.frame
                 return texts.allElementsBoundByIndex.contains {
-                    [.staticText, .textView].contains($0.elementType) && !$0.frame.isEmpty && window.intersects($0.frame)
+                    ($0.elementType == .textView || (!textViewOnly && $0.elementType == .staticText)) &&
+                        !$0.frame.isEmpty && window.intersects($0.frame)
                 }
             }
             let expectation = XCTNSPredicateExpectation(predicate: visible, object: nil)
@@ -736,10 +743,47 @@ final class MultilingualReadingTests: XCTestCase {
             tap(app.buttons["前往"].firstMatch)
         }
 
+        func checkSystemSplit(marker: String, filename: String, chapter: String) {
+            let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+            let width = app.frame.width
+            func chooseMultitasking(_ label: String) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+                    .withOffset(CGVector(dx: 0, dy: 8)).tap()
+                let choice = app.buttons[label].firstMatch
+                if choice.waitForExistence(timeout: 3) { choice.tap() }
+                else { tap(home.buttons[label].firstMatch) }
+            }
+            func waitForWidth(_ matches: @escaping (CGFloat) -> Bool) {
+                let condition = NSPredicate { _, _ in matches(app.frame.width) }
+                XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: condition, object: nil)],
+                                             timeout: 20), .completed)
+            }
+
+            waitForMarker(marker)
+            chooseMultitasking("分屏浏览")
+            let safariIcon = home.icons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Safari")).firstMatch
+            XCTAssertTrue(safariIcon.waitForExistence(timeout: 15), home.debugDescription)
+            safariIcon.tap()
+            waitForWidth { $0 > 0 && $0 < width - 100 }
+            XCTAssertTrue(safari.exists)
+            let splitWidth = app.frame.width
+            _ = waitForStatus { $0.contains(chapter) && totalPages($0) != nil }
+            // A TXT heading can be the last line of the narrower page. Match the body, not the folio.
+            if filename.hasSuffix(".txt") { waitForMarker(chapter, textViewOnly: true) }
+            else { waitForMarker(marker) }
+            chooseMultitasking("全屏幕")
+            waitForWidth { abs($0 - width) < 2 }
+            _ = waitForStatus { $0.contains(chapter) && totalPages($0) != nil }
+            waitForMarker(marker)
+            print("APPLE_MULTILINGUAL_SPLIT_PASS \(filename) width=\(Int(width))/\(Int(splitWidth))/\(Int(app.frame.width))")
+        }
+
         for sample in samples {
             for format in ["txt", "epub"] {
                 let title = format == "txt" ? sample.name : sample.title
                 let filename = "\(sample.name).\(format)"
+                if splitOnly && !["ja-vertical.epub", "ar-rtl.txt"].contains(filename) { continue }
                 if searchOnly && !["ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub"].contains(filename) { continue }
                 if let updatePhase {
                     guard ["zh-hant-big5.txt", "ar-rtl.txt", "ja-vertical.epub"].contains(filename) else { continue }
@@ -848,6 +892,11 @@ final class MultilingualReadingTests: XCTestCase {
                 if closeDirectory.exists { closeDirectory.tap() }
                 _ = waitForStatus { $0.contains(chapterTitle) && totalPages($0) != nil }
                 waitForMarker(chapterTitle)
+                if splitOnly {
+                    checkSystemSplit(marker: sample.second, filename: filename, chapter: chapterTitle)
+                    tap(app.buttons["返回"].firstMatch)
+                    continue
+                }
                 tap(app.buttons["返回原位"].firstMatch)
                 _ = waitForStatus { $0 == origin }
                 waitForMarker(sample.first)

@@ -1556,3 +1556,12 @@ iPhone 16 Pro passed 12 reading sessions and both highlighting scenarios
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
 iPad Pro 11-inch (M4) passed 12 reading sessions and both highlighting scenarios
 Harness exit code 0. Simulator instances and temporary build removed.
+
+2026-12-08 iPadOS 18.1 Release, original-script EPUB and TXT with system Split View
+Command: python3 -B native/tests/verify_apple_multilingual.py --system-split-only
+iPad Pro 11-inch (M4) imported 2 files with matching SHA-256
+iPad Pro 11-inch (M4) installed candidate executable SHA-256 8eee8d6bf48ad1fb0c0bf407e57f32eb31689f1107c95604a70971b660a3d335
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SPLIT_PASS ja-vertical.epub width=834/504/834
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SPLIT_PASS ar-rtl.txt width=834/504/834
+Narrow RTL TXT preserved the chapter heading in the rendered TextView. The following sentence fell on the next page at 504 pt and was visible again at 834 pt.
+Harness exit code 0. The disposable simulator and build directory were removed.
