@@ -1759,3 +1759,11 @@ Android 8.0 Pixel 2 和 Android 14 Pixel Tablet 模拟器用中英混排、繁�
 ### FMT-01a Android 8.0 当前 Release 大 TXT 系统导入（2026-12-08）
 
 在 Android 8.0 Pixel 2 模拟器，通过系统文件选择器导入 14,680,085 字节的 UTF‑8 样书，含英文与繁体中文正文。从原生书库打开，确认第 1 页及完整页数，通过阅读工具的目录跳到末章，核对末页正文标记，再返回原位。进度为第 1／25,755 页 → 第 25,755／25,755 页 → 第 1／25,755 页。使用 `--device api26 --large-txt-import-only` 可复跑。首屏时间本轮未采样，实体设备复验仍待进行。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### FMT-01a Android 15 大 TXT 空白正文修复与冷启动续读（2026-12-08）
+
+Android 15 Pixel 6 模拟器通过系统文件选择器导入约 14 MiB 的中英混排 TXT 后，页码已经稳定，正文区域仍为空白。截图确认故障，系统无障碍日志显示正文控件宽度为零。大 TXT 的后台索引发布时会重建阅读区，原来的视口测量结果可能赶在新阅读区布局之前回调。现在等新阅读区获得有效尺寸后再放入正文页。
+
+修复后的 Release 在 Android 15 Pixel 6 和 Android 8.0 Pixel 2 模拟器均通过繁体中文开篇正文、目录跳到末章、返回第 1 页和删除下载原件后的冷启动续读。两台设备分别用新进程恢复到原来的第 17,560／17,560 页和第 25,755／25,755 页，末段标记仍可见。首屏耗时和真机表现另行验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+同一修复版还在 Android 14 Pixel Tablet 复验两种书脊方向的竖排 EPUB，两组均通过字号和宽度重排、原文位置恢复以及极窄窗口回退和截图正文绘制检查。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

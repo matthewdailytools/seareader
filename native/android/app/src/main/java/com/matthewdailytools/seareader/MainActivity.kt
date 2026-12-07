@@ -3737,6 +3737,9 @@ class MainActivity : Activity() {
             }
             showMeasuredText = update@ { direction ->
                 if (readerBody !== body || document !== doc) return@update
+                // A previous viewport's pagination can publish before this replacement view is laid out.
+                // The layout listener renders once this body can give its page leaves a nonzero width.
+                if (body.width <= 0 || body.height <= 0) return@update
                 val pages = screenTextPages(doc)
                 val visible = pages?.let { measuredVisible(it, layout) } ?: IntRange.EMPTY
                 waiting.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE

@@ -1173,3 +1173,26 @@ Host JBR 17.0.7 with JAVA_TOOL_OPTIONS=-XX:-TieredCompilation, Release lint enab
 Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
 Testing api26 android-26
 LARGE TXT IMPORT PASS 14680085 bytes 1 / 25755 → 25755 / 25755 → 1 / 25755
+
+=== Android Release 14 MiB TXT cold reopen after deleting the download, 2026-12-08 ===
+Checkout 227dfed with the extended large TXT import test.
+Command: python3 -B native/tests/verify_android_multilingual.py --large-txt-import-only --device <api26|phone>
+Host JBR 17.0.7 with JAVA_TOOL_OPTIONS=-XX:-TieredCompilation, Release lint enabled.
+Verified Traditional Chinese body text at the first folio and the final marker at the last folio. Deleted the imported source from Downloads, verified the app process stopped, then reopened the library copy in a new process.
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing api26 android-26
+LARGE TXT IMPORT PASS 14680085 bytes 1 / 25755 → 25755 / 25755 → 1 / 25755; cold reopen 25755 / 25755
+Testing phone android-35 with baseline APK b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+FAIL before fix: folio 1 / 17560 and chapter label were visible, but the paper area was blank in a device screenshot. Android logged the text view as invisible, with zero horizontal extent.
+Fix: defer adding measured page leaves to a replacement reader body until the body has nonzero laid-out bounds.
+Release APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9
+Testing phone android-35
+LARGE TXT IMPORT PASS 14680085 bytes 1 / 17560 → 17560 / 17560 → 1 / 17560; cold reopen 17560 / 17560
+Testing api26 android-26 with the same fixed Release APK
+LARGE TXT IMPORT PASS 14680085 bytes 1 / 25755 → 25755 / 25755 → 1 / 25755; cold reopen 25755 / 25755
+Command: python3 -B native/tests/verify_android_multilingual.py --device tablet --vertical-reflow-only
+Testing tablet android-34 with the same fixed Release APK
+PASS: rtl measured EPUB 11 → 18 → 23 screen pages, canonical 9:607, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor, painted source-section fallback and measured recovery
+INSTRUMENTATION_CODE: -1
+PASS: ltr measured EPUB 11 → 18 → 23 screen pages, canonical 9:607, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor, painted source-section fallback and measured recovery
+INSTRUMENTATION_CODE: -1
