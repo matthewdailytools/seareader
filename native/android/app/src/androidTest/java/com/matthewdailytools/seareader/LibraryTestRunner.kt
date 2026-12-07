@@ -1957,7 +1957,7 @@ class LibraryTestRunner : Instrumentation() {
                 val name = sample.getString("name")
                 if (horizontalSelection && extension != (if (name == "en") "txt" else "epub")) continue
                 val result = runCatching {
-                    val reading = verifyMultilingualReader(sample, extension)
+                    val reading = verifyMultilingualReader(sample, extension, verifySearch = selector == "all")
                     if (directionVariants) {
                         verifyVerticalSelectionAtPageEdge(name, sample.getString("epub_writing"), forwardOnLeft = false)
                         "$reading, selection dismissed before page turn"
@@ -2474,7 +2474,27 @@ class LibraryTestRunner : Instrumentation() {
         return ", OS-injected RTL with trace [$trace]"
     }
 
-    private fun verifyMultilingualReader(sample: JSONObject, extension: String): String {
+    private fun findMultilingualEnding(activity: Activity, term: String, verifyVisibleResult: () -> Unit) {
+        val find = activity.getString(R.string.find)
+        val visibleFind = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(find)
+            ?.firstOrNull { it.isVisibleToUser && it.isClickable && it.contentDescription?.toString() == find }
+        if (visibleFind == null) clickMultilingualControl(activity, R.string.reading_tools)
+        clickMultilingualControl(activity, R.string.find)
+        waitForAccessibilityNode(activity.getString(R.string.find_in_book)) { it.text != null }
+        val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+        check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, term)
+        }))
+        clickAccessibilityNode(find)
+        val excerpt = waitForAccessibilityNode(term) { it.isVisibleToUser && it.text?.contains(term) == true }
+        var result: AccessibilityNodeInfo? = excerpt
+        while (result != null && !result.isClickable) result = result.parent
+        check(result?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+        verifyVisibleResult()
+        clickMultilingualControl(activity, R.string.return_to_origin)
+    }
+
+    private fun verifyMultilingualReader(sample: JSONObject, extension: String, verifySearch: Boolean): String {
         val epub = extension == "epub"
         val name = sample.getString("name")
         val asset = "multilingual/$name.$extension"
@@ -2614,11 +2634,22 @@ class LibraryTestRunner : Instrumentation() {
                             multilingualFolio(reopened, savedFolio)
                             val returned = active()
                             check(returned.page == saved.page && returned.sourceOffset == saved.sourceOffset)
+                            val search = if (verifySearch && (vertical || arabic)) {
+                                findMultilingualEnding(reopened, last) {
+                                    if (vertical) multilingualVertical(reopened, last, verifyAnnotations = false, writing = writing)
+                                    else multilingualText(reopened, last)
+                                }
+                                multilingualFolio(reopened, savedFolio, after = "returning from search")
+                                val restoredFromSearch = active()
+                                check(restoredFromSearch.page == saved.page && restoredFromSearch.sourceOffset == saved.sourceOffset)
+                                show(reopened, chapterMarker)
+                                ", found original-script ending and restored source after search"
+                            } else ""
                             val direction = if (vertical) "vertical ruby/upright" else if (arabic) "RTL with embedded Latin" else "horizontal"
                             val keyboard = if (requireFolioKeyboard) ", opened and dismissed system keypad" else ""
                             report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${resumed.second}, rendered ending and returned to source$keyboard" +
                                 (if (explicitBig5) ", manual GB18030→Big5 preserved source offset ${saved.sourceOffset}" else "") +
-                                alignment + edgeTap + swipe
+                                alignment + edgeTap + swipe + search
                         } finally {
                             runOnMainSync { reopened.finish() }
                             waitForIdleSync()

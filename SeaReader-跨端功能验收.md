@@ -1095,6 +1095,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **RD-02／RD-04 Android 横排高亮定位。** 标注列表和学习卡片共用正文定位，在连续滚动时根据高亮的起始位置定位所在文字行。Android 14 模拟器在第 1 页下滚后，分别从 TXT 标注列表和 EPUB 学习卡片点按「前往原文」。两项均在第 4 页读区顶部显示目标高亮，分别为第 027 段与第 125 段；记录的页内 UTF-16 偏移为 302 与 750。两项「返回原位」均恢复原页内像素偏移。Android 8.0 和 15 原生回归通过。真机待验收。[TXT 跳转前](native/android/验收/2026-12-05/手机/txt-continuous-highlight-before.png)／[高亮](native/android/验收/2026-12-05/手机/txt-continuous-highlight-highlight.png)／[返回后](native/android/验收/2026-12-05/手机/txt-continuous-highlight-returned.png)，[EPUB 跳转前](native/android/验收/2026-12-05/手机/epub-continuous-highlight-before.png)／[高亮](native/android/验收/2026-12-05/手机/epub-continuous-highlight-highlight.png)／[返回后](native/android/验收/2026-12-05/手机/epub-continuous-highlight-returned.png)。
 
+**RD-02 Android 日文竖排和阿拉伯文书内查找。** Android 8.0 和 15 Release 模拟器用原生查找输入框输入日文竖排 EPUB 及阿拉伯文 TXT／EPUB 各自的原文末句，点开命中并核对读区文字。点「返回原位」恢复原章内容、页码及保存的原文偏移。两台同轮各通过十二份共享样书。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
 **RD-02 Android 正文搜索结果标记。** TXT 和流式 EPUB 从查找结果跳转时，用临时着色和下划线标出匹配文字。跨页命中保留每页准确范围。单页翻到同一命中的下一页时保留标记，翻离命中范围时清除。竖排 EPUB 将搜索标记与用户保存的高亮分别渲染。返回原位清除新命中，若原位置已有搜索标记则一并恢复。临时状态在本次阅读内有效。API 26、34、35 通过跨页 Unicode 片段、竖排合排与高亮并存测试，并实际打开 TXT 查找、选择命中、核对原生 TextView 分别标记第一页的 Beac 和第二页的 on，翻到第三页清除，返回原位后保持清除。Release 构建和 lint 通过。
 
 **RD-02 iOS/iPadOS 正文搜索结果标记。** TXT 和流式 EPUB 的书内查找保留匹配的章节和 UTF-16 范围。选中一条结果后，原生可选文本与竖排 WebKit 都标出已选命中，按当前页或插图后的正文块裁剪。 从书库重开无内嵌书名的 TXT 时，查找结果的章标题沿用书库保存的书名。 iPhone 与 iPad 模拟器点按重开并查找，确认结果行显示书名。单页翻到同一命中的下一页时保留标记，翻离命中范围时清除。搜索标记不写入书库。返回原位恢复上一条临时标记。iPhone 和 iPad 各通过 85 项书库及布局测试、各跳过 1 项，核对跨页 Unicode 范围、原生富文本属性、竖排与已保存高亮并存和历史记录。iPhone 16 Pro 与 iPad Pro 的 iOS 18.1 模拟器均通过 XCUITest 点按查找结果、逐页翻阅及返回原位。测试构建通过可访问性读取 UITextView 的实际下划线范围，验证两页分别标记 Beac 和 on，第三页与返回原位后均无标记。真机待验证。
