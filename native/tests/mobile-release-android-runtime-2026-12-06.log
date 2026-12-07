@@ -513,3 +513,18 @@ PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, 
 PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, found original-script ending and restored source after search
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 72ms handled=true; 2@478,1194 98ms handled=true; 2@601,1194 130ms handled=true; 2@725,1194 158ms handled=true; 1@849,1194 183ms handled=true], found original-script ending and restored source after search
 PASS: 12 multilingual TXT and EPUB reader sessions
+
+2026-12-07 Android original-script search and return across rotation
+After choosing the Japanese or Arabic ending, rotated from the original orientation, verified the ending again, used Return while rotated, and restored the original orientation. Confirmed the original chapter text, displayed folio and stored source offset.
+Release APK SHA-256 26a4cb0fa2db5c768fd9f6547314663be5474e57ea76ddf8b121ed3fd2a5ba58
+Testing api26 android-26
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, left edge advances and right edge returns, found original-script ending and restored source after search and rotation
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, found original-script ending and restored source after search and rotation
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 29ms handled=true; 2@478,923 55ms handled=true; 2@601,923 84ms handled=true; 2@725,923 112ms handled=true; 1@849,923 139ms handled=true], found original-script ending and restored source after search and rotation
+PASS: 12 multilingual TXT and EPUB reader sessions
+Release APK SHA-256 26a4cb0fa2db5c768fd9f6547314663be5474e57ea76ddf8b121ed3fd2a5ba58
+Testing phone android-35
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, left edge advances and right edge returns, found original-script ending and restored source after search and rotation
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, found original-script ending and restored source after search and rotation
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 65ms handled=true; 2@478,1194 91ms handled=true; 2@601,1194 116ms handled=true; 2@725,1194 141ms handled=true; 1@849,1194 166ms handled=true], found original-script ending and restored source after search and rotation
+PASS: 12 multilingual TXT and EPUB reader sessions

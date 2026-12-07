@@ -2474,7 +2474,7 @@ class LibraryTestRunner : Instrumentation() {
         return ", OS-injected RTL with trace [$trace]"
     }
 
-    private fun findMultilingualEnding(activity: Activity, term: String, verifyVisibleResult: () -> Unit) {
+    private fun findMultilingualEnding(activity: Activity, term: String) {
         val find = activity.getString(R.string.find)
         val visibleFind = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(find)
             ?.firstOrNull { it.isVisibleToUser && it.isClickable && it.contentDescription?.toString() == find }
@@ -2490,8 +2490,6 @@ class LibraryTestRunner : Instrumentation() {
         var result: AccessibilityNodeInfo? = excerpt
         while (result != null && !result.isClickable) result = result.parent
         check(result?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
-        verifyVisibleResult()
-        clickMultilingualControl(activity, R.string.return_to_origin)
     }
 
     private fun verifyMultilingualReader(sample: JSONObject, extension: String, verifySearch: Boolean): String {
@@ -2635,15 +2633,28 @@ class LibraryTestRunner : Instrumentation() {
                             val returned = active()
                             check(returned.page == saved.page && returned.sourceOffset == saved.sourceOffset)
                             val search = if (verifySearch && (vertical || arabic)) {
-                                findMultilingualEnding(reopened, last) {
-                                    if (vertical) multilingualVertical(reopened, last, verifyAnnotations = false, writing = writing)
-                                    else multilingualText(reopened, last)
+                                findMultilingualEnding(reopened, last)
+                                fun verifyEnding(owner: Activity) {
+                                    if (vertical) multilingualVertical(owner, last, verifyAnnotations = false, writing = writing)
+                                    else multilingualText(owner, last)
                                 }
-                                multilingualFolio(reopened, savedFolio, after = "returning from search")
-                                val restoredFromSearch = active()
-                                check(restoredFromSearch.page == saved.page && restoredFromSearch.sourceOffset == saved.sourceOffset)
-                                show(reopened, chapterMarker)
-                                ", found original-script ending and restored source after search"
+                                verifyEnding(reopened)
+                                val initialLandscape = reopened.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                                var reader = rotateReader(reopened, landscape = !initialLandscape)
+                                try {
+                                    verifyEnding(reader)
+                                    clickMultilingualControl(reader, R.string.return_to_origin)
+                                    show(reader, chapterMarker)
+                                    reader = rotateReader(reader, landscape = initialLandscape)
+                                    multilingualFolio(reader, savedFolio, after = "returning from search and rotating back")
+                                    val restoredFromSearch = active()
+                                    check(restoredFromSearch.page == saved.page && restoredFromSearch.sourceOffset == saved.sourceOffset)
+                                    show(reader, chapterMarker)
+                                } finally {
+                                    runOnMainSync { reader.finish() }
+                                    waitForIdleSync()
+                                }
+                                ", found original-script ending and restored source after search and rotation"
                             } else ""
                             val direction = if (vertical) "vertical ruby/upright" else if (arabic) "RTL with embedded Latin" else "horizontal"
                             val keyboard = if (requireFolioKeyboard) ", opened and dismissed system keypad" else ""
