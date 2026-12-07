@@ -305,12 +305,25 @@ public sealed class TextDocument
             var traditional = await ReadAsync(path, big5, detectBom: false, cancellationToken).ConfigureAwait(false);
             // Preserve the existing GB18030 reading when both byte sequences are plausible.
             // Big5 byte pairs can otherwise map to large runs of GB18030 private-use glyphs.
-            if (simplified is null || (PrivateUseCharacters(simplified.Text) >= 4 && PrivateUseCharacters(traditional.Text) == 0))
+            if (simplified is null) return traditional;
+            var privateGlyphs = PrivateUseCharacters(simplified.Text);
+            if (PrivateUseCharacters(traditional.Text) == 0 &&
+                (privateGlyphs >= 4 || privateGlyphs >= 2 && LooksLikeShortTraditionalChinese(traditional.Text)))
                 return traditional;
         }
         catch (DecoderFallbackException) { }
 
         return simplified ?? await ReadAsync(path, ResolveEncoding("gb18030"), detectBom: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool LooksLikeShortTraditionalChinese(string text)
+    {
+        const string traditional = "體臺灣舊碼圖書館開頁寫邊霧聲響歸這個為時來國會與於說對還聽見學門讀雲經請問處畫樂選種實語錄發動燈漁無當電氣轉進覺運達數現層觀";
+        const string punctuation = "，。！？、；：「」";
+        return text.Length < 24 &&
+            text.Count(character => character is >= '\u4e00' and <= '\u9fff') >= 8 &&
+            text.Any(punctuation.Contains) &&
+            text.Where(traditional.Contains).Distinct().Count() >= 3;
     }
 
     private static int PrivateUseCharacters(string text) => text.Count(character => character is >= '\ue000' and <= '\uf8ff');

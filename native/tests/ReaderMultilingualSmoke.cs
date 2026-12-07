@@ -63,6 +63,31 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         Console.WriteLine("PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.");
 
+        foreach (var (encoding, marker, hex) in new[]
+        {
+            ("big5", "臺灣圖書館舊藏書目。", "bb4fc657b9cfaed1c05dc2c2c2c3aed1a5d8a143"),
+            ("gb18030", "台湾图书馆旧藏书目。", "cca8cde5cdbccae9b9ddbec9b2d8cae9c4bfa1a3")
+        })
+        {
+            var path = Path.Combine(scratch, $"short-{encoding}.txt");
+            await File.WriteAllBytesAsync(path, Convert.FromHexString(hex));
+            var book = await store.ImportAsync(path);
+            var reader = MakeReader(book);
+            try
+            {
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!,
+                    $"Short {encoding} TXT opens in the packaged reader.");
+                var text = Read<TextDocument>(reader, "text");
+                Require(text.EncodingName == encoding && text.Text == marker,
+                    $"Short {encoding} TXT automatically resolves to its exact original text.");
+                await CheckPainted(Named<RichTextBox>(reader, "TextList"), marker, $"short {encoding} TXT", rightToLeft: false);
+            }
+            finally
+            {
+                await CloseReader(reader);
+            }
+        }
+
         await CheckMixedChapterDirection("ja-mixed-default.epub", verticalFirst: false);
         await CheckMixedChapterDirection("ja-mixed-vertical-first.epub", verticalFirst: true);
 
