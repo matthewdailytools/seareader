@@ -1154,3 +1154,13 @@ iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ja-vertical.epub pixels=36452/
 iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.txt pixels=29780/29780/0
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.epub pixels=13045/13045/0
 iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.epub pixels=29780/29705/0
+
+2026-12-07 iOS/iPadOS 26.4 Release two-step search history through rotation
+Found the ending, rotated, jumped to page 1, rotated back and returned twice. The first return restored the ending and its search mark. The second restored the opening folio and cleared the mark. Pixel counts are before rotation, after rotation, after first return and after second return.
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ja-vertical.epub pixels=15972/15972/15972/0
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.txt pixels=13045/13045/13045/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ja-vertical.epub pixels=36452/36452/36452/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.txt pixels=29780/29780/29780/0
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.epub pixels=13045/13045/13045/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.epub pixels=29780/29705/29780/0
+All four localized page number checks also passed.

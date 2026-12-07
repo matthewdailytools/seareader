@@ -522,15 +522,24 @@ final class MultilingualReadingTests: XCTestCase {
                     waitForMarker(sample.last)
                     let rotatedMark = try searchMarkPixels(around: sample.last, vertical: vertical)
                     XCTAssertGreaterThan(rotatedMark, 80, "Search match lost its visible mark after rotation")
-                    tap(app.buttons["返回原位"].firstMatch)
+                    try jump(to: "1")
                     waitForMarker(sample.first)
-                    let returned = try searchMarkPixels(around: sample.first, vertical: vertical)
-                    XCTAssertLessThan(returned, 80, "Returning to the opening left search color in the reader")
-                    print("APPLE_MULTILINGUAL_SEARCH_MARK_PASS \(filename) pixels=\(marked)/\(rotatedMark)/\(returned)")
-
                     rotate(.portrait)
                     _ = waitForStatus { $0 == origin }
                     waitForMarker(sample.first)
+
+                    tap(app.buttons["返回原位"].firstMatch)
+                    _ = waitForStatus { $0 != origin && totalPages($0) != nil }
+                    waitForMarker(sample.last)
+                    let historicalMark = try searchMarkPixels(around: sample.last, vertical: vertical)
+                    XCTAssertGreaterThan(historicalMark, 80, "Returning to the search result lost its visible mark")
+
+                    tap(app.buttons["返回原位"].firstMatch)
+                    _ = waitForStatus { $0 == origin }
+                    waitForMarker(sample.first)
+                    let returned = try searchMarkPixels(around: sample.first, vertical: vertical)
+                    XCTAssertLessThan(returned, 80, "Returning to the opening left search color in the reader")
+                    print("APPLE_MULTILINGUAL_SEARCH_MARK_PASS \(filename) pixels=\(marked)/\(rotatedMark)/\(historicalMark)/\(returned)")
                     print("APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS \(filename)")
                     if sample.name == "ar-rtl" {
                         let total = try XCTUnwrap(totalPages(origin))

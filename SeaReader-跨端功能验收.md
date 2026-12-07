@@ -1107,6 +1107,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **RD-02 iOS/iPadOS 正文搜索标记随旋转保留。** iPhone 16 Pro 和 iPad Pro M4 的 26.4 Release 模拟器各用日文竖排 EPUB、阿拉伯文 TXT／EPUB，在暖纸主题下取样实际正文截图。三份样书均在旋转前后检测到命中颜色，点「返回原位」后均为零。六组原文查找和旋转、四组原文数字跳页复跑通过。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 
+**RD-02 iOS/iPadOS 多级搜索返回历史。** iPhone 16 Pro 和 iPad Pro M4 的 26.4 Release 模拟器各用日文竖排 EPUB、阿拉伯文 TXT／EPUB，查找末句后转横屏、跳第 1 页并转回竖屏。第一次返回恢复末句和命中颜色，第二次恢复原页码和开篇，命中颜色像素为零。六组通过，阿拉伯-印度数字和波斯数字跳页另复跑四组通过。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
 **RD-02 iOS/iPadOS 正文搜索结果标记。** TXT 和流式 EPUB 的书内查找保留匹配的章节和 UTF-16 范围。选中一条结果后，原生可选文本与竖排 WebKit 都标出已选命中，按当前页或插图后的正文块裁剪。 从书库重开无内嵌书名的 TXT 时，查找结果的章标题沿用书库保存的书名。 iPhone 与 iPad 模拟器点按重开并查找，确认结果行显示书名。单页翻到同一命中的下一页时保留标记，翻离命中范围时清除。搜索标记不写入书库。返回原位恢复上一条临时标记。iPhone 和 iPad 各通过 85 项书库及布局测试、各跳过 1 项，核对跨页 Unicode 范围、原生富文本属性、竖排与已保存高亮并存和历史记录。iPhone 16 Pro 与 iPad Pro 的 iOS 18.1 模拟器均通过 XCUITest 点按查找结果、逐页翻阅及返回原位。测试构建通过可访问性读取 UITextView 的实际下划线范围，验证两页分别标记 Beac 和 on，第三页与返回原位后均无标记。真机待验证。
 
 **RD-02 Android 横排书内查找定位。** 查找结果保留命中词在所在页的 UTF-16 位置，连续滚动时用它定位到包含命中的一行。Android 14 模拟器从第 1 页内滚动位置查找 TXT 的第 027 段及可重排 EPUB 的第 125 段，点选后两段均出现在第 4 页读区顶部。读区记录的命中偏移分别为 302 和 750。两次「返回原位」均恢复第 1 页的原文位置及页内像素偏移。Android 8.0 与 15 原生回归通过，含横排、竖排命中与 OCR 回退。真机待验收。[TXT 命中](native/android/验收/2026-12-05/手机/txt-continuous-find-hit.png)／[跳转前](native/android/验收/2026-12-05/手机/txt-continuous-find-before.png)／[返回后](native/android/验收/2026-12-05/手机/txt-continuous-find-returned.png)，[EPUB 命中](native/android/验收/2026-12-05/手机/epub-continuous-find-hit.png)／[跳转前](native/android/验收/2026-12-05/手机/epub-continuous-find-before.png)／[返回后](native/android/验收/2026-12-05/手机/epub-continuous-find-returned.png)。
