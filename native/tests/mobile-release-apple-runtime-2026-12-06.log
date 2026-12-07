@@ -1101,3 +1101,9 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_LEGACY_ENCODING_PASS arabic-windows-125
 iPad Pro 11-inch (M4) persisted big5 and source anchor {'chapter': 0, 'offset': 3112}
 Apple UI automation confirmed both legacy samples reopened after process termination. The runner verified saved eucKR and windows1256 overrides.
 macOS arm64 shared parser: 158 smoke checks, including 15 encoding paths.
+
+2026-12-07 iOS/iPadOS device candidate with EUC-KR and Windows-1256.
+Release device build succeeded without signing. Both archives passed CRC and all 18 application files matched. The app and share extension are arm64, minimum iOS/iPadOS 18.0. Both new encoding names are present in the packaged English and Japanese resources.
+Source abdc692147b7c2e3dd70ad2f39b2620de565d85a
+2a8d5b0e283906fbae6b109aa9cb01a7137843f5268c1df5f32c608f1465b156  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+be28b15b80bcf99325ec20c1be0e24168cb29fbe482bcef1151d52d6d96b965b  native/ios/build/SeaReader-unsigned.ipa

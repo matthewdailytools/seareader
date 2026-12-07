@@ -484,3 +484,9 @@ Testing phone android-35
 PASS: EUC-KR selected in Layout and rendered after reopening
 PASS: windows-1256 selected in Layout and rendered after reopening
 PASS: 12 multilingual TXT and EPUB reader sessions
+
+2026-12-07 Android Release candidates with EUC-KR and Windows-1256.
+Both archives passed CRC. APK passed 16 KB zipalign, min SDK 26, target SDK 35, and listed all four configured ABIs. Release lint: 0 errors, 113 warnings. APK bytes match the Release APK tested on Android 8.0 and 15 above.
+Source abdc692147b7c2e3dd70ad2f39b2620de565d85a
+f8b2ae282f3646f9dbe1d2a6ed7aa82c6d47a8c7ca2cd73639f867191f7f1e35  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+b1630800c0e016395939a8e17146758e4b768a4a81cbcc4027751d44e2ce271b  native/android/app/build/outputs/bundle/release/app-release.aab
