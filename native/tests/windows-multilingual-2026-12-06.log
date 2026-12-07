@@ -66,3 +66,8 @@ Both Japanese mixed-layout EPUBs passed page-edge direction in both chapters and
 2026-12-07 Windows Release short Chinese encoding (c8bd5ef)
 GitHub Actions run 47755119820, job 146416595798, Windows Server 2025 private desktop.
 Short Big5 and GB18030 TXT both resolved automatically to their correct encoding and exact text. Both native reader windows rendered the expected Chinese glyphs. All 12 standard books and both mixed-chapter EPUBs passed.
+
+2026-12-07 Windows Release Big5 alias resume (41e1da3)
+Cross-build of Windows Release app and ReaderStartupSpreadSmoke passed with zero warnings and errors.
+GitHub Actions run 47757958556 attempt 1, job 146425529532: Arabic TXT closing marker decoded correctly but timed out waiting on visible glyph geometry before the alias checks.
+Same source attempt 2, job 146427185397: all 12 shared books passed, plus Big-5, CP950 and Windows-950. For each alias the production Windows v1 importer retained the same UTF-16 anchor, and opening the native reader from that position produced the exact Big5 original.
