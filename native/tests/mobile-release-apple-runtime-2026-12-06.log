@@ -1398,3 +1398,8 @@ com.matthewdailytools.seareader.share arm64 iOS 18.0
 a6ced0769c70793e2b985678147e2ec0da8c76ebcc24a9c72509811af4b709af  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 2bafcc56c52a7b9c8d734a1593dad3694534cedf13f29627b8b1cf808b8e4ab2  native/ios/build/SeaReader-unsigned.ipa
 Verified 18 matching files in both unsigned archives, version 0.1.0 (1).
+
+2026-12-07 iPadOS 18.1 Release stored EPUB flow in native reader
+python3 -B native/tests/verify_apple_multilingual.py --stored-epub-flow-only --device ipad
+The existing EPUB was imported over a system file URL and checked by SHA-256. The isolated library was seeded with the same per-book continuous choice set by the independently tested exchange path. The native reader scrolled on swipe despite the global spread preference, retained continuous in the Layout dialog after process restart, then changed to and persisted a per-book single-page selection.
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS swipe, reopen and single-page layout

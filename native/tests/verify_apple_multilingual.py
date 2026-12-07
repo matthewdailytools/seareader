@@ -147,6 +147,13 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "system-theme":
         sim("ui", device, "appearance", "light")
     import_samples(device, app, samples)
+    if mode == "stored-epub-flow":
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        index_file = shelf / "library.json"
+        index = json.loads(index_file.read_text())
+        book, = index["books"]
+        book["epubReadingLayout"] = "连续滚动"
+        index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
     log = work / f"{device}.log"
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
@@ -163,6 +170,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "search": "testOriginalScriptSearch",
         "appearance": "testMultilingualReaderFollowsPersistedLibraryAppearance",
         "system-theme": "testMultilingualReaderRespondsToSystemAppearance",
+        "stored-epub-flow": "testStoredEPUBFlowControlsNativeReader",
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
@@ -196,6 +204,14 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             book, = [row for row in json.loads((shelf / "library.json").read_text())["books"] if row["id"] == sample_id]
             if book.get("textEncodingOverride") != encoding:
                 raise RuntimeError(f"{label} did not persist the {encoding} override")
+        return
+    if mode == "stored-epub-flow":
+        if "APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS" not in output:
+            raise RuntimeError(f"{label} did not verify the native EPUB reading flow")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        book, = json.loads((shelf / "library.json").read_text())["books"]
+        if book.get("epubReadingLayout") != "单页":
+            raise RuntimeError(f"{label} did not persist the single-page choice for this book")
         return
     if mode == "system-theme":
         passes = re.findall(r"^APPLE_MULTILINGUAL_SYSTEM_THEME_PASS (\S+) (\S+) pixels=\d+$", output, re.MULTILINE)
@@ -293,7 +309,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "search", "appearance", "system-theme"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "search", "appearance", "system-theme", "stored-epub-flow"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()
@@ -310,6 +326,8 @@ def main():
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("appearance", "system-theme"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
+        if args.mode == "stored-epub-flow":
+            samples = [fixtures / "en.epub"]
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
         if args.mode == "highlights":

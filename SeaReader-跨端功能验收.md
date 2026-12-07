@@ -912,6 +912,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **SYS-02 Android 导入阅读方式后的原生窗口。** Android 15 Pixel 6 Release 模拟器用普通多页 EPUB 验证。全局布局设为自动，通过 Windows v1 数据合并该书的连续滚动设置。打开后确认是原生滚动列表，注入系统向上滑动并观测正文位移，关闭并重开阅读器后仍为连续滚动。从实际排版菜单改为单页后，书目设置更新为单页，全局设置仍为自动。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)
 
+**SYS-02 iPadOS 已保存阅读方式的原生窗口。** iPad Pro M4 18.1 Release 模拟器经系统文件入口导入英语 EPUB，核对入库哈希，在隔离书库写入与交换导入结果相同的连续滚动状态。全局布局仍设为双页。原生界面测试滑动正文并核对进度改变，终止进程再打开后确认排版菜单仍显示连续滚动。改成单页后核对页码与书库中的单本设置。此项验证阅读器与保存状态的衔接，交换解析的复测见上一节。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
 **SYS-02 移动端左右边距交换。** iOS/iPadOS 与 Android 支持 Windows v1 阅读外观的 `margin`，按排版预设保存并导出。导入有限范围内的数值时取整，超出移动端上限的 49～52 折到 48。已设定的目标预设值保留。Android 排版菜单会显示导入的非预设档位。iPhone 16 Pro 与 iPad Pro M4 18.1 Release 的原生 XCTest 各通过一项，Android 15 Pixel 6 Release 的通用仪器套件通过，核对 36 往返、52 调整为 48、重复导入、保留本机设置及拒绝非法值。Android 当前 APK 与 AAB 通过归档检查，APK 通过 16 KB 对齐检查。Release lint 为 0 错误、113 项警告。[iOS 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
 
 **SYS-02 窄边距导出兼容。** Windows 与 macOS 的 v1 阅读外观验证要求 `margin` 在 12～52 之间。移动端将本机 8～11 的边距导出为 12，本机原值和其他导出字段保留。iPhone 与 iPad 18.1 Release 各通过一项 XCTest，确认共享的桌面验证器接受完整外观对象，字号 26 和边距 12 均可读取，本机边距仍为 8。Android 15 Release 通用仪器回归核对同一规则和字号保留。两端本地设备候选包均已重建。正式签名与真机安装待验收。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

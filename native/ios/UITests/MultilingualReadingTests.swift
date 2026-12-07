@@ -379,6 +379,61 @@ final class MultilingualReadingTests: XCTestCase {
         }
     }
 
+    func testStoredEPUBFlowControlsNativeReader() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
+                               "-mobileReaderLayout", "双页"]
+        app.launch()
+
+        func tap(_ element: XCUIElement) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), element.debugDescription)
+            element.tap()
+        }
+
+        func open() {
+            tap(app.buttons["书库"].firstMatch)
+            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                  "Harbor Reading Log", "EPUB")).firstMatch)
+        }
+
+        func layoutPicker() -> XCUIElement {
+            if !app.buttons["排版"].firstMatch.exists { tap(app.buttons["阅读工具"].firstMatch) }
+            tap(app.buttons["排版"].firstMatch)
+            let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "阅读布局")).firstMatch
+            XCTAssertTrue(picker.waitForExistence(timeout: 15))
+            return picker
+        }
+
+        open()
+        let progress = app.buttons["阅读进度"].firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 20))
+        let ready = NSPredicate { _, _ in (progress.value as? String)?.contains("共") == true }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 20), .completed)
+        let initial = try XCTUnwrap(progress.value as? String)
+        let scroll = app.scrollViews.firstMatch
+        XCTAssertTrue(scroll.waitForExistence(timeout: 20))
+        for _ in 0..<4 where progress.value as? String == initial { scroll.swipeUp() }
+        XCTAssertNotEqual(progress.value as? String, initial, "The original EPUB did not scroll")
+        XCTAssertTrue(layoutPicker().label.contains("连续滚动"))
+        tap(app.buttons["完成"].firstMatch)
+
+        app.terminate()
+        app.launch()
+        open()
+        let picker = layoutPicker()
+        XCTAssertTrue(picker.label.contains("连续滚动"))
+        tap(picker)
+        tap(app.buttons["单页"].firstMatch)
+        tap(app.buttons["完成"].firstMatch)
+        let single = NSPredicate { _, _ in
+            guard let value = progress.value as? String else { return false }
+            return value.range(of: #"^第 [0-9]+ 页，共"#, options: .regularExpression) != nil
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: single, object: nil)], timeout: 20), .completed)
+        print("APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS swipe, reopen and single-page layout")
+    }
+
     func testMultilingualReaderFollowsPersistedLibraryAppearance() throws {
         try checkMultilingualAppearance()
     }
