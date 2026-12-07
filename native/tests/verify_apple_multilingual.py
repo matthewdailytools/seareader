@@ -133,6 +133,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
             first_chapters = re.findall(r"^APPLE_MULTILINGUAL_MIXED_FIRST_CHAPTER_PASS (\S+)", output, re.MULTILINE)
             if sorted(first_chapters) != ["ja-mixed-default", "ja-mixed-vertical-first"]:
                 raise RuntimeError(f"{label} did not verify both opening chapter directions")
+            swipes = re.findall(r"^APPLE_MULTILINGUAL_MIXED_SWIPE_PASS (\S+)", output, re.MULTILINE)
+            if sorted(swipes) != ["ja-mixed-default.epub", "ja-mixed-vertical-first.epub"]:
+                raise RuntimeError(f"{label} did not verify both mixed chapter swipe directions")
         return
     passes = re.findall(r"^APPLE_MULTILINGUAL_PASS (\S+)", output, re.MULTILINE)
     if mode != "highlights":

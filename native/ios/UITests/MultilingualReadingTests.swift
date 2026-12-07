@@ -120,6 +120,15 @@ final class MultilingualReadingTests: XCTestCase {
             let edge = app.coordinate(withNormalizedOffset: .zero)
             let left = edge.withOffset(CGVector(dx: 12, dy: y))
             let right = edge.withOffset(CGVector(dx: app.frame.width - 12, dy: y))
+            func swipeRoundTrip(rightward: Bool, start: String, next: String, opening: String) throws {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: rightward ? 0.25 : 0.75, dy: 0.52))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: rightward ? 0.75 : 0.25, dy: 0.52))
+                from.press(forDuration: 0.05, thenDragTo: to)
+                _ = waitForFolio { $0 == next }
+                to.press(forDuration: 0.05, thenDragTo: from)
+                _ = waitForFolio { $0 == start }
+                _ = try waitForOpening(opening)
+            }
             let secondChapter = "第二章 夜の灯"
             let first: String
             if mixed {
@@ -138,6 +147,7 @@ final class MultilingualReadingTests: XCTestCase {
                 firstBack.tap()
                 _ = waitForFolio { $0 == cover }
                 _ = try waitForOpening(firstChapterOpening)
+                try swipeRoundTrip(rightward: verticalFirst, start: cover, next: chapterNext, opening: firstChapterOpening)
                 print("APPLE_MULTILINGUAL_MIXED_FIRST_CHAPTER_PASS \(name) forward=\(chapterNext) back=\(cover)")
                 tap(app.buttons["阅读工具"].firstMatch)
                 tap(app.buttons["目录"].firstMatch)
@@ -207,6 +217,10 @@ final class MultilingualReadingTests: XCTestCase {
             back.tap()
             _ = waitForFolio { $0 == first }
             _ = try waitForOpening(marker)
+            if mixed {
+                try swipeRoundTrip(rightward: rightToLeft, start: first, next: second, opening: marker)
+                print("APPLE_MULTILINGUAL_MIXED_SWIPE_PASS \(filename) forward=\(second) back=\(first)")
+            }
             app.terminate()
             print("APPLE_MULTILINGUAL_DIRECTION_PASS \(filename) forward=\(second) back=\(first)")
         }
