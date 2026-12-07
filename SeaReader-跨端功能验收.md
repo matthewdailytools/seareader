@@ -1771,3 +1771,7 @@ Android 15 Pixel 6 模拟器通过系统文件选择器导入约 14 MiB 的中�
 ### VIS-02a Android 15 当前 Release 持续无障碍连接回归（2026-12-08）
 
 在含大 TXT 空白正文修复的 Android 15 Pixel 6 Release 模拟器上，保持同一 Android UiAutomation 无障碍连接。阿拉伯文 TXT 和日文竖排 EPUB 各核对五次状态下的可见开篇正文和截图纸色。系统浅色、系统深色、手动护眼、系统切回浅色而保留护眼、恢复跟随书库，共 10／10 通过。实体设备 TalkBack 朗读仍待实测。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### FMT-01／SYS-02 Android 15 修复版多语言系统导入及冷启动（2026-12-08）
+
+Android 15 Pixel 6 模拟器用 `444619c` 的 Release 复跑简体中文、英语、韩文、繁体中文、日文及阿拉伯文六组 TXT 和 EPUB。繁体 TXT 使用 Big5，日文竖排和阿拉伯文从右往左的格式声明见样书。12 份均通过系统文件选择器导入，打开后输入最终页码并核对末段原文；再结束应用、删除下载原件，并确认从书库打开时由新进程恢复原末页及末段。竖排重排和纸色无障碍另见对应专项。实体设备仍待验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
