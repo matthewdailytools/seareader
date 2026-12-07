@@ -854,3 +854,9 @@ Checked system-ui import, canonical sans-serif export, true/false bold persisten
 Unsigned iOS device Release build succeeded. Main app and share extension target iOS 18.0. ZIP and IPA contain 18 identical application files.
 258c41626770f40c13dbb8556420aefe9fb41ce4749b652b0391cef0a058e768  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 2aaf8bc77ee77fc3f105a19bb660299aef8d428c006f5174e6cabaaacbc744c6  native/ios/build/SeaReader-unsigned.ipa
+
+2026-12-07 Windows reader consumes mobile v1 typography
+Windows Release and ReaderTitlebarSmoke cross-built on macOS with .NET SDK 10.0.404, zero warnings and errors.
+Six local .NET cases exercised the exact reader appearance parser and preset resolution code extracted from the WPF sources.
+Covered portable sans-serif and bold, bold false, omitted bold, omitted typography, a complete Windows override and legacy custom typography.
+The Windows desktop smoke imports a v1 fixture through the production decoder and library restore, then verifies the open reader settings.
