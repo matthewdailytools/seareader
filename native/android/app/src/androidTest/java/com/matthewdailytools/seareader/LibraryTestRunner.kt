@@ -37,6 +37,7 @@ import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -2201,49 +2202,69 @@ class LibraryTestRunner : Instrumentation() {
                 leaf.takeIf { isReady.invoke(it) == true }
             }
             val selection = web.javaClass.getDeclaredField("selectionActive").apply { isAccessible = true }
-            val origin = IntArray(2)
-            val point = java.util.concurrent.atomic.AtomicReference<String>()
-            val ready = java.util.concurrent.CountDownLatch(1)
             val script = """
                 (() => {
                     const range = document.createRange();
                     const viewport = window.visualViewport || { offsetLeft: 0, offsetTop: 0,
                         width: innerWidth, height: innerHeight };
-                    let best = null;
-                    let distance = Infinity;
+                    const candidates = [];
                     for (const span of document.querySelectorAll('span[data-source]')) {
                         const node = span.firstChild;
-                        if (!node || node.nodeType !== Node.TEXT_NODE || !node.length) continue;
-                        range.setStart(node, 0);
-                        range.setEnd(node, 1);
-                        const box = range.getBoundingClientRect();
-                        const x = (box.left + box.right) / 2;
-                        const y = (box.top + box.bottom) / 2;
-                        const rx = (x - viewport.offsetLeft) / viewport.width;
-                        const ry = (y - viewport.offsetTop) / viewport.height;
-                        if (rx <= 0.08 || rx >= 0.92 || ry <= 0.08 || ry >= 0.92 ||
-                            !span.contains(document.elementFromPoint(x, y))) continue;
-                        const score = Math.abs(rx - 0.5) + Math.abs(ry - 0.5);
-                        if (score < distance) {
-                            distance = score;
-                            best = [rx, ry];
+                        if (!node || node.nodeType !== Node.TEXT_NODE) continue;
+                        for (let i = 0; i < node.length; i++) {
+                            if (!/[一-龯ぁ-ゖァ-ヺ]/.test(node.data[i])) continue;
+                            range.setStart(node, i);
+                            range.setEnd(node, i + 1);
+                            const box = range.getBoundingClientRect();
+                            const x = (box.left + box.right) / 2;
+                            const y = (box.top + box.bottom) / 2;
+                            const rx = (x - viewport.offsetLeft) / viewport.width;
+                            const ry = (y - viewport.offsetTop) / viewport.height;
+                            if (!box.width || !box.height || rx <= 0.08 || rx >= 0.92 || ry <= 0.08 || ry >= 0.92 ||
+                                !span.contains(document.elementFromPoint(x, y))) continue;
+                            candidates.push([rx, ry]);
                         }
                     }
-                    return best;
+                    candidates.sort((a, b) => Math.abs(a[0] - 0.5) + Math.abs(a[1] - 0.5) -
+                        Math.abs(b[0] - 0.5) - Math.abs(b[1] - 0.5));
+                    const points = [];
+                    for (const point of candidates) {
+                        if (points.every(other => Math.hypot(point[0] - other[0], point[1] - other[1]) >= 0.08)) {
+                            points.push(point);
+                            if (points.length === 3) break;
+                        }
+                    }
+                    return points;
                 })()
             """.trimIndent()
-            runOnMainSync {
-                web.getLocationOnScreen(origin)
-                web.evaluateJavascript(script) { point.set(it); ready.countDown() }
+            fun evaluate(javascript: String): String {
+                val result = java.util.concurrent.atomic.AtomicReference<String>()
+                val ready = java.util.concurrent.CountDownLatch(1)
+                runOnMainSync { web.evaluateJavascript(javascript) { result.set(it); ready.countDown() } }
+                check(ready.await(2, TimeUnit.SECONDS))
+                return result.get()
             }
-            check(ready.await(2, TimeUnit.SECONDS))
-            val coordinates = org.json.JSONArray(point.get())
-            val x = (origin[0] + web.width * coordinates.getDouble(0)).toInt()
-            val y = (origin[1] + web.height * coordinates.getDouble(1)).toInt()
-            val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 700")
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
-            waitForReaderView(activity, "active selection after long press at ($x, $y)") {
-                it.takeIf { it === web && selection.getBoolean(web) }
+            val coordinates = JSONArray(evaluate(script))
+            val touched = mutableListOf<Pair<Int, Int>>()
+            val selected = (0 until coordinates.length()).any { index ->
+                val point = coordinates.getJSONArray(index)
+                val origin = IntArray(2)
+                runOnMainSync { web.getLocationOnScreen(origin) }
+                val x = (origin[0] + web.width * point.getDouble(0)).toInt()
+                val y = (origin[1] + web.height * point.getDouble(1)).toInt()
+                touched.add(x to y)
+                val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 700")
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+                runCatching {
+                    waitForReaderView(activity, "active selection after long press at ($x, $y)") {
+                        it.takeIf { it === web && selection.getBoolean(web) }
+                    }
+                }.isSuccess
+            }
+            check(selected) { "No vertical selection for $name at $touched" }
+            val sourceRange = JSONArray(evaluate(verticalSelectionScript))
+            check(sourceRange.length() == 2 && sourceRange.getInt(0) < sourceRange.getInt(1)) {
+                "The native selection for $name must include a non-empty source range: $sourceRange"
             }
             val dismissalTap = tapMultilingualPageEdge(activity, left = forwardOnLeft, vertical = true)
             waitForIdleSync()
