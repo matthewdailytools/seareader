@@ -1657,3 +1657,7 @@ Android 首轮在系统文件选择器停留。测试改为优先点按文件整
 手动换纸色时，Android 保留与当前分页原文范围匹配的竖排正文 WebView，更新纸面、正文、链接、高亮和查询标记的颜色。Android 15 Pixel 6 与 Android 14 Pixel Tablet 安装此次新构建的 Release AAB 拆分包。在持续连接的 UiAutomation 中，对日文竖排 EPUB 和阿拉伯文 TXT 各核对浅色、深色、护眼、护眼随系统切浅色保持，以及恢复跟随书库五个阶段。两种设备共 20 项通过，先前缺失的日文开篇节点可读且纸色像素符合预期。[AAB 实测](native/tests/mobile-release-android-aab-2026-12-06.log)
 
 Android 8.0 Pixel 2 的 Release APK 另通过四份原文方向回归，覆盖双向竖排、注音与直排数字、触摸选字和翻页，以及横竖混排章节的正反手势。实体设备 TalkBack 仍待验收。[API 26 实测](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### FMT-01／FMT-02 Android 15 最新多语言全矩阵（2026-12-08）
+
+从 `a26616d` 构建 Release APK，在 Pixel 6 模拟器原生仪器测试中复测同一批六语种十二份样书，12／12 通过。逐本验证入库、翻到次页、恢复阅读位置、末段及返回原文。繁体 Big5 手动切换保留原文偏移，另通过 Big5-HKSCS、EUC-KR 和 Windows-1256 的原生设置选择与重开。日文竖排及阿拉伯文继续通过原文搜索、旋转和原位返回。阿拉伯文 TXT／EPUB 通过当地数字输入跳页，EPUB 另通过右起边缘及系统触摸滑动。此轮使用仪器测试入库，系统文件入口和进程终止后的续读由独立用例验收。[Release 实测](native/tests/mobile-release-android-runtime-2026-12-06.log)
