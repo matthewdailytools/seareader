@@ -1140,3 +1140,8 @@ iPhone 16 Pro APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.txt
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.txt
 iPhone 16 Pro APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.epub
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.epub
+
+2026-12-07 Localized page digits Release candidates from 1f08cf5d6fb7c39b38edb0fc4a6aa0390d9b8dcb
+Device Release build, arm64, minimum 18.0 for app and share extension. Both archives passed CRC and matched on all 18 application files. Unsigned.
+a4f9edce6364cef260928d6e035ce5dd08a359cacb63c780187dc6e6ec789d33  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+3c16d07e00a11ad9a301de6bc1a144f8a5a5e538f3d7d964384a95d393951c27  native/ios/build/SeaReader-unsigned.ipa

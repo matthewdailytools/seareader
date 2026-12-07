@@ -2476,9 +2476,17 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun enterMultilingualSearch(activity: Activity, term: String) {
         val find = activity.getString(R.string.find)
-        val visibleFind = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(find)
-            ?.firstOrNull { it.isVisibleToUser && it.isClickable && it.contentDescription?.toString() == find }
-        if (visibleFind == null) clickMultilingualControl(activity, R.string.reading_tools)
+        var findVisible = false
+        runOnMainSync {
+            val candidates = ArrayList<View>()
+            activity.findViewById<View>(android.R.id.content).findViewsWithText(
+                candidates, find, View.FIND_VIEWS_WITH_TEXT or View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            findVisible = candidates.any { view ->
+                view.isShown && view.isEnabled && view.isClickable &&
+                    ((view as? TextView)?.text?.toString() == find || view.contentDescription?.toString() == find)
+            }
+        }
+        if (!findVisible) clickMultilingualControl(activity, R.string.reading_tools)
         clickMultilingualControl(activity, R.string.find)
         waitForAccessibilityNode(activity.getString(R.string.find_in_book)) { it.text != null }
         val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))

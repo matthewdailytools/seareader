@@ -540,3 +540,8 @@ Testing phone android-35
 PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, found original-script ending and restored source after search and rotation, jumped to folio using ١٧ in progress and find
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 50ms handled=true; 2@478,1194 85ms handled=true; 2@601,1194 111ms handled=true; 2@725,1194 136ms handled=true; 1@849,1194 161ms handled=true], found original-script ending and restored source after search and rotation, jumped to folio using ۱۴ in progress and find
 PASS: 12 multilingual TXT and EPUB reader sessions
+
+2026-12-07 Localized page digits Release candidates from 1f08cf5d6fb7c39b38edb0fc4a6aa0390d9b8dcb
+APK and AAB passed CRC. The APK passed 16 KB alignment and matched the tested Android 8.0 and 15 APK. Release lint reported 0 errors and 113 warnings.
+8745cc7c8ea6a482ad8f70af0d2e33497ec29f55141c16b940a3c461908c91f1  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+1f9cc07ec1ef328a9f7e0f511120ab6c29b0df992151b28b4f0d192eb9852958  native/android/app/build/outputs/bundle/release/app-release.aab
