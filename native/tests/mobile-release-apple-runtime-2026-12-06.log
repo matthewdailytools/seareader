@@ -979,3 +979,7 @@ iPhone 16 Pro APPLE_MULTILINGUAL_SHORT_ENCODING_PASS short-gb18030.txt
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SHORT_ENCODING_PASS short-gb18030.txt
 iPhone 16 Pro persisted big5 and source anchor {'offset': 3281, 'chapter': 0}
 iPad Pro 11-inch (M4) persisted big5 and source anchor {'chapter': 0, 'offset': 3112}
+
+2026-12-07 Apple restore and re-export of actual Android UTF-32 file
+iPhone 16 Pro iOS 18.1 and iPad Pro 11-inch M5 iPadOS 26.4. Each passed 15 exchange tests, with one unrelated optional Android cross-page fixture test skipped.
+The same Android Release v1 export used by Windows is now shared from Tests/ExchangeFixtures. Imported twice and reopened the native library. Exact UTF-32LE original, resume anchor, bookmark, highlight, quotation and note passed. Apple re-export retained canonical utf-32, UTF-16 offset 4 and amber highlight color.

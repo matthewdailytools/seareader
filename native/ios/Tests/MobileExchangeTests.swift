@@ -477,6 +477,52 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(roundTrip.unmapped, 0)
     }
 
+    func testAndroidUTF32ExchangePreservesResumeBookmarkAndHighlight() async throws {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: "from-android-utf32", withExtension: "json", subdirectory: "ExchangeFixtures"))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = "📖臺灣圖書館舊藏書目。"
+        let source = root.appendingPathComponent("Short UTF32LE exchange.txt")
+        let body = try XCTUnwrap(original.data(using: .utf32LittleEndian))
+        try (Data([0xff, 0xfe, 0, 0]) + body).write(to: source)
+        let directory = root.appendingPathComponent("books")
+        let library = MobileLibrary(directory: directory)
+        let book = try await library.importFile(source)
+        let input = try WindowsReadingData.read(fixture)
+        XCTAssertEqual(book.id, input.books.first?.id)
+        let plan = try MobileExchange.prepare(input, books: library.books, directory: directory)
+        XCTAssertEqual(plan.matched, 1)
+        XCTAssertEqual(plan.unmapped, 0)
+        try library.applyExchange(plan.changes)
+        try library.applyExchange(plan.changes)
+
+        let reopened = MobileLibrary(directory: directory)
+        let saved = try XCTUnwrap(reopened.books.first)
+        let document = try DocumentLoader.load(url: reopened.url(for: saved))
+        XCTAssertEqual(document.textEncoding, .utf32LE)
+        XCTAssertEqual(document.chapters.first?.text, original)
+        XCTAssertEqual(saved.sourcePosition, ReadingPosition(chapter: 0, offset: 4))
+        XCTAssertEqual(saved.marks?.map(\.offset), [4])
+        XCTAssertEqual(saved.highlights?.map(\.offset), [4])
+        XCTAssertEqual(saved.highlights?.first?.quote, "圖書館")
+        XCTAssertEqual(saved.highlights?.first?.note, "Encoding note")
+
+        let reexport = try MobileExchange.makeExport(books: reopened.books, directory: directory)
+        XCTAssertEqual(reexport.omitted, 0)
+        let output = try WindowsReadingData.decode(reexport.data)
+        for positions in [output.readingPositions.map(\.position), output.bookmarks.map(\.position),
+                          output.annotations.map(\.position)] {
+            XCTAssertEqual(positions.count, 1)
+            let position = try XCTUnwrap(positions.first)
+            let anchor = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(position.utf8)) as? [String: Any])
+            XCTAssertEqual(anchor["encoding"] as? String, "utf-32")
+            XCTAssertEqual(anchor["offset"] as? Int, 4)
+        }
+        XCTAssertEqual(output.annotations.first?.highlight, "amber")
+    }
+
     func testCrossPageTXTExchangeFromAndroid() async throws {
         guard ProcessInfo.processInfo.environment["SEAREADER_ANDROID_CROSS_PAGE_TXT"] == "1" else {
             throw XCTSkip("Set SEAREADER_ANDROID_CROSS_PAGE_TXT and stage the Android export in the app cache.")
