@@ -1248,3 +1248,18 @@ Source 0001a7558686e6adc39c7609dd268d09d2d26b24. libmobi sample-multimedia.mobi 
 Validated KF8 metadata, original text and contents, and original JPEG decoding in both KF8 and legacy MOBI.
 phone: Test Case '-[SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample]' passed (0.428 seconds).
 tablet: Test Case '-[SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample]' passed (0.285 seconds).
+
+2026-12-07 iOS/iPadOS 26.4 Release persisted library appearance on multilingual books
+Each theme was chosen in native Settings. Cold launch retained the selected library theme. Opening Arabic TXT and vertical Japanese EPUB showed the opening text and matching paper pixels from the center of the reader. The initial test query required a correction for SwiftUI’s combined label and selection.
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 暖纸书房 pixels=46239
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 暖纸书房 pixels=44020
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 暖纸书房 pixels=56046
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 清透浅色 pixels=46248
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 暖纸书房 pixels=52427
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 清透浅色 pixels=44038
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 清透浅色 pixels=56149
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 墨色夜读 pixels=46252
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 清透浅色 pixels=52545
+iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 墨色夜读 pixels=44059
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 墨色夜读 pixels=56992
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 墨色夜读 pixels=53413

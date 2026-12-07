@@ -379,6 +379,74 @@ final class MultilingualReadingTests: XCTestCase {
         }
     }
 
+    func testMultilingualReaderFollowsPersistedLibraryAppearance() throws {
+        continueAfterFailure = false
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"))
+        let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: fixture))
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
+        app.launch()
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), app.debugDescription, file: file, line: line)
+            element.tap()
+        }
+
+        func paperPixels(_ expected: (Int, Int, Int)) throws -> Int {
+            let image = try XCTUnwrap(app.screenshot().image.cgImage)
+            let colorSpace = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            let bitmap = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
+                                                  bitsPerComponent: 8, bytesPerRow: image.width * 4, space: colorSpace,
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            bitmap.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let bytes = try XCTUnwrap(bitmap.data).assumingMemoryBound(to: UInt8.self)
+            var amount = 0
+            for row in stride(from: image.height / 4, to: image.height * 3 / 4, by: 4) {
+                for column in stride(from: image.width / 4, to: image.width * 3 / 4, by: 4) {
+                    let i = row * bitmap.bytesPerRow + column * 4
+                    if abs(Int(bytes[i]) - expected.0) <= 4 && abs(Int(bytes[i + 1]) - expected.1) <= 4 &&
+                        abs(Int(bytes[i + 2]) - expected.2) <= 4 { amount += 1 }
+                }
+            }
+            return amount
+        }
+
+        for (theme, expected) in [("暖纸书房", (242, 240, 230)), ("清透浅色", (235, 242, 247)), ("墨色夜读", (26, 33, 31))] {
+            tap(app.buttons["首页"].firstMatch)
+            tap(app.buttons["设置"].firstMatch)
+            let appearance = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "书库外观")).firstMatch
+            tap(appearance)
+            tap(app.buttons[theme].firstMatch)
+            tap(app.buttons["完成"].firstMatch)
+            app.terminate()
+            app.launch()
+
+            tap(app.buttons["首页"].firstMatch)
+            tap(app.buttons["设置"].firstMatch)
+            XCTAssertTrue(appearance.waitForExistence(timeout: 15))
+            XCTAssertTrue(appearance.label.contains(theme))
+            tap(app.buttons["完成"].firstMatch)
+            for (name, format) in [("ar-rtl", "TXT"), ("ja-vertical", "EPUB")] {
+                let sample = try XCTUnwrap(samples.first { $0.name == name })
+                tap(app.buttons["书库"].firstMatch)
+                let title = format == "TXT" ? name : sample.title
+                tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, format)).firstMatch)
+                let match = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", sample.first, sample.first)
+                let body = app.descendants(matching: .any).matching(match)
+                let visible = NSPredicate { _, _ in
+                    body.allElementsBoundByIndex.contains {
+                        [.staticText, .textView].contains($0.elementType) && app.frame.intersects($0.frame)
+                    }
+                }
+                XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: nil)], timeout: 20), .completed)
+                let pixels = try paperPixels(expected)
+                XCTAssertGreaterThan(pixels, 2000, "\(theme) paper is missing from the reader")
+                print("APPLE_MULTILINGUAL_APPEARANCE_PASS \(name).\(format.lowercased()) \(theme) pixels=\(pixels)")
+                tap(app.buttons["返回"].firstMatch)
+            }
+        }
+    }
+
     func testReleaseReading() throws {
         try checkReleaseReading()
     }

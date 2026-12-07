@@ -108,6 +108,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
         "study-cards": "testEPUBStudyCardsAcrossLayouts",
         "large-text": "testLargeTextReading",
         "search": "testOriginalScriptSearch",
+        "appearance": "testMultilingualReaderFollowsPersistedLibraryAppearance",
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
@@ -139,6 +140,12 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
             book, = [row for row in json.loads((shelf / "library.json").read_text())["books"] if row["id"] == sample_id]
             if book.get("textEncodingOverride") != encoding:
                 raise RuntimeError(f"{label} did not persist the {encoding} override")
+        return
+    if mode == "appearance":
+        samples_and_themes = re.findall(r"^APPLE_MULTILINGUAL_APPEARANCE_PASS (\S+) (\S+) pixels=\d+$", output, re.MULTILINE)
+        expected = [(sample.name, theme) for sample in samples for theme in ("暖纸书房", "清透浅色", "墨色夜读")]
+        if sorted(samples_and_themes) != sorted(expected):
+            raise RuntimeError(f"{label} did not verify all three persisted appearances")
         return
     if mode in ("directory", "direction", "study-cards", "search"):
         marker = mode.upper().replace("-", "_")
@@ -209,7 +216,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "search"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "search", "appearance"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
@@ -221,6 +228,8 @@ def main():
         samples = sorted(path for path in fixtures.iterdir() if path.suffix in (".txt", ".epub"))
         if len(samples) != (16 if args.mode == "direction" else 12):
             raise RuntimeError("Unexpected number of multilingual sample files")
+        if args.mode == "appearance":
+            samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
         if args.mode == "highlights":
