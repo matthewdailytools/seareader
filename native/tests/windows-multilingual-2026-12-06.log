@@ -76,3 +76,8 @@ Same source attempt 2, job 146427185397: all 12 shared books passed, plus Big-5,
 GitHub Actions run 47759081993, job 146429091911, success.
 All six TXT books used the reader's numeric navigation after the final page count was available. Final folios: Chinese 25, English 31, Korean 31, Big5 25, Japanese 31, Arabic 31.
 Arabic TXT passed visible RTL closing glyph geometry and reopened at the same closing marker. All twelve shared books passed opening, second, closing, and reopen checks.
+
+2026-12-07 Windows Release restore of actual Android UTF-32 export (c9797f8)
+Android 15 Release instrumentation exported Windows v1 data for BOM-prefixed UTF-32LE TXT. Fixture from-android-utf32.json retains the real book hash and its three original positions. Unrelated test library rows were excluded.
+GitHub Actions run 47760530965, job 146433677889, success. Windows restored offset 4 for resume, bookmark and highlight, and end 7 for the highlight. Two imports retained one bookmark and one amber highlight with the exact quotation and note. The native reader displayed the original excerpt.
+All 12 shared multilingual books passed.
