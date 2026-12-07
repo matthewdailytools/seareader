@@ -1859,3 +1859,16 @@ Payload/SeaReader.app/PlugIns/SeaReaderShare.appex/Info.plist Localizable.string
 Payload/SeaReader.app/PlugIns/SeaReaderShare.appex/Info.plist InfoPlist.strings en, ja, zh-Hans
 Document declarations: 2
 Share activation rule and app document registration present
+
+
+=== Current iPadOS Release in-place upgrade, 2026-12-08 ===
+Checkout d7daa58. Source e922a87 → aebed02. iPad Pro M4 iOS 18.1.
+iPad Pro 11-inch (M4) imported 3 files into the previous app with matching SHA-256
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_BEFORE zh-hant-big5.txt 第 9–10 页，共 10 页，第二章 歸帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_BEFORE ja-vertical.epub 第 7–8 页，共 8 页，原书 23，第二章 夜の灯
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_BEFORE ar-rtl.txt 第 9–10 页，共 10 页，الفصل الثاني: مصباح المساء
+iPad Pro 11-inch (M4) installed replacement executable SHA-256 cef1e3db9ba938f3992cda6518a1c9afff0ff16f8448ff1c81d6474c30fd9adf
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_AFTER zh-hant-big5.txt 第 9–10 页，共 10 页，第二章 歸帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_AFTER ja-vertical.epub 第 7–8 页，共 8 页，原书 23，第二章 夜の灯
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_AFTER ar-rtl.txt 第 9–10 页，共 10 页，الفصل الثاني: مصباح المساء
+The companion iPhone 18.1 run stopped at the simulator file URL handoff for zh-hant-big5.txt before its upgrade checks.

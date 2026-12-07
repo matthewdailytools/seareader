@@ -1719,3 +1719,7 @@ Android APK 与 AAB 通过归档完整性校验。APK 和从 AAB 安装的三个
 ### SYS-02 当前 Android Release 覆盖安装续读（2026-12-08）
 
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 各从 `2343a7e` 旧版经系统文件选择器导入繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 TXT。逐本保存末页并删除下载原件，用同一测试密钥覆盖安装生产源码 `a26616d` 的当前 Release。核对安装哈希和进程变化，六项均恢复同一末页和对应末段。两个 APK 的版本均为 0.1.0（1）。复现脚本可自行隔离构建当前 APK，仅需提供旧版包。[实测日志](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
+
+### SYS-02 当前 iPadOS Release 覆盖安装（2026-12-08）
+
+iPad Pro M4 的 18.1 模拟器从 `e922a87` 旧版经系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB 与阿拉伯文 TXT，确认入库哈希并保存末页。覆盖安装当前 Release 后确认安装可执行文件哈希及三个原文锚点，重开逐本核对末段和原页码，3／3 通过。同一轮的 iPhone 18.1 在旧版系统文件交接阶段超时，未进入覆盖安装测试。[实测日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
