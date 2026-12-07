@@ -599,3 +599,10 @@ Testing api26 android-26
 PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
 INSTRUMENTATION_CODE: -1
 The first download run on an ephemeral reverse port timed out before the host received a request. Rerun on port 17831 passed using the same APK; server recorded HTTP 206 for resumed EPUB.
+
+2026-12-07 Android 8.0 current Release real KindleGen hybrid fixture
+Fetched the same libmobi sample over ADB reverse. SHA-256 a301cce8187f1f1ea9562196c46328ca75585da280d4b742827cebd4698697c9.
+Release APK SHA-256 ededc06a115f0cb7f02304ded4bb40b9ec818d5f437e24be7f31c7638e9d908d
+Testing api26 android-26
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start
+INSTRUMENTATION_CODE: -1

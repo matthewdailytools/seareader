@@ -1242,3 +1242,9 @@ TXT SHA-256 09e8412524dbf2d084ab41d3619cb1a327c7cb9e6f1fa4f6c2f60411d13eec97; UT
 034625fd48cf099a6a153081e8b7282b60d12e20d5270ef2a8d0b2a8ce2334af  cross-page-txt-android.json
 b2c5f11b13d6b110d22ff09d5f11d5182596b338225918c5f3204a379297b566  phone-return.json
 8a463b9e58391ac078c920b843c87bbedb214d9e32665cb9259adc3c28c3032b  tablet-return.json
+
+2026-12-07 current iOS/iPadOS 18.1 Release real KindleGen hybrid fixture
+Source 0001a7558686e6adc39c7609dd268d09d2d26b24. libmobi sample-multimedia.mobi SHA-256 a301cce8187f1f1ea9562196c46328ca75585da280d4b742827cebd4698697c9.
+Validated KF8 metadata, original text and contents, and original JPEG decoding in both KF8 and legacy MOBI.
+phone: Test Case '-[SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample]' passed (0.428 seconds).
+tablet: Test Case '-[SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample]' passed (0.285 seconds).
