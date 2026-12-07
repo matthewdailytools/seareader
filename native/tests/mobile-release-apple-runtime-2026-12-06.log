@@ -1885,3 +1885,16 @@ iPhone 16 Pro installed replacement executable SHA-256 a8dc137b793436eaa2f1a68ba
 iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_AFTER zh-hant-big5.txt 第 16 页，共 16 页，第二章 歸帆
 iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_AFTER ja-vertical.epub 第 16 页，共 16 页，原书 23，第二章 夜の灯
 iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_AFTER ar-rtl.txt 第 20 页，共 20 页，الفصل الثاني: مصباح المساء
+
+
+=== Current iPhone iOS 18.1 in-place upgrade repeat, 2026-12-08 ===
+Checkout 630ced4. Source e922a87 → aebed02. This repeat used the receipt-aware file handoff and exited successfully.
+Command: python3 -B native/tests/verify_apple_multilingual.py --replace-from-ref e922a87 --device iphone
+iPhone 16 Pro imported 3 files into the previous app with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_BEFORE zh-hant-big5.txt 第 16 页，共 16 页，第二章 歸帆
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_BEFORE ja-vertical.epub 第 16 页，共 16 页，原书 23，第二章 夜の灯
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_BEFORE ar-rtl.txt 第 20 页，共 20 页，الفصل الثاني: مصباح المساء
+iPhone 16 Pro installed replacement executable SHA-256 de59286dc5a4c67d6d608eac4dce904fb0bea1e716a23ce067b448dbab7ef70b
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_AFTER zh-hant-big5.txt 第 16 页，共 16 页，第二章 歸帆
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_AFTER ja-vertical.epub 第 16 页，共 16 页，原书 23，第二章 夜の灯
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_AFTER ar-rtl.txt 第 20 页，共 20 页，الفصل الثاني: مصباح المساء
