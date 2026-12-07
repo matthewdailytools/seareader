@@ -638,3 +638,42 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4
 iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 2 页，共 16 页，الفصل الأول: ضباب الصباح back=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح
 iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
 iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 2 页，共 16 页，Chapter 1: Low Tide back=第 1 页，共 16 页，Chapter 1: Low Tide
+
+2026-12-07 iOS/iPadOS 18.1 follow-up for both implicit mixed EPUB chapter orders
+python3 -B native/tests/verify_apple_multilingual.py --direction-only
+Ran the 18.1 runtime separately. Both iPad mixed EPUBs passed the visible opening leaf check for each chapter.
+Testing com.apple.CoreSimulator.SimRuntime.iOS-18-1
+iPad Pro 11-inch (M4) imported 7 files with matching SHA-256
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_MIXED_FIRST_CHAPTER_PASS ja-mixed-vertical-first forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPhone 16 Pro imported 7 files with matching SHA-256
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-mixed-vertical-first.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-mixed-vertical-first.epub forward=第 7–8 页，共 8 页，第二章 夜の灯 back=第 5–6 页，共 8 页，原书 23，第二章 夜の灯
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_MIXED_FIRST_CHAPTER_PASS ja-mixed-default forward=第 3–4 页，共 8 页，第一章 朝の霧 back=第 1–2 页，共 8 页，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_MIXED_FIRST_CHAPTER_PASS ja-mixed-vertical-first forward=第 2 页，共 14 页，原书 12，第一章 朝の霧 back=第 1 页，共 14 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-mixed-default.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-mixed-vertical-first.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-mixed-default.epub forward=第 7–8 页，共 8 页，原书 23，第二章 夜の灯 back=第 5–6 页，共 8 页，原书 23，第二章 夜の灯
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-mixed-vertical-first.epub forward=第 10 页，共 14 页，第二章 夜の灯 back=第 9 页，共 14 页，原书 23，第二章 夜の灯
+iPhone 16 Pro APPLE_MULTILINGUAL_MIXED_FIRST_CHAPTER_PASS ja-mixed-default forward=第 2 页，共 14 页，第一章 朝の霧 back=第 1 页，共 14 页，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-lr-ltr.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-lr-ltr.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-mixed-default.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-mixed-default.epub forward=第 8 页，共 14 页，原书 23，第二章 夜の灯 back=第 7 页，共 14 页，原书 23，第二章 夜の灯
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-rl-ltr.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-rl-ltr.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-lr-ltr.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-lr-ltr.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub forward=第 3–4 页，共 8 页，原书 12，第一章 朝の霧 back=第 1–2 页，共 8 页，原书 12，第一章 朝の霧
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical-rl-ltr.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical-rl-ltr.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح back=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ja-vertical.epub forward=第 2 页，共 16 页，原书 12，第一章 朝の霧 back=第 1 页，共 16 页，原书 12，第一章 朝の霧
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4 页，共 10 页，Chapter 1: Low Tide back=第 1–2 页，共 10 页，Chapter 1: Low Tide
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 2 页，共 16 页，الفصل الأول: ضباب الصباح back=第 1 页，共 16 页，原书 12，الفصل الأول: ضباب الصباح
+iPhone 16 Pro APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 2 页，共 16 页，Chapter 1: Low Tide back=第 1 页，共 16 页，Chapter 1: Low Tide
