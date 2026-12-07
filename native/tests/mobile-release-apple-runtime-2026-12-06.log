@@ -957,3 +957,11 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح back=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4 页，共 10 页，Chapter 1: Low Tide back=第 1–2 页，共 10 页，Chapter 1: Low Tide
+
+2026-12-07 Apple short Big5 automatic decoding
+Baseline exact decoder reproduced Big5 → GB18030 with three private-use characters. Updated decoder reproduced exact original text for the short and longer Big5 samples, GB18030, and UTF-8 controls.
+iPhone 16 Pro iOS 18.1 and iPad Pro 11-inch M5 iPadOS 26.4 passed the native library import and reopen XCTest for short Big5 and GB18030 samples.
+macOS arm64 passed 158 smoke checks, including twelve encoding paths and exact CRLF and TXT contents offsets.
+Unsigned iOS Release archives contain 18 matching application files.
+85440ce3fcc0ccbf84c261ae730c61b20daee99f2d9a229f608f6aadb20e9378  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+8678448cfc9629f0dcfce0ed02bb95d3413d9b4f73042a4d5ce08fc8a0b7c1b1  native/ios/build/SeaReader-unsigned.ipa

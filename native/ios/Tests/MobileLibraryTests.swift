@@ -7,6 +7,32 @@ import XCTest
 
 @MainActor
 final class MobileLibraryTests: XCTestCase {
+    func testAutomaticEncodingDistinguishesShortBig5AndGB18030() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let shelf = root.appendingPathComponent("Library")
+        let library = MobileLibrary(directory: shelf)
+        let cases: [(ReaderTextEncoding, String, [UInt8])] = [
+            (.big5, "臺灣圖書館舊藏書目。",
+             [0xbb, 0x4f, 0xc6, 0x57, 0xb9, 0xcf, 0xae, 0xd1, 0xc0, 0x5d,
+              0xc2, 0xc2, 0xc2, 0xc3, 0xae, 0xd1, 0xa5, 0xd8, 0xa1, 0x43]),
+            (.gb18030, "台湾图书馆旧藏书目。",
+             [0xcc, 0xa8, 0xcd, 0xe5, 0xcd, 0xbc, 0xca, 0xe9, 0xb9, 0xdd,
+              0xbe, 0xc9, 0xb2, 0xd8, 0xca, 0xe9, 0xc4, 0xbf, 0xa1, 0xa3])
+        ]
+        for (encoding, expected, bytes) in cases {
+            let source = root.appendingPathComponent("\(encoding.rawValue).txt")
+            try Data(bytes).write(to: source)
+            let imported = try await library.importFile(source)
+            let reopened = MobileLibrary(directory: shelf)
+            let book = try XCTUnwrap(reopened.books.first { $0.id == imported.id })
+            let document = try DocumentLoader.load(url: reopened.url(for: book))
+            XCTAssertEqual(document.textEncoding, encoding)
+            XCTAssertEqual(document.chapters.first?.text, expected)
+        }
+    }
+
     func testTextPreviewImportKeepsContinuousPosition() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

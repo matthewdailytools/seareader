@@ -1652,7 +1652,13 @@ private func decodePlainText(_ data: Data, preferred: ReaderTextEncoding) throws
         let sample = text.unicodeScalars.prefix(4096)
         let chinese = sample.lazy.filter { (0x4e00...0x9fff).contains($0.value) }
         let punctuation = sample.lazy.filter { "，。！？、；：「」".unicodeScalars.contains($0) }
-        return !sample.contains(where: privateUse) && chinese.prefix(12).count == 12 && punctuation.prefix(2).count == 2
+        guard !sample.contains(where: privateUse) else { return false }
+        if chinese.prefix(12).count == 12 && punctuation.prefix(2).count == 2 { return true }
+        // A short title or paragraph may have only one punctuation mark. Require
+        // several distinct Traditional Chinese characters before accepting it.
+        let traditional = Set("體臺灣舊碼圖書館開頁寫邊霧聲響歸這個為時來國會與於說對還聽見學門讀雲經請問處畫樂選種實語錄發動燈漁無當電氣轉進覺運達數現層觀".unicodeScalars)
+        return sample.count < 24 && chinese.prefix(8).count == 8 &&
+            !punctuation.isEmpty && Set(sample.filter { traditional.contains($0) }).count >= 3
     }
     if let text = decode(.utf8) { return (text, .utf8) }
     if let text = decode(.gb18030) {
