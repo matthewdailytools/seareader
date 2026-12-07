@@ -171,3 +171,30 @@ INSTALLED_SPLIT base-xxhdpi.apk c888259ee711abe03f7a0498da8796c22fe24e891a53f9c3
 PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
 INSTRUMENTATION_CODE: -1
 The first tablet boot hit an ADB protocol fault. The first Android 8.0 download run via 10.0.2.2 did not reach the host. The separate tablet rerun and Android 8.0 rerun used ADB reverse and completed. Both host logs recorded HTTP 206 on resumable EPUB downloads.
+
+2026-12-07 Android 14 Pixel Tablet, current Release AAB and Bundletool 1.17.2
+The first run stopped in get-device-spec because the locally cached Bundletool classpath lacked Kotlin runtime. The retry added Kotlin and used the same AAB.
+Release AAB SHA-256 5266fdac6aa551d5fe6d9341e0b4e8c3ed7ebe9edd87266adda141f38b51d5e2
+Testing tablet android-34
+INSTALLED_SPLIT base-master_2.apk 5a0337219f4adcac3ca194573ae009063d1f7ba2d7f84badcffb8cd2a034d2d4
+INSTALLED_SPLIT base-arm64_v8a.apk 22bbeed15639a04748cd1a8fca171e9667d41a0a69294e9ead2e9bc9aed5bd2a
+INSTALLED_SPLIT base-xhdpi.apk f94afabf7e2f793e405e513cbe27895c4d5ae4b48543e4a8201b790aaf098db5
+PASS: short BIG5 TXT decoded and rendered exactly
+PASS: short GB18030 TXT decoded and rendered exactly
+PASS: Big5-HKSCS selected in Layout and rendered after reopening
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 4/6, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 5/9, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, left edge advances and right edge returns
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, left edge advances and right edge returns, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 45ms handled=true; 2@1128,760 72ms handled=true; 2@1431,760 98ms handled=true; 2@1733,760 124ms handled=true; 1@2036,760 148ms handled=true]
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
+INSTRUMENTATION_CODE: -1
