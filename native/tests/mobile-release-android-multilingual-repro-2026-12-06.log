@@ -317,3 +317,14 @@ Installed replacement SHA-256 4fd5607c39ef9d73f2d99ee1f86efe0c9b64141dd61eb9689a
 UPDATE PASS zh-hant-big5.txt 13–14 / 14 → 13–14 / 14 ending=繁體中文舊編碼終點。
 UPDATE PASS ja-vertical.epub 10 / 10 → 10 / 10 ending=日本語の読み終わり。
 UPDATE PASS ar-rtl.txt 13–14 / 14 → 13–14 / 14 ending=خاتمة سجل الميناء.
+
+2026-12-07 Android 14 AOSP arm64 Pixel Tablet, Release candidate from 9dce6b6
+Unsigned APK SHA-256 7ee60bc1be659dde15fc37fee5534d43e474907d8a3b62416d527a756850fa1e
+Test-signed APK SHA-256 d14eaa2677f93e6e432971dc6b1ae3c220d4b0bcfba2ed8c4a8f8af14b2f0d88
+Imported ja-vertical.epub and ar-rtl.txt in Android Files. Used the book contents to locate chapter two.
+Opened Overview with KEYCODE_APP_SWITCH, selected Split, then selected Settings.
+dumpsys activity activities: Settings and SeaReader visible=true mode=multi-window.
+SeaReader frame=[1290,0][2560,1600]; display density=320 dpi. Focused SeaReader and dumped visible UI.
+Dragged the system divider from x=1280 to x=2 at y=800 to restore the reader. Fullscreen width=2560 px.
+ja-vertical.epub: narrow 6 / 10, Original 23, 第二章の最初の行。; fullscreen 6–7 / 10, Original 23, same marker. An earlier split exit also showed the marker in spread 7–8 / 12 with Original 23.
+ar-rtl.txt: fullscreen 7–8 / 14 → narrow 7 / 14 → fullscreen 7–8 / 14. هنا يبدأ الفصل الثاني. visible at every step.
