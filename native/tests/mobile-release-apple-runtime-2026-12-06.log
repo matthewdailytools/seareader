@@ -1111,3 +1111,14 @@ be28b15b80bcf99325ec20c1be0e24168cb29fbe482bcef1151d52d6d96b965b  native/ios/bui
 2026-12-07 iPhone 16 Pro 18.1 Release testLegacyKoreanAndArabicTXTExchangePreservesAnchors passed.
 EUC-KR and Windows-1256: import twice, reopen, re-export resume, bookmark and quoted highlight with note. macOS arm64 passed 158 smoke checks including both quoted TXT anchor round trips.
 .NET 9 CodePagesEncodingProvider decoded the exact samples with canonical euc-kr (51949) and windows-1256 (1256). Big5-HKSCS resolved to Big5 (950) and substituted private-use characters in the HKSCS sample. No Windows GUI import in this run.
+
+2026-12-07 iOS/iPadOS 26.4 Release Japanese and Arabic original-script search
+Each device pasted the original ending into the native search field, selected the matching result, confirmed the ending on the destination folio, and returned to the original opening text and folio. iPhone single page, iPad facing pages.
+iPad Pro 11-inch (M4) imported 3 files with matching SHA-256
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_PASS ja-vertical.epub
+iPhone 16 Pro imported 3 files with matching SHA-256
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.epub

@@ -387,7 +387,11 @@ final class MultilingualReadingTests: XCTestCase {
         try checkReleaseReading()
     }
 
-    private func checkReleaseReading() throws {
+    func testOriginalScriptSearch() throws {
+        try checkReleaseReading(searchOnly: true)
+    }
+
+    private func checkReleaseReading(searchOnly: Bool = false) throws {
         continueAfterFailure = false
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"),
                                     "Run native/tests/verify_apple_multilingual.py to generate the samples.")
@@ -448,10 +452,36 @@ final class MultilingualReadingTests: XCTestCase {
             for format in ["txt", "epub"] {
                 let title = format == "txt" ? sample.name : sample.title
                 let filename = "\(sample.name).\(format)"
+                if searchOnly && !["ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub"].contains(filename) { continue }
                 print("APPLE_MULTILINGUAL_START \(filename)")
                 open(title, format: format)
                 let origin = waitForStatus { totalPages($0) != nil }
                 waitForMarker(sample.first)
+                if searchOnly {
+                    tap(app.buttons["阅读工具"].firstMatch)
+                    tap(app.buttons["查找"].firstMatch)
+                    let field = app.textFields["关键词或页码"].firstMatch
+                    tap(field)
+                    UIPasteboard.general.string = sample.last
+                    field.press(forDuration: 1)
+                    let paste = app.descendants(matching: .any).matching(
+                        NSPredicate(format: "label == %@ OR label == %@", "粘贴", "Paste")).firstMatch
+                    tap(paste)
+                    let allow = app.alerts.buttons.matching(
+                        NSPredicate(format: "label == %@ OR label == %@", "允许粘贴", "Allow Paste")).firstMatch
+                    if allow.waitForExistence(timeout: 2) { allow.tap() }
+                    let hit = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", sample.last)).firstMatch
+                    tap(hit)
+                    waitForMarker(sample.last)
+                    _ = waitForStatus { $0 != origin && totalPages($0) != nil }
+                    tap(app.buttons["返回原位"].firstMatch)
+                    _ = waitForStatus { $0 == origin }
+                    waitForMarker(sample.first)
+                    app.terminate()
+                    app.launch()
+                    print("APPLE_MULTILINGUAL_SEARCH_PASS \(filename)")
+                    continue
+                }
                 tap(app.buttons["下一页"].firstMatch)
                 _ = waitForStatus { $0 != origin && totalPages($0) != nil }
                 tap(app.buttons["上一页"].firstMatch)

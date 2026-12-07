@@ -107,6 +107,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
         "direction": "testReadingPageEdges",
         "study-cards": "testEPUBStudyCardsAcrossLayouts",
         "large-text": "testLargeTextReading",
+        "search": "testOriginalScriptSearch",
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
@@ -139,7 +140,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
             if book.get("textEncodingOverride") != encoding:
                 raise RuntimeError(f"{label} did not persist the {encoding} override")
         return
-    if mode in ("directory", "direction", "study-cards"):
+    if mode in ("directory", "direction", "study-cards", "search"):
         marker = mode.upper().replace("-", "_")
         result = re.findall(rf"^APPLE_MULTILINGUAL_{marker}_PASS (\S+)", output, re.MULTILINE)
         expected = sorted(sample.name for sample in samples)
@@ -198,7 +199,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "search"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
@@ -210,6 +211,8 @@ def main():
         samples = sorted(path for path in fixtures.iterdir() if path.suffix in (".txt", ".epub"))
         if len(samples) != (16 if args.mode == "direction" else 12):
             raise RuntimeError("Unexpected number of multilingual sample files")
+        if args.mode == "search":
+            samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
         if args.mode == "highlights":
             samples = [sample for sample in samples if sample.stem == "en"]
         if args.mode == "big5":
