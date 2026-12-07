@@ -36,7 +36,9 @@ def recorded_run(command, log, *, cwd=None, label=None):
                 if label and line.startswith("APPLE_MULTILINGUAL_"):
                     print(f"{label} {line.rstrip()}", flush=True)
     if process.wait() != 0:
-        raise RuntimeError("\n".join(log.read_text().splitlines()[-100:]))
+        lines = log.read_text().splitlines()
+        summary = [line for line in lines[:-100] if re.search(r"\berror: |\bXCTAssert\w* failed|\*\* .* FAILED \*\*", line)]
+        raise RuntimeError("\n".join([*summary[-20:], *lines[-100:]]))
 
 
 def prepare_project(work, *, direction_variants=False):
