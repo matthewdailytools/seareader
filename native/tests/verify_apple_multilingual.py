@@ -74,14 +74,21 @@ def installed_executable_hash(device, app):
     return digest
 
 
-def import_samples(device, app, samples):
-    sim("install", device, str(app))
-    shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
-    sim("launch", device, BUNDLE_ID, "-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO")
-    for source in samples:
-        digest = hashlib.sha256(source.read_bytes()).hexdigest()
-        sim("openurl", device, source.as_uri())
-        deadline = time.monotonic() + 30
+def open_sample(device, shelf, source):
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    command = ["xcrun", "simctl", "openurl", device, source.as_uri()]
+    for attempt in range(1, 4):
+        try:
+            result = subprocess.run(command, text=True, capture_output=True, timeout=90)
+            if result.returncode and not all(
+                token in result.stderr for token in ("NSPOSIXErrorDomain", "code=57", "Socket is not connected")
+            ):
+                raise RuntimeError(f"Simulator {device} rejected {source.name}: {result.stderr.strip()}")
+            delivered = result.returncode == 0
+        except subprocess.TimeoutExpired:
+            delivered = False
+
+        deadline = time.monotonic() + (30 if delivered else 3)
         while time.monotonic() < deadline:
             try:
                 index = json.loads((shelf / "library.json").read_text())
@@ -92,9 +99,20 @@ def import_samples(device, app, samples):
                 continue
             if hashlib.sha256(imported).hexdigest() != digest:
                 raise RuntimeError(f"Imported bytes differ for {source.name}")
+            return
+        if delivered:
             break
-        else:
-            raise RuntimeError(f"Could not open {source.name} using the simulator's file URL handler")
+        if attempt < 3:
+            print(f"Simulator {device} file handoff interrupted for {source.name}; retrying", flush=True)
+    raise RuntimeError(f"Could not open {source.name} using simulator {device}'s file URL handler")
+
+
+def import_samples(device, app, samples):
+    sim("install", device, str(app))
+    shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+    sim("launch", device, BUNDLE_ID, "-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO")
+    for source in samples:
+        open_sample(device, shelf, source)
     sim("terminate", device, BUNDLE_ID)
 
 
