@@ -81,3 +81,7 @@ Arabic TXT passed visible RTL closing glyph geometry and reopened at the same cl
 Android 15 Release instrumentation exported Windows v1 data for BOM-prefixed UTF-32LE TXT. Fixture from-android-utf32.json retains the real book hash and its three original positions. Unrelated test library rows were excluded.
 GitHub Actions run 47760530965, job 146433677889, success. Windows restored offset 4 for resume, bookmark and highlight, and end 7 for the highlight. Two imports retained one bookmark and one amber highlight with the exact quotation and note. The native reader displayed the original excerpt.
 All 12 shared multilingual books passed.
+
+2026-12-07 shared Apple and Windows Android UTF-32 fixture (3286a6a)
+GitHub Actions run 47761644348 attempt 1, job 146437243802: Arabic TXT failed to seek the final indexed page 31 before reaching the fixture.
+Same source attempt 2, job 146438892919: Arabic TXT seek and all 12 shared books passed. Windows read the fixture from native/ios/Tests/ExchangeFixtures and again restored all three anchors at UTF-16 offset 4, displayed the correct excerpt, and deduplicated the imported annotation.
