@@ -860,3 +860,7 @@ Windows Release and ReaderTitlebarSmoke cross-built on macOS with .NET SDK 10.0.
 Six local .NET cases exercised the exact reader appearance parser and preset resolution code extracted from the WPF sources.
 Covered portable sans-serif and bold, bold false, omitted bold, omitted typography, a complete Windows override and legacy custom typography.
 The Windows desktop smoke imports a v1 fixture through the production decoder and library restore, then verifies the open reader settings.
+GitHub Actions Windows Server 2025 run 47742459990, attempt 1, job 146376578929.
+PASS The reader uses portable font and weight from mobile appearance settings.
+PASS Editing the older window's classic typography preserves the active airy preset and its separate override.
+The later 1280 DIP quiet reader layout smoke timed out. Overall Windows desktop verification failed on attempt 1.
