@@ -1058,3 +1058,29 @@ PASS: ja-mixed-vertical-first.epub chapter direction matched both page edges and
 PASS: facing ja-mixed-vertical-first.epub chapter direction matched both page edges and opposing swipes, vertical 1–2→3–4→1–2 of 10, horizontal 6–7→8–9→6–7 of 10
 PASS: 6 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
+
+
+=== Android 8.0 current Release full multilingual matrix, 2026-12-08 ===
+Checkout cab1389; production changes through a26616d.
+Command: python3 -B native/tests/verify_android_multilingual.py --device api26
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing api26 android-26
+PASS: short BIG5 TXT decoded and rendered exactly
+PASS: short GB18030 TXT decoded and rendered exactly
+PASS: Big5-HKSCS selected in Layout and rendered after reopening
+PASS: EUC-KR selected in Layout and rendered after reopening
+PASS: windows-1256 selected in Layout and rendered after reopening
+PASS: zh-hans.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: zh-hans.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: en.txt utf-8, horizontal, folio 1→2, reopened 13/25, rendered ending and returned to source
+PASS: en.epub EPUB, horizontal, folio 1→2, reopened 11/20, rendered ending and returned to source
+PASS: ko.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ko.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: zh-hant-big5.txt big5, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source, manual GB18030→Big5 preserved source offset 1712
+PASS: zh-hant-big5.epub EPUB, horizontal, folio 1→2, reopened 9/16, rendered ending and returned to source
+PASS: ja-vertical.txt utf-8, horizontal, folio 1→2, reopened 10/20, rendered ending and returned to source
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, Page Down advanced and Page Up restored the opening, left edge advances and right edge returns, restored original-script search marking and both return points across rotation
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, Page Down advanced and Page Up restored the opening, restored original-script search marking and both return points across rotation, jumped to folio using ٢٥ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, Page Down advanced and Page Up restored the opening, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 24ms handled=true; 2@478,923 50ms handled=true; 2@601,923 76ms handled=true; 2@725,923 101ms handled=true; 1@849,923 125ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۲۰ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1

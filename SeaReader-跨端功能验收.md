@@ -45,10 +45,16 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `60a98f6`。[Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/47820761599/job/146634360723) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `b27c737`。同一日志另有当前混排和竖排专项、158 项冒烟及较早 Debug 记录。[Release 窗口日志](native/macos/验收/2026-12-06/multilingual-current-macos.log#L66) |
-| iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、第二章、末段及结束进程后同页重开。两台设备各通过 TXT／EPUB 选字高亮、重开与删除。 | 合入 TXT／EPUB 默认模式交换后的生产源码 `0ac2ffd`。两端安装的可执行文件均匹配本轮 arm64 模拟器构建，SHA-256 `c299bcb3…`。另有 iPhone 与 iPad 26.4 的实时深浅色及独立纸色专项。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) |
-| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | 三种环境各 12／12。核对正反翻页、末段、重开、手动改码后原文位置，以及日文和阿拉伯文旋转后的搜索和返回。Android 14 平板安装实际 AAB 拆分包，另通过固定版右起跨页。 | 合入 TXT／EPUB 默认模式交换后的生产源码 `0ac2ffd`。签名前 APK SHA-256 `ecf44df8…`、AAB SHA-256 `3f72df5d…`。三台模拟器均使用测试签名。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log) |
+| iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、第二章、末段及结束进程后同页重开。两台设备各通过 TXT／EPUB 选字高亮、重开与删除。 | 当前生产源码 `aebed02`。分别核对两次 Release 构建的安装哈希。iPhone 最大辅助字号另通过十二份样书，iPhone 和 iPad 26.4 另通过实时深浅色及独立纸色专项。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) |
+| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | 当前 Android 8.0 与 15 手机的全矩阵各 12／12，另有 Android 15 的 200% 字号冷启动。当前 Android 14 平板通过十二份书的系统导入与冷启动，以及六项日文单双页方向检查。 | 当前生产源码 `a26616d` 的 APK SHA-256 为 `b5662d9b…`，AAB 为 `dc003ff0…`。较早的全矩阵和固定版右起跨页结果保留在同一组日志。当前 AAB 另在 Android 15 的 16 KB 模拟器通过正文及纸色专项。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log) |
 
-**真机缺口。** 当前没有已连接的 iPhone、iPad 或 Android 实体设备。实体设备需核对系统导入、冷启动、手势、读屏及平板分屏。另需验证正式签名分发包的安装。上表记录的是实际完成的桌面和模拟器测试。四端父项的其余条件按本清单逐项跟踪。
+**实体设备与分发缺口。** 本次检查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
+
+| 待验条件 | 实体设备验收操作 |
+| --- | --- |
+| 正式签名安装与系统交接 | 在 iPhone、iPad 安装包含 App Group 配置的正式候选包，在 Android 安装正式签名的分发包。用系统文件入口或分享面板批量导入有效、改名重复及损坏附件，核对有效文件字节、去重、错误提示及续读。 |
+| 触屏、读屏与大小变化 | 用日文竖排 EPUB、阿拉伯文 TXT／EPUB 和繁体 Big5 TXT 验证页缘与反向翻页、原文搜索、系统大字号、结束进程后续读。启用 VoiceOver／TalkBack 后切换系统深浅色和独立纸色，检查正文可读及焦点恢复。iPad 和 Android 平板进入及退出系统分屏，核对原文锚点。 |
+| 平台网络能力 | Android 在 Wi-Fi 与蜂窝间切换时验证下载继续及仅 Wi-Fi 限制。Apple 在支持的实体设备上复验翻译模型下载、实际译文和断网缓存。 |
 
 **SYS-02 Android 覆盖安装后续读。** Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器先安装 `2343a7e` Release，通过系统文件选择器导入繁体 Big5 TXT、阿拉伯文 TXT 和日文竖排 EPUB，分别读到末页。结束旧版进程并删除下载目录里的原件后，用同一测试签名覆盖安装 `234e4ed` Release，核对设备上的 APK 哈希。两种设备均从原书库恢复三本书的末页和对应原句，合计六组通过。两次构建的包版本均为 0.1.0（1）。可用 `--cold-only --upgrade-from <旧APK> --apk <新APK>` 复跑。[覆盖安装实测](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
 
@@ -1705,3 +1711,7 @@ iPhone 16 Pro 在 iOS 18.1 模拟器开启系统最大辅助字号，系统文�
 从 `398dd88` 隔离构建。iOS 真机 ZIP 与 IPA 的 18 个应用文件逐字节一致。主应用和分享扩展均为 arm64、最低 iOS 18.0，均包含简中、英语和日语资源。分享扩展的本地化显示名、激活规则和主应用的文档类型声明均在归档内。该归档为未签名构建，正式签名安装与实体设备分享仍待验收。[Apple 归档记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 
 Android APK 与 AAB 通过归档完整性校验。APK 和从 AAB 安装的三个拆分包通过 16 KB ZIP 对齐，安装后哈希与生成的拆分包一致。新验收选项 `--device phone16k` 在运行 Android 15 的模拟器上实测页大小为 16,384 字节。日文竖排 EPUB 与阿拉伯文 TXT 的系统外观、独立纸色和无障碍正文检查 10／10 通过。测试 APK 从增量安装自动回退为流式安装后成功。Release lint 为 0 错误、114 项警告。[Android 运行记录](native/tests/mobile-release-android-aab-2026-12-06.log)
+
+### FMT-01／FMT-02 Android 最低支持版本最新多语言验收（2026-12-08）
+
+从 `cab1389` 构建 Release APK，在 Android 8.0 Pixel 2 模拟器通过十二份 TXT／EPUB。核对开篇、第二章、末段、页缘和续读。繁体 Big5 切换编码后保留原文位置。日文竖排 EPUB 通过注音、直排数字及左缘前进和右缘返回。日文和阿拉伯文书目通过旋转后的原文搜索及返回，阿拉伯文 TXT 与 EPUB 另通过当地数字的进度及查找跳页。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
