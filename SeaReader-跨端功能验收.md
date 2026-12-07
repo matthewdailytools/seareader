@@ -1679,3 +1679,7 @@ iPhone 16 Pro 与 iPad Pro M4 在 iOS 18.1 模拟器运行当前 SwiftUI Release
 ### LIB-01 Apple 当前 Release 批量导入与分享暂存（2026-12-08）
 
 在 iOS 18.1 的 iPhone 16 Pro 和 iPad Pro M4 隔离模拟器运行当前原生 Release XCTest。每台枚举 150 项，iPhone 140 通过、10 跳过，iPad 139 通过、11 跳过，均零失败。两端验证重复附件去重、损坏文件提示、超过 512 MiB 的附件拒绝、同名不同内容入库，以及存储写入失败后重试并清空已处理收件箱。本轮直接验收应用导入与分享暂存组件。默认跳过需外部样本或故障服务的用例，iPad 另跳过仅适用于手机的竖排绘制用例。正式 App Group 签名及实体设备分享仍待验收。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### SRC-01／SRC-02 Apple 当前 Release 书源与实际 HTTP 下载（2026-12-08）
+
+在 iOS 18.1 的 iPhone 16 Pro 和 iPad Pro M4 隔离模拟器接入普通 RSS 与故障服务。两端原生 Release 书源测试各 19／19 通过，零跳过。验证订阅、实际 HTTP 下载与入库、断流后重试、重开队列后以 HTTP Range 续传、无效 Range 清理、超限停止、取消后删除残片，以及队列索引写入失败后的恢复。此前通用 XCTest 中需本地服务的八项在此轮均通过。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
