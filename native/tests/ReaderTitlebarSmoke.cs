@@ -121,12 +121,13 @@ internal static class ReaderTitlebarSmoke
                 var source = (HwndSource)PresentationSource.FromVisual(reader)!;
                 var scale = VisualTreeHelper.GetDpi(reader);
                 const uint noMoveNoZOrderNoActivate = 0x0016;
+                const uint noSendChanging = 0x0400;
                 var bounds = WindowBounds(source.Handle);
                 var pixelWidth = (int)Math.Round(width * scale.DpiScaleX);
                 var pixelHeight = (int)Math.Round(height * scale.DpiScaleY);
                 if (Math.Abs(bounds.Width - pixelWidth) > 1 || Math.Abs(bounds.Height - pixelHeight) > 1)
                 {
-                    if (!SetWindowPos(source.Handle, 0, 0, 0, pixelWidth, pixelHeight, noMoveNoZOrderNoActivate))
+                    if (!SetWindowPos(source.Handle, 0, 0, 0, pixelWidth, pixelHeight, noMoveNoZOrderNoActivate | noSendChanging))
                         throw new InvalidOperationException($"Could not size the reader HWND to {pixelWidth} × {pixelHeight} pixels, Win32 error {Marshal.GetLastWin32Error()}.");
                     Console.WriteLine($"Resized reader HWND from {bounds.Size} to {WindowBounds(source.Handle).Size} pixels for {width} DIP.");
                 }
