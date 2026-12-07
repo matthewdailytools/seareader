@@ -6940,9 +6940,9 @@ class MainActivity : Activity() {
         val book = current
         val file = book?.let(library::file) ?: previewFile ?: return
         val selected = if (book != null) TextEncoding.fromStored(book.textEncodingOverride) else previewResume?.encoding ?: TextEncoding.AUTOMATIC
-        val options = TextEncoding.entries
+        val options = TextEncoding.entries.filter(TextEncoding::isAvailable)
         AlertDialog.Builder(this).setTitle(R.string.encoding_title)
-            .setSingleChoiceItems(options.map { getString(it.titleResource) }.toTypedArray(), selected.ordinal) { dialog, index ->
+            .setSingleChoiceItems(options.map { getString(it.titleResource) }.toTypedArray(), options.indexOf(selected)) { dialog, index ->
                 dialog.dismiss()
                 val choice = options[index]
                 if (choice == selected || encodingChanging) return@setSingleChoiceItems

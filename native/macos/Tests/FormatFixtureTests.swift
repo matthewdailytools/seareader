@@ -126,6 +126,7 @@ struct FormatFixtureTests {
             ("big5", .big5, .big5, traditional),
             ("big5", .automatic, .big5, traditional),
             ("big5-short", .automatic, .big5, "臺灣圖書館舊藏書目。"),
+            ("big5-hkscs", .big5HKSCS, .big5HKSCS, "香港𨋢內可見邨字。"),
             ("windows1252", .windows1252, .windows1252, "Chapter 1: Café\r\nRésumé and façade."),
             ("shiftjis", .shiftJIS, .shiftJIS, "第１話 サンプル\r\n港で手紙を読む。"),
         ]
@@ -136,7 +137,7 @@ struct FormatFixtureTests {
         }
         let chineseHeadings = try ReaderPlainTextIndex.detectedContents(in: chinese)
         try require(chineseHeadings.first?.offset == 0 && chineseHeadings.first?.title == "第一章 样例", "TXT chapter title and source offset")
-        print("PASS FMT-01a twelve encoding paths with exact CRLF text and TXT contents offset")
+        print("PASS FMT-01a thirteen encoding paths with exact CRLF text and TXT contents offset")
     }
 
     @MainActor

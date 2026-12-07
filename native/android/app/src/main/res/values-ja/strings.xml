@@ -321,6 +321,7 @@
     <string name="encoding_automatic">自動検出</string>
     <string name="encoding_gb18030">GB18030 簡体字中国語</string>
     <string name="encoding_big5">Big5 繁体字中国語</string>
+    <string name="encoding_big5_hkscs">Big5-HKSCS 香港繁体字中国語</string>
     <string name="encoding_windows1252">Windows-1252 西欧</string>
     <string name="encoding_shift_jis">Shift_JIS 日本語</string>
     <string name="encoding_cannot_decode">%1$s でこのファイルをデコードできませんでした。</string>

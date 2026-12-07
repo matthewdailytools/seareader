@@ -1744,6 +1744,20 @@ class LibraryTestRunner : Instrumentation() {
         val text = "CaféZ ".repeat(700) + "MARKER"
         val source = text.toByteArray(TextEncoding.WINDOWS1252.charset)
         Library(targetContext, name, folder).use { library ->
+            val hkscs = byteArrayOf(-83, -69, -76, -28, -99, -14, -92, -70, -91, 105,
+                -88, -93, -112, 104, -90, 114, -95, 67)
+            val hongKong = library.importBook("Hong Kong HKSCS.txt", hkscs.inputStream())
+            library.setPosition(hongKong.id, 0, reopened = true)
+            library.setTextEncoding(hongKong.id, TextEncoding.BIG5_HKSCS.name, 0, 2)
+            val restored = library.books().single { it.id == hongKong.id }
+            NativeDocument.open(library.file(restored), restored).use { document ->
+                check(document.plainTextSource == "香港𨋢內可見邨字。" && restored.sourceOffset == 2)
+            }
+            val export = JSONObject(ReadingExchange.export(library).bytes.toString(Charsets.UTF_8))
+            val positions = export.getJSONArray("readingPositions")
+            check((0 until positions.length()).none { positions.getJSONObject(it).optString("bookId") == hongKong.id }) {
+                "Windows v1 export included a TXT anchor requiring the HKSCS decoder"
+            }
             val book = library.importBook("encoding.txt", source.inputStream())
             val file = library.file(book)
             check(runCatching { NativeDocument.open(file, encodingOverride = TextEncoding.UTF8) }.isFailure)

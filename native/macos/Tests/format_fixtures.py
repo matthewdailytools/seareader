@@ -161,6 +161,7 @@ def generate(destination: Path):
         "encoding-gb18030.txt": "第一章 样例\r\n锚点仍在原文。".encode("gb18030"),
         "encoding-big5.txt": "第一章 臺灣港灣的圖書館。\r\n第二章仍讀到原文。".encode("big5"),
         "encoding-big5-short.txt": "臺灣圖書館舊藏書目。".encode("big5"),
+        "encoding-big5-hkscs.txt": "香港𨋢內可見邨字。".encode("big5hkscs"),
         "encoding-windows1252.txt": "Chapter 1: Café\r\nRésumé and façade.".encode("cp1252"),
         "encoding-shiftjis.txt": "第１話 サンプル\r\n港で手紙を読む。".encode("shift_jis"),
         "mixed-vertical.epub": vertical_book(document),

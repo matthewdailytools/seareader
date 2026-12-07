@@ -116,7 +116,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
         if not re.search(r"^APPLE_MULTILINGUAL_BIG5_PASS folio=.+$", output, re.MULTILINE):
             raise RuntimeError(f"{label} did not pass Big5 cold reopen")
         short = re.findall(r"^APPLE_MULTILINGUAL_SHORT_ENCODING_PASS (\S+)$", output, re.MULTILINE)
-        if sorted(short) != sorted(sample.name for sample in samples[1:]):
+        if sorted(short) != ["short-big5.txt", "short-gb18030.txt"]:
             raise RuntimeError(f"{label} did not render both short encoding samples")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         digest = hashlib.sha256(samples[0].read_bytes()).hexdigest()
@@ -124,6 +124,12 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
         if book.get("textEncodingOverride") != "big5" or not book.get("sourcePosition"):
             raise RuntimeError(f"{label} did not retain the selected Big5 encoding and source anchor")
         print(f"{label} persisted big5 and source anchor {book['sourcePosition']}", flush=True)
+        if "APPLE_MULTILINGUAL_HKSCS_PASS hong-kong-hkscs.txt" not in output:
+            raise RuntimeError(f"{label} did not restore the HKSCS sample")
+        hkscs_id = hashlib.sha256(samples[-1].read_bytes()).hexdigest()
+        hkscs, = [row for row in json.loads((shelf / "library.json").read_text())["books"] if row["id"] == hkscs_id]
+        if hkscs.get("textEncodingOverride") != "big5HKSCS":
+            raise RuntimeError(f"{label} did not persist the HKSCS override")
         return
     if mode in ("directory", "direction", "study-cards"):
         marker = mode.upper().replace("-", "_")
@@ -204,6 +210,9 @@ def main():
                 sample = fixtures / f"short-{encoding}.txt"
                 sample.write_bytes(text.encode(encoding))
                 samples.append(sample)
+            hong_kong = fixtures / "hong-kong-hkscs.txt"
+            hong_kong.write_bytes("香港𨋢內可見邨字。".encode("big5hkscs"))
+            samples.append(hong_kong)
         if args.mode == "direction":
             samples = [fixtures / name for name in ("ja-mixed-default.epub", "ja-mixed-vertical-first.epub", "ja-vertical.epub", "ja-vertical-lr-ltr.epub",
                                                      "ja-vertical-rl-ltr.epub", "ar-rtl.epub", "en.txt")]

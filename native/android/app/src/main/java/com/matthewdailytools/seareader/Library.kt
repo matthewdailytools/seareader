@@ -1257,9 +1257,11 @@ enum class TextEncoding(val titleResource: Int, val charsetName: String?) {
     UTF32LE(R.string.encoding_utf32le, "UTF-32LE"), UTF32BE(R.string.encoding_utf32be, "UTF-32BE"),
     GB18030(R.string.encoding_gb18030, "GB18030"), BIG5(R.string.encoding_big5, "Big5"),
     WINDOWS1252(R.string.encoding_windows1252, "windows-1252"),
-    SHIFT_JIS(R.string.encoding_shift_jis, "Shift_JIS");
+    SHIFT_JIS(R.string.encoding_shift_jis, "Shift_JIS"),
+    BIG5_HKSCS(R.string.encoding_big5_hkscs, "Big5-HKSCS");
 
     val charset: Charset get() = Charset.forName(checkNotNull(charsetName))
+    val isAvailable: Boolean get() = charsetName?.let(Charset::isSupported) ?: true
 
     companion object {
         fun fromStored(value: String?): TextEncoding = entries.firstOrNull { it.name == value } ?: AUTOMATIC
@@ -1678,6 +1680,7 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
             }
             fun bomLength(encoding: TextEncoding) = if (signature?.second == encoding) signature.first.size else 0
             fun decode(encoding: TextEncoding): String? {
+                if (!encoding.isAvailable) return null
                 val skip = bomLength(encoding)
                 return try {
                     fun reader(): InputStreamReader {

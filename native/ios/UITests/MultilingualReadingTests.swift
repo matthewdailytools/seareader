@@ -309,6 +309,18 @@ final class MultilingualReadingTests: XCTestCase {
             XCTAssertTrue(app.frame.intersects(body(marker).frame), "\(name) text is outside the window")
             print("APPLE_MULTILINGUAL_SHORT_ENCODING_PASS \(name).txt")
         }
+
+        let hongKong = "香港𨋢內可見邨字。"
+        app.terminate()
+        app.launch()
+        openBook("hong-kong-hkscs")
+        choose("Big5-HKSCS 香港繁体中文")
+        XCTAssertTrue(body(hongKong).waitForExistence(timeout: 15), "Missing HKSCS extension glyphs")
+        app.terminate()
+        app.launch()
+        openBook("hong-kong-hkscs")
+        XCTAssertTrue(body(hongKong).waitForExistence(timeout: 15), "HKSCS text was not restored")
+        print("APPLE_MULTILINGUAL_HKSCS_PASS hong-kong-hkscs.txt")
     }
 
     func testPrintedDirectoryJumpsToBody() {

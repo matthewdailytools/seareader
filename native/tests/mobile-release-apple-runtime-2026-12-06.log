@@ -1074,3 +1074,10 @@ iPhone 16 Pro APPLE_MULTILINGUAL_CHAPTER_PASS ar-rtl.epub
 iPad Pro 11-inch (M4) passed 12 reading sessions at maximum accessibility text size
 iPhone 16 Pro APPLE_MULTILINGUAL_PASS ar-rtl.epub opening=第 1 页，共 20 页，原书 12，الفصل الأول: ضباب الصباح ending=第 20 页，共 20 页，الفصل الثاني: مصباح المساء cold-restored=第 20 页，共 20 页，الفصل الثاني: مصباح المساء
 iPhone 16 Pro passed 12 reading sessions at maximum accessibility text size
+
+2026-12-07 native Apple Big5-HKSCS manual encoding
+macOS Core Foundation decoded the exact HKSCS text; plain Big5 could not decode the sample. The complete macOS smoke suite passed 158 checks including 13 encoding paths.
+Both iPhone and iPad 26.4 Release imported four fixtures by hash, manually selected HKSCS, rendered the extension characters and reopened with the stored override. Existing Big5 manual and short auto cases passed.
+Unsigned Release app archive and IPA passed ZIP integrity and all 18 application files matched.
+5243bd9d48332d870598af5249330b2f004b9babfa1dc4575396ddb4aa2b3893  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+04a98e6ef102c2611037719f785737782770121d88f62667d825a622e382b4c0  native/ios/build/SeaReader-unsigned.ipa

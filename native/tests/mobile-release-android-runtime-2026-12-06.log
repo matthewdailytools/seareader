@@ -437,3 +437,9 @@ COLD PASS ja-vertical.txt 34 / 34 ending=日本語の読み終わり。
 COLD PASS ja-vertical.epub 45 / 45 ending=日本語の読み終わり。
 COLD PASS ar-rtl.txt 40 / 40 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 34 / 34 ending=خاتمة سجل الميناء.
+
+2026-12-07 Android Big5-HKSCS manual decoder and stored reading position
+Android 8.0 and 15 Release native instrumentation passed. Verified exact HKSCS extension text, persisted encoding and position, and omission of its position from Windows v1 export.
+APK and AAB archives passed. APK 16 KB zipalign passed. Lint reported 0 errors and 113 warnings.
+2eb52c796c589d9c96e6e58544038c703667046fa1c4788f2648e3c7f4f0e900  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+5266fdac6aa551d5fe6d9341e0b4e8c3ed7ebe9edd87266adda141f38b51d5e2  native/android/app/build/outputs/bundle/release/app-release.aab

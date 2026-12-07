@@ -369,6 +369,8 @@ enum WindowsExchangeAnchor {
         }
         guard let document, document.chapters.indices.contains(position.chapter) else { return nil }
         if format == .txt {
+            // Windows v1 has no portable HKSCS decoder. Avoid exporting an ambiguous offset.
+            guard document.textEncoding != .big5HKSCS else { return nil }
             let end = quote.isEmpty ? nil : position.offset + quote.utf16.count
             return serialize(Stored(offset: position.offset, encoding: name(for: document.textEncoding),
                                     lineFraction: 0, end: end))
@@ -456,7 +458,7 @@ enum WindowsExchangeAnchor {
         case .big5: return "big5"
         case .windows1252: return "windows-1252"
         case .shiftJIS: return "shift_jis"
-        case .automatic, nil: return nil
+        case .big5HKSCS, .automatic, nil: return nil
         }
     }
 }
