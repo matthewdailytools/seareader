@@ -1196,3 +1196,19 @@ PASS: rtl measured EPUB 11 → 18 → 23 screen pages, canonical 9:607, both col
 INSTRUMENTATION_CODE: -1
 PASS: ltr measured EPUB 11 → 18 → 23 screen pages, canonical 9:607, both column directions, distinct printed labels and two rendered images, painted vertical thumbnail page 2 and returned to its original anchor, painted source-section fallback and measured recovery
 INSTRUMENTATION_CODE: -1
+
+=== Android 15 Release continuous accessibility after the reader viewport fix, 2026-12-08 ===
+Checkout 444619c. Command: python3 -B native/tests/verify_android_multilingual.py --device phone --theme-accessibility-only
+Release APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9
+Testing phone android-35
+THEME ACCESSIBILITY PASS ar-rtl.txt light paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt dark paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia-in-light paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt follow-restored paper=9409/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub light paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub dark paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub sepia paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub sepia-in-light paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub follow-restored paper=9174/10200
+INSTRUMENTATION_CODE: -1

@@ -1767,3 +1767,7 @@ Android 15 Pixel 6 模拟器通过系统文件选择器导入约 14 MiB 的中�
 修复后的 Release 在 Android 15 Pixel 6 和 Android 8.0 Pixel 2 模拟器均通过繁体中文开篇正文、目录跳到末章、返回第 1 页和删除下载原件后的冷启动续读。两台设备分别用新进程恢复到原来的第 17,560／17,560 页和第 25,755／25,755 页，末段标记仍可见。首屏耗时和真机表现另行验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
 
 同一修复版还在 Android 14 Pixel Tablet 复验两种书脊方向的竖排 EPUB，两组均通过字号和宽度重排、原文位置恢复以及极窄窗口回退和截图正文绘制检查。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### VIS-02a Android 15 当前 Release 持续无障碍连接回归（2026-12-08）
+
+在含大 TXT 空白正文修复的 Android 15 Pixel 6 Release 模拟器上，保持同一 Android UiAutomation 无障碍连接。阿拉伯文 TXT 和日文竖排 EPUB 各核对五次状态下的可见开篇正文和截图纸色。系统浅色、系统深色、手动护眼、系统切回浅色而保留护眼、恢复跟随书库，共 10／10 通过。实体设备 TalkBack 朗读仍待实测。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
