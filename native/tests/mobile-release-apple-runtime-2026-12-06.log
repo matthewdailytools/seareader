@@ -1725,3 +1725,45 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS ar-rtl.epub opening=第 1–2 页�
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=ja selected, saved, reopened, deleted, reopened
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
 iPad Pro 11-inch (M4) passed 12 reading sessions and both highlighting scenarios
+
+
+=== Current Apple native Release XCTest and inbound import, 2026-12-08 ===
+Checkout c74e8bc. Disposable iPhone 16 Pro and iPad Pro M4 simulators, iOS 18.1.
+xcodebuild -scheme SeaReader -configuration Release -destination <each simulator> -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES test
+iPhone: 140 passed, 10 skipped, 0 failed. iPad: 139 passed, 11 skipped, 0 failed.
+** TEST SUCCEEDED **
+Test case 'MobileExchangeTests.testCrossPageTXTExchangeFromAndroid()' skipped on 'SeaReader Release library iPhone - SeaReader (81358)' (0.003 seconds)
+Test case 'MobileExchangeTests.testCrossPageTXTExchangeFromAndroid()' skipped on 'SeaReader Release library iPad - SeaReader (81381)' (0.003 seconds)
+Test case 'MobileLibraryTests.testDroppedProvidersImportMultipleFilesDeduplicateAndReportCorruption()' passed on 'SeaReader Release library iPad - SeaReader (81381)' (0.023 seconds)
+Test case 'MobileLibraryTests.testImportDeduplicatesAndPersistsResume()' passed on 'SeaReader Release library iPad - SeaReader (81381)' (0.012 seconds)
+Test case 'MobileLibraryTests.testMixedImportKeepsValidBooksAndReportsInvalidFile()' passed on 'SeaReader Release library iPad - SeaReader (81381)' (0.019 seconds)
+Test case 'MobileLibraryTests.testNativeHybridKindleGenSample()' skipped on 'SeaReader Release library iPad - SeaReader (81381)' (0.004 seconds)
+Test case 'MobileLibraryTests.testNewArrivalsArePinnedByImportDateUntilTwentyFourHours()' passed on 'SeaReader Release library iPad - SeaReader (81381)' (0.000 seconds)
+Test case 'MobileLibraryTests.testSharedBatchCanRetryAfterLibraryWriteFailure()' passed on 'SeaReader Release library iPad - SeaReader (81381)' (0.026 seconds)
+Test case 'MobileLibraryTests.testSharedBatchImportsAllFilesAndIgnoresUnfinishedStaging()' passed on 'SeaReader Release library iPad - SeaReader (81381)' (0.012 seconds)
+Test case 'MobileLibraryTests.testSharePublishesReadableFilesAndRejectsUnreadableOrOversizedAttachments()' passed on 'SeaReader Release library iPad - SeaReader (81381)' (0.014 seconds)
+Test case 'MobileLibraryTests.testDroppedProvidersImportMultipleFilesDeduplicateAndReportCorruption()' passed on 'SeaReader Release library iPhone - SeaReader (81358)' (0.023 seconds)
+Test case 'MobileLibraryTests.testImportDeduplicatesAndPersistsResume()' passed on 'SeaReader Release library iPhone - SeaReader (81358)' (0.011 seconds)
+Test case 'MobileLibraryTests.testMixedImportKeepsValidBooksAndReportsInvalidFile()' passed on 'SeaReader Release library iPhone - SeaReader (81358)' (0.020 seconds)
+Test case 'MobileLibraryTests.testNativeHybridKindleGenSample()' skipped on 'SeaReader Release library iPhone - SeaReader (81358)' (0.004 seconds)
+Test case 'MobileLibraryTests.testNewArrivalsArePinnedByImportDateUntilTwentyFourHours()' passed on 'SeaReader Release library iPhone - SeaReader (81358)' (0.000 seconds)
+Test case 'MobileLibraryTests.testSharedBatchCanRetryAfterLibraryWriteFailure()' passed on 'SeaReader Release library iPhone - SeaReader (81358)' (0.026 seconds)
+Test case 'MobileLibraryTests.testSharedBatchImportsAllFilesAndIgnoresUnfinishedStaging()' passed on 'SeaReader Release library iPhone - SeaReader (81358)' (0.011 seconds)
+Test case 'MobileLibraryTests.testSharePublishesReadableFilesAndRejectsUnreadableOrOversizedAttachments()' passed on 'SeaReader Release library iPhone - SeaReader (81358)' (0.013 seconds)
+Test case 'MobileSourceTests.testCancellingDownloadRemovesSavedPrefix()' skipped on 'SeaReader Release library iPad - SeaReader (81381)' (0.001 seconds)
+Test case 'MobileSourceTests.testFailedAndCancelledDownloadsKeepQueueEntriesWithoutFiles()' skipped on 'SeaReader Release library iPad - SeaReader (81381)' (0.001 seconds)
+Test case 'MobileSourceTests.testInterruptedDownloadCanBeRetriedAfterServerRecovery()' skipped on 'SeaReader Release library iPad - SeaReader (81381)' (0.001 seconds)
+Test case 'MobileSourceTests.testInvalidDownloadRangeDiscardsPartialFile()' skipped on 'SeaReader Release library iPad - SeaReader (81381)' (0.001 seconds)
+Test case 'MobileSourceTests.testLocalServerDownloadAndImport()' skipped on 'SeaReader Release library iPad - SeaReader (81381)' (0.001 seconds)
+Test case 'MobileSourceTests.testOversizedDownloadStopsBeforeServerCloses()' skipped on 'SeaReader Release library iPad - SeaReader (81381)' (0.001 seconds)
+Test case 'MobileSourceTests.testPersistedPartialEPUBResumesFromHTTPRangeAfterReopen()' skipped on 'SeaReader Release library iPad - SeaReader (81381)' (0.001 seconds)
+Test case 'MobileSourceTests.testRestartedQueueCanRetryInterruptedAndMissingDownloads()' skipped on 'SeaReader Release library iPad - SeaReader (81381)' (0.001 seconds)
+Test case 'MobileVerticalPaginationTests.testMeasuredVerticalLeafPaintKeepsItsTopMarginWithUprightDigits()' skipped on 'SeaReader Release library iPad - SeaReader (81381)' (0.002 seconds)
+Test case 'MobileSourceTests.testCancellingDownloadRemovesSavedPrefix()' skipped on 'SeaReader Release library iPhone - SeaReader (81358)' (0.001 seconds)
+Test case 'MobileSourceTests.testFailedAndCancelledDownloadsKeepQueueEntriesWithoutFiles()' skipped on 'SeaReader Release library iPhone - SeaReader (81358)' (0.001 seconds)
+Test case 'MobileSourceTests.testInterruptedDownloadCanBeRetriedAfterServerRecovery()' skipped on 'SeaReader Release library iPhone - SeaReader (81358)' (0.001 seconds)
+Test case 'MobileSourceTests.testInvalidDownloadRangeDiscardsPartialFile()' skipped on 'SeaReader Release library iPhone - SeaReader (81358)' (0.001 seconds)
+Test case 'MobileSourceTests.testLocalServerDownloadAndImport()' skipped on 'SeaReader Release library iPhone - SeaReader (81358)' (0.001 seconds)
+Test case 'MobileSourceTests.testOversizedDownloadStopsBeforeServerCloses()' skipped on 'SeaReader Release library iPhone - SeaReader (81358)' (0.001 seconds)
+Test case 'MobileSourceTests.testPersistedPartialEPUBResumesFromHTTPRangeAfterReopen()' skipped on 'SeaReader Release library iPhone - SeaReader (81358)' (0.006 seconds)
+Test case 'MobileSourceTests.testRestartedQueueCanRetryInterruptedAndMissingDownloads()' skipped on 'SeaReader Release library iPhone - SeaReader (81358)' (0.001 seconds)

@@ -1675,3 +1675,7 @@ Android 8.0 Pixel 2 的 Release APK 另通过四份原文方向回归，覆盖�
 iPhone 16 Pro 与 iPad Pro M4 在 iOS 18.1 模拟器运行当前 SwiftUI Release，生产源码最近变更为 `aebed02`。依次用系统文件 URL 导入六语种十二份 TXT／EPUB，逐本核对入库文件 SHA-256、开篇、跳到第二章、末段以及结束进程后恢复的末页。两种设备各 12／12 通过。另在 iPhone 英语界面与 iPad 日语界面各运行 TXT 和 EPUB 高亮用例，四项均通过触屏选字、保存、重开、删除和再次重开。
 
 首轮双设备运行中，iPhone 全部通过，iPad 在 XCTest 开始前遇到 CoreSimulator 的 POSIX 57 文件交接中断。加入有限重试后，单独复跑 iPad 全部通过，每本书仍校验实际入库字节。实体设备使用 Files、系统分享和读屏的测试继续待验收。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### LIB-01 Apple 当前 Release 批量导入与分享暂存（2026-12-08）
+
+在 iOS 18.1 的 iPhone 16 Pro 和 iPad Pro M4 隔离模拟器运行当前原生 Release XCTest。每台枚举 150 项，iPhone 140 通过、10 跳过，iPad 139 通过、11 跳过，均零失败。两端验证重复附件去重、损坏文件提示、超过 512 MiB 的附件拒绝、同名不同内容入库，以及存储写入失败后重试并清空已处理收件箱。本轮直接验收应用导入与分享暂存组件。默认跳过需外部样本或故障服务的用例，iPad 另跳过仅适用于手机的竖排绘制用例。正式 App Group 签名及实体设备分享仍待验收。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
