@@ -77,29 +77,53 @@ def installed_executable_hash(device, app):
 def open_sample(device, shelf, source):
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     command = ["xcrun", "simctl", "openurl", device, source.as_uri()]
-    for attempt in range(1, 4):
-        try:
-            result = subprocess.run(command, text=True, capture_output=True, timeout=90)
-            if result.returncode and not all(
-                token in result.stderr for token in ("NSPOSIXErrorDomain", "code=57", "Socket is not connected")
-            ):
-                raise RuntimeError(f"Simulator {device} rejected {source.name}: {result.stderr.strip()}")
-            delivered = result.returncode == 0
-        except subprocess.TimeoutExpired:
-            delivered = False
 
-        deadline = time.monotonic() + (30 if delivered else 3)
-        while time.monotonic() < deadline:
-            try:
-                index = json.loads((shelf / "library.json").read_text())
-                row = next(book for book in index["books"] if book["id"] == digest and book.get("opened"))
-                imported = (shelf / row["filename"]).read_bytes()
-            except (FileNotFoundError, StopIteration):
-                time.sleep(0.25)
-                continue
-            if hashlib.sha256(imported).hexdigest() != digest:
-                raise RuntimeError(f"Imported bytes differ for {source.name}")
+    def imported_sample():
+        try:
+            index = json.loads((shelf / "library.json").read_text())
+            row = next(book for book in index["books"] if book["id"] == digest and book.get("opened"))
+            imported = (shelf / row["filename"]).read_bytes()
+        except (FileNotFoundError, StopIteration):
+            return False
+        if hashlib.sha256(imported).hexdigest() != digest:
+            raise RuntimeError(f"Imported bytes differ for {source.name}")
+        return True
+
+    for attempt in range(1, 4):
+        if imported_sample():
             return
+        delivered = False
+        with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True) as client:
+            deadline = time.monotonic() + 90
+            try:
+                while (remaining := deadline - time.monotonic()) > 0:
+                    try:
+                        _, error = client.communicate(timeout=min(1, remaining))
+                    except subprocess.TimeoutExpired:
+                        # CoreSimulator can stall waiting for its reply after the app imports the book.
+                        if imported_sample():
+                            return
+                        continue
+                    delivered = client.returncode == 0
+                    if not delivered and not all(
+                        token in error for token in ("NSPOSIXErrorDomain", "code=57", "Socket is not connected")
+                    ):
+                        raise RuntimeError(f"Simulator {device} rejected {source.name}: {error.strip()}")
+                    break
+            finally:
+                if client.poll() is None:
+                    client.terminate()
+                    try:
+                        client.communicate(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        client.kill()
+                        client.communicate()
+
+        deadline = time.monotonic() + (30 if delivered else 10)
+        while time.monotonic() < deadline:
+            if imported_sample():
+                return
+            time.sleep(0.25)
         if delivered:
             break
         if attempt < 3:

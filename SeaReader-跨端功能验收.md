@@ -1723,3 +1723,7 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 各从 `2343a7e` 旧版经系统�
 ### SYS-02 当前 iPadOS Release 覆盖安装（2026-12-08）
 
 iPad Pro M4 的 18.1 模拟器从 `e922a87` 旧版经系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB 与阿拉伯文 TXT，确认入库哈希并保存末页。覆盖安装当前 Release 后确认安装可执行文件哈希及三个原文锚点，重开逐本核对末段和原页码，3／3 通过。同一轮的 iPhone 18.1 在旧版系统文件交接阶段超时，未进入覆盖安装测试。[实测日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### SYS-02 当前 iPhone Release 覆盖安装与文件交接（2026-12-08）
+
+iPhone 16 Pro 改在 iOS 26.4 隔离模拟器单独复跑 `e922a87` 到当前 Release。旧版通过系统文件 URL 导入繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 TXT。覆盖安装后确认新版可执行文件哈希及原文锚点，三份均恢复原末页及末段，分别为第 16／16、16／16 和 20／20 页。验收脚本在等待文件交接回执时同步核对入库索引和文件哈希，收到实际入库证据后可结束仍在等待的 simctl 客户端。iPhone 18.1 本轮的文件交接超时另有记录。实体设备正式签名安装仍待验收。[实测日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
