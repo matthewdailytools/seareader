@@ -63,6 +63,56 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         Console.WriteLine("PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.");
 
+        await CheckMixedChapterDirection("ja-mixed-default.epub", verticalFirst: false);
+        await CheckMixedChapterDirection("ja-mixed-vertical-first.epub", verticalFirst: true);
+
+        async Task CheckMixedChapterDirection(string fixture, bool verticalFirst)
+        {
+            var book = await store.ImportAsync(Path.Combine(fixtures, fixture));
+            var reader = MakeReader(book);
+            try
+            {
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!,
+                    $"{fixture} opens in the packaged native reader.");
+                Require(Read<bool?>(Read<object>(reader, "epub"), "ExplicitRightToLeftPageProgression") == null,
+                    $"{fixture} has no authored spine direction.");
+                await CheckChapter(0, "日本語の読み始め。", verticalFirst);
+                await (Task)Call(reader, "ChangeChapterAsync", 1, 0, 0d, null!, false, null!, CancellationToken.None)!;
+                await CheckChapter(1, "第二章の最初の行。", !verticalFirst);
+
+                async Task CheckChapter(int chapter, string marker, bool vertical)
+                {
+                    if (vertical)
+                    {
+                        await CheckVerticalWindow(reader, marker);
+                        await VerifyJapanesePageDirection(reader, chapter, fixture);
+                        await CheckVerticalWindow(reader, marker);
+                        Console.WriteLine($"PASS {fixture} chapter {chapter + 1}: left edge advances vertical text, right edge restores opening.");
+                        return;
+                    }
+                    var body = Named<RichTextBox>(reader, "TextList");
+                    await CheckPainted(body, marker, fixture, rightToLeft: false);
+                    var forward = Named<Button>(reader, "RightPageEdge");
+                    await Wait(() => forward.IsEnabled && Read<object?>(reader, "textPagination") != null,
+                        $"{fixture} enables the horizontal chapter's right edge", 12);
+                    var opening = ReadLeaf(body, 0, Rows(reader, "visibleRows")).FirstOffset;
+                    Invoke(forward);
+                    await Wait(() => Read<int>(reader, "chapter") == chapter &&
+                        ReadLeaf(body, 0, Rows(reader, "visibleRows")).FirstOffset > opening,
+                        $"{fixture} right edge advances within the horizontal chapter", 8);
+                    Invoke(Named<Button>(reader, "LeftPageEdge"));
+                    await CheckPainted(body, marker, fixture, rightToLeft: false);
+                    Require(ReadLeaf(body, 0, Rows(reader, "visibleRows")).FirstOffset == opening,
+                        $"{fixture} restores the same horizontal opening position.");
+                    Console.WriteLine($"PASS {fixture} chapter {chapter + 1}: right edge advances horizontal text, left edge restores opening.");
+                }
+            }
+            finally
+            {
+                await CloseReader(reader);
+            }
+        }
+
         async Task CheckLocalizedDirectory(string language, string label, string first, string second, string prose)
         {
             var bridge = string.Concat(Enumerable.Repeat(prose + " 📖\r\n", 92));
@@ -326,7 +376,7 @@ internal static partial class ReaderStartupSpreadSmoke
         Console.WriteLine($"PASS {fixture} left edge advances and right edge returns to the opening source.");
     }
 
-    private static async Task VerifyJapanesePageDirection(MainWindow reader)
+    private static async Task VerifyJapanesePageDirection(MainWindow reader, int chapter = 0, string fixture = "ja-vertical.epub")
     {
         var forward = Named<Button>(reader, "LeftPageEdge");
         var backward = Named<Button>(reader, "RightPageEdge");
@@ -335,17 +385,17 @@ internal static partial class ReaderStartupSpreadSmoke
             "The first native Japanese page has a forward page to its left", 12);
         var openingOffset = await JapaneseScrollOffset(reader);
         Invoke(forward);
-        await Wait(() => VerticalTurnSettled(reader) && Read<int>(reader, "chapter") == 0 &&
+        await Wait(() => VerticalTurnSettled(reader) && Read<int>(reader, "chapter") == chapter &&
             Read<int>(reader, "VerticalFirstPage") == 1 && backward.IsEnabled,
             "The left reader edge advances to the next actual Japanese page", 8);
         var nextOffset = await JapaneseScrollOffset(reader);
-        Require(nextOffset < openingOffset - 20, $"ja-vertical.epub left edge moves WebView2 columns from {openingOffset} to {nextOffset}.");
+        Require(nextOffset < openingOffset - 20, $"{fixture} left edge moves WebView2 columns from {openingOffset} to {nextOffset}.");
         Invoke(backward);
-        await Wait(() => VerticalTurnSettled(reader) && Read<int>(reader, "chapter") == 0 &&
+        await Wait(() => VerticalTurnSettled(reader) && Read<int>(reader, "chapter") == chapter &&
             Read<int>(reader, "VerticalFirstPage") == 0,
             "The right reader edge returns to the opening Japanese page", 8);
         Require(Math.Abs(await JapaneseScrollOffset(reader) - openingOffset) < 1,
-            "ja-vertical.epub right edge restores the opening WebView2 scroll position.");
+            $"{fixture} right edge restores the opening WebView2 scroll position.");
     }
 
     private static async Task<int> GoToLastJapanesePage(MainWindow reader)
