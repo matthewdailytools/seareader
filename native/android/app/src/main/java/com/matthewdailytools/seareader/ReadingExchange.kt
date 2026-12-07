@@ -623,9 +623,7 @@ internal object ReadingExchange {
         if (anchor.keys().asSequence().any { it !in supported && !anchor.isNull(it) }) return emptyList()
         if (!anchor.isNull("chapter") && number(anchor.opt("chapter")) != 0L) return emptyList()
         if (!anchor.isNull("lineFraction") && (anchor.opt("lineFraction") as? Number)?.toDouble() != 0.0) return emptyList()
-        val encoding = (anchor.opt("encoding") as? String)?.let { value ->
-            runCatching { java.nio.charset.Charset.forName(value).name().lowercase() }.getOrNull()
-        }
+        val encoding = textAnchorEncoding(anchor.opt("encoding"))
         if (!anchor.isNull("encoding") && (encoding == null || encoding != doc.textEncoding)) return emptyList()
         val offset = number(anchor.opt("offset"))?.takeIf { it in 0..Int.MAX_VALUE }?.toInt() ?: return emptyList()
         val end = offset.toLong() + quote.length
@@ -643,6 +641,14 @@ internal object ReadingExchange {
             .put("lineFraction", 0).put("end", end).toString()
     }
 
+    private fun textAnchorEncoding(value: Any?): String? {
+        val name = (value as? String)?.lowercase() ?: return null
+        return when (name) {
+            "big-5", "cp950", "windows-950" -> "big5"
+            else -> runCatching { java.nio.charset.Charset.forName(name).name().lowercase() }.getOrNull()
+        }
+    }
+
     private fun resolve(doc: NativeDocument, raw: String): PageMark? {
         if (doc.hasFixedPages) {
             val page = raw.toIntOrNull() ?: return null
@@ -655,7 +661,8 @@ internal object ReadingExchange {
         if (anchor.keys().asSequence().any { it !in supported }) return null
         if (anchor.has("chapter") && number(anchor.opt("chapter")) != 0L) return null
         if (anchor.has("lineFraction") && (anchor.opt("lineFraction") as? Number)?.toDouble() != 0.0) return null
-        if (anchor.opt("encoding") !is String || anchor.getString("encoding").lowercase() != doc.textEncoding) return null
+        val encoding = textAnchorEncoding(anchor.opt("encoding")) ?: return null
+        if (encoding != doc.textEncoding) return null
         val offset = number(anchor.opt("offset"))?.takeIf { it in 0..Int.MAX_VALUE }?.toInt() ?: return null
         return doc.pageAtOffset(offset)?.let { PageMark(it, "", offset) }
     }

@@ -396,3 +396,9 @@ PASS: short BIG5 TXT decoded and rendered exactly
 PASS: short GB18030 TXT decoded and rendered exactly
 PASS: 12 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
+
+2026-12-07 Android native Release Big5 Windows v1 alias regression
+Android 8.0 and 15 native instrumentation completed with code -1 on isolated emulators. The exchange test recovered the same TXT resume offset, bookmark and highlight quotation for big5, Big-5, CP950 and Windows-950, and rejected gb18030 for that Big5 file.
+APK and AAB ZIP integrity passed. APK zipalign -c -P 16 passed. Release lint reported 0 errors and 113 warnings.
+2018a67211bc3567c0d93ba1543369c5d039b2ec0c91a9dbd50e637ec0b720e6  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+2def45d5b7862f431bfc4baeb97a3acf3f2b1fa052e283c91acb377bd24b6ecd  native/android/app/build/outputs/bundle/release/app-release.aab
