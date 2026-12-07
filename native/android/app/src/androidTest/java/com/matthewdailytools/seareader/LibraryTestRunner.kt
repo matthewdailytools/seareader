@@ -3526,6 +3526,16 @@ class LibraryTestRunner : Instrumentation() {
                         val fallbackText = body(fallback)
                         check(fallbackText.getString(0) == epub.text(after.page)) { "Narrow view lost original section text" }
                         check(fallbackText.getString(1) == source.writingAt(anchor).css)
+                        val ink = javascript(fallback, """getComputedStyle(document.body).color.match(/\d+/g).map(Number)""")
+                        val color = android.graphics.Color.rgb(ink.getInt(0), ink.getInt(1), ink.getInt(2))
+                        val painted = (0 until 30).any {
+                            if (viewContainsPaint(fallback) { it == color }) true
+                            else {
+                                SystemClock.sleep(100)
+                                false
+                            }
+                        }
+                        check(painted) { "Narrow vertical section $section did not paint text pixels" }
                         val retained = library.books().single { it.id == book.id }
                         check(retained.page == after.page && retained.sourceOffset == after.sourceOffset)
                     } finally {
@@ -3540,7 +3550,7 @@ class LibraryTestRunner : Instrumentation() {
                     check(recovered.page == after.page && recovered.sourceOffset == after.sourceOffset)
                     summary = "PASS: $direction measured EPUB ${pages.count} → ${enlarged.count} → $resizedCount screen pages, " +
                         "canonical ${after.page}:${after.sourceOffset}, both column directions, distinct printed labels and two rendered images, " +
-                        "painted vertical thumbnail page 2 and returned to its original anchor, source-section fallback and measured recovery"
+                        "painted vertical thumbnail page 2 and returned to its original anchor, painted source-section fallback and measured recovery"
                 }
             }
         } finally {
@@ -3884,7 +3894,12 @@ class LibraryTestRunner : Instrumentation() {
         error("Vertical EPUB did not paint the anchored glyph at ${fontSize}px: $last")
     }
 
-    private fun pinchProofIsPainted(view: View): Boolean {
+    private fun pinchProofIsPainted(view: View): Boolean = viewContainsPaint(view) { color ->
+        android.graphics.Color.red(color) > 245 && android.graphics.Color.green(color) < 12 &&
+            android.graphics.Color.blue(color) in 179..217
+    }
+
+    private fun viewContainsPaint(view: View, matches: (Int) -> Boolean): Boolean {
         val bounds = Rect()
         runOnMainSync {
             if (view.isShown && view.isAttachedToWindow) {
@@ -3899,10 +3914,7 @@ class LibraryTestRunner : Instrumentation() {
             val row = IntArray(bounds.width())
             return (bounds.top until bounds.bottom).any { y ->
                 screenshot.getPixels(row, 0, row.size, bounds.left, y, row.size, 1)
-                row.any { color ->
-                    android.graphics.Color.red(color) > 245 && android.graphics.Color.green(color) < 12 &&
-                        android.graphics.Color.blue(color) in 179..217
-                }
+                row.any(matches)
             }
         } finally {
             screenshot.recycle()

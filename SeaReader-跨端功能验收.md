@@ -1743,3 +1743,7 @@ Android 14 Pixel Tablet 和 Android 8.0 Pixel 2 的 Release 模拟器各用两�
 ### FMT-02b／RD-02 Android 竖排窗口过窄时回退到原文章节（2026-12-08）
 
 在 Android 14 Pixel Tablet 和 Android 8.0 Pixel 2 的 Release 模拟器，用左右两种书脊方向将应用窗口收窄至 48 dp。宽度不足以正常分页时，阅读器显示原文分段而非设备页码。测试核对了竖排 WebView 的原文分段全文、排版方向和书库保存的原文位置。恢复窗口后重新计算页数，并核对原锚点对应的整页正文，4／4 通过。此宽度由仪器测试注入，用于验证降级边界；未做该宽度下的字形像素或实际分屏验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### FMT-02b Android 竖排极窄窗口的截图渲染复验（2026-12-08）
+
+在前一轮 48 dp 原文分段降级用例中补充实际截图采样。Android 14 平板和 Android 8.0 手机模拟器各用两种书脊方向，读取当前正文颜色，并在屏幕截图的可见 WebView 区域核对该颜色的像素。四组都有正文颜色的实际绘制，原文分段、锚点和恢复宽度后的重新分页断言也均通过。该检查证明窄窗内有实际正文像素，逐字形质量和实体设备分屏仍待另验。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
