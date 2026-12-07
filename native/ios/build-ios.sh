@@ -3,6 +3,9 @@ set -euo pipefail
 
 project="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$project/../.." && pwd)"
+if [[ -z "${SEAREADER_SCRATCH:-}" ]]; then
+    exec "$root/scripts/with-scratch.sh" "$project/build-ios.sh" "$@"
+fi
 work="$(mktemp -d "${TMPDIR:-/tmp}/seareader-ios-device.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 

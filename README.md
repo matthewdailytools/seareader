@@ -112,7 +112,17 @@ native/macos/build-macos.sh package
 
 内测版输出到 `release/macos/SeaReader.app` 和 `release/macos/SeaReader-macOS.dmg`。打包时随应用安装无 DRM Kindle 阅读组件和本地翻译运行时。优先使用可用的系统翻译，首次使用本地翻译时按需获取模型。调试版使用独立的书库目录。
 
-命令行调试应用输出到 `release/macos/debug/SeaReader.app`。打包、调试构建和移动端验收会在退出时清理各自的临时目录。临时测试也可用 `scripts/with-scratch.sh` 启动，命令把中间文件写入 `$SEAREADER_SCRATCH`，程序结束时目录会自动删除。需要长期保留的发布包和验收记录应先写到各自的输出位置。
+命令行调试应用输出到 `release/macos/debug/SeaReader.app`。
+
+### 构建和测试临时文件
+
+每次构建和测试使用独立的临时目录。macOS 和 Linux 用 `scripts/with-scratch.sh <命令> [参数]`，Windows 用 `python scripts/with-scratch.py <命令> [参数]`。包装器设置 `SEAREADER_SCRATCH`、`TMPDIR`、`TEMP` 和 `TMP`，在命令成功或失败退出后删除本次临时目录，并处理可捕获的中断。工具有专用输出参数时，将编译中间文件、临时样书、截图和测试报告定向到 `SEAREADER_SCRATCH`。例如，临时生成多语言样书可运行：
+
+```bash
+scripts/with-scratch.sh sh -c 'python3 -B native/tests/FormatFeed/multilingual_fixtures.py "$SEAREADER_SCRATCH/books"'
+```
+
+iOS 打包和 macOS 冒烟测试会自动使用包装器。Windows 打包会把 .NET 中间产物写进单次发布专用的临时目录。现有移动端验收脚本管理各自的构建和模拟器目录。发布包及验收需要的证据应在命令退出前写入各自的保留位置。IDE 构建仍遵循 IDE 中配置的输出路径。强制终止进程或系统异常关机可能留下临时目录。
 
 从 Windows 迁移时，先退出 Windows 版并复制包含 `library.sqlite` 和 `books` 的目录，再从 macOS 设置的「数据」页选择该副本。迁移会核对书籍哈希，并列出无法映射的阅读记录。
 

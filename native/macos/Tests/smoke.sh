@@ -3,6 +3,9 @@ set -euo pipefail
 
 tests="$(cd "$(dirname "$0")" && pwd)"
 project="$(cd "$tests/.." && pwd)"
+if [[ -z "${SEAREADER_SCRATCH:-}" ]]; then
+    exec "$project/../../scripts/with-scratch.sh" "$tests/smoke.sh" "$@"
+fi
 work="$(mktemp -d "${TMPDIR:-/tmp}/seareader-smoke.XXXXXXXX")"
 server=""
 cleanup() {

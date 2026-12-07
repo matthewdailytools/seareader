@@ -64,8 +64,14 @@ $publishArguments = @(
 )
 if ($RestoreSource) { $publishArguments += "-p:RestoreSources=$RestoreSource" }
 
-& $dotnetPath @publishArguments
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$artifacts = Join-Path ([IO.Path]::GetTempPath()) "seareader-publish-$([Guid]::NewGuid())"
+New-Item -ItemType Directory -Path $artifacts | Out-Null
+try {
+    & $dotnetPath @publishArguments --artifacts-path $artifacts
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+} finally {
+    Remove-Item -LiteralPath $artifacts -Recurse -Force
+}
 foreach ($file in $ocrCrt) {
     Copy-Item -LiteralPath (Join-Path $VcRuntimeDirectory $file) -Destination $OutputDirectory -Force
 }
