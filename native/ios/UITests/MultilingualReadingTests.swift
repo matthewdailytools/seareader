@@ -321,6 +321,22 @@ final class MultilingualReadingTests: XCTestCase {
         openBook("hong-kong-hkscs")
         XCTAssertTrue(body(hongKong).waitForExistence(timeout: 15), "HKSCS text was not restored")
         print("APPLE_MULTILINGUAL_HKSCS_PASS hong-kong-hkscs.txt")
+
+        for (name, encoding, marker) in [
+            ("korean-euc-kr", "EUC-KR 韩语", "항구의 오래된 도서관."),
+            ("arabic-windows-1256", "Windows-1256 阿拉伯语", "خاتمة سجل الميناء SeaReader B12."),
+        ] {
+            app.terminate()
+            app.launch()
+            openBook(name)
+            choose(encoding)
+            XCTAssertTrue(body(marker).waitForExistence(timeout: 15))
+            app.terminate()
+            app.launch()
+            openBook(name)
+            XCTAssertTrue(body(marker).waitForExistence(timeout: 15))
+            print("APPLE_MULTILINGUAL_LEGACY_ENCODING_PASS \(name).txt")
+        }
     }
 
     func testPrintedDirectoryJumpsToBody() {

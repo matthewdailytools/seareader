@@ -163,6 +163,8 @@ def generate(destination: Path):
         "encoding-big5-short.txt": "臺灣圖書館舊藏書目。".encode("big5"),
         "encoding-big5-hkscs.txt": "香港𨋢內可見邨字。".encode("big5hkscs"),
         "encoding-windows1252.txt": "Chapter 1: Café\r\nRésumé and façade.".encode("cp1252"),
+        "encoding-euc-kr.txt": "항구의 오래된 도서관.".encode("euc_kr"),
+        "encoding-windows1256.txt": "خاتمة سجل الميناء SeaReader B12.".encode("cp1256"),
         "encoding-shiftjis.txt": "第１話 サンプル\r\n港で手紙を読む。".encode("shift_jis"),
         "mixed-vertical.epub": vertical_book(document),
         "mobile-measured-vertical-rtl.epub": document.measured_vertical_epub("rtl"),

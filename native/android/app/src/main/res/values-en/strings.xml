@@ -325,6 +325,8 @@
     <string name="encoding_gb18030">GB18030 Simplified Chinese</string>
     <string name="encoding_big5">Big5 Traditional Chinese</string>
     <string name="encoding_big5_hkscs">Big5-HKSCS Hong Kong Traditional Chinese</string>
+    <string name="encoding_euc_kr">EUC-KR Korean</string>
+    <string name="encoding_windows1256">Windows-1256 Arabic</string>
     <string name="encoding_windows1252">Windows-1252 Western European</string>
     <string name="encoding_shift_jis">Shift_JIS Japanese</string>
     <string name="encoding_cannot_decode">Could not decode this file with %1$s.</string>

@@ -1258,7 +1258,9 @@ enum class TextEncoding(val titleResource: Int, val charsetName: String?) {
     GB18030(R.string.encoding_gb18030, "GB18030"), BIG5(R.string.encoding_big5, "Big5"),
     WINDOWS1252(R.string.encoding_windows1252, "windows-1252"),
     SHIFT_JIS(R.string.encoding_shift_jis, "Shift_JIS"),
-    BIG5_HKSCS(R.string.encoding_big5_hkscs, "Big5-HKSCS");
+    BIG5_HKSCS(R.string.encoding_big5_hkscs, "Big5-HKSCS"),
+    EUC_KR(R.string.encoding_euc_kr, "EUC-KR"),
+    WINDOWS1256(R.string.encoding_windows1256, "windows-1256");
 
     val charset: Charset get() = Charset.forName(checkNotNull(charsetName))
     val isAvailable: Boolean get() = charsetName?.let(Charset::isSupported) ?: true

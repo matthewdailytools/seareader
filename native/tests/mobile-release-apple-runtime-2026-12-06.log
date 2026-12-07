@@ -1081,3 +1081,23 @@ Both iPhone and iPad 26.4 Release imported four fixtures by hash, manually selec
 Unsigned Release app archive and IPA passed ZIP integrity and all 18 application files matched.
 5243bd9d48332d870598af5249330b2f004b9babfa1dc4575396ddb4aa2b3893  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 04a98e6ef102c2611037719f785737782770121d88f62667d825a622e382b4c0  native/ios/build/SeaReader-unsigned.ipa
+
+2026-12-07 iOS/iPadOS 26.4 Release manual EUC-KR and Windows-1256
+iPhone 16 Pro imported 6 files with matching SHA-256
+iPad Pro 11-inch (M4) imported 6 files with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_BIG5_PASS folio=第 16 页，共 16 页，第二章 歸帆
+iPhone 16 Pro APPLE_MULTILINGUAL_SHORT_ENCODING_PASS short-big5.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_SHORT_ENCODING_PASS short-gb18030.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_HKSCS_PASS hong-kong-hkscs.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_BIG5_PASS folio=第 9–10 页，共 10 页，第二章 歸帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SHORT_ENCODING_PASS short-big5.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SHORT_ENCODING_PASS short-gb18030.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_LEGACY_ENCODING_PASS korean-euc-kr.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HKSCS_PASS hong-kong-hkscs.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_LEGACY_ENCODING_PASS arabic-windows-1256.txt
+iPhone 16 Pro persisted big5 and source anchor {'offset': 3281, 'chapter': 0}
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_LEGACY_ENCODING_PASS korean-euc-kr.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_LEGACY_ENCODING_PASS arabic-windows-1256.txt
+iPad Pro 11-inch (M4) persisted big5 and source anchor {'chapter': 0, 'offset': 3112}
+Apple UI automation confirmed both legacy samples reopened after process termination. The runner verified saved eucKR and windows1256 overrides.
+macOS arm64 shared parser: 158 smoke checks, including 15 encoding paths.

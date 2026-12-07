@@ -452,8 +452,10 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             filenames = re.findall(r"^PASS: (\S+\.(?:txt|epub)) ", output, re.MULTILINE)
             if sorted(filenames) != sorted(samples):
                 raise RuntimeError(f"{key} did not pass every sample exactly once")
-            if mode == "all" and "PASS: Big5-HKSCS selected in Layout and rendered after reopening" not in output:
-                raise RuntimeError(f"{key} did not pass manual Big5-HKSCS selection and reopen")
+            if mode == "all":
+                for encoding in ("Big5-HKSCS", "EUC-KR", "windows-1256"):
+                    if f"PASS: {encoding} selected in Layout and rendered after reopening" not in output:
+                        raise RuntimeError(f"{key} did not pass manual {encoding} selection and reopen")
             if direction_only or horizontal_selection:
                 selection = re.findall(r"^PASS: (\S+) .*selection dismissed before page turn$", output, re.MULTILINE)
                 if sorted(selection) != sorted({name for name in samples if not name.startswith("ja-mixed-")}):

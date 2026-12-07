@@ -126,10 +126,18 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
         print(f"{label} persisted big5 and source anchor {book['sourcePosition']}", flush=True)
         if "APPLE_MULTILINGUAL_HKSCS_PASS hong-kong-hkscs.txt" not in output:
             raise RuntimeError(f"{label} did not restore the HKSCS sample")
-        hkscs_id = hashlib.sha256(samples[-1].read_bytes()).hexdigest()
+        hkscs_id = hashlib.sha256(next(sample for sample in samples if sample.stem == "hong-kong-hkscs").read_bytes()).hexdigest()
         hkscs, = [row for row in json.loads((shelf / "library.json").read_text())["books"] if row["id"] == hkscs_id]
         if hkscs.get("textEncodingOverride") != "big5HKSCS":
             raise RuntimeError(f"{label} did not persist the HKSCS override")
+        for stem, encoding in (("korean-euc-kr", "eucKR"), ("arabic-windows-1256", "windows1256")):
+            if f"APPLE_MULTILINGUAL_LEGACY_ENCODING_PASS {stem}.txt" not in output:
+                raise RuntimeError(f"{label} did not restore {stem}")
+            sample = next(sample for sample in samples if sample.stem == stem)
+            sample_id = hashlib.sha256(sample.read_bytes()).hexdigest()
+            book, = [row for row in json.loads((shelf / "library.json").read_text())["books"] if row["id"] == sample_id]
+            if book.get("textEncodingOverride") != encoding:
+                raise RuntimeError(f"{label} did not persist the {encoding} override")
         return
     if mode in ("directory", "direction", "study-cards"):
         marker = mode.upper().replace("-", "_")
@@ -213,6 +221,13 @@ def main():
             hong_kong = fixtures / "hong-kong-hkscs.txt"
             hong_kong.write_bytes("香港𨋢內可見邨字。".encode("big5hkscs"))
             samples.append(hong_kong)
+            for name, encoding, text in (
+                ("korean-euc-kr", "euc_kr", "항구의 오래된 도서관."),
+                ("arabic-windows-1256", "cp1256", "خاتمة سجل الميناء SeaReader B12."),
+            ):
+                sample = fixtures / f"{name}.txt"
+                sample.write_bytes(text.encode(encoding))
+                samples.append(sample)
         if args.mode == "direction":
             samples = [fixtures / name for name in ("ja-mixed-default.epub", "ja-mixed-vertical-first.epub", "ja-vertical.epub", "ja-vertical-lr-ltr.epub",
                                                      "ja-vertical-rl-ltr.epub", "ar-rtl.epub", "en.txt")]

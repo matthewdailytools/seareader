@@ -1949,7 +1949,9 @@ class LibraryTestRunner : Instrumentation() {
             if (selector == "all") {
                 verifyUnambiguousLegacyMultilingualEncodings()
                 verifyShortTraditionalAndSimplifiedChinese()
-                verifyManualHongKongEncoding()
+                verifyManualTextEncoding(TextEncoding.BIG5_HKSCS, "香港𨋢內可見邨字。")
+                verifyManualTextEncoding(TextEncoding.EUC_KR, "항구의 오래된 도서관.")
+                verifyManualTextEncoding(TextEncoding.WINDOWS1256, "خاتمة سجل الميناء SeaReader B12.", arabic = true)
             }
             for (sample in samples) for (extension in formats) {
                 val name = sample.getString("name")
@@ -2032,10 +2034,10 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun verifyManualHongKongEncoding() {
-        val title = "Hong Kong Encoding Menu QA"
-        val expected = "香港𨋢內可見邨字。"
-        val mode = TextEncoding.BIG5_HKSCS
+    private fun verifyManualTextEncoding(mode: TextEncoding, expected: String, arabic: Boolean = false) {
+        val title = "${mode.name} Encoding Menu QA"
+        val displayName = checkNotNull(mode.charsetName)
+        check(mode.charset.newEncoder().canEncode(expected))
         withResumedTestBook("$title.txt", expected.toByteArray(mode.charset), "OFF", ReaderLayout.SINGLE) { activity ->
             Library(targetContext).use { library ->
                 val book = library.books().single { it.title == title }
@@ -2047,22 +2049,27 @@ class LibraryTestRunner : Instrumentation() {
                 clickMultilingualControl(activity, R.string.layout)
                 chooseVisibleReaderOption(activity.getString(R.string.encoding_current, originalEncoding))
                 chooseVisibleReaderOption(activity.getString(mode.titleResource))
-                multilingualText(activity, expected)
+                multilingualText(activity, expected, verifyArabic = arabic)
 
                 runOnMainSync { activity.finish() }
                 waitForIdleSync()
                 val reopened = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 try {
-                    multilingualText(reopened, expected)
+                    multilingualText(reopened, expected, verifyArabic = arabic)
                     check(library.books().single { it.id == book.id }.textEncodingOverride == mode.name)
+                    val export = JSONObject(ReadingExchange.export(library).bytes.toString(Charsets.UTF_8))
+                    val positions = export.getJSONArray("readingPositions")
+                    check((0 until positions.length()).none { positions.getJSONObject(it).optString("bookId") == book.id }) {
+                        "Windows v1 export included a TXT anchor requiring ${mode.charsetName}"
+                    }
                 } finally {
                     runOnMainSync { reopened.finish() }
                     waitForIdleSync()
                 }
             }
         }
-        sendStatus(1, Bundle().apply { putString("stream", "\nPASS: Big5-HKSCS selected in Layout and rendered after reopening\n") })
+        sendStatus(1, Bundle().apply { putString("stream", "\nPASS: $displayName selected in Layout and rendered after reopening\n") })
     }
 
     private fun multilingualFolio(activity: Activity, desired: Int? = null, after: String = "navigation"): Pair<Int, Int> =

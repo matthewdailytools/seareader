@@ -322,6 +322,8 @@
     <string name="encoding_gb18030">GB18030 简体中文</string>
     <string name="encoding_big5">Big5 繁體中文</string>
     <string name="encoding_big5_hkscs">Big5-HKSCS 香港繁體中文</string>
+    <string name="encoding_euc_kr">EUC-KR 韓語</string>
+    <string name="encoding_windows1256">Windows-1256 阿拉伯語</string>
     <string name="encoding_windows1252">Windows-1252 西欧</string>
     <string name="encoding_shift_jis">Shift_JIS 日语</string>
     <string name="encoding_cannot_decode">无法使用 %1$s 解码此文件</string>

@@ -26,7 +26,7 @@ enum ReaderFormat: String, Codable, CaseIterable {
 }
 
 enum ReaderTextEncoding: String, Codable, CaseIterable, Identifiable {
-    case automatic, utf8, utf16LE, utf16BE, utf32LE, utf32BE, gb18030, big5, big5HKSCS, windows1252, shiftJIS
+    case automatic, utf8, utf16LE, utf16BE, utf32LE, utf32BE, gb18030, big5, big5HKSCS, windows1252, shiftJIS, eucKR, windows1256
 
     var id: String { rawValue }
 
@@ -43,6 +43,8 @@ enum ReaderTextEncoding: String, Codable, CaseIterable, Identifiable {
         case .big5HKSCS: "Big5-HKSCS 香港繁体中文"
         case .windows1252: "Windows-1252 西欧"
         case .shiftJIS: "Shift_JIS 日语"
+        case .eucKR: "EUC-KR 韩语"
+        case .windows1256: "Windows-1256 阿拉伯语"
         }
     }
 
@@ -88,6 +90,8 @@ enum ReaderTextEncoding: String, Codable, CaseIterable, Identifiable {
         case .big5HKSCS: legacyEncoding(.big5_HKSCS_1999)
         case .windows1252: .windowsCP1252
         case .shiftJIS: .shiftJIS
+        case .eucKR: legacyEncoding(.EUC_KR)
+        case .windows1256: legacyEncoding(.windowsArabic)
         }
     }
 }

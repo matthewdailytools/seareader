@@ -633,7 +633,7 @@ internal object ReadingExchange {
     }
 
     private fun encodeHighlight(doc: NativeDocument?, entry: HighlightEntry): String? {
-        if (doc?.format != "TXT" || doc.textEncoding == "big5-hkscs") return null
+        if (doc?.format != "TXT" || !hasWindowsTextEncoding(doc)) return null
         val start = (doc.sourceOffset(entry.start.page) ?: return null) + entry.start.start
         val end = (doc.sourceOffset(entry.end.page) ?: return null) + entry.end.end
         if (doc.textHighlightSegments(start, end) != entry.segments) return null
@@ -651,6 +651,12 @@ internal object ReadingExchange {
             else -> runCatching { java.nio.charset.Charset.forName(name).name().lowercase() }.getOrNull()
         }
     }
+
+    private fun hasWindowsTextEncoding(doc: NativeDocument): Boolean =
+        when (doc.textEncoding) {
+            "big5-hkscs", "euc-kr", "windows-1256" -> false
+            else -> true
+        }
 
     private fun exchangeTextEncoding(encoding: String?): String? =
         if (encoding == "utf-32le") "utf-32" else encoding
@@ -709,7 +715,7 @@ internal object ReadingExchange {
                 EPUB_ANCHOR_PREFIX + position
             }
             doc.format == "TXT" -> {
-                if (doc.textEncoding == "big5-hkscs") return null
+                if (!hasWindowsTextEncoding(doc)) return null
                 val position = offset ?: doc.sourceOffset(page) ?: return null
                 if (doc.pageAtOffset(position) != page) return null
                 JSONObject().put("encoding", exchangeTextEncoding(doc.textEncoding)).put("offset", position).put("lineFraction", 0).toString()

@@ -471,3 +471,16 @@ COLD PASS ja-vertical.txt 27 / 27 ending=日本語の読み終わり。
 COLD PASS ja-vertical.epub 34 / 34 ending=日本語の読み終わり。
 COLD PASS ar-rtl.txt 33–34 / 34 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 27–28 / 28 ending=خاتمة سجل الميناء.
+
+2026-12-07 Android manual Korean EUC-KR and Arabic Windows-1256
+Android 8.0 and 15 Release verified the original text, same encoding after activity reopen, and exclusion of positions from Windows v1. Windows-1256 also passed Arabic line direction, right alignment and the embedded SeaReader B12 check.
+Release APK SHA-256 f8b2ae282f3646f9dbe1d2a6ed7aa82c6d47a8c7ca2cd73639f867191f7f1e35
+Testing api26 android-26
+PASS: EUC-KR selected in Layout and rendered after reopening
+PASS: windows-1256 selected in Layout and rendered after reopening
+PASS: 12 multilingual TXT and EPUB reader sessions
+Release APK SHA-256 f8b2ae282f3646f9dbe1d2a6ed7aa82c6d47a8c7ca2cd73639f867191f7f1e35
+Testing phone android-35
+PASS: EUC-KR selected in Layout and rendered after reopening
+PASS: windows-1256 selected in Layout and rendered after reopening
+PASS: 12 multilingual TXT and EPUB reader sessions
