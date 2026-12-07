@@ -268,9 +268,11 @@ enum ReaderModelTests {
         let repeatQuery = ReaderSearchEngine.find("Lighthouse", in: corpus)
         var repeated: [ReaderSearchHit.ID] = []
         for await batch in repeatQuery.batches { repeated.append(contentsOf: batch.hits.map(\.id)) }
-        try checkReader("Search IDs survive reruns and page queries accept full-width digits",
+        try checkReader("Search IDs survive reruns and page queries accept Unicode decimal digits",
                         repeated == hits.map(\.id) && ReaderView.parsePage("１２") == 12 &&
-                        ReaderView.parsePage("９9") == 99 && ReaderView.parsePage("a9") == nil)
+                        ReaderView.parsePage("９9") == 99 && ReaderView.parsePage("a9") == nil &&
+                        ReaderView.parsePage("٢٥") == 25 && ReaderView.parsePage("۲۰") == 20 &&
+                        ReaderView.parsePage("𝟚") == 2 && ReaderView.parsePage("²") == nil)
 
         let total = ReaderSearchEngine.limit + 37
         let repeatedCorpus = [ReaderSearchChapter(body: String(repeating: "match ", count: total), recognized: nil)]

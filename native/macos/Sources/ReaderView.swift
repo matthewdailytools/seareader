@@ -2661,10 +2661,13 @@ struct ReaderView: View {
     }
 
     static func parsePage(_ term: String) -> Int? {
-        guard !term.isEmpty, term.unicodeScalars.allSatisfy({
-            (48...57).contains($0.value) || (0xFF10...0xFF19).contains($0.value)
-        }) else { return nil }
-        return Int(term.precomposedStringWithCompatibilityMapping) ?? Int.max
+        guard !term.isEmpty else { return nil }
+        var digits = ""
+        for scalar in term.unicodeScalars {
+            guard scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else { return nil }
+            digits.append(String(Int(value)))
+        }
+        return Int(digits) ?? Int.max
     }
 
     private func chooseSearchHit(_ hit: ReaderSearchHit) {
