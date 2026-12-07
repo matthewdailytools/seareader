@@ -62,6 +62,9 @@ internal static partial class ReaderStartupSpreadSmoke
             foreach (var platform in new[] { "ios", "android" })
                 await CheckReturnedExchange(returns, platform);
         }
+        if (Environment.GetEnvironmentVariable("SEAREADER_ANDROID_UTF32_EXCHANGE") is { Length: > 0 } utf32Exchange)
+            await CheckReturnedUTF32Text(utf32Exchange);
+
         Console.WriteLine("PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.");
 
         foreach (var (encoding, marker, hex) in new[]
@@ -208,6 +211,56 @@ internal static partial class ReaderStartupSpreadSmoke
             finally
             {
                 await CloseReader(reader);
+            }
+        }
+
+        async Task CheckReturnedUTF32Text(string exchangePath)
+        {
+            const string original = "📖臺灣圖書館舊藏書目。";
+            const string excerpt = "圖書館";
+            var encoding = new System.Text.UTF32Encoding(bigEndian: false, byteOrderMark: true);
+            var source = Path.Combine(scratch, "android-utf32.txt");
+            byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes(original)];
+            await File.WriteAllBytesAsync(source, bytes);
+            var restored = new LibraryStore(Path.Combine(scratch, "restored-android-utf32"));
+            await restored.InitializeAsync();
+            var book = await restored.ImportAsync(source);
+            var decoder = typeof(MainWindow).Assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
+            var read = (Task)decoder.GetMethod("ReadJsonAsync", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(null, [exchangePath, CancellationToken.None])!;
+            await read;
+            var data = Read<object>(read, "Result");
+            for (var attempt = 0; attempt < 2; attempt++)
+                await (Task)Call(restored, "RestoreReadingDataAsync", data, CancellationToken.None)!;
+
+            var offset = original.IndexOf(excerpt, StringComparison.Ordinal);
+            CheckPosition((await restored.GetPositionAsync(book.Id))!, offset);
+            CheckPosition((await restored.ListBookmarksAsync(book.Id)).Single().Position, offset);
+            var annotation = (await restored.ListAnnotationsAsync(book.Id)).Single();
+            CheckPosition(annotation.Position, offset, offset + excerpt.Length);
+            Require(annotation.Quotation == excerpt && annotation.Note == "Encoding note" &&
+                annotation.Highlight == AnnotationHighlight.Amber, "Android UTF-32 highlight restores quotation, note and color once.");
+
+            var reader = MakeReader(book, restored);
+            try
+            {
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)! &&
+                    Read<TextDocument>(reader, "text") is { EncodingName: "utf-32", Text: original },
+                    "Windows decodes the exact UTF-32 text when reopening the Android resume position.");
+                await CheckPainted(Named<RichTextBox>(reader, "TextList"), excerpt, "Android UTF-32", rightToLeft: false);
+            }
+            finally
+            {
+                await CloseReader(reader);
+            }
+
+            static void CheckPosition(string position, int offset, int? end = null)
+            {
+                using var value = JsonDocument.Parse(position);
+                var anchor = value.RootElement;
+                Require(anchor.GetProperty("encoding").GetString() == "utf-32" && anchor.GetProperty("offset").GetInt32() == offset &&
+                    (end == null || anchor.GetProperty("end").GetInt32() == end),
+                    $"Windows restores an Android UTF-32 anchor at UTF-16 offset {offset}.");
             }
         }
 

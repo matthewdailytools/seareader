@@ -1,0 +1,53 @@
+{
+  "schema": "seareader.windows.reading-data",
+  "version": 1,
+  "exportedAt": "2026-12-07T06:00:07.235075Z",
+  "readingGoals": {
+    "days": [],
+    "finishes": []
+  },
+  "preferences": {},
+  "books": [
+    {
+      "id": "ede88d7904957ae6ba9b388d8d768920e953ab1f6940dc876f0475392524fb52",
+      "originalTitle": "Short UTF32LE exchange",
+      "title": "Short UTF32LE exchange",
+      "author": "",
+      "format": "txt",
+      "importedAt": 1796623207029,
+      "openedAt": 1796623207211,
+      "readingState": "none",
+      "continueHidden": false
+    }
+  ],
+  "readingPositions": [
+    {
+      "bookId": "ede88d7904957ae6ba9b388d8d768920e953ab1f6940dc876f0475392524fb52",
+      "position": "{\"encoding\":\"utf-32\",\"offset\":4,\"lineFraction\":0}"
+    }
+  ],
+  "nativeEpubPositions": [],
+  "bookmarks": [
+    {
+      "id": 1,
+      "bookId": "ede88d7904957ae6ba9b388d8d768920e953ab1f6940dc876f0475392524fb52",
+      "position": "{\"encoding\":\"utf-32\",\"offset\":4,\"lineFraction\":0}",
+      "createdAt": 1796623207029
+    }
+  ],
+  "annotations": [
+    {
+      "id": 1,
+      "bookId": "ede88d7904957ae6ba9b388d8d768920e953ab1f6940dc876f0475392524fb52",
+      "position": "{\"encoding\":\"utf-32\",\"offset\":4,\"lineFraction\":0,\"end\":7}",
+      "quotation": "圖書館",
+      "note": "Encoding note",
+      "updatedAt": 1796623207029,
+      "highlight": "amber"
+    }
+  ],
+  "recognizedPages": [],
+  "collections": [],
+  "collectionMemberships": [],
+  "manualOrder": []
+}

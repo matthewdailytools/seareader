@@ -74,6 +74,7 @@ jobs:
           $transcript = Join-Path $env:RUNNER_TEMP 'seareader-windows-multilingual.txt'
           $env:SEAREADER_WINDOWS_EXCHANGE_OUT = Join-Path $env:RUNNER_TEMP 'seareader-windows-epub-exchange.json'
           $env:SEAREADER_MOBILE_EXCHANGE_FIXTURES = Join-Path $env:GITHUB_WORKSPACE 'native/tests/FormatFeed/epub-exchange'
+          $env:SEAREADER_ANDROID_UTF32_EXCHANGE = Join-Path $env:GITHUB_WORKSPACE 'native/tests/FormatFeed/from-android-utf32.json'
           Start-Transcript -LiteralPath $transcript
           try {
             ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyMultilingual
