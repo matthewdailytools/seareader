@@ -364,6 +364,26 @@ internal static partial class ReaderStartupSpreadSmoke
                         Console.WriteLine($"PASS {key} seeks to final indexed page {lastPage + 1}.");
                     }
                     await CheckPainted(body, last, key, rightToLeft);
+                    if (!epub && rightToLeft)
+                    {
+                        // Exercise the first and final indexed pages repeatedly within the same reader window.
+                        var finalPage = Read<int>(reader, "NavigationPageCount") - 1;
+                        for (var turn = 0; turn < 4; turn++)
+                        {
+                            Require(await (Task<bool>)Call(reader, "SeekPageAsync", 0, false, null!)!,
+                                $"{key} returns to the first indexed page on round {turn + 1}.");
+                            await CheckPainted(body, marker, key, rightToLeft);
+                            if (!await (Task<bool>)Call(reader, "SeekPageAsync", finalPage, false, null!)!)
+                            {
+                                var index = Read<object>(reader, "NavigationTextPages");
+                                var wanted = Call(index, "GetPage", finalPage, 0);
+                                var visible = Call(reader, "ReadTextPagePosition");
+                                throw new InvalidOperationException($"{key} round {turn + 1} missed final page {finalPage + 1}. " +
+                                    $"Requested={wanted}; visible={visible}; actual page={Call(reader, "CurrentConfirmedTextPage", index)}.");
+                            }
+                            await CheckPainted(body, last, key, rightToLeft);
+                        }
+                    }
                 }
 
                 Call(reader, "SaveCurrentPosition");
