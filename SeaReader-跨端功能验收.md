@@ -1731,3 +1731,7 @@ iPhone 16 Pro 改在 iOS 26.4 隔离模拟器单独复跑 `e922a87` 到当前 Re
 ### SYS-02 iPhone 18.1 当前 Release 覆盖安装复验（2026-12-08）
 
 合入文件交接回执处理后，在 iOS 18.1 的 iPhone 16 Pro 隔离模拟器单独复跑。从 `e922a87` 旧版经系统文件入口导入三本书并核对哈希，覆盖安装当前 Release 后核对安装可执行文件、原书库锚点、末页和末段。繁体 Big5 TXT、日文竖排 EPUB 与阿拉伯文 TXT 分别恢复第 16／16、16／16、20／20 页，3／3 通过。补齐上一轮 iPhone 18.1 因文件交接超时而缺失的结果。[实测日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### RD-02／SYS-01 iPadOS 当前 Release 系统分屏复验（2026-12-08）
+
+从 `20e6cb0` 构建 Release。在 iPad Pro M4 的 iPadOS 18.1 模拟器从系统多任务菜单与 Safari 并排，再恢复全屏。宽度为 834→504→834 pt。日文竖排 EPUB 和阿拉伯文 TXT 均通过第二章正文定位和恢复全屏后的原文锚点核对，共 2／2 项。通过系统文件入口导入并复核两份样书哈希。此轮复验 iPadOS，Android 平板的系统分屏证据见此前对应条目。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
