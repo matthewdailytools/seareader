@@ -2773,7 +2773,14 @@ class LibraryTestRunner : Instrumentation() {
                                     check(restoredFromSearch.page == saved.page && restoredFromSearch.sourceOffset == saved.sourceOffset)
                                     show(reader, chapterMarker)
                                     if (arabic) {
-                                        enterMultilingualSearch(reader, pageDigits)
+                                        enterMultilingualSearch(reader, last)
+                                        clickAccessibilityNode(reader.getString(R.string.clear_search))
+                                        waitForAccessibilityNode(reader.getString(R.string.find_in_book)) { it.text != null }
+                                        val searchInput = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                                        check(searchInput.text.isNullOrEmpty() || searchInput.isShowingHintText)
+                                        check(searchInput.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                                            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, pageDigits)
+                                        }))
                                         clickAccessibilityNode(reader.getString(R.string.search_go_to_page, resumed.second))
                                         verifyEnding(reader)
                                         clickMultilingualControl(reader, R.string.return_to_origin)

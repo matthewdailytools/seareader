@@ -102,6 +102,7 @@
     <string name="original_pages">原書のページ番号</string>
     <string name="page_thumbnails">ページのサムネール</string>
     <string name="search_term">キーワードまたはページ番号</string>
+    <string name="clear_search">検索内容を消去</string>
     <string name="search_go_to_page">%1$dページへ移動</string>
     <string name="search_page_out_of_range">ページ番号が範囲外です</string>
     <string name="searching">検索中</string>

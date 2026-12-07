@@ -102,6 +102,7 @@
     <string name="original_pages">Original Page Labels</string>
     <string name="page_thumbnails">Page Thumbnails</string>
     <string name="search_term">Keyword or page number</string>
+    <string name="clear_search">Clear search</string>
     <string name="search_go_to_page">Go to page %1$d</string>
     <string name="search_page_out_of_range">Page number out of range</string>
     <string name="searching">Searching</string>

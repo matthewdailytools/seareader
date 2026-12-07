@@ -107,3 +107,8 @@ Android 8.0 and 15 APK and Android 14 AAB split simulators: 36 of 36 multilingua
 c4b6097698eb815f393fd198d60496b33d2d612f8c7366a02fdd5e3b303809f3  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 e08890001576921a94cd4aded91a2ecbd3f43f22f945906ebf8a0caa34566b2c  native/ios/build/SeaReader-unsigned.ipa
 18 payload files matched in both archives. Unsigned arm64 iOS 18.0 minimum.
+
+2026-12-08 Android device candidates rebuilt with the native find clear control
+3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142 native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+a6e55f1f7d2314df2516bc449a967ac74ef3a89988b1f695ff34a283021ca3fb native/android/app/build/outputs/bundle/release/app-release.aab
+Both archives passed ZIP integrity. APK 16 KB alignment passed. Release lint 0 errors, 114 warnings.

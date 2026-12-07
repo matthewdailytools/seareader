@@ -1607,3 +1607,7 @@ iPad Pro 11 英寸（M4）、iPadOS 18.1 Release 模拟器通过原生多任务�
 ### RD-02 iOS／iPadOS 原文查找与本地数字跳页（2026-12-08）
 
 原生查找栏新增可读屏的「清除」按钮，便于从原文词句切换到页码。iPhone 16 Pro 与 iPad Pro M4 的 18.1 Release 模拟器用日文竖排 EPUB、阿拉伯文 TXT 和 EPUB 实测，共六组通过。旋转后命中仍在原文位置，返回历史可恢复标记，再返回开篇时标记消失。阿拉伯文样书另在阅读进度和查找入口输入阿拉伯数字及波斯数字，各自跳至最后一页。设备候选 ZIP 与 IPA 已重建，实体设备仍待验收。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### RD-02 Android 清除查找内容与本地数字跳页（2026-12-08）
+
+Android 原生查找框新增带辅助功能名称的清除按钮，输入框有内容时显示，清除后焦点回到输入框。Android 15 手机与 Android 14 平板 Release 模拟器用阿拉伯文 TXT 和 EPUB 验证清除旧查询并输入本地数字，经原生跳页入口到达末段，再返回原文。日文竖排搜索与旋转后定位也通过。两端各十二份样书回归全通过。APK 和 AAB 已重建，本轮模拟器使用 APK 测试签名包。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)

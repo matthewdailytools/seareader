@@ -798,3 +798,22 @@ PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 13/25, re
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 11/20, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, Page Down advanced and Page Up restored the opening, left edge advances and right edge returns, OS-injected RTL with trace [0@231,923 0ms handled=true; 2@354,923 25ms handled=true; 2@478,923 54ms handled=true; 2@601,923 79ms handled=true; 2@725,923 105ms handled=true; 1@849,923 131ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۲۰ in progress and find
 PASS: 12 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
+
+2026-12-08 Android original-script search clear, localized digits and return
+Command: python3 -B native/tests/verify_android_multilingual.py --device both
+Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+phone android-35
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, Page Down advanced and Page Up restored the opening, left edge advances and right edge returns, restored original-script search marking and both return points across rotation
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, Page Down advanced and Page Up restored the opening, restored original-script search marking and both return points across rotation, jumped to folio using ١٧ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, Page Down advanced and Page Up restored the opening, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 41ms handled=true; 2@478,1194 66ms handled=true; 2@601,1194 95ms handled=true; 2@725,1194 125ms handled=true; 1@849,1194 150ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۱۴ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+tablet android-34
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, Page Down advanced and Page Up restored the opening, left edge advances and right edge returns, restored original-script search marking and both return points across rotation
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, Page Down advanced and Page Up restored the opening, restored original-script search marking and both return points across rotation, jumped to folio using ٩ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, Page Down advanced and Page Up restored the opening, left edge advances and right edge returns, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 49ms handled=true; 2@1128,760 75ms handled=true; 2@1431,760 101ms handled=true; 2@1733,760 126ms handled=true; 1@2036,760 154ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۶ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
+INSTRUMENTATION_CODE: -1
+The test replaces Arabic text via the accessibility action on Clear Search, checks the field is empty, and enters the Arabic/Persian page digits. Harness exit code 0.

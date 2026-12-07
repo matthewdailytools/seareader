@@ -102,6 +102,7 @@
     <string name="original_pages">原书页码</string>
     <string name="page_thumbnails">页面缩略图</string>
     <string name="search_term">关键词或页码</string>
+    <string name="clear_search">清除查找内容</string>
     <string name="search_go_to_page">前往第 %1$d 页</string>
     <string name="search_page_out_of_range">页码超出范围</string>
     <string name="searching">正在查找</string>

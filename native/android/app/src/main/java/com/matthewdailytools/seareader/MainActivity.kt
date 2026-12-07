@@ -6628,11 +6628,19 @@ class MainActivity : Activity() {
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        val clear = readerIcon(getString(R.string.clear_search), android.R.drawable.ic_menu_close_clear_cancel) {
+            input.requestFocus()
+            input.text.clear()
+        }.apply { visibility = View.GONE }
         val pageAction = button("") {}.apply { visibility = View.GONE }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.find_in_book)
             .setView(column().apply {
                 setPadding(dp(24), 0, dp(24), 0)
-                addView(input, LinearLayout.LayoutParams(-1, -2))
+                addView(row().apply {
+                    setPadding(0, 0, 0, 0)
+                    addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(clear, LinearLayout.LayoutParams(dp(48), dp(48)))
+                }, LinearLayout.LayoutParams(-1, -2))
                 addView(pageAction, LinearLayout.LayoutParams(-1, -2))
                 addView(rangeMessage)
             })
@@ -6647,6 +6655,7 @@ class MainActivity : Activity() {
             jumpToPresentedPage(doc, target - 1)
         }
         fun refreshPageSuggestion() {
+            clear.visibility = if (input.text.isEmpty()) View.GONE else View.VISIBLE
             val numeric = pageNumber()
             val target = numeric?.toIntOrNull()?.takeIf { it in 1..presentedPageCount(doc) }
             pageAction.visibility = if (target == null) View.GONE else View.VISIBLE
