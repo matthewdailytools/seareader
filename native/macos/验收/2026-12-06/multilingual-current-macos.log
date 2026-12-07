@@ -39,3 +39,8 @@ PASS ja-mixed-vertical-first.epub chapter 1: Left advances, 1→2→1
 PASS ja-mixed-vertical-first.epub chapter 2: Right advances, 1→2→1
 PASS vertical spreads in both directions, resize, restart, cancellation and momentum
 PASS continuous chapter handoff in both directions, cancellation, momentum and Page Down/Up
+
+2026-12-07 macOS arm64 current shared source check (db9b136)
+bash native/macos/Tests/smoke.sh
+127 checks passed, exit code 0. Includes printed TXT contents, exact UTF-16 offsets, and direction selection for EPUB chapters.
+This execution is the macOS smoke suite. The earlier PASS rows document the 12 visible reader-window samples.
