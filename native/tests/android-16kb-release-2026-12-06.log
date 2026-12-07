@@ -40,3 +40,22 @@ ARM64 和 x86_64 的原生库字节及 ELF LOAD 对齐与前次记录一致。x8
 Installed aligned split splits/base-master_2.apk 9b758d3a0a4ce463844ab812f39d7dd94891aac87662cc87517c50fb686b8916
 Installed aligned split splits/base-arm64_v8a.apk e348c4ade9e9b89cad9bc6416fdd218febad28f343de64e883fdfe8f4826e72e
 Installed aligned split splits/base-xxhdpi.apk dc499bd8ce62b037fdb3862ab65aa36488413aa4067e27f9b1988d71a3f06fc6
+
+2026-12-08 current Release production source 94071d6, 16 KB runtime revalidation
+16 KB guest image Pkg.Revision=5
+AAB SHA-256 a6e55f1f7d2314df2516bc449a967ac74ef3a89988b1f695ff34a283021ca3fb
+Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+Guest PAGE_SIZE=16384
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; translation model mode: download
+INSTRUMENTATION_CODE: -1
+Guest active default network: none
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; translation model mode: cached
+INSTRUMENTATION_CODE: -1
+INSTALLED_SPLIT base-master_2.apk 3f549a2704ad293b001b25d9f1ea305bcdabff71899d2e5d37b55b395ca5a363
+INSTALLED_SPLIT base-arm64_v8a.apk 5474263df5c55c1ca9782b99b34cc32b30165ddccb22e1e0a4d210d90ee6ce39
+INSTALLED_SPLIT base-xxhdpi.apk be3e3573ce80f9bb58289c21607818992990384ae139520d1cf03830d8197515
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; translation model mode: cached
+INSTRUMENTATION_CODE: -1
+Sequence: standalone APK model download, offline standalone APK after process restart, and offline AAB split update.
+All arm64-v8a and x86_64 LOAD segments in OCR and translation libraries meet 16384 byte alignment. x86_64 static inspection only.
+Temporary SDK image, emulator, keys and intermediates removed.

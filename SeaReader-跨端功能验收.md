@@ -1621,3 +1621,7 @@ Android 15 手机与 Android 14 平板的 Release 原生仪器回归通过，覆
 ### SYS-02 当前移动端跨页 TXT 标注往返（2026-12-08）
 
 以 `4ff621e` 检出的当前移动端源码实测。Android 15 Release 从 Windows-1252 TXT 导出跨两页的一条高亮及笔记。iPhone 16 Pro 与 iPad Pro M4 的 18.1 模拟器各导入两次，重开书库后均保留一条标注，摘录与笔记一致，并分别导出 Windows v1。两份 Apple 输出的书籍标识、原文位置、摘录、笔记和高亮样式相同，更新时间来自各自的入库时间。iPhone 文件回传到 Android 15 手机，iPad 文件回传到 Android 14 平板，两端均恢复两段正文和一条标注，重复合并未产生副本。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### Android 当前候选 16 KB 内存页验收（2026-12-08）
+
+在 Android 15 Google APIs 16 KB ARM64 模拟器运行 `94071d6` 生产源码的 Release 候选包，系统报告页大小 16384。测试签名 APK 通过英译中模型下载及 PDF、CBZ、AZW4 OCR。确认系统无默认网络并重启应用后，缓存翻译与 OCR 通过。同证书覆盖安装 AAB 的三个设备拆分包后，断网复验仍通过。APK、AAB 内 ARM64 和 x86_64 的 OCR／翻译原生库通过 ELF 16 KB 对齐检查。x86_64 记录为静态检查，实体设备仍待实测。[复测日志](native/tests/android-16kb-release-2026-12-06.log)
