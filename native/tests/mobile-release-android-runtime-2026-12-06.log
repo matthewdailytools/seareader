@@ -1004,3 +1004,23 @@ Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae
 Testing phone android-35
 PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start
 INSTRUMENTATION_CODE: -1
+
+
+=== Android current Release HTTP source and download recovery, 2026-12-08 ===
+Checkout 8b2194e. Loopback FormatFeed fault server relayed with adb reverse; disposable emulators.
+Command: python3 -B native/tests/verify_android_multilingual.py --native-only --download-fixture-port <port>; repeat with --device api26.
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing phone android-35
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
+INSTRUMENTATION_CODE: -1
+Testing tablet android-34
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
+INSTRUMENTATION_CODE: -1
+127.0.0.1 - - [08/Dec/2026 04:38:03] "GET /faults/19298030-b7d0-45e7-b381-3ffe4c687492/resumable.epub HTTP/1.1" 206 -
+127.0.0.1 - - [08/Dec/2026 04:40:32] "GET /faults/91167cb0-1a6f-469a-81d1-2c6944c3a814/resumable.epub HTTP/1.1" 206 -
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing api26 android-26
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
+INSTRUMENTATION_CODE: -1
+127.0.0.1 - - [08/Dec/2026 04:39:07] "GET /faults/64e94a10-5e89-4463-bd92-8b01fc564634/resumable.epub HTTP/1.1" 206 -
+127.0.0.1 - - [08/Dec/2026 04:39:07] EPUB range requested at 512, advertised start 512

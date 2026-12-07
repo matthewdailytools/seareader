@@ -1683,3 +1683,7 @@ iPhone 16 Pro 与 iPad Pro M4 在 iOS 18.1 模拟器运行当前 SwiftUI Release
 ### SRC-01／SRC-02 Apple 当前 Release 书源与实际 HTTP 下载（2026-12-08）
 
 在 iOS 18.1 的 iPhone 16 Pro 和 iPad Pro M4 隔离模拟器接入普通 RSS 与故障服务。两端原生 Release 书源测试各 19／19 通过，零跳过。验证订阅、实际 HTTP 下载与入库、断流后重试、重开队列后以 HTTP Range 续传、无效 Range 清理、超限停止、取消后删除残片，以及队列索引写入失败后的恢复。此前通用 XCTest 中需本地服务的八项在此轮均通过。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### SRC-01／SRC-02 Android 当前 Release 下载故障与续传（2026-12-08）
+
+从 `8b2194e` 构建的同一 Release APK 在 Android 15 Pixel 6、Android 14 Pixel Tablet 和 Android 8.0 Pixel 2 模拟器通过本地 HTTP 下载回归。覆盖正常下载入库、取消与重试、队列写入失败后的恢复、断流后恢复、拒绝伪装成 EPUB 的 HTML，以及大小上限。三个环境的服务端记录均确认断流 EPUB 以非零 Range 取得 HTTP 206，Android 8.0 日志记录起点为 512 字节。三端均校验续传结果与完整原件逐字节相同，并打开 EPUB 预览。实体设备在 Wi-Fi 与蜂窝切换下的行为继续待验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
