@@ -349,8 +349,19 @@ internal static partial class ReaderStartupSpreadSmoke
                             !Read<bool>(reader, "turningPage") && !Read<bool>(reader, "seekingPosition"),
                             $"{key} has a settled final page index.", 15);
                         var lastPage = Read<int>(reader, "NavigationPageCount") - 1;
-                        Require(await (Task<bool>)Call(reader, "SeekPageAsync", lastPage, false, null!)!,
-                            $"{key} seeks to final indexed page {lastPage + 1}.");
+                        if (!await (Task<bool>)Call(reader, "SeekPageAsync", lastPage, false, null!)!)
+                        {
+                            var index = Read<object>(reader, "NavigationTextPages");
+                            var page = Call(index, "GetPage", lastPage, 0)!;
+                            var visible = Call(reader, "ReadTextPagePosition")!;
+                            var actual = Call(reader, "CurrentConfirmedTextPage", index);
+                            var viewport = Read<ScrollViewer>(reader, "textScroll");
+                            throw new InvalidOperationException($"{key} seeks to final indexed page {lastPage + 1}. " +
+                                $"Actual page={actual}; requested={page}; visible={visible}; " +
+                                $"verticalOffset={viewport.VerticalOffset}; scrollableHeight={viewport.ScrollableHeight}; " +
+                                $"viewport={viewport.ViewportWidth} × {viewport.ViewportHeight}.");
+                        }
+                        Console.WriteLine($"PASS {key} seeks to final indexed page {lastPage + 1}.");
                     }
                     await CheckPainted(body, last, key, rightToLeft);
                 }
