@@ -1751,3 +1751,7 @@ Android 14 Pixel Tablet 和 Android 8.0 Pixel 2 的 Release 模拟器各用两�
 ### FMT-01a Android 当前 Release 大 TXT 索引复验（2026-12-08）
 
 Android 8.0 Pixel 2 和 Android 14 Pixel Tablet 模拟器各跑一份约 14 MiB 的分行 TXT 和单行 TXT。四组均先交付六页，完整索引发布后前六页正文保持一致，末页原文偏移可准确反查到末页，末段均读到预设结束标记。两份分行用例也核对了首末章标题和末章跳转正文。Android 8.0 分行／单行首批页分别为 87／68 ms，完整索引为 148／94 ms。Android 14 首批页为 102／81 ms，完整索引为 218／122 ms。以上是单轮文档引擎耗时，首屏绘制和实体设备性能另待复验。可用 `--large-txt-index-only` 单独运行。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### FMT-01a／RD-02 Android 当前 Release 原生 TXT 字号重排与导航（2026-12-08）
+
+Android 8.0 Pixel 2 和 Android 14 Pixel Tablet 模拟器用中英混排、繁体中文及补充平面字符样书复测。字号从 21 sp 增至 36 sp 时，手机由 76 页重排为 196 页，平板由 20 页重排为 60 页。两台设备都通过缩略图跳转、字号变化后保留原文锚点、页码输入跳到末页、末字符可见、返回原位及跨原分段高亮检查。另用约 14 MiB 合成文本单独运行实际行高分页引擎，两台设备均生成 25,311 页，完整索引耗时分别为 908 ms 和 1,627 ms。该合成样本在引擎内测量，首屏绘制和真机性能另行验收。用 `--measured-txt-only` 可复跑。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

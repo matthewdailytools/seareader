@@ -43,6 +43,8 @@ Android 可用 `--vertical-reflow-only` 验证竖排 EPUB 在增大阅读字号�
 
 Android 可用 `--large-txt-index-only` 复验两份约 14 MiB TXT 的前六页、完整索引和末段定位。用 `--device api26` 在 Android 8.0 模拟器复跑。输出记录的是文档引擎耗时，首屏绘制另行验收。
 
+Android 可用 `--measured-txt-only` 复验原生 TXT 阅读界面的缩略图、字号重排、尾页跳转和返回原位。该用例另记录一份 14 MiB 合成文本的实际行高分页引擎耗时。
+
 已安装 Android 35 的 Google APIs 16 KB 页大小镜像（`google_apis_ps16k`）时，可传入 `--device phone16k`。脚本先核对模拟器实际报告的页大小为 16,384 字节，再安装候选包并执行所选验收。
 
 使用 `--cold-only --upgrade-from <旧版未签名APK>` 可验证覆盖安装后续读。脚本默认在临时目录构建当前 Release APK，也可用 `--apk` 指定已构建的新包。两个 APK 使用同一测试证书，升级后核对 APK 哈希、末页和原文。

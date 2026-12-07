@@ -1151,3 +1151,17 @@ Testing tablet android-34
 TXT 14 MiB multiline=true: prefix 102 ms, stable index 218 ms
 TXT 14 MiB multiline=false: prefix 81 ms, stable index 122 ms
 INSTRUMENTATION_CODE: -1
+
+=== Android Release native measured TXT layout, 2026-12-08 ===
+Checkout 3477b82 with the new isolated measured TXT test mode.
+Command: python3 -B native/tests/verify_android_multilingual.py --measured-txt-only --device <api26|tablet>
+Host JBR 17.0.7 with JAVA_TOOL_OPTIONS=-XX:-TieredCompilation, Release lint enabled.
+The activity reads the mixed English and Traditional Chinese sample. The synthetic 14 MiB measurement is a separate engine subtest.
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing api26 android-26
+PASS: measured ranges cover TXT and preserve UTF-16 anchors; native text size changed 76 to 196 pages; display page picker, return history and cross-canonical marks retained source positions. Synthetic 14 MiB: first pages 2ms, 25311 pages in 908ms.
+INSTRUMENTATION_CODE: -1
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing tablet android-34
+PASS: measured ranges cover TXT and preserve UTF-16 anchors; native text size changed 20 to 60 pages; display page picker, return history and cross-canonical marks retained source positions. Synthetic 14 MiB: first pages 2ms, 25311 pages in 1627ms.
+INSTRUMENTATION_CODE: -1

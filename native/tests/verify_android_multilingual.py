@@ -547,7 +547,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False,
                    system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False,
-                   vertical_reflow_only=False, large_txt_index_only=False, replacement=None,
+                   vertical_reflow_only=False, large_txt_index_only=False, measured_txt_only=False, replacement=None,
                    split_archive=None, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None):
@@ -594,6 +594,15 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "epub_default_only", "true")
                 if "PASS: imported EPUB and TXT defaults" not in output:
                     raise RuntimeError(f"{key} did not verify imported reading mode defaults")
+                return
+            if measured_txt_only:
+                output = instrument(adb, "-e", "measured_txt_only", "true")
+                if not re.search(
+                    r"^PASS: measured ranges cover TXT and preserve UTF-16 anchors; .*"
+                    r"Synthetic 14 MiB: first pages \d+ms, \d+ pages in \d+ms\.$",
+                    output, re.MULTILINE,
+                ):
+                    raise RuntimeError(f"{key} did not verify measured TXT reading and pagination")
                 return
             if large_txt_index_only:
                 output = instrument(adb, "-e", "large_txt_only", "true")
@@ -739,6 +748,8 @@ def main():
                        help="Verify all 12 system imports and cold reopens at 200%% font size")
     modes.add_argument("--large-txt-index-only", action="store_true",
                        help="Verify initial and complete indexes for two 14 MiB TXT books")
+    modes.add_argument("--measured-txt-only", action="store_true",
+                       help="Verify native TXT page layout, resizing, navigation and measured pagination")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
     modes.add_argument("--vertical-reflow-only", action="store_true",
                        help="Verify vertical EPUB pagination, exact text anchors and window narrowing")
@@ -825,7 +836,7 @@ def main():
                                theme_accessibility_only=args.theme_accessibility_only,
                            system_theme_only=args.system_theme_only, direction_only=args.direction_only,
                            horizontal_selection=args.horizontal_selection_only, vertical_reflow_only=args.vertical_reflow_only,
-                           large_txt_index_only=args.large_txt_index_only,
+                           large_txt_index_only=args.large_txt_index_only, measured_txt_only=args.measured_txt_only,
                            replacement=replacement,
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
                            reading_display_only=args.reading_display_only,
