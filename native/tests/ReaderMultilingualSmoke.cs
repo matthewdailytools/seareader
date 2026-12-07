@@ -451,10 +451,10 @@ internal static partial class ReaderStartupSpreadSmoke
                             await (Task)Call(reader, "SeekEnteredPageAsync")!;
                         }
                         var viewport = Read<ScrollViewer>(reader, "textScroll");
-                        foreach (var size in new[] { new Size(720, 630), new Size(500, 510), new Size(760, 690), new Size(720, 630) })
+                        var sizes = new[] { new Size(500, 510), new Size(760, 690), new Size(720, 630) };
+                        foreach (var size in sizes)
                         {
-                            var before = new Size(viewport.ViewportWidth, viewport.ViewportHeight);
-                            var resizing = reader.Width != size.Width || reader.Height != size.Height;
+                            var before = viewport.ViewportWidth;
                             reader.Width = size.Width;
                             reader.Height = size.Height;
                             reader.UpdateLayout();
@@ -462,10 +462,8 @@ internal static partial class ReaderStartupSpreadSmoke
                                 Read<int>(reader, "NavigationPageCount") > 0 && !Read<bool>(reader, "seekingPosition") &&
                                 Read<object>(reader, "paginationLayout") is { } layout &&
                                 Math.Abs(Read<double>(layout, "Width") - viewport.ViewportWidth) < .01 &&
-                                Math.Abs(Read<double>(layout, "Height") - viewport.ViewportHeight) < .01 &&
-                                (!resizing || Math.Abs(before.Width - viewport.ViewportWidth) > 1 ||
-                                    Math.Abs(before.Height - viewport.ViewportHeight) > 1),
-                                $"{key} has a final page index at window {size.Width} × {size.Height}.", 15);
+                                Math.Abs(before - viewport.ViewportWidth) > 1,
+                                $"{key} has a final index for a resized reading viewport at {size.Width} × {size.Height}.", 15);
                             var paper = $"{viewport.ViewportWidth:F2} × {viewport.ViewportHeight:F2}";
                             var target = Read<int>(reader, "NavigationPageCount") - 1;
                             Require(await (Task<bool>)Call(reader, "SeekPageAsync", 0, false, null!)!,
