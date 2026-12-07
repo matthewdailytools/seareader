@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace SeaReader.Native;
 
@@ -505,12 +506,25 @@ public partial class MainWindow
                 navigationToken: navigationToken);
         else
         {
+            var session = reading;
             MoveToText(page.Offset, page.Fraction, page: page);
+            if (!ReachedTarget())
+            {
+                // WPF can clamp the first scroll to the old extent while arranging the document's tail.
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle, navigationToken);
+                if (navigationToken.IsCancellationRequested || !ReferenceEquals(reading, session) ||
+                    chapter != nextChapter || !IsCurrentPageIndex(indexToken))
+                    return false;
+                if (!ReachedTarget())
+                    MoveToText(page.Offset, page.Fraction, recenter: true, page: page);
+            }
             SaveCurrentPosition();
         }
-        return !navigationToken.IsCancellationRequested && (HasVerticalEpub && chapter == nextChapter ||
-            IsCurrentPageIndex(indexToken) && NavigationTextPages is { } latest &&
-            CurrentConfirmedTextPage(latest) == target);
+        return ReachedTarget();
+
+        bool ReachedTarget() => !navigationToken.IsCancellationRequested &&
+            (HasVerticalEpub && chapter == nextChapter || IsCurrentPageIndex(indexToken) &&
+                NavigationTextPages is { } latest && CurrentConfirmedTextPage(latest) == target);
     }
 
     private async Task<bool> RestoreReaderLocationAsync(ReaderLocation location, CancellationToken navigationToken = default,
