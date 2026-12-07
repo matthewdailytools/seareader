@@ -40,3 +40,19 @@ Windows Server 2025 packaged reader opens both books from the library.
 For Korean and Arabic, the native directory contains two body headings and their exact UTF-16 offsets. Selecting the first chapter paints the Markdown heading in the body, and Return paints the opening directory label again. The Arabic fixture uses an Arabic-Indic chapter number and doubled spacing in the printed index label.
 PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.
 Verified portable archive SHA-256 6ae8c2cca324a81fc457f49804770e8172926f818e4fb52f6e9465329c8cb6c5 and 184921799 bytes.
+
+Windows implicit EPUB mixed chapter direction, 2026-12-07 local time
+Packaged native reader on the Windows Server 2025 hosted desktop.
+Source 9750d5473f500b0a9fa0bdc5d1c0a4794f5f7022
+GitHub Actions run 47720388935, job 146306454095, conclusion success.
+PASS ja-mixed-default.epub has no authored spine direction.
+PASS ja-mixed-default.epub chapter 1: right edge advances horizontal text, left edge restores opening.
+PASS ja-mixed-default.epub left edge moves WebView2 columns from 0 to -260.0999755859375.
+PASS ja-mixed-default.epub right edge restores the opening WebView2 scroll position.
+PASS ja-mixed-default.epub chapter 2: left edge advances vertical text, right edge restores opening.
+PASS ja-mixed-vertical-first.epub has no authored spine direction.
+PASS ja-mixed-vertical-first.epub left edge moves WebView2 columns from 0 to -260.0999755859375.
+PASS ja-mixed-vertical-first.epub right edge restores the opening WebView2 scroll position.
+PASS ja-mixed-vertical-first.epub chapter 1: left edge advances vertical text, right edge restores opening.
+PASS ja-mixed-vertical-first.epub chapter 2: right edge advances horizontal text, left edge restores opening.
+The same job also passed the 12-book multilingual suite.
