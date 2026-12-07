@@ -1241,3 +1241,21 @@ LARGE TXT IMPORT PASS large-txt-single-line.txt 14680011 bytes 1 / 17560 → 175
 Testing api26 android-26
 LARGE TXT IMPORT PASS large-txt-harbor.txt 14680085 bytes 1 / 25755 → 25755 / 25755 → 1 / 25755; cold reopen 25755 / 25755
 LARGE TXT IMPORT PASS large-txt-single-line.txt 14680011 bytes 1 / 25755 → 25755 / 25755 → 1 / 25755; cold reopen 25755 / 25755
+
+=== Current Android Release external system share, 2026-12-08 ===
+Checkout 2608e71. Candidate production source 444619c.
+Release APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9
+Temporary independent sender called the system chooser using ACTION_SEND_MULTIPLE, content URI grants, ClipData and EXTRA_STREAM. Four URIs pointed at three original samples, including a renamed copy of the Big5 TXT. Selected SeaReader in the chooser, checked the native shelf for each book, then verified exact persisted bytes and count with a Release instrumentation query. Both delivery attempts must result in exactly three titles.
+Testing phone android-35
+EXTERNAL SHARE ATTEMPT 1: three matching books from four URIs
+EXTERNAL SHARE ATTEMPT 2: three matching books from four URIs
+SYSTEM SHARE PASS zh-hant-big5.txt ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa
+SYSTEM SHARE PASS ja-vertical.epub 1d6ca4b49021d79690b7455c53c5ce75d1ece2a5df282541bc22c835023c1d56
+SYSTEM SHARE PASS ar-rtl.epub 1155074611f3aea5f1ee7836069bdf007ced30c7fdd2dd618fed30018b98dc27
+Testing api26 android-26
+EXTERNAL SHARE ATTEMPT 1: three matching books from four URIs
+EXTERNAL SHARE ATTEMPT 2: three matching books from four URIs
+SYSTEM SHARE PASS zh-hant-big5.txt ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa
+SYSTEM SHARE PASS ja-vertical.epub 1d6ca4b49021d79690b7455c53c5ce75d1ece2a5df282541bc22c835023c1d56
+SYSTEM SHARE PASS ar-rtl.epub 1155074611f3aea5f1ee7836069bdf007ced30c7fdd2dd618fed30018b98dc27
+Temporary providers, test keys, runtime copies, test projects and emulators were removed.

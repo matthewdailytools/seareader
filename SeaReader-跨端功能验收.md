@@ -1803,3 +1803,7 @@ iOS 18.1 的 iPhone 16 Pro 和 iPadOS 26.4 的 iPad Pro 11 英寸 M5 模拟器�
 ### SYS-02 修复版 iPhone／iPad 外部应用系统分享（2026-12-08）
 
 从 `0c7a9c8` 构建含分享取消修复的 Release，在 iPhone 16 Pro（iOS 18.1）和 iPad Pro 11 英寸 M5（iPadOS 26.4）模拟器使用本地临时签名。独立 UIKit 发送应用在系统分享面板中一次发送繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL EPUB，选择 SeaReader 并确认扩展完成提示。打开主应用后，两端各入库三本书，六份入库文件与原件逐字节相同，App Group 收件箱均已清空。临时发送应用、样书副本、构建目录和模拟器已清理。实体设备正式签名和系统分享另待验收。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### LIB-01／SYS-02 当前 Android Release 外部系统分享及重复入库（2026-12-08）
+
+Android 15 Pixel 6 和 Android 8.0 Pixel 2 模拟器使用含大 TXT 修复的 Release APK。独立发送应用以带读取授权的内容 URI 从系统分享选择器发送四个附件，分别为繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 和改名后的同内容 Big5 TXT。两台设备均从系统分享面板选中 SeaReader，原生书库可见三本书。逐份核对入库字节与原件一致，重放整批后仍只有三本。两个版本各通过两次分享。临时发送者、测试证书、构建目录和模拟器已清理。实体设备验收仍待进行。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
