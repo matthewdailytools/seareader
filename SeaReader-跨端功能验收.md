@@ -37,6 +37,19 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | SYS-01 | 中英日静态和动态文案、错误消息、键盘或触屏焦点、系统读屏。桌面测试全屏进出和窗口管理；移动端测试系统返回及平板分屏。 | 部分 | 部分 | 部分 | 部分 |
 | SYS-02 | 设置持久化；阅读数据可导出和恢复，失败可提示且保护已有数据；重启后恢复书库与阅读位置。 | 部分 | 部分 | 部分 | 部分 |
 
+### 四端十二份多语言样书验收汇总（2026-12-07）
+
+四端实际运行原生阅读器，使用同一脚本生成简体中文、英语、韩文、繁体中文、日文和阿拉伯文各一份 TXT 和一份 EPUB。繁体中文旧编码用 Big5 TXT 验证，同语种 EPUB 内文为 UTF-8。日文 TXT 验证横排，日文 EPUB 验证右起竖排、注音及直排数字。阿拉伯文样书包含从右往左的正文、拉丁字母和数字，EPUB 另声明右起翻页方向。[样书生成脚本](native/tests/FormatFeed/multilingual_fixtures.py)
+
+| 平台与实际环境 | 十二份样书结果 | 构建及证据 |
+| --- | --- | --- |
+| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `60a98f6`。[Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/47820761599/job/146634360723) |
+| macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。核对正文、翻页、跨章、进程退出后重开末页。 | arm64 Debug，源码 `a1a7346`。当前 arm64 Release（`d4b37be`）补验了混排按键、竖排双页重排和连续跨章。另通过 158 项原生冒烟。[macOS 窗口日志](native/macos/验收/2026-12-06/multilingual-current-macos.log) |
+| iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、目录、末段、结束进程后同页重开。 | 源码 `d3c0ae3`。其后 iPhone 与 iPad 26.4 补验了两份原文样书的实时深浅色及独立纸色。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log#L1168) |
+| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | 三种环境各 12／12。核对正文、正反翻页、目录、末段及续读。Android 14 平板另以实际 AAB 拆分包验证。 | 同一 Android 源码 `234e4ed`。签名前 APK SHA-256 `ededc06a…`，AAB SHA-256 `e4f37dd1…`，模拟器运行测试签名构建。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log#L564) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log#L259) |
+
+**真机缺口。** 当前没有已连接的 iPhone、iPad 或 Android 实体设备。实体设备需核对系统导入、冷启动、手势、读屏及平板分屏。另需验证正式签名分发包的安装。上表记录的是实际完成的桌面和模拟器测试。四端父项的其余条件按本清单逐项跟踪。
+
 ### Android 日文竖排 EPUB 页缘翻页（2026-12-07）
 
 - 旧版 Android 15 在竖排 EPUB 点左缘未翻页。改动后，无需横向滚动的竖排分页可按书内方向用页缘翻页。Android 8.0、15 手机与 Android 14 平板模拟器的单页模式均使用系统触摸点按，日文竖排和阿拉伯文 EPUB 都能左缘前进、右缘返回，返回后核对开篇正文。各通过十二份多语言样书。[实测记录](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)

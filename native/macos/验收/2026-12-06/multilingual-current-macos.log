@@ -44,3 +44,21 @@ PASS continuous chapter handoff in both directions, cancellation, momentum and P
 bash native/macos/Tests/smoke.sh
 127 checks passed, exit code 0. Includes printed TXT contents, exact UTF-16 offsets, and direction selection for EPUB chapters.
 This execution is the macOS smoke suite. The earlier PASS rows document the 12 visible reader-window samples.
+
+2026-12-07 macOS 26.4.1 arm64 Release current native window regression (d4b37be)
+Local ad hoc signed app; codesign verification passed. Executable SHA-256 5887c3e8c93e222604d677c3b2c5d46b96df5655a0f8b403fb84a90051498e18.
+Window driver: native/macos/Tests/Window/reader_window.py, mixed-direction and both cases, isolated library per fixture.
+PASS ja-mixed-default.epub chapter 1: Right advances, 1→2→1
+PASS ja-mixed-default.epub chapter 2: Left advances, 1→2→1
+PASS ja-mixed-vertical-first.epub chapter 1: Left advances, 1→2→1
+PASS ja-mixed-vertical-first.epub chapter 2: Right advances, 1→2→1
+PASS vertical spreads in both directions, resize, restart, cancellation and momentum
+PASS continuous chapter handoff in both directions, cancellation, momentum and Page Down/Up
+Separate native model and WebKit smoke: seeded the temporary folder from release/cross-platform-fixtures, ran native/macos/Tests/format_fixtures.py into that directory, verified all 40 hashes, then ran SEAREADER_FORMAT_FIXTURES=<full-formats> bash native/macos/Tests/smoke.sh.
+The two input directories alone lacked harbor-notes.txt and encoding-big5.txt respectively. Combined fixture run: 158 passes, exit 0.
+PASS FMT-02b mobile-measured-vertical-rtl.epub canonical chapters, ruby and upright runs, plate, links, note and printed labels
+PASS FMT-02b mobile-measured-vertical-ltr.epub canonical chapters, ruby and upright runs, plate, links, note and printed labels
+PASS FMT-02b macOS verticalRightToLeft displayed source coverage 15→29, anchor 3983
+PASS FMT-02b macOS verticalLeftToRight displayed source coverage 3→5, anchor 626
+PASS FMT-02b authored flow metadata and canonical anchors mobile-authored-flow-horizontal.epub, offsets 1560 / 1540
+PASS FMT-02b authored flow metadata and canonical anchors mobile-authored-flow-vertical.epub, offsets 767 / 767
