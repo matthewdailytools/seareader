@@ -779,7 +779,25 @@ internal static class ReaderTitlebarSmoke
 
                 var wheelPoint = ScreenCenter(viewport);
                 SendMessage(hwnd, 0x020a, -120 << 16, Pack(wheelPoint)); // Owner WM_MOUSEWHEEL addressed to the actual menu viewport.
-                await Wait(() => menu.IsOpen && scroll.VerticalOffset > .5, "The reader forwards a real screen-positioned wheel message into its More menu");
+                try
+                {
+                    await Wait(() => menu.IsOpen && scroll.VerticalOffset > .5, "The reader forwards a real screen-positioned wheel message into its More menu");
+                }
+                catch (TimeoutException)
+                {
+                    Console.WriteLine($"More wheel diagnostic: point={wheelPoint}, scrollPoint={scroll.PointFromScreen(wheelPoint)}, " +
+                        $"scroll={scroll.RenderSize}, height={scroll.ScrollableHeight}, offset={scroll.VerticalOffset}, " +
+                        $"modifiers={Keyboard.Modifiers}, WheelScrollLines={SystemParameters.WheelScrollLines}, " +
+                        $"hit={menu.InputHitTest(menu.PointFromScreen(wheelPoint))}, menuOpen={menu.IsOpen}.");
+                    object?[] parameters = [hwnd, 0x020a, (nint)(-120 << 16), Pack(wheelPoint), false];
+                    reader.GetType().GetMethod("OnReaderGestureMessage", Members)!.Invoke(reader, parameters);
+                    await Task.Delay(200);
+                    Console.WriteLine($"More wheel diagnostic after direct hook: handled={parameters[4]}, offset={scroll.VerticalOffset}.");
+                    Call(reader, "ScrollReaderToolsFromOwnerWheel", wheelPoint, -120);
+                    await Task.Delay(200);
+                    Console.WriteLine($"More wheel diagnostic after direct forwarding: offset={scroll.VerticalOffset}.");
+                    throw;
+                }
                 await Task.Delay(200); // Also allow any incorrectly routed reader wheel decision to execute.
                 Require(menu.IsOpen, "Scrolling does not dismiss the More menu.");
                 CheckGeometry("scrolling More through the owner HWND");
