@@ -1145,3 +1145,12 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.epub
 Device Release build, arm64, minimum 18.0 for app and share extension. Both archives passed CRC and matched on all 18 application files. Unsigned.
 a4f9edce6364cef260928d6e035ce5dd08a359cacb63c780187dc6e6ec789d33  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 3c16d07e00a11ad9a301de6bc1a144f8a5a5e538f3d7d964384a95d393951c27  native/ios/build/SeaReader-unsigned.ipa
+
+2026-12-07 iOS/iPadOS 26.4 Release rendered search marks across rotation
+Sampled reader view screenshots on warm paper. Measured visible search-color pixels before rotation, after rotation, and after returning to the opening. Search and rotation passed 6 sessions, localized digits passed 4.
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ja-vertical.epub pixels=15972/15972/0
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.txt pixels=13045/13045/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ja-vertical.epub pixels=36452/36452/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.txt pixels=29780/29780/0
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.epub pixels=13045/13045/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.epub pixels=29780/29705/0

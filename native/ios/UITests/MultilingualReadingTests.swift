@@ -401,7 +401,8 @@ final class MultilingualReadingTests: XCTestCase {
         let app = XCUIApplication()
         let facing = UIDevice.current.userInterfaceIdiom == .pad
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
-                               "-mobileReaderLayout", facing ? "双页" : "单页"]
+                               "-mobileReaderLayout", facing ? "双页" : "单页",
+                               "-readerPaper", "暖纸书房"]
         app.launch()
         let progress = app.buttons["阅读进度"].firstMatch
 
@@ -446,6 +447,30 @@ final class MultilingualReadingTests: XCTestCase {
             for _ in 0..<7 where !book.isHittable { app.swipeUp() }
             tap(book)
         }
+        func searchMarkPixels(around marker: String, vertical: Bool) throws -> Int {
+            let matchedText = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker)
+            let body = vertical
+                ? app.webViews.containing(matchedText).firstMatch
+                : app.textViews.matching(matchedText).firstMatch
+            XCTAssertTrue(body.waitForExistence(timeout: 15))
+            let image = try XCTUnwrap(body.screenshot().image.cgImage)
+            let colorSpace = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
+                                                   bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                                   space: colorSpace,
+                                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            var count = 0
+            for offset in stride(from: 0, to: context.bytesPerRow * image.height, by: 4) {
+                let red = Int(bytes[offset]), green = Int(bytes[offset + 1]), blue = Int(bytes[offset + 2])
+                if (162...222).contains(red), (178...235).contains(green), green >= red + 8, green >= blue + 7 {
+                    count += 1
+                }
+            }
+            return count
+        }
+
         func paste(_ text: String, into field: XCUIElement, replacing current: String = "") {
             tap(field)
             if !current.isEmpty {
@@ -488,12 +513,20 @@ final class MultilingualReadingTests: XCTestCase {
                     tap(hit)
                     waitForMarker(sample.last)
                     _ = waitForStatus { $0 != origin && totalPages($0) != nil }
+                    let vertical = sample.name == "ja-vertical"
+                    let marked = try searchMarkPixels(around: sample.last, vertical: vertical)
+                    XCTAssertGreaterThan(marked, 80, "Search match is not visibly marked before rotation")
 
                     rotate(.landscapeLeft)
                     _ = waitForStatus { totalPages($0) != nil }
                     waitForMarker(sample.last)
+                    let rotatedMark = try searchMarkPixels(around: sample.last, vertical: vertical)
+                    XCTAssertGreaterThan(rotatedMark, 80, "Search match lost its visible mark after rotation")
                     tap(app.buttons["返回原位"].firstMatch)
                     waitForMarker(sample.first)
+                    let returned = try searchMarkPixels(around: sample.first, vertical: vertical)
+                    XCTAssertLessThan(returned, 80, "Returning to the opening left search color in the reader")
+                    print("APPLE_MULTILINGUAL_SEARCH_MARK_PASS \(filename) pixels=\(marked)/\(rotatedMark)/\(returned)")
 
                     rotate(.portrait)
                     _ = waitForStatus { $0 == origin }

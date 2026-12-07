@@ -150,6 +150,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
             rotated = re.findall(r"^APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS (\S+)", output, re.MULTILINE)
             if sorted(rotated) != expected:
                 raise RuntimeError(f"{label} did not verify original text and return across rotation")
+            marks = re.findall(r"^APPLE_MULTILINGUAL_SEARCH_MARK_PASS (\S+) pixels=\d+/\d+/\d+$", output, re.MULTILINE)
+            if sorted(marks) != expected:
+                raise RuntimeError(f"{label} did not verify rendered search marks")
             digits = re.findall(r"^APPLE_MULTILINGUAL_PAGE_DIGITS_PASS (\S+)", output, re.MULTILINE)
             if sorted(digits) != ["ar-rtl.epub", "ar-rtl.txt"]:
                 raise RuntimeError(f"{label} did not verify Arabic and Persian page digits")
