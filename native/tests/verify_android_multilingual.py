@@ -480,7 +480,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
     modes.add_argument("--large-text-only", action="store_true",
-                       help="Verify system import and cold reopen at 200% for English, Big5, and Arabic")
+                       help="Verify system import and cold reopen at 200%% for English, Big5, and Arabic")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
     modes.add_argument("--horizontal-selection-only", action="store_true",
                        help="Verify native selection and page edges in English TXT and Arabic EPUB")
