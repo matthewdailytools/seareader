@@ -1133,3 +1133,10 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ja-vertical.epub
 iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.epub
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.txt
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.epub
+
+2026-12-07 iOS/iPadOS 26.4 Release Arabic-Indic and Persian page numbers
+The progress panel and Find accepted Arabic-Indic numerals in Arabic TXT and Persian numerals in Arabic EPUB. Each jump displayed the ending and Return restored the initial folio. All six original-script search and rotation sessions also passed.
+iPhone 16 Pro APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.epub

@@ -446,6 +446,21 @@ final class MultilingualReadingTests: XCTestCase {
             for _ in 0..<7 where !book.isHittable { app.swipeUp() }
             tap(book)
         }
+        func paste(_ text: String, into field: XCUIElement, replacing current: String = "") {
+            tap(field)
+            if !current.isEmpty {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+            }
+            UIPasteboard.general.string = text
+            field.press(forDuration: 1)
+            let paste = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label == %@ OR label == %@", "粘贴", "Paste")).firstMatch
+            tap(paste)
+            let allow = app.alerts.buttons.matching(
+                NSPredicate(format: "label == %@ OR label == %@", "允许粘贴", "Allow Paste")).firstMatch
+            if allow.waitForExistence(timeout: 2) { allow.tap() }
+        }
+
         func jump(to page: String) throws {
             tap(progress)
             let field = app.textFields["页码"].firstMatch
@@ -468,16 +483,7 @@ final class MultilingualReadingTests: XCTestCase {
                 if searchOnly {
                     tap(app.buttons["阅读工具"].firstMatch)
                     tap(app.buttons["查找"].firstMatch)
-                    let field = app.textFields["关键词或页码"].firstMatch
-                    tap(field)
-                    UIPasteboard.general.string = sample.last
-                    field.press(forDuration: 1)
-                    let paste = app.descendants(matching: .any).matching(
-                        NSPredicate(format: "label == %@ OR label == %@", "粘贴", "Paste")).firstMatch
-                    tap(paste)
-                    let allow = app.alerts.buttons.matching(
-                        NSPredicate(format: "label == %@ OR label == %@", "允许粘贴", "Allow Paste")).firstMatch
-                    if allow.waitForExistence(timeout: 2) { allow.tap() }
+                    paste(sample.last, into: app.textFields["关键词或页码"].firstMatch)
                     let hit = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", sample.last)).firstMatch
                     tap(hit)
                     waitForMarker(sample.last)
@@ -493,6 +499,33 @@ final class MultilingualReadingTests: XCTestCase {
                     _ = waitForStatus { $0 == origin }
                     waitForMarker(sample.first)
                     print("APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS \(filename)")
+                    if sample.name == "ar-rtl" {
+                        let total = try XCTUnwrap(totalPages(origin))
+                        let script = Array(format == "txt" ? "٠١٢٣٤٥٦٧٨٩" : "۰۱۲۳۴۵۶۷۸۹")
+                        let localized = String(total.compactMap { $0.wholeNumberValue.map { script[$0] } })
+                        tap(progress)
+                        let pageInput = app.textFields["页码"].firstMatch
+                        XCTAssertTrue(pageInput.waitForExistence(timeout: 15))
+                        let currentPage = try XCTUnwrap(pageInput.value as? String)
+                        paste(localized, into: pageInput, replacing: currentPage)
+                        tap(app.buttons["前往"].firstMatch)
+                        waitForMarker(sample.last)
+                        tap(app.buttons["返回原位"].firstMatch)
+                        _ = waitForStatus { $0 == origin }
+
+                        if !app.buttons["查找"].firstMatch.exists { tap(app.buttons["阅读工具"].firstMatch) }
+                        tap(app.buttons["查找"].firstMatch)
+                        let query = app.textFields["关键词或页码"].firstMatch
+                        XCTAssertTrue(query.waitForExistence(timeout: 15))
+                        let lastQuery = query.value as? String == sample.last ? sample.last : ""
+                        paste(localized, into: query, replacing: lastQuery)
+                        tap(app.buttons["前往第 \(total) 页"].firstMatch)
+                        waitForMarker(sample.last)
+                        tap(app.buttons["返回原位"].firstMatch)
+                        _ = waitForStatus { $0 == origin }
+                        waitForMarker(sample.first)
+                        print("APPLE_MULTILINGUAL_PAGE_DIGITS_PASS \(filename)")
+                    }
                     app.terminate()
                     app.launch()
                     print("APPLE_MULTILINGUAL_SEARCH_PASS \(filename)")

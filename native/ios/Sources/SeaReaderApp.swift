@@ -1694,10 +1694,13 @@ struct MobileReader: View {
 
     private func numericPageInput(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.unicodeScalars.allSatisfy({
-            (48...57).contains($0.value) || (0xFF10...0xFF19).contains($0.value)
-        }) else { return nil }
-        return trimmed.folding(options: .widthInsensitive, locale: nil)
+        guard !trimmed.isEmpty else { return nil }
+        var digits = ""
+        for scalar in trimmed.unicodeScalars {
+            guard scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else { return nil }
+            digits.append(String(Int(value)))
+        }
+        return digits
     }
 
     private func readerKeyActions(viewport: MobileReaderViewport) -> MobileReaderKeyActions? {
