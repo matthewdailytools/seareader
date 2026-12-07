@@ -1591,3 +1591,7 @@ Android 15 分行样本完整索引中位数由 161 ms 增至 176 ms，单轮最
 ### SYS-02 Android EPUB 默认阅读模式交换（2026-12-08）
 
 Android 通过 Windows v1 的 `epub-reading-mode` 交换流式 EPUB 的默认阅读模式。单书设置优先于 EPUB 默认值，后者优先于通用布局。固定版 EPUB 和其他格式沿用各自的布局选择。Android 15 的隔离 Release 应用导入连续滚动默认值，重导分页设置时保留本机值，再导出确认为连续滚动。原生阅读器打开样书后实际显示连续正文，在排版面板切换该书为单页，两级全局设置均保持。iOS／iPadOS 的格式级默认值交换仍待验收。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### SYS-02 iOS／iPadOS EPUB 默认阅读模式交换（2026-12-08）
+
+流式 EPUB 使用单书覆盖、EPUB 默认值和通用布局的依次回退。iPhone 16 Pro 和 iPad Pro M4 的 18.1 Release 模拟器以连续滚动默认值打开同一 EPUB，验证实际滚动、冷启动恢复该模式，以及将当前书改为单页并保存。Windows v1 交换 XCTest 验证 `epub-reading-mode` 的导入与导出、无效值，以及重复导入保留本机已设置的 EPUB 默认值。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)

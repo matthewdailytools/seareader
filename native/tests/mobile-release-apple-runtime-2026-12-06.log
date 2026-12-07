@@ -1476,3 +1476,12 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_READING_DISPLAY_PASS default off, enabl
 Debug XCTest: -only-testing:SeaReaderTests/MobileReadingDisplayTests
 Test Case '-[SeaReaderTests.MobileReadingDisplayTests testExpirationReleasesTheNativeIdleTimer]' passed (0.048 seconds).
 Test Case '-[SeaReaderTests.MobileReadingDisplayTests testLastReaderReleasesTheNativeIdleTimer]' passed (0.001 seconds).
+
+2026-12-08 iOS 18.1 Release, EPUB default layout and per-book override
+UI reproduction: python3 -B native/tests/verify_apple_multilingual.py --epub-default-only
+iPad Pro 11-inch (M4) installed candidate executable SHA-256 ee8253fd23d85d028704763e86c3085fff6b692e704399ef5b7e9609eccd6619
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS swipe, reopen and single-page layout
+iPhone 16 Pro installed candidate executable SHA-256 ee8253fd23d85d028704763e86c3085fff6b692e704399ef5b7e9609eccd6619
+iPhone 16 Pro APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS swipe, reopen and single-page layout
+Test Case '-[SeaReaderTests.MobileExchangeTests testReaderPreferencesExchangePreservesLocalFieldsAndUsesWindowsVocabulary]' passed (0.039 seconds).
+** TEST EXECUTE SUCCEEDED **

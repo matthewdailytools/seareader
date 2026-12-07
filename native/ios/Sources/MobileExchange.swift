@@ -89,6 +89,10 @@ struct MobileShelfPreferences {
 }
 
 struct MobileReaderPreferences {
+    static let epubDefaultLayoutKey = "readerEPUBDefaultLayout"
+    static let epubFlowExchange = ["auto": MobileReaderLayout.automatic,
+                                   "page": .single, "scroll": .continuous]
+    private static let epubLayoutField = "epub-reading-mode"
     static let fontSizeKey = "readerFontSize"
     static let typographyOverridesKey = "readerTypographyOverrides"
     static let fontSizes = 12.0...44.0
@@ -101,6 +105,7 @@ struct MobileReaderPreferences {
 
     private let paper: ShelfTheme?
     private let layout: MobileReaderLayout?
+    private let epubDefaultLayout: MobileReaderLayout?
     private let fontSize: Double?
     private let sideMargin: Double?
     private let brightness: Int?
@@ -116,6 +121,7 @@ struct MobileReaderPreferences {
         func text(_ key: String) -> String? { object[key] as? String }
         paper = text("theme").flatMap { Self.papers[$0] }
         layout = (exchange[Self.layoutKey] ?? text("layout")).flatMap { Self.layouts[$0] }
+        epubDefaultLayout = exchange[Self.epubLayoutField].flatMap { Self.epubFlowExchange[$0] }
         fontSize = Self.parseFontSize(object["size"])
         sideMargin = Self.parseSideMargin(object["margin"])
         brightness = Self.percent(object["brightness"])
@@ -135,6 +141,7 @@ struct MobileReaderPreferences {
     @MainActor init(defaults: UserDefaults = .standard) {
         paper = defaults.string(forKey: "readerPaper").flatMap(ShelfTheme.init(rawValue:))
         layout = defaults.string(forKey: "mobileReaderLayout").flatMap(MobileReaderLayout.init(rawValue:))
+        epubDefaultLayout = defaults.string(forKey: Self.epubDefaultLayoutKey).flatMap(MobileReaderLayout.init(rawValue:))
         fontSize = Self.parseFontSize(defaults.object(forKey: Self.fontSizeKey))
         brightness = Self.percent(defaults.object(forKey: "readerBrightness"))
         lineGuide = defaults.string(forKey: "readerLineGuide").flatMap(MobileLineGuideMode.init(rawValue:))
@@ -203,6 +210,7 @@ struct MobileReaderPreferences {
             result[Self.appearanceKey] = String(decoding: bytes, as: UTF8.self)
         }
         result[Self.layoutKey] = Self.layouts.first { $0.value == layout }?.key
+        result[Self.epubLayoutField] = Self.epubFlowExchange.first { $0.value == epubDefaultLayout }?.key
         return result
     }
 
@@ -212,6 +220,7 @@ struct MobileReaderPreferences {
         }
         fill("readerPaper", paper?.rawValue)
         fill("mobileReaderLayout", layout?.rawValue)
+        fill(Self.epubDefaultLayoutKey, epubDefaultLayout?.rawValue)
         fill(Self.fontSizeKey, fontSize)
         fill("readerBrightness", brightness)
         fill("readerLineGuide", lineGuide?.rawValue)
@@ -252,8 +261,6 @@ enum MobileExchange {
         }
     }
 
-    private static let epubFlowExchange = ["auto": MobileReaderLayout.automatic,
-                                           "page": .single, "scroll": .continuous]
 
     struct Change {
         var epubReadingLayout: MobileReaderLayout?
@@ -324,7 +331,7 @@ enum MobileExchange {
             let resume = [epubPositions[book.id], positions[book.id]].compactMap { $0 }
             let recognized = ocr[book.id] ?? []
             let requestedLayout = book.format == .epub && book.epubReadingLayout == nil
-                ? data.preferences["reader-book:\(book.id):reading-mode"].flatMap { epubFlowExchange[$0] } : nil
+                ? data.preferences["reader-book:\(book.id):reading-mode"].flatMap { MobileReaderPreferences.epubFlowExchange[$0] } : nil
             var change = Change(opened: incoming.openedAt.map(WindowsReadingData.date))
             let title = incoming.title.trimmingCharacters(in: .whitespacesAndNewlines)
             if book.originalTitle == nil, !title.isEmpty, title != book.title,
@@ -486,7 +493,7 @@ enum MobileExchange {
         for book in books {
             try Task.checkCancellation()
             if book.format == .epub, let mode = book.epubReadingLayout {
-                let exchangeMode = mode == .facing ? "page" : epubFlowExchange.first { $0.value == mode }?.key
+                let exchangeMode = mode == .facing ? "page" : MobileReaderPreferences.epubFlowExchange.first { $0.value == mode }?.key
                 data.preferences["reader-book:\(book.id):reading-mode"] = exchangeMode
             }
             let timestamp = WindowsReadingData.timestamp(book.imported)

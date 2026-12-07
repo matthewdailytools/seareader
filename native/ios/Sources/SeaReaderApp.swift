@@ -1421,6 +1421,7 @@ struct MobileReader: View {
     @AppStorage(MobileReaderPreferences.typographyOverridesKey) private var typographyOverrides = Data()
     @AppStorage("mobileReaderLayout") private var preferredLayout = MobileReaderLayout.automatic
     @State private var epubReadingLayout: MobileReaderLayout?
+    @AppStorage(MobileReaderPreferences.epubDefaultLayoutKey) private var storedEPUBDefaultLayout: String?
     @State private var document: ReaderDocument?
     @State private var failure: String?
     @State private var pages: MobilePages?
@@ -1514,10 +1515,15 @@ struct MobileReader: View {
     }
 
     private func layoutPreference(for document: ReaderDocument?) -> MobileReaderLayout {
-        if let document, document.format == .epub, !document.fixedLayout, let epubReadingLayout {
-            return epubReadingLayout
+        if let document, document.format == .epub, !document.fixedLayout,
+           let layout = epubReadingLayout ?? epubDefaultLayout {
+            return layout
         }
         return preferredLayout
+    }
+
+    private var epubDefaultLayout: MobileReaderLayout? {
+        storedEPUBDefaultLayout.flatMap(MobileReaderLayout.init(rawValue:))
     }
 
     private func flow(for document: ReaderDocument) -> MobileEPUBReadingFlow {
@@ -2887,7 +2893,8 @@ struct MobileReader: View {
     private func chooseReadingLayout(_ layout: MobileReaderLayout) {
         guard layout != layoutPreference(for: document) else { return }
         guard let document, document.hasAuthoredReadingFlow ||
-                (document.format == .epub && !document.fixedLayout && epubReadingLayout != nil) else {
+                (document.format == .epub && !document.fixedLayout &&
+                 (epubReadingLayout != nil || epubDefaultLayout != nil)) else {
             preferredLayout = layout
             return
         }

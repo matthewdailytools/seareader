@@ -422,10 +422,19 @@ final class MultilingualReadingTests: XCTestCase {
     }
 
     func testStoredEPUBFlowControlsNativeReader() throws {
+        try verifyEPUBFlowControlsNativeReader(useDefault: false)
+    }
+
+    func testEPUBDefaultControlsNativeReader() throws {
+        try verifyEPUBFlowControlsNativeReader(useDefault: true)
+    }
+
+    private func verifyEPUBFlowControlsNativeReader(useDefault: Bool) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
                                "-mobileReaderLayout", "双页"]
+        if useDefault { app.launchArguments += ["-readerEPUBDefaultLayout", "连续滚动"] }
         app.launch()
 
         func tap(_ element: XCUIElement) {
