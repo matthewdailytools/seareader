@@ -1313,3 +1313,4 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_AFTER ar-rtl.txt 第 9–10 页�
 
 2026-12-07 iPhone 16 Pro iOS 18.1 Release Windows v1 margin exchange
 SeaReaderTests/MobileExchangeTests/testReaderPreferencesExchangePreservesLocalFieldsAndUsesWindowsVocabulary: 1 passed, 0 failures. Imported active preset margin 36 and exported 36, clamped 52 to 48, retained an existing preset and the classic local 20, rejected boolean/string/out-of-range values.
+iPad Pro 11-inch (M4), iPadOS 18.1 Release: the same XCTest passed on the same build, using test-without-building.

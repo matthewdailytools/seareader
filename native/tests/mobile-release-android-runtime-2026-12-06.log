@@ -611,3 +611,4 @@ INSTRUMENTATION_CODE: -1
 python3 -B native/tests/verify_android_multilingual.py --native-only --device phone
 Release APK SHA-256 3b0aaab195ff63153937bbad4c90aadfdeb4e3b6b4c11e5579d57fce5dc3c5d2
 General native instrumentation suite passed (INSTRUMENTATION_CODE: -1). Verified preset margin 36 import/export, 52 clamped to 48, existing 36 retained after importing 16, and rejection of boolean/string/out-of-range values.
+Source a84eeb9. APK rebuilt from the working checkout matches the tested APK SHA-256. Release AAB SHA-256 6c1f8c21df917b505e47d1d2b772dcc6bdd5759685612770752fd102f229ad86. Both passed ZIP CRC checks; APK passed 16 KB zipalign. Release lint: 0 errors, 113 warnings.

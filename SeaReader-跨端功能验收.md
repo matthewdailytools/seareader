@@ -908,7 +908,7 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **SYS-02 移动端阅读外观交换。** iOS/iPadOS、Android 的 Windows v1 JSON 支持纸色、自动／单页／双页、亮度、辅助线、翻页动效、两侧页缘和排版预设名称。导入逐项补缺，本机明确设置及重复导入均受保护；旧版动效开关仍可读取。移动端的连续布局及其他尚未接入的排版自定义值留在本机。Android 可交换当前预设的通用衬线、无衬线及加粗，按预设保存并保留已有同项设置。Windows 系统字体映射为 Android 无衬线，Android 等宽字体没有 Windows v1 对应项。Android 8.0 和 15 原生回归验证按预设导入、冲突保留及重新导出，已重建 APK 与 AAB。iPhone/iPad 各 32 项 XCTest 通过，Android 回归和往返通过，macOS 共用解码器读取 Android 导出样本并保留上述七项。Windows GUI 往返及真机文件操作待验收。
 
-**SYS-02 移动端左右边距交换。** iOS/iPadOS 与 Android 支持 Windows v1 阅读外观的 `margin`，按排版预设保存并导出。导入有限范围内的数值时取整，超出移动端上限的 49～52 折到 48。已设定的目标预设值保留。Android 排版菜单会显示导入的非预设档位。iPhone 16 Pro 18.1 Release 的原生 XCTest 与 Android 15 Pixel 6 Release 的通用仪器套件通过，核对 36 往返、52 调整为 48、重复导入、保留本机设置及拒绝非法值。iPadOS 共用实现，此项尚未单独复跑。 [iOS 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+**SYS-02 移动端左右边距交换。** iOS/iPadOS 与 Android 支持 Windows v1 阅读外观的 `margin`，按排版预设保存并导出。导入有限范围内的数值时取整，超出移动端上限的 49～52 折到 48。已设定的目标预设值保留。Android 排版菜单会显示导入的非预设档位。iPhone 16 Pro 与 iPad Pro M4 18.1 Release 的原生 XCTest 各通过一项，Android 15 Pixel 6 Release 的通用仪器套件通过，核对 36 往返、52 调整为 48、重复导入、保留本机设置及拒绝非法值。Android 当前 APK 与 AAB 通过归档检查，APK 通过 16 KB 对齐检查。Release lint 为 0 错误、113 项警告。[iOS 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
 
 **SYS-02 iOS／iPadOS 字体与加粗交换。** Windows v1 的通用衬线、无衬线及加粗导入文件指定的排版预设，旧文件省略预设时使用经典。系统字体映射为无衬线，已有本机预设覆盖整体保留。导出当前预设的通用字体与加粗。iPhone 16 Pro（iOS 18.1）和 iPad Pro 11 英寸 M5（iPadOS 26.4）各通过 14 项阅读数据交换 XCTest，各有 1 项依赖 Android 跨页样本的回归跳过。已重建并核对未签名安装包。Windows 应用界面往返及真机待验收。
 
