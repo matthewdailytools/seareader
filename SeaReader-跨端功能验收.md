@@ -1603,3 +1603,7 @@ Android 和 iOS／iPadOS 读取 Windows v1 的 `txt-reading-mode`。TXT 使用�
 ### RD-02 iPadOS 日文竖排 EPUB 与阿拉伯文 TXT 系统分屏（2026-12-08）
 
 iPad Pro 11 英寸（M4）、iPadOS 18.1 Release 模拟器通过原生多任务菜单与 Safari 并排，再恢复全屏。窗口宽度为 834→504→834 pt。日文竖排 EPUB 三个阶段均可见第二章开篇。阿拉伯文 RTL TXT 在窄窗重新分页，第二章标题仍在正文页尾，开篇句移至后页。恢复全屏后同一开篇句再次可见。验收比对正文节点和阅读进度栏，实体设备仍待实测。[复测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### RD-02 iOS／iPadOS 原文查找与本地数字跳页（2026-12-08）
+
+原生查找栏新增可读屏的「清除」按钮，便于从原文词句切换到页码。iPhone 16 Pro 与 iPad Pro M4 的 18.1 Release 模拟器用日文竖排 EPUB、阿拉伯文 TXT 和 EPUB 实测，共六组通过。旋转后命中仍在原文位置，返回历史可恢复标记，再返回开篇时标记消失。阿拉伯文样书另在阅读进度和查找入口输入阿拉伯数字及波斯数字，各自跳至最后一页。设备候选 ZIP 与 IPA 已重建，实体设备仍待验收。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)

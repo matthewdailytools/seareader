@@ -3295,20 +3295,35 @@ struct MobileReader: View {
                 List {
                     if value == .find {
                         let request = findRequest
-                        TextField("关键词或页码", text: $query)
-                            .focused($findFieldFocused)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.search)
-                            .onSubmit { findFieldFocused = false }
-                            .task(id: request) {
-                                if pdf != nil { await searchPDF(request) }
-                                else { await searchText(request) }
+                        HStack(spacing: 0) {
+                            TextField("关键词或页码", text: $query)
+                                .focused($findFieldFocused)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .submitLabel(.search)
+                                .onSubmit { findFieldFocused = false }
+                                .task(id: request) {
+                                    if pdf != nil { await searchPDF(request) }
+                                    else { await searchText(request) }
+                                }
+                                .onChange(of: findQuery) {
+                                    findContinuation = nil
+                                    findHistory.removeAll()
+                                }
+                            if !query.isEmpty {
+                                Button {
+                                    query = ""
+                                    findFieldFocused = true
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("清除")
+                                .accessibilityIdentifier("reader-find-clear")
                             }
-                            .onChange(of: findQuery) {
-                                findContinuation = nil
-                                findHistory.removeAll()
-                            }
+                        }
                     }
                     if let document, let pages {
                         if value == .contents && !document.glossary.isEmpty {

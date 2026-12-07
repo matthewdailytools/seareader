@@ -864,8 +864,10 @@ final class MultilingualReadingTests: XCTestCase {
                         tap(app.buttons["查找"].firstMatch)
                         let query = app.textFields["关键词或页码"].firstMatch
                         XCTAssertTrue(query.waitForExistence(timeout: 15))
-                        let lastQuery = query.value as? String == sample.last ? sample.last : ""
-                        paste(localized, into: query, replacing: lastQuery)
+                        let clear = app.buttons["reader-find-clear"].firstMatch
+                        if clear.exists { tap(clear) }
+                        paste(localized, into: query)
+                        XCTAssertEqual(query.value as? String, localized)
                         tap(app.buttons["前往第 \(total) 页"].firstMatch)
                         waitForMarker(sample.last)
                         tap(app.buttons["返回原位"].firstMatch)

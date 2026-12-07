@@ -102,3 +102,8 @@ assembleRelease, bundleRelease, and lintRelease succeeded; 0 errors and 114 warn
 ecf44df853d064c853cec6f1d93a2db0d7cc3f1d1998dd0dcb97da11a9c09502 native/android/app/build/outputs/apk/release/app-release-unsigned.apk
 3f72df5d67c11103a933a278ecb47a4bffa90481daa0fac27bd6825c1a132a9e native/android/app/build/outputs/bundle/release/app-release.aab
 Android 8.0 and 15 APK and Android 14 AAB split simulators: 36 of 36 multilingual reader sessions passed.
+
+2026-12-08 Apple device archives rebuilt with the native find clear control
+c4b6097698eb815f393fd198d60496b33d2d612f8c7366a02fdd5e3b303809f3  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+e08890001576921a94cd4aded91a2ecbd3f43f22f945906ebf8a0caa34566b2c  native/ios/build/SeaReader-unsigned.ipa
+18 payload files matched in both archives. Unsigned arm64 iOS 18.0 minimum.

@@ -1565,3 +1565,31 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SPLIT_PASS ja-vertical.epub width=834/5
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SPLIT_PASS ar-rtl.txt width=834/504/834
 Narrow RTL TXT preserved the chapter heading in the rendered TextView. The following sentence fell on the next page at 504 pt and was visible again at 834 pt.
 Harness exit code 0. The disposable simulator and build directory were removed.
+
+2026-12-08 iOS 18.1 Release, clear find query and navigate with Arabic or Persian digits
+Command: python3 -B native/tests/verify_apple_multilingual.py --search-only
+iPad Pro 11-inch (M4) installed candidate executable SHA-256 d89e529fb00fb9b4003e5f15a6ab77d27193beabd5b35ce344c2a349b312722b
+iPhone 16 Pro installed candidate executable SHA-256 d89e529fb00fb9b4003e5f15a6ab77d27193beabd5b35ce344c2a349b312722b
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ja-vertical.epub pixels=36534/36534/36534/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ja-vertical.epub pixels=15955/15955/15955/0
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.txt pixels=29780/29780/29780/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.txt pixels=13045/13045/13045/0
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.epub pixels=29780/29705/29780/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.epub pixels=13045/13045/13045/0
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.epub
+In the baseline run the iPhone missed the find sheet’s localized TXT page jump after replacing an Arabic query. The final test clears the field via the native button and verifies the pasted digits before jumping. Harness exit code 0.
