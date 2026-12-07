@@ -1416,7 +1416,7 @@ struct MobileReader: View {
     @AppStorage("readerLineSpacing") private var lineSpacing = 8.0
     @AppStorage("readerSideMargin") private var sideMargin = 24.0
     @AppStorage("readerTypographyPreset") private var typographyPreset = MobileTypographyPreset.classic
-    @AppStorage("readerTypographyOverrides") private var typographyOverrides = Data()
+    @AppStorage(MobileReaderPreferences.typographyOverridesKey) private var typographyOverrides = Data()
     @AppStorage("mobileReaderLayout") private var preferredLayout = MobileReaderLayout.automatic
     @State private var epubReadingLayout: MobileReaderLayout?
     @State private var document: ReaderDocument?

@@ -90,6 +90,7 @@ struct MobileShelfPreferences {
 
 struct MobileReaderPreferences {
     static let fontSizeKey = "readerFontSize"
+    static let typographyOverridesKey = "readerTypographyOverrides"
     static let fontSizes = 12.0...44.0
     private static let appearanceKey = "reading-appearance"
     private static let layoutKey = "reading-page-layout"
@@ -106,6 +107,8 @@ struct MobileReaderPreferences {
     private let motion: MobileTurnMotion?
     private let bothEdges: Bool?
     private let preset: MobileTypographyPreset?
+    private let font: MobileReaderFont?
+    private let bold: Bool?
 
     init(exchange: [String: String]) {
         let object = exchange[Self.appearanceKey].flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any] ?? [:]
@@ -119,6 +122,12 @@ struct MobileReaderPreferences {
             Self.flag(object["animatePageTurns"]).map { $0 ? .paper : .none }
         bothEdges = Self.flag(object["bothPageEdgesAdvance"])
         preset = text("typographyPreset").flatMap(MobileTypographyPreset.init(rawValue:))
+        switch text("font") {
+        case "serif": font = .serif
+        case "sans-serif", "system-ui": font = .sansSerif
+        default: font = nil
+        }
+        bold = Self.flag(object["bold"])
     }
 
     @MainActor init(defaults: UserDefaults = .standard) {
@@ -130,6 +139,17 @@ struct MobileReaderPreferences {
         motion = defaults.string(forKey: "readerTurnMotion").flatMap(MobileTurnMotion.init(rawValue:))
         bothEdges = Self.flag(defaults.object(forKey: "readerBothEdgesAdvance"))
         preset = defaults.string(forKey: "readerTypographyPreset").flatMap(MobileTypographyPreset.init(rawValue:))
+        let activePreset = preset ?? .classic
+        let activeStyle = Self.savedTypography(in: defaults)?[activePreset.rawValue]
+        font = activeStyle?.font ?? (activePreset == .classic
+            ? defaults.string(forKey: "readerFontFamily").flatMap(MobileReaderFont.init(rawValue:))
+            : nil)
+        bold = activeStyle?.bold
+    }
+
+    private static func savedTypography(in defaults: UserDefaults) -> [String: MobileTypography]? {
+        guard let data = defaults.data(forKey: typographyOverridesKey), !data.isEmpty else { return [:] }
+        return try? JSONDecoder().decode([String: MobileTypography].self, from: data)
     }
 
     private static func flag(_ value: Any?) -> Bool? {
@@ -158,6 +178,12 @@ struct MobileReaderPreferences {
         object["pageTurnStyle"] = motion?.rawValue
         object["bothPageEdgesAdvance"] = bothEdges
         object["typographyPreset"] = preset?.rawValue
+        switch font {
+        case .serif: object["font"] = "serif"
+        case .sansSerif: object["font"] = "sans-serif"
+        case .monospaced, nil: break
+        }
+        object["bold"] = bold
         var result: [String: String] = [:]
         if !object.isEmpty, let bytes = try? JSONSerialization.data(withJSONObject: object, options: .sortedKeys) {
             result[Self.appearanceKey] = String(decoding: bytes, as: UTF8.self)
@@ -178,6 +204,22 @@ struct MobileReaderPreferences {
         fill("readerTurnMotion", motion?.rawValue)
         fill("readerBothEdgesAdvance", bothEdges)
         fill("readerTypographyPreset", preset?.rawValue)
+        guard font != nil || bold != nil else { return }
+        let target = preset ?? .classic
+        guard var styles = Self.savedTypography(in: defaults), styles[target.rawValue] == nil else { return }
+        var style = target.defaults
+        if target == .classic {
+            style.font = defaults.string(forKey: "readerFontFamily").flatMap(MobileReaderFont.init(rawValue:)) ?? font ?? style.font
+            style.lineSpacing = defaults.object(forKey: "readerLineSpacing") as? Double ?? style.lineSpacing
+            style.sideMargin = defaults.object(forKey: "readerSideMargin") as? Double ?? style.sideMargin
+        } else if let font {
+            style.font = font
+        }
+        if let bold { style.bold = bold }
+        styles[target.rawValue] = style
+        if let encoded = try? JSONEncoder().encode(styles) {
+            defaults.set(encoded, forKey: Self.typographyOverridesKey)
+        }
     }
 }
 

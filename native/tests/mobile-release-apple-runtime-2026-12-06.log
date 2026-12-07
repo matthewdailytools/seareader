@@ -846,3 +846,11 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS ar-rtl.epub
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS ar-rtl.epub forward=第 3–4 页，共 8 页，الفصل الأول: ضباب الصباح back=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SELECTION_EDGE_PASS en.txt
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_DIRECTION_PASS en.txt forward=第 3–4 页，共 10 页，Chapter 1: Low Tide back=第 1–2 页，共 10 页，Chapter 1: Low Tide
+
+2026-12-07 iOS and iPadOS Windows v1 font and bold exchange
+MobileExchangeTests on iPhone 16 Pro iOS 18.1 and iPad Pro 11-inch M5 iPadOS 26.4.
+Each simulator passed 14 tests with zero failures. One Android cross-page TXT fixture test was skipped on each simulator because the external fixture was not staged.
+Checked system-ui import, canonical sans-serif export, true/false bold persistence, existing preset precedence, inactive preset target, unrelated typography defaults and invalid fields.
+Unsigned iOS device Release build succeeded. Main app and share extension target iOS 18.0. ZIP and IPA contain 18 identical application files.
+258c41626770f40c13dbb8556420aefe9fb41ce4749b652b0391cef0a058e768  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+2aaf8bc77ee77fc3f105a19bb660299aef8d428c006f5174e6cabaaacbc744c6  native/ios/build/SeaReader-unsigned.ipa
