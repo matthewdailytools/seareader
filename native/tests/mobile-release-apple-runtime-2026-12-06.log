@@ -1598,3 +1598,10 @@ In the baseline run the iPhone missed the find sheet’s localized TXT page jump
 iPhone 16 Pro iOS 18.1 Debug XCTest: 150 total, 140 passed, 10 skipped, 0 failures.
 iPad Pro M4 iPadOS 18.1 Debug XCTest: 150 total, 147 passed, 3 skipped, 0 failures.
 iPad configured TEST_RUNNER_SEAREADER_SOURCE_FIXTURE_URL and TEST_RUNNER_SEAREADER_QUEUE_FAULTS with the loopback FormatFeed server. MobileSourceTests: 19 passed.
+
+2026-12-08 Current iOS/iPadOS cross-page TXT exchange, checkout 4ff621e
+Android source TXT SHA-256 09e8412524dbf2d084ab41d3619cb1a327c7cb9e6f1fa4f6c2f60411d13eec97
+Android JSON SHA-256 76a09852785c87660ac536cd20209bbd4e5768043468e3eba0539c8beb551c73
+iPhone 16 Pro passed cross-page TXT import, repeated merge, reopen and export SHA-256 6098a7cee6fce059ec36e58978991b35e73dc83a1fde6d14c096a3d3507f93e9
+iPad Pro M4 passed cross-page TXT import, repeated merge, reopen and export SHA-256 71eaa29ca4b00ef0c087249fc9bd0fee68c8d3f389639c629fb285558e12b618
+Both exports matched on annotation fields except updatedAt, generated from each local import date.

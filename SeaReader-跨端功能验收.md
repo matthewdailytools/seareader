@@ -1617,3 +1617,7 @@ Android 原生查找框新增带辅助功能名称的清除按钮，输入框有
 从 `94071d6` 复跑。iPhone 16 Pro（18.1）XCTest 共 150 项，140 项通过，10 项跳过，零失败。iPad Pro M4（18.1）接入本地正常与故障书源后，147 项通过，3 项跳过，零失败，书源套件 19 项全通过。iPad 跳过的三项分别需要 Android 导出的跨页 TXT 文件、可选 KindleGen 实样或由 iPhone 测试负责的竖排列测量。
 
 Android 15 手机与 Android 14 平板的 Release 原生仪器回归通过，覆盖书库、文档解析、原稿缩放、OCR、标注和数据交换。平板接入本地故障书源，另验证下载失败、取消、重试、队列恢复、错误 HTML 响应、体积上限，以及 EPUB 断流后通过非零 HTTP Range 续传并与原文件逐字节一致。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### SYS-02 当前移动端跨页 TXT 标注往返（2026-12-08）
+
+以 `4ff621e` 检出的当前移动端源码实测。Android 15 Release 从 Windows-1252 TXT 导出跨两页的一条高亮及笔记。iPhone 16 Pro 与 iPad Pro M4 的 18.1 模拟器各导入两次，重开书库后均保留一条标注，摘录与笔记一致，并分别导出 Windows v1。两份 Apple 输出的书籍标识、原文位置、摘录、笔记和高亮样式相同，更新时间来自各自的入库时间。iPhone 文件回传到 Android 15 手机，iPad 文件回传到 Android 14 平板，两端均恢复两段正文和一条标注，重复合并未产生副本。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

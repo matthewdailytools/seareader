@@ -828,3 +828,17 @@ Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d0
 Testing tablet android-34
 PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup; interrupted download recovery, HTML response and size limit; interrupted EPUB resumes at nonzero HTTP range and matches original bytes
 INSTRUMENTATION_CODE: -1
+
+2026-12-08 Current Android re-import of iPhone and iPad cross-page TXT annotations, checkout 4ff621e
+Verifier: --cross-page-txt-exchange-dir DIR --cross-page-txt-return APPLE_JSON
+iPhone-16-Pro.json
+Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+Testing phone android-35
+PASS: iOS round trip restored both segments and one annotation
+INSTRUMENTATION_CODE: -1
+iPad-Pro-11-inch-M4-8GB.json
+Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+Testing tablet android-34
+PASS: iOS round trip restored both segments and one annotation
+INSTRUMENTATION_CODE: -1
+Both Apple exports agree on the book, original position, quotation, note and highlight style.
