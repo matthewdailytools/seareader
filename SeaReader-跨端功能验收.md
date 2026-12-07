@@ -52,6 +52,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 **SYS-02 Android 覆盖安装后续读。** Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器先安装 `2343a7e` Release，通过系统文件选择器导入繁体 Big5 TXT、阿拉伯文 TXT 和日文竖排 EPUB，分别读到末页。结束旧版进程并删除下载目录里的原件后，用同一测试签名覆盖安装 `234e4ed` Release，核对设备上的 APK 哈希。两种设备均从原书库恢复三本书的末页和对应原句，合计六组通过。两次构建的包版本均为 0.1.0（1）。可用 `--cold-only --upgrade-from <旧APK> --apk <新APK>` 复跑。[覆盖安装实测](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
 
+**SYS-02 iOS／iPadOS 覆盖安装后续读。** iPhone 16 Pro 和 iPad Pro M4 的 18.1 Release 模拟器先安装 `e922a87`，经系统文件入口导入繁体 Big5 TXT、阿拉伯文 TXT 和日文竖排 EPUB，核对入库哈希并逐本保存末页。覆盖安装当前 Release 后核对设备中的可执行文件哈希及原书库三个原文锚点，再打开书目核对末页和原句。两台设备共六组通过。两次构建的版本均为 0.1.0（1）。可用 `--replace-from-ref e922a87` 复跑。[覆盖安装实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
 ### Android 日文竖排 EPUB 页缘翻页（2026-12-07）
 
 - 旧版 Android 15 在竖排 EPUB 点左缘未翻页。改动后，无需横向滚动的竖排分页可按书内方向用页缘翻页。Android 8.0、15 手机与 Android 14 平板模拟器的单页模式均使用系统触摸点按，日文竖排和阿拉伯文 EPUB 都能左缘前进、右缘返回，返回后核对开篇正文。各通过十二份多语言样书。[实测记录](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)

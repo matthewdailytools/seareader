@@ -90,8 +90,54 @@ def import_samples(device, app, samples):
     sim("terminate", device, BUNDLE_ID)
 
 
-def verify_device(device, label, app, test_plan, samples, work, mode):
+def verify_update(device, label, app, test_plan, previous, samples, work):
+    previous_app, previous_plan = previous
+
+    def test_phase(plan, test, phase):
+        log = work / f"{device}-{phase}.log"
+        recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(plan),
+                      "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                      f"-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}",
+                      "-resultBundlePath", str(work / f"{device}-{phase}.xcresult")], log, label=label)
+        results = re.findall(rf"^APPLE_MULTILINGUAL_UPDATE_{phase} (\S+) (.+)$", log.read_text(), re.MULTILINE)
+        if sorted(filename for filename, _ in results) != sorted(source.name for source in samples):
+            raise RuntimeError(f"{label} did not verify all upgrade samples in phase {phase}")
+        return dict(results)
+
+    def saved_books():
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        return {row["id"]: row.get("sourcePosition") for row in json.loads((shelf / "library.json").read_text())["books"]}
+
+    import_samples(device, previous_app, samples)
+    print(f"{label} imported {len(samples)} files into the previous app with matching SHA-256", flush=True)
+    before = test_phase(previous_plan, "testPrepareReadingForInPlaceUpdate", "BEFORE")
+    previous_positions = saved_books()
+    expected_ids = {hashlib.sha256(source.read_bytes()).hexdigest() for source in samples}
+    if set(previous_positions) != expected_ids or not all(previous_positions.values()):
+        raise RuntimeError(f"{label} did not save the three source anchors in the old library")
+
+    sim("install", device, str(app))
+    installed = Path(sim("get_app_container", device, BUNDLE_ID, "app"))
+    binary = "SeaReader"
+    digest = hashlib.sha256((installed / binary).read_bytes()).hexdigest()
+    if digest != hashlib.sha256((app / binary).read_bytes()).hexdigest():
+        raise RuntimeError(f"{label} installed a different binary from the candidate")
+    if digest == hashlib.sha256((previous_app / binary).read_bytes()).hexdigest():
+        raise RuntimeError("Replacement must have a different executable")
+    if saved_books() != previous_positions:
+        raise RuntimeError(f"{label} did not retain saved anchors across installation")
+    print(f"{label} installed replacement executable SHA-256 {digest}", flush=True)
+
+    after = test_phase(test_plan, "testRestoreReadingAfterInPlaceUpdate", "AFTER")
+    if after != before:
+        raise RuntimeError(f"{label} reading folios changed after update: {before} → {after}")
+
+
+def verify_device(device, label, app, test_plan, samples, work, mode, previous=None):
     sim("bootstatus", device, "-b")
+    if previous is not None:
+        verify_update(device, label, app, test_plan, previous, samples, work)
+        return
     if mode == "large-text":
         category = "accessibility-extra-extra-extra-large"
         sim("ui", device, "content_size", category)
@@ -120,6 +166,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
+    for test in ("testPrepareReadingForInPlaceUpdate", "testRestoreReadingAfterInPlaceUpdate"):
+        command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None)
     output = log.read_text()
     if mode == "big5":
@@ -205,7 +253,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
           f"{label} passed {len(passes)} reading sessions and both highlighting scenarios", flush=True)
 
 
-def verify_runtime(runtime, selection, app, test_plan, samples, work, mode):
+def verify_runtime(runtime, selection, app, test_plan, samples, work, mode, previous=None):
     print(f"Testing {runtime}", flush=True)
     devices = {}
     try:
@@ -216,7 +264,7 @@ def verify_runtime(runtime, selection, app, test_plan, samples, work, mode):
             devices[identifier] = label
             sim("boot", identifier)
         with ThreadPoolExecutor(max_workers=len(devices)) as workers:
-            runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work, mode)
+            runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work, mode, previous)
                     for device, label in devices.items()]
             for run in runs:
                 run.result()
@@ -226,6 +274,20 @@ def verify_runtime(runtime, selection, app, test_plan, samples, work, mode):
             subprocess.run(["xcrun", "simctl", "delete", device], check=True)
 
 
+def build_for_testing(ios, work, name):
+    subprocess.run(["xcodegen", "generate"], cwd=ios, check=True)
+    build = work / f"{name}-build"
+    print(f"Building {name} SeaReader and the Release UI test runner", flush=True)
+    recorded_run(["xcodebuild", "-scheme", SCHEME, "-configuration", "Release",
+                  "-destination", "generic/platform=iOS Simulator", "-derivedDataPath", str(build),
+                  f"ARCHS={platform.machine()}", "CODE_SIGNING_ALLOWED=NO", "build-for-testing"],
+                 work / f"{name}-build.log", cwd=ios)
+    products = build / "Build/Products"
+    test_plan, = products.glob("*.xctestrun")
+    app = products / "Release-iphonesimulator/SeaReader.app"
+    return app, test_plan
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
@@ -233,6 +295,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "search", "appearance", "system-theme"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
+    modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
     runtimes = args.runtime or ["com.apple.CoreSimulator.SimRuntime.iOS-18-1"]
@@ -243,6 +306,8 @@ def main():
         samples = sorted(path for path in fixtures.iterdir() if path.suffix in (".txt", ".epub"))
         if len(samples) != (16 if args.mode == "direction" else 12):
             raise RuntimeError("Unexpected number of multilingual sample files")
+        if args.replace_from_ref:
+            samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("appearance", "system-theme"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
         if args.mode == "search":
@@ -294,18 +359,25 @@ def main():
                                     f"  ## {first} ##\r\n" + bridge + second).encode())
                 samples.append(source)
 
-        subprocess.run(["xcodegen", "generate"], cwd=ios, check=True)
-        build = work / "build"
-        print("Building SeaReader and the Release UI test runner", flush=True)
-        recorded_run(["xcodebuild", "-scheme", SCHEME, "-configuration", "Release",
-                      "-destination", "generic/platform=iOS Simulator", "-derivedDataPath", str(build),
-                      f"ARCHS={platform.machine()}", "CODE_SIGNING_ALLOWED=NO", "build-for-testing"],
-                     work / "build.log", cwd=ios)
-        products = build / "Build/Products"
-        test_plan, = products.glob("*.xctestrun")
-        app = products / "Release-iphonesimulator/SeaReader.app"
+        previous = None
+        if args.replace_from_ref:
+            previous_root = work / "previous"
+            previous_root.mkdir()
+            ref = subprocess.check_output(["git", "rev-parse", "--verify", f"{args.replace_from_ref}^{{commit}}"],
+                                          cwd=ROOT, text=True).strip()
+            archive = work / "previous.tar"
+            subprocess.run(["git", "archive", "--output", str(archive), ref, "native/ios",
+                            "native/macos/Sources", "native/SeaReader.Native/Assets/LibraryCovers.png"], cwd=ROOT, check=True)
+            subprocess.run(["tar", "-xf", str(archive), "-C", str(previous_root)], check=True)
+            archive.unlink()
+            previous_ios = previous_root / "native/ios"
+            shutil.rmtree(previous_ios / "UITests")
+            shutil.copytree(ios / "UITests", previous_ios / "UITests")
+            print(f"Previous iOS source {ref}", flush=True)
+            previous = build_for_testing(previous_ios, work, "previous")
+        app, test_plan = build_for_testing(ios, work, "current")
         for runtime in runtimes:
-            verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode)
+            verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode, previous)
 
 
 if __name__ == "__main__":

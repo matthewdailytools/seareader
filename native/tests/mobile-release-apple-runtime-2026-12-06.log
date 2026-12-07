@@ -1289,3 +1289,24 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub dark
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub sepia pixels=52545
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub sepia-in-light pixels=52545
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub follow-restored pixels=52427
+
+2026-12-07 iOS/iPadOS 18.1 in-place Release replacement with existing multilingual library
+Previous application source e922a87698b9c20c511672aede42161b4d9ff8eb. Candidate source 8489ce928ee3bd6bec990ec304c118320f8b01c0. Both use 0.1.0 (1).
+python3 -B native/tests/verify_apple_multilingual.py --replace-from-ref e922a87
+Each sample imported once via a system file URL and matched the source bytes. XCTest opened and saved the old ending before process termination. The replacement executable matched the built candidate and the three saved source anchors remained identical immediately after installation. XCTest verified original ending text and matching folio on both devices after replacement.
+iPad Pro 11-inch (M4) imported 3 files into the previous app with matching SHA-256
+iPhone 16 Pro imported 3 files into the previous app with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_BEFORE zh-hant-big5.txt 第 16 页，共 16 页，第二章 歸帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_BEFORE zh-hant-big5.txt 第 9–10 页，共 10 页，第二章 歸帆
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_BEFORE ja-vertical.epub 第 16 页，共 16 页，原书 23，第二章 夜の灯
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_BEFORE ja-vertical.epub 第 7–8 页，共 8 页，原书 23，第二章 夜の灯
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_BEFORE ar-rtl.txt 第 20 页，共 20 页，الفصل الثاني: مصباح المساء
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_BEFORE ar-rtl.txt 第 9–10 页，共 10 页，الفصل الثاني: مصباح المساء
+iPhone 16 Pro installed replacement executable SHA-256 c3ff9d76c6acb1819fc4798ef1080ccfa22dc333b398a21e72a17c419b8b3dc7
+iPad Pro 11-inch (M4) installed replacement executable SHA-256 c3ff9d76c6acb1819fc4798ef1080ccfa22dc333b398a21e72a17c419b8b3dc7
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_AFTER zh-hant-big5.txt 第 16 页，共 16 页，第二章 歸帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_AFTER zh-hant-big5.txt 第 9–10 页，共 10 页，第二章 歸帆
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_AFTER ja-vertical.epub 第 16 页，共 16 页，原书 23，第二章 夜の灯
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_AFTER ja-vertical.epub 第 7–8 页，共 8 页，原书 23，第二章 夜の灯
+iPhone 16 Pro APPLE_MULTILINGUAL_UPDATE_AFTER ar-rtl.txt 第 20 页，共 20 页，الفصل الثاني: مصباح المساء
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_AFTER ar-rtl.txt 第 9–10 页，共 10 页，الفصل الثاني: مصباح المساء

@@ -512,7 +512,15 @@ final class MultilingualReadingTests: XCTestCase {
         try checkReleaseReading(searchOnly: true)
     }
 
-    private func checkReleaseReading(searchOnly: Bool = false) throws {
+    func testPrepareReadingForInPlaceUpdate() throws {
+        try checkReleaseReading(updatePhase: "BEFORE")
+    }
+
+    func testRestoreReadingAfterInPlaceUpdate() throws {
+        try checkReleaseReading(updatePhase: "AFTER")
+    }
+
+    private func checkReleaseReading(searchOnly: Bool = false, updatePhase: String? = nil) throws {
         continueAfterFailure = false
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"),
                                     "Run native/tests/verify_apple_multilingual.py to generate the samples.")
@@ -621,6 +629,26 @@ final class MultilingualReadingTests: XCTestCase {
                 let title = format == "txt" ? sample.name : sample.title
                 let filename = "\(sample.name).\(format)"
                 if searchOnly && !["ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub"].contains(filename) { continue }
+                if let updatePhase {
+                    guard ["zh-hant-big5.txt", "ar-rtl.txt", "ja-vertical.epub"].contains(filename) else { continue }
+                    open(title, format: format)
+                    if updatePhase == "BEFORE" {
+                        let opening = waitForStatus { totalPages($0) != nil }
+                        waitForMarker(sample.first)
+                        try jump(to: XCTUnwrap(totalPages(opening)))
+                    }
+                    let marker = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", sample.last, sample.last)
+                    let body = format == "epub"
+                        ? app.webViews.containing(marker).firstMatch
+                        : app.textViews.matching(marker).firstMatch
+                    XCTAssertTrue(body.waitForExistence(timeout: 20), "Missing final text in \(filename)")
+                    XCTAssertTrue(app.frame.intersects(body.frame))
+                    let ending = waitForStatus { totalPages($0) != nil }
+                    app.terminate()
+                    print("APPLE_MULTILINGUAL_UPDATE_\(updatePhase) \(filename) \(ending)")
+                    app.launch()
+                    continue
+                }
                 print("APPLE_MULTILINGUAL_START \(filename)")
                 if searchOnly { rotate(.portrait) }
                 open(title, format: format)
