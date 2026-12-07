@@ -57,10 +57,12 @@ Android 可用 `--device api26 --large-txt-import-only` 通过系统文件选择
 
 ```sh
 bash native/ios/build-ios.sh
-(cd native/android && ./gradlew :app:assembleRelease :app:bundleRelease :app:lintRelease)
+python3 -B native/android/check.py --package-release
 ```
 
 iOS 脚本用 `project.yml` 在临时目录生成工程，构建 arm64 Release，并核对主应用和分享扩展的版本、最低系统版本及两个压缩包内的文件。未签名归档输出到 `release/ios/` 和 `native/ios/build/SeaReader-unsigned.ipa`。设备安装需要有效签名和对应配置。
+
+Android 脚本在临时目录构建 Release APK、AAB 并运行 lint。通过后将两个未签名包和 SHA-256 校验清单一同发布到 `release/android/` 下的哈希目录。真机安装和分发需要对应签名。
 
 默认测试使用仓库附带及本地生成的样本，包括 Android 实际导出的 PDF 选区高亮。需要真实 KindleGen 样本的额外用例在缺少样本时跳过。可把共用的 KindleGen 样本放入 `native/android/app/src/androidTest/assets/`，再重新运行 `mobile_fixtures.py`，为 iOS 测试补齐相应样本。 如需在 Android 回读 iOS 的 PDF 高亮测试导出，可在执行 `xcodebuild` 时设置 `TEST_RUNNER_SEAREADER_KEEP_PDF_EXCHANGE_FIXTURE=1`，在模拟器应用缓存中取得各标注样式的 JSON。
 
