@@ -560,3 +560,15 @@ PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, 
 PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, kept original-script search marking across rotation and returned to source, jumped to folio using ١٧ in progress and find
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 35ms handled=true; 2@478,1194 68ms handled=true; 2@601,1194 94ms handled=true; 2@725,1194 119ms handled=true; 1@849,1194 145ms handled=true], kept original-script search marking across rotation and returned to source, jumped to folio using ۱۴ in progress and find
 PASS: 12 multilingual TXT and EPUB reader sessions
+
+2026-12-07 Android two-step search history through rotation
+Searched for the ending, rotated, jumped to page 1, rotated back, and returned twice. The first return restored the ending with its rendered search mark; the second restored the previous chapter, folio and source offset.
+Release APK SHA-256 ededc06a115f0cb7f02304ded4bb40b9ec818d5f437e24be7f31c7638e9d908d
+Testing phone android-35
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, left edge advances and right edge returns, restored original-script search marking and both return points across rotation
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, restored original-script search marking and both return points across rotation, jumped to folio using ١٧ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@478,1194 106ms handled=true; 2@601,1194 150ms handled=true; 2@725,1194 184ms handled=true; 1@849,1194 217ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۱۴ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
+Both Release archives passed CRC, APK passed 16 KB zipalign, and release lint reported 0 errors, 113 warnings.
+ededc06a115f0cb7f02304ded4bb40b9ec818d5f437e24be7f31c7638e9d908d  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+e4f37dd163771d2271b7be7d9e63a85fbbb910d691ce2ab92688a6740aceb53f  native/android/app/build/outputs/bundle/release/app-release.aab

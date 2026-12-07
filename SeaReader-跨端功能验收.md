@@ -1103,6 +1103,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **RD-02 Android 正文搜索标记随旋转恢复。** Android 在阅读窗口重建时恢复当前命中及返回历史中的临时匹配。Android 8.0 和 15 Release 模拟器在旋转前后核对阿拉伯文 TXT／EPUB 原生下划线范围和日文竖排 EPUB 正文中的命中标记。点「返回原位」恢复原章、页码及保存的原文偏移。两种系统各通过十二份共享样书。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)
 
+**RD-02 Android 多级搜索返回历史。** Android 15 Pixel 6 与 Android 14 Pixel Tablet Release 模拟器用日文竖排 EPUB、阿拉伯文 TXT／EPUB 各执行原文查找、旋转、跳第 1 页及旋回初始方向。第一次「返回原位」恢复末句及搜索标记，第二次恢复查找前的章节、页码和原文偏移。两种设备同轮各通过十二份共享样书。重建的 APK 与手机实测哈希一致，AAB 分包在平板校验安装，APK 通过 16 KB 对齐。[手机与归档](native/tests/mobile-release-android-runtime-2026-12-06.log) · [平板分包](native/tests/mobile-release-android-aab-2026-12-06.log)
+
 **RD-02 iOS/iPadOS 正文搜索标记随旋转保留。** iPhone 16 Pro 和 iPad Pro M4 的 26.4 Release 模拟器各用日文竖排 EPUB、阿拉伯文 TXT／EPUB，在暖纸主题下取样实际正文截图。三份样书均在旋转前后检测到命中颜色，点「返回原位」后均为零。六组原文查找和旋转、四组原文数字跳页复跑通过。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 
 **RD-02 iOS/iPadOS 正文搜索结果标记。** TXT 和流式 EPUB 的书内查找保留匹配的章节和 UTF-16 范围。选中一条结果后，原生可选文本与竖排 WebKit 都标出已选命中，按当前页或插图后的正文块裁剪。 从书库重开无内嵌书名的 TXT 时，查找结果的章标题沿用书库保存的书名。 iPhone 与 iPad 模拟器点按重开并查找，确认结果行显示书名。单页翻到同一命中的下一页时保留标记，翻离命中范围时清除。搜索标记不写入书库。返回原位恢复上一条临时标记。iPhone 和 iPad 各通过 85 项书库及布局测试、各跳过 1 项，核对跨页 Unicode 范围、原生富文本属性、竖排与已保存高亮并存和历史记录。iPhone 16 Pro 与 iPad Pro 的 iOS 18.1 模拟器均通过 XCUITest 点按查找结果、逐页翻阅及返回原位。测试构建通过可访问性读取 UITextView 的实际下划线范围，验证两页分别标记 Beac 和 on，第三页与返回原位后均无标记。真机待验证。

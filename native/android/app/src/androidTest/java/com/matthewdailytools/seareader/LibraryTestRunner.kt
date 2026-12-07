@@ -2675,10 +2675,20 @@ class LibraryTestRunner : Instrumentation() {
                                 var reader = rotateReader(reopened, landscape = !initialLandscape)
                                 try {
                                     verifyEnding(reader, searchMark = true)
-                                    clickMultilingualControl(reader, R.string.return_to_origin)
-                                    show(reader, chapterMarker)
+                                    enterMultilingualSearch(reader, "1")
+                                    clickAccessibilityNode(reader.getString(R.string.search_go_to_page, 1))
+                                    multilingualFolio(reader, 1)
+                                    show(reader, first)
                                     reader = rotateReader(reader, landscape = initialLandscape)
-                                    multilingualFolio(reader, savedFolio, after = "returning from search and rotating back")
+                                    multilingualFolio(reader, 1)
+                                    show(reader, first)
+
+                                    clickMultilingualControl(reader, R.string.return_to_origin)
+                                    verifyEnding(reader, searchMark = true)
+                                    val historicalHit = active()
+                                    check(historicalHit.page != saved.page || historicalHit.sourceOffset != saved.sourceOffset)
+                                    clickMultilingualControl(reader, R.string.return_to_origin)
+                                    multilingualFolio(reader, savedFolio, after = "returning through both search history entries")
                                     val restoredFromSearch = active()
                                     check(restoredFromSearch.page == saved.page && restoredFromSearch.sourceOffset == saved.sourceOffset)
                                     show(reader, chapterMarker)
@@ -2694,7 +2704,7 @@ class LibraryTestRunner : Instrumentation() {
                                     runOnMainSync { reader.finish() }
                                     waitForIdleSync()
                                 }
-                                ", kept original-script search marking across rotation and returned to source"
+                                ", restored original-script search marking and both return points across rotation"
                             } else ""
                             val direction = if (vertical) "vertical ruby/upright" else if (arabic) "RTL with embedded Latin" else "horizontal"
                             val keyboard = if (requireFolioKeyboard) ", opened and dismissed system keypad" else ""

@@ -456,7 +456,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 for encoding in ("Big5-HKSCS", "EUC-KR", "windows-1256"):
                     if f"PASS: {encoding} selected in Layout and rendered after reopening" not in output:
                         raise RuntimeError(f"{key} did not pass manual {encoding} selection and reopen")
-                search = re.findall(r"^PASS: (\S+) .*kept original-script search marking across rotation and returned to source(?:, jumped to folio using .+ in progress and find)?$", output, re.MULTILINE)
+                search = re.findall(r"^PASS: (\S+) .*restored original-script search marking and both return points across rotation(?:, jumped to folio using .+ in progress and find)?$", output, re.MULTILINE)
                 if sorted(search) != ["ar-rtl.epub", "ar-rtl.txt", "ja-vertical.epub"]:
                     raise RuntimeError(f"{key} did not pass Japanese and Arabic in-book search and return")
                 localized = re.findall(r"^PASS: (\S+) .*jumped to folio using [٠-٩۰-۹]+ in progress and find$", output, re.MULTILINE)

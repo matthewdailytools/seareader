@@ -255,3 +255,16 @@ PASS: 12 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
 PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
 INSTRUMENTATION_CODE: -1
+
+2026-12-07 Android two-step search history through rotation
+Searched for the ending, rotated, jumped to page 1, rotated back, and returned twice. The first return restored the ending with its rendered search mark; the second restored the previous chapter, folio and source offset.
+Release AAB SHA-256 e4f37dd163771d2271b7be7d9e63a85fbbb910d691ce2ab92688a6740aceb53f
+Testing tablet android-34
+INSTALLED_SPLIT base-master_2.apk 984831b851aebac55242a7fc89a34c17731ec194779546270cbbe7082a91b420
+INSTALLED_SPLIT base-arm64_v8a.apk 9a7cd7a40f168d5b42f55270c216e7c91bcf91db590945d194a4c97c84295a6a
+INSTALLED_SPLIT base-xhdpi.apk adeb8e6178c32fa7cb928f1b16755ac27ecf85882b75c163f10c97dfcb7a1f1b
+PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, left edge advances and right edge returns, restored original-script search marking and both return points across rotation
+PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, restored original-script search marking and both return points across rotation, jumped to folio using ٩ in progress and find
+PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, left edge advances and right edge returns, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 46ms handled=true; 2@1128,760 78ms handled=true; 2@1431,760 104ms handled=true; 2@1733,760 129ms handled=true; 1@2036,760 156ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۶ in progress and find
+PASS: 12 multilingual TXT and EPUB reader sessions
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes
