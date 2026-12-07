@@ -1401,6 +1401,8 @@ struct MobileReader: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     @AppStorage("readerPaper") private var paper = ShelfTheme.system
     @AppStorage("readerBrightness") private var brightness = 100.0
+    @AppStorage("reading-display-awake") private var keepReadingDisplayAwake = false
+    @State private var readingDisplayID = UUID()
     @AppStorage("readerBothEdgesAdvance") private var bothEdgesAdvance = false
     @AppStorage("readerTurnMotion") private var turnMotion = MobileTurnMotion.none
     @AppStorage("readerLineGuide") private var lineGuide = MobileLineGuideMode.off
@@ -1793,7 +1795,13 @@ struct MobileReader: View {
                 if !closingReader { saveReaderPosition() }
             }
         }
+        .onChange(of: canHoldReadingDisplay, initial: true) {
+            if canHoldReadingDisplay { renewReadingDisplay() }
+            else { MobileReadingDisplay.shared.release(readingDisplayID) }
+        }
+        .onChange(of: position) { renewReadingDisplay() }
         .onDisappear {
+            MobileReadingDisplay.shared.release(readingDisplayID)
             cancelBodyFontPinch()
             bodyFontCommit = nil
             if !closingReader, item.book != nil { saveReaderPosition() }
@@ -2214,6 +2222,15 @@ struct MobileReader: View {
     private var isCounting: Bool {
         scene == .active && item.book != nil && panel == nil && goals.enabled &&
         document.map { !$0.format.hasPDFPages || goals.countPDF } == true
+    }
+
+    private var canHoldReadingDisplay: Bool {
+        keepReadingDisplayAwake && scene == .active && panel == nil && document != nil && !closingReader &&
+        !importingPreview && previewImportError == nil
+    }
+
+    private func renewReadingDisplay() {
+        if canHoldReadingDisplay { MobileReadingDisplay.shared.renew(readingDisplayID) }
     }
 
     private func sampleReading(active: Bool) {
@@ -2951,6 +2968,7 @@ struct MobileReader: View {
                 }
             case .text:
                 Form {
+                    Toggle("暂缓熄屏（最多 10 分钟）", isOn: $keepReadingDisplayAwake)
                     Picker("纸色", selection: $paper) {
                         ForEach(ShelfTheme.readerChoices) { Text(LocalizedStringKey($0 == .system ? "跟随书库" : $0.rawValue)).tag($0) }
                     }
@@ -3666,6 +3684,7 @@ struct MobileReader: View {
                               flow(for: document).scrollChapters(at: active) == scope else { return }
                     }
                     if phase == .interacting && !blocksPinchCompanions { resizedScrollAnchor = nil }
+                    if phase == .interacting { renewReadingDisplay() }
                     continuousPhase = phase
                     recordAuthoredScrollPhase(phase, document: document, scrollingPane: true)
                     if phase == .idle { saveReaderPosition() }
@@ -3755,6 +3774,7 @@ struct MobileReader: View {
                 }
                 .onScrollPhaseChange { _, phase in
                     guard canObserveReaderViewport else { return }
+                    if phase == .interacting { renewReadingDisplay() }
                     recordAuthoredScrollPhase(phase, document: document, scrollingPane: false)
                     if phase == .idle { saveReaderPosition() }
                 }

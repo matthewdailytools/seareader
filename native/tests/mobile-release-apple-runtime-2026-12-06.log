@@ -1465,3 +1465,14 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=ja selected,
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
 iPad Pro 11-inch (M4) passed 12 reading sessions and both highlighting scenarios
 Harness exit code 0. Disposable build and simulator directories removed.
+
+2026-12-08 iOS 18.1 reader keep-awake preference and UIKit idle timer
+UI reproduction: python3 -B native/tests/verify_apple_multilingual.py --reading-display-only
+UI suites passed on both devices. On iPhone, the test touched the native switch with a trailing inset; iPad passed with the prior relative tap point. Production sources matched.
+iPhone candidate hash: e05316b53224952cd1236c8cbfaf3ed5caa388e61830d0e16c9ac92e9e83d1d9
+iPhone 16 Pro APPLE_MULTILINGUAL_READING_DISPLAY_PASS default off, enabled, relaunched, disabled
+iPad Pro 11-inch (M4) installed candidate executable SHA-256 ddb00c70795d25dcd545d7e9e750e09eb0822f722aa548c4465cc9a9ff92602e
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_READING_DISPLAY_PASS default off, enabled, relaunched, disabled
+Debug XCTest: -only-testing:SeaReaderTests/MobileReadingDisplayTests
+Test Case '-[SeaReaderTests.MobileReadingDisplayTests testExpirationReleasesTheNativeIdleTimer]' passed (0.048 seconds).
+Test Case '-[SeaReaderTests.MobileReadingDisplayTests testLastReaderReleasesTheNativeIdleTimer]' passed (0.001 seconds).

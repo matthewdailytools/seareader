@@ -379,6 +379,48 @@ final class MultilingualReadingTests: XCTestCase {
         }
     }
 
+    func testReadingDisplayPreferenceSurvivesRelaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
+        app.launch()
+
+        func tap(_ element: XCUIElement) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), element.debugDescription)
+            element.tap()
+        }
+
+        func openDisplaySetting() -> XCUIElement {
+            tap(app.buttons["书库"].firstMatch)
+            let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                        "Harbor Reading Log", "EPUB")).firstMatch
+            tap(book)
+            tap(app.buttons["阅读工具"].firstMatch)
+            tap(app.buttons["排版"].firstMatch)
+            let setting = app.switches["暂缓熄屏（最多 10 分钟）"].firstMatch
+            XCTAssertTrue(setting.waitForExistence(timeout: 15))
+            return setting
+        }
+
+        let initial = openDisplaySetting()
+        XCTAssertEqual(initial.value as? String, "0")
+        func tapSwitch(_ setting: XCUIElement) {
+            setting.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -30, dy: 0)).tap()
+        }
+        tapSwitch(initial)
+        XCTAssertEqual(initial.value as? String, "1")
+        tap(app.buttons["完成"].firstMatch)
+        tap(app.buttons["返回"].firstMatch)
+        app.terminate()
+        app.launch()
+        let reopened = openDisplaySetting()
+        XCTAssertEqual(reopened.value as? String, "1")
+        tapSwitch(reopened)
+        XCTAssertEqual(reopened.value as? String, "0")
+        print("APPLE_MULTILINGUAL_READING_DISPLAY_PASS default off, enabled, relaunched, disabled")
+    }
+
     func testStoredEPUBFlowControlsNativeReader() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
