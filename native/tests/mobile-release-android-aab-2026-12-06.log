@@ -422,3 +422,39 @@ APPEARANCE PASS ja-vertical.epub system light #fffdf7 9174/10200 central samples
 APPEARANCE DIAGNOSTIC ja-vertical.epub live system dark: non-paper sample overlap 1026/1026 against the verified opening
 RuntimeError: Expected control or text was absent after 1 UI dump timeouts and 0 killed dumps. Visible labels: ['Back', '港の縦書き日誌', 'Reading Tools', 'Previous Page', '1 / 14\nOriginal 12 · 第一章 朝の霧', 'Reading Progress, page 1 of 14，Original 12，第一章 朝の霧', 'Next Page']
 RuntimeError: ja-vertical.epub / live system dark: opening '日本語の読み始め。' was absent; #252f29 covers 9174/10200 central samples
+
+
+=== Preserve vertical EPUB accessibility on paper change, 2026-12-08 ===
+New Release AAB built from this change. bundletool 1.17.2; temporary signing. Continuous UiAutomation.
+Command: python3 -B native/tests/verify_android_multilingual.py --theme-accessibility-only --bundle <Release AAB> --bundletool <executable>
+Release AAB SHA-256 dc003ff007bc80efc78c3c43406d2d8493cbd77f4e0cd862cc6b842453d9681c
+Testing phone android-35
+INSTALLED_SPLIT base-master_2.apk 4feeafb421e054a53a5a5dfeeb46f4e51eeeaf7b8615e74aa090ce919db82726
+INSTALLED_SPLIT base-arm64_v8a.apk 4a9e9566475ef586d742f78d6248a52ca6802072fd251be27b5c25be154df4a0
+INSTALLED_SPLIT base-xxhdpi.apk 1d985f655bbed915fe15a64a06dcef65a405445281ebd9e25873d4ad5165422e
+THEME ACCESSIBILITY PASS ar-rtl.txt light paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt dark paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia-in-light paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt follow-restored paper=9409/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub light paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub dark paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub sepia paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub sepia-in-light paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub follow-restored paper=9174/10200
+INSTRUMENTATION_CODE: -1
+Testing tablet android-34
+INSTALLED_SPLIT base-master_2.apk 4feeafb421e054a53a5a5dfeeb46f4e51eeeaf7b8615e74aa090ce919db82726
+INSTALLED_SPLIT base-arm64_v8a.apk 4a9e9566475ef586d742f78d6248a52ca6802072fd251be27b5c25be154df4a0
+INSTALLED_SPLIT base-xhdpi.apk 124d881cfff633ebabebbed1ce11a6a26e751b359514593bf67a9071a26b63ba
+THEME ACCESSIBILITY PASS ar-rtl.txt light paper=14970/16000
+THEME ACCESSIBILITY PASS ar-rtl.txt dark paper=14970/16000
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia paper=14970/16000
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia-in-light paper=14970/16000
+THEME ACCESSIBILITY PASS ar-rtl.txt follow-restored paper=14970/16000
+THEME ACCESSIBILITY PASS ja-vertical.epub light paper=13668/16000
+THEME ACCESSIBILITY PASS ja-vertical.epub dark paper=13668/16000
+THEME ACCESSIBILITY PASS ja-vertical.epub sepia paper=13668/16000
+THEME ACCESSIBILITY PASS ja-vertical.epub sepia-in-light paper=13668/16000
+THEME ACCESSIBILITY PASS ja-vertical.epub follow-restored paper=13668/16000
+INSTRUMENTATION_CODE: -1

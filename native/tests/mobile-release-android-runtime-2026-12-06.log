@@ -940,3 +940,15 @@ THEME ACCESSIBILITY NODE android.webkit.WebView children=1 opening=false visible
 THEME ACCESSIBILITY NODE android.webkit.WebView children=0 opening=false visible=true bounds=Rect(20, 144 - 2540, 1376)
 java.lang.IllegalStateException: ja-vertical.epub follow-restored: opening accessible=false; expected paper=13668/16000
 INSTRUMENTATION_CODE: 0
+
+
+=== Android 8 vertical regression after paper-change fix, 2026-12-08 ===
+Command: python3 -B native/tests/verify_android_multilingual.py --direction-only --device api26
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing api26 android-26
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, Page Down advanced and Page Up restored the opening, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, Page Down advanced and Page Up restored the opening, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-mixed-default.epub chapter direction matched both page edges and opposing swipes, horizontal 1→2→1 of 16, vertical 9→10→9 of 16
+PASS: ja-mixed-vertical-first.epub chapter direction matched both page edges and opposing swipes, vertical 1→2→1 of 16, horizontal 9→10→9 of 16
+PASS: 4 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1

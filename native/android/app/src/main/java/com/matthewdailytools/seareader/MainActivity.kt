@@ -3437,13 +3437,19 @@ class MainActivity : Activity() {
     private fun showReader(
         continuousOffset: Int? = null, textScrollY: List<Int> = emptyList(), turnDirection: Int = 0,
         fixedViewport: FixedReaderViewport? = null, continuousFraction: Float? = null, continuousTextOffset: Int? = null,
-        pagedTextOffset: Int? = null, pagedViewport: ReaderOrigin? = null
+        pagedTextOffset: Int? = null, pagedViewport: ReaderOrigin? = null, reuseVerticalLeaves: Boolean = false
     ) {
         val title = current?.title ?: previewTitle ?: return
         val doc = document ?: return
         renewReadingDisplay()
         cancelReaderFontPinch()
         suspendVerticalReadingSample()
+        val previousBody = readerBody as? FrameLayout
+        val previousLeaves = previousBody?.getChildAt(0) as? LinearLayout
+        val verticalLeaves = if (reuseVerticalLeaves && previousLeaves != null && screenTextPages(doc) != null) {
+            (0 until previousLeaves.childCount).mapNotNull { previousLeaves.getChildAt(it) as? VerticalPublicationWebView }
+                .takeIf { it.isNotEmpty() && it.size == previousLeaves.childCount && it.all { leaf -> leaf.readyForPageTurn } }
+        } else null
         if (textViewportFallback !== doc) textViewportFallback = null
         // A narrow window may temporarily show only one leaf of the same spread.
         restoredSpreadCenters = fixedViewport?.let { viewport ->
@@ -3708,6 +3714,27 @@ class MainActivity : Activity() {
             val waiting = android.widget.ProgressBar(this)
             body.addView(waiting, FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
             var displayed = emptyList<IntRange>()
+            if (verticalLeaves != null) {
+                val pages = checkNotNull(screenTextPages(doc))
+                val visible = measuredVisible(pages, layout)
+                val columns = if (pageTurnIsRightToLeft(doc)) visible.reversed() else visible
+                val ranges = columns.map { pages.start(it) until pages.end(it) }
+                if (ranges == verticalLeaves.map { it.measuredSourceRange }) {
+                    // Paper changes preserve the measured ranges. Reuse their DOM and accessibility nodes.
+                    displayed = ranges
+                    val width = measuredLeafWidth(checkNotNull(previousBody).width, layout)
+                    val style = verticalReaderStyle()
+                    val css = verticalThemeProperties(style.ink, style.paper, style.linkColor)
+                    for (leaf in verticalLeaves) {
+                        previousLeaves?.removeView(leaf)
+                        leaves.addView(leaf, LinearLayout.LayoutParams(width, -1))
+                        leaf.setBackgroundColor(palette.paper)
+                        leaf.evaluateJavascript("document.documentElement.style.cssText = ${JSONObject.quote(css)}", null)
+                    }
+                    waiting.visibility = View.GONE
+                    spine?.visibility = if (displayed.size == 2) View.VISIBLE else View.GONE
+                }
+            }
             showMeasuredText = update@ { direction ->
                 if (readerBody !== body || document !== doc) return@update
                 val pages = screenTextPages(doc)
@@ -4289,6 +4316,8 @@ class MainActivity : Activity() {
         context: Context, val rightToLeft: Boolean, private val measuredLeaf: Boolean = false,
         private val authoredScroll: Boolean = false
     ) : WebView(context) {
+        var measuredSourceRange: IntRange? = null
+
         init {
             // This listener is installed only on the generated reading page served by the app.
             if (authoredScroll) addJavascriptInterface(ColumnScrollEvents(this), "SeaReaderColumnScroll")
@@ -4682,6 +4711,7 @@ class MainActivity : Activity() {
                 allowLinks = false, thumbnail = true) {}
         }
         return VerticalPublicationWebView(this, writing == EpubWriting.RIGHT, measuredLeaf = paged, authoredScroll = !paged).apply {
+            if (paged) measuredSourceRange = start until end
             isHorizontalScrollBarEnabled = !paged
             setBackgroundColor(palette.paper)
             if (!paged) onSourceOffset = saveOffset@ { local ->
@@ -5402,7 +5432,7 @@ class MainActivity : Activity() {
         refreshReaderLayout()
     }
 
-    private fun refreshReaderLayout() {
+    private fun refreshReaderLayout(reuseVerticalLeaves: Boolean = false) {
         val fixedViewport = captureFixedViewport()
         val scroll = captureContinuousViewport()
         val leaves = (readerBody as? FrameLayout)?.getChildAt(0) as? LinearLayout
@@ -5411,7 +5441,8 @@ class MainActivity : Activity() {
         }
         val offset = scroll?.offsetForLayout(readerBodyWidth(dockedContentsWidth), readerTextLayoutKey())
         showReader(continuousOffset = offset?.let { -it }.takeIf { fixedViewport == null }, textScrollY = pagedScroll,
-            fixedViewport = fixedViewport, continuousFraction = scroll?.continuousFraction, continuousTextOffset = scroll?.continuousTextOffset)
+            fixedViewport = fixedViewport, continuousFraction = scroll?.continuousFraction, continuousTextOffset = scroll?.continuousTextOffset,
+            reuseVerticalLeaves = reuseVerticalLeaves)
     }
 
     private fun createContentsList(chapters: List<NativeDocument.ContentsEntry>) = ListView(this).apply {
@@ -7164,7 +7195,7 @@ class MainActivity : Activity() {
                 dialog.dismiss()
                 if (selected == readerPaper()) return@setSingleChoiceItems
                 preferences.edit().putString("reader_paper", selected.name).apply()
-                refreshReaderLayout()
+                refreshReaderLayout(reuseVerticalLeaves = true)
             }.setNegativeButton(getString(R.string.cancel), null).show()
     }
 

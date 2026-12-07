@@ -1651,3 +1651,9 @@ Android 首轮在系统文件选择器停留。测试改为优先点按文件整
 新增 `--theme-accessibility-only`，在同一原生仪器测试内保持 Android UiAutomation 连接，同时遍历可见正文节点并采样截图。以生产源码 `94071d6` 的 Release APK 实测，Android 15 手机通过 7／10 项，Android 14 平板通过 9／10 项，两端阿拉伯文 TXT 均通过五个阶段。日文竖排 EPUB 在手机选择护眼后、平板恢复跟随书库后，截图显示预期纸色，WebView 都有可见的容器节点，但 WebView 虚拟根节点子节点数为零。Android 15 的 Release AAB 拆分安装也在护眼阶段复现，说明单次 UI dump 的连接方式无法解释该现象。
 
 尝试为重建的竖排 WebView 在画面就绪时发出正文子树变化通知。试验 Release 在手机切入夜读后仍丢失正文节点，因此撤回试验改动。专项仍为部分通过。实体设备 TalkBack 待验收。[持续连接实测](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### VIS-02a / SYS-01 Android 竖排换纸色后保留正文节点（2026-12-08）
+
+手动换纸色时，Android 保留与当前分页原文范围匹配的竖排正文 WebView，更新纸面、正文、链接、高亮和查询标记的颜色。Android 15 Pixel 6 与 Android 14 Pixel Tablet 安装此次新构建的 Release AAB 拆分包。在持续连接的 UiAutomation 中，对日文竖排 EPUB 和阿拉伯文 TXT 各核对浅色、深色、护眼、护眼随系统切浅色保持，以及恢复跟随书库五个阶段。两种设备共 20 项通过，先前缺失的日文开篇节点可读且纸色像素符合预期。[AAB 实测](native/tests/mobile-release-android-aab-2026-12-06.log)
+
+Android 8.0 Pixel 2 的 Release APK 另通过四份原文方向回归，覆盖双向竖排、注音与直排数字、触摸选字和翻页，以及横竖混排章节的正反手势。实体设备 TalkBack 仍待验收。[API 26 实测](native/tests/mobile-release-android-runtime-2026-12-06.log)

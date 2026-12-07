@@ -379,8 +379,8 @@ internal fun verticalPublicationHTML(
         <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://seareader-publication.invalid; style-src 'unsafe-inline'; form-action 'none'">
         <style>
-        html { height:100%; overflow-y:hidden; overflow-x:$horizontalOverflow; $rootWriting }
-        body { height:100%; box-sizing:border-box; padding:${bodyPadding}px; margin:0; background:$paper; color:$ink;
+        html { height:100%; overflow-y:hidden; overflow-x:$horizontalOverflow; $rootWriting ${verticalThemeProperties(ink, paper, linkColor)} }
+        body { height:100%; box-sizing:border-box; padding:${bodyPadding}px; margin:0; background:var(--paper); color:var(--ink);
                font-family:$font; font-size:${size}px; line-height:${size + spacing}px; font-weight:${if (bold) 700 else 400};
                white-space:pre-wrap; overflow-wrap:anywhere; }
         $bookStyle
@@ -388,15 +388,22 @@ internal fun verticalPublicationHTML(
         .upright-group { display:inline-block; writing-mode:horizontal-tb; width:1em; height:1em;
                          line-height:1; vertical-align:middle; text-align:center; white-space:nowrap; }
         .upright-group span { font-size:0.8em; }
-        .mark { background:${if (ink.equals("#f3eadb", ignoreCase = true)) "#715524" else "#ffe394"}; }
-        .search { background: ${if (ink.equals("#f3eadb", ignoreCase = true)) "#565946" else "#d0e2d8"};
+        .mark { background:var(--mark); }
+        .search { background:var(--search);
                   text-decoration: underline; }
         rt { user-select:none; }
         ${if (paged) "ruby { white-space:nowrap; }" else ""}
-        a { color:$linkColor; text-decoration:underline; }
+        a { color:var(--link); text-decoration:underline; }
         img { object-fit:contain; max-height:75vh; max-width:60vw; max-inline-size:75vh; max-block-size:60vw; }
         </style></head><body>$markup</body></html>
     """.trimIndent()
+}
+
+internal fun verticalThemeProperties(ink: String, paper: String, link: String): String {
+    val dark = ink.equals("#f3eadb", ignoreCase = true)
+    val mark = if (dark) "#715524" else "#ffe394"
+    val search = if (dark) "#565946" else "#d0e2d8"
+    return "--ink:$ink; --paper:$paper; --link:$link; --mark:$mark; --search:$search;"
 }
 
 /** Gets screen starts from the same generated DOM and logical padding used for reading. */
