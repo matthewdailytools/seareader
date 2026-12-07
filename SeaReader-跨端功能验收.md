@@ -869,7 +869,7 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **SYS-02 iOS／iPadOS 字体与加粗交换。** Windows v1 的通用衬线、无衬线及加粗导入文件指定的排版预设，旧文件省略预设时使用经典。系统字体映射为无衬线，已有本机预设覆盖整体保留。导出当前预设的通用字体与加粗。iPhone 16 Pro（iOS 18.1）和 iPad Pro 11 英寸 M5（iPadOS 26.4）各通过 14 项阅读数据交换 XCTest，各有 1 项依赖 Android 跨页样本的回归跳过。已重建并核对未签名安装包。Windows 应用界面往返及真机待验收。
 
-**SYS-02 Windows 回读移动端排版。** 原生阅读器将 Windows v1 文件中明确给出的通用字体和加粗用于当前预设，已有 Windows 完整预设优先，未提供的字段沿用该预设默认值。Windows Release 与原生桌面测试程序已在 macOS 交叉编译通过，六项设置加载用例覆盖加粗开关、缺省字段、完整预设优先与旧版文件。Windows Server 2025 托管原生桌面已用 v1 JSON 样本从生产导入路径恢复无衬线和常规字重，并在阅读器内检查设置及后续预设保存。同一任务在后续的 1280 DIP 安静阅读布局检查超时。[Windows 桌面日志](https://github.com/matthewdailytools/seareader/actions/runs/47742459990/job/146376578929)。
+**SYS-02 Windows 回读移动端排版。** 原生阅读器将 Windows v1 文件中明确给出的通用字体和加粗用于当前预设，已有 Windows 完整预设优先，未提供的字段沿用该预设默认值。Windows Release 与原生桌面测试程序已在 macOS 交叉编译通过，六项设置加载用例覆盖加粗开关、缺省字段、完整预设优先与旧版文件。Windows Server 2025 托管原生桌面已用 v1 JSON 样本从生产导入路径恢复无衬线和常规字重，并在阅读器内检查设置及后续预设保存。两轮均通过排版导入及预设保存检查。两轮整套桌面回归均在后续的 1280 DIP 安静阅读布局检查超时，读区实测为 1044 × 720 DIP。[首轮日志](https://github.com/matthewdailytools/seareader/actions/runs/47742459990/job/146376578929) · [复跑日志](https://github.com/matthewdailytools/seareader/actions/runs/47742459990/job/146378165731)。
 
 **LIB-02／SYS-02 已读完书架排序。** iOS/iPadOS 和 Android 为「已读完」保存独立排序，尚未设置时按读完日期从近到远。「全部书籍」和其他书架使用原有排序设置。Windows v1 的 `library-finished-sort-order` 支持导入和导出，导入补齐缺项并保留已有选择。iPhone 和 iPad 18.1 模拟器各通过 14 项排序与阅读数据交换回归。Android 8.0 和 15 原生仪器回归通过。Android 14 模拟器从默认「最近读完」改为「书名」，核对「全部书籍」仍为手工排序，冷启动后「已读完」仍按书名。macOS 共享解码器读回 Android 导出的两项独立排序。真机和 Windows 应用界面往返待验收。
 

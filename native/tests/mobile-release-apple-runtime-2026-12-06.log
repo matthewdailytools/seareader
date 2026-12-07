@@ -864,3 +864,5 @@ GitHub Actions Windows Server 2025 run 47742459990, attempt 1, job 146376578929.
 PASS The reader uses portable font and weight from mobile appearance settings.
 PASS Editing the older window's classic typography preserves the active airy preset and its separate override.
 The later 1280 DIP quiet reader layout smoke timed out. Overall Windows desktop verification failed on attempt 1.
+Same Windows run, attempt 2, job 146378165731. Portable import and preset retention passed again.
+The later 1280 DIP layout check failed again at a client area of 1044 x 720 DIP.
