@@ -1735,3 +1735,7 @@ iPhone 16 Pro 改在 iOS 26.4 隔离模拟器单独复跑 `e922a87` 到当前 Re
 ### RD-02／SYS-01 iPadOS 当前 Release 系统分屏复验（2026-12-08）
 
 从 `20e6cb0` 构建 Release。在 iPad Pro M4 的 iPadOS 18.1 模拟器从系统多任务菜单与 Safari 并排，再恢复全屏。宽度为 834→504→834 pt。日文竖排 EPUB 和阿拉伯文 TXT 均通过第二章正文定位和恢复全屏后的原文锚点核对，共 2／2 项。通过系统文件入口导入并复核两份样书哈希。此轮复验 iPadOS，Android 平板的系统分屏证据见此前对应条目。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### FMT-02b／RD-02 Android 当前 Release 竖排 EPUB 窗口重排（2026-12-08）
+
+Android 14 Pixel Tablet 和 Android 8.0 Pixel 2 的 Release 模拟器各用两种书脊方向实测。逐页核对正文与原文范围、两种竖排列序、插图、同名原书页码、可见缩略图、脚注和回到原位。将阅读字号从 21 sp 增至 33 sp，再把应用窗口宽度缩到原正文宽度的 80%。平板两份样书均从 11→18→23 页，Android 8.0 从 31→67→101 页。放大和收窄后均保留原文锚点并渲染对应正文，4／4 通过。新增 `--vertical-reflow-only` 可隔离复跑。本轮使用应用窗口缩窄用例，系统分屏另见对应记录。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

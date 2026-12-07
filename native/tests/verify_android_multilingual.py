@@ -546,7 +546,8 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 
 
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False,
-                   system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False, replacement=None,
+                   system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False,
+                   vertical_reflow_only=False, replacement=None,
                    split_archive=None, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None):
@@ -593,6 +594,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "epub_default_only", "true")
                 if "PASS: imported EPUB and TXT defaults" not in output:
                     raise RuntimeError(f"{key} did not verify imported reading mode defaults")
+                return
+            if vertical_reflow_only:
+                for direction in ("rtl", "ltr"):
+                    output = instrument(adb, "-e", "measured_vertical_direction", direction)
+                    if f"PASS: {direction} measured EPUB" not in output:
+                        raise RuntimeError(f"{key} did not verify measured EPUB reflow for {direction}")
                 return
             if appearance_only or system_theme_only:
                 verify_reader_appearance(adb, cold_assets, system_only=system_theme_only)
@@ -722,6 +729,8 @@ def main():
     modes.add_argument("--large-text-only", action="store_true",
                        help="Verify all 12 system imports and cold reopens at 200%% font size")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
+    modes.add_argument("--vertical-reflow-only", action="store_true",
+                       help="Verify vertical EPUB pagination, exact text anchors and window narrowing")
     modes.add_argument("--horizontal-selection-only", action="store_true",
                        help="Verify native selection and page edges in English TXT and Arabic EPUB")
     modes.add_argument("--native-only", action="store_true", help="Run the general native instrumentation suite")
@@ -772,7 +781,7 @@ def main():
         if args.horizontal_selection_only:
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
-        if args.study_cards_only or args.native_only or args.flow_defaults_only:
+        if args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only:
             generator = work / "native/tests/FormatFeed"
             generator.mkdir(parents=True)
             for name in ("mobile_fixtures.py", "fixtures.py"):
@@ -804,7 +813,8 @@ def main():
                                large_text=args.large_text_only, appearance_only=args.appearance_only,
                                theme_accessibility_only=args.theme_accessibility_only,
                            system_theme_only=args.system_theme_only, direction_only=args.direction_only,
-                           horizontal_selection=args.horizontal_selection_only, replacement=replacement,
+                           horizontal_selection=args.horizontal_selection_only, vertical_reflow_only=args.vertical_reflow_only,
+                           replacement=replacement,
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
                            reading_display_only=args.reading_display_only,
                            flow_defaults_only=args.flow_defaults_only,
