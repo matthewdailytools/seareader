@@ -85,3 +85,7 @@ All 12 shared multilingual books passed.
 2026-12-07 shared Apple and Windows Android UTF-32 fixture (3286a6a)
 GitHub Actions run 47761644348 attempt 1, job 146437243802: Arabic TXT failed to seek the final indexed page 31 before reaching the fixture.
 Same source attempt 2, job 146438892919: Arabic TXT seek and all 12 shared books passed. Windows read the fixture from native/ios/Tests/ExchangeFixtures and again restored all three anchors at UTF-16 offset 4, displayed the correct excerpt, and deduplicated the imported annotation.
+
+2026-12-07 Windows Arabic TXT indexed-page stress (44a8d29)
+GitHub Actions run 47763745379, job 146444034438. The same Arabic TXT window completed four extra first-to-final indexed page round trips, with visible RTL glyph checks at each end and a subsequent cold reopen at the closing marker. All 12 shared books passed.
+The previous intermittent seek failure did not reproduce. Diagnostics now preserve the target page, visible page anchor, and scroll viewport when a future seek fails. Reader behavior was unchanged in this test commit.
