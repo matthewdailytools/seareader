@@ -1953,3 +1953,18 @@ com.matthewdailytools.seareader.share arm64 iOS 18.0
 Verified 18 matching files across unsigned ZIP and IPA. Both plists declare iPhoneOS, version 0.1.0 (1), minimum iOS 18.0.
 6fe4c0e6e27284f27175a2c1c26522a9767f4eef8e58347470ed05171633db93  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 c6a96d42e7f4dd5de5995c3ffb8cd717a011d4a866233b3303d44a2ed6d43a58  native/ios/build/SeaReader-unsigned.ipa
+
+=== Current Apple Release external system share sheet, 2026-12-08 ===
+Checkout 0c7a9c8, Apple application source c672400.
+Temporary UIKit host used UIActivityViewController to share fixture URLs. Release simulator builds used a local ad hoc signature. XCUITest opened the system sheet, tapped SeaReader, confirmed the completion alert, and opened the receiver library. The host and UI test were generated in scratch; the post-run check compared the installed library files directly with the original fixtures.
+iPhone 16 Pro, iOS 18.1: testImportsMultilingualBatchThroughExternalShareSheet passed in 15.204 s.
+SYSTEM SHARE PASS zh-hant-big5.txt ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa
+SYSTEM SHARE PASS ja-vertical.epub 1d6ca4b49021d79690b7455c53c5ce75d1ece2a5df282541bc22c835023c1d56
+SYSTEM SHARE PASS ar-rtl.epub 1155074611f3aea5f1ee7836069bdf007ced30c7fdd2dd618fed30018b98dc27
+App Group inbox empty.
+iPad Pro 11-inch (M5), iPadOS 26.4: testImportsMultilingualBatchThroughExternalShareSheet passed in 18.956 s.
+SYSTEM SHARE PASS zh-hant-big5.txt ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa
+SYSTEM SHARE PASS ja-vertical.epub 1d6ca4b49021d79690b7455c53c5ce75d1ece2a5df282541bc22c835023c1d56
+SYSTEM SHARE PASS ar-rtl.epub 1155074611f3aea5f1ee7836069bdf007ced30c7fdd2dd618fed30018b98dc27
+App Group inbox empty.
+Temporary simulators, test host sources, sample copies and build directories were removed.
