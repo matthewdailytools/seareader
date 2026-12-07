@@ -56,3 +56,9 @@ PASS ja-mixed-vertical-first.epub right edge restores the opening WebView2 scrol
 PASS ja-mixed-vertical-first.epub chapter 1: left edge advances vertical text, right edge restores opening.
 PASS ja-mixed-vertical-first.epub chapter 2: right edge advances horizontal text, left edge restores opening.
 The same job also passed the 12-book multilingual suite.
+
+2026-12-07 current Windows native Release reader (ecc1511)
+GitHub Actions run 47747851614, job 146393666587, Windows Server 2025 private desktop, success.
+All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.
+Arabic TXT checked visible glyphs. Arabic EPUB preserved its RTL spine, left-edge advance and right-edge return.
+Both Japanese mixed-layout EPUBs passed page-edge direction in both chapters and WebView2 vertical column movement and restore.
