@@ -1949,6 +1949,7 @@ class LibraryTestRunner : Instrumentation() {
             if (selector == "all") {
                 verifyUnambiguousLegacyMultilingualEncodings()
                 verifyShortTraditionalAndSimplifiedChinese()
+                verifyManualHongKongEncoding()
             }
             for (sample in samples) for (extension in formats) {
                 val name = sample.getString("name")
@@ -2029,6 +2030,39 @@ class LibraryTestRunner : Instrumentation() {
             }
             sendStatus(1, Bundle().apply { putString("stream", "\nPASS: short ${mode.name} TXT decoded and rendered exactly\n") })
         }
+    }
+
+    private fun verifyManualHongKongEncoding() {
+        val title = "Hong Kong Encoding Menu QA"
+        val expected = "香港𨋢內可見邨字。"
+        val mode = TextEncoding.BIG5_HKSCS
+        withResumedTestBook("$title.txt", expected.toByteArray(mode.charset), "OFF", ReaderLayout.SINGLE) { activity ->
+            Library(targetContext).use { library ->
+                val book = library.books().single { it.title == title }
+                val originalEncoding = NativeDocument.open(library.file(book), book).use { document ->
+                    checkNotNull(document.textEncoding).uppercase(java.util.Locale.ROOT)
+                }
+                multilingualFolio(activity)
+                clickMultilingualControl(activity, R.string.reading_tools)
+                clickMultilingualControl(activity, R.string.layout)
+                chooseVisibleReaderOption(activity.getString(R.string.encoding_current, originalEncoding))
+                chooseVisibleReaderOption(activity.getString(mode.titleResource))
+                multilingualText(activity, expected)
+
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+                val reopened = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                try {
+                    multilingualText(reopened, expected)
+                    check(library.books().single { it.id == book.id }.textEncodingOverride == mode.name)
+                } finally {
+                    runOnMainSync { reopened.finish() }
+                    waitForIdleSync()
+                }
+            }
+        }
+        sendStatus(1, Bundle().apply { putString("stream", "\nPASS: Big5-HKSCS selected in Layout and rendered after reopening\n") })
     }
 
     private fun multilingualFolio(activity: Activity, desired: Int? = null, after: String = "navigation"): Pair<Int, Int> =
