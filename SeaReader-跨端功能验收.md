@@ -1661,3 +1661,7 @@ Android 8.0 Pixel 2 的 Release APK 另通过四份原文方向回归，覆盖�
 ### FMT-01／FMT-02 Android 15 最新多语言全矩阵（2026-12-08）
 
 从 `a26616d` 构建 Release APK，在 Pixel 6 模拟器原生仪器测试中复测同一批六语种十二份样书，12／12 通过。逐本验证入库、翻到次页、恢复阅读位置、末段及返回原文。繁体 Big5 手动切换保留原文偏移，另通过 Big5-HKSCS、EUC-KR 和 Windows-1256 的原生设置选择与重开。日文竖排及阿拉伯文继续通过原文搜索、旋转和原位返回。阿拉伯文 TXT／EPUB 通过当地数字输入跳页，EPUB 另通过右起边缘及系统触摸滑动。此轮使用仪器测试入库，系统文件入口和进程终止后的续读由独立用例验收。[Release 实测](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### LIB-01／SYS-02 Android 14 平板最新系统文件导入与冷启动（2026-12-08）
+
+从 `a26616d` 构建 Release APK。Pixel Tablet（Android 14）经系统文件选择器逐本导入六语种十二份 TXT／EPUB，12／12 通过。逐本核对开篇，使用原生进度跳到末页，核对末段。随后强制结束进程，验证进程已停止并删除下载目录原件。冷启动书库后确认进程 ID 已变，每本书恢复测试前的末页页码及末段原文。日文竖排 EPUB 恢复单页第 10／10 页，阿拉伯文 EPUB 恢复第 9–10／10 页。[Release 实测](native/tests/mobile-release-android-runtime-2026-12-06.log)

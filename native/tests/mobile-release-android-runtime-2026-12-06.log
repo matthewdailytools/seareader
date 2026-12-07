@@ -977,3 +977,21 @@ PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, ren
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, Page Down advanced and Page Up restored the opening, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 53ms handled=true; 2@596,1194 105ms handled=true; 2@601,1194 107ms handled=true; 2@725,1194 155ms handled=true; 1@849,1194 182ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۱۴ in progress and find
 PASS: 12 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
+
+
+=== Android 14 tablet system file handoff and cold reopen, 2026-12-08 ===
+Checkout a26616d. Command: python3 -B native/tests/verify_android_multilingual.py --device tablet --cold-only
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+Testing tablet android-34
+COLD PASS zh-hans.txt 13–14 / 14 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 9–10 / 10 ending=简体中文阅读终点。
+COLD PASS en.txt 17–18 / 18 ending=English closing marker.
+COLD PASS en.epub 13–14 / 14 ending=English closing marker.
+COLD PASS ko.txt 13–14 / 14 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 9–10 / 10 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 13–14 / 14 ending=繁體中文舊編碼終點。
+COLD PASS zh-hant-big5.epub 9–10 / 10 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 13–14 / 14 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 10 / 10 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 13–14 / 14 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 9–10 / 10 ending=خاتمة سجل الميناء.
