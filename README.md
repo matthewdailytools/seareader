@@ -36,13 +36,14 @@ adb shell am instrument -w \
 
 用 Android 原生读取器生成跨页 TXT 交换样本时，在 Android 验收脚本传入 `--device phone --cross-page-txt-exchange-dir <目录>`。将该目录的 `cross-page-txt-android.txt` 和 `cross-page-txt-android.json` 放入隔离 iOS 模拟器的应用缓存，以 `TEST_RUNNER_SEAREADER_ANDROID_CROSS_PAGE_TXT=1` 运行 `MobileExchangeTests/testCrossPageTXTExchangeFromAndroid`。测试在应用缓存写出 `cross-page-txt-ios.json`。测试安装可能更换容器路径，取回文件前用 `simctl get_app_container` 重新查询数据容器。在原 Android 命令附加 `--cross-page-txt-return <iOS 导出文件>`，可核对回读分段及重复导入。
 
-从仓库根目录构建移动端候选包。每次先以 `project.yml` 重新生成 iOS 工程，确保 Release 编译当前的源文件。
+从仓库根目录构建移动端候选包。
 
 ```sh
-(cd native/ios && xcodegen generate && xcodebuild -scheme SeaReader -configuration Release \
-  -destination 'generic/platform=iOS' -derivedDataPath build/release-derived CODE_SIGNING_ALLOWED=NO build)
+bash native/ios/build-ios.sh
 (cd native/android && ./gradlew :app:assembleRelease :app:bundleRelease :app:lintRelease)
 ```
+
+iOS 脚本用 `project.yml` 在临时目录生成工程，构建 arm64 Release，并核对主应用和分享扩展的版本、最低系统版本及两个压缩包内的文件。未签名归档输出到 `release/ios/` 和 `native/ios/build/SeaReader-unsigned.ipa`。设备安装需要有效签名和对应配置。
 
 默认测试使用仓库附带及本地生成的样本，包括 Android 实际导出的 PDF 选区高亮。需要真实 KindleGen 样本的额外用例在缺少样本时跳过。可把共用的 KindleGen 样本放入 `native/android/app/src/androidTest/assets/`，再重新运行 `mobile_fixtures.py`，为 iOS 测试补齐相应样本。 如需在 Android 回读 iOS 的 PDF 高亮测试导出，可在执行 `xcodebuild` 时设置 `TEST_RUNNER_SEAREADER_KEEP_PDF_EXCHANGE_FIXTURE=1`，在模拟器应用缓存中取得各标注样式的 JSON。
 

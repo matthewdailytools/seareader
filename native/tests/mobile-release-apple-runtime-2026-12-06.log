@@ -1314,3 +1314,11 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_UPDATE_AFTER ar-rtl.txt 第 9–10 页�
 2026-12-07 iPhone 16 Pro iOS 18.1 Release Windows v1 margin exchange
 SeaReaderTests/MobileExchangeTests/testReaderPreferencesExchangePreservesLocalFieldsAndUsesWindowsVocabulary: 1 passed, 0 failures. Imported active preset margin 36 and exported 36, clamped 52 to 48, retained an existing preset and the classic local 20, rejected boolean/string/out-of-range values.
 iPad Pro 11-inch (M4), iPadOS 18.1 Release: the same XCTest passed on the same build, using test-without-building.
+
+2026-12-07 iOS/iPadOS unsigned device candidates with shared reader margins (fa60b4b)
+bash native/ios/build-ios.sh
+com.matthewdailytools.seareader arm64 iOS 18.0
+com.matthewdailytools.seareader.share arm64 iOS 18.0
+0dc739dbf52c28f5f5adee5964bfec9648974b15ff020123fbfa60310708f23a  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+b31adfed2249f0baefa89196b2f298aa7eae6dfea2d97582ea47637404ddee57  native/ios/build/SeaReader-unsigned.ipa
+Verified 18 matching files in both unsigned archives, version 0.1.0 (1).
