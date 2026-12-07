@@ -200,6 +200,9 @@ internal object ReadingExchange {
     private val firstDay = LocalDate.of(1, 1, 1)
     private val lastDayNumber = LocalDate.of(9999, 12, 31).toEpochDay() - firstDay.toEpochDay()
 
+    private val epubFlowExchange = mapOf("auto" to ReaderLayout.AUTO, "page" to ReaderLayout.SINGLE,
+        "scroll" to ReaderLayout.CONTINUOUS)
+
     data class Round(val id: String, val started: Long, val finished: Long?)
 
     data class Change(val id: String, val page: Int?, val offset: Int?, val opened: Long?, val marks: List<PageMark>,
@@ -208,7 +211,8 @@ internal object ReadingExchange {
                       val highlightGroups: List<HighlightEntry> = emptyList(),
                       val pdfHighlights: List<PdfHighlight> = emptyList(), val hideFromContinue: Boolean = false,
                       val highlightNotes: Map<TextHighlight, String> = emptyMap(),
-                      val markPageStarts: Map<Int, Int> = emptyMap(), val title: String? = null, val author: String? = null)
+                      val markPageStarts: Map<Int, Int> = emptyMap(), val title: String? = null, val author: String? = null,
+                      val epubReadingLayout: ReaderLayout? = null)
     data class Plan(val matched: Int, val missing: Int, val unmapped: Int, val changes: List<Change>,
                     val shelves: List<CollectionShelf>, val manualOrder: Map<String, List<String>>,
                     val goalDays: List<ReadingGoals.Day>, val goalSettings: ReadingGoals.Settings?,
@@ -365,9 +369,12 @@ internal object ReadingExchange {
                 original != null && it != original && book.originalTitle == null && it != book.title
             }
             val author = metadataText(incoming, "author")?.takeIf { book.author.isBlank() && !book.authorEdited }
+            val requestedLayout = if (book.format == "EPUB" && book.readingLayoutOverride == null) {
+                epubFlowExchange[preferences.opt("reader-book:$id:reading-mode") as? String]
+            } else null
             val hasBookChange = wantToRead || hideFromContinue || favorite || finished != null ||
                 bookRounds.isNotEmpty() || title != null || author != null
-            if (resume.isEmpty() && bookMarks.isEmpty() && bookNotes.isEmpty() && bookOcr.isEmpty()) {
+            if (requestedLayout == null && resume.isEmpty() && bookMarks.isEmpty() && bookNotes.isEmpty() && bookOcr.isEmpty()) {
                 if (hasBookChange) changes.add(
                     Change(id, null, null, null, emptyList(), emptyList(), emptyMap(), finished, bookRounds, favorite,
                         wantToRead, hideFromContinue = hideFromContinue, title = title, author = author))
@@ -436,7 +443,8 @@ internal object ReadingExchange {
                 }
                 changes.add(Change(id, target?.page, target?.sourceOffset, opened, mapped.values.toList(), highlights,
                     ocr, finished, bookRounds, favorite, wantToRead, highlightGroups, pdfHighlights, hideFromContinue,
-                    highlightNotes, markPageStarts, title, author))
+                    highlightNotes, markPageStarts, title, author,
+                    requestedLayout?.takeIf { doc is Epub && doc.fixedSheets.isEmpty() }))
             }
         }
         val shelves = names.filterKeys { it != favoritesID }.map { (id, name) ->
@@ -495,6 +503,12 @@ internal object ReadingExchange {
             if (key in ranks) writeOrder(key, key, null, books.filter { ShelfOrder.includes(it, key) }.map { it.id }.toSet())
         }
         for (book in books) {
+            if (book.format == "EPUB") {
+                val stored = book.readingLayoutOverride
+                val mode = if (stored == ReaderLayout.FACING.name) "page"
+                    else epubFlowExchange.entries.firstOrNull { it.value.name == stored }?.key
+                if (mode != null) root.getJSONObject("preferences").put("reader-book:${book.id}:reading-mode", mode)
+            }
             val state = when {
                 book.finished != null -> "finished"
                 book.isWantToRead -> "wantToRead"

@@ -252,7 +252,11 @@ enum MobileExchange {
         }
     }
 
+    private static let epubFlowExchange = ["auto": MobileReaderLayout.automatic,
+                                           "page": .single, "scroll": .continuous]
+
     struct Change {
+        var epubReadingLayout: MobileReaderLayout?
         var position: (pageIndex: Int, anchor: ReadingPosition)?
         var opened: Date?
         var finished: Date?
@@ -319,6 +323,8 @@ enum MobileExchange {
             let notes = annotations[book.id] ?? []
             let resume = [epubPositions[book.id], positions[book.id]].compactMap { $0 }
             let recognized = ocr[book.id] ?? []
+            let requestedLayout = book.format == .epub && book.epubReadingLayout == nil
+                ? data.preferences["reader-book:\(book.id):reading-mode"].flatMap { epubFlowExchange[$0] } : nil
             var change = Change(opened: incoming.openedAt.map(WindowsReadingData.date))
             let title = incoming.title.trimmingCharacters(in: .whitespacesAndNewlines)
             if book.originalTitle == nil, !title.isEmpty, title != book.title,
@@ -354,11 +360,17 @@ enum MobileExchange {
                 change.favorite || change.finished != nil || !change.rounds.isEmpty {
                 changes[book.id] = change
             }
-            if rows.isEmpty && notes.isEmpty && resume.isEmpty && recognized.isEmpty { continue }
+            let needsSourceAnchors = !rows.isEmpty || !notes.isEmpty || !resume.isEmpty || !recognized.isEmpty
+            guard needsSourceAnchors || requestedLayout != nil else { continue }
             guard let document = try? DocumentLoader.load(url: directory.appendingPathComponent(book.filename),
                                                           textEncoding: book.textEncodingOverride ?? .automatic,
                                                           preferLegacyKindle: book.format == .mobi) else {
                 unmapped += rows.count + notes.count + recognized.count + resume.count
+                continue
+            }
+            if !document.fixedLayout { change.epubReadingLayout = requestedLayout }
+            if !needsSourceAnchors {
+                if change.epubReadingLayout != nil { changes[book.id] = change }
                 continue
             }
             let pages = MobilePages(document)
@@ -473,6 +485,10 @@ enum MobileExchange {
         var omitted = 0
         for book in books {
             try Task.checkCancellation()
+            if book.format == .epub, let mode = book.epubReadingLayout {
+                let exchangeMode = mode == .facing ? "page" : epubFlowExchange.first { $0.value == mode }?.key
+                data.preferences["reader-book:\(book.id):reading-mode"] = exchangeMode
+            }
             let timestamp = WindowsReadingData.timestamp(book.imported)
             let state = book.finished != nil ? "finished" : book.isWantToRead ? "wantToRead" : "none"
             data.books.append(.init(id: book.id, originalTitle: book.originalTitle ?? book.title, title: book.title, author: book.author,

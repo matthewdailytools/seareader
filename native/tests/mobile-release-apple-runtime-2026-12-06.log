@@ -1390,3 +1390,11 @@ com.matthewdailytools.seareader.share arm64 iOS 18.0
 e167bb285654d7495c90f73a4ce0bf99ec8a6fea8842210a93a74c5ab80f5128  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 cdcec3c83790f16c1b8f4ce5c2d77393638f311d41e846f7256d23e14726f29c  native/ios/build/SeaReader-unsigned.ipa
 Verified 18 matching files in both unsigned archives, version 0.1.0 (1).
+
+2026-12-07 iPhone and iPad 18.1 Release per-book EPUB flow exchange
+Both passed testEPUBBookFlowExchangeRetainsLocalChoiceAndIgnoresFixedBooks. A flow-only Windows v1 entry set continuous reading for a reflowable EPUB; persisted on reload, kept it after conflicting import, re-exported scroll; fixed EPUB retained its original layout.
+com.matthewdailytools.seareader arm64 iOS 18.0
+com.matthewdailytools.seareader.share arm64 iOS 18.0
+a6ced0769c70793e2b985678147e2ec0da8c76ebcc24a9c72509811af4b709af  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+2bafcc56c52a7b9c8d734a1593dad3694534cedf13f29627b8b1cf808b8e4ab2  native/ios/build/SeaReader-unsigned.ipa
+Verified 18 matching files in both unsigned archives, version 0.1.0 (1).

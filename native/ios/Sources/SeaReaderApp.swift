@@ -1512,7 +1512,9 @@ struct MobileReader: View {
     }
 
     private func layoutPreference(for document: ReaderDocument?) -> MobileReaderLayout {
-        if document?.hasAuthoredReadingFlow == true { return epubReadingLayout ?? preferredLayout }
+        if let document, document.format == .epub, !document.fixedLayout, let epubReadingLayout {
+            return epubReadingLayout
+        }
         return preferredLayout
     }
 
@@ -2867,7 +2869,8 @@ struct MobileReader: View {
 
     private func chooseReadingLayout(_ layout: MobileReaderLayout) {
         guard layout != layoutPreference(for: document) else { return }
-        guard let document, document.hasAuthoredReadingFlow else {
+        guard let document, document.hasAuthoredReadingFlow ||
+                (document.format == .epub && !document.fixedLayout && epubReadingLayout != nil) else {
             preferredLayout = layout
             return
         }

@@ -812,6 +812,7 @@ final class MobileLibrary: ObservableObject {
                updated[index].author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 updated[index].author = author
             }
+            if updated[index].epubReadingLayout == nil { updated[index].epubReadingLayout = change.epubReadingLayout }
             if change.favorite { updated[index].favorite = true }
             if change.hideFromContinue, updated[index].hiddenFromContinue == nil {
                 updated[index].hiddenFromContinue = true

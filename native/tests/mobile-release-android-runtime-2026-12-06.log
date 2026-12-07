@@ -658,3 +658,8 @@ INSTRUMENTATION_CODE: -1
 General native instrumentation passed (INSTRUMENTATION_CODE: -1). Preserved local margin 8; exported margin 12, with the current font size also retained.
 Tested unsigned APK SHA-256 0936c23c31092c5c21fa4c515fb47cae012fe7154c261fc342532bdecd3647d7
 Rebuilt Release APK matched the tested hash. Release AAB SHA-256 a0b64d656e8a6bc6428d923f3f3a224607065945cfa36f50f8aaea26d989323a. Both passed ZIP CRC; APK passed 16 KB zipalign. Release lint 0 errors, 113 warnings.
+
+2026-12-07 Android 15 Pixel 6 Release per-book EPUB flow exchange
+General native instrumentation passed (INSTRUMENTATION_CODE: -1). Imported scroll for reflowable EPUB, preserved it after conflicting page import, re-exported scroll, and ignored the flow override on the fixed EPUB.
+Tested and rebuilt unsigned APK SHA-256 7ee60bc1be659dde15fc37fee5534d43e474907d8a3b62416d527a756850fa1e
+Rebuilt AAB SHA-256 0f2b526dfb32a6b331cdbb901b2222c141c9d5fe06b80a5f478fc07ee698d2fa. Both archives passed ZIP CRC; APK passed 16 KB zipalign. Release lint 0 errors, 113 warnings.

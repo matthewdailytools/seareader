@@ -286,6 +286,32 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertTrue(excerpt.shareText(title: "Book", author: "Example Author").contains(quote))
     }
 
+    func testEPUBBookFlowExchangeRetainsLocalChoiceAndIgnoresFixedBooks() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let library = MobileLibrary(directory: directory)
+        let flowing = try await library.importFile(fixtures.appendingPathComponent("harbor-notes.epub"))
+        let fixed = try await library.importFile(fixtures.appendingPathComponent("mobile-fixed-epub.epub"))
+        let key = "reader-book:\(flowing.id):reading-mode"
+        let fixedKey = "reader-book:\(fixed.id):reading-mode"
+        var data = try WindowsReadingData.decode(MobileExchange.makeExport(books: library.books, directory: directory).data)
+        data.preferences[key] = "scroll"
+        data.preferences[fixedKey] = "scroll"
+        let plan = try MobileExchange.prepare(WindowsReadingData.decode(data.encoded()),
+                                              books: library.books, directory: directory)
+        XCTAssertEqual(plan.changes[flowing.id]?.epubReadingLayout, .continuous)
+        XCTAssertNil(plan.changes[fixed.id]?.epubReadingLayout)
+        try library.applyExchange(plan.changes)
+        XCTAssertEqual(MobileLibrary(directory: directory).books.first { $0.id == flowing.id }?.epubReadingLayout, .continuous)
+        data.preferences[key] = "page"
+        let conflict = try MobileExchange.prepare(data, books: library.books, directory: directory)
+        try library.applyExchange(conflict.changes)
+        let exported = try WindowsReadingData.decode(MobileExchange.makeExport(books: library.books, directory: directory).data)
+        XCTAssertEqual(exported.preferences[key], "scroll")
+        XCTAssertNil(exported.preferences[fixedKey])
+    }
+
     func testEPUBChapterExchangeRequiresSharedSpineOrder() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

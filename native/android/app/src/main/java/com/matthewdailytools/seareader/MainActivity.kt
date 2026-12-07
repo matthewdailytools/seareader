@@ -7139,7 +7139,7 @@ class MainActivity : Activity() {
                 val fixedViewport = captureFixedViewport()
                 val continuous = captureContinuousViewport()
                 val selection = layouts[index]
-                if (followsBook) {
+                if (followsBook || doc is Epub && doc.fixedSheets.isEmpty() && current?.readingLayoutOverride != null) {
                     val book = current
                     if (book != null) {
                         runCatching { library.setReadingLayout(book.id, selection) }.onFailure {

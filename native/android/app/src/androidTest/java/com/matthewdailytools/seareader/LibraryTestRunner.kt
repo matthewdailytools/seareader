@@ -314,6 +314,7 @@ class LibraryTestRunner : Instrumentation() {
             verifySources()
             verifyShelfArrivals()
             verifyLibrarySort()
+            verifyEPUBBookFlowExchange(folder)
             verifyReadingExchange(name, folder)
             verifyEPUBHighlightImport(name, folder)
             verifyHighlightSchemaUpgrade(folder)
@@ -6435,6 +6436,27 @@ class LibraryTestRunner : Instrumentation() {
             check(legacyAppearance.getString("font") == "sans-serif" && !legacyAppearance.has("bold"))
         } finally {
             deleteTestPreferences(prefsName)
+        }
+    }
+
+    private fun verifyEPUBBookFlowExchange(folder: File) {
+        Library(targetContext, "flow-exchange-${UUID.randomUUID()}.db", folder).use { library ->
+            val flowing = context.assets.open("harbor-notes.epub").use { library.importBook("flowing.epub", it) }
+            val fixed = context.assets.open("mobile-fixed-epub.epub").use { library.importBook("fixed.epub", it) }
+            val key = "reader-book:${flowing.id}:reading-mode"
+            val fixedKey = "reader-book:${fixed.id}:reading-mode"
+            val input = JSONObject(String(ReadingExchange.export(library).bytes))
+            val preferences = input.getJSONObject("preferences").put(key, "scroll").put(fixedKey, "scroll")
+            val plan = ReadingExchange.prepare(input.toString().byteInputStream(), library)
+            check(plan.changes.first { it.id == flowing.id }.epubReadingLayout == ReaderLayout.CONTINUOUS)
+            check(plan.changes.none { it.id == fixed.id && it.epubReadingLayout != null })
+            library.applyExchange(plan.changes)
+            check(library.books().first { it.id == flowing.id }.readingLayoutOverride == ReaderLayout.CONTINUOUS.name)
+            preferences.put(key, "page")
+            val conflict = ReadingExchange.prepare(input.toString().byteInputStream(), library)
+            library.applyExchange(conflict.changes)
+            val exported = JSONObject(String(ReadingExchange.export(library).bytes)).getJSONObject("preferences")
+            check(exported.getString(key) == "scroll" && !exported.has(fixedKey))
         }
     }
 

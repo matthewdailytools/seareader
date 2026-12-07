@@ -1064,6 +1064,10 @@ class Library(
                         db.update("books", ContentValues().apply { put("author", author) }, "id = ?", arrayOf(change.id))
                     }
                 }
+                change.epubReadingLayout?.let { layout ->
+                    db.update("books", ContentValues().apply { put("reading_layout_override", layout.name) },
+                        "id = ? AND reading_layout_override IS NULL", arrayOf(change.id))
+                }
                 if (change.favorite) {
                     db.update("books", ContentValues().apply { put("favorite", true) }, "id = ?", arrayOf(change.id))
                 }
