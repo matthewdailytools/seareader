@@ -253,3 +253,23 @@ COLD PASS ja-vertical.txt 14 / 14 ending=日本語の読み終わり。
 COLD PASS ja-vertical.epub 14 / 14 ending=日本語の読み終わり。
 COLD PASS ar-rtl.txt 17 / 17 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 14 / 14 ending=خاتمة سجل الميناء.
+
+2026-12-07 Android native library appearance and multilingual reader paper after cold start
+python3 -B -u native/tests/verify_android_multilingual.py --appearance-only --device both --apk native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+Release APK SHA-256 ededc06a115f0cb7f02304ded4bb40b9ec818d5f437e24be7f31c7638e9d908d
+System file picker import, source removed after opening, selected theme checked after force-stop, opening marker and actual central reader pixels checked in both books.
+Phone completed six cases in the paired run. The first tablet attempt stopped when Android killed uiautomator (exit 137). After adding bounded retry for killed UI dumps, the isolated tablet run completed all six.
+Testing phone android-35
+APPEARANCE PASS ar-rtl.txt Warm Paper #fffdf7 9427/10200 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Warm Paper #fffdf7 9174/10200 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ar-rtl.txt Cool Light #f9fcff 9427/10200 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Cool Light #f9fcff 9174/10200 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ar-rtl.txt Ink Dark #252f29 9427/10200 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Ink Dark #252f29 9174/10200 central samples; opening=日本語の読み始め。
+Testing tablet android-34
+APPEARANCE PASS ar-rtl.txt Warm Paper #fffdf7 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Warm Paper #fffdf7 13597/16000 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ar-rtl.txt Cool Light #f9fcff 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Cool Light #f9fcff 13597/16000 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ar-rtl.txt Ink Dark #252f29 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub Ink Dark #252f29 13597/16000 central samples; opening=日本語の読み始め。

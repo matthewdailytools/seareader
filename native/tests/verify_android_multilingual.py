@@ -10,6 +10,7 @@ import platform
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -174,11 +175,17 @@ class AndroidUI:
         deadline = time.monotonic() + 45
         nodes = []
         dump_timeouts = 0
+        killed_dumps = 0
         while (remaining := deadline - time.monotonic()) > 0:
             try:
                 dumped = self.shell("uiautomator", "dump", "/sdcard/seareader-qa.xml", timeout=min(12, remaining))
             except subprocess.TimeoutExpired:
                 dump_timeouts += 1
+                continue
+            except subprocess.CalledProcessError as error:
+                if error.returncode != 137:
+                    raise
+                killed_dumps += 1
                 continue
             if "dumped to:" in dumped:
                 nodes = list(ET.fromstring(self.shell("cat", "/sdcard/seareader-qa.xml")).iter("node"))
@@ -186,8 +193,8 @@ class AndroidUI:
                 if found is not None:
                     return found
         texts = [label for node in nodes for label in self.labels(node) if label]
-        raise RuntimeError(f"Expected control or text was absent after {dump_timeouts} UI dump timeouts. "
-                           f"Visible labels: {texts[:35]}")
+        raise RuntimeError(f"Expected control or text was absent after {dump_timeouts} UI dump timeouts "
+                           f"and {killed_dumps} killed dumps. Visible labels: {texts[:35]}")
 
     def tap(self, node):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
@@ -233,6 +240,70 @@ class AndroidUI:
         self.tap(self.wait_for(lambda node: node.get("package") == APP and any(
             label == title or (label.startswith(title) and kind in label) for label in self.labels(node)
         )))
+
+
+def verify_reader_appearance(adb, assets):
+    ui = AndroidUI(adb)
+    samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
+    books = []
+    for name, kind in (("ar-rtl", "TXT"), ("ja-vertical", "EPUB")):
+        sample = samples[name]
+        title = name if kind == "TXT" else sample["title"]
+        books.append((f"{name}.{kind.lower()}", title, kind, sample["first"]))
+    for filename, title, kind, marker in books:
+        path = ui.import_book(assets / filename)
+        ui.open_book(title, kind)
+        ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
+        ui.shell("rm", path)
+        ui.shell("input", "keyevent", "KEYCODE_BACK")
+
+    def appearances():
+        ui.button("Settings", "设置")
+        ui.button("Library Appearance", "书库外观")
+
+    for english, chinese, rgb in (
+        ("Warm Paper", "暖纸书房", "fffdf7"),
+        ("Cool Light", "清透浅色", "f9fcff"),
+        ("Ink Dark", "墨色夜读", "252f29"),
+    ):
+        ui.button("Home", "首页")
+        appearances()
+        ui.button(english, chinese)
+        # Wait for the rebuilt shelf before closing the process that writes the setting.
+        ui.button("Close", "关闭")
+        ui.exact("Settings", "设置")
+        ui.shell("am", "force-stop", APP)
+        if subprocess.run([*adb, "shell", "pidof", APP], timeout=10, capture_output=True).stdout.strip():
+            raise RuntimeError("Force-stop left the appearance test process running")
+        ui.launch()
+        ui.button("Home", "首页")
+        appearances()
+        ui.wait_for(lambda node: node.get("checked") == "true" and
+                    any(label in (english, chinese) for label in ui.labels(node)))
+        ui.shell("input", "keyevent", "KEYCODE_BACK")
+        ui.button("Close", "关闭")
+        ui.button("Library", "书库")
+        for filename, title, kind, marker in books:
+            ui.open_book(title, kind)
+            ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
+            screenshot = subprocess.check_output([*adb, "exec-out", "screencap"], timeout=20)
+            width, height, pixel_format = struct.unpack_from("<III", screenshot)
+            size = width * height * 4
+            header = len(screenshot) - size
+            if pixel_format not in (1, 2) or header not in (12, 16):
+                raise RuntimeError(f"Unexpected screencap format {pixel_format}, header {header}")
+            pixels = memoryview(screenshot)[header:]
+            expected = bytes.fromhex(rgb)
+            rows = range(height // 4, height * 3 // 4, 8)
+            columns = range(width // 4, width * 3 // 4, 8)
+            offsets = ((y * width + x) * 4 for y in rows for x in columns)
+            matches = sum(pixels[offset:offset + 3] == expected for offset in offsets)
+            sampled = len(rows) * len(columns)
+            if matches <= sampled // 2:
+                raise RuntimeError(f"{title} / {english}: #{rgb} covers {matches}/{sampled} central samples")
+            print(f"APPEARANCE PASS {filename} {english} #{rgb} "
+                  f"{matches}/{sampled} central samples; opening={marker}", flush=True)
+            ui.shell("input", "keyevent", "KEYCODE_BACK")
 
 
 def verify_cold_reopen(adb, assets, *, large_text=False):
@@ -365,7 +436,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
         print(f"STUDY CARDS PASS {filename} folios={opening} → {destination} → {restored}", flush=True)
 
 
-def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, direction_only=False, horizontal_selection=False,
+def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False, direction_only=False, horizontal_selection=False,
                    split_archive=None, bundletool=None, native_only=False, download_port=None, cross_page_directory=None, cross_page_return=None, kindlegen_port=None):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
@@ -395,6 +466,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
+            if appearance_only:
+                verify_reader_appearance(adb, cold_assets)
+                return
             if cold_assets is not None:
                 if large_text:
                     ui = AndroidUI(adb)
@@ -501,6 +575,8 @@ def main():
     parser.add_argument("--bundletool", default="bundletool", help="Bundletool command for split installation")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
+    modes.add_argument("--appearance-only", action="store_true",
+                       help="Verify persisted reader paper colors with Arabic TXT and Japanese vertical EPUB")
     modes.add_argument("--large-text-only", action="store_true",
                        help="Verify all 12 system imports and cold reopens at 200%% font size")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
@@ -568,9 +644,10 @@ def main():
         signed, archive = sign_apks(work, sdk, candidate, runner, bundle, args.bundletool)
         for device in selection:
             cold_assets = (android / "app/src/androidTest/assets/multilingual"
-                           if args.cold_only or args.large_text_only else None)
+                           if args.cold_only or args.large_text_only or args.appearance_only else None)
             verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets,
-                           large_text=args.large_text_only, direction_only=args.direction_only,
+                           large_text=args.large_text_only, appearance_only=args.appearance_only,
+                           direction_only=args.direction_only,
                            horizontal_selection=args.horizontal_selection_only,
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
                            download_port=args.download_fixture_port,
