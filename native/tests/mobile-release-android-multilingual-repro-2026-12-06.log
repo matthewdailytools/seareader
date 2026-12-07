@@ -300,3 +300,20 @@ APPEARANCE PASS ja-vertical.epub live system dark #252f29 13597/16000 central sa
 APPEARANCE PASS ja-vertical.epub independent sepia #f3e6cc 13597/16000 central samples; opening=日本語の読み始め。
 APPEARANCE PASS ja-vertical.epub independent sepia after live system light #f3e6cc 13597/16000 central samples; opening=日本語の読み始め。
 APPEARANCE PASS ja-vertical.epub system light restored #fffdf7 13597/16000 central samples; opening=日本語の読み始め。
+
+2026-12-07 Android in-place Release APK replacement with existing multilingual library
+Previous source 2343a7e; replacement source 234e4ed. Both have package version 0.1.0 (1) and used the same disposable test certificate.
+python3 -B native/tests/verify_android_multilingual.py --device both --cold-only --upgrade-from <previous-unsigned-apk> --apk <replacement-unsigned-apk>
+Imported with the system file picker. Opened each ending and force-stopped the old process before deleting its Downloads copy. Installed with adb install -r and checked device APK SHA-256. Reopened from the existing library; all six retained the ending folio and original text.
+Previous APK SHA-256 19ac109bb6e501b31d898c8c752212b1d4132d6d500846f0d22df92489b25905
+Release APK SHA-256 ededc06a115f0cb7f02304ded4bb40b9ec818d5f437e24be7f31c7638e9d908d
+Testing phone android-35
+Installed replacement SHA-256 4fd5607c39ef9d73f2d99ee1f86efe0c9b64141dd61eb9689abdf51b73f8658c
+UPDATE PASS zh-hant-big5.txt 14 / 14 → 14 / 14 ending=繁體中文舊編碼終點。
+UPDATE PASS ja-vertical.epub 14 / 14 → 14 / 14 ending=日本語の読み終わり。
+UPDATE PASS ar-rtl.txt 17 / 17 → 17 / 17 ending=خاتمة سجل الميناء.
+Testing tablet android-34
+Installed replacement SHA-256 4fd5607c39ef9d73f2d99ee1f86efe0c9b64141dd61eb9689abdf51b73f8658c
+UPDATE PASS zh-hant-big5.txt 13–14 / 14 → 13–14 / 14 ending=繁體中文舊編碼終點。
+UPDATE PASS ja-vertical.epub 10 / 10 → 10 / 10 ending=日本語の読み終わり。
+UPDATE PASS ar-rtl.txt 13–14 / 14 → 13–14 / 14 ending=خاتمة سجل الميناء.

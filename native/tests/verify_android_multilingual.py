@@ -61,7 +61,7 @@ def payload(apk):
                      entry.filename.endswith((".RSA", ".DSA", ".EC", ".SF", "/MANIFEST.MF")))}
 
 
-def sign_apks(work, sdk, candidate, runner, bundle, bundletool):
+def sign_apks(work, sdk, candidate, runner, bundle, bundletool, *, previous_apk=None):
     key = work / "qa.jks"
     run("keytool", "-genkeypair", "-keystore", str(key), "-storepass", "android",
         "-keypass", "android", "-alias", "qa", "-keyalg", "RSA", "-keysize", "2048",
@@ -73,16 +73,22 @@ def sign_apks(work, sdk, candidate, runner, bundle, bundletool):
     packages = [(runner, "runner.apk")]
     if candidate is not None:
         packages.insert(0, (candidate, "candidate.apk"))
+    if previous_apk is not None:
+        if payload(previous_apk) == payload(candidate):
+            raise RuntimeError("Upgrade requires two different APK payloads")
+        packages.append((previous_apk, "previous.apk"))
     for original, name in packages:
         target = work / name
         run(str(signer), "sign", "--ks", str(key), "--ks-pass", "pass:android",
             "--out", str(target), str(original))
         run(str(signer), "verify", str(target))
+        if name != "runner.apk" and payload(original) != payload(target):
+            raise RuntimeError(f"Signing changed the APK payload for {original.name}")
         signed.append(target)
 
     if candidate is not None:
-        if payload(candidate) != payload(signed[0]):
-            raise RuntimeError("Signing changed the Release APK payload")
+        if previous_apk is not None:
+            print(f"Previous APK SHA-256 {hashlib.sha256(previous_apk.read_bytes()).hexdigest()}", flush=True)
         print(f"Release APK SHA-256 {hashlib.sha256(candidate.read_bytes()).hexdigest()}", flush=True)
         return signed, None
 
@@ -355,7 +361,7 @@ def verify_reader_appearance(adb, assets, *, system_only=False):
             ui.shell("input", "keyevent", "KEYCODE_BACK")
 
 
-def verify_cold_reopen(adb, assets, *, large_text=False):
+def verify_cold_reopen(adb, assets, *, large_text=False, replacement=None):
     ui = AndroidUI(adb)
 
     def show_folio(marker=None, last=False):
@@ -391,45 +397,70 @@ def verify_cold_reopen(adb, assets, *, large_text=False):
             _, final_folio = show_folio(suffix, last=True)
         return final_folio, suffix
 
-    samples = json.loads((assets / "manifest.json").read_text())
-    for sample in samples:
-        for kind in ("TXT", "EPUB"):
-            filename = f"{sample['name']}.{kind.lower()}"
-            title = sample["name"] if kind == "TXT" else sample["title"]
-            path = ui.import_book(assets / filename)
-            ui.open_book(title, kind)
-            progress, first = show_folio(sample["first"])
-            ui.tap(progress)
-            field = ui.wait_for(lambda node: node.get("class") == "android.widget.EditText")
-            ui.tap(field)
-            current = field.get("text", "")
-            if current.isdecimal():
-                ui.shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(current)))
-            ui.shell("input", "text", first.split(" / ")[-1])
-            ui.button("Go", "前往")
-            ending = sample["last"]
-            if not large_text:
-                _, last = show_folio(ending, last=True)
-                last_marker = ending
-            else:
-                last, last_marker = show_large_text_ending(ending)
-            pid = ui.shell("pidof", APP)
-            if not pid:
-                raise RuntimeError(f"No process while reading {filename}")
-            ui.shell("am", "force-stop", APP)
-            if subprocess.run([*adb, "shell", "pidof", APP], timeout=10, capture_output=True).stdout.strip():
-                raise RuntimeError(f"Force-stop left the process running for {filename}")
-            ui.shell("rm", path)
-            ui.launch()
-            ui.button("Library", "书库")
-            ui.open_book(title, kind)
-            _, restored = show_folio(last_marker, last=True)
-            new_pid = ui.shell("pidof", APP)
-            if not new_pid or new_pid == pid or restored != last:
-                raise RuntimeError(f"{filename}: process {pid} → {new_pid}, folio {last} → {restored}")
+    def read_to_end(sample, kind):
+        filename = f"{sample['name']}.{kind.lower()}"
+        title = sample["name"] if kind == "TXT" else sample["title"]
+        path = ui.import_book(assets / filename)
+        ui.open_book(title, kind)
+        progress, first = show_folio(sample["first"])
+        ui.tap(progress)
+        field = ui.wait_for(lambda node: node.get("class") == "android.widget.EditText")
+        ui.tap(field)
+        current = field.get("text", "")
+        if current.isdecimal():
+            ui.shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(current)))
+        ui.shell("input", "text", first.split(" / ")[-1])
+        ui.button("Go", "前往")
+        ending = sample["last"]
+        if not large_text:
+            _, last = show_folio(ending, last=True)
+            last_marker = ending
+        else:
+            last, last_marker = show_large_text_ending(ending)
+        pid = ui.shell("pidof", APP)
+        if not pid:
+            raise RuntimeError(f"No process while reading {filename}")
+        ui.shell("am", "force-stop", APP)
+        if subprocess.run([*adb, "shell", "pidof", APP], timeout=10, capture_output=True).stdout.strip():
+            raise RuntimeError(f"Force-stop left the process running for {filename}")
+        ui.shell("rm", path)
+        return filename, title, kind, last, ending, last_marker, pid
+
+    def verify_retained(fixture):
+        filename, title, kind, last, ending, last_marker, pid = fixture
+        ui.launch()
+        ui.button("Library", "书库")
+        ui.open_book(title, kind)
+        _, restored = show_folio(last_marker, last=True)
+        new_pid = ui.shell("pidof", APP)
+        if not new_pid or new_pid == pid or (replacement is None and restored != last):
+            raise RuntimeError(f"{filename}: process {pid} → {new_pid}, folio {last} → {restored}")
+        if replacement is None:
             split = f" final-page suffix={last_marker}" if last_marker != ending else ""
             print(f"COLD PASS {filename} {restored} ending={ending}{split}", flush=True)
-            ui.shell("am", "force-stop", APP)
+        else:
+            print(f"UPDATE PASS {filename} {last} → {restored} ending={ending}", flush=True)
+        ui.shell("am", "force-stop", APP)
+
+    samples = json.loads((assets / "manifest.json").read_text())
+    if replacement is None:
+        for sample in samples:
+            for kind in ("TXT", "EPUB"):
+                verify_retained(read_to_end(sample, kind))
+        return
+
+    kinds = {"zh-hant-big5": "TXT", "ar-rtl": "TXT", "ja-vertical": "EPUB"}
+    prepared = [read_to_end(sample, kinds[sample["name"]]) for sample in samples if sample["name"] in kinds]
+    if len(prepared) != len(kinds):
+        raise RuntimeError("Missing upgrade fixtures")
+    run(*adb, "install", "-r", str(replacement))
+    installed, = ui.shell("pm", "path", APP).splitlines()
+    device_hash = ui.shell("sha256sum", installed.removeprefix("package:")).split()[0]
+    if device_hash != hashlib.sha256(replacement.read_bytes()).hexdigest():
+        raise RuntimeError("Installed APK does not match the replacement package")
+    print(f"Installed replacement SHA-256 {device_hash}", flush=True)
+    for fixture in prepared:
+        verify_retained(fixture)
 
 
 def verify_study_cards(adb, assets, *, choose_single_page):
@@ -486,7 +517,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 
 
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False,
-                   system_theme_only=False, direction_only=False, horizontal_selection=False,
+                   system_theme_only=False, direction_only=False, horizontal_selection=False, replacement=None,
                    split_archive=None, bundletool=None, native_only=False, download_port=None, cross_page_directory=None, cross_page_return=None, kindlegen_port=None):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
@@ -526,7 +557,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     if float(ui.shell("settings", "get", "system", "font_scale")) != 2.0:
                         raise RuntimeError("The emulator did not retain 200% system font scale")
                     print("System font scale 200%", flush=True)
-                verify_cold_reopen(adb, cold_assets, large_text=large_text)
+                verify_cold_reopen(adb, cold_assets, large_text=large_text, replacement=replacement)
                 return
             if study_assets is not None:
                 verify_study_cards(adb, study_assets, choose_single_page=key == "tablet")
@@ -622,6 +653,8 @@ def main():
     packages = parser.add_mutually_exclusive_group()
     packages.add_argument("--apk", type=Path, help="Existing unsigned Release APK built from this source tree")
     packages.add_argument("--bundle", type=Path, help="Existing Release AAB to verify as device-specific APK splits")
+    parser.add_argument("--upgrade-from", type=Path,
+                        help="Previous unsigned APK for a --cold-only in-place upgrade to --apk")
     parser.add_argument("--bundletool", default="bundletool", help="Bundletool command for split installation")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
@@ -642,6 +675,8 @@ def main():
     parser.add_argument("--cross-page-txt-return", type=Path, help="Verify a TXT annotation re-exported by iOS")
     parser.add_argument("--kindlegen-fixture-port", type=int, help="Host port serving the pinned sample-multimedia.mobi")
     args = parser.parse_args()
+    if args.upgrade_from and (not args.apk or not args.cold_only):
+        parser.error("--upgrade-from requires --apk and --cold-only")
     if args.kindlegen_fixture_port is not None:
         if not args.native_only:
             parser.error("--kindlegen-fixture-port requires --native-only")
@@ -693,7 +728,12 @@ def main():
         candidate = None if bundle else (args.apk.resolve(strict=True) if args.apk else
                                          output / "release/app-release-unsigned.apk")
         runner, = (output / "androidTest").rglob("*.apk")
-        signed, archive = sign_apks(work, sdk, candidate, runner, bundle, args.bundletool)
+        previous = args.upgrade_from.resolve(strict=True) if args.upgrade_from else None
+        signed, archive = sign_apks(work, sdk, candidate, runner, bundle, args.bundletool, previous_apk=previous)
+        replacement = None
+        if previous is not None:
+            replacement, runner_apk, previous_apk = signed
+            signed = [previous_apk, runner_apk]
         for device in selection:
             cold_assets = (android / "app/src/androidTest/assets/multilingual"
                            if args.cold_only or args.large_text_only or args.appearance_only or args.system_theme_only
@@ -701,7 +741,7 @@ def main():
             verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets,
                            large_text=args.large_text_only, appearance_only=args.appearance_only,
                            system_theme_only=args.system_theme_only, direction_only=args.direction_only,
-                           horizontal_selection=args.horizontal_selection_only,
+                           horizontal_selection=args.horizontal_selection_only, replacement=replacement,
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
                            download_port=args.download_fixture_port,
                            cross_page_directory=args.cross_page_txt_exchange_dir,

@@ -50,6 +50,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 **真机缺口。** 当前没有已连接的 iPhone、iPad 或 Android 实体设备。实体设备需核对系统导入、冷启动、手势、读屏及平板分屏。另需验证正式签名分发包的安装。上表记录的是实际完成的桌面和模拟器测试。四端父项的其余条件按本清单逐项跟踪。
 
+**SYS-02 Android 覆盖安装后续读。** Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器先安装 `2343a7e` Release，通过系统文件选择器导入繁体 Big5 TXT、阿拉伯文 TXT 和日文竖排 EPUB，分别读到末页。结束旧版进程并删除下载目录里的原件后，用同一测试签名覆盖安装 `234e4ed` Release，核对设备上的 APK 哈希。两种设备均从原书库恢复三本书的末页和对应原句，合计六组通过。两次构建的包版本均为 0.1.0（1）。可用 `--cold-only --upgrade-from <旧APK> --apk <新APK>` 复跑。[覆盖安装实测](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
+
 ### Android 日文竖排 EPUB 页缘翻页（2026-12-07）
 
 - 旧版 Android 15 在竖排 EPUB 点左缘未翻页。改动后，无需横向滚动的竖排分页可按书内方向用页缘翻页。Android 8.0、15 手机与 Android 14 平板模拟器的单页模式均使用系统触摸点按，日文竖排和阿拉伯文 EPUB 都能左缘前进、右缘返回，返回后核对开篇正文。各通过十二份多语言样书。[实测记录](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
