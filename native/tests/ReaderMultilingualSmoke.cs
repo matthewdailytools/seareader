@@ -287,7 +287,18 @@ internal static partial class ReaderStartupSpreadSmoke
                     }
 
                     await CheckPainted(body, second, key, rightToLeft);
-                    MoveToMarker(reader, last, key);
+                    if (epub) MoveToMarker(reader, last, key);
+                    else
+                    {
+                        // Use the same final page index as the reader's numeric page control.
+                        await Wait(() => Read<bool>(reader, "HasFinalNavigationPageCount") &&
+                            Read<int>(reader, "NavigationPageCount") > 0 && !Read<bool>(reader, "moving") &&
+                            !Read<bool>(reader, "turningPage") && !Read<bool>(reader, "seekingPosition"),
+                            $"{key} has a settled final page index.", 15);
+                        var lastPage = Read<int>(reader, "NavigationPageCount") - 1;
+                        Require(await (Task<bool>)Call(reader, "SeekPageAsync", lastPage, false, null!)!,
+                            $"{key} seeks to final indexed page {lastPage + 1}.");
+                    }
                     await CheckPainted(body, last, key, rightToLeft);
                 }
 
@@ -496,31 +507,45 @@ internal static partial class ReaderStartupSpreadSmoke
     private static async Task CheckPainted(RichTextBox body, string marker, string fixture, bool rightToLeft)
     {
         var observed = Rect.Empty;
-        await Wait(() =>
+        var viewportBounds = Rect.Empty;
+        var candidateBounds = Rect.Empty;
+        var candidateDirection = "no matching text run";
+        try
         {
-            if (!body.IsVisible || !body.Document.ContentStart.HasValidLayout ||
-                Descendants(body).OfType<ScrollContentPresenter>().FirstOrDefault() is not { } viewport)
-                return false;
-            var clip = Bounds(body, viewport);
-            for (var pointer = body.Document.ContentStart; pointer != null && pointer.CompareTo(body.Document.ContentEnd) < 0;
-                pointer = pointer.GetNextContextPosition(LogicalDirection.Forward))
+            await Wait(() =>
             {
-                if (pointer.GetPointerContext(LogicalDirection.Forward) != TextPointerContext.Text) continue;
-                var index = pointer.GetTextInRun(LogicalDirection.Forward).IndexOf(marker, StringComparison.Ordinal);
-                if (index < 0 || pointer.GetPositionAtOffset(index, LogicalDirection.Forward) is not { } first) continue;
-                var rect = first.GetCharacterRect(LogicalDirection.Forward);
-                if (rect.IsEmpty || !clip.Contains(rect.TopLeft) || rect.Bottom > clip.Bottom + 1) continue;
-                if (rightToLeft)
+                if (!body.IsVisible || !body.Document.ContentStart.HasValidLayout ||
+                    Descendants(body).OfType<ScrollContentPresenter>().FirstOrDefault() is not { } viewport)
+                    return false;
+                var clip = Bounds(body, viewport);
+                viewportBounds = clip;
+                for (var pointer = body.Document.ContentStart; pointer != null && pointer.CompareTo(body.Document.ContentEnd) < 0;
+                    pointer = pointer.GetNextContextPosition(LogicalDirection.Forward))
                 {
-                    var later = first.GetPositionAtOffset(3, LogicalDirection.Forward)?.GetCharacterRect(LogicalDirection.Forward);
-                    if (first.Paragraph?.FlowDirection != FlowDirection.RightToLeft || later is not { } right ||
-                        right.IsEmpty || Math.Abs(rect.Top - right.Top) > 2 || rect.Left <= right.Left) continue;
+                    if (pointer.GetPointerContext(LogicalDirection.Forward) != TextPointerContext.Text) continue;
+                    var index = pointer.GetTextInRun(LogicalDirection.Forward).IndexOf(marker, StringComparison.Ordinal);
+                    if (index < 0 || pointer.GetPositionAtOffset(index, LogicalDirection.Forward) is not { } first) continue;
+                    var rect = first.GetCharacterRect(LogicalDirection.Forward);
+                    candidateBounds = rect;
+                    candidateDirection = first.Paragraph?.FlowDirection.ToString() ?? "no paragraph";
+                    if (rect.IsEmpty || !clip.Contains(rect.TopLeft) || rect.Bottom > clip.Bottom + 1) continue;
+                    if (rightToLeft)
+                    {
+                        var later = first.GetPositionAtOffset(3, LogicalDirection.Forward)?.GetCharacterRect(LogicalDirection.Forward);
+                        if (first.Paragraph?.FlowDirection != FlowDirection.RightToLeft || later is not { } right ||
+                            right.IsEmpty || Math.Abs(rect.Top - right.Top) > 2 || rect.Left <= right.Left) continue;
+                    }
+                    observed = rect;
+                    return true;
                 }
-                observed = rect;
-                return true;
-            }
-            return false;
-        }, $"{fixture} paints the exact marker {marker} with the expected text direction.", 12);
+                return false;
+            }, $"{fixture} paints the exact marker {marker} with the expected text direction.", 12);
+        }
+        catch (TimeoutException error)
+        {
+            throw new TimeoutException($"{error.Message} Viewport={viewportBounds}, candidate={candidateBounds}, " +
+                $"direction={candidateDirection}, verticalOffset={body.VerticalOffset}.", error);
+        }
         Console.WriteLine($"PASS {fixture} visible glyph {marker} at {observed}.");
     }
 
