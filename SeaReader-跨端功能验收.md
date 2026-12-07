@@ -1699,3 +1699,9 @@ Pixel Tablet Release 实测六项通过。两本书脊从左到右的竖排 EPUB
 ### RD-02／SYS-01 iPhone 当前 Release 最大辅助字号续读（2026-12-08）
 
 iPhone 16 Pro 在 iOS 18.1 模拟器开启系统最大辅助字号，系统文件 URL 导入六语种十二份 TXT／EPUB，逐本核对 SHA-256、开篇、第二章、末段及结束进程后恢复同一末页，12／12 通过。繁体 Big5 TXT 恢复第 19／19 页，日文竖排 EPUB 恢复第 16／16 页并显示原书第 23 页标记，阿拉伯文 TXT／EPUB 分别恢复第 24／24 和第 20／20 页。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### 当前移动端 Release 候选归档与 Android 16 KB 运行（2026-12-08）
+
+从 `398dd88` 隔离构建。iOS 真机 ZIP 与 IPA 的 18 个应用文件逐字节一致。主应用和分享扩展均为 arm64、最低 iOS 18.0，均包含简中、英语和日语资源。分享扩展的本地化显示名、激活规则和主应用的文档类型声明均在归档内。该归档为未签名构建，正式签名安装与实体设备分享仍待验收。[Apple 归档记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+Android APK 与 AAB 通过归档完整性校验。APK 和从 AAB 安装的三个拆分包通过 16 KB ZIP 对齐，安装后哈希与生成的拆分包一致。新验收选项 `--device phone16k` 在运行 Android 15 的模拟器上实测页大小为 16,384 字节。日文竖排 EPUB 与阿拉伯文 TXT 的系统外观、独立纸色和无障碍正文检查 10／10 通过。测试 APK 从增量安装自动回退为流式安装后成功。Release lint 为 0 错误、114 项警告。[Android 运行记录](native/tests/mobile-release-android-aab-2026-12-06.log)

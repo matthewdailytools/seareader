@@ -25,6 +25,7 @@ PROFILES = {
     "phone": ("pixel_6", "android-35", "google_apis"),
     "tablet": ("pixel_tablet", "android-34", "default"),
     "api26": ("pixel_2", "android-26", "google_apis"),
+    "phone16k": ("pixel_6", "android-35", "google_apis_ps16k"),
 }
 
 
@@ -570,6 +571,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
         try:
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
+            if key == "phone16k":
+                page_size = subprocess.check_output([*adb, "shell", "getconf", "PAGE_SIZE"],
+                                                    text=True, timeout=10).strip()
+                if page_size != "16384":
+                    raise RuntimeError(f"Expected 16384-byte runtime pages, got {page_size!r}")
+                print(f"Runtime page size {page_size}", flush=True)
             if split_archive is not None:
                 install_split_apks(work, sdk, key, adb, bundletool, split_archive)
             for apk in signed:

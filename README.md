@@ -38,6 +38,8 @@ Apple 和 Android 脚本均支持 `--system-theme-only`，可用日文竖排 EPU
 
 Android 另可用 `--theme-accessibility-only` 在同一次原生仪器测试中保持无障碍连接，逐步核对可见正文节点和截图纸色。可与 `--bundle` 搭配复测 Release 拆分包。
 
+已安装 Android 35 的 Google APIs 16 KB 页大小镜像（`google_apis_ps16k`）时，可传入 `--device phone16k`。脚本先核对模拟器实际报告的页大小为 16,384 字节，再安装候选包并执行所选验收。
+
 用 Android 原生读取器生成跨页 TXT 交换样本时，在 Android 验收脚本传入 `--device phone --cross-page-txt-exchange-dir <目录>`。将该目录的 `cross-page-txt-android.txt` 和 `cross-page-txt-android.json` 放入隔离 iOS 模拟器的应用缓存，以 `TEST_RUNNER_SEAREADER_ANDROID_CROSS_PAGE_TXT=1` 运行 `MobileExchangeTests/testCrossPageTXTExchangeFromAndroid`。测试在应用缓存写出 `cross-page-txt-ios.json`。测试安装可能更换容器路径，取回文件前用 `simctl get_app_container` 重新查询数据容器。在原 Android 命令附加 `--cross-page-txt-return <iOS 导出文件>`，可核对回读分段及重复导入。
 
 从仓库根目录构建移动端候选包。

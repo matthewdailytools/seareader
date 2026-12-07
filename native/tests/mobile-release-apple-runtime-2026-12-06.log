@@ -1845,3 +1845,17 @@ iPhone 16 Pro APPLE_MULTILINGUAL_PASS ar-rtl.txt opening=第 1 页，共 24 页�
 iPhone 16 Pro APPLE_MULTILINGUAL_CHAPTER_PASS ar-rtl.epub
 iPhone 16 Pro APPLE_MULTILINGUAL_PASS ar-rtl.epub opening=第 1 页，共 20 页，原书 12，الفصل الأول: ضباب الصباح ending=第 20 页，共 20 页，الفصل الثاني: مصباح المساء cold-restored=第 20 页，共 20 页，الفصل الثاني: مصباح المساء
 iPhone 16 Pro passed 12 reading sessions at maximum accessibility text size
+
+
+=== Current unsigned iOS device Release archives, 2026-12-08 ===
+Checkout 398dd88. Isolated run of native/ios/build-ios.sh.
+com.matthewdailytools.seareader arm64 iOS 18.0
+com.matthewdailytools.seareader.share arm64 iOS 18.0
+6b1e6ba0833327580d4495968ee3d93fdaadf32cacb7ceb498e66522d58685bf  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+c8df2891ce3b4afed432c0fc2b1453546b584684dc4c97d2c903db93768ece9e  native/ios/build/SeaReader-unsigned.ipa
+Verified 18 matching files in both unsigned archives, version 0.1.0 (1).
+Payload/SeaReader.app/Info.plist Localizable.strings en, ja, zh-Hans
+Payload/SeaReader.app/PlugIns/SeaReaderShare.appex/Info.plist Localizable.strings en, ja, zh-Hans
+Payload/SeaReader.app/PlugIns/SeaReaderShare.appex/Info.plist InfoPlist.strings en, ja, zh-Hans
+Document declarations: 2
+Share activation rule and app document registration present

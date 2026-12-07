@@ -458,3 +458,28 @@ THEME ACCESSIBILITY PASS ja-vertical.epub sepia paper=13668/16000
 THEME ACCESSIBILITY PASS ja-vertical.epub sepia-in-light paper=13668/16000
 THEME ACCESSIBILITY PASS ja-vertical.epub follow-restored paper=13668/16000
 INSTRUMENTATION_CODE: -1
+
+
+=== Current Android Release on a 16 KB runtime, 2026-12-08 ===
+Checkout 398dd88. Production sources through a26616d. Android 15 Google APIs 16 KB emulator, arm64.
+Release APK SHA-256 b5662d9bbbdc77550479f2c12788ed0979c515960cddfab9d2c21549aaae26c1
+APK and AAB ZIP CRC passed. APK and three installed splits passed zipalign -c -P 16 4. Bundle config PAGE_ALIGNMENT_16K. Lint 0 errors, 114 warnings.
+Command: python3 -B native/tests/verify_android_multilingual.py --device phone16k --theme-accessibility-only --bundle <AAB> --bundletool <executable>
+Release AAB SHA-256 dc003ff007bc80efc78c3c43406d2d8493cbd77f4e0cd862cc6b842453d9681c
+Testing phone16k android-35
+Runtime page size 16384
+INSTALLED_SPLIT base-master_2.apk 36e4222aaf114eb9c478ecc8ba88b79c0eee21181d8c00c3e0491b7ac05d53a6
+INSTALLED_SPLIT base-arm64_v8a.apk 685a09360d59cac4e11c8202c27620523d5075edd9f692e3b0a63bdc7a03c601
+INSTALLED_SPLIT base-xxhdpi.apk 26c3ed7868e3607df409a318906cddd46953770792a0c716874b57efb3294f23
+THEME ACCESSIBILITY PASS ar-rtl.txt light paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt dark paper=9427/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt sepia-in-light paper=9412/10200
+THEME ACCESSIBILITY PASS ar-rtl.txt follow-restored paper=9409/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub light paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub dark paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub sepia paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub sepia-in-light paper=9174/10200
+THEME ACCESSIBILITY PASS ja-vertical.epub follow-restored paper=9174/10200
+INSTRUMENTATION_CODE: -1
+The test APK fell back from incremental to streamed installation successfully.
