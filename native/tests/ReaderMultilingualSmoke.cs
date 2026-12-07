@@ -84,9 +84,9 @@ internal static partial class ReaderStartupSpreadSmoke
                 {
                     if (vertical)
                     {
-                        await CheckVerticalWindow(reader, marker);
+                        await CheckVerticalWindow(reader, marker, fixture);
                         await VerifyJapanesePageDirection(reader, chapter, fixture);
-                        await CheckVerticalWindow(reader, marker);
+                        await CheckVerticalWindow(reader, marker, fixture);
                         Console.WriteLine($"PASS {fixture} chapter {chapter + 1}: left edge advances vertical text, right edge restores opening.");
                         return;
                     }
@@ -467,7 +467,7 @@ internal static partial class ReaderStartupSpreadSmoke
         Console.WriteLine($"PASS {fixture} visible glyph {marker} at {observed}.");
     }
 
-    private static async Task CheckVerticalWindow(MainWindow reader, string marker)
+    private static async Task CheckVerticalWindow(MainWindow reader, string marker, string fixture = "ja-vertical.epub")
     {
         await Wait(() =>
         {
@@ -494,7 +494,7 @@ internal static partial class ReaderStartupSpreadSmoke
             var result = (Task<string>)Call(browser, "ExecuteScriptAsync", script)!;
             if (await result.WaitAsync(TimeSpan.FromSeconds(5)) == "true")
             {
-                Console.WriteLine($"PASS ja-vertical.epub visible WebView2 paragraph {marker}, authored vertical-rl, ruby and upright numerals.");
+                Console.WriteLine($"PASS {fixture} visible WebView2 paragraph {marker}, authored vertical-rl, ruby and upright numerals.");
                 return;
             }
             await Task.Delay(100);
