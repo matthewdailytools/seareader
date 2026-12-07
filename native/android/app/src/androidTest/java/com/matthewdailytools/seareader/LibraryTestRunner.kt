@@ -2565,6 +2565,14 @@ class LibraryTestRunner : Instrumentation() {
                         }
                         val initial = multilingualFolio(activity, 1)
                         val alignment = show(activity, first, arabic)
+                        val pageKeys = if (vertical || arabic) {
+                            sendKeyDownUpSync(KeyEvent.KEYCODE_PAGE_DOWN)
+                            multilingualFolio(activity, 2)
+                            sendKeyDownUpSync(KeyEvent.KEYCODE_PAGE_UP)
+                            multilingualFolio(activity, 1)
+                            show(activity, first, arabic)
+                            ", Page Down advanced and Page Up restored the opening"
+                        } else ""
                         val edgeTap = if (epub && (vertical || arabic)) {
                             val forwardTap = tapMultilingualPageEdge(activity, left = rightToLeft, vertical = vertical)
                             multilingualFolio(activity, 2, after = forwardTap)
@@ -2716,7 +2724,7 @@ class LibraryTestRunner : Instrumentation() {
                                 if (verifySearch) " and find" else "" else ""
                             report = "${doc.textEncoding ?: "EPUB"}, $direction, folio ${initial.first}→${next.first}, reopened $savedFolio/${resumed.second}, rendered ending and returned to source$keyboard" +
                                 (if (explicitBig5) ", manual GB18030→Big5 preserved source offset ${saved.sourceOffset}" else "") +
-                                alignment + edgeTap + swipe + search + localizedDigits
+                                alignment + pageKeys + edgeTap + swipe + search + localizedDigits
                         } finally {
                             runOnMainSync { reopened.finish() }
                             waitForIdleSync()
