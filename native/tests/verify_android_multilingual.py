@@ -242,7 +242,7 @@ class AndroidUI:
         )))
 
 
-def verify_reader_appearance(adb, assets):
+def verify_reader_appearance(adb, assets, *, system_only=False):
     ui = AndroidUI(adb)
     samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
     books = []
@@ -256,6 +256,71 @@ def verify_reader_appearance(adb, assets):
         ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
         ui.shell("rm", path)
         ui.shell("input", "keyevent", "KEYCODE_BACK")
+
+    def sample_paper(rgb):
+        screenshot = subprocess.check_output([*adb, "exec-out", "screencap"], timeout=20)
+        width, height, pixel_format = struct.unpack_from("<III", screenshot)
+        size = width * height * 4
+        header = len(screenshot) - size
+        if pixel_format not in (1, 2) or header not in (12, 16):
+            raise RuntimeError(f"Unexpected screencap format {pixel_format}, header {header}")
+        pixels = memoryview(screenshot)[header:]
+        expected = bytes.fromhex(rgb)
+        rows = range(height // 4, height * 3 // 4, 8)
+        columns = range(width // 4, width * 3 // 4, 8)
+        offsets = ((y * width + x) * 4 for y in rows for x in columns)
+        matches = sum(pixels[offset:offset + 3] == expected for offset in offsets)
+        sampled = len(rows) * len(columns)
+        return matches, sampled
+
+    def check_paper(filename, mode, rgb, marker):
+        deadline = time.monotonic() + 20
+        while True:
+            ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
+            matches, sampled = sample_paper(rgb)
+            if matches > sampled // 2:
+                print(f"APPEARANCE PASS {filename} {mode} #{rgb} "
+                      f"{matches}/{sampled} central samples; opening={marker}", flush=True)
+                return
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"{filename} / {mode}: #{rgb} covers {matches}/{sampled} central samples")
+
+    if system_only:
+        def choose_paper(english, chinese):
+            def tool_control(nodes):
+                toggle = None
+                for node in reversed(nodes):
+                    if node.get("package") != APP:
+                        continue
+                    labels = ui.labels(node)
+                    if any(label in ("Layout", "排版") for label in labels):
+                        return node, True
+                    if any(label in ("Reading Tools", "阅读工具") for label in labels):
+                        toggle = node
+                return (toggle, False) if toggle is not None else None
+
+            control, ready = ui.wait_for_match(tool_control)
+            ui.tap(control)
+            if not ready:
+                ui.button("Layout", "排版")
+            ui.button("Paper Color", "纸色")
+            ui.button(english, chinese)
+
+        for filename, title, kind, marker in books:
+            ui.shell("cmd", "uimode", "night", "no")
+            ui.open_book(title, kind)
+            check_paper(filename, "system light", "fffdf7", marker)
+            ui.shell("cmd", "uimode", "night", "yes")
+            check_paper(filename, "live system dark", "252f29", marker)
+            choose_paper("Sepia", "护眼")
+            check_paper(filename, "independent sepia", "f3e6cc", marker)
+            ui.shell("cmd", "uimode", "night", "no")
+            check_paper(filename, "independent sepia after live system light", "f3e6cc", marker)
+            choose_paper("Match Library", "跟随书库")
+            check_paper(filename, "system light restored", "fffdf7", marker)
+            ui.button("Reading Tools", "阅读工具")
+            ui.button("Back", "返回")
+        return
 
     def appearances():
         ui.button("Settings", "设置")
@@ -286,23 +351,7 @@ def verify_reader_appearance(adb, assets):
         for filename, title, kind, marker in books:
             ui.open_book(title, kind)
             ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
-            screenshot = subprocess.check_output([*adb, "exec-out", "screencap"], timeout=20)
-            width, height, pixel_format = struct.unpack_from("<III", screenshot)
-            size = width * height * 4
-            header = len(screenshot) - size
-            if pixel_format not in (1, 2) or header not in (12, 16):
-                raise RuntimeError(f"Unexpected screencap format {pixel_format}, header {header}")
-            pixels = memoryview(screenshot)[header:]
-            expected = bytes.fromhex(rgb)
-            rows = range(height // 4, height * 3 // 4, 8)
-            columns = range(width // 4, width * 3 // 4, 8)
-            offsets = ((y * width + x) * 4 for y in rows for x in columns)
-            matches = sum(pixels[offset:offset + 3] == expected for offset in offsets)
-            sampled = len(rows) * len(columns)
-            if matches <= sampled // 2:
-                raise RuntimeError(f"{title} / {english}: #{rgb} covers {matches}/{sampled} central samples")
-            print(f"APPEARANCE PASS {filename} {english} #{rgb} "
-                  f"{matches}/{sampled} central samples; opening={marker}", flush=True)
+            check_paper(filename, english, rgb, marker)
             ui.shell("input", "keyevent", "KEYCODE_BACK")
 
 
@@ -436,7 +485,8 @@ def verify_study_cards(adb, assets, *, choose_single_page):
         print(f"STUDY CARDS PASS {filename} folios={opening} → {destination} → {restored}", flush=True)
 
 
-def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False, direction_only=False, horizontal_selection=False,
+def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False,
+                   system_theme_only=False, direction_only=False, horizontal_selection=False,
                    split_archive=None, bundletool=None, native_only=False, download_port=None, cross_page_directory=None, cross_page_return=None, kindlegen_port=None):
     device, version, flavor = PROFILES[key]
     abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
@@ -466,8 +516,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
-            if appearance_only:
-                verify_reader_appearance(adb, cold_assets)
+            if appearance_only or system_theme_only:
+                verify_reader_appearance(adb, cold_assets, system_only=system_theme_only)
                 return
             if cold_assets is not None:
                 if large_text:
@@ -577,6 +627,8 @@ def main():
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
     modes.add_argument("--appearance-only", action="store_true",
                        help="Verify persisted reader paper colors with Arabic TXT and Japanese vertical EPUB")
+    modes.add_argument("--system-theme-only", action="store_true",
+                       help="Verify live system appearance and independent reader paper with multilingual books")
     modes.add_argument("--large-text-only", action="store_true",
                        help="Verify all 12 system imports and cold reopens at 200%% font size")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
@@ -644,10 +696,11 @@ def main():
         signed, archive = sign_apks(work, sdk, candidate, runner, bundle, args.bundletool)
         for device in selection:
             cold_assets = (android / "app/src/androidTest/assets/multilingual"
-                           if args.cold_only or args.large_text_only or args.appearance_only else None)
+                           if args.cold_only or args.large_text_only or args.appearance_only or args.system_theme_only
+                           else None)
             verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets,
                            large_text=args.large_text_only, appearance_only=args.appearance_only,
-                           direction_only=args.direction_only,
+                           system_theme_only=args.system_theme_only, direction_only=args.direction_only,
                            horizontal_selection=args.horizontal_selection_only,
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
                            download_port=args.download_fixture_port,

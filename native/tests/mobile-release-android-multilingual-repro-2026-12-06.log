@@ -273,3 +273,30 @@ APPEARANCE PASS ar-rtl.txt Cool Light #f9fcff 14582/16000 central samples; openi
 APPEARANCE PASS ja-vertical.epub Cool Light #f9fcff 13597/16000 central samples; opening=日本語の読み始め。
 APPEARANCE PASS ar-rtl.txt Ink Dark #252f29 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
 APPEARANCE PASS ja-vertical.epub Ink Dark #252f29 13597/16000 central samples; opening=日本語の読み始め。
+
+2026-12-07 Android live system appearance and independent paper in multilingual readers
+Release APK SHA-256 ededc06a115f0cb7f02304ded4bb40b9ec818d5f437e24be7f31c7638e9d908d
+System file picker import, native reader left open during OS light/dark changes, original opening glyphs and actual paper RGB checked at every stage.
+Phone completed ten checks. Tablet initially stopped when layout tools had been collapsed during the OS transition. After detecting the tool state and opening only when needed, the tablet completed all ten. Run --system-theme-only with --device phone or tablet.
+Testing phone android-35
+APPEARANCE PASS ar-rtl.txt system light #fffdf7 9427/10200 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ar-rtl.txt live system dark #252f29 9427/10200 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ar-rtl.txt independent sepia #f3e6cc 9412/10200 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ar-rtl.txt independent sepia after live system light #f3e6cc 9412/10200 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ar-rtl.txt system light restored #fffdf7 9409/10200 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub system light #fffdf7 9174/10200 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ja-vertical.epub live system dark #252f29 9174/10200 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ja-vertical.epub independent sepia #f3e6cc 9174/10200 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ja-vertical.epub independent sepia after live system light #f3e6cc 9174/10200 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ja-vertical.epub system light restored #fffdf7 9174/10200 central samples; opening=日本語の読み始め。
+Testing tablet android-34
+APPEARANCE PASS ar-rtl.txt system light #fffdf7 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ar-rtl.txt live system dark #252f29 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ar-rtl.txt independent sepia #f3e6cc 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ar-rtl.txt independent sepia after live system light #f3e6cc 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ar-rtl.txt system light restored #fffdf7 14582/16000 central samples; opening=فاتحة الميناء الهادئ.
+APPEARANCE PASS ja-vertical.epub system light #fffdf7 13597/16000 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ja-vertical.epub live system dark #252f29 13597/16000 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ja-vertical.epub independent sepia #f3e6cc 13597/16000 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ja-vertical.epub independent sepia after live system light #f3e6cc 13597/16000 central samples; opening=日本語の読み始め。
+APPEARANCE PASS ja-vertical.epub system light restored #fffdf7 13597/16000 central samples; opening=日本語の読み始め。
