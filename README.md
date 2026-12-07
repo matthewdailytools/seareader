@@ -19,9 +19,10 @@ Windows 11 x64 原生阅读器。[下载最新未签名便携版](https://github
 
 ```sh
 python3 -B native/tests/FormatFeed/mobile_fixtures.py
-(cd native/ios && xcodegen generate && xcodebuild -scheme SeaReader \
-  -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=18.1' test)
-(cd native/android && ./gradlew :app:installDebug :app:installDebugAndroidTest)
+scripts/with-scratch.sh sh -c 'cd native/ios && xcodegen generate &&
+  xcodebuild -scheme SeaReader -derivedDataPath "$SEAREADER_SCRATCH/DerivedData" \
+  -destination "platform=iOS Simulator,name=iPhone 16 Pro,OS=18.1" test'
+python3 -B native/android/check.py :app:installDebug :app:installDebugAndroidTest
 adb shell am instrument -w \
   com.matthewdailytools.seareader.test/com.matthewdailytools.seareader.LibraryTestRunner
 ```
@@ -132,7 +133,11 @@ native/macos/build-macos.sh package
 scripts/with-scratch.sh sh -c 'python3 -B native/tests/FormatFeed/multilingual_fixtures.py "$SEAREADER_SCRATCH/books"'
 ```
 
-iOS 打包和 macOS 冒烟测试会自动使用包装器。Windows 打包会把 .NET 中间产物写进单次发布专用的临时目录。现有移动端验收脚本管理各自的构建和模拟器目录。发布包及验收需要的证据应在命令退出前写入各自的保留位置。IDE 构建仍遵循 IDE 中配置的输出路径。强制终止进程或系统异常关机可能留下临时目录。
+iOS 打包和 macOS 冒烟测试会自动使用包装器。Windows 打包会把 .NET 中间产物写进单次发布专用的临时目录。移动端验收脚本管理各自的构建和模拟器目录。
+
+Android 日常检查使用 `python3 -B native/android/check.py`，默认编译 Debug 版，也接受其他 Gradle 任务，例如 `python3 -B native/android/check.py :app:lintDebug`。脚本在临时目录复制构建所需的源码和样书，Gradle 项目缓存、Kotlin 会话数据和构建产物随临时副本一起清除。Windows 上将 `python3` 换为 `python`。需要留下 APK、AAB 或报告时，请使用发布流程。
+
+发布包、验收证据、测试样书、用户书库和共享依赖缓存有各自的保留位置。IDE 构建仍遵循 IDE 中配置的输出路径。强制终止进程或系统异常关机可能留下临时目录。
 
 从 Windows 迁移时，先退出 Windows 版并复制包含 `library.sqlite` 和 `books` 的目录，再从 macOS 设置的「数据」页选择该副本。迁移会核对书籍哈希，并列出无法映射的阅读记录。
 
