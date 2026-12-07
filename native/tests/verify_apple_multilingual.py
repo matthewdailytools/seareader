@@ -27,7 +27,7 @@ def sim(*arguments):
 
 
 def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None):
-    with log.open("w") as output:
+    with log.open("w", buffering=1) as output:
         process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, text=True)
         with process.stdout as lines:
@@ -64,6 +64,14 @@ def prepare_project(work, *, direction_variants=False):
     generated.mkdir(exist_ok=True)
     shutil.copy2(samples / "manifest.json", generated)
     return ios, samples
+
+
+def installed_executable_hash(device, app):
+    installed = Path(sim("get_app_container", device, BUNDLE_ID, "app"))
+    digest = hashlib.sha256((installed / "SeaReader").read_bytes()).hexdigest()
+    if digest != hashlib.sha256((app / "SeaReader").read_bytes()).hexdigest():
+        raise RuntimeError(f"{device} installed a different executable from the candidate")
+    return digest
 
 
 def import_samples(device, app, samples):
@@ -117,12 +125,8 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
         raise RuntimeError(f"{label} did not save the three source anchors in the old library")
 
     sim("install", device, str(app))
-    installed = Path(sim("get_app_container", device, BUNDLE_ID, "app"))
-    binary = "SeaReader"
-    digest = hashlib.sha256((installed / binary).read_bytes()).hexdigest()
-    if digest != hashlib.sha256((app / binary).read_bytes()).hexdigest():
-        raise RuntimeError(f"{label} installed a different binary from the candidate")
-    if digest == hashlib.sha256((previous_app / binary).read_bytes()).hexdigest():
+    digest = installed_executable_hash(device, app)
+    if digest == hashlib.sha256((previous_app / "SeaReader").read_bytes()).hexdigest():
         raise RuntimeError("Replacement must have a different executable")
     if saved_books() != previous_positions:
         raise RuntimeError(f"{label} did not retain saved anchors across installation")
@@ -155,6 +159,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book["epubReadingLayout"] = "连续滚动"
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
+    digest = installed_executable_hash(device, app)
+    print(f"{label} installed candidate executable SHA-256 {digest}", flush=True)
     log = work / f"{device}.log"
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
