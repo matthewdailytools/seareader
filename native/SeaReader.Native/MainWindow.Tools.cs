@@ -142,14 +142,16 @@ public partial class MainWindow
     private void ScrollReaderToolsFromOwnerWheel(Point screenPoint, int delta)
     {
         var menu = ReaderToolsButton.ContextMenu;
-        if (delta == 0 || PresentationSource.FromVisual(menu) == null) return;
-        var point = menu.PointFromScreen(screenPoint);
-        // Start at the corresponding item so the native menu's ScrollViewer handles the wheel.
-        if (menu.InputHitTest(point) is UIElement item)
-            item.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta)
-            {
-                RoutedEvent = Mouse.MouseWheelEvent
-            });
+        if (delta == 0 || PresentationSource.FromVisual(menu) == null ||
+            Descendant<ScrollViewer>(menu) is not { ScrollableHeight: > 0 } scroll ||
+            !new Rect(scroll.RenderSize).Contains(scroll.PointFromScreen(screenPoint)))
+            return;
+
+        // The owner receives the native message. Route it to the menu's scrolling surface.
+        scroll.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta)
+        {
+            RoutedEvent = Mouse.MouseWheelEvent
+        });
     }
 
     private async void OnReaderToolsKeyDown(object sender, KeyEventArgs e)
