@@ -1289,6 +1289,8 @@ iOS/iPadOS 和 Android 都能导入导出 Windows v1 的 TXT 琥珀色高亮。�
 
 **VIS-01a／VIS-02a iOS/iPadOS 多语言正文跟随外观。** iPhone 16 Pro 和 iPad Pro M4 的 26.4 Release 模拟器从原生设置依次选择暖纸、清透和夜读，每次结束进程并重开后核对同一选择。分别打开阿拉伯文 TXT 与日文竖排 EPUB，验证开篇原文，并从实际阅读区截图采样对应纸色。两台设备合计十二组通过。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 
+**VIS-01a／VIS-02a iOS/iPadOS 系统外观实时切换和独立纸色。** iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 26.4 Release 模拟器从文件 URL 导入阿拉伯文 TXT 和日文竖排 EPUB，并核对哈希。阅读时切换系统深浅色，核对暖纸及夜读。选择护眼后切回系统浅色，纸色仍为护眼，改回「跟随书库」后恢复暖纸。二十项检查均核对开篇原文和实际纸色。iPad 并行首轮的 WebKit 无障碍快照超时，改为匹配包含原文的阅读页后单独复跑通过。真机待验收。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
 **VIS-01a／VIS-02a Android 多语言正文跟随外观。** Pixel 6（Android 15）和 Pixel Tablet（Android 14）Release 模拟器使用系统文件选择器导入阿拉伯文 TXT 与日文竖排 EPUB。每次选择暖纸、清透或墨色夜读后退出设置，结束应用进程并重开，核对外观选项仍被选中。两本书的开篇原文与阅读区纸色均通过检查，两台设备合计十二组。可用 `verify_android_multilingual.py --appearance-only --device both` 复跑。真机待验收。[实测记录](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
 
 **VIS-01a／VIS-02a Android 系统外观实时切换和独立纸色。** Android 15 Pixel 6 与 Android 14 Pixel Tablet 的 Release 模拟器分别经系统文件选择器导入阿拉伯文 TXT 和日文竖排 EPUB。阅读中把系统从浅色切到深色，纸色从暖纸切到夜读；在原生排版中选择护眼后，系统切回浅色仍保留护眼纸色，再切回「跟随书库」后恢复暖纸。五个阶段均核对开篇原文和实际纸色，共二十组通过。平板复跑脚本按需展开阅读工具。真机待验收。[实测记录](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)

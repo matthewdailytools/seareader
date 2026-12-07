@@ -380,6 +380,14 @@ final class MultilingualReadingTests: XCTestCase {
     }
 
     func testMultilingualReaderFollowsPersistedLibraryAppearance() throws {
+        try checkMultilingualAppearance()
+    }
+
+    func testMultilingualReaderRespondsToSystemAppearance() throws {
+        try checkMultilingualAppearance(systemTheme: true)
+    }
+
+    private func checkMultilingualAppearance(systemTheme: Bool = false) throws {
         continueAfterFailure = false
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"))
         let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: fixture))
@@ -411,6 +419,63 @@ final class MultilingualReadingTests: XCTestCase {
             return amount
         }
 
+        func openBook(_ name: String, _ format: String) throws -> Sample {
+            let sample = try XCTUnwrap(samples.first { $0.name == name })
+            tap(app.buttons["书库"].firstMatch)
+            let title = format == "TXT" ? name : sample.title
+            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, format)).firstMatch)
+            return sample
+        }
+
+        func checkPage(_ marker: String, vertical: Bool, paper: (Int, Int, Int)) throws -> Int {
+            let match = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker)
+            let text = vertical
+                ? app.webViews.containing(match).firstMatch
+                : app.textViews.matching(match).firstMatch
+            XCTAssertTrue(text.waitForExistence(timeout: 20), "Missing visible marker \(marker)")
+            XCTAssertTrue(app.frame.intersects(text.frame), "Marker is outside the reader window")
+            let deadline = Date().addingTimeInterval(18)
+            var pixels = try paperPixels(paper)
+            while pixels <= 2000 && Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+                pixels = try paperPixels(paper)
+            }
+            XCTAssertGreaterThan(pixels, 2000, "\(paper) paper is missing from the reader")
+            return pixels
+        }
+
+        if systemTheme {
+            func request(_ style: String) {
+                FileHandle.standardOutput.write(Data("APPLE_MULTILINGUAL_REQUEST_APPEARANCE \(style)\n".utf8))
+            }
+
+            func choosePaper(_ name: String) {
+                if !app.buttons["排版"].firstMatch.exists { tap(app.buttons["阅读工具"].firstMatch) }
+                tap(app.buttons["排版"].firstMatch)
+                tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "纸色")).firstMatch)
+                tap(app.buttons[name].firstMatch)
+                tap(app.buttons["完成"].firstMatch)
+            }
+
+            for (name, format) in [("ar-rtl", "TXT"), ("ja-vertical", "EPUB")] {
+                let sample = try openBook(name, format)
+                let phases: [(String, (Int, Int, Int), () -> Void)] = [
+                    ("light", (242, 240, 230), {}),
+                    ("dark", (26, 33, 31), { request("dark") }),
+                    ("sepia", (237, 222, 191), { choosePaper("护眼") }),
+                    ("sepia-in-light", (237, 222, 191), { request("light") }),
+                    ("follow-restored", (242, 240, 230), { choosePaper("跟随书库") }),
+                ]
+                for (phase, expected, action) in phases {
+                    action()
+                    let pixels = try checkPage(sample.first, vertical: format == "EPUB", paper: expected)
+                    print("APPLE_MULTILINGUAL_SYSTEM_THEME_PASS \(name).\(format.lowercased()) \(phase) pixels=\(pixels)")
+                }
+                tap(app.buttons["返回"].firstMatch)
+            }
+            return
+        }
+
         for (theme, expected) in [("暖纸书房", (242, 240, 230)), ("清透浅色", (235, 242, 247)), ("墨色夜读", (26, 33, 31))] {
             tap(app.buttons["首页"].firstMatch)
             tap(app.buttons["设置"].firstMatch)
@@ -427,20 +492,8 @@ final class MultilingualReadingTests: XCTestCase {
             XCTAssertTrue(appearance.label.contains(theme))
             tap(app.buttons["完成"].firstMatch)
             for (name, format) in [("ar-rtl", "TXT"), ("ja-vertical", "EPUB")] {
-                let sample = try XCTUnwrap(samples.first { $0.name == name })
-                tap(app.buttons["书库"].firstMatch)
-                let title = format == "TXT" ? name : sample.title
-                tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, format)).firstMatch)
-                let match = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", sample.first, sample.first)
-                let body = app.descendants(matching: .any).matching(match)
-                let visible = NSPredicate { _, _ in
-                    body.allElementsBoundByIndex.contains {
-                        [.staticText, .textView].contains($0.elementType) && app.frame.intersects($0.frame)
-                    }
-                }
-                XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: nil)], timeout: 20), .completed)
-                let pixels = try paperPixels(expected)
-                XCTAssertGreaterThan(pixels, 2000, "\(theme) paper is missing from the reader")
+                let sample = try openBook(name, format)
+                let pixels = try checkPage(sample.first, vertical: format == "EPUB", paper: expected)
                 print("APPLE_MULTILINGUAL_APPEARANCE_PASS \(name).\(format.lowercased()) \(theme) pixels=\(pixels)")
                 tap(app.buttons["返回"].firstMatch)
             }

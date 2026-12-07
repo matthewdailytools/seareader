@@ -1263,3 +1263,29 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 清透
 iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 墨色夜读 pixels=44059
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 墨色夜读 pixels=56992
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 墨色夜读 pixels=53413
+
+2026-12-07 iOS/iPadOS 26.4 Release live system appearance and independent reader paper
+python3 -B -u native/tests/verify_apple_multilingual.py --system-theme-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4
+Simulator OS appearance changed while the app remained open. Each stage checked original text and actual paper pixels. Phone completed ten checks in the original run. Tablet initially hit a WebKit AX snapshot timeout. A first-view-only query also missed the opening text in a spread. The isolated tablet rerun with the matching WebView completed all ten.
+iPhone 16 Pro imported 2 files with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt light pixels=46239
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt dark pixels=46252
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt sepia pixels=46248
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt sepia-in-light pixels=46248
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt follow-restored pixels=46239
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub light pixels=44020
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub dark pixels=44059
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub sepia pixels=44038
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub sepia-in-light pixels=44038
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub follow-restored pixels=44020
+iPad Pro 11-inch (M4) imported 2 files with matching SHA-256
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt light pixels=56046
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt dark pixels=56992
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt sepia pixels=56149
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt sepia-in-light pixels=56149
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt follow-restored pixels=56046
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub light pixels=52427
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub dark pixels=53413
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub sepia pixels=52545
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub sepia-in-light pixels=52545
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub follow-restored pixels=52427
