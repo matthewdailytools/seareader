@@ -232,7 +232,7 @@ class AndroidUI:
         )))
 
 
-def verify_cold_reopen(adb, assets, sample_names=None):
+def verify_cold_reopen(adb, assets, *, large_text=False):
     ui = AndroidUI(adb)
 
     def show_folio(marker=None, last=False):
@@ -260,10 +260,6 @@ def verify_cold_reopen(adb, assets, sample_names=None):
         return final_folio, suffix
 
     samples = json.loads((assets / "manifest.json").read_text())
-    if sample_names is not None:
-        samples = [sample for sample in samples if sample["name"] in sample_names]
-        if {sample["name"] for sample in samples} != sample_names:
-            raise RuntimeError("Missing large-text sample")
     for sample in samples:
         for kind in ("TXT", "EPUB"):
             filename = f"{sample['name']}.{kind.lower()}"
@@ -280,7 +276,7 @@ def verify_cold_reopen(adb, assets, sample_names=None):
             ui.shell("input", "text", first.split(" / ")[-1])
             ui.button("Go", "前往")
             ending = sample["last"]
-            if sample_names is None:
+            if not large_text:
                 _, last = show_folio(ending, last=True)
                 last_marker = ending
             else:
@@ -388,15 +384,13 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
             if cold_assets is not None:
-                selected = None
                 if large_text:
                     ui = AndroidUI(adb)
                     ui.shell("settings", "put", "system", "font_scale", "2.0")
                     if float(ui.shell("settings", "get", "system", "font_scale")) != 2.0:
                         raise RuntimeError("The emulator did not retain 200% system font scale")
-                    selected = {"en", "zh-hant-big5", "ar-rtl"}
                     print("System font scale 200%", flush=True)
-                verify_cold_reopen(adb, cold_assets, selected)
+                verify_cold_reopen(adb, cold_assets, large_text=large_text)
                 return
             if study_assets is not None:
                 verify_study_cards(adb, study_assets, choose_single_page=key == "tablet")
@@ -486,7 +480,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
     modes.add_argument("--large-text-only", action="store_true",
-                       help="Verify system import and cold reopen at 200%% for English, Big5, and Arabic")
+                       help="Verify all 12 system imports and cold reopens at 200%% font size")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
     modes.add_argument("--horizontal-selection-only", action="store_true",
                        help="Verify native selection and page edges in English TXT and Arabic EPUB")

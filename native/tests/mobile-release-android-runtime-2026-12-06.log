@@ -420,3 +420,20 @@ COLD PASS zh-hant-big5.txt 35 / 35 ending=繁體中文舊編碼終點。 final-p
 COLD PASS zh-hant-big5.epub 30 / 30 ending=繁體中文舊編碼終點。
 COLD PASS ar-rtl.txt 40 / 40 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 34 / 34 ending=خاتمة سجل الميناء.
+
+2026-12-07 all 12 shared books at 200% system font on Android 15 Release
+Disposable Pixel 6. All six language pairs passed system-picker import, reading to the visible closing marker, removal of Downloads source, force-stop and reopen on the same last folio.
+Release APK SHA-256 70ba6162b55d0f00d14b67f0c6d2ffa187fcecb90a9ff76c369160c26e87d11d
+System font scale 200%
+COLD PASS zh-hans.txt 34 / 34 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 29 / 29 ending=简体中文阅读终点。
+COLD PASS en.txt 46 / 46 ending=English closing marker.
+COLD PASS en.epub 40 / 40 ending=English closing marker.
+COLD PASS ko.txt 34 / 34 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 29 / 29 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 35 / 35 ending=繁體中文舊編碼終點。 final-page suffix=點。
+COLD PASS zh-hant-big5.epub 30 / 30 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 34 / 34 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 45 / 45 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 40 / 40 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 34 / 34 ending=خاتمة سجل الميناء.
