@@ -778,10 +778,7 @@ internal static class ReaderTitlebarSmoke
                 Require(scroll.VerticalOffset < .5 && !ItemFits(), "At the top of the narrow menu, the bottom action requires genuine scrolling.");
 
                 var wheelPoint = ScreenCenter(viewport);
-                const uint mouseWheel = 0x020a;
-                // Deliver the wheel through the private desktop's message queue to the owner HWND.
-                Require(PostMessage(hwnd, mouseWheel, (nint)(-120 << 16), Pack(wheelPoint)),
-                    "The private desktop queues the owner wheel message at the More viewport.");
+                SendMessage(hwnd, 0x020a, -120 << 16, Pack(wheelPoint));
                 try
                 {
                     await Wait(() => menu.IsOpen && scroll.VerticalOffset > .5, "The reader forwards a real screen-positioned wheel message into its More menu");

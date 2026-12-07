@@ -873,6 +873,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **Windows 托管桌面读区验证。** 测试窗口在 WPF 读取跟踪尺寸时提高测试所需的最大跟踪尺寸，保留 1280 DIP 的读区断言。Windows Server 2025 原生复跑通过移动排版导入和 1280 × 720、1120 × 650、400 × 370 DIP 的读区检查。任务随后在窄窗「更多」菜单的原生滚轮转发检查超时。[桌面复跑](https://github.com/matthewdailytools/seareader/actions/runs/47744828147/job/146384122712)。
 
+**Windows 窄窗更多菜单滚轮。** 托管桌面上向阅读窗口同步发送和异步投递同一坐标的滚轮消息均未滚动。失败后对同一窗口和坐标调用阅读器消息钩子，菜单偏移由 0 增至 48 DIP，再调用菜单转发可增至 96 DIP。已保留失败诊断，原生消息从窗口到钩子的路径待验收。[Windows 复跑日志](https://github.com/matthewdailytools/seareader/actions/runs/47746877728/job/146390586253)。
+
 **LIB-02／SYS-02 已读完书架排序。** iOS/iPadOS 和 Android 为「已读完」保存独立排序，尚未设置时按读完日期从近到远。「全部书籍」和其他书架使用原有排序设置。Windows v1 的 `library-finished-sort-order` 支持导入和导出，导入补齐缺项并保留已有选择。iPhone 和 iPad 18.1 模拟器各通过 14 项排序与阅读数据交换回归。Android 8.0 和 15 原生仪器回归通过。Android 14 模拟器从默认「最近读完」改为「书名」，核对「全部书籍」仍为手工排序，冷启动后「已读完」仍按书名。macOS 共享解码器读回 Android 导出的两项独立排序。真机和 Windows 应用界面往返待验收。
 
 **SYS-02 正文字号交换。** iOS/iPadOS 和 Android 支持 Windows v1 阅读外观中的 `size`。原生字号控件可选择 12 至 44，导入范围内的小数取最近整数，目标设备已设置字号时保留本机值。iPhone 和 iPad 18.1 与 Android 仪器测试覆盖 27.5 导入为 28、重复导入、保留已有字号、跳过无效值及导出。Android 14 模拟器通过文件选择器导入后冷启动，原生字号面板选中 28 sp。Android 8.0 和 15 仪器回归通过，macOS 共享解码器读回 Android 导出的 28。真机及 Windows 应用界面往返待验收。
