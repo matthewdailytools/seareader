@@ -435,10 +435,19 @@ public partial class MainWindow
         if (results.Count > 0 && SearchResults.SelectedIndex < 0) SearchResults.SelectedIndex = 0;
     }
 
-    private static int? ParseSearchPage(string input) =>
-        input.All(c => char.IsAsciiDigit(c) || c is >= '０' and <= '９') &&
-        int.TryParse(input.Normalize(NormalizationForm.FormKC), NumberStyles.None, CultureInfo.InvariantCulture, out int page) &&
-        page >= 1 ? page - 1 : null;
+    private static int? ParseSearchPage(string input) => ParsePageNumber(input) - 1;
+
+    private static int? ParsePageNumber(string input)
+    {
+        var digits = new StringBuilder(input.Length);
+        foreach (var scalar in input.EnumerateRunes())
+        {
+            if (Rune.GetUnicodeCategory(scalar) != UnicodeCategory.DecimalDigitNumber) return null;
+            digits.Append((char)('0' + (int)Rune.GetNumericValue(scalar)));
+        }
+        return int.TryParse(digits.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var page) && page > 0
+            ? page : null;
+    }
 
     private async void OnFind(object sender, RoutedEventArgs e) => await FindAsync();
     private async void OnMoreSearchResults(object sender, RoutedEventArgs e) => await SearchBookAsync(continuing: true);

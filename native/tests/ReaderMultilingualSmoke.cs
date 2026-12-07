@@ -427,6 +427,29 @@ internal static partial class ReaderStartupSpreadSmoke
                     {
                         // Exercise the first and final indexed pages repeatedly within the same reader window.
                         var finalPage = Read<int>(reader, "NavigationPageCount") - 1;
+                        var numberBox = Named<TextBox>(reader, "GoToPageBox");
+                        var searchParser = typeof(MainWindow).GetMethod("ParseSearchPage",
+                            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+                        foreach (var zero in new[] { '٠', '۰' })
+                        {
+                            await EnterPage(((char)(zero + 1)).ToString());
+                            await CheckPainted(body, marker, key, rightToLeft);
+                            var digits = string.Concat((finalPage + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                                .Select(digit => (char)(zero + (digit - '0'))));
+                            Require(searchParser.Invoke(null, [digits]) is int target && target == finalPage,
+                                $"{key} recognizes {digits} in the reader search.");
+                            await EnterPage(digits);
+                            await CheckPainted(body, last, key, rightToLeft);
+                            Console.WriteLine($"PASS {key} page dialog with {digits} displays the final printed text.");
+                        }
+
+                        async Task EnterPage(string digits)
+                        {
+                            Call(reader, "OnShowGoToPage", Named<Button>(reader, "ReaderFolio"), new RoutedEventArgs());
+                            Require(numberBox.IsVisible, $"{key} opens the numeric page dialog.");
+                            numberBox.Text = digits;
+                            await (Task)Call(reader, "SeekEnteredPageAsync")!;
+                        }
                         for (var turn = 0; turn < 4; turn++)
                         {
                             Require(await (Task<bool>)Call(reader, "SeekPageAsync", 0, false, null!)!,

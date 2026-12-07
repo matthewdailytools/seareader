@@ -269,8 +269,7 @@ public partial class MainWindow
             SetPageJumpFeedback(PageJumpWaitingMessage());
             return;
         }
-        if (!int.TryParse(GoToPageBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var page) ||
-            page < 1 || page > count)
+        if (ParsePageNumber(GoToPageBox.Text.Trim()) is not int page || page > count)
         {
             PublishPageJumpFeedback(scope.Kind == NumericPageKind.Book
                 ? "请输入全书第 1 到 {0} 页的页码。" : PageNavigationRangeTemplate(), count);
