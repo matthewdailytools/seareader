@@ -490,3 +490,11 @@ Both archives passed CRC. APK passed 16 KB zipalign, min SDK 26, target SDK 35, 
 Source abdc692147b7c2e3dd70ad2f39b2620de565d85a
 f8b2ae282f3646f9dbe1d2a6ed7aa82c6d47a8c7ca2cd73639f867191f7f1e35  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
 b1630800c0e016395939a8e17146758e4b768a4a81cbcc4027751d44e2ce271b  native/android/app/build/outputs/bundle/release/app-release.aab
+
+2026-12-07 Android 15 Pixel 6 Release Windows v1 legacy TXT positions
+Menu-selected EUC-KR and Windows-1256 were retained after reopening and exported with the canonical charset and exact UTF-16 offset. Big5-HKSCS is still omitted.
+Release APK SHA-256 26a4cb0fa2db5c768fd9f6547314663be5474e57ea76ddf8b121ed3fd2a5ba58
+Testing phone android-35
+PASS: EUC-KR selected in Layout and rendered after reopening
+PASS: windows-1256 selected in Layout and rendered after reopening
+PASS: 12 multilingual TXT and EPUB reader sessions

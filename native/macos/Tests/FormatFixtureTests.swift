@@ -136,6 +136,19 @@ struct FormatFixtureTests {
             let url = fixtures.appendingPathComponent("encoding-\(name).txt")
             let doc = try DocumentLoader.load(url: url, textEncoding: manual)
             try require(doc.textEncoding == resolved && doc.chapters.first?.text == expected, "\(name) complete text, BOM, and original CRLF")
+            if resolved == .eucKR || resolved == .windows1256 {
+                let windowsName = resolved == .eucKR ? "euc-kr" : "windows-1256"
+                let quote = String(expected.dropFirst(2))
+                let position = ReadingPosition(chapter: 0, offset: 2)
+                guard let anchor = WindowsExchangeAnchor.encode(position, document: doc, format: .txt, pdf: nil, quote: quote),
+                      let fields = try JSONSerialization.jsonObject(with: Data(anchor.utf8)) as? [String: Any] else {
+                    try require(false, "Could not encode \(windowsName) annotation")
+                    continue
+                }
+                try require(fields["encoding"] as? String == windowsName &&
+                    WindowsExchangeAnchor.resolve(anchor, document: doc, pdf: nil, quote: quote)?.position == position,
+                    "\(windowsName) round-trips a Windows v1 annotation offset")
+            }
         }
         let chineseHeadings = try ReaderPlainTextIndex.detectedContents(in: chinese)
         try require(chineseHeadings.first?.offset == 0 && chineseHeadings.first?.title == "第一章 样例", "TXT chapter title and source offset")

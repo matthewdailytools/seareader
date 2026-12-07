@@ -523,6 +523,58 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(output.annotations.first?.highlight, "amber")
     }
 
+    func testLegacyKoreanAndArabicTXTExchangePreservesAnchors() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cases: [(String, ReaderTextEncoding, [UInt8], String)] = [
+            ("euc-kr", .eucKR, [0xc7, 0xd7, 0xb1, 0xb8, 0xc0, 0xc7, 0x20, 0xbf, 0xc0, 0xb7, 0xa1, 0xb5, 0xc8,
+                              0x20, 0xb5, 0xb5, 0xbc, 0xad, 0xb0, 0xfc, 0x2e], "도서관"),
+            ("windows-1256", .windows1256, [0xce, 0xc7, 0xca, 0xe3, 0xc9, 0x20, 0xd3, 0xcc, 0xe1, 0x20,
+                                           0xc7, 0xe1, 0xe3, 0xed, 0xe4, 0xc7, 0xc1, 0x2e], "الميناء"),
+        ]
+        for (name, encoding, bytes, quote) in cases {
+            let source = root.appendingPathComponent("\(name).txt")
+            try Data(bytes).write(to: source)
+            let directory = root.appendingPathComponent(name)
+            let library = MobileLibrary(directory: directory)
+            let book = try await library.importFile(source)
+            library.update(book.id) { $0.textEncodingOverride = encoding }
+            let document = try DocumentLoader.load(url: library.url(for: book), textEncoding: encoding)
+            let body = try XCTUnwrap(document.chapters.first?.text) as NSString
+            let offset = body.range(of: quote).location
+            XCTAssertNotEqual(offset, NSNotFound)
+            let position = ReadingPosition(chapter: 0, offset: offset)
+            let raw = """
+                {"encoding":"\(name)","offset":\(offset),"lineFraction":0}
+                """
+            var input = try WindowsReadingData.decode(MobileExchange.makeExport(books: library.books, directory: directory).data)
+            input.readingPositions = [.init(bookId: book.id, position: raw, percent: nil)]
+            input.bookmarks = [.init(id: 1, bookId: book.id, position: raw, createdAt: 0)]
+            input.annotations = [.init(id: 1, bookId: book.id, position: raw, quotation: quote,
+                                       note: "Legacy note", updatedAt: 0, highlight: "amber")]
+            let plan = try MobileExchange.prepare(WindowsReadingData.decode(input.encoded()),
+                                                   books: library.books, directory: directory)
+            XCTAssertEqual(plan.unmapped, 0)
+            try library.applyExchange(plan.changes)
+            try library.applyExchange(plan.changes)
+            let reopened = MobileLibrary(directory: directory)
+            let saved = try XCTUnwrap(reopened.books.first)
+            XCTAssertEqual(saved.sourcePosition, position)
+            XCTAssertEqual(saved.marks?.map(\.offset), [offset])
+            XCTAssertEqual(saved.highlights?.map(\.quote), [quote])
+            let exported = try MobileExchange.makeExport(books: reopened.books, directory: directory)
+            XCTAssertEqual(exported.omitted, 0)
+            let data = try WindowsReadingData.decode(exported.data)
+            let resume = try XCTUnwrap(data.readingPositions.first)
+            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(resume.position.utf8)) as? [String: Any])
+            XCTAssertEqual(fields["encoding"] as? String, name)
+            XCTAssertEqual(fields["offset"] as? Int, offset)
+            XCTAssertEqual(data.bookmarks.count, 1)
+            XCTAssertEqual(data.annotations.first?.note, "Legacy note")
+        }
+    }
+
     func testCrossPageTXTExchangeFromAndroid() async throws {
         guard ProcessInfo.processInfo.environment["SEAREADER_ANDROID_CROSS_PAGE_TXT"] == "1" else {
             throw XCTSkip("Set SEAREADER_ANDROID_CROSS_PAGE_TXT and stage the Android export in the app cache.")

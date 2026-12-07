@@ -1107,3 +1107,7 @@ Release device build succeeded without signing. Both archives passed CRC and all
 Source abdc692147b7c2e3dd70ad2f39b2620de565d85a
 2a8d5b0e283906fbae6b109aa9cb01a7137843f5268c1df5f32c608f1465b156  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 be28b15b80bcf99325ec20c1be0e24168cb29fbe482bcef1151d52d6d96b965b  native/ios/build/SeaReader-unsigned.ipa
+
+2026-12-07 iPhone 16 Pro 18.1 Release testLegacyKoreanAndArabicTXTExchangePreservesAnchors passed.
+EUC-KR and Windows-1256: import twice, reopen, re-export resume, bookmark and quoted highlight with note. macOS arm64 passed 158 smoke checks including both quoted TXT anchor round trips.
+.NET 9 CodePagesEncodingProvider decoded the exact samples with canonical euc-kr (51949) and windows-1256 (1256). Big5-HKSCS resolved to Big5 (950) and substituted private-use characters in the HKSCS sample. No Windows GUI import in this run.

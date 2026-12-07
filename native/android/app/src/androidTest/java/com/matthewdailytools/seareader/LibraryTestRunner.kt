@@ -2060,8 +2060,14 @@ class LibraryTestRunner : Instrumentation() {
                     check(library.books().single { it.id == book.id }.textEncodingOverride == mode.name)
                     val export = JSONObject(ReadingExchange.export(library).bytes.toString(Charsets.UTF_8))
                     val positions = export.getJSONArray("readingPositions")
-                    check((0 until positions.length()).none { positions.getJSONObject(it).optString("bookId") == book.id }) {
-                        "Windows v1 export included a TXT anchor requiring ${mode.charsetName}"
+                    val anchor = (0 until positions.length()).map(positions::getJSONObject)
+                        .singleOrNull { it.getString("bookId") == book.id }
+                    if (mode == TextEncoding.BIG5_HKSCS) {
+                        check(anchor == null) { "Windows v1 export included a TXT anchor requiring HKSCS" }
+                    } else {
+                        val location = JSONObject(checkNotNull(anchor).getString("position"))
+                        check(location.getString("encoding") == mode.charset.name().lowercase())
+                        check(location.getInt("offset") == 0)
                     }
                 } finally {
                     runOnMainSync { reopened.finish() }
