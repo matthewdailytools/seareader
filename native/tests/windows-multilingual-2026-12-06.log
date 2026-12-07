@@ -71,3 +71,8 @@ Short Big5 and GB18030 TXT both resolved automatically to their correct encoding
 Cross-build of Windows Release app and ReaderStartupSpreadSmoke passed with zero warnings and errors.
 GitHub Actions run 47757958556 attempt 1, job 146425529532: Arabic TXT closing marker decoded correctly but timed out waiting on visible glyph geometry before the alias checks.
 Same source attempt 2, job 146427185397: all 12 shared books passed, plus Big-5, CP950 and Windows-950. For each alias the production Windows v1 importer retained the same UTF-16 anchor, and opening the native reader from that position produced the exact Big5 original.
+
+2026-12-07 Windows final indexed TXT page verification (14a59a4)
+GitHub Actions run 47759081993, job 146429091911, success.
+All six TXT books used the reader's numeric navigation after the final page count was available. Final folios: Chinese 25, English 31, Korean 31, Big5 25, Japanese 31, Arabic 31.
+Arabic TXT passed visible RTL closing glyph geometry and reopened at the same closing marker. All twelve shared books passed opening, second, closing, and reopen checks.

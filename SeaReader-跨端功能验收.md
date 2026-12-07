@@ -197,6 +197,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 同一 EPUB 的 iOS 和 Android 实际再导出文件已由 Windows 原生读取器导入。两份均重开显示英文末段，书签都解析到 Windows 第二章 UTF-16 偏移 4162，分别导入两次仍只有一条书签。同一源码的首次 Windows 回归在阿拉伯文 TXT 等待正文时超时，重跑通过十二份样书和往返。[Windows 回读](https://github.com/matthewdailytools/seareader/actions/runs/47637398407/job/146044700036)
 
+Windows 的 TXT 末页回归改用完成分页后与页码控件共用的跳转路径。托管桌面实测六份 TXT 均到达最后一个索引页，阿拉伯文第 31 页可见末段、字形排列从右向左，重开后仍见同一末段。同轮十二份共享样书全部通过。[Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/47759081993/job/146429091911)。
+
 | 正文语言 | TXT 样书 | EPUB 样书 |
 | --- | --- | --- |
 | 简体中文 | UTF-8 中文正文 | 横排中文、章节目录和原书页码 |
