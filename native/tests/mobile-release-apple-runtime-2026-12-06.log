@@ -731,3 +731,36 @@ com.matthewdailytools.seareader.share arm64 iOS 18.0 unsigned
 Matching application files: 18
 40cd297f39c3ee3db77db8828e16578688f64f727d18011c9a24dcf47a7dd372 release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 d53568575c87ed3071a1b9328f25ed58cdd7c34271b9488ad19cfb6082fa321b native/ios/build/SeaReader-unsigned.ipa
+
+2026-12-07 iPadOS 18.1 paged text cold reopen regression
+Source 2319fd43b7c66423d06dfd788a9bf51dbef8fddd
+python3 -B native/tests/verify_apple_multilingual.py --device ipad
+Testing com.apple.CoreSimulator.SimRuntime.iOS-18-1
+iPad Pro 11-inch (M4) imported 12 files with matching SHA-256
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS zh-hans.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS zh-hans.txt opening=第 1–2 页，共 10 页，第一章 晨雾 ending=第 9–10 页，共 10 页，第二章 归帆 cold-restored=第 9–10 页，共 10 页，第二章 归帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS zh-hans.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS zh-hans.epub opening=第 1–2 页，共 8 页，原书 12，第一章 晨雾 ending=第 7–8 页，共 8 页，第二章 归帆 cold-restored=第 7–8 页，共 8 页，第二章 归帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS en.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS en.txt opening=第 1–2 页，共 10 页，Chapter 1: Low Tide ending=第 9–10 页，共 10 页，Chapter 2: The Lantern cold-restored=第 9–10 页，共 10 页，Chapter 2: The Lantern
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS en.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS en.epub opening=第 1–2 页，共 8 页，原书 12，Chapter 1: Low Tide ending=第 7–8 页，共 8 页，Chapter 2: The Lantern cold-restored=第 7–8 页，共 8 页，Chapter 2: The Lantern
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS ko.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS ko.txt opening=第 1–2 页，共 10 页，제1장 새벽 안개 ending=第 9–10 页，共 10 页，제2장 돌아오는 배 cold-restored=第 9–10 页，共 10 页，제2장 돌아오는 배
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS ko.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS ko.epub opening=第 1–2 页，共 8 页，原书 12，제1장 새벽 안개 ending=第 7–8 页，共 8 页，제2장 돌아오는 배 cold-restored=第 7–8 页，共 8 页，제2장 돌아오는 배
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS zh-hant-big5.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS zh-hant-big5.txt opening=第 1–2 页，共 10 页，第一章 晨霧 ending=第 9–10 页，共 10 页，第二章 歸帆 cold-restored=第 9–10 页，共 10 页，第二章 歸帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS zh-hant-big5.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS zh-hant-big5.epub opening=第 1–2 页，共 8 页，原书 12，第一章 晨霧 ending=第 7–8 页，共 8 页，第二章 歸帆 cold-restored=第 7–8 页，共 8 页，第二章 歸帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS ja-vertical.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS ja-vertical.txt opening=第 1–2 页，共 10 页，第一章 朝の霧 ending=第 9–10 页，共 10 页，第二章 夜の灯 cold-restored=第 9–10 页，共 10 页，第二章 夜の灯
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS ja-vertical.epub opening=第 1–2 页，共 8 页，原书 12，第一章 朝の霧 ending=第 7–8 页，共 8 页，原书 23，第二章 夜の灯 cold-restored=第 7–8 页，共 8 页，原书 23，第二章 夜の灯
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS ar-rtl.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS ar-rtl.txt opening=第 1–2 页，共 10 页，الفصل الأول: ضباب الصباح ending=第 9–10 页，共 10 页，الفصل الثاني: مصباح المساء cold-restored=第 9–10 页，共 10 页，الفصل الثاني: مصباح المساء
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS ar-rtl.epub opening=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح ending=第 7–8 页，共 8 页，الفصل الثاني: مصباح المساء cold-restored=第 7–8 页，共 8 页，الفصل الثاني: مصباح المساء
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS EPUB locale=ja selected, saved, reopened, deleted, reopened
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
+iPad Pro 11-inch (M4) passed 12 reading sessions and both highlighting scenarios
