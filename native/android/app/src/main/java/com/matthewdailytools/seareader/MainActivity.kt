@@ -377,7 +377,7 @@ class MainActivity : Activity() {
         AIRY(R.string.preset_airy, ReaderFont.SERIF, 14, 40, false),
         BOLD(R.string.preset_bold, ReaderFont.SANS_SERIF, 7, 25, true);
 
-        fun key(field: String): String = if (this == CLASSIC) field else "${field}_$name"
+        fun key(field: String): String = ReaderDisplaySettings.presetKey(field, name)
     }
 
     private fun typographyPreset(): TypographyPreset =

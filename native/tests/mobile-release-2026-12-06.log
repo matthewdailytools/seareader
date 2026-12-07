@@ -81,3 +81,9 @@ INSTRUMENTATION_CODE: -1
 Removed repository-local Android Gradle state, intermediates, generated files, and compiler scratch directories. Android app/build allocated usage fell from 908 MiB to 228 MiB. The release outputs and lint reports remain available.
 All four unsigned candidates passed ZIP checks after cleanup. Android APK and AAB match the hashes in the latest Android build entry above. iOS ZIP and IPA match the cold-reopen fix build in mobile-release-apple-runtime-2026-12-06.log. Android APK still passes 16 KB file alignment.
 No physical devices available for this handoff check. Android adb reported emulators only, and devicectl found no Apple devices.
+
+2026-12-07 Android Windows v1 exchange for the active typography preset
+Android 8.0 and 15 native Release instrumentation passed on the same APK. Reader preference tests verify sans-serif plus bold in the AIRY preset, repeated import, conflicts, canonical system-ui mapping, rejection of the string form of bold, and omission of monospaced font from Windows JSON.
+assembleRelease, bundleRelease and lintRelease succeeded. Lint: 0 errors, 113 warnings. APK and AAB ZIP checks passed, APK 16 KB alignment passed.
+22106d5518d73a4014ea2760862bcc272484ad03f72fc49e59bfa3b62ffad669 native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+cb3cca194338bd6c9150047abdd523db7b40dfea911f70519c4e6049d76019a5 native/android/app/build/outputs/bundle/release/app-release.aab

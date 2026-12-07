@@ -103,6 +103,10 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
         values[FONT_SIZE_KEY]?.let { objectValue.put("size", it) }
         values["reader_brightness"]?.let { objectValue.put("brightness", it) }
         values["reader_both_edges_advance"]?.let { objectValue.put("bothPageEdgesAdvance", it) }
+        val preset = values[PRESET_LOCAL] as? String ?: "CLASSIC"
+        val font = values[presetKey("reader_font", preset)]
+        fonts.entries.firstOrNull { it.value == font }?.let { objectValue.put("font", it.key) }
+        values[presetKey("reader_bold", preset)]?.let { objectValue.put("bold", it) }
         if (objectValue.length() > 0) output.put(APPEARANCE, objectValue.toString())
         layouts.entries.firstOrNull { it.value == values[LAYOUT_LOCAL] }?.let { output.put(LAYOUT, it.key) }
     }
@@ -113,13 +117,19 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
         private const val APPEARANCE = "reading-appearance"
         private const val LAYOUT = "reading-page-layout"
         private const val LAYOUT_LOCAL = "reader_layout"
+        private const val PRESET_LOCAL = "reader_typography"
+        private val fonts = mapOf("serif" to "SERIF", "sans-serif" to "SANS_SERIF")
+
+        fun presetKey(field: String, preset: String): String =
+            if (preset == "CLASSIC") field else "${field}_$preset"
+
         private val layouts = mapOf("auto" to "AUTO", "single" to "SINGLE", "double" to "FACING")
         private val appearanceChoices = mapOf(
             "reader_paper" to ("theme" to mapOf("system" to "FOLLOW", "light" to "WARM", "cool" to "COOL",
                 "sepia" to "SEPIA", "dark" to "NIGHT")),
             "reader_line_guide" to ("lineGuide" to mapOf("off" to "OFF", "soft" to "SOFT", "strong" to "STRONG")),
             "reader_turn_motion" to ("pageTurnStyle" to mapOf("none" to "NONE", "fade" to "FADE", "paper" to "PAPER")),
-            "reader_typography" to ("typographyPreset" to mapOf("classic" to "CLASSIC", "airy" to "AIRY", "bold" to "BOLD"))
+            PRESET_LOCAL to ("typographyPreset" to mapOf("classic" to "CLASSIC", "airy" to "AIRY", "bold" to "BOLD"))
         )
 
         fun fromLocal(settings: SharedPreferences): ReaderDisplaySettings {
@@ -128,6 +138,11 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
                 for ((key, choices) in appearanceChoices) {
                     (local[key] as? String)?.takeIf(choices.second::containsValue)?.let { put(key, it) }
                 }
+                val preset = get(PRESET_LOCAL) as? String ?: "CLASSIC"
+                val fontKey = presetKey("reader_font", preset)
+                val boldKey = presetKey("reader_bold", preset)
+                (local[fontKey] as? String)?.takeIf(fonts::containsValue)?.let { put(fontKey, it) }
+                (local[boldKey] as? Boolean)?.let { put(boldKey, it) }
                 (local[LAYOUT_LOCAL] as? String)?.takeIf(layouts::containsValue)?.let { put(LAYOUT_LOCAL, it) }
                 (local[FONT_SIZE_KEY] as? Int)?.takeIf { it in fontSizes }?.let { put(FONT_SIZE_KEY, it) }
                 (local["reader_brightness"] as? Int)?.takeIf { it in 70..100 }?.let { put("reader_brightness", it) }
@@ -146,6 +161,10 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
                     val wireValue = appearance?.opt(choices.first) as? String
                     choices.second[wireValue]?.let { put(key, it) }
                 }
+                val preset = get(PRESET_LOCAL) as? String ?: "CLASSIC"
+                val font = (appearance?.opt("font") as? String)?.let { if (it == "system-ui") "sans-serif" else it }
+                fonts[font]?.let { put(presetKey("reader_font", preset), it) }
+                (appearance?.opt("bold") as? Boolean)?.let { put(presetKey("reader_bold", preset), it) }
                 if (!containsKey("reader_turn_motion")) {
                     (appearance?.opt("animatePageTurns") as? Boolean)?.let {
                         put("reader_turn_motion", if (it) "PAPER" else "NONE")

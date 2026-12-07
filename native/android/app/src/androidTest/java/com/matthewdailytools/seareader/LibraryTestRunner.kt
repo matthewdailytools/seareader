@@ -6182,7 +6182,7 @@ class LibraryTestRunner : Instrumentation() {
             Library(targetContext, name, folder).use { library ->
                 val input = JSONObject(String(ReadingExchange.export(library).bytes))
                 input.getJSONObject("preferences").put("reading-page-layout", "double").put("reading-appearance",
-                    """{"theme":"sepia","size":27.5,"brightness":74,"bothPageEdgesAdvance":true,"lineGuide":"strong","pageTurnStyle":"fade","typographyPreset":"airy","font":"serif"}""")
+                    """{"theme":"sepia","size":27.5,"brightness":74,"bothPageEdgesAdvance":true,"lineGuide":"strong","pageTurnStyle":"fade","typographyPreset":"airy","font":"sans-serif","bold":true}""")
                 val plan = ReadingExchange.prepare(input.toString().byteInputStream(), library)
                 plan.readerDisplay.mergeInto(prefs)
                 plan.readerDisplay.mergeInto(prefs)
@@ -6203,6 +6203,14 @@ class LibraryTestRunner : Instrumentation() {
                 check(prefs.getString("reader_line_guide", null) == "STRONG")
                 check(prefs.getString("reader_turn_motion", null) == "FADE")
                 check(prefs.getString("reader_typography", null) == "AIRY")
+                check(prefs.getString("reader_font_AIRY", null) == "SANS_SERIF")
+                check(prefs.getBoolean("reader_bold_AIRY", false))
+                check(!prefs.contains("reader_font") && !prefs.contains("reader_bold"))
+                val conflictingTypography = JSONObject().put("reading-appearance",
+                    """{"typographyPreset":"airy","font":"serif","bold":false}""")
+                ReaderDisplaySettings.fromExchange(conflictingTypography).mergeInto(prefs)
+                check(prefs.getString("reader_font_AIRY", null) == "SANS_SERIF")
+                check(prefs.getBoolean("reader_bold_AIRY", false))
                 val local = ReaderDisplaySettings.fromLocal(prefs)
                 val output = ReadingExchange.export(library, readerDisplay = local)
                 if (keepExchangeFixture) {
@@ -6214,13 +6222,19 @@ class LibraryTestRunner : Instrumentation() {
                 val appearance = JSONObject(wire.getString("reading-appearance"))
                 check(appearance.getInt("brightness") == 90 && !appearance.getBoolean("bothPageEdgesAdvance"))
                 check(appearance.getInt("size") == 28)
-                check(!appearance.has("font"))
+                check(appearance.getString("font") == "sans-serif" && appearance.getBoolean("bold"))
+                check(prefs.edit().putString("reader_font_AIRY", "MONOSPACED").commit())
+                val mono = JSONObject()
+                ReaderDisplaySettings.fromLocal(prefs).writeExchange(mono)
+                check(!JSONObject(mono.getString("reading-appearance")).has("font"))
             }
-            val legacy = JSONObject().put("reading-appearance", """{"animatePageTurns":false,"layout":"single"}""")
+            val legacy = JSONObject().put("reading-appearance", """{"animatePageTurns":false,"layout":"single","font":"system-ui","bold":"true"}""")
             val output = JSONObject()
             ReaderDisplaySettings.fromExchange(legacy).writeExchange(output)
             check(output.getString("reading-page-layout") == "single")
-            check(JSONObject(output.getString("reading-appearance")).getString("pageTurnStyle") == "none")
+            val legacyAppearance = JSONObject(output.getString("reading-appearance"))
+            check(legacyAppearance.getString("pageTurnStyle") == "none")
+            check(legacyAppearance.getString("font") == "sans-serif" && !legacyAppearance.has("bold"))
         } finally {
             deleteTestPreferences(prefsName)
         }
