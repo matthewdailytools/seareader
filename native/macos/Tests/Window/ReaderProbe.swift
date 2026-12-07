@@ -46,6 +46,12 @@ func inspect(_ element: AXUIElement, viewport: CGRect? = nil, depth: Int = 0) {
     }
 }
 
+func descendants(_ element: AXUIElement, depth: Int = 0) -> [AXUIElement] {
+    guard depth < 29 else { return [] }
+    let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    return [element] + children.flatMap { descendants($0, depth: depth + 1) }
+}
+
 let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
 if args[1] == "quit" {
     process.terminate()
@@ -61,7 +67,15 @@ if args[1] == "open" {
     let files = NSAppleEventDescriptor.list()
     files.insert(NSAppleEventDescriptor(fileURL: URL(fileURLWithPath: args[2])), at: 1)
     event.setParam(files, forKeyword: AEKeyword(keyDirectObject))
-    try event.sendEvent(options: [.noReply], timeout: 5)
+    do {
+        try event.sendEvent(options: [.noReply], timeout: 5)
+    } catch let error as NSError where error.domain == NSOSStatusErrorDomain && error.code == -600 {
+        // LaunchServices can see the PID before the process can receive an Apple event.
+        exit(3)
+    } catch {
+        fputs("Unable to open the fixture: \(error)\n", stderr)
+        exit(4)
+    }
     exit(0)
 }
 guard let reader = windows.first(where: { text($0, kAXIdentifierAttribute).contains("reader-AppWindow") }),
@@ -113,6 +127,24 @@ case "size":
 case "read":
     print(Int(rect.width))
     inspect(reader)
+case "markers":
+    for element in descendants(reader) {
+        let role = text(element, kAXRoleAttribute)
+        if role == kAXButtonRole {
+            let label = text(element, kAXDescriptionAttribute)
+            if label.hasPrefix("阅读位置") { print(label) }
+        } else if (role == kAXTextAreaRole || role == kAXStaticTextRole),
+                  let bounds = frame(element), rect.intersects(bounds) {
+            let value = text(element, kAXValueAttribute)
+            if !value.isEmpty { print(value) }
+        }
+    }
+case "press":
+    guard let button = descendants(reader).first(where: {
+        text($0, kAXRoleAttribute) == kAXButtonRole &&
+        (text($0, kAXDescriptionAttribute) == args[2] || text($0, kAXTitleAttribute) == args[2])
+    }) else { exit(3) }
+    guard AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else { exit(4) }
 case "close":
     guard let close = attribute(reader, kAXCloseButtonAttribute),
           AXUIElementPerformAction(close as! AXUIElement, kAXPressAction as CFString) == .success else { exit(4) }

@@ -44,7 +44,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `60a98f6`。[Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/47820761599/job/146634360723) |
-| macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。核对正文、翻页、跨章、进程退出后重开末页。 | arm64 Debug，源码 `a1a7346`。当前 arm64 Release（`d4b37be`）补验了混排按键、竖排双页重排和连续跨章。另通过 158 项原生冒烟。[macOS 窗口日志](native/macos/验收/2026-12-06/multilingual-current-macos.log) |
+| macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `b27c737`。同一日志另有当前混排和竖排专项、158 项冒烟及较早 Debug 记录。[Release 窗口日志](native/macos/验收/2026-12-06/multilingual-current-macos.log#L66) |
 | iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、目录、末段、结束进程后同页重开。 | 源码 `d3c0ae3`。其后 iPhone 与 iPad 26.4 补验了两份原文样书的实时深浅色及独立纸色。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log#L1168) |
 | Android 8.0／15 手机及 14 平板原生 Release 模拟器 | 三种环境各 12／12。核对正文、正反翻页、目录、末段及续读。Android 14 平板另以实际 AAB 拆分包验证。 | 同一 Android 源码 `234e4ed`。签名前 APK SHA-256 `ededc06a…`，AAB SHA-256 `e4f37dd1…`，模拟器运行测试签名构建。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log#L564) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log#L259) |
 

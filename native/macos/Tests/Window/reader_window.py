@@ -1,10 +1,11 @@
-"""Exercise vertical spreads, chapter handoff, and mixed reading direction on macOS.
+"""Exercise multilingual reading, vertical spreads, and chapter handoff on macOS.
 
-Pass SeaReader.app and the directory containing the selected EPUB fixtures.
+Pass SeaReader.app and the directory containing the selected book fixtures.
 Requires Accessibility permission for the terminal. Keep the test window in front.
 """
 
 import argparse
+import json
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -191,17 +192,67 @@ def mixed_direction(app, fixtures, probe, root):
                     assert first == (2, 1), first
 
 
+def multilingual(app, fixtures, probe, root):
+    def visible(reader, *, marker=None, changed=None):
+        deadline = time.monotonic() + 20
+        while True:
+            lines = reader.run("markers", wait=True)
+            folio = next((line for line in lines if line.startswith("阅读位置") and "/" in line), None)
+            if folio and folio != changed and (marker is None or any(marker in line for line in lines)):
+                return folio, lines
+            if time.monotonic() >= deadline:
+                raise AssertionError(f"Missing reader state: folio={folio}, marker={marker!r}, previous={changed!r}")
+            time.sleep(0.15)
+
+    samples = json.loads((fixtures / "manifest.json").read_text(encoding="utf-8"))
+    for sample in samples:
+        for extension in ("txt", "epub"):
+            filename = f"{sample['name']}.{extension}"
+            fixture = (fixtures / filename).resolve(strict=True)
+            home = root / filename
+            with launch(app, fixture, probe, home, "单页") as reader:
+                visible(reader, marker=sample["first"])
+                reader.run("press", "显示工具", wait=True)
+                opening, _ = visible(reader, marker=sample["first"])
+                reader.run("press", "下一页", wait=True)
+                next_folio, _ = visible(reader, changed=opening)
+                reader.run("press", "上一页")
+                returned, _ = visible(reader, marker=sample["first"], changed=next_folio)
+                assert returned == opening, (filename, opening, returned)
+                found = {}
+                for _ in range(100):
+                    folio, lines = visible(reader)
+                    for marker in (sample["second"], sample["last"]):
+                        if marker not in found and any(marker in line for line in lines):
+                            found[marker] = folio
+                    if len(found) == 2:
+                        break
+                    reader.run("press", "下一页")
+                    visible(reader, changed=folio)
+                assert len(found) == 2, (filename, found)
+                ending = found[sample["last"]]
+                reader.run("close")
+            with launch(app, fixture, probe, home, "单页") as reader:
+                reopened, _ = visible(reader, marker=sample["last"])
+                assert reopened == ending, (filename, ending, reopened)
+            print(f"PASS {filename} opening={opening} next={next_folio} second={found[sample['second']]} "
+                  f"ending={ending} reopened={reopened}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("fixtures", type=Path)
-    parser.add_argument("--case", choices=("spreads", "continuous", "both", "mixed-direction"), default="both")
+    parser.add_argument("--case", choices=("spreads", "continuous", "both", "mixed-direction", "multilingual"), default="both")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="seareader-reader-") as directory:
         root = Path(directory)
         probe = root / "probe"
         source = Path(__file__).with_name("ReaderProbe.swift")
         subprocess.run(["xcrun", "swiftc", source, "-o", probe], check=True)
+        if args.case == "multilingual":
+            multilingual(args.app, args.fixtures, probe, root)
+            return
         if args.case == "mixed-direction":
             mixed_direction(args.app, args.fixtures, probe, root)
             return
