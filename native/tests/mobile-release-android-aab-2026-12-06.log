@@ -483,3 +483,14 @@ THEME ACCESSIBILITY PASS ja-vertical.epub sepia-in-light paper=9174/10200
 THEME ACCESSIBILITY PASS ja-vertical.epub follow-restored paper=9174/10200
 INSTRUMENTATION_CODE: -1
 The test APK fell back from incremental to streamed installation successfully.
+
+=== Android 15 AAB large TXT regression after the viewport fix, 2026-12-08 ===
+Checkout af3400d. Production source includes 444619c.
+Command: python3 -B native/tests/verify_android_multilingual.py --device phone --large-txt-import-only --bundle release/android/81859e1d4990-5d9c040f9182/SeaReader-Android-unsigned.aab --bundletool <local bundletool 1.17.2 launcher>
+Release AAB SHA-256 5d9c040f9182a34f26cfc2b4c3b0882a13ff4c7736f955dc504e2f76e0c5bb20
+bundletool validate, build-apks, get-device-spec, extract-apks and install-apks passed.
+Testing phone android-35
+INSTALLED_SPLIT base-master_2.apk a69d5ded936df02615241ecad7f2dee4beb105a39f4f6a99765f2a187fd89135
+INSTALLED_SPLIT base-arm64_v8a.apk f709dcc6d924b88db5edb260f0dd06a6b429dd870dfa6749c649b6485a7b9f9c
+INSTALLED_SPLIT base-xxhdpi.apk d4b875bee875d0a0f8f559ab050f475d39b80a2fad17f2b82cdd4d4dc5d82261
+LARGE TXT IMPORT PASS 14680085 bytes 1 / 17560 → 17560 / 17560 → 1 / 17560; cold reopen 17560 / 17560

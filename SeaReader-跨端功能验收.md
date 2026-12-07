@@ -1779,3 +1779,5 @@ Android 15 Pixel 6 模拟器用 `444619c` 的 Release 复跑简体中文、英�
 ### Android 当前 Release 候选包与清理流程（2026-12-08）
 
 从含大 TXT 正文修复的 `12bc1e9` 构建 Android 0.1.0 的未签名 APK 和 AAB。Release lint 通过。两个归档均通过 ZIP 完整性和 SHA-256 核对，APK 哈希与 Android 15 多语言冷启动测试使用的包一致。新增 `python3 -B native/android/check.py --package-release`，在隔离的临时工程里构建，只保留校验后的两个候选包和 SHA-256 清单。当前候选目录为 `release/android/81859e1d4990-5d9c040f9182/`，候选包留在本地工作区。正式签名和分发另行验收。
+
+Android 15 Pixel 6 模拟器另用 bundletool 1.17.2 验证该 AAB，安装临时签名的基础、ARM64 和 xxhdpi 三个拆分包。三个设备侧哈希均与生成的拆分包相同。约 14 MiB 的中英混排 TXT 从系统文件选择器导入后，开篇繁体正文可见，经目录跳到第 17,560 页并返回第 1 页。删除下载原件并结束应用后，新进程仍能从书库恢复第 17,560 页和末段正文。[AAB 实测日志](native/tests/mobile-release-android-aab-2026-12-06.log)
