@@ -1223,3 +1223,14 @@ iPhone 16 Pro APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=en selected, saved, r
 iPhone 16 Pro passed 12 reading sessions and both highlighting scenarios
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_HIGHLIGHT_PASS TXT locale=ja selected, saved, reopened, deleted, reopened
 iPad Pro 11-inch (M4) passed 12 reading sessions and both highlighting scenarios
+
+2026-12-07 iOS/iPadOS 18.1 general native Release regression with loopback feed
+Source 196a2e2bb5af2859bdef2f6da754a08d737e4b24. One Release build with testability enabled, separate disposable iPhone 16 Pro and iPad Pro M4 simulators.
+phone: 145 passed, 2 skipped, zero failures.
+SeaReaderTests.MobileExchangeTests testCrossPageTXTExchangeFromAndroid] : Test skipped - Set SEAREADER_ANDROID_CROSS_PAGE_TXT and stage the Android export in the app cache.
+SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample] : Test skipped - The KindleGen hybrid sample is optional.
+tablet: 144 passed, 3 skipped, zero failures.
+SeaReaderTests.MobileExchangeTests testCrossPageTXTExchangeFromAndroid] : Test skipped - Set SEAREADER_ANDROID_CROSS_PAGE_TXT and stage the Android export in the app cache.
+SeaReaderTests.MobileLibraryTests testNativeHybridKindleGenSample] : Test skipped - The KindleGen hybrid sample is optional.
+SeaReaderTests.MobileVerticalPaginationTests testMeasuredVerticalLeafPaintKeepsItsTopMarginWithUprightDigits] : Test skipped - The iPad spread is verified in the app.
+Host feed recorded 4 HTTP 206 responses across the range validation cases.
