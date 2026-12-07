@@ -1669,3 +1669,9 @@ Android 8.0 Pixel 2 的 Release APK 另通过四份原文方向回归，覆盖�
 ### Android 15 当前原生通用回归（2026-12-08）
 
 使用含竖排换纸色修复的 Release APK，在 Pixel 6 模拟器运行通用仪器测试。首轮竖排链接色断言仍查找旧的内联值。更新后同时检查 CSS 颜色变量及链接规则。复跑通过，覆盖书库文件识别与去重、垂直排版和书内链接、固定页缩放、原文锚点、阅读设置、标注、PDF／CBZ／AZW4 OCR、RSS／OPDS 解析以及阅读目标和重读轮次。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### FMT-01／FMT-02／RD-04 Apple 当前 Release 多语言全矩阵（2026-12-08）
+
+iPhone 16 Pro 与 iPad Pro M4 在 iOS 18.1 模拟器运行当前 SwiftUI Release，生产源码最近变更为 `aebed02`。依次用系统文件 URL 导入六语种十二份 TXT／EPUB，逐本核对入库文件 SHA-256、开篇、跳到第二章、末段以及结束进程后恢复的末页。两种设备各 12／12 通过。另在 iPhone 英语界面与 iPad 日语界面各运行 TXT 和 EPUB 高亮用例，四项均通过触屏选字、保存、重开、删除和再次重开。
+
+首轮双设备运行中，iPhone 全部通过，iPad 在 XCTest 开始前遇到 CoreSimulator 的 POSIX 57 文件交接中断。加入有限重试后，单独复跑 iPad 全部通过，每本书仍校验实际入库字节。实体设备使用 Files、系统分享和读屏的测试继续待验收。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
