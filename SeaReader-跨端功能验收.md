@@ -1695,3 +1695,7 @@ iPhone 16 Pro 与 iPad Pro M4 在 iOS 18.1 模拟器运行当前 SwiftUI Release
 ### FMT-02b／RD-01 Android 14 平板当前 Release 日文横竖混排（2026-12-08）
 
 Pixel Tablet Release 实测六项通过。两本书脊从左到右的竖排 EPUB 分别使用左右两种竖排列序，均核对注音、直排数字、触屏选字后首次点页缘关闭选区及后续翻页。另用横排开篇和竖排开篇的两本混排 EPUB，在单页和双页各验证页面左右边缘及相反手势按当前章节方向前进和返回，原跨页恢复正确。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### RD-02／SYS-01 iPhone 当前 Release 最大辅助字号续读（2026-12-08）
+
+iPhone 16 Pro 在 iOS 18.1 模拟器开启系统最大辅助字号，系统文件 URL 导入六语种十二份 TXT／EPUB，逐本核对 SHA-256、开篇、第二章、末段及结束进程后恢复同一末页，12／12 通过。繁体 Big5 TXT 恢复第 19／19 页，日文竖排 EPUB 恢复第 16／16 页并显示原书第 23 页标记，阿拉伯文 TXT／EPUB 分别恢复第 24／24 和第 20／20 页。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
