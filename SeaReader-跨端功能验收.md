@@ -871,6 +871,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **SYS-02 Windows 回读移动端排版。** 原生阅读器将 Windows v1 文件中明确给出的通用字体和加粗用于当前预设，已有 Windows 完整预设优先，未提供的字段沿用该预设默认值。Windows Release 与原生桌面测试程序已在 macOS 交叉编译通过，六项设置加载用例覆盖加粗开关、缺省字段、完整预设优先与旧版文件。Windows Server 2025 托管原生桌面已用 v1 JSON 样本从生产导入路径恢复无衬线和常规字重，并在阅读器内检查设置及后续预设保存。两轮均通过排版导入及预设保存检查。两轮整套桌面回归均在后续的 1280 DIP 安静阅读布局检查超时，读区实测为 1044 × 720 DIP。[首轮日志](https://github.com/matthewdailytools/seareader/actions/runs/47742459990/job/146376578929) · [复跑日志](https://github.com/matthewdailytools/seareader/actions/runs/47742459990/job/146378165731)。
 
+**Windows 托管桌面读区验证。** 测试窗口在 WPF 读取跟踪尺寸时提高测试所需的最大跟踪尺寸，保留 1280 DIP 的读区断言。Windows Server 2025 原生复跑通过移动排版导入和 1280 × 720、1120 × 650、400 × 370 DIP 的读区检查。任务随后在窄窗「更多」菜单的原生滚轮转发检查超时。[桌面复跑](https://github.com/matthewdailytools/seareader/actions/runs/47744828147/job/146384122712)。
+
 **LIB-02／SYS-02 已读完书架排序。** iOS/iPadOS 和 Android 为「已读完」保存独立排序，尚未设置时按读完日期从近到远。「全部书籍」和其他书架使用原有排序设置。Windows v1 的 `library-finished-sort-order` 支持导入和导出，导入补齐缺项并保留已有选择。iPhone 和 iPad 18.1 模拟器各通过 14 项排序与阅读数据交换回归。Android 8.0 和 15 原生仪器回归通过。Android 14 模拟器从默认「最近读完」改为「书名」，核对「全部书籍」仍为手工排序，冷启动后「已读完」仍按书名。macOS 共享解码器读回 Android 导出的两项独立排序。真机和 Windows 应用界面往返待验收。
 
 **SYS-02 正文字号交换。** iOS/iPadOS 和 Android 支持 Windows v1 阅读外观中的 `size`。原生字号控件可选择 12 至 44，导入范围内的小数取最近整数，目标设备已设置字号时保留本机值。iPhone 和 iPad 18.1 与 Android 仪器测试覆盖 27.5 导入为 28、重复导入、保留已有字号、跳过无效值及导出。Android 14 模拟器通过文件选择器导入后冷启动，原生字号面板选中 28 sp。Android 8.0 和 15 仪器回归通过，macOS 共享解码器读回 Android 导出的 28。真机及 Windows 应用界面往返待验收。
