@@ -1632,3 +1632,32 @@ iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 墨色夜读 pixels=
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ar-rtl.txt 墨色夜读 pixels=56941
 iPhone 16 Pro APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 墨色夜读 pixels=44097
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_APPEARANCE_PASS ja-vertical.epub 墨色夜读 pixels=53530
+
+
+=== Current Release live appearance and independent reader paper, 2026-12-08 ===
+Checkout 1b21648; application source last changed at aebed02. Runtime iOS 26.4 (23E244).
+Command: python3 -B native/tests/verify_apple_multilingual.py --system-theme-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4
+iPad Pro 11-inch (M4) imported 2 files with matching SHA-256
+iPad Pro 11-inch (M4) installed candidate executable SHA-256 afb175fc6de5b131787ee74c6e9db8660fa01c7e2d353ca5ce812aa2f35f78b9
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt light pixels=56046
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt dark pixels=56992
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt sepia pixels=56149
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt sepia-in-light pixels=56149
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt follow-restored pixels=56046
+iPhone 16 Pro imported 2 files with matching SHA-256
+iPhone 16 Pro installed candidate executable SHA-256 afb175fc6de5b131787ee74c6e9db8660fa01c7e2d353ca5ce812aa2f35f78b9
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub light pixels=52427
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub dark pixels=53413
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub sepia pixels=52545
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub sepia-in-light pixels=52545
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt light pixels=46239
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt dark pixels=46252
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub follow-restored pixels=52427
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt sepia pixels=46248
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt sepia-in-light pixels=46248
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ar-rtl.txt follow-restored pixels=46239
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub light pixels=44020
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub dark pixels=44059
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub sepia pixels=44038
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub sepia-in-light pixels=44038
+iPhone 16 Pro APPLE_MULTILINGUAL_SYSTEM_THEME_PASS ja-vertical.epub follow-restored pixels=44020

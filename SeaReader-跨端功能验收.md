@@ -1635,3 +1635,7 @@ Android 15 手机与 Android 14 平板的 Release 原生仪器回归通过，覆
 iPhone 16 Pro、iPad Pro M4（iOS 18.1）、Pixel 6（Android 15）、Pixel Tablet（Android 14）和 Pixel 2（Android 8.0）在 Release 模拟器中各通过六项。用系统文件选择器导入日文竖排 EPUB 和阿拉伯文 TXT，逐一设置暖纸书房、清透浅色、墨色夜读。每次结束进程并重新启动，核对所选书库外观已保存，再打开两本书核对开篇原文和跟随书库外观的纸色。Apple 还核对日文竖排正文的可访问性节点。两端纸色均按各自的主题色值采样实测截图。
 
 Android 首轮在系统文件选择器停留。测试改为优先点按文件整行，并对旧版选择器提供文件名回退。Android 15、14 和 8.0 均复测通过。Apple 可执行文件对应生产源码 `aebed02`，Android APK 对应生产源码 `94071d6`。五种运行环境合计 30 项。结果见 [Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) 和 [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)。实体设备待测。
+
+### VIS-02a 当前 iOS／iPadOS 系统外观与独立纸色（2026-12-08）
+
+从 `1b21648` 构建 Release 候选，安装至 iOS 26.4（23E244）的 iPhone 16 Pro 和 iPad Pro M4。两端导入阿拉伯文 TXT 和日文竖排 EPUB 并核对样书与安装可执行文件的 SHA-256。两本书各核对五个阶段。系统浅色时显示暖纸，在阅读器前台切到系统深色显示夜读，手动选护眼后恢复系统浅色仍保留护眼，选择跟随书库后恢复暖纸。两端共 20 项通过，每项均核对开篇原文和实际截图纸色。实体设备待测。[Release 实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
