@@ -40,3 +40,39 @@ PASS: ja-vertical.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, r
 PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 5/9, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 4/6, rendered ending and returned to source, Arabic line 2119.0..2420.0 of 2420px, OS-injected RTL with trace [0@524,760 0ms handled=true; 2@826,760 60ms handled=true; 2@1128,760 107ms handled=true; 2@1431,760 133ms handled=true; 2@1733,760 159ms handled=true; 1@2036,760 185ms handled=true]
 PASS: 12 multilingual TXT and EPUB reader sessions
+
+2026-12-07 refreshed mobile Release candidates from 106a4dd1880de71d0ffd2f478c7629ff98cce6bb
+iOS generic device Release built from regenerated project, app and share extension unsigned. ZIP and IPA integrity and file identity passed.
+com.matthewdailytools.seareader 0.1.0 1 arm64 18.0 ['en', 'ja', 'zh-Hans']
+com.matthewdailytools.seareader.share 0.1.0 1 arm64 18.0 ['en', 'ja', 'zh-Hans']
+Document content types: 10
+Matching application files: 18
+f1c997bc7d968a54819c44875322fb9bd304b0e1ff8f5c8d9e9ec5b0f658187d release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+f91cb7352fe085ce455d5e9e49f1d5d112ce32b0f4c35ba4f04dc9f6a4e0f89f native/ios/build/SeaReader-unsigned.ipa
+Android assembleRelease, bundleRelease and lintRelease succeeded. Lint: 0 errors, 113 warnings. APK and AAB are unsigned, pass ZIP integrity; APK passes zipalign -c -P 16 4. Application ID com.matthewdailytools.seareader, API 26 minimum and API 35 target.
+9ca1bb829ea70bb891be98ef34666a5aab89666b1c89f79e0754c9ca2f959634 native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+819affee47cca500a9a872c885ea4c46a87e74a75fd852286bc7501232e70424 native/android/app/build/outputs/bundle/release/app-release.aab
+Bundletool 1.17.2 validated the AAB and created splits with a disposable QA certificate. Each installed split matched its local hash, passed 16 KB alignment and the installed app was not debuggable.
+The first API 35 instrumentation run timed out opening the selection in ja-vertical-lr-ltr.epub; the same AAB passed the isolated rerun. A preceding attempt stopped before installation because the local Bundletool classpath lacked Kotlin.
+Testing phone android-35
+INSTALLED_SPLIT base-master_2.apk 78608c86221664f58644c0b74610b307812ccfcc10cf09019aa481238eaedbd5
+INSTALLED_SPLIT base-arm64_v8a.apk 4873ab9bc7d86646b634874342274a3393569d22d70acf637d6ce9d676d35d32
+INSTALLED_SPLIT base-xxhdpi.apk 0779fc2164f0b5eed3584c1e0f04f14aa892751ac175529b5f8b0082c353c4a8
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-mixed-default.epub chapter direction matched both page edges, horizontal 1→2→1 of 12, vertical 6→7→6 of 12
+PASS: ja-mixed-vertical-first.epub chapter direction matched both page edges, vertical 1→2→1 of 12, horizontal 8→9→8 of 12
+PASS: 4 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+Testing tablet android-34
+INSTALLED_SPLIT base-master_2.apk 78608c86221664f58644c0b74610b307812ccfcc10cf09019aa481238eaedbd5
+INSTALLED_SPLIT base-arm64_v8a.apk 4873ab9bc7d86646b634874342274a3393569d22d70acf637d6ce9d676d35d32
+INSTALLED_SPLIT base-xhdpi.apk c0deba0b914b0af6c91275475b5b43d6ab4f7802951afe67e50db66b9fa8d3d3
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-mixed-default.epub chapter direction matched both page edges, horizontal 1→2→1 of 5, vertical 4→5→4 of 5
+PASS: facing ja-mixed-default.epub chapter direction matched both page edges, horizontal 1–2→3–4→1–2 of 10, vertical 6–7→8–9→6–7 of 10
+PASS: ja-mixed-vertical-first.epub chapter direction matched both page edges, vertical 1→2→1 of 5, horizontal 3→4→3 of 5
+PASS: facing ja-mixed-vertical-first.epub chapter direction matched both page edges, vertical 1–2→3–4→1–2 of 10, horizontal 6–7→8–9→6–7 of 10
+PASS: 6 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
