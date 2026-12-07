@@ -1229,3 +1229,15 @@ COLD PASS ja-vertical.txt 14 / 14 ending=日本語の読み終わり。
 COLD PASS ja-vertical.epub 14 / 14 ending=日本語の読み終わり。
 COLD PASS ar-rtl.txt 17 / 17 ending=خاتمة سجل الميناء.
 COLD PASS ar-rtl.epub 14 / 14 ending=خاتمة سجل الميناء.
+
+=== Android Release system import of single-line and multiline 14 MiB TXT, 2026-12-08 ===
+Checkout cf17fc4 with the two-fixture import flow.
+Command: python3 -B native/tests/verify_android_multilingual.py --device <phone|api26> --large-txt-import-only --apk release/android/81859e1d4990-5d9c040f9182/SeaReader-Android-unsigned.apk
+Release APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9
+Both fixtures require visible Traditional Chinese opening text, the original ending marker, return to opening and cold reopen at the same last folio after deleting the Downloads source. The multiline fixture uses the chapter list. The true single-line fixture uses the page picker.
+Testing phone android-35
+LARGE TXT IMPORT PASS large-txt-harbor.txt 14680085 bytes 1 / 17560 → 17560 / 17560 → 1 / 17560; cold reopen 17560 / 17560
+LARGE TXT IMPORT PASS large-txt-single-line.txt 14680011 bytes 1 / 17560 → 17560 / 17560 → 1 / 17560; cold reopen 17560 / 17560
+Testing api26 android-26
+LARGE TXT IMPORT PASS large-txt-harbor.txt 14680085 bytes 1 / 25755 → 25755 / 25755 → 1 / 25755; cold reopen 25755 / 25755
+LARGE TXT IMPORT PASS large-txt-single-line.txt 14680011 bytes 1 / 25755 → 25755 / 25755 → 1 / 25755; cold reopen 25755 / 25755

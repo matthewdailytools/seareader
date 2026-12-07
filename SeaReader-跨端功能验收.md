@@ -1785,3 +1785,7 @@ Android 15 Pixel 6 模拟器另用 bundletool 1.17.2 验证该 AAB，安装临�
 ### VIS-03／SYS-02 iPadOS 18.1 最大辅助字号多语言复验（2026-12-08）
 
 iPad Pro 11 英寸（M4）Release 模拟器设为系统最大辅助字号，通过系统文件 URL 导入 12 份样书，逐份比对入库文件 SHA-256。简体中文、英语、韩文、繁体中文、日文和阿拉伯文的 TXT、EPUB 全部通过界面章节跳转及冷启动复验。繁体 Big5 TXT 恢复第 11／11 页，日文竖排 EPUB 恢复第 7–8／8 页及原书页码 23，阿拉伯文 TXT 和 EPUB 分别恢复第 11／11 和第 7–8／8 页，末段正文均可见。这补齐了最低支持版本 iPad 在最大辅助字号下的样书覆盖。实体设备签名和验收仍待进行。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### FMT-01a Android Release 单行大 TXT 界面实测（2026-12-08）
+
+Android 15 Pixel 6 和 Android 8.0 Pixel 2 模拟器复跑 `--large-txt-import-only`，在原分行样书之外新增 14,680,011 字节的单行 UTF-8 中英混排 TXT。两台设备各通过系统文件选择器导入两本书，开篇繁体中文可见。分行版本用目录跳到末章，单行版本输入最后一页页码，核对末字并返回第 1 页。删除下载原件并结束应用后，新进程从书库分别恢复到 Android 15 的第 17,560 页和 Android 8.0 的第 25,755 页。四组均通过。单行样书在临时目录生成。首屏耗时和实体设备另待验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

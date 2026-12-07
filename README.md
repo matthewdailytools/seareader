@@ -45,7 +45,7 @@ Android 可用 `--large-txt-index-only` 复验两份约 14 MiB TXT 的前六页�
 
 Android 可用 `--measured-txt-only` 复验原生 TXT 阅读界面的缩略图、字号重排、尾页跳转和返回原位。该用例另记录一份 14 MiB 合成文本的实际行高分页引擎耗时。
 
-Android 可用 `--device api26 --large-txt-import-only` 通过系统文件选择器导入约 14 MiB 的中英混排 TXT，核对目录跳转、返回第 1 页及删除下载原件后的末页续读。用 `--device phone` 可在 Android 15 模拟器复跑。
+Android 可用 `--device api26 --large-txt-import-only` 通过系统文件选择器导入两份约 14 MiB 的中英混排 TXT。分行样书通过目录跳到末章，单行样书按页码跳到末页，两份均核对返回第 1 页及删除下载原件后的末页续读。用 `--device phone` 可在 Android 15 模拟器复跑。
 
 已安装 Android 35 的 Google APIs 16 KB 页大小镜像（`google_apis_ps16k`）时，可传入 `--device phone16k`。脚本先核对模拟器实际报告的页大小为 16,384 字节，再安装候选包并执行所选验收。
 

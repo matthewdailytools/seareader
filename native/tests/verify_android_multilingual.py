@@ -262,49 +262,73 @@ class AndroidUI:
             label == title or (label.startswith(title) and kind in label) for label in self.labels(node)
         )))
 
+    def go_to_page(self, progress, page):
+        self.tap(progress)
+        field = self.wait_for(lambda node: node.get("class") == "android.widget.EditText")
+        self.tap(field)
+        current = field.get("text", "")
+        if current.isdecimal():
+            self.shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(current)))
+        self.shell("input", "text", page)
+        self.button("Go", "前往")
 
-def verify_large_txt_import(adb, work):
+
+def verify_large_txt_import(adb, work, *, single_line=False):
     ui = AndroidUI(adb)
-    source = work / "large-txt-harbor.txt"
-    line = "Harbor lanterns guide the ferry. 潮來潮往，港灣的燈照著岸邊。\n".encode()
+    source = work / ("large-txt-single-line.txt" if single_line else "large-txt-harbor.txt")
+    line = "Harbor lanterns guide the ferry. 潮來潮往，港灣的燈照著岸邊。"
+    unit = (line + (" " if single_line else "\n")).encode()
+    ending = "終" if single_line else "Harbor final marker."
     with source.open("wb") as book:
-        book.write(b"Chapter 1: Harbor entrance\n")
-        book.write(line * (14 * 1024 * 1024 // len(line)))
-        book.write(b"\nChapter 2: Harbor departure\nHarbor final marker.\n")
+        if not single_line:
+            book.write(b"Chapter 1: Harbor entrance\n")
+        book.write(unit * (14 * 1024 * 1024 // len(unit)))
+        if not single_line:
+            book.write(b"\nChapter 2: Harbor departure\n")
+        book.write(ending.encode())
+        if not single_line:
+            book.write(b"\n")
 
     def reader_text(marker):
         return ui.wait_for(lambda node: node.get("package") == APP and marker in node.get("text", ""))
 
-    def folio(match_page):
+    def folio_node(match_page):
         def match(node):
             found = re.match(r"^(\d+) / (\d+)(?:\n|$)", node.get("text", ""))
             return found and node.get("package") == APP and match_page(*map(int, found.groups()))
 
-        return ui.wait_for(match).get("text").splitlines()[0]
+        return ui.wait_for(match)
 
-    def jump_to_last_chapter():
-        control = ui.wait_for(lambda node: any(
-            label in ("Contents", "目录") or label.startswith(("Reading Tools", "阅读工具"))
-            for label in ui.labels(node)
-        ))
-        ui.tap(control)
-        if not any(label in ("Contents", "目录") for label in ui.labels(control)):
-            ui.button("Contents", "目录")
-        ui.button("Chapter 2: Harbor departure")
-        reader_text("Harbor final marker.")
-        return folio(lambda page, total: page == total and total > 1000)
+    def show_folio(match_page):
+        return folio_node(match_page).get("text").splitlines()[0]
+
+    def jump_to_last_page():
+        if single_line:
+            progress = folio_node(lambda page, total: page == 1 and total > 1000)
+            ui.go_to_page(progress, progress.get("text").splitlines()[0].split(" / ")[1])
+        else:
+            control = ui.wait_for(lambda node: any(
+                label in ("Contents", "目录") or label.startswith(("Reading Tools", "阅读工具"))
+                for label in ui.labels(node)
+            ))
+            ui.tap(control)
+            if not any(label in ("Contents", "目录") for label in ui.labels(control)):
+                ui.button("Contents", "目录")
+            ui.button("Chapter 2: Harbor departure")
+        reader_text(ending)
+        return show_folio(lambda page, total: page == total and total > 1000)
 
     imported = ui.import_book(source)
     ui.open_book(source.stem, "TXT")
     reader_text("潮來潮往，港灣的燈照著岸邊。")
-    first = folio(lambda page, total: page == 1 and total > 1000)
-    last = jump_to_last_chapter()
+    first = show_folio(lambda page, total: page == 1 and total > 1000)
+    last = jump_to_last_page()
     ui.button("Return to Previous Location", "返回原位")
     reader_text("潮來潮往，港灣的燈照著岸邊。")
-    restored = folio(lambda page, total: page == 1 and total > 1000)
+    restored = show_folio(lambda page, total: page == 1 and total > 1000)
     if restored != first or last.split(" / ")[1] != first.split(" / ")[1]:
         raise RuntimeError(f"Large TXT folios changed: {first} → {last} → {restored}")
-    if jump_to_last_chapter() != last:
+    if jump_to_last_page() != last:
         raise RuntimeError("Large TXT navigation did not return to the same last page")
     pid = ui.shell("pidof", APP)
     ui.shell("rm", imported)
@@ -315,12 +339,13 @@ def verify_large_txt_import(adb, work):
     ui.launch()
     ui.button("Library", "书库")
     ui.open_book(source.stem, "TXT")
-    reader_text("Harbor final marker.")
-    reopened = folio(lambda page, total: page == total and total > 1000)
+    reader_text(ending)
+    reopened = show_folio(lambda page, total: page == total and total > 1000)
     new_pid = ui.shell("pidof", APP)
     if reopened != last or not new_pid or new_pid == pid:
         raise RuntimeError(f"Large TXT cold reopen changed process {pid} → {new_pid} or folio {last} → {reopened}")
-    print(f"LARGE TXT IMPORT PASS {source.stat().st_size} bytes {first} → {last} → {restored}; "
+    ui.shell("am", "force-stop", APP)
+    print(f"LARGE TXT IMPORT PASS {source.name} {source.stat().st_size} bytes {first} → {last} → {restored}; "
           f"cold reopen {reopened}", flush=True)
 
 
@@ -493,14 +518,7 @@ def verify_cold_reopen(adb, assets, *, large_text=False, replacement=None):
         path = ui.import_book(assets / filename)
         ui.open_book(title, kind)
         progress, first = show_folio(sample["first"])
-        ui.tap(progress)
-        field = ui.wait_for(lambda node: node.get("class") == "android.widget.EditText")
-        ui.tap(field)
-        current = field.get("text", "")
-        if current.isdecimal():
-            ui.shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(current)))
-        ui.shell("input", "text", first.split(" / ")[-1])
-        ui.button("Go", "前往")
+        ui.go_to_page(progress, first.split(" / ")[-1])
         ending = sample["last"]
         if not large_text:
             _, last = show_folio(ending, last=True)
@@ -659,6 +677,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if large_txt_import_only:
                 verify_large_txt_import(adb, work)
+                verify_large_txt_import(adb, work, single_line=True)
                 return
             if measured_txt_only:
                 output = instrument(adb, "-e", "measured_txt_only", "true")
@@ -816,7 +835,7 @@ def main():
     modes.add_argument("--measured-txt-only", action="store_true",
                        help="Verify native TXT page layout, resizing, navigation and measured pagination")
     modes.add_argument("--large-txt-import-only", action="store_true",
-                       help="Import a 14 MiB TXT via Files and verify chapter navigation and cold reopen")
+                       help="Import two 14 MiB TXT samples via Files and verify navigation and cold reopen")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
     modes.add_argument("--vertical-reflow-only", action="store_true",
                        help="Verify vertical EPUB pagination, exact text anchors and window narrowing")
