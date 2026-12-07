@@ -315,6 +315,7 @@ class LibraryTestRunner : Instrumentation() {
             verifyShelfArrivals()
             verifyLibrarySort()
             verifyEPUBBookFlowExchange(folder)
+            verifyImportedEPUBFlowInReader()
             verifyReadingExchange(name, folder)
             verifyEPUBHighlightImport(name, folder)
             verifyHighlightSchemaUpgrade(folder)
@@ -1213,6 +1214,7 @@ class LibraryTestRunner : Instrumentation() {
     private fun withResumedTestBook(name: String, data: ByteArray, guide: String, layout: ReaderLayout? = null,
                                     highlightedText: String? = null, legacyPagination: Boolean = false,
                                     restoreLegacyTextViewport: Boolean = false,
+                                    prepare: (Library, Book) -> Unit = { _, _ -> },
                                     verify: (Activity) -> Unit) {
         val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
         val guideKey = "reader_line_guide"
@@ -1223,6 +1225,7 @@ class LibraryTestRunner : Instrumentation() {
         val library = Library(targetContext)
         val book = library.importBook(name, data.inputStream())
         try {
+            prepare(library, book)
             if (legacyPagination) {
                 library.writableDatabase.execSQL("UPDATE books SET keep_vertical_runs = 0 WHERE id = ?", arrayOf(book.id))
             }
@@ -6457,6 +6460,64 @@ class LibraryTestRunner : Instrumentation() {
             library.applyExchange(conflict.changes)
             val exported = JSONObject(String(ReadingExchange.export(library).bytes)).getJSONObject("preferences")
             check(exported.getString(key) == "scroll" && !exported.has(fixedKey))
+        }
+    }
+
+    private fun verifyImportedEPUBFlowInReader() {
+        val filename = "Imported Flow QA.epub"
+        var bookId = ""
+        withResumedTestBook(filename, uniqueEpubFixture("mobile-epub-multipage.epub"), "OFF",
+            layout = ReaderLayout.AUTO, prepare = { library, book ->
+                bookId = book.id
+                val transfer = JSONObject(String(ReadingExchange.export(library).bytes))
+                transfer.getJSONObject("preferences").put("reader-book:${book.id}:reading-mode", "scroll")
+                val plan = ReadingExchange.prepare(transfer.toString().byteInputStream(), library)
+                library.applyExchange(plan.changes)
+            }) { activity ->
+            val list = waitForReaderView(activity, "continuous list for imported EPUB") { view ->
+                (view as? android.widget.ListView)?.takeIf { it.count > 2 && it.childCount > 0 }
+            }
+            val bounds = Rect()
+            var initialRow = 0
+            var initialOffset = 0
+            runOnMainSync {
+                check(list.getGlobalVisibleRect(bounds))
+                initialRow = list.firstVisiblePosition
+                initialOffset = list.getChildAt(0).top
+            }
+            val x = bounds.centerX()
+            val bottom = bounds.top + bounds.height() * 3 / 4
+            val top = bounds.top + bounds.height() / 4
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                uiAutomation.executeShellCommand("input swipe $x $bottom $x $top 350")
+            ).use { it.readBytes() }
+            waitForReaderView(activity, "EPUB list moved after a vertical swipe") { view ->
+                if (view === list && (list.firstVisiblePosition > initialRow ||
+                        list.getChildAt(0)?.top?.let { it < initialOffset } == true)) true else null
+            }
+
+            runOnMainSync { activity.finish() }
+            waitForIdleSync()
+            val resumed = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                waitForReaderView(resumed, "continuous EPUB after reopening") { view ->
+                    (view as? android.widget.ListView)?.takeIf { it.count > 2 && it.childCount > 0 }
+                }
+                clickMultilingualControl(resumed, R.string.reading_tools)
+                clickMultilingualControl(resumed, R.string.layout)
+                chooseVisibleReaderOption(resumed.getString(R.string.reading_layout))
+                chooseVisibleReaderOption(resumed.getString(R.string.single_page))
+                multilingualFolio(resumed)
+                Library(targetContext).use { library ->
+                    check(library.books().first { it.id == bookId }.readingLayoutOverride == ReaderLayout.SINGLE.name)
+                }
+                check(targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+                    .getString("reader_layout", null) == ReaderLayout.AUTO.name)
+            } finally {
+                runOnMainSync { resumed.finish() }
+                waitForIdleSync()
+            }
         }
     }
 

@@ -663,3 +663,7 @@ Rebuilt Release APK matched the tested hash. Release AAB SHA-256 a0b64d656e8a6bc
 General native instrumentation passed (INSTRUMENTATION_CODE: -1). Imported scroll for reflowable EPUB, preserved it after conflicting page import, re-exported scroll, and ignored the flow override on the fixed EPUB.
 Tested and rebuilt unsigned APK SHA-256 7ee60bc1be659dde15fc37fee5534d43e474907d8a3b62416d527a756850fa1e
 Rebuilt AAB SHA-256 0f2b526dfb32a6b331cdbb901b2222c141c9d5fe06b80a5f478fc07ee698d2fa. Both archives passed ZIP CRC; APK passed 16 KB zipalign. Release lint 0 errors, 113 warnings.
+
+2026-12-07 Android 15 Pixel 6 Release imported EPUB flow in the native reader
+Same candidate APK SHA-256 7ee60bc1be659dde15fc37fee5534d43e474907d8a3b62416d527a756850fa1e. General native instrumentation passed (INSTRUMENTATION_CODE: -1).
+verifyImportedEPUBFlowInReader applied scroll through the real transfer parser, opened the original reflowable EPUB in a native scrolling list despite global Auto, and injected a vertical swipe. Reopening the reader preserved continuous mode. Changing to Single Page through the reader Layout dialog persisted the per-book override while global Auto stayed unchanged.
