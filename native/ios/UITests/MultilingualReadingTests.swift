@@ -647,6 +647,16 @@ final class MultilingualReadingTests: XCTestCase {
 
         let app = XCUIApplication()
         let facing = UIDevice.current.userInterfaceIdiom == .pad
+        if splitOnly, #available(iOS 26, *) {
+            let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+            settings.launch()
+            let multitasking = settings.buttons["com.apple.settings.multitaskingAndGestures"].firstMatch
+            XCTAssertTrue(multitasking.waitForExistence(timeout: 15), settings.debugDescription)
+            multitasking.tap()
+            let windowed = settings.buttons["com.apple.settings.multitaskingAndGestures.windowedApps"].firstMatch
+            XCTAssertTrue(windowed.waitForExistence(timeout: 15), settings.debugDescription)
+            if !windowed.isSelected { windowed.tap() }
+        }
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
                                "-mobileReaderLayout", facing ? "双页" : "单页",
                                "-readerPaper", "暖纸书房"]
@@ -674,7 +684,7 @@ final class MultilingualReadingTests: XCTestCase {
             let match = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker)
             let texts = app.descendants(matching: .any).matching(match)
             let visible = NSPredicate { _, _ in
-                let window = app.frame
+                let window = app.windows.firstMatch.frame
                 return texts.allElementsBoundByIndex.contains {
                     ($0.elementType == .textView || (!textViewOnly && $0.elementType == .staticText)) &&
                         !$0.frame.isEmpty && window.intersects($0.frame)
@@ -761,10 +771,33 @@ final class MultilingualReadingTests: XCTestCase {
             }
 
             waitForMarker(marker)
-            chooseMultitasking("分屏浏览")
             let safariIcon = home.icons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Safari")).firstMatch
-            XCTAssertTrue(safariIcon.waitForExistence(timeout: 15), home.debugDescription)
-            safariIcon.tap()
+            if #available(iOS 26, *) {
+                let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+                    .withOffset(CGVector(dx: 0, dy: -3))
+                bottom.press(forDuration: 0.05,
+                             thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.89)),
+                             withVelocity: .slow, thenHoldForDuration: 0.25)
+                XCTAssertTrue(safariIcon.waitForExistence(timeout: 10), home.debugDescription)
+                safariIcon.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                    .press(forDuration: 0.4,
+                           thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)),
+                           withVelocity: .slow, thenHoldForDuration: 0.8)
+                if app.frame.width >= width - 100 {
+                    let window = safari.windows.firstMatch
+                    XCTAssertTrue(window.waitForExistence(timeout: 10), safari.debugDescription)
+                    window.coordinate(withNormalizedOffset: .zero)
+                        .withOffset(CGVector(dx: 42, dy: 40)).press(forDuration: 0.7)
+                    let tile = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@", "Left and Right", "左右")
+                    let safariTile = safari.buttons.matching(tile).firstMatch
+                    if safariTile.exists { safariTile.tap() }
+                    else { tap(home.buttons.matching(tile).firstMatch) }
+                }
+            } else {
+                chooseMultitasking("分屏浏览")
+                XCTAssertTrue(safariIcon.waitForExistence(timeout: 15), home.debugDescription)
+                safariIcon.tap()
+            }
             waitForWidth { $0 > 0 && $0 < width - 100 }
             XCTAssertTrue(safari.exists)
             let splitWidth = app.frame.width
@@ -772,9 +805,23 @@ final class MultilingualReadingTests: XCTestCase {
             // A TXT heading can be the last line of the narrower page. Match the body, not the folio.
             if filename.hasSuffix(".txt") { waitForMarker(chapter, textViewOnly: true) }
             else { waitForMarker(marker) }
-            chooseMultitasking("全屏幕")
+            if #available(iOS 26, *) {
+                let zoom = NSPredicate(format: "label IN %@", ["Zoom", "缩放", "Full Screen", "全屏幕", "全屏"])
+                app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: 42, dy: 40)).tap()
+                let visibleZoom = app.buttons.matching(zoom).firstMatch
+                if visibleZoom.exists {
+                    visibleZoom.tap()
+                } else {
+                    tap(home.buttons.matching(zoom).firstMatch)
+                }
+                safari.terminate()
+            } else {
+                chooseMultitasking("全屏幕")
+            }
             waitForWidth { abs($0 - width) < 2 }
             _ = waitForStatus { $0.contains(chapter) && totalPages($0) != nil }
+            if #available(iOS 26, *) { XCTAssertTrue(progress.isHittable) }
             waitForMarker(marker)
             print("APPLE_MULTILINGUAL_SPLIT_PASS \(filename) width=\(Int(width))/\(Int(splitWidth))/\(Int(app.frame.width))")
         }

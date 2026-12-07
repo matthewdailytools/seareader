@@ -1968,3 +1968,14 @@ SYSTEM SHARE PASS ja-vertical.epub 1d6ca4b49021d79690b7455c53c5ce75d1ece2a5df282
 SYSTEM SHARE PASS ar-rtl.epub 1155074611f3aea5f1ee7836069bdf007ced30c7fdd2dd618fed30018b98dc27
 App Group inbox empty.
 Temporary simulators, test host sources, sample copies and build directories were removed.
+
+=== Current iPadOS Release native window arrangement, 2026-12-08 ===
+Checkout 93309ea with iPadOS 26 window arrangement automation; Apple application production source c672400.
+Used --system-split-only on disposable iPad Pro 11-inch (M4) simulators. Both fixtures were imported with matching SHA-256.
+The original 18.1-only interaction could not locate the Split View button on 26.4. The 26.4 path uses Windowed Apps, Safari from the Dock and the system Left and Right menu when Safari opens as a floating window. Visibility uses the actual reader window bounds.
+iPadOS 26.4 installed candidate executable SHA-256 705e2edfbe825e1ac252f065bf00022e0d24e30ed3bb8353e6961d74c58a9a44
+APPLE_MULTILINGUAL_SPLIT_PASS ja-vertical.epub width=834/412/834
+APPLE_MULTILINGUAL_SPLIT_PASS ar-rtl.txt width=834/412/834
+iPadOS 18.1 installed candidate executable SHA-256 9f0a79b6a82cdd182dc70bc10a4e3642e663df94ed577d7e54500ddb016e8856
+APPLE_MULTILINGUAL_SPLIT_PASS ja-vertical.epub width=834/504/834
+APPLE_MULTILINGUAL_SPLIT_PASS ar-rtl.txt width=834/504/834

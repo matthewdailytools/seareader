@@ -1811,3 +1811,7 @@ Android 15 Pixel 6 和 Android 8.0 Pixel 2 模拟器使用含大 TXT 修复的 R
 ### LIB-01b Android 当前 Release 并发导入与缺失原件恢复（2026-12-08）
 
 Android 8.0 Pixel 2 和 Android 15 Pixel 6 模拟器在当前 Release APK 上各执行两阶段原生测试。先让两个独立书库实例同时读完同一份 TXT，核对只建立一条记录，再保存阅读位置、收藏、带注书签和高亮。移除书库中的私有原件后，通过两个实例并发重导改名后的相同文件。两端均恢复逐字节一致的原件，两个调用返回同一条书目记录，阅读数据保留，重开书库仍可读取。损坏输入也验证不会遗留部分文件。可通过 `--import-integrity-only` 单独复跑。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### RD-02／SYS-01 iPadOS 26.4 系统并排窗口与全屏往返（2026-12-08）
+
+当前 Release 在 iPad Pro 11 英寸 M4 模拟器的窗口化 App 模式下，从程序坞调出 Safari，并使用系统左右排列。SeaReader 从 834 pt 缩到 412 pt，再恢复到 834 pt。日文竖排 EPUB 和阿拉伯文 RTL TXT 均保持第二章位置，通过可见正文及进度核对。测试使用阅读器窗口的实际边界，适配其位于屏幕右侧时的正文坐标。iPadOS 18.1 的同两份样书另复验原生分屏，宽度为 834→504→834 pt。真机多任务操作仍待验收。[Apple 系统操作说明](https://support.apple.com/zh-cn/125309) · [Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
