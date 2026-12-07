@@ -983,3 +983,37 @@ iPad Pro 11-inch (M4) persisted big5 and source anchor {'chapter': 0, 'offset': 
 2026-12-07 Apple restore and re-export of actual Android UTF-32 file
 iPhone 16 Pro iOS 18.1 and iPad Pro 11-inch M5 iPadOS 26.4. Each passed 15 exchange tests, with one unrelated optional Android cross-page fixture test skipped.
 The same Android Release v1 export used by Windows is now shared from Tests/ExchangeFixtures. Imported twice and reopened the native library. Exact UTF-32LE original, resume anchor, bookmark, highlight, quotation and note passed. Apple re-export retained canonical utf-32, UTF-16 offset 4 and amber highlight color.
+
+2026-12-07 current iOS and iPadOS 26.4 Release maximum accessibility text size
+Source cbc6fa9. Disposable iPhone 16 Pro and iPad Pro 11-inch M4. Per device all six English, Big5 Traditional Chinese and Arabic TXT/EPUB imports matched source hashes and passed opening, chapter navigation, final page and cold reopen.
+python3 -B -u native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --large-text-only
+iPhone 16 Pro content size accessibility-extra-extra-extra-large
+iPad Pro 11-inch (M4) content size accessibility-extra-extra-extra-large
+iPhone 16 Pro imported 6 files with matching SHA-256
+iPad Pro 11-inch (M4) imported 6 files with matching SHA-256
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS en.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_CHAPTER_PASS en.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS en.txt opening=第 1–2 页，共 11 页，Chapter 1: Low Tide ending=第 11 页，共 11 页，Chapter 2: The Lantern cold-restored=第 11 页，共 11 页，Chapter 2: The Lantern
+iPhone 16 Pro APPLE_MULTILINGUAL_PASS en.txt opening=第 1 页，共 19 页，Chapter 1: Low Tide ending=第 19 页，共 19 页，Chapter 2: The Lantern cold-restored=第 19 页，共 19 页，Chapter 2: The Lantern
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS en.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_CHAPTER_PASS en.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS en.epub opening=第 1–2 页，共 8 页，原书 12，Chapter 1: Low Tide ending=第 7–8 页，共 8 页，Chapter 2: The Lantern cold-restored=第 7–8 页，共 8 页，Chapter 2: The Lantern
+iPhone 16 Pro APPLE_MULTILINGUAL_PASS en.epub opening=第 1 页，共 16 页，原书 12，Chapter 1: Low Tide ending=第 16 页，共 16 页，Chapter 2: The Lantern cold-restored=第 16 页，共 16 页，Chapter 2: The Lantern
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS zh-hant-big5.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_CHAPTER_PASS zh-hant-big5.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS zh-hant-big5.txt opening=第 1–2 页，共 11 页，第一章 晨霧 ending=第 11 页，共 11 页，第二章 歸帆 cold-restored=第 11 页，共 11 页，第二章 歸帆
+iPhone 16 Pro APPLE_MULTILINGUAL_PASS zh-hant-big5.txt opening=第 1 页，共 19 页，第一章 晨霧 ending=第 19 页，共 19 页，第二章 歸帆 cold-restored=第 19 页，共 19 页，第二章 歸帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS zh-hant-big5.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_CHAPTER_PASS zh-hant-big5.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS zh-hant-big5.epub opening=第 1–2 页，共 8 页，原书 12，第一章 晨霧 ending=第 7–8 页，共 8 页，第二章 歸帆 cold-restored=第 7–8 页，共 8 页，第二章 歸帆
+iPhone 16 Pro APPLE_MULTILINGUAL_PASS zh-hant-big5.epub opening=第 1 页，共 14 页，原书 12，第一章 晨霧 ending=第 14 页，共 14 页，第二章 歸帆 cold-restored=第 14 页，共 14 页，第二章 歸帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS ar-rtl.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_CHAPTER_PASS ar-rtl.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS ar-rtl.txt opening=第 1–2 页，共 11 页，الفصل الأول: ضباب الصباح ending=第 11 页，共 11 页，الفصل الثاني: مصباح المساء cold-restored=第 11 页，共 11 页，الفصل الثاني: مصباح المساء
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_CHAPTER_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_PASS ar-rtl.txt opening=第 1 页，共 24 页，الفصل الأول: ضباب الصباح ending=第 24 页，共 24 页，الفصل الثاني: مصباح المساء cold-restored=第 24 页，共 24 页，الفصل الثاني: مصباح المساء
+iPhone 16 Pro APPLE_MULTILINGUAL_CHAPTER_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PASS ar-rtl.epub opening=第 1–2 页，共 8 页，原书 12，الفصل الأول: ضباب الصباح ending=第 7–8 页，共 8 页，الفصل الثاني: مصباح المساء cold-restored=第 7–8 页，共 8 页，الفصل الثاني: مصباح المساء
+iPad Pro 11-inch (M4) passed 6 reading sessions at maximum accessibility text size
+iPhone 16 Pro APPLE_MULTILINGUAL_PASS ar-rtl.epub opening=第 1 页，共 20 页，原书 12，الفصل الأول: ضباب الصباح ending=第 20 页，共 20 页，الفصل الثاني: مصباح المساء cold-restored=第 20 页，共 20 页，الفصل الثاني: مصباح المساء
+iPhone 16 Pro passed 6 reading sessions at maximum accessibility text size
