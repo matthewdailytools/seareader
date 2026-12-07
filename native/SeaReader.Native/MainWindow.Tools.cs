@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -10,6 +11,8 @@ namespace SeaReader.Native;
 public partial class MainWindow
 {
     private Popup? readerPageTurnMenu;
+    private ReaderToolsSubclass? readerToolsSubclass;
+    private nint readerToolsOwner;
 
     private async Task OpenDownloadedBookAsync(string id)
     {
@@ -58,6 +61,12 @@ public partial class MainWindow
     {
         hoverTimer.Stop();
         ResetReaderWheelGestures();
+        if (readerGestureSource is { IsDisposed: false } source)
+        {
+            readerToolsSubclass ??= RouteReaderToolsOwnerMessage;
+            if (SetWindowSubclass(source.Handle, readerToolsSubclass, 1, 0))
+                readerToolsOwner = source.Handle;
+        }
         UpdateReaderClosePointerRouting();
         PrepareReaderPageTurnMenu();
         ReaderToolsButton.LayoutUpdated += OnReaderToolsAnchorLayoutUpdated;
@@ -105,6 +114,11 @@ public partial class MainWindow
     private void OnReaderToolsClosed(object sender, RoutedEventArgs e)
     {
         ReaderToolsButton.LayoutUpdated -= OnReaderToolsAnchorLayoutUpdated;
+        if (readerToolsOwner != 0 && readerToolsSubclass is { } callback)
+        {
+            RemoveWindowSubclass(readerToolsOwner, callback, 1);
+            readerToolsOwner = 0;
+        }
         readerPageTurnMenu = null;
         UpdateReaderClosePointerRouting();
         if (hoverVisible) RestartHoverTimer();
@@ -138,6 +152,31 @@ public partial class MainWindow
         var y = Math.Clamp(item.Y, insetY, Math.Max(insetY, targetSize.Height - insetY - popupSize.Height));
         return [new CustomPopupPlacement(new Point(x, y), PopupPrimaryAxis.None)];
     }
+
+    // WPF menu input can consume the owner's wheel message before its HwndSource hooks run.
+    private nint RouteReaderToolsOwnerMessage(nint window, uint message, nint wParam, nint lParam, nuint id, nuint data)
+    {
+        if (message is MouseWheelMessage or HorizontalMouseWheelMessage && ReaderToolsButton.ContextMenu.IsOpen)
+        {
+            var handled = false;
+            var result = OnReaderGestureMessage(window, (int)message, wParam, lParam, ref handled);
+            if (handled) return result;
+        }
+        return DefSubclassProc(window, message, wParam, lParam);
+    }
+
+    private delegate nint ReaderToolsSubclass(nint window, uint message, nint wParam, nint lParam, nuint id, nuint data);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowSubclass(nint window, ReaderToolsSubclass callback, nuint id, nuint data);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RemoveWindowSubclass(nint window, ReaderToolsSubclass callback, nuint id);
+
+    [DllImport("comctl32.dll")]
+    private static extern nint DefSubclassProc(nint window, uint message, nint wParam, nint lParam);
 
     private void ScrollReaderToolsFromOwnerWheel(Point screenPoint, int delta)
     {
