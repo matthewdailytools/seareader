@@ -80,6 +80,9 @@ internal data class ShelfDisplaySettings(
     }
 }
 
+private val epubFlowExchange = mapOf("auto" to ReaderLayout.AUTO, "page" to ReaderLayout.SINGLE,
+    "scroll" to ReaderLayout.CONTINUOUS)
+
 internal data class ReaderDisplaySettings(private val values: Map<String, Any>) {
     fun mergeInto(settings: SharedPreferences) {
         val editor = settings.edit()
@@ -110,14 +113,18 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
         values[presetKey("reader_bold", preset)]?.let { objectValue.put("bold", it) }
         if (objectValue.length() > 0) output.put(APPEARANCE, objectValue.toString())
         layouts.entries.firstOrNull { it.value == values[LAYOUT_LOCAL] }?.let { output.put(LAYOUT, it.key) }
+        epubFlowExchange.entries.firstOrNull { it.value.name == values[EPUB_LAYOUT_KEY] }
+            ?.let { output.put(EPUB_LAYOUT, it.key) }
     }
 
     companion object {
         const val FONT_SIZE_KEY = "size"
+        const val EPUB_LAYOUT_KEY = "reader_epub_default_layout"
         val fontSizes = 12..44
         private const val APPEARANCE = "reading-appearance"
         private const val LAYOUT = "reading-page-layout"
         private const val LAYOUT_LOCAL = "reader_layout"
+        private const val EPUB_LAYOUT = "epub-reading-mode"
         private const val PRESET_LOCAL = "reader_typography"
         private val fonts = mapOf("serif" to "SERIF", "sans-serif" to "SANS_SERIF")
 
@@ -147,6 +154,8 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
                 (local[fontKey] as? String)?.takeIf(fonts::containsValue)?.let { put(fontKey, it) }
                 (local[boldKey] as? Boolean)?.let { put(boldKey, it) }
                 (local[LAYOUT_LOCAL] as? String)?.takeIf(layouts::containsValue)?.let { put(LAYOUT_LOCAL, it) }
+                (local[EPUB_LAYOUT_KEY] as? String)?.takeIf { stored -> epubFlowExchange.values.any { it.name == stored } }
+                    ?.let { put(EPUB_LAYOUT_KEY, it) }
                 (local[FONT_SIZE_KEY] as? Int)?.takeIf { it in fontSizes }?.let { put(FONT_SIZE_KEY, it) }
                 (local["reader_brightness"] as? Int)?.takeIf { it in 70..100 }?.let { put("reader_brightness", it) }
                 (local["reader_both_edges_advance"] as? Boolean)?.let { put("reader_both_edges_advance", it) }
@@ -160,6 +169,7 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
             return ReaderDisplaySettings(buildMap {
                 val layout = (input.opt(LAYOUT) ?: appearance?.opt("layout")) as? String
                 layouts[layout]?.let { put(LAYOUT_LOCAL, it) }
+                epubFlowExchange[input.opt(EPUB_LAYOUT) as? String]?.let { put(EPUB_LAYOUT_KEY, it.name) }
                 for ((key, choices) in appearanceChoices) {
                     val wireValue = appearance?.opt(choices.first) as? String
                     choices.second[wireValue]?.let { put(key, it) }
@@ -199,9 +209,6 @@ internal object ReadingExchange {
 
     private val firstDay = LocalDate.of(1, 1, 1)
     private val lastDayNumber = LocalDate.of(9999, 12, 31).toEpochDay() - firstDay.toEpochDay()
-
-    private val epubFlowExchange = mapOf("auto" to ReaderLayout.AUTO, "page" to ReaderLayout.SINGLE,
-        "scroll" to ReaderLayout.CONTINUOUS)
 
     data class Round(val id: String, val started: Long, val finished: Long?)
 

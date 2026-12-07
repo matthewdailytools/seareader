@@ -739,3 +739,12 @@ Testing tablet android-34
 PASS: reader display default, preference, modal focus and shelf release
 INSTRUMENTATION_CODE: -1
 Harness exit code 0. Test checks the native window flag, not physical sleep timing.
+
+2026-12-08 Android 15 Release, installed with isolated application ID on the existing download QA simulator.
+The disposable phone and tablet AVDs could not start because the host could not reserve 7372.8 MB for userdata; they were removed by the harness.
+The normal Release APK built successfully, SHA-256 6d422040c856ece8a95a6eea5b97b3b605c70fd48ac593ee61f4556911b950b8.
+The isolated Release APK SHA-256 was 07f5151648c20b0254451afc03e2c587e80e797ce998f6e1a23afe2b52948efd.
+Instrumentation -e epub_default_only true:
+PASS: imported EPUB default opened continuous reading and preserved the default after a per-book override
+INSTRUMENTATION_CODE: -1
+The isolated app, runner, and build directory were removed.

@@ -169,9 +169,13 @@ class MainActivity : Activity() {
         } else 0
     private fun preferredReaderLayout(): ReaderLayout {
         val bookPreference = current?.readingLayoutOverride ?: previewResume?.readingLayoutOverride
-        val stored = bookPreference ?: preferences.getString("reader_layout", null)
+        val stored = bookPreference ?: epubDefaultLayout(document) ?: preferences.getString("reader_layout", null)
         return ReaderLayout.entries.find { it.name == stored } ?: ReaderLayout.AUTO
     }
+
+    private fun epubDefaultLayout(doc: NativeDocument?): String? =
+        if (doc is Epub && doc.fixedSheets.isEmpty()) preferences.getString(ReaderDisplaySettings.EPUB_LAYOUT_KEY, null)
+        else null
 
     private fun effectiveEpubFlow(doc: NativeDocument, index: Int): EpubReadingFlow? {
         if (doc !is Epub || !doc.hasAuthoredReadingFlow || !doc.isReflowable(index)) return null
@@ -7169,7 +7173,8 @@ class MainActivity : Activity() {
                 val fixedViewport = captureFixedViewport()
                 val continuous = captureContinuousViewport()
                 val selection = layouts[index]
-                if (followsBook || doc is Epub && doc.fixedSheets.isEmpty() && current?.readingLayoutOverride != null) {
+                if (followsBook || epubDefaultLayout(doc) != null ||
+                    doc is Epub && doc.fixedSheets.isEmpty() && current?.readingLayoutOverride != null) {
                     val book = current
                     if (book != null) {
                         runCatching { library.setReadingLayout(book.id, selection) }.onFailure {

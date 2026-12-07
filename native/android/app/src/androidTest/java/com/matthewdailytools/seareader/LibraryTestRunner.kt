@@ -53,6 +53,7 @@ import java.util.zip.ZipOutputStream
 
 class LibraryTestRunner : Instrumentation() {
     private var readingDisplayOnly = false
+    private var epubDefaultOnly = false
     private var resumeAccessibilityOnly = false
     private var largeTextOnly = false
     private var measuredTextOnly = false
@@ -117,6 +118,7 @@ class LibraryTestRunner : Instrumentation() {
         requireFolioKeyboard = arguments?.getString("require_folio_keyboard") == "true"
         readingGuideOnly = arguments?.getString("reading_guide_only") == "true"
         readingDisplayOnly = arguments?.getString("reading_display_only") == "true"
+        epubDefaultOnly = arguments?.getString("epub_default_only") == "true"
         epubLinkAccessibilityOnly = arguments?.getString("epub_link_accessibility_only") == "true"
         fixedPageAccessibilityOnly = arguments?.getString("fixed_page_accessibility_only") == "true"
         fixedPublicationAccessibilityOnly = arguments?.getString("fixed_publication_accessibility_only") == "true"
@@ -219,13 +221,16 @@ class LibraryTestRunner : Instrumentation() {
             })
             return
         }
-        if (readingDisplayOnly || readingGuideOnly || epubLinkAccessibilityOnly || fixedPageAccessibilityOnly || fixedPublicationAccessibilityOnly || fixedAuthoredSpreadsOnly ||
+        if (epubDefaultOnly || readingDisplayOnly || readingGuideOnly || epubLinkAccessibilityOnly || fixedPageAccessibilityOnly || fixedPublicationAccessibilityOnly || fixedAuthoredSpreadsOnly ||
             libraryDropOnly) {
             val result = runCatching {
                 if (libraryDropOnly) {
                     check(android.os.Build.VERSION.SDK_INT >= 29)
                     verifyLibraryDrop()
                     "PASS: native drag imported the PDF and TXT, deduplicated the renamed copy and reported the damaged EPUB"
+                } else if (epubDefaultOnly) {
+                    verifyImportedEPUBDefaultInReader()
+                    "PASS: imported EPUB default opened continuous reading and preserved the default after a per-book override"
                 } else if (readingDisplayOnly) {
                     verifyReadingDisplay()
                     "PASS: reader display default, preference, modal focus and shelf release"
@@ -321,6 +326,7 @@ class LibraryTestRunner : Instrumentation() {
             verifyLibrarySort()
             verifyEPUBBookFlowExchange(folder)
             verifyImportedEPUBFlowInReader()
+            verifyImportedEPUBDefaultInReader()
             verifyReadingExchange(name, folder)
             verifyEPUBHighlightImport(name, folder)
             verifyHighlightSchemaUpgrade(folder)
@@ -6528,6 +6534,41 @@ class LibraryTestRunner : Instrumentation() {
             library.applyExchange(conflict.changes)
             val exported = JSONObject(String(ReadingExchange.export(library).bytes)).getJSONObject("preferences")
             check(exported.getString(key) == "scroll" && !exported.has(fixedKey))
+        }
+    }
+
+    private fun verifyImportedEPUBDefaultInReader() {
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val key = ReaderDisplaySettings.EPUB_LAYOUT_KEY
+        val previous = settings.getString(key, null)
+        try {
+            settings.edit().remove(key).commit()
+            val wireKey = "epub-reading-mode"
+            ReaderDisplaySettings.fromExchange(JSONObject().put(wireKey, "scroll")).mergeInto(settings)
+            ReaderDisplaySettings.fromExchange(JSONObject().put(wireKey, "page")).mergeInto(settings)
+            val exported = JSONObject()
+            ReaderDisplaySettings.fromLocal(settings).writeExchange(exported)
+            check(exported.getString(wireKey) == "scroll")
+            var importedId = ""
+            withResumedTestBook("Imported Default QA.epub", uniqueEpubFixture("mobile-epub-multipage.epub"),
+                "OFF", ReaderLayout.SINGLE, prepare = { _, book -> importedId = book.id }) { activity ->
+                waitForReaderView(activity, "continuous layout from EPUB default") { view ->
+                    (view as? android.widget.ListView)?.takeIf { it.count > 2 && it.childCount > 0 }
+                }
+                clickMultilingualControl(activity, R.string.reading_tools)
+                clickMultilingualControl(activity, R.string.layout)
+                chooseVisibleReaderOption(activity.getString(R.string.reading_layout))
+                chooseVisibleReaderOption(activity.getString(R.string.single_page))
+                multilingualFolio(activity, 1)
+                check(settings.getString(key, null) == ReaderLayout.CONTINUOUS.name)
+                check(settings.getString("reader_layout", null) == ReaderLayout.SINGLE.name)
+                Library(targetContext).use { library ->
+                    val book = library.books().single { it.id == importedId }
+                    check(book.readingLayoutOverride == ReaderLayout.SINGLE.name)
+                }
+            }
+        } finally {
+            settings.edit().putString(key, previous).commit()
         }
     }
 

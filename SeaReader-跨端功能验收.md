@@ -1587,3 +1587,7 @@ Android 15 分行样本完整索引中位数由 161 ms 增至 176 ms，单轮最
 ### RD-03 iOS／iPadOS 阅读时暂缓熄屏（2026-12-08）
 
 原生排版面板顶部提供「暂缓熄屏（最多 10 分钟）」，默认关闭。开启后，返回前台阅读、翻页或开始正文滚动会续期；离开正文、打开面板或退到后台时释放该阅读窗口的请求。iPhone 16 Pro 和 iPad Pro M4 的 iOS／iPadOS 18.1 Release 模拟器均通过默认关闭、开启、冷启动保留设置及手动关闭。UIKit XCTest 用缩短的计时验证到期恢复自动锁屏，以及两个阅读窗口分别释放、最后一个释放后恢复系统计时。实体设备的实际锁屏时间和前后台切换仍待验收。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### SYS-02 Android EPUB 默认阅读模式交换（2026-12-08）
+
+Android 通过 Windows v1 的 `epub-reading-mode` 交换流式 EPUB 的默认阅读模式。单书设置优先于 EPUB 默认值，后者优先于通用布局。固定版 EPUB 和其他格式沿用各自的布局选择。Android 15 的隔离 Release 应用导入连续滚动默认值，重导分页设置时保留本机值，再导出确认为连续滚动。原生阅读器打开样书后实际显示连续正文，在排版面板切换该书为单页，两级全局设置均保持。iOS／iPadOS 的格式级默认值交换仍待验收。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)
