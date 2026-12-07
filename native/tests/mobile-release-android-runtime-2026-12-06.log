@@ -1259,3 +1259,15 @@ SYSTEM SHARE PASS zh-hant-big5.txt ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f80
 SYSTEM SHARE PASS ja-vertical.epub 1d6ca4b49021d79690b7455c53c5ce75d1ece2a5df282541bc22c835023c1d56
 SYSTEM SHARE PASS ar-rtl.epub 1155074611f3aea5f1ee7836069bdf007ced30c7fdd2dd618fed30018b98dc27
 Temporary providers, test keys, runtime copies, test projects and emulators were removed.
+
+=== Current Android Release concurrent import and missing-original recovery, 2026-12-08 ===
+Checkout 231d384 with the new isolated recovery assertions.
+Command: python3 -B native/tests/verify_android_multilingual.py --device <api26|phone> --import-integrity-only --apk release/android/81859e1d4990-5d9c040f9182/SeaReader-Android-unsigned.apk
+Release APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9
+Two independent Library instances reach EOF together, first on import and then on reimport after deleting the stored original. Both return the same record, restore exact bytes, and preserve favorite, reading page, bookmark and highlights. Rejected inputs leave no partial files.
+Testing api26 android-26
+PASS: concurrent TXT import and missing-original recovery preserve reading data
+INSTRUMENTATION_CODE: -1
+Testing phone android-35
+PASS: concurrent TXT import and missing-original recovery preserve reading data
+INSTRUMENTATION_CODE: -1

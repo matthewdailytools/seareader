@@ -1807,3 +1807,7 @@ iOS 18.1 的 iPhone 16 Pro 和 iPadOS 26.4 的 iPad Pro 11 英寸 M5 模拟器�
 ### LIB-01／SYS-02 当前 Android Release 外部系统分享及重复入库（2026-12-08）
 
 Android 15 Pixel 6 和 Android 8.0 Pixel 2 模拟器使用含大 TXT 修复的 Release APK。独立发送应用以带读取授权的内容 URI 从系统分享选择器发送四个附件，分别为繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 和改名后的同内容 Big5 TXT。两台设备均从系统分享面板选中 SeaReader，原生书库可见三本书。逐份核对入库字节与原件一致，重放整批后仍只有三本。两个版本各通过两次分享。临时发送者、测试证书、构建目录和模拟器已清理。实体设备验收仍待进行。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### LIB-01b Android 当前 Release 并发导入与缺失原件恢复（2026-12-08）
+
+Android 8.0 Pixel 2 和 Android 15 Pixel 6 模拟器在当前 Release APK 上各执行两阶段原生测试。先让两个独立书库实例同时读完同一份 TXT，核对只建立一条记录，再保存阅读位置、收藏、带注书签和高亮。移除书库中的私有原件后，通过两个实例并发重导改名后的相同文件。两端均恢复逐字节一致的原件，两个调用返回同一条书目记录，阅读数据保留，重开书库仍可读取。损坏输入也验证不会遗留部分文件。可通过 `--import-integrity-only` 单独复跑。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

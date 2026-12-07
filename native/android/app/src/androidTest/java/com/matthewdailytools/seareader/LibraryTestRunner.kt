@@ -78,6 +78,7 @@ class LibraryTestRunner : Instrumentation() {
     private var fixedPublicationAccessibilityOnly = false
     private var fixedAuthoredSpreadsOnly = false
     private var libraryDropOnly = false
+    private var importIntegrityOnly = false
     private var queueFixture: String? = null
     private var queueFaults: String? = null
     private var wifiQueueFixture: String? = null
@@ -99,6 +100,7 @@ class LibraryTestRunner : Instrumentation() {
         resumeAccessibilityOnly = arguments?.getString("resume_accessibility_only") == "true"
         homeResumeCardsOnly = arguments?.getString("home_resume_cards_only") == "true"
         libraryFormatOnly = arguments?.getString("library_format_only") == "true"
+        importIntegrityOnly = arguments?.getString("import_integrity_only") == "true"
         captureHomeResumeCards = arguments?.getString("capture_home_resume_cards") == "true"
         largeTextOnly = arguments?.getString("large_txt_only") == "true"
         measuredTextOnly = arguments?.getString("measured_txt_only") == "true"
@@ -145,6 +147,20 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     override fun onStart() {
+        if (importIntegrityOnly) {
+            val name = "import-integrity-${UUID.randomUUID()}.db"
+            val folder = File(targetContext.cacheDir, name)
+            val result = runCatching {
+                verifyImportAndResume(name, folder)
+                "PASS: concurrent TXT import and missing-original recovery preserve reading data"
+            }
+            folder.deleteRecursively()
+            targetContext.deleteDatabase(name)
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
+            })
+            return
+        }
         if (crossPageTxtExchange) {
             val result = runCatching { verifyCrossPageTxtHighlight() }
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
@@ -1748,29 +1764,32 @@ class LibraryTestRunner : Instrumentation() {
     private fun verifyImportAndResume(name: String, folder: File) {
         val text = "第一章 港口\n" + "海岸潮汐。\n".repeat(500) + "END"
         val book = Library(targetContext, name, folder).use { library ->
-            val workers = Executors.newSingleThreadExecutor()
-            val barrier = CyclicBarrier(2)
             val bytes = text.toByteArray()
-            fun input() = object : ByteArrayInputStream(bytes) {
-                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-                    val count = super.read(buffer, offset, length)
-                    if (count == -1) barrier.await(10, TimeUnit.SECONDS)
-                    return count
+            fun concurrentImport(filename: String): Book {
+                val workers = Executors.newSingleThreadExecutor()
+                val barrier = CyclicBarrier(2)
+                fun input() = object : ByteArrayInputStream(bytes) {
+                    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                        val count = super.read(buffer, offset, length)
+                        if (count == -1) barrier.await(10, TimeUnit.SECONDS)
+                        return count
+                    }
+                }
+                return try {
+                    val other = workers.submit<Book> {
+                        Library(targetContext, name, folder).use { it.importBook(filename, input()) }
+                    }
+                    library.importBook(filename, input()).also {
+                        check(other.get(10, TimeUnit.SECONDS) == it)
+                        check(library.file(it).readBytes().contentEquals(bytes))
+                    }
+                } finally {
+                    workers.shutdownNow()
+                    workers.awaitTermination(10, TimeUnit.SECONDS)
                 }
             }
             library.writableDatabase
-            val imported = try {
-                val other = workers.submit<Book> {
-                    Library(targetContext, name, folder).use { it.importBook("潮汐.txt", input()) }
-                }
-                library.importBook("潮汐.txt", input()).also {
-                    check(other.get(10, TimeUnit.SECONDS) == it)
-                    check(library.file(it).readBytes().contentEquals(bytes))
-                }
-            } finally {
-                workers.shutdownNow()
-                workers.awaitTermination(10, TimeUnit.SECONDS)
-            }
+            val imported = concurrentImport("潮汐.txt")
             val duplicate = library.importBook("改名.txt", text.byteInputStream())
             check(duplicate.id == imported.id)
             check(library.books().single().title == "潮汐")
@@ -1790,6 +1809,12 @@ class LibraryTestRunner : Instrumentation() {
                 library.saveHighlight(imported.id, 1, start, start + 2, body)
                 check(library.highlights(imported.id, 1).size == 1)
             }
+            val saved = library.books().single()
+            check(library.file(saved).delete())
+            check(concurrentImport("改名.txt") == saved)
+            check(library.books().single() == saved)
+            check(library.marks(saved.id) == listOf(PageMark(1, "Return to the harbor")))
+            check(library.highlights(saved.id, 1).size == 1)
             val rejected = listOf(
                 Triple("empty.txt", byteArrayOf(), R.string.document_empty),
                 Triple("blank.txt", " \t\n".toByteArray(), R.string.document_empty),

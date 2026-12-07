@@ -627,7 +627,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False,
                    system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False,
                    vertical_reflow_only=False, large_txt_index_only=False, measured_txt_only=False,
-                   large_txt_import_only=False, replacement=None,
+                   large_txt_import_only=False, import_integrity_only=False, replacement=None,
                    split_archive=None, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None):
@@ -678,6 +678,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if large_txt_import_only:
                 verify_large_txt_import(adb, work)
                 verify_large_txt_import(adb, work, single_line=True)
+                return
+            if import_integrity_only:
+                output = instrument(adb, "-e", "import_integrity_only", "true")
+                if "PASS: concurrent TXT import and missing-original recovery preserve reading data" not in output:
+                    raise RuntimeError(f"{key} did not verify concurrent import and file recovery")
                 return
             if measured_txt_only:
                 output = instrument(adb, "-e", "measured_txt_only", "true")
@@ -836,6 +841,8 @@ def main():
                        help="Verify native TXT page layout, resizing, navigation and measured pagination")
     modes.add_argument("--large-txt-import-only", action="store_true",
                        help="Import two 14 MiB TXT samples via Files and verify navigation and cold reopen")
+    modes.add_argument("--import-integrity-only", action="store_true",
+                       help="Verify concurrent TXT import and missing-original recovery")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
     modes.add_argument("--vertical-reflow-only", action="store_true",
                        help="Verify vertical EPUB pagination, exact text anchors and window narrowing")
@@ -924,6 +931,7 @@ def main():
                            horizontal_selection=args.horizontal_selection_only, vertical_reflow_only=args.vertical_reflow_only,
                            large_txt_index_only=args.large_txt_index_only, measured_txt_only=args.measured_txt_only,
                            large_txt_import_only=args.large_txt_import_only,
+                           import_integrity_only=args.import_integrity_only,
                            replacement=replacement,
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
                            reading_display_only=args.reading_display_only,
