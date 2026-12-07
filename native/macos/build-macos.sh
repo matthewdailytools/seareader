@@ -7,12 +7,7 @@ output="${SEAREADER_MACOS_OUTPUT:-$root/release/macos}"
 identity="${SEAREADER_MACOS_SIGN_IDENTITY:--}"
 
 case "${1:-package}" in
-    debug)
-        exec xcodebuild -project "$project/SeaReader.xcodeproj" -scheme SeaReader \
-            -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
-            -derivedDataPath "$output/Build" build
-        ;;
-    package) ;;
+    debug|package) ;;
     *) printf 'Usage: %s [debug|package]\n' "$0" >&2; exit 2 ;;
 esac
 
@@ -20,12 +15,29 @@ mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 staging="$(mktemp -d "$output/.package.XXXXXXXX")"
 trap 'rm -rf "$staging"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+build="$staging/Build"
+
+if [[ "${1:-package}" == debug ]]; then
+    xcodebuild -project "$project/SeaReader.xcodeproj" -scheme SeaReader \
+        -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
+        -derivedDataPath "$build" build
+    mkdir -p "$output/debug"
+    ditto "$build/Build/Products/Debug/SeaReader.app" "$staging/SeaReader.app"
+    rm -rf -- "$output/debug/SeaReader.app"
+    mv "$staging/SeaReader.app" "$output/debug/SeaReader.app"
+    printf 'Debug app: %s/debug/SeaReader.app\n' "$output"
+    exit 0
+fi
+
 xcodebuild -project "$project/SeaReader.xcodeproj" -scheme SeaReader \
-    -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$output/Build" \
+    -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$build" \
     'ARCHS=arm64 x86_64' CODE_SIGNING_ALLOWED=NO -quiet build
 
 app="$staging/SeaReader.app"
-ditto "$output/Build/Build/Products/Release/SeaReader.app" "$app"
+ditto "$build/Build/Products/Release/SeaReader.app" "$app"
 worker="$app/Contents/Resources/local-worker"
 "$project/stage-translation.sh" "$worker" arm64
 "$project/stage-translation.sh" "$worker" x64

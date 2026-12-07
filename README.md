@@ -112,6 +112,8 @@ native/macos/build-macos.sh package
 
 内测版输出到 `release/macos/SeaReader.app` 和 `release/macos/SeaReader-macOS.dmg`。打包时随应用安装无 DRM Kindle 阅读组件和本地翻译运行时。优先使用可用的系统翻译，首次使用本地翻译时按需获取模型。调试版使用独立的书库目录。
 
+命令行调试应用输出到 `release/macos/debug/SeaReader.app`。打包、调试构建和移动端验收会在退出时清理各自的临时目录。临时测试也可用 `scripts/with-scratch.sh` 启动，命令把中间文件写入 `$SEAREADER_SCRATCH`，程序结束时目录会自动删除。需要长期保留的发布包和验收记录应先写到各自的输出位置。
+
 从 Windows 迁移时，先退出 Windows 版并复制包含 `library.sqlite` 和 `books` 的目录，再从 macOS 设置的「数据」页选择该副本。迁移会核对书籍哈希，并列出无法映射的阅读记录。
 
 0.1.6（11）补齐流式正文的捏合预览、缩放反馈和固定版的键盘缩放。见[本机验收记录](native/macos/验收/0.1.6/对照与实测.md)。
