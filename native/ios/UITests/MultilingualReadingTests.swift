@@ -356,17 +356,15 @@ final class MultilingualReadingTests: XCTestCase {
     }
 
     func testLargeTextReading() throws {
-        try checkReleaseReading(selectedNames: ["en", "zh-hant-big5", "ar-rtl"])
+        try checkReleaseReading()
     }
 
-    private func checkReleaseReading(selectedNames: Set<String>? = nil) throws {
+    private func checkReleaseReading() throws {
         continueAfterFailure = false
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"),
                                     "Run native/tests/verify_apple_multilingual.py to generate the samples.")
-        let manifest = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: fixture))
-        XCTAssertEqual(manifest.count, 6)
-        let samples = selectedNames.map { names in manifest.filter { names.contains($0.name) } } ?? manifest
-        XCTAssertEqual(samples.count, selectedNames?.count ?? manifest.count)
+        let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: fixture))
+        XCTAssertEqual(samples.count, 6)
 
         let app = XCUIApplication()
         let facing = UIDevice.current.userInterfaceIdiom == .pad

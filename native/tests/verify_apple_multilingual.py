@@ -207,8 +207,6 @@ def main():
         if args.mode == "direction":
             samples = [fixtures / name for name in ("ja-mixed-default.epub", "ja-mixed-vertical-first.epub", "ja-vertical.epub", "ja-vertical-lr-ltr.epub",
                                                      "ja-vertical-rl-ltr.epub", "ar-rtl.epub", "en.txt")]
-        if args.mode == "large-text":
-            samples = [sample for sample in samples if sample.stem in ("en", "zh-hant-big5", "ar-rtl")]
         if args.mode == "study-cards":
             generator = work / "native/tests/FormatFeed"
             generator.mkdir(parents=True)
