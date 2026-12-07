@@ -230,7 +230,8 @@ class LibraryTestRunner : Instrumentation() {
                     "PASS: native drag imported the PDF and TXT, deduplicated the renamed copy and reported the damaged EPUB"
                 } else if (epubDefaultOnly) {
                     verifyImportedEPUBDefaultInReader()
-                    "PASS: imported EPUB default opened continuous reading and preserved the default after a per-book override"
+                    verifyImportedTXTDefaultInReader()
+                    "PASS: imported EPUB and TXT defaults opened continuous reading and kept layout changes scoped"
                 } else if (readingDisplayOnly) {
                     verifyReadingDisplay()
                     "PASS: reader display default, preference, modal focus and shelf release"
@@ -327,6 +328,7 @@ class LibraryTestRunner : Instrumentation() {
             verifyEPUBBookFlowExchange(folder)
             verifyImportedEPUBFlowInReader()
             verifyImportedEPUBDefaultInReader()
+            verifyImportedTXTDefaultInReader()
             verifyReadingExchange(name, folder)
             verifyEPUBHighlightImport(name, folder)
             verifyHighlightSchemaUpgrade(folder)
@@ -6534,6 +6536,37 @@ class LibraryTestRunner : Instrumentation() {
             library.applyExchange(conflict.changes)
             val exported = JSONObject(String(ReadingExchange.export(library).bytes)).getJSONObject("preferences")
             check(exported.getString(key) == "scroll" && !exported.has(fixedKey))
+        }
+    }
+
+    private fun verifyImportedTXTDefaultInReader() {
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val key = ReaderDisplaySettings.TXT_LAYOUT_KEY
+        val previous = settings.getString(key, null)
+        val field = "txt-reading-mode"
+        try {
+            settings.edit().remove(key).commit()
+            ReaderDisplaySettings.fromExchange(JSONObject().put(field, "auto")).mergeInto(settings)
+            check(!settings.contains(key))
+            ReaderDisplaySettings.fromExchange(JSONObject().put(field, "scroll")).mergeInto(settings)
+            ReaderDisplaySettings.fromExchange(JSONObject().put(field, "page")).mergeInto(settings)
+            val data = ("TXT layout test ${UUID.randomUUID()}\n\n" + "A line for the reader.\n".repeat(300)).toByteArray()
+            withResumedTestBook("Imported TXT default.txt", data, "OFF", ReaderLayout.FACING) { activity ->
+                waitForReaderView(activity, "continuous layout from TXT default") { view ->
+                    (view as? android.widget.ListView)?.takeIf { it.count > 2 && it.childCount > 0 }
+                }
+                clickMultilingualControl(activity, R.string.reading_tools)
+                clickMultilingualControl(activity, R.string.layout)
+                chooseVisibleReaderOption(activity.getString(R.string.reading_layout))
+                chooseVisibleReaderOption(activity.getString(R.string.single_page))
+                multilingualFolio(activity, 1)
+                check(settings.getString("reader_layout", null) == ReaderLayout.FACING.name)
+                val exported = JSONObject()
+                ReaderDisplaySettings.fromLocal(settings).writeExchange(exported)
+                check(exported.getString(field) == "page")
+            }
+        } finally {
+            settings.edit().putString(key, previous).commit()
         }
     }
 

@@ -748,3 +748,9 @@ Instrumentation -e epub_default_only true:
 PASS: imported EPUB default opened continuous reading and preserved the default after a per-book override
 INSTRUMENTATION_CODE: -1
 The isolated app, runner, and build directory were removed.
+
+2026-12-08 Android 15 Release with Windows v1 TXT and EPUB mode defaults
+Command: python3 -B native/tests/verify_android_multilingual.py --device phone --flow-defaults-only
+Release APK SHA-256 ecf44df853d064c853cec6f1d93a2db0d7cc3f1d1998dd0dcb97da11a9c09502
+PASS: imported EPUB and TXT defaults opened continuous reading and kept layout changes scoped
+INSTRUMENTATION_CODE: -1

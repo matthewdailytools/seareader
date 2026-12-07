@@ -178,6 +178,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "system-theme": "testMultilingualReaderRespondsToSystemAppearance",
         "stored-epub-flow": "testStoredEPUBFlowControlsNativeReader",
         "epub-default": "testEPUBDefaultControlsNativeReader",
+        "txt-default": "testTXTDefaultControlsNativeReader",
         "reading-display": "testReadingDisplayPreferenceSurvivesRelaunch",
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
@@ -217,12 +218,12 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if "APPLE_MULTILINGUAL_READING_DISPLAY_PASS" not in output:
             raise RuntimeError(f"{label} did not verify the persisted reading display setting")
         return
-    if mode in ("stored-epub-flow", "epub-default"):
+    if mode in ("stored-epub-flow", "epub-default", "txt-default"):
         if "APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS" not in output:
             raise RuntimeError(f"{label} did not verify the native EPUB reading flow")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         book, = json.loads((shelf / "library.json").read_text())["books"]
-        if book.get("epubReadingLayout") != "单页":
+        if mode != "txt-default" and book.get("epubReadingLayout") != "单页":
             raise RuntimeError(f"{label} did not persist the single-page choice for this book")
         return
     if mode == "system-theme":
@@ -321,7 +322,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "reading-display"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "txt-default", "reading-display"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()
@@ -340,6 +341,8 @@ def main():
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("stored-epub-flow", "epub-default", "reading-display"):
             samples = [fixtures / "en.epub"]
+        if args.mode == "txt-default":
+            samples = [fixtures / "en.txt"]
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
         if args.mode == "highlights":

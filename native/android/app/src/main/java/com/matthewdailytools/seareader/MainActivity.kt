@@ -169,13 +169,17 @@ class MainActivity : Activity() {
         } else 0
     private fun preferredReaderLayout(): ReaderLayout {
         val bookPreference = current?.readingLayoutOverride ?: previewResume?.readingLayoutOverride
-        val stored = bookPreference ?: epubDefaultLayout(document) ?: preferences.getString("reader_layout", null)
+        val stored = bookPreference ?: epubDefaultLayout(document) ?: txtDefaultLayout(document)
+            ?: preferences.getString("reader_layout", null)
         return ReaderLayout.entries.find { it.name == stored } ?: ReaderLayout.AUTO
     }
 
     private fun epubDefaultLayout(doc: NativeDocument?): String? =
         if (doc is Epub && doc.fixedSheets.isEmpty()) preferences.getString(ReaderDisplaySettings.EPUB_LAYOUT_KEY, null)
         else null
+
+    private fun txtDefaultLayout(doc: NativeDocument?): String? =
+        if (doc?.format == "TXT") preferences.getString(ReaderDisplaySettings.TXT_LAYOUT_KEY, null) else null
 
     private fun effectiveEpubFlow(doc: NativeDocument, index: Int): EpubReadingFlow? {
         if (doc !is Epub || !doc.hasAuthoredReadingFlow || !doc.isReflowable(index)) return null
@@ -7183,7 +7187,10 @@ class MainActivity : Activity() {
                         }
                         current = book.copy(readingLayoutOverride = selection.name)
                     } else previewResume = previewResume?.copy(readingLayoutOverride = selection.name)
-                } else preferences.edit().putString("reader_layout", selection.name).apply()
+                } else {
+                    val key = if (txtDefaultLayout(doc) != null) ReaderDisplaySettings.TXT_LAYOUT_KEY else "reader_layout"
+                    preferences.edit().putString(key, selection.name).apply()
+                }
                 if (doc != null && usesMeasuredText(doc, readerLayout)) {
                     continuous?.continuousTextOffset?.let { local ->
                         if (doc is Epub) recordPage(continuous.page, local)

@@ -1485,3 +1485,12 @@ iPhone 16 Pro installed candidate executable SHA-256 ee8253fd23d85d028704763e86c
 iPhone 16 Pro APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS swipe, reopen and single-page layout
 Test Case '-[SeaReaderTests.MobileExchangeTests testReaderPreferencesExchangePreservesLocalFieldsAndUsesWindowsVocabulary]' passed (0.039 seconds).
 ** TEST EXECUTE SUCCEEDED **
+
+2026-12-08 Apple iOS 18.1 Release with TXT mode defaults
+UI command: python3 -B native/tests/verify_apple_multilingual.py --txt-default-only
+iPhone 16 Pro installed candidate executable SHA-256 5b3acb41c12f141be7c29fe12dae58e696816da11ae5f2969a157735a4d14efc
+iPad Pro 11-inch (M4) installed candidate executable SHA-256 5b3acb41c12f141be7c29fe12dae58e696816da11ae5f2969a157735a4d14efc
+iPhone 16 Pro APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS swipe, reopen and single-page layout
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS swipe, reopen and single-page layout
+Test Case '-[SeaReaderTests.MobileExchangeTests testReaderPreferencesExchangePreservesLocalFieldsAndUsesWindowsVocabulary]' passed (0.035 seconds).
+** TEST SUCCEEDED **

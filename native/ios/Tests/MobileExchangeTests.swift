@@ -871,6 +871,7 @@ final class MobileExchangeTests: XCTestCase {
         data.preferences = [
             "reading-page-layout": "double",
             "epub-reading-mode": "scroll",
+            "txt-reading-mode": "page",
             "reading-appearance": #"{"theme":"sepia","size":27.5,"margin":36,"brightness":74,"bothPageEdgesAdvance":true,"lineGuide":"strong","pageTurnStyle":"fade","typographyPreset":"airy","font":"system-ui","bold":true}"#
         ]
         let directory = FileManager.default.temporaryDirectory
@@ -880,6 +881,10 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "readerPaper"), ShelfTheme.sepia.rawValue)
         XCTAssertEqual(defaults.string(forKey: "mobileReaderLayout"), MobileReaderLayout.facing.rawValue)
         XCTAssertEqual(defaults.string(forKey: MobileReaderPreferences.epubDefaultLayoutKey), MobileReaderLayout.continuous.rawValue)
+        XCTAssertEqual(defaults.string(forKey: MobileReaderPreferences.txtDefaultLayoutKey), MobileReaderLayout.single.rawValue)
+        MobileReaderPreferences(exchange: ["txt-reading-mode": "scroll"]).merge(into: defaults)
+        XCTAssertEqual(defaults.string(forKey: MobileReaderPreferences.txtDefaultLayoutKey), MobileReaderLayout.single.rawValue)
+        XCTAssertTrue(MobileReaderPreferences(exchange: ["txt-reading-mode": "auto"]).exchange.isEmpty)
         MobileReaderPreferences(exchange: ["epub-reading-mode": "page"]).merge(into: defaults)
         XCTAssertEqual(defaults.string(forKey: MobileReaderPreferences.epubDefaultLayoutKey), MobileReaderLayout.continuous.rawValue)
         XCTAssertTrue(MobileReaderPreferences(exchange: ["epub-reading-mode": "double"]).exchange.isEmpty)
@@ -900,6 +905,7 @@ final class MobileExchangeTests: XCTestCase {
         let decoded = try WindowsReadingData.decode(output.data)
         XCTAssertEqual(decoded.preferences["reading-page-layout"], "double")
         XCTAssertEqual(decoded.preferences["epub-reading-mode"], "scroll")
+        XCTAssertEqual(decoded.preferences["txt-reading-mode"], "page")
         let appearance = try XCTUnwrap(decoded.preferences["reading-appearance"])
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(appearance.utf8)) as? [String: Any])
         XCTAssertEqual(object["brightness"] as? Int, 90)

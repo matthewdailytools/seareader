@@ -1595,3 +1595,7 @@ Android 通过 Windows v1 的 `epub-reading-mode` 交换流式 EPUB 的默认阅
 ### SYS-02 iOS／iPadOS EPUB 默认阅读模式交换（2026-12-08）
 
 流式 EPUB 使用单书覆盖、EPUB 默认值和通用布局的依次回退。iPhone 16 Pro 和 iPad Pro M4 的 18.1 Release 模拟器以连续滚动默认值打开同一 EPUB，验证实际滚动、冷启动恢复该模式，以及将当前书改为单页并保存。Windows v1 交换 XCTest 验证 `epub-reading-mode` 的导入与导出、无效值，以及重复导入保留本机已设置的 EPUB 默认值。[实测记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### SYS-02 移动端 TXT 默认阅读模式交换（2026-12-08）
+
+Android 和 iOS／iPadOS 读取 Windows v1 的 `txt-reading-mode`。TXT 使用已保存的格式级模式，无设置时沿用通用布局。用户可以从 TXT 排版面板修改已存在的 TXT 模式，通用布局与 EPUB 设置保持各自的值。Android 15 Release 仪器测试核对导入后实际显示连续正文、修改为单页及重新导出。iPhone 16 Pro 与 iPad Pro M4 的 18.1 Release 界面测试用同一英文 TXT 样书核对连续滚动、重开及单页。iOS Windows v1 交换 XCTest 另验证导入、无效值、本机设置优先及重新导出。[Android 实测](native/tests/mobile-release-android-runtime-2026-12-06.log) · [Apple 实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)

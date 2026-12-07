@@ -429,12 +429,18 @@ final class MultilingualReadingTests: XCTestCase {
         try verifyEPUBFlowControlsNativeReader(useDefault: true)
     }
 
-    private func verifyEPUBFlowControlsNativeReader(useDefault: Bool) throws {
+    func testTXTDefaultControlsNativeReader() throws {
+        try verifyEPUBFlowControlsNativeReader(useDefault: true, textFile: true)
+    }
+
+    private func verifyEPUBFlowControlsNativeReader(useDefault: Bool, textFile: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
                                "-mobileReaderLayout", "双页"]
-        if useDefault { app.launchArguments += ["-readerEPUBDefaultLayout", "连续滚动"] }
+        if useDefault {
+            app.launchArguments += [textFile ? "-readerTXTDefaultLayout" : "-readerEPUBDefaultLayout", "连续滚动"]
+        }
         app.launch()
 
         func tap(_ element: XCUIElement) {
@@ -445,7 +451,7 @@ final class MultilingualReadingTests: XCTestCase {
         func open() {
             tap(app.buttons["书库"].firstMatch)
             tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                  "Harbor Reading Log", "EPUB")).firstMatch)
+                                                  textFile ? "en" : "Harbor Reading Log", textFile ? "TXT" : "EPUB")).firstMatch)
         }
 
         func layoutPicker() -> XCUIElement {
@@ -465,7 +471,7 @@ final class MultilingualReadingTests: XCTestCase {
         let scroll = app.scrollViews.firstMatch
         XCTAssertTrue(scroll.waitForExistence(timeout: 20))
         for _ in 0..<4 where progress.value as? String == initial { scroll.swipeUp() }
-        XCTAssertNotEqual(progress.value as? String, initial, "The original EPUB did not scroll")
+        XCTAssertNotEqual(progress.value as? String, initial, "The original book did not scroll")
         XCTAssertTrue(layoutPicker().label.contains("连续滚动"))
         tap(app.buttons["完成"].firstMatch)
 

@@ -90,9 +90,11 @@ struct MobileShelfPreferences {
 
 struct MobileReaderPreferences {
     static let epubDefaultLayoutKey = "readerEPUBDefaultLayout"
+    static let txtDefaultLayoutKey = "readerTXTDefaultLayout"
     static let epubFlowExchange = ["auto": MobileReaderLayout.automatic,
                                    "page": .single, "scroll": .continuous]
     private static let epubLayoutField = "epub-reading-mode"
+    private static let txtLayoutField = "txt-reading-mode"
     static let fontSizeKey = "readerFontSize"
     static let typographyOverridesKey = "readerTypographyOverrides"
     static let fontSizes = 12.0...44.0
@@ -106,6 +108,7 @@ struct MobileReaderPreferences {
     private let paper: ShelfTheme?
     private let layout: MobileReaderLayout?
     private let epubDefaultLayout: MobileReaderLayout?
+    private let txtDefaultLayout: MobileReaderLayout?
     private let fontSize: Double?
     private let sideMargin: Double?
     private let brightness: Int?
@@ -122,6 +125,7 @@ struct MobileReaderPreferences {
         paper = text("theme").flatMap { Self.papers[$0] }
         layout = (exchange[Self.layoutKey] ?? text("layout")).flatMap { Self.layouts[$0] }
         epubDefaultLayout = exchange[Self.epubLayoutField].flatMap { Self.epubFlowExchange[$0] }
+        txtDefaultLayout = exchange[Self.txtLayoutField].flatMap { $0 == "auto" ? nil : Self.epubFlowExchange[$0] }
         fontSize = Self.parseFontSize(object["size"])
         sideMargin = Self.parseSideMargin(object["margin"])
         brightness = Self.percent(object["brightness"])
@@ -142,6 +146,7 @@ struct MobileReaderPreferences {
         paper = defaults.string(forKey: "readerPaper").flatMap(ShelfTheme.init(rawValue:))
         layout = defaults.string(forKey: "mobileReaderLayout").flatMap(MobileReaderLayout.init(rawValue:))
         epubDefaultLayout = defaults.string(forKey: Self.epubDefaultLayoutKey).flatMap(MobileReaderLayout.init(rawValue:))
+        txtDefaultLayout = defaults.string(forKey: Self.txtDefaultLayoutKey).flatMap(MobileReaderLayout.init(rawValue:))
         fontSize = Self.parseFontSize(defaults.object(forKey: Self.fontSizeKey))
         brightness = Self.percent(defaults.object(forKey: "readerBrightness"))
         lineGuide = defaults.string(forKey: "readerLineGuide").flatMap(MobileLineGuideMode.init(rawValue:))
@@ -211,6 +216,7 @@ struct MobileReaderPreferences {
         }
         result[Self.layoutKey] = Self.layouts.first { $0.value == layout }?.key
         result[Self.epubLayoutField] = Self.epubFlowExchange.first { $0.value == epubDefaultLayout }?.key
+        result[Self.txtLayoutField] = txtDefaultLayout.map { $0 == .continuous ? "scroll" : "page" }
         return result
     }
 
@@ -221,6 +227,7 @@ struct MobileReaderPreferences {
         fill("readerPaper", paper?.rawValue)
         fill("mobileReaderLayout", layout?.rawValue)
         fill(Self.epubDefaultLayoutKey, epubDefaultLayout?.rawValue)
+        fill(Self.txtDefaultLayoutKey, txtDefaultLayout?.rawValue)
         fill(Self.fontSizeKey, fontSize)
         fill("readerBrightness", brightness)
         fill("readerLineGuide", lineGuide?.rawValue)
