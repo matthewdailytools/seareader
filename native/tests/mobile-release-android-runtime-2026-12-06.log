@@ -842,3 +842,10 @@ Testing tablet android-34
 PASS: iOS round trip restored both segments and one annotation
 INSTRUMENTATION_CODE: -1
 Both Apple exports agree on the book, original position, quotation, note and highlight style.
+
+2026-12-08 Android 8.0 KindleGen hybrid recheck, checkout 58cbb2e
+KindleGen sample SHA-256 a301cce8187f1f1ea9562196c46328ca75585da280d4b742827cebd4698697c9
+Verifier: --device api26 --native-only --kindlegen-fixture-port PORT --apk RELEASE_APK. Loopback fetch returned HTTP 200.
+Release APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start
+INSTRUMENTATION_CODE: -1

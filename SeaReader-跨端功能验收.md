@@ -1625,3 +1625,7 @@ Android 15 手机与 Android 14 平板的 Release 原生仪器回归通过，覆
 ### Android 当前候选 16 KB 内存页验收（2026-12-08）
 
 在 Android 15 Google APIs 16 KB ARM64 模拟器运行 `94071d6` 生产源码的 Release 候选包，系统报告页大小 16384。测试签名 APK 通过英译中模型下载及 PDF、CBZ、AZW4 OCR。确认系统无默认网络并重启应用后，缓存翻译与 OCR 通过。同证书覆盖安装 AAB 的三个设备拆分包后，断网复验仍通过。APK、AAB 内 ARM64 和 x86_64 的 OCR／翻译原生库通过 ELF 16 KB 对齐检查。x86_64 记录为静态检查，实体设备仍待实测。[复测日志](native/tests/android-16kb-release-2026-12-06.log)
+
+### FMT-04 当前移动端 KindleGen 混合版实样（2026-12-08）
+
+从 `58cbb2e` 复测。iPhone 16 Pro、iPad Pro M4（18.1）和 Android 8.0 Pixel 2 Release 模拟器从本地 HTTP 服务读取同一份经 SHA-256 校验的 KindleGen 实样。三端核对 KF8 书名、正文、目录及内嵌图像，并验证旧版 MOBI rendition 的图像。Apple 测试校验两份原始 JPEG 的哈希及解码，Android 核对解码图像和参考像素。Android 通用原生仪器回归同轮通过。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
