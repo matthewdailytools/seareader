@@ -6459,17 +6459,26 @@ class LibraryTestRunner : Instrumentation() {
             check(exportedMarks.associate { it.sourceOffset to it.note } ==
                 mapOf(null to "Local chapter start", marker to "Incoming EPUB note 1"))
             check(runCatching { ReadingExchange.prepare(input.replaceFirst("{", "{\"schema\":\"duplicate\",").byteInputStream(), library) }.isFailure)
-            verifyBig5ExchangeAliases(library)
+            verifyTextExchangeAliases(library, TextEncoding.BIG5, byteArrayOf(),
+                listOf("big5", "Big-5", "CP950", "Windows-950"), "gb18030", "big5")
+            verifyTextExchangeAliases(library, TextEncoding.UTF16LE, byteArrayOf(-1, -2),
+                listOf("utf-16le", "UTF-16", "Unicode"), "utf-16be", "utf-16le")
+            verifyTextExchangeAliases(library, TextEncoding.UTF16BE, byteArrayOf(-2, -1),
+                listOf("utf-16be", "UnicodeFFFE"), "utf-16", "utf-16be")
+            verifyTextExchangeAliases(library, TextEncoding.UTF32LE, byteArrayOf(-1, -2, 0, 0),
+                listOf("utf-32le", "UTF-32", "utf32"), "utf-32be", "utf-32")
         }
     }
 
-    private fun verifyBig5ExchangeAliases(library: Library) {
-        val text = "臺灣圖書館舊藏書目。"
+    private fun verifyTextExchangeAliases(library: Library, mode: TextEncoding, bom: ByteArray,
+                                          aliases: List<String>, wrongEncoding: String, expectedWireName: String) {
+        val text = if (mode == TextEncoding.BIG5) "臺灣圖書館舊藏書目。" else "📖臺灣圖書館舊藏書目。"
         val quote = "圖書館"
         val offset = text.indexOf(quote)
-        val book = library.importBook("Short Big5 exchange.txt", text.toByteArray(TextEncoding.BIG5.charset).inputStream())
+        val book = library.importBook("Short ${mode.name} exchange.txt", (bom + text.toByteArray(mode.charset)).inputStream())
         val input = JSONObject(ReadingExchange.export(library).bytes.toString(Charsets.UTF_8))
-        for (encoding in listOf("big5", "Big-5", "CP950", "Windows-950", "gb18030")) {
+        var accepted: ReadingExchange.Change? = null
+        for (encoding in aliases + wrongEncoding) {
             val position = JSONObject().put("offset", offset).put("encoding", encoding)
             input.put("readingPositions", org.json.JSONArray().put(JSONObject().put("bookId", book.id)
                 .put("position", position.toString())))
@@ -6478,15 +6487,24 @@ class LibraryTestRunner : Instrumentation() {
             position.put("end", offset + quote.length)
             input.put("annotations", org.json.JSONArray().put(JSONObject().put("bookId", book.id).put("id", 1)
                 .put("position", position.toString()).put("quotation", quote)
-                .put("note", "Big5 note").put("updatedAt", 0).put("highlight", "amber")))
+                .put("note", "Encoding note").put("updatedAt", 0).put("highlight", "amber")))
             val change = ReadingExchange.prepare(input.toString().byteInputStream(), library).changes.firstOrNull { it.id == book.id }
-            if (encoding == "gb18030") {
+            if (encoding == wrongEncoding) {
                 check(change?.offset == null && change?.marks.orEmpty().isEmpty() &&
-                    change?.highlights.orEmpty().isEmpty()) { "Mismatched encoding resolved against Big5" }
+                    change?.highlights.orEmpty().isEmpty()) { "Mismatched $encoding resolved against $mode" }
             } else {
                 check(change?.offset == offset && change.marks.single().sourceOffset == offset &&
-                    change.highlights.single().quote == quote) { "Failed to restore Big5 anchors labeled $encoding" }
+                    change.highlights.single().quote == quote) { "Failed to restore $mode anchors labeled $encoding" }
+                accepted = change
             }
+        }
+        library.applyExchange(listOf(checkNotNull(accepted)))
+        val exported = JSONObject(ReadingExchange.export(library).bytes.toString(Charsets.UTF_8))
+        for (section in listOf("readingPositions", "bookmarks", "annotations")) {
+            val rows = exported.getJSONArray(section)
+            val row = (0 until rows.length()).map(rows::getJSONObject).single { it.getString("bookId") == book.id }
+            val anchor = JSONObject(row.getString("position"))
+            check(anchor.getString("encoding") == expectedWireName && anchor.getInt("offset") == offset)
         }
     }
 

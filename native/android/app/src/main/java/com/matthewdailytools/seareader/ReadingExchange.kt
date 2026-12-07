@@ -637,7 +637,7 @@ internal object ReadingExchange {
         val start = (doc.sourceOffset(entry.start.page) ?: return null) + entry.start.start
         val end = (doc.sourceOffset(entry.end.page) ?: return null) + entry.end.end
         if (doc.textHighlightSegments(start, end) != entry.segments) return null
-        return JSONObject().put("encoding", doc.textEncoding).put("offset", start)
+        return JSONObject().put("encoding", exchangeTextEncoding(doc.textEncoding)).put("offset", start)
             .put("lineFraction", 0).put("end", end).toString()
     }
 
@@ -645,9 +645,15 @@ internal object ReadingExchange {
         val name = (value as? String)?.lowercase() ?: return null
         return when (name) {
             "big-5", "cp950", "windows-950" -> "big5"
+            "unicode", "utf16", "utf-16" -> "utf-16le"
+            "unicodefffe" -> "utf-16be"
+            "utf32", "utf-32" -> "utf-32le"
             else -> runCatching { java.nio.charset.Charset.forName(name).name().lowercase() }.getOrNull()
         }
     }
+
+    private fun exchangeTextEncoding(encoding: String?): String? =
+        if (encoding == "utf-32le") "utf-32" else encoding
 
     private fun resolve(doc: NativeDocument, raw: String): PageMark? {
         if (doc.hasFixedPages) {
@@ -705,7 +711,7 @@ internal object ReadingExchange {
             doc.format == "TXT" -> {
                 val position = offset ?: doc.sourceOffset(page) ?: return null
                 if (doc.pageAtOffset(position) != page) return null
-                JSONObject().put("encoding", doc.textEncoding).put("offset", position).put("lineFraction", 0).toString()
+                JSONObject().put("encoding", exchangeTextEncoding(doc.textEncoding)).put("offset", position).put("lineFraction", 0).toString()
             }
             else -> null
         }

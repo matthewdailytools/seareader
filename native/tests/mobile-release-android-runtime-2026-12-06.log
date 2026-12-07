@@ -402,3 +402,9 @@ Android 8.0 and 15 native instrumentation completed with code -1 on isolated emu
 APK and AAB ZIP integrity passed. APK zipalign -c -P 16 passed. Release lint reported 0 errors and 113 warnings.
 2018a67211bc3567c0d93ba1543369c5d039b2ec0c91a9dbd50e637ec0b720e6  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
 2def45d5b7862f431bfc4baeb97a3acf3f2b1fa052e283c91acb377bd24b6ecd  native/android/app/build/outputs/bundle/release/app-release.aab
+
+2026-12-07 Android Windows v1 Unicode TXT anchor aliases and canonical export
+Android 8.0 and 15 Release native instrumentation, code -1 on both. Verified UTF-16 LE and BE, UTF-32 LE and Big5 import, rejection of the mismatched encoding and canonical re-export for reading position, bookmark and quotation. Unicode fixtures include an emoji before the anchor.
+Release APK and AAB passed archive checks. APK passed zipalign -c -P 16. Lint reported 0 errors and 113 warnings.
+70ba6162b55d0f00d14b67f0c6d2ffa187fcecb90a9ff76c369160c26e87d11d  native/android/app/build/outputs/apk/release/app-release-unsigned.apk
+3838c9291ca1aa82c25b5fc6e5e3d743e264d736ff1b92d8f0fe8c8a5d68fdb5  native/android/app/build/outputs/bundle/release/app-release.aab
