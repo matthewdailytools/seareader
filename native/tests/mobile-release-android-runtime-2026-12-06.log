@@ -351,3 +351,33 @@ PASS: ja-mixed-default.epub chapter direction matched both page edges and opposi
 PASS: ja-mixed-vertical-first.epub chapter direction matched both page edges and opposing swipes, vertical 1→2→1 of 16, horizontal 9→10→9 of 16
 PASS: 4 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
+
+2026-12-07 current Android Release mixed direction and selection
+Source b60d127. Android 8.0 and 15 phones passed four single-page reader sessions each. Android 14 tablet passed four single-page and two facing reader sessions. The assertions used page edges and opposing touch swipes, checked the rendered opening text after returning, and verified that a page-edge tap dismissed a vertical selection before a page turn.
+python3 -B -u native/tests/verify_android_multilingual.py --direction-only
+python3 -B -u native/tests/verify_android_multilingual.py --device api26 --direction-only
+Release APK SHA-256 22106d5518d73a4014ea2760862bcc272484ad03f72fc49e59bfa3b62ffad669
+Testing phone android-35
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 8/14, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-mixed-default.epub chapter direction matched both page edges and opposing swipes, horizontal 1→2→1 of 12, vertical 6→7→6 of 12
+PASS: ja-mixed-vertical-first.epub chapter direction matched both page edges and opposing swipes, vertical 1→2→1 of 12, horizontal 8→9→8 of 12
+PASS: 4 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+Testing tablet android-34
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 3/4, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-mixed-default.epub chapter direction matched both page edges and opposing swipes, horizontal 1→2→1 of 5, vertical 4→5→4 of 5
+PASS: facing ja-mixed-default.epub chapter direction matched both page edges and opposing swipes, horizontal 1–2→3–4→1–2 of 10, vertical 6–7→8–9→6–7 of 10
+PASS: ja-mixed-vertical-first.epub chapter direction matched both page edges and opposing swipes, vertical 1→2→1 of 5, horizontal 3→4→3 of 5
+PASS: facing ja-mixed-vertical-first.epub chapter direction matched both page edges and opposing swipes, vertical 1–2→3–4→1–2 of 10, horizontal 6–7→8–9→6–7 of 10
+PASS: 6 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
+Release APK SHA-256 22106d5518d73a4014ea2760862bcc272484ad03f72fc49e59bfa3b62ffad669
+Testing api26 android-26
+PASS: ja-vertical-lr-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-vertical-rl-ltr.epub EPUB, vertical ruby/upright, folio 1→2, reopened 9/16, rendered ending and returned to source, right edge advances and left edge returns, selection dismissed before page turn
+PASS: ja-mixed-default.epub chapter direction matched both page edges and opposing swipes, horizontal 1→2→1 of 16, vertical 9→10→9 of 16
+PASS: ja-mixed-vertical-first.epub chapter direction matched both page edges and opposing swipes, vertical 1→2→1 of 16, horizontal 9→10→9 of 16
+PASS: 4 multilingual TXT and EPUB reader sessions
+INSTRUMENTATION_CODE: -1
