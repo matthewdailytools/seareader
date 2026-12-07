@@ -965,3 +965,17 @@ macOS arm64 passed 158 smoke checks, including twelve encoding paths and exact C
 Unsigned iOS Release archives contain 18 matching application files.
 85440ce3fcc0ccbf84c261ae730c61b20daee99f2d9a229f608f6aadb20e9378  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 8678448cfc9629f0dcfce0ed02bb95d3413d9b4f73042a4d5ce08fc8a0b7c1b1  native/ios/build/SeaReader-unsigned.ipa
+
+2026-12-07 iPhone and iPad 26.4 Release visible legacy TXT
+Source 4a174b8 with expanded Big5 XCUITest. All three imported source hashes matched per device.
+python3 -B -u native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --big5-only
+iPad Pro 11-inch (M4) imported 3 files with matching SHA-256
+iPhone 16 Pro imported 3 files with matching SHA-256
+iPhone 16 Pro APPLE_MULTILINGUAL_BIG5_PASS folio=第 16 页，共 16 页，第二章 歸帆
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_BIG5_PASS folio=第 9–10 页，共 10 页，第二章 歸帆
+iPhone 16 Pro APPLE_MULTILINGUAL_SHORT_ENCODING_PASS short-big5.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SHORT_ENCODING_PASS short-big5.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_SHORT_ENCODING_PASS short-gb18030.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SHORT_ENCODING_PASS short-gb18030.txt
+iPhone 16 Pro persisted big5 and source anchor {'offset': 3281, 'chapter': 0}
+iPad Pro 11-inch (M4) persisted big5 and source anchor {'chapter': 0, 'offset': 3112}

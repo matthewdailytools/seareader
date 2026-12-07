@@ -115,6 +115,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode):
     if mode == "big5":
         if not re.search(r"^APPLE_MULTILINGUAL_BIG5_PASS folio=.+$", output, re.MULTILINE):
             raise RuntimeError(f"{label} did not pass Big5 cold reopen")
+        short = re.findall(r"^APPLE_MULTILINGUAL_SHORT_ENCODING_PASS (\S+)$", output, re.MULTILINE)
+        if sorted(short) != sorted(sample.name for sample in samples[1:]):
+            raise RuntimeError(f"{label} did not render both short encoding samples")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         digest = hashlib.sha256(samples[0].read_bytes()).hexdigest()
         book, = [row for row in json.loads((shelf / "library.json").read_text())["books"] if row["id"] == digest]
@@ -197,6 +200,10 @@ def main():
             samples = [sample for sample in samples if sample.stem == "en"]
         if args.mode == "big5":
             samples = [fixtures / "zh-hant-big5.txt"]
+            for encoding, text in (("big5", "臺灣圖書館舊藏書目。"), ("gb18030", "台湾图书馆旧藏书目。")):
+                sample = fixtures / f"short-{encoding}.txt"
+                sample.write_bytes(text.encode(encoding))
+                samples.append(sample)
         if args.mode == "direction":
             samples = [fixtures / name for name in ("ja-mixed-default.epub", "ja-mixed-vertical-first.epub", "ja-vertical.epub", "ja-vertical-lr-ltr.epub",
                                                      "ja-vertical-rl-ltr.epub", "ar-rtl.epub", "en.txt")]

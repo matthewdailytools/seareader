@@ -250,10 +250,10 @@ final class MultilingualReadingTests: XCTestCase {
         func body(_ marker: String) -> XCUIElement {
             app.textViews.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker)).firstMatch
         }
-        func openBook() {
+        func openBook(_ title: String = "zh-hant-big5") {
             tap(app.buttons["书库"].firstMatch)
             tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                 "zh-hant-big5", "TXT")).firstMatch)
+                                                 title, "TXT")).firstMatch)
             waitFor({ status().contains("，共 ") }, message: "The reader did not finish paginating")
         }
         func layout() {
@@ -299,6 +299,16 @@ final class MultilingualReadingTests: XCTestCase {
         XCTAssertTrue(body(ending).waitForExistence(timeout: 15))
         waitFor({ status() == expected }, message: "Cold reopen did not restore the original folio")
         print("APPLE_MULTILINGUAL_BIG5_PASS folio=\(expected)")
+
+        for (name, marker) in [("short-big5", "臺灣圖書館舊藏書目。"),
+                               ("short-gb18030", "台湾图书馆旧藏书目。")] {
+            app.terminate()
+            app.launch()
+            openBook(name)
+            XCTAssertTrue(body(marker).waitForExistence(timeout: 15), "Missing \(name) original text")
+            XCTAssertTrue(app.frame.intersects(body(marker).frame), "\(name) text is outside the window")
+            print("APPLE_MULTILINGUAL_SHORT_ENCODING_PASS \(name).txt")
+        }
     }
 
     func testPrintedDirectoryJumpsToBody() {
