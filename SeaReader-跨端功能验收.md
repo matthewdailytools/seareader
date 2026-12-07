@@ -246,6 +246,8 @@ Windows 的 TXT 末页回归改用完成分页后与页码控件共用的跳转�
 - iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 26.4 模拟器在系统最大辅助字号下各导入英文、繁体中文及阿拉伯文 TXT／EPUB 六份。12 组均通过前后翻页、第二章和按页码跳转、返回原位及结束进程后恢复末页。繁体 TXT 为旧 Big5 编码。iPhone 单页与 iPad 双页分别核对实际正文。[Apple 大字号实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 - 当前 Release 再次通过大字号专项。iPhone、iPad 和 Android 15 各用六份英文、Big5 繁体与阿拉伯文 TXT／EPUB 实际重开末页。阿拉伯文 EPUB 分别恢复 iPhone 第 20／20 页、iPad 第 7–8／8 页和 Android 第 34／34 页。Android 首轮文件选择器界面树读取超时，第二轮因磁盘空间不足未启动模拟器。改进界面树读超时重试，并在 Apple 临时设备清理后串行通过。
 - 大字号自动化已扩至全部十二份样书。iPhone 16 Pro、iPad Pro M4 的 26.4 Release 模拟器在系统最大辅助字号下各通过十二份导入、第二章、按页码跳转、返回原位及冷启动续读。Android 15 在 200% 系统字号下通过十二份系统文件导入及末页重开。日文竖排 EPUB 重开分别显示 iPhone 第 16／16 页、iPad 第 7–8／8 页和 Android 第 45／45 页，三台均核对可见末段。
+- Android 14 Pixel Tablet 的当前 Release APK 在 200% 系统字号下通过十二份样书的系统导入、末页跳转、删除下载原件及结束进程后重开。首次阿拉伯文 EPUB 检查误从同屏另一叶匹配句号。验收脚本改为在可见页面优先匹配最完整的末句后，阿拉伯文 EPUB 在第 27–28／28 页显示完整末句，重开保持同一跨页。日文竖排 EPUB 重开恢复第 34／34 页。[平板大字号实测](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
 
 - iPhone 单页、iPad 双页的 26.4 模拟器补测两种日文竖排列方向与从左到右的书脊。两份 EPUB 均右缘前进、左缘返回，选字时点前进页缘保持原页。原日文右至左 EPUB、阿拉伯文 EPUB 与英文 TXT 一并复跑，两台合计十组通过。[页缘实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 

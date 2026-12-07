@@ -453,3 +453,21 @@ PASS: 12 multilingual TXT and EPUB reader sessions
 Testing phone android-35
 PASS: Big5-HKSCS selected in Layout and rendered after reopening
 PASS: 12 multilingual TXT and EPUB reader sessions
+
+2026-12-07 Android 14 Pixel Tablet at 200% system font, current Release APK
+The first run passed 11 samples. The Arabic EPUB ending check matched punctuation on another visible leaf and incorrectly returned to folios 25–26. The revised check prefers the longest ending match across visible leaves. On retry the complete marker was visible on folios 27–28 before and after force-stop.
+Release APK SHA-256 2eb52c796c589d9c96e6e58544038c703667046fa1c4788f2648e3c7f4f0e900
+Testing tablet android-34
+System font scale 200%
+COLD PASS zh-hans.txt 27 / 27 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 21 / 21 ending=简体中文阅读终点。
+COLD PASS en.txt 33–34 / 34 ending=English closing marker.
+COLD PASS en.epub 27–28 / 28 ending=English closing marker.
+COLD PASS ko.txt 27 / 27 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 21 / 21 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 27 / 27 ending=繁體中文舊編碼終點。
+COLD PASS zh-hant-big5.epub 21 / 21 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 27 / 27 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 34 / 34 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 33–34 / 34 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 27–28 / 28 ending=خاتمة سجل الميناء.

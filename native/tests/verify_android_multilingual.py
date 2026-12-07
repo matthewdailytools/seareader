@@ -168,6 +168,9 @@ class AndroidUI:
         return node.get("text", ""), node.get("content-desc", "")
 
     def wait_for(self, predicate):
+        return self.wait_for_match(lambda nodes: next((node for node in reversed(nodes) if predicate(node)), None))
+
+    def wait_for_match(self, match):
         deadline = time.monotonic() + 45
         nodes = []
         dump_timeouts = 0
@@ -179,7 +182,7 @@ class AndroidUI:
                 continue
             if "dumped to:" in dumped:
                 nodes = list(ET.fromstring(self.shell("cat", "/sdcard/seareader-qa.xml")).iter("node"))
-                found = next((node for node in reversed(nodes) if predicate(node)), None)
+                found = match(nodes)
                 if found is not None:
                     return found
         texts = [label for node in nodes for label in self.labels(node) if label]
@@ -246,12 +249,21 @@ def verify_cold_reopen(adb, assets, *, large_text=False):
 
     def show_large_text_ending(marker):
         _, final_folio = show_folio(last=True)
-        node = ui.wait_for(lambda candidate: candidate.get("package") == APP and
-                           candidate.get("text", "").rstrip().endswith(marker[-1:]))
-        ending = node.get("text").rstrip()
-        suffix = next(marker[index:] for index in range(len(marker)) if ending.endswith(marker[index:]))
+        def match_ending(nodes):
+            texts = [node.get("text", "").rstrip() for node in nodes if node.get("package") == APP]
+            for index in range(len(marker)):
+                suffix = marker[index:]
+                suffix_leaves = [leaf for leaf, text in enumerate(texts) if text.endswith(suffix)]
+                if suffix_leaves:
+                    prefix = marker[:index]
+                    same_spread = any(text.endswith(prefix) and leaf not in suffix_leaves
+                                      for leaf, text in enumerate(texts))
+                    return suffix, same_spread
+            return None
+
+        suffix, same_spread = ui.wait_for_match(match_ending)
         prefix = marker[:len(marker) - len(suffix)]
-        if prefix:
+        if prefix and not same_spread:
             ui.button("Previous Page", "上一页")
             ui.wait_for(lambda candidate: candidate.get("package") == APP and
                         candidate.get("text", "").rstrip().endswith(prefix))
