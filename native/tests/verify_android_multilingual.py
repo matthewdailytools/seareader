@@ -105,7 +105,7 @@ def sign_apks(work, sdk, candidate, runner, bundle, bundletool, *, previous_apk=
         return signed, None
 
     archive = work / "candidate.apks"
-    run(bundletool, "validate", f"--bundle={bundle}")
+    run(bundletool, "validate", f"--bundle={bundle}", stdout=subprocess.DEVNULL)
     run(bundletool, "build-apks", f"--bundle={bundle}", f"--output={archive}",
         f"--aapt2={sdk / 'build-tools/35.0.0/aapt2'}", f"--ks={key}", "--ks-pass=pass:android",
         "--ks-key-alias=qa", "--key-pass=pass:android")

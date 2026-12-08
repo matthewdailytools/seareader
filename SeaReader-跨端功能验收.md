@@ -2569,3 +2569,11 @@ Android 15 Pixel 6 隔离模拟器安装 Release APK `db430bdb3fa2a230fe1ecbed76
 另在新建隔离模拟器经系统「文件」逐本导入六语种十二份 TXT／EPUB。核对开篇，跳到末页后结束进程并删除下载原件，再从书库核对新进程、相同末页及末段，12／12。繁体 Big5 TXT 与日文竖排 EPUB 均恢复第 14／14 页。阿拉伯文 RTL TXT 和 EPUB 分别恢复第 17／17 页及第 14／14 页。
 
 首轮冷重开测试停在系统下载目录，界面尚未列出推送的样书。验收脚本推送后通知系统媒体索引，再次执行完整流程通过。可用 `--device phone --cold-only --apk <未签名APK>` 及 `--device phone --talkback-theme-only --apk <未签名APK>` 分别复跑。临时模拟器和测试产物已清理。
+
+### Android 焦点修复版 AAB 的 16 KB 分包与十二样书冷重开（2026-12-09）
+
+使用 AAB `1ea126f483e2813831e2f1f7bcd7d27a2cf0198ee1121c8b5955e3ec0bc4814c`，由 bundletool 1.17.2 验证并生成设备分包。Android 15 Pixel 6 ARM64 隔离模拟器确认实际页大小为 16,384 字节。基础、ARM64、xxhdpi 三个分包通过 16 KB 对齐，安装后逐个校验设备侧 SHA-256，与主机生成的文件一致。配套 APK 也通过 `zipalign -c -P 16 4`。AAB 和 APK 的 ARM64／x86-64 OCR、翻译库字节与上一候选一致，ELF LOAD 对齐均达到 16 KB。x86-64 为静态检查。
+
+只安装应用分包，经系统文件入口逐本导入六语种 TXT／EPUB，核对开篇，跳到末页后结束进程并删除下载原件。冷重开均确认新进程、同一末页及末段，12／12 通过。繁体 Big5 TXT 和日文竖排 EPUB 均恢复第 14／14 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 17／17 页和第 14／14 页。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <AAB> --bundletool <可执行文件>`。临时 SDK、系统镜像、模拟器、证书和分包已清理。正式签名及实体设备仍待验收。
