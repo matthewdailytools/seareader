@@ -2422,6 +2422,14 @@ iPadOS 26.4 再次出现选中文件后没有合并确认。这次系统已将 S
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --epub-exchange-only`。临时发送应用、模拟器、样书和构建均已清理。
 
+### Android 入库修复版 16 KB 拆分包六语种回归（2026-12-09）
+
+最新 AAB `dd0c55edb7319754964529127acf7e334053d4f99e550781c57cb7967366cf2d` 用 bundletool 1.17.2 校验并拆分。Android 15 Pixel 6 隔离模拟器实际页大小为 16,384 字节。基础、ARM64 与 xxhdpi 拆分包通过 16 KB 对齐检查，设备侧 SHA-256 与生成的拆分包一致。整轮只安装应用拆分包。
+
+六语种 TXT／EPUB 共 12／12 通过。每本经系统文件选择器导入并核对开篇和末段，删除原件并强制结束进程后，从书库冷启动恢复同一末页及末段。繁体 Big5 TXT 恢复第 14／14 页，日文竖排 EPUB 为第 14／14 页，阿拉伯文 RTL TXT／EPUB 分别为第 17／17 和 14／14 页。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle <AAB> --cold-only`。临时 SDK、镜像、拆分包、签名、样书与模拟器已清理。正式签名和实体设备仍待验收。
+
 ### SYS-02 iOS／iPadOS 26.4 拒绝损坏及超限的系统分享阅读数据（2026-12-09）
 
 iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 26.4 Release 模拟器各通过两组。独立发送应用经系统分享面板先交付有效 Windows v1 JSON，SeaReader 确认合并。随后分享截断的 JSON，两端均显示 JSON 错误、无合并入口，坏文件可单独删除。仅以文件 URL 分享 64 MiB 加 1 字节的 JSON 时，分享扩展显示上限提示。结束进程、重新进入阅读数据交换页后，收件箱中无超限副本。四组测试均核对原书字节、书库书目数量及先前导入的 EPUB 连续滚动设置。
