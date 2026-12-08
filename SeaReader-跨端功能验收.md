@@ -2237,4 +2237,16 @@ iPhone 16 Pro 的 iOS 18.1 Release XCTest 通过三项分享回归。混合夹�
 
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器均通过 `--epub-system-exchange-only`。两端从系统文件选择器打开 64 MiB 加 1 字节的 JSON，看到大小提示。另复测截断文件、取消、有效合并、重复合并和冷重开。拒绝两个无效文件后，原 EPUB 哈希、书签和续读位置均保持。原合并书签仍对应页索引 7、原文偏移 339。
 
-Release APK、AAB、lint 与归档校验通过。模拟器所用未签名 APK 的 SHA-256 与新归档一致，为 `c6091ed50a2d37f92ba130c584c002685650cc7a5c803afc19e4e028965b1cc1`。新 AAB 的 SHA-256 为 `1fd7d1be8a62d2598162a3268a8db78c0da8d5cc219990617fdbaa5b42c750af`，其拆分安装仍待复测。本轮临时模拟器、证书、样书和中间产物已清理。
+Release APK、AAB、lint 与归档校验通过。模拟器所用未签名 APK 的 SHA-256 与新归档一致，为 `c6091ed50a2d37f92ba130c584c002685650cc7a5c803afc19e4e028965b1cc1`。新 AAB 的 SHA-256 为 `1fd7d1be8a62d2598162a3268a8db78c0da8d5cc219990617fdbaa5b42c750af`，其 16 KB 模拟器拆分安装见下节。本轮临时模拟器、证书、样书和中间产物已清理。
+
+#### 当前 Android AAB 的 16 KB 拆分安装与交换复验（2026-12-08）
+
+Android 15 Pixel 6 模拟器使用临时 SDK 中的 Google APIs ARM64 16 KB 镜像，设备报告页大小为 16,384 字节。AAB `1fd7d1be8a62d2598162a3268a8db78c0da8d5cc219990617fdbaa5b42c750af` 经本机 Android 构建缓存中的 Bundletool 1.17.2 校验、签名及拆分。三个设备拆分包通过 16 KB ZIP 对齐检查，安装后逐包比对 SHA-256。
+
+| 拆分包 | SHA-256 |
+| --- | --- |
+| 基础包 | `642d14491a12557a1f4253489088e6ddc69e40dca23fa921d1dd96a5aefe82f8` |
+| ARM64 | `088387e97b485c32258f82bfec3db6753acdce5c7e3d5342b562bcb2e9c1b63d` |
+| xxhdpi | `bf40690e3a5398ee7b6045df68d4a873d7ceb4d079212d39887ee9579dde7b90` |
+
+测试仪器 APK 被拒绝增量安装后由 ADB 回退为流式安装。拆分安装的应用通过 `--epub-system-exchange-only`。从系统文件入口导入英文 EPUB 和 iOS 数据，取消、确认、拒绝截断 JSON 与超限 JSON、重复合并和冷重开均通过。拒绝无效文件后原书、书签和本机进度不变，有效书签的页索引为 7，原文偏移为 339。临时 SDK、镜像、拆分包、签名、样书和模拟器已清理。此轮覆盖阅读交换，十二份样书的旧版 AAB 记录见上文，正式签名和实体设备仍待验收。
