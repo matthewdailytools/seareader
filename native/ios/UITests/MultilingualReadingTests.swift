@@ -430,16 +430,20 @@ final class MultilingualReadingTests: XCTestCase {
         try verifyEPUBFlowControlsNativeReader(useDefault: true)
     }
 
+    func testEPUBDefaultThroughSystemExchange() throws {
+        try verifyEPUBFlowControlsNativeReader(useDefault: true, exchange: true)
+    }
+
     func testTXTDefaultControlsNativeReader() throws {
         try verifyEPUBFlowControlsNativeReader(useDefault: true, textFile: true)
     }
 
-    private func verifyEPUBFlowControlsNativeReader(useDefault: Bool, textFile: Bool = false) throws {
+    private func verifyEPUBFlowControlsNativeReader(useDefault: Bool, textFile: Bool = false, exchange: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
                                "-mobileReaderLayout", "双页"]
-        if useDefault {
+        if useDefault && !exchange {
             app.launchArguments += [textFile ? "-readerTXTDefaultLayout" : "-readerEPUBDefaultLayout", "连续滚动"]
         }
         app.launch()
@@ -463,6 +467,57 @@ final class MultilingualReadingTests: XCTestCase {
             return picker
         }
 
+        if exchange {
+            tap(app.buttons["设置"].firstMatch)
+            tap(app.buttons["阅读数据交换"].firstMatch)
+
+            func localFolder() {
+                let names = ["On My iPhone", "On My iPad", "我的iPhone", "我的iPad"]
+                let local = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", names)).firstMatch
+                let folder = app.cells.containing(.staticText, identifier: "Exchange Fixtures").firstMatch
+                let openedFolder = app.navigationBars.staticTexts["Exchange Fixtures"].firstMatch
+                if openedFolder.exists { return }
+                if !local.exists && !folder.exists {
+                    let browse = app.buttons.matching(NSPredicate(format: "label IN %@", ["Browse", "浏览"])).firstMatch
+                    if browse.exists { browse.tap() }
+                }
+                if !folder.waitForExistence(timeout: 2) {
+                    XCTAssertTrue(local.waitForExistence(timeout: 10), app.debugDescription)
+                    local.tap()
+                }
+                XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
+                folder.tap()
+            }
+
+            for file in ["QA-EPUB-Scroll", "QA-EPUB-Page"] {
+                tap(app.buttons["导入阅读数据"].firstMatch)
+                let filename = NSPredicate(format: "label IN %@", [file, file + ".json"])
+                let document = app.cells.containing(.staticText, identifier: file + ".json").firstMatch
+                let text = app.staticTexts.matching(filename).firstMatch
+                if !text.waitForExistence(timeout: 3) { localFolder() }
+                XCTAssertTrue(text.waitForExistence(timeout: 10), app.debugDescription)
+                if document.exists {
+                    document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+                } else {
+                    text.tap()
+                }
+                let merge = app.buttons["合并到本机"].firstMatch
+                XCTAssertTrue(merge.waitForExistence(timeout: 120), app.debugDescription)
+                merge.tap()
+                XCTAssertTrue(app.alerts.staticTexts["已合并阅读数据。"].waitForExistence(timeout: 15))
+                tap(app.alerts.buttons["好"].firstMatch)
+            }
+            tap(app.buttons["导出阅读数据"].firstMatch)
+            let save = app.buttons.matching(NSPredicate(format: "label IN %@", ["Save", "存储", "保存"])).firstMatch
+            XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
+            localFolder()
+            tap(save)
+            XCTAssertTrue(app.alerts.staticTexts["已导出。"].waitForExistence(timeout: 15), app.debugDescription)
+            tap(app.alerts.buttons["好"].firstMatch)
+            let settingsBack = app.navigationBars.buttons["设置"].firstMatch
+            if settingsBack.exists { settingsBack.tap() }
+            tap(app.buttons["完成"].firstMatch)
+        }
         open()
         let progress = app.buttons["阅读进度"].firstMatch
         XCTAssertTrue(progress.waitForExistence(timeout: 20))

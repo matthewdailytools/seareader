@@ -2014,3 +2014,10 @@ Both emitted APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS (swipe, reopen, single-pag
 native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -quiet -destination 'platform=iOS Simulator,id=F499DA1A-CD90-493C-AFF2-D139EAFCBC22' -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileExchangeTests/testReaderPreferencesExchangePreservesLocalFieldsAndUsesWindowsVocabulary
 iPad Pro 11-inch (M4), iPadOS 18.1: targeted XCTest run exited 0. Production preference import, local merge precedence and re-export checked independently of the reader UI.
 Both build trees and the UI test simulators were removed; existing iPad test device was shut down.
+
+2026-12-08 Apple Release Windows JSON system picker diagnostic
+python3 -B native/tests/verify_apple_multilingual.py --device both --epub-exchange-only
+iPhone 16 Pro and iPad Pro 11-inch (M4), 18.1: English EPUB entered the library with matching SHA-256; both located and tapped QA-EPUB-Scroll.json in the system picker.
+iPhone system log identified the item as public.json and confirmed the picker validated the tap. com.apple.FileProvider.LocalStorage returned NSFileProviderErrorDomain -1005 for the item ID; DocumentManager reported a nil URL. SeaReader did not reach its merge confirmation.
+iPhone 16 Pro 26.4, separate ad hoc signed build with the existing App Group entitlements: DocumentManager recorded the same tap and nil URL after LocalStorage returned -1005.
+Using an independent Files source, reproducing on a single simulator, waiting 120 seconds, accepting general data experimentally, and creating the documents from inside the fixture app did not yield the first merge confirmation. Source retains the production JSON filter. No picker export pass was recorded.
