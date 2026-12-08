@@ -2146,3 +2146,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 模拟器用 `88023f5` 源码构建 Rele
 六组原文查找均通过。匹配文字和截图中的查找标记在旋转及返回命中位置时仍可见，回到开篇后取样未检出查找标记。两台设备均在阿拉伯文 TXT 验证阿拉伯-印度数字，在阿拉伯文 EPUB 验证波斯数字，跳至末页后可返回原页。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --search-only`。临时构建和设备已清理，真机仍待验收。
 
 同一 iOS 18.1 模拟器流程的单文件诊断核对了测试提供应用中文件原件，发现系统选择器从「最近项目」启动时，测试可能在「浏览」标签出现前就查找本机位置。修正自动化等待并重跑正式 `--epub-exchange-only` 后，测试进入提供应用目录并点选有效 JSON，但系统选择器仍未关闭。模拟器日志确认 `fileproviderd` 在从 LocalStorage 获取文件 URL 时返回 `NSFileProviderErrorDomain -1005`。本轮未进入合并面板，iPhone 系统导入仍待真机或其他文件提供器验证。临时构建和设备已清理。
+
+### VIS-02 iOS／iPadOS 26.4 系统深浅外观与独立纸色复测（2026-12-08）
+
+从 `f08068a` 构建 Release，在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 模拟器各导入日文竖排 EPUB 与阿拉伯文 RTL TXT，核对原书哈希。两端安装的可执行文件 SHA-256 均为 `fc17aac57f5c5f85588642d48f57f0a4f0819c4061ffd3a904ab96b2aa415b4f`。
+
+四组样书均通过浅色、系统深色、手动护眼、系统切回浅色后保留护眼、恢复跟随五个阶段。每阶段采样实际读区纸色，核对原文和阅读位置。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-theme-only`。临时设备和构建已清理，实体设备待验收。
