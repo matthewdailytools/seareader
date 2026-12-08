@@ -43,10 +43,10 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
-| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `60a98f6`。[Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/47820761599/job/146634360723) |
+| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `bc63f9f`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `b27c737`。同一日志另有当前混排和竖排专项、158 项冒烟及较早 Debug 记录。[Release 窗口日志](native/macos/验收/2026-12-06/multilingual-current-macos.log#L66) |
 | iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、第二章、末段及结束进程后同页重开。两台设备各通过 TXT／EPUB 选字高亮、重开与删除。 | 生产源码 `b84d1cf` 两端复跑通过，安装的可执行文件哈希一致。[当前复测](#apple-release-十二份样书复测2026-12-08)。此前 iPhone 最大辅助字号也通过十二份样书，iPhone 和 iPad 26.4 通过实时深浅色及独立纸色专项。[此前专项日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) |
-| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、Pixel 6 和 Pixel Tablet 各 12／12。核对开篇、翻页、重开、末段及返回原位，并专项验证旧编码、日文竖排和阿拉伯文。 | 三台设备使用含中央轻点修复的同一 APK `19f554a7…`。AAB `58e5fd0e…` 曾在 Android 15 标准及 16 KB 模拟器通过拆分安装、十二份样书系统导入和冷启动。最新 AAB `33eeedc…` 也在 Android 15 的 16 KB 环境通过同样十二份样书的系统导入和冷启动。[最新实测](#android-最新-aab-的-16-kb-运行回归2026-12-08)。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log) · [16 KB 实测](native/tests/android-16kb-release-2026-12-06.log) |
+| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、Pixel 6 和 Pixel Tablet 各 12／12。核对开篇、翻页、重开、末段及返回原位，并专项验证旧编码、日文竖排和阿拉伯文。 | 三台设备使用含中央轻点修复的同一 APK `19f554a7…`。AAB `58e5fd0e…` 曾在 Android 15 标准及 16 KB 模拟器通过拆分安装、十二份样书系统导入和冷启动。最新 AAB `33eeedc…` 也在 Android 15 的 16 KB 环境通过同样十二份样书的系统导入和冷启动。当前 APK `648a39a…` 在 Android 14 平板同样通过 12／12。[平板记录](native/tests/mobile-current-tablet-2026-12-08.log)。[最新实测](#android-最新-aab-的-16-kb-运行回归2026-12-08)。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log) · [16 KB 实测](native/tests/android-16kb-release-2026-12-06.log) |
 
 **实体设备与分发缺口。** 本次检查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
@@ -2190,3 +2190,8 @@ iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 iOS／iPadOS 18.1 Release 模拟
 ### Android 14 平板当前 APK 十二份样书复测（2026-12-08）
 
 Android 14 Pixel Tablet 使用 Release APK `648a39ab3c7af5013f6c330b1cc6a36c45ec9eaa62093cb4cac2e9134d22d897`。十二份样书全通过系统文件导入及冷启动复测。逐本核对开篇和末段，删除下载原件并结束进程后，从书库恢复同一末页和末段。繁体 Big5 TXT 恢复到第 13–14／14 页，日文竖排 EPUB 恢复到第 10／10 页，阿拉伯文 RTL TXT 和 EPUB 分别恢复到第 13–14／14 页和 9–10／10 页。[运行记录](native/tests/mobile-current-tablet-2026-12-08.log)
+
+
+### 当前 Windows 便携包十二份样书实测（2026-12-08）
+
+Windows Server 2025 x64 托管桌面从 `bc63f9f` 构建 Release 便携包，使用当前临时中间文件规则。归档 SHA-256 为 `2af38312be467a174851e1d735ecfb9eccf8310492ee1326e6f1352ed7125f0c`。原生窗口实测十二份共享样书全部通过开篇、第二章、末段及冷重开末段。包含繁体 Big5 TXT、日文右起竖排 EPUB、阿拉伯文 TXT 与 RTL EPUB。作业的打包和多语言步骤均成功。[Windows 原生运行日志](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024)
