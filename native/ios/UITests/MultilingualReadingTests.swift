@@ -495,6 +495,7 @@ final class MultilingualReadingTests: XCTestCase {
 
         func sendReadingData(malformed: Bool = false) throws {
             sender.launchArguments = malformed ? ["-malformedFixture", "YES"] : []
+            if terminateAfterMerge { sender.launchArguments += ["-shareFileURL", "YES"] }
             sender.launch()
             tap(sender.buttons["Share Reading JSON"].firstMatch)
             let sharingUI = XCUIApplication(bundleIdentifier: "com.apple.SharingUIService")

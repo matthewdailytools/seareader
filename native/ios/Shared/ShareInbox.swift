@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 enum ShareInbox {
     static let group = "group.com.matthewdailytools.seareader"
@@ -11,6 +12,53 @@ enum ShareInbox {
     static var readingDataDirectory: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
             .appendingPathComponent("Shared Reading Data", isDirectory: true)
+    }
+
+    static func publishAttachments(_ providers: [NSItemProvider], books: URL, readingData: URL)
+    async throws -> (books: Int, readingData: Int, failures: [String]) {
+        let manager = FileManager.default
+        let staging = manager.temporaryDirectory.appendingPathComponent("SeaReader-Share-" + UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: staging, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: staging) }
+
+        var bookFiles: [(name: String, url: URL)] = []
+        var dataFiles: [(name: String, url: URL)] = []
+        var failures: [String] = []
+        for (index, provider) in providers.enumerated() {
+            try Task.checkCancellation()
+            let name = provider.suggestedName ?? String(format: NSLocalizedString("File %d", comment: ""), index + 1)
+            let slot = staging.appendingPathComponent(String(index), isDirectory: true)
+            do {
+                try manager.createDirectory(at: slot, withIntermediateDirectories: false)
+                let file: URL = try await withCheckedThrowingContinuation { continuation in
+                    BookImportCopy.stage(provider, in: slot) { continuation.resume(with: $0) }
+                }
+                if provider.hasItemConformingToTypeIdentifier(UTType.json.identifier) ||
+                    name.lowercased().hasSuffix(".json") || file.pathExtension.lowercased() == "json" {
+                    dataFiles.append((name, file))
+                } else {
+                    bookFiles.append((name, file))
+                }
+            } catch let cancellation as CancellationError {
+                throw cancellation
+            } catch {
+                failures.append("\(name): \(error.localizedDescription)")
+            }
+        }
+
+        func deliver(_ files: [(name: String, url: URL)], to directory: URL) async throws -> Int {
+            guard !files.isEmpty else { return 0 }
+            let result = try await publish(in: directory, named: files.map(\.name)) { index, slot in
+                let file = files[index].url
+                try manager.moveItem(at: file, to: slot.appendingPathComponent(file.lastPathComponent))
+            }
+            failures += result.failures
+            return result.saved
+        }
+
+        let bookCount = try await deliver(bookFiles, to: books)
+        let dataCount = try await deliver(dataFiles, to: readingData)
+        return (bookCount, dataCount, failures)
     }
 
     static func publish(in directory: URL, named names: [String],

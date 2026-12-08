@@ -104,6 +104,35 @@ final class MobileLibraryTests: XCTestCase {
         }
     }
 
+    func testShareRoutesUnnamedFileURLAttachmentsByActualExtension() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let source = root.appendingPathComponent("Reading.JSON")
+        let bookSource = root.appendingPathComponent("Harbor.txt")
+        let exchange = WindowsReadingData(exportedAt: WindowsReadingData.exportDate(.now))
+        try exchange.encoded().write(to: source)
+        let body = Data("Harbor light".utf8)
+        try body.write(to: bookSource)
+        let books = root.appendingPathComponent("Books")
+        let readingData = root.appendingPathComponent("Reading Data")
+        let providers = [source, bookSource].map { file in
+            NSItemProvider(item: file as NSURL, typeIdentifier: UTType.fileURL.identifier)
+        }
+        for provider in providers {
+            provider.suggestedName = nil
+            XCTAssertFalse(provider.hasItemConformingToTypeIdentifier(UTType.json.identifier))
+        }
+        let result = try await ShareInbox.publishAttachments(providers, books: books, readingData: readingData)
+        XCTAssertEqual(result.books, 1)
+        XCTAssertEqual(result.readingData, 1)
+        XCTAssertTrue(result.failures.isEmpty)
+        let book = try XCTUnwrap(ShareInbox.batches(in: books).flatMap { try ShareInbox.files(in: $0) }.first)
+        let json = try XCTUnwrap(ShareInbox.batches(in: readingData).flatMap { try ShareInbox.files(in: $0) }.first)
+        XCTAssertEqual(try Data(contentsOf: book), body)
+        XCTAssertEqual(try WindowsReadingData.read(json).exportedAt, exchange.exportedAt)
+    }
+
     func testSharedReadingDataCanBeParsedAndRemovedIndividually() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

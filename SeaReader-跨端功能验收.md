@@ -2214,3 +2214,11 @@ Windows v1 文件的 JSON 语法可正确解析时，重复书目或无效书籍
 arm64 未签名候选包已重建，校验主应用和扩展、10 种文档类型、三种界面语言及两个归档内的 18 个文件。IPA SHA-256 为 `8b115a93b149ca7ad8f6ac01e27339d1a2577e7a61d364d56152e7819da2e0e4`。临时模拟器和构建文件已清理。
 
 iPadOS 18.1 另复查 Page Down。UIKit 试验直接处理硬件键码，XCUITest 注入 Page Down 后页码仍未变化，试验改动已撤回。该结果仍无法区分模拟器事件传递和实体键盘行为，Page Down 与 Escape 保留待验收。
+
+### SYS-02 Apple 分享仅提供文件 URL（2026-12-08）
+
+发送应用只注册 `public.file-url` 且没有建议文件名时，原扩展会把 JSON 附件送入书籍收件箱。扩展现在先在临时目录复制附件，再用提供方类型、建议文件名和实际复制后的文件扩展名决定收件箱。混合分享保留分流，单次分享结束后清除临时副本。
+
+iPhone 16 Pro 的 iOS 18.1 Release XCTest 通过三组分享回归。新增用例用两个只注册文件 URL 的附件分享 `Reading.JSON` 和 TXT，验证分别进入阅读数据和图书收件箱，JSON 可被 Windows v1 解析器读取，TXT 原件字节一致。iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 Release 模拟器另从独立发送应用的系统分享面板接收只注册文件 URL 的 JSON。两端均通过取消、重新打开、确认合并、清除暂存及立即结束进程后的 EPUB 布局恢复。可复跑 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-cold-only`。两端安装的可执行文件 SHA-256 均为 `dfe99d5f9638170eda8dd5338fd5a59bd46f423f476c6f395137a8dcd62dd17c`。
+
+arm64 未签名 IPA 已重建，SHA-256 为 `2731ea054334310cf4598338a6ef76db45da7545b4bbc56f72657d942cd76b04`。主应用、扩展与两个归档内的 18 个文件通过校验。临时模拟器、发送应用和构建产物已清理，正式签名真机仍待验收。

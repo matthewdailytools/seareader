@@ -232,14 +232,20 @@ def build_exchange_fixture_provider(work):
     NSString *name = [NSUserDefaults.standardUserDefaults boolForKey:@"malformedFixture"]
         ? @"QA-Truncated.json" : @"QA-EPUB-Scroll.json";
     NSURL *file = [documents URLByAppendingPathComponent:name];
-    NSItemProvider *provider = [NSItemProvider new];
-    provider.suggestedName = name;
-    [provider registerFileRepresentationForTypeIdentifier:UTTypeJSON.identifier
-                                             fileOptions:NSItemProviderFileOptionOpenInPlace
-        visibility:NSItemProviderRepresentationVisibilityAll loadHandler:^NSProgress *(void (^completion)(NSURL *, BOOL, NSError *)) {
-            completion(file, YES, nil);
-            return nil;
-        }];
+    NSItemProvider *provider;
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"shareFileURL"]) {
+        provider = [[NSItemProvider alloc] initWithItem:file typeIdentifier:UTTypeFileURL.identifier];
+        provider.suggestedName = nil;
+    } else {
+        provider = [NSItemProvider new];
+        provider.suggestedName = name;
+        [provider registerFileRepresentationForTypeIdentifier:UTTypeJSON.identifier
+                                                 fileOptions:NSItemProviderFileOptionOpenInPlace
+            visibility:NSItemProviderRepresentationVisibilityAll loadHandler:^NSProgress *(void (^completion)(NSURL *, BOOL, NSError *)) {
+                completion(file, YES, nil);
+                return nil;
+            }];
+    }
     UIActivityItemsConfiguration *items = [UIActivityItemsConfiguration activityItemsConfigurationWithItemProviders:@[provider]];
     UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItemsConfiguration:items];
     sheet.popoverPresentationController.sourceView = sender;
