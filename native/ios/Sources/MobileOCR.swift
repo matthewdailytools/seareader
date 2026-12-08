@@ -1,3 +1,4 @@
+import CoreTransferable
 import PDFKit
 import PhotosUI
 import SwiftUI
@@ -25,24 +26,32 @@ enum MobileOCR {
     }
 
     static func recognizeImage(_ url: URL, language: String?) async throws -> String {
-        try await recognize(language: language, empty: .noImageText) {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            return try imageThumbnail(CGImageSourceCreateWithURL(url as CFURL, nil))
+        try await recognize(language: language, empty: .noImageText) { try imageThumbnail(at: url) }
+    }
+
+    static func recognizeImage(_ photo: Photo, language: String?) async throws -> String {
+        try await recognize(language: language, empty: .noImageText) { photo.image }
+    }
+
+    struct Photo: Transferable {
+        fileprivate let image: CGImage
+
+        static var transferRepresentation: some TransferRepresentation {
+            FileRepresentation(importedContentType: .image) { received in
+                try Task.checkCancellation()
+                return Self(image: try MobileOCR.imageThumbnail(at: received.file))
+            }
         }
     }
 
-    static func recognizeImage(_ data: Data, language: String?) async throws -> String {
-        try await recognize(language: language, empty: .noImageText) {
-            try imageThumbnail(CGImageSourceCreateWithData(data as CFData, nil))
-        }
-    }
-
-    private static func imageThumbnail(_ source: CGImageSource?) throws -> CGImage {
-        guard let source,
+    private static func imageThumbnail(at url: URL) throws -> CGImage {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                   kCGImageSourceCreateThumbnailFromImageAlways: true,
                   kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceShouldCacheImmediately: true,
                   kCGImageSourceThumbnailMaxPixelSize: 2200,
               ] as CFDictionary) else { throw Failure.invalidImage }
         return image
@@ -231,9 +240,9 @@ struct MobileOCRPanel: View {
                     } else if let imageURL {
                         result = try await MobileOCR.recognizeImage(imageURL, language: selectedLanguage)
                     } else if let photo,
-                              let data = try await photo.loadTransferable(type: Data.self) {
+                              let image = try await photo.loadTransferable(type: MobileOCR.Photo.self) {
                         try Task.checkCancellation()
-                        result = try await MobileOCR.recognizeImage(data, language: selectedLanguage)
+                        result = try await MobileOCR.recognizeImage(image, language: selectedLanguage)
                     } else {
                         throw MobileOCR.Failure.invalidImage
                     }

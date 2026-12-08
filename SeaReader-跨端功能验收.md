@@ -2126,3 +2126,11 @@ AAB `33eeedcf786f0e87b4da6cdd749d07bd46ba5826bbf595e1c11638576c357d70` 通过 bu
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 模拟器用 `88023f5` 源码构建 Release。两端经系统文件入口各导入 7 份样书并核对 SHA-256，安装可执行文件哈希均为 `696486bd688d38d5a96f764def153c3a7f672b9b398b7f198ee88047c397f45c`。iPhone 以单页、iPad 以双页验证三份日文竖排 EPUB、两份横竖混排 EPUB、阿拉伯文 RTL EPUB 和英文 TXT。
 
 两端各 7／7 通过。分别核对页缘前进和返回、选字后首次点页缘关闭选区，以及混排 EPUB 两章的滑动方向和返回原文。日文右起竖排与阿拉伯文 EPUB 在 iPhone 上均由第 1 页前进到第 2 页，在 iPad 上由第 1–2 页前进到第 3–4 页，两端均返回开篇。临时构建和设备已清理，实体触控仍待验收。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direction-only`。
+
+### SYS-01c iOS 相册大图文件传输（2026-12-08）
+
+原生照片选择器改用 Core Transferable 文件表征，在系统交付文件期间生成长边最多 2200 像素的缩图，再交给 Vision。相册与文件入口共用方向处理和缩图代码，应用无须另存原图。
+
+在 iOS 18.1 iPhone 16 Pro Release 模拟器，从系统照片选择器识别 5000×3000 JPEG。结果与系统剪贴板均为「SILVER LIGHTHOUSE」，在应用数据容器按大小和 SHA-256 检查未发现与原图逐字节一致的副本。临时构建、样图和模拟器已清理。
+
+同一源码重建未签名 iOS 0.1.0（1），两份归档的 18 个应用文件一致，主应用与分享扩展均为 arm64、最低 iOS 18.0。ZIP SHA-256 为 `023db1a6d0594a4c432f6106aff93ba741332d61446ae5eba941cedc05214bf8`，IPA 为 `0eaf6b6064b45a116312db7701db4f0d23befb0fda6a485eed8667b26b43b7e3`。真机及正式签名仍待验收。
