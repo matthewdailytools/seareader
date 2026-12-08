@@ -2577,3 +2577,11 @@ Android 15 Pixel 6 隔离模拟器安装 Release APK `db430bdb3fa2a230fe1ecbed76
 只安装应用分包，经系统文件入口逐本导入六语种 TXT／EPUB，核对开篇，跳到末页后结束进程并删除下载原件。冷重开均确认新进程、同一末页及末段，12／12 通过。繁体 Big5 TXT 和日文竖排 EPUB 均恢复第 14／14 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 17／17 页和第 14／14 页。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <AAB> --bundletool <可执行文件>`。临时 SDK、系统镜像、模拟器、证书和分包已清理。正式签名及实体设备仍待验收。
+
+### RD-04／SYS-01c Android 最新 16 KB 分包翻译与系统选图 OCR（2026-12-09）
+
+AAB `1ea126f483e2813831e2f1f7bcd7d27a2cf0198ee1121c8b5955e3ec0bc4814c` 用 bundletool 1.17.2 在两台独立的 Android 15 ARM64 Pixel 6 模拟器拆分安装。两台均报告实际页大小为 16,384 字节。每轮的基础、ARM64、xxhdpi 分包均通过 16 KB 对齐和设备侧哈希校验。
+
+翻译五阶段通过。首次无模型时正确提示，实际下载中文和日文模型后可英译中、英译日和日译英。关闭移动数据和 Wi-Fi，确认无活动默认网络，强制结束应用后再启动测试进程，三种方向仍能用缓存模型完成翻译。每个离线阶段结束后再次核对默认网络。
+
+系统「文件」图片 OCR 通过三组。正常图识别为 `HARBOR PAGE`，点复制后从前台进程读取系统剪贴板一致。空白 PNG 和截断 PNG 分别显示错误提示并禁用复制。两轮仪器包的增量安装均被模拟器拒绝，ADB 自动回退到流式安装后成功。复跑用 `--device phone16k --bundle <AAB> --bundletool <可执行文件>`，分别加 `--translation-only` 和 `--image-ocr-files-only`。临时 SDK、系统镜像、模拟器、模型、签名和分包已清理。
