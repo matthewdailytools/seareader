@@ -1914,6 +1914,8 @@ Pixel 6 隔离模拟器的实际内存页大小为 16,384 字节。当前 Releas
 
 后续在 iPhone 16 Pro 的 iOS 18.1 模拟器运行 Release 配置的应用内 XCTest。测试提供器只注册 ODT 文件表征，暂存内容和入库副本均与原件一致，导入后待处理批次已清空，1／1 通过。此用例可由 `native/ios/check.sh` 加 `-configuration Release ENABLE_TESTABILITY=YES` 和 `-only-testing:SeaReaderTests/MobileLibraryTests/testODTFileRepresentationStagesOriginalBytes` 复跑。此前跨进程系统分享的文件表征失败仍待复验。
 
+独立 UIKit 发送应用在 iPhone 16 Pro（iOS 18.1）模拟器用同一份 ODT 比较两种系统分享入口。将普通文档 URL 交给系统分享面板时，SeaReader 扩展完成接收，主应用入库并显示英文开篇，私有副本 SHA-256 为 `3e0f24b157b84ca959de4d5578044cb28f22b3162eba9c132964b573e3d4140b`，与发送原件一致。仅注册 ODT 文件表征时，发送端日志确认系统调用了加载处理器，且处理器可以读取源文件；即使异步提交文件 URL 并返回已完成的进度，扩展仍报无法载入 ODT 表征，书库没有留下副本。本轮确认普通文档 URL 可正常分享，类型专用的文件表征问题仍待修复。
+
 #### Android ODT 系统分享及发送端移除后冷启动（2026-12-08）
 
 Android 8.0 Pixel 2 和 Android 14 Pixel Tablet 的 Release 模拟器由独立应用以 `application/vnd.oasis.opendocument.text` 发送只读授权的内容 URI，经系统分享入口交给 SeaReader。两台设备均生成一份私有 ODT 副本，SHA-256 和发送原件一致。停止 SeaReader 并卸载发送应用后，从书库打开仍显示英文开篇。本轮复用与 Apple ODT 分享相同的样书，验收通过的是 Android 的内容 URI 路径。Android 实体设备仍待测。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
