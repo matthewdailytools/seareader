@@ -233,7 +233,7 @@ class MainActivity : Activity() {
     private data class ReaderSwipe(
         val x: Float, val y: Float, val time: Long, val edge: Boolean?, val rightToLeft: Boolean,
         val canPanLeft: Boolean, val canPanRight: Boolean, val centerTap: Boolean,
-        val textSelection: TextView?, var intercepted: Boolean = false
+        val textSelection: TextView?, val verticalLeaf: VerticalPublicationWebView?, var intercepted: Boolean = false
     )
     private var readerSwipe: ReaderSwipe? = null
     private val readerFontPinch by lazy { ReaderFontPinch(this) }
@@ -900,15 +900,15 @@ class MainActivity : Activity() {
             readerSwipe = if (body != null && containsTouch(body, event, 0) &&
                 (toolbar == null || !containsTouch(toolbar, event, 0)) &&
                 guideGrip?.let { !containsTouch(it, event, 0) } != false) {
-                val rect = Rect()
-                body.getGlobalVisibleRect(rect)
-                val fraction = (event.rawX - rect.left) / rect.width().coerceAtLeast(1)
+                val origin = IntArray(2).also(body::getLocationOnScreen)
+                val localX = event.rawX - origin[0]
+                val fraction = localX / body.width.coerceAtLeast(1)
                 val leaf = verticalLeaf(body)
                 val rightToLeft = pageTurnIsRightToLeft(doc)
                 val canPanLeft = leaf?.canPanColumns(-1) == true
                 val canPanRight = leaf?.canPanColumns(1) == true
                 val edge = if (paging && (leaf == null || !canPanLeft && !canPanRight && leaf.allowsEdgeTap)) {
-                    pageEdgeTurn(event.rawX - rect.left, rect.width().toFloat(), dp(24).toFloat(),
+                    pageEdgeTurn(localX, body.width.toFloat(), dp(24).toFloat(),
                         rightToLeft, preferences.getBoolean("reader_both_edges_advance", false))
                 } else null
                 // A swipe at the wrong end of a scrollable column range must not skip the remaining text.
@@ -919,7 +919,7 @@ class MainActivity : Activity() {
                     selection != null && edge == null -> null
                     else -> ReaderSwipe(
                         event.rawX, event.rawY, event.eventTime, edge, rightToLeft, canPanLeft, canPanRight,
-                        leaf == null && fraction in 0.33f..0.67f, selection
+                        fraction in 0.33f..0.67f && (leaf?.allowsToolTap != false), selection, leaf
                     )
                 }
             } else null
@@ -972,7 +972,15 @@ class MainActivity : Activity() {
                 if (swipe.centerTap && tap) {
                     val handled = super.dispatchTouchEvent(event)
                     if (document !== doc || inlineLinkActivated) return handled
-                    toggleReadingTools()
+                    val leaf = swipe.verticalLeaf
+                    if (leaf == null) {
+                        toggleReadingTools()
+                    } else {
+                        val tappedPage = page
+                        leaf.afterUnlinkedTap(event.rawX, event.rawY) {
+                            if (document === doc && page == tappedPage && !inlineLinkActivated) toggleReadingTools()
+                        }
+                    }
                     return true
                 }
             }
@@ -1036,7 +1044,9 @@ class MainActivity : Activity() {
     private fun containsTouch(view: View, event: MotionEvent, horizontalInset: Int): Boolean {
         if (!view.isShown) return false
         val rect = Rect()
-        if (!view.getGlobalVisibleRect(rect)) return false
+        if (!view.getLocalVisibleRect(rect)) return false
+        val origin = IntArray(2).also(view::getLocationOnScreen)
+        rect.offset(origin[0], origin[1])
         rect.inset(horizontalInset, 0)
         return rect.contains(event.rawX.toInt(), event.rawY.toInt())
     }
@@ -4347,6 +4357,23 @@ class MainActivity : Activity() {
 
         private var selectionActive = false
         val allowsEdgeTap: Boolean get() = !authoredScroll && !selectionActive
+        val allowsToolTap: Boolean get() = !selectionActive
+
+        fun afterUnlinkedTap(rawX: Float, rawY: Float, action: () -> Unit) {
+            val origin = IntArray(2).also(::getLocationOnScreen)
+            val x = rawX - origin[0]
+            val y = rawY - origin[1]
+            // The generated page is not zoomable. Convert its view pixels to CSS coordinates.
+            evaluateJavascript("""
+                (() => {
+                    const scale = window.devicePixelRatio;
+                    const hit = document.elementFromPoint($x / scale, $y / scale);
+                    return !!hit && !hit.closest('a[href]') && window.getSelection().isCollapsed;
+                })()
+            """.trimIndent()) { result ->
+                if (result == "true" && isAttachedToWindow && allowsToolTap) action()
+            }
+        }
 
         var onSourceOffset: ((Int) -> Unit)? = null
         var onHighlight: ((Int, Int) -> Unit)? = null

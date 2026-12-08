@@ -1387,3 +1387,11 @@ PASS: ar-rtl.txt utf-8, RTL with embedded Latin, folio 1→2, reopened 9/17, ren
 PASS: ar-rtl.epub EPUB, RTL with embedded Latin, folio 1→2, reopened 8/14, rendered ending and returned to source, Arabic line 503.0..896.0 of 896px, Page Down advanced and Page Up restored the opening, left edge advances and right edge returns, OS-injected RTL with trace [0@231,1194 0ms handled=true; 2@354,1194 47ms handled=true; 2@478,1194 79ms handled=true; 2@601,1194 104ms handled=true; 2@725,1194 130ms handled=true; 1@849,1194 154ms handled=true], restored original-script search marking and both return points across rotation, jumped to folio using ۱۴ in progress and find
 PASS: 12 multilingual TXT and EPUB reader sessions
 INSTRUMENTATION_CODE: -1
+
+2026-12-08 Android Release reader-center gesture fix
+Release APK SHA-256 19f554a719fb28278081928a040520984591d9a85950768a48863afd42be8e8f
+Release AAB SHA-256 58e5fd0e34b067f11ba6d3450742db2f6380d64eebdf2411b3a59df6d4c0b10e
+Android 8.0 Pixel 2: ja-vertical.epub and ar-rtl.txt unchanged reader body Rect(26, 189 - 1054, 1657), folio and opening after four taps. 12/12 reading sessions passed.
+Android 14 Pixel Tablet: both samples unchanged reader body Rect(20, 144 - 2540, 1376), folio and opening after four taps. 12/12 reading sessions and the fixed-layout RTL spread check passed.
+Android 8.0 measured EPUB RTL/LTR: screen pagination, printed labels, illustration rendering, thumbnail jump/return, and source-section fallback and recovery passed.
+Release assemble, bundle and lint tasks passed. Both archives passed ZIP integrity verification; APK passed zipalign -c -P 16 4.

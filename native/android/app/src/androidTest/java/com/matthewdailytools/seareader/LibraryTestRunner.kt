@@ -2450,6 +2450,48 @@ class LibraryTestRunner : Instrumentation() {
         return "$side edge tap at ($x, $y)$state"
     }
 
+    private fun verifyReaderToolsCenterTap(activity: Activity, name: String, verifyOpening: () -> Unit) {
+        val bodyField = MainActivity::class.java.getDeclaredField("readerBody").apply { isAccessible = true }
+        val toolbarID = MainActivity::class.java.getDeclaredField("TOOLS_ID").apply { isAccessible = true }.getInt(null)
+        val bounds = Rect()
+        var centerX = 0
+        var centerY = 0
+        runOnMainSync {
+            val body = bodyField.get(activity) as View
+            val origin = IntArray(2).also(body::getLocationOnScreen)
+            centerX = origin[0] + body.width / 2
+            centerY = origin[1] + body.height / 2
+            check(body.getGlobalVisibleRect(bounds))
+            check(activity.findViewById<View>(toolbarID).visibility == View.GONE)
+        }
+        val initial = multilingualFolio(activity, 1)
+        for (visible in listOf(true, false, true, false)) {
+            // Keep these separate taps; a double tap may select a word.
+            SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout().toLong() + 100)
+            val down = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                // Waiting for injection can exceed the long-press threshold on a busy emulator.
+                val eventTime = if (action == MotionEvent.ACTION_DOWN) down else down + 30
+                val event = MotionEvent.obtain(down, eventTime, action,
+                    centerX.toFloat(), centerY.toFloat(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { check(uiAutomation.injectInputEvent(event, false)) } finally { event.recycle() }
+            }
+            waitForReaderView(activity, "tools visibility for $name") { view ->
+                view.takeIf {
+                    it === bodyField.get(activity) &&
+                        activity.findViewById<View>(toolbarID).isShown == visible
+                }
+            }
+            val current = Rect()
+            runOnMainSync { check((bodyField.get(activity) as View).getGlobalVisibleRect(current)) }
+            check(current == bounds) { "$name body moved from $bounds to $current" }
+            check(multilingualFolio(activity, 1) == initial)
+            verifyOpening()
+        }
+        sendStatus(1, Bundle().apply { putString("stream", "\nTOOLS GEOMETRY PASS $name $bounds\n") })
+    }
+
     private fun swipeMixedPage(activity: Activity, rightward: Boolean, vertical: Boolean): String {
         val content = MainActivity::class.java.getDeclaredField("readerBody").apply { isAccessible = true }
         val bounds = waitForReaderView(activity, "reader body before swipe") { view ->
@@ -2780,6 +2822,9 @@ class LibraryTestRunner : Instrumentation() {
                         }
                         val initial = multilingualFolio(activity, 1)
                         val alignment = show(activity, first, arabic)
+                        if (verifySearch && (!epub && name == "ar-rtl" || epub && name == "ja-vertical")) {
+                            verifyReaderToolsCenterTap(activity, "$name.$extension") { show(activity, first, arabic) }
+                        }
                         val pageKeys = if (vertical || arabic) {
                             sendKeyDownUpSync(KeyEvent.KEYCODE_PAGE_DOWN)
                             multilingualFolio(activity, 2)
