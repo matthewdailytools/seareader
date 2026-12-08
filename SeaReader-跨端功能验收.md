@@ -2527,3 +2527,9 @@ iPad Pro 11 英寸 M4 的 26.4 隔离模拟器使用与本轮 iPhone 完全相�
 从 `81c0f81` 构建 arm64 Release，在 macOS 26.4.1（25E253）本机用临时库执行 `native/macos/Tests/Window/reader_window.py --case multilingual`。临时签名的可执行文件 SHA-256 为 `e1493048acc68e3c354ded8d9390333e78cb8b7d557e5f5f71de54c0ae4660d2`。十二份均通过系统打开文件，核对开篇、正反翻页、第二章正文、末段及退出重开原位。繁体 Big5 TXT 恢复第 22／22 页，日文竖排 EPUB 恢复第二章第 10／10 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 27／27 页和第 20／20 页。
 
 同源码通过 macOS 默认冒烟套件，覆盖本机 HTTP 书源、阅读位置、固定页缩放和 EPUB 阅读设置交换。窗口复验与冒烟使用临时产物，测试结束后已清理。
+
+### RD-04 Android 15 最新 Release 中、日文模型下载和冷启动离线翻译（2026-12-09）
+
+在隔离的 Pixel 6 模拟器用 Release APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22` 的本地测试签名副本运行应用的翻译组件。未下载时，请求英译中报告需要模型。允许下载后，实际英译中产生汉字译文，英译日包含「灯台」和假名，日译英包含 lighthouse 和 coast。关闭移动数据和 Wi-Fi，确认系统没有活动默认网络。每次强制结束应用再启动仪器用例，缓存模型仍完成同样的三种方向翻译，每阶段结束后再次检查默认网络。
+
+五个阶段均通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --translation-only --apk <未签名APK>`。测试覆盖翻译组件的实际译文和缓存，原生翻译面板的操作见前文。临时模拟器、模型、样书、签名和仪器包已清理。Apple 设备端模型下载、实际译文和缓存验收仍需要受支持的实体设备。

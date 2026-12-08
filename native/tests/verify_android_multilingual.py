@@ -192,6 +192,32 @@ def instrument(adb, *options, while_running=None):
     return output
 
 
+def verify_translation_models(adb):
+    ui = AndroidUI(adb)
+
+    def translate(mode):
+        ui.shell("am", "force-stop", APP)
+        output = instrument(adb, "-e", "translation_only", "true", "-e", "translation_fixture", mode)
+        if f"PASS: translation model mode: {mode}" not in output:
+            raise RuntimeError(f"Translation model phase {mode} did not report success")
+
+    for mode in ("uncached", "download", "japanese-download"):
+        translate(mode)
+    ui.shell("svc", "data", "disable")
+    ui.shell("svc", "wifi", "disable")
+    deadline = time.monotonic() + 30
+    offline = r"(?m)^Active default network: none\s*$"
+    while not re.search(offline, ui.shell("dumpsys", "connectivity", timeout=10)):
+        if time.monotonic() >= deadline:
+            raise RuntimeError("The isolated emulator still has an active default network")
+        time.sleep(1)
+    print("No active default network", flush=True)
+    for mode in ("cached", "japanese-cached"):
+        translate(mode)
+        if not re.search(offline, ui.shell("dumpsys", "connectivity", timeout=10)):
+            raise RuntimeError(f"Default network returned during translation phase {mode}")
+
+
 def wait_for_default_transport(ui, transport):
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
@@ -1147,7 +1173,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    split_archive=None, upgrade_to_splits=False, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
-                   image_ocr_files_only=False):
+                   image_ocr_files_only=False, translation_only=False):
     device, version, _ = PROFILES[key]
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
     avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
@@ -1183,6 +1209,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
             if image_ocr_files_only:
                 verify_image_ocr_files(adb, work)
+                return
+            if translation_only:
+                verify_translation_models(adb)
                 return
             if catalog_assets is not None:
                 verify_catalog_downloads(adb, work, catalog_assets)
@@ -1408,6 +1437,8 @@ def main():
                        help="Verify Kindle downloads from RSS and OPDS with extensionless and HTML URLs")
     modes.add_argument("--image-ocr-files-only", action="store_true",
                        help="Verify system Files OCR, clipboard readback and blank/damaged image handling")
+    modes.add_argument("--translation-only", action="store_true",
+                       help="Download Chinese and Japanese models and verify cold offline translation")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
     parser.add_argument("--wifi-download-policy", action="store_true",
                         help="Switch the isolated Android 14/15 emulator from cellular to Wi-Fi during download tests")
@@ -1526,7 +1557,8 @@ def main():
                            catalog_assets=(android / "app/src/androidTest/assets"
                                            if args.catalog_download_formats_only else None),
                            wifi_policy=args.wifi_download_policy,
-                           image_ocr_files_only=args.image_ocr_files_only)
+                           image_ocr_files_only=args.image_ocr_files_only,
+                           translation_only=args.translation_only)
 
 
 if __name__ == "__main__":

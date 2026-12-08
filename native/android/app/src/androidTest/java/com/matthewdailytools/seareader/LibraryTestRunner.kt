@@ -96,6 +96,7 @@ class LibraryTestRunner : Instrumentation() {
     private var expectedPdfExchangeNote: String? = null
     private var verifyPdfExchangeStyles = false
     private var translationFixture: String? = null
+    private var translationOnly = false
     private var verifyVerticalJapaneseOcr = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
@@ -138,6 +139,7 @@ class LibraryTestRunner : Instrumentation() {
         expectedPdfExchangeNote = arguments?.getString("expected_pdf_exchange_note")
         verifyPdfExchangeStyles = arguments?.getString("verify_pdf_exchange_styles") == "true"
         translationFixture = arguments?.getString("translation_fixture")
+        translationOnly = arguments?.getString("translation_only") == "true"
         verifyVerticalJapaneseOcr = arguments?.getString("verify_vertical_japanese_ocr") == "true"
         keepExchangeFixture = arguments?.getString("keep_exchange_fixture") == "true"
         verifyMacEpubHighlights = arguments?.getString("verify_mac_epub_highlights") == "true"
@@ -150,6 +152,17 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     override fun onStart() {
+        if (translationOnly) {
+            val result = runCatching {
+                val mode = checkNotNull(translationFixture)
+                verifyTranslation()
+                "PASS: translation model mode: $mode"
+            }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
+            })
+            return
+        }
         expectedOcrClipboard?.let { encoded ->
             val result = runCatching {
                 val expected = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT).decodeToString()
