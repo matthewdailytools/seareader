@@ -2413,3 +2413,5 @@ iPadOS 26.4 再次出现选中文件后没有合并确认。这次系统已将 S
 修复版 Release 在 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）通过完整系统往返，共 2／2。两端从系统面板导出 Windows v1 JSON，结束进程并移除临时 EPUB 布局启动参数，再从系统文件选择器导回刚导出的同一文件，确认合并。英文 EPUB 以导回的连续滚动默认值打开，切换到单页后单书设置保存。主机复核导出文件的 `epub-reading-mode` 为 `scroll`。两台设备的 Release 可执行文件 SHA-256 均为 `234b45956f337e249f80dafc6d1b809f6255f5b5cc3acd0f51e89539b4c5a03d`。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --epub-roundtrip-only`。临时探针、模拟器、样书和构建已清理。未签名 IPA 已重建，SHA-256 为 `940b3de29102cbc726178f7721bb9c5025750b353bb93e39410cc03fa4b9eb90`。此前文件提供器返回 `-1005` 且未交付 URL 的情形，与本次已交付 URL 的时序问题需分别核验。
+
+同一修复 `f310bd7` 在 iOS／iPadOS 18.1 的 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）Release 模拟器补验系统往返，各 1／1。两端从系统面板导出 Windows v1 JSON，结束应用并清除临时布局启动参数，再用系统文件选择器重导同一文件并确认合并。随后核对 EPUB 默认连续滚动、实际滚动、重开保持布局以及改为单页后单书设置保存。两端均成功交付 URL，未复现之前未交付文件的现象。模拟器上的可执行文件 SHA-256 均为 `6c05cc03b58b2c93576470e33c93034121ba3af3345398edd9167f00c968a1da`。复跑将上面的运行时改成 `com.apple.CoreSimulator.SimRuntime.iOS-18-1`。临时模拟器、样书和构建已清理。
