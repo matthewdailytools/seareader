@@ -244,6 +244,38 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: reopened.url(for: storedText)), try Data(contentsOf: text))
     }
 
+    func testODTFileRepresentationStagesOriginalBytes() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let source = fixtures.appendingPathComponent("harbor-notes.odt")
+        let provider = NSItemProvider()
+        let identifier = "org.oasis-open.opendocument.text"
+        provider.registerFileRepresentation(forTypeIdentifier: identifier, fileOptions: [], visibility: .all) { complete in
+            complete(source, false, nil)
+            return nil
+        }
+        XCTAssertEqual(provider.registeredTypeIdentifiers, [identifier])
+        let inbox = root.appendingPathComponent("Inbox")
+        let receipt = try await ShareInbox.publish(in: inbox, named: [source.lastPathComponent]) { _, slot in
+            let staged: URL = try await withCheckedThrowingContinuation { continuation in
+                BookImportCopy.stage(provider, in: slot) { continuation.resume(with: $0) }
+            }
+            XCTAssertEqual(staged.pathExtension, "odt")
+            XCTAssertEqual(try Data(contentsOf: staged), try Data(contentsOf: source))
+        }
+        XCTAssertEqual(receipt.saved, 1)
+        XCTAssertEqual(receipt.failures, [])
+        let library = MobileLibrary(directory: root.appendingPathComponent("Library"))
+        let imported = await library.importSharedBatches(in: inbox)
+        XCTAssertTrue(imported)
+        let book = try XCTUnwrap(library.books.first)
+        XCTAssertEqual(book.format, .odt)
+        XCTAssertEqual(try Data(contentsOf: library.url(for: book)), try Data(contentsOf: source))
+        XCTAssertTrue(try ShareInbox.batches(in: inbox).isEmpty)
+    }
+
     func testSharedBatchCanRetryAfterLibraryWriteFailure() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
