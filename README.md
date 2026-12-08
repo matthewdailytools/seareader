@@ -65,7 +65,7 @@ bash native/ios/build-ios.sh
 python3 -B native/android/check.py --package-release
 ```
 
-iOS 脚本用 `project.yml` 在临时目录生成工程，构建 arm64 Release，并核对主应用和分享扩展的版本、最低系统版本及两个压缩包内的文件。未签名归档输出到 `release/ios/` 和 `native/ios/build/SeaReader-unsigned.ipa`。设备安装需要有效签名和对应配置。
+iOS 脚本用 `project.yml` 在临时目录生成工程，构建 arm64 Release，并核对主应用和分享扩展的版本、最低系统版本、iPhone／iPad 支持、系统打开与分享类型、三种界面语言及两个压缩包内的文件。未签名归档输出到 `release/ios/` 和 `native/ios/build/SeaReader-unsigned.ipa`。设备安装需要有效签名和对应配置。
 
 Android 脚本在临时目录构建 Release APK、AAB 并运行 lint。通过后将两个未签名包和 SHA-256 校验清单一同发布到 `release/android/` 下的哈希目录。真机安装和分发需要对应签名。
 

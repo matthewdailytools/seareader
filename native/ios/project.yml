@@ -113,7 +113,7 @@ targets:
                   ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text" OR
                   ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.html" OR
                   ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.openxmlformats.wordprocessingml.document" OR
-                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.oasis.opendocument.text" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.oasis-open.opendocument.text" OR
                   ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.zip-archive" OR
                   ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.matthewdailytools.seareader.fictionbook" OR
                   ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.matthewdailytools.seareader.comic-zip" OR

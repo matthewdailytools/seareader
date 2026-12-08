@@ -1903,3 +1903,7 @@ Pixel Tablet 的 Android 14 Release 模拟器先安装旧整包 APK，从系统�
 ### SYS-02／FMT-01 Android 15 ARM64 16 KB 拆分包多语言冷启动（2026-12-08）
 
 Pixel 6 隔离模拟器的实际内存页大小为 16,384 字节。当前 Release AAB 经 bundletool 生成基础、ARM64 和 xxhdpi 三个拆分包，安装后逐个核对设备侧 SHA-256。简体中文、英语、韩文、繁体 Big5、日文和阿拉伯文的 12 份 TXT／EPUB 全部通过系统导入、开篇、跳末页、移除下载原件、结束进程及从书库恢复末段。繁体 Big5 TXT 和日文竖排 EPUB 均恢复第 14／14 页；阿拉伯文 TXT 恢复第 17／17 页，EPUB 恢复第 14／14 页。APK 和 AAB 中 ARM64 与 x86-64 的 OCR／翻译库逐字节一致，ELF 装载段通过 16 KB 对齐检查，x86-64 本轮只做静态检查。实体设备仍待验收。[16 KB 实测日志](native/tests/android-16kb-release-2026-12-06.log)
+
+### SYS-02 Apple 分享扩展 ODT 类型和候选包校验（2026-12-08）
+
+主应用的系统打开声明已使用 ODT 的系统类型 `org.oasis-open.opendocument.text`，分享扩展此前漏写 `-open`。修正后，用 Foundation 执行原规则和新规则，仅提供 ODT 类型的附件由拒绝变为匹配，文件 URL 继续匹配，PNG 类型仍被拒绝。未签名 arm64 Release ZIP 和 IPA 已重建，18 个应用文件逐字节一致。候选包脚本同时核对 iPhone／iPad 支持、主应用的 10 种文档类型均被分享规则覆盖，以及两端简中、英语、日语字符串和本地化分享名称。此次验证规则和归档，实体设备的签名安装及 ODT 分享面板仍待验收。当前机器未检测到 Apple 设备和可用代码签名身份，ADB 只检测到模拟器。Android 当前未签名 APK／AAB 的发布校验清单、ZIP 完整性与 APK 的 16 KB 对齐复核通过。[候选包日志](native/tests/mobile-release-2026-12-06.log)

@@ -112,3 +112,12 @@ e08890001576921a94cd4aded91a2ecbd3f43f22f945906ebf8a0caa34566b2c  native/ios/bui
 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142 native/android/app/build/outputs/apk/release/app-release-unsigned.apk
 a6e55f1f7d2314df2516bc449a967ac74ef3a89988b1f695ff34a283021ca3fb native/android/app/build/outputs/bundle/release/app-release.aab
 Both archives passed ZIP integrity. APK 16 KB alignment passed. Release lint 0 errors, 114 warnings.
+
+2026-12-08 App opening and iOS share extension document type parity
+The added archive guard failed on the old share rule: the app declared org.oasis-open.opendocument.text while the extension used org.oasis.opendocument.text.
+Foundation NSPredicate checks against the actual Info.plist rules used the system-resolved ODT type. ODT-only activation old=false, corrected=true; public.file-url allowed and PNG rejected.
+bash native/ios/build-ios.sh exited 0. Both binaries arm64 with iOS 18.0 minimum and device families 1/2, 10 app document types covered, 3 localizations in both bundles, 18 byte-matching packaged files.
+2b432983aff3d9bd4dd95d14154eba2bd145ccd819c7147828103f116fcf5034  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+2e9b2be9699b50122535adfa40b887a07369f595ae8ee53bc33c4f7fc525e60e  native/ios/build/SeaReader-unsigned.ipa
+Existing Android APK/AAB checksums and ZIP integrity verified; APK zipalign -c -P 16 4 passed. Both Android 0.1.0 (1) archives remain unsigned.
+No Apple physical device and zero valid code-signing identities; ADB listed simulators only. Device signing and ODT system share UI not exercised.

@@ -52,6 +52,8 @@ for bundle, package_type in ((app, "APPL"), (extension, "XPC!")):
     if (minimum is None or minimum[1] != info["MinimumOSVersion"]
             or info["CFBundlePackageType"] != package_type):
         raise RuntimeError(f"Mismatched executable metadata for {bundle.name}")
+    if set(info["UIDeviceFamily"]) != {1, 2} or info["CFBundleSupportedPlatforms"] != ["iPhoneOS"]:
+        raise RuntimeError(f"Expected both iPhone and iPad device support in {bundle.name}")
     if (bundle / "embedded.mobileprovision").exists() or (bundle / "_CodeSignature").exists():
         raise RuntimeError(f"Unexpected provisioning or bundle signature in {bundle.name}")
     metadata.append(info)
@@ -64,8 +66,27 @@ for key in ("CFBundleShortVersionString", "CFBundleVersion", "MinimumOSVersion")
         raise RuntimeError(f"App and share extension disagree on {key}")
 if not share["CFBundleIdentifier"].startswith(application["CFBundleIdentifier"] + "."):
     raise RuntimeError("Share extension identifier is outside the application identifier")
-if share["NSExtension"]["NSExtensionPointIdentifier"] != "com.apple.share-services":
+share_extension = share["NSExtension"]
+if share_extension["NSExtensionPointIdentifier"] != "com.apple.share-services":
     raise RuntimeError("Missing system share extension")
+document_types = {
+    identifier for document in application["CFBundleDocumentTypes"]
+    for identifier in document["LSItemContentTypes"]
+}
+activation = share_extension["NSExtensionAttributes"]["NSExtensionActivationRule"]
+share_types = set(re.findall(r'UTI-CONFORMS-TO\s+"([^"]+)"', activation))
+if not document_types or not (document_types | {"public.file-url"}) <= share_types:
+    raise RuntimeError("Share activation rule does not cover the app's system document types")
+
+for locale in ("zh-Hans", "en", "ja"):
+    for bundle in (app, extension):
+        strings = plistlib.loads((bundle / f"{locale}.lproj/Localizable.strings").read_bytes())
+        if not isinstance(strings, dict) or not strings:
+            raise RuntimeError(f"Missing {locale} localizations in {bundle.name}")
+    localized_info = plistlib.loads((extension / f"{locale}.lproj/InfoPlist.strings").read_bytes())
+    if not localized_info.get("CFBundleDisplayName"):
+        raise RuntimeError(f"Missing {locale} system share display name")
+print(f"Verified {len(document_types)} document types and three locales on both iPhone and iPad.")
 
 files = sorted(path for path in app.rglob("*") if path.is_file())
 packages = (
