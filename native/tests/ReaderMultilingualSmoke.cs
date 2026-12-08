@@ -32,6 +32,9 @@ internal static partial class ReaderStartupSpreadSmoke
         await CheckLegacyTextExchange("windows-1256", "CEC7CAE3C920D3CCE120C7E1E3EDE4C7C120536561526561646572204231322E",
             "خاتمة سجل الميناء SeaReader B12.", "الميناء", rightToLeft: true);
 
+        if (Environment.GetEnvironmentVariable("SEAREADER_MOBILE_EXCHANGE_FIXTURES") is { Length: > 0 } exchangeFixtures)
+            await CheckImportedAppleEPUBDefault(exchangeFixtures);
+
         foreach (var sample in manifest.RootElement.EnumerateArray())
         {
             var name = sample.GetProperty("name").GetString()!;
@@ -321,6 +324,42 @@ internal static partial class ReaderStartupSpreadSmoke
                     (end == null || anchor.GetProperty("end").GetInt32() == end),
                     $"Windows restores an Android UTF-32 anchor at UTF-16 offset {offset}.");
             }
+        }
+
+        async Task CheckImportedAppleEPUBDefault(string directory)
+        {
+            const string formatDefault = "epub-reading-mode";
+            var restored = new LibraryStore(Path.Combine(scratch, "apple-format-default"));
+            await restored.InitializeAsync();
+            var book = await restored.ImportAsync(Path.Combine(fixtures, "en.epub"));
+            var decoder = typeof(MainWindow).Assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
+            var read = (Task)decoder.GetMethod("ReadJsonAsync",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(null, [Path.Combine(directory, "epub-default-from-ios.json"), CancellationToken.None])!;
+            await read;
+            var data = Read<object>(read, "Result");
+            await (Task)Call(restored, "RestoreReadingDataAsync", data, CancellationToken.None)!;
+            Require(await restored.GetPreferenceAsync(formatDefault) == "scroll",
+                "The real iPhone system export sets the Windows EPUB default to continuous scrolling.");
+
+            var reader = MakeReader(book, restored);
+            try
+            {
+                Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)! &&
+                    Read<string>(reader, "readerFlowPreference") == "scroll" && Read<bool>(reader, "continuous"),
+                    "The native reader opens the EPUB in the imported continuous layout.");
+                await CheckPainted(Named<RichTextBox>(reader, "TextList"), "English opening marker.",
+                    "iPhone EPUB default", rightToLeft: false);
+            }
+            finally
+            {
+                await CloseReader(reader);
+            }
+            await restored.SavePreferenceAsync(formatDefault, "page");
+            await (Task)Call(restored, "RestoreReadingDataAsync", data, CancellationToken.None)!;
+            Require(await restored.GetPreferenceAsync(formatDefault) == "page",
+                "Merging the same iPhone file preserves a newer Windows format default.");
+            Console.WriteLine("PASS Windows opened EPUB in continuous layout from an actual iPhone export and preserved a local override.");
         }
 
         async Task CheckReturnedExchange(string directory, string platform)
