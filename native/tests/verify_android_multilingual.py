@@ -1256,4 +1256,7 @@ def main():
 
 
 if __name__ == "__main__":
+    if not os.environ.get("SEAREADER_SCRATCH"):
+        wrapper = ROOT / "scripts" / "with-scratch.py"
+        sys.exit(subprocess.call([sys.executable, "-B", str(wrapper), sys.executable, "-B", __file__, *sys.argv[1:]]))
     main()

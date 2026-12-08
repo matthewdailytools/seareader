@@ -141,7 +141,7 @@ native/macos/build-macos.sh package
 scripts/with-scratch.sh sh -c 'python3 -B native/tests/FormatFeed/multilingual_fixtures.py "$SEAREADER_SCRATCH/books"'
 ```
 
-iOS 打包和 XCTest、macOS 打包和冒烟测试会自动使用包装器。Windows 打包会把 .NET 中间产物写进单次发布专用的临时目录。移动端验收脚本管理各自的构建和模拟器目录。
+iOS 打包和 XCTest、macOS 打包和冒烟测试会自动使用包装器。Windows 打包会把 .NET 中间产物写进单次发布专用的临时目录。Android 和 Apple 多语言验收、Apple RSS 验收也会自动使用同一包装器，并在退出时清理本次创建的模拟器。
 
 Android 日常检查使用 `python3 -B native/android/check.py`，默认编译 Debug 版，也接受其他 Gradle 任务，例如 `python3 -B native/android/check.py :app:lintDebug`。脚本在临时目录复制构建所需的源码和样书，Gradle 项目缓存、Kotlin 会话数据和构建产物随临时副本一起清除。Windows 上将 `python3` 换为 `python`。需要留下 APK、AAB 或报告时，请使用发布流程。
 

@@ -1458,7 +1458,7 @@ iOS/iPadOS 和 Android 都能导入导出 Windows v1 的 TXT 琥珀色高亮。�
 
 ### 样本、命令与判定
 
-在仓库根目录运行 `python native/tests/FormatFeed/fixtures.py release/cross-platform-fixtures` 生成 `harbor-notes.*` 和 `kindle-print-replica.azw4` 等样本。部分 Kindle 样本需要网络以下载并校验固定来源。若该步骤失败，记录受阻格式，仍可使用已生成的本地样本。运行证据记录样本名和 SHA-256。该生成命令用于准备样本，各端使用自己的测试入口。
+在仓库根目录通过共享临时目录包装器运行 `python -B native/tests/FormatFeed/fixtures.py <临时目录>`，在同一次运行中生成并使用 `harbor-notes.*` 和 `kindle-print-replica.azw4` 等样本。部分 Kindle 样本需要网络以下载并校验固定来源。若该步骤失败，记录受阻格式，仍可使用已生成的本地样本。运行证据记录样本名和 SHA-256。该生成命令用于准备样本，各端使用自己的测试入口。
 
 | 验收编号 | 样本与断言 |
 | --- | --- |

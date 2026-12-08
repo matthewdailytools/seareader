@@ -102,9 +102,16 @@ def main(command):
                 return 127
             if received_signal is not None:
                 forward(received_signal, None)
-            status = child.wait()
+            while received_signal is None or not own_group:
+                try:
+                    child.wait(timeout=0.25)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
             if received_signal is not None and own_group:
+                child.poll()
                 stop_interrupted_group(child.pid)
+            status = child.wait()
 
     if received_signal is not None:
         return 128 + received_signal
