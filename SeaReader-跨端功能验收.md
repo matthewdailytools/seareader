@@ -2399,3 +2399,9 @@ Release lint 和归档校验通过。临时 SDK、镜像、签名、样书和模
 在 `4904b30` 的临时 Release 构建中，从 `UIApplication.sendEvent` 记录传入阅读应用的 `UIPressesEvent`。iPad Pro 11 英寸（M4）的 26.4 模拟器使用系统文件入口导入英文 EPUB。XCUITest 两次注入 ⌘F，应用均收到 Command 和 F 的键码并打开查找。另注入 Page Down、Page Up 和 Escape，探针未观察到这三个键的应用级按键事件，阅读页和工具栏状态均无变化。
 
 此次确认该 XCUITest 注入路径无法验证三个键在应用内的真实行为。实体键盘的翻页和关闭工具栏仍待验收。探针仅加入临时构建，已随模拟器、样书和日志清理。
+
+### RD-01 iOS／iPadOS 26.4 EPUB 与 TXT 格式默认布局（2026-12-09）
+
+在 `edd8259` 工作副本构建 Release。iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 模拟器分别从系统文件入口导入英文 EPUB 和 TXT，并逐本核对 SHA-256。测试配置通用布局为双页，当前格式默认布局为连续滚动。四组均核对实际上滑改变阅读进度、结束进程重开仍用连续滚动，以及从原生排版面板切换成单页。EPUB 两组另从书库索引确认单书布局覆盖已保存。四组安装的可执行文件 SHA-256 均为 `db5f45dbf68526a570295c482ba155b6ca7bbc1cbe60af9f73ce4da92489c4c3`。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，分别加 `--epub-default-only` 和 `--txt-default-only`。临时设备、样书和构建已清理。
