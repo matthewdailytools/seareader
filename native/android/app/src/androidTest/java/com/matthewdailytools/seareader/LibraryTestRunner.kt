@@ -6772,7 +6772,11 @@ class LibraryTestRunner : Instrumentation() {
         try {
             settings.edit().remove(key).commit()
             val wireKey = "epub-reading-mode"
-            ReaderDisplaySettings.fromExchange(JSONObject().put(wireKey, "scroll")).mergeInto(settings)
+            Library(targetContext).use { library ->
+                val plan = context.assets.open("epub-default-from-ios.json").use { ReadingExchange.prepare(it, library) }
+                plan.readerDisplay.mergeInto(settings)
+            }
+            check(settings.getString(key, null) == ReaderLayout.CONTINUOUS.name)
             ReaderDisplaySettings.fromExchange(JSONObject().put(wireKey, "page")).mergeInto(settings)
             val exported = JSONObject()
             ReaderDisplaySettings.fromLocal(settings).writeExchange(exported)

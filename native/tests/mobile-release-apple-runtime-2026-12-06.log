@@ -2029,3 +2029,8 @@ Both exported files were 1,167 bytes with schema seareader.windows.reading-data,
 Observed file SHA-256 values: 9b7a85f936d5f6b8e8283b17653730941ed750c6197050d0dfca2f5c5fe1ed18 and bd48807197135c235ba912658af10b27f9033f421ee30d4b3f2034c5cc77966d.
 The EPUB default was set through the app launch argument. The export test bypasses the documented JSON import handoff failure.
 Both devices passed swipe, cold reopen and per-book single-page override after exporting. Runner exited 0 and removed its temporary build and simulators.
+
+2026-12-08 Apple Release system round trip using a file written by SeaReader
+python3 -B native/tests/verify_apple_multilingual.py --device both --epub-roundtrip-only
+iPhone 16 Pro and iPad Pro 11-inch (M4), 18.1: system export wrote valid Windows v1 JSON with epub-reading-mode=scroll (1,167 and 1,273 bytes).
+Cold reopened without the EPUB layout launch override. DocumentManager observed selection of SeaReader-reading-data.json; both LocalStorage lookups returned NSFileProviderErrorDomain -1005 and nil URL. Neither run reached merge confirmation. Temporary devices and builds removed.

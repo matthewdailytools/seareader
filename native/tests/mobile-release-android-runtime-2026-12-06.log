@@ -1296,3 +1296,11 @@ LARGE TXT UI TIMING large-txt-harbor.txt painted-body=2684 ms stable-folio=2011 
 LARGE TXT IMPORT PASS large-txt-harbor.txt 14680085 bytes 1 / 25755 → 25755 / 25755 → 1 / 25755; cold reopen 25755 / 25755
 LARGE TXT UI TIMING large-txt-single-line.txt painted-body=2634 ms stable-folio=1899 ms ink-samples=13074
 LARGE TXT IMPORT PASS large-txt-single-line.txt 14680011 bytes 1 / 25755 → 25755 / 25755 → 1 / 25755; cold reopen 25755 / 25755
+
+2026-12-08 Android 15 Release readback of iPhone system-exported EPUB preferences
+python3 -B native/tests/verify_android_multilingual.py --device phone --flow-defaults-only --apk release/android/81859e1d4990-5d9c040f9182/SeaReader-Android-unsigned.apk
+APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9
+Actual iPhone export fixture SHA-256 b2df5d911c16294e375956c95f8d09b2723370c866ed418a0aa6b5fd266b15ca
+Production Windows v1 parser and preferences merge restored EPUB scroll; native reader displayed continuous text and switched just the current book to single page. Export retained EPUB scroll. TXT format default regression also completed.
+PASS: imported EPUB and TXT defaults opened continuous reading and kept layout changes scoped
+INSTRUMENTATION_CODE: -1. Temporary emulator and build removed.

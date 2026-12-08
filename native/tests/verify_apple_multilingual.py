@@ -243,7 +243,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "system-theme":
         sim("ui", device, "appearance", "light")
     import_samples(device, app, samples)
-    if mode in ("epub-exchange", "epub-export"):
+    if mode in ("epub-exchange", "epub-export", "epub-roundtrip"):
         sim("install", device, str(work / "ExchangeFixtures.app"))
         sim("launch", device, FIXTURE_BUNDLE_ID)
         documents = Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents"
@@ -283,6 +283,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "epub-default": "testEPUBDefaultControlsNativeReader",
         "epub-exchange": "testEPUBDefaultThroughSystemExchange",
         "epub-export": "testEPUBDefaultThroughSystemExport",
+        "epub-roundtrip": "testEPUBDefaultThroughSystemRoundTrip",
         "txt-default": "testTXTDefaultControlsNativeReader",
         "reading-display": "testReadingDisplayPreferenceSurvivesRelaunch",
     }.items():
@@ -340,12 +341,14 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if sorted(passed) != sorted(sample.name for sample in samples):
             raise RuntimeError(f"{label} did not preserve both chapter anchors during system Split View")
         return
-    if mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "txt-default"):
+    if mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "txt-default"):
         if "APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS" not in output:
             raise RuntimeError(f"{label} did not verify the native EPUB reading flow")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         book, = json.loads((shelf / "library.json").read_text())["books"]
-        if mode in ("epub-exchange", "epub-export"):
+        if mode == "epub-roundtrip" and "APPLE_MULTILINGUAL_EXPORTED_EPUB_DEFAULT_REIMPORTED" not in output:
+            raise RuntimeError(f"{label} did not reimport the JSON written by SeaReader")
+        if mode in ("epub-exchange", "epub-export", "epub-roundtrip"):
             exported = json.loads((documents / "SeaReader-reading-data.json").read_text(encoding="utf-8"))
             if (exported.get("schema"), exported.get("version"),
                     exported.get("preferences", {}).get("epub-reading-mode")) != ("seareader.windows.reading-data", 1, "scroll"):
@@ -450,7 +453,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "txt-default", "reading-display", "system-split"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "txt-default", "reading-display", "system-split"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()
@@ -471,7 +474,7 @@ def main():
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("appearance", "system-theme", "system-split"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
-        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "reading-display"):
+        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "reading-display"):
             samples = [fixtures / "en.epub"]
         if args.mode == "txt-default":
             samples = [fixtures / "en.txt"]
@@ -549,7 +552,7 @@ def main():
             shutil.copytree(ios / "UITests", previous_ios / "UITests")
             print(f"Previous iOS source {ref}", flush=True)
             previous = build_for_testing(previous_ios, work, "previous")
-        if args.mode in ("epub-exchange", "epub-export"):
+        if args.mode in ("epub-exchange", "epub-export", "epub-roundtrip"):
             build_exchange_fixture_provider(work)
         app, test_plan = build_for_testing(ios, work, "current")
         for runtime in runtimes:

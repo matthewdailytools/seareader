@@ -1863,3 +1863,9 @@ iPadOS 18.1 Release XCTest 另使用 Windows v1 偏好文件，通过生产交�
 #### Apple 系统选择器独立导出 EPUB 默认布局（2026-12-08）
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器均在「阅读数据交换」中导出设置，从系统面板选择独立临时应用的文档目录，以「移动」写出文件，然后确认 SeaReader 的导出提示。两份实际写出的 JSON 均为 Windows v1，`epub-reading-mode` 均为 `scroll`。测试启动时为 EPUB 指定连续滚动，独立验证导出路径。含原设置文件导入在内的完整往返仍待验收。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+#### Apple 自导文件回读与 Android 读入实测（2026-12-08）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器各通过系统面板写出有效的 Windows v1 文件。重开 SeaReader、去掉范围仅限本次进程的布局启动参数，再从系统选择器点选刚导出的文件，两个模拟器的本地文件提供器均返回 `-1005`，未交付 URL。系统原生写出的文件也可复现，Apple 侧完整往返仍待验收。可用 `--epub-roundtrip-only` 复跑。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+Android 15 Pixel 6 的 Release 仪器测试使用 iPhone 实际导出的原始文件，经生产 Windows v1 解析和偏好合并，启动 EPUB 后显示连续滚动。再次合并分页默认值时保留本机连续滚动，从原生排版面板改为单页时只修改当前书；再导出核对格式默认值仍为连续滚动。同轮通过 TXT 的独立布局回归。此步骤由仪器测试把文件交给生产导入组件。[Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

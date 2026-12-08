@@ -431,23 +431,31 @@ final class MultilingualReadingTests: XCTestCase {
     }
 
     func testEPUBDefaultThroughSystemExchange() throws {
-        try verifyEPUBFlowControlsNativeReader(useDefault: true, exchange: true)
+        try verifyEPUBFlowControlsNativeReader(useDefault: true, exchange: .importThenExport)
     }
 
     func testEPUBDefaultThroughSystemExport() throws {
-        try verifyEPUBFlowControlsNativeReader(useDefault: true, exchange: true, exportOnly: true)
+        try verifyEPUBFlowControlsNativeReader(useDefault: true, exchange: .exportOnly)
+    }
+
+    func testEPUBDefaultThroughSystemRoundTrip() throws {
+        try verifyEPUBFlowControlsNativeReader(useDefault: true, exchange: .exportThenImport)
+    }
+
+    private enum EPUBExchangeRun {
+        case importThenExport, exportOnly, exportThenImport
     }
 
     func testTXTDefaultControlsNativeReader() throws {
         try verifyEPUBFlowControlsNativeReader(useDefault: true, textFile: true)
     }
 
-    private func verifyEPUBFlowControlsNativeReader(useDefault: Bool, textFile: Bool = false, exchange: Bool = false, exportOnly: Bool = false) throws {
+    private func verifyEPUBFlowControlsNativeReader(useDefault: Bool, textFile: Bool = false, exchange: EPUBExchangeRun? = nil) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
                                "-mobileReaderLayout", "双页"]
-        if useDefault && (!exchange || exportOnly) {
+        if useDefault && exchange != .importThenExport {
             app.launchArguments += [textFile ? "-readerTXTDefaultLayout" : "-readerEPUBDefaultLayout", "连续滚动"]
         }
         app.launch()
@@ -471,9 +479,11 @@ final class MultilingualReadingTests: XCTestCase {
             return picker
         }
 
-        if exchange {
-            tap(app.buttons["设置"].firstMatch)
-            tap(app.buttons["阅读数据交换"].firstMatch)
+        if let exchange {
+            func openExchange() {
+                tap(app.buttons["设置"].firstMatch)
+                tap(app.buttons["阅读数据交换"].firstMatch)
+            }
 
             func localFolder() {
                 let names = ["On My iPhone", "On My iPad", "我的iPhone", "我的iPad"]
@@ -493,7 +503,7 @@ final class MultilingualReadingTests: XCTestCase {
                 folder.tap()
             }
 
-            for file in exportOnly ? [] : ["QA-EPUB-Scroll", "QA-EPUB-Page"] {
+            func importDefaults(_ file: String) {
                 tap(app.buttons["导入阅读数据"].firstMatch)
                 let filename = NSPredicate(format: "label IN %@", [file, file + ".json"])
                 let document = app.cells.containing(.staticText, identifier: file + ".json").firstMatch
@@ -511,14 +521,31 @@ final class MultilingualReadingTests: XCTestCase {
                 XCTAssertTrue(app.alerts.staticTexts["已合并阅读数据。"].waitForExistence(timeout: 15))
                 tap(app.alerts.buttons["好"].firstMatch)
             }
-            tap(app.buttons["导出阅读数据"].firstMatch)
-            let save = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@",
-                                                                    ["Save", "Move", "存储", "保存", "移动"])).firstMatch
-            XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
-            localFolder()
-            tap(save)
-            XCTAssertTrue(app.alerts.staticTexts["已导出。"].waitForExistence(timeout: 15), app.debugDescription)
-            tap(app.alerts.buttons["好"].firstMatch)
+            func exportDefaults() {
+                tap(app.buttons["导出阅读数据"].firstMatch)
+                let save = app.navigationBars.buttons.matching(NSPredicate(
+                    format: "label IN %@", ["Save", "Move", "存储", "保存", "移动"])).firstMatch
+                XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
+                localFolder()
+                tap(save)
+                XCTAssertTrue(app.alerts.staticTexts["已导出。"].waitForExistence(timeout: 15), app.debugDescription)
+                tap(app.alerts.buttons["好"].firstMatch)
+            }
+
+            openExchange()
+            if exchange == .importThenExport {
+                importDefaults("QA-EPUB-Scroll")
+                importDefaults("QA-EPUB-Page")
+            }
+            exportDefaults()
+            if exchange == .exportThenImport {
+                app.terminate()
+                app.launchArguments.removeLast(2)
+                app.launch()
+                openExchange()
+                importDefaults("SeaReader-reading-data")
+                print("APPLE_MULTILINGUAL_EXPORTED_EPUB_DEFAULT_REIMPORTED")
+            }
             let settingsBack = app.navigationBars.buttons["设置"].firstMatch
             if settingsBack.exists { settingsBack.tap() }
             tap(app.buttons["完成"].firstMatch)
