@@ -6699,7 +6699,15 @@ class LibraryTestRunner : Instrumentation() {
             }
             Thread.sleep(100)
         }
-        error("Download did not reach state $expected")
+        val manager = targetContext.getSystemService(DownloadManager::class.java)
+        manager.query(DownloadManager.Query().setFilterById(id)).use { row ->
+            check(row.moveToFirst()) { "Download $id disappeared before reaching state $expected" }
+            val status = row.getInt(row.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            val reason = row.getInt(row.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+            val received = row.getLong(row.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+            val total = row.getLong(row.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            error("Download $id did not reach state $expected: system status=$status reason=$reason bytes=$received/$total")
+        }
     }
 
     private fun verifyReaderPreferenceExchange(name: String, folder: File) {
