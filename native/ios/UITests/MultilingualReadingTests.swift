@@ -492,8 +492,9 @@ final class MultilingualReadingTests: XCTestCase {
                 let openedFolder = app.navigationBars.staticTexts["Exchange Fixtures"].firstMatch
                 if openedFolder.exists { return }
                 if !local.exists && !folder.exists {
-                    let browse = app.buttons.matching(NSPredicate(format: "label IN %@", ["Browse", "浏览"])).firstMatch
-                    if browse.exists { browse.tap() }
+                    let browse = app.tabBars.buttons.matching(
+                        NSPredicate(format: "label IN %@", ["Browse", "浏览"])).firstMatch
+                    if browse.waitForExistence(timeout: 5) && !browse.isSelected { browse.tap() }
                 }
                 if !folder.waitForExistence(timeout: 2) {
                     XCTAssertTrue(local.waitForExistence(timeout: 10), app.debugDescription)

@@ -2144,3 +2144,5 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 模拟器用 `88023f5` 源码构建 Rele
 用 `56144f2` 源码在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 模拟器运行 Release，两台安装的可执行文件 SHA-256 均为 `45eea58a667110aed431b799913917aa3a799a222c308f27c4c2dce55667c936`。各从系统文件入口导入日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB，逐本核对原件哈希。
 
 六组原文查找均通过。匹配文字和截图中的查找标记在旋转及返回命中位置时仍可见，回到开篇后取样未检出查找标记。两台设备均在阿拉伯文 TXT 验证阿拉伯-印度数字，在阿拉伯文 EPUB 验证波斯数字，跳至末页后可返回原页。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --search-only`。临时构建和设备已清理，真机仍待验收。
+
+同一 iOS 18.1 模拟器流程的单文件诊断核对了测试提供应用中文件原件，发现系统选择器从「最近项目」启动时，测试可能在「浏览」标签出现前就查找本机位置。修正自动化等待并重跑正式 `--epub-exchange-only` 后，测试进入提供应用目录并点选有效 JSON，但系统选择器仍未关闭。模拟器日志确认 `fileproviderd` 在从 LocalStorage 获取文件 URL 时返回 `NSFileProviderErrorDomain -1005`。本轮未进入合并面板，iPhone 系统导入仍待真机或其他文件提供器验证。临时构建和设备已清理。
