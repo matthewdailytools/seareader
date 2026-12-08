@@ -327,10 +327,13 @@ def verify_epub_system_exchange(adb, work):
     initial = snapshot("initial")
     if initial != ((digest, 0, 0, None), []):
         raise RuntimeError(f"The fixture must start without reading data: {initial}")
-    filename = "from-ios.json"
-    run(*adb, "push", str(fixtures / filename), f"/sdcard/Download/{filename}", stdout=subprocess.DEVNULL)
+    valid = fixtures / "from-ios.json"
+    invalid = work / "truncated-exchange.json"
+    invalid.write_text('{"schema":"seareader.windows.reading-data","version":1,"books":[', encoding="utf-8")
+    for source in (valid, invalid):
+        run(*adb, "push", str(source), f"/sdcard/Download/{source.name}", stdout=subprocess.DEVNULL)
 
-    def show_preview():
+    def open_exchange_file(filename):
         ui.shell("am", "force-stop", APP)
         ui.launch()
         ui.button("Settings", "设置")
@@ -353,6 +356,9 @@ def verify_epub_system_exchange(adb, work):
             return next((node for node in nodes if is_document(node)), None)
 
         ui.tap(ui.wait_for_match(document_row))
+
+    def show_preview():
+        open_exchange_file(valid.name)
         ui.exact("Matched books: 1 · Missing originals: 0 · Unmapped locations: 0 · Reading days: 0.",
                  "匹配 1 本，缺少原书 0 本，无法定位 0 条，文件含 0 天阅读统计。")
 
@@ -368,12 +374,20 @@ def verify_epub_system_exchange(adb, work):
     (_, opened, page, offset), marks = snapshot("merged")
     if opened <= 0 or page <= 0 or offset is None or marks != [(digest, page, offset)]:
         raise RuntimeError(f"Expected a matching EPUB reading position and bookmark: {page}, {offset}, {marks}")
+    open_exchange_file(invalid.name)
+    ui.exact("Could Not Import Reading Data", "无法导入阅读数据")
+    ui.exact("Choose a valid SeaReader reading data JSON file.", "请选择有效的 SeaReader 阅读数据 JSON 文件。")
+    ui.button("OK", "好")
+    ui.shell("am", "force-stop", APP)
+    if snapshot("rejected") != ((digest, opened, page, offset), marks):
+        raise RuntimeError("Rejecting truncated JSON changed the existing reading position or bookmarks")
     ui.launch()
     ui.button("Library", "书库")
     ui.open_book("Harbor Reading Log", "EPUB")
     ui.wait_for(lambda node: node.get("package") == APP and
                 any("English closing marker." in label for label in ui.labels(node)))
-    print(f"PASS: iOS EPUB system exchange cancel, merge and cold reopen, page {page}, offset {offset}", flush=True)
+    print(f"PASS: iOS EPUB exchange cancel, merge, malformed-file rejection and cold reopen, "
+          f"page {page}, offset {offset}", flush=True)
 
 
 def verify_large_txt_import(adb, work, *, single_line=False):
@@ -1112,7 +1126,7 @@ def main():
     modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
     modes.add_argument("--flow-defaults-only", action="store_true", help="Verify imported EPUB and TXT reading mode defaults")
     modes.add_argument("--epub-system-exchange-only", action="store_true",
-                       help="Import iOS EPUB reading data through Files and verify cancel, merge and cold reopen")
+                       help="Use Files to verify EPUB data import, cancel, malformed input rejection and cold reopen")
     modes.add_argument("--cross-page-txt-exchange-dir", type=Path,
                        help="Write cross-page TXT exchange fixtures from a single Android device profile")
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")

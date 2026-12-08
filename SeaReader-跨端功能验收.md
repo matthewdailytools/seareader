@@ -2040,3 +2040,7 @@ iOS／iPadOS 18.1 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 均以生产源码
 iPad Pro 11 英寸 M4 的 iPadOS 26.4 模拟器使用 `4073312` 源码构建原生 Release，安装的可执行文件 SHA-256 为 `a6fc4ce9437d9eb195dde6c30887aae7d456f7ee7df039ce5f0ead7b5d9d3bd4`。经系统文件入口导入日文竖排 EPUB 和阿拉伯文 RTL TXT，并校验两份入库样书的 SHA-256。通过系统 Dock 和窗口控件与 Safari 并排，再恢复全屏。两组窗口宽度都为 834→412→834 pt。
 
 日文竖排 EPUB 在全屏、窄窗及恢复全屏后均显示第二章同一段原文。阿拉伯文 TXT 在窄窗重新分页后，正文仍显示第二章标题，恢复全屏后重新显示原开篇句。两组均通过进度与正文检查，实体平板待验收。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only`。
+
+### SYS-02 Android 损坏阅读数据文件拒绝（2026-12-08）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 模拟器均用 Release APK `19f554a7…` 经系统文件选择器导入一份截断的 Windows v1 JSON。两端均显示「无法导入阅读数据」对应的英文错误对话框，以及选择有效 SeaReader JSON 的提示。确认提示后强制停止应用，核对刚导入的 iOS 书签、阅读位置和 EPUB 原件哈希均保持一致。随后冷启动并从书库打开原书，两端仍恢复到第二章的「English closing marker.」。该失败路径已加入 `--epub-system-exchange-only`。临时模拟器和输出已清理。
