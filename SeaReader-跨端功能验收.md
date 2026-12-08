@@ -2593,3 +2593,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的隔离 Release 模拟器各导入
 首轮 iPhone 的原生「书库显示」宽 41.3 pt。调整显示和导入图标的原生标签后，两项宽度均至少 44 pt。iPad 最大辅助字号下，导航栏会让书库操作失去可点性，现将书架、格式、显示和导入移到书架上方的固定工具行。复测两端各状态下首排书卡互不重叠，显示与导入按钮可点且区域互不重叠，实测打开了原生显示菜单。标准字号仍使用系统导航栏。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --shelf-layout-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。
 
 本地未签名 IPA SHA-256 为 `fa25b0b8b43d43f51fbb0cb5f0082e22118665d6e2c0ebfd8c5070e700016999`。主应用与分享扩展均为 arm64、最低 iOS 18.0。ZIP 和 IPA 内 18 个文件一致，三语资源与 10 类文档声明通过校验。临时模拟器、样书和测试构建已清理，正式签名和实体设备待验收。
+
+### VIS-01 Android 手机与平板三套原生书架布局（2026-12-09）
+
+在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器安装 Release APK `db430bdb3fa2a230fe1ecbed765146843ab73b45482163d251b1e7621af7350e` 的本地测试签名副本。两端以同一组简体中文、英语和韩文 TXT／EPUB 经系统文件入口导入，依次检查暖纸、清透、墨色。在标准及 200% 系统字号下核对首排卡片、搜索／显示／导入三个操作的触控区域，并实际打开显示菜单。12／12 组布局与入口检查通过。
+
+手机标准字号为 3／2／3 列，清透单卡宽 493 px，其余约 329 px；200% 字号均为两列。平板标准字号为 5／4／5 列，200% 字号均为三列。平板截图另发现 200% 字号下部分封面被横向裁切为接近横幅，下一步需验证纵向封面比例。上述通过范围覆盖卡片列数和操作入口。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-layout-only --apk <未签名APK>`。临时模拟器、截图、样书和签名已清理。

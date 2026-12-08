@@ -892,6 +892,56 @@ def verify_system_split(adb, assets):
               f"anchor={sample['second']}", flush=True)
 
 
+def verify_shelf_layout(adb, assets, *, tablet):
+    ui = AndroidUI(adb)
+    for name in ("zh-hans", "en", "ko"):
+        for extension in ("txt", "epub"):
+            ui.shell("rm", ui.import_book(assets / f"{name}.{extension}"))
+    density = int(re.findall(r"density:\s*(\d+)", ui.shell("wm", "density"))[-1])
+    minimum = 48 * density / 160
+    themes = (("Warm Paper", "暖纸书房"), ("Cool Light", "清透浅色"), ("Ink Dark", "墨色夜读"))
+    for scale in ("1.0", "2.0"):
+        ui.shell("settings", "put", "system", "font_scale", scale)
+        if float(ui.shell("settings", "get", "system", "font_scale")) != float(scale):
+            raise RuntimeError(f"The isolated emulator did not retain font scale {scale}")
+        for english, chinese in themes:
+            ui.button("Home", "首页")
+            ui.button("Settings", "设置")
+            ui.button("Library Appearance", "书库外观")
+            ui.button(english, chinese)
+            ui.button("Close", "关闭")
+            ui.button("Library", "书库")
+            controls = [ui.exact(*labels) for labels in (
+                ("Search", "搜索"), ("View", "显示"), ("Import", "导入"),
+            )]
+            boxes = [ui.bounds(node) for node in controls]
+            for node, (left, top, right, bottom) in zip(controls, boxes):
+                if min(right - left, bottom - top) < minimum - 1:
+                    raise RuntimeError(f"{scale} {english}: small library toolbar control {ui.labels(node)}: "
+                                       f"{right - left} by {bottom - top} px")
+            if any(left[2] > right[0] for left, right in zip(boxes, boxes[1:])):
+                raise RuntimeError(f"{scale} {english}: library toolbar controls overlap: {boxes}")
+
+            def first_row(nodes):
+                cards = [ui.bounds(node) for node in nodes if node.get("package") == APP
+                         and node.get("clickable") == "true"
+                         and re.search(r"[,，]\s*(?:TXT|EPUB)(?:[,，]|$)", node.get("content-desc", ""))]
+                if cards:
+                    top = min(card[1] for card in cards)
+                    return sorted(card for card in cards if card[1] == top)
+
+            row = ui.wait_for_match(first_row)
+            expected = (3 if tablet else 2) if scale == "2.0" else (
+                (4 if tablet else 2) if english == "Cool Light" else (5 if tablet else 3))
+            if len(row) != expected or any(left[2] > right[0] for left, right in zip(row, row[1:])):
+                raise RuntimeError(f"{scale} {english}: expected {expected} separate book cards, got {row}")
+            ui.tap(controls[1])
+            ui.exact("Library View", "书库显示")
+            ui.shell("input", "keyevent", "KEYCODE_BACK")
+            widths = "/".join(str(right - left) for left, _, right, _ in row)
+            print(f"SHELF LAYOUT PASS {scale} {english} columns={len(row)} card-widths={widths}", flush=True)
+
+
 def verify_reader_appearance(adb, assets, *, system_only=False):
     ui = AndroidUI(adb)
     samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
@@ -1182,7 +1232,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
-                   talkback_text_focus_only=False):
+                   talkback_text_focus_only=False, shelf_layout_assets=None):
     device, version, _ = PROFILES[key]
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
     avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
@@ -1221,6 +1271,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if translation_only:
                 verify_translation_models(adb)
+                return
+            if shelf_layout_assets is not None:
+                verify_shelf_layout(adb, shelf_layout_assets, tablet=key == "tablet")
                 return
             if catalog_assets is not None:
                 verify_catalog_downloads(adb, work, catalog_assets)
@@ -1473,6 +1526,8 @@ def main():
                        help="Verify TalkBack can focus reader text across paper and system theme changes")
     modes.add_argument("--talkback-text-focus-only", action="store_true",
                        help="Verify automatic TalkBack focus restoration in native TXT after a system theme change")
+    modes.add_argument("--shelf-layout-only", action="store_true",
+                       help="Verify the three library themes at standard and 200%% system text size")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
     parser.add_argument("--wifi-download-policy", action="store_true",
                         help="Switch the isolated Android 14/15 emulator from cellular to Wi-Fi during download tests")
@@ -1540,7 +1595,7 @@ def main():
         if args.flow_defaults_only or args.native_only:
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
-        ui_only = (args.system_split_only or args.catalog_download_formats_only or args.large_text_only
+        ui_only = (args.system_split_only or args.catalog_download_formats_only or args.large_text_only or args.shelf_layout_only
                    or (args.cold_only and args.upgrade_from is None))
         tasks = [] if ui_only else [":app:assembleReleaseAndroidTest"]
         if args.apk is None and args.bundle is None:
@@ -1594,7 +1649,9 @@ def main():
                            image_ocr_files_only=args.image_ocr_files_only,
                            translation_only=args.translation_only,
                            talkback_theme_only=args.talkback_theme_only,
-                           talkback_text_focus_only=args.talkback_text_focus_only)
+                           talkback_text_focus_only=args.talkback_text_focus_only,
+                           shelf_layout_assets=(android / "app/src/androidTest/assets/multilingual"
+                                                if args.shelf_layout_only else None))
 
 
 if __name__ == "__main__":
