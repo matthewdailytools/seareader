@@ -861,6 +861,36 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(MobileLibrary(directory: path).books, restored.books)
     }
 
+    func testExchangeValidationErrorsAreLocalized() throws {
+        var data = WindowsReadingData(exportedAt: WindowsReadingData.exportDate(.now))
+        let id = String(repeating: "a", count: 64)
+        let book = WindowsReadingData.Book(id: id, originalTitle: "Harbor", title: "Harbor", author: "",
+                                           format: "epub", importedAt: 0, openedAt: nil,
+                                           readingState: "none", continueHidden: false)
+        data.books = [book, book]
+        func validateError(_ expectedEnglish: String, _ expectedJapanese: String) throws {
+            let encoded = try JSONEncoder().encode(data)
+            XCTAssertThrowsError(try WindowsReadingData.decode(encoded)) { caught in
+                guard let error = caught as? LibraryError else {
+                    return XCTFail("Unexpected error: \(caught)")
+                }
+                for (language, expected) in [("en", expectedEnglish), ("ja", expectedJapanese)] {
+                    guard let url = Bundle.main.url(forResource: language, withExtension: "lproj"),
+                          let bundle = Bundle(url: url) else {
+                        return XCTFail("Missing \(language) localization in the app bundle")
+                    }
+                    XCTAssertEqual(error.description(in: bundle), expected)
+                }
+            }
+        }
+        try validateError("Invalid reading data: duplicate book entries.", "読書データが無効です：書誌の項目が重複しています")
+        data.books = [book]
+        let other = String(repeating: "b", count: 64)
+        data.preferences = ["reader-book:\(other):reading-mode": "scroll"]
+        try validateError("Invalid reading data: a book preference refers to a missing book.",
+                          "読書データが無効です：書籍別設定が存在しない本を参照しています")
+    }
+
     func testReaderPreferencesExchangePreservesLocalFieldsAndUsesWindowsVocabulary() throws {
         let suite = "mobile-reader-exchange-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

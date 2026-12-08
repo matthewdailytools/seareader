@@ -2206,3 +2206,11 @@ iPhone 16 Pro 与 iPad Pro 11 英寸（M4）均运行 iOS／iPadOS 18.1。以 `a
 在 iPad Pro 11 英寸（M4）的 iPadOS 18.1 Release 模拟器上，XCUITest 注入 ⌘F，复现打开英文 EPUB 后无法调出查找的问题。SwiftUI 焦点试验未通过并已撤回。修复在 iPad 阅读器给 UIKit 键盘命令保留一个响应器，分页重建正文时仍可接收命令，关闭阅读面板后重新取得键盘焦点。
 
 最终测试通过 ⌘F 打开查找，触控关闭并核对原页，触控向前翻页、返回原页，再次用 ⌘F 打开查找。Release 可执行文件 SHA-256 为 `c9d578da0d6a554462bb02462bd5dca01eb7c1176ffe0ae29544aecb71abe9fa`。可用 `python3 -B native/tests/verify_apple_multilingual.py --hardware-keyboard-only --device ipad` 复跑。模拟器注入 Escape 和 Page Down 的试验仍未通过，未计入通过结果。实体键盘仍待实测。临时模拟器、样书和构建文件已自动清理。
+
+### SYS-01／SYS-02 iOS 阅读数据校验错误本地化（2026-12-08）
+
+Windows v1 文件的 JSON 语法可正确解析时，重复书目或无效书籍引用可能在英语、日语界面显示中文详情。补齐语义校验的英文和日文资源，包括书目、阅读位置、重读、收藏、排序及偏好字段。iPhone 16 Pro 的 iOS 18.1 Release XCTest 跑完阅读数据交换测试集，新增用例用两份语法有效的 JSON 触发重复书目和缺失书籍引用，从实际应用的英语与日语资源包核对完整错误文案。此次验证解析及文案生成，未在两语系统弹窗中重新点按。
+
+arm64 未签名候选包已重建，校验主应用和扩展、10 种文档类型、三种界面语言及两个归档内的 18 个文件。IPA SHA-256 为 `8b115a93b149ca7ad8f6ac01e27339d1a2577e7a61d364d56152e7819da2e0e4`。临时模拟器和构建文件已清理。
+
+iPadOS 18.1 另复查 Page Down。UIKit 试验直接处理硬件键码，XCUITest 注入 Page Down 后页码仍未变化，试验改动已撤回。该结果仍无法区分模拟器事件传递和实体键盘行为，Page Down 与 Escape 保留待验收。

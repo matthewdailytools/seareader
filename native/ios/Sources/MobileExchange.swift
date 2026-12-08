@@ -6,11 +6,13 @@ enum LibraryError: LocalizedError {
     case readingExchange(String)
     case invalidCollection(String)
 
-    var errorDescription: String? {
+    var errorDescription: String? { description(in: .main) }
+
+    func description(in bundle: Bundle) -> String {
         switch self {
         case .readingExchange(let detail):
-            String(localized: "阅读数据无效：\(String(localized: String.LocalizationValue(detail)))。")
-        case .invalidCollection(let message): String(localized: String.LocalizationValue(message))
+            String(localized: "阅读数据无效：\(String(localized: String.LocalizationValue(detail), bundle: bundle))。", bundle: bundle)
+        case .invalidCollection(let message): String(localized: String.LocalizationValue(message), bundle: bundle)
         }
     }
 }
