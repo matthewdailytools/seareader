@@ -93,7 +93,7 @@ scripts/with-scratch.sh sh -eu -c '
 
 运行 iOS 测试时在 `xcodebuild` 前加上 `TEST_RUNNER_SEAREADER_SOURCE_FIXTURE_URL=http://127.0.0.1:18721/mobile-rss.xml`。Android Studio 模拟器可在书源页添加 `http://10.0.2.2:18721/mobile-rss.xml` 复测下载及入库。已安装测试 APK 时，可复跑队列验证。
 
-在 Mac 上运行 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_big5_rss.py` 可用 iOS 18.1 的 iPhone 和 iPad 模拟器复跑 Big5 RSS 下载。脚本启动本地 HTTP 服务，验证原生书源下载、入库、清除下载和结束进程后恢复到末页，并核对书库中的 TXT 与原样书字节一致。
+在 Mac 上运行 `python3 -B native/tests/verify_apple_big5_rss.py` 可用 iOS 18.1 的 iPhone 和 iPad 模拟器复跑 Big5 RSS 下载。用 `--runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 可切换至已安装的 26.4。脚本启动本地 HTTP 服务，验证原生书源下载、入库、清除下载和结束进程后恢复到末页，并核对书库中的 TXT 与原样书字节一致。两台模拟器逐台运行，每台测试退出后即清理设备数据。
 
 ```sh
 adb shell am instrument -w \

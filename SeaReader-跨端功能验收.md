@@ -2332,3 +2332,9 @@ iOS 未签名 IPA SHA-256 为 `9e0f396929a05c8d356cf294b86dae9ef195fe84cad416547
 | 阿拉伯文 RTL EPUB | 16／16 | 7–8／8 |
 
 iPhone 英语和 iPad 日语界面还各通过 TXT／EPUB 的触屏选字、高亮保存、重开、删除及再次重开，共 4／4。临时模拟器、样书与构建已清理。复跑命令为 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。
+
+### Apple 26.4 原生书源下载繁体 Big5（2026-12-09）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 Release 模拟器通过原生书源向本地 HTTP 服务请求 RSS 与 Big5 TXT。两端均加入书库、清除已完成下载、打开正文并跳至末页。结束进程后，iPhone 恢复第 16／16 页，iPad 恢复第 8／8 页，均显示第二章「歸帆」和繁体中文末段。两端只保留一份与服务端原件字节一致的书库 TXT，SHA-256 为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`。
+
+书源与多语言脚本现在逐台启动并清理临时模拟器。本轮书源实测确认切换到 iPad 时 iPhone 已删除，结束时两台设备和临时构建均已清理。复跑命令为 `python3 -B native/tests/verify_apple_big5_rss.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。正式签名真机验收仍待完成。

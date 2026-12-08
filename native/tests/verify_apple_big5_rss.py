@@ -1,6 +1,6 @@
 """Verify the native Apple RSS-to-library flow on disposable simulators."""
 
-from concurrent.futures import ThreadPoolExecutor
+import argparse
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
@@ -34,6 +34,10 @@ def verify(device, label, test_plan, data, work):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1",
+                        help="Simulator runtime ID for both devices")
+    args = parser.parse_args()
     with TemporaryDirectory(prefix="seareader-apple-big5-rss-") as directory:
         work = Path(directory).resolve()
         ios, fixtures = qa.prepare_project(work)
@@ -68,25 +72,13 @@ def main():
             test_plan.write_bytes(plistlib.dumps(settings))
             thread = Thread(target=server.serve_forever)
             thread.start()
-            devices = {}
             try:
                 for label, device_type in qa.DEVICES.values():
-                    device = qa.sim("create", f"SeaReader Big5 RSS QA {label}",
-                                    f"com.apple.CoreSimulator.SimDeviceType.{device_type}",
-                                    "com.apple.CoreSimulator.SimRuntime.iOS-18-1")
-                    devices[device] = label
-                    qa.sim("boot", device)
-                with ThreadPoolExecutor(max_workers=len(devices)) as workers:
-                    results = [workers.submit(verify, device, label, test_plan, data, work)
-                               for device, label in devices.items()]
-                    for result in results:
-                        result.result()
+                    with qa.booted_simulator(f"SeaReader Big5 RSS QA {label}", device_type, args.runtime) as device:
+                        verify(device, label, test_plan, data, work)
             finally:
                 server.shutdown()
                 thread.join()
-                for device in devices:
-                    subprocess.run(["xcrun", "simctl", "shutdown", device], check=False, capture_output=True)
-                    subprocess.run(["xcrun", "simctl", "delete", device], check=True)
 
 
 if __name__ == "__main__":

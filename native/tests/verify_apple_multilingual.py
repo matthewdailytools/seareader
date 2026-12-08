@@ -1,7 +1,7 @@
 """Run the multilingual Release UI matrix on disposable iPhone and iPad simulators."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -290,7 +290,6 @@ int main(int argc, char **argv) {
 
 
 def verify_device(device, label, app, test_plan, samples, work, mode, previous=None):
-    sim("bootstatus", device, "-b")
     if previous is not None:
         verify_update(device, label, app, test_plan, previous, samples, work)
         return
@@ -503,25 +502,24 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
           f"{label} passed {len(passes)} reading sessions and both highlighting scenarios", flush=True)
 
 
+@contextmanager
+def booted_simulator(name, device_type, runtime):
+    device = sim("create", name, f"com.apple.CoreSimulator.SimDeviceType.{device_type}", runtime)
+    try:
+        sim("boot", device)
+        sim("bootstatus", device, "-b")
+        yield device
+    finally:
+        subprocess.run(["xcrun", "simctl", "shutdown", device], check=False, capture_output=True)
+        sim("delete", device)
+
+
 def verify_runtime(runtime, selection, app, test_plan, samples, work, mode, previous=None):
     print(f"Testing {runtime}", flush=True)
-    devices = {}
-    try:
-        for key in selection:
-            label, device_type = DEVICES[key]
-            identifier = sim("create", f"SeaReader Multilingual QA {label}",
-                             f"com.apple.CoreSimulator.SimDeviceType.{device_type}", runtime)
-            devices[identifier] = label
-            sim("boot", identifier)
-        with ThreadPoolExecutor(max_workers=len(devices)) as workers:
-            runs = [workers.submit(verify_device, device, label, app, test_plan, samples, work, mode, previous)
-                    for device, label in devices.items()]
-            for run in runs:
-                run.result()
-    finally:
-        for device in devices:
-            subprocess.run(["xcrun", "simctl", "shutdown", device], check=False, capture_output=True)
-            subprocess.run(["xcrun", "simctl", "delete", device], check=True)
+    for key in selection:
+        label, device_type = DEVICES[key]
+        with booted_simulator(f"SeaReader Multilingual QA {label}", device_type, runtime) as device:
+            verify_device(device, label, app, test_plan, samples, work, mode, previous)
 
 
 def build_for_testing(ios, work, name):
