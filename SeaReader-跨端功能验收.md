@@ -2373,3 +2373,5 @@ iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 Release 另通过原生界�
 修复版 AAB `dd0c55edb7319754964529127acf7e334053d4f99e550781c57cb7967366cf2d` 用 bundletool 1.17.2 拆分，在实际 16 KB 的 Android 15 Pixel 6 上核对基础、ARM64 与 xxhdpi 三个拆分包的对齐及设备侧 SHA-256。AAB 中 arm64-v8a 和 x86_64 的本机库均核对了 ELF 加载段 16 KB 对齐。Android 14 Pixel Tablet 使用同源码 Release APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22`。两台设备的三份 Kindle 样书均通过系统返回、实际 HTTP 下载、预览入库、移除下载和冷启动重开，合计 6／6。第三份从 `/download.html?edition=legacy` 下载的原件与入库副本哈希一致，两端本轮均未出现无响应。
 
 Release lint 和归档校验通过。临时 SDK、镜像、签名、样书和模拟器已清理。16 KB 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle <AAB> --catalog-download-formats-only`。
+
+同一修复版 Release APK 在最低支持版本 Android 8.0（API 26、Pixel 2 模拟器）补验。三份 MOBI／AZW3 样书均通过系统返回、真实 HTTP 下载、预览入库、清除下载及冷启动重开，入库文件哈希与原件一致，未出现无响应。原生仪器套件也通过，覆盖 TXT 编码与标注、EPUB 竖排及原书页码、Kindle 解码、固定版、阅读数据交换、OCR 和阅读目标。复跑时用 `--device api26 --apk <未签名APK>`，分别加 `--catalog-download-formats-only` 与 `--native-only`。临时模拟器和测试产物已清理。
