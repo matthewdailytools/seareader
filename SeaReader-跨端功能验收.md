@@ -46,7 +46,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `bc63f9f`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `bc63f9f`。[本轮 Release 窗口日志](native/macos/验收/2026-12-06/multilingual-current-2026-12-08.log) · [混排、竖排和 158 项冒烟记录](native/macos/验收/2026-12-06/multilingual-current-macos.log) |
 | iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、第二章、末段及结束进程后同页重开。两台设备各通过 TXT／EPUB 选字高亮、重开与删除。 | 生产源码 `ac4fc3a` 两端复跑通过，安装的可执行文件哈希一致。[本轮实测](native/tests/mobile-current-apple-2026-12-08.log)。此前 iPhone 最大辅助字号也通过十二份样书，iPhone 和 iPad 26.4 通过实时深浅色及独立纸色专项。[此前专项日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) |
-| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、Pixel 6 和 Pixel Tablet 各 12／12。核对开篇、翻页、重开、末段及返回原位，并专项验证旧编码、日文竖排和阿拉伯文。 | 三台设备使用含中央轻点修复的同一 APK `19f554a7…`。AAB `58e5fd0e…` 曾在 Android 15 标准及 16 KB 模拟器通过拆分安装、十二份样书系统导入和冷启动。当前 AAB `bdd3a89…` 在 Android 15 的 16 KB 环境通过十二份样书的系统导入和冷启动。[本轮 AAB 记录](native/tests/android-current-aab-16kb-2026-12-08.log)。APK `648a39a…` 在 Android 14 平板同样通过 12／12。[平板记录](native/tests/mobile-current-tablet-2026-12-08.log)。[最新实测](#android-最新-aab-的-16-kb-运行回归2026-12-08)。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log) · [16 KB 实测](native/tests/android-16kb-release-2026-12-06.log) |
+| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、Pixel 6 和 Pixel Tablet 各 12／12。核对开篇、翻页、重开、末段及返回原位，并专项验证旧编码、日文竖排和阿拉伯文。 | 三台设备使用含中央轻点修复的同一 APK `19f554a7…`。AAB `58e5fd0e…` 曾在 Android 15 标准及 16 KB 模拟器通过拆分安装、十二份样书系统导入和冷启动。书源修复版 AAB `2122b3dd…` 在 Android 15 的 16 KB 环境也通过十二份样书的系统导入和冷启动。[最新拆分实测](#android-书源修复版-aab-的-16-kb-多语言回归2026-12-09)。上一候选 `bdd3a89…` 的实测见下列日志。[本轮 AAB 记录](native/tests/android-current-aab-16kb-2026-12-08.log)。APK `648a39a…` 在 Android 14 平板同样通过 12／12。[平板记录](native/tests/mobile-current-tablet-2026-12-08.log)。[最新实测](#android-最新-aab-的-16-kb-运行回归2026-12-08)。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log) · [16 KB 实测](native/tests/android-16kb-release-2026-12-06.log) |
 
 **实体设备与分发缺口。** 本次检查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
@@ -2291,7 +2291,7 @@ iOS/iPadOS、macOS 共用书源解析器与 Android 原生解析器补齐 Window
 
 iPhone 16 Pro 的 iOS 18.1 Release 书源 XCTest 通过。新增用例从 OPDS 取得无后缀的 MOBI 和 AZW3 链接，测试 URL 提供器以通用二进制发送实际样书。两本书均经下载队列完成下载，预览读出正文，正式入库后重开与预览正文一致。CBZ 和两种 FB2 MIME 别名另在解析层核对。Android 15 Pixel 6 的原生 Release 仪器套件通过。从 RSS 解析无后缀 Kindle 链接，用生成的文件名打开 MOBI 与 AZW3 样书并读出正文，同时核对 FB2、CBZ、AZW4 类型；此次 Android 专项未从 HTTP 下载这两份 Kindle。macOS 共用解析器冒烟通过。
 
-iOS 未签名 IPA SHA-256 为 `9e0f396929a05c8d356cf294b86dae9ef195fe84cad4165477f0fe0aa4c08778`。Android Release lint、APK 与 AAB 归档校验通过。APK SHA-256 为 `f69c157dbbfdd5f0345b738e0f199f590e0b459ea54c5c2b6c38f0669ea75299`，与模拟器测试所用构建一致。AAB SHA-256 为 `2122b3dd5becb67b7553b05a341108459ea7a1a408aff3bfdb804e1bfc72c207`。临时模拟器、样书、签名及构建产物已清理。该 AAB 的拆分运行和签名真机仍待复测。
+iOS 未签名 IPA SHA-256 为 `9e0f396929a05c8d356cf294b86dae9ef195fe84cad4165477f0fe0aa4c08778`。Android Release lint、APK 与 AAB 归档校验通过。APK SHA-256 为 `f69c157dbbfdd5f0345b738e0f199f590e0b459ea54c5c2b6c38f0669ea75299`，与模拟器测试所用构建一致。AAB SHA-256 为 `2122b3dd5becb67b7553b05a341108459ea7a1a408aff3bfdb804e1bfc72c207`。临时模拟器、样书、签名及构建产物已清理。正式签名真机仍待复测。
 
 ### Android 无扩展名 Kindle 书源实际下载（2026-12-09）
 
@@ -2300,3 +2300,20 @@ iOS 未签名 IPA SHA-256 为 `9e0f396929a05c8d356cf294b86dae9ef195fe84cad416547
 较早一轮 Pixel 6 在点 AZW3 的「加入书库」后出现一次系统无响应提示。随后同一 APK 在两次独立手机运行和一次平板运行通过，未取得首次无响应的堆栈，原因待查。新增的复跑脚本会在失败时输出隔离模拟器里可用的应用主线程 ANR 堆栈。
 
 复跑命令为 `python3 -B native/tests/verify_android_multilingual.py --catalog-download-formats-only --apk <未签名APK>`。服务器、样书、测试签名、数据库快照和模拟器均随运行清理。
+
+### Android 书源修复版 AAB 的 16 KB 多语言回归（2026-12-09）
+
+用 bundletool 1.17.2 校验并拆分 AAB `2122b3dd5becb67b7553b05a341108459ea7a1a408aff3bfdb804e1bfc72c207`。Android 15 Pixel 6 隔离模拟器实际报告页大小为 16,384 字节。基础、ARM64 和 xxhdpi 拆分包均通过 16 KB 对齐检查，设备上已安装的三个 APK 与主机生成的拆分文件 SHA-256 一致。测试仪器 APK 增量安装被系统拒绝后，ADB 回退至流式安装。
+
+十二份样书 **12／12** 通过。每本均通过系统文件选择器导入并核对开篇，跳至末页核对末段，结束进程并删除下载目录中的原件，再从书库重开并核对同一页和同一末段。
+
+| 样书 | TXT 冷启动页码 | EPUB 冷启动页码 |
+| --- | --- | --- |
+| 简体中文 | 14／14 | 11／11 |
+| 英语 | 17／17 | 14／14 |
+| 韩文 | 14／14 | 11／11 |
+| 繁体中文 | 14／14（Big5） | 11／11 |
+| 日文 | 14／14 | 14／14（右起竖排） |
+| 阿拉伯文 | 17／17（RTL） | 14／14（RTL） |
+
+复跑命令为 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle <AAB> --cold-only`。临时 SDK、镜像、拆分包、签名、样书及模拟器已清理。正式签名安装和实体设备仍待验收。
