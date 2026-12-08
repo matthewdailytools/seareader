@@ -1024,7 +1024,8 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
 
     def show_folio(marker=None, last=False):
         if marker is not None:
-            ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
+            ui.wait_for(lambda node: node.get("package") == APP and
+                        any(marker in label for label in ui.labels(node)))
         def matches_folio(node):
             folio = re.match(r"(?:\d+[–-])?(\d+) / (\d+)(?:\n|$)", node.get("text", ""))
             return folio and (not last or folio[1] == folio[2])
@@ -1034,23 +1035,26 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
     def show_large_text_ending(marker):
         _, final_folio = show_folio(last=True)
         def match_ending(nodes):
-            texts = [node.get("text", "").rstrip() for node in nodes if node.get("package") == APP]
+            leaves = [tuple(label.rstrip() for label in ui.labels(node))
+                      for node in nodes if node.get("package") == APP]
             for index in range(len(marker)):
                 suffix = marker[index:]
-                suffix_leaves = [leaf for leaf, text in enumerate(texts) if text.endswith(suffix)]
+                suffix_leaves = {leaf for leaf, labels in enumerate(leaves)
+                                 if any(label.endswith(suffix) for label in labels)}
                 if suffix_leaves:
-                    prefix = marker[:index]
-                    same_spread = any(text.endswith(prefix) and leaf not in suffix_leaves
-                                      for leaf, text in enumerate(texts))
+                    prefix = marker[:index].rstrip()
+                    same_spread = any(leaf not in suffix_leaves and any(label.endswith(prefix) for label in labels)
+                                      for leaf, labels in enumerate(leaves))
                     return suffix, same_spread
             return None
 
         suffix, same_spread = ui.wait_for_match(match_ending)
-        prefix = marker[:len(marker) - len(suffix)]
+        # Repagination can put the split at a space that the accessibility text trims.
+        prefix = marker[:len(marker) - len(suffix)].rstrip()
         if prefix and not same_spread:
             ui.button("Previous Page", "上一页")
             ui.wait_for(lambda candidate: candidate.get("package") == APP and
-                        candidate.get("text", "").rstrip().endswith(prefix))
+                        any(label.rstrip().endswith(prefix) for label in ui.labels(candidate)))
             ui.button("Next Page", "下一页")
             _, final_folio = show_folio(suffix, last=True)
         return final_folio, suffix
@@ -1527,7 +1531,7 @@ def main():
         if args.flow_defaults_only or args.native_only:
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
-        ui_only = (args.system_split_only or args.catalog_download_formats_only
+        ui_only = (args.system_split_only or args.catalog_download_formats_only or args.large_text_only
                    or (args.cold_only and args.upgrade_from is None))
         tasks = [] if ui_only else [":app:assembleReleaseAndroidTest"]
         if args.apk is None and args.bundle is None:

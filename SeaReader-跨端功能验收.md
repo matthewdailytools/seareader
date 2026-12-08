@@ -2541,3 +2541,9 @@ iPad Pro 11 英寸 M4 的 26.4 隔离模拟器使用与本轮 iPhone 完全相�
 首轮的测试进程在 TalkBack 完成启动前开始，触摸探索检查失败。增加等待系统绑定和触摸探索就绪后复跑通过。此轮验证正文可以重新取得系统无障碍焦点。持续朗读、焦点自动恢复及实体设备仍待验收。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-theme-only --apk <未签名APK>`，需使用预装 TalkBack 的模拟器镜像。
 
 原有无读屏服务的纸色与无障碍树用例同步复跑，仍为 10／10。临时模拟器、签名和仪器包已清理。
+
+### RD-02／SYS-01 Android 8.0 最新 Release 200% 字号十二样书（2026-12-09）
+
+在隔离的 Pixel 2 模拟器确认系统字号为 200%，使用 Release APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22` 的本地测试签名副本。六种语言的 TXT／EPUB 共 12／12。逐本通过系统「文件」导入并核对开篇，跳到末页后删除下载目录原件、结束进程，再从书库冷启动核对新进程、同一末页和末段原文。繁体 Big5 TXT 和日文竖排 EPUB 均恢复第 74／74 页，阿拉伯文 TXT／EPUB 分别恢复第 84／84 页和第 74／74 页。
+
+英文 EPUB 的末句分在第 84、85 页，测试核对前页「English closing」和末页「marker.」，冷重开于第 85／85 页。首次探针暴露两个验收断言问题，分页边界的尾随空格不应影响前页比对，旧版 WebView 原文也可能在无障碍描述字段。修正后完整复跑通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --large-text-only --apk <未签名APK>`。使用现有 APK 时此模式可跳过仪器包构建。临时模拟器、签名和样书已清理。
