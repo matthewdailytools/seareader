@@ -331,7 +331,7 @@ internal static partial class ReaderStartupSpreadSmoke
             const string formatDefault = "epub-reading-mode";
             var restored = new LibraryStore(Path.Combine(scratch, "apple-format-default"));
             await restored.InitializeAsync();
-            var book = await restored.ImportAsync(Path.Combine(fixtures, "en.epub"));
+            var book = await restored.ImportAsync(Path.Combine(directory, "epub-default-from-ios.epub"));
             var decoder = typeof(MainWindow).Assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
             var read = (Task)decoder.GetMethod("ReadJsonAsync",
                 System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
