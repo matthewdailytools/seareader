@@ -2338,3 +2338,13 @@ iPhone 英语和 iPad 日语界面还各通过 TXT／EPUB 的触屏选字、高�
 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 Release 模拟器通过原生书源向本地 HTTP 服务请求 RSS 与 Big5 TXT。两端均加入书库、清除已完成下载、打开正文并跳至末页。结束进程后，iPhone 恢复第 16／16 页，iPad 恢复第 8／8 页，均显示第二章「歸帆」和繁体中文末段。两端只保留一份与服务端原件字节一致的书库 TXT，SHA-256 为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`。
 
 书源与多语言脚本现在逐台启动并清理临时模拟器。本轮书源实测确认切换到 iPad 时 iPhone 已删除，结束时两台设备和临时构建均已清理。复跑命令为 `python3 -B native/tests/verify_apple_big5_rss.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。正式签名真机验收仍待完成。
+
+### SRC-01／FMT-04 通过 HTML 路径下载电子书（2026-12-09）
+
+目录的下载链接以 `.html` 或 `.xhtml` 结尾、且声明了可识别的书籍媒体类型时，iOS/iPadOS、Android 和 macOS 共享解析器用声明决定文件扩展名。实际链接及查询参数照常发送。下载没有可识别声明时继续使用文件名，已有明确书籍扩展名的链接继续用原格式。
+
+iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 Release XCTest 用实际 Kindle 字节、通过测试 URL 提供器验证上述路径，以及无扩展名的 MOBI／AZW3。三本样书均完成下载、预览、入库和重开，重开的章节与预览一致。iPad 书源套件 20 项中 12 项通过、8 项依赖外部 HTTP 样本而跳过，零失败。macOS 共享书源与阅读冒烟通过。
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 使用下列 Release APK 各通过三组原生书源流程，共 6／6。两端实际请求 `/download.html?edition=legacy`，服务以通用二进制类型返回 MOBI。应用生成 `Huffman Fixture.mobi`，预览并入库后移除下载，冷启动仍能打开正文。入库字节与响应一致，SHA-256 为 `bb1409ecaccee634d795dbe3e4eff4ebf0591ab94e06e52b377ae30b740b52e4`。无扩展名的 MOBI 和 AZW3 同轮通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --catalog-download-formats-only --apk <未签名APK>`。运行产生的服务、样书、模拟器和构建中间文件已清理。
+
+Android APK SHA-256 为 `c46480480fba9f9703a68866cac62b7ca6082e5161c65f4b56250075d640b899`，AAB 为 `fc6060336a586324639a8a0368ae80659e1373b71a2f831dc972be353e1a8c8d`，Release lint 和归档校验通过。iOS 未签名 IPA SHA-256 为 `6ee58685eee4105a8a298d02c652afee0ae187d525e31a3b7be5f2239f74d5fc`，主应用、分享扩展及 ZIP／IPA 内的 18 个文件通过打包校验。

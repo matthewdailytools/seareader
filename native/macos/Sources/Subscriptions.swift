@@ -180,7 +180,10 @@ enum BookSources {
                           "text/html": "html", "application/xhtml+xml": "xhtml"]
         let type = element.attribute(forName: "type")?.stringValue?.split(separator: ";").first?
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        let ext = fileExtension(url) ?? extensions[type]
+        let pathFormat = fileExtension(url)
+        let declaredFormat = extensions[type]
+        let isHTMLDownloadEndpoint = action == .download && (pathFormat == "html" || pathFormat == "xhtml")
+        let ext = isHTMLDownloadEndpoint ? (declaredFormat ?? pathFormat) : (pathFormat ?? declaredFormat)
         let fallback = action == .download ? (ext?.uppercased() ?? "文件") + " 下载" : action == .catalog ? "打开目录" : "打开网页"
         let title = element.attribute(forName: "title")?.stringValue
         return CatalogLink(url: url, title: title ?? fallback, action: action, fileExtension: ext,

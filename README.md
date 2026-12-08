@@ -56,7 +56,7 @@ Apple 可用 `python3 -B native/tests/verify_apple_multilingual.py --large-txt-i
 
 已安装 Android 35 的 Google APIs 16 KB 页大小镜像（`google_apis_ps16k`）时，可传入 `--device phone16k`。脚本先核对模拟器实际报告的页大小为 16,384 字节，再安装候选包并执行所选验收。
 
-使用 `python3 -B native/tests/verify_android_multilingual.py --catalog-download-formats-only` 可在手机和平板的 Release 模拟器复跑书源流程。脚本提供本地 RSS 与 OPDS，验证系统返回订阅列表、重新打开目录，以及无扩展名 MOBI／AZW3 样书的下载、预览、入库和清除下载记录后的冷启动重开，并检查入库文件 SHA-256。可加 `--apk <未签名 APK>` 复用已构建的候选包。
+使用 `python3 -B native/tests/verify_android_multilingual.py --catalog-download-formats-only` 可在手机和平板的 Release 模拟器复跑书源流程。脚本提供本地 RSS 与 OPDS，验证系统返回订阅列表、重新打开目录，以及 MOBI／AZW3 样书的下载、预览、入库和清除下载记录后的冷启动重开。样书来自无扩展名和以 `.html` 结尾的下载地址，入库文件以 SHA-256 核对。可加 `--apk <未签名 APK>` 复用已构建的候选包。
 
 使用 `--cold-only --upgrade-from <旧版未签名APK>` 可验证覆盖安装后续读。脚本默认在临时目录构建当前 Release APK，也可用 `--apk` 指定新包，或用 `--bundle <AAB>` 选用适配设备的拆分包。旧包和替换产物采用同一测试证书，覆盖安装后核对所有已安装 APK 的哈希、末页和原文。
 

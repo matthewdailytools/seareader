@@ -54,6 +54,8 @@ final class MobileSourceTests: XCTestCase {
                   href="legacy" type=" application/x-mobipocket-ebook ; mode=download"/></entry>
               <entry><title>KF8</title><link rel="http://opds-spec.org/acquisition"
                   href="kf8" type="application/vnd.amazon.ebook"/></entry>
+              <entry><title>Huffman</title><link rel="http://opds-spec.org/acquisition"
+                  href="download.html?edition=legacy" type="application/x-mobipocket-ebook"/></entry>
               <entry><title>Comic</title><link rel="http://opds-spec.org/acquisition"
                   href="comic" type="application/x-cbz"/></entry>
               <entry><title>FictionBook</title><link rel="http://opds-spec.org/acquisition"
@@ -64,7 +66,7 @@ final class MobileSourceTests: XCTestCase {
             """
         let catalog = try BookSources.parse(Data(xml.utf8), address: url)
         let links = catalog.entries.compactMap { $0.links.first }
-        XCTAssertEqual(links.map(\.fileExtension), ["mobi", "azw3", "cbz", "fb2", "fb2"])
+        XCTAssertEqual(links.map(\.fileExtension), ["mobi", "azw3", "mobi", "cbz", "fb2", "fb2"])
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let config = URLSessionConfiguration.ephemeral
@@ -73,14 +75,14 @@ final class MobileSourceTests: XCTestCase {
         defer { session.invalidateAndCancel() }
         let sources = MobileSources(directory: directory.appendingPathComponent("downloads"), session: session)
         let library = MobileLibrary(directory: directory.appendingPathComponent("library"))
-        for (index, link) in links.prefix(2).enumerated() {
+        for (index, link) in links.prefix(3).enumerated() {
             try sources.addDownload(link, allowCellular: true)
             let id = try XCTUnwrap(sources.jobs.last?.id)
             try await waitForDownload(id, state: .downloaded, in: sources)
             let job = try XCTUnwrap(sources.previewJob(id))
             let file = sources.file(for: job)
             let document = try await MobileReadingItem.preview(title: job.name, file: file).load(in: library)
-            XCTAssertEqual(document.format, index == 0 ? .mobi : .azw3)
+            XCTAssertEqual(document.format, index == 1 ? .azw3 : .mobi)
             XCTAssertTrue(document.chapters.contains { !$0.text.isEmpty })
             XCTAssertEqual(library.books.count, index)
             let book = try await library.importFile(file)
@@ -792,7 +794,8 @@ private final class FixtureCatalogProtocol: URLProtocol {
                     status = 416
                     data = Data()
                 }
-            } else if let name = ["/catalog/legacy": "harbor-legacy.mobi", "/catalog/kf8": "harbor-reflow.azw3"][url.path] {
+            } else if let name = ["/catalog/legacy": "harbor-legacy.mobi", "/catalog/kf8": "harbor-reflow.azw3",
+                                  "/catalog/download.html": "harbor-huff.mobi"][url.path] {
                 let fixture = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
                     .appendingPathComponent("Fixtures").appendingPathComponent(name)
                 data = try Data(contentsOf: fixture)

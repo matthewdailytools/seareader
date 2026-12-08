@@ -146,7 +146,10 @@ internal object BookSources {
         val original = url.path.substringAfterLast('/')
         val originalExt = original.substringAfterLast('.', "").lowercase()
         val type = node.attributes["type"].orEmpty().substringBefore(';').trim().lowercase()
-        val ext = originalExt.takeIf(bookExtensions::contains) ?: mediaExtensions[type] ?: "book"
+        val pathFormat = originalExt.takeIf(bookExtensions::contains)
+        val declaredFormat = mediaExtensions[type]
+        val htmlEndpoint = action == CatalogLink.Action.DOWNLOAD && (pathFormat == "html" || pathFormat == "xhtml")
+        val ext = (if (htmlEndpoint) declaredFormat ?: pathFormat else pathFormat ?: declaredFormat) ?: "book"
         val stem = (title ?: original.substringBeforeLast('.', original)).replace('/', '_').take(150).ifBlank { "书籍" }
         return CatalogLink(url, action, node.attributes["title"], "$stem.$ext")
     }

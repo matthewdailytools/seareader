@@ -427,19 +427,24 @@ def verify_epub_system_exchange(adb, work):
 
 def verify_catalog_downloads(adb, work, assets):
     cases = (
-        ("legacy", "harbor-legacy.mobi", "Legacy Fixture.mobi", "Download Legacy", "Café — AAA", "MOBI",
+        ("legacy", "/legacy", "Legacy Catalog", "harbor-legacy.mobi", "Legacy Fixture.mobi", "Download Legacy", "Café — AAA", "MOBI",
          '<rss version="2.0"><channel><title>Legacy Catalog</title><item><title>Legacy Fixture</title>'
          '<enclosure title="Download Legacy" url="/legacy" type="application/x-mobipocket-ebook"/>'
          '</item></channel></rss>'),
-        ("kf8", "harbor-reflow.azw3", "kf8.azw3", "Download KF8", "Réadable KF8 fragment 1", "AZW3",
+        ("kf8", "/kf8", "KF8 Catalog", "harbor-reflow.azw3", "kf8.azw3", "Download KF8", "Réadable KF8 fragment 1", "AZW3",
          '<feed xmlns="http://www.w3.org/2005/Atom"><title>KF8 Catalog</title><entry><title>KF8 Fixture</title>'
          '<link rel="http://opds-spec.org/acquisition" href="/kf8" title="Download KF8" '
          'type="application/vnd.amazon.ebook"/></entry></feed>'),
+        ("huffman", "/download.html?edition=legacy", "Huffman Catalog", "harbor-huff.mobi",
+         "Huffman Fixture.mobi", "Download Huffman", "Harbor Harbor", "MOBI",
+         '<rss version="2.0"><channel><title>Huffman Catalog</title><item><title>Huffman Fixture</title>'
+         '<enclosure title="Download Huffman" url="/download.html?edition=legacy" '
+         'type="application/x-mobipocket-ebook"/></item></channel></rss>'),
     )
     routes = {}
-    for stem, filename, _, _, _, _, feed in cases:
+    for stem, path, _, filename, _, _, _, _, feed in cases:
         routes[f"/{stem}-feed"] = ("application/xml", feed.encode())
-        routes[f"/{stem}"] = ("application/octet-stream", (assets / filename).read_bytes())
+        routes[path] = ("application/octet-stream", (assets / filename).read_bytes())
 
     class CatalogHandler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -466,7 +471,7 @@ def verify_catalog_downloads(adb, work, assets):
         port = f"tcp:{server.server_port}"
         try:
             run(*adb, "reverse", port, port)
-            for stem, filename, job, action, marker, kind, _ in cases:
+            for stem, path, catalog, filename, job, action, marker, kind, _ in cases:
                 digest = hashlib.sha256((assets / filename).read_bytes()).hexdigest()
                 ui.launch()
                 ui.button("Sources", "书源")
@@ -478,7 +483,7 @@ def verify_catalog_downloads(adb, work, assets):
                 ui.exact(action)
                 ui.shell("input", "keyevent", "KEYCODE_BACK")
                 ui.exact("Subscriptions", "订阅")
-                ui.button("Legacy Catalog" if stem == "legacy" else "KF8 Catalog")
+                ui.button(catalog)
                 ui.button(action)
                 ui.exact("Added to the download queue.", "已加入下载队列。")
                 ui.button("OK", "好", "确定")
@@ -511,7 +516,7 @@ def verify_catalog_downloads(adb, work, assets):
                 ui.open_book(title, kind)
                 ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
                 ui.shell("am", "force-stop", APP)
-                print(f"PASS: {kind} catalog system Back, extensionless HTTP download, preview, import and cold reopen "
+                print(f"PASS: {kind} {path} catalog system Back, HTTP download, preview, import and cold reopen "
                       f"after queue removal; SHA-256 {digest}", flush=True)
         except RuntimeError:
             traces = ui.shell("ls", "-t", "/data/anr").splitlines()
@@ -1276,7 +1281,7 @@ def main():
                        help="Write cross-page TXT exchange fixtures from a single Android device profile")
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
     modes.add_argument("--catalog-download-formats-only", action="store_true",
-                       help="Verify extensionless Kindle downloads from RSS and OPDS in the app")
+                       help="Verify Kindle downloads from RSS and OPDS with extensionless and HTML URLs")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
     parser.add_argument("--cross-page-txt-return", type=Path, help="Verify a TXT annotation re-exported by iOS")
     parser.add_argument("--kindlegen-fixture-port", type=int, help="Host port serving the pinned sample-multimedia.mobi")
