@@ -2034,3 +2034,11 @@ Both devices passed swipe, cold reopen and per-book single-page override after e
 python3 -B native/tests/verify_apple_multilingual.py --device both --epub-roundtrip-only
 iPhone 16 Pro and iPad Pro 11-inch (M4), 18.1: system export wrote valid Windows v1 JSON with epub-reading-mode=scroll (1,167 and 1,273 bytes).
 Cold reopened without the EPUB layout launch override. DocumentManager observed selection of SeaReader-reading-data.json; both LocalStorage lookups returned NSFileProviderErrorDomain -1005 and nil URL. Neither run reached merge confirmation. Temporary devices and builds removed.
+
+2026-12-08 Apple 26.4 Release at maximum accessibility text size
+python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --large-text-only
+Source 04ce07f. Candidate executable SHA-256 on both: 865f75351a627f96dd42d6135dcd3d35b0994098df0ffcd993640e4996d415e8.
+iPhone 16 Pro and iPad Pro 11-inch (M4) each verified accessibility-extra-extra-extra-large, imported 12 books via system file URLs with matching hashes, and passed 12 chapter and cold reopening checks.
+Big5 TXT final/restored iPhone 19 / 19, iPad 11 / 11. Japanese vertical EPUB iPhone 16 / 16, iPad 7–8 / 8; both original folio 23.
+Arabic RTL TXT iPhone 24 / 24, iPad 11 / 11. Arabic RTL EPUB iPhone 20 / 20, iPad 7–8 / 8.
+Exit 0. Temporary build and both simulators removed.
