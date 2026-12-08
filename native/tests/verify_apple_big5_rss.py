@@ -1,0 +1,91 @@
+"""Verify the native Apple RSS-to-library flow on disposable simulators."""
+
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import plistlib
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import Thread
+
+import verify_apple_multilingual as qa
+
+
+def verify(device, label, test_plan, data, work):
+    command = [
+        "xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
+        "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+        "-resultBundlePath", str(work / f"{device}.xcresult"),
+        "-only-testing:SeaReaderMultilingualUITests/Big5SourceAcceptance/testRSSDownloadAndColdResume",
+    ]
+    log = work / f"{device}.log"
+    qa.recorded_run(command, log, label=label)
+    if "APPLE_MULTILINGUAL_RSS_BIG5_COLD_PASS" not in log.read_text():
+        raise RuntimeError(f"{label} did not complete the cold reopen")
+    container = Path(qa.sim("get_app_container", device, qa.BUNDLE_ID, "data"))
+    matches = [path for path in (container / "Library/Application Support").rglob("*.txt")
+               if path.read_bytes() == data]
+    if len(matches) != 1:
+        raise RuntimeError(f"{label} expected one surviving TXT copy, found {matches}")
+    print(f"{label} managed TXT SHA-256 {hashlib.sha256(data).hexdigest()}", flush=True)
+
+
+def main():
+    with TemporaryDirectory(prefix="seareader-apple-big5-rss-") as directory:
+        work = Path(directory).resolve()
+        ios, fixtures = qa.prepare_project(work)
+        data = (fixtures / "zh-hant-big5.txt").read_bytes()
+
+        class FixtureServer(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/feed.xml":
+                    payload = (
+                        '<rss version="2.0"><channel><title>Encoding QA Catalog</title>'
+                        '<item><title>Traditional Chinese QA</title>'
+                        f'<enclosure url="http://127.0.0.1:{self.server.server_port}/zh-hant-big5.txt"'
+                        f' type="text/plain" length="{len(data)}"/></item></channel></rss>'
+                    ).encode()
+                    media_type = "application/rss+xml"
+                elif self.path == "/zh-hant-big5.txt":
+                    payload, media_type = data, "text/plain"
+                else:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", media_type)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+        _, test_plan = qa.build_for_testing(ios, work, "rss-big5")
+        with ThreadingHTTPServer(("127.0.0.1", 0), FixtureServer) as server:
+            settings = plistlib.loads(test_plan.read_bytes())
+            environment = settings["SeaReaderMultilingualUITests"].setdefault("EnvironmentVariables", {})
+            environment["SEAREADER_BIG5_RSS_URL"] = f"http://127.0.0.1:{server.server_port}/feed.xml"
+            test_plan.write_bytes(plistlib.dumps(settings))
+            thread = Thread(target=server.serve_forever)
+            thread.start()
+            devices = {}
+            try:
+                for label, device_type in qa.DEVICES.values():
+                    device = qa.sim("create", f"SeaReader Big5 RSS QA {label}",
+                                    f"com.apple.CoreSimulator.SimDeviceType.{device_type}",
+                                    "com.apple.CoreSimulator.SimRuntime.iOS-18-1")
+                    devices[device] = label
+                    qa.sim("boot", device)
+                with ThreadPoolExecutor(max_workers=len(devices)) as workers:
+                    results = [workers.submit(verify, device, label, test_plan, data, work)
+                               for device, label in devices.items()]
+                    for result in results:
+                        result.result()
+            finally:
+                server.shutdown()
+                thread.join()
+                for device in devices:
+                    subprocess.run(["xcrun", "simctl", "shutdown", device], check=False, capture_output=True)
+                    subprocess.run(["xcrun", "simctl", "delete", device], check=True)
+
+
+if __name__ == "__main__":
+    main()

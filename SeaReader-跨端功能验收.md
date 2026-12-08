@@ -1923,3 +1923,5 @@ Android 8.0 Pixel 2 和 Android 14 Pixel Tablet 的 Release 模拟器在原生�
 ### SRC-02／FMT-01 Apple RSS 书源的 Big5 下载与续读（2026-12-08）
 
 iOS 18.1 的 iPad Pro 11 英寸（M4）模拟器运行 Release 版。原生书源订阅本地 RSS，下载没有字符集提示的 `text/plain` Big5 样书。入库后清除已完成下载，按 RSS 条目书名打开，核对自动解码的繁体开篇和末段。结束进程后从书库重开，恢复第 8／8 页及末段。应用数据目录中仅留下书库的 TXT 副本，SHA-256 为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`，与服务器原件一致。
+
+在 iPhone 16 Pro 上复现订阅成功后键盘遮住底部书库标签的问题。修复后在 iOS 18.1 的两台模拟器复跑同一套 Release 测试，iPhone 恢复第 16／16 页，iPad 恢复第 8／8 页，均显示正确的繁体末段，且书库中仅保留一份与服务器原件相同的 TXT。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_big5_rss.py`。本轮使用本地 HTTP 服务，Apple 真机仍待验收。

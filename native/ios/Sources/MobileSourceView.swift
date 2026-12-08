@@ -44,6 +44,7 @@ struct MobileSourceView: View {
     @AppStorage(MobilePreviewResume.storageKey) private var lastDownloadPreview = ""
     @SceneStorage("mobileDownloadReturnJob") private var returnJobID: String?
     @AppStorage("downloadOnlyNoncellular") private var noncellularOnly = false
+    @FocusState private var isSubscriptionAddressFocused: Bool
     @State private var address = ""
     @State private var showDownloadAddress = false
     @State private var showClearCompleted = false
@@ -238,12 +239,17 @@ struct MobileSourceView: View {
             Section("订阅") {
                 TextField("RSS 或 OPDS 地址", text: $address)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .focused($isSubscriptionAddressFocused)
                 Button("添加书源") {
                     let input = address
                     loading = true
                     Task {
                         defer { loading = false }
-                        do { try await sources.subscribe(input); address = "" }
+                        do {
+                            try await sources.subscribe(input)
+                            isSubscriptionAddressFocused = false
+                            address = ""
+                        }
                         catch { message = sourceErrorMessage(error) }
                     }
                 }.disabled(loading || sources.refreshingCatalogs || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
