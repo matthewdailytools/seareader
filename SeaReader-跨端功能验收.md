@@ -2430,6 +2430,12 @@ iPadOS 26.4 再次出现选中文件后没有合并确认。这次系统已将 S
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle <AAB> --cold-only`。临时 SDK、镜像、拆分包、签名、样书与模拟器已清理。正式签名和实体设备仍待验收。
 
+### Android 8.0／15 最新 Release 下载异常与续传（2026-12-09）
+
+使用入库修复版 APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22`，在 Android 8.0 Pixel 2 和 Android 15 Pixel 6 的隔离模拟器通过原生仪器套件和真实 HTTP 下载故障用例。两端均验证取消和重试、队列写入失败及中断清理恢复、拒绝用 EPUB 名称返回的 HTML 和拒绝超限文件。服务端记录两端在断流后收到非零 Range 请求并返回 206，恢复后的 EPUB 与原件逐字节一致。
+
+启动带 `--download-faults` 的本机服务，再用 `python3 -B native/tests/verify_android_multilingual.py --apk <未签名APK> --native-only --download-fixture-port 17831` 分别指定 `--device api26` 和 `--device phone`。临时服务、模拟器、样书和构建均已清理。实体 Wi-Fi／蜂窝切换仍待验收。
+
 ### SYS-02 iOS／iPadOS 26.4 拒绝损坏及超限的系统分享阅读数据（2026-12-09）
 
 iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 26.4 Release 模拟器各通过两组。独立发送应用经系统分享面板先交付有效 Windows v1 JSON，SeaReader 确认合并。随后分享截断的 JSON，两端均显示 JSON 错误、无合并入口，坏文件可单独删除。仅以文件 URL 分享 64 MiB 加 1 字节的 JSON 时，分享扩展显示上限提示。结束进程、重新进入阅读数据交换页后，收件箱中无超限副本。四组测试均核对原书字节、书库书目数量及先前导入的 EPUB 连续滚动设置。
