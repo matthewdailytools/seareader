@@ -1,0 +1,26 @@
+iOS/iPadOS 26.4, Release, iPhone 16 Pro and iPad Pro 11-inch (M4).
+python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --search-only
+Both devices imported three books with matching SHA-256 and ran executable a24c46ab37e5b959eb935a66b006ca1b35bdb44ba75c4d9889be115f9b75fd6b.
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ja-vertical.epub pixels=15972/15972/15972/0
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ja-vertical.epub pixels=36452/36452/36452/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ja-vertical.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ja-vertical.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.txt pixels=13045/13045/13045/0
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.txt pixels=29780/29780/29780/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.txt
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.txt
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.epub pixels=13045/13045/13045/0
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_MARK_PASS ar-rtl.epub pixels=29780/29705/29780/0
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_ROTATION_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.epub
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_PAGE_DIGITS_PASS ar-rtl.epub
+iPhone 16 Pro APPLE_MULTILINGUAL_SEARCH_PASS ar-rtl.epub
+Runner exit code 0.
