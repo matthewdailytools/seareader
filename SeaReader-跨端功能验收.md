@@ -2120,3 +2120,9 @@ AAB `33eeedcf786f0e87b4da6cdd749d07bd46ba5826bbf595e1c11638576c357d70` 通过 bu
 `--native-only` 在该运行环境通过，覆盖阅读数据交换、TXT 旧编码和标注锚点、日文竖排 EPUB、固定页缩放、旋转大图文字识别、PDF／CBZ／AZW4 页内 OCR 等。此次是 16 KB 拆分包的原生回归，十二份样书的逐本系统导入和冷启动记录见对应旧版 AAB 与新版 APK 条目。临时 SDK、系统镜像、拆分包、签名和模拟器均已清理，正式签名和实体设备仍待验收。
 
 同一 AAB 在 16 KB 镜像上另以 `--cold-only` 通过十二份多语言样书。逐本从系统「文件」导入并核对开篇、末页与末段，删除下载原件并结束进程后，从书库冷启动恢复同一末页和末段。繁体 Big5 TXT 为第 15／15 页，日文竖排 EPUB 为第 14／14 页，阿拉伯文 RTL TXT 和 EPUB 分别为第 18／18 页和第 14／14 页。三份拆分包再次通过安装侧 SHA-256 核对，本轮临时 SDK 和模拟器已清理。
+
+### RD-01 iOS／iPadOS 26.4 页缘翻页和横竖混排复测（2026-12-08）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 模拟器用 `88023f5` 源码构建 Release。两端经系统文件入口各导入 7 份样书并核对 SHA-256，安装可执行文件哈希均为 `696486bd688d38d5a96f764def153c3a7f672b9b398b7f198ee88047c397f45c`。iPhone 以单页、iPad 以双页验证三份日文竖排 EPUB、两份横竖混排 EPUB、阿拉伯文 RTL EPUB 和英文 TXT。
+
+两端各 7／7 通过。分别核对页缘前进和返回、选字后首次点页缘关闭选区，以及混排 EPUB 两章的滑动方向和返回原文。日文右起竖排与阿拉伯文 EPUB 在 iPhone 上均由第 1 页前进到第 2 页，在 iPad 上由第 1–2 页前进到第 3–4 页，两端均返回开篇。临时构建和设备已清理，实体触控仍待验收。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direction-only`。
