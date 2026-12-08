@@ -72,3 +72,14 @@ Instrumentation APK fell back from incremental to streamed installation successf
 12/12 system imports, opening text, final markers and cold restores after original-file removal passed.
 Final folios (TXT / EPUB): zh-hans 14 / 11, en 17 / 14, ko 14 / 11, zh-hant-big5 14 / 11, ja-vertical 14 / 14, ar-rtl 17 / 14.
 Missing-image preflight now checks system.img before compiling. Temporary SDK, emulator, build and signing key removed. Exit 0.
+
+2026-12-08 Android 15 ARM64 16 KB runtime, Release AAB after the reader-center fix
+AAB SHA-256 58e5fd0e34b067f11ba6d3450742db2f6380d64eebdf2411b3a59df6d4c0b10e
+Google APIs 16 KB image revision 5 installed with SDK Manager in an isolated SDK. Guest page size 16384. Bundletool 1.17.2 with cached Gradle dependencies built device splits, and each passed zipalign -c -P 16 4 before installation.
+Installed APK hashes verified against the extracted splits:
+base-master_2.apk 871425591bea715c991ff95b8e96c4ab777d8d07a0baa1a8301f508970972613
+base-arm64_v8a.apk 773b989241b7f12729dc730a6e13c55991a6eaf0676c327e47aaaf4cdfef83f9
+base-xxhdpi.apk b7eccebe082b05e4ef6f88f1a8251862dd99f112bd2bb14646460c8c3877ce1e
+12/12 system imports, opening, final markers, removal of the source file, and cold reopen passed.
+Final folios (TXT / EPUB): zh-hans 15 / 12, en 18 / 14, ko 15 / 12, zh-hant-big5 15 / 12, ja-vertical 15 / 14, ar-rtl 18 / 14.
+Temporary SDK, emulator image, AVD, signing keys and test artifacts removed. Exit 0.
