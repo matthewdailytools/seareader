@@ -2152,3 +2152,7 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 模拟器用 `88023f5` 源码构建 Rele
 从 `f08068a` 构建 Release，在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 模拟器各导入日文竖排 EPUB 与阿拉伯文 RTL TXT，核对原书哈希。两端安装的可执行文件 SHA-256 均为 `fc17aac57f5c5f85588642d48f57f0a4f0819c4061ffd3a904ab96b2aa415b4f`。
 
 四组样书均通过浅色、系统深色、手动护眼、系统切回浅色后保留护眼、恢复跟随五个阶段。每阶段采样实际读区纸色，核对原文和阅读位置。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-theme-only`。临时设备和构建已清理，实体设备待验收。
+
+### VIS-02／SYS-01 当前 Android Release 换纸色与正文无障碍复测（2026-12-08）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 的隔离模拟器使用 Release APK `648a39ab3c7af5013f6c330b1cc6a36c45ec9eaa62093cb4cac2e9134d22d897` 运行 `--theme-accessibility-only`。两端针对日文竖排 EPUB 和阿拉伯文 RTL TXT，各通过浅色、系统深色、手动护眼、系统切回浅色仍保持护眼及恢复跟随，共 20／20 个阶段。持续连接 UiAutomation，同时核对可见原文节点、阅读位置和实际纸色像素。该结果覆盖自动化无障碍节点，TalkBack 播报和实体设备仍待验收。临时设备、签名和构建文件已清理。
