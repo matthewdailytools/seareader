@@ -1879,3 +1879,7 @@ Windows Server 2025 托管桌面用 `31a3f96` 的原生便携包导入 iPhone �
 #### macOS 读入并转出同一份 iPhone EPUB 设置（2026-12-08）
 
 macOS 原生冒烟测试用同一对 iPhone 系统导出的 Windows v1 JSON 和原始 EPUB，按 SHA-256 匹配书目，恢复第一章的原文偏移 0，重导时保留原始 EPUB 锚点和 `epub-reading-mode=scroll`。macOS 当前把该格式级偏好作为转发数据保存，并报告一项本机未应用的偏好，已经配置的本机单页呈现保持有效。此轮验证书库交换组件和输出文件，未对 macOS 阅读窗口执行点按测试。[交换日志](native/tests/epub-exchange-roundtrip-2026-12-06.log)
+
+### RD-02／SYS-01 Android 14 平板 200% 系统字号续读（2026-12-08）
+
+Pixel Tablet 的 Release 模拟器确认系统字号为 200%，通过系统文件选择器逐本导入简体中文、英语、韩文、繁体 Big5、日文和阿拉伯文的 12 份 TXT／EPUB。每本核对开篇，跳到末页后删除下载原件、结束进程，再从书库核对同一末页和末段，12／12 通过。繁体 Big5 TXT 恢复第 27／27 页，日文竖排 EPUB 恢复第 34／34 页；阿拉伯文 TXT 与 EPUB 分别恢复第 33–34／34 页和第 27–28／28 页。实体设备仍待验收。[Android Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
