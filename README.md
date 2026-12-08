@@ -145,7 +145,9 @@ iOS 打包和 XCTest、macOS 打包和冒烟测试会自动使用包装器。Win
 
 Android 日常检查使用 `python3 -B native/android/check.py`，默认编译 Debug 版，也接受其他 Gradle 任务，例如 `python3 -B native/android/check.py :app:lintDebug`。脚本在临时目录复制构建所需的源码和样书，Gradle 项目缓存、Kotlin 会话数据和构建产物随临时副本一起清除。Windows 上将 `python3` 换为 `python`。需要留下 APK、AAB 或报告时，请使用发布流程。
 
-发布包、验收证据、测试样书、用户书库和共享依赖缓存有各自的保留位置。IDE 构建仍遵循 IDE 中配置的输出路径。强制终止进程或系统异常关机可能留下临时目录。
+构建和测试命令应在前台运行到结束，以便退出时自动清理。macOS 和 Linux 下，包装器下次启动时会回收同一工作副本中超过 7 天且已解除锁定的专用临时目录，涵盖部分强制终止或异常关机的残留。Windows 在正常退出、失败退出和可捕获中断时清理本次目录。IDE 构建仍遵循 IDE 中配置的输出路径。
+
+`release/` 用于交付。逐轮截图、日志、生成样书和打包中间文件随临时目录清理。需要留档的验收证据、可复用样书、历史发布包、用户书库和共享依赖缓存保留在各自的位置。
 
 从 Windows 迁移时，先退出 Windows 版并复制包含 `library.sqlite` 和 `books` 的目录，再从 macOS 设置的「数据」页选择该副本。迁移会核对书籍哈希，并列出无法映射的阅读记录。
 

@@ -1,11 +1,36 @@
 #!/usr/bin/env python3
 """Run a command with a temporary directory owned by this invocation."""
 
+import hashlib
 import os
 import signal
 import subprocess
 import sys
 import tempfile
+import time
+from pathlib import Path
+from shutil import rmtree
+
+
+def reap_abandoned_runs(parent, prefix):
+    """Reclaim old, unlocked directories created by this checkout's wrapper."""
+    import fcntl
+
+    cutoff = time.time() - 7 * 24 * 60 * 60
+    for folder in parent.glob(prefix + "*"):
+        if folder.is_symlink():
+            continue
+        try:
+            fd = os.open(folder / ".lease", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as lease:
+                if os.fstat(lease.fileno()).st_mtime > cutoff:
+                    continue
+                fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                rmtree(folder)
+        except (FileNotFoundError, NotADirectoryError, BlockingIOError):
+            continue
+        except OSError as error:
+            print(f"Could not reclaim {folder}: {error}", file=sys.stderr)
 
 
 def main(command):
@@ -39,17 +64,30 @@ def main(command):
     for signum in signals:
         signal.signal(signum, forward)
 
-    with tempfile.TemporaryDirectory(prefix="seareader-run.") as scratch:
+    checkout = Path(__file__).resolve().parent.parent
+    identifier = hashlib.sha256(os.fsencode(checkout)).hexdigest()[:16]
+    prefix = f"seareader-scratch-{identifier}."
+    parent = Path(tempfile.gettempdir())
+    if os.name == "posix":
+        reap_abandoned_runs(parent, prefix)
+    with tempfile.TemporaryDirectory(prefix=prefix, dir=parent) as scratch:
         env = dict(os.environ, SEAREADER_SCRATCH=scratch, TMPDIR=scratch,
                    TEMP=scratch, TMP=scratch, PYTHONDONTWRITEBYTECODE="1")
-        try:
-            child = subprocess.Popen(command, env=env, start_new_session=own_group)
-        except FileNotFoundError:
-            print(f"Command not found: {command[0]}", file=sys.stderr)
-            return 127
-        if received_signal is not None:
-            forward(received_signal, None)
-        status = child.wait()
+        with (Path(scratch) / ".lease").open("xb") as lease:
+            options = {}
+            if os.name == "posix":
+                import fcntl
+
+                fcntl.flock(lease, fcntl.LOCK_EX)
+                options["pass_fds"] = (lease.fileno(),)
+            try:
+                child = subprocess.Popen(command, env=env, start_new_session=own_group, **options)
+            except FileNotFoundError:
+                print(f"Command not found: {command[0]}", file=sys.stderr)
+                return 127
+            if received_signal is not None:
+                forward(received_signal, None)
+            status = child.wait()
 
     if received_signal is not None:
         return 128 + received_signal
