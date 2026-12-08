@@ -1312,3 +1312,13 @@ All 12 system imports, opening and final markers, original-file removal, new pro
 zh-hans TXT 27 / 27; EPUB 21 / 21. en TXT 33–34 / 34; EPUB 27–28 / 28. ko TXT 27 / 27; EPUB 21 / 21.
 zh-hant-big5 TXT 27 / 27; EPUB 21 / 21. ja-vertical TXT 27 / 27; EPUB 34 / 34. ar-rtl TXT 33–34 / 34; EPUB 27–28 / 28.
 Transient null accessibility roots recovered within the existing query retries. Exit 0; temporary build and tablet simulator removed.
+
+2026-12-08 Android 8.0 Pixel 2 native Release install-over reading positions
+python3 -B native/tests/verify_android_multilingual.py --device api26 --cold-only --upgrade-from native/android/app/build/outputs/apk/release/app-release-unsigned.apk --apk release/android/81859e1d4990-5d9c040f9182/SeaReader-Android-unsigned.apk
+Previous unsigned APK SHA-256 3eb6b7110f24b84e7e6ffb18f0f9cd32c77f5417b535913b7d0cbd22e7d04142
+Current unsigned APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9
+Installed test-signed replacement SHA-256 24fc513d881e7612e402b1970a9c93d8b4be65b9faedfb85b0a360c4004c54ba
+UPDATE PASS zh-hant-big5.txt 20 / 20 → 20 / 20 ending=繁體中文舊編碼終點。
+UPDATE PASS ja-vertical.epub 16 / 16 → 16 / 16 ending=日本語の読み終わり。
+UPDATE PASS ar-rtl.txt 25 / 25 → 25 / 25 ending=خاتمة سجل الميناء.
+Exit 0. Temporary emulator, test-signed artifacts and build removed.

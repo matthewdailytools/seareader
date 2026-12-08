@@ -1887,3 +1887,7 @@ Pixel Tablet 的 Release 模拟器确认系统字号为 200%，通过系统文�
 ### RD-02／SYS-01 Apple 26.4 最大辅助字号续读（2026-12-08）
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 Release 模拟器确认已启用系统最大辅助字号。通过系统文件入口导入六语种的 12 份 TXT／EPUB，每台设备逐份核对 SHA-256、开篇、第二章、末段和冷启动恢复位置，合计 24／24 通过。繁体 Big5 TXT 在 iPhone／iPad 分别恢复第 19／19 和 11／11 页；日文竖排 EPUB 恢复第 16／16 和 7–8／8 页，均显示原书第 23 页。阿拉伯文 TXT 恢复第 24／24 和 11／11 页，阿拉伯文 EPUB 恢复第 20／20 和 7–8／8 页。实体设备仍待验收。[Apple Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### SYS-02 Android 8.0 覆盖安装保留多语言续读位置（2026-12-08）
+
+Pixel 2 的 Android 8.0 隔离模拟器先安装旧 Release。在系统文件选择器导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 后分别定位到末页，结束旧进程并删除下载原件。用相同临时测试签名覆盖安装当前 Release，核对已安装 APK 的哈希，再从书库逐本打开。三组末段原文仍可见，页码分别保持 20／20、16／16、25／25。两个包均为 0.1.0（1），本轮验证同版本替换时的数据保留。真机仍待验收。[Android Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
