@@ -228,6 +228,8 @@ class MainActivity : Activity() {
     private var textSearchMatch: List<TextHighlight> = emptyList()
     private val jumpHistory = ArrayDeque<ReaderOrigin>()
     private var readerBody: View? = null
+    private var readerNightMode = 0
+    private var restoringReaderTextFocus: Pair<String, String>? = null
     private var readerTextSelection: ActionMode? = null
     private data class ReaderSwipe(
         val x: Float, val y: Float, val time: Long, val edge: Boolean?, val rightToLeft: Boolean,
@@ -462,6 +464,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        readerNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (state != null && state.getInt("readerNightMode", readerNightMode) != readerNightMode) {
+            val book = state.getString("book")
+            val text = state.getString("readerFocusedText")
+            if (book != null && text != null) restoringReaderTextFocus = book to text
+        }
         appliedHighContrast = usesHighContrast()
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(applicationContext)
         SourceDownloads.cleanPreviewCacheOnce(cacheDir)
@@ -678,6 +686,9 @@ class MainActivity : Activity() {
         pdfSearchHit?.let { out.putBundle("pdfMatch", it.saveMatch()) }
         textSearchMatch.saveTextMatch()?.let { out.putBundle("textMatch", it) }
         out.putString("book", current?.id ?: pendingOpenId)
+        out.putInt("readerNightMode", readerNightMode)
+        val focused = readerTextLeaf((readerBody as? FrameLayout)?.getChildAt(0)) { it.isAccessibilityFocused }
+        if (focused != null) out.putString("readerFocusedText", focused.text.take(160).toString())
         out.putString("shelfQuery", query)
         out.putBoolean("shelfFavorites", favorites)
         out.putBoolean("seriesMode", seriesMode)
@@ -3950,6 +3961,28 @@ class MainActivity : Activity() {
         }
         content.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
         content.addView(footer)
+        restoreReaderTextFocus(body)
+    }
+
+    private fun readerTextLeaf(view: View?, matches: (TextView) -> Boolean): TextView? {
+        if (view is TextView && view.text.isNotBlank() && matches(view)) return view
+        if (view is ViewGroup) for (index in 0 until view.childCount) {
+            readerTextLeaf(view.getChildAt(index), matches)?.let { return it }
+        }
+        return null
+    }
+
+    private fun restoreReaderTextFocus(body: FrameLayout) {
+        val (book, text) = restoringReaderTextFocus ?: return
+        restoringReaderTextFocus = null
+        if (current?.id != book || !getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) return
+        fun focus(remaining: Int) {
+            if (readerBody !== body || current?.id != book) return
+            val target = readerTextLeaf(body.getChildAt(0)) { it.text.startsWith(text) && it.isShown }
+            if (target?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) == true) return
+            if (remaining > 0) body.postDelayed({ focus(remaining - 1) }, 100)
+        }
+        body.post { focus(15) }
     }
 
     private fun readerLandscape(): Boolean = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE

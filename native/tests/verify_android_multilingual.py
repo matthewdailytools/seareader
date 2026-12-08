@@ -1177,7 +1177,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    split_archive=None, upgrade_to_splits=False, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
-                   image_ocr_files_only=False, translation_only=False, talkback_theme_only=False):
+                   image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
+                   talkback_text_focus_only=False):
     device, version, _ = PROFILES[key]
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
     avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
@@ -1272,9 +1273,10 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if appearance_only or system_theme_only:
                 verify_reader_appearance(adb, cold_assets, system_only=system_theme_only)
                 return
-            if theme_accessibility_only or talkback_theme_only:
+            if theme_accessibility_only or talkback_theme_only or talkback_text_focus_only:
                 mode = "theme-accessibility"
-                if talkback_theme_only:
+                talkback = talkback_theme_only or talkback_text_focus_only
+                if talkback:
                     ui = AndroidUI(adb)
                     package = "com.google.android.marvin.talkback"
                     ui.shell("pm", "path", package)
@@ -1289,11 +1291,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         time.sleep(0.5)
                     else:
                         raise RuntimeError("TalkBack did not bind with touch exploration enabled")
-                    mode = "talkback-theme"
+                    mode = "talkback-text-focus" if talkback_text_focus_only else "talkback-theme"
                 output = instrument(adb, "-e", "multilingual_reader_mode", mode)
-                expected = {(file, phase) for file in ("ar-rtl.txt", "ja-vertical.epub")
+                files = ("ar-rtl.txt",) if talkback_text_focus_only else ("ar-rtl.txt", "ja-vertical.epub")
+                expected = {(file, phase) for file in files
                             for phase in ("light", "dark", "sepia", "sepia-in-light", "follow-restored")}
-                suffix = " TalkBack-focused" if talkback_theme_only else ""
+                suffix = " TalkBack-focused" if talkback else ""
                 checks = re.findall(rf"^THEME ACCESSIBILITY PASS (\S+) (\S+) paper=\d+/\d+{suffix}$",
                                     output, re.MULTILINE)
                 if len(checks) != len(expected) or set(checks) != expected:
@@ -1464,6 +1467,8 @@ def main():
                        help="Download Chinese and Japanese models and verify cold offline translation")
     modes.add_argument("--talkback-theme-only", action="store_true",
                        help="Verify TalkBack can focus reader text across paper and system theme changes")
+    modes.add_argument("--talkback-text-focus-only", action="store_true",
+                       help="Verify automatic TalkBack focus restoration in native TXT after a system theme change")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
     parser.add_argument("--wifi-download-policy", action="store_true",
                         help="Switch the isolated Android 14/15 emulator from cellular to Wi-Fi during download tests")
@@ -1584,7 +1589,8 @@ def main():
                            wifi_policy=args.wifi_download_policy,
                            image_ocr_files_only=args.image_ocr_files_only,
                            translation_only=args.translation_only,
-                           talkback_theme_only=args.talkback_theme_only)
+                           talkback_theme_only=args.talkback_theme_only,
+                           talkback_text_focus_only=args.talkback_text_focus_only)
 
 
 if __name__ == "__main__":

@@ -2553,3 +2553,11 @@ iPad Pro 11 英寸 M4 的 26.4 隔离模拟器使用与本轮 iPhone 完全相�
 在 `d6bc245` 的生产源码上构建 Release，使用 iPad Pro 11 英寸（M4）的 26.4 隔离模拟器。将一张 5000×3000 JPEG 放入系统照片库，从「设置 → 图片文字识别 → 从照片选择」选中该照片。Vision 返回可编辑的「SILVER LIGHTHOUSE」，点按复制后从系统剪贴板逐字回读一致。应用数据容器检查未发现与原图逐字节一致的副本。
 
 早期探针误选了底层列表或聚合照片标签。改为按单张照片的日期标签定位，并在其缩略图中心点按后，完成系统交接与识别。复跑用 `python3 -B native/tests/verify_apple_ocr_files.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --photos-only`。临时模拟器、照片和构建已清理。实体 iPad 待验收。
+
+### SYS-01 Android 原生 TXT 随系统主题变化自动恢复 TalkBack 焦点（2026-12-09）
+
+在 Android 15 Pixel 6 隔离模拟器启用 TalkBack。修复前，阿拉伯文 RTL TXT 的开篇正文已聚焦，切换系统深色后纸色和原文正确，系统无障碍焦点变为空。修复后，Activity 在系统深浅色切换重建时，仅对切换前已聚焦的原生正文控件恢复焦点，并核对同一本书及同一段正文。
+
+修复版通过浅色、深色、护眼、系统浅色下保持护眼、恢复跟随五个阶段。其中两次系统主题切换后无需再次聚焦，均从系统焦点读回原正文。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-text-focus-only --apk <未签名APK>`。日文竖排 EPUB 在另一次试验的深色阶段一度无法从 WebView 无障碍树读取原文，原生 TXT 修复的通过范围独立记录。WebView 焦点恢复和实体设备仍待验收。
+
+Release APK 为 `db430bdb3fa2a230fe1ecbed765146843ab73b45482163d251b1e7621af7350e`，AAB 为 `1ea126f483e2813831e2f1f7bcd7d27a2cf0198ee1121c8b5955e3ec0bc4814c`。Release lint、归档校验和 Android 8.0 通用原生套件通过。临时模拟器、签名、样书和测试构建已清理。

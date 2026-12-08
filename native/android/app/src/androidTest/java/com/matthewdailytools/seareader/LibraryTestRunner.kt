@@ -247,6 +247,7 @@ class LibraryTestRunner : Instrumentation() {
                     "probe-big5" -> probeMultilingualBig5()
                     "theme-accessibility" -> verifyMultilingualThemeAccessibility()
                     "talkback-theme" -> verifyMultilingualThemeAccessibility(talkBack = true)
+                    "talkback-text-focus" -> verifyMultilingualThemeAccessibility(talkBack = true, restoreTextFocus = true)
                     else -> verifyMultilingualReaders(multilingual)
                 }
             }
@@ -787,7 +788,7 @@ class LibraryTestRunner : Instrumentation() {
         check(waitForAccessibilityNode(label) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
 
-    private fun verifyMultilingualThemeAccessibility(talkBack: Boolean = false): String {
+    private fun verifyMultilingualThemeAccessibility(talkBack: Boolean = false, restoreTextFocus: Boolean = false): String {
         val automation = if (talkBack) getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
             else uiAutomation
         if (talkBack) {
@@ -867,7 +868,9 @@ class LibraryTestRunner : Instrumentation() {
             return (0 until node.childCount).any { exposesOpening(node.getChild(it), marker, describe) }
         }
         try {
-            for ((name, extension) in listOf("ar-rtl" to "txt", "ja-vertical" to "epub")) {
+            val samples = if (restoreTextFocus) listOf("ar-rtl" to "txt")
+                else listOf("ar-rtl" to "txt", "ja-vertical" to "epub")
+            for ((name, extension) in samples) {
                 val sample = (0 until manifest.length()).map(manifest::getJSONObject)
                     .single { it.getString("name") == name }
                 val marker = sample.getString("first")
@@ -900,7 +903,21 @@ class LibraryTestRunner : Instrumentation() {
                                 }
                             }
                             if (exposed && paper > total / 2 && total - paper > total / 20) {
-                                if (talkBack) focusOpening(marker)
+                                if (talkBack) {
+                                    if (restoreTextFocus && (phase == "dark" || phase == "sepia-in-light")) {
+                                        val focusDeadline = SystemClock.elapsedRealtime() + 2_000
+                                        var focus = automation.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+                                        while (focus?.text?.contains(marker) != true && SystemClock.elapsedRealtime() < focusDeadline) {
+                                            SystemClock.sleep(100)
+                                            focus = automation.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+                                        }
+                                        check(focus?.text?.contains(marker) == true) {
+                                            "$file $phase: system theme change moved focus to ${focus?.text ?: focus?.contentDescription}"
+                                        }
+                                    } else {
+                                        focusOpening(marker)
+                                    }
+                                }
                                 sendStatus(1, Bundle().apply {
                                     putString("stream", "\nTHEME ACCESSIBILITY PASS $file $phase paper=$paper/$total"
                                         + if (talkBack) " TalkBack-focused\n" else "\n")
