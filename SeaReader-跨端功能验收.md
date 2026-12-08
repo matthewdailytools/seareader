@@ -2503,3 +2503,9 @@ iPhone 单独复跑全套，157 项中 155 项通过、2 项跳过、0 失败。
 隔离的 Pixel Tablet 模拟器安装 Release APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22` 的本地测试签名副本。六种语言的 TXT／EPUB 共 12／12。每本经系统文件选择器导入，核对开篇，跳到末页后结束进程并删除下载目录里的原件。从书库打开时核对新进程、原末页及末段正文。繁体 Big5 TXT 恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 13–14／14 页和第 9–10／10 页。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --cold-only --apk <未签名APK>`。临时模拟器、样书和测试签名已清理。
+
+### FMT-01／FMT-02／RD-04 iPadOS 26.4 最新 Release 十二样书（2026-12-09）
+
+iPad Pro 11 英寸 M4 的 26.4 隔离模拟器使用与本轮 iPhone 完全相同的 Release 可执行文件，SHA-256 为 `02a8f4208f71686aa0df9afe213506284437fba69f7d227f149f60fc669e3f82`。六种语言的 TXT／EPUB 共 12／12。逐本核对系统文件入口导入的 SHA-256、开篇、第二章、返回原位、末段和结束进程后的同页恢复。
+
+繁体 Big5 TXT 冷重开为第 9–10／10 页，日文竖排 EPUB 恢复原书第 23 页。阿拉伯文 RTL TXT／EPUB 分别恢复第 9–10／10 页和第 7–8／8 页。日语界面另通过 TXT 和 EPUB 的触屏选字、高亮保存、重开、删除和再次重开，共 2／2。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。两台临时 Apple 模拟器、样书、构建和结果包已清理。
