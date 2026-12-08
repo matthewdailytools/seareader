@@ -2050,3 +2050,9 @@ iPad Pro 11-inch (M4): old app imported all three books via system file URLs wit
 Replacement executable SHA-256 2f6ad8c950b2962547dc44d1a26723e9ed6e4b60424cd9de7b52e2ba3c3896af.
 Final folios and text before and after matched: Big5 TXT 9–10 / 10, Japanese vertical EPUB 7–8 / 8 (printed 23), Arabic RTL TXT 9–10 / 10.
 Exit 0. Temporary simulator and both builds removed.
+
+2026-12-08 iOS Release ODT-only system share after bdade64
+Temporary UIKit host registered only the system ODT type in UIActivityItemsConfiguration. Real system share sheet and locally signed Release receiver on iPhone 16 Pro iOS 18.1 and iPad Pro 11-inch (M4) iPadOS 26.4.
+Both passed Share bytes: selected SeaReader, accepted extension confirmation, imported one ODT, opened it and observed the original opening passage. Both library payloads exactly matched sender SHA-256 3e0f24b157b84ca959de4d5578044cb28f22b3162eba9c132964b573e3d4140b.
+Both reproduced Share file: extension opened but loadFileRepresentation failed for org.oasis-open.opendocument.text, including a source in the sender's own temporary directory. An isolated iPhone candidate retrying loadDataRepresentation after the file error failed too; that fallback was not shipped.
+The combined test runs reported failure for the file-only case. Temporary simulators, sender, builds and test bundles were removed. No signed physical device was used.

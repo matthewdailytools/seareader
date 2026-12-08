@@ -1907,3 +1907,7 @@ Pixel 6 隔离模拟器的实际内存页大小为 16,384 字节。当前 Releas
 ### SYS-02 Apple 分享扩展 ODT 类型和候选包校验（2026-12-08）
 
 主应用的系统打开声明已使用 ODT 的系统类型 `org.oasis-open.opendocument.text`，分享扩展此前漏写 `-open`。修正后，用 Foundation 执行原规则和新规则，仅提供 ODT 类型的附件由拒绝变为匹配，文件 URL 继续匹配，PNG 类型仍被拒绝。未签名 arm64 Release ZIP 和 IPA 已重建，18 个应用文件逐字节一致。候选包脚本同时核对 iPhone／iPad 支持、主应用的 10 种文档类型均被分享规则覆盖，以及两端简中、英语、日语字符串和本地化分享名称。此次验证规则和归档，实体设备的签名安装及 ODT 分享面板仍待验收。当前机器未检测到 Apple 设备和可用代码签名身份，ADB 只检测到模拟器。Android 当前未签名 APK／AAB 的发布校验清单、ZIP 完整性与 APK 的 16 KB 对齐复核通过。[候选包日志](native/tests/mobile-release-2026-12-06.log)
+
+#### Apple ODT 系统分享面板实测（2026-12-08）
+
+用含 ODT 类型修复的 `bdade64` Release，在 iPhone 16 Pro（iOS 18.1）和 iPad Pro 11 英寸 M4（iPadOS 26.4）模拟器上，从独立 UIKit 发送应用调用系统分享面板。发送端仅声明 `org.oasis-open.opendocument.text`。提供字节表征时，两端均显示 SeaReader 分享目标，扩展确认完成，主应用导入一册 ODT 并显示英文开篇，入库文件与原件逐字节一致。仅提供文件表征时，两端也都显示并启动扩展，但系统提供器返回无法载入 ODT 表征。将源文件移到发送端可写目录及在临时构建中尝试回退到字节读取，仍复现。此轮已验收字节表征，文件表征和正式签名真机仍待核验。[Apple Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
