@@ -1328,3 +1328,9 @@ Test-signed receiver used the unchanged Release APK payload 81859e1d4990e9dfee2b
 The independent sender used ACTION_SEND and application/vnd.oasis.opendocument.text with a read-granted content URI and the native chooser.
 Android 8.0 Pixel 2 and Android 14 Pixel Tablet: shelf contained one private ODT. Same SHA-256 as the shared Apple test book: 3e0f24b157b84ca959de4d5578044cb28f22b3162eba9c132964b573e3d4140b.
 Both displayed the original opening after force-stopping the reader and uninstalling the sender. Native software simulators only. Temporary emulator, signing key and test APKs removed.
+
+2026-12-08 Android Release Big5 TXT through the native RSS download queue
+APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9. Served the shared Big5 sample as text/plain (no charset); body SHA-256 ff7e8aa5a2ef66c72d9129fd1e2fe3f2118e753f8007a2f75fa8dc7ea61aa.
+Added the loopback RSS feed through Sources, used the catalog Download action, then Add to Library and Open Book in Downloads. Both devices rendered the opening and ending without a manual encoding override.
+After Clear Completed Downloads, removed the emulator-to-server reverse mapping and force-stopped SeaReader. From the library, the RSS title reopened at the same last folio and displayed the Big5 ending: Android 8.0 Pixel 2 20 / 20; Android 14 Pixel Tablet 13–14 / 14.
+Both final UI runs passed. Temporary server, emulators, signing key and APK removed.
