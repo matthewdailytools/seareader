@@ -5,6 +5,38 @@ import XCTest
 
 @MainActor
 final class MobileOCRTests: XCTestCase {
+    func testStandaloneImageRecognitionHandlesTextBlankAndDamagedFiles() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let bounds = CGRect(x: 0, y: 0, width: 500, height: 300)
+        let renderer = UIGraphicsImageRenderer(size: bounds.size)
+        for title in ["SILVER LIGHTHOUSE", ""] {
+            let image = renderer.image { context in
+                UIColor.white.setFill()
+                context.fill(bounds)
+                (title as NSString).draw(at: CGPoint(x: 45, y: 100), withAttributes: [
+                    .font: UIFont.systemFont(ofSize: 30, weight: .bold), .foregroundColor: UIColor.black
+                ])
+            }
+            let url = scratch.appendingPathComponent(title.isEmpty ? "blank.png" : "label.png")
+            try XCTUnwrap(image.pngData()).write(to: url)
+            do {
+                let text = try await MobileOCR.recognizeImage(url, language: "en-US")
+                XCTAssertFalse(title.isEmpty)
+                XCTAssertTrue(text.localizedCaseInsensitiveContains(title), text)
+            } catch MobileOCR.Failure.noImageText {
+                XCTAssertTrue(title.isEmpty)
+            }
+        }
+        let broken = scratch.appendingPathComponent("broken.png")
+        try Data([0x89, 0x50, 0x4e, 0x47]).write(to: broken)
+        do {
+            _ = try await MobileOCR.recognizeImage(broken, language: "en-US")
+            XCTFail("A truncated image must be rejected")
+        } catch MobileOCR.Failure.invalidImage {}
+    }
+
     func testImageOnlyPDFRecognitionPersistsAndSearchesByPhysicalPage() async throws {
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)

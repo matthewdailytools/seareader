@@ -550,6 +550,7 @@ private struct MobileShelf: View {
                     Button("界面语言") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
+                    NavigationLink("图片文字识别") { MobileOCRPanel() }
                     NavigationLink("阅读数据交换") { MobileExchangeView().environmentObject(library) }
                 }
                     .navigationTitle("设置").toolbar { Button("完成") { settings = false } }

@@ -407,3 +407,8 @@
 "清除已完成的下载" = "Clear Completed Downloads";
 "清除已完成的下载？" = "Clear completed downloads?";
 "这会删除下载文件。已加入书库的图书会保留。" = "This deletes the downloaded files. Books added to your library will be kept.";
+"图片文字识别" = "Image Text Recognition";
+"选择图片" = "Choose Image";
+"无法读取所选图片。" = "Could not read the selected image.";
+"图片中未识别到文字。" = "No text was recognized in this image.";
+"复制" = "Copy";

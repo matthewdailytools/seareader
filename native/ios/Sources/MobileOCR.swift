@@ -1,21 +1,44 @@
 import PDFKit
 import SwiftUI
 import Vision
+import ImageIO
+import UniformTypeIdentifiers
 
 enum MobileOCR {
     enum Failure: LocalizedError {
-        case unavailablePage, unsupportedLanguage, noText
+        case unavailablePage, invalidImage, unsupportedLanguage, noText, noImageText
 
         var errorDescription: String? {
             switch self {
             case .unavailablePage: String(localized: "无法读取当前原稿页。")
+            case .invalidImage: String(localized: "无法读取所选图片。")
             case .unsupportedLanguage: String(localized: "当前设备不支持所选 OCR 语言。")
             case .noText: String(localized: "此页未识别到可保存的文字。")
+            case .noImageText: String(localized: "图片中未识别到文字。")
             }
         }
     }
 
     static func recognize(_ document: ReaderDocument, page: Int, language: String?) async throws -> String {
+        try await recognize(language: language, empty: .noText) { try render(document, page: page) }
+    }
+
+    static func recognizeImage(_ url: URL, language: String?) async throws -> String {
+        try await recognize(language: language, empty: .noImageText) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true,
+                      kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceThumbnailMaxPixelSize: 2200,
+                  ] as CFDictionary) else { throw Failure.invalidImage }
+            return image
+        }
+    }
+
+    private static func recognize(language: String?, empty: Failure,
+                                  loadImage: @escaping @Sendable () throws -> CGImage) async throws -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -30,7 +53,7 @@ enum MobileOCR {
         }
         let task = Task.detached(priority: .userInitiated) {
             try Task.checkCancellation()
-            let image = try Self.render(document, page: page)
+            let image = try loadImage()
             try VNImageRequestHandler(cgImage: image).perform([request])
             try Task.checkCancellation()
             return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
@@ -43,7 +66,7 @@ enum MobileOCR {
             request.cancel()
         }
         try Task.checkCancellation()
-        guard !text.isEmpty else { throw Failure.noText }
+        guard !text.isEmpty else { throw empty }
         return text
     }
 
@@ -79,7 +102,7 @@ enum MobileOCR {
 }
 
 struct MobileOCRPanel: View {
-    let document: ReaderDocument
+    let document: ReaderDocument?
     let page: Int
     let onSave: ((String) throws -> Void)?
     @State private var text: String
@@ -87,6 +110,8 @@ struct MobileOCRPanel: View {
     @State private var confirmingClear = false
     @State private var request: UUID?
     @State private var status: String?
+    @State private var choosingImage = false
+    @State private var imageURL: URL?
     @FocusState private var editorFocused: Bool
     @AppStorage("mobileOCRLanguage") private var language = ""
 
@@ -98,9 +123,17 @@ struct MobileOCRPanel: View {
         _hasSavedText = State(initialValue: !existing.isEmpty)
     }
 
+    init() {
+        document = nil
+        page = 0
+        onSave = nil
+        _text = State(initialValue: "")
+        _hasSavedText = State(initialValue: false)
+    }
+
     var body: some View {
         Form {
-            Section("第 \(page + 1) 页") {
+            Section {
                 Picker("识别语言", selection: $language) {
                     Text("自动").tag("")
                     Text("English").tag("en-US")
@@ -110,6 +143,8 @@ struct MobileOCRPanel: View {
                 if request != nil {
                     ProgressView("正在识别")
                     Button("取消识别") { request = nil }
+                } else if document == nil {
+                    Button("选择图片") { choosingImage = true }
                 } else {
                     Button { request = UUID() } label: {
                         if text.isEmpty { Text("识别当前页") }
@@ -117,6 +152,8 @@ struct MobileOCRPanel: View {
                     }
                 }
                 if let status { Text(status).foregroundStyle(.secondary) }
+            } header: {
+                if document != nil { Text("第 \(page + 1) 页") }
             }
             Section("识别文字") {
                 TextEditor(text: $text)
@@ -130,8 +167,22 @@ struct MobileOCRPanel: View {
                     }
                     .disabled(request != nil)
                 }
+                if document == nil && !text.isEmpty {
+                    Button("复制") { UIPasteboard.general.string = text }
+                        .disabled(request != nil)
+                }
             }
-        }.navigationTitle("OCR")
+        }.navigationTitle(document == nil ? LocalizedStringKey("图片文字识别") : "OCR")
+            .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
+                switch result {
+                case .success(let url):
+                    imageURL = url
+                    text = ""
+                    request = UUID()
+                case .failure(let error):
+                    status = error.localizedDescription
+                }
+            }
             .toolbar {
                 if onSave != nil {
                     ToolbarItem(placement: .confirmationAction) {
@@ -151,12 +202,23 @@ struct MobileOCRPanel: View {
                 guard let token = request else { return }
                 status = nil
                 do {
-                    let result = try await MobileOCR.recognize(document, page: page, language: language.isEmpty ? nil : language)
+                    let selectedLanguage = language.isEmpty ? nil : language
+                    let result: String
+                    if let document {
+                        result = try await MobileOCR.recognize(document, page: page, language: selectedLanguage)
+                    } else if let imageURL {
+                        result = try await MobileOCR.recognizeImage(imageURL, language: selectedLanguage)
+                    } else {
+                        throw MobileOCR.Failure.invalidImage
+                    }
                     if request == token { text = result }
                 } catch {
                     if !Task.isCancelled && request == token { status = error.localizedDescription }
                 }
-                if request == token { request = nil }
+                if request == token {
+                    imageURL = nil
+                    request = nil
+                }
             }
     }
 
