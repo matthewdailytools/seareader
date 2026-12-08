@@ -235,13 +235,17 @@ internal object ReadingExchange {
 
     data class Export(val bytes: ByteArray, val omitted: Int)
 
+    fun requireSupportedSize(bytes: Long) {
+        if (bytes > MAX_BYTES) throw Failure(R.string.exchange_too_large)
+    }
+
     fun prepare(input: InputStream, library: Library, zone: ZoneId = ZoneId.systemDefault()): Plan {
         val stream = ByteArrayOutputStream()
         val chunk = ByteArray(8192)
         while (true) {
             val count = input.read(chunk)
             if (count < 0) break
-            if (stream.size() + count > MAX_BYTES) throw Failure(R.string.exchange_too_large)
+            requireSupportedSize(stream.size().toLong() + count)
             stream.write(chunk, 0, count)
         }
         val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(stream.toByteArray())).toString()

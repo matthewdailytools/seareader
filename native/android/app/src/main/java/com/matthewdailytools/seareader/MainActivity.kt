@@ -7545,6 +7545,7 @@ class MainActivity : Activity() {
     private fun prepareExchange(uri: Uri) {
         worker.execute {
             val result = runCatching {
+                importMetadata(uri).second?.let(ReadingExchange::requireSupportedSize)
                 val stream = contentResolver.openInputStream(uri) ?: error(getString(R.string.cannot_read_file))
                 stream.use { ReadingExchange.prepare(it, library) }
             }

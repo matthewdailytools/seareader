@@ -2230,3 +2230,11 @@ arm64 未签名 IPA 已重建，SHA-256 为 `2731ea054334310cf4598338a6ef76db45d
 iPhone 16 Pro 的 iOS 18.1 Release XCTest 通过三项分享回归。混合夹具同时提供有效 JSON、64 MiB 加 1 字节的 JSON 和有效 TXT，经核对只发布有效附件。iPhone 和 iPad Pro M4 的 18.1 Release 系统分享端到端测试均先合并有效文件，再仅通过文件 URL 发送超限的 `.JSON`。两端都显示 64 MiB 错误，收件箱无超限副本，原书字节和此前合并的 EPUB 布局均保存。复跑命令为 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-oversized-only`。
 
 已重新构建 arm64 未签名 IPA，SHA-256 为 `8f68680cef90f6dad81bdc667ec5eb88d6dbfac3b15c6fe5e4f34180fb411367`。两个归档的 18 个文件、文档类型与三语资源校验通过。临时模拟器和构建文件已清理，正式签名真机仍待验收。
+
+### SYS-02 Android 阅读数据导入的大小预检（2026-12-08）
+
+文件提供方通过系统文件选择器报告的附件大小超过 64 MiB 时，Android 在打开输入流前提示超限。未报告可用大小时，读取器仍按同一上限检查实际字节。文件通过校验后才进入合并确认。
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器均通过 `--epub-system-exchange-only`。两端从系统文件选择器打开 64 MiB 加 1 字节的 JSON，看到大小提示。另复测截断文件、取消、有效合并、重复合并和冷重开。拒绝两个无效文件后，原 EPUB 哈希、书签和续读位置均保持。原合并书签仍对应页索引 7、原文偏移 339。
+
+Release APK、AAB、lint 与归档校验通过。模拟器所用未签名 APK 的 SHA-256 与新归档一致，为 `c6091ed50a2d37f92ba130c584c002685650cc7a5c803afc19e4e028965b1cc1`。新 AAB 的 SHA-256 为 `1fd7d1be8a62d2598162a3268a8db78c0da8d5cc219990617fdbaa5b42c750af`，其拆分安装仍待复测。本轮临时模拟器、证书、样书和中间产物已清理。

@@ -330,7 +330,10 @@ def verify_epub_system_exchange(adb, work):
     valid = fixtures / "from-ios.json"
     invalid = work / "truncated-exchange.json"
     invalid.write_text('{"schema":"seareader.windows.reading-data","version":1,"books":[', encoding="utf-8")
-    for source in (valid, invalid):
+    oversized = work / "oversized-exchange.json"
+    with oversized.open("wb") as stream:
+        stream.truncate(64 * 1024 * 1024 + 1)
+    for source in (valid, invalid, oversized):
         run(*adb, "push", str(source), f"/sdcard/Download/{source.name}", stdout=subprocess.DEVNULL)
 
     def open_exchange_file(filename):
@@ -384,13 +387,18 @@ def verify_epub_system_exchange(adb, work):
     (_, opened, page, offset), marks = snapshot("merged")
     if opened <= 0 or page <= 0 or offset is None or marks != [(digest, page, offset)]:
         raise RuntimeError(f"Expected a matching EPUB reading position and bookmark: {page}, {offset}, {marks}")
-    open_exchange_file(invalid.name)
-    ui.exact("Could Not Import Reading Data", "无法导入阅读数据")
-    ui.exact("Choose a valid SeaReader reading data JSON file.", "请选择有效的 SeaReader 阅读数据 JSON 文件。")
-    ui.button("OK", "好")
-    ui.shell("am", "force-stop", APP)
-    if snapshot("rejected") != ((digest, opened, page, offset), marks):
-        raise RuntimeError("Rejecting truncated JSON changed the existing reading position or bookmarks")
+    for source, english, chinese in (
+        (invalid, "Choose a valid SeaReader reading data JSON file.", "请选择有效的 SeaReader 阅读数据 JSON 文件。"),
+        (oversized, "The file is larger than 64 MiB.", "文件超过 64 MiB。"),
+    ):
+        open_exchange_file(source.name)
+        ui.exact("Could Not Import Reading Data", "无法导入阅读数据")
+        ui.exact(english, chinese)
+        ui.button("OK", "好")
+        ui.shell("am", "force-stop", APP)
+        if snapshot(f"rejected-{source.stem}") != ((digest, opened, page, offset), marks):
+            raise RuntimeError(f"Rejecting {source.name} changed the existing reading position or bookmarks")
+        print(f"PASS: {source.name} rejected and existing reading data preserved", flush=True)
     reopen_at("English closing marker.")
     folio = ui.wait_for(lambda node: node.get("package") == APP and
                         re.match(r"^\d+(?:[–-]\d+)? / \d+(?:\n|$)", node.get("text", "")))
