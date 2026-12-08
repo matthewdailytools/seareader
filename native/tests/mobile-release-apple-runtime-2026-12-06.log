@@ -2004,3 +2004,13 @@ iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_LARGE_TXT_TIMING large-txt-multiline.tx
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-multiline.txt pages=9062 cold-restored=9062
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_LARGE_TXT_TIMING large-txt-single-line.txt painted-body=2054ms stable-folio=7176ms ink-samples=14899
 iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-single-line.txt pages=9062 cold-restored=9062
+
+2026-12-08 Apple Release EPUB format default and Windows preference exchange at 3f2e3d2
+python3 -B native/tests/verify_apple_multilingual.py --device both --epub-default-only
+iPhone 16 Pro and iPad Pro 11-inch (M4), iOS/iPadOS 18.1: one EPUB imported per device with matching SHA-256.
+Candidate executable SHA-256 on both: 5968fcbc09baf9e5ced5530167ca515ac436353ae266cc857075a60ce1e90b10
+iPhone file handoff interrupted once and succeeded after retry.
+Both emitted APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS (swipe, reopen, single-page layout); saved per-book single page checked by runner. Exit 0.
+native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -quiet -destination 'platform=iOS Simulator,id=F499DA1A-CD90-493C-AFF2-D139EAFCBC22' -parallel-testing-enabled NO -only-testing:SeaReaderTests/MobileExchangeTests/testReaderPreferencesExchangePreservesLocalFieldsAndUsesWindowsVocabulary
+iPad Pro 11-inch (M4), iPadOS 18.1: targeted XCTest run exited 0. Production preference import, local merge precedence and re-export checked independently of the reader UI.
+Both build trees and the UI test simulators were removed; existing iPad test device was shut down.

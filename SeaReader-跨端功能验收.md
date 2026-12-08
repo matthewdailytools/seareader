@@ -1596,7 +1596,7 @@ Android 15 分行样本完整索引中位数由 161 ms 增至 176 ms，单轮最
 
 ### SYS-02 Android EPUB 默认阅读模式交换（2026-12-08）
 
-Android 通过 Windows v1 的 `epub-reading-mode` 交换流式 EPUB 的默认阅读模式。单书设置优先于 EPUB 默认值，后者优先于通用布局。固定版 EPUB 和其他格式沿用各自的布局选择。Android 15 的隔离 Release 应用导入连续滚动默认值，重导分页设置时保留本机值，再导出确认为连续滚动。原生阅读器打开样书后实际显示连续正文，在排版面板切换该书为单页，两级全局设置均保持。iOS／iPadOS 的格式级默认值交换仍待验收。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)
+Android 通过 Windows v1 的 `epub-reading-mode` 交换流式 EPUB 的默认阅读模式。单书设置优先于 EPUB 默认值，后者优先于通用布局。固定版 EPUB 和其他格式沿用各自的布局选择。Android 15 的隔离 Release 应用导入连续滚动默认值，重导分页设置时保留本机值，再导出确认为连续滚动。原生阅读器打开样书后实际显示连续正文，在排版面板切换该书为单页，两级全局设置均保持。iOS／iPadOS 的复验见下方「EPUB 格式默认布局和 Windows v1 偏好往返」。[实测记录](native/tests/mobile-release-android-runtime-2026-12-06.log)
 
 ### SYS-02 iOS／iPadOS EPUB 默认阅读模式交换（2026-12-08）
 
@@ -1849,3 +1849,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器各从系统�
 | iPad Pro 11 英寸 M4 | 单行 | 2,054 | 7,176 |
 
 四组均通过正文像素检查、末页跳转和冷启动续读。截图只在内存中采样，临时样书、构建和模拟器已清理。逐帧首绘与真机性能另行验收。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### RD-02／SYS-02 Apple EPUB 格式默认布局和 Windows v1 偏好往返（2026-12-08）
+
+从 `3f2e3d2` 构建 Release。在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 模拟器通过系统文件入口导入同一份英文 EPUB，两份入库副本均通过 SHA-256 核对。全局布局为双页、EPUB 默认布局为连续滚动时，上滑改变实际阅读进度。冷重开后仍为连续滚动，再从原生排版面板改为单页，核对页脚和该书保存的单页设置。
+
+iPadOS 18.1 Release XCTest 另使用 Windows v1 偏好文件，通过生产交换逻辑导入 `epub-reading-mode=scroll`。再次合并 `page` 时保留本机连续滚动，导出后重新解码仍为 `scroll`，同时核对通用双页布局和 TXT 单页默认值。界面复验以启动参数设置默认值，系统文件选择器中的偏好 JSON 导入与导出仍待端到端复验。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
