@@ -1,0 +1,17 @@
+macOS 26.4.1 arm64, Release, source bc63f9f.
+Ad hoc signed executable SHA-256 c4c54deb7dcdb2b3ba9f9e251f5396532e268d16f105a0b38f343941f8089c6e.
+python3 -B native/macos/Tests/Window/reader_window.py <isolated Release app> <multilingual fixtures> --case multilingual
+Samples were opened by system document events. Native reader controls verified each book in an isolated library.
+PASS zh-hans.txt opening=阅读位置，页 1 / 22 · 章 1 / 2 · 本章余 10 页 next=阅读位置，页 2 / 22 · 章 1 / 2 · 本章余 9 页 second=阅读位置，页 11 / 22 · 章 1 / 2 · 本章余 0 页 ending=阅读位置，页 22 / 22 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 22 / 22 · 章 2 / 2 · 本章余 0 页
+PASS zh-hans.epub opening=阅读位置，页 1 / 16 · 章 1 / 2 · 本章余 7 页 next=阅读位置，页 2 / 16 · 章 1 / 2 · 本章余 6 页 second=阅读位置，页 9 / 16 · 章 2 / 2 · 本章余 7 页 ending=阅读位置，页 16 / 16 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 16 / 16 · 章 2 / 2 · 本章余 0 页
+PASS en.txt opening=阅读位置，页 1 / 22 · 章 1 / 2 · 本章余 10 页 next=阅读位置，页 2 / 22 · 章 1 / 2 · 本章余 9 页 second=阅读位置，页 11 / 22 · 章 1 / 2 · 本章余 0 页 ending=阅读位置，页 22 / 22 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 22 / 22 · 章 2 / 2 · 本章余 0 页
+PASS en.epub opening=阅读位置，页 1 / 16 · 章 1 / 2 · 本章余 7 页 next=阅读位置，页 2 / 16 · 章 1 / 2 · 本章余 6 页 second=阅读位置，页 9 / 16 · 章 2 / 2 · 本章余 7 页 ending=阅读位置，页 16 / 16 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 16 / 16 · 章 2 / 2 · 本章余 0 页
+PASS ko.txt opening=阅读位置，页 1 / 22 · 章 1 / 2 · 本章余 10 页 next=阅读位置，页 2 / 22 · 章 1 / 2 · 本章余 9 页 second=阅读位置，页 11 / 22 · 章 1 / 2 · 本章余 0 页 ending=阅读位置，页 22 / 22 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 22 / 22 · 章 2 / 2 · 本章余 0 页
+PASS ko.epub opening=阅读位置，页 1 / 16 · 章 1 / 2 · 本章余 7 页 next=阅读位置，页 2 / 16 · 章 1 / 2 · 本章余 6 页 second=阅读位置，页 9 / 16 · 章 2 / 2 · 本章余 7 页 ending=阅读位置，页 16 / 16 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 16 / 16 · 章 2 / 2 · 本章余 0 页
+PASS zh-hant-big5.txt opening=阅读位置，页 1 / 22 · 章 1 / 2 · 本章余 10 页 next=阅读位置，页 2 / 22 · 章 1 / 2 · 本章余 9 页 second=阅读位置，页 11 / 22 · 章 1 / 2 · 本章余 0 页 ending=阅读位置，页 22 / 22 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 22 / 22 · 章 2 / 2 · 本章余 0 页
+PASS zh-hant-big5.epub opening=阅读位置，页 1 / 16 · 章 1 / 2 · 本章余 7 页 next=阅读位置，页 2 / 16 · 章 1 / 2 · 本章余 6 页 second=阅读位置，页 9 / 16 · 章 2 / 2 · 本章余 7 页 ending=阅读位置，页 16 / 16 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 16 / 16 · 章 2 / 2 · 本章余 0 页
+PASS ja-vertical.txt opening=阅读位置，页 1 / 22 · 章 1 / 2 · 本章余 10 页 next=阅读位置，页 2 / 22 · 章 1 / 2 · 本章余 9 页 second=阅读位置，页 11 / 22 · 章 1 / 2 · 本章余 0 页 ending=阅读位置，页 22 / 22 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 22 / 22 · 章 2 / 2 · 本章余 0 页
+PASS ja-vertical.epub opening=阅读位置，本章页 1 / 10 · 章 1 / 2 · 本章余 9 页 next=阅读位置，本章页 2 / 10 · 章 1 / 2 · 本章余 8 页 second=阅读位置，本章页 1 / 10 · 章 2 / 2 · 本章余 9 页 ending=阅读位置，本章页 10 / 10 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，本章页 10 / 10 · 章 2 / 2 · 本章余 0 页
+PASS ar-rtl.txt opening=阅读位置，页 1 / 27 · 章 1 / 2 · 本章余 13 页 next=阅读位置，页 2 / 27 · 章 1 / 2 · 本章余 12 页 second=阅读位置，页 14 / 27 · 章 1 / 2 · 本章余 0 页 ending=阅读位置，页 27 / 27 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 27 / 27 · 章 2 / 2 · 本章余 0 页
+PASS ar-rtl.epub opening=阅读位置，页 1 / 20 · 章 1 / 2 · 本章余 9 页 next=阅读位置，页 2 / 20 · 章 1 / 2 · 本章余 8 页 second=阅读位置，页 11 / 20 · 章 2 / 2 · 本章余 9 页 ending=阅读位置，页 20 / 20 · 章 2 / 2 · 本章余 0 页 reopened=阅读位置，页 20 / 20 · 章 2 / 2 · 本章余 0 页
+Runner exit code 0.
