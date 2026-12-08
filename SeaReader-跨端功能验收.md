@@ -2292,3 +2292,11 @@ iOS/iPadOS、macOS 共用书源解析器与 Android 原生解析器补齐 Window
 iPhone 16 Pro 的 iOS 18.1 Release 书源 XCTest 通过。新增用例从 OPDS 取得无后缀的 MOBI 和 AZW3 链接，测试 URL 提供器以通用二进制发送实际样书。两本书均经下载队列完成下载，预览读出正文，正式入库后重开与预览正文一致。CBZ 和两种 FB2 MIME 别名另在解析层核对。Android 15 Pixel 6 的原生 Release 仪器套件通过。从 RSS 解析无后缀 Kindle 链接，用生成的文件名打开 MOBI 与 AZW3 样书并读出正文，同时核对 FB2、CBZ、AZW4 类型；此次 Android 专项未从 HTTP 下载这两份 Kindle。macOS 共用解析器冒烟通过。
 
 iOS 未签名 IPA SHA-256 为 `9e0f396929a05c8d356cf294b86dae9ef195fe84cad4165477f0fe0aa4c08778`。Android Release lint、APK 与 AAB 归档校验通过。APK SHA-256 为 `f69c157dbbfdd5f0345b738e0f199f590e0b459ea54c5c2b6c38f0669ea75299`，与模拟器测试所用构建一致。AAB SHA-256 为 `2122b3dd5becb67b7553b05a341108459ea7a1a408aff3bfdb804e1bfc72c207`。临时模拟器、样书、签名及构建产物已清理。该 AAB 的拆分运行和签名真机仍待复测。
+
+### Android 无扩展名 Kindle 书源实际下载（2026-12-09）
+
+用上述 Release APK 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 的原生书源界面各复跑两份样书。RSS enclosure 声明 MOBI，OPDS acquisition 声明 AZW3。服务器只在无扩展名的 URL 上返回 `application/octet-stream`，两端均生成正确的文件名和入库格式。四组均通过 HTTP 下载、预览正文、加入书库、移除下载记录和冷启动后从书库再次打开。用 SHA-256 核对书库副本与 HTTP 响应的书籍原件一致。
+
+较早一轮 Pixel 6 在点 AZW3 的「加入书库」后出现一次系统无响应提示。随后同一 APK 在两次独立手机运行和一次平板运行通过，未取得首次无响应的堆栈，原因待查。新增的复跑脚本会在失败时输出隔离模拟器里可用的应用主线程 ANR 堆栈。
+
+复跑命令为 `python3 -B native/tests/verify_android_multilingual.py --catalog-download-formats-only --apk <未签名APK>`。服务器、样书、测试签名、数据库快照和模拟器均随运行清理。

@@ -2,6 +2,7 @@
 
 import argparse
 from functools import partial
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base64
 import hashlib
 import json
@@ -16,6 +17,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from threading import Thread
 import time
 import xml.etree.ElementTree as ET
 import zipfile
@@ -79,7 +81,7 @@ def sign_apks(work, sdk, candidate, runner, bundle, bundletool, *, previous_apk=
 
     signer = sdk / "build-tools/35.0.0/apksigner"
     signed = []
-    packages = [(runner, "runner.apk")]
+    packages = [(runner, "runner.apk")] if runner is not None else []
     if candidate is not None:
         packages.insert(0, (candidate, "candidate.apk"))
     if previous_apk is not None:
@@ -421,6 +423,109 @@ def verify_epub_system_exchange(adb, work):
     reopen_at(opening)
     print(f"PASS: iOS EPUB exchange cancel, merge, malformed-file rejection, repeat merge and cold reopen, "
           f"page {page}, offset {offset}", flush=True)
+
+
+def verify_catalog_downloads(adb, work, assets):
+    cases = (
+        ("legacy", "harbor-legacy.mobi", "Legacy Fixture.mobi", "Download Legacy", "Café — AAA", "MOBI",
+         '<rss version="2.0"><channel><title>Legacy Catalog</title><item><title>Legacy Fixture</title>'
+         '<enclosure title="Download Legacy" url="/legacy" type="application/x-mobipocket-ebook"/>'
+         '</item></channel></rss>'),
+        ("kf8", "harbor-reflow.azw3", "kf8.azw3", "Download KF8", "Réadable KF8 fragment 1", "AZW3",
+         '<feed xmlns="http://www.w3.org/2005/Atom"><title>KF8 Catalog</title><entry><title>KF8 Fixture</title>'
+         '<link rel="http://opds-spec.org/acquisition" href="/kf8" title="Download KF8" '
+         'type="application/vnd.amazon.ebook"/></entry></feed>'),
+    )
+    routes = {}
+    for stem, filename, _, _, _, _, feed in cases:
+        routes[f"/{stem}-feed"] = ("application/xml", feed.encode())
+        routes[f"/{stem}"] = ("application/octet-stream", (assets / filename).read_bytes())
+
+    class CatalogHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            response = routes.get(self.path)
+            if response is None:
+                self.send_error(404)
+                return
+            content_type, data = response
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    ui = AndroidUI(adb)
+    run(*adb, "root", timeout=15)
+    run(*adb, "wait-for-device", timeout=30)
+    if not ui.shell("id").startswith("uid=0"):
+        raise RuntimeError("The isolated emulator must support verifying imported Release books")
+    app_data = f"/data/user/0/{APP}"
+    with ThreadingHTTPServer(("127.0.0.1", 0), CatalogHandler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        port = f"tcp:{server.server_port}"
+        try:
+            run(*adb, "reverse", port, port)
+            for stem, filename, job, action, marker, kind, _ in cases:
+                digest = hashlib.sha256((assets / filename).read_bytes()).hexdigest()
+                ui.launch()
+                ui.button("Sources", "书源")
+                ui.button("Subscriptions", "订阅")
+                ui.button("Add", "添加")
+                ui.tap(ui.wait_for(lambda node: node.get("class") == "android.widget.EditText"))
+                ui.shell("input", "text", f"http://127.0.0.1:{server.server_port}/{stem}-feed")
+                ui.button("Add", "添加")
+                ui.button(action)
+                ui.exact("Added to the download queue.", "已加入下载队列。")
+                ui.button("OK", "好", "确定")
+                ui.button("Back", "返回")
+                ui.button("Downloads", "下载")
+                ui.exact(f"{job} · Downloaded", f"{job} · 已下载")
+                ui.button("Preview", "预览")
+                ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
+                ui.button("Add to Library", "加入书库")
+                ui.button("Sources", "书源")
+                ui.button("Downloads", "下载")
+                ui.exact(f"{job} · In Library", f"{job} · 已入库")
+                ui.button("Remove", "移除", "删除")
+                ui.exact("No downloads", "暂无下载")
+                ui.shell("am", "force-stop", APP)
+                if ui.shell("sha256sum", f"{app_data}/files/books/{digest}").split()[0] != digest:
+                    raise RuntimeError(f"The private library copy differs from the HTTP payload for {job}")
+                db = work / f"catalog-{adb[-1]}-{stem}.db"
+                remote = f"{app_data}/databases/library.db"
+                run(*adb, "pull", remote, str(db), stdout=subprocess.DEVNULL)
+                if subprocess.run([*adb, "shell", "test", "-f", remote + "-wal"], timeout=10).returncode == 0:
+                    run(*adb, "pull", remote + "-wal", str(db) + "-wal", stdout=subprocess.DEVNULL)
+                with sqlite3.connect(db) as connection:
+                    title, detected = connection.execute("SELECT title, format FROM books WHERE id = ?",
+                                                         (digest,)).fetchone()
+                if detected.upper() != kind:
+                    raise RuntimeError(f"Expected {kind}, got {detected} for {job}")
+                ui.launch()
+                ui.button("Library", "书库")
+                ui.open_book(title, kind)
+                ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
+                ui.shell("am", "force-stop", APP)
+                print(f"PASS: {kind} extensionless catalog HTTP download, preview, import and cold reopen "
+                      f"after queue removal; SHA-256 {digest}", flush=True)
+        except RuntimeError:
+            traces = ui.shell("ls", "-t", "/data/anr").splitlines()
+            if traces:
+                trace = ui.shell("cat", f"/data/anr/{traces[0]}")
+                for process in trace.split("----- pid ")[1:]:
+                    if f"Cmd line: {APP}\n" in process:
+                        main = re.search(r'^"main".*?(?=\n\n|\Z)', process, re.MULTILINE | re.DOTALL)
+                        if main:
+                            print(main[0], file=sys.stderr)
+                        break
+            raise
+        finally:
+            try:
+                subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
+            finally:
+                server.shutdown()
+                thread.join()
 
 
 def verify_large_txt_import(adb, work, *, single_line=False):
@@ -924,7 +1029,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
                    split_archive=None, upgrade_to_splits=False, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
-                   kindlegen_port=None, epub_system_exchange_only=False):
+                   kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None):
     device, version, _ = PROFILES[key]
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
     avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
@@ -958,6 +1063,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
+            if catalog_assets is not None:
+                verify_catalog_downloads(adb, work, catalog_assets)
+                return
             if epub_system_exchange_only:
                 verify_epub_system_exchange(adb, work)
                 return
@@ -1163,6 +1271,8 @@ def main():
     modes.add_argument("--cross-page-txt-exchange-dir", type=Path,
                        help="Write cross-page TXT exchange fixtures from a single Android device profile")
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
+    modes.add_argument("--catalog-download-formats-only", action="store_true",
+                       help="Verify extensionless Kindle downloads from RSS and OPDS in the app")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
     parser.add_argument("--cross-page-txt-return", type=Path, help="Verify a TXT annotation re-exported by iOS")
     parser.add_argument("--kindlegen-fixture-port", type=int, help="Host port serving the pinned sample-multimedia.mobi")
@@ -1216,7 +1326,8 @@ def main():
         if args.horizontal_selection_only:
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
-        if args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only:
+        if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
+                or args.catalog_download_formats_only):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
             run(sys.executable, "-B", str(generator), "--native-root", str(work / "native"))
             if args.study_cards_only:
@@ -1224,16 +1335,19 @@ def main():
         if args.flow_defaults_only or args.native_only:
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
-        command = [str(android / "gradlew"), "--no-daemon", "--console=plain", "-PseaReaderTestBuildType=release",
-                   ":app:assembleReleaseAndroidTest"]
+        tasks = [] if args.catalog_download_formats_only else [":app:assembleReleaseAndroidTest"]
         if args.apk is None and args.bundle is None:
-            command.append(":app:assembleRelease")
-        run(*command, cwd=android, env=env)
+            tasks.append(":app:assembleRelease")
+        if tasks:
+            run(str(android / "gradlew"), "--no-daemon", "--console=plain", "-PseaReaderTestBuildType=release",
+                *tasks, cwd=android, env=env)
         output = android / "app/build/outputs/apk"
         bundle = args.bundle.resolve(strict=True) if args.bundle else None
         candidate = None if bundle else (args.apk.resolve(strict=True) if args.apk else
                                          output / "release/app-release-unsigned.apk")
-        runner, = (output / "androidTest").rglob("*.apk")
+        runner = None
+        if not args.catalog_download_formats_only:
+            runner, = (output / "androidTest").rglob("*.apk")
         previous = args.upgrade_from.resolve(strict=True) if args.upgrade_from else None
         signed, archive = sign_apks(work, sdk, candidate, runner, bundle, args.bundletool, previous_apk=previous)
         replacement = None
@@ -1266,7 +1380,9 @@ def main():
                            cross_page_directory=args.cross_page_txt_exchange_dir,
                            cross_page_return=args.cross_page_txt_return,
                            kindlegen_port=args.kindlegen_fixture_port,
-                           epub_system_exchange_only=args.epub_system_exchange_only)
+                           epub_system_exchange_only=args.epub_system_exchange_only,
+                           catalog_assets=(android / "app/src/androidTest/assets"
+                                           if args.catalog_download_formats_only else None))
 
 
 if __name__ == "__main__":
