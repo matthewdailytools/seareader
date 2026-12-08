@@ -2060,3 +2060,18 @@ iPhone 16 Pro 的 iOS 18.1 模拟器通过 Release OCR XCTest。独立 PNG 正�
 Android 设置新增「图片文字识别」，选择识别语言后通过系统文件选择器打开图片。应用用现有的 ML Kit 在后台识别，将结果放入可编辑文字框并提供复制操作。关闭结果面板会忽略尚未完成的结果。Android 9 及以上按图片方向解码，长边最多 2200 像素。Android 8 使用 ML Kit 的兼容文件解码。三套界面文案随应用语言切换。
 
 Android 15 Pixel 6 和 Android 8.0 Pixel 2 的隔离模拟器用同一 Release APK `822bdea461e5f876533114227848328ae7f162693d8e9c794d48fe8189ab23d4` 经原生设置和系统文件选择器各跑三组。两端都从正常 PNG 识别出「SILVER LIGHTHOUSE」，显示可编辑结果并可点按复制。空白 PNG 显示未识别到文字，截断 PNG 显示识别失败，两者的复制按钮均禁用。未从剪贴板回读内容。临时构建、签名、样图和模拟器已清理。
+
+### 含图片文字识别的移动端发布候选（2026-12-08）
+
+基于 `48bccbd` 重建 0.1.0（1）未签名归档。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| iOS 应用 ZIP | `c887ac94a76599ebd422a03e6fd929177bd8f559f40ff0ad30fe19c42f16e5fc` |
+| iOS IPA | `2068707a61d1a428fba939f47d62078864c52b395266c4b2b8a18459a8557e90` |
+| Android APK | `822bdea461e5f876533114227848328ae7f162693d8e9c794d48fe8189ab23d4` |
+| Android AAB | `98ce6e4f8ab871def72d4ccaf78daef5e9748bec6497a27ad648901570853c7d` |
+
+iOS 两个归档的 18 个应用文件逐字节一致，主应用与分享扩展均为 arm64，最低系统版本 18.0。核对了 10 类文档声明和简中、英语、日语资源，另从 IPA 确认三种语言的图片 OCR 文案。Android 两份归档通过 ZIP 完整性及 SHA-256 校验，APK 通过 16 KB 打包对齐，且与 Android 8.0／15 图片 OCR 实测所用的 APK 哈希一致。
+
+Android Studio 自带的 JBR 17.0.7 在本机运行 lint 时于 ARM64 JVM 的 OSR 编译路径中崩溃。此次仅对打包命令设置 `JAVA_TOOL_OPTIONS=-XX:-UseOnStackReplacement`，成功运行完整 Release lint，结果为 0 错误、115 项警告。iOS 实体安装和 Android AAB 的正式签名分发仍待验收。
