@@ -6,12 +6,14 @@ struct MobileExchangeView: View {
     @EnvironmentObject private var library: MobileLibrary
     @EnvironmentObject private var goals: MobileGoals
     @State private var importing = false
+    @State private var pickedImportURL: URL?
     @State private var exporting = false
     @State private var working = false
     @State private var plan: MobileExchange.Plan?
     @State private var output: ExchangeFile?
     @State private var omitted = 0
     @State private var message: String?
+    @State private var mergeResult: String?
 
     var body: some View {
         Form {
@@ -22,10 +24,14 @@ struct MobileExchangeView: View {
                 .foregroundStyle(.secondary)
         }
         .navigationTitle("阅读数据交换")
-        .sheet(isPresented: $importing) {
+        .sheet(isPresented: $importing, onDismiss: {
+            guard let url = pickedImportURL else { return }
+            pickedImportURL = nil
+            prepare(url)
+        }) {
             ExchangeImportPicker { url in
+                pickedImportURL = url
                 importing = false
-                if let url { prepare(url) }
             }
         }
         .fileExporter(isPresented: $exporting, document: output, contentType: .json,
@@ -37,26 +43,47 @@ struct MobileExchangeView: View {
             case .failure(let error): message = error.localizedDescription
             }
         }
-        .confirmationDialog("导入阅读数据", isPresented: Binding(get: { plan != nil }, set: { if !$0 { plan = nil } }),
-                            titleVisibility: .visible, presenting: plan) { prepared in
-            Button("合并到本机") {
-                do {
-                    try library.applyExchange(prepared.changes, collections: prepared.collections, manualOrder: prepared.manualOrder)
-                    goals.applyExchange(days: prepared.goalDays, preferences: prepared.goalPreferences)
-                    prepared.shelfPreferences.merge()
-                    prepared.readerPreferences.merge()
-                    message = String(localized: "已合并阅读数据。")
-                    plan = nil
-                }
-                catch { message = error.localizedDescription; plan = nil }
+        .sheet(isPresented: Binding(get: { plan != nil }, set: { if !$0 { plan = nil } }), onDismiss: {
+            if let mergeResult {
+                message = mergeResult
+                self.mergeResult = nil
             }
-            Button("取消", role: .cancel) { plan = nil }
-        } message: { prepared in
-            Text("匹配 \(prepared.matched) 本，缺少原书 \(prepared.missing) 本，无法定位 \(prepared.unmapped) 条，文件含 \(prepared.goalDays.count) 天阅读统计。")
+        }) {
+            if let prepared = plan {
+                NavigationStack {
+                    Form {
+                        Text("匹配 \(prepared.matched) 本，缺少原书 \(prepared.missing) 本，无法定位 \(prepared.unmapped) 条，文件含 \(prepared.goalDays.count) 天阅读统计。")
+                    }
+                    .navigationTitle("导入阅读数据")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("取消") { plan = nil }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("合并到本机") { merge(prepared) }
+                        }
+                    }
+                }
+                .presentationDetents([.medium, .large])
+            }
         }
         .alert("阅读数据", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("好") { message = nil }
         } message: { Text(message ?? "") }
+    }
+
+    private func merge(_ prepared: MobileExchange.Plan) {
+        do {
+            try library.applyExchange(prepared.changes, collections: prepared.collections, manualOrder: prepared.manualOrder)
+            goals.applyExchange(days: prepared.goalDays, preferences: prepared.goalPreferences)
+            prepared.shelfPreferences.merge()
+            prepared.readerPreferences.merge()
+            mergeResult = String(localized: "已合并阅读数据。")
+        } catch {
+            mergeResult = error.localizedDescription
+        }
+        plan = nil
     }
 
     private func prepare(_ url: URL) {
