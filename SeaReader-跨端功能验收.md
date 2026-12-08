@@ -37,18 +37,18 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | SYS-01 | 中英日静态和动态文案、错误消息、键盘或触屏焦点、系统读屏。桌面测试全屏进出和窗口管理；移动端测试系统返回及平板分屏。 | 部分 | 部分 | 部分 | 部分 |
 | SYS-02 | 设置持久化；阅读数据可导出和恢复，失败可提示且保护已有数据；重启后恢复书库与阅读位置。 | 部分 | 部分 | 部分 | 部分 |
 
-### 四端十二份多语言样书验收汇总（2026-12-08）
+### 四端十二份多语言样书验收汇总（2026-12-09）
 
 四端实际运行原生阅读器，使用同一脚本生成简体中文、英语、韩文、繁体中文、日文和阿拉伯文各一份 TXT 和一份 EPUB。繁体中文旧编码用 Big5 TXT 验证，同语种 EPUB 内文为 UTF-8。日文 TXT 验证横排，日文 EPUB 验证右起竖排、注音及直排数字。阿拉伯文样书包含从右往左的正文、拉丁字母和数字，EPUB 另声明右起翻页方向。[样书生成脚本](native/tests/FormatFeed/multilingual_fixtures.py)
 
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `bc63f9f`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
-| macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `bc63f9f`。[本轮 Release 窗口日志](native/macos/验收/2026-12-06/multilingual-current-2026-12-08.log) · [混排、竖排和 158 项冒烟记录](native/macos/验收/2026-12-06/multilingual-current-macos.log) |
-| iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、第二章、末段及结束进程后同页重开。两台设备各通过 TXT／EPUB 选字高亮、重开与删除。 | 生产源码 `ac4fc3a` 两端复跑通过，安装的可执行文件哈希一致。[本轮实测](native/tests/mobile-current-apple-2026-12-08.log)。此前 iPhone 最大辅助字号也通过十二份样书，iPhone 和 iPad 26.4 通过实时深浅色及独立纸色专项。[此前专项日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) |
-| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、Pixel 6 和 Pixel Tablet 各 12／12。核对开篇、翻页、重开、末段及返回原位，并专项验证旧编码、日文竖排和阿拉伯文。 | 三台设备使用含中央轻点修复的同一 APK `19f554a7…`。AAB `58e5fd0e…` 曾在 Android 15 标准及 16 KB 模拟器通过拆分安装、十二份样书系统导入和冷启动。书源修复版 AAB `2122b3dd…` 在 Android 15 的 16 KB 环境也通过十二份样书的系统导入和冷启动。[最新拆分实测](#android-书源修复版-aab-的-16-kb-多语言回归2026-12-09)。上一候选 `bdd3a89…` 的实测见下列日志。[本轮 AAB 记录](native/tests/android-current-aab-16kb-2026-12-08.log)。APK `648a39a…` 在 Android 14 平板同样通过 12／12。[平板记录](native/tests/mobile-current-tablet-2026-12-08.log)。[最新实测](#android-最新-aab-的-16-kb-运行回归2026-12-08)。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log) · [16 KB 实测](native/tests/android-16kb-release-2026-12-06.log) |
+| macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `81c0f81`。[最新实测](#macos-current-multilingual) · [此前逐本日志](native/macos/验收/2026-12-06/multilingual-current-2026-12-08.log) |
+| iOS／iPadOS 26.4 原生 Release 模拟器 | iPhone 16 Pro 和 iPad Pro 11 英寸 M4 各 12／12。核对导入哈希、开篇、第二章、返回原位、末段及进程终止后同页重开。两端各 2／2 组触屏高亮。 | 含文件选择器修复的 Release 可执行文件 `02a8f420…`。[iPhone 记录](#iphone-current-multilingual) · [iPad 记录](#ipad-current-multilingual) · [18.1 实测](native/tests/mobile-current-apple-2026-12-08.log) |
+| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、16 KB Pixel 6 和 Pixel Tablet 各 12／12。均经系统文件入口导入，结束进程并删除下载原件后从书库恢复同一末页和末段。 | Pixel 2 与 Pixel Tablet 用 APK `0a8d878b…`，Pixel 6 用同源码 AAB `dd0c55ed…` 拆分包。[8.0 记录](#android-8-current-multilingual) · [14 平板记录](#android-tablet-current-multilingual) · [15 拆分记录](#android-16kb-current-multilingual) · [方向及编码专项](native/tests/mobile-release-android-runtime-2026-12-06.log) |
 
-**实体设备与分发缺口。** 本次检查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
+**实体设备与分发缺口。** 2026-12-09 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
 | 待验条件 | 实体设备验收操作 |
 | --- | --- |
@@ -2422,6 +2422,8 @@ iPadOS 26.4 再次出现选中文件后没有合并确认。这次系统已将 S
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --epub-exchange-only`。临时发送应用、模拟器、样书和构建均已清理。
 
+<a name="android-16kb-current-multilingual"></a>
+
 ### Android 入库修复版 16 KB 拆分包六语种回归（2026-12-09）
 
 最新 AAB `dd0c55edb7319754964529127acf7e334053d4f99e550781c57cb7967366cf2d` 用 bundletool 1.17.2 校验并拆分。Android 15 Pixel 6 隔离模拟器实际页大小为 16,384 字节。基础、ARM64 与 xxhdpi 拆分包通过 16 KB 对齐检查，设备侧 SHA-256 与生成的拆分包一致。整轮只安装应用拆分包。
@@ -2486,11 +2488,15 @@ iPhone 单独复跑全套，157 项中 155 项通过、2 项跳过、0 失败。
 
 18.1 首轮在第四份样书退出分屏时中断。主机崩溃报告显示，无障碍日志量触发系统日志隔离，随后注入的 `XCTAutomationSupport` 日志回调发生 SIGSEGV。测试现逐本重启 SeaReader，隔离各书的 WebView 和无障碍日志，复跑通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --system-split-only`，可用 `--runtime` 选择系统版本。临时模拟器、样书、构建和测试结果包已清理，实体 iPad 待验收。
 
+<a name="android-8-current-multilingual"></a>
+
 ### FMT-01／FMT-02／SYS-02 最新 Android APK 在 Android 8.0 的十二样书冷重开（2026-12-09）
 
 在隔离的 Pixel 2 模拟器使用 Release APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22` 的本地测试签名副本。六种语言的 TXT／EPUB 共 12／12 通过。逐本从系统文件入口导入并核对开篇，按页码跳到末页，结束进程、删除下载目录中的原件，再从书库冷重开。测试核对新进程、同一末页及末段可见正文。繁体 Big5 TXT 和日文竖排 EPUB 分别恢复至第 20／20 页和第 16／16 页，阿拉伯文 RTL TXT／EPUB 分别恢复至第 25／25 页和第 20／20 页。
 
 首轮通过四份后，在下一份冷重开的进程查询中收到 ADB 退出码 255。完整复跑未复现，原因尚未确认。失败报告现包含书名、当时页码及模拟器进程事件。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cold-only --apk <未签名APK>`。临时模拟器、签名和样书已清理。
+
+<a name="iphone-current-multilingual"></a>
 
 ### FMT-01／FMT-02／RD-04 iPhone 26.4 最新 Release 十二样书（2026-12-09）
 
@@ -2498,14 +2504,26 @@ iPhone 单独复跑全套，157 项中 155 项通过、2 项跳过、0 失败。
 
 繁体 Big5 TXT 冷重开为第 16／16 页，日文竖排 EPUB 恢复原书第 23 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 20／20 页和第 16／16 页。英语界面另通过 TXT 和 EPUB 的触屏选字、高亮保存、重开、删除和再次重开，共 2／2。可用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 复跑。
 
+<a name="android-tablet-current-multilingual"></a>
+
 ### FMT-01／FMT-02／SYS-02 最新 Android APK 在 Android 14 平板的十二样书冷重开（2026-12-09）
 
 隔离的 Pixel Tablet 模拟器安装 Release APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22` 的本地测试签名副本。六种语言的 TXT／EPUB 共 12／12。每本经系统文件选择器导入，核对开篇，跳到末页后结束进程并删除下载目录里的原件。从书库打开时核对新进程、原末页及末段正文。繁体 Big5 TXT 恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 13–14／14 页和第 9–10／10 页。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --cold-only --apk <未签名APK>`。临时模拟器、样书和测试签名已清理。
 
+<a name="ipad-current-multilingual"></a>
+
 ### FMT-01／FMT-02／RD-04 iPadOS 26.4 最新 Release 十二样书（2026-12-09）
 
 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器使用与本轮 iPhone 完全相同的 Release 可执行文件，SHA-256 为 `02a8f4208f71686aa0df9afe213506284437fba69f7d227f149f60fc669e3f82`。六种语言的 TXT／EPUB 共 12／12。逐本核对系统文件入口导入的 SHA-256、开篇、第二章、返回原位、末段和结束进程后的同页恢复。
 
 繁体 Big5 TXT 冷重开为第 9–10／10 页，日文竖排 EPUB 恢复原书第 23 页。阿拉伯文 RTL TXT／EPUB 分别恢复第 9–10／10 页和第 7–8／8 页。日语界面另通过 TXT 和 EPUB 的触屏选字、高亮保存、重开、删除和再次重开，共 2／2。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。两台临时 Apple 模拟器、样书、构建和结果包已清理。
+
+<a name="macos-current-multilingual"></a>
+
+### macOS 26.4.1 当前 Release 十二样书（2026-12-09）
+
+从 `81c0f81` 构建 arm64 Release，在 macOS 26.4.1（25E253）本机用临时库执行 `native/macos/Tests/Window/reader_window.py --case multilingual`。临时签名的可执行文件 SHA-256 为 `e1493048acc68e3c354ded8d9390333e78cb8b7d557e5f5f71de54c0ae4660d2`。十二份均通过系统打开文件，核对开篇、正反翻页、第二章正文、末段及退出重开原位。繁体 Big5 TXT 恢复第 22／22 页，日文竖排 EPUB 恢复第二章第 10／10 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 27／27 页和第 20／20 页。
+
+同源码通过 macOS 默认冒烟套件，覆盖本机 HTTP 书源、阅读位置、固定页缩放和 EPUB 阅读设置交换。窗口复验与冒烟使用临时产物，测试结束后已清理。
