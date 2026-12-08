@@ -84,6 +84,9 @@ final class MultilingualReadingTests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed, app.debugDescription)
             return progress.value as? String ?? ""
         }
+        func hasSettledPages(_ value: String) -> Bool {
+            value.hasPrefix("第 ") && value.contains(" 页，共 ")
+        }
         func openingText(_ marker: String) -> XCUIElementQuery {
             app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@",
                                                                  marker, marker))
@@ -155,7 +158,7 @@ final class MultilingualReadingTests: XCTestCase {
                 tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", secondChapter)).firstMatch)
                 let closeDirectory = app.buttons["关闭目录"].firstMatch
                 if closeDirectory.exists { closeDirectory.tap() }
-                first = waitForFolio { $0.contains(secondChapter) }
+                first = waitForFolio { hasSettledPages($0) && $0.contains(secondChapter) }
             } else {
                 first = cover
             }
@@ -199,7 +202,8 @@ final class MultilingualReadingTests: XCTestCase {
             forward.tap()
             if highlight.exists { opening.tap() }
             XCTAssertTrue(highlight.waitForNonExistence(timeout: 8))
-            XCTAssertEqual(progress.value as? String, first, "The edge tap turned the page during text selection")
+            let afterSelection = waitForFolio(hasSettledPages)
+            XCTAssertEqual(afterSelection, first, "The edge tap turned the page during text selection")
             _ = try waitForOpening(marker)
             let filename = "\(name).\(format.lowercased())"
             print("APPLE_MULTILINGUAL_SELECTION_EDGE_PASS \(filename)")
