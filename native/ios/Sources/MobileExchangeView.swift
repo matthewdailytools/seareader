@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct MobileExchangeView: View {
@@ -21,10 +22,10 @@ struct MobileExchangeView: View {
                 .foregroundStyle(.secondary)
         }
         .navigationTitle("阅读数据交换")
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-            switch result {
-            case .success(let url): prepare(url)
-            case .failure(let error): message = error.localizedDescription
+        .sheet(isPresented: $importing) {
+            ExchangeImportPicker { url in
+                importing = false
+                if let url { prepare(url) }
             }
         }
         .fileExporter(isPresented: $exporting, document: output, contentType: .json,
@@ -95,6 +96,33 @@ struct MobileExchangeView: View {
                 exporting = true
             } catch { message = error.localizedDescription }
         }
+    }
+}
+
+private struct ExchangeImportPicker: UIViewControllerRepresentable {
+    let completion: (URL?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        // The exchange parser only needs a temporary copy of the selected JSON.
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ picker: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let completion: (URL?) -> Void
+
+        init(completion: @escaping (URL?) -> Void) { self.completion = completion }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            completion(urls.first)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { completion(nil) }
     }
 }
 

@@ -48,7 +48,7 @@ Android 可用 `--import-integrity-only` 复验两个书库实例同时导入同
 
 Android 可用 `--device tablet --system-split-only` 将日文竖排 EPUB 和阿拉伯文 RTL TXT 与系统「设置」并排，核对分屏前后可见正文与实际窗口宽度。
 
-Apple 可用 `python3 -B native/tests/verify_apple_multilingual.py --epub-exchange-only` 单独诊断 EPUB 默认布局在系统文件选择器中的导入与导出。此诊断使用独立临时应用提供两份 Windows v1 JSON。在 iOS 18.1 和 26.4 的复验中，本地文件提供器选中 JSON 后返回错误 -1005，完整往返仍待完成。可用 `--epub-export-only` 单独复验从系统面板写出 Windows v1 文件及其 EPUB 默认布局。
+Apple 可用 `python3 -B native/tests/verify_apple_multilingual.py --epub-exchange-only` 复跑 EPUB 默认布局的系统导入与导出。测试从独立临时应用选取两份 Windows v1 JSON，核对合并后的阅读行为和导出数据。`--epub-roundtrip-only` 会先用系统面板导出，再重启 SeaReader 并导入同一份 JSON。`--epub-export-only` 单独验证系统导出。
 
 Apple 可用 `python3 -B native/tests/verify_apple_multilingual.py --large-txt-import-only` 在 iPhone 和 iPad 模拟器复验约 14 MiB 的分行及单行 TXT。用例从系统文件入口导入样书，采样正文像素，记录点按书目后观测到正文和完整页数的耗时，再核对末页及冷启动续读。
 

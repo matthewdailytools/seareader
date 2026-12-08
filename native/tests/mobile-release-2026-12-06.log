@@ -127,3 +127,9 @@ Source checkout 9cdb3cd, latest iOS production change e22122d. Command: bash nat
 The app and share extension are arm64 with minimum iOS 18.0. Verified 10 registered document types, three localizations, and 18 matching files in both unsigned archives, 0.1.0 (1).
 93fd50759d4127e122127e3fea31cbbe612e5ac208567cde592021c6a3b11935  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 853edb654c38b77075f14695178129095697e3d38ababc6175dacb6854ad053c  release/ios/SeaReader-unsigned.ipa
+
+2026-12-08 Apple unsigned device archive with native JSON copy import
+Command: bash native/ios/build-ios.sh. Build contains the UIDocumentPickerViewController copy-mode import fix.
+Verified arm64 application and extension, minimum iOS 18.0, 10 document types, three locales, and 18 byte-identical archive entries.
+d221f7be40575c438de0b307e64b50cfb5079830573ca97253739e3914d25bce  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+b408356b649711ed03aa21c86b2e8b98b2b6477cead5d137c2a401ea5d2c6b7e  release/ios/SeaReader-unsigned.ipa
