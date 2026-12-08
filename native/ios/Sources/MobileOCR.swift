@@ -1,4 +1,5 @@
 import PDFKit
+import PhotosUI
 import SwiftUI
 import Vision
 import ImageIO
@@ -27,14 +28,24 @@ enum MobileOCR {
         try await recognize(language: language, empty: .noImageText) {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                      kCGImageSourceCreateThumbnailFromImageAlways: true,
-                      kCGImageSourceCreateThumbnailWithTransform: true,
-                      kCGImageSourceThumbnailMaxPixelSize: 2200,
-                  ] as CFDictionary) else { throw Failure.invalidImage }
-            return image
+            return try imageThumbnail(CGImageSourceCreateWithURL(url as CFURL, nil))
         }
+    }
+
+    static func recognizeImage(_ data: Data, language: String?) async throws -> String {
+        try await recognize(language: language, empty: .noImageText) {
+            try imageThumbnail(CGImageSourceCreateWithData(data as CFData, nil))
+        }
+    }
+
+    private static func imageThumbnail(_ source: CGImageSource?) throws -> CGImage {
+        guard let source,
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 2200,
+              ] as CFDictionary) else { throw Failure.invalidImage }
+        return image
     }
 
     private static func recognize(language: String?, empty: Failure,
@@ -112,6 +123,7 @@ struct MobileOCRPanel: View {
     @State private var status: String?
     @State private var choosingImage = false
     @State private var imageURL: URL?
+    @State private var photo: PhotosPickerItem?
     @FocusState private var editorFocused: Bool
     @AppStorage("mobileOCRLanguage") private var language = ""
 
@@ -142,9 +154,14 @@ struct MobileOCRPanel: View {
                 }.disabled(request != nil)
                 if request != nil {
                     ProgressView("正在识别")
-                    Button("取消识别") { request = nil }
+                    Button("取消识别") {
+                        request = nil
+                        imageURL = nil
+                        photo = nil
+                    }
                 } else if document == nil {
                     Button("选择图片") { choosingImage = true }
+                    PhotosPicker("从照片选择", selection: $photo, matching: .images, preferredItemEncoding: .current)
                 } else {
                     Button { request = UUID() } label: {
                         if text.isEmpty { Text("识别当前页") }
@@ -173,6 +190,11 @@ struct MobileOCRPanel: View {
                 }
             }
         }.navigationTitle(document == nil ? LocalizedStringKey("图片文字识别") : "OCR")
+            .onChange(of: photo) { _, selected in
+                guard selected != nil else { return }
+                text = ""
+                request = UUID()
+            }
             .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
                 switch result {
                 case .success(let url):
@@ -208,6 +230,10 @@ struct MobileOCRPanel: View {
                         result = try await MobileOCR.recognize(document, page: page, language: selectedLanguage)
                     } else if let imageURL {
                         result = try await MobileOCR.recognizeImage(imageURL, language: selectedLanguage)
+                    } else if let photo,
+                              let data = try await photo.loadTransferable(type: Data.self) {
+                        try Task.checkCancellation()
+                        result = try await MobileOCR.recognizeImage(data, language: selectedLanguage)
                     } else {
                         throw MobileOCR.Failure.invalidImage
                     }
@@ -217,6 +243,7 @@ struct MobileOCRPanel: View {
                 }
                 if request == token {
                     imageURL = nil
+                    photo = nil
                     request = nil
                 }
             }

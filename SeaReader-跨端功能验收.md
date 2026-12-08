@@ -2090,3 +2090,9 @@ Android Studio 自带的 JBR 17.0.7 在本机运行 lint 时于 ARM64 JVM 的 OS
 | 阿拉伯文 RTL EPUB | 14／14 | 9–10／10 |
 
 同一 APK 的 Android 8.0 Pixel 2 通用原生仪器回归通过，覆盖书库、阅读交换、编码、竖排及 PDF／CBZ／AZW4 页内 OCR。首次运行在测试包缺少 `epub-default-from-ios.json` 时中止，补齐 `--native-only` 的样本准备逻辑后重跑通过。此次未在 16 KB 运行时重测新版 APK，本机缺少该系统镜像。临时构建、签名和模拟器已清理。
+
+### SYS-01c iPhone 从系统照片选择并复制识别结果（2026-12-08）
+
+iOS 设置的「图片文字识别」同时提供系统文件与照片选择器。照片选择只交付用户选中的项目，采用与文件入口相同的缩图、方向处理和 Vision 识别。识别任务取消时清除待处理照片。
+
+在 iOS 18.1 的 iPhone 16 Pro Release 模拟器向系统照片库注入测试 PNG，从设置进入照片选择器，选中这张图后看到可编辑的「SILVER LIGHTHOUSE」，点按复制并用 `simctl pbpaste` 回读，内容与识别结果一致。本轮覆盖 iPhone 的系统照片入口，系统「文件」重复交接和实体设备仍待验收。临时样图、构建与模拟器已清理。
