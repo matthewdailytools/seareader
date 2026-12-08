@@ -33,6 +33,21 @@ def reap_abandoned_runs(parent, prefix):
             print(f"Could not reclaim {folder}: {error}", file=sys.stderr)
 
 
+def stop_interrupted_group(group):
+    """Give remaining build processes time to exit before removing their outputs."""
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(group, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.05)
+    try:
+        os.killpg(group, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
 def main(command):
     if not command:
         print("Usage: with-scratch.py command [arguments...]", file=sys.stderr)
@@ -88,6 +103,8 @@ def main(command):
             if received_signal is not None:
                 forward(received_signal, None)
             status = child.wait()
+            if received_signal is not None and own_group:
+                stop_interrupted_group(child.pid)
 
     if received_signal is not None:
         return 128 + received_signal
