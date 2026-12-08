@@ -1173,7 +1173,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    split_archive=None, upgrade_to_splits=False, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
-                   image_ocr_files_only=False, translation_only=False):
+                   image_ocr_files_only=False, translation_only=False, talkback_theme_only=False):
     device, version, _ = PROFILES[key]
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
     avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
@@ -1268,11 +1268,30 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if appearance_only or system_theme_only:
                 verify_reader_appearance(adb, cold_assets, system_only=system_theme_only)
                 return
-            if theme_accessibility_only:
-                output = instrument(adb, "-e", "multilingual_reader_mode", "theme-accessibility")
+            if theme_accessibility_only or talkback_theme_only:
+                mode = "theme-accessibility"
+                if talkback_theme_only:
+                    ui = AndroidUI(adb)
+                    package = "com.google.android.marvin.talkback"
+                    ui.shell("pm", "path", package)
+                    ui.shell("settings", "put", "secure", "enabled_accessibility_services", f"{package}/.TalkBackService")
+                    ui.shell("settings", "put", "secure", "accessibility_enabled", "1")
+                    ui.shell("settings", "put", "secure", "touch_exploration_enabled", "1")
+                    deadline = time.monotonic() + 20
+                    while time.monotonic() < deadline:
+                        state = ui.shell("dumpsys", "accessibility", timeout=10)
+                        if re.search(r"Bound services:[^\n]*label=TalkBack\b", state) and "touchExplorationEnabled=true" in state:
+                            break
+                        time.sleep(0.5)
+                    else:
+                        raise RuntimeError("TalkBack did not bind with touch exploration enabled")
+                    mode = "talkback-theme"
+                output = instrument(adb, "-e", "multilingual_reader_mode", mode)
                 expected = {(file, phase) for file in ("ar-rtl.txt", "ja-vertical.epub")
                             for phase in ("light", "dark", "sepia", "sepia-in-light", "follow-restored")}
-                checks = re.findall(r"^THEME ACCESSIBILITY PASS (\S+) (\S+) paper=\d+/\d+$", output, re.MULTILINE)
+                suffix = " TalkBack-focused" if talkback_theme_only else ""
+                checks = re.findall(rf"^THEME ACCESSIBILITY PASS (\S+) (\S+) paper=\d+/\d+{suffix}$",
+                                    output, re.MULTILINE)
                 if len(checks) != len(expected) or set(checks) != expected:
                     raise RuntimeError(f"{key} did not verify every continuously connected accessibility phase")
                 return
@@ -1439,6 +1458,8 @@ def main():
                        help="Verify system Files OCR, clipboard readback and blank/damaged image handling")
     modes.add_argument("--translation-only", action="store_true",
                        help="Download Chinese and Japanese models and verify cold offline translation")
+    modes.add_argument("--talkback-theme-only", action="store_true",
+                       help="Verify TalkBack can focus reader text across paper and system theme changes")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
     parser.add_argument("--wifi-download-policy", action="store_true",
                         help="Switch the isolated Android 14/15 emulator from cellular to Wi-Fi during download tests")
@@ -1558,7 +1579,8 @@ def main():
                                            if args.catalog_download_formats_only else None),
                            wifi_policy=args.wifi_download_policy,
                            image_ocr_files_only=args.image_ocr_files_only,
-                           translation_only=args.translation_only)
+                           translation_only=args.translation_only,
+                           talkback_theme_only=args.talkback_theme_only)
 
 
 if __name__ == "__main__":

@@ -246,6 +246,7 @@ class LibraryTestRunner : Instrumentation() {
                 when (multilingual) {
                     "probe-big5" -> probeMultilingualBig5()
                     "theme-accessibility" -> verifyMultilingualThemeAccessibility()
+                    "talkback-theme" -> verifyMultilingualThemeAccessibility(talkBack = true)
                     else -> verifyMultilingualReaders(multilingual)
                 }
             }
@@ -745,13 +746,14 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun waitForAccessibilityNode(label: String, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
+    private fun waitForAccessibilityNode(label: String, automation: android.app.UiAutomation = uiAutomation,
+                                         predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
         repeat(60) {
-            uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
+            automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
                 ?.firstOrNull { it.refresh() && predicate(it) }?.let { return it }
             SystemClock.sleep(100)
         }
-        val matching = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
+        val matching = automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
             ?.joinToString { "${it.text}/${it.contentDescription}: ${it.actionList}" }
         error("Reader accessibility node missing: $label ($matching)")
     }
@@ -785,8 +787,13 @@ class LibraryTestRunner : Instrumentation() {
         check(waitForAccessibilityNode(label) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
 
-    private fun verifyMultilingualThemeAccessibility(): String {
-        val automation = uiAutomation
+    private fun verifyMultilingualThemeAccessibility(talkBack: Boolean = false): String {
+        val automation = if (talkBack) getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            else uiAutomation
+        if (talkBack) {
+            val accessibility = targetContext.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+            check(accessibility.isTouchExplorationEnabled) { "TalkBack touch exploration is inactive" }
+        }
         val manifest = context.assets.open("multilingual/manifest.json").bufferedReader()
             .use { JSONArray(it.readText()) }
         val prefs = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
@@ -809,7 +816,10 @@ class LibraryTestRunner : Instrumentation() {
             }
             error("System night mode did not settle: $enabled")
         }
-        fun click(resource: Int) = clickAccessibilityNode(targetContext.getString(resource))
+        fun click(resource: Int) {
+            check(waitForAccessibilityNode(targetContext.getString(resource), automation) { it.isClickable }
+                .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        }
         fun choosePaper(resource: Int) {
             val layout = targetContext.getString(R.string.layout)
             if (automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(layout)
@@ -817,13 +827,31 @@ class LibraryTestRunner : Instrumentation() {
                         (it.text?.toString() == layout || it.contentDescription?.toString() == layout) }) {
                 click(R.string.reading_tools)
             }
-            val layoutButton = waitForAccessibilityNode(layout) {
+            val layoutButton = waitForAccessibilityNode(layout, automation) {
                 it.isVisibleToUser && it.isClickable &&
                     (it.text?.toString() == layout || it.contentDescription?.toString() == layout)
             }
             check(layoutButton.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            chooseVisibleReaderOption(targetContext.getString(R.string.paper_color))
-            chooseVisibleReaderOption(targetContext.getString(resource))
+            chooseVisibleReaderOption(targetContext.getString(R.string.paper_color), automation)
+            chooseVisibleReaderOption(targetContext.getString(resource), automation)
+        }
+        fun focusOpening(marker: String) {
+            fun focus(node: AccessibilityNodeInfo?): Boolean {
+                if (node == null) return false
+                if (node.isVisibleToUser && node.text?.contains(marker) == true &&
+                    (node.isAccessibilityFocused || node.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))) {
+                    return true
+                }
+                return (0 until node.childCount).any { focus(node.getChild(it)) }
+            }
+            repeat(20) {
+                val root = automation.rootInActiveWindow
+                val current = root?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+                if (current?.text?.contains(marker) == true) return
+                focus(root)
+                SystemClock.sleep(150)
+            }
+            error("TalkBack did not reach the visible body marker: $marker")
         }
         fun exposesOpening(node: AccessibilityNodeInfo?, marker: String, describe: Boolean = false): Boolean {
             if (node == null) return false
@@ -872,8 +900,10 @@ class LibraryTestRunner : Instrumentation() {
                                 }
                             }
                             if (exposed && paper > total / 2 && total - paper > total / 20) {
+                                if (talkBack) focusOpening(marker)
                                 sendStatus(1, Bundle().apply {
-                                    putString("stream", "\nTHEME ACCESSIBILITY PASS $file $phase paper=$paper/$total\n")
+                                    putString("stream", "\nTHEME ACCESSIBILITY PASS $file $phase paper=$paper/$total"
+                                        + if (talkBack) " TalkBack-focused\n" else "\n")
                                 })
                                 return
                             }
@@ -2109,14 +2139,14 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun chooseVisibleReaderOption(label: String) {
+    private fun chooseVisibleReaderOption(label: String, automation: android.app.UiAutomation = uiAutomation) {
         fun scroll(node: AccessibilityNodeInfo?): Boolean {
             if (node == null) return false
             if (node.isScrollable && node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return true
             return (0 until node.childCount).any { scroll(node.getChild(it)) }
         }
         repeat(12) {
-            val window = uiAutomation.rootInActiveWindow
+            val window = automation.rootInActiveWindow
             val choice = window?.findAccessibilityNodeInfosByText(label)
                 ?.firstOrNull { it.isVisibleToUser && it.text?.toString() == label }
             if (choice != null) {
@@ -2128,7 +2158,7 @@ class LibraryTestRunner : Instrumentation() {
                         val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
                             bounds.exactCenterX(), bounds.exactCenterY(), 0)
                         event.source = InputDevice.SOURCE_TOUCHSCREEN
-                        try { check(uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+                        try { check(automation.injectInputEvent(event, true)) } finally { event.recycle() }
                     }
                     return
                 }
