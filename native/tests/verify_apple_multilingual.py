@@ -201,6 +201,7 @@ def build_exchange_fixture_provider(work):
             "readingGoals": {"days": [], "finishes": []},
             "preferences": {"epub-reading-mode": value},
         }), encoding="utf-8")
+    (app / "QA-Truncated.json").write_bytes(b'{"schema":"seareader.windows.reading-data","version":1,')
     source = work / "ExchangeFixtures.m"
     source.write_text("""#import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -228,9 +229,11 @@ def build_exchange_fixture_provider(work):
 - (void)share:(UIButton *)sender {
     NSURL *documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory
                                                             inDomains:NSUserDomainMask].firstObject;
-    NSURL *file = [documents URLByAppendingPathComponent:@"QA-EPUB-Scroll.json"];
+    NSString *name = [NSUserDefaults.standardUserDefaults boolForKey:@"malformedFixture"]
+        ? @"QA-Truncated.json" : @"QA-EPUB-Scroll.json";
+    NSURL *file = [documents URLByAppendingPathComponent:name];
     NSItemProvider *provider = [NSItemProvider new];
-    provider.suggestedName = @"QA-EPUB-Scroll.json";
+    provider.suggestedName = name;
     [provider registerFileRepresentationForTypeIdentifier:UTTypeJSON.identifier
                                              fileOptions:NSItemProviderFileOptionOpenInPlace
         visibility:NSItemProviderRepresentationVisibilityAll loadHandler:^NSProgress *(void (^completion)(NSURL *, BOOL, NSError *)) {
@@ -248,7 +251,7 @@ int main(int argc, char **argv) {
     @autoreleasepool {
         NSFileManager *files = NSFileManager.defaultManager;
         NSURL *documents = [files URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-        for (NSString *name in @[@"QA-EPUB-Scroll", @"QA-EPUB-Page"]) {
+        for (NSString *name in @[@"QA-EPUB-Scroll", @"QA-EPUB-Page", @"QA-Truncated"]) {
             NSURL *source = [NSBundle.mainBundle URLForResource:name withExtension:@"json"];
             NSURL *target = [documents URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"json"]];
             if (![files fileExistsAtPath:target.path]) {
@@ -286,7 +289,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "system-theme":
         sim("ui", device, "appearance", "light")
     import_samples(device, app, samples)
-    if mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold"):
+    if mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid"):
         sim("install", device, str(work / "ExchangeFixtures.app"))
         sim("launch", device, FIXTURE_BUNDLE_ID)
         documents = Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents"
@@ -326,6 +329,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "epub-default": "testEPUBDefaultControlsNativeReader",
         "shared-exchange": "testReadingDataThroughSystemShare",
         "shared-exchange-cold": "testReadingDataThroughSystemShareThenTerminate",
+        "shared-exchange-invalid": "testMalformedReadingDataThroughSystemShare",
         "epub-exchange": "testEPUBDefaultThroughSystemExchange",
         "epub-export": "testEPUBDefaultThroughSystemExport",
         "epub-roundtrip": "testEPUBDefaultThroughSystemRoundTrip",
@@ -338,10 +342,18 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None)
     output = log.read_text()
-    if mode in ("shared-exchange", "shared-exchange-cold"):
+    if mode in ("shared-exchange", "shared-exchange-cold", "shared-exchange-invalid"):
         if "APPLE_READING_DATA_SYSTEM_SHARE_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the native share-and-merge flow")
         container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+        if mode == "shared-exchange-invalid":
+            if "APPLE_READING_DATA_MALFORMED_SHARE_REJECTED" not in output:
+                raise RuntimeError(f"{label} did not reject the malformed share")
+            shelf = container / "Library/Application Support/SeaReader"
+            book, = json.loads((shelf / "library.json").read_text())["books"]
+            sample, = samples
+            if (shelf / book["filename"]).read_bytes() != sample.read_bytes():
+                raise RuntimeError(f"{label} did not preserve the original book")
         preferences = container / "Library/Preferences" / f"{BUNDLE_ID}.plist"
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
@@ -510,7 +522,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "txt-default", "reading-display", "system-split"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "txt-default", "reading-display", "system-split"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()
@@ -531,7 +543,7 @@ def main():
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("appearance", "system-theme", "system-split"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
-        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "reading-display"):
+        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "reading-display"):
             samples = [fixtures / "en.epub"]
         if args.mode == "txt-default":
             samples = [fixtures / "en.txt"]
@@ -609,10 +621,10 @@ def main():
             shutil.copytree(ios / "UITests", previous_ios / "UITests")
             print(f"Previous iOS source {ref}", flush=True)
             previous = build_for_testing(previous_ios, work, "previous")
-        if args.mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold"):
+        if args.mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid"):
             build_exchange_fixture_provider(work)
         app, test_plan = build_for_testing(ios, work, "current")
-        if args.mode in ("shared-exchange", "shared-exchange-cold"):
+        if args.mode in ("shared-exchange", "shared-exchange-cold", "shared-exchange-invalid"):
             entitlements = ios / "Shared/AppGroup.entitlements"
             extension, = (app / "PlugIns").glob("*.appex")
             for bundle in (extension, app):

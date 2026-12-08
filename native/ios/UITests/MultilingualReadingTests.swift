@@ -438,57 +438,65 @@ final class MultilingualReadingTests: XCTestCase {
         try verifyReadingDataThroughSystemShare(terminateAfterMerge: true)
     }
 
-    private func verifyReadingDataThroughSystemShare(terminateAfterMerge: Bool = false) throws {
+    func testMalformedReadingDataThroughSystemShare() throws {
+        try verifyReadingDataThroughSystemShare(rejectMalformed: true)
+    }
+
+    private func verifyReadingDataThroughSystemShare(terminateAfterMerge: Bool = false,
+                                                     rejectMalformed: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
         app.launch()
         let sender = XCUIApplication(bundleIdentifier: "com.matthewdailytools.seareader.qa-fixtures")
-        sender.launch()
-
         func tap(_ element: XCUIElement) {
             XCTAssertTrue(element.waitForExistence(timeout: 15), element.debugDescription)
             element.tap()
         }
 
-        tap(sender.buttons["Share Reading JSON"].firstMatch)
-        let sharingUI = XCUIApplication(bundleIdentifier: "com.apple.SharingUIService")
-        func shareControl(_ identifiers: [String], in apps: [XCUIApplication]) -> XCUIElement? {
-            let predicate = NSPredicate(format: "label IN %@ OR identifier IN %@", identifiers, identifiers)
-            let deadline = Date().addingTimeInterval(8)
-            repeat {
-                for process in apps where process.state != .notRunning && process.state != .unknown {
-                    if let control = process.descendants(matching: .any).matching(predicate)
-                        .allElementsBoundByIndex.first(where: { $0.isHittable }) {
-                        return control
+        func sendReadingData(malformed: Bool = false) throws {
+            sender.launchArguments = malformed ? ["-malformedFixture", "YES"] : []
+            sender.launch()
+            tap(sender.buttons["Share Reading JSON"].firstMatch)
+            let sharingUI = XCUIApplication(bundleIdentifier: "com.apple.SharingUIService")
+            func shareControl(_ identifiers: [String], in apps: [XCUIApplication]) -> XCUIElement? {
+                let predicate = NSPredicate(format: "label IN %@ OR identifier IN %@", identifiers, identifiers)
+                let deadline = Date().addingTimeInterval(8)
+                repeat {
+                    for process in apps where process.state != .notRunning && process.state != .unknown {
+                        if let control = process.descendants(matching: .any).matching(predicate)
+                            .allElementsBoundByIndex.first(where: { $0.isHittable }) {
+                            return control
+                        }
                     }
-                }
-                Thread.sleep(forTimeInterval: 0.15)
-            } while Date() < deadline
-            return nil
+                    Thread.sleep(forTimeInterval: 0.15)
+                } while Date() < deadline
+                return nil
+            }
+            let shareHosts = [sharingUI, sender]
+            let target = ["SeaReader", "Add to SeaReader", "添加到 SeaReader", "com.matthewdailytools.seareader.share"]
+            if let activity = shareControl(target, in: shareHosts) {
+                activity.tap()
+            } else {
+                try XCTUnwrap(shareControl(["More", "更多"], in: shareHosts),
+                              "Sharing UI: \(sharingUI.debugDescription)\nSender: \(sender.debugDescription)").tap()
+                try XCTUnwrap(shareControl(target, in: shareHosts)).tap()
+            }
+            let shareExtension = XCUIApplication(bundleIdentifier: "com.matthewdailytools.seareader.share")
+            let extensionHosts = [shareExtension, sharingUI, sender]
+            let done = try XCTUnwrap(shareControl(["Done", "完成"], in: extensionHosts),
+                                     "Share extension: \(shareExtension.debugDescription)")
+            let success = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
+                                      "Open Reading Data Transfer", "阅读数据交换")
+            XCTAssertTrue(extensionHosts.contains { $0.staticTexts.matching(success).firstMatch.exists },
+                          "Share extension: \(shareExtension.debugDescription)\nSharing UI: \(sharingUI.debugDescription)")
+            let frame = done.frame
+            let origin = sender.frame.origin
+            sender.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y)).tap()
         }
-        let shareHosts = [sharingUI, sender]
-        let target = ["SeaReader", "Add to SeaReader", "添加到 SeaReader", "com.matthewdailytools.seareader.share"]
-        if let activity = shareControl(target, in: shareHosts) {
-            activity.tap()
-        } else {
-            try XCTUnwrap(shareControl(["More", "更多"], in: shareHosts),
-                          "Sharing UI: \(sharingUI.debugDescription)\nSender: \(sender.debugDescription)").tap()
-            try XCTUnwrap(shareControl(target, in: shareHosts)).tap()
-        }
-        let shareExtension = XCUIApplication(bundleIdentifier: "com.matthewdailytools.seareader.share")
-        let extensionHosts = [shareExtension, sharingUI, sender]
-        let done = try XCTUnwrap(shareControl(["Done", "完成"], in: extensionHosts),
-                                 "Share extension: \(shareExtension.debugDescription)")
-        let success = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
-                                  "Open Reading Data Transfer", "阅读数据交换")
-        XCTAssertTrue(extensionHosts.contains { $0.staticTexts.matching(success).firstMatch.exists },
-                      "Share extension: \(shareExtension.debugDescription)\nSharing UI: \(sharingUI.debugDescription)")
-        let frame = done.frame
-        let origin = sender.frame.origin
-        sender.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y)).tap()
 
+        try sendReadingData()
         app.activate()
         tap(app.buttons["设置"].firstMatch)
         tap(app.buttons["阅读数据交换"].firstMatch)
@@ -508,6 +516,21 @@ final class MultilingualReadingTests: XCTestCase {
             tap(app.alerts.buttons["好"].firstMatch)
         }
         XCTAssertFalse(sharedFile.exists)
+        if rejectMalformed {
+            try sendReadingData(malformed: true)
+            app.activate()
+            XCTAssertTrue(sharedFile.waitForExistence(timeout: 15), app.debugDescription)
+            tap(sharedFile)
+            let error = app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "JSON")).firstMatch
+            XCTAssertTrue(error.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertFalse(app.buttons["合并到本机"].exists)
+            tap(app.alerts.buttons["好"].firstMatch)
+            XCTAssertTrue(sharedFile.exists)
+            sharedFile.swipeLeft()
+            tap(app.buttons["删除"].firstMatch)
+            XCTAssertFalse(sharedFile.exists)
+            print("APPLE_READING_DATA_MALFORMED_SHARE_REJECTED")
+        }
         let settingsBack = app.navigationBars.buttons["设置"].firstMatch
         if settingsBack.exists { settingsBack.tap() }
         tap(app.buttons["完成"].firstMatch)

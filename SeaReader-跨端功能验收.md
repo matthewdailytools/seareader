@@ -2180,3 +2180,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 模拟器各通过一次 Re
 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 Release 模拟器各通过一次。XCUITest 从系统分享面板导入 Windows v1 JSON，等「已合并阅读数据」出现后，不点「好」也不先切后台，立即结束 SeaReader 进程并重新启动。两端重开后共享副本已移除，打开英文 EPUB 时排版面板仍显示「连续滚动」。随后正常进入后台，主机也从两个偏好文件读出该设置。此前只在终止后读取偏好文件的尝试未通过，本次直接验证了应用重开后的结果。模拟器可执行文件 SHA-256 均为 `03322a67832f8b5d4b4224cf51bd7d8ed535940a8c2138d5f146ad9f92a7c2cd`。
 
 可用 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-cold-only` 复跑。临时模拟器、发送应用及构建和测试结果包已自动清理。正式签名真机与确认消息出现前的强制终止仍待验证。
+
+#### 系统分享收到损坏的阅读数据（2026-12-08）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 iOS／iPadOS 18.1 Release 模拟器先通过系统分享合并有效 Windows v1 JSON，再用同一个发送应用分享截断的 JSON。两端打开坏文件均看到 JSON 错误，未进入合并页。关闭提示后该文件仍可在收件箱中单独删除。打开英文 EPUB 验证先前导入的连续滚动设置仍生效。主机另核对书库只有原书，原件与样书逐字节一致，后台偏好文件仍保留该布局。两端各通过一次，安装的 Release 可执行文件 SHA-256 均为 `bcde4c6738bafa5da93c5a4691582c8654f5056c0187cc526b713a04c6cc99c6`。
+
+可用 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-invalid-only` 复跑。临时模拟器、发送应用及测试产物已自动清理。
