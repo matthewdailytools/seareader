@@ -165,13 +165,68 @@ def wait_for_boot(emulator, adb, name):
     raise RuntimeError(f"Simulator {name} did not boot on its assigned port")
 
 
-def instrument(adb, *options):
+def instrument(adb, *options, while_running=None):
     command = [*adb, "shell", "am", "instrument", "-w", "-r", *options, RUNNER]
-    output = subprocess.check_output(command, text=True)
-    print(output.rstrip(), flush=True)
+    if while_running is None:
+        output = subprocess.check_output(command, text=True)
+    else:
+        with tempfile.TemporaryFile(mode="w+t") as log, subprocess.Popen(
+            command, stdout=log, stderr=subprocess.STDOUT, text=True
+        ) as process:
+            try:
+                while_running(process)
+                process.wait(timeout=120)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+                log.seek(0)
+                output = log.read()
+                print(output.rstrip(), flush=True)
+        if process.returncode:
+            raise RuntimeError(f"Android instrumentation exited with {process.returncode}")
+    if while_running is None:
+        print(output.rstrip(), flush=True)
     if not re.search(r"^INSTRUMENTATION_CODE: -1$", output, re.MULTILINE):
         raise RuntimeError("Android instrumentation failed")
     return output
+
+
+def wait_for_default_transport(ui, transport):
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        status = ui.shell("dumpsys", "connectivity", timeout=10)
+        default = re.search(r"Active default network: (\d+)", status)
+        if default:
+            agent = re.search(rf"NetworkAgentInfo\{{network\{{{default[1]}\}}[^\n]+", status)
+            if agent and f"Transports: {transport} " in agent[0] and re.search(r"\bVALIDATED\b", agent[0]):
+                print(f"Validated default network: {transport}", flush=True)
+                return
+        time.sleep(1)
+    raise RuntimeError(f"The isolated emulator did not switch its default network to {transport}")
+
+
+def instrument_wifi_policy(adb, options, fixture):
+    ui = AndroidUI(adb)
+    ui.shell("svc", "data", "enable")
+    ui.shell("svc", "wifi", "disable")
+    try:
+        wait_for_default_transport(ui, "CELLULAR")
+
+        def switch_to_wifi(process):
+            deadline = time.monotonic() + 120
+            while process.poll() is None and time.monotonic() < deadline:
+                log = ui.shell("logcat", "-d", "-s", "SeaReaderTests:I", timeout=10)
+                if "is queued; enable Wi-Fi" in log:
+                    ui.shell("svc", "wifi", "enable")
+                    wait_for_default_transport(ui, "WIFI")
+                    return
+                time.sleep(1)
+            raise RuntimeError("The Wi-Fi-only jobs did not reach their cellular wait checkpoint")
+
+        return instrument(adb, *options, "-e", "wifi_queue_fixture", fixture, while_running=switch_to_wifi)
+    finally:
+        ui.shell("svc", "wifi", "enable")
 
 
 class AndroidUI:
@@ -1038,7 +1093,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
                    split_archive=None, upgrade_to_splits=False, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
-                   kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None):
+                   kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False):
     device, version, _ = PROFILES[key]
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
     avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
@@ -1176,18 +1231,24 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     port = f"tcp:{download_port}"
                     run(*adb, "reverse", port, port)
                     download_origin = f"http://127.0.0.1:{download_port}"
-                    options = ["-e", "queue_fixture", f"{download_origin}/books/harbor-notes.epub",
-                               "-e", "queue_faults", download_origin,
-                               "-e", "resumable_queue_fixture", download_origin]
+                    if not wifi_policy:
+                        options = ["-e", "queue_fixture", f"{download_origin}/books/harbor-notes.epub",
+                                   "-e", "queue_faults", download_origin,
+                                   "-e", "resumable_queue_fixture", download_origin]
                 if kindlegen_port is not None:
                     port = f"tcp:{kindlegen_port}"
                     run(*adb, "reverse", port, port)
                     options.extend(["-e", "hybrid_fixture",
                                     f"http://127.0.0.1:{kindlegen_port}/sample-multimedia.mobi"])
-                output = instrument(adb, *options)
+                if wifi_policy:
+                    output = instrument_wifi_policy(adb, options, f"{download_origin}/books/harbor-notes.epub")
+                    if "Wi-Fi-only download waits on cellular and resumes on Wi-Fi" not in output:
+                        raise RuntimeError(f"{key} did not verify Wi-Fi-only download and retry policy")
+                else:
+                    output = instrument(adb, *options)
                 if "PASS: TXT import, deduplication, reopen" not in output:
                     raise RuntimeError(f"{key} did not complete the native reader suite")
-                if download_port is not None and "interrupted EPUB resumes at nonzero HTTP range" not in output:
+                if download_port is not None and not wifi_policy and "interrupted EPUB resumes at nonzero HTTP range" not in output:
                     raise RuntimeError(f"{key} did not complete the configured download checks")
                 return
             mode = "horizontal-selection" if horizontal_selection else "direction" if direction_only else "all"
@@ -1283,6 +1344,8 @@ def main():
     modes.add_argument("--catalog-download-formats-only", action="store_true",
                        help="Verify Kindle downloads from RSS and OPDS with extensionless and HTML URLs")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
+    parser.add_argument("--wifi-download-policy", action="store_true",
+                        help="Switch the isolated Android 14/15 emulator from cellular to Wi-Fi during download tests")
     parser.add_argument("--cross-page-txt-return", type=Path, help="Verify a TXT annotation re-exported by iOS")
     parser.add_argument("--kindlegen-fixture-port", type=int, help="Host port serving the pinned sample-multimedia.mobi")
     args = parser.parse_args()
@@ -1291,6 +1354,9 @@ def main():
                      "Add it to PATH or pass an executable with --bundletool.")
     if args.system_split_only and args.device not in ("both", "tablet"):
         parser.error("--system-split-only requires the tablet profile")
+    if args.wifi_download_policy and (not args.native_only or args.download_fixture_port is None
+                                      or args.device == "api26"):
+        parser.error("--wifi-download-policy requires --native-only, --download-fixture-port and an Android 14/15 profile")
     if args.upgrade_from and not args.cold_only:
         parser.error("--upgrade-from requires --cold-only")
     if args.kindlegen_fixture_port is not None:
@@ -1392,7 +1458,8 @@ def main():
                            kindlegen_port=args.kindlegen_fixture_port,
                            epub_system_exchange_only=args.epub_system_exchange_only,
                            catalog_assets=(android / "app/src/androidTest/assets"
-                                           if args.catalog_download_formats_only else None))
+                                           if args.catalog_download_formats_only else None),
+                           wifi_policy=args.wifi_download_policy)
 
 
 if __name__ == "__main__":

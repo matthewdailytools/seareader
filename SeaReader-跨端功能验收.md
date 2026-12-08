@@ -2436,6 +2436,12 @@ iPadOS 26.4 再次出现选中文件后没有合并确认。这次系统已将 S
 
 启动带 `--download-faults` 的本机服务，再用 `python3 -B native/tests/verify_android_multilingual.py --apk <未签名APK> --native-only --download-fixture-port 17831` 分别指定 `--device api26` 和 `--device phone`。临时服务、模拟器、样书和构建均已清理。实体 Wi-Fi／蜂窝切换仍待验收。
 
+### SRC-02 Android 14／15 仅 Wi-Fi 下载及重试策略（2026-12-09）
+
+用同一 Release APK `0a8d878b…` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器运行。主机核对已验证的默认网络先为蜂窝，再切到 Wi-Fi。两端的无限制新任务和放开限制后重试的任务在蜂窝完成，原有仅 Wi-Fi 任务在设置改动后仍等待。改为仅 Wi-Fi 后重试的任务也在蜂窝等待，两份受限任务均在切到 Wi-Fi 后完成并可读取。重试替换保留原下载地址、文件名和排序，队列中仅保留替换后的记录。
+
+复跑在原生仪器命令上加 `--wifi-download-policy`。首轮把普通断流续传也放在蜂窝上执行，Android 14 的系统续传在 90 秒窗口内未完成，未到达 Wi-Fi 策略用例。分开复测后，两台设备的 Wi-Fi 策略均通过。实体蜂窝断流续传仍待验收。临时系统镜像、服务及测试产物已清理。
+
 ### SYS-02 iOS／iPadOS 26.4 拒绝损坏及超限的系统分享阅读数据（2026-12-09）
 
 iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 26.4 Release 模拟器各通过两组。独立发送应用经系统分享面板先交付有效 Windows v1 JSON，SeaReader 确认合并。随后分享截断的 JSON，两端均显示 JSON 错误、无合并入口，坏文件可单独删除。仅以文件 URL 分享 64 MiB 加 1 字节的 JSON 时，分享扩展显示上限提示。结束进程、重新进入阅读数据交换页后，收件箱中无超限副本。四组测试均核对原书字节、书库书目数量及先前导入的 EPUB 连续滚动设置。
