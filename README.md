@@ -65,7 +65,7 @@ bash native/ios/build-ios.sh
 python3 -B native/android/check.py --package-release
 ```
 
-iOS 脚本用 `project.yml` 在临时目录生成工程，构建 arm64 Release，并核对主应用和分享扩展的版本、最低系统版本、iPhone／iPad 支持、系统打开与分享类型、三种界面语言及两个压缩包内的文件。未签名归档输出到 `release/ios/` 和 `native/ios/build/SeaReader-unsigned.ipa`。设备安装需要有效签名和对应配置。
+iOS 脚本用 `project.yml` 在临时目录生成工程，构建 arm64 Release，并核对主应用和分享扩展的版本、最低系统版本、iPhone／iPad 支持、系统打开与分享类型、三种界面语言及两个压缩包内的文件。未签名的应用 ZIP 和 `SeaReader-unsigned.ipa` 均输出到 `release/ios/`。设备安装需要有效签名和对应配置。
 
 Android 脚本在临时目录构建 Release APK、AAB 并运行 lint。通过后将两个未签名包和 SHA-256 校验清单一同发布到 `release/android/` 下的哈希目录。真机安装和分发需要对应签名。
 
@@ -73,20 +73,18 @@ Android 脚本在临时目录构建 Release APK、AAB 并运行 lint。通过后
 
 当前工程覆盖文件导入、书库、基础阅读与续读，以及 RSS／OPDS 订阅、下载预览和独立入库。iOS 测试复用 TXT、EPUB、PDF、FB2／ZIP、HTML、DOCX、ODT、CBZ 和 AZW4 样本；Android 已接入 TXT、PDF、基础横排 EPUB、FB2／ZIP、HTML、DOCX、ODT、CBZ、无 DRM 的旧版 MOBI／AZW／PRC、AZW3／KF8 重排正文和 AZW4 Print Replica。解析样本通过只证明相应格式可识别和读取。各端的排版、手势、高级格式、书源下载和数据交换仍按跨端功能清单逐项验证。
 
-要运行 iOS 的本地 HTTP 书源集成用例，先生成上述样本，在独立终端运行以下命令启动服务。
+要运行 iOS 的本地 HTTP 书源集成用例，在独立终端运行以下命令。它会生成样书并在服务退出时清理。
 
 ```sh
-(
-  set -e
-  feed_dir="$(mktemp -d "${TMPDIR:-/tmp}/seareader-source.XXXXXX")"
-  trap 'rm -rf -- "$feed_dir"' EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM
+scripts/with-scratch.sh sh -eu -c '
+  python3 -B native/tests/FormatFeed/mobile_fixtures.py --native-root "$SEAREADER_SCRATCH/native"
+  fixtures="$SEAREADER_SCRATCH/native/ios/Tests/Fixtures"
+  feed_dir="$SEAREADER_SCRATCH/feed"
   mkdir -p "$feed_dir/books"
-  cp native/ios/Tests/Fixtures/mobile-rss.xml "$feed_dir/"
-  cp native/ios/Tests/Fixtures/harbor-notes.epub "$feed_dir/books/"
-  python3 -m http.server 18721 --bind 127.0.0.1 --directory "$feed_dir"
-)
+  cp "$fixtures/mobile-rss.xml" "$feed_dir/"
+  cp "$fixtures/harbor-notes.epub" "$feed_dir/books/"
+  exec python3 -m http.server 18721 --bind 127.0.0.1 --directory "$feed_dir"
+'
 ```
 
 运行 iOS 测试时在 `xcodebuild` 前加上 `TEST_RUNNER_SEAREADER_SOURCE_FIXTURE_URL=http://127.0.0.1:18721/mobile-rss.xml`。Android Studio 模拟器可在书源页添加 `http://10.0.2.2:18721/mobile-rss.xml` 复测下载及入库。已安装测试 APK 时，可复跑队列验证。
@@ -100,14 +98,9 @@ adb shell am instrument -w \
 要复跑下载中断、重试及异常响应测试，启动带故障夹具的本地 RSS 服务。
 
 ```sh
-(
-  set -e
-  feed_dir="$(mktemp -d "${TMPDIR:-/tmp}/seareader-faults.XXXXXX")"
-  trap 'rm -rf -- "$feed_dir"' EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM
-  python3 -B native/tests/FormatFeed/server.py --port 17831 --output "$feed_dir" --download-faults
-)
+scripts/with-scratch.sh sh -eu -c '
+  exec python3 -B native/tests/FormatFeed/server.py --port 17831 --output "$SEAREADER_SCRATCH/feed" --download-faults
+'
 ```
 
 iOS/iPadOS 模拟器运行 XCTest 时，在 `xcodebuild` 前设置 `TEST_RUNNER_SEAREADER_QUEUE_FAULTS=http://127.0.0.1:17831`。Android 模拟器运行上述仪器测试命令时，在运行器名称前加入 `-e queue_faults http://10.0.2.2:17831`。如需同一轮运行普通下载与故障场景，同时保留前文的普通书源服务和相应的测试参数。

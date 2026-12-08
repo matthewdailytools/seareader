@@ -91,7 +91,7 @@ print(f"Verified {len(document_types)} document types and three locales on both 
 files = sorted(path for path in app.rglob("*") if path.is_file())
 packages = (
     (root / "release/ios" / f"SeaReader-iOS-{version}-unsigned.app.zip", ""),
-    (root / "native/ios/build/SeaReader-unsigned.ipa", "Payload/"),
+    (root / "release/ios/SeaReader-unsigned.ipa", "Payload/"),
 )
 expected = {str(path.relative_to(app)): hashlib.sha256(path.read_bytes()).digest() for path in files}
 staged = []

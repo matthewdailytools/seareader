@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 import hashlib
 import struct
+import tempfile
 from zipfile import ZipFile
 
 from fixtures import (
@@ -14,9 +15,15 @@ from fixtures import (
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--native-root", type=Path, required=True)
-native = parser.parse_args().native_root
+native = parser.parse_args().native_root.resolve()
 ios = native / "ios" / "Tests" / "Fixtures"
 android = native / "android" / "app" / "src" / "androidTest" / "assets"
+checkout = Path(__file__).resolve().parents[3]
+temp = Path(tempfile.gettempdir()).resolve()
+for target in (ios, android):
+    destination = target.resolve()
+    if destination.is_relative_to(checkout) or not destination.is_relative_to(temp):
+        parser.error("Generate mobile fixtures in a disposable project under the system temporary directory.")
 
 for target in (ios, android):
     target.mkdir(parents=True, exist_ok=True)
