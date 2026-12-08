@@ -325,6 +325,23 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
+    if mode == "shelf-layout":
+        for phase, category, test in (
+            ("standard", "large", "testStandardShelfGrid"),
+            ("large", "accessibility-extra-extra-extra-large", "testAccessibleShelfGrid"),
+        ):
+            sim("ui", device, "content_size", category)
+            if sim("ui", device, "content_size") != category:
+                raise RuntimeError(f"{label} did not retain the {category} system text size")
+            phase_log = work / f"{device}-{phase}.log"
+            phase_command = [*command[:-1], str(work / f"{device}-{phase}.xcresult"),
+                             f"-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}"]
+            recorded_run(phase_command, phase_log, label=label)
+            styles = re.findall(rf"^APPLE_MULTILINGUAL_SHELF_GRID {phase} (\S+) \d+ [\d.,]+$",
+                                phase_log.read_text(), re.MULTILINE)
+            if sorted(styles) != sorted(["暖纸书房", "清透浅色", "墨色夜读"]):
+                raise RuntimeError(f"{label} did not verify all three shelves at {category}")
+        return
     if mode == "highlights":
         command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
     for specialty, test in {
@@ -541,7 +558,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split", "shelf-layout"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()

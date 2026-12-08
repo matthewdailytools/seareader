@@ -11,6 +11,58 @@ final class MultilingualReadingTests: XCTestCase {
         let last: String
     }
 
+    func testStandardShelfGrid() {
+        checkShelfGrid(accessibilitySize: false)
+    }
+
+    func testAccessibleShelfGrid() {
+        checkShelfGrid(accessibilitySize: true)
+    }
+
+    private func checkShelfGrid(accessibilitySize: Bool) {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        for theme in ["暖纸书房", "清透浅色", "墨色夜读"] {
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO", "-libraryTheme", theme]
+            app.launch()
+            let shelf = app.buttons["书库"].firstMatch
+            XCTAssertTrue(shelf.waitForExistence(timeout: 15), app.debugDescription)
+            shelf.tap()
+            let cards = app.buttons.matching(NSPredicate(
+                format: "label ENDSWITH %@ OR label ENDSWITH %@ OR label CONTAINS %@ OR label CONTAINS %@",
+                "TXT", "EPUB", "TXT、", "EPUB、"))
+            XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+            let visible = cards.allElementsBoundByIndex.map(\.frame).filter { $0.width > 0 && app.frame.intersects($0) }
+            guard let top = visible.map(\.minY).min() else {
+                XCTFail("No visible book cards for \(theme)")
+                return
+            }
+            let firstRow = visible.filter { abs($0.minY - top) < 3 }.sorted { $0.minX < $1.minX }
+            let phone = app.frame.width < 600
+            if phone {
+                XCTAssertEqual(firstRow.count, accessibilitySize || theme == "清透浅色" ? 2 : 3)
+            } else {
+                XCTAssertGreaterThanOrEqual(firstRow.count, accessibilitySize ? 3 : 4)
+            }
+            for (left, right) in zip(firstRow, firstRow.dropFirst()) {
+                XCTAssertLessThanOrEqual(left.maxX, right.minX)
+            }
+            let tools = ["书库显示", "导入文件"].map { app.buttons[$0].firstMatch }
+            for control in tools {
+                XCTAssertTrue(control.isHittable, app.debugDescription)
+                XCTAssertGreaterThanOrEqual(control.frame.width, 44, "\(control.label) width in \(theme)")
+            }
+            XCTAssertFalse(tools[0].frame.intersects(tools[1].frame))
+            let detail = firstRow.map { String(format: "%.1f", $0.width) }.joined(separator: ",")
+            tools[0].tap()
+            let menu = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label IN %@", ["布局", "封面", "列表"])).firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
+            print("APPLE_MULTILINGUAL_SHELF_GRID \(accessibilitySize ? "large" : "standard") \(theme) \(firstRow.count) \(detail)")
+            app.terminate()
+        }
+    }
+
     func testEPUBStudyCardsAcrossLayouts() {
         continueAfterFailure = false
         let app = XCUIApplication()

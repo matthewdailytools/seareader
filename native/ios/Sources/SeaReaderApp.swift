@@ -885,6 +885,18 @@ private struct MobileShelf: View {
                 }
                 .scrollPosition(id: $libraryBookAtTop, anchor: .top)
                 .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.25) { visibleLibraryBookIDs = $0 }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        HStack(spacing: 8) {
+                            Spacer(minLength: 0)
+                            libraryActions(showsSidebar: showsSidebar)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 4)
+                        .background(palette.background)
+                    }
+                }
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .overlay {
@@ -919,16 +931,29 @@ private struct MobileShelf: View {
                         }
                     }
                 }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if !showsSidebar { shelfMenu }
-                    if !library.books.isEmpty || shelfFormat != nil {
-                        formatMenu(showsTitle: showsSidebar)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        libraryActions(showsSidebar: showsSidebar)
                     }
-                    layoutMenu
-                    Button("导入文件", systemImage: "plus") { importing = true }.disabled(working)
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func libraryActions(showsSidebar: Bool) -> some View {
+        if !showsSidebar { shelfMenu }
+        if !library.books.isEmpty || shelfFormat != nil {
+            formatMenu(showsTitle: showsSidebar)
+        }
+        layoutMenu
+        Button { importing = true } label: {
+            Image(systemName: "plus")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("导入文件")
+        .disabled(working)
     }
 
     private func formatMenu(showsTitle: Bool) -> some View {
@@ -1027,7 +1052,7 @@ private struct MobileShelf: View {
     }
 
     private var layoutMenu: some View {
-        Menu("书库显示", systemImage: "slider.horizontal.3") {
+        Menu {
             Picker("布局", selection: $shelfRows) {
                 Label("封面", systemImage: "square.grid.2x2").tag(false)
                 Label("列表", systemImage: "list.bullet").tag(true)
@@ -1043,7 +1068,12 @@ private struct MobileShelf: View {
                     editingOrder = true
                 }.disabled(shelfBooks.count < 2)
             }
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
+        .accessibilityLabel("书库显示")
     }
 
     private var seriesOverview: some View {
