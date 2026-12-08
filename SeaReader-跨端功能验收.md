@@ -2134,3 +2134,7 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 模拟器用 `88023f5` 源码构建 Rele
 在 iOS 18.1 iPhone 16 Pro Release 模拟器，从系统照片选择器识别 5000×3000 JPEG。结果与系统剪贴板均为「SILVER LIGHTHOUSE」，在应用数据容器按大小和 SHA-256 检查未发现与原图逐字节一致的副本。临时构建、样图和模拟器已清理。
 
 同一源码重建未签名 iOS 0.1.0（1），两份归档的 18 个应用文件一致，主应用与分享扩展均为 arm64、最低 iOS 18.0。ZIP SHA-256 为 `023db1a6d0594a4c432f6106aff93ba741332d61446ae5eba941cedc05214bf8`，IPA 为 `0eaf6b6064b45a116312db7701db4f0d23befb0fda6a485eed8667b26b43b7e3`。真机及正式签名仍待验收。
+
+### SYS-02 iPhone Safari 下载作为阅读数据来源（2026-12-08）
+
+用 `6135556` 的未修改 Release 源码，在 iOS 18.1 隔离模拟器用 Safari 从本机 HTTP 服务请求有效的 Windows v1 JSON 附件。服务端收到附件请求，但 SeaReader 的系统选择器在「我的 iPhone」显示为空，本轮没有可选取的下载文件，也未进入合并预览。此结果只确认下载来源尚未准备成功，不能归因于 SeaReader 解析或合并。临时服务、构建及模拟器已清理。
