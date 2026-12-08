@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.app.Instrumentation
 import android.content.Context
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.ContextWrapper
 import android.content.Intent
@@ -82,6 +83,7 @@ class LibraryTestRunner : Instrumentation() {
     private var queueFixture: String? = null
     private var queueFaults: String? = null
     private var wifiQueueFixture: String? = null
+    private var expectedOcrClipboard: String? = null
     private var resumableQueueFixture: String? = null
     private var networkChangeQueueFixture: String? = null
     private var hybridFixture: String? = null
@@ -129,6 +131,7 @@ class LibraryTestRunner : Instrumentation() {
         queueFixture = arguments?.getString("queue_fixture")
         queueFaults = arguments?.getString("queue_faults")
         wifiQueueFixture = arguments?.getString("wifi_queue_fixture")
+        expectedOcrClipboard = arguments?.getString("expected_ocr_clipboard")
         resumableQueueFixture = arguments?.getString("resumable_queue_fixture")
         networkChangeQueueFixture = arguments?.getString("network_change_queue_fixture")
         hybridFixture = arguments?.getString("hybrid_fixture")
@@ -147,6 +150,34 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     override fun onStart() {
+        expectedOcrClipboard?.let { encoded ->
+            val result = runCatching {
+                val expected = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT).decodeToString()
+                val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                try {
+                    var actual: String? = null
+                    val deadline = SystemClock.elapsedRealtime() + 5_000
+                    while (actual == null && SystemClock.elapsedRealtime() < deadline) {
+                        runOnMainSync {
+                            if (activity.hasWindowFocus()) {
+                                actual = activity.getSystemService(ClipboardManager::class.java).primaryClip
+                                    ?.getItemAt(0)?.coerceToText(activity)?.toString()
+                            }
+                        }
+                        if (actual == null) Thread.sleep(100)
+                    }
+                    check(actual == expected) { "OCR clipboard readback differed from the recognized text" }
+                } finally {
+                    runOnMainSync { activity.finish() }
+                }
+                "PASS: foreground clipboard readback matched the recognized image text"
+            }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+                putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
+            })
+            return
+        }
         if (importIntegrityOnly) {
             val name = "import-integrity-${UUID.randomUUID()}.db"
             val folder = File(targetContext.cacheDir, name)

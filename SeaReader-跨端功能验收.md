@@ -2454,6 +2454,12 @@ iPadOS 26.4 再次出现选中文件后没有合并确认。这次系统已将 S
 
 首轮探针点按文件名文字后未打开图片。复跑使用文件单元格的缩略图区域，三次选择均完成。新增 `python3 -B native/tests/verify_apple_ocr_files.py` 可复跑。样图、临时文件提供应用、构建与模拟器均已清理。
 
+### SYS-01c Android 8.0／15 系统选图 OCR 与剪贴板回读（2026-12-09）
+
+在 Android 8.0 Pixel 2 和 Android 15 Pixel 6 的隔离模拟器安装 Release APK `0a8d878b…`。两端从原生设置打开系统「文件」，各验证带字 PNG、空白 PNG 和截断 PNG，共 6／6。正常结果包含英文 `HARBOR PAGE`，点按原生「复制」后，由获得窗口焦点的仪器测试进程读取系统剪贴板，逐字核对与应用显示的识别结果一致。空白和损坏图片均显示对应提示，「复制」保持禁用。
+
+验收脚本兼容系统文件网格把文件名和大小合并为同一辅助功能标签的情况。复跑用 `python3 -B native/tests/verify_android_multilingual.py --apk <未签名APK> --image-ocr-files-only`，分别指定 `--device phone` 和 `--device api26`。临时模拟器、测试签名、样图和构建已清理。
+
 ### SYS-02 iOS／iPadOS 26.4 拒绝损坏及超限的系统分享阅读数据（2026-12-09）
 
 iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 26.4 Release 模拟器各通过两组。独立发送应用经系统分享面板先交付有效 Windows v1 JSON，SeaReader 确认合并。随后分享截断的 JSON，两端均显示 JSON 错误、无合并入口，坏文件可单独删除。仅以文件 URL 分享 64 MiB 加 1 字节的 JSON 时，分享扩展显示上限提示。结束进程、重新进入阅读数据交换页后，收件箱中无超限副本。四组测试均核对原书字节、书库书目数量及先前导入的 EPUB 连续滚动设置。

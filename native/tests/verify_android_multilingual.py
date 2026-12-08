@@ -302,8 +302,14 @@ class AndroidUI:
         self.launch()
         self.button("Library", "书库")
         self.button("Import", "导入")
+        self.choose_file(filename)
+        return path
+
+    def choose_file(self, filename):
         def is_file(node):
-            return node.get("package") != APP and filename in self.labels(node)
+            return node.get("package") != APP and any(
+                label == filename or label.startswith(filename + ", ") for label in self.labels(node)
+            )
 
         def file_item(nodes):
             row = next((node for node in reversed(nodes) if node.get("clickable") == "true" and
@@ -332,7 +338,6 @@ class AndroidUI:
         if retry:
             self.tap(row)
             self.wait_for(lambda node: node.get("package") == APP)
-        return path
 
     def open_book(self, title, kind):
         book = self.wait_for(lambda node: node.get("package") == APP and any(
@@ -478,6 +483,49 @@ def verify_epub_system_exchange(adb, work):
     reopen_at(opening)
     print(f"PASS: iOS EPUB exchange cancel, merge, malformed-file rejection, repeat merge and cold reopen, "
           f"page {page}, offset {offset}", flush=True)
+
+
+def verify_image_ocr_files(adb, work):
+    from FormatFeed.fixtures import comic_page, rgb_png
+
+    ui = AndroidUI(adb)
+    samples = (
+        ("QA-OCR-text.png", comic_page(1, "LANTERN ON", (45, 108, 106)), None),
+        ("QA-OCR-blank.png", rgb_png(400, 220, b"\xff" * (400 * 220 * 3)),
+         ("No text was recognized in this image.", "图片中未识别到文字。")),
+        ("QA-OCR-broken.png", b"\x89PNG", ("Could not recognize text. Try again.", "识别失败，请重试。")),
+    )
+    for name, payload, _ in samples:
+        path = work / name
+        path.write_bytes(payload)
+        run(*adb, "push", str(path), f"/sdcard/Download/{name}", stdout=subprocess.DEVNULL)
+
+    def field(node):
+        return node.get("package") == APP and node.get("class") == "android.widget.EditText"
+
+    ui.launch()
+    ui.button("Settings", "设置")
+    for name, _, error in samples:
+        ui.button("Image Text Recognition", "图片文字识别")
+        ui.button("English and Latin Script", "英语及拉丁字母")
+        ui.choose_file(name)
+        if error is None:
+            ui.exact("Recognition complete.", "识别完成。")
+            editor = ui.wait_for(field)
+            recognized = editor.get("text", "")
+            if "HARBOR" not in recognized.upper():
+                raise RuntimeError(f"Expected the comic fixture text, got {recognized!r}")
+            ui.button("Copy", "复制")
+        else:
+            ui.exact(*error)
+            if ui.exact("Copy", "复制").get("enabled") != "false":
+                raise RuntimeError(f"Copy was enabled for {name}")
+            print(f"PASS: {name} showed its error and disabled copy", flush=True)
+        ui.button("Close", "关闭")
+    output = instrument(adb, "-e", "expected_ocr_clipboard",
+                        base64.b64encode(recognized.encode("utf-8")).decode("ascii"))
+    if "foreground clipboard readback matched the recognized image text" not in output:
+        raise RuntimeError("Did not read back the clipboard populated by the OCR Copy button")
 
 
 def verify_catalog_downloads(adb, work, assets):
@@ -1093,7 +1141,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
                    split_archive=None, upgrade_to_splits=False, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
-                   kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False):
+                   kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
+                   image_ocr_files_only=False):
     device, version, _ = PROFILES[key]
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
     avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
@@ -1127,6 +1176,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
+            if image_ocr_files_only:
+                verify_image_ocr_files(adb, work)
+                return
             if catalog_assets is not None:
                 verify_catalog_downloads(adb, work, catalog_assets)
                 return
@@ -1343,6 +1395,8 @@ def main():
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
     modes.add_argument("--catalog-download-formats-only", action="store_true",
                        help="Verify Kindle downloads from RSS and OPDS with extensionless and HTML URLs")
+    modes.add_argument("--image-ocr-files-only", action="store_true",
+                       help="Verify system Files OCR, clipboard readback and blank/damaged image handling")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
     parser.add_argument("--wifi-download-policy", action="store_true",
                         help="Switch the isolated Android 14/15 emulator from cellular to Wi-Fi during download tests")
@@ -1459,7 +1513,8 @@ def main():
                            epub_system_exchange_only=args.epub_system_exchange_only,
                            catalog_assets=(android / "app/src/androidTest/assets"
                                            if args.catalog_download_formats_only else None),
-                           wifi_policy=args.wifi_download_policy)
+                           wifi_policy=args.wifi_download_policy,
+                           image_ocr_files_only=args.image_ocr_files_only)
 
 
 if __name__ == "__main__":
