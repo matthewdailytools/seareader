@@ -1987,3 +1987,9 @@ Android 15 Pixel 6 隔离模拟器运行含竖排轻点修复的 Release APK `19
 ### SYS-02 iPhone 原生复制导入拒绝截断的阅读数据（2026-12-08）
 
 在 `0acf4e8` 的 iPhone 16 Pro iOS 18.1 Release 模拟器经系统入口入库繁体 Big5 TXT，再从独立应用的「文件」目录选取截断的 Windows v1 JSON。原生复制选择器交付文件后，SeaReader 显示「阅读数据无效：JSON 结构。」且无合并确认。结束应用后重新定位测试安装的当前数据容器，书库索引内容与导入前相同，Big5 原书的 SHA-256 仍为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`。本轮验证了当前入口拒绝损坏文件时的数据保护，iPad 本地文件提供器问题及完整导出重导仍待验收。
+
+### LIB-01／FMT-04 Apple 系统分享接收 Documents 中的 ODT 文件表征（2026-12-08）
+
+独立 UIKit 发送应用将原件放在系统「文件」可见的 Documents 目录，仅注册 `org.oasis-open.opendocument.text` 文件表征，声明可原位打开和协调读取。在 iOS 18.1 的 iPhone 16 Pro 与 iPad Pro M4 模拟器，从系统分享面板选中 SeaReader。两端均使用 `2406cbc` 的正式 Release 源码，仅为模拟器签署 App Group；扩展确认接收，主应用各入库一本并显示英文开篇。两个书库副本均与原件逐字节一致，SHA-256 为 `3e0f24b157b84ca959de4d5578044cb28f22b3162eba9c132964b573e3d4140b`。
+
+这补齐了发送应用从可公开给「文件」的目录提供 ODT 文件表征的场景。此前发送应用仅从私有临时目录提供的文件表征仍有失败记录，实体签名设备仍待验收。
