@@ -2387,3 +2387,9 @@ Release lint 和归档校验通过。临时 SDK、镜像、签名、样书和模
 在 `04d8f38` 工作副本逐台运行 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 Release `MobileSourceTests`。同一个本地 HTTP 服务提供普通 RSS 与故障样本，两端各 20／20、零跳过，补齐此前 26.4 中依赖 HTTP 样本的 8 项。服务先发送 131,072 字节的 EPUB 前缀。正确的 206 可续传并恢复原文件，错误的 206 会被拒绝并清除前缀，ETag 变化时以完整的 200 响应替换旧前缀。
 
 两台设备各自结束后删除，测试构建、样书和服务已清理。复跑用该节的 `MobileSourceTests` 命令。[书源故障样本](README.md#书源故障样本)
+
+### RD-03 iOS／iPadOS 26.4 暂缓熄屏设置（2026-12-09）
+
+在 `c764e97` 工作副本构建 Release，使用 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 模拟器。经系统文件入口导入英文 EPUB，核对样书 SHA-256。两端从原生阅读器的「排版」面板核对「暂缓熄屏（最多 10 分钟）」默认关闭，开启后退出进程，冷启动重开读取到开启状态，再实际关闭，共 2／2。设备上的可执行文件 SHA-256 均为 `db9cbc520a64a71ffe465de340de5dd2f716965a560e75d53cedf9863194f63d`。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --reading-display-only`。临时构建和模拟器已清理。实体设备的实际熄屏时间及前后台切换仍待验收。
