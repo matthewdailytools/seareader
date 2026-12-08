@@ -2319,3 +2319,16 @@ iOS 未签名 IPA SHA-256 为 `9e0f396929a05c8d356cf294b86dae9ef195fe84cad416547
 | 阿拉伯文 | 17／17（RTL） | 14／14（RTL） |
 
 复跑命令为 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle <AAB> --cold-only`。临时 SDK、镜像、拆分包、签名、样书及模拟器已清理。正式签名安装和实体设备仍待验收。
+
+### Apple 书源修复版六语种阅读回归（2026-12-09）
+
+在 `cadebcf` 工作副本构建 Release，Apple 生产源码与书源修复提交 `d09d0f6` 一致。在 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）上，各 12／12 通过。两台设备均逐本用系统文件入口导入并校验 SHA-256，核对开篇、第二章、返回原位、末页及结束进程后的续读。安装的模拟器可执行文件 SHA-256 均为 `57b14840c43dde179fb783caed571ead2ded776fb44cf0ccdd7e8865b658b577`。
+
+| 专项 | iPhone 冷启动页码 | iPad 冷启动页码 |
+| --- | --- | --- |
+| 繁体 Big5 TXT | 16／16，歸帆 | 9–10／10，歸帆 |
+| 日文右起竖排 EPUB | 16／16，原书第 23 页 | 7–8／8，原书第 23 页 |
+| 阿拉伯文 RTL TXT | 20／20 | 9–10／10 |
+| 阿拉伯文 RTL EPUB | 16／16 | 7–8／8 |
+
+iPhone 英语和 iPad 日语界面还各通过 TXT／EPUB 的触屏选字、高亮保存、重开、删除及再次重开，共 4／4。临时模拟器、样书与构建已清理。复跑命令为 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。
