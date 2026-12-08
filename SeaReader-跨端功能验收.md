@@ -2015,3 +2015,9 @@ iOS 18.1 iPhone 16 Pro 随后以同一产品代码补跑仅含 EPUB 连续滚动
 在隔离的 Android 15 Pixel 6 模拟器安装 Release APK `19f554a719fb28278081928a040520984591d9a85950768a48863afd42be8e8f`，测试签名不改变包内文件。经系统文件选择器导入[英文 EPUB](native/tests/FormatFeed/epub-exchange/en.epub)，保留尚未打开的初始状态，再从「设置 → 阅读数据交换」打开系统文件选择器并选中 [iOS 导出的 Windows v1 JSON](native/tests/FormatFeed/epub-exchange/from-ios.json)。
 
 两次预览都匹配 1 本，缺少原书及无法定位均为 0。第一次取消，书库中的阅读位置、书签和原书 SHA-256 与导入前一致。第二次确认，在显示成功提示后强制停止应用，SQLite 已保留阅读位置与唯一书签，均为应用内部页索引 7、原文偏移 339。冷启动从书库打开原书，原生读区显示第二章的「English closing marker.」。原书 SHA-256 始终为 `0365bbe91b0154f1b0bf8337405c1ef7f055311d792dacee1fbf8bdf3423a735`。临时设备、签名和数据库副本随测试清理。
+
+自动复验在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 上均通过，书库中保存的页索引和原文偏移一致。将 `SEAREADER_RELEASE_APK` 指向待测未签名 APK 即可复跑。脚本用模拟器的测试权限只读核对 Release 书库。
+
+```bash
+scripts/with-scratch.sh python3 -B native/tests/verify_android_multilingual.py --epub-system-exchange-only --device both --apk "$SEAREADER_RELEASE_APK"
+```

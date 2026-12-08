@@ -11,6 +11,7 @@ import platform
 import re
 import shutil
 import socket
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -293,6 +294,86 @@ class AndroidUI:
             self.shell("input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(current)))
         self.shell("input", "text", page)
         self.button("Go", "前往")
+
+
+def verify_epub_system_exchange(adb, work):
+    ui = AndroidUI(adb)
+    run(*adb, "root", timeout=15)
+    run(*adb, "wait-for-device", timeout=30)
+    if not ui.shell("id").startswith("uid=0"):
+        raise RuntimeError("The isolated emulator must support reading the Release database")
+    fixtures = ROOT / "native/tests/FormatFeed/epub-exchange"
+    book = fixtures / "en.epub"
+    digest = hashlib.sha256(book.read_bytes()).hexdigest()
+    ui.import_book(book)
+
+    def snapshot(phase):
+        directory = work / f"exchange-{adb[-1]}-{phase}"
+        directory.mkdir()
+        app_data = f"/data/user/0/{APP}"
+        database = "library.db"
+        run(*adb, "pull", f"{app_data}/databases/{database}", str(directory / database),
+            stdout=subprocess.DEVNULL)
+        wal = f"{app_data}/databases/{database}-wal"
+        if subprocess.run([*adb, "shell", "test", "-f", wal], timeout=10).returncode == 0:
+            run(*adb, "pull", wal, str(directory / f"{database}-wal"), stdout=subprocess.DEVNULL)
+        with sqlite3.connect(directory / database) as connection:
+            position, = connection.execute("SELECT id, opened, page, source_offset FROM books")
+            marks = connection.execute("SELECT book_id, page, source_offset FROM page_marks").fetchall()
+        if position[0] != digest or ui.shell("sha256sum", f"{app_data}/files/books/{digest}").split()[0] != digest:
+            raise RuntimeError("The imported EPUB differs from the original")
+        return position, marks
+
+    initial = snapshot("initial")
+    if initial != ((digest, 0, 0, None), []):
+        raise RuntimeError(f"The fixture must start without reading data: {initial}")
+    filename = "from-ios.json"
+    run(*adb, "push", str(fixtures / filename), f"/sdcard/Download/{filename}", stdout=subprocess.DEVNULL)
+
+    def show_preview():
+        ui.shell("am", "force-stop", APP)
+        ui.launch()
+        ui.button("Settings", "设置")
+        ui.button("Reading Data Transfer", "阅读数据交换")
+        ui.button("Import Reading Data", "导入阅读数据")
+
+        def is_document(node):
+            return node.get("package") != APP and filename in ui.labels(node)
+
+        item = ui.wait_for(lambda node: is_document(node) or
+                           any(label in ("Show roots", "Open navigation drawer") for label in ui.labels(node)))
+        if not is_document(item):
+            ui.tap(item)
+            ui.button("Downloads", "下载")
+
+        def document_row(nodes):
+            for node in reversed(nodes):
+                if node.get("clickable") == "true" and any(is_document(child) for child in node.iter("node")):
+                    return node
+            return next((node for node in nodes if is_document(node)), None)
+
+        ui.tap(ui.wait_for_match(document_row))
+        ui.exact("Matched books: 1 · Missing originals: 0 · Unmapped locations: 0 · Reading days: 0.",
+                 "匹配 1 本，缺少原书 0 本，无法定位 0 条，文件含 0 天阅读统计。")
+
+    show_preview()
+    ui.button("Cancel", "取消")
+    if snapshot("cancel") != initial:
+        raise RuntimeError("Cancel changed the reading position or bookmarks")
+    show_preview()
+    ui.button("Merge on This Device", "合并到本机")
+    ui.exact("Reading data merged.", "已合并阅读数据。")
+    ui.button("OK", "好")
+    ui.shell("am", "force-stop", APP)
+    (_, opened, page, offset), marks = snapshot("merged")
+    if opened <= 0 or page <= 0 or offset is None or marks != [(digest, page, offset)]:
+        raise RuntimeError(f"Expected a matching EPUB reading position and bookmark: {page}, {offset}, {marks}")
+    ui.launch()
+    ui.button("Library", "书库")
+    ui.open_book("Harbor Reading Log", "EPUB")
+    ui.wait_for(lambda node: node.get("package") == APP and
+                any("English closing marker." in label for label in ui.labels(node)))
+    print(f"PASS: iOS EPUB system exchange cancel, merge and cold reopen, page {page}, offset {offset}", flush=True)
 
 
 def verify_large_txt_import(adb, work, *, single_line=False):
@@ -796,7 +877,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
                    split_archive=None, upgrade_to_splits=False, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
-                   kindlegen_port=None):
+                   kindlegen_port=None, epub_system_exchange_only=False):
     device, version, _ = PROFILES[key]
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
     avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
@@ -830,6 +911,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
+            if epub_system_exchange_only:
+                verify_epub_system_exchange(adb, work)
+                return
             if system_split_assets is not None:
                 verify_system_split(adb, system_split_assets)
                 return
@@ -1027,6 +1111,8 @@ def main():
     modes.add_argument("--native-only", action="store_true", help="Run the general native instrumentation suite")
     modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
     modes.add_argument("--flow-defaults-only", action="store_true", help="Verify imported EPUB and TXT reading mode defaults")
+    modes.add_argument("--epub-system-exchange-only", action="store_true",
+                       help="Import iOS EPUB reading data through Files and verify cancel, merge and cold reopen")
     modes.add_argument("--cross-page-txt-exchange-dir", type=Path,
                        help="Write cross-page TXT exchange fixtures from a single Android device profile")
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
@@ -1132,7 +1218,8 @@ def main():
                            download_port=args.download_fixture_port,
                            cross_page_directory=args.cross_page_txt_exchange_dir,
                            cross_page_return=args.cross_page_txt_return,
-                           kindlegen_port=args.kindlegen_fixture_port)
+                           kindlegen_port=args.kindlegen_fixture_port,
+                           epub_system_exchange_only=args.epub_system_exchange_only)
 
 
 if __name__ == "__main__":
