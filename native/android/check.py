@@ -86,6 +86,10 @@ def main(tasks):
         shutil.copytree(project / name, android / name)
     shutil.copytree(project.parent / "SeaReader.Native" / "Assets",
                     native / "SeaReader.Native" / "Assets")
+    if not package_release:
+        generator = project.parent / "tests/FormatFeed/mobile_fixtures.py"
+        subprocess.run([sys.executable, "-B", str(generator), "--native-root", str(native)],
+                       check=True)
     gradle = android / ("gradlew.bat" if os.name == "nt" else "gradlew")
     os.chdir(android)
     if package_release:

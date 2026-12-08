@@ -1,4 +1,5 @@
 """Stage the existing Windows test books for the native mobile test bundles."""
+import argparse
 from base64 import encodebytes
 from io import BytesIO
 from pathlib import Path
@@ -11,7 +12,9 @@ from fixtures import (
     measured_vertical_epub, odt_book, pdf_book, print_replica_book, text_book, write_fixture, xhtml_document,
 )
 
-native = Path(__file__).resolve().parents[2]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--native-root", type=Path, required=True)
+native = parser.parse_args().native_root
 ios = native / "ios" / "Tests" / "Fixtures"
 android = native / "android" / "app" / "src" / "androidTest" / "assets"
 

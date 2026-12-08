@@ -15,21 +15,18 @@ Windows 11 x64 原生阅读器。[下载最新未签名便携版](https://github
 - [iOS 与 iPadOS](native/ios/project.yml) 使用 SwiftUI、UIKit 和 PDFKit，共用 macOS 的文档解析。需要 Xcode、XcodeGen 和 iOS 18 以上的运行目标。
 - [Android](native/android/settings.gradle.kts) 使用 Kotlin、Android Views、SQLite 和 PdfRenderer。需要 JDK 17 或兼容的 Android Studio JBR、Android SDK 35 和 API 26 以上的运行目标。
 
-从仓库根目录生成 Windows 和移动端共用的测试书，再执行各平台测试。iOS 命令中的目标设备必须已安装在本机，Android 命令需要启动模拟器或连接设备。
+从仓库根目录执行。两端检查脚本在临时目录生成测试书。iOS 命令中的目标设备必须已安装在本机，Android 命令需要启动模拟器或连接设备。
 
 ```sh
-python3 -B native/tests/FormatFeed/mobile_fixtures.py
-scripts/with-scratch.sh sh -c 'cd native/ios && xcodegen generate &&
-  xcodebuild -scheme SeaReader -derivedDataPath "$SEAREADER_SCRATCH/DerivedData" \
-  -destination "platform=iOS Simulator,name=iPhone 16 Pro,OS=18.1" test'
+native/ios/check.sh -destination "platform=iOS Simulator,name=iPhone 16 Pro,OS=18.1"
 python3 -B native/android/check.py :app:installDebug :app:installDebugAndroidTest
 adb shell am instrument -w \
   com.matthewdailytools.seareader.test/com.matthewdailytools.seareader.LibraryTestRunner
 ```
 
-复验 iOS 原生 XCTest 的 Release 构建时，在上面的 `xcodebuild` 命令加上 `-configuration Release ENABLE_TESTABILITY=YES`，让测试 target 能通过 `@testable import SeaReader` 读取应用模块。
+复验 iOS 原生 XCTest 的 Release 构建时，给检查脚本追加 `-configuration Release ENABLE_TESTABILITY=YES`，让测试 target 能通过 `@testable import SeaReader` 读取应用模块。
 
-复验 Android Release 时，从 `native/android` 执行 `./gradlew -PseaReaderTestBuildType=release :app:assembleRelease :app:assembleReleaseAndroidTest`。用同一份测试证书签署两份 APK，再安装并运行上述仪器测试命令。测试包须与目标 APK 使用相同构建类型，才能调用该构建类型下的 Kotlin 方法。
+Android Release 仪器测试使用下文的验收脚本，或在 `scripts/with-scratch.sh` 管理的临时工程中运行 Gradle 的 `:app:assembleRelease :app:assembleReleaseAndroidTest`，加上 `-PseaReaderTestBuildType=release`。需要手动安装时，用同一份测试证书签署两份 APK。测试包与目标 APK 使用相同构建类型。
 
 在 Mac 上从仓库根目录运行 `python3 -B native/tests/verify_apple_multilingual.py`，可复跑 iPhone 和 iPad 的 Release 多语言界面验收。默认使用 iOS 18.1 模拟器，可用 `--device iphone` 或 `--device ipad` 单独运行，或用 `--runtime` 指定已安装的系统运行时。可重复传入 `--runtime`，用同一构建依次测试多个系统版本。脚本用系统文件入口导入十二份 TXT／EPUB，逐本核对字节、翻页和返回原位，再从末页结束进程，核对冷重开恢复同一末页及末段原文。另在 iPhone 英语和 iPad 日语界面核对 TXT／EPUB 的触屏选字、高亮及删除，可用 `--highlights-only` 单独复跑。用 `--search-only` 可复跑日文竖排 EPUB 与阿拉伯文 TXT／EPUB 的原文查找、旋转及返回原位。结束后清理临时模拟器和构建目录。
 
@@ -70,7 +67,7 @@ iOS 脚本用 `project.yml` 在临时目录生成工程，构建 arm64 Release�
 
 Android 脚本在临时目录构建 Release APK、AAB 并运行 lint。通过后将两个未签名包和 SHA-256 校验清单一同发布到 `release/android/` 下的哈希目录。真机安装和分发需要对应签名。
 
-默认测试使用仓库附带及本地生成的样本，包括 Android 实际导出的 PDF 选区高亮。需要真实 KindleGen 样本的额外用例在缺少样本时跳过。可把共用的 KindleGen 样本放入 `native/android/app/src/androidTest/assets/`，再重新运行 `mobile_fixtures.py`，为 iOS 测试补齐相应样本。 如需在 Android 回读 iOS 的 PDF 高亮测试导出，可在执行 `xcodebuild` 时设置 `TEST_RUNNER_SEAREADER_KEEP_PDF_EXCHANGE_FIXTURE=1`，在模拟器应用缓存中取得各标注样式的 JSON。
+默认测试使用仓库附带及本地生成的样本，包括 Android 实际导出的 PDF 选区高亮。需要真实 KindleGen 样本的额外用例在缺少样本时跳过。可把共用的 KindleGen 样本放入 `native/android/app/src/androidTest/assets/`，运行 `native/ios/check.sh` 时会在临时测试工程中补齐相应样本。 如需在 Android 回读 iOS 的 PDF 高亮测试导出，可在执行 `xcodebuild` 时设置 `TEST_RUNNER_SEAREADER_KEEP_PDF_EXCHANGE_FIXTURE=1`，在模拟器应用缓存中取得各标注样式的 JSON。
 
 当前工程覆盖文件导入、书库、基础阅读与续读，以及 RSS／OPDS 订阅、下载预览和独立入库。iOS 测试复用 TXT、EPUB、PDF、FB2／ZIP、HTML、DOCX、ODT、CBZ 和 AZW4 样本；Android 已接入 TXT、PDF、基础横排 EPUB、FB2／ZIP、HTML、DOCX、ODT、CBZ、无 DRM 的旧版 MOBI／AZW／PRC、AZW3／KF8 重排正文和 AZW4 Print Replica。解析样本通过只证明相应格式可识别和读取。各端的排版、手势、高级格式、书源下载和数据交换仍按跨端功能清单逐项验证。
 
@@ -147,7 +144,7 @@ native/macos/build-macos.sh package
 scripts/with-scratch.sh sh -c 'python3 -B native/tests/FormatFeed/multilingual_fixtures.py "$SEAREADER_SCRATCH/books"'
 ```
 
-iOS 打包和 macOS 冒烟测试会自动使用包装器。Windows 打包会把 .NET 中间产物写进单次发布专用的临时目录。移动端验收脚本管理各自的构建和模拟器目录。
+iOS 打包和 XCTest、macOS 打包和冒烟测试会自动使用包装器。Windows 打包会把 .NET 中间产物写进单次发布专用的临时目录。移动端验收脚本管理各自的构建和模拟器目录。
 
 Android 日常检查使用 `python3 -B native/android/check.py`，默认编译 Debug 版，也接受其他 Gradle 任务，例如 `python3 -B native/android/check.py :app:lintDebug`。脚本在临时目录复制构建所需的源码和样书，Gradle 项目缓存、Kotlin 会话数据和构建产物随临时副本一起清除。Windows 上将 `python3` 换为 `python`。需要留下 APK、AAB 或报告时，请使用发布流程。
 

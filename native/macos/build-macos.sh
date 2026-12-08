@@ -11,14 +11,19 @@ case "${1:-package}" in
     *) printf 'Usage: %s [debug|package]\n' "$0" >&2; exit 2 ;;
 esac
 
+if [[ -z "${SEAREADER_SCRATCH:-}" ]]; then
+    exec "$root/scripts/with-scratch.sh" "$project/build-macos.sh" "$@"
+fi
+
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 staging="$(mktemp -d "$output/.package.XXXXXXXX")"
-trap 'rm -rf "$staging"' EXIT
+build=""
+trap 'rm -rf -- "$staging" ${build:+"$build"}' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-build="$staging/Build"
+build="$(mktemp -d "$SEAREADER_SCRATCH/macos-build.XXXXXXXX")"
 
 if [[ "${1:-package}" == debug ]]; then
     xcodebuild -project "$project/SeaReader.xcodeproj" -scheme SeaReader \

@@ -443,11 +443,9 @@ def main():
             samples = [fixtures / name for name in ("ja-mixed-default.epub", "ja-mixed-vertical-first.epub", "ja-vertical.epub", "ja-vertical-lr-ltr.epub",
                                                      "ja-vertical-rl-ltr.epub", "ar-rtl.epub", "en.txt")]
         if args.mode == "study-cards":
-            generator = work / "native/tests/FormatFeed"
-            generator.mkdir(parents=True)
-            for name in ("mobile_fixtures.py", "fixtures.py"):
-                shutil.copy2(ROOT / "native/tests/FormatFeed" / name, generator)
-            subprocess.run([sys.executable, "-B", str(generator / "mobile_fixtures.py")], check=True)
+            generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
+            subprocess.run([sys.executable, "-B", str(generator), "--native-root", str(work / "native")],
+                           check=True)
             samples = [ios / "Tests/Fixtures" / f"mobile-epub-glossary-{layout}.epub"
                        for layout in ("vertical", "fixed")]
         if args.mode == "directory":

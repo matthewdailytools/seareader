@@ -1060,11 +1060,8 @@ def main():
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
         if args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only:
-            generator = work / "native/tests/FormatFeed"
-            generator.mkdir(parents=True)
-            for name in ("mobile_fixtures.py", "fixtures.py"):
-                shutil.copy2(ROOT / "native/tests/FormatFeed" / name, generator)
-            run(sys.executable, "-B", str(generator / "mobile_fixtures.py"))
+            generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
+            run(sys.executable, "-B", str(generator), "--native-root", str(work / "native"))
             if args.study_cards_only:
                 study_assets = android / "app/src/androidTest/assets"
         command = [str(android / "gradlew"), "--console=plain", "-PseaReaderTestBuildType=release",
