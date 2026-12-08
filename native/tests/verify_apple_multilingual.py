@@ -286,7 +286,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "system-theme":
         sim("ui", device, "appearance", "light")
     import_samples(device, app, samples)
-    if mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange"):
+    if mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold"):
         sim("install", device, str(work / "ExchangeFixtures.app"))
         sim("launch", device, FIXTURE_BUNDLE_ID)
         documents = Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents"
@@ -325,6 +325,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "stored-epub-flow": "testStoredEPUBFlowControlsNativeReader",
         "epub-default": "testEPUBDefaultControlsNativeReader",
         "shared-exchange": "testReadingDataThroughSystemShare",
+        "shared-exchange-cold": "testReadingDataThroughSystemShareThenTerminate",
         "epub-exchange": "testEPUBDefaultThroughSystemExchange",
         "epub-export": "testEPUBDefaultThroughSystemExport",
         "epub-roundtrip": "testEPUBDefaultThroughSystemRoundTrip",
@@ -337,7 +338,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None)
     output = log.read_text()
-    if mode == "shared-exchange":
+    if mode in ("shared-exchange", "shared-exchange-cold"):
         if "APPLE_READING_DATA_SYSTEM_SHARE_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the native share-and-merge flow")
         container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
@@ -509,7 +510,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "txt-default", "reading-display", "system-split"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "txt-default", "reading-display", "system-split"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()
@@ -530,7 +531,7 @@ def main():
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("appearance", "system-theme", "system-split"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
-        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "reading-display"):
+        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "reading-display"):
             samples = [fixtures / "en.epub"]
         if args.mode == "txt-default":
             samples = [fixtures / "en.txt"]
@@ -608,10 +609,10 @@ def main():
             shutil.copytree(ios / "UITests", previous_ios / "UITests")
             print(f"Previous iOS source {ref}", flush=True)
             previous = build_for_testing(previous_ios, work, "previous")
-        if args.mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange"):
+        if args.mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold"):
             build_exchange_fixture_provider(work)
         app, test_plan = build_for_testing(ios, work, "current")
-        if args.mode == "shared-exchange":
+        if args.mode in ("shared-exchange", "shared-exchange-cold"):
             entitlements = ios / "Shared/AppGroup.entitlements"
             extension, = (app / "PlugIns").glob("*.appex")
             for bundle in (extension, app):

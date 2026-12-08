@@ -431,6 +431,14 @@ final class MultilingualReadingTests: XCTestCase {
     }
 
     func testReadingDataThroughSystemShare() throws {
+        try verifyReadingDataThroughSystemShare()
+    }
+
+    func testReadingDataThroughSystemShareThenTerminate() throws {
+        try verifyReadingDataThroughSystemShare(terminateAfterMerge: true)
+    }
+
+    private func verifyReadingDataThroughSystemShare(terminateAfterMerge: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
@@ -491,7 +499,14 @@ final class MultilingualReadingTests: XCTestCase {
         tap(sharedFile)
         tap(app.buttons["合并到本机"].firstMatch)
         XCTAssertTrue(app.alerts.staticTexts["已合并阅读数据。"].firstMatch.waitForExistence(timeout: 15))
-        tap(app.alerts.buttons["好"].firstMatch)
+        if terminateAfterMerge {
+            app.terminate()
+            app.launch()
+            tap(app.buttons["设置"].firstMatch)
+            tap(app.buttons["阅读数据交换"].firstMatch)
+        } else {
+            tap(app.alerts.buttons["好"].firstMatch)
+        }
         XCTAssertFalse(sharedFile.exists)
         let settingsBack = app.navigationBars.buttons["设置"].firstMatch
         if settingsBack.exists { settingsBack.tap() }

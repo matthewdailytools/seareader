@@ -2174,3 +2174,9 @@ iPhone 16 Pro 的 iOS 18.1 Release 模拟器运行 `MobileLibraryTests` 中的 `
 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 模拟器各通过一次 Release 端到端流程。独立 UIKit 发送应用从自己的 Documents 目录，仅以 `public.json` 文件表征打开系统分享面板。两端均选择 SeaReader，看到扩展的接收成功提示，在主应用中打开已共享文件。取消后仍可重新打开，确认合并后共享副本移除。随后打开英文 EPUB，排版面板显示连续滚动；按 Home 切到后台，主机从两台设备的偏好文件读出同一 EPUB 布局。首次用立即终止进程替代后台操作时，主机读盘验证失败。正式签名实体设备和立即强制终止后的持久化仍待验收。
 
 复跑命令为 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-only`。两端安装的 Release 可执行文件 SHA-256 均为 `7406a6b5d93493062a753706be26c71d05fd1763ad6cb1c93cdbe059bfb4c08b`，模拟器使用临时 App Group 签名。发送应用、模拟器、构建中间文件及 XCTest 结果包已自动清理。
+
+#### 合并确认后立即结束进程（2026-12-08）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 Release 模拟器各通过一次。XCUITest 从系统分享面板导入 Windows v1 JSON，等「已合并阅读数据」出现后，不点「好」也不先切后台，立即结束 SeaReader 进程并重新启动。两端重开后共享副本已移除，打开英文 EPUB 时排版面板仍显示「连续滚动」。随后正常进入后台，主机也从两个偏好文件读出该设置。此前只在终止后读取偏好文件的尝试未通过，本次直接验证了应用重开后的结果。模拟器可执行文件 SHA-256 均为 `03322a67832f8b5d4b4224cf51bd7d8ed535940a8c2138d5f146ad9f92a7c2cd`。
+
+可用 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-cold-only` 复跑。临时模拟器、发送应用及构建和测试结果包已自动清理。正式签名真机与确认消息出现前的强制终止仍待验证。
