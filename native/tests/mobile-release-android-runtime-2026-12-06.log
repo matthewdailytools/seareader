@@ -1322,3 +1322,9 @@ UPDATE PASS zh-hant-big5.txt 20 / 20 → 20 / 20 ending=繁體中文舊編碼終
 UPDATE PASS ja-vertical.epub 16 / 16 → 16 / 16 ending=日本語の読み終わり。
 UPDATE PASS ar-rtl.txt 25 / 25 → 25 / 25 ending=خاتمة سجل الميناء.
 Exit 0. Temporary emulator, test-signed artifacts and build removed.
+
+2026-12-08 Android Release ODT-only external system sharing
+Test-signed receiver used the unchanged Release APK payload 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9.
+The independent sender used ACTION_SEND and application/vnd.oasis.opendocument.text with a read-granted content URI and the native chooser.
+Android 8.0 Pixel 2 and Android 14 Pixel Tablet: shelf contained one private ODT. Same SHA-256 as the shared Apple test book: 3e0f24b157b84ca959de4d5578044cb28f22b3162eba9c132964b573e3d4140b.
+Both displayed the original opening after force-stopping the reader and uninstalling the sender. Native software simulators only. Temporary emulator, signing key and test APKs removed.

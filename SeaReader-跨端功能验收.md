@@ -1911,3 +1911,7 @@ Pixel 6 隔离模拟器的实际内存页大小为 16,384 字节。当前 Releas
 #### Apple ODT 系统分享面板实测（2026-12-08）
 
 用含 ODT 类型修复的 `bdade64` Release，在 iPhone 16 Pro（iOS 18.1）和 iPad Pro 11 英寸 M4（iPadOS 26.4）模拟器上，从独立 UIKit 发送应用调用系统分享面板。发送端仅声明 `org.oasis-open.opendocument.text`。提供字节表征时，两端均显示 SeaReader 分享目标，扩展确认完成，主应用导入一册 ODT 并显示英文开篇，入库文件与原件逐字节一致。仅提供文件表征时，两端也都显示并启动扩展，但系统提供器返回无法载入 ODT 表征。将源文件移到发送端可写目录及在临时构建中尝试回退到字节读取，仍复现。此轮已验收字节表征，文件表征和正式签名真机仍待核验。[Apple Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+#### Android ODT 系统分享及发送端移除后冷启动（2026-12-08）
+
+Android 8.0 Pixel 2 和 Android 14 Pixel Tablet 的 Release 模拟器由独立应用以 `application/vnd.oasis.opendocument.text` 发送只读授权的内容 URI，经系统分享入口交给 SeaReader。两台设备均生成一份私有 ODT 副本，SHA-256 和发送原件一致。停止 SeaReader 并卸载发送应用后，从书库打开仍显示英文开篇。本轮复用与 Apple ODT 分享相同的样书，验收通过的是 Android 的内容 URI 路径。Android 实体设备仍待测。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
