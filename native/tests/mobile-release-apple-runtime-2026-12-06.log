@@ -2042,3 +2042,11 @@ iPhone 16 Pro and iPad Pro 11-inch (M4) each verified accessibility-extra-extra-
 Big5 TXT final/restored iPhone 19 / 19, iPad 11 / 11. Japanese vertical EPUB iPhone 16 / 16, iPad 7–8 / 8; both original folio 23.
 Arabic RTL TXT iPhone 24 / 24, iPad 11 / 11. Arabic RTL EPUB iPhone 20 / 20, iPad 7–8 / 8.
 Exit 0. Temporary build and both simulators removed.
+
+2026-12-08 iPadOS 26.4 native Release install-over multilingual reading positions
+python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref e922a87
+Previous source e922a87698b9c20c511672aede42161b4d9ff8eb. Replacement source 33450d3.
+iPad Pro 11-inch (M4): old app imported all three books via system file URLs with matching SHA-256. The three saved source anchors survived in-place installation.
+Replacement executable SHA-256 2f6ad8c950b2962547dc44d1a26723e9ed6e4b60424cd9de7b52e2ba3c3896af.
+Final folios and text before and after matched: Big5 TXT 9–10 / 10, Japanese vertical EPUB 7–8 / 8 (printed 23), Arabic RTL TXT 9–10 / 10.
+Exit 0. Temporary simulator and both builds removed.
