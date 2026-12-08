@@ -940,31 +940,43 @@ final class MobileLayoutTests: XCTestCase {
         }
         let expected = "rgb(163, 55, 84)"
         let deadline = ContinuousClock.now + .seconds(12)
+        var lastResult = "the publication view was not attached"
         while ContinuousClock.now < deadline {
-            if let web = publicationView(in: controller.view), web.url != nil, !web.isLoading,
-               let color = try? await web.callAsyncJavaScript(
-                "return getComputedStyle(document.querySelector('.fixed-square')).backgroundColor",
-                contentWorld: .defaultClient
-               ) as? String, color == expected {
-                XCTAssertEqual(web.url?.host, "book")
-                let surface = try XCTUnwrap(web.superview?.superview as? NativePublicationPage.PublicationScrollView)
-                var reported: Double?
-                surface.onZoomChanged = { reported = $0 }
-                surface.setZoomScale(1.75, animated: false)
-                XCTAssertEqual(surface.zoomScale, 1.75, accuracy: 0.001)
-                XCTAssertEqual(reported, 1.75)
-                XCTAssertGreaterThan(surface.contentSize.width, surface.bounds.width)
-                surface.sync(geometry: nil, zoom: 0.5)
-                XCTAssertEqual(surface.zoomScale, 0.5, accuracy: 0.001)
-                XCTAssertGreaterThan(surface.contentInset.left, 0)
-                surface.sync(geometry: nil, zoom: 1)
-                XCTAssertEqual(surface.zoomScale, 1, accuracy: 0.001)
-                XCTAssertEqual(web.url, NativePublicationPage.resourceURL(book.chapters[0].id))
-                return
+            if let web = publicationView(in: controller.view) {
+                lastResult = "URL: \(web.url?.absoluteString ?? "none"), loading: \(web.isLoading)"
+                var color: String?
+                if web.url != nil, !web.isLoading {
+                    do {
+                        color = try await web.callAsyncJavaScript("""
+                            const square = document.querySelector('.fixed-square');
+                            return square ? getComputedStyle(square).backgroundColor : 'missing .fixed-square';
+                            """, contentWorld: .defaultClient) as? String
+                        lastResult += ", background: \(color ?? "no result")"
+                    } catch {
+                        lastResult += ", WebKit error: \(error)"
+                    }
+                }
+                if color == expected {
+                    XCTAssertEqual(web.url?.host, "book")
+                    let surface = try XCTUnwrap(web.superview?.superview as? NativePublicationPage.PublicationScrollView)
+                    var reported: Double?
+                    surface.onZoomChanged = { reported = $0 }
+                    surface.setZoomScale(1.75, animated: false)
+                    XCTAssertEqual(surface.zoomScale, 1.75, accuracy: 0.001)
+                    XCTAssertEqual(reported, 1.75)
+                    XCTAssertGreaterThan(surface.contentSize.width, surface.bounds.width)
+                    surface.sync(geometry: nil, zoom: 0.5)
+                    XCTAssertEqual(surface.zoomScale, 0.5, accuracy: 0.001)
+                    XCTAssertGreaterThan(surface.contentInset.left, 0)
+                    surface.sync(geometry: nil, zoom: 1)
+                    XCTAssertEqual(surface.zoomScale, 1, accuracy: 0.001)
+                    XCTAssertEqual(web.url, NativePublicationPage.resourceURL(book.chapters[0].id))
+                    return
+                }
             }
             try await Task.sleep(for: .milliseconds(100))
         }
-        XCTFail("Fixed publication did not render its packaged CSS")
+        XCTFail("Fixed publication did not render its packaged CSS: \(lastResult)")
     }
 
     func testContinuousFixedEPUBPanYieldsToBookAtPageEdges() {

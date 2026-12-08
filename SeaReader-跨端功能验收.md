@@ -2465,3 +2465,11 @@ iPadOS 26.4 再次出现选中文件后没有合并确认。这次系统已将 S
 iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 26.4 Release 模拟器各通过两组。独立发送应用经系统分享面板先交付有效 Windows v1 JSON，SeaReader 确认合并。随后分享截断的 JSON，两端均显示 JSON 错误、无合并入口，坏文件可单独删除。仅以文件 URL 分享 64 MiB 加 1 字节的 JSON 时，分享扩展显示上限提示。结束进程、重新进入阅读数据交换页后，收件箱中无超限副本。四组测试均核对原书字节、书库书目数量及先前导入的 EPUB 连续滚动设置。
 
 首次超限测试在确认拒绝后，因恢复前台时原设置面板状态变化而中止后续断言。复跑脚本改为冷启动后进入阅读数据交换页，两端完整通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，分别加 `--shared-exchange-invalid-only` 和 `--shared-exchange-oversized-only`。临时发送端、测试签名、模拟器、样书和构建已清理。
+
+### iOS／iPadOS 26.4 Release 原生 XCTest 全套（2026-12-09）
+
+以 `4e88cd8` 的应用源码运行 `SeaReaderTests`。新建 iPhone 16 Pro 与 iPad Pro 11 英寸（M4）模拟器，使用 Release 配置及本机 HTTP RSS 和下载故障样书服务。两端的 20 项书源测试均通过，覆盖断流续传、失败处理及预览入库。
+
+iPad 首轮共 157 项，154 项通过、3 项跳过。iPhone 首轮共 157 项，154 项通过、2 项跳过、1 项失败。唯一失败是固定版 EPUB 用例未在限时内观测到包内 CSS 的预期颜色。iPad 同项通过。为该断言补充页面 URL、加载状态、实际颜色和 WebKit 错误，便于区分资源未加载和样式错误。两端均跳过需额外样书的 Android 跨页 TXT 交换及 KindleGen hybrid 用例。iPad 另跳过仅适用于手机窄列的竖排绘制用例。
+
+iPhone 单独复跑全套，157 项中 155 项通过、2 项跳过、0 失败。固定版 EPUB 用例在 6.235 秒内核对 CSS 颜色，并验证缩放、居中及页面 URL。首轮现象未复现，原因尚未确认。复跑使用 README 本机 HTTP 测试命令，将范围改为 `-only-testing:SeaReaderTests`。三台临时模拟器、HTTP 服务、样书和构建目录均已清理。
