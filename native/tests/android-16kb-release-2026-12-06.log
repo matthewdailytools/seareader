@@ -59,3 +59,16 @@ INSTRUMENTATION_CODE: -1
 Sequence: standalone APK model download, offline standalone APK after process restart, and offline AAB split update.
 All arm64-v8a and x86_64 LOAD segments in OCR and translation libraries meet 16384 byte alignment. x86_64 static inspection only.
 Temporary SDK image, emulator, keys and intermediates removed.
+
+2026-12-08 current AAB cold reopen, Android 15 ARM64 Google APIs 16 KB runtime
+python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle release/android/81859e1d4990-5d9c040f9182/SeaReader-Android-unsigned.aab --bundletool <bundletool 1.17.2>
+AAB SHA-256 5d9c040f9182a34f26cfc2b4c3b0882a13ff4c7736f955dc504e2f76e0c5bb20. APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9.
+AAB requests PAGE_ALIGNMENT_16K; APK and extracted splits passed zipalign -c -P 16 4. Four ARM64/x86-64 OCR and translation library payloads matched across APK and AAB; all ELF LOAD segments had alignment 16384.
+Runtime page size 16384. Device-matched splits:
+base-master_2.apk e698985993b884177ac00e2c45514a4eeaf4c1c65af6d2c4ee35123f024bf37d
+base-arm64_v8a.apk 7ee7279b668854fa4a97141bfe1547809c3c62c8b97677bdbab3b9ffaeac1de2
+base-xxhdpi.apk 8e53d2f98d3611100d78b6d9bff5b0dddb86850e07591ef4675089f648c0ce87
+Instrumentation APK fell back from incremental to streamed installation successfully.
+12/12 system imports, opening text, final markers and cold restores after original-file removal passed.
+Final folios (TXT / EPUB): zh-hans 14 / 11, en 17 / 14, ko 14 / 11, zh-hant-big5 14 / 11, ja-vertical 14 / 14, ar-rtl 17 / 14.
+Missing-image preflight now checks system.img before compiling. Temporary SDK, emulator, build and signing key removed. Exit 0.

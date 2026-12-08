@@ -30,6 +30,12 @@ PROFILES = {
 }
 
 
+def system_image_package(profile):
+    _, version, flavor = PROFILES[profile]
+    abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
+    return f"system-images;{version};{flavor};{abi}"
+
+
 def run(*command, **options):
     return subprocess.run(command, check=True, **options)
 
@@ -791,12 +797,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    split_archive=None, upgrade_to_splits=False, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None):
-    device, version, flavor = PROFILES[key]
-    abi = "arm64-v8a" if platform.machine() in ("arm64", "aarch64") else "x86_64"
+    device, version, _ = PROFILES[key]
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
     avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
     run(str(avdmanager), "create", "avd", "--name", name, "--device", device,
-        "--package", f"system-images;{version};{flavor};{abi}",
+        "--package", system_image_package(key),
         input="no\n", text=True, env=env)
     config = Path(env["ANDROID_AVD_HOME"]) / f"{name}.avd/config.ini"
     config.write_text(re.sub(r"^disk.dataPartition.size\s*=.*$", "disk.dataPartition.size=2G",
@@ -1046,7 +1051,6 @@ def main():
     if args.cross_page_txt_exchange_dir:
         if args.device == "both":
             parser.error("--cross-page-txt-exchange-dir requires one device profile")
-        args.cross_page_txt_exchange_dir.mkdir(parents=True, exist_ok=True)
     if args.download_fixture_port is not None:
         if not args.native_only:
             parser.error("--download-fixture-port requires --native-only")
@@ -1057,6 +1061,14 @@ def main():
     selection = ("phone", "tablet") if args.device == "both" else [args.device]
     if args.system_split_only:
         selection = ["tablet"]
+
+    for device in selection:
+        package = system_image_package(device)
+        image = sdk.joinpath(*package.split(";"))
+        if not (image / "system.img").is_file():
+            parser.error(f"Missing Android system image for {device}: {package} in {sdk}")
+    if args.cross_page_txt_exchange_dir:
+        args.cross_page_txt_exchange_dir.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="seareader-android-multilingual-") as scratch:
         work = Path(scratch).resolve()

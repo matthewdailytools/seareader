@@ -1899,3 +1899,7 @@ iPad Pro 11 英寸 M4 的 26.4 模拟器先安装 `e922a87` 的 Release，从系
 ### SYS-02 Android 14 平板从整包 APK 覆盖到 AAB 拆分包（2026-12-08）
 
 Pixel Tablet 的 Android 14 Release 模拟器先安装旧整包 APK，从系统文件选择器导入并保存三本样书的末页，再删除下载原件并结束进程。使用同一临时签名覆盖安装新版 AAB 生成的基础、ARM64、xhdpi 三个拆分包，逐一核对设备侧哈希和 16 KB 对齐。重开书库后，繁体 Big5 TXT 和阿拉伯文 RTL TXT 均保持第 13–14／14 页，日文竖排 EPUB 保持第 10／10 页，三组末段原文均可见。Android 8.0 的整包覆盖安装回归也通过。两轮使用同版本 Release 候选，Google Play 正式签名分发和真实设备升级仍待验收。[AAB 实测日志](native/tests/mobile-release-android-aab-2026-12-06.log)
+
+### SYS-02／FMT-01 Android 15 ARM64 16 KB 拆分包多语言冷启动（2026-12-08）
+
+Pixel 6 隔离模拟器的实际内存页大小为 16,384 字节。当前 Release AAB 经 bundletool 生成基础、ARM64 和 xxhdpi 三个拆分包，安装后逐个核对设备侧 SHA-256。简体中文、英语、韩文、繁体 Big5、日文和阿拉伯文的 12 份 TXT／EPUB 全部通过系统导入、开篇、跳末页、移除下载原件、结束进程及从书库恢复末段。繁体 Big5 TXT 和日文竖排 EPUB 均恢复第 14／14 页；阿拉伯文 TXT 恢复第 17／17 页，EPUB 恢复第 14／14 页。APK 和 AAB 中 ARM64 与 x86-64 的 OCR／翻译库逐字节一致，ELF 装载段通过 16 KB 对齐检查，x86-64 本轮只做静态检查。实体设备仍待验收。[16 KB 实测日志](native/tests/android-16kb-release-2026-12-06.log)
