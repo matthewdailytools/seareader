@@ -104,6 +104,43 @@ final class MobileLibraryTests: XCTestCase {
         }
     }
 
+    func testSharedReadingDataCanBeParsedAndRemovedIndividually() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let inbox = root.appendingPathComponent("Shared Reading Data")
+        let source = root.appendingPathComponent("reading-data.json")
+        let data = WindowsReadingData(exportedAt: WindowsReadingData.exportDate(.now))
+        try data.encoded().write(to: source)
+        let result = try await ShareInbox.publish(in: inbox, named: [source.lastPathComponent, "invalid.json"]) { index, slot in
+            if index == 0 {
+                let provider = NSItemProvider()
+                provider.registerFileRepresentation(forTypeIdentifier: UTType.json.identifier,
+                                                    fileOptions: [], visibility: .all) { completion in
+                    completion(source, false, nil)
+                    return nil
+                }
+                let _: URL = try await withCheckedThrowingContinuation { continuation in
+                    BookImportCopy.stage(provider, in: slot) { continuation.resume(with: $0) }
+                }
+            } else {
+                try Data("{".utf8).write(to: slot.appendingPathComponent("invalid.json"))
+            }
+        }
+        XCTAssertEqual(result.saved, 2)
+        let batch = try XCTUnwrap(ShareInbox.batches(in: inbox).first)
+        let files = try ShareInbox.files(in: batch)
+        let valid = try XCTUnwrap(files.first)
+        let invalid = try XCTUnwrap(files.last)
+        XCTAssertEqual(try WindowsReadingData.read(valid).exportedAt, data.exportedAt)
+        XCTAssertThrowsError(try WindowsReadingData.read(invalid))
+        try ShareInbox.removeFile(valid)
+        XCTAssertEqual(try ShareInbox.files(in: batch), [invalid])
+        try ShareInbox.removeFile(invalid)
+        XCTAssertTrue(try ShareInbox.batches(in: inbox).isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+    }
+
     func testSharePublishesReadableFilesAndRejectsUnreadableOrOversizedAttachments() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -2,3 +2,5 @@
 "Done" = "Done";
 "File %d" = "File %d";
 "文件超过 512 MiB。" = "The file is larger than 512 MiB.";
+
+"Open Reading Data in SeaReader settings to review the shared file." = "Open Reading Data Transfer in SeaReader settings to review the shared file.";

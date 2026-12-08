@@ -8,6 +8,11 @@ enum ShareInbox {
             .appendingPathComponent("Shared Books", isDirectory: true)
     }
 
+    static var readingDataDirectory: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
+            .appendingPathComponent("Shared Reading Data", isDirectory: true)
+    }
+
     static func publish(in directory: URL, named names: [String],
                         copy: (Int, URL) async throws -> Void) async throws -> (saved: Int, failures: [String]) {
         try Task.checkCancellation()
@@ -53,6 +58,18 @@ enum ShareInbox {
         return try slots.sorted { $0.lastPathComponent < $1.lastPathComponent }.flatMap { slot in
             try fileManager.contentsOfDirectory(at: slot, includingPropertiesForKeys: [.isRegularFileKey])
                 .filter { try $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true }
+        }
+    }
+
+    static func removeFile(_ file: URL) throws {
+        let manager = FileManager.default
+        try manager.removeItem(at: file)
+        let slot = file.deletingLastPathComponent()
+        let batch = slot.deletingLastPathComponent()
+        for directory in [slot, batch] {
+            if (try? manager.contentsOfDirectory(atPath: directory.path).isEmpty) == true {
+                try? manager.removeItem(at: directory)
+            }
         }
     }
 }

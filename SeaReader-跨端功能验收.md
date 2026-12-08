@@ -2162,3 +2162,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 的隔离模拟器使用 Release 
 iOS／iPadOS 18.1 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 以 `51a02d0` 源码构建 Release，各导入一份英文 EPUB，再通过系统导出面板将阅读数据保存到临时应用的 Documents。iPhone 首轮测试在选择文件夹前查找保存按钮超时。将测试步骤改为先选目录、再点按保存后，iPhone 重跑通过。
 
 两份实际写出的文件都通过 macOS 共用的 Windows v1 解析器验证。导出的书籍标识与原 EPUB SHA-256 相同，默认 EPUB 布局均为 `scroll`。iPad JSON SHA-256 为 `a564891fafe89c52a9edf55eaafe3cb0213deabdc04bab37001183b334e42b27`，iPhone JSON 为 `cdc6fea81433c0a1ff1256582d4e098f67a862ca51f478e4846600d2949b8d09`。两端均通过阅读器切到单页后重开的回归。本轮覆盖系统导出和桌面解析，iOS 系统导入仍有文件提供器交接缺口。临时文件和设备已清理。
+
+### iOS／iPadOS 从分享面板接收阅读数据（2026-12-08）
+
+系统分享扩展识别 JSON 类型或带 `.json` 文件扩展名的附件，将其暂存在独立的阅读数据收件箱。系统文件选择器仍可使用。SeaReader 的「设置 → 阅读数据交换」列出共享文件，经现有 Windows v1 校验和匹配书目确认后，才会合并到本机。取消保留共享文件，成功合并清除已处理的单份副本。
+
+iPhone 16 Pro 的 iOS 18.1 Release 模拟器运行 `MobileLibraryTests` 中的 `testSharedReadingDataCanBeParsedAndRemovedIndividually` 和 `testSharePublishesReadableFilesAndRejectsUnreadableOrOversizedAttachments`，2／2 通过。测试用 JSON 类型的 `NSItemProvider` 提供真实文件，验证共享暂存、Windows v1 解析、截断 JSON 拒绝及逐份删除。普通 EPUB 分享回归验证暂存、入库，以及拒绝无法访问和超限的文件。arm64 未签名构建通过主应用和扩展结构、JSON 分享类型、三种界面语言及两个归档内文件一致性校验。IPA SHA-256 为 `e8a18ef407bb70cc0ab61ab6e5cf22980abc8e033a4250966e781b084e901e25`。系统分享面板到 App Group 的交接、应用内实际点按确认及签名真机仍待端到端验收。本次临时模拟器、构建和测试结果包已清理。

@@ -75,7 +75,7 @@ document_types = {
 }
 activation = share_extension["NSExtensionAttributes"]["NSExtensionActivationRule"]
 share_types = set(re.findall(r'UTI-CONFORMS-TO\s+"([^"]+)"', activation))
-if not document_types or not (document_types | {"public.file-url"}) <= share_types:
+if not document_types or not (document_types | {"public.file-url", "public.json"}) <= share_types:
     raise RuntimeError("Share activation rule does not cover the app's system document types")
 
 for locale in ("zh-Hans", "en", "ja"):

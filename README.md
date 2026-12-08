@@ -50,6 +50,8 @@ Android 可用 `--device tablet --system-split-only` 将日文竖排 EPUB 和阿
 
 Apple 可用 `python3 -B native/tests/verify_apple_multilingual.py --epub-exchange-only` 复跑 EPUB 默认布局的系统导入与导出。测试从独立临时应用选取两份 Windows v1 JSON，核对合并后的阅读行为和导出数据。`--epub-roundtrip-only` 会先用系统面板导出，再重启 SeaReader 并导入同一份 JSON。`--epub-export-only` 单独验证系统导出。
 
+iOS 和 iPadOS 也可从系统分享面板将阅读数据 JSON 发送给 SeaReader，再在「设置 → 阅读数据交换」打开共享文件，核对匹配书目后确认合并。取消时文件仍可稍后查看。
+
 Apple 可用 `python3 -B native/tests/verify_apple_multilingual.py --large-txt-import-only` 在 iPhone 和 iPad 模拟器复验约 14 MiB 的分行及单行 TXT。用例从系统文件入口导入样书，采样正文像素，记录点按书目后观测到正文和完整页数的耗时，再核对末页及冷启动续读。
 
 已安装 Android 35 的 Google APIs 16 KB 页大小镜像（`google_apis_ps16k`）时，可传入 `--device phone16k`。脚本先核对模拟器实际报告的页大小为 16,384 字节，再安装候选包并执行所选验收。

@@ -2,3 +2,5 @@
 "Done" = "完了";
 "File %d" = "ファイル %d";
 "文件超过 512 MiB。" = "ファイルが 512 MiB を超えています。";
+
+"Open Reading Data in SeaReader settings to review the shared file." = "SeaReader の設定で「読書データ交換」を開き、共有ファイルを確認してください。";

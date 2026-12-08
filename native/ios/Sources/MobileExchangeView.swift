@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct MobileExchangeView: View {
     @EnvironmentObject private var library: MobileLibrary
     @EnvironmentObject private var goals: MobileGoals
+    @Environment(\.scenePhase) private var scenePhase
     @State private var importing = false
     @State private var pickedImportURL: URL?
     @State private var exporting = false
@@ -14,6 +15,8 @@ struct MobileExchangeView: View {
     @State private var omitted = 0
     @State private var message: String?
     @State private var mergeResult: String?
+    @State private var sharedFiles: [URL] = []
+    @State private var sharedImportURL: URL?
 
     var body: some View {
         Form {
@@ -22,8 +25,25 @@ struct MobileExchangeView: View {
             if working { ProgressView() }
             Text("匹配本机同一原书，补充可定位的阅读位置、书签、笔记、想读状态、完成日期、重读记录和收藏书架，并合并阅读目标、时长、书库显示及启动与导入设置。导出文件不含原书。")
                 .foregroundStyle(.secondary)
+            if !sharedFiles.isEmpty {
+                Section("已共享的阅读数据") {
+                    ForEach(sharedFiles, id: \.self) { file in
+                        Button(file.lastPathComponent) { prepare(file, shared: true) }
+                            .swipeActions(allowsFullSwipe: false) {
+                                Button("删除", role: .destructive) {
+                                    do { try removeSharedFile(file) }
+                                    catch { message = error.localizedDescription }
+                                }
+                            }
+                    }
+                }
+                .disabled(working)
+            }
         }
         .navigationTitle("阅读数据交换")
+        .task(id: scenePhase) {
+            if scenePhase == .active { reloadSharedFiles() }
+        }
         .sheet(isPresented: $importing, onDismiss: {
             guard let url = pickedImportURL else { return }
             pickedImportURL = nil
@@ -44,6 +64,7 @@ struct MobileExchangeView: View {
             }
         }
         .sheet(isPresented: Binding(get: { plan != nil }, set: { if !$0 { plan = nil } }), onDismiss: {
+            sharedImportURL = nil
             if let mergeResult {
                 message = mergeResult
                 self.mergeResult = nil
@@ -80,24 +101,45 @@ struct MobileExchangeView: View {
             prepared.shelfPreferences.merge()
             prepared.readerPreferences.merge()
             mergeResult = String(localized: "已合并阅读数据。")
+            if let url = sharedImportURL {
+                do { try removeSharedFile(url) }
+                catch { mergeResult = String(localized: "已合并阅读数据。") + "\n" + error.localizedDescription }
+            }
         } catch {
             mergeResult = error.localizedDescription
         }
         plan = nil
     }
 
-    private func prepare(_ url: URL) {
+    private func reloadSharedFiles() {
+        guard let inbox = ShareInbox.readingDataDirectory,
+              FileManager.default.fileExists(atPath: inbox.path) else {
+            sharedFiles = []
+            return
+        }
+        do { sharedFiles = try ShareInbox.batches(in: inbox).flatMap { try ShareInbox.files(in: $0) } }
+        catch { message = error.localizedDescription }
+    }
+
+    private func removeSharedFile(_ url: URL) throws {
+        try ShareInbox.removeFile(url)
+        reloadSharedFiles()
+    }
+
+    private func prepare(_ url: URL, shared: Bool = false) {
         let books = library.books
         let directory = library.directory
         working = true
         Task {
             defer { working = false }
             do {
-                plan = try await Task.detached(priority: .userInitiated) {
+                let prepared = try await Task.detached(priority: .userInitiated) {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     return try MobileExchange.prepare(WindowsReadingData.read(url), books: books, directory: directory)
                 }.value
+                sharedImportURL = shared ? url : nil
+                plan = prepared
             } catch { message = error.localizedDescription }
         }
     }
