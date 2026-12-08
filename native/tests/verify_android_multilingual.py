@@ -349,6 +349,118 @@ def verify_large_txt_import(adb, work, *, single_line=False):
           f"cold reopen {reopened}", flush=True)
 
 
+def verify_system_split(adb, assets):
+    ui = AndroidUI(adb)
+    samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
+    settings = "com.android.settings"
+
+    def frame(package):
+        windows = ui.shell("dumpsys", "window", "windows")
+        for window in re.split(r"(?=^ +Window #)", windows, flags=re.MULTILINE):
+            if f"{package}/" not in window.partition("\n")[0] or "isVisible=true" not in window:
+                continue
+            match = re.search(r"\b(?:mFrame|frame)=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", window)
+            if match:
+                return tuple(map(int, match.groups()))
+        return None
+
+    def wait_for_frame(package, predicate):
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            bounds = frame(package)
+            if bounds and predicate(bounds):
+                return bounds
+            time.sleep(0.3)
+        raise RuntimeError(f"{package} window did not reach the expected bounds. Last frame: {frame(package)}")
+
+    def body(marker):
+        return ui.wait_for(lambda node: node.get("package") == APP and marker in node.get("text", ""))
+
+    def visible_chapter_paragraphs():
+        def collect(nodes):
+            text = "\n".join(node.get("text", "") for node in nodes if node.get("package") == APP)
+            paragraphs = set(re.findall(r"\[2-\d{2}\]", text))
+            return paragraphs if paragraphs and "Original 23" in text else None
+
+        return ui.wait_for_match(collect)
+
+    def focus_leaf(bounds, fraction):
+        left, top, right, bottom = bounds
+        ui.shell("input", "tap", str(left + int((right - left) * fraction)), str((top + bottom) // 2))
+
+    for name, extension in (("ja-vertical", "epub"), ("ar-rtl", "txt")):
+        sample = samples[name]
+        filename = f"{name}.{extension}"
+        ui.shell("am", "force-stop", APP)
+        ui.shell("am", "start", "-W", "-a", "android.settings.SETTINGS")
+        imported = ui.import_book(assets / filename)
+        ui.open_book(name if extension == "txt" else sample["title"], extension.upper())
+        body(sample["first"])
+        ui.tap(ui.wait_for(lambda node: any(
+            label.startswith(("Reading Tools", "阅读工具")) for label in ui.labels(node)
+        )))
+        ui.button("Contents", "目录")
+        ui.tap(ui.wait_for(lambda node: any(label.strip() == sample["headings"][1] for label in ui.labels(node))))
+        ui.button("Close Contents", "关闭目录")
+        full = wait_for_frame(APP, lambda bounds: bounds[2] - bounds[0] >= 2000)
+        width = full[2] - full[0]
+        if extension == "epub":
+            # With two WebViews, a UI dump may expose either leaf. Record its actual
+            # paragraph markers alongside the original page label.
+            wide_paragraphs = visible_chapter_paragraphs()
+        else:
+            body(sample["second"])
+
+        ui.shell("input", "keyevent", "KEYCODE_APP_SWITCH")
+        ui.button("Split", "Split screen", "分屏")
+        second_app = ui.wait_for(lambda node: any(
+            label in ("Settings", "设置", "Tap another app to use split screen") for label in ui.labels(node)
+        ))
+        if any(label in ("Settings", "设置") for label in ui.labels(second_app)):
+            ui.tap(second_app)
+        else:
+            # Settings is the only other recent task in this disposable tablet profile.
+            # Some Launcher builds omit its thumbnail from the split selection accessibility tree.
+            ui.shell("input", "tap", str(full[0] + width * 71 // 100),
+                     str(full[1] + (full[3] - full[1]) * 29 // 100))
+        def is_narrow(bounds):
+            return 0 < bounds[2] - bounds[0] < width - 100
+
+        # Wait for both tasks: the first resized frame during the Launcher transition can
+        # still use the opposite side of the display.
+        wait_for_frame(settings, is_narrow)
+        for _ in range(6):
+            narrow = wait_for_frame(APP, is_narrow)
+            windows = ui.shell("dumpsys", "window")
+            if re.search(rf"mCurrentFocus=.*{re.escape(APP)}/", windows):
+                break
+            focus_leaf(narrow, 0.5)
+            time.sleep(0.4)
+        else:
+            raise RuntimeError("The reader did not receive focus in system split screen")
+        beside = wait_for_frame(settings, is_narrow)
+        reader_on_left = narrow[0] < beside[0]
+        if reader_on_left:
+            divider = (narrow[2] + beside[0]) // 2
+            destination = full[2] - 2
+        else:
+            divider = (beside[2] + narrow[0]) // 2
+            destination = full[0] + 2
+        middle = (narrow[1] + narrow[3]) // 2
+        body(sample["second"])
+        ui.shell("input", "swipe", str(divider), str(middle), str(destination), str(middle), "650")
+        restored = wait_for_frame(APP, lambda bounds: bounds[2] - bounds[0] == width)
+        if extension == "epub":
+            returned_paragraphs = visible_chapter_paragraphs()
+            if not wide_paragraphs.intersection(returned_paragraphs):
+                raise RuntimeError(f"Wide EPUB lost its original visible paragraphs: {wide_paragraphs} → {returned_paragraphs}")
+        else:
+            body(sample["second"])
+        ui.shell("rm", imported)
+        print(f"SYSTEM SPLIT PASS {filename} width={width}/{narrow[2] - narrow[0]}/{restored[2] - restored[0]} "
+              f"anchor={sample['second']}", flush=True)
+
+
 def verify_reader_appearance(adb, assets, *, system_only=False):
     ui = AndroidUI(adb)
     samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
@@ -627,7 +739,7 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False,
                    system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False,
                    vertical_reflow_only=False, large_txt_index_only=False, measured_txt_only=False,
-                   large_txt_import_only=False, import_integrity_only=False, replacement=None,
+                   large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
                    split_archive=None, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None):
@@ -665,6 +777,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
+            if system_split_assets is not None:
+                verify_system_split(adb, system_split_assets)
+                return
             if reading_display_only:
                 output = instrument(adb, "-e", "reading_display_only", "true")
                 if "PASS: reader display default, preference, modal focus and shelf release" not in output:
@@ -843,6 +958,8 @@ def main():
                        help="Import two 14 MiB TXT samples via Files and verify navigation and cold reopen")
     modes.add_argument("--import-integrity-only", action="store_true",
                        help="Verify concurrent TXT import and missing-original recovery")
+    modes.add_argument("--system-split-only", action="store_true",
+                       help="Verify Japanese EPUB and Arabic TXT in native Android tablet split screen")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
     modes.add_argument("--vertical-reflow-only", action="store_true",
                        help="Verify vertical EPUB pagination, exact text anchors and window narrowing")
@@ -861,6 +978,8 @@ def main():
     if args.bundle and shutil.which(args.bundletool) is None:
         parser.error(f"--bundle requires bundletool; cannot run {args.bundletool!r}. "
                      "Add it to PATH or pass an executable with --bundletool.")
+    if args.system_split_only and args.device not in ("both", "tablet"):
+        parser.error("--system-split-only requires the tablet profile")
     if args.upgrade_from and (args.bundle or not args.cold_only):
         parser.error("--upgrade-from requires --cold-only and an APK candidate")
     if args.kindlegen_fixture_port is not None:
@@ -882,6 +1001,8 @@ def main():
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk).expanduser().resolve()
     selection = ("phone", "tablet") if args.device == "both" else [args.device]
+    if args.system_split_only:
+        selection = ["tablet"]
 
     with tempfile.TemporaryDirectory(prefix="seareader-android-multilingual-") as scratch:
         work = Path(scratch).resolve()
@@ -932,6 +1053,8 @@ def main():
                            large_txt_index_only=args.large_txt_index_only, measured_txt_only=args.measured_txt_only,
                            large_txt_import_only=args.large_txt_import_only,
                            import_integrity_only=args.import_integrity_only,
+                           system_split_assets=(android / "app/src/androidTest/assets/multilingual"
+                                                if args.system_split_only else None),
                            replacement=replacement,
                            split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
                            reading_display_only=args.reading_display_only,

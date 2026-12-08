@@ -1271,3 +1271,12 @@ INSTRUMENTATION_CODE: -1
 Testing phone android-35
 PASS: concurrent TXT import and missing-original recovery preserve reading data
 INSTRUMENTATION_CODE: -1
+
+=== Current Android Release native tablet split screen, 2026-12-08 ===
+Checkout b55f311 with the system split regression.
+Command: python3 -B native/tests/verify_android_multilingual.py --device tablet --system-split-only --apk release/android/81859e1d4990-5d9c040f9182/SeaReader-Android-unsigned.apk
+Release APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9
+Testing tablet android-34
+Windows measured in dumpsys. The native Overview Split action pairs with Android Settings; dragging the divider restores full screen. In the narrow EPUB window the opening of chapter two was visible. Both wide views retained original page label 23 and at least one matching visible numbered paragraph. The Arabic opening was visible in all three states.
+SYSTEM SPLIT PASS ja-vertical.epub width=2560/1270/2560 anchor=第二章の最初の行。
+SYSTEM SPLIT PASS ar-rtl.txt width=2560/1270/2560 anchor=هنا يبدأ الفصل الثاني.

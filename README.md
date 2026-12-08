@@ -49,6 +49,8 @@ Android 可用 `--device api26 --large-txt-import-only` 通过系统文件选择
 
 Android 可用 `--import-integrity-only` 复验两个书库实例同时导入同一份 TXT，以及私有原件缺失时并发重导能否恢复文件并保留阅读数据。
 
+Android 可用 `--device tablet --system-split-only` 将日文竖排 EPUB 和阿拉伯文 RTL TXT 与系统「设置」并排，核对分屏前后可见正文与实际窗口宽度。
+
 已安装 Android 35 的 Google APIs 16 KB 页大小镜像（`google_apis_ps16k`）时，可传入 `--device phone16k`。脚本先核对模拟器实际报告的页大小为 16,384 字节，再安装候选包并执行所选验收。
 
 使用 `--cold-only --upgrade-from <旧版未签名APK>` 可验证覆盖安装后续读。脚本默认在临时目录构建当前 Release APK，也可用 `--apk` 指定已构建的新包。两个 APK 使用同一测试证书，升级后核对 APK 哈希、末页和原文。

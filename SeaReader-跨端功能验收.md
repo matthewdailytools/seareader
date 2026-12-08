@@ -1815,3 +1815,7 @@ Android 8.0 Pixel 2 和 Android 15 Pixel 6 模拟器在当前 Release APK 上各
 ### RD-02／SYS-01 iPadOS 26.4 系统并排窗口与全屏往返（2026-12-08）
 
 当前 Release 在 iPad Pro 11 英寸 M4 模拟器的窗口化 App 模式下，从程序坞调出 Safari，并使用系统左右排列。SeaReader 从 834 pt 缩到 412 pt，再恢复到 834 pt。日文竖排 EPUB 和阿拉伯文 RTL TXT 均保持第二章位置，通过可见正文及进度核对。测试使用阅读器窗口的实际边界，适配其位于屏幕右侧时的正文坐标。iPadOS 18.1 的同两份样书另复验原生分屏，宽度为 834→504→834 pt。真机多任务操作仍待验收。[Apple 系统操作说明](https://support.apple.com/zh-cn/125309) · [Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### RD-02／SYS-01 当前 Android Release 原生系统分屏（2026-12-08）
+
+在 Android 14 Pixel Tablet 模拟器通过系统「文件」导入日文竖排 EPUB 和阿拉伯文 RTL TXT，从目录进入第二章。通过系统最近任务与「设置」并排，再拖动系统分隔线恢复全屏。两组的实际窗口宽度均为 2560→1270→2560 px。日文竖排 EPUB 在窄窗可见第二章开篇，宽窗前后均显示原书第 23 页并保留同一编号原文段落。阿拉伯文 TXT 在三个阶段都可见第二章开篇。新增 `--device tablet --system-split-only` 复跑入口。真机分屏仍待验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
