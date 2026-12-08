@@ -1344,7 +1344,8 @@ def main():
         if args.flow_defaults_only or args.native_only:
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
-        tasks = [] if args.catalog_download_formats_only else [":app:assembleReleaseAndroidTest"]
+        ui_only = args.catalog_download_formats_only or (args.cold_only and args.upgrade_from is None)
+        tasks = [] if ui_only else [":app:assembleReleaseAndroidTest"]
         if args.apk is None and args.bundle is None:
             tasks.append(":app:assembleRelease")
         if tasks:
@@ -1355,7 +1356,7 @@ def main():
         candidate = None if bundle else (args.apk.resolve(strict=True) if args.apk else
                                          output / "release/app-release-unsigned.apk")
         runner = None
-        if not args.catalog_download_formats_only:
+        if not ui_only:
             runner, = (output / "androidTest").rglob("*.apk")
         previous = args.upgrade_from.resolve(strict=True) if args.upgrade_from else None
         signed, archive = sign_apks(work, sdk, candidate, runner, bundle, args.bundletool, previous_apk=previous)

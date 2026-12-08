@@ -2350,3 +2350,16 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 使用下列 Release APK 各通�
 Android APK SHA-256 为 `c46480480fba9f9703a68866cac62b7ca6082e5161c65f4b56250075d640b899`，AAB 为 `fc6060336a586324639a8a0368ae80659e1373b71a2f831dc972be353e1a8c8d`，Release lint 和归档校验通过。iOS 未签名 IPA SHA-256 为 `6ee58685eee4105a8a298d02c652afee0ae187d525e31a3b7be5f2239f74d5fc`，主应用、分享扩展及 ZIP／IPA 内的 18 个文件通过打包校验。
 
 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 Release 另通过原生界面实际订阅 RSS。目录声明 `text/plain`，两端均请求 `/download.html?edition=big5` 并收到通用二进制响应。加入书库并清除下载后，冷启动分别恢复第 16／16 页和第 8／8 页，两端均显示「歸帆」。每台设备的书库仅保留一份与 HTTP 原件字节一致的 Big5 TXT，SHA-256 为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`。复跑使用 `python3 -B native/tests/verify_apple_big5_rss.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --html-endpoint`。临时设备、样书和构建已清理。
+
+### Android HTML 书源修复版六语种冷启动回归（2026-12-09）
+
+上述 Release APK `c4648048…` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 各通过 12／12 份 TXT／EPUB。逐本经系统文件选择器导入，核对开篇和末段，结束进程并删除下载原件，再从书库冷启动恢复同一页和末段。
+
+| 专项 | 手机页码 | 平板页码 |
+| --- | --- | --- |
+| 繁体 Big5 TXT | 14／14 | 13–14／14 |
+| 日文右起竖排 EPUB | 14／14 | 10／10 |
+| 阿拉伯文 RTL TXT | 17／17 | 13–14／14 |
+| 阿拉伯文 RTL EPUB | 14／14 | 9–10／10 |
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --apk <未签名APK> --cold-only`。普通冷启动验收省去测试 APK，平板实测确认只安装应用 APK。两台临时模拟器、样书和签名已清理。

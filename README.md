@@ -58,7 +58,7 @@ Apple 可用 `python3 -B native/tests/verify_apple_multilingual.py --large-txt-i
 
 使用 `python3 -B native/tests/verify_android_multilingual.py --catalog-download-formats-only` 可在手机和平板的 Release 模拟器复跑书源流程。脚本提供本地 RSS 与 OPDS，验证系统返回订阅列表、重新打开目录，以及 MOBI／AZW3 样书的下载、预览、入库和清除下载记录后的冷启动重开。样书来自无扩展名和以 `.html` 结尾的下载地址，入库文件以 SHA-256 核对。可加 `--apk <未签名 APK>` 复用已构建的候选包。
 
-使用 `--cold-only --upgrade-from <旧版未签名APK>` 可验证覆盖安装后续读。脚本默认在临时目录构建当前 Release APK，也可用 `--apk` 指定新包，或用 `--bundle <AAB>` 选用适配设备的拆分包。旧包和替换产物采用同一测试证书，覆盖安装后核对所有已安装 APK 的哈希、末页和原文。
+使用 `--cold-only` 可通过原生界面验证逐本导入和冷启动续读。配合已有 `--apk` 或 `--bundle <AAB>` 时，无需构建测试 APK。加上 `--upgrade-from <旧版未签名APK>` 可验证覆盖安装后续读。旧包和替换产物采用同一测试证书，覆盖安装后核对所有已安装 APK 的哈希、末页和原文。
 
 用 Android 原生读取器生成跨页 TXT 交换样本时，在 Android 验收脚本传入 `--device phone --cross-page-txt-exchange-dir <目录>`。将该目录的 `cross-page-txt-android.txt` 和 `cross-page-txt-android.json` 放入隔离 iOS 模拟器的应用缓存，以 `TEST_RUNNER_SEAREADER_ANDROID_CROSS_PAGE_TXT=1` 运行 `MobileExchangeTests/testCrossPageTXTExchangeFromAndroid`。测试在应用缓存写出 `cross-page-txt-ios.json`。测试安装可能更换容器路径，取回文件前用 `simctl get_app_container` 重新查询数据容器。在原 Android 命令附加 `--cross-page-txt-return <iOS 导出文件>`，可核对回读分段及重复导入。
 
