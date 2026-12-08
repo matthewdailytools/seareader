@@ -41,7 +41,7 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None):
                     sim("ui", appearance_device, "appearance", style)
                     if sim("ui", appearance_device, "appearance") != style:
                         raise RuntimeError(f"{label} did not switch the system appearance to {style}")
-                if label and line.startswith("APPLE_MULTILINGUAL_"):
+                if label and line.startswith(("APPLE_MULTILINGUAL_", "APPLE_READING_DATA_")):
                     print(f"{label} {line.rstrip()}", flush=True)
     if process.wait() != 0:
         lines = log.read_text().splitlines()
@@ -203,6 +203,47 @@ def build_exchange_fixture_provider(work):
         }), encoding="utf-8")
     source = work / "ExchangeFixtures.m"
     source.write_text("""#import <UIKit/UIKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+@interface ExchangeSender : UIResponder <UIApplicationDelegate>
+@property (strong, nonatomic) UIWindow *window;
+@end
+@implementation ExchangeSender
+- (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
+    self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    UIViewController *screen = [UIViewController new];
+    screen.view.backgroundColor = UIColor.systemBackgroundColor;
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setTitle:@"Share Reading JSON" forState:UIControlStateNormal];
+    [button addTarget:self action:@selector(share:) forControlEvents:UIControlEventTouchUpInside];
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    [screen.view addSubview:button];
+    [NSLayoutConstraint activateConstraints:@[
+        [button.centerXAnchor constraintEqualToAnchor:screen.view.centerXAnchor],
+        [button.centerYAnchor constraintEqualToAnchor:screen.view.centerYAnchor]
+    ]];
+    self.window.rootViewController = screen;
+    [self.window makeKeyAndVisible];
+    return YES;
+}
+- (void)share:(UIButton *)sender {
+    NSURL *documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory
+                                                            inDomains:NSUserDomainMask].firstObject;
+    NSURL *file = [documents URLByAppendingPathComponent:@"QA-EPUB-Scroll.json"];
+    NSItemProvider *provider = [NSItemProvider new];
+    provider.suggestedName = @"QA-EPUB-Scroll.json";
+    [provider registerFileRepresentationForTypeIdentifier:UTTypeJSON.identifier
+                                             fileOptions:NSItemProviderFileOptionOpenInPlace
+        visibility:NSItemProviderRepresentationVisibilityAll loadHandler:^NSProgress *(void (^completion)(NSURL *, BOOL, NSError *)) {
+            completion(file, YES, nil);
+            return nil;
+        }];
+    UIActivityItemsConfiguration *items = [UIActivityItemsConfiguration activityItemsConfigurationWithItemProviders:@[provider]];
+    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItemsConfiguration:items];
+    sheet.popoverPresentationController.sourceView = sender;
+    sheet.popoverPresentationController.sourceRect = sender.bounds;
+    [self.window.rootViewController presentViewController:sheet animated:YES completion:nil];
+}
+@end
 int main(int argc, char **argv) {
     @autoreleasepool {
         NSFileManager *files = NSFileManager.defaultManager;
@@ -219,13 +260,14 @@ int main(int argc, char **argv) {
             }
         }
     }
-    return UIApplicationMain(argc, argv, nil, nil);
+    return UIApplicationMain(argc, argv, nil, NSStringFromClass(ExchangeSender.class));
 }
 """, encoding="utf-8")
     sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()
     subprocess.run(["xcrun", "--sdk", "iphonesimulator", "clang", "-isysroot", sdk,
                     "-target", f"{platform.machine()}-apple-ios18.0-simulator", "-framework", "UIKit",
-                    "-framework", "Foundation", "-framework", "CoreFoundation", "-lobjc",
+                    "-framework", "Foundation", "-framework", "CoreFoundation",
+                    "-framework", "UniformTypeIdentifiers", "-fobjc-arc",
                     str(source), "-o", str(app / "ExchangeFixtures")], check=True)
     subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
 
@@ -244,7 +286,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "system-theme":
         sim("ui", device, "appearance", "light")
     import_samples(device, app, samples)
-    if mode in ("epub-exchange", "epub-export", "epub-roundtrip"):
+    if mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange"):
         sim("install", device, str(work / "ExchangeFixtures.app"))
         sim("launch", device, FIXTURE_BUNDLE_ID)
         documents = Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents"
@@ -282,6 +324,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "system-theme": "testMultilingualReaderRespondsToSystemAppearance",
         "stored-epub-flow": "testStoredEPUBFlowControlsNativeReader",
         "epub-default": "testEPUBDefaultControlsNativeReader",
+        "shared-exchange": "testReadingDataThroughSystemShare",
         "epub-exchange": "testEPUBDefaultThroughSystemExchange",
         "epub-export": "testEPUBDefaultThroughSystemExport",
         "epub-roundtrip": "testEPUBDefaultThroughSystemRoundTrip",
@@ -294,6 +337,18 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None)
     output = log.read_text()
+    if mode == "shared-exchange":
+        if "APPLE_READING_DATA_SYSTEM_SHARE_PASS" not in output:
+            raise RuntimeError(f"{label} did not complete the native share-and-merge flow")
+        container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+        preferences = container / "Library/Preferences" / f"{BUNDLE_ID}.plist"
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if preferences.is_file() and plistlib.loads(preferences.read_bytes()).get("readerEPUBDefaultLayout") == "连续滚动":
+                print(f"{label} persisted the shared Windows v1 EPUB layout", flush=True)
+                return
+            time.sleep(0.25)
+        raise RuntimeError(f"{label} did not persist the shared EPUB layout")
     if mode == "large-txt-import":
         results = re.findall(r"^APPLE_MULTILINGUAL_LARGE_TXT_PASS (\S+) pages=(\d+) cold-restored=(\d+)$",
                              output, re.MULTILINE)
@@ -454,7 +509,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "txt-default", "reading-display", "system-split"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "txt-default", "reading-display", "system-split"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()
@@ -475,7 +530,7 @@ def main():
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("appearance", "system-theme", "system-split"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
-        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "reading-display"):
+        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "reading-display"):
             samples = [fixtures / "en.epub"]
         if args.mode == "txt-default":
             samples = [fixtures / "en.txt"]
@@ -553,9 +608,15 @@ def main():
             shutil.copytree(ios / "UITests", previous_ios / "UITests")
             print(f"Previous iOS source {ref}", flush=True)
             previous = build_for_testing(previous_ios, work, "previous")
-        if args.mode in ("epub-exchange", "epub-export", "epub-roundtrip"):
+        if args.mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange"):
             build_exchange_fixture_provider(work)
         app, test_plan = build_for_testing(ios, work, "current")
+        if args.mode == "shared-exchange":
+            entitlements = ios / "Shared/AppGroup.entitlements"
+            extension, = (app / "PlugIns").glob("*.appex")
+            for bundle in (extension, app):
+                subprocess.run(["codesign", "--force", "--sign", "-", "--entitlements",
+                                str(entitlements), str(bundle)], check=True)
         for runtime in runtimes:
             verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode, previous)
 

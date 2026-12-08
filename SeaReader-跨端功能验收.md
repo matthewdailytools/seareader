@@ -2168,3 +2168,9 @@ iOS／iPadOS 18.1 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 以 `51a02d0` 源�
 系统分享扩展识别 JSON 类型或带 `.json` 文件扩展名的附件，将其暂存在独立的阅读数据收件箱。系统文件选择器仍可使用。SeaReader 的「设置 → 阅读数据交换」列出共享文件，经现有 Windows v1 校验和匹配书目确认后，才会合并到本机。取消保留共享文件，成功合并清除已处理的单份副本。
 
 iPhone 16 Pro 的 iOS 18.1 Release 模拟器运行 `MobileLibraryTests` 中的 `testSharedReadingDataCanBeParsedAndRemovedIndividually` 和 `testSharePublishesReadableFilesAndRejectsUnreadableOrOversizedAttachments`，2／2 通过。测试用 JSON 类型的 `NSItemProvider` 提供真实文件，验证共享暂存、Windows v1 解析、截断 JSON 拒绝及逐份删除。普通 EPUB 分享回归验证暂存、入库，以及拒绝无法访问和超限的文件。arm64 未签名构建通过主应用和扩展结构、JSON 分享类型、三种界面语言及两个归档内文件一致性校验。IPA SHA-256 为 `e8a18ef407bb70cc0ab61ab6e5cf22980abc8e033a4250966e781b084e901e25`。系统分享面板到 App Group 的交接、应用内实际点按确认及签名真机仍待端到端验收。本次临时模拟器、构建和测试结果包已清理。
+
+#### 系统分享面板端到端复测（2026-12-08）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 模拟器各通过一次 Release 端到端流程。独立 UIKit 发送应用从自己的 Documents 目录，仅以 `public.json` 文件表征打开系统分享面板。两端均选择 SeaReader，看到扩展的接收成功提示，在主应用中打开已共享文件。取消后仍可重新打开，确认合并后共享副本移除。随后打开英文 EPUB，排版面板显示连续滚动；按 Home 切到后台，主机从两台设备的偏好文件读出同一 EPUB 布局。首次用立即终止进程替代后台操作时，主机读盘验证失败。正式签名实体设备和立即强制终止后的持久化仍待验收。
+
+复跑命令为 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-only`。两端安装的 Release 可执行文件 SHA-256 均为 `7406a6b5d93493062a753706be26c71d05fd1763ad6cb1c93cdbe059bfb4c08b`，模拟器使用临时 App Group 签名。发送应用、模拟器、构建中间文件及 XCTest 结果包已自动清理。

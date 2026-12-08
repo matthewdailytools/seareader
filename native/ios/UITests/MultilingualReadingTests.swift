@@ -430,6 +430,84 @@ final class MultilingualReadingTests: XCTestCase {
         try verifyEPUBFlowControlsNativeReader(useDefault: true)
     }
 
+    func testReadingDataThroughSystemShare() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
+        app.launch()
+        let sender = XCUIApplication(bundleIdentifier: "com.matthewdailytools.seareader.qa-fixtures")
+        sender.launch()
+
+        func tap(_ element: XCUIElement) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), element.debugDescription)
+            element.tap()
+        }
+
+        tap(sender.buttons["Share Reading JSON"].firstMatch)
+        let sharingUI = XCUIApplication(bundleIdentifier: "com.apple.SharingUIService")
+        func shareControl(_ identifiers: [String], in apps: [XCUIApplication]) -> XCUIElement? {
+            let predicate = NSPredicate(format: "label IN %@ OR identifier IN %@", identifiers, identifiers)
+            let deadline = Date().addingTimeInterval(8)
+            repeat {
+                for process in apps where process.state != .notRunning && process.state != .unknown {
+                    if let control = process.descendants(matching: .any).matching(predicate)
+                        .allElementsBoundByIndex.first(where: { $0.isHittable }) {
+                        return control
+                    }
+                }
+                Thread.sleep(forTimeInterval: 0.15)
+            } while Date() < deadline
+            return nil
+        }
+        let shareHosts = [sharingUI, sender]
+        let target = ["SeaReader", "Add to SeaReader", "添加到 SeaReader", "com.matthewdailytools.seareader.share"]
+        if let activity = shareControl(target, in: shareHosts) {
+            activity.tap()
+        } else {
+            try XCTUnwrap(shareControl(["More", "更多"], in: shareHosts),
+                          "Sharing UI: \(sharingUI.debugDescription)\nSender: \(sender.debugDescription)").tap()
+            try XCTUnwrap(shareControl(target, in: shareHosts)).tap()
+        }
+        let shareExtension = XCUIApplication(bundleIdentifier: "com.matthewdailytools.seareader.share")
+        let extensionHosts = [shareExtension, sharingUI, sender]
+        let done = try XCTUnwrap(shareControl(["Done", "完成"], in: extensionHosts),
+                                 "Share extension: \(shareExtension.debugDescription)")
+        let success = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
+                                  "Open Reading Data Transfer", "阅读数据交换")
+        XCTAssertTrue(extensionHosts.contains { $0.staticTexts.matching(success).firstMatch.exists },
+                      "Share extension: \(shareExtension.debugDescription)\nSharing UI: \(sharingUI.debugDescription)")
+        let frame = done.frame
+        let origin = sender.frame.origin
+        sender.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y)).tap()
+
+        app.activate()
+        tap(app.buttons["设置"].firstMatch)
+        tap(app.buttons["阅读数据交换"].firstMatch)
+        XCTAssertTrue(app.staticTexts["已共享的阅读数据"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        let sharedFile = app.buttons.matching(NSPredicate(format: "label ENDSWITH[c] %@", ".json")).firstMatch
+        tap(sharedFile)
+        tap(app.buttons["取消"].firstMatch)
+        tap(sharedFile)
+        tap(app.buttons["合并到本机"].firstMatch)
+        XCTAssertTrue(app.alerts.staticTexts["已合并阅读数据。"].firstMatch.waitForExistence(timeout: 15))
+        tap(app.alerts.buttons["好"].firstMatch)
+        XCTAssertFalse(sharedFile.exists)
+        let settingsBack = app.navigationBars.buttons["设置"].firstMatch
+        if settingsBack.exists { settingsBack.tap() }
+        tap(app.buttons["完成"].firstMatch)
+        tap(app.buttons["书库"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                            "Harbor Reading Log", "EPUB")).firstMatch)
+        if !app.buttons["排版"].firstMatch.exists { tap(app.buttons["阅读工具"].firstMatch) }
+        tap(app.buttons["排版"].firstMatch)
+        let layout = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "阅读布局")).firstMatch
+        XCTAssertTrue(layout.waitForExistence(timeout: 15))
+        XCTAssertTrue(layout.label.contains("连续滚动"), layout.label)
+        XCUIDevice.shared.press(.home)
+        print("APPLE_READING_DATA_SYSTEM_SHARE_PASS")
+    }
+
     func testEPUBDefaultThroughSystemExchange() throws {
         try verifyEPUBFlowControlsNativeReader(useDefault: true, exchange: .importThenExport)
     }
