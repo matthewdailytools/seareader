@@ -45,7 +45,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `60a98f6`。[Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/47820761599/job/146634360723) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `b27c737`。同一日志另有当前混排和竖排专项、158 项冒烟及较早 Debug 记录。[Release 窗口日志](native/macos/验收/2026-12-06/multilingual-current-macos.log#L66) |
-| iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、第二章、末段及结束进程后同页重开。两台设备各通过 TXT／EPUB 选字高亮、重开与删除。 | 当前生产源码 `aebed02`。分别核对两次 Release 构建的安装哈希。iPhone 最大辅助字号另通过十二份样书，iPhone 和 iPad 26.4 另通过实时深浅色及独立纸色专项。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) |
+| iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、第二章、末段及结束进程后同页重开。两台设备各通过 TXT／EPUB 选字高亮、重开与删除。 | 生产源码 `e22122d`，两台设备核对同一 Release 构建的安装哈希。iPhone 最大辅助字号另通过十二份样书，iPhone 和 iPad 26.4 另通过实时深浅色及独立纸色专项。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) |
 | Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、Pixel 6 和 Pixel Tablet 各 12／12。核对开篇、翻页、重开、末段及返回原位，并专项验证旧编码、日文竖排及阿拉伯文搜索。系统文件导入和冷启动见独立记录。 | 三台设备使用生产源码 `444619c` 的同一 Release APK，SHA-256 为 `81859e1d…`。同源 AAB `5d9c040f…` 已在 Android 15 的 16 KB 模拟器通过十二份样书的系统导入和冷启动。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log) · [16 KB AAB 日志](native/tests/android-16kb-release-2026-12-06.log) |
 
 **实体设备与分发缺口。** 本次检查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
