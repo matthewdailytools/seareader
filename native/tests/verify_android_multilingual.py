@@ -175,6 +175,18 @@ class AndroidUI:
     def labels(node):
         return node.get("text", ""), node.get("content-desc", "")
 
+    @staticmethod
+    def bounds(node):
+        return tuple(map(int, re.findall(r"\d+", node.get("bounds", ""))))
+
+    def screen_pixels(self):
+        screenshot = subprocess.check_output([*self.adb, "exec-out", "screencap"], timeout=20)
+        width, height, pixel_format = struct.unpack_from("<III", screenshot)
+        header = len(screenshot) - width * height * 4
+        if pixel_format not in (1, 2) or header not in (12, 16):
+            raise RuntimeError(f"Unexpected screencap format {pixel_format}, header {header}")
+        return width, height, memoryview(screenshot)[header:]
+
     def wait_for(self, predicate):
         return self.wait_for_match(lambda nodes: next((node for node in reversed(nodes) if predicate(node)), None))
 
@@ -204,7 +216,7 @@ class AndroidUI:
                            f"and {killed_dumps} killed dumps. Visible labels: {texts[:35]}")
 
     def tap(self, node):
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+        x1, y1, x2, y2 = self.bounds(node)
         self.shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
     def exact(self, *names):
@@ -258,9 +270,12 @@ class AndroidUI:
         return path
 
     def open_book(self, title, kind):
-        self.tap(self.wait_for(lambda node: node.get("package") == APP and any(
+        book = self.wait_for(lambda node: node.get("package") == APP and any(
             label == title or (label.startswith(title) and kind in label) for label in self.labels(node)
-        )))
+        ))
+        started = time.monotonic()
+        self.tap(book)
+        return started
 
     def go_to_page(self, progress, page):
         self.tap(progress)
@@ -289,15 +304,20 @@ def verify_large_txt_import(adb, work, *, single_line=False):
         if not single_line:
             book.write(b"\n")
 
+    def contains_text(node, marker):
+        return node.get("package") == APP and marker in node.get("text", "")
+
     def reader_text(marker):
-        return ui.wait_for(lambda node: node.get("package") == APP and marker in node.get("text", ""))
+        return ui.wait_for(lambda node: contains_text(node, marker))
+
+    def folio(node):
+        if node.get("package") != APP:
+            return None
+        found = re.match(r"^(\d+) / (\d+)(?:\n|$)", node.get("text", ""))
+        return tuple(map(int, found.groups())) if found else None
 
     def folio_node(match_page):
-        def match(node):
-            found = re.match(r"^(\d+) / (\d+)(?:\n|$)", node.get("text", ""))
-            return found and node.get("package") == APP and match_page(*map(int, found.groups()))
-
-        return ui.wait_for(match)
+        return ui.wait_for(lambda node: (pages := folio(node)) and match_page(*pages))
 
     def show_folio(match_page):
         return folio_node(match_page).get("text").splitlines()[0]
@@ -319,12 +339,40 @@ def verify_large_txt_import(adb, work, *, single_line=False):
         return show_folio(lambda page, total: page == total and total > 1000)
 
     imported = ui.import_book(source)
-    ui.open_book(source.stem, "TXT")
-    reader_text("潮來潮往，港灣的燈照著岸邊。")
-    first = show_folio(lambda page, total: page == 1 and total > 1000)
+    started = ui.open_book(source.stem, "TXT")
+    opening = "潮來潮往，港灣的燈照著岸邊。"
+    painted = None
+    complete = None
+
+    def observe_opening(nodes):
+        nonlocal painted, complete
+        observed = time.monotonic()
+        if complete is None:
+            for node in nodes:
+                if (pages := folio(node)) and pages[0] == 1 and pages[1] > 1000:
+                    complete = (observed, node.get("text").splitlines()[0])
+                    break
+        if painted is None:
+            body = next((node for node in nodes if contains_text(node, opening)), None)
+            if body is not None:
+                width, height, pixels = ui.screen_pixels()
+                left, top, right, bottom = ui.bounds(body)
+                ink = (bytes.fromhex("262f28"), bytes.fromhex("f3eadb"))
+                offsets = ((y * width + x) * 4
+                           for y in range(max(0, top), min(height, bottom), 3)
+                           for x in range(max(0, left), min(width, right), 3))
+                count = sum(pixels[offset:offset + 3] in ink for offset in offsets)
+                if count < 64:
+                    raise RuntimeError(f"{source.name}: visible body node had only {count} rendered ink samples")
+                painted = (time.monotonic(), count)
+        return (painted, complete) if painted is not None and complete is not None else None
+
+    (first_paint, ink_count), (stable, first) = ui.wait_for_match(observe_opening)
+    print(f"LARGE TXT UI TIMING {source.name} painted-body={round((first_paint - started) * 1000)} ms "
+          f"stable-folio={round((stable - started) * 1000)} ms ink-samples={ink_count}", flush=True)
     last = jump_to_last_page()
     ui.button("Return to Previous Location", "返回原位")
-    reader_text("潮來潮往，港灣的燈照著岸邊。")
+    reader_text(opening)
     restored = show_folio(lambda page, total: page == 1 and total > 1000)
     if restored != first or last.split(" / ")[1] != first.split(" / ")[1]:
         raise RuntimeError(f"Large TXT folios changed: {first} → {last} → {restored}")
@@ -477,13 +525,7 @@ def verify_reader_appearance(adb, assets, *, system_only=False):
         ui.shell("input", "keyevent", "KEYCODE_BACK")
 
     def sample_paper(rgb):
-        screenshot = subprocess.check_output([*adb, "exec-out", "screencap"], timeout=20)
-        width, height, pixel_format = struct.unpack_from("<III", screenshot)
-        size = width * height * 4
-        header = len(screenshot) - size
-        if pixel_format not in (1, 2) or header not in (12, 16):
-            raise RuntimeError(f"Unexpected screencap format {pixel_format}, header {header}")
-        pixels = memoryview(screenshot)[header:]
+        width, height, pixels = ui.screen_pixels()
         expected = bytes.fromhex(rgb)
         rows = range(height // 4, height * 3 // 4, 8)
         columns = range(width // 4, width * 3 // 4, 8)

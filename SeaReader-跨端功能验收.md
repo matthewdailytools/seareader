@@ -1823,3 +1823,16 @@ Android 8.0 Pixel 2 和 Android 15 Pixel 6 模拟器在当前 Release APK 上各
 ### FMT-01a iOS／iPadOS 当前 Release 大 TXT 系统导入及末页续读（2026-12-08）
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器各从系统文件入口导入两份约 14 MiB 的 UTF-8 样书，分别为分行和整篇单行。四份入库副本均通过 SHA-256 核对。原生界面确认开篇繁体原文，待完整页数可用后按页码跳到末页并核对末字「終」。结束应用再从书库打开，四组均恢复同一末页及末字。iPhone 分行／单行分别为 28,617／21,463 页，iPad 两份均为 9,062 页；此轮使用单页阅读。新增 `--large-txt-import-only` 可复跑，首屏耗时和实体设备另行验收。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### FMT-01a 当前 Android Release 大 TXT 首屏绘制观察（2026-12-08）
+
+从原生书库点按约 14 MiB 的 UTF‑8 样书后，分别记录看到开篇原文节点且截图检测到正文颜色，以及首次看到完整页码的时间。两项独立观测，包含 ADB 事件、界面查询和截图开销，计时从书目点按开始。每组采样一次，以下单位为 ms。
+
+| 模拟器 | 样书 | 观测到正文绘制 | 观测到完整页码 |
+| --- | --- | ---: | ---: |
+| Android 15 Pixel 6 | 分行 | 3,946 | 6,378 |
+| Android 15 Pixel 6 | 单行 | 2,629 | 4,625 |
+| Android 8.0 Pixel 2 | 分行 | 2,684 | 2,011 |
+| Android 8.0 Pixel 2 | 单行 | 2,634 | 1,899 |
+
+四组正文区域均检测到逾 13,000 个正文颜色采样点，目录或页码跳转、返回原位与冷启动续读亦均通过。截图通过内存采样，构建、样书和临时设备数据已清理。逐帧首绘与真机性能另行验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)

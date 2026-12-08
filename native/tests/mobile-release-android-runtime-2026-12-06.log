@@ -1280,3 +1280,19 @@ Testing tablet android-34
 Windows measured in dumpsys. The native Overview Split action pairs with Android Settings; dragging the divider restores full screen. In the narrow EPUB window the opening of chapter two was visible. Both wide views retained original page label 23 and at least one matching visible numbered paragraph. The Arabic opening was visible in all three states.
 SYSTEM SPLIT PASS ja-vertical.epub width=2560/1270/2560 anchor=第二章の最初の行。
 SYSTEM SPLIT PASS ar-rtl.txt width=2560/1270/2560 anchor=هنا يبدأ الفصل الثاني.
+
+=== Current Android Release large TXT measured at the rendered interface, 2026-12-08 ===
+Checkout 1a863d4 with screenshot sampling and UI observation timing.
+Command: python3 -B native/tests/verify_android_multilingual.py --device <phone|api26> --large-txt-import-only --apk release/android/81859e1d4990-5d9c040f9182/SeaReader-Android-unsigned.apk
+Release APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9
+One run per fixture. Timing starts immediately before dispatching the shelf book tap. The opening Chinese text node must be present and its bounds must contain actual reader ink in a device screenshot. The first complete first-page folio is observed separately. Values include ADB, UI dump, and screenshot overhead and omit the preceding import.
+Testing phone android-35
+LARGE TXT UI TIMING large-txt-harbor.txt painted-body=3946 ms stable-folio=6378 ms ink-samples=15462
+LARGE TXT IMPORT PASS large-txt-harbor.txt 14680085 bytes 1 / 17560 → 17560 / 17560 → 1 / 17560; cold reopen 17560 / 17560
+LARGE TXT UI TIMING large-txt-single-line.txt painted-body=2629 ms stable-folio=4625 ms ink-samples=15402
+LARGE TXT IMPORT PASS large-txt-single-line.txt 14680011 bytes 1 / 17560 → 17560 / 17560 → 1 / 17560; cold reopen 17560 / 17560
+Testing api26 android-26
+LARGE TXT UI TIMING large-txt-harbor.txt painted-body=2684 ms stable-folio=2011 ms ink-samples=13088
+LARGE TXT IMPORT PASS large-txt-harbor.txt 14680085 bytes 1 / 25755 → 25755 / 25755 → 1 / 25755; cold reopen 25755 / 25755
+LARGE TXT UI TIMING large-txt-single-line.txt painted-body=2634 ms stable-folio=1899 ms ink-samples=13074
+LARGE TXT IMPORT PASS large-txt-single-line.txt 14680011 bytes 1 / 25755 → 25755 / 25755 → 1 / 25755; cold reopen 25755 / 25755
