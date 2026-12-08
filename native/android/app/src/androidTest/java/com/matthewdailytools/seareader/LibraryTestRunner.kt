@@ -1491,12 +1491,15 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun verifyAccessibleEpubLinks() {
-        withResumedTestBook("Accessible Links QA.epub", uniqueEpubFixture("mobile-epub-links.epub"), "OFF") { activity ->
+        withResumedTestBook("Accessible Links QA.epub", uniqueEpubFixture("mobile-epub-links.epub"),
+            "OFF", ReaderLayout.SINGLE) { activity ->
             fun revealLink(label: String): ClickableSpan {
-                repeat(6) {
+                val (firstPage, lastPage) = multilingualFolio(activity)
+                for (page in firstPage..lastPage) {
                     visibleEpubLinkFragment(uiAutomation.rootInActiveWindow, label)?.let { return it }
+                    if (page == lastPage) break
                     clickAccessibilityNode(activity.getString(R.string.next_page))
-                    waitForIdleSync()
+                    multilingualFolio(activity, page + 1)
                 }
                 error("Link never reached a visible EPUB page: $label")
             }
@@ -1504,11 +1507,20 @@ class LibraryTestRunner : Instrumentation() {
                 (view as? TextView)?.text?.takeIf { Regex("^\\d+ / \\d+").containsMatchIn(it) }
             }
             val label = "Jump to the ledger entry"
-            openAccessibleEpubSpan(activity, revealLink(label))
+            val link = revealLink(label)
+            val origin = multilingualFolio(activity).first
+            openAccessibleEpubSpan(activity, link)
             waitForAccessibilityNode("The precise") { it.text != null }
             clickAccessibilityNode(activity.getString(R.string.return_to_origin))
-            waitForIdleSync()
-            check(visibleEpubLinkFragment(uiAutomation.rootInActiveWindow, label) != null)
+            multilingualFolio(activity, origin, after = "returning from the EPUB link")
+            val returned = (0 until 60).any {
+                if (visibleEpubLinkFragment(uiAutomation.rootInActiveWindow, label) != null) true
+                else {
+                    SystemClock.sleep(100)
+                    false
+                }
+            }
+            check(returned) { "Returned to page $origin without its EPUB link: $label" }
             openAccessibleEpubSpan(activity, revealLink("Read note one"))
             waitForAccessibilityNode("Original footnote text from outside the reading order.") { it.text != null }
             sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
