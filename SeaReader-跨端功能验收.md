@@ -2138,3 +2138,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 模拟器用 `88023f5` 源码构建 Rele
 ### SYS-02 iPhone Safari 下载作为阅读数据来源（2026-12-08）
 
 用 `6135556` 的未修改 Release 源码，在 iOS 18.1 隔离模拟器用 Safari 从本机 HTTP 服务请求有效的 Windows v1 JSON 附件。服务端收到附件请求，但 SeaReader 的系统选择器在「我的 iPhone」显示为空，本轮没有可选取的下载文件，也未进入合并预览。此结果只确认下载来源尚未准备成功，不能归因于 SeaReader 解析或合并。临时服务、构建及模拟器已清理。
+
+### RD-02 iOS／iPadOS 26.4 原文查找和本地数字回归（2026-12-08）
+
+用 `56144f2` 源码在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 模拟器运行 Release，两台安装的可执行文件 SHA-256 均为 `45eea58a667110aed431b799913917aa3a799a222c308f27c4c2dce55667c936`。各从系统文件入口导入日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB，逐本核对原件哈希。
+
+六组原文查找均通过。匹配文字和截图中的查找标记在旋转及返回命中位置时仍可见，回到开篇后取样未检出查找标记。两台设备均在阿拉伯文 TXT 验证阿拉伯-印度数字，在阿拉伯文 EPUB 验证波斯数字，跳至末页后可返回原页。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --search-only`。临时构建和设备已清理，真机仍待验收。
