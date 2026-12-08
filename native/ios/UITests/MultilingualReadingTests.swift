@@ -524,10 +524,9 @@ final class MultilingualReadingTests: XCTestCase {
             }
             func exportDefaults() {
                 tap(app.buttons["导出阅读数据"].firstMatch)
-                let save = app.navigationBars.buttons.matching(NSPredicate(
-                    format: "label IN %@", ["Save", "Move", "存储", "保存", "移动"])).firstMatch
-                XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
                 localFolder()
+                let save = app.buttons.matching(NSPredicate(
+                    format: "label IN %@", ["Save", "Move", "存储", "保存", "移动"])).firstMatch
                 tap(save)
                 XCTAssertTrue(app.alerts.staticTexts["已导出。"].waitForExistence(timeout: 15), app.debugDescription)
                 tap(app.alerts.buttons["好"].firstMatch)

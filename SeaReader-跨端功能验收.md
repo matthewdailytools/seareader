@@ -2156,3 +2156,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 模拟器用 `88023f5` 源码构建 Rele
 ### VIS-02／SYS-01 当前 Android Release 换纸色与正文无障碍复测（2026-12-08）
 
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 的隔离模拟器使用 Release APK `648a39ab3c7af5013f6c330b1cc6a36c45ec9eaa62093cb4cac2e9134d22d897` 运行 `--theme-accessibility-only`。两端针对日文竖排 EPUB 和阿拉伯文 RTL TXT，各通过浅色、系统深色、手动护眼、系统切回浅色仍保持护眼及恢复跟随，共 20／20 个阶段。持续连接 UiAutomation，同时核对可见原文节点、阅读位置和实际纸色像素。该结果覆盖自动化无障碍节点，TalkBack 播报和实体设备仍待验收。临时设备、签名和构建文件已清理。
+
+### SYS-02 当前 iPhone／iPad 系统导出与 macOS 解析回读（2026-12-08）
+
+iOS／iPadOS 18.1 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 以 `51a02d0` 源码构建 Release，各导入一份英文 EPUB，再通过系统导出面板将阅读数据保存到临时应用的 Documents。iPhone 首轮测试在选择文件夹前查找保存按钮超时。将测试步骤改为先选目录、再点按保存后，iPhone 重跑通过。
+
+两份实际写出的文件都通过 macOS 共用的 Windows v1 解析器验证。导出的书籍标识与原 EPUB SHA-256 相同，默认 EPUB 布局均为 `scroll`。iPad JSON SHA-256 为 `a564891fafe89c52a9edf55eaafe3cb0213deabdc04bab37001183b334e42b27`，iPhone JSON 为 `cdc6fea81433c0a1ff1256582d4e098f67a862ca51f478e4846600d2949b8d09`。两端均通过阅读器切到单页后重开的回归。本轮覆盖系统导出和桌面解析，iOS 系统导入仍有文件提供器交接缺口。临时文件和设备已清理。
