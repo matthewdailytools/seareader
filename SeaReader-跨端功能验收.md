@@ -2375,3 +2375,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 Release 另通过原生界�
 Release lint 和归档校验通过。临时 SDK、镜像、签名、样书和模拟器已清理。16 KB 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle <AAB> --catalog-download-formats-only`。
 
 同一修复版 Release APK 在最低支持版本 Android 8.0（API 26、Pixel 2 模拟器）补验。三份 MOBI／AZW3 样书均通过系统返回、真实 HTTP 下载、预览入库、清除下载及冷启动重开，入库文件哈希与原件一致，未出现无响应。原生仪器套件也通过，覆盖 TXT 编码与标注、EPUB 竖排及原书页码、Kindle 解码、固定版、阅读数据交换、OCR 和阅读目标。复跑时用 `--device api26 --apk <未签名APK>`，分别加 `--catalog-download-formats-only` 与 `--native-only`。临时模拟器和测试产物已清理。
+
+### iOS／iPadOS 18.1 书源下载异常回归（2026-12-09）
+
+在 `6b0c099` 工作副本用 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 模拟器运行 Release `MobileSourceTests`。启用本地 HTTP 样本和故障服务后，两端各通过 20／20，零跳过。覆盖普通订阅和入库、断流重试、队列重建后的 HTTP Range 续传、ETag 变化后重下、错误 206 拒绝、取消后清除前缀，以及拒绝超限响应且不留下可预览文件。iPad 服务日志确认中断恢复后收到 206，ETag 变化时服务器重新返回完整的 200 响应，正常 EPUB 下载和故障拒绝均通过。
+
+复跑把 `TEST_RUNNER_SEAREADER_SOURCE_FIXTURE_URL` 和 `TEST_RUNNER_SEAREADER_QUEUE_FAULTS` 指向本机启用 `--download-faults` 的服务，再用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileSourceTests` 指定 18.1 设备。两端临时模拟器、测试构建和服务已清理。实体设备网络切换仍待验收。
