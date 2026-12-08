@@ -2393,3 +2393,9 @@ Release lint 和归档校验通过。临时 SDK、镜像、签名、样书和模
 在 `c764e97` 工作副本构建 Release，使用 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 模拟器。经系统文件入口导入英文 EPUB，核对样书 SHA-256。两端从原生阅读器的「排版」面板核对「暂缓熄屏（最多 10 分钟）」默认关闭，开启后退出进程，冷启动重开读取到开启状态，再实际关闭，共 2／2。设备上的可执行文件 SHA-256 均为 `db9cbc520a64a71ffe465de340de5dd2f716965a560e75d53cedf9863194f63d`。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --reading-display-only`。临时构建和模拟器已清理。实体设备的实际熄屏时间及前后台切换仍待验收。
+
+### SYS-01 iPadOS 26.4 键盘事件诊断（2026-12-09）
+
+在 `4904b30` 的临时 Release 构建中，从 `UIApplication.sendEvent` 记录传入阅读应用的 `UIPressesEvent`。iPad Pro 11 英寸（M4）的 26.4 模拟器使用系统文件入口导入英文 EPUB。XCUITest 两次注入 ⌘F，应用均收到 Command 和 F 的键码并打开查找。另注入 Page Down、Page Up 和 Escape，探针未观察到这三个键的应用级按键事件，阅读页和工具栏状态均无变化。
+
+此次确认该 XCUITest 注入路径无法验证三个键在应用内的真实行为。实体键盘的翻页和关闭工具栏仍待验收。探针仅加入临时构建，已随模拟器、样书和日志清理。
