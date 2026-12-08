@@ -2405,3 +2405,11 @@ Release lint 和归档校验通过。临时 SDK、镜像、签名、样书和模
 在 `edd8259` 工作副本构建 Release。iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 模拟器分别从系统文件入口导入英文 EPUB 和 TXT，并逐本核对 SHA-256。测试配置通用布局为双页，当前格式默认布局为连续滚动。四组均核对实际上滑改变阅读进度、结束进程重开仍用连续滚动，以及从原生排版面板切换成单页。EPUB 两组另从书库索引确认单书布局覆盖已保存。四组安装的可执行文件 SHA-256 均为 `db5f45dbf68526a570295c482ba155b6ca7bbc1cbe60af9f73ce4da92489c4c3`。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，分别加 `--epub-default-only` 和 `--txt-default-only`。临时设备、样书和构建已清理。
+
+### SYS-02 iOS／iPadOS 阅读数据系统导出重导（2026-12-09）
+
+iPadOS 26.4 再次出现选中文件后没有合并确认。这次系统已将 SeaReader 导出的 JSON 复制到应用的临时 Inbox。探针记录 SwiftUI 的选择器关闭回调先运行，当时没有 URL，UIKit 的选中文件回调随后才交付 URL。修改为等待「选择器已关闭」和「收到文件」两个条件，条件齐备即处理一次。
+
+修复版 Release 在 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）通过完整系统往返，共 2／2。两端从系统面板导出 Windows v1 JSON，结束进程并移除临时 EPUB 布局启动参数，再从系统文件选择器导回刚导出的同一文件，确认合并。英文 EPUB 以导回的连续滚动默认值打开，切换到单页后单书设置保存。主机复核导出文件的 `epub-reading-mode` 为 `scroll`。两台设备的 Release 可执行文件 SHA-256 均为 `234b45956f337e249f80dafc6d1b809f6255f5b5cc3acd0f51e89539b4c5a03d`。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --epub-roundtrip-only`。临时探针、模拟器、样书和构建已清理。未签名 IPA 已重建，SHA-256 为 `940b3de29102cbc726178f7721bb9c5025750b353bb93e39410cc03fa4b9eb90`。此前文件提供器返回 `-1005` 且未交付 URL 的情形，与本次已交付 URL 的时序问题需分别核验。

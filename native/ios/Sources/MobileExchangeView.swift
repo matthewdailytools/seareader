@@ -7,6 +7,7 @@ struct MobileExchangeView: View {
     @EnvironmentObject private var goals: MobileGoals
     @Environment(\.scenePhase) private var scenePhase
     @State private var importing = false
+    @State private var importPickerDismissed = true
     @State private var pickedImportURL: URL?
     @State private var exporting = false
     @State private var working = false
@@ -20,7 +21,10 @@ struct MobileExchangeView: View {
 
     var body: some View {
         Form {
-            Button("导入阅读数据") { importing = true }.disabled(working)
+            Button("导入阅读数据") {
+                importPickerDismissed = false
+                importing = true
+            }.disabled(working)
             Button("导出阅读数据") { export() }.disabled(working)
             if working { ProgressView() }
             Text("匹配本机同一原书，补充可定位的阅读位置、书签、笔记、想读状态、完成日期、重读记录和收藏书架，并合并阅读目标、时长、书库显示及启动与导入设置。导出文件不含原书。")
@@ -45,13 +49,13 @@ struct MobileExchangeView: View {
             if scenePhase == .active { reloadSharedFiles() }
         }
         .sheet(isPresented: $importing, onDismiss: {
-            guard let url = pickedImportURL else { return }
-            pickedImportURL = nil
-            prepare(url)
+            importPickerDismissed = true
+            preparePickedImport()
         }) {
             ExchangeImportPicker { url in
                 pickedImportURL = url
                 importing = false
+                preparePickedImport()
             }
         }
         .fileExporter(isPresented: $exporting, document: output, contentType: .json,
@@ -92,6 +96,13 @@ struct MobileExchangeView: View {
         .alert("阅读数据", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("好") { message = nil }
         } message: { Text(message ?? "") }
+    }
+
+    private func preparePickedImport() {
+        // The document picker's delegate may deliver the copy after SwiftUI dismisses the sheet.
+        guard importPickerDismissed, let url = pickedImportURL else { return }
+        pickedImportURL = nil
+        prepare(url)
     }
 
     private func merge(_ prepared: MobileExchange.Plan) {
