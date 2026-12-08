@@ -201,7 +201,6 @@ class MainActivity : Activity() {
         doc is Epub && doc.hasAuthoredScrollFlow && preferredReaderLayout() == ReaderLayout.AUTO
     private var previewTitle: String? = null
     private var importingPreview = false
-    private var previewImportProgress: AlertDialog? = null
     private var previewFile: File? = null
     private data class PreviewResume(
         val id: Long, val page: Int, val offset: Int?, val queueY: Int,
@@ -822,7 +821,6 @@ class MainActivity : Activity() {
         stopReadingDisplay()
         pageThumbnailDialog?.dismiss()
         encodingProgress?.dismiss()
-        previewImportProgress?.dismiss()
         clearMeasuredText()
         document?.close()
         document = null
@@ -850,6 +848,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (importingPreview) return true
         val doc = document ?: return super.dispatchKeyEvent(event)
         if (!event.hasNoModifiers() || currentFocus is EditText) return super.dispatchKeyEvent(event)
         when (event.keyCode) {
@@ -870,6 +869,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (importingPreview) return true
         if (event.actionMasked == MotionEvent.ACTION_DOWN && document != null) {
             renewReadingDisplay()
             goals.record(readingClock.interaction(SystemClock.elapsedRealtime(), ZonedDateTime.now()))
@@ -1052,6 +1052,7 @@ class MainActivity : Activity() {
     }
 
     private fun handleBack(): Boolean {
+        if (importingPreview) return true
         when {
             dockedContentsWidth > 0 -> toggleDockedContents()
             document != null && tools -> {
@@ -3257,8 +3258,23 @@ class MainActivity : Activity() {
             return
         }
         importingPreview = true
-        val progress = AlertDialog.Builder(this).setMessage(R.string.add_to_library).setCancelable(false).show()
-        previewImportProgress = progress
+        val content = findViewById<FrameLayout>(android.R.id.content)
+        val reader = content.getChildAt(0)
+        val previousAccessibility = reader.importantForAccessibility
+        val previousFocus = currentFocus
+        reader.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        val progress = FrameLayout(this).apply {
+            setBackgroundColor(0x44000000)
+            isFocusableInTouchMode = true
+            val message = label(getString(R.string.add_to_library), 16).apply {
+                setPadding(dp(24), dp(16), dp(24), dp(16))
+                background = rounded(palette.paper, 14)
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
+            addView(message, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+        content.addView(progress, FrameLayout.LayoutParams(-1, -1))
+        progress.requestFocus()
         worker.execute {
             val result = runCatching {
                 val book = input.use {
@@ -3268,15 +3284,18 @@ class MainActivity : Activity() {
                 runCatching { downloads.recordImport(resume.id, book.id) }.isSuccess
             }
             runOnUiThread {
-                progress.dismiss()
-                previewImportProgress = null
                 importingPreview = false
                 if (isDestroyed || isFinishing) return@runOnUiThread
+                content.removeView(progress)
+                reader.importantForAccessibility = previousAccessibility
                 result.onSuccess { tracked ->
                     tab = 0
                     leaveReader()
                     if (!tracked) alert(getString(R.string.library), getString(R.string.download_change_failed))
-                }.onFailure { alert(getString(R.string.import_failed), documentError(it)) }
+                }.onFailure {
+                    previousFocus?.requestFocus()
+                    alert(getString(R.string.import_failed), documentError(it))
+                }
             }
         }
     }

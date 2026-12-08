@@ -2363,3 +2363,13 @@ iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 Release 另通过原生界�
 | 阿拉伯文 RTL EPUB | 14／14 | 9–10／10 |
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --apk <未签名APK> --cold-only`。普通冷启动验收省去测试 APK，平板实测确认只安装应用 APK。两台临时模拟器、样书和签名已清理。
+
+### Android 下载预览入库偶发无响应（2026-12-09）
+
+在实际页大小为 16,384 字节的 Android 15 模拟器上，AAB `fc606033…` 的前两份书源样书通过，第三份 MOBI 点「加入书库」后出现系统无响应。主线程堆栈停在 `addPreviewToLibrary → Dialog.dismiss → HardwareRenderer.destroy → RenderProxy::destroy`，等待系统渲染线程。此前 Pixel 6 的 AZW3 曾出现相同阶段的无响应，但当时未取得堆栈。
+
+入库进度改为当前阅读窗口内的遮罩，仍在后台保存书籍。处理中拦截返回、键盘及触屏操作，并暂时从无障碍树隐藏背后的阅读控件。完成后移除遮罩并回到首页，失败时恢复阅读器焦点并显示错误。
+
+修复版 AAB `dd0c55edb7319754964529127acf7e334053d4f99e550781c57cb7967366cf2d` 用 bundletool 1.17.2 拆分，在实际 16 KB 的 Android 15 Pixel 6 上核对基础、ARM64 与 xxhdpi 三个拆分包的对齐及设备侧 SHA-256。AAB 中 arm64-v8a 和 x86_64 的本机库均核对了 ELF 加载段 16 KB 对齐。Android 14 Pixel Tablet 使用同源码 Release APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22`。两台设备的三份 Kindle 样书均通过系统返回、实际 HTTP 下载、预览入库、移除下载和冷启动重开，合计 6／6。第三份从 `/download.html?edition=legacy` 下载的原件与入库副本哈希一致，两端本轮均未出现无响应。
+
+Release lint 和归档校验通过。临时 SDK、镜像、签名、样书和模拟器已清理。16 KB 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle <AAB> --catalog-download-formats-only`。
