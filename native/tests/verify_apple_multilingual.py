@@ -428,7 +428,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "system-split":
         passed = re.findall(r"^APPLE_MULTILINGUAL_SPLIT_PASS (\S+) width=\d+/\d+/\d+$", output, re.MULTILINE)
         if sorted(passed) != sorted(sample.name for sample in samples):
-            raise RuntimeError(f"{label} did not preserve both chapter anchors during system Split View")
+            raise RuntimeError(f"{label} did not preserve all chapter anchors during system Split View")
         return
     if mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "txt-default"):
         if "APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS" not in output:
@@ -560,8 +560,10 @@ def main():
             raise RuntimeError("Unexpected number of multilingual sample files")
         if args.replace_from_ref:
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
-        if args.mode in ("appearance", "system-theme", "system-split"):
+        if args.mode in ("appearance", "system-theme"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
+        if args.mode == "system-split":
+            samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub", "zh-hant-big5.txt")]
         if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "reading-display", "hardware-keyboard"):
             samples = [fixtures / "en.epub"]
         if args.mode == "txt-default":

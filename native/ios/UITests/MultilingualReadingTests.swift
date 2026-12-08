@@ -1196,7 +1196,9 @@ final class MultilingualReadingTests: XCTestCase {
             for format in ["txt", "epub"] {
                 let title = format == "txt" ? sample.name : sample.title
                 let filename = "\(sample.name).\(format)"
-                if splitOnly && !["ja-vertical.epub", "ar-rtl.txt"].contains(filename) { continue }
+                if splitOnly && !["ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub", "zh-hant-big5.txt"].contains(filename) {
+                    continue
+                }
                 if searchOnly && !["ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub"].contains(filename) { continue }
                 if let updatePhase {
                     guard ["zh-hant-big5.txt", "ar-rtl.txt", "ja-vertical.epub"].contains(filename) else { continue }
@@ -1309,7 +1311,9 @@ final class MultilingualReadingTests: XCTestCase {
                 waitForMarker(chapterTitle)
                 if splitOnly {
                     checkSystemSplit(marker: sample.second, filename: filename, chapter: chapterTitle)
-                    tap(app.buttons["返回"].firstMatch)
+                    // A fresh process keeps each sample independent of the prior WebViews and AX logging.
+                    app.terminate()
+                    app.launch()
                     continue
                 }
                 tap(app.buttons["返回原位"].firstMatch)
