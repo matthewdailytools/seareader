@@ -89,3 +89,7 @@ Same source attempt 2, job 146438892919: Arabic TXT seek and all 12 shared books
 2026-12-07 Windows Arabic TXT indexed-page stress (44a8d29)
 GitHub Actions run 47763745379, job 146444034438. The same Arabic TXT window completed four extra first-to-final indexed page round trips, with visible RTL glyph checks at each end and a subsequent cold reopen at the closing marker. All 12 shared books passed.
 The previous intermittent seek failure did not reproduce. Diagnostics now preserve the target page, visible page anchor, and scroll viewport when a future seek fails. Reader behavior was unchanged in this test commit.
+
+2026-12-08 Windows Release native readback of the iPhone system EPUB settings export
+Run 47966523523, job 147141616654: first acceptance stopped at original book identity. Windows-generated EPUB SHA-256 0365bbe91b0154f1b0bf8337405c1ef7f055311d792dacee1fbf8bdf3423a735. Original Apple EPUB SHA-256 35619a367e55d71a8a74f36b0eb44a06380e3822491955003ed279c9919d67ba. The uncompressed contents were byte-identical.
+Run 47967089457, job 147143532140, commit 31a3f96: exact original EPUB matched. Windows opened the native reader in continuous layout, painted English opening marker., and retained a local paged default when reimporting the iPhone JSON. All twelve shared multilingual books passed opening, second, closing and cold reopen checks.

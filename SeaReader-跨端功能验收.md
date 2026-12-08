@@ -1869,3 +1869,9 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器均在「阅�
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器各通过系统面板写出有效的 Windows v1 文件。重开 SeaReader、去掉范围仅限本次进程的布局启动参数，再从系统选择器点选刚导出的文件，两个模拟器的本地文件提供器均返回 `-1005`，未交付 URL。系统原生写出的文件也可复现，Apple 侧完整往返仍待验收。可用 `--epub-roundtrip-only` 复跑。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 
 Android 15 Pixel 6 的 Release 仪器测试使用 iPhone 实际导出的原始文件，经生产 Windows v1 解析和偏好合并，启动 EPUB 后显示连续滚动。再次合并分页默认值时保留本机连续滚动，从原生排版面板改为单页时只修改当前书；再导出核对格式默认值仍为连续滚动。同轮通过 TXT 的独立布局回归。此步骤由仪器测试把文件交给生产导入组件。[Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+#### Windows 原生读入 iPhone 导出的 EPUB 默认布局（2026-12-08）
+
+Windows Server 2025 托管桌面用 `31a3f96` 的原生便携包导入 iPhone 经系统文件面板导出的 Windows v1 JSON。原书 SHA-256 匹配后，Windows EPUB 默认变为连续滚动，原生阅读器按此布局打开并绘制英文开篇原文。随后把 Windows 本机默认设为单页，再次合并原文件，单页设置保留。同轮共享的 12 份 TXT／EPUB 全部通过开篇、第二章、末段及重开检查。[Windows 原生日志](https://github.com/matthewdailytools/seareader/actions/runs/47967089457/job/147143532140)
+
+首轮 Windows 现生成的英文 EPUB 和 iPhone 原书解压后内容相同，但 ZIP 字节哈希不同。回归改用与导出记录配对的原始 EPUB 保留书籍身份校验。[首轮日志](https://github.com/matthewdailytools/seareader/actions/runs/47966523523/job/147141616654)
