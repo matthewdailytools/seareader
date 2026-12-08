@@ -2547,3 +2547,9 @@ iPad Pro 11 英寸 M4 的 26.4 隔离模拟器使用与本轮 iPhone 完全相�
 在隔离的 Pixel 2 模拟器确认系统字号为 200%，使用 Release APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22` 的本地测试签名副本。六种语言的 TXT／EPUB 共 12／12。逐本通过系统「文件」导入并核对开篇，跳到末页后删除下载目录原件、结束进程，再从书库冷启动核对新进程、同一末页和末段原文。繁体 Big5 TXT 和日文竖排 EPUB 均恢复第 74／74 页，阿拉伯文 TXT／EPUB 分别恢复第 84／84 页和第 74／74 页。
 
 英文 EPUB 的末句分在第 84、85 页，测试核对前页「English closing」和末页「marker.」，冷重开于第 85／85 页。首次探针暴露两个验收断言问题，分页边界的尾随空格不应影响前页比对，旧版 WebView 原文也可能在无障碍描述字段。修正后完整复跑通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --large-text-only --apk <未签名APK>`。使用现有 APK 时此模式可跳过仪器包构建。临时模拟器、签名和样书已清理。
+
+### SYS-01c iPadOS 26.4 从系统照片选择大图并复制识别结果（2026-12-09）
+
+在 `d6bc245` 的生产源码上构建 Release，使用 iPad Pro 11 英寸（M4）的 26.4 隔离模拟器。将一张 5000×3000 JPEG 放入系统照片库，从「设置 → 图片文字识别 → 从照片选择」选中该照片。Vision 返回可编辑的「SILVER LIGHTHOUSE」，点按复制后从系统剪贴板逐字回读一致。应用数据容器检查未发现与原图逐字节一致的副本。
+
+早期探针误选了底层列表或聚合照片标签。改为按单张照片的日期标签定位，并在其缩略图中心点按后，完成系统交接与识别。复跑用 `python3 -B native/tests/verify_apple_ocr_files.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --photos-only`。临时模拟器、照片和构建已清理。实体 iPad 待验收。

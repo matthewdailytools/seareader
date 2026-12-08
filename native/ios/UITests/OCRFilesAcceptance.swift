@@ -1,6 +1,34 @@
 import XCTest
 
 final class OCRFilesAcceptance: XCTestCase {
+    func testSystemPhotosAndClipboard() throws {
+        guard ProcessInfo.processInfo.environment["SEAREADER_OCR_PHOTOS_QA"] == "1" else {
+            throw XCTSkip("Run with the local photo fixture.")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-mobileOCRLanguage", "en-US"]
+        app.launch()
+        for label in ["设置", "图片文字识别", "从照片选择"] {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 15), app.debugDescription)
+            button.tap()
+        }
+        // The accessibility group concatenates all captions. Match one dated photo tile.
+        let photo = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label MATCHES[c] %@", "(Photo|照片)[,，][^,，]+[,，][^,，]+")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 15), app.debugDescription)
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let editor = app.textViews["识别文字"].firstMatch
+        let found = NSPredicate { _, _ in (editor.value as? String)?.contains("SILVER LIGHTHOUSE") == true }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: found, object: nil)],
+                                      timeout: 25), .completed, app.debugDescription)
+        let copy = app.buttons["复制"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 15))
+        copy.tap()
+        print("APPLE_MULTILINGUAL_OCR_PHOTO_COPIED")
+    }
+
     func testSystemFilesAndClipboard() throws {
         guard ProcessInfo.processInfo.environment["SEAREADER_OCR_FILES_QA"] == "1" else {
             throw XCTSkip("Run with the local image fixtures.")
