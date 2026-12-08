@@ -2044,3 +2044,5 @@ iPad Pro 11 英寸 M4 的 iPadOS 26.4 模拟器使用 `4073312` 源码构建原�
 ### SYS-02 Android 损坏阅读数据文件拒绝（2026-12-08）
 
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 模拟器均用 Release APK `19f554a7…` 经系统文件选择器导入一份截断的 Windows v1 JSON。两端均显示「无法导入阅读数据」对应的英文错误对话框，以及选择有效 SeaReader JSON 的提示。确认提示后强制停止应用，核对刚导入的 iOS 书签、阅读位置和 EPUB 原件哈希均保持一致。随后冷启动并从书库打开原书，两端仍恢复到第二章的「English closing marker.」。该失败路径已加入 `--epub-system-exchange-only`。临时模拟器和输出已清理。
+
+同一回归在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 上增加重复合并验证。先从合并恢复的第二章目标句通过阅读进度跳到第一页，确认正文显示「English opening marker.」，再通过系统文件选择器重新合并同一份 iOS JSON。两端的 SQLite 均保留新保存的本机位置与原来唯一的第二章书签，原书 SHA-256 保持一致。再次冷启动仍显示第一页的原句，两台隔离模拟器均通过。

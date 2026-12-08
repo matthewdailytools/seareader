@@ -362,15 +362,25 @@ def verify_epub_system_exchange(adb, work):
         ui.exact("Matched books: 1 · Missing originals: 0 · Unmapped locations: 0 · Reading days: 0.",
                  "匹配 1 本，缺少原书 0 本，无法定位 0 条，文件含 0 天阅读统计。")
 
+    def merge():
+        show_preview()
+        ui.button("Merge on This Device", "合并到本机")
+        ui.exact("Reading data merged.", "已合并阅读数据。")
+        ui.button("OK", "好")
+        ui.shell("am", "force-stop", APP)
+
+    def reopen_at(marker):
+        ui.launch()
+        ui.button("Library", "书库")
+        ui.open_book("Harbor Reading Log", "EPUB")
+        ui.wait_for(lambda node: node.get("package") == APP and
+                    any(marker in label for label in ui.labels(node)))
+
     show_preview()
     ui.button("Cancel", "取消")
     if snapshot("cancel") != initial:
         raise RuntimeError("Cancel changed the reading position or bookmarks")
-    show_preview()
-    ui.button("Merge on This Device", "合并到本机")
-    ui.exact("Reading data merged.", "已合并阅读数据。")
-    ui.button("OK", "好")
-    ui.shell("am", "force-stop", APP)
+    merge()
     (_, opened, page, offset), marks = snapshot("merged")
     if opened <= 0 or page <= 0 or offset is None or marks != [(digest, page, offset)]:
         raise RuntimeError(f"Expected a matching EPUB reading position and bookmark: {page}, {offset}, {marks}")
@@ -381,12 +391,21 @@ def verify_epub_system_exchange(adb, work):
     ui.shell("am", "force-stop", APP)
     if snapshot("rejected") != ((digest, opened, page, offset), marks):
         raise RuntimeError("Rejecting truncated JSON changed the existing reading position or bookmarks")
-    ui.launch()
-    ui.button("Library", "书库")
-    ui.open_book("Harbor Reading Log", "EPUB")
-    ui.wait_for(lambda node: node.get("package") == APP and
-                any("English closing marker." in label for label in ui.labels(node)))
-    print(f"PASS: iOS EPUB exchange cancel, merge, malformed-file rejection and cold reopen, "
+    reopen_at("English closing marker.")
+    folio = ui.wait_for(lambda node: node.get("package") == APP and
+                        re.match(r"^\d+(?:[–-]\d+)? / \d+(?:\n|$)", node.get("text", "")))
+    ui.go_to_page(folio, "1")
+    opening = "English opening marker."
+    ui.wait_for(lambda node: node.get("package") == APP and any(opening in label for label in ui.labels(node)))
+    ui.shell("am", "force-stop", APP)
+    local_position, local_marks = snapshot("local-progress")
+    if local_position[2] != 0 or local_position[1] <= 0 or local_marks != marks:
+        raise RuntimeError("The reader did not save the new local position with the original bookmark")
+    merge()
+    if snapshot("repeated") != (local_position, local_marks):
+        raise RuntimeError("Reimporting the same EPUB data altered local progress or duplicated its bookmark")
+    reopen_at(opening)
+    print(f"PASS: iOS EPUB exchange cancel, merge, malformed-file rejection, repeat merge and cold reopen, "
           f"page {page}, offset {offset}", flush=True)
 
 
