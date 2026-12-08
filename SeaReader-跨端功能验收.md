@@ -2098,3 +2098,9 @@ iOS 设置的「图片文字识别」同时提供系统文件与照片选择器�
 在 iOS 18.1 的 iPhone 16 Pro Release 模拟器向系统照片库注入测试 PNG，从设置进入照片选择器，选中这张图后看到可编辑的「SILVER LIGHTHOUSE」，点按复制并用 `simctl pbpaste` 回读，内容与识别结果一致。本轮覆盖 iPhone 的系统照片入口，系统「文件」重复交接和实体设备仍待验收。临时样图、构建与模拟器已清理。
 
 从 `ed7bccc` 重新构建含照片入口的 iOS 0.1.0（1）未签名包。ZIP SHA-256 为 `fb4ad950364464674e1a76f886e3790a62be0b6eda507a0f102338b537f82b46`，IPA 为 `df3ae62d78ee4e3b39af6dbfa231fb4caa149cc63699b8c42f9efd77dd948bc4`。两份归档的 18 个应用文件一致，三种语言的照片入口文案均已打包。主程序与分享扩展均为 arm64、最低 iOS 18.0，10 类文档声明通过核对。同期 iOS 18.1 iPhone Release 的 `MobileOCRTests` 重跑通过，覆盖文件图片、空白和截断图片以及书内扫描 PDF／CBZ／AZW4。此轮未连接实体设备，签名身份检查为 0。
+
+### SYS-01c Android 8 大图取样和方向（2026-12-08）
+
+旧系统的图片 OCR 改为先读取图片尺寸，再按比例取样解码，将送入识别的图片长边限制在 2200 像素以内。沿用 CBZ 的 EXIF 方向处理，覆盖旋转与镜像。Android 8.0 Pixel 2 的 Release 仪器回归用一张 3000×4600 的旋转 JPEG，核对解码后的尺寸与方向、识别出「SILVER LIGHTHOUSE」，并复跑原有 CBZ 和 PDF／CBZ／AZW4 页内 OCR。测试构建使用单次 Gradle JVM，退出后随临时工程清理。
+
+该 Release APK SHA-256 为 `648a39ab3c7af5013f6c330b1cc6a36c45ec9eaa62093cb4cac2e9134d22d897`，与 Android 8.0 实测包一致。AAB SHA-256 为 `33eeedcf786f0e87b4da6cdd749d07bd46ba5826bbf595e1c11638576c357d70`。两份归档完整性和 APK 16 KB 打包对齐已核对，Release lint 为 0 错误、115 项警告。

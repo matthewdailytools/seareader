@@ -1210,7 +1210,7 @@ def main():
         if args.flow_defaults_only or args.native_only:
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
-        command = [str(android / "gradlew"), "--console=plain", "-PseaReaderTestBuildType=release",
+        command = [str(android / "gradlew"), "--no-daemon", "--console=plain", "-PseaReaderTestBuildType=release",
                    ":app:assembleReleaseAndroidTest"]
         if args.apk is None and args.bundle is None:
             command.append(":app:assembleRelease")

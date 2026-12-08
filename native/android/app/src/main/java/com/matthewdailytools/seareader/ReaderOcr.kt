@@ -1,6 +1,8 @@
 package com.matthewdailytools.seareader
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.icu.text.Normalizer2
 import android.net.Uri
@@ -15,6 +17,7 @@ import java.io.File
 import kotlin.math.roundToInt
 
 internal object ReaderOcr {
+    private const val MAX_IMAGE_EDGE = 2200
     enum class Script(val titleResource: Int) {
         LATIN(R.string.ocr_latin),
         CHINESE(R.string.ocr_chinese),
@@ -35,22 +38,45 @@ internal object ReaderOcr {
     }
 
     fun recognizeImage(context: Context, uri: Uri, script: Script): String {
-        if (Build.VERSION.SDK_INT < 28) {
-            return recognize(InputImage.fromFilePath(context, uri), script)
-        }
-        val source = ImageDecoder.createSource(context.contentResolver, uri)
-        val image = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-            val width = info.size.width
-            val height = info.size.height
-            val scale = 2200.0 / maxOf(width, height)
-            if (scale < 1) decoder.setTargetSize(maxOf(1, (width * scale).roundToInt()),
-                maxOf(1, (height * scale).roundToInt()))
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        }
+        val image = decodeImage(context, uri)
         try {
             return recognize(InputImage.fromBitmap(image, 0), script)
         } finally {
             image.recycle()
+        }
+    }
+
+    internal fun decodeImage(context: Context, uri: Uri): Bitmap {
+        if (Build.VERSION.SDK_INT < 28) return decodeSampledImage(context, uri)
+        val source = ImageDecoder.createSource(context.contentResolver, uri)
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val width = info.size.width
+            val height = info.size.height
+            val scale = MAX_IMAGE_EDGE.toDouble() / maxOf(width, height)
+            if (scale < 1) decoder.setTargetSize(maxOf(1, (width * scale).roundToInt()),
+                maxOf(1, (height * scale).roundToInt()))
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+    }
+
+    private fun decodeSampledImage(context: Context, uri: Uri): Bitmap {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        checkNotNull(resolver.openInputStream(uri)).use { BitmapFactory.decodeStream(it, null, bounds) }
+        require(bounds.outWidth > 0 && bounds.outHeight > 0)
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = 1
+            while ((longest - 1) / inSampleSize >= MAX_IMAGE_EDGE) inSampleSize *= 2
+        }
+        val bitmap = checkNotNull(resolver.openInputStream(uri)).use {
+            checkNotNull(BitmapFactory.decodeStream(it, null, options))
+        }
+        return try {
+            resolver.openInputStream(uri)?.use { bitmap.orientFromExif(it) } ?: bitmap
+        } catch (error: Exception) {
+            bitmap.recycle()
+            throw error
         }
     }
 

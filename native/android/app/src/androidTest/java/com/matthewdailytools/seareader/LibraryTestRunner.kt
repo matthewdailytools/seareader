@@ -355,6 +355,7 @@ class LibraryTestRunner : Instrumentation() {
             verifyContinueVisibility(folder)
             verifyBookMetadataExchange(folder)
             verifyReaderPreferenceExchange(name, folder)
+            verifySampledPhotoOcr(folder)
             verifyScannedPdfOcr(name, folder)
             verifyTranslation()
             verifyReadingGoals(name, folder)
@@ -7470,6 +7471,42 @@ class LibraryTestRunner : Instrumentation() {
         check(horizontalPageTurn(200f, 10f, 55f, rightToLeft = true) == true)
         check(horizontalPageTurn(200f, 150f, 55f, rightToLeft = false) == null)
         check(horizontalPageTurn(45f, 0f, 55f, rightToLeft = false) == null)
+    }
+
+    private fun verifySampledPhotoOcr(folder: File) {
+        val photo = File.createTempFile("rotated-photo-", ".jpg", folder)
+        val image = android.graphics.Bitmap.createBitmap(3000, 4600, android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            android.graphics.Canvas(image).apply {
+                drawColor(android.graphics.Color.WHITE)
+                translate(1500f, 2300f)
+                rotate(-90f)
+                drawText("SILVER LIGHTHOUSE", -1250f, 0f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.BLACK
+                    typeface = Typeface.DEFAULT_BOLD
+                    textSize = 190f
+                })
+            }
+            photo.outputStream().use { check(image.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it)) }
+        } finally {
+            image.recycle()
+        }
+        android.media.ExifInterface(photo.path).apply {
+            setAttribute(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_ROTATE_90.toString())
+            saveAttributes()
+        }
+        val uri = android.net.Uri.fromFile(photo)
+        val decoded = ReaderOcr.decodeImage(targetContext, uri)
+        try {
+            check(decoded.width in 1..2200 && decoded.height in 1 until decoded.width) {
+                "Expected a bounded, upright photo, got ${decoded.width}×${decoded.height}"
+            }
+        } finally {
+            decoded.recycle()
+        }
+        val text = ReaderOcr.recognizeImage(targetContext, uri, ReaderOcr.Script.LATIN)
+        check(text.contains("SILVER LIGHTHOUSE", ignoreCase = true)) { "Unexpected photo OCR: $text" }
+        photo.delete()
     }
 
     private fun verifyScannedPdfOcr(name: String, folder: File) {
