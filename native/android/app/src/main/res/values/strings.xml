@@ -426,4 +426,7 @@
     <string name="download_clear_completed">清除已完成的下载</string>
     <string name="download_clear_completed_prompt">清除已完成的下载？</string>
     <string name="download_clear_completed_message">这会删除下载文件。已加入书库的图书会保留。</string>
+    <string name="image_ocr">图片文字识别</string>
+    <string name="image_ocr_empty">图片中未识别到文字。</string>
+    <string name="ocr_copy">复制</string>
 </resources>

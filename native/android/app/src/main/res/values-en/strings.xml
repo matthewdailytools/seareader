@@ -423,4 +423,7 @@
     <string name="download_clear_completed">Clear Completed Downloads</string>
     <string name="download_clear_completed_prompt">Clear completed downloads?</string>
     <string name="download_clear_completed_message">This deletes the downloaded files. Books added to your library will be kept.</string>
+    <string name="image_ocr">Image Text Recognition</string>
+    <string name="image_ocr_empty">No text was recognized in this image.</string>
+    <string name="ocr_copy">Copy</string>
 </resources>

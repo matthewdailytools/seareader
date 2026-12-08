@@ -2968,6 +2968,10 @@ class MainActivity : Activity() {
             return
         }
         if (resultCode != RESULT_OK || data == null) return
+        if (requestCode == PICK_OCR_IMAGE) {
+            data.data?.let(::recognizeSelectedImage)
+            return
+        }
         if (requestCode == PICK_READING_DATA) {
             data.data?.let(::prepareExchange)
             return
@@ -7387,7 +7391,8 @@ class MainActivity : Activity() {
     private fun settings() {
         val dialog = AlertDialog.Builder(this).setTitle(getString(R.string.settings))
             .setItems(arrayOf(getString(R.string.library_appearance), getString(R.string.startup_import),
-                getString(R.string.reading_data_transfer), getString(R.string.app_language)), null)
+                getString(R.string.reading_data_transfer), getString(R.string.app_language),
+                getString(R.string.image_ocr)), null)
             .setNegativeButton(R.string.close, null)
             .show()
         // Keep the settings list beneath its child dialogs and the system file picker.
@@ -7397,8 +7402,70 @@ class MainActivity : Activity() {
                 1 -> openingSettings()
                 2 -> exchangeSettings()
                 3 -> languageSettings()
+                4 -> pickOcrImage()
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pickOcrImage() {
+        val scripts = ReaderOcr.Script.entries
+        AlertDialog.Builder(this).setTitle(R.string.ocr_language)
+            .setItems(scripts.map { getString(it.titleResource) }.toTypedArray()) { _, index ->
+                preferences.edit().putString("ocr_script", scripts[index].name).apply()
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    type = "image/*"
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                }, PICK_OCR_IMAGE)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun recognizeSelectedImage(uri: Uri) {
+        val saved = preferences.getString("ocr_script", null)
+        val script = ReaderOcr.Script.entries.firstOrNull { it.name == saved } ?: ReaderOcr.Script.LATIN
+        val status = label(getString(R.string.ocr_running), 14).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val field = EditText(this).apply {
+            setHint(R.string.ocr_text)
+            minLines = 3
+            maxLines = 9
+            gravity = Gravity.TOP
+            isEnabled = false
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(12), dp(24), 0)
+            addView(status)
+            addView(field)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.image_ocr).setView(body)
+            .setNegativeButton(R.string.close, null)
+            .setPositiveButton(R.string.ocr_copy, null)
+            .show()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        val copy = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        copy.isEnabled = false
+        copy.setOnClickListener {
+            val text = field.text.toString()
+            if (text.isNotBlank()) getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText(getString(R.string.ocr_text), text))
+        }
+        val request = worker.submit {
+            val result = runCatching { ReaderOcr.recognizeImage(applicationContext, uri, script) }
+            runOnUiThread {
+                if (!dialog.isShowing || isDestroyed || isFinishing) return@runOnUiThread
+                result.onSuccess { text ->
+                    status.setText(if (text.isEmpty()) R.string.image_ocr_empty else R.string.ocr_complete)
+                    field.setText(text)
+                    field.isEnabled = text.isNotEmpty()
+                    copy.isEnabled = text.isNotEmpty()
+                }.onFailure { status.setText(R.string.ocr_failed) }
+            }
+        }
+        dialog.setOnDismissListener { request.cancel(false) }
     }
 
     private fun languageSettings() {
@@ -7643,6 +7710,7 @@ class MainActivity : Activity() {
         private const val PICK_READING_DATA = 101
         private const val SAVE_READING_DATA = 102
         private const val SAVE_ANNOTATIONS = 103
+        private const val PICK_OCR_IMAGE = 104
         private const val TRANSLATE_SELECTION = 0x00ABC125
         private const val HIGHLIGHT_SELECTION = 0x00ABC124
         private const val TOOLS_ID = 0x00ABC123

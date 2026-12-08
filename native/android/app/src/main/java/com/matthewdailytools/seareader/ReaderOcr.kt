@@ -1,6 +1,10 @@
 package com.matthewdailytools.seareader
 
+import android.content.Context
+import android.graphics.ImageDecoder
 import android.icu.text.Normalizer2
+import android.net.Uri
+import android.os.Build
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -8,6 +12,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import java.io.File
+import kotlin.math.roundToInt
 
 internal object ReaderOcr {
     enum class Script(val titleResource: Int) {
@@ -23,27 +28,51 @@ internal object ReaderOcr {
             checkNotNull(document.render(page, 1800)) { "无法渲染当前原稿页" }
         }
         try {
-            val recognizer = when (script) {
-                Script.LATIN -> TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                Script.CHINESE -> TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
-                Script.JAPANESE -> TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
-            }
-            try {
-                val result = Tasks.await(recognizer.process(InputImage.fromBitmap(image, 0)))
-                if (script == Script.JAPANESE && result.textBlocks.size > 1 &&
-                    result.textBlocks.all { block ->
-                        block.boundingBox?.let { it.height() >= it.width() * 2 } == true &&
-                            block.lines.all { line -> line.boundingBox?.let { it.height() > it.width() } == true }
-                    }) {
-                    return result.textBlocks.sortedByDescending { it.boundingBox?.centerX() ?: 0 }
-                        .joinToString("\n") { it.text.filterNot(Char::isWhitespace) }.trim()
-                }
-                return result.text.trim()
-            } finally {
-                recognizer.close()
-            }
+            return recognize(InputImage.fromBitmap(image, 0), script)
         } finally {
             image.recycle()
+        }
+    }
+
+    fun recognizeImage(context: Context, uri: Uri, script: Script): String {
+        if (Build.VERSION.SDK_INT < 28) {
+            return recognize(InputImage.fromFilePath(context, uri), script)
+        }
+        val source = ImageDecoder.createSource(context.contentResolver, uri)
+        val image = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val width = info.size.width
+            val height = info.size.height
+            val scale = 2200.0 / maxOf(width, height)
+            if (scale < 1) decoder.setTargetSize(maxOf(1, (width * scale).roundToInt()),
+                maxOf(1, (height * scale).roundToInt()))
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+        try {
+            return recognize(InputImage.fromBitmap(image, 0), script)
+        } finally {
+            image.recycle()
+        }
+    }
+
+    private fun recognize(image: InputImage, script: Script): String {
+        val recognizer = when (script) {
+            Script.LATIN -> TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            Script.CHINESE -> TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+            Script.JAPANESE -> TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+        }
+        try {
+            val result = Tasks.await(recognizer.process(image))
+            if (script == Script.JAPANESE && result.textBlocks.size > 1 &&
+                result.textBlocks.all { block ->
+                    block.boundingBox?.let { it.height() >= it.width() * 2 } == true &&
+                        block.lines.all { line -> line.boundingBox?.let { it.height() > it.width() } == true }
+                }) {
+                return result.textBlocks.sortedByDescending { it.boundingBox?.centerX() ?: 0 }
+                    .joinToString("\n") { it.text.filterNot(Char::isWhitespace) }.trim()
+            }
+            return result.text.trim()
+        } finally {
+            recognizer.close()
         }
     }
 

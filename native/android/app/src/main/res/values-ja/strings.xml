@@ -420,4 +420,7 @@
     <string name="download_clear_completed">完了したダウンロードを消去</string>
     <string name="download_clear_completed_prompt">完了したダウンロードを消去しますか？</string>
     <string name="download_clear_completed_message">ダウンロードしたファイルを削除します。ライブラリに追加した書籍は残ります。</string>
+    <string name="image_ocr">画像の文字認識</string>
+    <string name="image_ocr_empty">画像から文字を認識できませんでした。</string>
+    <string name="ocr_copy">コピー</string>
 </resources>
