@@ -46,6 +46,49 @@ final class MobileSourceTests: XCTestCase {
         XCTAssertTrue(MobileSources(directory: directory).catalogs.isEmpty)
     }
 
+    func testExtensionlessCatalogKindleDownloadsPreviewAndImport() async throws {
+        let url = try XCTUnwrap(URL(string: "https://reader.invalid/catalog/kindle.xml"))
+        let xml = """
+            <feed xmlns="http://www.w3.org/2005/Atom"><title>Formats</title>
+              <entry><title>Legacy</title><link rel="http://opds-spec.org/acquisition"
+                  href="legacy" type=" application/x-mobipocket-ebook ; mode=download"/></entry>
+              <entry><title>KF8</title><link rel="http://opds-spec.org/acquisition"
+                  href="kf8" type="application/vnd.amazon.ebook"/></entry>
+              <entry><title>Comic</title><link rel="http://opds-spec.org/acquisition"
+                  href="comic" type="application/x-cbz"/></entry>
+              <entry><title>FictionBook</title><link rel="http://opds-spec.org/acquisition"
+                  href="fiction" type="application/fb2+xml"/></entry>
+              <entry><title>FictionBook alias</title><link rel="http://opds-spec.org/acquisition"
+                  href="fiction2" type="text/fb2+xml"/></entry>
+            </feed>
+            """
+        let catalog = try BookSources.parse(Data(xml.utf8), address: url)
+        let links = catalog.entries.compactMap { $0.links.first }
+        XCTAssertEqual(links.map(\.fileExtension), ["mobi", "azw3", "cbz", "fb2", "fb2"])
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureCatalogProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let sources = MobileSources(directory: directory.appendingPathComponent("downloads"), session: session)
+        let library = MobileLibrary(directory: directory.appendingPathComponent("library"))
+        for (index, link) in links.prefix(2).enumerated() {
+            try sources.addDownload(link, allowCellular: true)
+            let id = try XCTUnwrap(sources.jobs.last?.id)
+            try await waitForDownload(id, state: .downloaded, in: sources)
+            let job = try XCTUnwrap(sources.previewJob(id))
+            let file = sources.file(for: job)
+            let document = try await MobileReadingItem.preview(title: job.name, file: file).load(in: library)
+            XCTAssertEqual(document.format, index == 0 ? .mobi : .azw3)
+            XCTAssertTrue(document.chapters.contains { !$0.text.isEmpty })
+            XCTAssertEqual(library.books.count, index)
+            let book = try await library.importFile(file)
+            let reopened = try await MobileReadingItem.book(book).load(in: library)
+            XCTAssertEqual(reopened.chapters, document.chapters)
+        }
+    }
+
     func testRefreshAllKeepsFailedSubscriptionAndPersistsTheUpdatedFeed() async throws {
         let first = try XCTUnwrap(URL(string: "https://reader.invalid/refresh-good.xml"))
         let second = try XCTUnwrap(URL(string: "https://reader.invalid/refresh-failure.xml"))
@@ -749,6 +792,12 @@ private final class FixtureCatalogProtocol: URLProtocol {
                     status = 416
                     data = Data()
                 }
+            } else if let name = ["/catalog/legacy": "harbor-legacy.mobi", "/catalog/kf8": "harbor-reflow.azw3"][url.path] {
+                let fixture = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+                    .appendingPathComponent("Fixtures").appendingPathComponent(name)
+                data = try Data(contentsOf: fixture)
+                headers = ["Content-Type": "application/octet-stream"]
+                status = 200
             } else if url.lastPathComponent == "identity.xml" {
                 let reloading = request.cachePolicy == .reloadIgnoringLocalCacheData
                 let download = "<link href='book.epub' rel='http://opds-spec.org/acquisition' type='application/epub+zip' title='Book'/>"

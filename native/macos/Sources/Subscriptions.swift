@@ -172,11 +172,14 @@ enum BookSources {
         }
         guard let url = try? address(value, base: base, ftp: action == .download) else { return nil }
         let extensions = ["application/epub+zip": "epub", "application/pdf": "pdf", "text/plain": "txt",
-                          "application/x-fictionbook+xml": "fb2",
+                          "application/fb2+xml": "fb2", "application/x-fictionbook+xml": "fb2", "text/fb2+xml": "fb2",
                           "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
                           "application/vnd.oasis.opendocument.text": "odt",
-                          "application/vnd.comicbook+zip": "cbz", "text/html": "html", "application/xhtml+xml": "xhtml"]
-        let type = element.attribute(forName: "type")?.stringValue?.split(separator: ";").first?.lowercased() ?? ""
+                          "application/vnd.comicbook+zip": "cbz", "application/x-cbz": "cbz",
+                          "application/x-mobipocket-ebook": "mobi", "application/vnd.amazon.ebook": "azw3",
+                          "text/html": "html", "application/xhtml+xml": "xhtml"]
+        let type = element.attribute(forName: "type")?.stringValue?.split(separator: ";").first?
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
         let ext = fileExtension(url) ?? extensions[type]
         let fallback = action == .download ? (ext?.uppercased() ?? "文件") + " 下载" : action == .catalog ? "打开目录" : "打开网页"
         let title = element.attribute(forName: "title")?.stringValue

@@ -342,7 +342,7 @@ class LibraryTestRunner : Instrumentation() {
             verifyLegacyKindle(name, folder)
             verifyKf8(name, folder)
             verifyHuffCdic(name, folder)
-            verifySources()
+            verifySources(folder)
             verifyShelfArrivals()
             verifyLibrarySort()
             verifyEPUBBookFlowExchange(folder)
@@ -6189,7 +6189,7 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun verifySources() {
+    private fun verifySources(folder: File) {
         val base = BookSources.address("https://reader.invalid/catalog/mobile-rss.xml")
         val rss = context.assets.open("mobile-rss.xml").use { BookSources.parse(it, base) }
         check(rss.title == "Harbor Library")
@@ -6218,12 +6218,27 @@ class LibraryTestRunner : Instrumentation() {
               <item><title>Print Replica</title><enclosure url="books/scan.AZW4?store=1" type="application/pdf"/></item>
               <item><title>Legacy</title><enclosure url="books/notes.mobi" type="application/octet-stream"/></item>
               <item><title>Comic</title><enclosure url="books/download?id=9" type="application/vnd.comicbook+zip; version=1"/></item>
-              <item><title>Unknown</title><enclosure url="books/collection" type="application/vnd.amazon.ebook"/></item>
+              <item><title>Kindle</title><enclosure url="books/collection" type="application/vnd.amazon.ebook"/></item>
+              <item><title>PalmDOC</title><enclosure url="books/legacy" type="application/x-mobipocket-ebook"/></item>
+              <item><title>Comic alias</title><enclosure url="books/comic" type="application/x-cbz"/></item>
+              <item><title>FictionBook</title><enclosure url="books/fiction" type="application/fb2+xml"/></item>
+              <item><title>FictionBook alias</title><enclosure url="books/fiction2" type="text/fb2+xml"/></item>
+              <item><title>Unknown</title><enclosure url="books/unknown" type="application/octet-stream"/></item>
             </channel></rss>
             """.trimIndent().byteInputStream(), base
         )
         check(downloads.entries.map { it.links.single().filename } ==
-            listOf("Print Replica.azw4", "Legacy.mobi", "Comic.cbz", "Unknown.book"))
+            listOf("Print Replica.azw4", "Legacy.mobi", "Comic.cbz", "Kindle.azw3", "PalmDOC.mobi",
+                "Comic alias.cbz", "FictionBook.fb2", "FictionBook alias.fb2", "Unknown.book"))
+        for ((title, fixture) in listOf("Kindle" to "harbor-reflow.azw3", "PalmDOC" to "harbor-legacy.mobi")) {
+            val link = downloads.entries.single { it.title == title }.links.single()
+            val preview = File(folder, link.filename)
+            context.assets.open(fixture).use { input -> preview.outputStream().use { input.copyTo(it) } }
+            NativeDocument.open(preview).use { document ->
+                check(document.format.equals(preview.extension, ignoreCase = true) && !document.text(0).isNullOrBlank())
+            }
+        }
+        println("PASS: extensionless catalog MIME aliases reach native MOBI and AZW3 previews")
         val repeated = BookSources.parse(
             """
             <rss version="2.0"><channel><title>Archive</title>

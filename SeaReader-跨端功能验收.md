@@ -2284,3 +2284,11 @@ iPhone 16 Pro 和 iPad Pro 11 英寸（M4）均从系统文件入口导入日文
 源码 `11f4209` 的 Release 构建在 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 模拟器各通过 12／12。逐本核对系统导入哈希、开篇、章节跳转、返回原位、末段以及结束进程后同页恢复。繁体 Big5 TXT 在 iPhone 恢复第 16／16 页，在 iPad 恢复第 9–10／10 页，两端均显示第二章「歸帆」。日文竖排 EPUB 两端均恢复原书第 23 页。阿拉伯文 RTL TXT 与 EPUB 的续读原句及末页见逐本结果。
 
 iPhone 英语、iPad 日语界面各通过 TXT／EPUB 的触屏选字、高亮保存、重开、删除及再次重开。两台模拟器串行运行，各自结束后清理，解决了此前并行运行的磁盘耗尽。临时设备、样书和构建文件已清理。[运行记录](native/tests/apple-26-4-current-multilingual-2026-12-08.log)
+
+### SRC-01／FMT-04 移动端书源无扩展名下载链接（2026-12-08）
+
+iOS/iPadOS、macOS 共用书源解析器与 Android 原生解析器补齐 Windows 基线已识别的 MIME 声明。RSS 和 OPDS 中没有文件扩展名的链接可凭对应声明识别 MOBI、AZW3、FB2 或 CBZ。原本带有效扩展名的链接继续沿用文件名，例如标为 PDF 的 `.AZW4` 原稿保留 AZW4。
+
+iPhone 16 Pro 的 iOS 18.1 Release 书源 XCTest 通过。新增用例从 OPDS 取得无后缀的 MOBI 和 AZW3 链接，测试 URL 提供器以通用二进制发送实际样书。两本书均经下载队列完成下载，预览读出正文，正式入库后重开与预览正文一致。CBZ 和两种 FB2 MIME 别名另在解析层核对。Android 15 Pixel 6 的原生 Release 仪器套件通过。从 RSS 解析无后缀 Kindle 链接，用生成的文件名打开 MOBI 与 AZW3 样书并读出正文，同时核对 FB2、CBZ、AZW4 类型；此次 Android 专项未从 HTTP 下载这两份 Kindle。macOS 共用解析器冒烟通过。
+
+iOS 未签名 IPA SHA-256 为 `9e0f396929a05c8d356cf294b86dae9ef195fe84cad4165477f0fe0aa4c08778`。Android Release lint、APK 与 AAB 归档校验通过。APK SHA-256 为 `f69c157dbbfdd5f0345b738e0f199f590e0b459ea54c5c2b6c38f0669ea75299`，与模拟器测试所用构建一致。AAB SHA-256 为 `2122b3dd5becb67b7553b05a341108459ea7a1a408aff3bfdb804e1bfc72c207`。临时模拟器、样书、签名及构建产物已清理。该 AAB 的拆分运行和签名真机仍待复测。

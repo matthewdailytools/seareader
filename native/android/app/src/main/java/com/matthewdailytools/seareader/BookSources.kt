@@ -25,10 +25,15 @@ internal object BookSources {
         "application/epub+zip" to "epub",
         "application/pdf" to "pdf",
         "text/plain" to "txt",
+        "application/fb2+xml" to "fb2",
         "application/x-fictionbook+xml" to "fb2",
+        "text/fb2+xml" to "fb2",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
         "application/vnd.oasis.opendocument.text" to "odt",
         "application/vnd.comicbook+zip" to "cbz",
+        "application/x-cbz" to "cbz",
+        "application/x-mobipocket-ebook" to "mobi",
+        "application/vnd.amazon.ebook" to "azw3",
         "text/html" to "html",
         "application/xhtml+xml" to "xhtml"
     )
