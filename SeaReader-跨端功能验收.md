@@ -46,7 +46,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `60a98f6`。[Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/47820761599/job/146634360723) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `b27c737`。同一日志另有当前混排和竖排专项、158 项冒烟及较早 Debug 记录。[Release 窗口日志](native/macos/验收/2026-12-06/multilingual-current-macos.log#L66) |
 | iOS／iPadOS 18.1 原生 Release 模拟器 | iPhone 16 Pro 与 iPad Pro M4 各 12／12。核对导入哈希、开篇、第二章、末段及结束进程后同页重开。两台设备各通过 TXT／EPUB 选字高亮、重开与删除。 | 生产源码 `b84d1cf` 两端复跑通过，安装的可执行文件哈希一致。[当前复测](#apple-release-十二份样书复测2026-12-08)。此前 iPhone 最大辅助字号也通过十二份样书，iPhone 和 iPad 26.4 通过实时深浅色及独立纸色专项。[此前专项日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) |
-| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、Pixel 6 和 Pixel Tablet 各 12／12。核对开篇、翻页、重开、末段及返回原位，并专项验证旧编码、日文竖排和阿拉伯文。 | 三台设备使用含中央轻点修复的同一 APK `19f554a7…`。当前 AAB `58e5fd0e…` 在 Android 15 标准及 16 KB 模拟器均通过拆分安装、十二份样书系统导入和冷启动。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log) · [16 KB 实测](native/tests/android-16kb-release-2026-12-06.log) |
+| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、Pixel 6 和 Pixel Tablet 各 12／12。核对开篇、翻页、重开、末段及返回原位，并专项验证旧编码、日文竖排和阿拉伯文。 | 三台设备使用含中央轻点修复的同一 APK `19f554a7…`。AAB `58e5fd0e…` 曾在 Android 15 标准及 16 KB 模拟器通过拆分安装、十二份样书系统导入和冷启动。后续 APK 和 AAB 的实测范围见[更新记录](#android-图片-ocr-发布候选的阅读回归2026-12-08)。[APK 日志](native/tests/mobile-release-android-runtime-2026-12-06.log) · [AAB 日志](native/tests/mobile-release-android-aab-2026-12-06.log) · [16 KB 实测](native/tests/android-16kb-release-2026-12-06.log) |
 
 **实体设备与分发缺口。** 本次检查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
@@ -2104,3 +2104,5 @@ iOS 设置的「图片文字识别」同时提供系统文件与照片选择器�
 旧系统的图片 OCR 改为先读取图片尺寸，再按比例取样解码，将送入识别的图片长边限制在 2200 像素以内。沿用 CBZ 的 EXIF 方向处理，覆盖旋转与镜像。Android 8.0 Pixel 2 的 Release 仪器回归用一张 3000×4600 的旋转 JPEG，核对解码后的尺寸与方向、识别出「SILVER LIGHTHOUSE」，并复跑原有 CBZ 和 PDF／CBZ／AZW4 页内 OCR。测试构建使用单次 Gradle JVM，退出后随临时工程清理。
 
 该 Release APK SHA-256 为 `648a39ab3c7af5013f6c330b1cc6a36c45ec9eaa62093cb4cac2e9134d22d897`，与 Android 8.0 实测包一致。AAB SHA-256 为 `33eeedcf786f0e87b4da6cdd749d07bd46ba5826bbf595e1c11638576c357d70`。两份归档完整性和 APK 16 KB 打包对齐已核对，Release lint 为 0 错误、115 项警告。
+
+同一 APK 在 Android 15 Pixel 6 模拟器也通过 `--native-only` 回归。大图用例实测 Android 15 的 ImageDecoder 路径，确认解码结果长边不超过 2200 像素、应用 EXIF 方向后为正确横向，并识别出目标句。原生回归同时通过阅读交换、竖排、旧编码、固定页缩放及书内 OCR。临时设备和构建已清理。
