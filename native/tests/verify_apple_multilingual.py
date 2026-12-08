@@ -238,6 +238,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             count != restored for _, count, restored in results
         ):
             raise RuntimeError(f"{label} did not verify both large TXT samples and cold reopen")
+        timings = re.findall(r"^APPLE_MULTILINGUAL_LARGE_TXT_TIMING (\S+) painted-body=\d+ms "
+                             r"stable-folio=\d+ms ink-samples=\d+$", output, re.MULTILINE)
+        if sorted(timings) != sorted(sample.name for sample in samples):
+            raise RuntimeError(f"{label} did not report visible body pixels and stable folios")
         return
     if mode == "big5":
         if not re.search(r"^APPLE_MULTILINGUAL_BIG5_PASS folio=.+$", output, re.MULTILINE):

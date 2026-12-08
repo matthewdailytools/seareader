@@ -1990,3 +1990,17 @@ iPhone 16 Pro iOS 18.1 APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-multiline.txt
 iPhone 16 Pro iOS 18.1 APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-single-line.txt pages=21463 cold-restored=21463
 iPad Pro 11-inch (M4) iPadOS 18.1 APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-multiline.txt pages=9062 cold-restored=9062
 iPad Pro 11-inch (M4) iPadOS 18.1 APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-single-line.txt pages=9062 cold-restored=9062
+
+=== Current Apple Release rendered large TXT opening, 2026-12-08 ===
+Checkout 94bd956 with body screenshot sampling and UI observation timing. Apple production source c672400.
+Command: python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --large-txt-import-only
+Both devices imported two files with matching SHA-256. Installed candidate executable SHA-256 fc1f2ad32b8746f37fe2f46cd28305d2fc017d3651249ee4bc9cd038fba86d28.
+One warm-paper, single-page run per file. Timing starts before the book tap after finding the shelf control, includes XCUITest queries and screenshot sampling, and omits the preceding import.
+iPhone 16 Pro APPLE_MULTILINGUAL_LARGE_TXT_TIMING large-txt-multiline.txt painted-body=2019ms stable-folio=11094ms ink-samples=9473
+iPhone 16 Pro APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-multiline.txt pages=28617 cold-restored=28617
+iPhone 16 Pro APPLE_MULTILINGUAL_LARGE_TXT_TIMING large-txt-single-line.txt painted-body=1966ms stable-folio=13082ms ink-samples=12620
+iPhone 16 Pro APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-single-line.txt pages=21463 cold-restored=21463
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_LARGE_TXT_TIMING large-txt-multiline.txt painted-body=2035ms stable-folio=6072ms ink-samples=14221
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-multiline.txt pages=9062 cold-restored=9062
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_LARGE_TXT_TIMING large-txt-single-line.txt painted-body=2054ms stable-folio=7176ms ink-samples=14899
+iPad Pro 11-inch (M4) APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-single-line.txt pages=9062 cold-restored=9062

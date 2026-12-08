@@ -51,7 +51,7 @@ Android 可用 `--import-integrity-only` 复验两个书库实例同时导入同
 
 Android 可用 `--device tablet --system-split-only` 将日文竖排 EPUB 和阿拉伯文 RTL TXT 与系统「设置」并排，核对分屏前后可见正文与实际窗口宽度。
 
-Apple 可用 `python3 -B native/tests/verify_apple_multilingual.py --large-txt-import-only` 在 iPhone 和 iPad 模拟器复验约 14 MiB 的分行及单行 TXT。用例从系统文件入口导入样书，核对开篇、完整分页、末页及冷启动续读。
+Apple 可用 `python3 -B native/tests/verify_apple_multilingual.py --large-txt-import-only` 在 iPhone 和 iPad 模拟器复验约 14 MiB 的分行及单行 TXT。用例从系统文件入口导入样书，采样正文像素，记录点按书目后观测到正文和完整页数的耗时，再核对末页及冷启动续读。
 
 已安装 Android 35 的 Google APIs 16 KB 页大小镜像（`google_apis_ps16k`）时，可传入 `--device phone16k`。脚本先核对模拟器实际报告的页大小为 16,384 字节，再安装候选包并执行所选验收。
 

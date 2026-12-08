@@ -625,7 +625,7 @@ final class MultilingualReadingTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
-                               "-mobileReaderLayout", "单页"]
+                               "-mobileReaderLayout", "单页", "-readerPaper", "暖纸书房"]
         let progress = app.buttons["阅读进度"].firstMatch
         // Accessibility uses localized number grouping for the final page count.
         let folioPattern = #/第 ([0-9,  ]+) 页，共 ([0-9,  ]+) 页/#
@@ -635,18 +635,49 @@ final class MultilingualReadingTests: XCTestCase {
             element.tap()
         }
 
-        func open(_ title: String) {
+        func open(_ title: String) -> TimeInterval {
             app.launch()
             tap(app.buttons["书库"].firstMatch)
-            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, "TXT")).firstMatch)
+            let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, "TXT")).firstMatch
+            XCTAssertTrue(book.waitForExistence(timeout: 20), app.debugDescription)
+            let started = ProcessInfo.processInfo.systemUptime
+            book.tap()
+            return started
         }
 
-        func waitForBody(_ marker: String) {
+        @discardableResult
+        func waitForBody(_ marker: String) -> XCUIElement {
             let match = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker)
             let body = app.textViews.matching(match).firstMatch
             let visible = NSPredicate { _, _ in body.exists && !body.frame.isEmpty && app.windows.firstMatch.frame.intersects(body.frame) }
             XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: nil)], timeout: 90),
                            .completed, "Missing visible TXT marker \(marker)\n\(app.debugDescription)")
+            return body
+        }
+
+        func paintedInk(in body: XCUIElement) throws -> Int {
+            let image = try XCTUnwrap(body.screenshot().image.cgImage)
+            let buffer = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
+                                                  bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                                  space: CGColorSpaceCreateDeviceRGB(),
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            buffer.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let bytes = try XCTUnwrap(buffer.data).assumingMemoryBound(to: UInt8.self)
+            var ink = 0
+            var paper = 0
+            var samples = 0
+            for row in stride(from: 0, to: image.height, by: 4) {
+                for column in stride(from: 0, to: image.width, by: 4) {
+                    let offset = row * buffer.bytesPerRow + column * 4
+                    let red = bytes[offset], green = bytes[offset + 1], blue = bytes[offset + 2]
+                    if red < 110 && green < 110 && blue < 110 { ink += 1 }
+                    if red > 205 && green > 205 && blue > 185 { paper += 1 }
+                    samples += 1
+                }
+            }
+            XCTAssertGreaterThan(paper, samples / 2, "Expected a light paper background in the reader")
+            XCTAssertGreaterThan(ink, 64, "Expected visible dark text on the reader page")
+            return ink
         }
 
         func waitForFolio(page: Int, total: Int? = nil) throws -> Int {
@@ -666,9 +697,13 @@ final class MultilingualReadingTests: XCTestCase {
         }
 
         for title in ["large-txt-multiline", "large-txt-single-line"] {
-            open(title)
-            waitForBody("潮來潮往")
+            let started = open(title)
+            let body = waitForBody("潮來潮往")
+            let ink = try paintedInk(in: body)
+            let paintedMS = Int(((ProcessInfo.processInfo.systemUptime - started) * 1000).rounded())
             let count = try waitForFolio(page: 1)
+            let stableMS = Int(((ProcessInfo.processInfo.systemUptime - started) * 1000).rounded())
+            print("APPLE_MULTILINGUAL_LARGE_TXT_TIMING \(title).txt painted-body=\(paintedMS)ms stable-folio=\(stableMS)ms ink-samples=\(ink)")
             tap(progress)
             let input = app.textFields["页码"].firstMatch
             tap(input)
@@ -680,7 +715,7 @@ final class MultilingualReadingTests: XCTestCase {
             app.terminate()
             XCTAssertEqual(app.state, .notRunning)
 
-            open(title)
+            _ = open(title)
             waitForBody("終")
             _ = try waitForFolio(page: count, total: count)
             app.terminate()
