@@ -2186,3 +2186,7 @@ iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 Release 模拟器各通过�
 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 iOS／iPadOS 18.1 Release 模拟器先通过系统分享合并有效 Windows v1 JSON，再用同一个发送应用分享截断的 JSON。两端打开坏文件均看到 JSON 错误，未进入合并页。关闭提示后该文件仍可在收件箱中单独删除。打开英文 EPUB 验证先前导入的连续滚动设置仍生效。主机另核对书库只有原书，原件与样书逐字节一致，后台偏好文件仍保留该布局。两端各通过一次，安装的 Release 可执行文件 SHA-256 均为 `bcde4c6738bafa5da93c5a4691582c8654f5056c0187cc526b713a04c6cc99c6`。
 
 可用 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-invalid-only` 复跑。临时模拟器、发送应用及测试产物已自动清理。
+
+### Android 14 平板当前 APK 十二份样书复测（2026-12-08）
+
+Android 14 Pixel Tablet 使用 Release APK `648a39ab3c7af5013f6c330b1cc6a36c45ec9eaa62093cb4cac2e9134d22d897`。十二份样书全通过系统文件导入及冷启动复测。逐本核对开篇和末段，删除下载原件并结束进程后，从书库恢复同一末页和末段。繁体 Big5 TXT 恢复到第 13–14／14 页，日文竖排 EPUB 恢复到第 10／10 页，阿拉伯文 RTL TXT 和 EPUB 分别恢复到第 13–14／14 页和 9–10／10 页。[运行记录](native/tests/mobile-current-tablet-2026-12-08.log)
