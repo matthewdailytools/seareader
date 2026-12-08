@@ -2021,3 +2021,11 @@ iPhone 16 Pro and iPad Pro 11-inch (M4), 18.1: English EPUB entered the library 
 iPhone system log identified the item as public.json and confirmed the picker validated the tap. com.apple.FileProvider.LocalStorage returned NSFileProviderErrorDomain -1005 for the item ID; DocumentManager reported a nil URL. SeaReader did not reach its merge confirmation.
 iPhone 16 Pro 26.4, separate ad hoc signed build with the existing App Group entitlements: DocumentManager recorded the same tap and nil URL after LocalStorage returned -1005.
 Using an independent Files source, reproducing on a single simulator, waiting 120 seconds, accepting general data experimentally, and creating the documents from inside the fixture app did not yield the first merge confirmation. Source retains the production JSON filter. No picker export pass was recorded.
+
+2026-12-08 Apple Release native system export of Windows v1 EPUB default
+python3 -B native/tests/verify_apple_multilingual.py --device both --epub-export-only
+iPhone 16 Pro and iPad Pro 11-inch (M4), 18.1: used the SeaReader export button and system document picker Move action to write SeaReader-reading-data.json to the independent fixture app.
+Both exported files were 1,167 bytes with schema seareader.windows.reading-data, version 1 and epub-reading-mode=scroll.
+Observed file SHA-256 values: 9b7a85f936d5f6b8e8283b17653730941ed750c6197050d0dfca2f5c5fe1ed18 and bd48807197135c235ba912658af10b27f9033f421ee30d4b3f2034c5cc77966d.
+The EPUB default was set through the app launch argument. The export test bypasses the documented JSON import handoff failure.
+Both devices passed swipe, cold reopen and per-book single-page override after exporting. Runner exited 0 and removed its temporary build and simulators.

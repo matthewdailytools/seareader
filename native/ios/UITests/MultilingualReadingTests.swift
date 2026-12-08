@@ -434,16 +434,20 @@ final class MultilingualReadingTests: XCTestCase {
         try verifyEPUBFlowControlsNativeReader(useDefault: true, exchange: true)
     }
 
+    func testEPUBDefaultThroughSystemExport() throws {
+        try verifyEPUBFlowControlsNativeReader(useDefault: true, exchange: true, exportOnly: true)
+    }
+
     func testTXTDefaultControlsNativeReader() throws {
         try verifyEPUBFlowControlsNativeReader(useDefault: true, textFile: true)
     }
 
-    private func verifyEPUBFlowControlsNativeReader(useDefault: Bool, textFile: Bool = false, exchange: Bool = false) throws {
+    private func verifyEPUBFlowControlsNativeReader(useDefault: Bool, textFile: Bool = false, exchange: Bool = false, exportOnly: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
                                "-mobileReaderLayout", "双页"]
-        if useDefault && !exchange {
+        if useDefault && (!exchange || exportOnly) {
             app.launchArguments += [textFile ? "-readerTXTDefaultLayout" : "-readerEPUBDefaultLayout", "连续滚动"]
         }
         app.launch()
@@ -489,7 +493,7 @@ final class MultilingualReadingTests: XCTestCase {
                 folder.tap()
             }
 
-            for file in ["QA-EPUB-Scroll", "QA-EPUB-Page"] {
+            for file in exportOnly ? [] : ["QA-EPUB-Scroll", "QA-EPUB-Page"] {
                 tap(app.buttons["导入阅读数据"].firstMatch)
                 let filename = NSPredicate(format: "label IN %@", [file, file + ".json"])
                 let document = app.cells.containing(.staticText, identifier: file + ".json").firstMatch
@@ -508,7 +512,8 @@ final class MultilingualReadingTests: XCTestCase {
                 tap(app.alerts.buttons["好"].firstMatch)
             }
             tap(app.buttons["导出阅读数据"].firstMatch)
-            let save = app.buttons.matching(NSPredicate(format: "label IN %@", ["Save", "存储", "保存"])).firstMatch
+            let save = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@",
+                                                                    ["Save", "Move", "存储", "保存", "移动"])).firstMatch
             XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
             localFolder()
             tap(save)

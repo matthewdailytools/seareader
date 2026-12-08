@@ -1859,3 +1859,7 @@ iPadOS 18.1 Release XCTest 另使用 Windows v1 偏好文件，通过生产交�
 #### Apple 系统文件选择器的 JSON 交接诊断（2026-12-08）
 
 新增独立复跑入口 `python3 -B native/tests/verify_apple_multilingual.py --epub-exchange-only`。临时原生应用在自身文档目录发布两份 Windows v1 JSON，并通过系统「文件」提供给 SeaReader。iOS/iPadOS 18.1 模拟器可从该目录定位并点选第一份 JSON。系统日志确认文件类型为 `public.json`，点选后本地文件提供器返回 `NSFileProviderErrorDomain -1005`，系统未向 SeaReader 返回文件 URL。iOS 26.4 的单独本地签名复验也记录了相同的系统错误。延长等待、扩大选择器类型范围以及改由临时应用在模拟器内发布文件均未改变结果。正式选择器的 JSON 类型过滤未更改。此诊断只在专用入口执行，合并确认、导出和真机上的完整往返仍待验收。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+#### Apple 系统选择器独立导出 EPUB 默认布局（2026-12-08）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器均在「阅读数据交换」中导出设置，从系统面板选择独立临时应用的文档目录，以「移动」写出文件，然后确认 SeaReader 的导出提示。两份实际写出的 JSON 均为 Windows v1，`epub-reading-mode` 均为 `scroll`。测试启动时为 EPUB 指定连续滚动，独立验证导出路径。含原设置文件导入在内的完整往返仍待验收。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
