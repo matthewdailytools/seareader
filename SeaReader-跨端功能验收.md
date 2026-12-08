@@ -2415,3 +2415,9 @@ iPadOS 26.4 再次出现选中文件后没有合并确认。这次系统已将 S
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --epub-roundtrip-only`。临时探针、模拟器、样书和构建已清理。未签名 IPA 已重建，SHA-256 为 `940b3de29102cbc726178f7721bb9c5025750b353bb93e39410cc03fa4b9eb90`。此前文件提供器返回 `-1005` 且未交付 URL 的情形，与本次已交付 URL 的时序问题需分别核验。
 
 同一修复 `f310bd7` 在 iOS／iPadOS 18.1 的 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）Release 模拟器补验系统往返，各 1／1。两端从系统面板导出 Windows v1 JSON，结束应用并清除临时布局启动参数，再用系统文件选择器重导同一文件并确认合并。随后核对 EPUB 默认连续滚动、实际滚动、重开保持布局以及改为单页后单书设置保存。两端均成功交付 URL，未复现之前未交付文件的现象。模拟器上的可执行文件 SHA-256 均为 `6c05cc03b58b2c93576470e33c93034121ba3af3345398edd9167f00c968a1da`。复跑将上面的运行时改成 `com.apple.CoreSimulator.SimRuntime.iOS-18-1`。临时模拟器、样书和构建已清理。
+
+### SYS-02 iOS／iPadOS 26.4 导入独立应用提供的两份阅读数据（2026-12-09）
+
+在 `5f4d2e8` 工作副本构建 Release，iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 26.4 模拟器均从系统文件选择器导入独立 UIKit 应用提供的两份 Windows v1 JSON，并实际确认合并。先导入 EPUB 连续滚动偏好，再导入分页偏好。两端重新导出后仍为 `epub-reading-mode: scroll`，原生 EPUB 阅读器可连续滚动且冷启动仍用该布局，改为单页后存为单书设置。两端 2／2，安装的可执行文件 SHA-256 均为 `d504d77cb571fbf373cdc26885a9a0802ea005ff6d05b6624823173d241a38cb`。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --epub-exchange-only`。临时发送应用、模拟器、样书和构建均已清理。
