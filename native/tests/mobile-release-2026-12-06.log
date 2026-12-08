@@ -133,3 +133,9 @@ Command: bash native/ios/build-ios.sh. Build contains the UIDocumentPickerViewCo
 Verified arm64 application and extension, minimum iOS 18.0, 10 document types, three locales, and 18 byte-identical archive entries.
 d221f7be40575c438de0b307e64b50cfb5079830573ca97253739e3914d25bce  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
 b408356b649711ed03aa21c86b2e8b98b2b6477cead5d137c2a401ea5d2c6b7e  release/ios/SeaReader-unsigned.ipa
+
+2026-12-08 Apple unsigned device archive with dedicated native reading-data merge sheet
+Production change 4c7b12d. Command: bash native/ios/build-ios.sh.
+Verified arm64 app and share extension, minimum iOS 18.0, 10 document types, three locales, and 18 matching payload files.
+e855e8037e8ae645757d7b1ca57649c0e76822bd0dfb76e094307d2f09cb1b36  release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip
+037ccdb719f0f0b9320537485119df6207d480b5c847da3f6d65a0d77221e62a  release/ios/SeaReader-unsigned.ipa
