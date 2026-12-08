@@ -475,6 +475,10 @@ def verify_catalog_downloads(adb, work, assets):
                 ui.tap(ui.wait_for(lambda node: node.get("class") == "android.widget.EditText"))
                 ui.shell("input", "text", f"http://127.0.0.1:{server.server_port}/{stem}-feed")
                 ui.button("Add", "添加")
+                ui.exact(action)
+                ui.shell("input", "keyevent", "KEYCODE_BACK")
+                ui.exact("Subscriptions", "订阅")
+                ui.button("Legacy Catalog" if stem == "legacy" else "KF8 Catalog")
                 ui.button(action)
                 ui.exact("Added to the download queue.", "已加入下载队列。")
                 ui.button("OK", "好", "确定")
@@ -507,7 +511,7 @@ def verify_catalog_downloads(adb, work, assets):
                 ui.open_book(title, kind)
                 ui.wait_for(lambda node: any(marker in label for label in ui.labels(node)))
                 ui.shell("am", "force-stop", APP)
-                print(f"PASS: {kind} extensionless catalog HTTP download, preview, import and cold reopen "
+                print(f"PASS: {kind} catalog system Back, extensionless HTTP download, preview, import and cold reopen "
                       f"after queue removal; SHA-256 {digest}", flush=True)
         except RuntimeError:
             traces = ui.shell("ls", "-t", "/data/anr").splitlines()
