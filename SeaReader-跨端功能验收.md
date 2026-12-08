@@ -2075,3 +2075,16 @@ Android 15 Pixel 6 和 Android 8.0 Pixel 2 的隔离模拟器用同一 Release A
 iOS 两个归档的 18 个应用文件逐字节一致，主应用与分享扩展均为 arm64，最低系统版本 18.0。核对了 10 类文档声明和简中、英语、日语资源，另从 IPA 确认三种语言的图片 OCR 文案。Android 两份归档通过 ZIP 完整性及 SHA-256 校验，APK 通过 16 KB 打包对齐，且与 Android 8.0／15 图片 OCR 实测所用的 APK 哈希一致。
 
 Android Studio 自带的 JBR 17.0.7 在本机运行 lint 时于 ARM64 JVM 的 OSR 编译路径中崩溃。此次仅对打包命令设置 `JAVA_TOOL_OPTIONS=-XX:-UseOnStackReplacement`，成功运行完整 Release lint，结果为 0 错误、115 项警告。iOS 实体安装和 Android AAB 的正式签名分发仍待验收。
+
+### Android 图片 OCR 发布候选的阅读回归（2026-12-08）
+
+用重建的 Release APK `822bdea461e5f876533114227848328ae7f162693d8e9c794d48fe8189ab23d4`，在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 上各跑 12 份 TXT／EPUB，合计 24／24 通过。每本通过系统文件选择器导入，核对开篇和末段，删除下载原件并结束进程，再从书库核对同一末页及末段。
+
+| 样书 | Pixel 6 冷启动 | Pixel Tablet 冷启动 |
+| --- | --- | --- |
+| 繁体 Big5 TXT | 14／14 | 13–14／14 |
+| 日文竖排 EPUB | 14／14 | 10／10 |
+| 阿拉伯文 RTL TXT | 17／17 | 13–14／14 |
+| 阿拉伯文 RTL EPUB | 14／14 | 9–10／10 |
+
+同一 APK 的 Android 8.0 Pixel 2 通用原生仪器回归通过，覆盖书库、阅读交换、编码、竖排及 PDF／CBZ／AZW4 页内 OCR。首次运行在测试包缺少 `epub-default-from-ios.json` 时中止，补齐 `--native-only` 的样本准备逻辑后重跑通过。此次未在 16 KB 运行时重测新版 APK，本机缺少该系统镜像。临时构建、签名和模拟器已清理。

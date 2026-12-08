@@ -1207,7 +1207,7 @@ def main():
             run(sys.executable, "-B", str(generator), "--native-root", str(work / "native"))
             if args.study_cards_only:
                 study_assets = android / "app/src/androidTest/assets"
-        if args.flow_defaults_only:
+        if args.flow_defaults_only or args.native_only:
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
         command = [str(android / "gradlew"), "--console=plain", "-PseaReaderTestBuildType=release",
