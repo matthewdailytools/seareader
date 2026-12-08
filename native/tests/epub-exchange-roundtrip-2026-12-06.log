@@ -30,3 +30,11 @@ PASS Windows opens the EPUB restored from android.
 PASS android visible glyph English closing marker. at 43.65850152960001,69.63686399999972,0,21.10333333333333.
 PASS Windows restores android bookmark context at UTF-16 offset 4162 after two imports.
 PASS All 12 shared multilingual books verified their opening, second and closing markers and reopened at the closing marker.
+
+2026-12-08 macOS native exchange of the exact iPhone EPUB settings export
+native/macos/Tests/smoke.sh on arm64 exited 0. The Apple pair was read from native/tests/FormatFeed/epub-exchange.
+PASS macOS matches the original iPhone EPUB by SHA-256
+PASS macOS restores the iPhone EPUB anchor
+PASS macOS preserves the unavailable EPUB format setting and its local page layout
+PASS macOS re-exports the exact iPhone anchor and continuous EPUB preference
+The test passed through LibraryStore preview, import and export. It retained the native EPUB anchor string, epub-reading-mode=scroll and local reading-page-layout=single. The macOS reading window was outside this check.

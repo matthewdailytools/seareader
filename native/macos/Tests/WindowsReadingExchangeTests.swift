@@ -5,6 +5,9 @@ private struct ExchangeCheckError: Error { let check: String }
 @MainActor
 enum WindowsReadingExchangeTests {
     static func run(fixtures: URL) async throws {
+        if let directory = ProcessInfo.processInfo.environment["SEAREADER_APPLE_EPUB_EXCHANGE_FIXTURES"] {
+            try await verifyAppleEPUBDefaults(from: URL(fileURLWithPath: directory), fixtures: fixtures)
+        }
         if let mobileExchange = ProcessInfo.processInfo.environment["SEAREADER_ANDROID_EPUB_HIGHLIGHTS"],
            let mobileBook = ProcessInfo.processInfo.environment["SEAREADER_ANDROID_EPUB_BOOK"] {
             try await verifyAndroidEPUBHighlights(book: URL(fileURLWithPath: mobileBook),
@@ -372,6 +375,41 @@ enum WindowsReadingExchangeTests {
         let sleeping = idle.sample(active: true, target: 5, uptime: 1000, date: midnight.addingTimeInterval(1000))
         try check("Active timer caps five-minute idle, resumes on interaction and stops in background",
                   minutes == 300 && resumed.first?.seconds == 5 && sleeping.isEmpty)
+    }
+
+    private static func verifyAppleEPUBDefaults(from directory: URL, fixtures: URL) async throws {
+        let defaults = UserDefaults.standard
+        let keys = ["readerPresentation", "goalEnabled", "goalMinutes", "goalIncludePDF", "goalAnnual"]
+        let previous = Dictionary(uniqueKeysWithValues: keys.compactMap { key in
+            defaults.object(forKey: key).map { (key, $0) }
+        })
+        defer {
+            for key in keys {
+                if let saved = previous[key] { defaults.set(saved, forKey: key) }
+                else { defaults.removeObject(forKey: key) }
+            }
+        }
+        defaults.set("单页", forKey: "readerPresentation")
+
+        let store = LibraryStore(directory: fixtures.appendingPathComponent("apple-epub-defaults"))
+        let book = try await store.importBook(directory.appendingPathComponent("epub-default-from-ios.epub"))
+        let input = directory.appendingPathComponent("epub-default-from-ios.json")
+        let preview = try await store.previewWindowsReadingData(from: input)
+        let originalAnchor = try value(preview.data.nativeEpubPositions.first { $0.bookId == book.digest })
+        try check("macOS matches the original iPhone EPUB by SHA-256", preview.matched == 1 && preview.missing == 0)
+
+        let report = try await store.importWindowsReadingData(preview)
+        try check("macOS restores the iPhone EPUB anchor", report.unmappedLocations == 0 &&
+                  store.progress(for: book.id) == ReadingPosition(chapter: 0, offset: 0))
+        try check("macOS preserves the unavailable EPUB format setting and its local page layout",
+                  report.unsupportedPreferences == 1 && defaults.string(forKey: "readerPresentation") == "单页")
+
+        let output = fixtures.appendingPathComponent("apple-epub-defaults-reexport.json")
+        _ = try await store.exportWindowsReadingData(to: output)
+        let exported = try WindowsReadingData.read(output)
+        try check("macOS re-exports the exact iPhone anchor and continuous EPUB preference",
+                  exported.nativeEpubPositions.contains { $0.bookId == book.digest && $0.position == originalAnchor.position } &&
+                  exported.preferences["epub-reading-mode"] == "scroll" && exported.preferences["reading-page-layout"] == "single")
     }
 
     private static func check(_ name: String, _ condition: @autoclosure () -> Bool) throws {

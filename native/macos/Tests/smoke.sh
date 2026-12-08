@@ -23,6 +23,7 @@ for _ in {1..50}; do
     sleep 0.1
 done
 port="$(cat "$work/port")"
+export SEAREADER_APPLE_EPUB_EXCHANGE_FIXTURES="$project/../tests/FormatFeed/epub-exchange"
 if [[ -n "${SEAREADER_FORMAT_FIXTURES:-}" && -z "${SEAREADER_KINDLE_TOOL:-}" ]]; then
     "$project/stage-kindle.sh" "$work/Kindle" "${SEAREADER_TEST_ARCH:-$(uname -m)}"
     export SEAREADER_KINDLE_TOOL="$work/Kindle/mobitool"

@@ -1875,3 +1875,7 @@ Android 15 Pixel 6 的 Release 仪器测试使用 iPhone 实际导出的原始�
 Windows Server 2025 托管桌面用 `31a3f96` 的原生便携包导入 iPhone 经系统文件面板导出的 Windows v1 JSON。原书 SHA-256 匹配后，Windows EPUB 默认变为连续滚动，原生阅读器按此布局打开并绘制英文开篇原文。随后把 Windows 本机默认设为单页，再次合并原文件，单页设置保留。同轮共享的 12 份 TXT／EPUB 全部通过开篇、第二章、末段及重开检查。[Windows 原生日志](https://github.com/matthewdailytools/seareader/actions/runs/47967089457/job/147143532140)
 
 首轮 Windows 现生成的英文 EPUB 和 iPhone 原书解压后内容相同，但 ZIP 字节哈希不同。回归改用与导出记录配对的原始 EPUB 保留书籍身份校验。[首轮日志](https://github.com/matthewdailytools/seareader/actions/runs/47966523523/job/147141616654)
+
+#### macOS 读入并转出同一份 iPhone EPUB 设置（2026-12-08）
+
+macOS 原生冒烟测试用同一对 iPhone 系统导出的 Windows v1 JSON 和原始 EPUB，按 SHA-256 匹配书目，恢复第一章的原文偏移 0，重导时保留原始 EPUB 锚点和 `epub-reading-mode=scroll`。macOS 当前把该格式级偏好作为转发数据保存，并报告一项本机未应用的偏好，已经配置的本机单页呈现保持有效。此轮验证书库交换组件和输出文件，未对 macOS 阅读窗口执行点按测试。[交换日志](native/tests/epub-exchange-roundtrip-2026-12-06.log)
