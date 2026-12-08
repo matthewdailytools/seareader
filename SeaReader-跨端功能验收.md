@@ -2034,3 +2034,9 @@ iOS／iPadOS 18.1 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 均以生产源码
 | 阿拉伯文 RTL EPUB | 第 16 页，阿拉伯文第二章原文 | 第 7–8 页，阿拉伯文第二章原文 |
 
 两端各通过 TXT／EPUB 选字、保存高亮、重开、删除和再次重开。iPhone 使用英文界面，iPad 使用日文界面。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_multilingual.py --device both`。本轮为模拟器实测，实体设备与正式签名安装仍待验收。
+
+### RD-02／SYS-01 iPadOS 26.4 系统平铺复测（2026-12-08）
+
+iPad Pro 11 英寸 M4 的 iPadOS 26.4 模拟器使用 `4073312` 源码构建原生 Release，安装的可执行文件 SHA-256 为 `a6fc4ce9437d9eb195dde6c30887aae7d456f7ee7df039ce5f0ead7b5d9d3bd4`。经系统文件入口导入日文竖排 EPUB 和阿拉伯文 RTL TXT，并校验两份入库样书的 SHA-256。通过系统 Dock 和窗口控件与 Safari 并排，再恢复全屏。两组窗口宽度都为 834→412→834 pt。
+
+日文竖排 EPUB 在全屏、窄窗及恢复全屏后均显示第二章同一段原文。阿拉伯文 TXT 在窄窗重新分页后，正文仍显示第二章标题，恢复全屏后重新显示原开篇句。两组均通过进度与正文检查，实体平板待验收。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only`。
