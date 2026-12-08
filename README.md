@@ -172,6 +172,15 @@ Android 日常检查使用 `python3 -B native/android/check.py`，默认编译 D
 
 `release/` 用于交付。逐轮截图、日志、生成样书和打包中间文件随临时目录清理。按平台发布流程保留当前交付物和所需回退包。需要长期留档的验收证据、可复用样书、指定归档的发布包、用户书库和共享依赖缓存保留在各自的位置。
 
+可在仓库根目录用以下命令预览和执行清理，无需重新构建。在 macOS 和 Linux 上用 `python3`。
+
+```sh
+python -B scripts/with-scratch.py --cleanup
+python -B scripts/with-scratch.py --cleanup --apply
+```
+
+独立清理沿用 macOS／Linux 的七天临时目录回收规则，并可立即回收符合发布格式的旧 Android 候选。Android 清理和发布共用同一把锁，删除前校验最新两个未固定候选的包哈希。需要额外保留的候选可用 `.keep` 固定。手工存放的旧发行包或验收目录按原有留档管理。
+
 从 Windows 迁移时，先退出 Windows 版并复制包含 `library.sqlite` 和 `books` 的目录，再从 macOS 设置的「数据」页选择该副本。迁移会核对书籍哈希，并列出无法映射的阅读记录。
 
 0.1.6（11）补齐流式正文的捏合预览、缩放反馈和固定版的键盘缩放。见[本机验收记录](native/macos/验收/0.1.6/对照与实测.md)。

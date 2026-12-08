@@ -17,7 +17,7 @@ from zipfile import ZipFile
 CANDIDATE_FILES = ("SeaReader-Android-unsigned.apk", "SeaReader-Android-unsigned.aab")
 
 
-def prune_candidates(release, current, minimum_age=24 * 60 * 60):
+def prune_candidates(release, current=None, *, apply=True, minimum_age=24 * 60 * 60):
     """Keep the current candidate and newest rollback from the local package command."""
     candidates = []
     expected_size = sum(64 + 2 + len(name) + 1 for name in CANDIDATE_FILES)
@@ -44,18 +44,27 @@ def prune_candidates(release, current, minimum_age=24 * 60 * 60):
                 continue
             if directory.name != "-".join(match[1][:12] for match in hashes):
                 continue
-            candidates.append((directory.stat().st_mtime, directory))
+            candidates.append((directory.stat().st_mtime, directory, tuple(match[1] for match in hashes)))
         except (FileNotFoundError, UnicodeError):
             continue
 
+    others = sorted((item for item in candidates if item[1] != current), reverse=True)
+    retained = 1 if current is not None else 2
+    # A standalone cleanup has no newly verified publication to fall back on.
+    if current is None and apply and len(others) > retained:
+        for _, directory, hashes in others[:retained]:
+            for name, digest in zip(CANDIDATE_FILES, hashes):
+                if sha256(directory / name) != digest:
+                    raise RuntimeError(f"Cannot prune with a damaged retained package: {directory / name}")
+
     cutoff = time.time() - minimum_age
-    rollback = sorted((item for item in candidates if item[1] != current), reverse=True)
-    for modified, directory in rollback[1:]:
+    for modified, directory, _ in others[retained:]:
         if modified >= cutoff:
             continue
         try:
-            shutil.rmtree(directory)
-            print(f"Removed superseded Android candidate: {directory}")
+            if apply:
+                shutil.rmtree(directory)
+            print(f"{'Removed' if apply else 'Would remove'} superseded Android candidate: {directory}")
         except FileNotFoundError:
             continue
 
@@ -74,6 +83,24 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def access_candidates(release, action, *, preview=False):
+    if release.is_symlink() or release.parent.is_symlink():
+        raise RuntimeError(f"Expected a local Android release directory: {release}")
+    lock_path = release / ".candidate-lock.sqlite3"
+    if lock_path.is_symlink():
+        raise RuntimeError(f"Expected a local Android publishing lock: {lock_path}")
+    if preview and not lock_path.exists():
+        action()
+        return
+    lock = sqlite3.connect(lock_path, timeout=120)
+    try:
+        lock.execute("BEGIN EXCLUSIVE")
+        action()
+        lock.commit()
+    finally:
+        lock.close()
+
+
 def publish_release(project, android):
     outputs = android / "app" / "build" / "outputs"
     artifacts = dict(zip(CANDIDATE_FILES, (outputs / "apk/release/app-release-unsigned.apk",
@@ -88,13 +115,7 @@ def publish_release(project, android):
     release = project.parents[1] / "release" / "android"
     release.mkdir(parents=True, exist_ok=True)
     # Serialize promotion and pruning across concurrent package commands.
-    lock = sqlite3.connect(release / ".candidate-lock.sqlite3", timeout=120)
-    try:
-        lock.execute("BEGIN EXCLUSIVE")
-        promote_candidate(release, artifacts, hashes)
-        lock.commit()
-    finally:
-        lock.close()
+    access_candidates(release, lambda: promote_candidate(release, artifacts, hashes))
 
 
 def promote_candidate(release, artifacts, hashes):
@@ -124,6 +145,15 @@ def promote_candidate(release, artifacts, hashes):
 
 def main(tasks):
     project = Path(__file__).resolve().parent
+    if tasks and tasks[0] == "--prune-candidates":
+        if tasks[1:] not in ([], ["--apply"]):
+            raise SystemExit("--prune-candidates takes only the optional --apply flag")
+        release = project.parents[1] / "release/android"
+        apply = tasks[1:] == ["--apply"]
+        if release.is_dir():
+            access_candidates(release, lambda: prune_candidates(release, apply=apply, minimum_age=0),
+                              preview=not apply)
+        return 0
     if not tasks or tasks[0] != "--in-scratch":
         wrapper = project.parents[1] / "scripts" / "with-scratch.py"
         return run([sys.executable, "-B", str(wrapper), sys.executable, "-B",

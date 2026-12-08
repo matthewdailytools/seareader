@@ -12,7 +12,7 @@ from pathlib import Path
 from shutil import rmtree
 
 
-def reap_abandoned_runs(parent, prefix):
+def reap_abandoned_runs(parent, prefix, *, apply=True, report=False):
     """Reclaim old, unlocked directories created by this checkout's wrapper."""
     import fcntl
 
@@ -26,7 +26,10 @@ def reap_abandoned_runs(parent, prefix):
                 if os.fstat(lease.fileno()).st_mtime > cutoff:
                     continue
                 fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                rmtree(folder)
+                if apply:
+                    rmtree(folder)
+                if report:
+                    print(f"{'Removed' if apply else 'Would remove'} scratch directory: {folder}")
         except (FileNotFoundError, NotADirectoryError, BlockingIOError):
             continue
         except OSError as error:
@@ -83,6 +86,15 @@ def main(command):
     identifier = hashlib.sha256(os.fsencode(checkout)).hexdigest()[:16]
     prefix = f"seareader-scratch-{identifier}."
     parent = Path(tempfile.gettempdir())
+    if command[0] == "--cleanup":
+        if command[1:] not in ([], ["--apply"]):
+            print("Usage: with-scratch.py --cleanup [--apply]", file=sys.stderr)
+            return 2
+        apply = command[1:] == ["--apply"]
+        if os.name == "posix":
+            reap_abandoned_runs(parent, prefix, apply=apply, report=True)
+        return subprocess.call([sys.executable, "-B", str(checkout / "native/android/check.py"),
+                                "--prune-candidates", *(["--apply"] if apply else [])])
     if os.name == "posix":
         reap_abandoned_runs(parent, prefix)
     with tempfile.TemporaryDirectory(prefix=prefix, dir=parent) as scratch:
