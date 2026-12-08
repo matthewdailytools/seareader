@@ -2250,3 +2250,11 @@ Android 15 Pixel 6 模拟器使用临时 SDK 中的 Google APIs ARM64 16 KB 镜�
 | xxhdpi | `bf40690e3a5398ee7b6045df68d4a873d7ceb4d079212d39887ee9579dde7b90` |
 
 测试仪器 APK 被拒绝增量安装后由 ADB 回退为流式安装。拆分安装的应用通过 `--epub-system-exchange-only`。从系统文件入口导入英文 EPUB 和 iOS 数据，取消、确认、拒绝截断 JSON 与超限 JSON、重复合并和冷重开均通过。拒绝无效文件后原书、书签和本机进度不变，有效书签的页索引为 7，原文偏移为 339。临时 SDK、镜像、拆分包、签名、样书和模拟器已清理。此轮覆盖阅读交换，十二份样书的旧版 AAB 记录见上文，正式签名和实体设备仍待验收。
+
+### SYS-02 Android 通用 MIME 阅读数据文件（2026-12-08）
+
+原生文件选择器现在允许选择提供方标为 JSON、纯文本或通用二进制类型的阅读数据。选择后仍按实际 Windows v1 JSON 内容校验，大小上限为 64 MiB，须确认后才合并。导出仍生成 JSON。
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 的 Release 模拟器各用系统文件选择器打开同一份内容的 `.txt`、`.json` 和 `.bin` 附件。两端都能从 `.txt` 进入预览并取消，通过 `.json` 合并，再通过 `.bin` 重复合并。重复合并保留后来选择的本机位置和原书签，冷重开恢复正确正文。另验证拒绝截断与超限附件，原 EPUB 字节不变。可复跑 `python3 -B native/tests/verify_android_multilingual.py --device both --epub-system-exchange-only`。
+
+Release lint 和归档校验通过。模拟器所用未签名 APK 与本地候选包 SHA-256 一致，为 `5385f1499bf4a7747a4938673ff6d2cc8d825ad66ee011ff93b478cfcd0e44b2`。新 AAB SHA-256 为 `bdd3a89a50211e308ac050c1c1f424a9d3109dc6789bdb6d2b16497fff7f9a82`。临时模拟器、样书、签名和中间产物已清理。该 AAB 的拆分运行和正式签名真机仍待复测。

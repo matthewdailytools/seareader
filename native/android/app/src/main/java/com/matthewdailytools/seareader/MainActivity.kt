@@ -7529,7 +7529,8 @@ class MainActivity : Activity() {
             .setMessage(R.string.exchange_explanation)
             .setNegativeButton(R.string.exchange_import) { _, _ ->
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    type = "application/json"
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/json", "text/plain", "application/octet-stream"))
                     addCategory(Intent.CATEGORY_OPENABLE)
                 }, PICK_READING_DATA)
             }

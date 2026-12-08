@@ -328,12 +328,16 @@ def verify_epub_system_exchange(adb, work):
     if initial != ((digest, 0, 0, None), []):
         raise RuntimeError(f"The fixture must start without reading data: {initial}")
     valid = fixtures / "from-ios.json"
+    generic = work / "reading-data-generic.bin"
+    plain = work / "reading-data-plain.txt"
+    shutil.copyfile(valid, generic)
+    shutil.copyfile(valid, plain)
     invalid = work / "truncated-exchange.json"
     invalid.write_text('{"schema":"seareader.windows.reading-data","version":1,"books":[', encoding="utf-8")
     oversized = work / "oversized-exchange.json"
     with oversized.open("wb") as stream:
         stream.truncate(64 * 1024 * 1024 + 1)
-    for source in (valid, invalid, oversized):
+    for source in (valid, invalid, oversized, generic, plain):
         run(*adb, "push", str(source), f"/sdcard/Download/{source.name}", stdout=subprocess.DEVNULL)
 
     def open_exchange_file(filename):
@@ -360,13 +364,13 @@ def verify_epub_system_exchange(adb, work):
 
         ui.tap(ui.wait_for_match(document_row))
 
-    def show_preview():
-        open_exchange_file(valid.name)
+    def show_preview(source=valid):
+        open_exchange_file(source.name)
         ui.exact("Matched books: 1 · Missing originals: 0 · Unmapped locations: 0 · Reading days: 0.",
                  "匹配 1 本，缺少原书 0 本，无法定位 0 条，文件含 0 天阅读统计。")
 
-    def merge():
-        show_preview()
+    def merge(source=valid):
+        show_preview(source)
         ui.button("Merge on This Device", "合并到本机")
         ui.exact("Reading data merged.", "已合并阅读数据。")
         ui.button("OK", "好")
@@ -379,10 +383,11 @@ def verify_epub_system_exchange(adb, work):
         ui.wait_for(lambda node: node.get("package") == APP and
                     any(marker in label for label in ui.labels(node)))
 
-    show_preview()
+    show_preview(plain)
     ui.button("Cancel", "取消")
     if snapshot("cancel") != initial:
         raise RuntimeError("Cancel changed the reading position or bookmarks")
+    print("PASS: Windows v1 JSON offered as plain text reached the merge preview", flush=True)
     merge()
     (_, opened, page, offset), marks = snapshot("merged")
     if opened <= 0 or page <= 0 or offset is None or marks != [(digest, page, offset)]:
@@ -409,9 +414,10 @@ def verify_epub_system_exchange(adb, work):
     local_position, local_marks = snapshot("local-progress")
     if local_position[2] != 0 or local_position[1] <= 0 or local_marks != marks:
         raise RuntimeError("The reader did not save the new local position with the original bookmark")
-    merge()
+    merge(generic)
     if snapshot("repeated") != (local_position, local_marks):
         raise RuntimeError("Reimporting the same EPUB data altered local progress or duplicated its bookmark")
+    print("PASS: Windows v1 JSON offered as an opaque binary retained local reading data on repeat merge", flush=True)
     reopen_at(opening)
     print(f"PASS: iOS EPUB exchange cancel, merge, malformed-file rejection, repeat merge and cold reopen, "
           f"page {page}, offset {offset}", flush=True)
