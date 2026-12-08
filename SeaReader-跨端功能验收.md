@@ -2421,3 +2421,9 @@ iPadOS 26.4 再次出现选中文件后没有合并确认。这次系统已将 S
 在 `5f4d2e8` 工作副本构建 Release，iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 26.4 模拟器均从系统文件选择器导入独立 UIKit 应用提供的两份 Windows v1 JSON，并实际确认合并。先导入 EPUB 连续滚动偏好，再导入分页偏好。两端重新导出后仍为 `epub-reading-mode: scroll`，原生 EPUB 阅读器可连续滚动且冷启动仍用该布局，改为单页后存为单书设置。两端 2／2，安装的可执行文件 SHA-256 均为 `d504d77cb571fbf373cdc26885a9a0802ea005ff6d05b6624823173d241a38cb`。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --epub-exchange-only`。临时发送应用、模拟器、样书和构建均已清理。
+
+### SYS-02 iOS／iPadOS 26.4 拒绝损坏及超限的系统分享阅读数据（2026-12-09）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 26.4 Release 模拟器各通过两组。独立发送应用经系统分享面板先交付有效 Windows v1 JSON，SeaReader 确认合并。随后分享截断的 JSON，两端均显示 JSON 错误、无合并入口，坏文件可单独删除。仅以文件 URL 分享 64 MiB 加 1 字节的 JSON 时，分享扩展显示上限提示。结束进程、重新进入阅读数据交换页后，收件箱中无超限副本。四组测试均核对原书字节、书库书目数量及先前导入的 EPUB 连续滚动设置。
+
+首次超限测试在确认拒绝后，因恢复前台时原设置面板状态变化而中止后续断言。复跑脚本改为冷启动后进入阅读数据交换页，两端完整通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，分别加 `--shared-exchange-invalid-only` 和 `--shared-exchange-oversized-only`。临时发送端、测试签名、模拟器、样书和构建已清理。

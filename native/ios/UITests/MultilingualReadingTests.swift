@@ -569,7 +569,10 @@ final class MultilingualReadingTests: XCTestCase {
         XCTAssertFalse(sharedFile.exists)
         if rejectOversized {
             try sendReadingData(oversized: true)
-            app.activate()
+            app.terminate()
+            app.launch()
+            tap(app.buttons["设置"].firstMatch)
+            tap(app.buttons["阅读数据交换"].firstMatch)
             XCTAssertFalse(sharedFile.exists)
             XCTAssertFalse(app.staticTexts["已共享的阅读数据"].firstMatch.exists)
             print("APPLE_READING_DATA_OVERSIZED_SHARE_REJECTED")
