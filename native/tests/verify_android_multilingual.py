@@ -19,6 +19,7 @@ import sys
 import tempfile
 from threading import Thread
 import time
+from urllib.parse import quote
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -325,6 +326,9 @@ class AndroidUI:
         filename = source.name
         path = f"/sdcard/Download/{filename}"
         run(*self.adb, "push", str(source), path, stdout=subprocess.DEVNULL)
+        # The system Downloads provider can lag behind files pushed directly over adb.
+        self.shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+                   "-d", f"file:///storage/emulated/0/Download/{quote(filename, safe='')}")
         self.launch()
         self.button("Library", "书库")
         self.button("Import", "导入")

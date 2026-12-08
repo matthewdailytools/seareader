@@ -2561,3 +2561,11 @@ iPad Pro 11 英寸 M4 的 26.4 隔离模拟器使用与本轮 iPhone 完全相�
 修复版通过浅色、深色、护眼、系统浅色下保持护眼、恢复跟随五个阶段。其中两次系统主题切换后无需再次聚焦，均从系统焦点读回原正文。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-text-focus-only --apk <未签名APK>`。日文竖排 EPUB 在另一次试验的深色阶段一度无法从 WebView 无障碍树读取原文，原生 TXT 修复的通过范围独立记录。WebView 焦点恢复和实体设备仍待验收。
 
 Release APK 为 `db430bdb3fa2a230fe1ecbed765146843ab73b45482163d251b1e7621af7350e`，AAB 为 `1ea126f483e2813831e2f1f7bcd7d27a2cf0198ee1121c8b5955e3ec0bc4814c`。Release lint、归档校验和 Android 8.0 通用原生套件通过。临时模拟器、签名、样书和测试构建已清理。
+
+### FMT-01／FMT-02／SYS-01 Android 15 焦点修复版多语言冷重开及纸色（2026-12-09）
+
+Android 15 Pixel 6 隔离模拟器安装 Release APK `db430bdb3fa2a230fe1ecbed765146843ab73b45482163d251b1e7621af7350e` 的本地测试签名副本。启用 TalkBack 后，阿拉伯文 RTL TXT 和日文竖排 EPUB 的五种主题与纸色阶段各通过，10／10。每阶段核对实际纸色和可见原文，再从无障碍焦点回读正文。日文 WebView 先前的正文节点缺失未复现，自动焦点恢复仍待验证。
+
+另在新建隔离模拟器经系统「文件」逐本导入六语种十二份 TXT／EPUB。核对开篇，跳到末页后结束进程并删除下载原件，再从书库核对新进程、相同末页及末段，12／12。繁体 Big5 TXT 与日文竖排 EPUB 均恢复第 14／14 页。阿拉伯文 RTL TXT 和 EPUB 分别恢复第 17／17 页及第 14／14 页。
+
+首轮冷重开测试停在系统下载目录，界面尚未列出推送的样书。验收脚本推送后通知系统媒体索引，再次执行完整流程通过。可用 `--device phone --cold-only --apk <未签名APK>` 及 `--device phone --talkback-theme-only --apk <未签名APK>` 分别复跑。临时模拟器和测试产物已清理。
