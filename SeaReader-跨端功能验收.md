@@ -2106,3 +2106,9 @@ iOS 设置的「图片文字识别」同时提供系统文件与照片选择器�
 该 Release APK SHA-256 为 `648a39ab3c7af5013f6c330b1cc6a36c45ec9eaa62093cb4cac2e9134d22d897`，与 Android 8.0 实测包一致。AAB SHA-256 为 `33eeedcf786f0e87b4da6cdd749d07bd46ba5826bbf595e1c11638576c357d70`。两份归档完整性和 APK 16 KB 打包对齐已核对，Release lint 为 0 错误、115 项警告。
 
 同一 APK 在 Android 15 Pixel 6 模拟器也通过 `--native-only` 回归。大图用例实测 Android 15 的 ImageDecoder 路径，确认解码结果长边不超过 2200 像素、应用 EXIF 方向后为正确横向，并识别出目标句。原生回归同时通过阅读交换、竖排、旧编码、固定页缩放及书内 OCR。临时设备和构建已清理。
+
+### Android 最新 AAB 拆分安装与阅读数据交换（2026-12-08）
+
+AAB `33eeedcf786f0e87b4da6cdd749d07bd46ba5826bbf595e1c11638576c357d70` 通过 bundletool 1.17.2 校验。在 Android 15 Pixel 6 隔离模拟器以临时证书安装基础、ARM64 和 xxhdpi 三个拆分包，并逐个核对安装后的 SHA-256。通过系统文件选择器导入英文 EPUB 和 iOS 阅读数据，取消、确认、拒绝截断 JSON、重复合并和冷启动均通过。首次确认后的书签与阅读位置均指向应用页索引 7、原文偏移 339，重复合并保留后来选择的本机位置。
+
+从该 AAB 提取 ARM64 与 x86_64 的 ML Kit OCR 和翻译库，四个 ELF 文件的全部 LOAD 段通过 16 KB 对齐检查。此轮为静态对齐和标准 Android 15 拆分安装实测，未运行最新包的 16 KB 模拟器。临时拆分包、签名、样书副本和模拟器已清理。
