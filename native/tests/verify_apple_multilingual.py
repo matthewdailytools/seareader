@@ -215,6 +215,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "direction": "testReadingPageEdges",
         "study-cards": "testEPUBStudyCardsAcrossLayouts",
         "large-text": "testLargeTextReading",
+        "large-txt-import": "testLargeTXTImportColdReopen",
         "search": "testOriginalScriptSearch",
         "system-split": "testOriginalScriptSystemSplit",
         "appearance": "testMultilingualReaderFollowsPersistedLibraryAppearance",
@@ -230,6 +231,14 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None)
     output = log.read_text()
+    if mode == "large-txt-import":
+        results = re.findall(r"^APPLE_MULTILINGUAL_LARGE_TXT_PASS (\S+) pages=(\d+) cold-restored=(\d+)$",
+                             output, re.MULTILINE)
+        if sorted(name for name, _, _ in results) != sorted(sample.name for sample in samples) or any(
+            count != restored for _, count, restored in results
+        ):
+            raise RuntimeError(f"{label} did not verify both large TXT samples and cold reopen")
+        return
     if mode == "big5":
         if not re.search(r"^APPLE_MULTILINGUAL_BIG5_PASS folio=.+$", output, re.MULTILINE):
             raise RuntimeError(f"{label} did not pass Big5 cold reopen")
@@ -370,7 +379,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "txt-default", "reading-display", "system-split"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "txt-default", "reading-display", "system-split"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()
@@ -397,6 +406,17 @@ def main():
             samples = [fixtures / "en.txt"]
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
+        if args.mode == "large-txt-import":
+            samples = []
+            for layout in ("multiline", "single-line"):
+                source = fixtures / f"large-txt-{layout}.txt"
+                separator = "\n" if layout == "multiline" else " "
+                unit = ("Harbor lanterns guide the ferry throughout the night." + separator).encode()
+                with source.open("wb") as book:
+                    book.write(("潮來潮往 " + separator).encode())
+                    book.write(unit * (14 * 1024 * 1024 // len(unit)))
+                    book.write("終".encode())
+                samples.append(source)
         if args.mode == "highlights":
             samples = [sample for sample in samples if sample.stem == "en"]
         if args.mode == "big5":

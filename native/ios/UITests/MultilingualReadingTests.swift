@@ -621,6 +621,73 @@ final class MultilingualReadingTests: XCTestCase {
         try checkReleaseReading()
     }
 
+    func testLargeTXTImportColdReopen() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
+                               "-mobileReaderLayout", "单页"]
+        let progress = app.buttons["阅读进度"].firstMatch
+        // Accessibility uses localized number grouping for the final page count.
+        let folioPattern = #/第 ([0-9,  ]+) 页，共 ([0-9,  ]+) 页/#
+
+        func tap(_ element: XCUIElement) {
+            XCTAssertTrue(element.waitForExistence(timeout: 20), app.debugDescription)
+            element.tap()
+        }
+
+        func open(_ title: String) {
+            app.launch()
+            tap(app.buttons["书库"].firstMatch)
+            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, "TXT")).firstMatch)
+        }
+
+        func waitForBody(_ marker: String) {
+            let match = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker)
+            let body = app.textViews.matching(match).firstMatch
+            let visible = NSPredicate { _, _ in body.exists && !body.frame.isEmpty && app.windows.firstMatch.frame.intersects(body.frame) }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: nil)], timeout: 90),
+                           .completed, "Missing visible TXT marker \(marker)\n\(app.debugDescription)")
+        }
+
+        func waitForFolio(page: Int, total: Int? = nil) throws -> Int {
+            func numberOfPages() -> Int? {
+                guard let value = progress.value as? String, let match = value.firstMatch(of: folioPattern),
+                      Int(match.1.filter(\.isNumber)) == page,
+                      let count = Int(match.2.filter(\.isNumber)), count > 1000 else { return nil }
+                return count
+            }
+            let ready = NSPredicate { _, _ in
+                guard progress.exists, let count = numberOfPages() else { return false }
+                return total == nil || count == total
+            }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 120),
+                           .completed, app.debugDescription)
+            return try XCTUnwrap(numberOfPages())
+        }
+
+        for title in ["large-txt-multiline", "large-txt-single-line"] {
+            open(title)
+            waitForBody("潮來潮往")
+            let count = try waitForFolio(page: 1)
+            tap(progress)
+            let input = app.textFields["页码"].firstMatch
+            tap(input)
+            let existing = try XCTUnwrap(input.value as? String)
+            input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + String(count))
+            tap(app.buttons["前往"].firstMatch)
+            waitForBody("終")
+            _ = try waitForFolio(page: count, total: count)
+            app.terminate()
+            XCTAssertEqual(app.state, .notRunning)
+
+            open(title)
+            waitForBody("終")
+            _ = try waitForFolio(page: count, total: count)
+            app.terminate()
+            print("APPLE_MULTILINGUAL_LARGE_TXT_PASS \(title).txt pages=\(count) cold-restored=\(count)")
+        }
+    }
+
     func testOriginalScriptSearch() throws {
         try checkReleaseReading(searchOnly: true)
     }

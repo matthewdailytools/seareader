@@ -1979,3 +1979,14 @@ APPLE_MULTILINGUAL_SPLIT_PASS ar-rtl.txt width=834/412/834
 iPadOS 18.1 installed candidate executable SHA-256 9f0a79b6a82cdd182dc70bc10a4e3642e663df94ed577d7e54500ddb016e8856
 APPLE_MULTILINGUAL_SPLIT_PASS ja-vertical.epub width=834/504/834
 APPLE_MULTILINGUAL_SPLIT_PASS ar-rtl.txt width=834/504/834
+
+=== Current Apple Release 14 MiB TXT system import and cold reopen, 2026-12-08 ===
+Checkout 8222c2e with the isolated large TXT UI test. Production Apple sources through c672400.
+Command: python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --large-txt-import-only
+Both devices received two source files through the system file URL handler and matched the SHA-256 of the stored copies.
+Installed candidate executable SHA-256 89c760a41815237625ef00756733435fe4450f1ce6d6d87fdb2adff332ebef81
+The first harness attempt failed to parse localized grouping (28,617 and 9,062) after the reader displayed the complete folio. The rerun handled localized grouping, verified the visible source body, used the page picker and terminated the app before reopening at the same final folio.
+iPhone 16 Pro iOS 18.1 APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-multiline.txt pages=28617 cold-restored=28617
+iPhone 16 Pro iOS 18.1 APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-single-line.txt pages=21463 cold-restored=21463
+iPad Pro 11-inch (M4) iPadOS 18.1 APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-multiline.txt pages=9062 cold-restored=9062
+iPad Pro 11-inch (M4) iPadOS 18.1 APPLE_MULTILINGUAL_LARGE_TXT_PASS large-txt-single-line.txt pages=9062 cold-restored=9062

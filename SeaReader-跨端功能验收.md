@@ -1819,3 +1819,7 @@ Android 8.0 Pixel 2 和 Android 15 Pixel 6 模拟器在当前 Release APK 上各
 ### RD-02／SYS-01 当前 Android Release 原生系统分屏（2026-12-08）
 
 在 Android 14 Pixel Tablet 模拟器通过系统「文件」导入日文竖排 EPUB 和阿拉伯文 RTL TXT，从目录进入第二章。通过系统最近任务与「设置」并排，再拖动系统分隔线恢复全屏。两组的实际窗口宽度均为 2560→1270→2560 px。日文竖排 EPUB 在窄窗可见第二章开篇，宽窗前后均显示原书第 23 页并保留同一编号原文段落。阿拉伯文 TXT 在三个阶段都可见第二章开篇。新增 `--device tablet --system-split-only` 复跑入口。真机分屏仍待验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### FMT-01a iOS／iPadOS 当前 Release 大 TXT 系统导入及末页续读（2026-12-08）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器各从系统文件入口导入两份约 14 MiB 的 UTF-8 样书，分别为分行和整篇单行。四份入库副本均通过 SHA-256 核对。原生界面确认开篇繁体原文，待完整页数可用后按页码跳到末页并核对末字「終」。结束应用再从书库打开，四组均恢复同一末页及末字。iPhone 分行／单行分别为 28,617／21,463 页，iPad 两份均为 9,062 页；此轮使用单页阅读。新增 `--large-txt-import-only` 可复跑，首屏耗时和实体设备另行验收。[Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
