@@ -1,0 +1,32 @@
+Android 15 Google APIs ARM64 16 KB emulator, Pixel 6, source e97afff.
+Bundletool 1.17.2 from the Android build cache. The two runs used separate isolated AVDs and temporary signing keys.
+verify_android_multilingual.py --device phone16k --epub-system-exchange-only --bundle <AAB> --bundletool <bundletool>
+verify_android_multilingual.py --device phone16k --cold-only --bundle <AAB> --bundletool <bundletool>
+Release AAB SHA-256 bdd3a89a50211e308ac050c1c1f424a9d3109dc6789bdb6d2b16497fff7f9a82
+Testing phone16k android-35
+INSTALLED_SPLIT base-master_2.apk d998fd43bb7b70ee3c89ee1531d5ae46d61c594d5954707e868cdc1994ae95e3
+INSTALLED_SPLIT base-arm64_v8a.apk 0aa0e30e2ce0999f56ef7fdc613809935b4251e21df8ee83545bfc56dc33c190
+INSTALLED_SPLIT base-xxhdpi.apk a8c085ae4936dc2fc7d2cc33df12d872630e96fd43e5901f1e28f8a6cc01d75b
+PASS: Windows v1 JSON offered as plain text reached the merge preview
+PASS: truncated-exchange.json rejected and existing reading data preserved
+PASS: oversized-exchange.json rejected and existing reading data preserved
+PASS: Windows v1 JSON offered as an opaque binary retained local reading data on repeat merge
+PASS: iOS EPUB exchange cancel, merge, malformed-file rejection, repeat merge and cold reopen, page 7, offset 339
+Release AAB SHA-256 bdd3a89a50211e308ac050c1c1f424a9d3109dc6789bdb6d2b16497fff7f9a82
+Testing phone16k android-35
+INSTALLED_SPLIT base-master_2.apk c5667002a9869d4443934c3d0b16029feada1c28129cb400f80def28c611ad3f
+INSTALLED_SPLIT base-arm64_v8a.apk 3a241993428647865b9b04dd309cc7840708324cbc321685f957e8d1d434cfe0
+INSTALLED_SPLIT base-xxhdpi.apk 6a9dd25cd10bd134db820417e33b0e7c979ca00d96558dfe5c46657f8ada1d9b
+COLD PASS zh-hans.txt 14 / 14 ending=简体中文阅读终点。
+COLD PASS zh-hans.epub 11 / 11 ending=简体中文阅读终点。
+COLD PASS en.txt 17 / 17 ending=English closing marker.
+COLD PASS en.epub 14 / 14 ending=English closing marker.
+COLD PASS ko.txt 14 / 14 ending=한국어 읽기 끝 표식.
+COLD PASS ko.epub 11 / 11 ending=한국어 읽기 끝 표식.
+COLD PASS zh-hant-big5.txt 14 / 14 ending=繁體中文舊編碼終點。
+COLD PASS zh-hant-big5.epub 11 / 11 ending=繁體中文舊編碼終點。
+COLD PASS ja-vertical.txt 14 / 14 ending=日本語の読み終わり。
+COLD PASS ja-vertical.epub 14 / 14 ending=日本語の読み終わり。
+COLD PASS ar-rtl.txt 17 / 17 ending=خاتمة سجل الميناء.
+COLD PASS ar-rtl.epub 14 / 14 ending=خاتمة سجل الميناء.
+Both commands finished with exit code 0.
