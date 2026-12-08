@@ -69,7 +69,7 @@ python3 -B native/android/check.py --package-release
 
 iOS 脚本用 `project.yml` 在临时目录生成工程，构建 arm64 Release，并核对主应用和分享扩展的版本、最低系统版本、iPhone／iPad 支持、系统打开与分享类型、三种界面语言及两个压缩包内的文件。未签名的应用 ZIP 和 `SeaReader-unsigned.ipa` 均输出到 `release/ios/`。设备安装需要有效签名和对应配置。
 
-Android 脚本在临时目录构建 Release APK、AAB 并运行 lint。通过后将两个未签名包和 SHA-256 校验清单一同发布到 `release/android/` 下的哈希目录。真机安装和分发需要对应签名。
+Android 脚本在临时目录构建 Release APK、AAB 并运行 lint。通过后将两个未签名包和 SHA-256 校验清单一同发布到 `release/android/` 下的哈希目录。每次成功发布后保留当前候选及最近一个回退候选，自动清理超过 24 小时且目录内容和校验清单符合发布格式的旧候选。需要长期保留某个候选时，在该候选目录内创建 `.keep` 文件。真机安装和分发需要对应签名。
 
 默认测试使用仓库附带及本地生成的样本，包括 Android 实际导出的 PDF 选区高亮。需要真实 KindleGen 样本的额外用例在缺少样本时跳过。可把共用的 KindleGen 样本放入 `native/android/app/src/androidTest/assets/`，运行 `native/ios/check.sh` 时会在临时测试工程中补齐相应样本。 如需在 Android 回读 iOS 的 PDF 高亮测试导出，可在执行 `xcodebuild` 时设置 `TEST_RUNNER_SEAREADER_KEEP_PDF_EXCHANGE_FIXTURE=1`，在模拟器应用缓存中取得各标注样式的 JSON。
 
@@ -149,7 +149,7 @@ Android 日常检查使用 `python3 -B native/android/check.py`，默认编译 D
 
 构建和测试命令应在前台运行到结束，以便退出时自动清理。macOS 和 Linux 下，包装器下次启动时会回收同一工作副本中超过 7 天且已解除锁定的专用临时目录，涵盖部分强制终止或异常关机的残留。Windows 在正常退出、失败退出和可捕获中断时清理本次目录。IDE 构建仍遵循 IDE 中配置的输出路径。
 
-`release/` 用于交付。逐轮截图、日志、生成样书和打包中间文件随临时目录清理。需要留档的验收证据、可复用样书、历史发布包、用户书库和共享依赖缓存保留在各自的位置。
+`release/` 用于交付。逐轮截图、日志、生成样书和打包中间文件随临时目录清理。按平台发布流程保留当前交付物和所需回退包。需要长期留档的验收证据、可复用样书、指定归档的发布包、用户书库和共享依赖缓存保留在各自的位置。
 
 从 Windows 迁移时，先退出 Windows 版并复制包含 `library.sqlite` 和 `books` 的目录，再从 macOS 设置的「数据」页选择该副本。迁移会核对书籍哈希，并列出无法映射的阅读记录。
 

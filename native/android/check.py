@@ -4,11 +4,60 @@
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 from zipfile import ZipFile
+
+
+CANDIDATE_FILES = ("SeaReader-Android-unsigned.apk", "SeaReader-Android-unsigned.aab")
+
+
+def prune_candidates(release, current, minimum_age=24 * 60 * 60):
+    """Keep the current candidate and newest rollback from the local package command."""
+    candidates = []
+    expected_size = sum(64 + 2 + len(name) + 1 for name in CANDIDATE_FILES)
+    for directory in release.iterdir():
+        if directory.is_symlink() or not directory.is_dir():
+            continue
+        if not re.fullmatch(r"[0-9a-f]{12}-[0-9a-f]{12}", directory.name):
+            continue
+        try:
+            entries = {entry.name: entry for entry in directory.iterdir()}
+            if set(entries) != {*CANDIDATE_FILES, "SHA256SUMS"}:
+                continue
+            if any(entry.is_symlink() or not entry.is_file() for entry in entries.values()):
+                continue
+            manifest = entries["SHA256SUMS"]
+            if manifest.stat().st_size not in (expected_size, expected_size + len(CANDIDATE_FILES)):
+                continue
+            lines = manifest.read_text(encoding="ascii").splitlines()
+            hashes = [
+                re.fullmatch(r"([0-9a-f]{64})  " + re.escape(name), line)
+                for name, line in zip(CANDIDATE_FILES, lines)
+            ]
+            if len(lines) != len(CANDIDATE_FILES) or not all(hashes):
+                continue
+            if directory.name != "-".join(match[1][:12] for match in hashes):
+                continue
+            candidates.append((directory.stat().st_mtime, directory))
+        except (FileNotFoundError, UnicodeError):
+            continue
+
+    cutoff = time.time() - minimum_age
+    rollback = sorted((item for item in candidates if item[1] != current), reverse=True)
+    for modified, directory in rollback[1:]:
+        if modified >= cutoff:
+            continue
+        try:
+            shutil.rmtree(directory)
+            print(f"Removed superseded Android candidate: {directory}")
+        except FileNotFoundError:
+            continue
 
 
 def run(command):
@@ -27,10 +76,8 @@ def sha256(path):
 
 def publish_release(project, android):
     outputs = android / "app" / "build" / "outputs"
-    artifacts = {
-        "SeaReader-Android-unsigned.apk": outputs / "apk/release/app-release-unsigned.apk",
-        "SeaReader-Android-unsigned.aab": outputs / "bundle/release/app-release.aab",
-    }
+    artifacts = dict(zip(CANDIDATE_FILES, (outputs / "apk/release/app-release-unsigned.apk",
+                                         outputs / "bundle/release/app-release.aab")))
     hashes = {}
     for name, archive in artifacts.items():
         with ZipFile(archive) as bundle:
@@ -40,6 +87,17 @@ def publish_release(project, android):
 
     release = project.parents[1] / "release" / "android"
     release.mkdir(parents=True, exist_ok=True)
+    # Serialize promotion and pruning across concurrent package commands.
+    lock = sqlite3.connect(release / ".candidate-lock.sqlite3", timeout=120)
+    try:
+        lock.execute("BEGIN EXCLUSIVE")
+        promote_candidate(release, artifacts, hashes)
+        lock.commit()
+    finally:
+        lock.close()
+
+
+def promote_candidate(release, artifacts, hashes):
     destination = release / "-".join(digest[:12] for digest in hashes.values())
     checksums = "".join(f"{digest}  {name}\n" for name, digest in hashes.items())
     if not destination.exists():
@@ -48,7 +106,7 @@ def publish_release(project, android):
             staged.mkdir()
             for name, source in artifacts.items():
                 shutil.copy2(source, staged / name)
-            (staged / "SHA256SUMS").write_text(checksums, encoding="ascii")
+            (staged / "SHA256SUMS").write_bytes(checksums.encode("ascii"))
             try:
                 staged.rename(destination)
             except OSError:
@@ -60,6 +118,8 @@ def publish_release(project, android):
         if sha256(destination / name) != digest:
             raise RuntimeError(f"Published Android archive differs: {destination / name}")
         print(f"{digest}  {destination / name}")
+    os.utime(destination, None)
+    prune_candidates(release, destination)
 
 
 def main(tasks):
