@@ -39,7 +39,11 @@ struct WindowsReadingImportReport {
 
 struct WindowsReadingData: Codable {
     static let schemaName = "seareader.windows.reading-data"
+    #if os(iOS)
+    static let maximumBytes = BookImportCopy.readingDataMaximumBytes
+    #else
     static let maximumBytes = 64 * 1024 * 1024
+    #endif
     static let formats: Set<String> = ["txt", "epub", "pdf", "fb2", "html", "docx", "odt", "cbz", "mobi", "azw3", "azw4"]
     static let pageFormats: Set<String> = ["pdf", "cbz", "azw4"]
     static let shelfNames: Set<String> = ["all", "want-to-read", "finished"]

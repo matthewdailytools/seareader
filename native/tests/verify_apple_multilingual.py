@@ -231,7 +231,15 @@ def build_exchange_fixture_provider(work):
                                                             inDomains:NSUserDomainMask].firstObject;
     NSString *name = [NSUserDefaults.standardUserDefaults boolForKey:@"malformedFixture"]
         ? @"QA-Truncated.json" : @"QA-EPUB-Scroll.json";
+    BOOL oversized = [NSUserDefaults.standardUserDefaults boolForKey:@"oversizedFixture"];
+    if (oversized) { name = @"QA-Oversized.JSON"; }
     NSURL *file = [documents URLByAppendingPathComponent:name];
+    if (oversized) {
+        [NSFileManager.defaultManager createFileAtPath:file.path contents:nil attributes:nil];
+        NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:file.path];
+        [handle truncateFileAtOffset:64 * 1024 * 1024 + 1];
+        [handle closeFile];
+    }
     NSItemProvider *provider;
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"shareFileURL"]) {
         provider = [[NSItemProvider alloc] initWithItem:file typeIdentifier:UTTypeFileURL.identifier];
@@ -295,7 +303,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "system-theme":
         sim("ui", device, "appearance", "light")
     import_samples(device, app, samples)
-    if mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid"):
+    if mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized"):
         sim("install", device, str(work / "ExchangeFixtures.app"))
         sim("launch", device, FIXTURE_BUNDLE_ID)
         documents = Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents"
@@ -336,6 +344,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "shared-exchange": "testReadingDataThroughSystemShare",
         "shared-exchange-cold": "testReadingDataThroughSystemShareThenTerminate",
         "shared-exchange-invalid": "testMalformedReadingDataThroughSystemShare",
+        "shared-exchange-oversized": "testOversizedReadingDataThroughSystemShare",
         "epub-exchange": "testEPUBDefaultThroughSystemExchange",
         "epub-export": "testEPUBDefaultThroughSystemExport",
         "epub-roundtrip": "testEPUBDefaultThroughSystemRoundTrip",
@@ -353,13 +362,14 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if "APPLE_MULTILINGUAL_HARDWARE_KEYBOARD_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the hardware keyboard reader commands")
         return
-    if mode in ("shared-exchange", "shared-exchange-cold", "shared-exchange-invalid"):
+    if mode in ("shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized"):
         if "APPLE_READING_DATA_SYSTEM_SHARE_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the native share-and-merge flow")
         container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
-        if mode == "shared-exchange-invalid":
-            if "APPLE_READING_DATA_MALFORMED_SHARE_REJECTED" not in output:
-                raise RuntimeError(f"{label} did not reject the malformed share")
+        if mode in ("shared-exchange-invalid", "shared-exchange-oversized"):
+            marker = "MALFORMED" if mode == "shared-exchange-invalid" else "OVERSIZED"
+            if f"APPLE_READING_DATA_{marker}_SHARE_REJECTED" not in output:
+                raise RuntimeError(f"{label} did not reject the {marker.lower()} share")
             shelf = container / "Library/Application Support/SeaReader"
             book, = json.loads((shelf / "library.json").read_text())["books"]
             sample, = samples
@@ -533,7 +543,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "txt-default", "reading-display", "hardware-keyboard", "system-split"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()
@@ -554,7 +564,7 @@ def main():
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("appearance", "system-theme", "system-split"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
-        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "reading-display", "hardware-keyboard"):
+        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "reading-display", "hardware-keyboard"):
             samples = [fixtures / "en.epub"]
         if args.mode == "txt-default":
             samples = [fixtures / "en.txt"]
@@ -632,10 +642,10 @@ def main():
             shutil.copytree(ios / "UITests", previous_ios / "UITests")
             print(f"Previous iOS source {ref}", flush=True)
             previous = build_for_testing(previous_ios, work, "previous")
-        if args.mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid"):
+        if args.mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized"):
             build_exchange_fixture_provider(work)
         app, test_plan = build_for_testing(ios, work, "current")
-        if args.mode in ("shared-exchange", "shared-exchange-cold", "shared-exchange-invalid"):
+        if args.mode in ("shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized"):
             entitlements = ios / "Shared/AppGroup.entitlements"
             extension, = (app / "PlugIns").glob("*.appex")
             for bundle in (extension, app):

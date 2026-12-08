@@ -187,6 +187,7 @@
 "正在加载" = "Loading";
 "下载中断，请重试。" = "The download was interrupted. Try again.";
 "文件超过 512 MiB。" = "The file is larger than 512 MiB.";
+"文件超过 64 MiB。" = "The file is larger than 64 MiB.";
 "%@：%@" = "%@: %@";
 "文件 %lld" = "File %lld";
 "下载文件超过 512 MiB 上限。" = "The download exceeds the 512 MiB limit.";

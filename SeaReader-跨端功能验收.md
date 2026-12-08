@@ -2222,3 +2222,11 @@ iPadOS 18.1 另复查 Page Down。UIKit 试验直接处理硬件键码，XCUITes
 iPhone 16 Pro 的 iOS 18.1 Release XCTest 通过三组分享回归。新增用例用两个只注册文件 URL 的附件分享 `Reading.JSON` 和 TXT，验证分别进入阅读数据和图书收件箱，JSON 可被 Windows v1 解析器读取，TXT 原件字节一致。iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 Release 模拟器另从独立发送应用的系统分享面板接收只注册文件 URL 的 JSON。两端均通过取消、重新打开、确认合并、清除暂存及立即结束进程后的 EPUB 布局恢复。可复跑 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-cold-only`。两端安装的可执行文件 SHA-256 均为 `dfe99d5f9638170eda8dd5338fd5a59bd46f423f476c6f395137a8dcd62dd17c`。
 
 arm64 未签名 IPA 已重建，SHA-256 为 `2731ea054334310cf4598338a6ef76db45da7545b4bbc56f72657d942cd76b04`。主应用、扩展与两个归档内的 18 个文件通过校验。临时模拟器、发送应用和构建产物已清理，正式签名真机仍待验收。
+
+### SYS-02 Apple 分享阅读数据大小上限（2026-12-08）
+
+分享扩展在复制附件时对已识别的阅读数据 JSON 执行 64 MiB 上限，与 iOS 的 Windows v1 解析器共用该值。明确声明 JSON 类型、建议文件名为 JSON 和只提供实际文件 URL 的附件均受限。超限附件不进入收件箱，同一批仍可接收有效 JSON 与书籍。图书仍使用 512 MiB 的上限。超限提示提供简中、英语和日语。
+
+iPhone 16 Pro 的 iOS 18.1 Release XCTest 通过三项分享回归。混合夹具同时提供有效 JSON、64 MiB 加 1 字节的 JSON 和有效 TXT，经核对只发布有效附件。iPhone 和 iPad Pro M4 的 18.1 Release 系统分享端到端测试均先合并有效文件，再仅通过文件 URL 发送超限的 `.JSON`。两端都显示 64 MiB 错误，收件箱无超限副本，原书字节和此前合并的 EPUB 布局均保存。复跑命令为 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-oversized-only`。
+
+已重新构建 arm64 未签名 IPA，SHA-256 为 `8f68680cef90f6dad81bdc667ec5eb88d6dbfac3b15c6fe5e4f34180fb411367`。两个归档的 18 个文件、文档类型与三语资源校验通过。临时模拟器和构建文件已清理，正式签名真机仍待验收。

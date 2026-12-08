@@ -1,5 +1,4 @@
 import Foundation
-import UniformTypeIdentifiers
 
 enum ShareInbox {
     static let group = "group.com.matthewdailytools.seareader"
@@ -31,10 +30,9 @@ enum ShareInbox {
             do {
                 try manager.createDirectory(at: slot, withIntermediateDirectories: false)
                 let file: URL = try await withCheckedThrowingContinuation { continuation in
-                    BookImportCopy.stage(provider, in: slot) { continuation.resume(with: $0) }
+                    BookImportCopy.stage(provider, in: slot, routeReadingData: true) { continuation.resume(with: $0) }
                 }
-                if provider.hasItemConformingToTypeIdentifier(UTType.json.identifier) ||
-                    name.lowercased().hasSuffix(".json") || file.pathExtension.lowercased() == "json" {
+                if BookImportCopy.isReadingData(provider, filename: file.lastPathComponent) {
                     dataFiles.append((name, file))
                 } else {
                     bookFiles.append((name, file))

@@ -481,8 +481,13 @@ final class MultilingualReadingTests: XCTestCase {
         try verifyReadingDataThroughSystemShare(rejectMalformed: true)
     }
 
+    func testOversizedReadingDataThroughSystemShare() throws {
+        try verifyReadingDataThroughSystemShare(rejectOversized: true)
+    }
+
     private func verifyReadingDataThroughSystemShare(terminateAfterMerge: Bool = false,
-                                                     rejectMalformed: Bool = false) throws {
+                                                     rejectMalformed: Bool = false,
+                                                     rejectOversized: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
@@ -493,9 +498,10 @@ final class MultilingualReadingTests: XCTestCase {
             element.tap()
         }
 
-        func sendReadingData(malformed: Bool = false) throws {
+        func sendReadingData(malformed: Bool = false, oversized: Bool = false) throws {
             sender.launchArguments = malformed ? ["-malformedFixture", "YES"] : []
-            if terminateAfterMerge { sender.launchArguments += ["-shareFileURL", "YES"] }
+            if oversized { sender.launchArguments += ["-oversizedFixture", "YES"] }
+            if terminateAfterMerge || oversized { sender.launchArguments += ["-shareFileURL", "YES"] }
             sender.launch()
             tap(sender.buttons["Share Reading JSON"].firstMatch)
             let sharingUI = XCUIApplication(bundleIdentifier: "com.apple.SharingUIService")
@@ -526,9 +532,10 @@ final class MultilingualReadingTests: XCTestCase {
             let extensionHosts = [shareExtension, sharingUI, sender]
             let done = try XCTUnwrap(shareControl(["Done", "完成"], in: extensionHosts),
                                      "Share extension: \(shareExtension.debugDescription)")
-            let success = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
-                                      "Open Reading Data Transfer", "阅读数据交换")
-            XCTAssertTrue(extensionHosts.contains { $0.staticTexts.matching(success).firstMatch.exists },
+            let message = oversized ? NSPredicate(format: "label CONTAINS %@", "64 MiB")
+                : NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
+                              "Open Reading Data Transfer", "阅读数据交换")
+            XCTAssertTrue(extensionHosts.contains { $0.staticTexts.matching(message).firstMatch.exists },
                           "Share extension: \(shareExtension.debugDescription)\nSharing UI: \(sharingUI.debugDescription)")
             let frame = done.frame
             let origin = sender.frame.origin
@@ -556,6 +563,13 @@ final class MultilingualReadingTests: XCTestCase {
             tap(app.alerts.buttons["好"].firstMatch)
         }
         XCTAssertFalse(sharedFile.exists)
+        if rejectOversized {
+            try sendReadingData(oversized: true)
+            app.activate()
+            XCTAssertFalse(sharedFile.exists)
+            XCTAssertFalse(app.staticTexts["已共享的阅读数据"].firstMatch.exists)
+            print("APPLE_READING_DATA_OVERSIZED_SHARE_REJECTED")
+        }
         if rejectMalformed {
             try sendReadingData(malformed: true)
             app.activate()

@@ -4,19 +4,34 @@ import UniformTypeIdentifiers
 enum BookImportCopy {
     enum Failure: LocalizedError {
         case tooLarge
+        case readingDataTooLarge
 
-        var errorDescription: String? { String(localized: "文件超过 512 MiB。") }
+        var errorDescription: String? {
+            switch self {
+            case .tooLarge: String(localized: "文件超过 512 MiB。")
+            case .readingDataTooLarge: String(localized: "文件超过 64 MiB。")
+            }
+        }
     }
 
-    private static let maximumBytes = 512 * 1024 * 1024
+    static let readingDataMaximumBytes = 64 * 1024 * 1024
 
-    static func stage(_ provider: NSItemProvider, in folder: URL,
+    static func isReadingData(_ provider: NSItemProvider, filename: String) -> Bool {
+        provider.hasItemConformingToTypeIdentifier(UTType.json.identifier) ||
+            provider.suggestedName?.lowercased().hasSuffix(".json") == true ||
+            filename.lowercased().hasSuffix(".json")
+    }
+
+    static func stage(_ provider: NSItemProvider, in folder: URL, routeReadingData: Bool = false,
                       completion: @escaping @Sendable (Result<URL, Error>) -> Void) {
+        let advertisedReadingData = routeReadingData && isReadingData(provider, filename: "")
         let copyFile: @Sendable (URL?, Error?) -> Void = { source, error in
             do {
                 guard let source, source.isFileURL else { throw error ?? CocoaError(.fileReadUnknown) }
                 let destination = folder.appendingPathComponent(source.lastPathComponent)
-                try copy(from: source, to: destination)
+                let readingData = advertisedReadingData ||
+                    (routeReadingData && source.lastPathComponent.lowercased().hasSuffix(".json"))
+                try copy(from: source, to: destination, readingData: readingData)
                 completion(.success(destination))
             } catch {
                 completion(.failure(error))
@@ -37,12 +52,15 @@ enum BookImportCopy {
         }
     }
 
-    static func copy(from source: URL, to destination: URL, onChunk: (Data) -> Void = { _ in }) throws {
+    static func copy(from source: URL, to destination: URL, readingData: Bool = false,
+                     onChunk: (Data) -> Void = { _ in }) throws {
+        let maximumBytes = readingData ? readingDataMaximumBytes : 512 * 1024 * 1024
+        let limitError: Failure = readingData ? .readingDataTooLarge : .tooLarge
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         let properties = try? source.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
         if properties?.isDirectory == true { throw CocoaError(.fileReadUnknown) }
-        if let size = properties?.fileSize, size > maximumBytes { throw Failure.tooLarge }
+        if let size = properties?.fileSize, size > maximumBytes { throw limitError }
 
         let input = try FileHandle(forReadingFrom: source)
         defer { try? input.close() }
@@ -55,7 +73,7 @@ enum BookImportCopy {
             var copied = 0
             while let bytes = try input.read(upToCount: 1024 * 1024), !bytes.isEmpty {
                 copied += bytes.count
-                guard copied <= maximumBytes else { throw Failure.tooLarge }
+                guard copied <= maximumBytes else { throw limitError }
                 try output.write(contentsOf: bytes)
                 onChunk(bytes)
             }

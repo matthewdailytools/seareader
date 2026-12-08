@@ -110,13 +110,18 @@ final class MobileLibraryTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         let source = root.appendingPathComponent("Reading.JSON")
         let bookSource = root.appendingPathComponent("Harbor.txt")
+        let oversizedSource = root.appendingPathComponent("Too-Large.JSON")
         let exchange = WindowsReadingData(exportedAt: WindowsReadingData.exportDate(.now))
         try exchange.encoded().write(to: source)
         let body = Data("Harbor light".utf8)
         try body.write(to: bookSource)
+        try Data().write(to: oversizedSource)
+        let oversizedHandle = try FileHandle(forWritingTo: oversizedSource)
+        try oversizedHandle.truncate(atOffset: UInt64(WindowsReadingData.maximumBytes + 1))
+        try oversizedHandle.close()
         let books = root.appendingPathComponent("Books")
         let readingData = root.appendingPathComponent("Reading Data")
-        let providers = [source, bookSource].map { file in
+        let providers = [source, oversizedSource, bookSource].map { file in
             NSItemProvider(item: file as NSURL, typeIdentifier: UTType.fileURL.identifier)
         }
         for provider in providers {
@@ -126,9 +131,14 @@ final class MobileLibraryTests: XCTestCase {
         let result = try await ShareInbox.publishAttachments(providers, books: books, readingData: readingData)
         XCTAssertEqual(result.books, 1)
         XCTAssertEqual(result.readingData, 1)
-        XCTAssertTrue(result.failures.isEmpty)
-        let book = try XCTUnwrap(ShareInbox.batches(in: books).flatMap { try ShareInbox.files(in: $0) }.first)
-        let json = try XCTUnwrap(ShareInbox.batches(in: readingData).flatMap { try ShareInbox.files(in: $0) }.first)
+        XCTAssertEqual(result.failures.count, 1)
+        XCTAssertTrue(result.failures.first?.contains("64 MiB") == true)
+        let bookFiles = try ShareInbox.batches(in: books).flatMap { try ShareInbox.files(in: $0) }
+        let jsonFiles = try ShareInbox.batches(in: readingData).flatMap { try ShareInbox.files(in: $0) }
+        XCTAssertEqual(bookFiles.map(\.lastPathComponent), ["Harbor.txt"])
+        XCTAssertEqual(jsonFiles.map(\.lastPathComponent), ["Reading.JSON"])
+        let book = try XCTUnwrap(bookFiles.first)
+        let json = try XCTUnwrap(jsonFiles.first)
         XCTAssertEqual(try Data(contentsOf: book), body)
         XCTAssertEqual(try WindowsReadingData.read(json).exportedAt, exchange.exportedAt)
     }
