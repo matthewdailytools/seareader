@@ -95,6 +95,8 @@ scripts/with-scratch.sh sh -eu -c '
 
 在 Mac 上运行 `python3 -B native/tests/verify_apple_big5_rss.py` 可用 iOS 18.1 的 iPhone 和 iPad 模拟器复跑 Big5 RSS 下载。用 `--runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 可切换至已安装的 26.4，添加 `--html-endpoint` 可验证以 `.html` 结尾、返回通用二进制内容的下载地址。脚本验证原生书源下载、入库、清除下载和结束进程后恢复到末页，并核对书库中的 TXT 与原样书字节一致。两台模拟器逐台运行，每台测试退出后即清理设备数据。
 
+运行 `python3 -B native/tests/verify_apple_ocr_files.py` 可复跑 iOS／iPadOS 从系统「文件」选图、识别文字、剪贴板回读以及空白和损坏图片提示。脚本在临时目录生成样图和测试构建。可用 `--device iphone` 或 `--device ipad` 指定设备，用 `--runtime` 指定已安装的模拟器运行时。
+
 ```sh
 adb shell am instrument -w \
   -e queue_fixture http://10.0.2.2:18721/books/harbor-notes.epub \
