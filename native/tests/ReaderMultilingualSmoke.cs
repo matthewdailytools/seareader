@@ -338,7 +338,11 @@ internal static partial class ReaderStartupSpreadSmoke
                 .Invoke(null, [Path.Combine(directory, "epub-default-from-ios.json"), CancellationToken.None])!;
             await read;
             var data = Read<object>(read, "Result");
-            await (Task)Call(restored, "RestoreReadingDataAsync", data, CancellationToken.None)!;
+            var restore = (Task)Call(restored, "RestoreReadingDataAsync", data, CancellationToken.None)!;
+            await restore;
+            var result = Read<object>(restore, "Result");
+            Require(Read<int>(result, "MatchedBooks") == 1 && Read<int>(result, "MissingBooks") == 0,
+                "The imported iPhone book matches the Windows fixture by original bytes.");
             Require(await restored.GetPreferenceAsync(formatDefault) == "scroll",
                 "The real iPhone system export sets the Windows EPUB default to continuous scrolling.");
 
