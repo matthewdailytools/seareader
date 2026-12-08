@@ -507,3 +507,12 @@ UPDATE PASS zh-hant-big5.txt 13–14 / 14 → 13–14 / 14 ending=繁體中文�
 UPDATE PASS ja-vertical.epub 10 / 10 → 10 / 10 ending=日本語の読み終わり。
 UPDATE PASS ar-rtl.txt 13–14 / 14 → 13–14 / 14 ending=خاتمة سجل الميناء.
 Android 8.0 APK-to-APK compatibility rerun was also 3/3. Both runs exited 0; temporary emulators, builds and certificates removed.
+
+2026-12-08 Android 15 Pixel 6 standard runtime, Release AAB after the reader-center fix
+AAB SHA-256 58e5fd0e34b067f11ba6d3450742db2f6380d64eebdf2411b3a59df6d4c0b10e
+Bundletool 1.17.2 with cached Gradle dependencies. Verified extracted split alignment before installation and SHA-256 again on the device.
+base-master_2.apk 4f5f9853c9b429a263798613a3eb57b9024652c30d74779cb0a580ddf55b5113
+base-arm64_v8a.apk 32181b6597ff36a88ff0375c5dbf29a630a63c1485f5436032bad03361bff0f7
+base-xxhdpi.apk 127d766d30db2eb1e1fcb8071b0b910d6c6012510febe3331427a179ea4cf4bd
+12/12 system file imports and cold restorations passed after removing the source files. Final folios (TXT / EPUB): zh-hans 14 / 11, en 17 / 14, ko 14 / 11, zh-hant-big5 14 / 11, ja-vertical 14 / 14, ar-rtl 17 / 14.
+All eight APK/AAB shared-library payloads matched. The four ARM64/x86_64 ELF LOAD segment alignments were at least 16384 bytes. The new AAB was not run on a 16 KB OS image, which was absent locally.
