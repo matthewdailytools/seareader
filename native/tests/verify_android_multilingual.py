@@ -788,7 +788,8 @@ def verify_system_split(adb, assets):
         left, top, right, bottom = bounds
         ui.shell("input", "tap", str(left + int((right - left) * fraction)), str((top + bottom) // 2))
 
-    for name, extension in (("ja-vertical", "epub"), ("ar-rtl", "txt")):
+    for name, extension in (("ja-vertical", "epub"), ("ar-rtl", "txt"),
+                            ("ar-rtl", "epub"), ("zh-hant-big5", "txt")):
         sample = samples[name]
         filename = f"{name}.{extension}"
         ui.shell("am", "force-stop", APP)
@@ -804,7 +805,7 @@ def verify_system_split(adb, assets):
         ui.button("Close Contents", "关闭目录")
         full = wait_for_frame(APP, lambda bounds: bounds[2] - bounds[0] >= 2000)
         width = full[2] - full[0]
-        if extension == "epub":
+        if name == "ja-vertical":
             # With two WebViews, a UI dump may expose either leaf. Record its actual
             # paragraph markers alongside the original page label.
             wide_paragraphs = visible_chapter_paragraphs()
@@ -850,7 +851,7 @@ def verify_system_split(adb, assets):
         body(sample["second"])
         ui.shell("input", "swipe", str(divider), str(middle), str(destination), str(middle), "650")
         restored = wait_for_frame(APP, lambda bounds: bounds[2] - bounds[0] == width)
-        if extension == "epub":
+        if name == "ja-vertical":
             returned_paragraphs = visible_chapter_paragraphs()
             if not wide_paragraphs.intersection(returned_paragraphs):
                 raise RuntimeError(f"Wide EPUB lost its original visible paragraphs: {wide_paragraphs} → {returned_paragraphs}")
@@ -1379,7 +1380,7 @@ def main():
     modes.add_argument("--import-integrity-only", action="store_true",
                        help="Verify concurrent TXT import and missing-original recovery")
     modes.add_argument("--system-split-only", action="store_true",
-                       help="Verify Japanese EPUB and Arabic TXT in native Android tablet split screen")
+                       help="Verify Japanese vertical EPUB, Arabic EPUB/TXT and Big5 TXT in tablet split screen")
     modes.add_argument("--direction-only", action="store_true", help="Verify explicit and implicit vertical EPUB page direction")
     modes.add_argument("--vertical-reflow-only", action="store_true",
                        help="Verify vertical EPUB pagination, exact text anchors and window narrowing")
@@ -1464,7 +1465,8 @@ def main():
         if args.flow_defaults_only or args.native_only:
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
-        ui_only = args.catalog_download_formats_only or (args.cold_only and args.upgrade_from is None)
+        ui_only = (args.system_split_only or args.catalog_download_formats_only
+                   or (args.cold_only and args.upgrade_from is None))
         tasks = [] if ui_only else [":app:assembleReleaseAndroidTest"]
         if args.apk is None and args.bundle is None:
             tasks.append(":app:assembleRelease")
