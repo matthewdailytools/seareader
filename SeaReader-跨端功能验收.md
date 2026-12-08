@@ -1895,3 +1895,7 @@ Pixel 2 的 Android 8.0 隔离模拟器先安装旧 Release。在系统文件选
 ### SYS-02 iPadOS 26.4 覆盖安装保留多语言锚点（2026-12-08）
 
 iPad Pro 11 英寸 M4 的 26.4 模拟器先安装 `e922a87` 的 Release，从系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT，核对入库 SHA-256 并逐本读至末页。覆盖安装由 `33450d3` 构建的 Release 后，核对已安装可执行文件哈希及原书库中的三个原文锚点，再从新版书库打开。三本均恢复原末段。Big5 和阿拉伯文 TXT 保持第 9–10／10 页，日文竖排 EPUB 保持第 7–8／8 页，并继续显示原书第 23 页。正式签名真机升级仍待验收。[Apple Release 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+
+### SYS-02 Android 14 平板从整包 APK 覆盖到 AAB 拆分包（2026-12-08）
+
+Pixel Tablet 的 Android 14 Release 模拟器先安装旧整包 APK，从系统文件选择器导入并保存三本样书的末页，再删除下载原件并结束进程。使用同一临时签名覆盖安装新版 AAB 生成的基础、ARM64、xhdpi 三个拆分包，逐一核对设备侧哈希和 16 KB 对齐。重开书库后，繁体 Big5 TXT 和阿拉伯文 RTL TXT 均保持第 13–14／14 页，日文竖排 EPUB 保持第 10／10 页，三组末段原文均可见。Android 8.0 的整包覆盖安装回归也通过。两轮使用同版本 Release 候选，Google Play 正式签名分发和真实设备升级仍待验收。[AAB 实测日志](native/tests/mobile-release-android-aab-2026-12-06.log)

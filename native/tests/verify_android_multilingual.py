@@ -1,6 +1,7 @@
 """Run native multilingual reading tests on disposable Android emulators."""
 
 import argparse
+from functools import partial
 import base64
 import hashlib
 import json
@@ -75,7 +76,7 @@ def sign_apks(work, sdk, candidate, runner, bundle, bundletool, *, previous_apk=
     if candidate is not None:
         packages.insert(0, (candidate, "candidate.apk"))
     if previous_apk is not None:
-        if payload(previous_apk) == payload(candidate):
+        if candidate is not None and payload(previous_apk) == payload(candidate):
             raise RuntimeError("Upgrade requires two different APK payloads")
         packages.append((previous_apk, "previous.apk"))
     for original, name in packages:
@@ -87,9 +88,9 @@ def sign_apks(work, sdk, candidate, runner, bundle, bundletool, *, previous_apk=
             raise RuntimeError(f"Signing changed the APK payload for {original.name}")
         signed.append(target)
 
+    if previous_apk is not None:
+        print(f"Previous APK SHA-256 {hashlib.sha256(previous_apk.read_bytes()).hexdigest()}", flush=True)
     if candidate is not None:
-        if previous_apk is not None:
-            print(f"Previous APK SHA-256 {hashlib.sha256(previous_apk.read_bytes()).hexdigest()}", flush=True)
         print(f"Release APK SHA-256 {hashlib.sha256(candidate.read_bytes()).hexdigest()}", flush=True)
         return signed, None
 
@@ -102,7 +103,7 @@ def sign_apks(work, sdk, candidate, runner, bundle, bundletool, *, previous_apk=
     return signed, archive
 
 
-def install_split_apks(work, sdk, key, adb, bundletool, archive):
+def install_split_apks(work, sdk, key, adb, bundletool, archive, *, replace=False):
     spec = work / f"{key}-device.json"
     splits = work / f"{key}-splits"
     run(bundletool, "get-device-spec", f"--adb={adb[0]}", f"--device-id={adb[2]}", f"--output={spec}")
@@ -112,7 +113,7 @@ def install_split_apks(work, sdk, key, adb, bundletool, archive):
         raise RuntimeError(f"Expected multiple APK splits for {key}")
     for apk in apks:
         run(str(sdk / "build-tools/35.0.0/zipalign"), "-c", "-P", "16", "4", str(apk))
-    run(*adb, "install-multiple", *map(str, apks))
+    run(*adb, "install-multiple", *(["-r"] if replace else []), *map(str, apks))
     expected = {hashlib.sha256(apk.read_bytes()).hexdigest(): apk.name for apk in apks}
     paths = subprocess.check_output([*adb, "shell", "pm", "path", APP], text=True).splitlines()
     actual = set()
@@ -123,7 +124,7 @@ def install_split_apks(work, sdk, key, adb, bundletool, archive):
             raise RuntimeError(f"Installed APK bytes differ: {path}")
         actual.add(digest)
         print(f"INSTALLED_SPLIT {expected[digest]} {digest}", flush=True)
-    if actual != set(expected):
+    if actual != set(expected) or len(paths) != len(apks):
         raise RuntimeError(f"Installed split set differs for {key}")
 
 
@@ -630,7 +631,17 @@ def verify_reader_appearance(adb, assets, *, system_only=False):
             ui.shell("input", "keyevent", "KEYCODE_BACK")
 
 
-def verify_cold_reopen(adb, assets, *, large_text=False, replacement=None):
+def install_replacement_apk(adb, replacement):
+    run(*adb, "install", "-r", str(replacement))
+    ui = AndroidUI(adb)
+    installed, = ui.shell("pm", "path", APP).splitlines()
+    device_hash = ui.shell("sha256sum", installed.removeprefix("package:")).split()[0]
+    if device_hash != hashlib.sha256(replacement.read_bytes()).hexdigest():
+        raise RuntimeError("Installed APK does not match the replacement package")
+    print(f"Installed replacement SHA-256 {device_hash}", flush=True)
+
+
+def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=None):
     ui = AndroidUI(adb)
 
     def show_folio(marker=None, last=False):
@@ -695,9 +706,9 @@ def verify_cold_reopen(adb, assets, *, large_text=False, replacement=None):
         ui.open_book(title, kind)
         _, restored = show_folio(last_marker, last=True)
         new_pid = ui.shell("pidof", APP)
-        if not new_pid or new_pid == pid or (replacement is None and restored != last):
+        if not new_pid or new_pid == pid or (install_replacement is None and restored != last):
             raise RuntimeError(f"{filename}: process {pid} → {new_pid}, folio {last} → {restored}")
-        if replacement is None:
+        if install_replacement is None:
             split = f" final-page suffix={last_marker}" if last_marker != ending else ""
             print(f"COLD PASS {filename} {restored} ending={ending}{split}", flush=True)
         else:
@@ -705,7 +716,7 @@ def verify_cold_reopen(adb, assets, *, large_text=False, replacement=None):
         ui.shell("am", "force-stop", APP)
 
     samples = json.loads((assets / "manifest.json").read_text())
-    if replacement is None:
+    if install_replacement is None:
         for sample in samples:
             for kind in ("TXT", "EPUB"):
                 verify_retained(read_to_end(sample, kind))
@@ -715,12 +726,7 @@ def verify_cold_reopen(adb, assets, *, large_text=False, replacement=None):
     prepared = [read_to_end(sample, kinds[sample["name"]]) for sample in samples if sample["name"] in kinds]
     if len(prepared) != len(kinds):
         raise RuntimeError("Missing upgrade fixtures")
-    run(*adb, "install", "-r", str(replacement))
-    installed, = ui.shell("pm", "path", APP).splitlines()
-    device_hash = ui.shell("sha256sum", installed.removeprefix("package:")).split()[0]
-    if device_hash != hashlib.sha256(replacement.read_bytes()).hexdigest():
-        raise RuntimeError("Installed APK does not match the replacement package")
-    print(f"Installed replacement SHA-256 {device_hash}", flush=True)
+    install_replacement()
     for fixture in prepared:
         verify_retained(fixture)
 
@@ -782,7 +788,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False,
                    vertical_reflow_only=False, large_txt_index_only=False, measured_txt_only=False,
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
-                   split_archive=None, bundletool=None, native_only=False, reading_display_only=False,
+                   split_archive=None, upgrade_to_splits=False, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None):
     device, version, flavor = PROFILES[key]
@@ -812,7 +818,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 if page_size != "16384":
                     raise RuntimeError(f"Expected 16384-byte runtime pages, got {page_size!r}")
                 print(f"Runtime page size {page_size}", flush=True)
-            if split_archive is not None:
+            if split_archive is not None and not upgrade_to_splits:
                 install_split_apks(work, sdk, key, adb, bundletool, split_archive)
             for apk in signed:
                 run(*adb, "install", str(apk))
@@ -883,7 +889,13 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     if float(ui.shell("settings", "get", "system", "font_scale")) != 2.0:
                         raise RuntimeError("The emulator did not retain 200% system font scale")
                     print("System font scale 200%", flush=True)
-                verify_cold_reopen(adb, cold_assets, large_text=large_text, replacement=replacement)
+                install_replacement = None
+                if upgrade_to_splits:
+                    install_replacement = partial(install_split_apks, work, sdk, key, adb, bundletool, split_archive,
+                                                  replace=True)
+                elif replacement is not None:
+                    install_replacement = partial(install_replacement_apk, adb, replacement)
+                verify_cold_reopen(adb, cold_assets, large_text=large_text, install_replacement=install_replacement)
                 return
             if study_assets is not None:
                 verify_study_cards(adb, study_assets, choose_single_page=key == "tablet")
@@ -980,7 +992,7 @@ def main():
     packages.add_argument("--apk", type=Path, help="Existing unsigned Release APK built from this source tree")
     packages.add_argument("--bundle", type=Path, help="Existing Release AAB to verify as device-specific APK splits")
     parser.add_argument("--upgrade-from", type=Path,
-                        help="Previous unsigned APK for --cold-only in-place upgrade to the current Release or --apk")
+                        help="Previous unsigned APK for --cold-only in-place upgrade to the current APK or --bundle splits")
     parser.add_argument("--bundletool", default="bundletool", help="Bundletool command for split installation")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--study-cards-only", action="store_true", help="Verify vertical and fixed EPUB study cards")
@@ -1022,8 +1034,8 @@ def main():
                      "Add it to PATH or pass an executable with --bundletool.")
     if args.system_split_only and args.device not in ("both", "tablet"):
         parser.error("--system-split-only requires the tablet profile")
-    if args.upgrade_from and (args.bundle or not args.cold_only):
-        parser.error("--upgrade-from requires --cold-only and an APK candidate")
+    if args.upgrade_from and not args.cold_only:
+        parser.error("--upgrade-from requires --cold-only")
     if args.kindlegen_fixture_port is not None:
         if not args.native_only:
             parser.error("--kindlegen-fixture-port requires --native-only")
@@ -1081,7 +1093,10 @@ def main():
         signed, archive = sign_apks(work, sdk, candidate, runner, bundle, args.bundletool, previous_apk=previous)
         replacement = None
         if previous is not None:
-            replacement, runner_apk, previous_apk = signed
+            if archive is None:
+                replacement, runner_apk, previous_apk = signed
+            else:
+                runner_apk, previous_apk = signed
             signed = [previous_apk, runner_apk]
         for device in selection:
             cold_assets = (android / "app/src/androidTest/assets/multilingual"
@@ -1098,7 +1113,8 @@ def main():
                            system_split_assets=(android / "app/src/androidTest/assets/multilingual"
                                                 if args.system_split_only else None),
                            replacement=replacement,
-                           split_archive=archive, bundletool=args.bundletool, native_only=args.native_only,
+                           split_archive=archive, upgrade_to_splits=previous is not None and archive is not None,
+                           bundletool=args.bundletool, native_only=args.native_only,
                            reading_display_only=args.reading_display_only,
                            flow_defaults_only=args.flow_defaults_only,
                            download_port=args.download_fixture_port,
