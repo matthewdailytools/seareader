@@ -2381,3 +2381,9 @@ Release lint 和归档校验通过。临时 SDK、镜像、签名、样书和模
 在 `6b0c099` 工作副本用 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 模拟器运行 Release `MobileSourceTests`。启用本地 HTTP 样本和故障服务后，两端各通过 20／20，零跳过。覆盖普通订阅和入库、断流重试、队列重建后的 HTTP Range 续传、ETag 变化后重下、错误 206 拒绝、取消后清除前缀，以及拒绝超限响应且不留下可预览文件。iPad 服务日志确认中断恢复后收到 206，ETag 变化时服务器重新返回完整的 200 响应，正常 EPUB 下载和故障拒绝均通过。
 
 复跑把 `TEST_RUNNER_SEAREADER_SOURCE_FIXTURE_URL` 和 `TEST_RUNNER_SEAREADER_QUEUE_FAULTS` 指向本机启用 `--download-faults` 的服务，再用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileSourceTests` 指定 18.1 设备。两端临时模拟器、测试构建和服务已清理。实体设备网络切换仍待验收。
+
+### iOS／iPadOS 26.4 书源下载异常回归（2026-12-09）
+
+在 `04d8f38` 工作副本逐台运行 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 26.4 Release `MobileSourceTests`。同一个本地 HTTP 服务提供普通 RSS 与故障样本，两端各 20／20、零跳过，补齐此前 26.4 中依赖 HTTP 样本的 8 项。服务先发送 131,072 字节的 EPUB 前缀。正确的 206 可续传并恢复原文件，错误的 206 会被拒绝并清除前缀，ETag 变化时以完整的 200 响应替换旧前缀。
+
+两台设备各自结束后删除，测试构建、样书和服务已清理。复跑用该节的 `MobileSourceTests` 命令。[书源故障样本](README.md#书源故障样本)

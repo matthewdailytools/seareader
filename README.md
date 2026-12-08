@@ -101,6 +101,8 @@ adb shell am instrument -w \
   com.matthewdailytools.seareader.test/com.matthewdailytools.seareader.LibraryTestRunner
 ```
 
+### 书源故障样本
+
 要复跑下载中断、重试及异常响应测试，启动带故障夹具的本地 RSS 服务。
 
 ```sh
@@ -109,7 +111,18 @@ scripts/with-scratch.sh sh -eu -c '
 '
 ```
 
-iOS/iPadOS 模拟器运行 XCTest 时，在 `xcodebuild` 前设置 `TEST_RUNNER_SEAREADER_QUEUE_FAULTS=http://127.0.0.1:17831`。Android 模拟器运行上述仪器测试命令时，在运行器名称前加入 `-e queue_faults http://10.0.2.2:17831`。如需同一轮运行普通下载与故障场景，同时保留前文的普通书源服务和相应的测试参数。
+iOS/iPadOS 模拟器可以用同一个服务运行普通下载和故障用例。将命令中的 UUID 换成目标模拟器的 UUID。
+
+```sh
+TEST_RUNNER_SEAREADER_SOURCE_FIXTURE_URL=http://127.0.0.1:17831/feed.xml \
+TEST_RUNNER_SEAREADER_QUEUE_FAULTS=http://127.0.0.1:17831 \
+native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES ARCHS="$(uname -m)" \
+  -destination "platform=iOS Simulator,id=<模拟器 UUID>" \
+  -parallel-testing-enabled NO \
+  -only-testing:SeaReaderTests/MobileSourceTests
+```
+
+Android 模拟器运行上述仪器测试命令时，在运行器名称前加入 `-e queue_faults http://10.0.2.2:17831`。
 
 从 Android 原生书源验证后台续传时，在模拟器中订阅 `http://10.0.2.2:17831/faults/background-qa/retry-feed.xml`，点下载后回到系统桌面。服务器仅发送前 512 字节，记录系统是否在应用回到前台前发出非零 Range 请求。返回 SeaReader 后打开预览，核对 EPUB 内容。另可订阅 `http://10.0.2.2:17831/faults/handoff-qa/handoff-feed.xml`，服务器发送前 128 KiB 后保持连接约 30 秒，便于在后台切换 Wi-Fi 和蜂窝网络。复跑时换用新的路径标识，方便区分服务端日志。
 
