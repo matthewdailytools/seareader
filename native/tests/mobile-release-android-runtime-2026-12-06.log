@@ -1334,3 +1334,12 @@ APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9. Se
 Added the loopback RSS feed through Sources, used the catalog Download action, then Add to Library and Open Book in Downloads. Both devices rendered the opening and ending without a manual encoding override.
 After Clear Completed Downloads, removed the emulator-to-server reverse mapping and force-stopped SeaReader. From the library, the RSS title reopened at the same last folio and displayed the Big5 ending: Android 8.0 Pixel 2 20 / 20; Android 14 Pixel Tablet 13–14 / 14.
 Both final UI runs passed. Temporary server, emulators, signing key and APK removed.
+
+2026-12-08 Android 14 Pixel Tablet full matrix on current Release APK
+Command: scripts/with-scratch.sh python3 -B native/tests/verify_android_multilingual.py --device tablet --apk release/android/81859e1d4990-5d9c040f9182/SeaReader-Android-unsigned.apk
+Release APK SHA-256 81859e1d4990e9dfee2b7915beb3347336a7d6881d1a647755af141a7a63b8f9
+PASS: 12 multilingual TXT and EPUB reader sessions, each rendered its ending and returned to its source.
+PASS: Big5-HKSCS, EUC-KR and Windows-1256 selected in Layout and rendered after reopening. The main Big5 TXT also retained offset 1712 after switching from GB18030 back to Big5.
+PASS: Japanese vertical EPUB restored original-script search marks and both return points across rotation. Arabic TXT and EPUB restored the same search state across rotation and accepted Arabic/Persian page digits in Progress and Find.
+PASS: authored RTL cover, physical slots, centered leaf, thumbnail jump and selected page across orientation changes.
+Both instrumentation runs completed with INSTRUMENTATION_CODE -1. The isolated emulator, test-signed APKs, and build outputs were disposable.

@@ -1931,3 +1931,7 @@ Android 8.0 Pixel 2 和 Android 14 Pixel Tablet 的 Release 模拟器在原生�
 iOS 18.1 的 iPad Pro 11 英寸（M4）模拟器运行 Release 版。原生书源订阅本地 RSS，下载没有字符集提示的 `text/plain` Big5 样书。入库后清除已完成下载，按 RSS 条目书名打开，核对自动解码的繁体开篇和末段。结束进程后从书库重开，恢复第 8／8 页及末段。应用数据目录中仅留下书库的 TXT 副本，SHA-256 为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`，与服务器原件一致。
 
 在 iPhone 16 Pro 上复现订阅成功后键盘遮住底部书库标签的问题。修复后在 iOS 18.1 的两台模拟器复跑同一套 Release 测试，iPhone 恢复第 16／16 页，iPad 恢复第 8／8 页，均显示正确的繁体末段，且书库中仅保留一份与服务器原件相同的 TXT。复跑命令为 `scripts/with-scratch.sh python3 -B native/tests/verify_apple_big5_rss.py`。本轮使用本地 HTTP 服务，Apple 真机仍待验收。
+
+### Android 14 平板当前 Release 十二份样书完整复验（2026-12-08）
+
+Pixel Tablet 隔离模拟器使用本地发布候选 `81859e1d…`，六语种 TXT／EPUB 共 12／12 通过原生阅读器检查，均核对开篇、翻页、重开、末段与返回原位。繁体 Big5 样书切换回 Big5 后保留原文偏移 1712。另通过 Big5-HKSCS、EUC-KR 和 Windows-1256 的手动解码及重开。日文竖排 EPUB、阿拉伯文 TXT／EPUB 在旋转后均恢复原文搜索标记及两处返回点；阿拉伯文样书还通过两种数字字形的页码跳转。右起固定版的封面、跨页摆放、缩略图及旋转复验也通过。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
