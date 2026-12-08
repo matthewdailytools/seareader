@@ -37,7 +37,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", default="com.apple.CoreSimulator.SimRuntime.iOS-18-1",
                         help="Simulator runtime ID for both devices")
+    parser.add_argument("--html-endpoint", action="store_true",
+                        help="Serve the TXT at an HTML path with a generic binary response")
     args = parser.parse_args()
+    book_path = "/download.html?edition=big5" if args.html_endpoint else "/zh-hant-big5.txt"
+    response_type = "application/octet-stream" if args.html_endpoint else "text/plain"
     with TemporaryDirectory(prefix="seareader-apple-big5-rss-") as directory:
         work = Path(directory).resolve()
         ios, fixtures = qa.prepare_project(work)
@@ -49,12 +53,12 @@ def main():
                     payload = (
                         '<rss version="2.0"><channel><title>Encoding QA Catalog</title>'
                         '<item><title>Traditional Chinese QA</title>'
-                        f'<enclosure url="http://127.0.0.1:{self.server.server_port}/zh-hant-big5.txt"'
+                        f'<enclosure url="http://127.0.0.1:{self.server.server_port}{book_path}"'
                         f' type="text/plain" length="{len(data)}"/></item></channel></rss>'
                     ).encode()
                     media_type = "application/rss+xml"
-                elif self.path == "/zh-hant-big5.txt":
-                    payload, media_type = data, "text/plain"
+                elif self.path == book_path:
+                    payload, media_type = data, response_type
                 else:
                     self.send_error(404)
                     return
