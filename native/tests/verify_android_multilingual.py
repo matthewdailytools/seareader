@@ -1057,7 +1057,11 @@ def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=Non
         ui.button("Library", "书库")
         ui.open_book(title, kind)
         _, restored = show_folio(last_marker, last=True)
-        new_pid = ui.shell("pidof", APP)
+        process = subprocess.run([*adb, "shell", "pidof", APP], timeout=10, capture_output=True, text=True)
+        new_pid = process.stdout.strip()
+        if process.returncode:
+            raise RuntimeError(f"{filename}: pidof failed after reopening folio {restored} "
+                               f"(exit {process.returncode}): {process.stderr.strip()}")
         if not new_pid or new_pid == pid or (install_replacement is None and restored != last):
             raise RuntimeError(f"{filename}: process {pid} → {new_pid}, folio {last} → {restored}")
         if install_replacement is None:
@@ -1338,6 +1342,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                                        capture_output=True, text=True, timeout=5)
                 if crash.returncode == 0 and crash.stdout.strip():
                     print(crash.stdout, file=sys.stderr)
+                events = subprocess.run([*adb, "logcat", "-b", "events", "-d", "-t", "400"],
+                                        capture_output=True, text=True, timeout=5)
+                lifecycle = [line for line in events.stdout.splitlines()
+                             if APP in line and re.search(r"\bam_(?:anr|crash|kill|proc_died|proc_start)\b", line)]
+                if lifecycle:
+                    print("\n".join(lifecycle[-12:]), file=sys.stderr)
             except subprocess.TimeoutExpired:
                 pass
             print("\n".join(log.read_text().splitlines()[-15:]), file=sys.stderr)

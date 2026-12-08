@@ -2485,3 +2485,9 @@ iPhone 单独复跑全套，157 项中 155 项通过、2 项跳过、0 失败。
 使用 iPad Pro 11 英寸 M4 隔离模拟器与同一原生 Release 可执行文件，SHA-256 为 `d3320758d0886737cb6122f41b4ed6c0c1945712ce0b8e48bbf79b214c81c334`。两端逐本经系统文件入口导入日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 和繁体 Big5 TXT，入库文件与原件 SHA-256 一致。从目录进入第二章后，通过系统界面与 Safari 并排。18.1 的宽度为 834→504→834 pt，26.4 窗口化 App 模式为 834→412→834 pt。分屏中核对第二章和可见正文，恢复全屏后再次核对第二章开篇。两端各 4／4，总计 8／8。
 
 18.1 首轮在第四份样书退出分屏时中断。主机崩溃报告显示，无障碍日志量触发系统日志隔离，随后注入的 `XCTAutomationSupport` 日志回调发生 SIGSEGV。测试现逐本重启 SeaReader，隔离各书的 WebView 和无障碍日志，复跑通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --system-split-only`，可用 `--runtime` 选择系统版本。临时模拟器、样书、构建和测试结果包已清理，实体 iPad 待验收。
+
+### FMT-01／FMT-02／SYS-02 最新 Android APK 在 Android 8.0 的十二样书冷重开（2026-12-09）
+
+在隔离的 Pixel 2 模拟器使用 Release APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22` 的本地测试签名副本。六种语言的 TXT／EPUB 共 12／12 通过。逐本从系统文件入口导入并核对开篇，按页码跳到末页，结束进程、删除下载目录中的原件，再从书库冷重开。测试核对新进程、同一末页及末段可见正文。繁体 Big5 TXT 和日文竖排 EPUB 分别恢复至第 20／20 页和第 16／16 页，阿拉伯文 RTL TXT／EPUB 分别恢复至第 25／25 页和第 20／20 页。
+
+首轮通过四份后，在下一份冷重开的进程查询中收到 ADB 退出码 255。完整复跑未复现，原因尚未确认。失败报告现包含书名、当时页码及模拟器进程事件。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --cold-only --apk <未签名APK>`。临时模拟器、签名和样书已清理。
