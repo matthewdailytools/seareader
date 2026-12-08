@@ -1919,3 +1919,7 @@ Android 8.0 Pixel 2 和 Android 14 Pixel Tablet 的 Release 模拟器由独立�
 ### SRC-02／FMT-01 Android RSS 书源的 Big5 下载与离线续读（2026-12-08）
 
 Android 8.0 Pixel 2 和 Android 14 Pixel Tablet 的 Release 模拟器在原生「书源」添加本地 RSS，通过条目的下载动作接收不带字符集提示的 `text/plain` Big5 样书，再从下载队列加入书库。两端均自动显示繁体开篇及末段。随后清除已完成下载、断开测试书源、结束应用，再用 RSS 条目书名从书库打开。Android 8.0 恢复第 20／20 页，Android 14 平板恢复第 13–14／14 页，末段仍可见。此次走原生 RSS 下载及书库入口，真实网络与真机仍待验收。[Release 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
+
+### SRC-02／FMT-01 Apple RSS 书源的 Big5 下载与续读（2026-12-08）
+
+iOS 18.1 的 iPad Pro 11 英寸（M4）模拟器运行 Release 版。原生书源订阅本地 RSS，下载没有字符集提示的 `text/plain` Big5 样书。入库后清除已完成下载，按 RSS 条目书名打开，核对自动解码的繁体开篇和末段。结束进程后从书库重开，恢复第 8／8 页及末段。应用数据目录中仅留下书库的 TXT 副本，SHA-256 为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`，与服务器原件一致。
