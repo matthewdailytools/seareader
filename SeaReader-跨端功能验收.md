@@ -2200,3 +2200,9 @@ Windows Server 2025 x64 托管桌面从 `bc63f9f` 构建 Release 便携包，使
 ### 当前 iPhone／iPad Release 十二份样书复测（2026-12-08）
 
 iPhone 16 Pro 与 iPad Pro 11 英寸（M4）均运行 iOS／iPadOS 18.1。以 `ac4fc3a` 构建的两个已安装 Release 可执行文件 SHA-256 均为 `34ae89a3ec318ae83eaed6535876a5e60a209472e056a620008a768d0ddf1f94`。系统入口导入后，逐本比对原件 SHA-256，验证开篇、章节跳转、返回原位、末段及进程终止后同页恢复。每台设备 12／12。两端各另通过 TXT 和 EPUB 触屏选字、高亮保存、重开、删除及再次重开。日文右起竖排 EPUB 两端冷重开均显示原书第 23 页。繁体 Big5 TXT 和阿拉伯文 TXT／EPUB 的末页见逐本日志。临时模拟器、样书和构建产物已清理。[本轮运行记录](native/tests/mobile-current-apple-2026-12-08.log)
+
+### SYS-01 iPadOS 阅读器 ⌘F 焦点修复（2026-12-08）
+
+在 iPad Pro 11 英寸（M4）的 iPadOS 18.1 Release 模拟器上，XCUITest 注入 ⌘F，复现打开英文 EPUB 后无法调出查找的问题。SwiftUI 焦点试验未通过并已撤回。修复在 iPad 阅读器给 UIKit 键盘命令保留一个响应器，分页重建正文时仍可接收命令，关闭阅读面板后重新取得键盘焦点。
+
+最终测试通过 ⌘F 打开查找，触控关闭并核对原页，触控向前翻页、返回原页，再次用 ⌘F 打开查找。Release 可执行文件 SHA-256 为 `c9d578da0d6a554462bb02462bd5dca01eb7c1176ffe0ae29544aecb71abe9fa`。可用 `python3 -B native/tests/verify_apple_multilingual.py --hardware-keyboard-only --device ipad` 复跑。模拟器注入 Escape 和 Page Down 的试验仍未通过，未计入通过结果。实体键盘仍待实测。临时模拟器、样书和构建文件已自动清理。

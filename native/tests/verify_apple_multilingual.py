@@ -335,6 +335,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "epub-roundtrip": "testEPUBDefaultThroughSystemRoundTrip",
         "txt-default": "testTXTDefaultControlsNativeReader",
         "reading-display": "testReadingDisplayPreferenceSurvivesRelaunch",
+        "hardware-keyboard": "testHardwareKeyboardReaderCommands",
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
@@ -342,6 +343,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None)
     output = log.read_text()
+    if mode == "hardware-keyboard":
+        if "APPLE_MULTILINGUAL_HARDWARE_KEYBOARD_PASS" not in output:
+            raise RuntimeError(f"{label} did not complete the hardware keyboard reader commands")
+        return
     if mode in ("shared-exchange", "shared-exchange-cold", "shared-exchange-invalid"):
         if "APPLE_READING_DATA_SYSTEM_SHARE_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the native share-and-merge flow")
@@ -522,14 +527,14 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "txt-default", "reading-display", "system-split"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "txt-default", "reading-display", "hardware-keyboard", "system-split"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     args = parser.parse_args()
     selection = DEVICES if args.device == "both" else [args.device]
-    if args.mode == "system-split":
+    if args.mode in ("system-split", "hardware-keyboard"):
         if args.device == "iphone":
-            parser.error("--system-split-only requires an iPad")
+            parser.error(f"--{args.mode}-only requires an iPad")
         selection = ["ipad"]
     runtimes = args.runtime or ["com.apple.CoreSimulator.SimRuntime.iOS-18-1"]
 
@@ -543,7 +548,7 @@ def main():
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("appearance", "system-theme", "system-split"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
-        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "reading-display"):
+        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "reading-display", "hardware-keyboard"):
             samples = [fixtures / "en.epub"]
         if args.mode == "txt-default":
             samples = [fixtures / "en.txt"]

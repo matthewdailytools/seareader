@@ -343,6 +343,50 @@ struct MobileReaderKeyActions {
     }
 }
 
+struct MobileReaderKeyboardResponder: UIViewRepresentable {
+    var actions: MobileReaderKeyActions?
+    var focusRevision: Int
+
+    func makeUIView(context: Context) -> KeyView { KeyView() }
+
+    func updateUIView(_ view: KeyView, context: Context) {
+        let shouldUpdate = (view.actions == nil) != (actions == nil) || view.focusRevision != focusRevision
+        view.actions = actions
+        view.focusRevision = focusRevision
+        if shouldUpdate { view.updateResponder() }
+    }
+
+    final class KeyView: UIView {
+        var actions: MobileReaderKeyActions?
+        var focusRevision = 0
+
+        override var canBecomeFirstResponder: Bool { actions != nil }
+
+        override var keyCommands: [UIKeyCommand]? {
+            actions?.addingCommands(to: super.keyCommands, action: #selector(handle(_:))) ?? super.keyCommands
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            updateResponder()
+        }
+
+        func updateResponder() {
+            if actions == nil {
+                if isFirstResponder { resignFirstResponder() }
+                return
+            }
+            guard window != nil, !isFirstResponder else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil, self.actions != nil else { return }
+                self.becomeFirstResponder()
+            }
+        }
+
+        @objc private func handle(_ command: UIKeyCommand) { actions?.perform(command) }
+    }
+}
+
 private struct MobileReaderKeyActionsKey: EnvironmentKey {
     static let defaultValue: MobileReaderKeyActions? = nil
 }

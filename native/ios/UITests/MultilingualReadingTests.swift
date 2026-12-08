@@ -422,6 +422,45 @@ final class MultilingualReadingTests: XCTestCase {
         print("APPLE_MULTILINGUAL_READING_DISPLAY_PASS default off, enabled, relaunched, disabled")
     }
 
+    func testHardwareKeyboardReaderCommands() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
+                               "-readerEPUBDefaultLayout", "单页"]
+        app.launch()
+
+        func tap(_ element: XCUIElement) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), app.debugDescription)
+            element.tap()
+        }
+
+        tap(app.buttons["书库"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                            "Harbor Reading Log", "EPUB")).firstMatch)
+        let progress = app.buttons["阅读进度"].firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 20))
+        let stable = NSPredicate { _, _ in (progress.value as? String)?.contains("共") == true }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: stable, object: nil)], timeout: 20), .completed)
+        let opening = try XCTUnwrap(progress.value as? String)
+        let search = app.textFields["关键词或页码"].firstMatch
+        app.typeKey("f", modifierFlags: .command)
+        XCTAssertTrue(search.waitForExistence(timeout: 8), "Command-F did not open reader Find")
+        tap(app.buttons["关闭"].firstMatch)
+        XCTAssertTrue(search.waitForNonExistence(timeout: 8))
+        XCTAssertEqual(progress.value as? String, opening)
+
+        tap(app.buttons["阅读工具"].firstMatch)
+        tap(app.buttons["下一页"].firstMatch)
+        let advanced = NSPredicate { _, _ in (progress.value as? String).map { $0 != opening } == true }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: advanced, object: nil)], timeout: 8), .completed)
+        tap(app.buttons["上一页"].firstMatch)
+        let returned = NSPredicate { _, _ in progress.value as? String == opening }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: returned, object: nil)], timeout: 8), .completed)
+        app.typeKey("f", modifierFlags: .command)
+        XCTAssertTrue(search.waitForExistence(timeout: 8), "Command-F stopped working after turning pages")
+        print("APPLE_MULTILINGUAL_HARDWARE_KEYBOARD_PASS")
+    }
+
     func testStoredEPUBFlowControlsNativeReader() throws {
         try verifyEPUBFlowControlsNativeReader(useDefault: false)
     }

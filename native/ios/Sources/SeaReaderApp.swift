@@ -1450,6 +1450,7 @@ struct MobileReader: View {
     @State private var sourceAnchor: ReadingPosition?
     @State private var jumpHistory = MobileJumpHistory()
     @State private var readingPass = UUID()
+    @State private var keyboardFocusRevision = 0
     @State private var continuousPosition = ScrollPosition(idType: Int.self)
     @State private var pagedTextPosition = ScrollPosition()
     @State private var pagedTextAtTop = true
@@ -1749,10 +1750,18 @@ struct MobileReader: View {
                         .frame(width: MobileReaderViewport.directoryWidth)
                     Divider()
                 }
+                let keyActions = readerKeyActions(viewport: viewport)
                 readingSurface(viewport: viewport)
-                    .environment(\.mobileReaderKeyActions, readerKeyActions(viewport: viewport))
+                    .environment(\.mobileReaderKeyActions, keyActions)
                     .id(readingPass)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(alignment: .topLeading) {
+                        if UIDevice.current.userInterfaceIdiom == .pad {
+                            MobileReaderKeyboardResponder(actions: keyActions, focusRevision: keyboardFocusRevision)
+                                .frame(width: 0, height: 0)
+                                .accessibilityHidden(true)
+                        }
+                    }
             }
         }
         .foregroundStyle(palette.ink)
@@ -2884,6 +2893,7 @@ struct MobileReader: View {
         }
         restoreAfterTypographyPanel()
         measuredTextViewport = fixedPageViewport
+        keyboardFocusRevision += 1
     }
 
     private func restoreAfterTypographyPanel() {
