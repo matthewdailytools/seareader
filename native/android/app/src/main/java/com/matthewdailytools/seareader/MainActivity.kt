@@ -228,7 +228,7 @@ class MainActivity : Activity() {
     private var textSearchMatch: List<TextHighlight> = emptyList()
     private val jumpHistory = ArrayDeque<ReaderOrigin>()
     private var readerBody: View? = null
-    private var readerNightMode = 0
+    private var readerUiMode = Configuration.UI_MODE_TYPE_UNDEFINED
     private var restoringReaderTextFocus: Pair<String, String>? = null
     private var readerTextSelection: ActionMode? = null
     private data class ReaderSwipe(
@@ -464,8 +464,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        readerNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        if (state != null && state.getInt("readerNightMode", readerNightMode) != readerNightMode) {
+        readerUiMode = resources.configuration.uiMode
+        val nightMode = readerUiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (state != null && state.getInt("readerNightMode", nightMode) != nightMode) {
             val book = state.getString("book")
             val text = state.getString("readerFocusedText")
             if (book != null && text != null) restoringReaderTextFocus = book to text
@@ -661,6 +662,20 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (readerUiMode != newConfig.uiMode) {
+            val doc = document
+            val leaves = (readerBody as? FrameLayout)?.getChildAt(0) as? LinearLayout
+            val sameModeType = (readerUiMode and Configuration.UI_MODE_TYPE_MASK) ==
+                (newConfig.uiMode and Configuration.UI_MODE_TYPE_MASK)
+            if (sameModeType && doc != null && reusableVerticalLeaves(doc, leaves) != null) {
+                // Retheme the rendered leaves so Chromium keeps their accessible document tree.
+                readerUiMode = newConfig.uiMode
+                refreshReaderLayout(reuseVerticalLeaves = true)
+            } else {
+                recreate()
+            }
+            return
+        }
         if (document == null && !opening && (shelfScroll != null || sourceScroll != null) &&
             (shelfWindowWidth != newConfig.screenWidthDp || shelfRailWidth != navigationRailWidth())) {
             showShelf(captureShelf(), sourceY = sourceScroll?.scrollY)
@@ -686,7 +701,7 @@ class MainActivity : Activity() {
         pdfSearchHit?.let { out.putBundle("pdfMatch", it.saveMatch()) }
         textSearchMatch.saveTextMatch()?.let { out.putBundle("textMatch", it) }
         out.putString("book", current?.id ?: pendingOpenId)
-        out.putInt("readerNightMode", readerNightMode)
+        out.putInt("readerNightMode", readerUiMode and Configuration.UI_MODE_NIGHT_MASK)
         val focused = readerTextLeaf((readerBody as? FrameLayout)?.getChildAt(0)) { it.isAccessibilityFocused }
         if (focused != null) out.putString("readerFocusedText", focused.text.take(160).toString())
         out.putString("shelfQuery", query)
@@ -3540,10 +3555,7 @@ class MainActivity : Activity() {
         suspendVerticalReadingSample()
         val previousBody = readerBody as? FrameLayout
         val previousLeaves = previousBody?.getChildAt(0) as? LinearLayout
-        val verticalLeaves = if (reuseVerticalLeaves && previousLeaves != null && screenTextPages(doc) != null) {
-            (0 until previousLeaves.childCount).mapNotNull { previousLeaves.getChildAt(it) as? VerticalPublicationWebView }
-                .takeIf { it.isNotEmpty() && it.size == previousLeaves.childCount && it.all { leaf -> leaf.readyForPageTurn } }
-        } else null
+        val verticalLeaves = if (reuseVerticalLeaves) reusableVerticalLeaves(doc, previousLeaves) else null
         if (textViewportFallback !== doc) textViewportFallback = null
         // A narrow window may temporarily show only one leaf of the same spread.
         restoredSpreadCenters = fixedViewport?.let { viewport ->
@@ -5583,6 +5595,12 @@ class MainActivity : Activity() {
         showReader(continuousOffset = offset?.let { -it }.takeIf { fixedViewport == null }, textScrollY = pagedScroll,
             fixedViewport = fixedViewport, continuousFraction = scroll?.continuousFraction, continuousTextOffset = scroll?.continuousTextOffset,
             reuseVerticalLeaves = reuseVerticalLeaves)
+    }
+
+    private fun reusableVerticalLeaves(doc: NativeDocument, leaves: LinearLayout?): List<VerticalPublicationWebView>? {
+        if (leaves == null || screenTextPages(doc) == null) return null
+        return (0 until leaves.childCount).mapNotNull { leaves.getChildAt(it) as? VerticalPublicationWebView }
+            .takeIf { it.isNotEmpty() && it.size == leaves.childCount && it.all { leaf -> leaf.readyForPageTurn } }
     }
 
     private fun createContentsList(chapters: List<NativeDocument.ContentsEntry>) = ListView(this).apply {
