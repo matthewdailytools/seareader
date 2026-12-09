@@ -1421,7 +1421,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
-                   shelf_layout_assets=None, shelf_evidence=None,
+                   shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False,
                    cold_failure_evidence=None):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1473,6 +1473,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if system_split_assets is not None:
                 verify_system_split(adb, system_split_assets)
+                return
+            if epub_link_accessibility_only:
+                output = instrument(adb, "-e", "epub_link_accessibility_only", "true")
+                if "PASS: accessibility opened an EPUB footnote and jumped to the linked text with return history" not in output:
+                    raise RuntimeError(f"{key} did not complete the accessible EPUB link regression")
                 return
             if reading_display_only:
                 output = instrument(adb, "-e", "reading_display_only", "true")
@@ -1732,6 +1737,8 @@ def main():
                        help="Verify automatic TalkBack focus restoration in native TXT after a system theme change")
     modes.add_argument("--talkback-shelf-actions-only", action="store_true",
                        help="Verify TalkBack focus and activation on the list book action buttons at 200%% text size")
+    modes.add_argument("--epub-link-accessibility-only", action="store_true",
+                       help="Verify accessible EPUB footnotes, links, return history, and rendered highlights")
     modes.add_argument("--shelf-layout-only", action="store_true",
                        help="Verify the three library themes at standard and 200%% system text size")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
@@ -1800,7 +1807,7 @@ def main():
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
-                or args.catalog_download_formats_only):
+                or args.catalog_download_formats_only or args.epub_link_accessibility_only):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
             run(sys.executable, "-B", str(generator), "--native-root", str(work / "native"))
             if args.study_cards_only:
@@ -1869,6 +1876,7 @@ def main():
                            shelf_layout_assets=(android / "app/src/androidTest/assets/multilingual"
                                                 if args.shelf_layout_only else None),
                            shelf_evidence=args.shelf_evidence_dir,
+                           epub_link_accessibility_only=args.epub_link_accessibility_only,
                            cold_failure_evidence=args.cold_failure_evidence_dir)
 
 
