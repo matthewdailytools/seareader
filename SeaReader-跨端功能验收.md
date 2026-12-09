@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6 原生 Release 模拟器 | 含 OPDS 返回焦点修订的 AAB 在 16 KB 运行时分包安装后通过原生阅读 12／12。同源发布 APK 在 4 KB 运行时通过系统文件导入和冷启动续读 12／12。 | AAB `ef7c059e…`、APK `b1a88195…`。[16 KB 回归](#android-opds-focus-aab16k) · [系统文件与冷启动](#android-opds-focus-cold) · [TalkBack 记录](#android-opds-focus-candidate) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 发布 APK 在平板通过原生阅读 12／12。此前同系列候选在手机分别通过 16 KB 分包阅读和 4 KB 系统文件导入、冷启动续读，各 12／12。 | APK `a0411de4…`。[平板实测](#android-vertical-dock-document-update) · [16 KB 回归](#android-opds-focus-aab16k) · [系统文件与冷启动](#android-opds-focus-cold) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -3301,6 +3301,10 @@ Android 14 AOSP WebView 113.0.5672.136 的同一临时测试 APK `26d34c4aca54b4
 加入零尺寸窗口保护前的候选 `9b68c1217a5ae99c80b29bebb718051450ec9a8f190a1919584f4f9b590ec691` 在 Android 14 和 15 的同一诊断均通过 **16／16**，双方向竖排、重排后原书位置、图片、脚注及缩略图回归通过。Android 15 通过 Launcher 与系统「设置」实际分屏，日文竖排 EPUB 和阿拉伯文 TXT 从 2560 缩至 1270 px，恢复 2560 px 后读出同章原文。阿拉伯文 EPUB 的分隔条拖动未能恢复全宽，繁体 Big5 TXT 未执行。实际绑定 TalkBack 后，日文 EPUB 和阿拉伯文 TXT 的主题切换焦点专项 **10／10**，分屏期间的 TalkBack 焦点与语音待测。临时构建和隔离设备均已清理。
 
 用源码 `e797e1cd` 发布 `release/android/a0411de41654-f63feae4765c/`。未签名 APK 和 Android 14 专项测试的安装源字节相同。AAB SHA-256 为 `f63feae4765c6302be3bada96aa3d05512916afa871bd45d996b54ebb78f4206`。Release lint、SHA-256 清单、AAB 压缩完整性和 APK 16 KB ZIP 对齐通过，AAB 的八份本机库与实际 16 KB 安装验收包 `ef7c059e…` 一致。
+
+从该发布目录安装同一 APK 的测试签名副本，在 Android 15 Pixel Tablet Google WebView 124.0.6367.219 上复验。六种语言的十二份 TXT／EPUB **12／12**，五项旧编码检查通过。繁体 Big5 TXT 改选 GB18030 再切回仍保留原文偏移 1712。日文竖排核对注音、直排数字、页缘与系统键翻页，日文和阿拉伯文均通过旋转后查找和两级返回；阿拉伯文还通过 RTL 混排、系统滑动与本地数字页码。固定版右起跨页、缩略图和旋转位置另通过。清空本轮应用数据后，三种读屏接入时序的目录关闭检查 **16／16**。全部页在同一文档内显示完整重排原文，十六次系统读数和六次本地采样均读到正文，五个仪器进程结果码均为 −1。本轮以 0 退出，临时目录和隔离设备已清理。
+
+同一 APK 在另一台 Android 15 隔离模拟器的阿拉伯文 RTL EPUB 实测中，按实际 Launcher 提示选择系统「设置」，从系统输入窗口确认分隔条触摸范围，向左边缘实际拖动。阅读窗宽 2560→1270→2560 px，分屏前、分屏中、恢复全宽并关闭目录后均读到第二章原文「هنا يبدأ الفصل الثاني.」。
 
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
