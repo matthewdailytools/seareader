@@ -75,14 +75,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-document-drop-candidate) · [Android 构建与校验](#android-shelf-batch-current)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-document-drop-candidate) · [Android 构建与校验](#android-opds-focus-candidate)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `28428ca37f28` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `cf73d1d76cf3` |
-| Android 直接安装候选 | `release/android/0ef11b2de9a6-d524dbbc1a28/SeaReader-Android-unsigned.apk` | `0ef11b2de9a6` |
-| Android 分发候选 | `release/android/0ef11b2de9a6-d524dbbc1a28/SeaReader-Android-unsigned.aab` | `d524dbbc1a28` |
+| Android 直接安装候选 | `release/android/b1a88195b604-ef7c059e3674/SeaReader-Android-unsigned.apk` | `b1a88195b604` |
+| Android 分发候选 | `release/android/b1a88195b604-ef7c059e3674/SeaReader-Android-unsigned.aab` | `ef7c059e3674` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -3376,6 +3376,8 @@ iPad 用等待实际窗口尺寸和工具出现的用例单独复跑，Release �
 
 用 `native/ios/build-ios.sh` 生成 0.1.0（1）设备候选。主应用和分享扩展为 arm64，最低 iOS 18.0。未签名 IPA SHA-256 为 `28428ca37f2888bf760fbab407f8160866ba7163205af871f8808a0de85b5582`，应用 ZIP 为 `cf73d1d76cf31df6ac3387d2394286d5b495f430426fdd6b5b3bfa5ca35e4f8d`。两份归档各有 18 个对应文件，压缩校验通过，覆盖 10 种文档类型和三套本地化。
 
+<a id="android-opds-focus-candidate"></a>
+
 ### SRC-01 Android OPDS 目录返回时恢复入口焦点（2026-12-10）
 
 旧 Release APK `0ef11b2de9a6010a953c98821a201eb067cf5f51cd1c75e9056afc3f1a6cd1c7` 在 Android 14 Pixel Tablet 上从实际 HTTP OPDS 目录进入子目录。请求均返回 200，工具栏返回后父目录显示，原来触发跳转的按钮失去键盘焦点。
@@ -3383,3 +3385,5 @@ iPad 用等待实际窗口尺寸和工具出现的用例单独复跑，Release �
 修订版保存实际触发跳转的控件标识，并沿用已有的滚动位置恢复。目录入口的无障碍名称增加当前书目上下文。Android 15 Pixel 6 和 Android 14 Pixel Tablet 使用同一 Release APK `b1a88195b604d632e99fbfb94ffb659765d55a72bf7c7f7e08b25966b5e137c3`，从具有重复标题和相同按钮文字的实际目录使用原生键盘打开子目录，核对工具栏返回和系统返回都聚焦原入口，并从恢复的焦点再次打开同一子目录。
 
 两端还通过下一页和订阅入口的返回焦点。重复入口及下一页控件在手机均恢复到 y=2043 px，在平板均为 y=1384 px。订阅入口分别回到 y=357 和 272 px。每端实际 HTTP 依次请求 `/catalog`、两次 `/child/17` 及 `/next`，全为 200。两端仪器结果码为 −1，整轮退出码为 0。此次验证键盘焦点，TalkBack 焦点仍待实测。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-return-focus-only`。临时 HTTP 样本、签名和隔离模拟器已清理。
+
+用 `python3 -B native/android/check.py --package-release` 生成 `release/android/b1a88195b604-ef7c059e3674/`。APK 与手机和平板专项测试的构建逐字节一致。AAB SHA-256 为 `ef7c059e3674f150a6e1bc3759f3777e0ac81edfff716af2e30e72ff567192bd`。Release lint、两包 SHA-256 清单、AAB 压缩完整性及 APK 16 KB ZIP 对齐均通过。
