@@ -2697,3 +2697,9 @@ Android 14 Pixel Tablet 首轮通过前九份样书。日文竖排 EPUB 已显�
 同轮 iPhone 16 Pro 在 26.4 通过两档字号的 6／6 组书架、2／2 组筛选及取消导入。iPadOS 26.4 初轮发现系统导航栏压缩标准字号的格式菜单触控宽度。将宽窗的有标签格式菜单移到书库内容顶部，窄窗继续使用原生工具栏菜单。修复后 iPad Pro 11 英寸 M4 在 26.4 和 18.1 各导入 12 份样书，核对 SHA-256，合计通过 12／12 组书架、4／4 组格式切换及 4／4 组取消导入。四组均实际选 TXT 并恢复全部格式。修复后的模拟器可执行文件 SHA-256 为 `96f60e8062b0d156c87713d705be8c08a2e42ff3440f4c29c956e21fe3a99b93`。
 
 本地未签名 IPA 更新为 SHA-256 `644414646eb0514f07b9e637efd7f76bb28ef6be70162a99410cb31a753222a1`。ZIP／IPA 的 18 个应用文件、主应用和分享扩展的架构及最低系统、三语资源、10 种文档声明均通过核对。临时模拟器与构建已清理。
+
+### RD-02／SYS-02 iOS 与 iPadOS 26.4 覆盖安装续读（2026-12-09）
+
+以 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器，从旧源码 `e922a87698b9c20c511672aede42161b4d9ff8eb` 安装 Release。通过系统文件入口各导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT，核对入库 SHA-256，读到末页并结束进程。保留原书库覆盖安装当前 Release，可执行文件 SHA-256 为 `36ab9875a7b6688c1937d0e16ad23ae6fb7de4a28cc2e8acb596666d78d6aba9`。安装后先核对书库中的原文锚点，再逐本重开核对末页正文，合计 6／6。
+
+iPhone 三份样书分别恢复第 16／16、16／16、20／20 页。iPad 分别恢复第 9–10／10、7–8／8、9–10／10 页。两端日文样书均恢复原书第 23 页。两个构建的版本均为 0.1.0（1）。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --replace-from-ref e922a87`。临时模拟器、构建和样书已清理；正式签名与实体设备安装仍待验收。
