@@ -3340,6 +3340,8 @@ Release APK `0ef11b2de9a6010a953c98821a201eb067cf5f51cd1c75e9056afc3f1a6cd1c7` �
 
 批量书库修订版 AAB 中的 8 份本机动态库与上述分包实测候选逐字节相同。ARM64 和 x86_64 的 4 份本机库的 ELF 加载段均至少按 16 KB 对齐。
 
+Android 14 Pixel Tablet 隔离模拟器另安装批量书库修订版 APK `0ef11b2de9a6010a953c98821a201eb067cf5f51cd1c75e9056afc3f1a6cd1c7` 的临时签名版本。六种语言的 TXT／EPUB 从系统「文件」逐本导入，核对开篇后跳到末页，结束进程并删除导入原件，再从书库核对新进程、原末页和末段。**12／12**，命令退出码为 0。繁体 Big5 TXT 恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页，阿拉伯文 RTL TXT 和 EPUB 恢复第 13–14／14 页与第 9–10／10 页，均读回对应末句。可用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --cold-only --apk <该 APK>` 复跑。样书、签名和隔离设备均已清理。
+
 <a id="apple-reading-directory"></a>
 
 ### RD-02／RD-03 iPhone 与 iPad 阅读目录滚动恢复（2026-12-10）
