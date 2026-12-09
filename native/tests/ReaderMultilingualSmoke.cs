@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using SeaReader.Native;
 
 internal static partial class ReaderStartupSpreadSmoke
@@ -34,6 +35,8 @@ internal static partial class ReaderStartupSpreadSmoke
 
         if (Environment.GetEnvironmentVariable("SEAREADER_MOBILE_EXCHANGE_FIXTURES") is { Length: > 0 } exchangeFixtures)
             await CheckImportedAppleEPUBDefault(exchangeFixtures);
+        if (Environment.GetEnvironmentVariable("SEAREADER_ANDROID_PDF_EXCHANGE_FIXTURES") is { Length: > 0 } pdfFixtures)
+            await CheckReturnedAndroidPDFHighlights(pdfFixtures);
 
         foreach (var sample in manifest.RootElement.EnumerateArray())
         {
@@ -364,6 +367,100 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(await restored.GetPreferenceAsync(formatDefault) == "page",
                 "Merging the same iPhone file preserves a newer Windows format default.");
             Console.WriteLine("PASS Windows opened EPUB in continuous layout from an actual iPhone export and preserved a local override.");
+        }
+
+        async Task CheckReturnedAndroidPDFHighlights(string directory)
+        {
+            const System.Reflection.BindingFlags staticPrivate = System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.NonPublic;
+            var assembly = typeof(MainWindow).Assembly;
+            var read = assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!
+                .GetMethod("ReadJsonAsync", staticPrivate)!;
+            var write = assembly.GetType("SeaReader.Native.LibraryReadingDataExport", throwOnError: true)!
+                .GetMethod("WriteJsonAsync", staticPrivate)!;
+            var source = Path.Combine(directory, "android-pdf-highlight.pdf");
+
+            foreach (var (wireStyle, style, suffix) in new[]
+            {
+                ("amber", AnnotationHighlight.Amber, "v1"),
+                ("mint", AnnotationHighlight.Mint, "mint"),
+                ("lavender", AnnotationHighlight.Lavender, "lavender"),
+                ("underline", AnnotationHighlight.Underline, "underline")
+            })
+            {
+                var path = Path.Combine(directory, $"android-pdf-highlight-{suffix}.json");
+                using var fixture = JsonDocument.Parse(File.ReadAllBytes(path));
+                var expected = fixture.RootElement.GetProperty("annotations").EnumerateArray().Single();
+                string position = expected.GetProperty("position").GetString()!;
+                using var anchor = JsonDocument.Parse(position);
+                var rectangles = anchor.RootElement.GetProperty("rects").EnumerateArray()
+                    .Select(box => new Rect(box[0].GetDouble(), box[1].GetDouble(), box[2].GetDouble(), box[3].GetDouble()))
+                    .ToArray();
+                int page = anchor.RootElement.GetProperty("page").GetInt32() - 1;
+                Require(rectangles.Length == 2, $"The Android {wireStyle} fixture has two PDF selection rectangles.");
+
+                var restored = new LibraryStore(Path.Combine(scratch, $"android-pdf-{wireStyle}"));
+                await restored.InitializeAsync();
+                await restored.SavePreferenceAsync("reading-page-layout", "single");
+                await restored.SavePreferenceAsync("pdf-reading-mode", "page");
+                var book = await restored.ImportAsync(source);
+                Require(book.Id == expected.GetProperty("bookId").GetString(),
+                    $"The Android {wireStyle} annotation matches the original PDF bytes.");
+                var decoded = (Task)read.Invoke(null, [path, CancellationToken.None])!;
+                await decoded;
+                var data = Read<object>(decoded, "Result");
+                for (var attempt = 0; attempt < 2; attempt++)
+                    await (Task)Call(restored, "RestoreReadingDataAsync", data, CancellationToken.None)!;
+                var annotation = (await restored.ListAnnotationsAsync(book.Id)).Single();
+                Require(annotation.Position == position && annotation.Quotation == "Upper passage" &&
+                    annotation.Note == "Android region note" && annotation.Highlight == style,
+                    $"Two restores keep one Android {wireStyle} annotation with its quotation, note and original selection.");
+
+                var reader = MakeReader(book, restored);
+                try
+                {
+                    Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!,
+                        $"Windows opens the PDF restored from Android {wireStyle}.");
+                    var layer = Read<PdfSelectionLayer>(reader, "ActivePdfSelection");
+                    await Wait(() => layer.IsVisible && Read<int>(reader, "pdfPage") == page &&
+                        Read<ImageSource?>(reader, "CurrentPdfImage") != null && rectangles.All(HasAnnotation),
+                        $"Windows draws the Android {wireStyle} annotation in both saved PDF regions.");
+
+                    bool HasAnnotation(Rect rectangle)
+                    {
+                        var view = new Rect(rectangle.X * layer.ActualWidth, rectangle.Y * layer.ActualHeight,
+                            rectangle.Width * layer.ActualWidth, rectangle.Height * layer.ActualHeight);
+                        var center = new Point(view.X + view.Width / 2, view.Y + view.Height / 2);
+                        return Call(layer, "FindSavedMarkAt", center) is AnnotationEntry hit && hit.Id == annotation.Id &&
+                            HasDrawing(VisualTreeHelper.GetDrawing(layer), view);
+                    }
+                }
+                finally
+                {
+                    await CloseReader(reader);
+                }
+
+                var output = Path.Combine(scratch, $"from-windows-pdf-{wireStyle}.json");
+                var export = (Task)Call(restored, "GetReadingDataExportAsync", CancellationToken.None)!;
+                await export;
+                await (Task)write.Invoke(null, [output, Read<object>(export, "Result"), CancellationToken.None])!;
+                using var returned = JsonDocument.Parse(File.ReadAllBytes(output));
+                var row = returned.RootElement.GetProperty("annotations").EnumerateArray().Single();
+                foreach (string field in new[] { "bookId", "position", "quotation", "note", "highlight" })
+                    Require(row.GetProperty(field).GetString() == expected.GetProperty(field).GetString(),
+                        $"Windows re-exports the Android {wireStyle} PDF annotation's {field}.");
+                Console.WriteLine($"PASS Windows draws and re-exports the Android {wireStyle} PDF annotation with both regions.");
+            }
+
+            static bool HasDrawing(Drawing? drawing, Rect target)
+            {
+                if (drawing is DrawingGroup group)
+                    return group.Children.Any(child => HasDrawing(child, target));
+                if (drawing is not GeometryDrawing shape ||
+                    (shape.Brush is not SolidColorBrush { Color.A: > 0 } && shape.Pen == null)) return false;
+                var bounds = shape.Geometry.Bounds;
+                return bounds.Width > 0 && target.Contains(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2));
+            }
         }
 
         async Task CheckReturnedExchange(string directory, string platform)
