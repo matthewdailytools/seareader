@@ -924,22 +924,44 @@ def verify_shelf_layout(adb, assets, *, tablet):
                 raise RuntimeError(f"{scale} {english}: library toolbar controls overlap: {boxes}")
 
             def first_row(nodes):
-                cards = [ui.bounds(node) for node in nodes if node.get("package") == APP
+                cards = [(ui.bounds(node), node.get("content-desc", "")) for node in nodes if node.get("package") == APP
                          and node.get("clickable") == "true"
                          and re.search(r"[,，]\s*(?:TXT|EPUB)(?:[,，]|$)", node.get("content-desc", ""))]
                 if cards:
-                    top = min(card[1] for card in cards)
-                    return sorted(card for card in cards if card[1] == top)
+                    top = min(bounds[1] for bounds, _ in cards)
+                    return sorted(card for card in cards if card[0][1] == top)
 
             row = ui.wait_for_match(first_row)
+            card_bounds = [bounds for bounds, _ in row]
             expected = (3 if tablet else 2) if scale == "2.0" else (
                 (4 if tablet else 2) if english == "Cool Light" else (5 if tablet else 3))
-            if len(row) != expected or any(left[2] > right[0] for left, right in zip(row, row[1:])):
+            if len(row) != expected or any(left[2] > right[0] for left, right in zip(card_bounds, card_bounds[1:])):
                 raise RuntimeError(f"{scale} {english}: expected {expected} separate book cards, got {row}")
             ui.tap(controls[1])
             ui.exact("Library View", "书库显示")
-            ui.shell("input", "keyevent", "KEYCODE_BACK")
-            widths = "/".join(str(right - left) for left, _, right, _ in row)
+            if english == "Warm Paper":
+                ui.button("Switch to List", "切换到列表")
+
+                def list_row(nodes):
+                    visible = first_row(nodes)
+                    if visible and len(visible) == 1 and visible[0][1] == row[0][1]:
+                        left, _, right, _ = visible[0][0]
+                        if right - left > card_bounds[0][2] - card_bounds[0][0]:
+                            return visible
+                    return None
+
+                ui.wait_for_match(list_row)
+                ui.button("View", "显示")
+                ui.button("Switch to Covers", "切换到封面")
+                ui.wait_for_match(lambda nodes: first_row(nodes) == row)
+                ui.button("Import", "导入")
+                ui.wait_for(lambda node: node.get("package") in ("com.android.documentsui", "com.google.android.documentsui"))
+                ui.shell("input", "keyevent", "KEYCODE_BACK")
+                ui.wait_for_match(lambda nodes: first_row(nodes) == row)
+                print(f"SHELF ACTIONS PASS {scale} list, covers, system import cancel", flush=True)
+            else:
+                ui.shell("input", "keyevent", "KEYCODE_BACK")
+            widths = "/".join(str(right - left) for left, _, right, _ in card_bounds)
             print(f"SHELF LAYOUT PASS {scale} {english} columns={len(row)} card-widths={widths}", flush=True)
     if tablet:
         manage = ("Manage Bookshelves", "管理书架")
