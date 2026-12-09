@@ -2911,6 +2911,8 @@ AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Andro
 
 本轮从设备读回的分包 SHA-256 为基础包 `cbcdf9e870a2c925350ef7172301e80e2dca9731bf24cd06967e3c5b31a0cead`、ARM64 `1a5fdcb838dd4a66424bfe69b5fb148f217cfee1dbe3e7ee5bb846913bcdd908`、xxhdpi `99c663019e3a198a37e6215efd3ed4c5fb67890182aba477266dd6b654ebd37d`。临时 SDK、模拟器、签名、样书和构建输出已随测试清理。
 
+后续冷启动复跑可加 `--cold-failure-evidence-dir <诊断目录>`。只有失败时才在关闭模拟器前保留屏幕截图及 UIAutomator 最近一次写到设备的 XML，用于区分正文未显示与辅助功能节点缺失。截图反映失败后的画面，XML 可能来自稍早的一次抓取。
+
 <a id="iphone-final-multilingual"></a>
 
 ### FMT-01／FMT-02 iPhone 当前书架构建的多语言续读（2026-12-09）

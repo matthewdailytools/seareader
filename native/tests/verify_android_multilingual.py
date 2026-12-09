@@ -1191,6 +1191,27 @@ def install_replacement_apk(adb, replacement):
     print(f"Installed replacement SHA-256 {device_hash}", flush=True)
 
 
+def capture_cold_failure(adb, destination, profile):
+    """Save a screenshot and the last UIAutomator dump before emulator teardown."""
+    try:
+        destination.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        print(f"Could not create cold reopen evidence directory: {error}", file=sys.stderr)
+        return
+    for name, command in (
+        ("screen.png", ("exec-out", "screencap", "-p")),
+        ("last-ui.xml", ("exec-out", "cat", "/sdcard/seareader-qa.xml")),
+    ):
+        try:
+            data = subprocess.check_output([*adb, *command], timeout=10)
+            path = destination / f"{profile}-{name}"
+            with path.open("xb") as output:
+                output.write(data)
+            print(f"Cold reopen failure evidence: {path}", file=sys.stderr)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"Could not capture {name} for {profile}: {error}", file=sys.stderr)
+
+
 def verify_cold_reopen(adb, assets, *, large_text=False, install_replacement=None):
     ui = AndroidUI(adb)
 
@@ -1350,7 +1371,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
-                   talkback_text_focus_only=False, shelf_layout_assets=None, shelf_evidence=None):
+                   talkback_text_focus_only=False, shelf_layout_assets=None, shelf_evidence=None,
+                   cold_failure_evidence=None):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -1492,7 +1514,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                                                   replace=True)
                 elif replacement is not None:
                     install_replacement = partial(install_replacement_apk, adb, replacement)
-                verify_cold_reopen(adb, cold_assets, large_text=large_text, install_replacement=install_replacement)
+                try:
+                    verify_cold_reopen(adb, cold_assets, large_text=large_text, install_replacement=install_replacement)
+                except Exception:
+                    if cold_failure_evidence is not None:
+                        capture_cold_failure(adb, cold_failure_evidence, key)
+                    raise
                 return
             if study_assets is not None:
                 verify_study_cards(adb, study_assets, choose_single_page=tablet)
@@ -1649,12 +1676,16 @@ def main():
     modes.add_argument("--shelf-layout-only", action="store_true",
                        help="Verify the three library themes at standard and 200%% system text size")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
+    parser.add_argument("--cold-failure-evidence-dir", type=Path,
+                        help="Keep a screenshot and the last accessibility dump only if a cold reopen check fails")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
     parser.add_argument("--wifi-download-policy", action="store_true",
                         help="Switch the isolated Android 14/15 emulator from cellular to Wi-Fi during download tests")
     parser.add_argument("--cross-page-txt-return", type=Path, help="Verify a TXT annotation re-exported by iOS")
     parser.add_argument("--kindlegen-fixture-port", type=int, help="Host port serving the pinned sample-multimedia.mobi")
     args = parser.parse_args()
+    if args.cold_failure_evidence_dir is not None and not (args.cold_only or args.large_text_only):
+        parser.error("--cold-failure-evidence-dir requires --cold-only or --large-text-only")
     if args.shelf_evidence_dir is not None and (not args.shelf_layout_only or args.device not in ("phone", "tablet", "tablet35", "both")):
         parser.error("--shelf-evidence-dir requires --shelf-layout-only and a phone or tablet profile")
     if args.bundle and shutil.which(args.bundletool) is None:
@@ -1777,7 +1808,8 @@ def main():
                            talkback_text_focus_only=args.talkback_text_focus_only,
                            shelf_layout_assets=(android / "app/src/androidTest/assets/multilingual"
                                                 if args.shelf_layout_only else None),
-                           shelf_evidence=args.shelf_evidence_dir)
+                           shelf_evidence=args.shelf_evidence_dir,
+                           cold_failure_evidence=args.cold_failure_evidence_dir)
 
 
 if __name__ == "__main__":
