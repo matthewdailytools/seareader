@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 实测](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 书架构建 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPad 实测](#ipad-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6 原生 Release 模拟器 | 当前 AAB 在 16 KB 运行时分包安装后通过系统文件导入及冷启动续读 12／12。当前 APK 通过 OPDS 刷新视口验证。后台开书修订 APK 另通过十二份样书及后台开书取消。 | 当前 AAB `ac9ae9d2…` 与 APK `b10c8fe4…`。[当前 16 KB 实测](#android-opds-aab16k) · [OPDS 回归](#android-catalog-refresh-position) · [后台开书回归](#android-pending-reader-back) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
+| Android 15 Pixel 6 原生 Release 模拟器 | OPDS 刷新修订版 AAB 在 16 KB 运行时分包安装后通过系统文件导入及冷启动续读 12／12。阅读进度滑杆修订版另通过十二份样书和三组滑杆操作。 | AAB `ac9ae9d2…` 与后续 APK `ef87c50f…`。[16 KB 实测](#android-opds-aab16k) · [滑杆修订版](#android-progress-release-candidate) · [后台开书回归](#android-pending-reader-back) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -81,8 +81,8 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `3c7024b04c96` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `1c9dfe9d221a` |
-| Android 直接安装候选 | `release/android/f56d572e7f26-b6fdfb828179/SeaReader-Android-unsigned.apk` | `f56d572e7f26` |
-| Android 分发候选 | `release/android/f56d572e7f26-b6fdfb828179/SeaReader-Android-unsigned.aab` | `b6fdfb828179` |
+| Android 直接安装候选 | `release/android/e0147de974d9-9d5a11e389d7/SeaReader-Android-unsigned.apk` | `e0147de974d9` |
+| Android 分发候选 | `release/android/e0147de974d9-9d5a11e389d7/SeaReader-Android-unsigned.aab` | `9d5a11e389d7` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -3318,4 +3318,6 @@ iOS 用 `native/ios/build-ios.sh` 构建 0.1.0（1）。主应用和分享扩展
 
 Android 用 `python3 -B native/android/check.py --package-release` 完成 Release lint、APK 和 AAB 构建，校验目录为 `release/android/f56d572e7f26-b6fdfb828179/`。APK SHA-256 为 `f56d572e7f263b0a00c280126e3a6def86d265a47fd92cbf148ae2b107fa4019`，与通过以上平板专项的构建相同，并通过 `zipalign -c -P 16 4`。AAB SHA-256 为 `b6fdfb8281791a12d16322abff606ffcf6fbeb09d8607d8afd946535bfc22200`。两份归档的 SHA-256 清单校验通过，发布中间文件随运行清理。两端实体设备与正式签名仍待验收。
 
-通用清理核验当前 Android 候选及回退候选 `268fcb4687c4-0d708400993a` 后，回收了更旧的未固定滚动候选，占用约 201 MiB。六个带 `.keep` 的 Android 归档均保留。
+修复系列列表表头后重建 Android 候选 `release/android/e0147de974d9-9d5a11e389d7/`。APK SHA-256 为 `e0147de974d991e3a3e7ad731e86c79c0a6b03ec0aacaa4cba400b8515ee4fe5`，与通过手机和平板系列专项的构建一致。AAB SHA-256 为 `9d5a11e389d70496cdd5e07094026fdec9d75135278a417210850587c94b2f38`。Release lint、SHA-256 清单、AAB 压缩校验及 APK 16 KB ZIP 对齐均通过。
+
+通用清理回收了约 201 MiB 的过期滚动候选。保留当前 Android 候选和通过 PDF／AZW4 专项的回退候选 `f56d572e7f26-b6fdfb828179`。用 `.keep` 固定 `268fcb4687c4-0d708400993a`，供继续复现已记录的日文竖排无障碍问题。
