@@ -3232,6 +3232,8 @@ iPhone 16 Pro 和 iPad Pro 11 英寸（M4）使用 iOS／iPadOS 18.1 Release，�
 
 iPad 同轮完成四份样书的原生用例并以状态 0 退出。繁体 Big5 TXT 和阿拉伯文 RTL TXT 从第 1–2／10 页跳到第 9–10／10 页。日文竖排 EPUB 和阿拉伯文 RTL EPUB 从第 1–2／8 页跳到第 7–8／8 页，日文的原书页码由 12 到 23。四份均核对取消、末段原文、单次返回和精确页码，**4／4**。
 
+同一 iPad 另安装改动前的 Release `9a11a6ccc5cba9e42e668f0774a6fe65cd2068e1dba2e521ca2335dab3a7fc74`，同一测试在繁体 Big5 TXT 进度面板找不到原生滑杆。随后在新隔离的 iPhone 16 Pro 上用修复版重跑，繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 及 EPUB 均通过取消、到末页、原文、一次返回和精确页码，**4／4**，退出码为 0。四份分别抵达第 16／16、16／16、20／20 和 16／16 页，日文原书页码由 12 到 23。两端本轮各四份通过。
+
 设备候选包用 `native/ios/build-ios.sh` 构建。arm64 未签名 IPA SHA-256 为 `22652a28dcfe48485a699fc0de44f23d668ed1ba86f8203590277f44cfc540b2`，未签名应用 ZIP 为 `ba7ed1cf4f0c4e910c066a6b0750d28c7e6d60ddf27534e95ebe6976d5319e14`。主应用及分享扩展最低 iOS 18.0，两份归档的 18 个文件逐项一致，并通过 10 种文档类型及三套界面语言校验。
 
 <a id="windows-reading-data-native-dialogs"></a>
