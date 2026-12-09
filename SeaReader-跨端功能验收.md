@@ -2900,6 +2900,10 @@ iOS 26.4 的 iPhone 16 Pro Release 在标准和最大辅助字号下各通过一
 
 当前 Release 在 iPad Pro 11 英寸 M4 模拟器重新执行 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only`，可执行文件 SHA-256 为 `17019951a7309483b836217642aac109ade28f94f2628ea004255738f266c044`。经系统入口导入四份样书并核对 SHA-256。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 均通过 834→412→834 pt 的系统分屏，保留第二章原文位置。窄窗可打开临时目录，恢复全宽后停靠目录重新出现并仍选中同一章，**4／4**。临时模拟器、样书、构建和报告已清理。
 
+### SYS-02 当前 iPhone 与 iPad 的阅读数据分享后冷启动
+
+iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用当前原生 Release 与临时模拟器签名，执行 `--shared-exchange-cold-only`。两端通过系统分享接收 Windows v1 JSON，取消后仍能再打开，确认合并后立即结束进程，从原书库冷启动恢复 EPUB 第二章位置、一条共享书签以及导入的默认 EPUB 布局，**2／2**。iPhone 首跑通过，可执行文件 SHA-256 为 `1c280717a1a3501265b09b7e64639863192d4aae68807146cec94bee77252461`。同轮 iPad 在扩展的完成按钮出现前中断，发送端模拟器日志记录 XPC fault。iPad 用同源码在新的隔离模拟器单独复跑通过，可执行文件 SHA-256 为 `7f47d4435735da94cecb2493d6ede19add3bd97faa5404fcbf227ab512af959a`。没有改动原生分享实现，首轮中断原因未确认。临时签名、样书、构建及模拟器已清理。
+
 <a id="apple-shelf-list-menu-ipad"></a>
 
 ### VIS-01／LIB-02 iPhone 与 iPad 列表单书菜单（2026-12-09）
