@@ -608,13 +608,14 @@ final class MultilingualReadingTests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
         app.launch()
         let sender = XCUIApplication(bundleIdentifier: "com.matthewdailytools.seareader.qa-fixtures")
-        func tap(_ element: XCUIElement) {
-            XCTAssertTrue(element.waitForExistence(timeout: 15), element.debugDescription)
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), element.debugDescription, file: file, line: line)
             element.tap()
         }
 
-        func sendReadingData(malformed: Bool = false, oversized: Bool = false) throws {
+        func sendAttachment(book: Bool = false, malformed: Bool = false, oversized: Bool = false) throws {
             sender.launchArguments = malformed ? ["-malformedFixture", "YES"] : []
+            if book { sender.launchArguments += ["-bookFixture", "YES"] }
             if oversized { sender.launchArguments += ["-oversizedFixture", "YES"] }
             if terminateAfterMerge || oversized { sender.launchArguments += ["-shareFileURL", "YES"] }
             sender.launch()
@@ -647,9 +648,16 @@ final class MultilingualReadingTests: XCTestCase {
             let extensionHosts = [shareExtension, sharingUI, sender]
             let done = try XCTUnwrap(shareControl(["Done", "完成"], in: extensionHosts),
                                      "Share extension: \(shareExtension.debugDescription)")
-            let message = oversized ? NSPredicate(format: "label CONTAINS %@", "64 MiB")
-                : NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
-                              "Open Reading Data Transfer", "阅读数据交换")
+            let message: NSPredicate
+            if oversized {
+                message = NSPredicate(format: "label CONTAINS %@", "64 MiB")
+            } else if book {
+                message = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
+                                      "finish importing your books", "完成图书导入")
+            } else {
+                message = NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@",
+                                      "Open Reading Data Transfer", "阅读数据交换")
+            }
             XCTAssertTrue(extensionHosts.contains { $0.staticTexts.matching(message).firstMatch.exists },
                           "Share extension: \(shareExtension.debugDescription)\nSharing UI: \(sharingUI.debugDescription)")
             let frame = done.frame
@@ -658,10 +666,22 @@ final class MultilingualReadingTests: XCTestCase {
                 .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y)).tap()
         }
 
-        try sendReadingData()
+        func openReadingData() {
+            tap(app.buttons["首页"].firstMatch)
+            tap(app.buttons["设置"].firstMatch)
+            tap(app.buttons["阅读数据交换"].firstMatch)
+        }
+
+        let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                     "Harbor Reading Log", "EPUB")).firstMatch
+        try sendAttachment(book: true)
         app.activate()
-        tap(app.buttons["设置"].firstMatch)
-        tap(app.buttons["阅读数据交换"].firstMatch)
+        tap(app.buttons["书库"].firstMatch)
+        XCTAssertTrue(book.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertFalse(app.buttons["阅读进度"].firstMatch.exists)
+        try sendAttachment()
+        app.activate()
+        openReadingData()
         XCTAssertTrue(app.staticTexts["已共享的阅读数据"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         let sharedFile = app.buttons.matching(NSPredicate(format: "label ENDSWITH[c] %@", ".json")).firstMatch
         tap(sharedFile)
@@ -672,24 +692,22 @@ final class MultilingualReadingTests: XCTestCase {
         if terminateAfterMerge {
             app.terminate()
             app.launch()
-            tap(app.buttons["设置"].firstMatch)
-            tap(app.buttons["阅读数据交换"].firstMatch)
+            openReadingData()
         } else {
             tap(app.alerts.buttons["好"].firstMatch)
         }
         XCTAssertFalse(sharedFile.exists)
         if rejectOversized {
-            try sendReadingData(oversized: true)
+            try sendAttachment(oversized: true)
             app.terminate()
             app.launch()
-            tap(app.buttons["设置"].firstMatch)
-            tap(app.buttons["阅读数据交换"].firstMatch)
+            openReadingData()
             XCTAssertFalse(sharedFile.exists)
             XCTAssertFalse(app.staticTexts["已共享的阅读数据"].firstMatch.exists)
             print("APPLE_READING_DATA_OVERSIZED_SHARE_REJECTED")
         }
         if rejectMalformed {
-            try sendReadingData(malformed: true)
+            try sendAttachment(malformed: true)
             app.activate()
             XCTAssertTrue(sharedFile.waitForExistence(timeout: 15), app.debugDescription)
             tap(sharedFile)
@@ -707,8 +725,18 @@ final class MultilingualReadingTests: XCTestCase {
         if settingsBack.exists { settingsBack.tap() }
         tap(app.buttons["完成"].firstMatch)
         tap(app.buttons["书库"].firstMatch)
-        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                            "Harbor Reading Log", "EPUB")).firstMatch)
+        tap(book)
+        let ending = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@",
+                                  "English closing marker.", "English closing marker."))
+        let visibleEnding = NSPredicate { _, _ in
+            ending.allElementsBoundByIndex.contains {
+                ($0.elementType == .staticText || $0.elementType == .textView) &&
+                    !$0.frame.isEmpty && app.windows.firstMatch.frame.intersects($0.frame)
+            }
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visibleEnding, object: nil)],
+                                     timeout: 20), .completed, "The shared original-text position was not restored")
         if !app.buttons["排版"].firstMatch.exists { tap(app.buttons["阅读工具"].firstMatch) }
         tap(app.buttons["排版"].firstMatch)
         let layout = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "阅读布局")).firstMatch

@@ -2767,3 +2767,9 @@ iPad Pro 11 英寸 M4 在 18.1 和 26.4 隔离模拟器各通过系统文件入�
 使用 Release APK `b0db29ead09e68731ff4dd2b6aa109bf4e921c0fab9067810e2c06344f43f92c`，在 Android 8.0 Pixel 2、Android 14 Pixel Tablet、Android 15 Pixel 6 隔离模拟器上经系统文件选择器导入同一份英文原书和 iOS 导出的 Windows v1 阅读数据。三端均通过纯文本预览取消、JSON 合并、拒绝截断及超过 64 MiB 的文件、二进制附件重复合并，以及冷启动重开。合并的书签均为零基页索引 7、正文偏移 339。移回开篇后重复合并保留本机位置和原书签，原 EPUB 的 SHA-256 一致。
 
 Android 8.0 的旧文件选择器首屏只展示部分下载项，现沿可滚动列表寻找指定文件名。读取系统界面快照遭遇 ADB 传输中断时重新抓取，原有匹配条件和等待期限保留。分别验证了模拟中断后的重新抓取和 Android 8.0 的实际滚动复跑。复跑用 `python3 -B native/tests/verify_android_multilingual.py --epub-system-exchange-only --apk <当前未签名 APK>`，设备分别选 `api26`、`phone`、`tablet`。临时模拟器、数据库、样书和签名已清理。
+
+### SYS-02 通过 Apple 系统分享恢复 Android 导出的原文位置（2026-12-09）
+
+iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用当前模拟器 Release，可执行文件 SHA-256 为 `de0904435396d22f4ea47b14ddc00aeaf7bbf99301c990cab60d508e5af6e56a`。从独立发送应用经系统分享面板先交付英文 EPUB 到未读书库，再以文件 URL 分享 Android 导出的 Windows v1 阅读数据。测试附件另外带有 EPUB 默认连续滚动偏好。
+
+两端均在原生预览中验证取消后附件仍可再打开，确认合并成功后立即结束应用。冷启动后共享副本均清理，原书哈希一致，书库保存一条书签，落在第二章 UTF-16 偏移 4124。打开书目时可见「English closing marker.」，排版仍显示连续滚动，冷启动 2／2 通过。复跑使用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shared-exchange-cold-only`。测试使用模拟器临时签名，正式签名与实体设备待验收。

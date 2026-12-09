@@ -201,6 +201,10 @@ def build_exchange_fixture_provider(work):
             "readingGoals": {"days": [], "finishes": []},
             "preferences": {"epub-reading-mode": value},
         }), encoding="utf-8")
+    from_android = json.loads((ROOT / "native/tests/FormatFeed/epub-exchange/from-android.json").read_text())
+    from_android["preferences"]["epub-reading-mode"] = "scroll"
+    (app / "QA-Android-Reading.json").write_text(json.dumps(from_android), encoding="utf-8")
+    shutil.copy2(ROOT / "native/tests/FormatFeed/epub-exchange/en.epub", app / "QA-Original.epub")
     (app / "QA-Truncated.json").write_bytes(b'{"schema":"seareader.windows.reading-data","version":1,')
     source = work / "ExchangeFixtures.m"
     source.write_text("""#import <UIKit/UIKit.h>
@@ -230,10 +234,15 @@ def build_exchange_fixture_provider(work):
     NSURL *documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory
                                                             inDomains:NSUserDomainMask].firstObject;
     NSString *name = [NSUserDefaults.standardUserDefaults boolForKey:@"malformedFixture"]
-        ? @"QA-Truncated.json" : @"QA-EPUB-Scroll.json";
+        ? @"QA-Truncated.json" : @"QA-Android-Reading.json";
     BOOL oversized = [NSUserDefaults.standardUserDefaults boolForKey:@"oversizedFixture"];
     if (oversized) { name = @"QA-Oversized.JSON"; }
-    NSURL *file = [documents URLByAppendingPathComponent:name];
+    BOOL book = [NSUserDefaults.standardUserDefaults boolForKey:@"bookFixture"];
+    NSURL *file = [documents URLByAppendingPathComponent:book ? @"QA-Original.epub" : name];
+    if (book && ![NSFileManager.defaultManager fileExistsAtPath:file.path]) {
+        NSURL *original = [NSBundle.mainBundle URLForResource:@"QA-Original" withExtension:@"epub"];
+        if (![NSFileManager.defaultManager copyItemAtURL:original toURL:file error:NULL]) return;
+    }
     if (oversized) {
         [NSFileManager.defaultManager createFileAtPath:file.path contents:nil attributes:nil];
         NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:file.path];
@@ -241,7 +250,7 @@ def build_exchange_fixture_provider(work):
         [handle closeFile];
     }
     NSItemProvider *provider;
-    if ([NSUserDefaults.standardUserDefaults boolForKey:@"shareFileURL"]) {
+    if (book || [NSUserDefaults.standardUserDefaults boolForKey:@"shareFileURL"]) {
         provider = [[NSItemProvider alloc] initWithItem:file typeIdentifier:UTTypeFileURL.identifier];
         provider.suggestedName = nil;
     } else {
@@ -265,7 +274,7 @@ int main(int argc, char **argv) {
     @autoreleasepool {
         NSFileManager *files = NSFileManager.defaultManager;
         NSURL *documents = [files URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-        for (NSString *name in @[@"QA-EPUB-Scroll", @"QA-EPUB-Page", @"QA-Truncated"]) {
+        for (NSString *name in @[@"QA-EPUB-Scroll", @"QA-EPUB-Page", @"QA-Android-Reading", @"QA-Truncated"]) {
             NSURL *source = [NSBundle.mainBundle URLForResource:name withExtension:@"json"];
             NSURL *target = [documents URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"json"]];
             if (![files fileExistsAtPath:target.path]) {
@@ -322,8 +331,13 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         print(f"{label} content size {category}", flush=True)
     if mode == "system-theme":
         sim("ui", device, "appearance", "light")
-    import_samples(device, app, samples)
-    if mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized"):
+    shared_exchange = mode is not None and mode.startswith("shared-exchange")
+    if shared_exchange:
+        sim("install", device, str(app))
+    else:
+        import_samples(device, app, samples)
+        print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
+    if shared_exchange or mode in ("epub-exchange", "epub-export", "epub-roundtrip"):
         sim("install", device, str(work / "ExchangeFixtures.app"))
         sim("launch", device, FIXTURE_BUNDLE_ID)
         documents = Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents"
@@ -339,7 +353,6 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book, = index["books"]
         book["epubReadingLayout"] = "连续滚动"
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
-    print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
     digest = installed_executable_hash(device, app)
     print(f"{label} installed candidate executable SHA-256 {digest}", flush=True)
     log = work / f"{device}.log"
@@ -397,11 +410,17 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             marker = "MALFORMED" if mode == "shared-exchange-invalid" else "OVERSIZED"
             if f"APPLE_READING_DATA_{marker}_SHARE_REJECTED" not in output:
                 raise RuntimeError(f"{label} did not reject the {marker.lower()} share")
-            shelf = container / "Library/Application Support/SeaReader"
-            book, = json.loads((shelf / "library.json").read_text())["books"]
-            sample, = samples
-            if (shelf / book["filename"]).read_bytes() != sample.read_bytes():
-                raise RuntimeError(f"{label} did not preserve the original book")
+        shelf = container / "Library/Application Support/SeaReader"
+        book, = json.loads((shelf / "library.json").read_text())["books"]
+        sample, = samples
+        if (shelf / book["filename"]).read_bytes() != sample.read_bytes():
+            raise RuntimeError(f"{label} did not preserve the original book")
+        anchor = book.get("sourcePosition") or {}
+        marks = book.get("marks") or []
+        # The exported context maps to its UTF-16 offset in the Apple reader's chapter.
+        if anchor.get("chapter") != 1 or [(mark["chapter"], mark["offset"]) for mark in marks] != [(1, 4124)]:
+            raise RuntimeError(f"{label} did not retain the shared chapter anchor and bookmark: {anchor}, {marks}")
+        print(f"{label} retained the shared EPUB chapter and one bookmark", flush=True)
         preferences = container / "Library/Preferences" / f"{BUNDLE_ID}.plist"
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
@@ -596,7 +615,10 @@ def main():
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
         if args.mode == "system-split":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub", "zh-hant-big5.txt")]
-        if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "reading-display", "hardware-keyboard"):
+        if args.mode and args.mode.startswith("shared-exchange"):
+            samples = [ROOT / "native/tests/FormatFeed/epub-exchange/en.epub"]
+        elif args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip",
+                           "reading-display", "hardware-keyboard"):
             samples = [fixtures / "en.epub"]
         if args.mode == "txt-default":
             samples = [fixtures / "en.txt"]
