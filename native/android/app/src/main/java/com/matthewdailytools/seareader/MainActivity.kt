@@ -53,6 +53,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.View
 import android.view.ViewGroup
@@ -4739,7 +4740,17 @@ class MainActivity : Activity() {
                 if (thumbnail) ready()
                 else if (view.isAttachedToWindow) {
                     view.evaluateJavascript(verticalFitUprightGroupsScript) {
-                        if (view.isAttachedToWindow) ready()
+                        if (!view.isAttachedToWindow) return@evaluateJavascript
+                        ready()
+                        // A service may have queried the replacement WebView before Chromium
+                        // committed its page. Invalidate that subtree once the page can be drawn.
+                        view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                            override fun onComplete(requestId: Long) {
+                                if (!view.isAttachedToWindow) return
+                                view.parent?.notifySubtreeAccessibilityStateChanged(
+                                    view, view, AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE)
+                            }
+                        })
                     }
                 }
             }
