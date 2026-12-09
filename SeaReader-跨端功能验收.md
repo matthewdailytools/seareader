@@ -3233,3 +3233,11 @@ iPhone 16 Pro 和 iPad Pro 11 英寸（M4）使用 iOS／iPadOS 18.1 Release，�
 iPad 同轮完成四份样书的原生用例并以状态 0 退出。繁体 Big5 TXT 和阿拉伯文 RTL TXT 从第 1–2／10 页跳到第 9–10／10 页。日文竖排 EPUB 和阿拉伯文 RTL EPUB 从第 1–2／8 页跳到第 7–8／8 页，日文的原书页码由 12 到 23。四份均核对取消、末段原文、单次返回和精确页码，**4／4**。
 
 设备候选包用 `native/ios/build-ios.sh` 构建。arm64 未签名 IPA SHA-256 为 `22652a28dcfe48485a699fc0de44f23d668ed1ba86f8203590277f44cfc540b2`，未签名应用 ZIP 为 `ba7ed1cf4f0c4e910c066a6b0750d28c7e6d60ddf27534e95ebe6976d5319e14`。主应用及分享扩展最低 iOS 18.0，两份归档的 18 个文件逐项一致，并通过 10 种文档类型及三套界面语言校验。
+
+<a id="windows-reading-data-native-dialogs"></a>
+
+### SYS-02 Windows 设置中的系统恢复和导出对话框（2026-12-10）
+
+Windows Server 2025 托管隔离桌面使用 `64a2ed16` 的 x64 Release 便携包，SHA-256 为 `9b45fee3593bfcbae4d57e3b3ecfd9159ee5c4c016d89e43506cd2fbe355af64`。从实际设置菜单打开系统文件选择器，验证取消、缺书提示、匹配确认及取消后偏好保持。导入已经匹配原书的 iPhone EPUB 阅读数据后，默认 EPUB 连续滚动生效，本机单页偏好仍可读。重复接受同一文件补入零条记录。选择截断 JSON 时出现错误并保留已恢复设置。
+
+同轮通过系统另存为对话框的取消及有效保存。测试向文件名控件发送按键，读回本次临时目录的完整目标路径，再触发实际保存按钮。解析写到指定路径的 Windows v1 JSON，逐项核对书籍 SHA-256、原 EPUB 文本锚点、连续滚动及单页偏好。JSON SHA-256 为 `4650f97d898d15ae297cdb0e3c104139ea66b715ad1c8bbaa4cc01fc5a7d52f3`。验证进程退出码为 0。[Windows 原生对话框验收](https://github.com/matthewdailytools/seareader/actions/runs/48358749034/job/148499114857)
