@@ -2779,3 +2779,9 @@ iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用当前模拟
 ### FMT-01／FMT-02 最新 Android APK 在 Android 8.0 的多语言续读（2026-12-09）
 
 包含竖排数字字格修复的 Release APK `b0db29ead09e68731ff4dd2b6aa109bf4e921c0fab9067810e2c06344f43f92c`，以本地测试签名在 Android 8.0 Pixel 2 隔离模拟器上通过 12／12。六种语言的 TXT／EPUB 均从系统文件选择器导入，核对开篇，跳到末页后结束应用并删除导入原件。从书库冷重开时核对新进程、同一末页及对应末段。繁体 Big5 TXT 恢复第 20／20 页，日文竖排 EPUB 恢复第 16／16 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 25／25 页和第 20／20 页。复跑使用 `--device api26 --cold-only --apk <当前未签名 APK>`。临时模拟器、样书与签名已清理。
+
+### SYS-02 Apple 重复系统分享保留本机阅读位置（2026-12-09）
+
+在 iOS／iPadOS 26.4 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 上，从系统分享导入未读原书和 Android 导出的 Windows v1 数据。确认合并后先检查第二章末段，再从目录回到第一章开篇并结束应用。重新打开后从系统分享面板再次发送同一份数据、确认合并并冷启动。两端均读到第一章原文，书库仍只有一条第二章原文书签，UTF-16 偏移 4124，原书文件哈希和连续滚动设置保持一致。重复合并测试 2／2 通过。
+
+两种模拟器的 Release 可执行文件 SHA-256 为 `646d1030ea572292b75a87e6043682a8f28626196f972464d19abc7afc7e2199`。复跑使用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shared-exchange-only`。临时模拟器、发送应用、样书与构建已清理。

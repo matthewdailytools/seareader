@@ -585,7 +585,7 @@ final class MultilingualReadingTests: XCTestCase {
     }
 
     func testReadingDataThroughSystemShare() throws {
-        try verifyReadingDataThroughSystemShare()
+        try verifyReadingDataThroughSystemShare(repeatMerge: true)
     }
 
     func testReadingDataThroughSystemShareThenTerminate() throws {
@@ -601,6 +601,7 @@ final class MultilingualReadingTests: XCTestCase {
     }
 
     private func verifyReadingDataThroughSystemShare(terminateAfterMerge: Bool = false,
+                                                     repeatMerge: Bool = false,
                                                      rejectMalformed: Bool = false,
                                                      rejectOversized: Bool = false) throws {
         continueAfterFailure = false
@@ -721,22 +722,54 @@ final class MultilingualReadingTests: XCTestCase {
             XCTAssertFalse(sharedFile.exists)
             print("APPLE_READING_DATA_MALFORMED_SHARE_REJECTED")
         }
-        let settingsBack = app.navigationBars.buttons["设置"].firstMatch
-        if settingsBack.exists { settingsBack.tap() }
-        tap(app.buttons["完成"].firstMatch)
-        tap(app.buttons["书库"].firstMatch)
-        tap(book)
-        let ending = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@",
-                                  "English closing marker.", "English closing marker."))
-        let visibleEnding = NSPredicate { _, _ in
-            ending.allElementsBoundByIndex.contains {
-                ($0.elementType == .staticText || $0.elementType == .textView) &&
-                    !$0.frame.isEmpty && app.windows.firstMatch.frame.intersects($0.frame)
-            }
+        func openBookFromSettings() {
+            let settingsBack = app.navigationBars.buttons["设置"].firstMatch
+            if settingsBack.exists { settingsBack.tap() }
+            tap(app.buttons["完成"].firstMatch)
+            tap(app.buttons["书库"].firstMatch)
+            tap(book)
         }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visibleEnding, object: nil)],
-                                     timeout: 20), .completed, "The shared original-text position was not restored")
+
+        func waitForVisibleText(_ marker: String) {
+            let matches = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker))
+            let visible = NSPredicate { _, _ in
+                matches.allElementsBoundByIndex.contains {
+                    ($0.elementType == .staticText || $0.elementType == .textView) &&
+                        !$0.frame.isEmpty && app.windows.firstMatch.frame.intersects($0.frame)
+                }
+            }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: nil)],
+                                         timeout: 20), .completed, "Missing shared reading position: \(marker)")
+        }
+
+        openBookFromSettings()
+        waitForVisibleText("English closing marker.")
+        if repeatMerge {
+            let contents = app.buttons["目录"].firstMatch
+            if !contents.exists { tap(app.buttons["阅读工具"].firstMatch) }
+            tap(contents)
+            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Chapter 1: Low Tide")).firstMatch)
+            let closeDirectory = app.buttons["关闭目录"].firstMatch
+            if closeDirectory.exists { closeDirectory.tap() }
+            waitForVisibleText("English opening marker.")
+            app.terminate()
+            app.launch()
+
+            try sendAttachment()
+            app.activate()
+            openReadingData()
+            tap(sharedFile)
+            tap(app.buttons["合并到本机"].firstMatch)
+            tap(app.alerts.buttons["好"].firstMatch)
+            XCTAssertFalse(sharedFile.exists)
+            app.terminate()
+            app.launch()
+            tap(app.buttons["书库"].firstMatch)
+            tap(book)
+            waitForVisibleText("English opening marker.")
+            print("APPLE_READING_DATA_REPEAT_SHARE_RETAINED_LOCAL_POSITION")
+        }
         if !app.buttons["排版"].firstMatch.exists { tap(app.buttons["阅读工具"].firstMatch) }
         tap(app.buttons["排版"].firstMatch)
         let layout = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "阅读布局")).firstMatch

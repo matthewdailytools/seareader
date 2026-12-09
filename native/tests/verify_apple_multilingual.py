@@ -418,9 +418,12 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         anchor = book.get("sourcePosition") or {}
         marks = book.get("marks") or []
         # The exported context maps to its UTF-16 offset in the Apple reader's chapter.
-        if anchor.get("chapter") != 1 or [(mark["chapter"], mark["offset"]) for mark in marks] != [(1, 4124)]:
-            raise RuntimeError(f"{label} did not retain the shared chapter anchor and bookmark: {anchor}, {marks}")
-        print(f"{label} retained the shared EPUB chapter and one bookmark", flush=True)
+        expected_chapter = 0 if mode == "shared-exchange" else 1
+        if anchor.get("chapter") != expected_chapter or [(mark["chapter"], mark["offset"]) for mark in marks] != [(1, 4124)]:
+            raise RuntimeError(f"{label} did not retain the expected EPUB anchor and bookmark: {anchor}, {marks}")
+        if mode == "shared-exchange" and "APPLE_READING_DATA_REPEAT_SHARE_RETAINED_LOCAL_POSITION" not in output:
+            raise RuntimeError(f"{label} did not verify the local position after repeating the system share")
+        print(f"{label} retained EPUB chapter {expected_chapter + 1} and one shared bookmark", flush=True)
         preferences = container / "Library/Preferences" / f"{BUNDLE_ID}.plist"
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
