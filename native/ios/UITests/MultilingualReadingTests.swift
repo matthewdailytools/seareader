@@ -47,14 +47,35 @@ final class MultilingualReadingTests: XCTestCase {
             for (left, right) in zip(firstRow, firstRow.dropFirst()) {
                 XCTAssertLessThanOrEqual(left.maxX, right.minX)
             }
-            let tools = ["书库显示", "导入文件"].map { app.buttons[$0].firstMatch }
-            for control in tools {
-                XCTAssertTrue(control.isHittable, app.debugDescription)
+            let toolNames = ["书库显示", "导入文件"]
+            let tools = toolNames.map { app.buttons[$0].firstMatch }
+            for (name, control) in zip(toolNames, tools) {
+                XCTAssertTrue(control.exists && control.isEnabled, "\(name) \(theme): \(control.debugDescription)")
+                XCTAssertTrue(app.frame.contains(control.frame), "\(name) is outside the shelf window")
                 XCTAssertGreaterThanOrEqual(control.frame.width, 44, "\(control.label) width in \(theme)")
             }
             XCTAssertFalse(tools[0].frame.intersects(tools[1].frame))
+            func tapTool(_ control: XCUIElement) {
+                if control.isHittable { control.tap() }
+                else {
+                    // On iOS 18 the named accessibility element can wrap the menu's actual button.
+                    control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                }
+            }
+            if theme == "暖纸书房" {
+                let anchor = cards.firstMatch.label
+                tapTool(tools[1])
+                let cancel = app.buttons.matching(NSPredicate(
+                    format: "label IN %@", ["取消", "Cancel"])).firstMatch
+                XCTAssertTrue(cancel.waitForExistence(timeout: 15), app.debugDescription)
+                cancel.tap()
+                let restored = cards.matching(NSPredicate(format: "label == %@", anchor)).firstMatch
+                XCTAssertTrue(restored.waitForExistence(timeout: 15), app.debugDescription)
+                XCTAssertTrue(app.frame.intersects(restored.frame))
+                print("APPLE_MULTILINGUAL_SHELF_IMPORT_CANCEL \(accessibilitySize ? "large" : "standard")")
+            }
             let detail = firstRow.map { String(format: "%.1f", $0.width) }.joined(separator: ",")
-            tools[0].tap()
+            tapTool(tools[0])
             let menu = app.descendants(matching: .any).matching(
                 NSPredicate(format: "label IN %@", ["布局", "封面", "列表"])).firstMatch
             XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)

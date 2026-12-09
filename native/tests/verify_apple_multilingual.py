@@ -337,10 +337,13 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             phase_command = [*command[:-1], str(work / f"{device}-{phase}.xcresult"),
                              f"-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}"]
             recorded_run(phase_command, phase_log, label=label)
+            output = phase_log.read_text()
             styles = re.findall(rf"^APPLE_MULTILINGUAL_SHELF_GRID {phase} (\S+) \d+ [\d.,]+$",
-                                phase_log.read_text(), re.MULTILINE)
+                                output, re.MULTILINE)
             if sorted(styles) != sorted(["暖纸书房", "清透浅色", "墨色夜读"]):
                 raise RuntimeError(f"{label} did not verify all three shelves at {category}")
+            if f"APPLE_MULTILINGUAL_SHELF_IMPORT_CANCEL {phase}" not in output.splitlines():
+                raise RuntimeError(f"{label} did not return to the bookshelf after cancelling import at {category}")
         return
     if mode == "highlights":
         command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
@@ -581,6 +584,9 @@ def main():
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
         if args.mode == "system-split":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub", "zh-hant-big5.txt")]
+        if args.mode == "shelf-layout":
+            samples = [fixtures / f"{name}.{suffix}"
+                       for name in ("en", "zh-hant-big5", "ja-vertical") for suffix in ("txt", "epub")]
         if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "reading-display", "hardware-keyboard"):
             samples = [fixtures / "en.epub"]
         if args.mode == "txt-default":
