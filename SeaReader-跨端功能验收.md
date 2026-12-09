@@ -3384,6 +3384,10 @@ iPad 用等待实际窗口尺寸和工具出现的用例单独复跑，Release �
 
 修订版保存实际触发跳转的控件标识，并沿用已有的滚动位置恢复。目录入口的无障碍名称增加当前书目上下文。Android 15 Pixel 6 和 Android 14 Pixel Tablet 使用同一 Release APK `b1a88195b604d632e99fbfb94ffb659765d55a72bf7c7f7e08b25966b5e137c3`，从具有重复标题和相同按钮文字的实际目录使用原生键盘打开子目录，核对工具栏返回和系统返回都聚焦原入口，并从恢复的焦点再次打开同一子目录。
 
-两端还通过下一页和订阅入口的返回焦点。重复入口及下一页控件在手机均恢复到 y=2043 px，在平板均为 y=1384 px。订阅入口分别回到 y=357 和 272 px。每端实际 HTTP 依次请求 `/catalog`、两次 `/child/17` 及 `/next`，全为 200。两端仪器结果码为 −1，整轮退出码为 0。此次验证键盘焦点，TalkBack 焦点仍待实测。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-return-focus-only`。临时 HTTP 样本、签名和隔离模拟器已清理。
+两端还通过下一页和订阅入口的返回焦点。重复入口及下一页控件在手机均恢复到 y=2043 px，在平板均为 y=1384 px。订阅入口分别回到 y=357 和 272 px。每端实际 HTTP 依次请求 `/catalog`、两次 `/child/17` 及 `/next`，全为 200。两端仪器结果码均为 −1，整轮退出码为 0。本段验证键盘输入焦点。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-return-focus-only`。临时 HTTP 样本、签名和隔离模拟器已清理。
 
 用 `python3 -B native/android/check.py --package-release` 生成 `release/android/b1a88195b604-ef7c059e3674/`。APK 与手机和平板专项测试的构建逐字节一致。AAB SHA-256 为 `ef7c059e3674f150a6e1bc3759f3777e0ac81edfff716af2e30e72ff567192bd`。Release lint、两包 SHA-256 清单、AAB 压缩完整性及 APK 16 KB ZIP 对齐均通过。
+
+Android 15 Pixel 6 Google APIs 隔离模拟器另外安装同一发布 APK 的测试签名版本，实际绑定 TalkBack `15.0.0.639625893` 并开启触摸探索。通过原生无障碍动作聚焦并激活第 18 个同名目录入口。工具栏返回和系统返回均自动恢复同一按钮的原生无障碍焦点，连续三次观察均为 y=1189 px。系统焦点查询和原生控件状态相符，实际请求 `/catalog` 与两次 `/child/17` 均为 200，命令退出码为 0。本轮验证焦点与激活，语音播报仍待验证。临时测试与隔离模拟器已清理。
+
+通用清理回收约 201 MiB 的过期 Android 候选，保留当前候选、回退候选 `0ef11b2de9a6-d524dbbc1a28` 和已固定的日文竖排复现包。
