@@ -128,6 +128,7 @@ class MainActivity : Activity() {
     private val sourceCatalog: Catalog? get() = catalogPage?.catalog
     private val catalogBack = mutableListOf<CatalogPage>()
     private var subscriptionsScrollY = 0
+    private var subscriptionReturnFocus: SourceFocusTarget? = null
     private var downloadsScrollY = 0
     private var showingDownloads = false
     private var sourcePending = false
@@ -285,13 +286,35 @@ class MainActivity : Activity() {
     private var resumeFocusOnReturn: ResumeFocusTarget? = null
     private data class HomeResumeViewport(val bookId: String, val offset: Int)
     private var homeResumeViewport: HomeResumeViewport? = null
+    private enum class SourceFocusMode { KEYBOARD, ACCESSIBILITY }
+    private data class SourceControl(val address: String, val entryTitle: String? = null, val occurrence: Int = 0)
+    private data class SourceFocusTarget(val control: SourceControl, val mode: SourceFocusMode) {
+        fun save(): Bundle? {
+            if (control.entryTitle.orEmpty().length > 512) return null
+            return Bundle().apply {
+                putString("address", control.address)
+                putString("title", control.entryTitle)
+                putInt("occurrence", control.occurrence)
+                putString("mode", mode.name)
+            }
+        }
+
+        companion object {
+            fun restore(bundle: Bundle): SourceFocusTarget? {
+                val address = bundle.getString("address") ?: return null
+                val mode = SourceFocusMode.entries.firstOrNull { it.name == bundle.getString("mode") } ?: return null
+                return SourceFocusTarget(SourceControl(address, bundle.getString("title"), bundle.getInt("occurrence")), mode)
+            }
+        }
+    }
     private data class CatalogViewport(val entryIndex: Int, val top: Int)
 
     private data class CatalogPage(
         val address: String,
         val catalog: Catalog,
         var scrollY: Int = 0,
-        var viewport: CatalogViewport? = null
+        var viewport: CatalogViewport? = null,
+        var returnFocus: SourceFocusTarget? = null
     ) {
         fun refreshed(resolvedAddress: String, updated: Catalog, currentScrollY: Int): CatalogPage {
             val restored = viewport?.let { position ->
@@ -319,10 +342,12 @@ class MainActivity : Activity() {
         val address: String,
         val scrollY: Int,
         val viewport: CatalogViewport?,
-        val anchorTitle: String?
+        val anchorTitle: String?,
+        val returnFocus: SourceFocusTarget?
     ) {
         constructor(page: CatalogPage) : this(page.address, page.scrollY, page.viewport,
-            page.viewport?.entryIndex?.let { page.catalog.entries.getOrNull(it)?.title?.takeIf { title -> title.length <= 512 } })
+            page.viewport?.entryIndex?.let { page.catalog.entries.getOrNull(it)?.title?.takeIf { title -> title.length <= 512 } },
+            page.returnFocus)
 
         fun save() = Bundle().apply {
             putString("address", address)
@@ -332,6 +357,7 @@ class MainActivity : Activity() {
                 putInt("top", it.top)
             }
             putString("anchorTitle", anchorTitle)
+            returnFocus?.save()?.let { putBundle("returnFocus", it) }
         }
 
         fun reopen(catalog: Catalog): CatalogPage {
@@ -343,7 +369,7 @@ class MainActivity : Activity() {
                     position.copy(entryIndex = index.takeIf { it >= 0 } ?: position.entryIndex)
                 }
             }
-            return CatalogPage(address, catalog, scrollY, restored)
+            return CatalogPage(address, catalog, scrollY, restored, returnFocus)
         }
 
         companion object {
@@ -351,7 +377,8 @@ class MainActivity : Activity() {
                 val address = bundle.getString("address") ?: return null
                 val index = bundle.getInt("entryIndex", -1)
                 val viewport = index.takeIf { it >= 0 }?.let { CatalogViewport(it, bundle.getInt("top")) }
-                return CatalogCheckpoint(address, bundle.getInt("scrollY"), viewport, bundle.getString("anchorTitle"))
+                val focus = bundle.getBundle("returnFocus")?.let(SourceFocusTarget::restore)
+                return CatalogCheckpoint(address, bundle.getInt("scrollY"), viewport, bundle.getString("anchorTitle"), focus)
             }
         }
     }
@@ -510,6 +537,7 @@ class MainActivity : Activity() {
         tab = state?.getInt("tab") ?: 0
         showingDownloads = preferences.getBoolean("source_show_downloads", false)
         subscriptionsScrollY = state?.getInt("subscriptionsScrollY") ?: 0
+        subscriptionReturnFocus = state?.getBundle("subscriptionReturnFocus")?.let(SourceFocusTarget::restore)
         downloadsScrollY = state?.getInt("downloadsScrollY") ?: 0
         restoreCatalogNavigation()
         query = state?.getString("shelfQuery").orEmpty()
@@ -725,6 +753,7 @@ class MainActivity : Activity() {
         out.putString("annotationExportBook", annotationExportBookId)
         out.putInt("tab", tab)
         out.putInt("subscriptionsScrollY", subscriptionsScrollY)
+        subscriptionReturnFocus?.save()?.let { out.putBundle("subscriptionReturnFocus", it) }
         out.putInt("downloadsScrollY", downloadsScrollY)
         saveCatalogNavigation()?.let { out.putBundle("catalogNavigation", it) }
         out.putFloat("fixedZoom", fixedZoom)
@@ -1124,8 +1153,11 @@ class MainActivity : Activity() {
             }
             document != null -> leaveReader()
             tab == 2 && catalogPage != null -> {
-                catalogPage = catalogBack.removeLastOrNull()
-                showShelf()
+                val parent = catalogBack.removeLastOrNull()
+                catalogPage = parent
+                val focus = if (parent == null) subscriptionReturnFocus.also { subscriptionReturnFocus = null }
+                    else parent.returnFocus.also { parent.returnFocus = null }
+                showShelf(sourceFocus = focus)
             }
             tab == 1 && shelfSelection != null -> finishShelfSelection()
             tab == 1 && seriesMode && selectedSeriesKey != null -> showSeriesOverview()
@@ -1245,7 +1277,7 @@ class MainActivity : Activity() {
     }
 
     private fun showShelf(viewport: ShelfViewport? = null, sourceY: Int? = null, downloadViewport: DownloadViewport? = null,
-                          resumeFocus: ResumeFocusTarget? = null) {
+                          resumeFocus: ResumeFocusTarget? = null, sourceFocus: SourceFocusTarget? = null) {
         readingHandler.removeCallbacks(shelfExpiry)
         shelfScroll = null
         shelfSelectionBar = null
@@ -1267,7 +1299,7 @@ class MainActivity : Activity() {
                 showingDownloads -> downloadsScrollY
                 else -> subscriptionsScrollY
             }
-            showSources(content, sourceY ?: savedY, downloadViewport)
+            showSources(content, sourceY ?: savedY, downloadViewport, sourceFocus)
             addNavigation(content)
             return
         }
@@ -2297,9 +2329,10 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun showSources(content: LinearLayout, sourceY: Int, downloadViewport: DownloadViewport?) {
+    private fun showSources(content: LinearLayout, sourceY: Int, downloadViewport: DownloadViewport?, sourceFocus: SourceFocusTarget?) {
         var returnAnchor: View? = null
         var returnFocus: View? = null
+        var sourceReturnControl: Button? = null
         val shownPage = catalogPage
         val catalog = shownPage?.catalog
         val catalogViewport = shownPage?.viewport
@@ -2311,6 +2344,17 @@ class MainActivity : Activity() {
         val stackedActions = headerWidth < 600 && resources.configuration.fontScale >= 1.3f
         val header = row()
         val actions = if (stackedActions) row() else header
+        fun Button.openSource(control: SourceControl) {
+            setOnClickListener {
+                val mode = when {
+                    isAccessibilityFocused -> SourceFocusMode.ACCESSIBILITY
+                    isFocused && !isInTouchMode -> SourceFocusMode.KEYBOARD
+                    else -> null
+                }
+                openCatalog(control.address, origin = mode?.let { SourceFocusTarget(control, it) })
+            }
+            if (sourceFocus?.control == control) sourceReturnControl = this
+        }
         fun addAction(title: Int, icon: Int, enabled: Boolean = true, description: Int = title, action: () -> Unit) {
             val control = if (compactHeader && !stackedActions) {
                 readerIcon(getString(description), icon, action).apply { tooltipText = getString(title) }
@@ -2382,7 +2426,8 @@ class MainActivity : Activity() {
                 val title = storedTitle.toString()
                 list.addView(row().apply {
                     setPadding(0, 0, 0, 0)
-                    addView(button(title) { openCatalog(address) }.apply {
+                    addView(styledButton(title).apply {
+                        openSource(SourceControl(address))
                         gravity = Gravity.CENTER_VERTICAL or Gravity.START
                         setOnLongClickListener {
                             confirmRemoveSubscription(address, title)
@@ -2527,6 +2572,7 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(-1, -2))
             }
         } else {
+            val occurrences = mutableMapOf<SourceControl, Int>()
             catalog.entries.forEach { entry ->
                 val heading = label(entry.title, 17, bold = true)
                 catalogAnchors.add(heading)
@@ -2538,14 +2584,20 @@ class MainActivity : Activity() {
                         CatalogLink.Action.CATALOG -> R.string.source_catalog_action
                         CatalogLink.Action.WEB -> R.string.source_web_action
                     })
-                    list.addView(button(title) {
+                    list.addView(styledButton(title).apply {
                         when (link.action) {
-                            CatalogLink.Action.CATALOG -> openCatalog(link.url.toString())
-                            CatalogLink.Action.WEB -> {
+                            CatalogLink.Action.CATALOG -> {
+                                val key = SourceControl(link.url.toString(), entry.title)
+                                val occurrence = occurrences.getOrDefault(key, 0)
+                                occurrences[key] = occurrence + 1
+                                contentDescription = "${entry.title} · $title"
+                                openSource(key.copy(occurrence = occurrence))
+                            }
+                            CatalogLink.Action.WEB -> setOnClickListener {
                                 try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url.toString()))) }
                                 catch (_: Exception) { alert(getString(R.string.sources), getString(R.string.source_web_failed)) }
                             }
-                            CatalogLink.Action.DOWNLOAD -> {
+                            CatalogLink.Action.DOWNLOAD -> setOnClickListener {
                                 try {
                                     downloads.enqueue(link.url, link.filename)
                                     DownloadMonitorService.start(this@MainActivity)
@@ -2558,7 +2610,7 @@ class MainActivity : Activity() {
                 }
             }
             catalog.next?.let { link ->
-                val nextPage = button(getString(R.string.next_page)) { openCatalog(link.toString()) }
+                val nextPage = styledButton(getString(R.string.next_page)).apply { openSource(SourceControl(link.toString())) }
                 catalogAnchors.add(nextPage)
                 list.addView(nextPage)
             }
@@ -2578,7 +2630,7 @@ class MainActivity : Activity() {
             }
         }
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        if (sourceY > 0 || catalogViewport != null || downloadViewport != null) scroll.post {
+        if (sourceY > 0 || catalogViewport != null || downloadViewport != null || sourceFocus != null) scroll.post {
             if (sourceScroll !== scroll) return@post
             val catalogY = catalogViewport?.let { viewport ->
                 catalogAnchors.getOrNull(viewport.entryIndex)?.let { it.top - viewport.top }
@@ -2600,6 +2652,16 @@ class MainActivity : Activity() {
             scroll.scrollTo(0, y)
             // Reflow can put a different heading at the top until the original width returns.
             if (shownPage != null && catalogY != null) shownPage.viewport = catalogViewport
+            if (sourceFocus != null && sourceReturnControl != null) scroll.post restoreSourceFocus@ {
+                if (sourceScroll !== scroll || document != null || opening) return@restoreSourceFocus
+                val target = sourceReturnControl?.takeIf { it.getGlobalVisibleRect(Rect()) } ?: return@restoreSourceFocus
+                when (sourceFocus.mode) {
+                    SourceFocusMode.KEYBOARD -> if (!target.isInTouchMode) target.requestFocus()
+                    SourceFocusMode.ACCESSIBILITY -> if (getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) {
+                        target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+                    }
+                }
+            }
             if (downloadViewport?.focus != null &&
                 getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) {
                 scroll.post {
@@ -2722,7 +2784,7 @@ class MainActivity : Activity() {
             .setPositiveButton(getString(R.string.add)) { _, _ -> openCatalog(input.text.toString(), subscribe = true) }.show()
     }
 
-    private fun openCatalog(address: String, subscribe: Boolean = false, reload: Boolean = false) {
+    private fun openCatalog(address: String, subscribe: Boolean = false, reload: Boolean = false, origin: SourceFocusTarget? = null) {
         if (sourcePending) return
         sourcePending = true
         val parent = catalogPage
@@ -2747,9 +2809,12 @@ class MainActivity : Activity() {
                     }
                     if (stillHere) {
                         if (!reload) {
-                            if (parent == null) subscriptionsScrollY = scrollY
-                            else {
+                            if (parent == null) {
+                                subscriptionsScrollY = scrollY
+                                subscriptionReturnFocus = origin
+                            } else {
                                 parent.scrollY = scrollY
+                                parent.returnFocus = origin
                                 catalogBack.add(parent)
                             }
                             scrollY = 0

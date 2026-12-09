@@ -272,6 +272,7 @@ class LibraryTestRunner : Instrumentation() {
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
                     "shelf-batch-actions" -> verifyShelfBatchActions()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
+                    "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
                     "download-faults" -> {
                         verifyDownloadFaults(checkNotNull(queueFaults))
                         "PASS: interrupted download recovery, empty response retry, HTML response and size limit"
@@ -810,6 +811,104 @@ class LibraryTestRunner : Instrumentation() {
             val edit = settings.edit()
             if (previousDownloads == null) edit.remove(downloads) else edit.putBoolean(downloads, previousDownloads)
             edit.commit()
+        }
+    }
+
+    private fun verifyCatalogReturnFocus(address: String): String {
+        val sources = targetContext.getSharedPreferences("book_sources", Context.MODE_PRIVATE)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val downloads = "source_show_downloads"
+        val resume = ShelfDisplaySettings.RESUME_KEY
+        val previousDownloads = settings.all[downloads] as? Boolean
+        val previousResume = settings.all[resume] as? Boolean
+        val parent = "Focus Catalog Parent"
+        val subscriptionLabel = "Focus Catalog Subscription"
+        val actionLabel = "Browse"
+        val chosen = 17
+        check(sources.edit().putString(address, subscriptionLabel).commit())
+        check(settings.edit().putBoolean(downloads, false).putBoolean(resume, false).commit())
+        var activity: Activity? = null
+        try {
+            val owner = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            activity = owner
+            setInTouchMode(false)
+            clickMultilingualControl(owner, R.string.sources)
+            fun waitForTitle(title: String) = waitForReaderView(owner, title) { view ->
+                (view as? TextView)?.takeIf { !it.isClickable && it.text.toString() == title }
+            }
+            fun sourceButton(label: String, occurrence: Int = 0) = waitForReaderView(owner, "$label #$occurrence") { view ->
+                val list = (view as? ScrollView)?.getChildAt(0) as? ViewGroup ?: return@waitForReaderView null
+                (0 until list.childCount).mapNotNull { index -> list.getChildAt(index) as? Button }
+                    .filter { it.text.toString() == label }.getOrNull(occurrence)
+            }
+            fun subscriptionButton() = waitForReaderView(owner, subscriptionLabel) { view ->
+                (view as? Button)?.takeIf { it.text.toString() == subscriptionLabel }
+            }
+            fun focus(view: Button): Int {
+                var top = 0
+                runOnMainSync {
+                    check(!view.isInTouchMode && view.requestFocus() && view.isFocused) { "Could not focus ${view.text}" }
+                    val bounds = Rect()
+                    check(view.getGlobalVisibleRect(bounds)) { "Focused source button is not visible" }
+                    top = bounds.top
+                }
+                return top
+            }
+            fun openFocused() = sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            fun assertFocused(button: Button, context: String): Int {
+                repeat(30) {
+                    var position: Int? = null
+                    runOnMainSync {
+                        val bounds = Rect()
+                        if (owner.window.decorView.findFocus() === button && button.getGlobalVisibleRect(bounds)) {
+                            position = bounds.top
+                        }
+                    }
+                    position?.let { return it }
+                    SystemClock.sleep(100)
+                }
+                error("OPDS source control focus was not restored: $context")
+            }
+            focus(subscriptionButton())
+            openFocused()
+            waitForTitle(parent)
+            val before = focus(sourceButton(actionLabel, chosen))
+            for (systemBack in listOf(false, true)) {
+                openFocused()
+                waitForTitle("Focus Child $chosen")
+                if (systemBack) sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                else clickMultilingualControl(owner, R.string.back)
+                waitForTitle(parent)
+                val returned = sourceButton(actionLabel, chosen)
+                val after = assertFocused(returned, if (systemBack) "system Back" else "toolbar Back")
+                check(kotlin.math.abs(before - after) <= 2) { "Returning moved the original control from $before to $after" }
+                check(returned.contentDescription?.toString() == "Shared Volume · Browse")
+                check(sourceButton(actionLabel, chosen - 1).contentDescription?.toString() == "Focus Volume 16 · Browse")
+            }
+            val nextLabel = owner.getString(R.string.next_page)
+            val next = sourceButton(nextLabel)
+            focus(next)
+            waitForIdleSync()
+            val nextBefore = assertFocused(next, "before next-page activation")
+            runOnMainSync { check(next.isFocused && next.performClick()) }
+            waitForTitle("Focus Catalog Next")
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            waitForTitle(parent)
+            val nextY = assertFocused(sourceButton(nextLabel), "next-page Back")
+            check(kotlin.math.abs(nextBefore - nextY) <= 2) { "Returning moved Next from $nextBefore to $nextY" }
+            clickMultilingualControl(owner, R.string.back)
+            val subscriptionY = assertFocused(subscriptionButton(), "subscription Back")
+            return "PASS: OPDS native input focus restored entry $chosen at y=$before, next at y=$nextY, and subscription at y=$subscriptionY"
+        } finally {
+            activity?.let { owner -> runOnMainSync { owner.finish() } }
+            setInTouchMode(true)
+            waitForIdleSync()
+            sources.edit().remove(address).commit()
+            settings.edit().apply {
+                if (previousDownloads == null) remove(downloads) else putBoolean(downloads, previousDownloads)
+                if (previousResume == null) remove(resume) else putBoolean(resume, previousResume)
+            }.commit()
         }
     }
 

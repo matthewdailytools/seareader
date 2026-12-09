@@ -3367,3 +3367,11 @@ iPad 用等待实际窗口尺寸和工具出现的用例单独复跑，Release �
 两端同一组原生测试各通过 4 项，合计 **8／8**。相应测试从仅声明文档类型的系统项目提供器导入 DOCX、ODT、FB2、CBZ 和 AZW4，重新打开书库后逐字节核对原件，并检查 PNG 和阅读数据 JSON 的拖放类型协商。
 
 另外，在临时 Release 测试构建中，从同窗口的原生测试拖动源真实拖入书库。旧版 iPhone 先成功拖入 PDF，随后同一操作未能导入 ODT。修订版 iPhone 和 iPad 均成功拖入 PDF 和 ODT，入库原件哈希一致，合计 **2／2**，命令退出码为 0。对应模拟器可执行文件 SHA-256 为 `c4a7289cdcb7d0d450f62b5de24d4909be2c64692072fdfa6b76782c8c5e91ed`。旧版 iPad 的手势对照在模拟器启动时失败，两端的旧版文档协商结果见原生 XCTest。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --shelf-drop-only`。临时拖动源、样书、构建和隔离模拟器均已清理。
+
+### SRC-01 Android OPDS 目录返回时恢复入口焦点（2026-12-10）
+
+旧 Release APK `0ef11b2de9a6010a953c98821a201eb067cf5f51cd1c75e9056afc3f1a6cd1c7` 在 Android 14 Pixel Tablet 上从实际 HTTP OPDS 目录进入子目录。请求均返回 200，工具栏返回后父目录显示，原来触发跳转的按钮失去键盘焦点。
+
+修订版保存实际触发跳转的控件标识，并沿用已有的滚动位置恢复。目录入口的无障碍名称增加当前书目上下文。Android 15 Pixel 6 和 Android 14 Pixel Tablet 使用同一 Release APK `b1a88195b604d632e99fbfb94ffb659765d55a72bf7c7f7e08b25966b5e137c3`，从具有重复标题和相同按钮文字的实际目录使用原生键盘打开子目录，核对工具栏返回和系统返回都聚焦原入口，并从恢复的焦点再次打开同一子目录。
+
+两端还通过下一页和订阅入口的返回焦点。重复入口及下一页控件在手机均恢复到 y=2043 px，在平板均为 y=1384 px。订阅入口分别回到 y=357 和 272 px。每端实际 HTTP 依次请求 `/catalog`、两次 `/child/17` 及 `/next`，全为 200。两端仪器结果码为 −1，整轮退出码为 0。此次验证键盘焦点，TalkBack 焦点仍待实测。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --catalog-return-focus-only`。临时 HTTP 样本、签名和隔离模拟器已清理。

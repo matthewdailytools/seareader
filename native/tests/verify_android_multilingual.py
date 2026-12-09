@@ -599,6 +599,53 @@ def verify_image_ocr_files(adb, work):
         raise RuntimeError("Did not read back the clipboard populated by the OCR Copy button")
 
 
+def verify_catalog_return_focus(adb):
+    requests = []
+
+    class CatalogHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/catalog":
+                title = "Focus Catalog Parent"
+                entries = "".join(
+                    f'<entry><title>{"Shared Volume" if number in (5, 17) else f"Focus Volume {number:02}"}</title>'
+                    f'<link href="/child/{number}" title="Browse" type="application/atom+xml"/></entry>'
+                    for number in range(32)
+                )
+                entries += '<link rel="next" href="/next" type="application/atom+xml"/>'
+            elif self.path in ("/child/17", "/next"):
+                title = "Focus Catalog Next" if self.path == "/next" else "Focus Child 17"
+                entries = ""
+            else:
+                self.send_error(404)
+                return
+            requests.append(self.path)
+            data = f'<feed xmlns="http://www.w3.org/2005/Atom"><title>{title}</title>{entries}</feed>'.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/atom+xml")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), CatalogHandler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        port = f"tcp:{server.server_port}"
+        try:
+            run(*adb, "reverse", port, port)
+            address = f"http://127.0.0.1:{server.server_port}/catalog"
+            output = instrument(adb, "-e", "multilingual_reader_mode", "catalog-return-focus",
+                                "-e", "catalog_refresh_fixture", address)
+            if requests != ["/catalog", "/child/17", "/child/17", "/next"] or "PASS: OPDS native input focus" not in output:
+                raise RuntimeError(f"The native OPDS focus test did not visit the expected pages: {requests}")
+        finally:
+            try:
+                subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
+            finally:
+                server.shutdown()
+                thread.join()
+
+
 def verify_catalog_refresh_position(adb):
     requests = []
 
@@ -1532,6 +1579,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False,
                    cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False,
+                   catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
                    vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
@@ -1612,6 +1660,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if catalog_refresh_position_only:
                 verify_catalog_refresh_position(adb)
+                return
+            if catalog_return_focus_only:
+                verify_catalog_return_focus(adb)
                 return
             if download_faults_only:
                 port = f"tcp:{download_port}"
@@ -1894,6 +1945,8 @@ def main():
                        help="Verify Kindle downloads from RSS and OPDS with extensionless and HTML URLs")
     modes.add_argument("--catalog-refresh-position-only", action="store_true",
                        help="Verify refresh preserves the visible Android OPDS row after inserting new entries")
+    modes.add_argument("--catalog-return-focus-only", action="store_true",
+                       help="Verify that OPDS Back restores the exact source control and scroll position")
     modes.add_argument("--image-ocr-files-only", action="store_true",
                        help="Verify system Files OCR, clipboard readback and blank/damaged image handling")
     modes.add_argument("--pdf-outline-position-only", action="store_true",
@@ -2070,6 +2123,7 @@ def main():
                            cold_failure_evidence=args.cold_failure_evidence_dir,
                            pending_reader_back_only=args.pending_reader_back_only,
                            catalog_refresh_position_only=args.catalog_refresh_position_only,
+                           catalog_return_focus_only=args.catalog_return_focus_only,
                            download_faults_only=args.download_faults_only,
                            series_overview_viewport_only=args.series_overview_viewport_only,
                            shelf_batch_actions_only=args.shelf_batch_actions_only,
