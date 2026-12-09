@@ -75,14 +75,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[本轮构建与校验](#mobile-device-candidates-current)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#mobile-device-candidates-current) · [Android 构建与校验](#android-shelf-batch-current)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `3c7024b04c96` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `1c9dfe9d221a` |
-| Android 直接安装候选 | `release/android/e0147de974d9-9d5a11e389d7/SeaReader-Android-unsigned.apk` | `e0147de974d9` |
-| Android 分发候选 | `release/android/e0147de974d9-9d5a11e389d7/SeaReader-Android-unsigned.aab` | `9d5a11e389d7` |
+| Android 直接安装候选 | `release/android/0ef11b2de9a6-d524dbbc1a28/SeaReader-Android-unsigned.apk` | `0ef11b2de9a6` |
+| Android 分发候选 | `release/android/0ef11b2de9a6-d524dbbc1a28/SeaReader-Android-unsigned.aab` | `d524dbbc1a28` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -3322,8 +3322,14 @@ Android 用 `python3 -B native/android/check.py --package-release` 完成 Releas
 
 通用清理回收了约 201 MiB 的过期滚动候选。保留当前 Android 候选和通过 PDF／AZW4 专项的回退候选 `f56d572e7f26-b6fdfb828179`。用 `.keep` 固定 `268fcb4687c4-0d708400993a`，供继续复现已记录的日文竖排无障碍问题。
 
+<a id="android-shelf-batch-current"></a>
+
 ### LIB-02 Android 手机与平板书库原生批量操作（2026-12-10）
 
 Android 14 Pixel Tablet 的旧发布 APK `e0147de974d991e3a3e7ad731e86c79c0a6b03ec0aacaa4cba400b8515ee4fe5` 从实际书库进入「显示」，专项找不到「选择书籍」。新构建在同一菜单启用选择。封面和列表共用已选书籍，书库内可批量收藏或取消收藏、加入已有书架、带所选书籍新建书架，以及从当前自定义书架移出。系统返回先退出选择，恢复单书操作。
 
 Release APK `0ef11b2de9a6010a953c98821a201eb067cf5f51cd1c75e9056afc3f1a6cd1c7` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器各通过原生专项，合计 **2／2**。两端分别对四本 TXT 样书执行网格与列表多选、已有书架、批量收藏增删、新建时重名提示及修正、移出当前书架。重新打开主界面并用新的数据库连接逐一核对书籍 ID、书架成员和未选书的收藏。两端仪器结果码均为 −1，整轮退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-batch-actions-only`。临时构建、样书、签名和隔离模拟器均随运行清理。
+
+未签名包位于 `release/android/0ef11b2de9a6-d524dbbc1a28/`。APK 和专项通过的构建逐字节一致，AAB SHA-256 为 `d524dbbc1a286416063cb2b419e52e1075b357b293bd30d35321196b76d042ca`。Release lint、SHA-256 清单、AAB 压缩校验及 APK 16 KB ZIP 对齐均通过。
+
+系列表头修订版 AAB `9d5a11e389d70496cdd5e07094026fdec9d75135278a417210850587c94b2f38` 另用 bundletool 1.17.2 安装到 Android 15 Pixel 6 ARM64 隔离模拟器，设备确认为真实 16,384 字节内存页。基础、ARM64 和 xxhdpi 三个分包的 16 KB ZIP 对齐与设备端 SHA-256 均校验通过。随后六语种流程中的 ADB 页码输入命令等待超过 30 秒，本轮完成分包安装校验，未完成冷启动样书验收。隔离 SDK、镜像、临时签名和设备已清理。
