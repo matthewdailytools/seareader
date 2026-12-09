@@ -158,10 +158,17 @@ internal static partial class ReaderStartupSpreadSmoke
                             Thread.Sleep(35);
                             continue;
                         }
-                        var saveButton = AutomationElement.FromHandle(button);
-                        if (saveButton.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke)) ((InvokePattern)invoke).Invoke();
-                        else Require(PostDialogCommand(button, 0x00F5, 0, 0), "The native Save button receives BM_CLICK.");
-                        Console.WriteLine("PASS The native Save button was invoked after confirming the full scratch destination in the chooser.");
+                        Require(PostDialogCommand(button, 0x00F5, 0, 0), "The native Save button receives BM_CLICK.");
+                        var click = Stopwatch.StartNew();
+                        while (IsWindowVisible(dialog) && click.Elapsed < TimeSpan.FromSeconds(1)) Thread.Sleep(25);
+                        if (IsWindowVisible(dialog))
+                        {
+                            // An inactive private desktop can ignore BM_CLICK. Send the button's normal command.
+                            Require(TrySetSaveName(dialog, path!, observed), "The Save destination is still the exact scratch path.");
+                            var activeButton = GetDialogItem(dialog, action);
+                            Require(activeButton != 0 && PostDialogCommand(dialog, 0x0111, action, activeButton),
+                                "The native Save dialog receives its button command on the private desktop.");
+                        }
                     }
                     else
                     {
