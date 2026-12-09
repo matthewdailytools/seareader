@@ -46,7 +46,7 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None):
     if process.wait() != 0:
         lines = log.read_text().splitlines()
         summary = [line for line in lines[:-100] if re.search(r"\berror: |\bXCTAssert\w* failed|\*\* .* FAILED \*\*", line)]
-        raise RuntimeError("\n".join([*summary[-20:], *lines[-100:]]))
+        raise RuntimeError("\n".join([*lines[-100:], *summary[-20:]]))
 
 
 def prepare_project(work, *, direction_variants=False):
@@ -289,6 +289,27 @@ int main(int argc, char **argv) {
     subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
 
 
+def verify_shelf_layout(device, label, command, work):
+    for phase, category, test in (
+        ("standard", "large", "testStandardShelfGrid"),
+        ("large", "accessibility-extra-extra-extra-large", "testAccessibleShelfGrid"),
+    ):
+        sim("ui", device, "content_size", category)
+        if sim("ui", device, "content_size") != category:
+            raise RuntimeError(f"{label} did not retain the {category} system text size")
+        phase_log = work / f"{device}-{phase}.log"
+        phase_command = [*command[:-1], str(work / f"{device}-{phase}.xcresult"),
+                         f"-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}"]
+        recorded_run(phase_command, phase_log, label=label)
+        output = phase_log.read_text()
+        styles = re.findall(rf"^APPLE_MULTILINGUAL_SHELF_GRID {phase} (\S+) \d+ [\d.,]+$",
+                            output, re.MULTILINE)
+        if sorted(styles) != sorted(["暖纸书房", "清透浅色", "墨色夜读"]):
+            raise RuntimeError(f"{label} did not verify all three shelves at {category}")
+        if f"APPLE_MULTILINGUAL_SHELF_IMPORT_CANCEL {phase}" not in output.splitlines():
+            raise RuntimeError(f"{label} did not return to the bookshelf after cancelling import at {category}")
+
+
 def verify_device(device, label, app, test_plan, samples, work, mode, previous=None):
     if previous is not None:
         verify_update(device, label, app, test_plan, previous, samples, work)
@@ -325,26 +346,13 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if mode == "shelf-layout":
-        for phase, category, test in (
-            ("standard", "large", "testStandardShelfGrid"),
-            ("large", "accessibility-extra-extra-extra-large", "testAccessibleShelfGrid"),
-        ):
-            sim("ui", device, "content_size", category)
-            if sim("ui", device, "content_size") != category:
-                raise RuntimeError(f"{label} did not retain the {category} system text size")
-            phase_log = work / f"{device}-{phase}.log"
-            phase_command = [*command[:-1], str(work / f"{device}-{phase}.xcresult"),
-                             f"-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}"]
-            recorded_run(phase_command, phase_log, label=label)
-            output = phase_log.read_text()
-            styles = re.findall(rf"^APPLE_MULTILINGUAL_SHELF_GRID {phase} (\S+) \d+ [\d.,]+$",
-                                output, re.MULTILINE)
-            if sorted(styles) != sorted(["暖纸书房", "清透浅色", "墨色夜读"]):
-                raise RuntimeError(f"{label} did not verify all three shelves at {category}")
-            if f"APPLE_MULTILINGUAL_SHELF_IMPORT_CANCEL {phase}" not in output.splitlines():
-                raise RuntimeError(f"{label} did not return to the bookshelf after cancelling import at {category}")
-        return
+    if mode in (None, "shelf-layout"):
+        verify_shelf_layout(device, label, command, work)
+        if mode == "shelf-layout":
+            return
+        sim("ui", device, "content_size", "large")
+    for test in ("testStandardShelfGrid", "testAccessibleShelfGrid"):
+        command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     if mode == "highlights":
         command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
     for specialty, test in {
@@ -584,9 +592,6 @@ def main():
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
         if args.mode == "system-split":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub", "zh-hant-big5.txt")]
-        if args.mode == "shelf-layout":
-            samples = [fixtures / f"{name}.{suffix}"
-                       for name in ("en", "zh-hant-big5", "ja-vertical") for suffix in ("txt", "epub")]
         if args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "reading-display", "hardware-keyboard"):
             samples = [fixtures / "en.epub"]
         if args.mode == "txt-default":

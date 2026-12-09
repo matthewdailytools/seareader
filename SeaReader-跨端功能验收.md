@@ -2645,3 +2645,9 @@ Android 15 Pixel 6 隔离模拟器安装当前 Release APK `0c4354fca5acb3ca48c5
 繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL EPUB 都恢复至第 14／14 页，阿拉伯文 RTL TXT 恢复至第 17／17 页。复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cold-only --apk <当前未签名 APK>`。
 
 同一 APK 在 Android 14 Pixel Tablet 隔离模拟器上完成相同流程，12／12 通过。繁体 Big5 TXT 和阿拉伯文 RTL TXT 均恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页，阿拉伯文 RTL EPUB 恢复第 9–10／10 页。手机与平板合计 24／24，复跑可使用 `--device both`。临时模拟器、签名和样书已清理。
+
+### FMT-01／FMT-02／VIS-01 iPhone 18.1 当前 Release 复测（2026-12-09）
+
+iPhone 16 Pro 隔离模拟器通过系统文件入口导入六种语言的 12 份 TXT／EPUB，并核对入库文件 SHA-256。12／12 均通过开篇、第二章跳转、返回原位、末段及强制结束应用后续读。繁体 Big5 TXT 恢复第 16／16 页，日文竖排 EPUB 恢复应用第 16／16 页和原书第 23 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 20／20 页和第 16／16 页。英语 TXT 和 EPUB 的实际触屏选字、保存、重开、删除与再次重开也都通过。此轮可执行文件 SHA-256 为 `d53cde19c0d601d58366da13b70226057690861267e56b46671a9819ebf85f17`。
+
+首轮综合测试还报告一项书架测试失败。检查发现综合入口原先在同一系统字号下执行标准和辅助字号两套断言。现将书架测试按系统字号分别运行，随后恢复标准字号，再执行一般阅读用例。书架专项改用完整的 12 份样书。iPhone 专项复跑在两档字号下均通过三套主题、原生显示菜单和取消系统导入，6／6 组。专项可执行文件 SHA-256 为 `aed950d9f4c627c74afbc14518f9095ef26a8b1ce888fb51a0743f4640d5a12e`。复跑可用 `--device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --shelf-layout-only`。
