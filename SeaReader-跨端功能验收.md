@@ -2653,3 +2653,5 @@ iPhone 16 Pro 隔离模拟器通过系统文件入口导入六种语言的 12 �
 首轮综合测试还报告一项书架测试失败。检查发现综合入口原先在同一系统字号下执行标准和辅助字号两套断言。现将书架测试按系统字号分别运行，随后恢复标准字号，再执行一般阅读用例。书架专项改用完整的 12 份样书。iPhone 专项复跑在两档字号下均通过三套主题、原生显示菜单和取消系统导入，6／6 组。专项可执行文件 SHA-256 为 `aed950d9f4c627c74afbc14518f9095ef26a8b1ce888fb51a0743f4640d5a12e`。复跑可用 `--device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --shelf-layout-only`。
 
 同一书架专项构建在 iPad Pro 11 英寸 M4 的 18.1 模拟器上也通过。系统导入的 12 份样书均匹配 SHA-256，标准字号下暖纸、清透、墨色分别为 5／4／5 列，最大辅助字号下均为 4 列。两档字号均可打开显示菜单，取消系统导入后保留原书架和可见书卡。iPhone 与 iPad 合计 12／12 组书架检查、4／4 组取消导入。组合复跑用 `--device both --shelf-layout-only`；专项临时设备与构建已清理。
+
+iPad Pro 11 英寸 M4（iPadOS 18.1）的综合入口以 Release 可执行文件 `4b8ffc79c0db76390437cc72f9b6662aa5f7c96ffd3db34fc4f06693400f591e` 运行并正常退出。先通过两档字号的六组书架检查和两次取消导入，再恢复标准字号完成 12／12 份 TXT／EPUB 的目录导航及冷启动续读。繁体 Big5 TXT 与阿拉伯文 RTL TXT 均恢复第 9–10／10 页。日文竖排 EPUB 恢复第 7–8／8 页及原书第 23 页，阿拉伯文 RTL EPUB 恢复第 7–8／8 页。日语界面的 TXT 和 EPUB 触屏高亮保存、重开、删除和再次重开均通过。临时模拟器和构建已清理。复跑使用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。
