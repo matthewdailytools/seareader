@@ -47,8 +47,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | Release 便携包，源码 `0555d202`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48348450268/job/148461987393) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
-| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 实测](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 书架构建 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPad 实测](#ipad-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6 原生 Release 模拟器 | 含 OPDS 返回焦点修订的 AAB 在 16 KB 运行时分包安装后通过原生阅读 12／12。早期 16 KB 候选另通过系统文件导入和冷启动续读 12／12。 | AAB `ef7c059e…`。[16 KB 回归](#android-opds-focus-aab16k) · [系统文件与冷启动](#android-opds-aab16k) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
@@ -3410,8 +3410,14 @@ Android 15 Pixel 6 Google APIs 隔离模拟器另外安装同一发布 APK 的�
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle <AAB> --bundletool <bundletool 1.17.2>`。本轮在一次性测试副本将模拟器引导等待放宽至 360 秒，保留启动完成检查。测试签名、分包、样书、SDK 镜像和隔离设备均随运行清理。
 
+<a id="apple-26-4-reading-current"></a>
+
 ### FMT-01／FMT-02 Apple 原生 Release 的 26.4 六语种复验（2026-12-10）
 
 从源码 `0e604077` 的独立副本构建 Release。iPhone 16 Pro 的 iOS 26.4（23E244）隔离模拟器经文件 URL 导入六语种 TXT／EPUB，逐本核对 SHA-256。首个阿拉伯文 EPUB 的模拟器文件交接中断两次，重试后全部导入。实际安装可执行文件 SHA-256 为 `e12cf810c90e063955781391e28101457b9fb9b8c5c313ace951225ad5d03e4b`。
 
-iPhone 原生 XCUITest 逐本核对开篇、章节跳转、末段和结束进程后的续读，**12／12**。繁体 Big5 TXT 恢复第 16／16 页，日文竖排 EPUB 恢复第 16／16 页及原书第 23 页，阿拉伯文 TXT 与 EPUB 恢复第 20／20 页和第 16／16 页。英文 TXT 与 EPUB 另验证原生选字、高亮、重开、删除和再次重开，**2／2**。书库在标准及最大辅助字号各验证三套外观，**6／6**。iPhone 的原生验收已结束。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。
+iPhone 原生 XCUITest 逐本核对开篇、章节跳转、末段和结束进程后的续读，**12／12**。繁体 Big5 TXT 恢复第 16／16 页，日文竖排 EPUB 恢复第 16／16 页及原书第 23 页，阿拉伯文 TXT 与 EPUB 恢复第 20／20 页和第 16／16 页。英文 TXT 与 EPUB 另验证原生选字、高亮、重开、删除和再次重开，**2／2**。书库在标准及最大辅助字号各验证三套外观，**6／6**。
+
+iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器使用同一 Release 可执行文件，也从系统文件入口导入十二份并逐本核对 SHA-256。原生双页阅读 **12／12**，逐本核对开篇第 1–2 页、章节跳转、末段和结束进程后恢复原文。繁体 Big5 TXT、阿拉伯文 TXT 均恢复第 9–10／10 页，日文竖排 EPUB、阿拉伯文 RTL EPUB 均恢复第 7–8／8 页，前者同时读回原书第 23 页。日语界面通过 TXT 与 EPUB 实际触屏选字、高亮、重开、删除和再次重开，**2／2**。标准及最大辅助字号的三套书库外观 **6／6**。
+
+两端多语言阅读共 **24／24**。`python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 以 0 退出，两台隔离模拟器、样书、构建与报告均已清理。此轮基于上述独立源码，之后的原生文档拖放专项见[实测记录](#apple-document-drop-candidate)。
