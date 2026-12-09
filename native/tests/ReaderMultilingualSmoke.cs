@@ -28,6 +28,12 @@ internal static partial class ReaderStartupSpreadSmoke
         var failures = new List<string>();
         var contextualPositions = 0;
 
+        if (Environment.GetEnvironmentVariable("SEAREADER_ANDROID_PDF_EXCHANGE_FIXTURES") is { Length: > 0 } pdfFixtures)
+        {
+            await CheckReturnedAndroidPDFHighlights(pdfFixtures);
+            return;
+        }
+
         await CheckLegacyTextExchange("euc-kr", "C7D7B1B8C0C720BFC0B7A1B5C820B5B5BCADB0FC2E",
             "항구의 오래된 도서관.", "도서관", rightToLeft: false);
         await CheckLegacyTextExchange("windows-1256", "CEC7CAE3C920D3CCE120C7E1E3EDE4C7C120536561526561646572204231322E",
@@ -35,9 +41,6 @@ internal static partial class ReaderStartupSpreadSmoke
 
         if (Environment.GetEnvironmentVariable("SEAREADER_MOBILE_EXCHANGE_FIXTURES") is { Length: > 0 } exchangeFixtures)
             await CheckImportedAppleEPUBDefault(exchangeFixtures);
-        if (Environment.GetEnvironmentVariable("SEAREADER_ANDROID_PDF_EXCHANGE_FIXTURES") is { Length: > 0 } pdfFixtures)
-            await CheckReturnedAndroidPDFHighlights(pdfFixtures);
-
         foreach (var sample in manifest.RootElement.EnumerateArray())
         {
             var name = sample.GetProperty("name").GetString()!;

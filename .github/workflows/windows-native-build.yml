@@ -103,9 +103,11 @@ jobs:
           $env:SEAREADER_WINDOWS_EXCHANGE_OUT = Join-Path $env:RUNNER_TEMP 'seareader-windows-epub-exchange.json'
           $env:SEAREADER_MOBILE_EXCHANGE_FIXTURES = Join-Path $env:GITHUB_WORKSPACE 'native/tests/FormatFeed/epub-exchange'
           $env:SEAREADER_ANDROID_UTF32_EXCHANGE = Join-Path $env:GITHUB_WORKSPACE 'native/ios/Tests/ExchangeFixtures/from-android-utf32.json'
-          $env:SEAREADER_ANDROID_PDF_EXCHANGE_FIXTURES = Join-Path $env:GITHUB_WORKSPACE 'native/ios/Tests/ExchangeFixtures'
           Start-Transcript -LiteralPath $transcript
           try {
+            $env:SEAREADER_ANDROID_PDF_EXCHANGE_FIXTURES = Join-Path $env:GITHUB_WORKSPACE 'native/ios/Tests/ExchangeFixtures'
+            try { ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyMultilingual }
+            finally { Remove-Item Env:SEAREADER_ANDROID_PDF_EXCHANGE_FIXTURES }
             ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyMultilingual
             $sample = Join-Path $env:SEAREADER_MULTILINGUAL_FIXTURES 'en.epub'
             "WINDOWS_EPUB_SOURCE_BASE64 $([Convert]::ToBase64String([IO.File]::ReadAllBytes($sample)))"
