@@ -69,8 +69,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `3b1e2fae1a9e` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `835f57e95bd2` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `f814367a8782` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `ebd70b9aad36` |
 | Android 直接安装候选 | `release/android/d5ca15e41c5d-4398d828cb3e/SeaReader-Android-unsigned.apk` | `d5ca15e41c5d` |
 | Android 分发候选 | `release/android/d5ca15e41c5d-4398d828cb3e/SeaReader-Android-unsigned.aab` | `4398d828cb3e` |
 
@@ -2903,6 +2903,14 @@ iOS 26.4 的 iPhone 16 Pro Release 在标准和最大辅助字号下各通过一
 ### SYS-02 当前 iPhone 与 iPad 的阅读数据分享后冷启动
 
 iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用当前原生 Release 与临时模拟器签名，执行 `--shared-exchange-cold-only`。两端通过系统分享接收 Windows v1 JSON，取消后仍能再打开，确认合并后立即结束进程，从原书库冷启动恢复 EPUB 第二章位置、一条共享书签以及导入的默认 EPUB 布局，**2／2**。iPhone 首跑通过，可执行文件 SHA-256 为 `1c280717a1a3501265b09b7e64639863192d4aae68807146cec94bee77252461`。同轮 iPad 在扩展的完成按钮出现前中断，发送端模拟器日志记录 XPC fault。iPad 用同源码在新的隔离模拟器单独复跑通过，可执行文件 SHA-256 为 `7f47d4435735da94cecb2493d6ede19add3bd97faa5404fcbf227ab512af959a`。没有改动原生分享实现，首轮中断原因未确认。临时签名、样书、构建及模拟器已清理。
+
+<a id="apple-compact-large-text-contents"></a>
+
+### RD-02 iPhone SE 最大辅助字号目录使用全高面板
+
+在 iOS 26.4 的 375 pt iPhone SE 第三代模拟器以最大辅助字号打开简体 TXT。原构建点开阅读工具的目录之后，辅助功能树未找到第二章。目录此前仍默认使用半高面板，现与阅读进度、搜索和脚注相同，在辅助字号下采用全高面板。修订版可点选第二章，继续跳到第 25／25 页并冷启动恢复同页。章节样本和阅读测试入口保持一致。
+
+修订版 arm64 设备候选已用 `native/ios/build-ios.sh` 重建。IPA SHA-256 为 `f814367a87821b8f2a03bdf1770945e8db79e3520cd08cc3f79da46201a848d4`，应用 ZIP 为 `ebd70b9aad36176ce26991dc0d0c4cb7181ba3c5ace6617ff028dc97e37a7dde`。两包的 18 个文件逐一一致，核对主应用及分享扩展最低 iOS 18.0、10 个文档类型与三种界面语言。临时打包文件已清理。
 
 <a id="apple-shelf-list-menu-ipad"></a>
 

@@ -3584,7 +3584,7 @@ struct MobileReader: View {
             }
         }
         .presentationDetents(value == .text || value == .marks || value == .glossary ||
-                             (dynamicType.isAccessibilitySize && [.find, .ocr, .translate, .progress, .footnote].contains(value))
+                             (dynamicType.isAccessibilitySize && [.contents, .find, .ocr, .translate, .progress, .footnote].contains(value))
                              ? [.large] : [.medium, .large])
         .interactiveDismissDisabled(requestedEncoding != nil)
     }
