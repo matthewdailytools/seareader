@@ -50,7 +50,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 当前书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 当前记录](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 当前书架构建 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPad 当前记录](#ipad-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6 原生 Release 模拟器 | 修订 APK 原生阅读 12／12、TalkBack 焦点 10／10。修订 AAB 的 16 KB 分包冷启动续读 12／12。 | APK `b76903bb…` 与 AAB `ec0e85b6…`。[修订候选详情](#android-vertical-accessibility-candidate) |
-| Android 8.0 Pixel 2 原生 Release 模拟器 | 修订前 APK 冷启动续读 12／12。 | APK `8ef09f44…`。[Android 8.0 实测](#android-final-apk-api26) |
+| Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订前 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `8ef09f44…`。[平板续读](#android-final-tablet-cold) · [分屏记录](#android-final-tablet-split) |
 
 当前分支的 Windows 阅读器源码和打包脚本与表中测试提交一致。macOS 使用更新了打包暂存清理方式的构建复验。
@@ -2928,7 +2928,9 @@ AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Andro
 
 安装该 APK 后，Android 15 Pixel 6 隔离模拟器原生仪器回归 **12／12**。六种语言逐本验证正文、翻页、末段及返回原文位置。日文竖排 EPUB 的注音、直立字形、边缘翻页和旋转后搜索返回通过。阿拉伯文 TXT／EPUB 验证混排 RTL、当地数字跳页和搜索返回，EPUB 另通过右滑翻页。另以 `--talkback-theme-only` 验证阿拉伯文 TXT 和日文竖排 EPUB 在浅色、深色、暖色、固定纸色及恢复跟随时的正文焦点和纸色采样，**10／10**。这是 TalkBack 焦点实测，实体设备上的语音播报仍待验收。临时测试签名、仪器包和模拟器已清理。
 
-同目录的 AAB 通过 bundletool 1.17.2 分包安装到另一台 Android 15 Pixel 6 隔离模拟器，确认运行时内存页为 16,384 字节，基础、ARM64 和 xxhdpi 三个分包的设备端哈希与主机相符。按原样本顺序执行完整冷启动续读，**12／12**。日文竖排 EPUB 再次从辅助功能树读回第 14／14 页原句，并在强制停止、移除导入原件后恢复同页同句。阿拉伯文 TXT／EPUB 恢复第 17／17 页和第 14／14 页。全程未生成失败证据，临时 SDK、模拟器、签名、分包和样书已清理。修订候选仍待正式签名、实体设备及 Android 8.0／14 环境复验。
+同目录的 AAB 通过 bundletool 1.17.2 分包安装到另一台 Android 15 Pixel 6 隔离模拟器，确认运行时内存页为 16,384 字节，基础、ARM64 和 xxhdpi 三个分包的设备端哈希与主机相符。按原样本顺序执行完整冷启动续读，**12／12**。日文竖排 EPUB 再次从辅助功能树读回第 14／14 页原句，并在强制停止、移除导入原件后恢复同页同句。阿拉伯文 TXT／EPUB 恢复第 17／17 页和第 14／14 页。全程未生成失败证据，临时 SDK、模拟器、签名、分包和样书已清理。
+
+同一修订 APK 以临时测试签名安装到 Android 8.0 Pixel 2 ARM64 隔离模拟器。系统文件入口导入、跳到末页、强制停止、移除原件与冷启动续读 **12／12**。繁体 Big5 TXT 恢复第 20／20 页、日文竖排 EPUB 第 16／16 页、阿拉伯文 TXT／EPUB 分别第 25／25 和 20／20 页，均从辅助功能树读回对应末句。首次并发启动曾撞到同一个控制台端口，导致 ADB 断开。修正后手机与平板实际使用不同端口，手机从新模拟器重新完成全套。临时包、模拟器和样书已清理。
 
 <a id="iphone-final-multilingual"></a>
 
