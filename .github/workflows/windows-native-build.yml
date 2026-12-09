@@ -80,13 +80,19 @@ jobs:
           $output = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64'
           ./native/package-win.ps1 -OutputDirectory $output -RestoreSource 'https://api.nuget.org/v3/index.json'
       - name: Verify and launch the built package on a private desktop
-        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-') }}
+        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-') && !startsWith(github.ref_name, 'codex/windows-native-preview.reading-data-') }}
         shell: pwsh
         env:
           SEAREADER_VERIFY_LARGE_TXT: '1'
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
-          ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyReaderTitlebar -VerifyStartupSpread
+          ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyReaderTitlebar -VerifyStartupSpread -VerifyReadingData
+      - name: Verify Windows reading data dialogs on a private desktop
+        if: startsWith(github.ref_name, 'codex/windows-native-preview.reading-data-')
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
+          ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyReadingData
       - name: Verify shared multilingual books on a private Windows desktop
         if: startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-')
         shell: pwsh

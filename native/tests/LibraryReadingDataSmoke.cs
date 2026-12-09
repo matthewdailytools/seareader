@@ -1,0 +1,219 @@
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using SeaReader.Native;
+
+internal static partial class ReaderStartupSpreadSmoke
+{
+    private const int DialogAccept = 1;
+    private const int DialogCancel = 2;
+
+    private static async Task VerifyLibraryReadingData(string scratch)
+    {
+        const string export = "Export reading data";
+        const string restore = "Restore reading data";
+        const string open = "Select reading data";
+        const string flow = "epub-reading-mode";
+        const string pageLayout = "reading-page-layout";
+        var fixtures = Environment.GetEnvironmentVariable("SEAREADER_MOBILE_EXCHANGE_FIXTURES")
+            ?? throw new InvalidOperationException("The Apple exchange fixture directory is required.");
+        var source = Path.Combine(fixtures, "epub-default-from-ios.epub");
+        var apple = Path.Combine(fixtures, "epub-default-from-ios.json");
+        var missingBook = Path.Combine(fixtures, "from-ios.json");
+        var damaged = Path.Combine(scratch, "Truncated reading data.json");
+        var exported = Path.Combine(scratch, "SeaReader Windows reading data.json");
+        await File.WriteAllTextAsync(damaged, "{\"schema\":");
+        var store = new LibraryStore(Path.Combine(scratch, "library-reading-data-profile"));
+        await store.InitializeAsync();
+        var book = await store.ImportAsync(source);
+        await store.SavePreferenceAsync(pageLayout, "single");
+        using var appleData = JsonDocument.Parse(await File.ReadAllBytesAsync(apple));
+        var expectedPosition = appleData.RootElement.GetProperty("nativeEpubPositions")[0].GetProperty("position").GetString();
+        Require(book.Id == appleData.RootElement.GetProperty("books")[0].GetProperty("id").GetString(),
+            "The fixture EPUB is the book identified by the actual iPhone export.");
+
+        var assembly = typeof(MainWindow).Assembly;
+        var language = assembly.GetType("SeaReader.Native.InterfaceLanguage", throwOnError: true)!;
+        language.GetMethod("Apply", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, ["en"]);
+        var managerType = assembly.GetType("SeaReader.Native.ReaderWindowManager", throwOnError: true)!;
+        var manager = Activator.CreateInstance(managerType, Members, null, [store], null)!;
+        var library = (MainWindow)Call(manager, "ShowLibrary")!;
+        var handle = Handle(library);
+        try
+        {
+            SetActiveWindow(handle);
+            if (!library.IsActive) SendResizeMessage(handle, 0x0006, 1, 0);
+            await Wait(() => Named<ListBox>(library, "LibraryList").Items.OfType<BookEntry>().Any(item => item.Id == book.Id),
+                "The actual Windows library shows the matching Apple EPUB.");
+
+            await Choose(restore, open);
+            Require(await store.GetPreferenceAsync(flow) is null, "Cancelling the Windows Open dialog leaves reading preferences unchanged.");
+            await Choose(restore, open, missingBook, DialogCancel, "Books that can be matched: 0.", "Original books to import first: 1.");
+            Require(await store.GetPreferenceAsync(flow) is null, "Cancelling the missing-book preview leaves reading preferences unchanged.");
+            await Choose(restore, open, apple, DialogCancel, "Books that can be matched: 1.");
+            Require(await store.GetPreferenceAsync(flow) is null, "Cancelling a matching-book preview leaves the Apple EPUB preference unapplied.");
+
+            await Choose(restore, open, apple, DialogAccept, "Books that can be matched: 1.");
+            Require(Status().StartsWith("Reading data restored. Books matched: 1.", StringComparison.Ordinal) &&
+                await store.GetPreferenceAsync(flow) == "scroll" && await store.GetPreferenceAsync(pageLayout) == "single",
+                "The actual restore accepted the iPhone EPUB default and kept the local page layout.");
+            await Choose(restore, open, apple, DialogAccept, "Books that can be matched: 1.");
+            Require(Status() == "Reading data restored. Books matched: 1. Records added: 0.",
+                "Reopening the same file and accepting its preview adds zero records.");
+
+            await Choose(restore, open, damaged);
+            Require(Status() == "Could not restore reading data." && await store.GetPreferenceAsync(flow) == "scroll",
+                "An invalid JSON selected through Windows Open shows an error and preserves the restored preference.");
+
+            await Choose(export, export);
+            Require(!File.Exists(exported), "Cancelling the Windows Save dialog leaves the destination untouched.");
+            await Choose(export, export, exported);
+            using var windowsData = JsonDocument.Parse(await File.ReadAllBytesAsync(exported));
+            var data = windowsData.RootElement;
+            var position = data.GetProperty("nativeEpubPositions").EnumerateArray().Single();
+            var preferences = data.GetProperty("preferences");
+            Require(Status() == "Reading data exported." && data.GetProperty("schema").GetString() == "seareader.windows.reading-data" &&
+                data.GetProperty("version").GetInt32() == 1 && data.GetProperty("books").GetArrayLength() == 1 &&
+                position.GetProperty("bookId").GetString() == book.Id && position.GetProperty("position").GetString() == expectedPosition &&
+                preferences.GetProperty(flow).GetString() == "scroll" && preferences.GetProperty(pageLayout).GetString() == "single",
+                "The real Save dialog produced Windows v1 JSON with the imported EPUB text anchor and the expected preferences.");
+            Console.WriteLine("Windows Settings export SHA-256 " + Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(exported))));
+        }
+        finally
+        {
+            library.Close();
+            await Wait(() => !library.IsVisible, "The Windows library closes after the exchange smoke.");
+        }
+
+        string Status() => Named<TextBlock>(library, "LibraryStatusText").Text;
+
+        async Task Choose(string action, string picker, string? path = null, int? confirm = null, params string[] previewText)
+        {
+            var button = Named<Button>(library, "LibraryWorkflowButton");
+            if (!button.IsVisible) button = Named<Button>(library, "LibraryMoreToolsButton");
+            Invoke(button);
+            await Wait(() => button.ContextMenu is { IsOpen: true }, "The real Settings menu opens.", 5);
+            var item = button.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, action));
+            var interactive = (IInvokeProvider)new MenuItemAutomationPeer(item).GetPattern(PatternInterface.Invoke)!;
+            var dialogs = Task.Run(() =>
+            {
+                DriveDialog(handle, picker, path is null ? DialogCancel : DialogAccept, path, []);
+                if (confirm is int choice) DriveDialog(handle, restore, choice, null, previewText);
+            });
+            interactive.Invoke();
+            await dialogs;
+            var operation = action == export ? "libraryDataExportTask" : "libraryDataRestoreTask";
+            await Wait(() => Read<Task>(library, operation).IsCompleted, $"The {action} action completes.");
+            await Read<Task>(library, operation);
+        }
+    }
+
+    private static void DriveDialog(nint owner, string title, int action, string? path, IReadOnlyList<string> previewText)
+    {
+        const uint getOwner = 4;
+        uint thread = GetDialogWindowThread(owner, 0);
+        var timer = Stopwatch.StartNew();
+        var observed = new List<string>();
+        while (timer.Elapsed < TimeSpan.FromSeconds(12))
+        {
+            nint dialog = 0;
+            observed.Clear();
+            EnumThreadWindows((int)thread, (window, _) =>
+            {
+                if (!IsWindowVisible(window) || GetDialogWindowOwner(window, getOwner) != owner) return true;
+                observed.Add(DescribeStartupWindow(window));
+                if (DialogClass(window) != "#32770" || DialogText(window) != title) return true;
+                dialog = window;
+                return false;
+            }, 0);
+            if (dialog != 0 && GetDialogItem(dialog, action) is var button && button != 0)
+            {
+                try
+                {
+                    var children = new List<nint>();
+                    EnumDialogChildren(dialog, (window, _) => { children.Add(window); return true; }, 0);
+                    var labels = children.Where(window => DialogClass(window) == "Static").Select(DialogText).ToArray();
+                    foreach (var fragment in previewText)
+                        Require(labels.Any(label => label.Contains(fragment, StringComparison.Ordinal)),
+                            $"The native confirmation displays '{fragment}'. Observed: {string.Join(" | ", labels)}");
+                    if (path != null) SetDialogFileName(dialog, children, path);
+                    Require(PostDialogCommand(dialog, 0x0111, action, button), $"The native '{title}' dialog activates button {action}.");
+                    return;
+                }
+                catch
+                {
+                    PostDialogCommand(dialog, 0x0111, DialogCancel, GetDialogItem(dialog, DialogCancel));
+                    throw;
+                }
+            }
+            Thread.Sleep(35);
+        }
+        throw new TimeoutException($"The native '{title}' dialog did not offer button {action}. Observed: {string.Join(" | ", observed)}");
+    }
+
+    private static void SetDialogFileName(nint dialog, IReadOnlyList<nint> children, string path)
+    {
+        // The Windows common file dialog places the file-name Edit inside cmb13.
+        const int fileNameCombo = 1148;
+        var edit = children.FirstOrDefault(window => DialogClass(window) == "Edit" &&
+            GetDialogControlId(GetDialogParent(window)) == fileNameCombo);
+        if (edit != 0 && SetDialogText(edit, 0x000c, 0, path) != 0) return;
+
+        var root = AutomationElement.FromHandle(dialog);
+        var nameHost = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "FileNameControlHost"));
+        var fileName = nameHost?.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+        if (fileName?.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) == true && pattern is ValuePattern value)
+        {
+            value.SetValue(path);
+            return;
+        }
+        throw new InvalidOperationException("Could not find the native file name field. Controls: " +
+            string.Join(", ", children.Select(window => $"{DialogClass(window)}/{GetDialogControlId(window)}")));
+    }
+
+    private static string DialogClass(nint window)
+    {
+        var value = new StringBuilder(128);
+        GetStartupWindowClass(window, value, value.Capacity);
+        return value.ToString();
+    }
+
+    private static string DialogText(nint window)
+    {
+        var value = new StringBuilder(2048);
+        GetStartupWindowTitle(window, value, value.Capacity);
+        return value.ToString();
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")]
+    private static extern uint GetDialogWindowThread(nint window, nint processId);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindow")]
+    private static extern nint GetDialogWindowOwner(nint window, uint command);
+
+    [DllImport("user32.dll", EntryPoint = "GetDlgItem")]
+    private static extern nint GetDialogItem(nint dialog, int id);
+
+    [DllImport("user32.dll", EntryPoint = "EnumChildWindows")]
+    private static extern bool EnumDialogChildren(nint owner, StartupWindowCallback callback, nint state);
+
+    [DllImport("user32.dll", EntryPoint = "GetParent")]
+    private static extern nint GetDialogParent(nint window);
+
+    [DllImport("user32.dll", EntryPoint = "GetDlgCtrlID")]
+    private static extern int GetDialogControlId(nint window);
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    private static extern bool PostDialogCommand(nint window, uint message, nint action, nint control);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
+    private static extern nint SetDialogText(nint window, uint message, nint action, string text);
+}

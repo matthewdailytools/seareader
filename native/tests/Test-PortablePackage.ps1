@@ -3,7 +3,8 @@ param(
     [string]$Archive,
     [switch]$VerifyReaderTitlebar,
     [switch]$VerifyStartupSpread,
-    [switch]$VerifyMultilingual
+    [switch]$VerifyMultilingual,
+    [switch]$VerifyReadingData
 )
 
 $ErrorActionPreference = 'Stop'
@@ -137,6 +138,12 @@ console.log("PASS Bundled Node loaded Transformers and the native ONNX runtime."
 
     if ($VerifyReaderTitlebar) { Assert-ReaderProbe 'ReaderTitlebarSmoke' 'reader-titlebar.log' 'Reader title bar smoke' }
     if ($VerifyMultilingual) { Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-multilingual.log' 'Multilingual native reader smoke' 'multilingual-reader' }
+    if ($VerifyReadingData) {
+        $previousExchangeFixtures = $env:SEAREADER_MOBILE_EXCHANGE_FIXTURES
+        $env:SEAREADER_MOBILE_EXCHANGE_FIXTURES = Join-Path $PSScriptRoot 'FormatFeed/epub-exchange'
+        try { Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'library-reading-data.log' 'Library reading data dialogs smoke' 'library-reading-data' }
+        finally { $env:SEAREADER_MOBILE_EXCHANGE_FIXTURES = $previousExchangeFixtures }
+    }
     if ($VerifyStartupSpread) {
         Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-library-recent-focus.log' 'Library recent-order focus smoke' 'library-recent-focus'
         Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'library-transfer.log' 'Library subscriptions and downloads smoke' 'library-transfer'
