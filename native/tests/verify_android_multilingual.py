@@ -1,6 +1,7 @@
 """Run native multilingual reading tests on disposable Android emulators."""
 
 import argparse
+from contextlib import contextmanager
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base64
@@ -139,15 +140,21 @@ def install_split_apks(work, sdk, key, adb, bundletool, archive, *, replace=Fals
         raise RuntimeError(f"Installed split set differs for {key}")
 
 
+@contextmanager
 def emulator_port():
     for port in range(5580, 5680, 2):
-        with socket.socket() as console, socket.socket() as adb:
+        # Hold a separate loopback socket until the emulator stops. The console
+        # and adb sockets themselves must be released before the emulator starts.
+        with socket.socket() as reservation:
             try:
-                console.bind(("127.0.0.1", port))
-                adb.bind(("127.0.0.1", port + 1))
+                reservation.bind(("127.0.0.1", port + 10000))
+                with socket.socket() as console, socket.socket() as adb:
+                    console.bind(("127.0.0.1", port))
+                    adb.bind(("127.0.0.1", port + 1))
             except OSError:
                 continue
-            return port
+            yield port
+            return
     raise RuntimeError("No emulator port pair is available")
 
 
@@ -1384,10 +1391,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
     config.write_text(re.sub(r"^disk.dataPartition.size\s*=.*$", "disk.dataPartition.size=2G",
                              config.read_text(), flags=re.MULTILINE))
 
-    port = emulator_port()
-    adb = [str(sdk / "platform-tools/adb"), "-s", f"emulator-{port}"]
     log = work / f"{key}-emulator.log"
-    with log.open("w") as output:
+    with emulator_port() as port, log.open("w") as output:
+        adb = [str(sdk / "platform-tools/adb"), "-s", f"emulator-{port}"]
         emulator = subprocess.Popen([str(sdk / "emulator/emulator"), "-avd", name, "-port", str(port),
                                      "-no-window", "-no-audio", "-no-snapshot", "-gpu", "swiftshader_indirect"],
                                     env=env, stdout=output, stderr=subprocess.STDOUT)
