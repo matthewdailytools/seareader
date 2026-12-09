@@ -2709,3 +2709,9 @@ iPhone 三份样书分别恢复第 16／16、16／16、20／20 页。iPad 分别
 Android 14 Pixel Tablet 隔离模拟器安装 Release APK `0c796e7000d00f01e0294eb1c46b2a99f77a3a3341e9c6dc4f1b092df48a1e95` 的本地测试签名副本。用日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 和繁体 Big5 TXT，从宽屏停靠目录进入第二章，保持目录停靠后通过系统最近任务与「设置」并排。窗口从 2560 px 缩到 1270 px 时，改用临时目录，找到同一章节，关闭目录后仍读到第二章开篇。恢复 2560 px 后，通过重新可见的「关闭目录」按钮关闭已恢复的停靠目录，再核对原文。日文样书额外比对原书第 23 页的可见段落编号。完整复跑 4／4。
 
 首轮日文样书在进入分屏前仍显示「正在分页」，辅助功能树未出现开篇，未进入目录验证。独立模拟器的完整复跑通过。复跑命令为 `python3 -B native/tests/verify_android_multilingual.py --device tablet --system-split-only --apk <当前未签名 APK>`。临时模拟器、样书与签名已清理。实体平板待验收。
+
+### RD-02／RD-03 iPad 停靠目录随系统分屏恢复（2026-12-09）
+
+iPad Pro 11 英寸 M4 使用当前 Release，模拟器可执行文件 SHA-256 为 `7080c8d5ba3786d847ebf07a69eec637d8abd666cb7bcc61fb3fe142df023c22`。iPadOS 18.1 与 26.4 各通过系统文件导入 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB，入库哈希逐本匹配。用停靠目录进入第二章，确认目录中章节选中，再与 Safari 系统分屏。18.1 的宽度为 834→504→834 pt，26.4 为 834→412→834 pt。
+
+收窄时先核对章节及可见正文，再打开临时目录，确认同一章仍为选中项并从目录返回正文。恢复全宽后，停靠目录重新出现，原章节仍为选中项。关闭目录后核对同一开篇原文。两代系统合计 8／8。26.4 首轮点按目录时窗口尚未响应，测试增加了目录面板出现检查，并在面板尚未出现时再次点按；生产代码未改动。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --system-split-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。模拟器、样书及测试结果包已清理，实体 iPad 待验收。

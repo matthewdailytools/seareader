@@ -455,8 +455,12 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         return
     if mode == "system-split":
         passed = re.findall(r"^APPLE_MULTILINGUAL_SPLIT_PASS (\S+) width=\d+/\d+/\d+$", output, re.MULTILINE)
-        if sorted(passed) != sorted(sample.name for sample in samples):
+        expected = sorted(sample.name for sample in samples)
+        if sorted(passed) != expected:
             raise RuntimeError(f"{label} did not preserve all chapter anchors during system Split View")
+        docked = re.findall(r"^APPLE_MULTILINGUAL_DOCKED_SPLIT_PASS (\S+)$", output, re.MULTILINE)
+        if sorted(docked) != expected:
+            raise RuntimeError(f"{label} did not restore the selected docked directory for every split sample")
         return
     if mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "txt-default"):
         if "APPLE_MULTILINGUAL_STORED_EPUB_FLOW_PASS" not in output:

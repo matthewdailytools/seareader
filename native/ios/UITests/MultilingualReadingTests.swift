@@ -1247,7 +1247,20 @@ final class MultilingualReadingTests: XCTestCase {
                                              timeout: 20), .completed)
             }
 
+            let closeDirectory = app.buttons["关闭目录"].firstMatch
+            let contents = app.buttons["目录"].firstMatch
+            let currentChapter = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", chapter)).firstMatch
+            func waitForSelectedChapter() {
+                let selected = NSPredicate { _, _ in currentChapter.exists && currentChapter.isSelected }
+                XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: nil)],
+                                             timeout: 15), .completed, app.debugDescription)
+            }
+
             waitForMarker(marker)
+            if !contents.exists { tap(app.buttons["阅读工具"].firstMatch) }
+            tap(contents)
+            XCTAssertTrue(closeDirectory.waitForExistence(timeout: 15))
+            waitForSelectedChapter()
             let safariIcon = home.icons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Safari")).firstMatch
             if #available(iOS 26, *) {
                 let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
@@ -1282,6 +1295,18 @@ final class MultilingualReadingTests: XCTestCase {
             // A TXT heading can be the last line of the narrower page. Match the body, not the folio.
             if filename.hasSuffix(".txt") { waitForMarker(chapter, textViewOnly: true) }
             else { waitForMarker(marker) }
+            XCTAssertFalse(closeDirectory.exists)
+            if !contents.exists { tap(app.buttons["阅读工具"].firstMatch) }
+            tap(contents)
+            let directoryPanel = app.navigationBars["目录"].firstMatch
+            if !directoryPanel.waitForExistence(timeout: 3) {
+                // The first tap can activate the reader's window after tiling with Safari.
+                contents.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            XCTAssertTrue(directoryPanel.waitForExistence(timeout: 10), app.debugDescription)
+            waitForSelectedChapter()
+            tap(currentChapter)
+            _ = waitForStatus { $0.contains(chapter) && totalPages($0) != nil }
             if #available(iOS 26, *) {
                 let zoom = NSPredicate(format: "label IN %@", ["Zoom", "缩放", "Full Screen", "全屏幕", "全屏"])
                 app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
@@ -1299,7 +1324,11 @@ final class MultilingualReadingTests: XCTestCase {
             waitForWidth { abs($0 - width) < 2 }
             _ = waitForStatus { $0.contains(chapter) && totalPages($0) != nil }
             if #available(iOS 26, *) { XCTAssertTrue(progress.isHittable) }
+            XCTAssertTrue(closeDirectory.waitForExistence(timeout: 15))
+            waitForSelectedChapter()
+            tap(closeDirectory)
             waitForMarker(marker)
+            print("APPLE_MULTILINGUAL_DOCKED_SPLIT_PASS \(filename)")
             print("APPLE_MULTILINGUAL_SPLIT_PASS \(filename) width=\(Int(width))/\(Int(splitWidth))/\(Int(app.frame.width))")
         }
 
