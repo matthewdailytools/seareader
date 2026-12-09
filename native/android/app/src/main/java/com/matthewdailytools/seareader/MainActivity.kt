@@ -1138,7 +1138,8 @@ class MainActivity : Activity() {
         val rect = Rect()
         if (!view.getLocalVisibleRect(rect)) return false
         val origin = IntArray(2).also(view::getLocationOnScreen)
-        rect.offset(origin[0], origin[1])
+        // The local rectangle includes scroll offsets, while raw touches use screen coordinates.
+        rect.offset(origin[0] - view.scrollX, origin[1] - view.scrollY)
         rect.inset(horizontalInset, 0)
         return rect.contains(event.rawX.toInt(), event.rawY.toInt())
     }

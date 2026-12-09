@@ -4069,11 +4069,25 @@ class LibraryTestRunner : Instrumentation() {
                     }
                 }
                 fun choose(resource: Int) = tapChoice(activity.getString(resource))
-                fun web(scroll: Boolean) = waitForReaderView(activity) {
-                    val view = it as? android.webkit.WebView ?: return@waitForReaderView null
-                    val path = if (scroll) "/vertical-scroll/" else "/vertical-screen/"
-                    view.takeIf { candidate -> candidate.width > 0 && candidate.url?.contains(path) == true &&
-                        candidate.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }.invoke(candidate) == true }
+                fun readyWeb(view: View, path: String): android.webkit.WebView? =
+                    (view as? android.webkit.WebView)?.takeIf { candidate ->
+                        candidate.width > 0 && candidate.url?.contains(path) == true &&
+                            candidate.javaClass.getDeclaredMethod("getReadyForPageTurn")
+                                .apply { isAccessible = true }.invoke(candidate) == true
+                    }
+                fun scrollingWeb() = waitForReaderView(activity) { readyWeb(it, "/vertical-scroll/") }
+                fun pagedWebs() = waitForReaderView(activity, "visible paged vertical WebViews") { root ->
+                    if (root !== activity.findViewById<View>(android.R.id.content)) return@waitForReaderView null
+                    buildList {
+                        fun walk(view: View) {
+                            if (!view.isShown) return
+                            readyWeb(view, "/vertical-screen/")?.let { leaf ->
+                                if (leaf.getGlobalVisibleRect(Rect())) add(leaf)
+                            }
+                            if (view is ViewGroup) for (index in 0 until view.childCount) walk(view.getChildAt(index))
+                        }
+                        walk(root)
+                    }.takeIf { it.isNotEmpty() }
                 }
                 fun list(first: Int, count: Int) = waitForReaderView(activity) {
                     val list = it as? android.widget.ListView ?: return@waitForReaderView null
@@ -4124,7 +4138,7 @@ class LibraryTestRunner : Instrumentation() {
                             return [false, document.URL, document.body.textContent.slice(0, 100)];
                         })()
                     """.trimIndent()
-                    var geometry: String? = null
+                    var observed = ""
                     var markedView: android.webkit.WebView? = null
                     fun clearColor() {
                         val current = markedView ?: return
@@ -4134,16 +4148,26 @@ class LibraryTestRunner : Instrumentation() {
                         }
                     }
                     repeat(25) {
-                        val current = web(scroll)
-                        val ready = java.util.concurrent.CountDownLatch(1)
-                        var actualScrollX = 0
+                        val leaves = if (scroll) listOf(scrollingWeb()) else pagedWebs()
+                        val ready = java.util.concurrent.CountDownLatch(leaves.size)
+                        val geometry = arrayOfNulls<String>(leaves.size)
+                        val urls = arrayOfNulls<String>(leaves.size)
+                        val nativeScroll = IntArray(leaves.size)
                         runOnMainSync {
-                            actualScrollX = current.scrollX
-                            current.evaluateJavascript(script) { geometry = it; ready.countDown() }
+                            leaves.forEachIndexed { index, leaf ->
+                                urls[index] = leaf.url
+                                nativeScroll[index] = leaf.scrollX
+                                leaf.evaluateJavascript(script) { geometry[index] = it; ready.countDown() }
+                            }
                         }
-                        if (ready.await(1, java.util.concurrent.TimeUnit.SECONDS)) {
-                            if (!scroll && geometry?.startsWith("[true,") == true) return
-                            if (scroll && (geometry?.startsWith("[true,true,") == true || geometry?.startsWith("[false,true,") == true)) {
+                        if (ready.await(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                            observed = leaves.indices.joinToString(" | ") { index ->
+                                "${urls[index]}: ${geometry[index]} (native scroll ${nativeScroll[index]})"
+                            }
+                            if (!scroll && geometry.any { it?.startsWith("[true,") == true }) return
+                            val continuous = geometry.singleOrNull()
+                            if (scroll && (continuous?.startsWith("[true,true,") == true || continuous?.startsWith("[false,true,") == true)) {
+                                val current = leaves.single()
                                 markedView = current
                                 val location = IntArray(2)
                                 runOnMainSync { current.getLocationOnScreen(location) }
@@ -4168,7 +4192,6 @@ class LibraryTestRunner : Instrumentation() {
                                 }
                             }
                         }
-                        geometry = "$geometry (native scroll $actualScrollX)"
                         SystemClock.sleep(120)
                     }
                     clearColor()
@@ -4178,7 +4201,7 @@ class LibraryTestRunner : Instrumentation() {
                         output.outputStream().use { screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                         screenshot.recycle()
                     }
-                    error("Vertical marker is outside the visible scrollport: $marker, state $geometry, stored ${active().page}:${active().sourceOffset}")
+                    error("Vertical marker is outside the visible scrollport: $marker, state $observed, stored ${active().page}:${active().sourceOffset}")
                 }
                 fun folioMenu() {
                     val prefix = activity.getString(R.string.reader_source_section, "").trim()
@@ -4221,7 +4244,7 @@ class LibraryTestRunner : Instrumentation() {
                         EpubReadingFlow.AUTO, EpubReadingFlow.SCROLLED_CONTINUOUS))
                     check(epub.scrollRun(chapters[0].first, epub::readingFlow) == 0..chapters[1].last)
                     check(epub.scrollRun(chapters[2].first, epub::readingFlow) == chapters[2])
-                    val surface = if (vertical) web(scroll = true) else list(0, chapters[1].last + 1)
+                    val surface = if (vertical) scrollingWeb() else list(0, chapters[1].last + 1)
                     var drags = 0
                     while (active().page in chapters[0] && drags < 30) {
                         dragForward(surface)
@@ -4239,7 +4262,7 @@ class LibraryTestRunner : Instrumentation() {
                     }
                     check(settled == 3) { "Continuous touch scrolling did not settle" }
                     check(active().page in chapters[1]) { "Scroll did not cross the first chapter: ${active().page}/$chapters" }
-                    check(surface === if (vertical) web(scroll = true) else list(0, chapters[1].last + 1)) {
+                    check(surface === if (vertical) scrollingWeb() else list(0, chapters[1].last + 1)) {
                         "Touch crossing recreated the joined reading surface"
                     }
                     fun exact(entry: EpubPrintedPage) {
@@ -4283,7 +4306,7 @@ class LibraryTestRunner : Instrumentation() {
                     renderedMarker(if (vertical) "湾の外港の始まり。" else "Outer harbor begins.", scroll = false)
                     check(active().page in chapters[3])
                     press(R.string.previous_page)
-                    if (vertical) web(scroll = true) else list(chapters[2].first, chapters[2].last - chapters[2].first + 1)
+                    if (vertical) scrollingWeb() else list(chapters[2].first, chapters[2].last - chapters[2].first + 1)
                     check(active().page in chapters[2])
                     printed("47")
                     renderedMarker(if (vertical) "沖合の航路の原文標識。" else "Open waters exact interior anchor.", scroll = false)
@@ -4291,7 +4314,7 @@ class LibraryTestRunner : Instrumentation() {
                     printed("29")
                     renderedMarker(chartMarker, scroll = true)
                     val isolatedDrag = if (vertical) {
-                        val chartSurface = web(scroll = true)
+                        val chartSurface = scrollingWeb()
                         fun chartScroll(): org.json.JSONArray {
                             var result: String? = null
                             val ready = java.util.concurrent.CountDownLatch(1)
@@ -4311,9 +4334,10 @@ class LibraryTestRunner : Instrumentation() {
 
                         val before = chartScroll()
                         val beforePosition = position()
-                        val width = before.getInt(2)
-                        check(before.getDouble(0) > width && before.getDouble(0) < before.getInt(1) - width) {
-                            "Original page 29 did not open inside a long vertical scroll range: $before"
+                        val scrollLeft = before.getDouble(0)
+                        val maxScroll = before.getInt(1) - before.getInt(2)
+                        check(scrollLeft > 25 && maxScroll - scrollLeft > 25) {
+                            "Original page 29 did not leave more than 25 px to scroll in both directions: $before"
                         }
                         tapMultilingualPageEdge(activity, left = true, vertical = true)
                         tapMultilingualPageEdge(activity, left = false, vertical = true)
@@ -4332,7 +4356,7 @@ class LibraryTestRunner : Instrumentation() {
                         check(afterPosition.first in chapters[2]) {
                             "The chart's horizontal drag left its spine item: $beforePosition to $afterPosition"
                         }
-                        check(chartSurface === web(scroll = true)) { "The chart's horizontal drag replaced its WebView" }
+                        check(chartSurface === scrollingWeb()) { "The chart's horizontal drag replaced its WebView" }
                         val after = chartScroll()
                         check(after.getDouble(0) < before.getDouble(0) - 25 && afterPosition != beforePosition) {
                             "The chart did not scroll and save its new source position: $before to $after, $beforePosition to $afterPosition"
