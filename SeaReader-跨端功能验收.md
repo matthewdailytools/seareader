@@ -2915,6 +2915,8 @@ AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Andro
 
 用当前 Release APK `8ef09f44…` 在 Android 15 Pixel 6 ARM64 隔离模拟器实测取证。分别对日文 TXT 和日文竖排 EPUB 将临时清单里的预期末句改为不存在的文字，触发真实等待超时。两轮均在退出模拟器前保存 PNG 和可解析 XML，XML 均显示第 14／14 页，EPUB 的 XML 还包含实际末句「日本語の読み終わり。」。EPUB 过程中出现一次 UIAutomator 空根节点，后续抓取读到正文。这两次超时由测试注入，首轮 16 KB 分包的持续缺失原因仍待确认。证据与样书均放在单次临时目录，验完后已清理。
 
+开启取证后，用原始样书和同一 AAB 在 16 KB Android 15 Pixel 6 上再跑，前九份通过。第十份日文竖排 EPUB 再次停在跳到第 14／14 页后的正文检查。截图清楚显示「日本語の読み終わり。」和上方几列竖排正文，最近一次 XML 只暴露页码、第二章及工具栏，正文区域的两个 WebView 及其子节点均无文字。两份阿拉伯文样书在这轮尚未执行。本次证据将问题定位到 WebView 正文的辅助功能暴露，具体触发机制仍待确认。仅保留这一次自然失败的 PNG 和 XML，存于本地 `release/android/diagnostics/cold16k.acVBudlY/`，其余测试文件已自动清理。
+
 <a id="iphone-final-multilingual"></a>
 
 ### FMT-01／FMT-02 iPhone 当前书架构建的多语言续读（2026-12-09）
