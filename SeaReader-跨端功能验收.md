@@ -75,12 +75,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-series-overview-restore) · [Android 构建与校验](#android-ocr-find-invalidation)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-selection-note-retry) · [Android 构建与校验](#android-ocr-find-invalidation)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `04d5470b0248` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `7378dbc597fb` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `5f3cbc73287b` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `93b6adbbfa0a` |
 | Android 直接安装候选 | `release/android/82c4b659e356-8c54a723f786/SeaReader-Android-unsigned.apk` | `82c4b659e356` |
 | Android 分发候选 | `release/android/82c4b659e356-8c54a723f786/SeaReader-Android-unsigned.aab` | `8c54a723f786` |
 
@@ -3373,6 +3373,16 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 在已发布 APK `6c1f6601684e…
 两端使用同一生产源码，iPhone Release 模拟器可执行文件 SHA-256 为 `96ea764a1346edff8fe677b828c093cf575671f7dda48f29ed7cc2d8757da1ac`，iPad 为 `994e0489ff6a690abf4350a66d085719ca4c5f2d0cff45914e6e3ac810312d34`。可用 `python3 -B native/tests/verify_apple_multilingual.py --series-overview-only --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 复跑。临时 EPUB、报告和隔离设备已清理。
 
 用 `native/ios/build-ios.sh` 打包同一修订。未签名 IPA SHA-256 为 `04d5470b024812117e96dc7f3ac45332c5c93dfe594def8920398d9502d9ab1f`，应用 ZIP 为 `7378dbc597fba4663c5df8e21404e1cb30b934d6bf7c1e5076b74cab440eb526`。主应用和分享扩展均为 arm64，最低 iOS 18.0。两包 18 个对应文件逐字节一致，10 种文档类型与三套本地化通过打包检查。
+
+<a id="apple-selection-note-retry"></a>
+
+### RD-04 iPhone 与 iPad 的 TXT／流式 EPUB 高亮笔记保存重试（2026-12-10）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器各测试 TXT 和流式 EPUB。逐本打开已有高亮笔记并修改，再将书库索引路径暂时设为无法写入的非空目录。旧 Release 可执行文件 `2ad69ac600d16062b9b27562f4deb175d8458fa24a1478e024c299ce52576ca2` 四次均关闭原生编辑器，导致草稿丢失。
+
+修订版 Release 可执行文件 `8e30c8a31622d183093dcbd557c795bba268d3d75ce283f36190ebab8695d39a` 在同两种设备通过 **4／4**。写入失败时，原编辑器显示本地化错误，保留编辑中的完整草稿。书库原索引中的笔记和标注 UUID、章节、偏移、引文保持一致。移除阻断后，在同一表单直接重试并保存，终止应用再启动仍可从原高亮读回新笔记。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --selection-note-retry-only` 复跑。四台隔离模拟器、样书、报告与构建目录均已清理。
+
+`native/ios/build-ios.sh` 用同一源码发布未签名设备候选。IPA SHA-256 为 `5f3cbc73287bad587480da241fc847d9b7a6d407484760e6be8901f815624538`，应用 ZIP 为 `93b6adbbfa0a3c7a06042699342820a3a434eaddd065c5ceea59f28b7e1cbbb4`。主应用和分享扩展均为 arm64、最低 iOS 18.0，两包中的 18 个应用文件逐字节一致。10 种文档类型及三套本地化通过检查，临时发布目录已清理。
 
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 

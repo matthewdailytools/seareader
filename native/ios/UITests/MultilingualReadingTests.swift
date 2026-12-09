@@ -288,6 +288,114 @@ final class MultilingualReadingTests: XCTestCase {
         }
     }
 
+    func testTXTSelectionNoteRetry() throws {
+        try verifySelectionNoteRetry(title: "en", format: "TXT")
+    }
+
+    func testEPUBSelectionNoteRetry() throws {
+        try verifySelectionNoteRetry(title: "Harbor Reading Log", format: "EPUB")
+    }
+
+    private func verifySelectionNoteRetry(title: String, format: String) throws {
+        continueAfterFailure = false
+        struct Highlight: Decodable, Equatable {
+            let id: UUID
+            let chapter: Int
+            let offset: Int
+            let quote: String
+            var note: String?
+        }
+        struct Snapshot: Decodable {
+            struct Book: Decodable {
+                let format: String
+                let highlights: [Highlight]
+            }
+            let books: [Book]
+        }
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        let files = FileManager.default
+        let save = app.buttons["Save Selection Note"].firstMatch
+
+        func tap(_ item: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(item.waitForExistence(timeout: 12), app.debugDescription, file: file, line: line)
+            if item.isHittable { item.tap() }
+            else { item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        }
+        func openNote() -> XCUIElement {
+            app.launch()
+            tap(app.buttons["Library"].firstMatch)
+            let match = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, format)
+            tap(app.buttons.matching(match).firstMatch)
+            XCTAssertTrue(app.buttons["Reading Progress"].firstMatch.waitForExistence(timeout: 15))
+            let annotations = app.buttons["Annotations"].firstMatch
+            if !annotations.exists { tap(app.buttons["Reading Tools"].firstMatch) }
+            tap(annotations)
+            let quote = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Chapter")).firstMatch
+            XCTAssertTrue(quote.waitForExistence(timeout: 10), app.debugDescription)
+            tap(app.buttons["Edit Note"].firstMatch)
+            XCTAssertTrue(save.waitForExistence(timeout: 10), app.debugDescription)
+            let multiline = app.textViews["Selection Note"].firstMatch
+            if multiline.exists { return multiline }
+            let field = app.textFields["Selection Note"].firstMatch
+            return field.exists ? field : app.textViews.firstMatch
+        }
+        func highlight(at url: URL) throws -> Highlight {
+            let snapshot = try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: url))
+            let book = try XCTUnwrap(snapshot.books.first { $0.format == format })
+            XCTAssertEqual(book.highlights.count, 1)
+            return try XCTUnwrap(book.highlights.first)
+        }
+
+        let editor = openNote()
+        let index = try requestShelfDirectory("selection-\(format.lowercased())").appendingPathComponent("library.json")
+        let backup = index.deletingLastPathComponent().appendingPathComponent("selection-note-test-backup.json")
+        let original = try highlight(at: index)
+        XCTAssertEqual(original.note, "Original \(format) note")
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(editor.value as? String, original.note)
+        tap(editor)
+        editor.typeText("X")
+        let draft = try XCTUnwrap(editor.value as? String)
+        XCTAssertTrue(draft.contains("X"))
+
+        try files.moveItem(at: index, to: backup)
+        var blocked = true
+        defer {
+            if blocked {
+                try? files.removeItem(at: index)
+                try? files.moveItem(at: backup, to: index)
+            }
+        }
+        try files.createDirectory(at: index, withIntermediateDirectories: false)
+        try Data([1]).write(to: index.appendingPathComponent("blocker"))
+        tap(save)
+        let error = app.staticTexts["Could not save the annotation."].firstMatch
+        let showedError = error.waitForExistence(timeout: 8)
+        let keptEditor = save.exists
+        let retainedDraft = keptEditor ? editor.value as? String : nil
+        let storedAfterFailure = try highlight(at: backup)
+
+        try files.removeItem(at: index)
+        try files.moveItem(at: backup, to: index)
+        blocked = false
+        XCTAssertTrue(keptEditor, "Failed \(format) note save dismissed the editor and lost its draft")
+        XCTAssertTrue(showedError, "Missing inline \(format) note save failure. \(app.debugDescription)")
+        XCTAssertEqual(retainedDraft, draft)
+        XCTAssertEqual(storedAfterFailure, original)
+
+        tap(save)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10), app.debugDescription)
+        var expected = original
+        expected.note = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertEqual(try highlight(at: index), expected)
+
+        app.terminate()
+        let reopened = openNote()
+        XCTAssertEqual(reopened.value as? String, expected.note)
+        print("APPLE_MULTILINGUAL_SELECTION_NOTE_RETRY_PASS \(format)")
+    }
+
     private func checkShelfGrid(accessibilitySize: Bool) {
         continueAfterFailure = false
         let app = XCUIApplication()

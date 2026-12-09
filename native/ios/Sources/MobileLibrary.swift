@@ -687,6 +687,17 @@ final class MobileLibrary: ObservableObject {
         try save(updated)
     }
 
+    func editTextHighlightNote(bookID: String, markID: UUID, note: String) throws {
+        guard let bookIndex = books.firstIndex(where: { $0.id == bookID }),
+              let markIndex = books[bookIndex].highlights?.firstIndex(where: { $0.id == markID }) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        var updated = books
+        updated[bookIndex].highlights?[markIndex].note = trimmed.isEmpty ? nil : trimmed
+        if updated != books { try save(updated) }
+    }
+
     func commitTextEncoding(original: MobileBook, replacement: MobileBook) throws {
         guard let index = books.firstIndex(where: { $0.id == original.id }), books[index] == original else {
             throw LibraryError.readingExchange("书籍数据已变化，请重新切换编码")

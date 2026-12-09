@@ -3417,14 +3417,8 @@ struct MobileReader: View {
                                         }
                                         NavigationLink {
                                             MobileTextNoteEditor(note: mark.note ?? "") { draft in
-                                                if let book = item.book {
-                                                    let note = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                                                    library.update(book.id) { record in
-                                                        if let index = record.highlights?.firstIndex(where: { $0.id == mark.id }) {
-                                                            record.highlights?[index].note = note.isEmpty ? nil : note
-                                                        }
-                                                    }
-                                                }
+                                                guard let book = item.book else { throw CocoaError(.fileNoSuchFile) }
+                                                try library.editTextHighlightNote(bookID: book.id, markID: mark.id, note: draft)
                                             }
                                         } label: {
                                             Image(systemName: "square.and.pencil")

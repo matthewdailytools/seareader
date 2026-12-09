@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,7 +45,9 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
                     sim("ui", appearance_device, "appearance", style)
                     if sim("ui", appearance_device, "appearance") != style:
                         raise RuntimeError(f"{label} did not switch the system appearance to {style}")
-                if shelf_exchange and (request := re.fullmatch(r"APPLE_MULTILINGUAL_REQUEST_SHELF (zh-Hans|en|ja|files)\s*", line)):
+                if shelf_exchange and (request := re.fullmatch(
+                    r"APPLE_MULTILINGUAL_REQUEST_SHELF (zh-Hans|en|ja|files|selection-txt|selection-epub)\s*", line
+                )):
                     device, directory = shelf_exchange
                     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
                     response = directory / f"{request[1]}.txt"
@@ -153,7 +156,7 @@ def import_samples(device, app, samples):
     sim("terminate", device, BUNDLE_ID)
 
 
-def prepare_shelf_fixtures(device, label, app, samples):
+def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False):
     # Keep tests of the loaded library independent of the simulator's file-delivery service.
     sim("install", device, str(app))
     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
@@ -167,9 +170,13 @@ def prepare_shelf_fixtures(device, label, app, samples):
         shutil.copyfile(source, destination)
         if hashlib.sha256(destination.read_bytes()).hexdigest() != digest:
             raise RuntimeError(f"Prepared fixture bytes differ for {source.name}")
-        books.append({"id": digest, "filename": destination.name,
-                      "title": titles[source.stem] if source.suffix == ".epub" else source.stem,
-                      "author": "", "format": source.suffix[1:].upper(), "imported": 0, "favorite": False})
+        book = {"id": digest, "filename": destination.name,
+                "title": titles[source.stem] if source.suffix == ".epub" else source.stem,
+                "author": "", "format": source.suffix[1:].upper(), "imported": 0, "favorite": False}
+        if selection_notes:
+            book["highlights"] = [{"id": str(uuid.uuid4()), "chapter": 0, "offset": 0, "quote": "Chapter",
+                                   "note": f"Original {book['format']} note"}]
+        books.append(book)
     with (shelf / "library.json").open("x", encoding="utf-8") as index:
         json.dump({"books": books, "collections": []}, index, ensure_ascii=False)
     print(f"{label} prepared {len(samples)} shelf fixtures with matching SHA-256", flush=True)
@@ -588,8 +595,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_shelf_drop_files(device, app, samples)
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
-    elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll"):
-        prepare_shelf_fixtures(device, label, app, samples)
+    elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry"):
+        prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
     else:
         import_samples(device, app, samples)
         print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
@@ -610,7 +617,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book["epubReadingLayout"] = "连续滚动"
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     shelf_exchange = None
-    if mode in ("book-details", "batch-shelf"):
+    if mode in ("book-details", "batch-shelf", "selection-note-retry"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -621,7 +628,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if mode in ("directory-scroll", "shelf-drop", "series-overview"):
+    if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -667,6 +674,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     for test in ("testPrepareReadingForInPlaceUpdate", "testRestoreReadingAfterInPlaceUpdate", "testSystemFilesBatchImport"):
         command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
+    for format_name in ("TXT", "EPUB"):
+        command.append(f"-{'only' if mode == 'selection-note-retry' else 'skip'}-testing:"
+                       f"SeaReaderMultilingualUITests/MultilingualReadingTests/test{format_name}SelectionNoteRetry")
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
@@ -698,6 +708,11 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         languages = re.findall(r"^APPLE_MULTILINGUAL_BOOK_DETAILS_RETRY_PASS (\S+)$", output, re.MULTILINE)
         if languages != ["zh-Hans", "en", "ja"]:
             raise RuntimeError(f"{label} did not verify saving book details in all three interface languages")
+        return
+    if mode == "selection-note-retry":
+        formats = re.findall(r"^APPLE_MULTILINGUAL_SELECTION_NOTE_RETRY_PASS (\w+)$", output, re.MULTILINE)
+        if sorted(formats) != ["EPUB", "TXT"]:
+            raise RuntimeError(f"{label} did not retain and retry both native text selection-note drafts")
         return
     if mode == "hardware-keyboard":
         if "APPLE_MULTILINGUAL_HARDWARE_KEYBOARD_PASS" not in output:
@@ -920,6 +935,8 @@ def main():
                        help="Drag typed book attachments into the native shelf from disposable sources")
     modes.add_argument("--series-overview-only", dest="mode", action="store_const", const="series-overview",
                        help="Restore a filtered series viewport after normal and cold reading return")
+    modes.add_argument("--selection-note-retry-only", dest="mode", action="store_const", const="selection-note-retry",
+                       help="Retry a selection-note edit after an actual library index write failure")
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
@@ -967,6 +984,8 @@ def main():
             samples = prepare_shelf_drop_sources(ios)
         if args.mode == "series-overview":
             samples = [fixtures / "en.epub"]
+        if args.mode == "selection-note-retry":
+            samples = [fixtures / "en.txt", fixtures / "en.epub"]
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
         if args.mode == "large-txt-import":
