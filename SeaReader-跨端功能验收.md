@@ -3032,6 +3032,8 @@ iPhone 与 iPad 的 18.1 Release 模拟器各通过 22 项书源和下载队列 
 
 在一个隔离的 Android 15 Pixel 6 上，用同一个原生仪器测试比较旧版 `60625f8c…` 与修复版 `b10c8fe4…` Release APK。两版分别通过真实本地 HTTP 获取 OPDS 目录两次，第二次在当前视口上方新增九个同名条目。旧版可见条目从第 20–28 卷变为第 11–20 卷，第 20 卷由 y=390 移到 y=2016。修复版按条目标题与链接识别同名书目，刷新后仍显示第 20–28 卷，九个条目的像素坐标逐一一致。刷新后的地址沿用本次请求解析出的地址。
 
+Android 14 Pixel Tablet 安装同一发布 APK，使用宽屏布局另测两次真实 OPDS 请求。新增九个同名条目后，目录仍显示第 18–26 卷，九行顶边保持在 180、322、464、606、748、890、1032、1174 和 1316 px。仪器测试定位包含书目操作的滚动区，并以 0 退出。
+
 用 `python3 -B native/tests/verify_android_multilingual.py --device phone --catalog-refresh-position-only` 复验。临时构建、测试签名、HTTP 夹具和隔离模拟器均已清除。
 
 从 `05914c61` 的生产源码重建未签名候选包，Release lint、归档完整性及 APK 的 16 KB ZIP 对齐检查通过。发布 APK SHA-256 为 `b10c8fe48ccac8bec8c681ea44a4777588ea11fc07241d7bbdbfe38c982f8e45`，与专项实测 APK 字节一致。AAB 为 `ac9ae9d22ea7acebf0c214b9a4cd118cefc14ee2fff71af79fb1be5b2c1816b8`。

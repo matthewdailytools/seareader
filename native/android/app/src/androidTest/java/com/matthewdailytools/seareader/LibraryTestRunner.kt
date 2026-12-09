@@ -610,7 +610,11 @@ class LibraryTestRunner : Instrumentation() {
                     (view as? TextView)?.takeIf { it.text.toString() == label && !it.isClickable }
                 }
                 return waitForReaderView(owner, "native OPDS scroll view") { view ->
-                    (view as? ScrollView)?.takeIf { it.height > 0 }
+                    val scroll = view as? ScrollView ?: return@waitForReaderView null
+                    val list = scroll.getChildAt(0) as? ViewGroup ?: return@waitForReaderView null
+                    scroll.takeIf { it.height > 0 && (0 until list.childCount).any { index ->
+                        (list.getChildAt(index) as? Button)?.text?.let(rowName::matches) == true
+                    } }
                 }
             }
 
