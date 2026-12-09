@@ -173,6 +173,16 @@ def prepare_shelf_fixtures(device, label, app, samples):
     print(f"{label} prepared {len(samples)} shelf fixtures with matching SHA-256", flush=True)
 
 
+def directory_scroll_fixture(samples):
+    source = samples / "directory-viewport.txt"
+    source.write_text("\n\n".join(
+        f"Chapter {chapter}: Harbor reference {chapter}\n\nUnique harbor marker {chapter}. "
+        + "The harbor chart marks the safe approach at daybreak. " * 8
+        for chapter in range(1, 53)
+    ), encoding="utf-8")
+    return source
+
+
 def import_samples_from_files(device, label, app, test_plan, samples, work):
     sim("install", device, str(app))
     sim("install", device, str(work / "ExchangeFixtures.app"))
@@ -481,7 +491,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     shared_exchange = mode is not None and mode.startswith("shared-exchange")
     if shared_exchange:
         sim("install", device, str(app))
-    elif mode in ("progress-scrubber", "batch-shelf"):
+    elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll"):
         prepare_shelf_fixtures(device, label, app, samples)
     else:
         import_samples(device, app, samples)
@@ -514,6 +524,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
+    if mode == "directory-scroll":
+        command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
         if mode == "shelf-layout":
@@ -525,6 +537,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
     for specialty, test in {
         "directory": "testPrintedDirectoryJumpsToBody",
+        "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
         "big5": "testBig5ManualEncodingSurvivesColdReopen",
         "direction": "testReadingPageEdges",
         "study-cards": "testEPUBStudyCardsAcrossLayouts",
@@ -558,6 +571,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "directory-scroll":
+        if "APPLE_MULTILINGUAL_DIRECTORY_VIEWPORT_PASS" not in output:
+            raise RuntimeError(f"{label} did not complete the native directory viewport checks")
+        return
     if mode == "batch-shelf":
         if "APPLE_MULTILINGUAL_BATCH_SHELF_PASS" not in output:
             raise RuntimeError(f"{label} did not complete native batch organization")
@@ -782,6 +799,8 @@ def main():
                        help="Try the native page slider, cancel or jump, and return to the original page")
     modes.add_argument("--batch-shelf-only", dest="mode", action="store_const", const="batch-shelf",
                        help="Organize multiple books directly from the native shelf")
+    modes.add_argument("--directory-scroll-only", dest="mode", action="store_const", const="directory-scroll",
+                       help="Verify chapter selection and scroll context in the native reading directory")
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
@@ -823,6 +842,8 @@ def main():
             samples = [fixtures / "en.txt"]
         if args.mode == "batch-shelf":
             samples = [fixtures / name for name in ("en.txt", "ko.txt", "zh-hans.txt")]
+        if args.mode == "directory-scroll":
+            samples = [directory_scroll_fixture(fixtures)]
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
         if args.mode == "large-txt-import":

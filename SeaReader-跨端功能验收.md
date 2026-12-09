@@ -3337,3 +3337,9 @@ Release APK `0ef11b2de9a6010a953c98821a201eb067cf5f51cd1c75e9056afc3f1a6cd1c7` �
 未签名包位于 `release/android/0ef11b2de9a6-d524dbbc1a28/`。APK 和专项通过的构建逐字节一致，AAB SHA-256 为 `d524dbbc1a286416063cb2b419e52e1075b357b293bd30d35321196b76d042ca`。Release lint、SHA-256 清单、AAB 压缩校验及 APK 16 KB ZIP 对齐均通过。
 
 系列表头修订版 AAB `9d5a11e389d70496cdd5e07094026fdec9d75135278a417210850587c94b2f38` 另用 bundletool 1.17.2 安装到 Android 15 Pixel 6 ARM64 隔离模拟器，设备确认为真实 16,384 字节内存页。基础、ARM64 和 xxhdpi 三个分包的 16 KB ZIP 对齐与设备端 SHA-256 均校验通过。随后六语种流程中的 ADB 页码输入命令等待超过 30 秒，本轮完成分包安装校验，未完成冷启动样书验收。隔离 SDK、镜像、临时签名和设备已清理。
+
+### RD-02／RD-03 iPhone 与 iPad 阅读目录滚动恢复（2026-12-10）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 iOS／iPadOS 18.1 隔离模拟器使用同一份 52 章 TXT 样书。样书 SHA-256 为 `de04ac9285ab3b61844a2024ab8df526f7934b3e664e261c2357e9ff4b07514c`。改动前的 Release `db1423ca9059f1c5f27706f822a3a949ea972f3a3be4d5cfa01ded20a908f986` 两端均实际进入第 32 章并读到对应正文，重开目录后该章均不在可点击范围内。
+
+修订版以原生 SwiftUI 滚动容器恢复当前章节或最近浏览的目录条目。目录滑动和正文位置分别记录，目录内另有系统选中状态。Release `efbfb6c991b82c008f8f8ecc6693cafd838182273aebee3d5bf6e494c692d930` 在两端均通过当前章可见、手动浏览、关闭重开、正文位置和返回原位检查，**2／2**。iPhone 临时目录恢复手动浏览过的第 48 章。iPad 经横屏到竖屏切换恢复第 47 章。两端在目录浏览期间均保持第 32 章正文，返回原位后读回第 1 章。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --directory-scroll-only`。

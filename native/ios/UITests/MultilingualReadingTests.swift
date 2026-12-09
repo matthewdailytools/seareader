@@ -850,6 +850,112 @@ final class MultilingualReadingTests: XCTestCase {
         }
     }
 
+    func testReaderDirectoryRestoresScrolledChapterContext() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
+                               "-mobileReaderLayout", isPad ? "双页" : "单页"]
+        app.launch()
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 12), "Missing \(element)", file: file, line: line)
+            XCTAssertTrue(element.isHittable, "Offscreen \(element)", file: file, line: line)
+            element.tap()
+        }
+        func chapter(_ number: Int) -> XCUIElement {
+            app.buttons["Chapter \(number): Harbor reference \(number)"].firstMatch
+        }
+        func requireBody(_ number: Int) {
+            let source = "Unique harbor marker \(number)."
+            let matches = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", source, source)
+            XCTAssertTrue(app.textViews.matching(matches).firstMatch.waitForExistence(timeout: 16),
+                          "Reader body lost \(source)")
+        }
+
+        let contents = app.buttons["目录"].firstMatch
+        let closeDock = app.buttons["关闭目录"].firstMatch
+        let sheet = app.navigationBars["目录"].firstMatch
+        var list: XCUIElement {
+            let directory = app.scrollViews["reader-directory-scroll"].firstMatch
+            return directory.exists ? directory : app.collectionViews.firstMatch
+        }
+        func openDirectory() {
+            if !contents.waitForExistence(timeout: 3) { tap(app.buttons["阅读工具"].firstMatch) }
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in contents.isHittable }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
+            tap(contents)
+            XCTAssertTrue((isPad ? closeDock : sheet).waitForExistence(timeout: 12))
+            XCTAssertTrue(list.waitForExistence(timeout: 12))
+        }
+        func dismissDirectory() {
+            if isPad {
+                tap(closeDock)
+            } else {
+                for _ in 0..<2 where sheet.exists {
+                    let handle = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+                        .withOffset(CGVector(dx: 0, dy: -8))
+                    handle.press(forDuration: 0.05, thenDragTo: handle.withOffset(CGVector(dx: 0, dy: 300)))
+                }
+            }
+            let surface = isPad ? closeDock : sheet
+            let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !surface.exists }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 10), .completed)
+        }
+        func waitForRow(_ row: XCUIElement, _ message: String) {
+            let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in row.isHittable }, object: nil)
+            if XCTWaiter.wait(for: [visible], timeout: 8) != .completed {
+                let visibleTitles = list.buttons.allElementsBoundByIndex.filter(\.isHittable).map(\.label)
+                XCTFail("\(message); visible rows are \(visibleTitles)")
+            }
+        }
+
+        tap(app.buttons["书库"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                              "directory-viewport", "TXT")).firstMatch)
+        requireBody(1)
+        openDirectory()
+        let selected = chapter(32)
+        for _ in 0..<16 where !selected.isHittable { list.swipeUp(velocity: .slow) }
+        tap(selected)
+        if isPad { dismissDirectory() }
+        requireBody(32)
+        openDirectory()
+        waitForRow(selected, "Reopening the reading directory hid its selected chapter 32")
+        XCTAssertTrue(selected.isSelected)
+        let selectedTitle = selected.label
+
+        list.swipeUp(velocity: .slow)
+        list.swipeUp(velocity: .slow)
+        let midpoint = list.frame.midY
+        let visible = list.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Chapter "))
+            .allElementsBoundByIndex.filter(\.isHittable)
+        let browsed = visible.min { abs($0.frame.midY - midpoint) < abs($1.frame.midY - midpoint) }?.label ?? ""
+        XCTAssertFalse(browsed.isEmpty)
+        XCTAssertNotEqual(browsed, selectedTitle)
+        dismissDirectory()
+        requireBody(32)
+
+        if isPad {
+            let landscapeWidth = app.frame.width
+            XCUIDevice.shared.orientation = .portrait
+            let portrait = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                app.frame.width < landscapeWidth - 100
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [portrait], timeout: 12), .completed)
+            requireBody(32)
+        }
+        openDirectory()
+        waitForRow(app.buttons[browsed].firstMatch, "Reopening the reading directory lost \(browsed)")
+        dismissDirectory()
+        requireBody(32)
+        tap(app.buttons["返回原位"].firstMatch)
+        requireBody(1)
+        print("APPLE_MULTILINGUAL_DIRECTORY_VIEWPORT_PASS selected=32 browsed=\(browsed) returned=1")
+    }
+
     func testReadingDisplayPreferenceSurvivesRelaunch() {
         continueAfterFailure = false
         let app = XCUIApplication()

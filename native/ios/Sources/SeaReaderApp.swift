@@ -1802,6 +1802,7 @@ struct MobileReader: View {
     private let inlineLinkTapWindow: Duration = .milliseconds(350)
     @State private var pendingReaderTap: Task<Void, Never>?
     @State private var dockedContents = false
+    @State private var directoryBrowse: MobileDirectoryBrowseAnchor?
     @State private var panel: Panel?
     @State private var query = ""
     @State private var pdfSearchResult: (request: FindRequest, matches: MobilePDFSearch.Results)?
@@ -2784,22 +2785,7 @@ struct MobileReader: View {
             }
             .modifier(MobileWindowHeaderMargins(horizontalPadding: 14))
 
-            List {
-                if !document.glossary.isEmpty {
-                    Button("术语表", systemImage: "text.book.closed") { panel = .glossary }
-                }
-                if !document.contents.isEmpty {
-                    chapterRows(document: document, pages: pages, dismissPanel: false)
-                } else if hasAuthoredScrolling(document) {
-                    authoredChapterRows(document: document, pages: pages, dismissPanel: false)
-                } else if hasSettledPageNumbers(document) {
-                    pageRows(pages, dismissPanel: false)
-                } else {
-                    Text("正在计算页数…").foregroundStyle(.secondary)
-                }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
+            readingDirectory(document: document, pages: pages, docked: true)
         }
         .background(palette.accent.opacity(0.06))
         .accessibilityAction(.escape) {
@@ -2807,40 +2793,99 @@ struct MobileReader: View {
         }
     }
 
-    private func chapterRows(document: ReaderDocument, pages: MobilePages, dismissPanel: Bool) -> some View {
+    private func readingDirectory(document: ReaderDocument, pages: MobilePages, docked: Bool) -> some View {
+        let active: MobileDirectoryRowID?
+        if !document.contents.isEmpty {
+            active = currentDirectorySection(document: document, pages: pages)
+                .flatMap { document.contents.firstIndex(of: $0) }.map(MobileDirectoryRowID.contents)
+        } else if hasAuthoredScrolling(document) {
+            active = sourceAnchor.map { .chapter($0.chapter) }
+        } else {
+            active = hasSettledPageNumbers(document) ? .page(position) : nil
+        }
+        let appearance = MobileDirectoryRowStyle(docked: docked)
+        return MobileReadingDirectory(active: active, browse: $directoryBrowse, docked: docked) {
+            if !document.glossary.isEmpty {
+                if docked {
+                    Button("术语表", systemImage: "text.book.closed") { panel = .glossary }
+                        .buttonStyle(appearance)
+                } else {
+                    NavigationLink {
+                        MobileGlossary(entries: document.glossary, locate: locateGlossaryTerm)
+                    } label: {
+                        Label("术语表", systemImage: "text.book.closed")
+                    }
+                    .buttonStyle(appearance)
+                }
+            }
+            if !document.contents.isEmpty {
+                if docked {
+                    chapterRows(document: document, pages: pages, dismissPanel: false, directoryStyle: appearance)
+                } else {
+                    Section {
+                        chapterRows(document: document, pages: pages, dismissPanel: true, directoryStyle: appearance)
+                    } header: {
+                        Text("章节").font(.footnote).foregroundStyle(.secondary)
+                            .padding(.horizontal, 16).padding(.vertical, 8)
+                    }
+                }
+            } else if hasAuthoredScrolling(document) {
+                authoredChapterRows(document: document, pages: pages, dismissPanel: !docked, directoryStyle: appearance)
+            } else if hasSettledPageNumbers(document) {
+                pageRows(pages, dismissPanel: !docked, directoryStyle: appearance)
+            } else {
+                Text("正在计算页数…").foregroundStyle(.secondary)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+            }
+        }
+    }
+
+    private func currentDirectorySection(document: ReaderDocument, pages: MobilePages) -> ReaderContentsItem? {
         let selectedOutline = pdfDestination.flatMap { target -> ReaderContentsItem? in
             guard target.page == position, let point = target.outlinePoint else { return nil }
             return document.contents.first { $0.chapter == target.page && $0.pdfPoint == point }
         }
-        let active = selectedOutline ?? document.contents.first { section in
+        return selectedOutline ?? document.contents.first { section in
             sourceAnchor == ReadingPosition(chapter: section.chapter, offset: section.offset)
                 && pages.index(chapter: section.chapter, offset: section.offset) == position
         } ?? pages.currentSection(at: position, in: document, anchor: sourceAnchor)
-        return ForEach(document.contents.indices, id: \.self) { index in
+    }
+
+    private func chapterRows(document: ReaderDocument, pages: MobilePages, dismissPanel: Bool,
+                             directoryStyle: MobileDirectoryRowStyle? = nil) -> some View {
+        let active = currentDirectorySection(document: document, pages: pages)
+        return ForEach(document.contents.indices.lazy.map(MobileDirectoryRowID.contents), id: \.self) { row in
+            let index = row.index
             let section = document.contents[index]
             if let page = pages.index(chapter: section.chapter, offset: section.offset) {
                 directoryRow(title: section.title, page: page, current: section == active, dismissPanel: dismissPanel,
                              anchor: ReadingPosition(chapter: section.chapter, offset: section.offset), pdfPoint: section.pdfPoint)
                     .padding(.leading, CGFloat(min(section.depth, 5)) * 8)
+                    .directoryRowStyle(directoryStyle).id(row)
             }
         }
     }
 
-    private func pageRows(_ pages: MobilePages, dismissPanel: Bool) -> some View {
-        ForEach(pages.entries.indices, id: \.self) { index in
+    private func pageRows(_ pages: MobilePages, dismissPanel: Bool, directoryStyle: MobileDirectoryRowStyle? = nil) -> some View {
+        ForEach(pages.entries.indices.lazy.map(MobileDirectoryRowID.page), id: \.self) { row in
+            let index = row.index
             let entry = pages.entries[index]
             let pageLabel = String(localized: "第 \(index + 1) 页")
             let title = entry.title.isEmpty ? pageLabel : entry.title
             directoryRow(title: title, page: index, current: index == position, dismissPanel: dismissPanel,
                          detail: entry.title.isEmpty ? nil : pageLabel)
+                .directoryRowStyle(directoryStyle).id(row)
         }
     }
 
-    private func authoredChapterRows(document: ReaderDocument, pages: MobilePages, dismissPanel: Bool) -> some View {
-        ForEach(document.chapters.indices, id: \.self) { chapter in
+    private func authoredChapterRows(document: ReaderDocument, pages: MobilePages, dismissPanel: Bool,
+                                     directoryStyle: MobileDirectoryRowStyle? = nil) -> some View {
+        ForEach(document.chapters.indices.lazy.map(MobileDirectoryRowID.chapter), id: \.self) { row in
+            let chapter = row.index
             if let page = pages.index(chapter: chapter) {
                 directoryRow(title: document.chapters[chapter].title, page: page, current: sourceAnchor?.chapter == chapter,
                              dismissPanel: dismissPanel, anchor: ReadingPosition(chapter: chapter, offset: 0))
+                    .directoryRowStyle(directoryStyle).id(row)
             }
         }
     }
@@ -3469,7 +3514,14 @@ struct MobileReader: View {
                             ToolbarItem(placement: .cancellationAction) { Button("关闭") { panel = nil } }
                         }
                 }
-            case .contents, .progress, .find:
+            case .contents:
+                Group {
+                    if let document, let pages {
+                        readingDirectory(document: document, pages: pages, docked: false)
+                    }
+                }
+                .navigationTitle(LocalizedStringKey(value.rawValue))
+            case .progress, .find:
                 List {
                     if value == .find {
                         let request = findRequest
@@ -3504,13 +3556,6 @@ struct MobileReader: View {
                         }
                     }
                     if let document, let pages {
-                        if value == .contents && !document.glossary.isEmpty {
-                            NavigationLink {
-                                MobileGlossary(entries: document.glossary, locate: locateGlossaryTerm)
-                            } label: {
-                                Label("术语表", systemImage: "text.book.closed")
-                            }
-                        }
                         if value == .progress {
                             Section("页码") {
                                 let settled = hasSettledPageNumbers(document)
@@ -3669,15 +3714,13 @@ struct MobileReader: View {
                                     ProgressView("正在查找")
                                 }
                             }
-                        } else if value == .progress || document.contents.isEmpty {
+                        } else {
                             if hasAuthoredScrolling(document) {
                                 if document.contents.isEmpty {
                                     authoredChapterRows(document: document, pages: pages, dismissPanel: true)
                                 }
                             } else if hasSettledPageNumbers(document) {
                                 pageRows(pages, dismissPanel: true)
-                            } else if value == .contents {
-                                Text("正在计算页数…").foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -4754,6 +4797,90 @@ struct MobileReader: View {
         }
     }
 
+}
+
+private enum MobileDirectoryRowID: Hashable {
+    case contents(Int)
+    case chapter(Int)
+    case page(Int)
+
+    var index: Int {
+        switch self {
+        case .contents(let index), .chapter(let index), .page(let index): index
+        }
+    }
+}
+
+private struct MobileDirectoryBrowseAnchor: Equatable {
+    let active: MobileDirectoryRowID?
+    let center: MobileDirectoryRowID
+}
+
+private struct MobileDirectoryRowStyle: ButtonStyle {
+    let docked: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 16).padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(docked ? Color.clear : Color(uiColor: .secondarySystemGroupedBackground))
+            .overlay(alignment: .bottom) { Divider().padding(.leading, 16) }
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.65 : 1)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func directoryRowStyle(_ style: MobileDirectoryRowStyle?) -> some View {
+        if let style {
+            buttonStyle(style)
+        } else {
+            self
+        }
+    }
+}
+
+private struct MobileReadingDirectory<Rows: View>: View {
+    let active: MobileDirectoryRowID?
+    @Binding var browse: MobileDirectoryBrowseAnchor?
+    let docked: Bool
+    let rows: Rows
+    @State private var centered: MobileDirectoryRowID?
+
+    init(active: MobileDirectoryRowID?, browse: Binding<MobileDirectoryBrowseAnchor?>, docked: Bool,
+         @ViewBuilder rows: () -> Rows) {
+        self.active = active
+        _browse = browse
+        self.docked = docked
+        self.rows = rows()
+        _centered = State(initialValue: Self.target(active: active, browse: browse.wrappedValue))
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                rows
+            }
+            .scrollTargetLayout()
+            .padding(.horizontal, docked ? 0 : 20)
+        }
+        .background(docked ? Color.clear : Color(uiColor: .systemGroupedBackground))
+        .accessibilityIdentifier("reader-directory-scroll")
+        .scrollPosition(id: $centered, anchor: .center)
+        .onChange(of: active) { _, location in
+            centered = Self.target(active: location, browse: browse)
+        }
+        .onChange(of: centered) { _, row in
+            guard let row else { return }
+            let updated = MobileDirectoryBrowseAnchor(active: active, center: row)
+            if browse != updated { browse = updated }
+        }
+    }
+
+    private static func target(active: MobileDirectoryRowID?, browse: MobileDirectoryBrowseAnchor?) -> MobileDirectoryRowID? {
+        browse.flatMap { $0.active == active ? $0.center : nil } ?? active
+    }
 }
 
 struct MobilePublicationGeometry {
