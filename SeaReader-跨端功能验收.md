@@ -3401,3 +3401,9 @@ Android 15 Pixel 6 Google APIs 隔离模拟器另外安装同一发布 APK 的�
 原生阅读仪器通过六种语言的 TXT／EPUB **12／12**，逐本核对开篇、翻页、重新打开、末段和返回原文。繁体 Big5 TXT 手动切至 GB18030 后切回 Big5，仍恢复原文偏移 1712。日文 EPUB 核对右起竖排、注音、页缘与系统键翻页，以及旋转后的原文搜索和返回。阿拉伯文样书核对 RTL 混排、数字页码和搜索原位，EPUB 另通过真实注入的 RTL 滑动。短篇 Big5、GB18030、Big5-HKSCS、EUC-KR 和 Windows-1256 专项均通过。仪器结果码为 −1，进程退出码为 0。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle <AAB> --bundletool <bundletool 1.17.2>`。本轮在一次性测试副本将模拟器引导等待放宽至 360 秒，保留启动完成检查。测试签名、分包、样书、SDK 镜像和隔离设备均随运行清理。
+
+### FMT-01／FMT-02 Apple 原生 Release 的 26.4 六语种复验（2026-12-10）
+
+从源码 `0e604077` 的独立副本构建 Release。iPhone 16 Pro 的 iOS 26.4（23E244）隔离模拟器经文件 URL 导入六语种 TXT／EPUB，逐本核对 SHA-256。首个阿拉伯文 EPUB 的模拟器文件交接中断两次，重试后全部导入。实际安装可执行文件 SHA-256 为 `e12cf810c90e063955781391e28101457b9fb9b8c5c313ace951225ad5d03e4b`。
+
+iPhone 原生 XCUITest 逐本核对开篇、章节跳转、末段和结束进程后的续读，**12／12**。繁体 Big5 TXT 恢复第 16／16 页，日文竖排 EPUB 恢复第 16／16 页及原书第 23 页，阿拉伯文 TXT 与 EPUB 恢复第 20／20 页和第 16／16 页。英文 TXT 与 EPUB 另验证原生选字、高亮、重开、删除和再次重开，**2／2**。书库在标准及最大辅助字号各验证三套外观，**6／6**。iPhone 的原生验收已结束。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。
