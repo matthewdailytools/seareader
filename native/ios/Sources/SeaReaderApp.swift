@@ -3430,6 +3430,22 @@ struct MobileReader: View {
                                         Button("前往", action: goToPage).disabled(target == nil)
                                     }
                                 }
+                                if settled && !authoredScrolling && pages.entries.count > 1 {
+                                    let selectedPage = target ?? position + 1
+                                    Slider(value: Binding(get: { Double(selectedPage) }, set: { page in
+                                        pageDraft = String(Int(page.rounded()))
+                                    }), in: 1...Double(pages.entries.count), step: 1) {
+                                        Text("快速跳页")
+                                    } minimumValueLabel: {
+                                        Text(1, format: .number)
+                                    } maximumValueLabel: {
+                                        Text(pages.entries.count, format: .number)
+                                    }
+                                    .monospacedDigit()
+                                    .frame(minHeight: 44)
+                                    .accessibilityValue(Text("第 \(String(selectedPage)) 页，共 \(pages.entries.count) 页"))
+                                    .accessibilityIdentifier("reader-page-scrubber")
+                                }
                                 if !settled && (!authoredScrolling || verticalPaginationFailed) {
                                     Text(LocalizedStringKey(verticalPaginationFailed ? "暂时无法分页" : "正在计算页数…"))
                                         .font(.footnote).foregroundStyle(.secondary)

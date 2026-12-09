@@ -75,6 +75,7 @@
 "重新加载页面" = "Reload Page";
 "原书 %@" = "Original %@";
 "页码" = "Page Number";
+"快速跳页" = "Quick Page Jump";
 "请输入 1–%lld 之间的页码。" = "Enter a page from 1 to %lld.";
 "前往" = "Go";
 "原书页码" = "Original Page Labels";

@@ -151,6 +151,28 @@ def import_samples(device, app, samples):
     sim("terminate", device, BUNDLE_ID)
 
 
+def prepare_progress_shelf(device, label, app, samples):
+    # Keep page navigation testing independent of the simulator's file-delivery service.
+    sim("install", device, str(app))
+    shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+    shelf.mkdir(parents=True, exist_ok=True)
+    manifest = json.loads(samples[0].with_name("manifest.json").read_text())
+    titles = {sample["name"]: sample["title"] for sample in manifest}
+    books = []
+    for source in samples:
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        destination = shelf / (digest + source.suffix)
+        shutil.copyfile(source, destination)
+        if hashlib.sha256(destination.read_bytes()).hexdigest() != digest:
+            raise RuntimeError(f"Prepared fixture bytes differ for {source.name}")
+        books.append({"id": digest, "filename": destination.name,
+                      "title": titles[source.stem] if source.suffix == ".epub" else source.stem,
+                      "author": "", "format": source.suffix[1:].upper(), "imported": 0, "favorite": False})
+    with (shelf / "library.json").open("x", encoding="utf-8") as index:
+        json.dump({"books": books, "collections": []}, index, ensure_ascii=False)
+    print(f"{label} prepared {len(samples)} shelf fixtures with matching SHA-256", flush=True)
+
+
 def import_samples_from_files(device, label, app, test_plan, samples, work):
     sim("install", device, str(app))
     sim("install", device, str(work / "ExchangeFixtures.app"))
@@ -459,6 +481,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     shared_exchange = mode is not None and mode.startswith("shared-exchange")
     if shared_exchange:
         sim("install", device, str(app))
+    elif mode == "progress-scrubber":
+        prepare_progress_shelf(device, label, app, samples)
     else:
         import_samples(device, app, samples)
         print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
@@ -507,6 +531,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "large-text": "testLargeTextReading",
         "large-txt-import": "testLargeTXTImportColdReopen",
         "search": "testOriginalScriptSearch",
+        "progress-scrubber": "testProgressScrubber",
         "system-split": "testOriginalScriptSystemSplit",
         "appearance": "testMultilingualReaderFollowsPersistedLibraryAppearance",
         "system-theme": "testMultilingualReaderRespondsToSystemAppearance",
@@ -659,7 +684,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if sorted(samples_and_themes) != sorted(expected):
             raise RuntimeError(f"{label} did not verify all three persisted appearances")
         return
-    if mode in ("directory", "direction", "study-cards", "search"):
+    if mode in ("directory", "direction", "study-cards", "search", "progress-scrubber"):
         marker = mode.upper().replace("-", "_")
         result = re.findall(rf"^APPLE_MULTILINGUAL_{marker}_PASS (\S+)", output, re.MULTILINE)
         expected = sorted(sample.name for sample in samples)
@@ -748,14 +773,17 @@ def main():
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--files-import-only", dest="mode", action="store_const", const="files-import",
                        help="Import the 12 samples as a batch through the native Files picker")
+    modes.add_argument("--progress-scrubber-only", dest="mode", action="store_const", const="progress-scrubber",
+                       help="Try the native page slider, cancel or jump, and return to the original page")
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
-    parser.add_argument("--maximum-text-size", action="store_true", help="Use maximum system text size for split-screen checks")
+    parser.add_argument("--maximum-text-size", action="store_true",
+                        help="Use maximum system text size for split-screen or page slider checks")
     args = parser.parse_args()
-    if args.maximum_text_size and args.mode != "system-split":
-        parser.error("--maximum-text-size requires --system-split-only")
+    if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber"):
+        parser.error("--maximum-text-size requires --system-split-only or --progress-scrubber-only")
     if args.shelf_evidence_dir is not None and args.mode != "shelf-layout":
         parser.error("--shelf-evidence-dir requires --shelf-layout-only")
     if args.shelf_evidence_dir is not None and args.shelf_evidence_dir.exists():
@@ -777,7 +805,7 @@ def main():
             samples = [fixtures / name for name in ("zh-hant-big5.txt", "ja-vertical.epub", "ar-rtl.txt")]
         if args.mode in ("appearance", "system-theme"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt")]
-        if args.mode == "system-split":
+        if args.mode in ("system-split", "progress-scrubber"):
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub", "zh-hant-big5.txt")]
         if args.mode and args.mode.startswith("shared-exchange"):
             samples = [ROOT / "native/tests/FormatFeed/epub-exchange/en.epub"]

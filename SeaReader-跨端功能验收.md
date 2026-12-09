@@ -3213,3 +3213,11 @@ Android 15 Pixel 6 使用同一测试程序先安装旧 APK `b10c8fe4…`，再�
 阅读进度面板用原生滑杆选择设备页码，并与精确页码输入同步。滑动期间保留原阅读位置，确认时经已有页码入口跳转。取消后可以继续阅读。
 
 Android 15 Pixel 6 隔离模拟器安装 Release APK `ef87c50f0838459b58d6813b6e57ea2476146494c889097bba0523ba7cadf434`。英文 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 均实际发出触摸拖动，点取消并核对原页。重新打开进度面板，分别用 Android 无障碍调节动作设为末页，确认跳转、显示末段原文并返回原页和原文偏移，**3／3**。随后用页码输入重复跳转；阿拉伯文 EPUB 以波斯数字输入，日文 EPUB 另通过竖排及书内查找的原文定位。共用多语言仪器测试 **12／12** 通过。可用 `python3 -B native/tests/verify_android_multilingual.py --device phone` 复跑。
+
+<a id="apple-native-page-scrubber"></a>
+
+### RD-02 iOS／iPadOS 阅读进度原生滑杆（2026-12-10）
+
+原生进度面板增加可访问的滑杆，与精确页码字段共用目标页。拖动后可取消或确认跳转。确认后，沿用按原文保存的返回位置。
+
+iPhone 16 Pro 和 iPad Pro 11 英寸（M4）使用 iOS／iPadOS 18.1 Release，模拟器可执行文件 SHA-256 为 `c1794629735065c98331b1edf29392eaa31d762f6ef9d1be2a8c71582a7b938b`。隔离书库预置经 SHA-256 核对的样书。繁体 Big5 TXT 的原生 UI 用例在两端均通过拖动及取消、确认后显示末段、一次返回原位和精确页码输入，**2／2**。iPhone 从第 1／16 页跳到第 16／16 页，iPad 从第 1–2／10 页跳到第 9–10／10 页。系统交接和导入见独立验收。用 `python3 -B native/tests/verify_apple_multilingual.py --progress-scrubber-only` 复跑。首轮 iPhone 日文 EPUB 在打开进度面板前，XCTest 查询正文的辅助功能快照超时。

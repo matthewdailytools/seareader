@@ -1415,6 +1415,10 @@ final class MultilingualReadingTests: XCTestCase {
         try checkReleaseReading(searchOnly: true)
     }
 
+    func testProgressScrubber() throws {
+        try checkReleaseReading(scrubOnly: true)
+    }
+
     func testOriginalScriptSystemSplit() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
         try checkReleaseReading(splitOnly: true)
@@ -1428,7 +1432,8 @@ final class MultilingualReadingTests: XCTestCase {
         try checkReleaseReading(updatePhase: "AFTER")
     }
 
-    private func checkReleaseReading(searchOnly: Bool = false, splitOnly: Bool = false, updatePhase: String? = nil) throws {
+    private func checkReleaseReading(searchOnly: Bool = false, splitOnly: Bool = false, scrubOnly: Bool = false,
+                                     updatePhase: String? = nil) throws {
         continueAfterFailure = false
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"),
                                     "Run native/tests/verify_apple_multilingual.py to generate the samples.")
@@ -1649,7 +1654,7 @@ final class MultilingualReadingTests: XCTestCase {
             for format in ["txt", "epub"] {
                 let title = format == "txt" ? sample.name : sample.title
                 let filename = "\(sample.name).\(format)"
-                if splitOnly && !["ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub", "zh-hant-big5.txt"].contains(filename) {
+                if (splitOnly || scrubOnly) && !["ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub", "zh-hant-big5.txt"].contains(filename) {
                     continue
                 }
                 if searchOnly && !["ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub"].contains(filename) { continue }
@@ -1678,6 +1683,44 @@ final class MultilingualReadingTests: XCTestCase {
                 open(title, format: format)
                 let origin = waitForStatus { totalPages($0) != nil }
                 waitForMarker(sample.first)
+                if scrubOnly {
+                    let total = try XCTUnwrap(totalPages(origin))
+                    let slider = app.sliders["reader-page-scrubber"].firstMatch
+                    let field = app.textFields["页码"].firstMatch
+                    tap(progress)
+                    XCTAssertTrue(slider.waitForExistence(timeout: 8), "No page scrubber in \(filename)")
+                    let initial = try XCTUnwrap(field.value as? String)
+                    slider.adjust(toNormalizedSliderPosition: 0.5)
+                    let pending = try XCTUnwrap(field.value as? String)
+                    XCTAssertNotEqual(pending, initial)
+                    XCTAssertNotEqual(pending, total)
+                    tap(app.buttons["取消"].firstMatch)
+                    _ = waitForStatus { $0 == origin }
+                    waitForMarker(sample.first)
+                    XCTAssertFalse(app.buttons["返回原位"].firstMatch.exists)
+
+                    tap(progress)
+                    XCTAssertTrue(slider.waitForExistence(timeout: 8))
+                    XCTAssertEqual(field.value as? String, initial)
+                    slider.adjust(toNormalizedSliderPosition: 1)
+                    XCTAssertEqual(field.value as? String, total)
+                    tap(app.buttons["前往"].firstMatch)
+                    waitForMarker(sample.last)
+                    let ending = waitForStatus { $0 != origin && totalPages($0) == total }
+                    if filename == "ja-vertical.epub" { XCTAssertTrue(ending.contains("原书 23")) }
+                    tap(app.buttons["返回原位"].firstMatch)
+                    _ = waitForStatus { $0 == origin }
+                    waitForMarker(sample.first)
+                    XCTAssertFalse(app.buttons["返回原位"].firstMatch.exists)
+
+                    try jump(to: total)
+                    _ = waitForStatus { $0 == ending }
+                    waitForMarker(sample.last)
+                    print("APPLE_MULTILINGUAL_PROGRESS_SCRUBBER_PASS \(filename) opening=\(origin) ending=\(ending)")
+                    app.terminate()
+                    app.launch()
+                    continue
+                }
                 if searchOnly {
                     tap(app.buttons["阅读工具"].firstMatch)
                     tap(app.buttons["查找"].firstMatch)
