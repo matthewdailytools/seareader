@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6 原生 Release 模拟器 | 含 OPDS 返回焦点修订的 AAB 在 16 KB 运行时分包安装后通过原生阅读 12／12。早期 16 KB 候选另通过系统文件导入和冷启动续读 12／12。 | AAB `ef7c059e…`。[16 KB 回归](#android-opds-focus-aab16k) · [系统文件与冷启动](#android-opds-aab16k) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
+| Android 15 Pixel 6 原生 Release 模拟器 | 含 OPDS 返回焦点修订的 AAB 在 16 KB 运行时分包安装后通过原生阅读 12／12。同源发布 APK 在 4 KB 运行时通过系统文件导入和冷启动续读 12／12。 | AAB `ef7c059e…`、APK `b1a88195…`。[16 KB 回归](#android-opds-focus-aab16k) · [系统文件与冷启动](#android-opds-focus-cold) · [TalkBack 记录](#android-opds-focus-candidate) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -3401,6 +3401,23 @@ iPad 用等待实际窗口尺寸和工具出现的用例单独复跑，Release �
 Android 15 Pixel 6 Google APIs 隔离模拟器另外安装同一发布 APK 的测试签名版本，实际绑定 TalkBack `15.0.0.639625893` 并开启触摸探索。通过原生无障碍动作聚焦并激活第 18 个同名目录入口。工具栏返回和系统返回均自动恢复同一按钮的原生无障碍焦点，连续三次观察均为 y=1189 px。系统焦点查询和原生控件状态相符，实际请求 `/catalog` 与两次 `/child/17` 均为 200，命令退出码为 0。本轮验证焦点与激活，语音播报仍待验证。临时测试与隔离模拟器已清理。
 
 通用清理回收约 201 MiB 的过期 Android 候选，保留当前候选、回退候选 `0ef11b2de9a6-d524dbbc1a28` 和已固定的日文竖排复现包。
+
+<a id="android-opds-focus-cold"></a>
+
+### FMT-01／FMT-02 Android OPDS 修订版 APK 的系统文件导入和冷启动（2026-12-10）
+
+Android 15 Pixel 6 Google APIs ARM64 隔离模拟器，运行时页大小为 4,096 字节。安装 `b1a88195b604d632e99fbfb94ffb659765d55a72bf7c7f7e08b25966b5e137c3` 的本地测试签名副本。从系统「文件」逐本导入，核对开篇并跳到末段。强制停止进程、删除 Downloads 中的原件后，从书库开启新进程，逐本恢复到相同末页和末句，**12／12**。
+
+| 六语种样书 | TXT 冷重开末页 | EPUB 冷重开末页 |
+| --- | --- | --- |
+| 繁体中文，TXT 为 Big5 | 14／14 | 11／11 |
+| 日文，EPUB 为右起竖排 | 14／14 | 14／14 |
+| 阿拉伯文 RTL | 17／17 | 14／14 |
+| 简体中文 | 14／14 | 11／11 |
+| 英语 | 17／17 | 14／14 |
+| 韩语 | 14／14 | 11／11 |
+
+本轮在临时样书列表将 Big5、日文、阿拉伯文排在前面，六语种均执行同一验收流程。系统界面树偶发空根节点，经入口已有重试恢复。`python3 -B native/tests/verify_android_multilingual.py --device phone --cold-only --apk <未签名 APK>` 以 0 退出，签名、样书和隔离模拟器已清理。
 
 <a id="android-opds-focus-aab16k"></a>
 
