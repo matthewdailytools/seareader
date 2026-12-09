@@ -2755,3 +2755,9 @@ Android 14 Pixel Tablet 用含行内数字字格修复的 Release APK `b0db29ead
 同一 Release APK 在 Android 15 Pixel 6 模拟器启用 TalkBack，并核对系统服务已绑定、触摸探索已开启。阿拉伯文 RTL TXT 和日文竖排 EPUB 各通过五个纸色阶段，10／10。每阶段采样纸色像素并核对实际可见文字，从 TalkBack 焦点回读同一原文。首次运行在 TalkBack 绑定阶段超时，验证脚本把服务冷启动等待从 20 秒延长到 45 秒，并保留绑定与触摸探索就绪条件。
 
 主动预初始化正文树及为空节点补齐页原文的两种试验均未通过全部 TalkBack 纸色回归，相关应用改动已撤回。分屏中的正文节点偶发缺失仍待定位。两份失败候选及临时模拟器、样书和签名已清理。
+
+### SYS-01 iPadOS 当前 Release 的键盘查找（2026-12-09）
+
+iPad Pro 11 英寸 M4 在 18.1 和 26.4 隔离模拟器各通过系统文件入口导入英文 EPUB，逐本核对入库 SHA-256，设备内可执行文件 SHA-256 为 `7c990cf6260506334b487dbf2a1a384f37e4850222073c25d4988fed6de08f3c`。XCUITest 向阅读器发送 ⌘F，两端均打开查找，关闭后保持原页。实际点按前进与返回后再次发送 ⌘F，查找仍能打开。两组通过。
+
+复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --hardware-keyboard-only`，可重复传入 `--runtime`。本轮用原生按钮验证前后翻页。实体键盘的 Page Up、Page Down 和 Escape 仍待验证。临时模拟器、样书和构建已清理。
