@@ -2793,3 +2793,9 @@ iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 各从系统文件
 [标准字号的 iPad 清透书架](native/ios/验收/2026-12-09/ipad-ios-26-4-standard-baseline.jpg)保留左侧书架导航及四列竖向封面。[最大辅助字号的 iPhone 墨色书架](native/ios/验收/2026-12-09/iphone-ios-26-4-large-before-title.jpg)显示两列完整封面、放大的搜索框和独立工具行，搜索框上方有大段留白，书架标题未显示。此问题由实际截图发现，标题调整另外复测。
 
 截图由 XCUITest 在打开显示菜单之前采集。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only --shelf-evidence-dir <新目录>`。保留两张压缩后的代表图，原图、模拟器、样书和构建临时目录已清理。
+
+### SYS-01 当前 Android 发布包系统分屏回归（2026-12-09）
+
+使用 APK `037865d62bbfb16d07cf5a8ba32ae0828d69f2a40aef71bf9eb9b962ad07aa68` 的本地测试签名副本，在 Android 14 Pixel Tablet 隔离模拟器与系统「设置」并排。日文竖排 EPUB、阿拉伯文 TXT 和 EPUB、繁体 Big5 TXT 共 4／4 通过。实际窗口宽度均为 2560→1270→2560 px。四本均在分屏读取第二章原文，打开目录核对对应章节，再恢复全宽并核对原文位置。日文 EPUB 还核对了恢复前后的可见原文段落交集。
+
+运行中有一次 UIAutomator 返回空根节点，后续抓取成功。日文用例退出分屏时触发重新定位分隔线，重试后恢复全宽。此次未出现此前日文正文节点缺失的现象，仍需诊断其偶发条件。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --system-split-only --apk <当前未签名 APK>`。临时设备、签名和样书已清理。
