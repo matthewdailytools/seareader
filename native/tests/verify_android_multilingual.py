@@ -597,6 +597,50 @@ def verify_image_ocr_files(adb, work):
         raise RuntimeError("Did not read back the clipboard populated by the OCR Copy button")
 
 
+def verify_catalog_refresh_position(adb):
+    requests = []
+
+    class CatalogHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/catalog":
+                self.send_error(404)
+                return
+            changed = bool(requests)
+            requests.append(self.path)
+            numbers = range(9, 45) if not changed else range(45)
+            entries = "".join(
+                '<entry><title>Harbor Volume</title>'
+                f'<link rel="http://opds-spec.org/acquisition" href="/books/{number}.epub" '
+                f'title="Download Volume {number:02}" type="application/epub+zip"/></entry>'
+                for number in numbers
+            )
+            title = "Harbor Catalog Updated" if changed else "Harbor Catalog Original"
+            data = f'<feed xmlns="http://www.w3.org/2005/Atom"><title>{title}</title>{entries}</feed>'.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/atom+xml")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), CatalogHandler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        port = f"tcp:{server.server_port}"
+        try:
+            run(*adb, "reverse", port, port)
+            address = f"http://127.0.0.1:{server.server_port}/catalog"
+            output = instrument(adb, "-e", "multilingual_reader_mode", "catalog-refresh-position",
+                                "-e", "catalog_refresh_fixture", address)
+            if requests != ["/catalog", "/catalog"] or "PASS: OPDS refresh inserted nine" not in output:
+                raise RuntimeError(f"The native OPDS refresh did not complete against two responses: {requests}")
+        finally:
+            try:
+                subprocess.run([*adb, "reverse", "--remove", port], timeout=10, check=False)
+            finally:
+                server.shutdown()
+                thread.join()
+
+
 def verify_catalog_downloads(adb, work, assets):
     cases = (
         ("legacy", "/legacy", "Legacy Catalog", "harbor-legacy.mobi", "Legacy Fixture.mobi", "Download Legacy", "Café — AAA", "MOBI",
@@ -1484,7 +1528,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False,
-                   cold_failure_evidence=None, pending_reader_back_only=False):
+                   cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -1535,6 +1579,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if catalog_assets is not None:
                 verify_catalog_downloads(adb, work, catalog_assets)
+                return
+            if catalog_refresh_position_only:
+                verify_catalog_refresh_position(adb)
                 return
             if epub_system_exchange_only:
                 verify_epub_system_exchange(adb, work)
@@ -1802,6 +1849,8 @@ def main():
     modes.add_argument("--cold-only", action="store_true", help="Import every fixture through Files and verify cold reopen")
     modes.add_argument("--catalog-download-formats-only", action="store_true",
                        help="Verify Kindle downloads from RSS and OPDS with extensionless and HTML URLs")
+    modes.add_argument("--catalog-refresh-position-only", action="store_true",
+                       help="Verify refresh preserves the visible Android OPDS row after inserting new entries")
     modes.add_argument("--image-ocr-files-only", action="store_true",
                        help="Verify system Files OCR, clipboard readback and blank/damaged image handling")
     modes.add_argument("--translation-only", action="store_true",
@@ -1964,7 +2013,8 @@ def main():
                            epub_link_accessibility_only=args.epub_link_accessibility_only,
                            localized_preview_only=args.localized_preview_only,
                            cold_failure_evidence=args.cold_failure_evidence_dir,
-                           pending_reader_back_only=args.pending_reader_back_only)
+                           pending_reader_back_only=args.pending_reader_back_only,
+                           catalog_refresh_position_only=args.catalog_refresh_position_only)
 
 
 if __name__ == "__main__":

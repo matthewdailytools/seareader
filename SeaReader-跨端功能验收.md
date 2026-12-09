@@ -3026,6 +3026,14 @@ iPhone 与 iPad 的 18.1 Release 模拟器各通过 22 项书源和下载队列 
 
 将下载预览恢复、正文显示失败、保存书目和保存批注的提示改用系统语言资源。Android 8.0 Pixel 2 和 Android 15 Pixel 6 隔离模拟器安装 Release APK，分别设置简体中文、英语和日语，恢复一份指向缺失下载项的预览记录。六组均核对系统对话框的标题和正文，点击确认后验证旧预览记录清除并显示对应语言的下载页。可用 `--localized-preview-only` 在这两个设备配置复跑。Release 构建与 lint 通过，临时模拟器、样书和测试签名随运行清理。
 
+<a id="android-catalog-refresh-position"></a>
+
+### SRC-01 Android 刷新 OPDS 时保留当前条目（2026-12-10）
+
+在一个隔离的 Android 15 Pixel 6 上，用同一个原生仪器测试比较旧版 `60625f8c…` 与修复版 `b10c8fe4…` Release APK。两版分别通过真实本地 HTTP 获取 OPDS 目录两次，第二次在当前视口上方新增九个同名条目。旧版可见条目从第 20–28 卷变为第 11–20 卷，第 20 卷由 y=390 移到 y=2016。修复版按条目标题与链接识别同名书目，刷新后仍显示第 20–28 卷，九个条目的像素坐标逐一一致。刷新后的地址沿用本次请求解析出的地址。
+
+用 `python3 -B native/tests/verify_android_multilingual.py --device phone --catalog-refresh-position-only` 复验。临时构建、测试签名、HTTP 夹具和隔离模拟器均已清除。
+
 <a id="android-shelf-position-regression"></a>
 
 ### LIB-02a Android 书架列表操作保留滚动位置（2026-12-09）

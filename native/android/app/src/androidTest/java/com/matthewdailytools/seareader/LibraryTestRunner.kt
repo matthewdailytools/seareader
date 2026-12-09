@@ -68,6 +68,7 @@ class LibraryTestRunner : Instrumentation() {
     private var captureBodyPinch = false
     private var verifyConstrainedEpubWindow = false
     private var multilingualReaderMode: String? = null
+    private var catalogRefreshFixture: String? = null
     private var multilingualFormat: String? = null
     private var multilingualDirectSwipe = false
     private var multilingualTraceSwipe = false
@@ -106,6 +107,7 @@ class LibraryTestRunner : Instrumentation() {
         resumeAccessibilityOnly = arguments?.getString("resume_accessibility_only") == "true"
         homeResumeCardsOnly = arguments?.getString("home_resume_cards_only") == "true"
         libraryFormatOnly = arguments?.getString("library_format_only") == "true"
+        catalogRefreshFixture = arguments?.getString("catalog_refresh_fixture")
         importIntegrityOnly = arguments?.getString("import_integrity_only") == "true"
         captureHomeResumeCards = arguments?.getString("capture_home_resume_cards") == "true"
         largeTextOnly = arguments?.getString("large_txt_only") == "true"
@@ -254,6 +256,7 @@ class LibraryTestRunner : Instrumentation() {
                     "talkback-shelf-actions" -> verifyShelfActionsAccessibility()
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
                     "pending-reader-back" -> verifyPendingReaderBack()
+                    "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
                     else -> verifyMultilingualReaders(multilingual)
                 }
             }
@@ -578,6 +581,84 @@ class LibraryTestRunner : Instrumentation() {
                 library.file(book).delete()
             }
             library.close()
+        }
+    }
+
+    private fun verifyCatalogRefreshPosition(address: String): String {
+        val sources = targetContext.getSharedPreferences("book_sources", Context.MODE_PRIVATE)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val downloads = "source_show_downloads"
+        val previousDownloads = settings.all[downloads] as? Boolean
+        val original = "Harbor Catalog Original"
+        val updated = "Harbor Catalog Updated"
+        check(sources.edit().putString(address, original).commit())
+        check(settings.edit().putBoolean(downloads, false).commit())
+        var activity: Activity? = null
+        try {
+            val owner = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            activity = owner
+            clickMultilingualControl(owner, R.string.sources)
+            val subscription = waitForReaderView(owner, original) { view ->
+                (view as? Button)?.takeIf { it.text.toString() == original && it.isEnabled }
+            }
+            runOnMainSync { check(subscription.performClick()) }
+
+            val rowName = Regex("Download Volume \\d{2}")
+            fun catalogScroll(label: String): ScrollView {
+                waitForReaderView(owner, label) { view ->
+                    (view as? TextView)?.takeIf { it.text.toString() == label && !it.isClickable }
+                }
+                return waitForReaderView(owner, "native OPDS scroll view") { view ->
+                    (view as? ScrollView)?.takeIf { it.height > 0 }
+                }
+            }
+
+            fun visibleRows(scroll: ScrollView): Map<String, Int> {
+                val rows = linkedMapOf<String, Int>()
+                runOnMainSync {
+                    val list = scroll.getChildAt(0) as ViewGroup
+                    val viewport = Rect()
+                    check(scroll.getGlobalVisibleRect(viewport))
+                    for (index in 0 until list.childCount) {
+                        val button = list.getChildAt(index) as? Button ?: continue
+                        val label = button.text.toString()
+                        val bounds = Rect()
+                        if (rowName.matches(label) && button.getGlobalVisibleRect(bounds) &&
+                            viewport.top < bounds.top && bounds.bottom < viewport.bottom) rows[label] = bounds.top
+                    }
+                }
+                return rows
+            }
+
+            val scroll = catalogScroll(original)
+            val initial = visibleRows(scroll)
+            runOnMainSync { scroll.scrollTo(0, scroll.height) }
+            waitForIdleSync()
+            val before = visibleRows(scroll)
+            check(before.size >= 3 && initial.keys.first() !in before) { "The native OPDS list did not scroll: $before" }
+            val refreshLabel = owner.getString(R.string.refresh)
+            val refresh = waitForReaderView(owner, refreshLabel) { view ->
+                view.takeIf {
+                    it.isEnabled && it.isClickable && ((it as? TextView)?.text?.toString() == refreshLabel ||
+                        it.contentDescription?.toString() == refreshLabel)
+                }
+            }
+            runOnMainSync { check(refresh.performClick()) }
+            val refreshed = catalogScroll(updated)
+            waitForIdleSync()
+            val after = visibleRows(refreshed)
+            check(before.keys == after.keys && before.all { (name, top) -> kotlin.math.abs(top - after.getValue(name)) <= 2 }) {
+                "Refreshing nine inserted same-title OPDS entries moved the visible books: before=$before, after=$after"
+            }
+            return "PASS: OPDS refresh inserted nine same-title entries and retained visible book positions $after"
+        } finally {
+            activity?.let { owner -> runOnMainSync { owner.finish() } }
+            waitForIdleSync()
+            sources.edit().remove(address).commit()
+            val edit = settings.edit()
+            if (previousDownloads == null) edit.remove(downloads) else edit.putBoolean(downloads, previousDownloads)
+            edit.commit()
         }
     }
 

@@ -285,7 +285,26 @@ class MainActivity : Activity() {
         val catalog: Catalog,
         var scrollY: Int = 0,
         var viewport: CatalogViewport? = null
-    )
+    ) {
+        fun refreshed(resolvedAddress: String, updated: Catalog, currentScrollY: Int): CatalogPage {
+            val restored = viewport?.let { position ->
+                val previous = catalog.entries.getOrNull(position.entryIndex)
+                val index = if (previous != null) {
+                    val targets = previous.links.map { it.action to it.url }.toSet()
+                    fun matches(candidate: CatalogEntry) = candidate.title == previous.title &&
+                        candidate.links.map { it.action to it.url }.toSet() == targets
+
+                    val occurrence = catalog.entries.subList(0, position.entryIndex).count(::matches)
+                    updated.entries.asSequence().withIndex().filter { matches(it.value) }
+                        .drop(occurrence).firstOrNull()?.index
+                } else if (position.entryIndex == catalog.entries.size && catalog.next != null && updated.next != null) {
+                    updated.entries.size
+                } else null
+                index?.let { position.copy(entryIndex = it) }
+            }
+            return copy(address = resolvedAddress, catalog = updated, scrollY = currentScrollY, viewport = restored)
+        }
+    }
 
     private data class CatalogNavigation(val current: CatalogPage, val parents: List<CatalogPage>)
 
@@ -2567,7 +2586,8 @@ class MainActivity : Activity() {
                             }
                             scrollY = 0
                         }
-                        catalogPage = CatalogPage(resolvedAddress, catalog, scrollY)
+                        catalogPage = if (reload && parent != null) parent.refreshed(resolvedAddress, catalog, scrollY)
+                        else CatalogPage(resolvedAddress, catalog, scrollY)
                     }
                 }.onFailure { error ->
                     if (stillHere) alert(getString(R.string.sources), sourceLoadError(error))
