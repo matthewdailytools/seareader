@@ -3282,6 +3282,8 @@ Android 14 Pixel Tablet 隔离模拟器安装当前 Release APK `268fcb4687c4b8d
 
 同一 `e0147de…` APK 及仪器包在 Android 14 AOSP WebView 113.0.5672.136 和 Android 15 Google WebView 124.0.6367.219 各测 6 页，命令均以 0 退出。Android 14 的两页 DOM 分别有 531／490 个字符，两种树均读到 37／33 个文字节点。Android 15 为 590／490 个字符及 41／33 个节点。Android 15 晚接入时首轮系统快照为空，之后读回两页。本轮未复现已记录的持续缺失，仍需验证故障修复、TalkBack 正文焦点及播报。临时模拟器、样书和签名均已清理。
 
+Android 14 AOSP WebView 上进一步对照停靠目录调整触发的原生容器重建。临时构建 `3b100dcac3fabd82ddfe448edbc941429c79b03e7d3d34a21745bd064f824ca4` 的八次调整都保持同一阅读根容器，16 页中有 2 页仍出现本地和系统正文节点同时为 0，页面 DOM 可见且加载完成。匹配的旧候选 `e0147de…` 用同一仪器在 10 个页面样本中复现 2 次。两组常规六页诊断都通过，重复调整才暴露缺失。连续接入和窗口重排后早接入各出现过一次，故单独保留阅读根容器的改动未通过修复验收。样本数量及轮次不同，仍需独立验证故障触发条件及 TalkBack 播报。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。
