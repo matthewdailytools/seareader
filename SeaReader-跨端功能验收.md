@@ -2733,3 +2733,9 @@ Android 8.0 Pixel 2、Android 15 Pixel 6、Android 14 Pixel Tablet 各实测右�
 分屏截图中的横排「2026」超出所在的竖排字格。现在按照运行时渲染宽度横向缩放整段，保留原字号高度、字符偏移和局部高亮。禁用 JavaScript 的缩略图使用预设缩放。首轮方向回归发现，异步整形完成时阅读 WebView 可能已销毁。加入窗口附着检查后重新构建，已销毁的页面不再请求后续绘制回调。
 
 Android 8.0 Pixel 2、Android 15 Pixel 6 和 Android 14 Pixel Tablet 的本地测试签名 Release 各通过四份日文 EPUB，合计 12／12。核对左右起竖排、注音、四位数字横排边界、选字关闭后翻页、末段、冷重开和跨章手势。平板另通过两份混排样书的双页方向检查。复跑使用 `--direction-only --apk <本轮未签名 APK>`。APK SHA-256 为 `b0db29ead09e68731ff4dd2b6aa109bf4e921c0fab9067810e2c06344f43f92c`，AAB 为 `fe1e63c06acd75934319767d2a11eaa4aa61f93eb4d807094ba9df88f7b53db4`。Release lint 和归档校验通过。已清理试验失败候选及临时测试产物。
+
+### SYS-01 Android 竖排分屏辅助功能节点独立复核（2026-12-09）
+
+Android 14 Pixel Tablet 用含行内数字字格修复的 Release APK `b0db29ead09e68731ff4dd2b6aa109bf4e921c0fab9067810e2c06344f43f92c` 再次进入系统分屏。「设置」与 SeaReader 并排，SeaReader 的窗口仍持有焦点，进度显示第 6／10 页、原书第 23 页及第二章标题。单次 UIAutomator 抓取未读到正文「第二章の最初の行。」。
+
+保持窗口与阅读位置，改由独立测试包建立 UiAutomation 连接，连续检查焦点窗口的可见节点，仍只发现两个 WebView 容器，未读到该原句。观察期间没有重启 SeaReader、跳页或变更窗口。该次分屏的无障碍正文检查仍未通过，已排除仅靠延长单次抓取就能恢复的情况。TalkBack 实际朗读与实体设备表现仍缺少验收证据。一次性测试包、临时签名和模拟器已清理。
