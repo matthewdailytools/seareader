@@ -100,6 +100,9 @@ internal static partial class ReaderStartupSpreadSmoke
 
         async Task Choose(string action, string picker, string? path = null, int? confirm = null, params string[] previewText)
         {
+            bool saving = action == export && path != null;
+            if (saving && !string.Equals(Path.GetDirectoryName(Path.GetFullPath(path!)), scratch, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The Windows Save destination must be in test scratch.");
             var button = Named<Button>(library, "LibraryWorkflowButton");
             if (!button.IsVisible) button = Named<Button>(library, "LibraryMoreToolsButton");
             Invoke(button);
@@ -109,7 +112,7 @@ internal static partial class ReaderStartupSpreadSmoke
             var operation = action == export ? "libraryDataExport" : "libraryDataRestore";
             var dialogs = Task.Run(() =>
             {
-                DriveDialog(handle, picker, path is null ? DialogCancel : DialogAccept, path, []);
+                DriveDialog(handle, picker, path is null ? DialogCancel : DialogAccept, path, [], saving);
                 if (confirm is int choice) DriveDialog(handle, restore, choice, null, previewText);
             });
             interactive.Invoke();
@@ -119,15 +122,17 @@ internal static partial class ReaderStartupSpreadSmoke
         }
     }
 
-    private static void DriveDialog(nint owner, string title, int action, string? path, IReadOnlyList<string> previewText)
+    private static void DriveDialog(nint owner, string title, int action, string? path, IReadOnlyList<string> previewText,
+        bool saving = false)
     {
         const uint getOwner = 4;
         uint thread = GetDialogWindowThread(owner, 0);
         var timer = Stopwatch.StartNew();
         var observed = new List<string>();
+        nint dialog = 0;
         while (timer.Elapsed < TimeSpan.FromSeconds(12))
         {
-            nint dialog = 0;
+            dialog = 0;
             observed.Clear();
             EnumThreadWindows((int)thread, (window, _) =>
             {
@@ -141,14 +146,29 @@ internal static partial class ReaderStartupSpreadSmoke
             {
                 try
                 {
-                    var children = new List<nint>();
-                    EnumDialogChildren(dialog, (window, _) => { children.Add(window); return true; }, 0);
+                    var children = DialogChildren(dialog);
                     var labels = children.Where(window => DialogClass(window) == "Static").Select(DialogText).ToArray();
                     foreach (var fragment in previewText)
                         Require(labels.Any(label => label.Contains(fragment, StringComparison.Ordinal)),
                             $"The native confirmation displays '{fragment}'. Observed: {string.Join(" | ", labels)}");
-                    if (path != null) SetDialogFileName(dialog, children, path);
-                    Require(PostDialogCommand(dialog, 0x0111, action, button), $"The native '{title}' dialog activates button {action}.");
+                    if (saving)
+                    {
+                        if (!TrySetSaveName(dialog, children, path!))
+                        {
+                            observed.Add($"Save filename: [{DialogText(FindFileNameEdit(children))}]");
+                            Thread.Sleep(35);
+                            continue;
+                        }
+                        var saveButton = AutomationElement.FromHandle(button);
+                        if (saveButton.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke)) ((InvokePattern)invoke).Invoke();
+                        else Require(PostDialogCommand(button, 0x00F5, 0, 0), "The native Save button receives BM_CLICK.");
+                        Console.WriteLine("PASS The native Save button was invoked after confirming the full scratch destination in the chooser.");
+                    }
+                    else
+                    {
+                        if (path != null) SetDialogFileName(dialog, children, path);
+                        Require(PostDialogCommand(dialog, 0x0111, action, button), $"The native '{title}' dialog activates button {action}.");
+                    }
                     return;
                 }
                 catch
@@ -159,15 +179,32 @@ internal static partial class ReaderStartupSpreadSmoke
             }
             Thread.Sleep(35);
         }
+        if (dialog != 0) PostDialogCommand(dialog, 0x0111, DialogCancel, GetDialogItem(dialog, DialogCancel));
         throw new TimeoutException($"The native '{title}' dialog did not offer button {action}. Observed: {string.Join(" | ", observed)}");
+    }
+
+    private static bool TrySetSaveName(nint dialog, IReadOnlyList<nint> children, string path)
+    {
+        const string defaultName = "SeaReader-Reading-Data";
+        var edit = FindFileNameEdit(children);
+        if (edit == 0 || !DialogText(edit).StartsWith(defaultName, StringComparison.Ordinal)) return false;
+
+        var nativeEdit = AutomationElement.FromHandle(edit);
+        if (nativeEdit.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) && pattern is ValuePattern value)
+            value.SetValue(path);
+        // Replace selected text to send the edit notification used for a typed filename.
+        SendDialogEdit(edit, 0x00B1, 0, -1); // EM_SETSEL
+        SetDialogText(edit, 0x00C2, 1, path); // EM_REPLACESEL
+
+        var freshEdit = FindFileNameEdit(DialogChildren(dialog));
+        Require(DialogText(freshEdit).Equals(path, StringComparison.OrdinalIgnoreCase),
+            "The populated native Save filename is the exact absolute scratch path.");
+        return true;
     }
 
     private static void SetDialogFileName(nint dialog, IReadOnlyList<nint> children, string path)
     {
-        // The Windows common file dialog places the file-name Edit inside cmb13.
-        const int fileNameCombo = 1148;
-        var edit = children.FirstOrDefault(window => DialogClass(window) == "Edit" &&
-            GetDialogControlId(GetDialogParent(window)) == fileNameCombo);
+        var edit = FindFileNameEdit(children);
         if (edit != 0 && SetDialogText(edit, 0x000c, 0, path) != 0) return;
 
         var root = AutomationElement.FromHandle(dialog);
@@ -180,6 +217,17 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         throw new InvalidOperationException("Could not find the native file name field. Controls: " +
             string.Join(", ", children.Select(window => $"{DialogClass(window)}/{GetDialogControlId(window)}")));
+    }
+
+    // The Windows common file dialog places the file-name Edit inside cmb13.
+    private static nint FindFileNameEdit(IReadOnlyList<nint> children) => children.FirstOrDefault(window =>
+        DialogClass(window) == "Edit" && GetDialogControlId(GetDialogParent(window)) == 1148);
+
+    private static IReadOnlyList<nint> DialogChildren(nint dialog)
+    {
+        var children = new List<nint>();
+        EnumDialogChildren(dialog, (window, _) => { children.Add(window); return true; }, 0);
+        return children;
     }
 
     private static string DialogClass(nint window)
@@ -219,4 +267,7 @@ internal static partial class ReaderStartupSpreadSmoke
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
     private static extern nint SetDialogText(nint window, uint message, nint action, string text);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendDialogEdit(nint window, uint message, nint start, nint end);
 }
