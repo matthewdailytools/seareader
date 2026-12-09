@@ -3300,6 +3300,8 @@ Android 14 AOSP WebView 113.0.5672.136 的同一临时测试 APK `26d34c4aca54b4
 
 加入零尺寸窗口保护前的候选 `9b68c1217a5ae99c80b29bebb718051450ec9a8f190a1919584f4f9b590ec691` 在 Android 14 和 15 的同一诊断均通过 **16／16**，双方向竖排、重排后原书位置、图片、脚注及缩略图回归通过。Android 15 通过 Launcher 与系统「设置」实际分屏，日文竖排 EPUB 和阿拉伯文 TXT 从 2560 缩至 1270 px，恢复 2560 px 后读出同章原文。阿拉伯文 EPUB 的分隔条拖动未能恢复全宽，繁体 Big5 TXT 未执行。实际绑定 TalkBack 后，日文 EPUB 和阿拉伯文 TXT 的主题切换焦点专项 **10／10**，分屏期间的 TalkBack 焦点与语音待测。临时构建和隔离设备均已清理。
 
+用源码 `e797e1cd` 发布 `release/android/a0411de41654-f63feae4765c/`。未签名 APK 和 Android 14 专项测试的安装源字节相同。AAB SHA-256 为 `f63feae4765c6302be3bada96aa3d05512916afa871bd45d996b54ebb78f4206`。Release lint、SHA-256 清单、AAB 压缩完整性和 APK 16 KB ZIP 对齐通过，AAB 的八份本机库与实际 16 KB 安装验收包 `ef7c059e…` 一致。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。
