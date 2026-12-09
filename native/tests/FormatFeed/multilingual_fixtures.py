@@ -2,8 +2,11 @@
 
 import argparse
 from dataclasses import asdict, dataclass, replace
+from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
@@ -122,20 +125,54 @@ def write_epub(target: Path, sample: Sample, *, horizontal_chapter: int | None =
             book.writestr(info, content.encode("utf-8"), compress_type=compression)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path)
-    parser.add_argument("--mixed-default-direction", action="store_true", help="Add an EPUB with horizontal and vertical chapters and an implicit spine direction")
-    parser.add_argument("--direction-variants", action="store_true", help="Add Japanese EPUBs with LTR spines")
-    parser.add_argument("--mixed-vertical-first", action="store_true", help="Add the implicit-direction EPUB with a vertical first chapter")
-    args = parser.parse_args()
-    target = args.directory
+def write_base_fixtures(target: Path) -> None:
     target.mkdir(parents=True, exist_ok=True)
     for sample in SAMPLES:
         contents = "\n\n".join("\n\n".join([heading, *paragraphs(sample, chapter)])
                                 for chapter, heading in enumerate(sample.headings, 1)) + "\n"
         (target / f"{sample.name}.txt").write_bytes(contents.encode(sample.encoding))
         write_epub(target, sample)
+    (target / "manifest.json").write_text(json.dumps([asdict(sample) for sample in SAMPLES], ensure_ascii=False, indent=2) + "\n",
+                                          encoding="utf-8")
+
+
+def write_device_archive(output: Path) -> None:
+    archive_bytes = BytesIO()
+    with TemporaryDirectory(prefix="seareader-device-books-") as directory:
+        target = Path(directory)
+        write_base_fixtures(target)
+        checksums = []
+        with ZipFile(archive_bytes, "w") as archive:
+            for book in sorted(target.glob("*")):
+                if book.name == "manifest.json":
+                    continue
+                data = book.read_bytes()
+                checksums.append(f"{sha256(data).hexdigest()}  {book.name}\n")
+                archive.writestr(ZipInfo(book.name), data, compress_type=ZIP_DEFLATED)
+            archive.writestr(ZipInfo("manifest.json"), (target / "manifest.json").read_bytes(), compress_type=ZIP_DEFLATED)
+            archive.writestr(ZipInfo("SHA256SUMS"), "".join(checksums).encode("ascii"), compress_type=ZIP_DEFLATED)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("xb") as stream:
+        stream.write(archive_bytes.getbuffer())
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, help="Fixture directory, or a new ZIP path with --device-archive")
+    parser.add_argument("--device-archive", action="store_true", help="Write the twelve device samples and their checksums to a ZIP")
+    parser.add_argument("--mixed-default-direction", action="store_true", help="Add an EPUB with horizontal and vertical chapters and an implicit spine direction")
+    parser.add_argument("--direction-variants", action="store_true", help="Add Japanese EPUBs with LTR spines")
+    parser.add_argument("--mixed-vertical-first", action="store_true", help="Add the implicit-direction EPUB with a vertical first chapter")
+    args = parser.parse_args()
+    target = args.output
+    if args.device_archive:
+        if args.direction_variants or args.mixed_default_direction or args.mixed_vertical_first:
+            parser.error("--device-archive includes only the twelve standard samples")
+        if target.exists():
+            parser.error(f"Archive already exists: {target}")
+        write_device_archive(target)
+        return
+    write_base_fixtures(target)
     if args.direction_variants:
         japanese = next(sample for sample in SAMPLES if sample.name == "ja-vertical")
         variants = [
@@ -156,8 +193,6 @@ def main() -> None:
     if args.mixed_vertical_first:
         japanese = next(sample for sample in SAMPLES if sample.name == "ja-vertical")
         write_epub(target, replace(japanese, name="ja-mixed-vertical-first", title="港の縦横日誌"), horizontal_chapter=2)
-    (target / "manifest.json").write_text(json.dumps([asdict(sample) for sample in SAMPLES], ensure_ascii=False, indent=2) + "\n",
-                                          encoding="utf-8")
 
 
 if __name__ == "__main__":

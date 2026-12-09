@@ -76,7 +76,13 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
-真机样书包已生成到本地 `release/device-acceptance/SeaReader-multilingual-device-samples.zip`，SHA-256 为 `d955eb7d2577b1b3eabe132d36493dd63160776866779dad807431ab88ed68b7`。它含同一生成器的十二份原始 TXT／EPUB、`manifest.json` 中的标题与正文标记，以及逐本 `SHA256SUMS`。两次独立生成的样书逐字节相同。设备解压后可经系统文件选择器导入十二份书。仅保留 19 KB 样书包，生成及比对目录已清理。复核当前 Apple IPA 和 ZIP 内的 18 个应用文件一致，Android APK 和 AAB 校验和与发布清单一致。
+真机样书包已生成到本地 `release/device-acceptance/SeaReader-multilingual-device-samples.zip`，SHA-256 为 `d955eb7d2577b1b3eabe132d36493dd63160776866779dad837431ab88ed68b7`。它含同一生成器的十二份原始 TXT／EPUB、`manifest.json` 中的标题与正文标记，以及逐本 `SHA256SUMS`。两次独立生成的样书逐字节相同。设备解压后可经系统文件选择器导入十二份书。仅保留 19 KB 样书包，生成及比对目录已清理。复核当前 Apple IPA 和 ZIP 内的 18 个应用文件一致，Android APK 和 AAB 校验和与发布清单一致。
+
+可在其他检出目录生成同一真机样书包。生成器使用临时目录，仅保留指定 ZIP，已存在的目标会被保留。普通目录模式仍支持额外的日文阅读方向样本。
+
+```sh
+python3 -B native/tests/FormatFeed/multilingual_fixtures.py release/device-acceptance/SeaReader-multilingual-device-samples.zip --device-archive
+```
 
 **SYS-02 Android 覆盖安装后续读。** Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器先安装 `2343a7e` Release，通过系统文件选择器导入繁体 Big5 TXT、阿拉伯文 TXT 和日文竖排 EPUB，分别读到末页。结束旧版进程并删除下载目录里的原件后，用同一测试签名覆盖安装 `234e4ed` Release，核对设备上的 APK 哈希。两种设备均从原书库恢复三本书的末页和对应原句，合计六组通过。两次构建的包版本均为 0.1.0（1）。可用 `--cold-only --upgrade-from <旧APK> --apk <新APK>` 复跑。[覆盖安装实测](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
 
