@@ -1666,6 +1666,19 @@ Android 15 手机与 Android 14 平板的 Release 原生仪器回归通过，覆
 
 以 `4ff621e` 检出的当前移动端源码实测。Android 15 Release 从 Windows-1252 TXT 导出跨两页的一条高亮及笔记。iPhone 16 Pro 与 iPad Pro M4 的 18.1 模拟器各导入两次，重开书库后均保留一条标注，摘录与笔记一致，并分别导出 Windows v1。两份 Apple 输出的书籍标识、原文位置、摘录、笔记和高亮样式相同，更新时间来自各自的入库时间。iPhone 文件回传到 Android 15 手机，iPad 文件回传到 Android 14 平板，两端均恢复两段正文和一条标注，重复合并未产生副本。[Apple 日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [Android 日志](native/tests/mobile-release-android-runtime-2026-12-06.log)
 
+### SYS-02 Android PDF 标注经 Windows 往返移动端（2026-12-10）
+
+从 Windows 原生阅读器验证任务取回四份实际导出的 Windows v1 JSON，原 PDF SHA-256 为 `99a15d89b8e9721b95ec57f2716f9a6f92438c49f9bb8505f2003010d8ae038a`。每份标注均含两处选区、摘录「Upper passage」和笔记「Android region note」。[实际导出日志](https://github.com/matthewdailytools/seareader/actions/runs/48347317815/job/148457886274)
+
+| 样式 | Windows 导出 JSON SHA-256 |
+| --- | --- |
+| 琥珀 | `755441616995df7ddabf7938b224a431ab4db6be662433c5878fd35aac3e1add` |
+| 薄荷 | `e701cf1b6f0afce3818e1df85f3f4b46ac87820adc9e4d3cce7ea0d626ff899a` |
+| 淡紫 | `66b50b0f02a8d66b889b4c7e5ffc5da6ba06df35e9294ec078f72d78a846953f` |
+| 下划线 | `88054b552c45ce5cb9bceae7bb77be7f468fb5fc805e83db996d745a0f60fa0c` |
+
+Android 15 Pixel 6 安装测试签名的 `60625f8c…` Release，逐个核对写入设备的 JSON 和原书哈希。原生仪器测试把每份合并两次，均只保留一条标注，两处选区、原文、笔记和样式一致，原 PDF 字节一致，**4／4**，命令退出码为 0。iPhone 16 Pro 和 iPad Pro 11 英寸（M4）以同一原生 Release 测试构建分别在 18.1 模拟器验证 `testAndroidPDFHighlightExchangePreservesRegions`，直接使用这四份 Windows JSON，各通过 **4／4** 的 PDFKit 区域、样式、笔记及重复合并检查。Apple 两条单设备测试命令均以 0 退出。
+
 ### Android 当前候选 16 KB 内存页验收（2026-12-08）
 
 在 Android 15 Google APIs 16 KB ARM64 模拟器运行 `94071d6` 生产源码的 Release 候选包，系统报告页大小 16384。测试签名 APK 通过英译中模型下载及 PDF、CBZ、AZW4 OCR。确认系统无默认网络并重启应用后，缓存翻译与 OCR 通过。同证书覆盖安装 AAB 的三个设备拆分包后，断网复验仍通过。APK、AAB 内 ARM64 和 x86_64 的 OCR／翻译原生库通过 ELF 16 KB 对齐检查。x86_64 记录为静态检查，实体设备仍待实测。[复测日志](native/tests/android-16kb-release-2026-12-06.log)
@@ -2984,7 +2997,7 @@ iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 18.1 Release 模拟器在中、�
 
 iPhone 16 Pro 的 iOS 18.1 Release 模拟器通过原生 XCTest **4／4**。逐项核对失效地址及首种文件表示读取失败后采用 EPUB 副本，原书字节和导入队列保持正确。另验证 `.JSON` 回退及超限拒绝、既有多文件拖放去重与损坏提示、ODT 文件原样复制。主应用和嵌入的分享扩展通过 Release 构建，临时模拟器及编译目录已清理。
 
-2026-12-10 在 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 模拟器打开真实系统分享面板，由独立发送应用声明失效的文件 URL 与可用的 EPUB 表示。两台设备均收到分享扩展完成提示，核对发送端 EPUB 表示确实被读取，入库副本与原文件逐字节一致，并在原生阅读器显示开篇原文。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-fallback-only`。正式签名真机复验仍待完成。
+2026-12-10 在 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 模拟器打开真实系统分享面板，由独立发送应用声明失效的文件 URL 与可用的 EPUB 表示。只替换为旧复制实现的 iPhone 对照构建在分享扩展的成功提示断言处失败。修复后的两台设备均收到完成提示，核对发送端 EPUB 表示确实被读取，入库副本与原文件逐字节一致，并在原生阅读器显示开篇原文。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-fallback-only`。正式签名真机复验仍待完成。
 
 从 `f566d7c9` 的生产源码重建的设备版 arm64 Release，IPA SHA-256 为 `ec58fbd34dbcd362bee66ac8abc138311898f3e17e6d226e0dbda63d94db0715`，应用 ZIP 为 `fdb8af8d371139059cd61e15d2bf93a468120644c5464e7079c5169e7ef6abb9`。两份归档的 18 个文件逐一一致。
 
