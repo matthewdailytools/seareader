@@ -46,7 +46,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `bc63f9f`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `81c0f81`。[最新实测](#macos-current-multilingual) · [此前逐本日志](native/macos/验收/2026-12-06/multilingual-current-2026-12-08.log) |
 | iOS／iPadOS 26.4 原生 Release 模拟器 | iPhone 16 Pro 和 iPad Pro 11 英寸 M4 各 12／12。核对导入哈希、开篇、第二章、返回原位、末段及进程终止后同页重开。两端各 2／2 组触屏高亮。 | 含文件选择器修复的 Release 可执行文件 `02a8f420…`。[iPhone 记录](#iphone-current-multilingual) · [iPad 记录](#ipad-current-multilingual) · [18.1 当前构建复测](#apple-18-1-current-full-regression) |
-| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、16 KB Pixel 6 和 Pixel Tablet 各 12／12。均经系统文件入口导入，结束进程并删除下载原件后从书库恢复同一末页和末段。 | Pixel 2 与 Pixel Tablet 用 APK `0a8d878b…`，Pixel 6 用同源码 AAB `dd0c55ed…` 拆分包。[8.0 记录](#android-8-current-multilingual) · [14 平板记录](#android-tablet-current-multilingual) · [15 拆分记录](#android-16kb-current-multilingual) · [方向及编码专项](native/tests/mobile-release-android-runtime-2026-12-06.log) · [当前 APK 手机与平板复测](#android-current-release-cold-reopen) |
+| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、16 KB Pixel 6 和 Pixel Tablet 各 12／12。均经系统文件入口导入，结束进程并删除下载原件后从书库恢复同一末页和末段。 | Pixel 2 与 Pixel Tablet 用 APK `0a8d878b…`，Pixel 6 用同源码 AAB `dd0c55ed…` 拆分包。[8.0 记录](#android-8-current-multilingual) · [14 平板记录](#android-tablet-current-multilingual) · [15 拆分记录](#android-16kb-current-multilingual) · [方向及编码专项](native/tests/mobile-release-android-runtime-2026-12-06.log) · [筛选布局更新后手机与平板复测](#android-filter-release-multilingual) |
 
 **实体设备与分发缺口。** 2026-12-09 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
@@ -2680,6 +2680,8 @@ iPhone 和窄窗的书架选择、格式筛选使用带无障碍名称的原生�
 
 已重建 iOS/iPadOS 0.1.0（1）未签名 IPA，SHA-256 为 `27dc11634c08101583e84e5ae3954ef5b6fe2219d92c075a210a41b36ac90d6f`。主应用和分享扩展均为 arm64，最低 iOS 18.0。ZIP 与 IPA 的 18 个应用文件逐字节一致，校验覆盖三语资源和 10 种文档声明。
 
+<a id="android-filter-release-multilingual"></a>
+
 ### FMT-01／FMT-02 Android 筛选布局更新后的多语言冷启动（2026-12-09）
 
 使用筛选布局更新后的 Release APK `0c796e7000d00f01e0294eb1c46b2a99f77a3a3341e9c6dc4f1b092df48a1e95`，Android 15 Pixel 6 的六语言 TXT／EPUB 系统导入和冷启动续读通过 12／12。繁体 Big5 TXT 恢复第 14／14 页，日文竖排 EPUB 第 14／14 页，阿拉伯文 RTL TXT 第 17／17 页、EPUB 第 14／14 页。
@@ -2691,3 +2693,5 @@ Android 14 Pixel Tablet 首轮通过前九份样书。日文竖排 EPUB 已显�
 同轮 iPhone 16 Pro 在 26.4 通过两档字号的 6／6 组书架、2／2 组筛选及取消导入。iPadOS 26.4 初轮发现系统导航栏压缩标准字号的格式菜单触控宽度。将宽窗的有标签格式菜单移到书库内容顶部，窄窗继续使用原生工具栏菜单。修复后 iPad Pro 11 英寸 M4 在 26.4 和 18.1 各导入 12 份样书，核对 SHA-256，合计通过 12／12 组书架、4／4 组格式切换及 4／4 组取消导入。四组均实际选 TXT 并恢复全部格式。修复后的模拟器可执行文件 SHA-256 为 `96f60e8062b0d156c87713d705be8c08a2e42ff3440f4c29c956e21fe3a99b93`。
 
 本地未签名 IPA 更新为 SHA-256 `644414646eb0514f07b9e637efd7f76bb28ef6be70162a99410cb31a753222a1`。ZIP／IPA 的 18 个应用文件、主应用和分享扩展的架构及最低系统、三语资源、10 种文档声明均通过核对。临时模拟器与构建已清理。
+
+同一 APK 在独立 Android 14 Pixel Tablet 模拟器完整复跑 12／12 通过。繁体 Big5 TXT 和阿拉伯文 RTL TXT 恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页，阿拉伯文 RTL EPUB 恢复第 9–10／10 页。逐本核对新进程、末段文字和结束进程前相同的页码。首次未从辅助功能树读到的日文末段在完整复跑中可读。新版 APK 的手机与平板合计 24／24，临时模拟器、签名及样书已清理。
