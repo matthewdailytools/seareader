@@ -60,7 +60,8 @@ def reap_abandoned_runs(parent, prefix, *, apply=True, report=False):
 
 def stop_interrupted_group(group):
     """Give remaining build processes time to exit before removing their outputs."""
-    deadline = time.monotonic() + 2
+    # Simulator shutdown and deletion can outlast the initial signal to the test runner.
+    deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         try:
             os.killpg(group, 0)
