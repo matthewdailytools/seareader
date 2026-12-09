@@ -287,25 +287,34 @@ class AndroidUI:
         nodes = []
         dump_timeouts = 0
         killed_dumps = 0
+        transport_interruptions = 0
         while (remaining := deadline - time.monotonic()) > 0:
             try:
                 dumped = self.shell("uiautomator", "dump", "/sdcard/seareader-qa.xml", timeout=min(12, remaining))
+                remaining = deadline - time.monotonic()
+                if "dumped to:" not in dumped or remaining <= 0:
+                    continue
+                xml = self.shell("cat", "/sdcard/seareader-qa.xml", timeout=min(12, remaining))
             except subprocess.TimeoutExpired:
                 dump_timeouts += 1
                 continue
             except subprocess.CalledProcessError as error:
-                if error.returncode != 137:
+                if error.returncode == 137:
+                    killed_dumps += 1
+                elif error.returncode == 255:
+                    transport_interruptions += 1
+                    time.sleep(0.25)
+                else:
                     raise
-                killed_dumps += 1
                 continue
-            if "dumped to:" in dumped:
-                nodes = list(ET.fromstring(self.shell("cat", "/sdcard/seareader-qa.xml")).iter("node"))
-                found = match(nodes)
-                if found is not None:
-                    return found
+            nodes = list(ET.fromstring(xml).iter("node"))
+            found = match(nodes)
+            if found is not None:
+                return found
         texts = [label for node in nodes for label in self.labels(node) if label]
-        raise RuntimeError(f"Expected control or text was absent after {dump_timeouts} UI dump timeouts "
-                           f"and {killed_dumps} killed dumps. Visible labels: {texts[:35]}")
+        raise RuntimeError(f"Expected control or text was absent after {dump_timeouts} UI dump timeouts, "
+                           f"{killed_dumps} killed dumps and {transport_interruptions} transport interruptions. "
+                           f"Visible labels: {texts[:35]}")
 
     def tap(self, node):
         x1, y1, x2, y2 = self.bounds(node)
@@ -455,7 +464,28 @@ def verify_epub_system_exchange(adb, work):
                     return node
             return next((node for node in nodes if is_document(node)), None)
 
-        ui.tap(ui.wait_for_match(document_row))
+        def row_or_scrollable_list(nodes):
+            row = document_row(nodes)
+            if row is not None:
+                return row, True
+            for node in reversed(nodes):
+                bounds = ui.bounds(node)
+                if (node.get("package") in ("com.android.documentsui", "com.google.android.documentsui")
+                        and node.get("scrollable") == "true" and bounds[3] - bounds[1] > 100):
+                    return node, False
+            return None
+
+        for _ in range(6):
+            target, is_row = ui.wait_for_match(row_or_scrollable_list)
+            if is_row:
+                ui.tap(target)
+                return
+            left, top, right, bottom = ui.bounds(target)
+            x = (left + right) // 2
+            height = bottom - top
+            ui.shell("input", "swipe", str(x), str(top + height * 3 // 4),
+                     str(x), str(top + height // 4), "350")
+        raise RuntimeError(f"The system picker did not show {filename!r} after scrolling Downloads")
 
     def show_preview(source=valid):
         open_exchange_file(source.name)

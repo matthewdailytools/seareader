@@ -2761,3 +2761,9 @@ Android 14 Pixel Tablet 用含行内数字字格修复的 Release APK `b0db29ead
 iPad Pro 11 英寸 M4 在 18.1 和 26.4 隔离模拟器各通过系统文件入口导入英文 EPUB，逐本核对入库 SHA-256，设备内可执行文件 SHA-256 为 `7c990cf6260506334b487dbf2a1a384f37e4850222073c25d4988fed6de08f3c`。XCUITest 向阅读器发送 ⌘F，两端均打开查找，关闭后保持原页。实际点按前进与返回后再次发送 ⌘F，查找仍能打开。两组通过。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --hardware-keyboard-only`，可重复传入 `--runtime`。本轮用原生按钮验证前后翻页。实体键盘的 Page Up、Page Down 和 Escape 仍待验证。临时模拟器、样书和构建已清理。
+
+### SYS-02 Android 8.0／14／15 当前 Release 阅读数据交换（2026-12-09）
+
+使用 Release APK `b0db29ead09e68731ff4dd2b6aa109bf4e921c0fab9067810e2c06344f43f92c`，在 Android 8.0 Pixel 2、Android 14 Pixel Tablet、Android 15 Pixel 6 隔离模拟器上经系统文件选择器导入同一份英文原书和 iOS 导出的 Windows v1 阅读数据。三端均通过纯文本预览取消、JSON 合并、拒绝截断及超过 64 MiB 的文件、二进制附件重复合并，以及冷启动重开。合并的书签均为零基页索引 7、正文偏移 339。移回开篇后重复合并保留本机位置和原书签，原 EPUB 的 SHA-256 一致。
+
+Android 8.0 的旧文件选择器首屏只展示部分下载项，现沿可滚动列表寻找指定文件名。读取系统界面快照遭遇 ADB 传输中断时重新抓取，原有匹配条件和等待期限保留。分别验证了模拟中断后的重新抓取和 Android 8.0 的实际滚动复跑。复跑用 `python3 -B native/tests/verify_android_multilingual.py --epub-system-exchange-only --apk <当前未签名 APK>`，设备分别选 `api26`、`phone`、`tablet`。临时模拟器、数据库、样书和签名已清理。
