@@ -2809,3 +2809,9 @@ iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 各从系统文件
 iPhone 16 Pro 在 iOS 18.1 与 26.4、iPad Pro 11 英寸 M4 在 iPadOS 26.4，共 18／18 组通过。各环境均导入十二份样书并核对 SHA-256，检查三套书库外观、两种字号、格式筛选、取消导入及工具行。两套 iPhone 系统另在最大辅助字号下确认导航栏标题存在且位于窗口内。全宽 iPad 在标准字号仍为 5／4／5 列，在最大辅助字号下三套均为四列。[iPad 最大辅助字号截图](native/ios/验收/2026-12-09/ipad-ios-26-4-large-warm-paper.jpg)显示书卡菜单的省略号超出圆形底板，该视觉问题单独跟踪。
 
 26.4 Release 可执行文件 SHA-256 为 `dc6652b4690086d54a4e525a9cf3cbf5bf043c06b6fa127cba5d5e6c6411d5be`，18.1 为 `28a0cb5a92f79384954ba5b886b4483d5cd4d635d477a04a3d2fda9da1fbf425`。本轮设备版未签名 IPA SHA-256 为 `baf2017b1514a67e429e4875f0ef9cd5a1c7c633c561e0a6fa8620f4fb910899`，ZIP 为 `4062b97cdaae7e3683a3db51a962bd1910714453b6cc144bfeec8a3fe607ae67`，两份归档内 18 个文件一致。临时模拟器、构建、原始截图和打包暂存已清理。正式签名及真机仍待验收。
+
+### SYS-01 当前 Android 发布包 TalkBack 焦点回归（2026-12-09）
+
+在 Android 15 Pixel 6 隔离模拟器安装 APK `037865d62bbfb16d07cf5a8ba32ae0828d69f2a40aef71bf9eb9b962ad07aa68` 的本地测试签名副本。系统 TalkBack 已绑定，触摸探索已启用。阿拉伯文 RTL TXT 和日文竖排 EPUB 在系统浅色、深色、手动护眼、系统切回浅色后保留护眼、恢复跟随书库五个阶段，逐一核对截图纸色及当前可见原文，向正文节点发出聚焦动作并从无障碍焦点读回原文。10／10 通过。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-theme-only --apk <当前未签名 APK>`。本轮覆盖全屏纸色切换和节点焦点。分屏偶发缺失、实体设备和听到的实际播报仍待验收。隔离模拟器、样书、仪器包和测试签名已清理。
