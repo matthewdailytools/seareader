@@ -1530,7 +1530,7 @@ struct MobileReader: View {
     @State private var retainedTextPosition: ReadingPosition?
     @State private var typographyPanelProgress: MobileTextScrollProgress?
     @State private var verticalScrollContent: MobileVerticalScrollContent?
-    @State private var jumpAfterPanelDismissal: (page: Int, anchor: ReadingPosition?, match: MobileTextSearchMatch?)?
+    @State private var jumpAfterPanelDismissal: (page: Int, anchor: ReadingPosition?, match: MobileTextSearchMatch?, pdf: MobilePDFDestination?)?
 
     private struct TextPaginationRequest: Equatable {
         let revision: Int
@@ -2715,7 +2715,11 @@ struct MobileReader: View {
     }
 
     private func chapterRows(document: ReaderDocument, pages: MobilePages, dismissPanel: Bool) -> some View {
-        let active = document.contents.first { section in
+        let selectedOutline = pdfDestination.flatMap { target -> ReaderContentsItem? in
+            guard target.page == position, let point = target.outlinePoint else { return nil }
+            return document.contents.first { $0.chapter == target.page && $0.pdfPoint == point }
+        }
+        let active = selectedOutline ?? document.contents.first { section in
             sourceAnchor == ReadingPosition(chapter: section.chapter, offset: section.offset)
                 && pages.index(chapter: section.chapter, offset: section.offset) == position
         } ?? pages.currentSection(at: position, in: document, anchor: sourceAnchor)
@@ -2723,7 +2727,7 @@ struct MobileReader: View {
             let section = document.contents[index]
             if let page = pages.index(chapter: section.chapter, offset: section.offset) {
                 directoryRow(title: section.title, page: page, current: section == active, dismissPanel: dismissPanel,
-                             anchor: ReadingPosition(chapter: section.chapter, offset: section.offset))
+                             anchor: ReadingPosition(chapter: section.chapter, offset: section.offset), pdfPoint: section.pdfPoint)
                     .padding(.leading, CGFloat(min(section.depth, 5)) * 8)
             }
         }
@@ -2749,10 +2753,13 @@ struct MobileReader: View {
     }
 
     private func directoryRow(title: String, page: Int, current: Bool, dismissPanel: Bool,
-                              anchor: ReadingPosition? = nil, detail: String? = nil) -> some View {
+                              anchor: ReadingPosition? = nil, detail: String? = nil, pdfPoint: ReaderPDFOutlinePoint? = nil) -> some View {
         Button {
+            let destination = pdf.flatMap { pdf in pdfPoint.flatMap { MobilePDFDestination.outline($0, page: page, in: pdf) } }
             if dismissPanel {
-                dismissPanelAndJump(to: page, anchor: anchor)
+                dismissPanelAndJump(to: page, anchor: anchor, pdf: destination)
+            } else if let destination {
+                jumpToPDFDestination(destination)
             } else {
                 jumpWithHistory(page, anchor: anchor)
             }
@@ -2935,23 +2942,28 @@ struct MobileReader: View {
             visibleText: visible, typographyKey: textTypographyKey, width: continuousRenderedWidth)
     }
 
-    private func dismissPanelAndJump(to page: Int, anchor: ReadingPosition? = nil, match: MobileTextSearchMatch? = nil) {
+    private func dismissPanelAndJump(to page: Int, anchor: ReadingPosition? = nil, match: MobileTextSearchMatch? = nil,
+                                     pdf: MobilePDFDestination? = nil) {
         var target = anchor
         if target == nil, let document, supportsMeasuredText(document), let pages, pages.entries.indices.contains(page) {
             let entry = pages.entries[page]
             target = ReadingPosition(chapter: entry.chapter, offset: entry.range.location)
         }
-        jumpAfterPanelDismissal = (page, target, match)
+        jumpAfterPanelDismissal = (page, target, match, pdf)
         panel = nil
     }
 
     private func readerPanelDismissed() {
         if let target = jumpAfterPanelDismissal {
             jumpAfterPanelDismissal = nil
-            let page = document.map(supportsMeasuredText) == true
-                ? target.anchor.flatMap { pages?.index(chapter: $0.chapter, offset: $0.offset) } ?? target.page
-                : target.page
-            jumpWithHistory(page, anchor: target.anchor, match: target.match)
+            if let pdf = target.pdf {
+                jumpToPDFDestination(pdf)
+            } else {
+                let page = document.map(supportsMeasuredText) == true
+                    ? target.anchor.flatMap { pages?.index(chapter: $0.chapter, offset: $0.offset) } ?? target.page
+                    : target.page
+                jumpWithHistory(page, anchor: target.anchor, match: target.match)
+            }
         }
         restoreAfterTypographyPanel()
         measuredTextViewport = fixedPageViewport
@@ -4467,7 +4479,7 @@ struct MobileReader: View {
         }
         pdfDestination = origin.pdf.map {
             MobilePDFDestination(page: $0.page, bounds: $0.bounds, alignViewport: $0.alignViewport,
-                                 relativeZoom: $0.relativeZoom)
+                                 relativeZoom: $0.relativeZoom, outlinePoint: $0.outlinePoint)
         }
         if document?.format == .cbz { restoreComicViewport(origin.comic, at: index) }
         if let document { restorePublicationViewport(origin.publication, in: document) }
@@ -5766,6 +5778,12 @@ struct MobilePDFDestination {
     var searchRange: NSRange? = nil
     var alignViewport = false
     var relativeZoom: Double? = nil
+    var outlinePoint: ReaderPDFOutlinePoint? = nil
+
+    static func outline(_ point: ReaderPDFOutlinePoint, page index: Int, in document: PDFDocument) -> Self? {
+        guard let page = document.page(at: index) else { return nil }
+        return Self(page: index, bounds: page.bounds(for: .cropBox), outlinePoint: point)
+    }
 }
 
 struct MobilePDFViewport: Codable, Hashable {
@@ -5774,6 +5792,7 @@ struct MobilePDFViewport: Codable, Hashable {
     let searchRange: NSRange?
     let alignViewport: Bool?
     let relativeZoom: Double?
+    let outlinePoint: ReaderPDFOutlinePoint?
 
     init(_ destination: MobilePDFDestination) {
         page = destination.page
@@ -5781,13 +5800,14 @@ struct MobilePDFViewport: Codable, Hashable {
         searchRange = destination.searchRange
         alignViewport = destination.alignViewport ? true : nil
         relativeZoom = destination.relativeZoom
+        outlinePoint = destination.outlinePoint
     }
 
     var destination: MobilePDFDestination? {
         guard page >= 0, bounds.minX.isFinite, bounds.minY.isFinite, bounds.width.isFinite, bounds.height.isFinite,
               !bounds.isEmpty else { return nil }
         return MobilePDFDestination(page: page, bounds: bounds, searchRange: searchRange,
-                                    alignViewport: alignViewport == true, relativeZoom: relativeZoom)
+                                    alignViewport: alignViewport == true, relativeZoom: relativeZoom, outlinePoint: outlinePoint)
     }
 
     func hash(into hasher: inout Hasher) {
@@ -5799,6 +5819,7 @@ struct MobilePDFViewport: Codable, Hashable {
         hasher.combine(searchRange)
         hasher.combine(alignViewport)
         hasher.combine(relativeZoom)
+        hasher.combine(outlinePoint)
     }
 }
 
@@ -6008,11 +6029,33 @@ struct NativePDFPage: UIViewRepresentable {
             }
             searchSelection?.color = UIColor.systemTeal.withAlphaComponent(0.42)
             view.highlightedSelections = searchSelection.map { [$0] }
-            if !destination.alignViewport || !alignViewport(bounds, page: page, in: view) {
+            if let point = destination.outlinePoint {
+                alignOutline(point, on: page, within: bounds, in: view)
+            } else if !destination.alignViewport || !alignViewport(bounds, page: page, in: view) {
                 view.go(to: bounds, on: page)
             }
             onDestinationApplied?(destination.id)
             return true
+        }
+
+        private func alignOutline(_ point: ReaderPDFOutlinePoint, on page: PDFPage, within bounds: CGRect, in view: PDFView) {
+            if !view.visiblePages.contains(page) { view.go(to: page) }
+            view.layoutIfNeeded()
+            let origin = view.convert(view.bounds.origin, to: page)
+            let target = CGPoint(x: point.x.map { min(bounds.maxX, max(bounds.minX, $0)) } ?? origin.x,
+                                 y: point.y.map { min(bounds.maxY, max(bounds.minY, $0)) } ?? origin.y)
+            if let scroll = NativePDFPage.documentScroll(in: view) {
+                // Round-trip through page space to retain an omitted axis, even on rotated PDF pages.
+                let location = scroll.convert(view.convert(target, from: page), from: view)
+                let viewportOrigin = scroll.convert(view.bounds.origin, from: view)
+                let offset = CGPoint(x: scroll.contentOffset.x + location.x - viewportOrigin.x,
+                                     y: scroll.contentOffset.y + location.y - viewportOrigin.y)
+                scroll.setContentOffset(clampedOffset(offset, in: scroll), animated: false)
+            } else {
+                let destination = PDFDestination(page: page, at: target)
+                destination.zoom = kPDFDestinationUnspecifiedValue
+                view.go(to: destination)
+            }
         }
 
         private func alignViewport(_ bounds: CGRect, page: PDFPage, in view: PDFView) -> Bool {
@@ -6020,13 +6063,19 @@ struct NativePDFPage: UIViewRepresentable {
             view.layoutIfNeeded()
             let target = scroll.convert(view.convert(bounds, from: page), from: view)
             let inset = scroll.adjustedContentInset
-            let maximumY = max(-inset.top, scroll.contentSize.height - scroll.bounds.height + inset.bottom)
-            let maximumX = max(-inset.left, scroll.contentSize.width - scroll.bounds.width + inset.right)
-            let x = target.width < scroll.bounds.width - inset.left - inset.right - 1
-                ? scroll.contentOffset.x : min(maximumX, max(-inset.left, target.minX - inset.left))
-            let y = min(maximumY, max(-inset.top, target.minY - inset.top))
-            scroll.setContentOffset(CGPoint(x: x, y: y), animated: false)
+            var offset = clampedOffset(CGPoint(x: target.minX - inset.left, y: target.minY - inset.top), in: scroll)
+            if target.width < scroll.bounds.width - inset.left - inset.right - 1 {
+                offset.x = scroll.contentOffset.x
+            }
+            scroll.setContentOffset(offset, animated: false)
             return true
+        }
+
+        private func clampedOffset(_ target: CGPoint, in scroll: UIScrollView) -> CGPoint {
+            let inset = scroll.adjustedContentInset
+            let maximumX = max(-inset.left, scroll.contentSize.width - scroll.bounds.width + inset.right)
+            let maximumY = max(-inset.top, scroll.contentSize.height - scroll.bounds.height + inset.bottom)
+            return CGPoint(x: min(maximumX, max(-inset.left, target.x)), y: min(maximumY, max(-inset.top, target.y)))
         }
 
         func clearHighlights() {

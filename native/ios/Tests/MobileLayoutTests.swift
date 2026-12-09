@@ -1827,8 +1827,84 @@ final class MobileLayoutTests: XCTestCase {
             XCTAssertEqual(document.contents.map(\.title), ["Start of the harbor", "Named end of the harbor"])
             XCTAssertEqual(document.contents.map(\.depth), [0, 1])
             XCTAssertEqual(document.contents.map(\.chapter), [0, 1])
+            XCTAssertTrue(document.contents.allSatisfy { $0.pdfPoint == nil })
             let pages = MobilePages(document)
             XCTAssertEqual(document.contents.compactMap { pages.index(chapter: $0.chapter, offset: $0.offset) }, [0, 1])
+        }
+    }
+
+    func testPDFOutlinePreservesDirectAndNamedPositionsOnOnePage() throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        for format in [ReaderFormat.pdf, .azw4] {
+            let document = try DocumentLoader.load(url: fixtures.appendingPathComponent("mobile-positioned-outline.\(format.rawValue.lowercased())"))
+            XCTAssertEqual(document.format, format)
+            XCTAssertEqual(document.contents.map(\.chapter), [0, 0])
+            XCTAssertEqual(document.contents.map(\.pdfPoint), [
+                ReaderPDFOutlinePoint(x: 54, y: 744), ReaderPDFOutlinePoint(x: nil, y: 192)
+            ])
+        }
+    }
+
+    func testPDFOutlineMovesBetweenAuthoredPositionsAndRestoresViewport() async throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let modes: [PDFDisplayMode] = isPad ? [.singlePage, .singlePageContinuous, .twoUp] : [.singlePage, .singlePageContinuous]
+        for format in [ReaderFormat.pdf, .azw4] {
+            let url = fixtures.appendingPathComponent("mobile-positioned-outline.\(format.rawValue.lowercased())")
+            let source = try DocumentLoader.load(url: url)
+            let pdf = try XCTUnwrap(source.makePDFDocument())
+            let page = try XCTUnwrap(pdf.page(at: 0))
+            let upper = try XCTUnwrap(pdf.findString("Upper outline target", withOptions: []).first).bounds(for: page)
+            let lower = try XCTUnwrap(pdf.findString("Lower outline target", withOptions: []).first).bounds(for: page)
+            let window = UIWindow(windowScene: scene)
+            let controller = UIViewController()
+            let view = PDFView(frame: CGRect(x: 0, y: 0, width: isPad ? 710 : 350, height: 450))
+            view.displaysAsBook = false
+            controller.view.addSubview(view)
+            window.rootViewController = controller
+            window.isHidden = false
+            defer { window.isHidden = true }
+
+            let coordinator = NativePDFPage.Coordinator()
+            coordinator.observe(view)
+            let navigator = MobilePDFNavigator()
+            navigator.view = view
+            func request(for section: ReaderContentsItem) throws -> MobilePDFDestination {
+                let point = try XCTUnwrap(section.pdfPoint)
+                return try XCTUnwrap(MobilePDFDestination.outline(point, page: section.chapter, in: pdf))
+            }
+            func waitForViewport(containing marker: CGRect, excluding other: CGRect) async throws -> MobilePDFDestination {
+                for _ in 0..<24 {
+                    if let viewport = navigator.capture(page: 0),
+                       viewport.bounds.intersects(marker), !viewport.bounds.intersects(other) { return viewport }
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                return try XCTUnwrap(nil as MobilePDFDestination?, "Outline target did not enter viewport: \(navigator.capture(page: 0)?.bounds as Any)")
+            }
+
+            for mode in modes {
+                coordinator.sync(view, document: pdf, index: 0, mode: mode, zoomRequest: .init(relative: 3)) { _ in }
+                XCTAssertTrue(coordinator.navigate(to: try request(for: source.contents[0]), in: view))
+                let origin = try await waitForViewport(containing: upper, excluding: lower)
+                let zoom = view.scaleFactor
+                var history = MobileJumpHistory()
+                history.record(ReadingPosition(chapter: 0, offset: 0), pdf: origin)
+                let named = MobilePDFViewport(try request(for: source.contents[1]))
+                let pending = try JSONDecoder().decode(MobilePDFViewport.self, from: JSONEncoder().encode(named))
+                XCTAssertEqual(pending.outlinePoint, ReaderPDFOutlinePoint(x: nil, y: 192))
+                XCTAssertTrue(coordinator.navigate(to: try XCTUnwrap(pending.destination), in: view))
+                let moved = try await waitForViewport(containing: lower, excluding: upper)
+                XCTAssertEqual(moved.bounds.minX, origin.bounds.minX, accuracy: 2)
+                XCTAssertEqual(view.scaleFactor, zoom, accuracy: 0.0001)
+                XCTAssertTrue(coordinator.navigate(to: try XCTUnwrap(history.takePoint()?.pdf), in: view))
+                let returned = try await waitForViewport(containing: upper, excluding: lower)
+                XCTAssertEqual(returned.bounds.maxY, origin.bounds.maxY, accuracy: 2)
+                XCTAssertEqual(view.scaleFactor, zoom, accuracy: 0.0001)
+                XCTAssertFalse(history.canReturn)
+                XCTAssertTrue(view.highlightedSelections?.isEmpty != false)
+                print("PDF outline \(format.rawValue) mode=\(mode.rawValue) page=1 y=\(origin.bounds.maxY) → \(moved.bounds.maxY) → \(returned.bounds.maxY)")
+            }
         }
     }
 

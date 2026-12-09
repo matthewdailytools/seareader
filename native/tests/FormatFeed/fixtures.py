@@ -406,7 +406,7 @@ def pdf_string(text: str) -> str:
 
 
 def pdf_book(title: str = TITLE, contents: list[tuple[str, tuple[str, ...]]] | None = None,
-             *, outline: bool = False, page_labels: tuple[str, ...] = ()) -> bytes:
+             *, outline: bool = False, page_labels: tuple[str, ...] = (), same_page_outline: bool = False) -> bytes:
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
     for index, (heading, body) in enumerate(chapters("PDF") if contents is None else contents, 1):
@@ -420,11 +420,13 @@ def pdf_book(title: str = TITLE, contents: list[tuple[str, tuple[str, ...]]] | N
                         f"/Resources << /Font << /F1 3 0 R >> >> /Contents {3 + index * 2} 0 R >>").encode("ascii"))
         objects.append(f"<< /Length {len(content)} >>\nstream\n".encode("ascii") + content + b"\nendstream")
     objects.append(f"<< /Title ({pdf_string(title)}) /Author ({AUTHOR}) >>".encode("ascii"))
-    if outline:
-        objects[0] = b"<< /Type /Catalog /Pages 2 0 R /Outlines 9 0 R /Dests << /ReadingEnd [6 0 R /Fit] >> >>"
+    if outline or same_page_outline:
+        start = b"[4 0 R /XYZ 54 744 null]" if same_page_outline else b"[4 0 R /Fit]"
+        end = b"[4 0 R /XYZ null 192 null]" if same_page_outline else b"[6 0 R /Fit]"
+        objects[0] = b"<< /Type /Catalog /Pages 2 0 R /Outlines 9 0 R /Dests << /ReadingEnd " + end + b" >> >>"
         objects.extend([
             b"<< /Type /Outlines /First 10 0 R /Last 12 0 R /Count 3 >>",
-            b"<< /Title (Start of the harbor) /Parent 9 0 R /Next 12 0 R /First 11 0 R /Last 11 0 R /Count 1 /Dest [4 0 R /Fit] >>",
+            b"<< /Title (Start of the harbor) /Parent 9 0 R /Next 12 0 R /First 11 0 R /Last 11 0 R /Count 1 /Dest " + start + b" >>",
             b"<< /Title (Named end of the harbor) /Parent 10 0 R /A << /S /GoTo /D /ReadingEnd >> >>",
             b"<< /Title (Outside the book) /Parent 9 0 R /Prev 10 0 R /A << /S /URI /URI (https://example.invalid/) >> >>",
         ])
@@ -470,8 +472,9 @@ def print_replica_pdf(*, outline: bool = False) -> bytes:
     ], outline=outline)
 
 
-def print_replica_book(*, outline: bool = False) -> bytes:
-    pdf = print_replica_pdf(outline=outline)
+def print_replica_book(*, outline: bool = False, pdf: bytes | None = None) -> bytes:
+    if pdf is None:
+        pdf = print_replica_pdf(outline=outline)
     # The replica directory lists one table, one section, then its PDF offset and length.
     payload = b"%MOP" + struct.pack(">IIII", 1, 1, 20, len(pdf)) + pdf
     record_size = 4096

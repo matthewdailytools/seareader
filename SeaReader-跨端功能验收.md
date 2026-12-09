@@ -3275,3 +3275,13 @@ Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8dda
 修复保存系列标识和可见行偏移，同时保留筛选条件。Release APK `f56d572e7f263b0a00c280126e3a6def86d265a47fd92cbf148ae2b107fa4019` 在同型号模拟器实测工具栏返回、系统返回及从上次阅读位置启动后返回书库，三次均恢复 Series 16、−11 px 和原有 13 个可见行。原生仪器测试退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --series-overview-viewport-only`。
 
 Android 15 手机试跑时模拟器蓝牙服务因 SIGABRT 退出，应用未获得窗口焦点。该轮未验证手机上的系列返回。临时模拟器、样书和测试签名已清理。
+
+### RD-02／RD-03 iOS 和 iPadOS 的 PDF／AZW4 同页目录定位（2026-12-10）
+
+两份样书各包含指向原版第 1 页上部的直接 XYZ 目标，以及同页下部的命名目标。命名目标仅指定纵坐标。iPhone 16 Pro 的旧版 XCTest 可读取两条目录及页码，两条的页内坐标均为空。
+
+修复后由 PDFKit 读取页内坐标，并用原生滚动区域定位。没有指定的轴沿用当前视口，当前位置和缩放可经「返回原处」恢复。冷重开按原有检查点恢复视口，目录高亮按当前物理页判断。
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 iOS／iPadOS 18.1 隔离模拟器运行六项指定的原生 PDF XCTest，整轮退出码为 0。PDF 和 AZW4 各验证同页直接与命名目标、视口返回和缩放保持。iPhone 覆盖单页和连续，iPad 另覆盖双页。其余用例检查按物理页导航、同页搜索定位及返回、布局切换和原生选字。可用 `native/ios/check.sh` 指定 Debug、对应模拟器以及 `SeaReaderTests/MobileLayoutTests` 中的 PDF 用例复跑。
+
+共享解析器更新后，macOS arm64 的原生 smoke 运行退出码为 0，共 162 项通过，覆盖原有 PDFKit 视口回归、AZW4 与多语言格式样书。原有 PDF／AZW4 生成样书的字节与变更前一致。临时编译、样书与本轮结果包随运行清理。

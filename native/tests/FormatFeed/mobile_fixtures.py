@@ -39,6 +39,15 @@ for name in ("kindle-kf8.azw3", "kindle-ncx.azw",
         write_fixture(ios / name, source.read_bytes())
 
 write_fixture(ios / "mobile-duplicate-page-labels.pdf", pdf_book(page_labels=("1", "1")))
+outline_text = ("Between the outline targets.",) * 17 + ("Lower outline target",)
+positioned_outline = pdf_book("Harbor outline positions", [
+    ("Upper outline target", outline_text),
+    ("Second physical page", ("Both outline entries target the first page.",)),
+], same_page_outline=True)
+positioned_replica = print_replica_book(pdf=positioned_outline)
+for target in (ios, android):
+    write_fixture(target / "mobile-positioned-outline.pdf", positioned_outline)
+    write_fixture(target / "mobile-positioned-outline.azw4", positioned_replica)
 
 with ZipFile(BytesIO(epub_book())) as source:
     emphasis_parts = [(name, source.read(name)) for name in source.namelist()]

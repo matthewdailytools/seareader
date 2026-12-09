@@ -170,12 +170,18 @@ struct ReaderIllustration: Hashable {
     let description: String
 }
 
+struct ReaderPDFOutlinePoint: Hashable, Codable, Sendable {
+    let x: CGFloat?
+    let y: CGFloat?
+}
+
 struct ReaderContentsItem: Hashable, Sendable {
     let title: String
     let depth: Int
     let chapter: Int
     let offset: Int
     var isSubsection = false
+    var pdfPoint: ReaderPDFOutlinePoint? = nil
 }
 
 struct ReaderGlossaryItem: Hashable {
@@ -829,10 +835,15 @@ enum DocumentLoader {
             var pending: [(PDFOutline, Int)] = [(root, -1)]
             while let (item, depth) = pending.popLast(), document.contents.count < 10_000 {
                 let destination = item.destination ?? (item.action as? PDFActionGoTo)?.destination
-                if let page = destination?.page, let label = item.label, depth >= 0 {
+                if let destination, let page = destination.page, let label = item.label, depth >= 0 {
                     let index = pdf.index(for: page)
                     if chapters.indices.contains(index) {
-                        document.contents.append(ReaderContentsItem(title: label, depth: depth, chapter: index, offset: 0))
+                        let point = destination.point
+                        let x = point.x.isFinite && point.x != kPDFDestinationUnspecifiedValue ? point.x : nil
+                        let y = point.y.isFinite && point.y != kPDFDestinationUnspecifiedValue ? point.y : nil
+                        let pdfPoint = x == nil && y == nil ? nil : ReaderPDFOutlinePoint(x: x, y: y)
+                        document.contents.append(ReaderContentsItem(title: label, depth: depth, chapter: index,
+                                                                    offset: 0, pdfPoint: pdfPoint))
                     }
                 }
                 if depth < 64 {
