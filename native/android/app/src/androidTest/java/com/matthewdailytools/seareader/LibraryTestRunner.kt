@@ -248,6 +248,7 @@ class LibraryTestRunner : Instrumentation() {
                     "theme-accessibility" -> verifyMultilingualThemeAccessibility()
                     "talkback-theme" -> verifyMultilingualThemeAccessibility(talkBack = true)
                     "talkback-text-focus" -> verifyMultilingualThemeAccessibility(talkBack = true, restoreTextFocus = true)
+                    "talkback-shelf-actions" -> verifyShelfActionsAccessibility()
                     else -> verifyMultilingualReaders(multilingual)
                 }
             }
@@ -786,6 +787,73 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun clickAccessibilityNode(label: String) {
         check(waitForAccessibilityNode(label) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private fun verifyShelfActionsAccessibility(): String {
+        val automation = getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val manager = targetContext.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        check(manager.isTouchExplorationEnabled) { "TalkBack touch exploration is inactive" }
+        val preferences = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val rowsKey = ShelfDisplaySettings.ROWS_KEY
+        val savedRows = preferences.all[rowsKey] as? Boolean
+        Library(targetContext).use { library ->
+            val books = mutableListOf<Pair<String, String>>()
+            try {
+                for ((file, title) in listOf(
+                    "ar-rtl.txt" to "سجل الميناء الطويل وملاحظات القراءة SeaReader",
+                    "ja-vertical.epub" to "港の縦書き日誌と夜の灯についての長い読書記録"
+                )) {
+                    val book = context.assets.open("multilingual/$file").use { library.importBook(file, it) }
+                    books.add(book.id to title)
+                    check(library.editBookDetails(book.id, title, book.author))
+                }
+                check(preferences.edit().putBoolean(rowsKey, true).commit())
+                val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                try {
+                    fun click(resource: Int) {
+                        val label = activity.getString(resource)
+                        check(waitForAccessibilityNode(label, automation) {
+                            it.isClickable && (it.text?.toString() == label || it.contentDescription?.toString() == label)
+                        }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    }
+                    click(R.string.library)
+                    for ((id, title) in books) {
+                        val label = activity.getString(R.string.shelf_book_actions, title)
+                        fun focusAction() {
+                            fun isAction(node: AccessibilityNodeInfo) = node.isVisibleToUser && node.isClickable &&
+                                node.contentDescription?.toString() == label
+                            val action = waitForAccessibilityNode(label, automation, ::isAction)
+                            check(action.isAccessibilityFocused ||
+                                action.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+                            val focused = waitForAccessibilityNode(label, automation) {
+                                isAction(it) && it.isAccessibilityFocused
+                            }
+                            check(focused.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                            waitForAccessibilityNode(title, automation) { it.text?.toString() == title }
+                        }
+                        focusAction()
+                        click(R.string.favorite_add)
+                        check(library.books().filter { it.favorite }.map { it.id } == listOf(id))
+                        focusAction()
+                        click(R.string.favorite_remove)
+                        check(library.books().none { it.favorite })
+                    }
+                } finally {
+                    runOnMainSync { activity.finish() }
+                    waitForIdleSync()
+                }
+            } finally {
+                val edit = preferences.edit()
+                if (savedRows == null) edit.remove(rowsKey) else edit.putBoolean(rowsKey, savedRows)
+                edit.commit()
+                for ((id, _) in books) {
+                    library.books().firstOrNull { it.id == id }?.let { library.file(it).delete() }
+                    library.writableDatabase.delete("books", "id = ?", arrayOf(id))
+                }
+            }
+        }
+        return "PASS: TalkBack focused and activated both shelf actions with matching favorite records"
     }
 
     private fun verifyMultilingualThemeAccessibility(talkBack: Boolean = false, restoreTextFocus: Boolean = false): String {

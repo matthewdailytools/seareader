@@ -2914,6 +2914,8 @@ Android 原生书架列表新增可见的单书操作按钮，使用 48×48 dp �
 
 **SYS-02 覆盖安装。** Android 8.0 Pixel 2 与 Android 14 Pixel Tablet 模拟器先装 `b76903bb…`，逐本导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT，跳到末页并移除系统导入原件。以同一临时证书覆盖安装 `d5ca15e4…`，设备端核对签名后的替换包哈希。两台均从原书库冷启动重开三本，恢复同一末页和末句，**6／6**。手机三份分别为第 20／20、16／16、25／25 页，平板分别为第 13–14／14、10／10、13–14／14 页。复跑用 `--cold-only --upgrade-from <旧 APK> --apk <新 APK>`。临时模拟器、签名和样书已清理。
 
+**SYS-01 列表按钮 TalkBack 焦点。** 同一 `d5ca15e4…` APK 在 Android 15 Pixel 6 和 Pixel Tablet 模拟器各开启 TalkBack、触摸探索及 200% 系统字号。长书名阿拉伯文 TXT 与日文竖排 EPUB 的操作按钮均能独立取得系统无障碍焦点，读回节点的完整书名标签，激活后核对菜单标题。加入和移出收藏后检查书库中仅目标书目的状态变化，两个设备共 **4／4**。用 `--device phone` 或 `--device tablet35` 加 `--talkback-shelf-actions-only --apk <当前 APK>` 复跑。模拟器、测试签名与测试书目已清理，实际语音播报仍待真机验收。
+
 <a id="android-final-aab16k"></a>
 
 ### SYS-01／FMT-01／FMT-02 最终 Android AAB 的 16 KB 分包安装与续读（2026-12-09）

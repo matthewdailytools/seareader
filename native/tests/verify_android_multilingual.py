@@ -1414,7 +1414,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
-                   talkback_text_focus_only=False, shelf_layout_assets=None, shelf_evidence=None,
+                   talkback_text_focus_only=False, talkback_shelf_actions_only=False,
+                   shelf_layout_assets=None, shelf_evidence=None,
                    cold_failure_evidence=None):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1513,9 +1514,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if appearance_only or system_theme_only:
                 verify_reader_appearance(adb, cold_assets, system_only=system_theme_only)
                 return
-            if theme_accessibility_only or talkback_theme_only or talkback_text_focus_only:
+            if theme_accessibility_only or talkback_theme_only or talkback_text_focus_only or talkback_shelf_actions_only:
                 mode = "theme-accessibility"
-                talkback = talkback_theme_only or talkback_text_focus_only
+                talkback = talkback_theme_only or talkback_text_focus_only or talkback_shelf_actions_only
                 if talkback:
                     ui = AndroidUI(adb)
                     package = "com.google.android.marvin.talkback"
@@ -1533,6 +1534,14 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     else:
                         raise RuntimeError("TalkBack did not bind with touch exploration enabled")
                     mode = "talkback-text-focus" if talkback_text_focus_only else "talkback-theme"
+                if talkback_shelf_actions_only:
+                    ui.shell("settings", "put", "system", "font_scale", "2.0")
+                    if float(ui.shell("settings", "get", "system", "font_scale")) != 2.0:
+                        raise RuntimeError("The emulator did not retain 200% system font scale")
+                    output = instrument(adb, "-e", "multilingual_reader_mode", "talkback-shelf-actions")
+                    if "PASS: TalkBack focused and activated both shelf actions with matching favorite records" not in output:
+                        raise RuntimeError(f"{key} did not verify both shelf actions")
+                    return
                 output = instrument(adb, "-e", "multilingual_reader_mode", mode)
                 files = ("ar-rtl.txt",) if talkback_text_focus_only else ("ar-rtl.txt", "ja-vertical.epub")
                 expected = {(file, phase) for file in files
@@ -1715,6 +1724,8 @@ def main():
                        help="Verify TalkBack can focus reader text across paper and system theme changes")
     modes.add_argument("--talkback-text-focus-only", action="store_true",
                        help="Verify automatic TalkBack focus restoration in native TXT after a system theme change")
+    modes.add_argument("--talkback-shelf-actions-only", action="store_true",
+                       help="Verify TalkBack focus and activation on the list book action buttons at 200%% text size")
     modes.add_argument("--shelf-layout-only", action="store_true",
                        help="Verify the three library themes at standard and 200%% system text size")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
@@ -1848,6 +1859,7 @@ def main():
                            translation_only=args.translation_only,
                            talkback_theme_only=args.talkback_theme_only,
                            talkback_text_focus_only=args.talkback_text_focus_only,
+                           talkback_shelf_actions_only=args.talkback_shelf_actions_only,
                            shelf_layout_assets=(android / "app/src/androidTest/assets/multilingual"
                                                 if args.shelf_layout_only else None),
                            shelf_evidence=args.shelf_evidence_dir,
