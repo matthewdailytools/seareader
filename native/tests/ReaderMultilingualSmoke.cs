@@ -450,6 +450,7 @@ internal static partial class ReaderStartupSpreadSmoke
                     Require(row.GetProperty(field).GetString() == expected.GetProperty(field).GetString(),
                         $"Windows re-exports the Android {wireStyle} PDF annotation's {field}.");
                 Console.WriteLine($"PASS Windows draws and re-exports the Android {wireStyle} PDF annotation with both regions.");
+                Console.WriteLine($"WINDOWS_PDF_EXCHANGE_BASE64 {wireStyle} {Convert.ToBase64String(File.ReadAllBytes(output))}");
             }
 
             static bool HasDrawing(Drawing? drawing, Rect target)
