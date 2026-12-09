@@ -65,7 +65,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-10 复验单次运行的中断清理。向管理临时目录的脚本发出 SIGINT，延迟清理的子进程成功完成关停工作。iOS 18.1 的独立 iPhone 16 Pro 模拟器也在脚本返回 130 前从 CoreSimulator 移除，单次临时目录同步清除。
 
-**实体设备与分发缺口。** 2026-12-09 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
+**实体设备与分发缺口。** 2026-12-10 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
 | 待验条件 | 实体设备验收操作 |
 | --- | --- |
@@ -75,14 +75,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 空下载修复](#apple-empty-download) · [Apple 导入回退](#apple-share-representation-fallback) · [Android 后台开书回归](#android-pending-reader-back)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[本轮构建与校验](#mobile-device-candidates-current)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cdbae122daac` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `a709e375838d` |
-| Android 直接安装候选 | `release/android/b10c8fe48cca-ac9ae9d22ea7/SeaReader-Android-unsigned.apk` | `b10c8fe48cca` |
-| Android 分发候选 | `release/android/b10c8fe48cca-ac9ae9d22ea7/SeaReader-Android-unsigned.aab` | `ac9ae9d22ea7` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `3c7024b04c96` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `1c9dfe9d221a` |
+| Android 直接安装候选 | `release/android/f56d572e7f26-b6fdfb828179/SeaReader-Android-unsigned.apk` | `f56d572e7f26` |
+| Android 分发候选 | `release/android/f56d572e7f26-b6fdfb828179/SeaReader-Android-unsigned.aab` | `b6fdfb828179` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -3076,9 +3076,9 @@ Android 14 Pixel Tablet 用同一修复版 APK 经系统「文件」导入 12 �
 
 <a id="android-opds-aab16k"></a>
 
-### FMT-01／FMT-02 当前 Android 分发包 16 KB 冷启动续读（2026-12-10）
+### FMT-01／FMT-02 OPDS 刷新修订版 Android 分发包 16 KB 冷启动续读（2026-12-10）
 
-当前 AAB `ac9ae9d22ea7acebf0c214b9a4cd118cefc14ee2fff71af79fb1be5b2c1816b8` 由 bundletool 1.17.2 分包后安装到 Android 15 ARM64 Pixel 6 隔离模拟器，实际内存页为 16,384 字节。三份测试签名包均通过 16 KB ZIP 对齐，设备端 SHA-256 与本机逐一匹配。
+OPDS 刷新修订版 AAB `ac9ae9d22ea7acebf0c214b9a4cd118cefc14ee2fff71af79fb1be5b2c1816b8` 由 bundletool 1.17.2 分包后安装到 Android 15 ARM64 Pixel 6 隔离模拟器，实际内存页为 16,384 字节。三份测试签名包均通过 16 KB ZIP 对齐，设备端 SHA-256 与本机逐一匹配。
 
 | 分包 | 设备端 SHA-256 |
 | --- | --- |
@@ -3086,7 +3086,7 @@ Android 14 Pixel Tablet 用同一修复版 APK 经系统「文件」导入 12 �
 | `base-arm64_v8a.apk` | `18a56fbe9a6c91034a92bbc6b4348d71565633a963a5f41d3a512dcbbe979900` |
 | `base-xxhdpi.apk` | `ae72209acbb2e4b62df5f1e3db8f83d4e4b0171e2dd237e434c78e4771254ed1` |
 
-上一候选 `18e9bf6f…` 已完成同一运行时的分包安装，但脚本曾停在首份样书的系统文件选择页。验收入口现在重新读取选择器并重试可见的同一文件行，应用重获前台即停止点击。用当前分发包完整跑通十二份六语种样书，**12／12**。逐本检查开篇、跳至末页、强制停止进程、删除导入原件，再从书库核对原末页与末段。繁体 Big5 TXT 和日文竖排 EPUB 均为 14／14 页，阿拉伯文 RTL TXT 和 EPUB 分别为 17／17 与 14／14 页。命令以 0 退出。使用 `--device phone16k --cold-only --bundle <AAB> --bundletool <可执行文件>` 可复跑。
+上一候选 `18e9bf6f…` 已完成同一运行时的分包安装，脚本曾停在首份样书的系统文件选择页。验收入口现在重新读取选择器并重试可见的同一文件行，应用重获前台即停止点击。OPDS 刷新修订版完整跑通十二份六语种样书，**12／12**。逐本检查开篇、跳至末页、强制停止进程、删除导入原件，再从书库核对原末页与末段。繁体 Big5 TXT 和日文竖排 EPUB 均为 14／14 页，阿拉伯文 RTL TXT 和 EPUB 分别为 17／17 与 14／14 页。命令以 0 退出。使用 `--device phone16k --cold-only --bundle <AAB> --bundletool <可执行文件>` 可复跑。
 
 <a id="android-viewport-aab16k"></a>
 
@@ -3304,8 +3304,12 @@ Android 14 Pixel Tablet 隔离模拟器使用 Release APK `f56d572e7f263b0a00c28
 
 切换连续滚动后，两份样书的同页滚动位置均从 0 到 159 再到 1983 px。逐次返回恢复上一个目标与 0 px，按 2 px 误差验收。原生仪器也检查旋转裁切的页面及 FitH、FitV、FitBH、FitBV、FitR 的坐标，保留全页 Fit 的页码定位。两份样书在两种阅读模式合计 **4／4**，仪器结果码为 −1，命令退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --pdf-outline-position-only`。编译、签名与隔离模拟器均随运行清理。
 
+<a id="mobile-device-candidates-current"></a>
+
 ### 本轮 iOS 和 Android 设备候选包（2026-12-10）
 
 iOS 用 `native/ios/build-ios.sh` 构建 0.1.0（1）。主应用和分享扩展均为 arm64，最低 iOS 18.0。系统分享覆盖 10 种文档类型，三套本地化齐全。未签名 IPA SHA-256 为 `3c7024b04c96807a83eb6831dd69bc08fbbd9e81f7d3a0c47a223bd18bdd7102`，应用 ZIP 为 `1c9dfe9d221ae3bc799cb18d12fa93f76f1c4260e7a909c7e5efe44dcea40b34`。两份归档的 18 个应用文件逐项匹配，独立压缩校验通过。
 
 Android 用 `python3 -B native/android/check.py --package-release` 完成 Release lint、APK 和 AAB 构建，校验目录为 `release/android/f56d572e7f26-b6fdfb828179/`。APK SHA-256 为 `f56d572e7f263b0a00c280126e3a6def86d265a47fd92cbf148ae2b107fa4019`，与通过以上平板专项的构建相同，并通过 `zipalign -c -P 16 4`。AAB SHA-256 为 `b6fdfb8281791a12d16322abff606ffcf6fbeb09d8607d8afd946535bfc22200`。两份归档的 SHA-256 清单校验通过，发布中间文件随运行清理。两端实体设备与正式签名仍待验收。
+
+通用清理核验当前 Android 候选及回退候选 `268fcb4687c4-0d708400993a` 后，回收了更旧的未固定滚动候选，占用约 201 MiB。六个带 `.keep` 的 Android 归档均保留。
