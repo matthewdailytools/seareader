@@ -153,7 +153,7 @@ internal static partial class ReaderStartupSpreadSmoke
                             $"The native confirmation displays '{fragment}'. Observed: {string.Join(" | ", labels)}");
                     if (saving)
                     {
-                        if (!TrySetSaveName(dialog, path!, observed))
+                        if (!TryTypeSaveName(dialog, thread, path!, observed))
                         {
                             Thread.Sleep(35);
                             continue;
@@ -164,7 +164,7 @@ internal static partial class ReaderStartupSpreadSmoke
                         if (IsWindowVisible(dialog))
                         {
                             // An inactive private desktop can ignore BM_CLICK. Send the button's normal command.
-                            Require(TrySetSaveName(dialog, path!, observed), "The Save destination is still the exact scratch path.");
+                            Require(HasSaveName(dialog, path!), "The Save destination is still the exact scratch path.");
                             var activeButton = GetDialogItem(dialog, action);
                             Require(activeButton != 0 && PostDialogCommand(dialog, 0x0111, action, activeButton),
                                 "The native Save dialog receives its button command on the private desktop.");
@@ -189,7 +189,7 @@ internal static partial class ReaderStartupSpreadSmoke
         throw new TimeoutException($"The native '{title}' dialog did not offer button {action}. Observed: {string.Join(" | ", observed)}");
     }
 
-    private static bool TrySetSaveName(nint dialog, string path, List<string> observed)
+    private static bool TryTypeSaveName(nint dialog, uint thread, string path, List<string> observed)
     {
         var nameHost = FindFileNameHost(dialog);
         if (nameHost is null)
@@ -198,20 +198,52 @@ internal static partial class ReaderStartupSpreadSmoke
             return false;
         }
 
-        var edits = nameHost.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
-        foreach (var field in new[] { nameHost }.Concat(edits.Cast<AutomationElement>()))
+        foreach (var (field, value) in FileNameValues(nameHost))
         {
-            if (!field.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) || pattern is not ValuePattern value || value.Current.IsReadOnly)
-                continue;
             string original = value.Current.Value;
-            observed.Add($"{field.Current.AutomationId} [{original}]");
-            if (!original.Equals(path, StringComparison.OrdinalIgnoreCase)) value.SetValue(path);
-            if (!value.Current.Value.Equals(path, StringComparison.OrdinalIgnoreCase)) continue;
-            Console.WriteLine("PASS The populated native Save filename is the exact absolute scratch path.");
+            if (original.Equals(path, StringComparison.OrdinalIgnoreCase)) return true;
+            var target = (nint)field.Current.NativeWindowHandle;
+            observed.Add($"{field.Current.AutomationId} [{original}] HWND=0x{target:X} {DialogClass(target)}");
+            if (!IsNativeEdit(target))
+                target = DialogChildren(target == 0 ? dialog : target).FirstOrDefault(window =>
+                    IsNativeEdit(window) && DialogText(window).StartsWith("SeaReader-Reading-Data", StringComparison.OrdinalIgnoreCase));
+
+            if (target == 0)
+            {
+                try { field.SetFocus(); }
+                catch (InvalidOperationException error) { observed.Add($"{field.Current.AutomationId} focus: {error.Message}"); }
+                var gui = new DialogThreadInfo { Size = Marshal.SizeOf<DialogThreadInfo>() };
+                if (ReadDialogThreadInfo(thread, ref gui) && field.Current.HasKeyboardFocus) target = gui.Focus;
+            }
+            if (target == 0 || !IsDialogChild(dialog, target)) continue;
+            var targetClass = DialogClass(target);
+            observed.Add($"{field.Current.AutomationId} [{original}] receives text at {targetClass}");
+            if (IsNativeEdit(target)) SendDialogInput(target, 0x00B1, 0, -1); // EM_SETSEL
+            else if (field.TryGetCurrentPattern(TextPattern.Pattern, out var text) && text is TextPattern selection)
+                selection.DocumentRange.Select();
+            else if (original.Length != 0) continue;
+
+            foreach (var character in path) SendDialogInput(target, 0x0102, (nint)character, 1); // WM_CHAR
+            if (!HasSaveName(dialog, path)) continue;
+            Console.WriteLine("PASS Native filename input produced the exact absolute scratch path.");
             return true;
         }
         return false;
     }
+
+    private static bool HasSaveName(nint dialog, string path) => FindFileNameHost(dialog) is { } host &&
+        FileNameValues(host).Any(entry => entry.Value.Current.Value.Equals(path, StringComparison.OrdinalIgnoreCase));
+
+    private static IEnumerable<(AutomationElement Field, ValuePattern Value)> FileNameValues(AutomationElement host)
+    {
+        var edits = host.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+        foreach (var field in edits.Cast<AutomationElement>().Append(host))
+            if (field.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) && pattern is ValuePattern value && !value.Current.IsReadOnly)
+                yield return (field, value);
+    }
+
+    private static bool IsNativeEdit(nint window) => window != 0 &&
+        (DialogClass(window).Equals("Edit", StringComparison.OrdinalIgnoreCase) || DialogClass(window).StartsWith("RichEdit", StringComparison.OrdinalIgnoreCase));
 
     private static void SetDialogFileName(nint dialog, IReadOnlyList<nint> children, string path)
     {
@@ -284,4 +316,22 @@ internal static partial class ReaderStartupSpreadSmoke
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
     private static extern nint SetDialogText(nint window, uint message, nint action, string text);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DialogThreadInfo
+    {
+        public int Size;
+        public uint Flags;
+        public nint Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        public int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetGUIThreadInfo")]
+    private static extern bool ReadDialogThreadInfo(uint thread, ref DialogThreadInfo info);
+
+    [DllImport("user32.dll", EntryPoint = "IsChild")]
+    private static extern bool IsDialogChild(nint dialog, nint child);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendDialogInput(nint window, uint message, nint input, nint flags);
 }
