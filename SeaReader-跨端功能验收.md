@@ -69,12 +69,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 设备包记录](#apple-compact-large-text-contents) · [Android 已验证 16 KB 分包的候选](#android-shelf-list-favorite)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 设备包记录](#apple-book-details-retry) · [Android 已验证 16 KB 分包的候选](#android-shelf-list-favorite)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `f814367a8782` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `ebd70b9aad36` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `da3571402b6a` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `7ba96e89e812` |
 | Android 直接安装候选 | `release/android/d5ca15e41c5d-4398d828cb3e/SeaReader-Android-unsigned.apk` | `d5ca15e41c5d` |
 | Android 分发候选 | `release/android/d5ca15e41c5d-4398d828cb3e/SeaReader-Android-unsigned.aab` | `4398d828cb3e` |
 
@@ -2959,6 +2959,16 @@ Android 原生书架列表新增可见的单书操作按钮，使用 48×48 dp �
 **VIS-01 320 dp 手机窄窗。** Android 15 Pixel 6 隔离模拟器安装同一 APK，按显示密度将实际窗口宽度缩至 840 px（320 dp），并核对系统字号为 200%。暖纸书架的搜索、显示和导入三个操作区均在窗口内，宽高至少 48 dp，且横向不重叠。通过显示菜单切到列表，从同一本英文 EPUB 的独立操作按钮加入收藏、移出收藏，再切回封面并确认书卡依旧可访问。窄窗验证通过，临时模拟器、样书和测试签名已清理。
 
 **FMT-02c Android EPUB 脚注及书内链接回归。** 当前 APK `d5ca15e4…` 在 Android 8.0 Pixel 2 与 Android 15 Pixel 6 隔离模拟器均通过。通过系统辅助功能节点打开脚注及书内链接，核对跳转到目标原文、返回原位、带样式链接上的高亮、竖排 EPUB 旧分页位置迁移和搜索标记。新增 `--epub-link-accessibility-only` 可用当前 APK 在独立模拟器复跑，样书、仪器包与测试签名随测试自动清理。本轮实测系统辅助功能动作，实体设备用 TalkBack 实际操作仍待验收。
+
+<a id="apple-book-details-retry"></a>
+
+### LIB-01／SYS-01 iOS 与 iPadOS 书目信息保存重试（2026-12-09）
+
+编辑书目信息时，保存失败会在原表单显示本地化提示，保留书名和作者草稿，可在原处修改或重试。书库单元测试验证空白书名、含空字符和超长输入均保留原索引字节，也验证合法编辑继续兼容阅读数据交换。
+
+iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 18.1 Release 模拟器在中、英、日三种界面分别阻断真实索引写入，核对原表单仍显示两项草稿，失败前的书目仍完整。恢复写入后在同一表单保存，书名和作者成功落盘，书目 ID 和原书名保持，**6／6**。复跑用 `--book-details-only`。两个模拟器与暂存目录均已清理。
+
+已重建供 iPhone／iPad 使用的未签名 arm64 Release。IPA SHA-256 为 `da3571402b6acfa846cd151624d57cced1392bad086acc74383556e43eff331f`，ZIP 为 `7ba96e89e812ed436542a0bc78f630ba871e0d5abe2131c727dfe7065f40714d`。两份归档各有 18 个对应文件逐一一致，最低 iOS 18.0，主应用和分享扩展的三语资源及 10 种文档声明通过核对。真机签名安装待验收。
 
 ### SYS-01a Android 预览恢复提示语言（2026-12-09）
 

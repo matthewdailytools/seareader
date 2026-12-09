@@ -593,22 +593,43 @@ final class MobileLibrary: ObservableObject {
         return book
     }
 
-    func editBookDetails(_ id: String, title: String, author: String) {
+    enum BookDetailsError: LocalizedError {
+        case invalidDetails, missingBook, cannotSave
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidDetails: String(localized: "请输入有效的书名和作者。")
+            case .missingBook: String(localized: "这本书已不在书库中。")
+            case .cannotSave: String(localized: "无法保存书籍信息，请重试。")
+            }
+        }
+    }
+
+    func editBookDetails(_ id: String, title: String, author: String) throws {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let author = author.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, [title, author].allSatisfy({ $0.utf16.count <= 65_536 && !$0.contains("\0") }) else {
-            error = String(localized: "请输入有效的书名和作者。")
-            return
+            throw BookDetailsError.invalidDetails
         }
-        update(id) { book in
-            if title != book.title {
-                book.originalTitle = book.originalTitle ?? book.title
-                book.title = title
-            }
-            if author != book.author {
-                book.author = author
-                book.authorEdited = true
-            }
+        guard let position = books.firstIndex(where: { $0.id == id }) else {
+            throw BookDetailsError.missingBook
+        }
+        var book = books[position]
+        if title != book.title {
+            book.originalTitle = book.originalTitle ?? book.title
+            book.title = title
+        }
+        if author != book.author {
+            book.author = author
+            book.authorEdited = true
+        }
+        guard book != books[position] else { return }
+        var updated = books
+        updated[position] = book
+        do {
+            try save(updated)
+        } catch {
+            throw BookDetailsError.cannotSave
         }
     }
 

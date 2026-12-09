@@ -421,6 +421,8 @@
 
 "编辑书籍信息" = "Edit Book Details";
 "请输入有效的书名和作者。" = "Enter a valid title and author.";
+"这本书已不在书库中。" = "This book is no longer in the library.";
+"无法保存书籍信息，请重试。" = "Could not save book details. Try again.";
 "添加下载" = "Add Download";
 "书籍下载地址" = "Book download URL";
 "文件格式" = "File Format";

@@ -30,7 +30,7 @@ def sim(*arguments):
     return subprocess.check_output(["xcrun", "simctl", *arguments], text=True).strip()
 
 
-def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None):
+def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, shelf_exchange=None):
     with log.open("w", buffering=1) as output:
         process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, text=True)
@@ -42,6 +42,13 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None):
                     sim("ui", appearance_device, "appearance", style)
                     if sim("ui", appearance_device, "appearance") != style:
                         raise RuntimeError(f"{label} did not switch the system appearance to {style}")
+                if shelf_exchange and (request := re.fullmatch(r"APPLE_MULTILINGUAL_REQUEST_SHELF (zh-Hans|en|ja)\s*", line)):
+                    device, directory = shelf_exchange
+                    shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+                    response = directory / f"{request[1]}.txt"
+                    pending = response.with_suffix(".tmp")
+                    pending.write_text(str(shelf))
+                    pending.replace(response)
                 if label and line.startswith(("APPLE_MULTILINGUAL_", "APPLE_READING_DATA_")):
                     print(f"{label} {line.rstrip()}", flush=True)
     if process.wait() != 0:
@@ -348,6 +355,21 @@ def verify_shelf_layout(device, label, command, work, shelf_evidence=None, evide
             export_shelf_screenshots(result, shelf_evidence, f"{evidence_prefix}-{phase}", work)
 
 
+def test_plan_with_environment(test_plan, suffix, environment):
+    plan = plistlib.loads(test_plan.read_bytes())
+    if "TestConfigurations" in plan:
+        targets = [target for config in plan["TestConfigurations"] for target in config["TestTargets"]]
+    else:
+        targets = [target for target in plan.values() if isinstance(target, dict) and "TestBundlePath" in target]
+    if not targets:
+        raise RuntimeError(f"Missing test targets for {suffix}")
+    for target in targets:
+        target.setdefault("EnvironmentVariables", {}).update(environment)
+    updated = test_plan.with_name(f"{test_plan.stem}-{suffix}.xctestrun")
+    updated.write_bytes(plistlib.dumps(plan))
+    return updated
+
+
 def verify_device(device, label, app, test_plan, samples, work, mode, previous=None, *, shelf_evidence=None,
                   evidence_prefix=None, maximum_text_size=False):
     if previous is not None:
@@ -383,6 +405,12 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book, = index["books"]
         book["epubReadingLayout"] = "连续滚动"
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+    shelf_exchange = None
+    if mode == "book-details":
+        exchange = work / f"{device}-shelf-exchange"
+        exchange.mkdir()
+        shelf_exchange = (device, exchange)
+        test_plan = test_plan_with_environment(test_plan, device, {"SEAREADER_TEST_SHELF_EXCHANGE": str(exchange)})
     digest = installed_executable_hash(device, app)
     print(f"{label} installed candidate executable SHA-256 {digest}", flush=True)
     log = work / f"{device}.log"
@@ -421,13 +449,20 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "txt-default": "testTXTDefaultControlsNativeReader",
         "reading-display": "testReadingDisplayPreferenceSurvivesRelaunch",
         "hardware-keyboard": "testHardwareKeyboardReaderCommands",
+        "book-details": "testBookDetailsRetainDraftAfterWriteFailure",
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     for test in ("testPrepareReadingForInPlaceUpdate", "testRestoreReadingAfterInPlaceUpdate"):
         command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
-    recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None)
+    recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
+                 shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "book-details":
+        languages = re.findall(r"^APPLE_MULTILINGUAL_BOOK_DETAILS_RETRY_PASS (\S+)$", output, re.MULTILINE)
+        if languages != ["zh-Hans", "en", "ja"]:
+            raise RuntimeError(f"{label} did not verify saving book details in all three interface languages")
+        return
     if mode == "hardware-keyboard":
         if "APPLE_MULTILINGUAL_HARDWARE_KEYBOARD_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the hardware keyboard reader commands")
@@ -628,7 +663,7 @@ def main():
     parser.add_argument("--device", choices=("both", *DEVICES), default="both")
     parser.add_argument("--runtime", action="append", help="Simulator runtime ID. Repeat to test multiple runtimes.")
     modes = parser.add_mutually_exclusive_group()
-    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split", "shelf-layout"):
+    for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split", "shelf-layout", "book-details"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
@@ -664,7 +699,7 @@ def main():
         elif args.mode in ("stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip",
                            "reading-display", "hardware-keyboard"):
             samples = [fixtures / "en.epub"]
-        if args.mode == "txt-default":
+        if args.mode in ("txt-default", "book-details"):
             samples = [fixtures / "en.txt"]
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
@@ -753,18 +788,7 @@ def main():
         if args.shelf_evidence_dir is not None:
             shelf_evidence = work / "shelf-evidence"
             shelf_evidence.mkdir()
-            plan = plistlib.loads(test_plan.read_bytes())
-            if "TestConfigurations" in plan:
-                targets = [target for config in plan["TestConfigurations"] for target in config["TestTargets"]]
-            else:
-                targets = [target for target in plan.values()
-                           if isinstance(target, dict) and "TestBundlePath" in target]
-            if not targets:
-                raise RuntimeError("Missing test targets for shelf evidence")
-            for target in targets:
-                target.setdefault("EnvironmentVariables", {})["SEAREADER_CAPTURE_SHELF"] = "1"
-            test_plan = test_plan.with_name(f"{test_plan.stem}-shelf-evidence.xctestrun")
-            test_plan.write_bytes(plistlib.dumps(plan))
+            test_plan = test_plan_with_environment(test_plan, "shelf-evidence", {"SEAREADER_CAPTURE_SHELF": "1"})
         for runtime in runtimes:
             verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode, previous,
                            shelf_evidence=shelf_evidence, maximum_text_size=args.maximum_text_size)

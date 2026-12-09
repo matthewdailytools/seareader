@@ -19,6 +19,93 @@ final class MultilingualReadingTests: XCTestCase {
         checkShelfGrid(accessibilitySize: true)
     }
 
+    func testBookDetailsRetainDraftAfterWriteFailure() throws {
+        continueAfterFailure = false
+        let exchangePath = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_TEST_SHELF_EXCHANGE"])
+        let exchange = URL(fileURLWithPath: exchangePath, isDirectory: true)
+        let files = FileManager.default
+        func savedBook(at url: URL) throws -> [String: Any] {
+            let snapshot = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            let books = try XCTUnwrap(snapshot["books"] as? [[String: Any]])
+            XCTAssertEqual(books.count, 1)
+            return try XCTUnwrap(books.first)
+        }
+        let locales = [
+            ("zh-Hans", "书库", "《%@》的操作", "编辑书籍信息", "书名", "作者", "保存", "无法保存书籍信息，请重试。"),
+            ("en", "Library", "Actions for %@", "Edit Book Details", "Title", "Author", "Save", "Could not save book details. Try again."),
+            ("ja", "ライブラリ", "「%@」の操作", "書誌情報を編集", "書名", "著者", "保存", "書誌情報を保存できませんでした。もう一度お試しください。"),
+        ]
+        let app = XCUIApplication()
+        for (number, locale) in locales.enumerated() {
+            let (language, shelfLabel, actionFormat, editLabel, titleLabel, authorLabel, saveLabel, message) = locale
+            app.launchArguments = ["-AppleLanguages", "(\(language))", "-resumeOnLaunch", "NO"]
+            app.launch()
+            let shelf = app.buttons[shelfLabel].firstMatch
+            XCTAssertTrue(shelf.waitForExistence(timeout: 15), app.debugDescription)
+            shelf.tap()
+            // XCTest may relocate the app's simulator container before launch.
+            FileHandle.standardOutput.write(Data("APPLE_MULTILINGUAL_REQUEST_SHELF \(language)\n".utf8))
+            let response = exchange.appendingPathComponent("\(language).txt")
+            let deadline = Date().addingTimeInterval(15)
+            while !files.fileExists(atPath: response.path) && Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+            let directory = try String(contentsOf: response, encoding: .utf8)
+            let index = URL(fileURLWithPath: directory, isDirectory: true).appendingPathComponent("library.json")
+            let backup = index.deletingLastPathComponent().appendingPathComponent("metadata-test-backup.json")
+            let storedBook = try savedBook(at: index)
+            let savedTitle = try XCTUnwrap(storedBook["title"] as? String)
+            let originalTitle = storedBook["originalTitle"] as? String ?? savedTitle
+            let actions = app.buttons[String(format: actionFormat, savedTitle)].firstMatch
+            XCTAssertTrue(actions.waitForExistence(timeout: 10), app.debugDescription)
+            actions.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let edit = app.buttons[editLabel].firstMatch
+            XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+            edit.tap()
+            let title = app.textFields[titleLabel].firstMatch
+            let author = app.textFields[authorLabel].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+            title.tap()
+            title.typeText(" QATitle\(number)")
+            author.tap()
+            author.typeText(" QAAuthor\(number)")
+            let draftTitle = try XCTUnwrap(title.value as? String)
+            let draftAuthor = try XCTUnwrap(author.value as? String)
+            XCTAssertTrue(draftTitle.contains("QATitle\(number)"))
+            XCTAssertTrue(draftAuthor.contains("QAAuthor\(number)"))
+
+            try files.moveItem(at: index, to: backup)
+            var blocked = true
+            defer {
+                if blocked {
+                    try? files.removeItem(at: index)
+                    try? files.moveItem(at: backup, to: index)
+                }
+            }
+            try files.createDirectory(at: index, withIntermediateDirectories: false)
+            try Data([1]).write(to: index.appendingPathComponent("blocker"))
+            let save = app.buttons[saveLabel].firstMatch
+            save.tap()
+            XCTAssertTrue(app.staticTexts[message].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertEqual(title.value as? String, draftTitle)
+            XCTAssertEqual(author.value as? String, draftAuthor)
+            XCTAssertEqual(try savedBook(at: backup)["title"] as? String, savedTitle)
+
+            try files.removeItem(at: index)
+            try files.moveItem(at: backup, to: index)
+            blocked = false
+            save.tap()
+            XCTAssertTrue(save.waitForNonExistence(timeout: 10), app.debugDescription)
+            let updated = try savedBook(at: index)
+            XCTAssertEqual(updated["title"] as? String, draftTitle.trimmingCharacters(in: .whitespacesAndNewlines))
+            XCTAssertEqual(updated["author"] as? String, draftAuthor.trimmingCharacters(in: .whitespacesAndNewlines))
+            XCTAssertEqual(updated["originalTitle"] as? String, originalTitle)
+            XCTAssertEqual(updated["id"] as? String, storedBook["id"] as? String)
+            print("APPLE_MULTILINGUAL_BOOK_DETAILS_RETRY_PASS \(language)")
+            app.terminate()
+        }
+    }
+
     private func checkShelfGrid(accessibilitySize: Bool) {
         continueAfterFailure = false
         let app = XCUIApplication()

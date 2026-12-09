@@ -43,7 +43,7 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(exported.books.first?.originalTitle, book.title)
         XCTAssertEqual(exported.books.first?.title, saved.title)
 
-        library.editBookDetails(book.id, title: " Local title ", author: " ")
+        try library.editBookDetails(book.id, title: " Local title ", author: " ")
         try library.applyExchange(plan.changes)
         let edited = try XCTUnwrap(MobileLibrary(directory: directory).books.first)
         XCTAssertEqual(edited.title, "Local title")
@@ -52,9 +52,20 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(edited.originalTitle, book.title)
         XCTAssertNil(edited.opened)
         XCTAssertEqual(try Data(contentsOf: library.url(for: edited)), bytes)
-        library.editBookDetails(book.id, title: " ", author: "Invalid")
+        let index = directory.appendingPathComponent("library.json")
+        let storedIndex = try Data(contentsOf: index)
+        for (title, author) in [(" \n ", "Author"), ("New title", "Invalid\0author"),
+                                (String(repeating: "📖", count: 32_769), "Legal author")] {
+            XCTAssertThrowsError(try library.editBookDetails(book.id, title: title, author: author)) { error in
+                guard case .invalidDetails? = error as? MobileLibrary.BookDetailsError else {
+                    XCTFail("Unexpected validation error: \(error)")
+                    return
+                }
+            }
+        }
         XCTAssertEqual(library.books.first, edited)
-        XCTAssertNotNil(library.error)
+        XCTAssertEqual(try Data(contentsOf: index), storedIndex)
+        XCTAssertNil(library.error)
     }
 
     func testContinueVisibilityExchangesWithoutReadingPosition() async throws {

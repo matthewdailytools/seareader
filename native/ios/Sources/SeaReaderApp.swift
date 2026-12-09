@@ -190,6 +190,7 @@ private struct MobileShelf: View {
     @State private var editingDetails: MobileBook?
     @State private var editingTitle = ""
     @State private var editingAuthor = ""
+    @State private var editingDetailsError: String?
     @SceneStorage("mobileShelfTab") private var selectedTab = 0
     @AppStorage(MobilePreviewResume.storageKey) private var lastDownloadPreview = ""
     @AppStorage(CatalogRoute.storageKey) private var lastCatalogPath = Data()
@@ -296,6 +297,9 @@ private struct MobileShelf: View {
                 Form {
                     TextField("书名", text: $editingTitle)
                     TextField("作者", text: $editingAuthor)
+                    if let editingDetailsError {
+                        Text(editingDetailsError).foregroundStyle(.red)
+                    }
                 }
                 .navigationTitle("编辑书籍信息")
                 .navigationBarTitleDisplayMode(.inline)
@@ -305,8 +309,14 @@ private struct MobileShelf: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("保存") {
-                            library.editBookDetails(book.id, title: editingTitle, author: editingAuthor)
-                            editingDetails = nil
+                            do {
+                                try library.editBookDetails(book.id, title: editingTitle, author: editingAuthor)
+                                editingDetails = nil
+                            } catch {
+                                let message = error.localizedDescription
+                                editingDetailsError = message
+                                AccessibilityNotification.Announcement(message).post()
+                            }
                         }
                         .disabled(editingTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
@@ -1207,6 +1217,7 @@ private struct MobileShelf: View {
         Button("编辑书籍信息", systemImage: "pencil") {
             editingTitle = book.title
             editingAuthor = book.author
+            editingDetailsError = nil
             editingDetails = book
         }
         Button(LocalizedStringKey(book.favorite ? "移出收藏" : "加入收藏"), systemImage: "star") {
