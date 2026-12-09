@@ -2723,3 +2723,5 @@ iPad Pro 11 英寸 M4 使用当前 Release，模拟器可执行文件 SHA-256 �
 Android 8.0 Pixel 2、Android 15 Pixel 6、Android 14 Pixel Tablet 各实测右起和左起两份竖排 EPUB，合计 6／6。核对原书页码、两幅图片、缩略图跳转、字体放大、窄窗及极窄窗回退，恢复全宽后仍读取同一原文锚点。复跑用 `python3 -B native/tests/verify_android_multilingual.py --vertical-reflow-only --apk <本轮未签名 APK>`，设备分别选 `api26`、`phone`、`tablet`。
 
 新版平板第一轮系统分屏仍有一次拿不到日文正文辅助功能节点，页码已生成并显示原书第 23 页。这一现象与上一轮停在「正在分页」的观测不同，首轮分页卡顿的原因仍未确认。
+
+专门复跑时同时读取了失败画面及系统辅助功能树。Android 14 平板与「设置」分屏后，右侧 SeaReader 画面仍显示第 6／10 页、原书第 23 页和「第二章の最初の行。」竖排正文。同期 UIAutomator 树包含两个 WebView 节点和原书页码，未包含这句正文。由此确认本次失败表现为画面可读、辅助功能测试无法读回正文。此结果仅证明 UIAutomator 下的表现，TalkBack 真机表现和节点缺失原因仍待验收。保留一张[同轮分屏画面](native/android/验收/2026-12-09/tablet-split-vertical-missing-ax.png)，临时诊断目录已清理。
