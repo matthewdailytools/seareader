@@ -47,9 +47,9 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | Release 便携包，源码 `ab386de4`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48310993768/job/148327798303) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
-| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 当前书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 当前记录](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 当前书架构建 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPad 当前记录](#ipad-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6 原生 Release 模拟器 | 书架位置修复版 APK 原生阅读 12／12。此前候选的 AAB 在 16 KB 分包冷启动续读 12／12，竖排修订版的 TalkBack 焦点 10／10。 | 当前 APK `81c63d69…` 与此前 AAB `4398d828…`。[书架位置修订](#android-shelf-position-regression) · [16 KB 分包详情](#android-shelf-list-favorite) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
+| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 实测](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 书架构建 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPad 实测](#ipad-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
+| Android 15 Pixel 6 原生 Release 模拟器 | 书架位置修复版 APK 原生阅读 12／12，同版 AAB 的 16 KB 分包冷启动续读 12／12。此前竖排修订版的 TalkBack 焦点 10／10。 | 当前 APK `81c63d69…` 与 AAB `78246069…`。[书架位置修订](#android-shelf-position-regression) · [16 KB 分包详情](#android-viewport-aab16k) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -69,14 +69,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 设备包记录](#apple-book-details-retry) · [Android 已验证 16 KB 分包的候选](#android-shelf-list-favorite)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 设备包记录](#apple-book-details-retry) · [Android 已验证 16 KB 分包的候选](#android-viewport-aab16k)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `da3571402b6a` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `7ba96e89e812` |
-| Android 直接安装候选 | `release/android/d5ca15e41c5d-4398d828cb3e/SeaReader-Android-unsigned.apk` | `d5ca15e41c5d` |
-| Android 分发候选 | `release/android/d5ca15e41c5d-4398d828cb3e/SeaReader-Android-unsigned.aab` | `4398d828cb3e` |
+| Android 直接安装候选 | `release/android/81c63d69d4d5-78246069ed10/SeaReader-Android-unsigned.apk` | `81c63d69d4d5` |
+| Android 分发候选 | `release/android/81c63d69d4d5-78246069ed10/SeaReader-Android-unsigned.aab` | `78246069ed10` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -2982,13 +2982,29 @@ iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 18.1 Release 模拟器在中、�
 
 书目资料保存、分组调整、读完日期修改和封面／列表切换也复用原有视口恢复。该轮界面回归覆盖列表收藏动作。Release lint 与归档完整性检查通过，修复版 AAB 为 `78246069ed10abd3902884026da9930a4227ed151d8c438606be1daeb381047e`。模拟器、测试签名、样书和修复前临时包已清理。
 
-同一修复版 APK 在新的 Android 15 Pixel 6 隔离模拟器完成六种语言 TXT／EPUB 原生阅读器回归，**12／12**。短篇 Big5 和 GB18030 自动识别、Big5-HKSCS／EUC-KR／Windows-1256 选码及重开、日文竖排注音和直立字形、阿拉伯文 RTL 混排及系统滑动均通过。旋转后的原文搜索返回、阿拉伯及波斯数字页码也通过。APK 的 16 KB ZIP 对齐和两个未签名安装包的校验和已核对。该 AAB 的分包运行待测。
+同一修复版 APK 在新的 Android 15 Pixel 6 隔离模拟器完成六种语言 TXT／EPUB 原生阅读器回归，**12／12**。短篇 Big5 和 GB18030 自动识别、Big5-HKSCS／EUC-KR／Windows-1256 选码及重开、日文竖排注音和直立字形、阿拉伯文 RTL 混排及系统滑动均通过。旋转后的原文搜索返回、阿拉伯及波斯数字页码也通过。APK 的 16 KB ZIP 对齐和两个未签名安装包的校验和已核对。[同版 AAB 分包实测](#android-viewport-aab16k)
 
 Android 14 Pixel Tablet 用同一修复版 APK 经系统「文件」导入 12 份样书。滑过列表首行后，对可见的繁体 EPUB《港灣閱讀紀錄》添加和移出收藏。两次操作后可见书目顺序和行坐标保持，目标行维持在 y=212，最终菜单显示可再次添加收藏。
 
 **SYS-02 Android 8.0 覆盖安装。** 在最低支持版本的 Pixel 2 隔离模拟器上选用 `d5ca15e4…` APK 作为旧版，以同一临时测试签名覆盖安装 `81c63d69…`。安装后从原书库分别重开三份已删除导入原件的样书，繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 恢复原第 20／20、16／16、25／25 页，逐本读回同一末段，**3／3**。平板和最低版本试验结束后均确认临时模拟器已移除。
 
 **RD-02／RD-03 Android 14 平板分屏。** 同一 `81c63d69…` APK 在 Pixel Tablet 隔离模拟器与系统「设置」并排，窗口宽度均为 2560→1270→2560 px。日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 和繁体 Big5 TXT 逐本核对临时目录、恢复的停靠目录与第二章原文，**4／4**。用 `--device tablet --system-split-only --apk <未签名 APK>` 复跑。模拟器配置及调制解调器状态写入单次临时目录，退出后已清除，宿主同端口原有配置时间戳未变。并发试验中的 Android 15 平板未在 180 秒内完成系统启动，未进入应用验收。
+
+<a id="android-viewport-aab16k"></a>
+
+### FMT-01／FMT-02 书架位置修订版 Android AAB 实测（2026-12-09）
+
+Release AAB `78246069ed10abd3902884026da9930a4227ed151d8c438606be1daeb381047e` 用 bundletool 1.17.2 在 Android 15 Pixel 6 ARM64 隔离模拟器分包安装，系统报告实际内存页为 16,384 字节。临时签名的三个分包均通过 `zipalign -c -P 16 4`，并从设备读回 SHA-256 与本地匹配。
+
+| 分包 | 设备端 SHA-256 |
+| --- | --- |
+| `base-master_2.apk` | `6695f615355825028b787b2b0e1b5d7f60109d14d43f067952878dcf9659aed9` |
+| `base-arm64_v8a.apk` | `023e7cb6b7deb968eee2300ae2e0be5171a64bcc5310bb62544fa7f356a75095` |
+| `base-xxhdpi.apk` | `bc9556a6ddee7df689ae1196cd9d093c0e1cd3bdd4646b65917629edf936ade6` |
+
+首次使用此 AAB 在简中 TXT 的页码输入时触发系统无响应，系统事件记录指出主窗口键位输入分发超时，未进入首次冷启动续读。独立模拟器的复测通过同一简中 TXT 原页及末段检查。首次超时的触发原因仍未确认。
+
+复测完整通过 **12／12**。逐本从系统「文件」导入、核对开篇、跳至末页、结束进程并删除导入原件，再从书库核对新进程、原页码和末段。繁体 Big5 TXT 与日文竖排 EPUB 都恢复第 14／14 页，阿拉伯文 TXT 和 EPUB 分别恢复第 17／17 页和第 14／14 页。复跑用 `--device phone16k --cold-only --bundle <未签名 AAB> --bundletool <可执行文件>`。两轮临时模拟器、SDK 副本、签名、分包与样书已清除。正式签名和实体设备验收待完成。
 
 <a id="android-final-aab16k"></a>
 
