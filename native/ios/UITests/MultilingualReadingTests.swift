@@ -174,7 +174,28 @@ final class MultilingualReadingTests: XCTestCase {
                 let minimumRowWidth = firstRow.last!.maxX - firstRow[0].minX - 8
                 waitForCardWidth { $0 >= minimumRowWidth }
                 XCTAssertEqual(cards.firstMatch.label, anchor)
-                verifyBookMenu(bookMenus.matching(NSPredicate(format: "label == %@", testedBookMenu)).firstMatch)
+                let listBookMenu = bookMenus.matching(NSPredicate(format: "label == %@", testedBookMenu)).firstMatch
+                verifyBookMenu(listBookMenu)
+                func chooseFavoriteAction(_ action: String) {
+                    tapTool(listBookMenu)
+                    let item = app.buttons[action].firstMatch
+                    XCTAssertTrue(item.waitForExistence(timeout: 10), app.debugDescription)
+                    tapTool(item)
+                    XCTAssertTrue(item.waitForNonExistence(timeout: 10))
+                }
+                chooseFavoriteAction("加入收藏")
+                chooseFavoriteAction("移出收藏")
+                tapTool(listBookMenu)
+                let addFavorite = app.buttons["加入收藏"].firstMatch
+                XCTAssertTrue(addFavorite.waitForExistence(timeout: 10), app.debugDescription)
+                // Open and cancel the editor to dismiss the menu reproducibly at either text size.
+                let edit = app.buttons["编辑书籍信息"].firstMatch
+                tapTool(edit)
+                let cancel = app.buttons["取消"].firstMatch
+                XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+                cancel.tap()
+                XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
+                print("APPLE_MULTILINGUAL_SHELF_LIST_FAVORITE \(accessibilitySize ? "large" : "standard")")
                 XCTAssertEqual(cards.firstMatch.label, anchor)
                 displayButton.tap()
                 selectLayout("封面")
