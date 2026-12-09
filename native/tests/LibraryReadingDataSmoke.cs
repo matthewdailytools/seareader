@@ -76,6 +76,9 @@ internal static partial class ReaderStartupSpreadSmoke
             await Choose(export, export);
             Require(!File.Exists(exported), "Cancelling the Windows Save dialog leaves the destination untouched.");
             await Choose(export, export, exported);
+            if (!File.Exists(exported))
+                throw new InvalidOperationException($"The chosen Save destination is absent. Status: {Status()} JSON files: " +
+                    string.Join(", ", Directory.EnumerateFiles(scratch, "*.json").Select(Path.GetFileName)));
             using var windowsData = JsonDocument.Parse(await File.ReadAllBytesAsync(exported));
             var data = windowsData.RootElement;
             var position = data.GetProperty("nativeEpubPositions").EnumerateArray().Single();
@@ -103,6 +106,7 @@ internal static partial class ReaderStartupSpreadSmoke
             await Wait(() => button.ContextMenu is { IsOpen: true }, "The real Settings menu opens.", 5);
             var item = button.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, action));
             var interactive = (IInvokeProvider)new MenuItemAutomationPeer(item).GetPattern(PatternInterface.Invoke)!;
+            var operation = action == export ? "libraryDataExport" : "libraryDataRestore";
             var dialogs = Task.Run(() =>
             {
                 DriveDialog(handle, picker, path is null ? DialogCancel : DialogAccept, path, []);
@@ -110,9 +114,8 @@ internal static partial class ReaderStartupSpreadSmoke
             });
             interactive.Invoke();
             await dialogs;
-            var operation = action == export ? "libraryDataExportTask" : "libraryDataRestoreTask";
-            await Wait(() => Read<Task>(library, operation).IsCompleted, $"The {action} action completes.");
-            await Read<Task>(library, operation);
+            // The modal loop can run this continuation before the task field is assigned.
+            await Wait(() => Read<CancellationTokenSource?>(library, operation) is null, $"The {action} operation completes.");
         }
     }
 
