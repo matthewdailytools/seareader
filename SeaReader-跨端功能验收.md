@@ -2919,6 +2919,14 @@ AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Andro
 
 竖排正文在 WebView 提交可绘制状态后通知 Android 刷新辅助功能子树，从原有 WebView 继续暴露正文与链接。用更新源码构建临时 Release AAB `984a67374bb4a7c98407d4c272744d89d500142574b636a3a187d0e3aea62db8`，在同型号 16 KB 隔离模拟器执行同顺序的 `--cold-only` 完整复跑，**12／12 通过**。日文竖排 EPUB 跳到第 14／14 页后，系统辅助功能树读回「日本語の読み終わり。」。结束应用进程、删除导入原件并从书库重开后，仍读回同页同句。阿拉伯文 TXT／EPUB 分别通过第 17／17 页和第 14／14 页续读。成功退出未创建失败证据，临时包和模拟器均已清理。这是更新源码后的首次完整通过，偶发问题仍需跨轮及实体设备复验。
 
+<a id="android-vertical-accessibility-candidate"></a>
+
+### Android 竖排辅助功能修订候选（2026-12-09）
+
+从 `054a3ca` 打包至本地 `release/android/b76903bb8a5a-ec0e85b6415e/`。Release lint、两个归档的完整性与 SHA-256 校验以及 APK 的 16 KB ZIP 对齐检查均通过。未签名 APK 为 `b76903bb8a5a19f6a106184034423febda64ac0479f43dfadcbb85db6d94700c`，未签名 AAB 为 `ec0e85b6415ed751c88fc47cf15bafb293aed1c9e49a63c861681f58af3e7781`。
+
+安装该 APK 后，Android 15 Pixel 6 隔离模拟器原生仪器回归 **12／12**。六种语言逐本验证正文、翻页、末段及返回原文位置。日文竖排 EPUB 的注音、直立字形、边缘翻页和旋转后搜索返回通过。阿拉伯文 TXT／EPUB 验证混排 RTL、当地数字跳页和搜索返回，EPUB 另通过右滑翻页。另以 `--talkback-theme-only` 验证阿拉伯文 TXT 和日文竖排 EPUB 在浅色、深色、暖色、固定纸色及恢复跟随时的正文焦点和纸色采样，**10／10**。这是 TalkBack 焦点实测，实体设备上的语音播报仍待验收。临时测试签名、仪器包和模拟器已清理。
+
 <a id="iphone-final-multilingual"></a>
 
 ### FMT-01／FMT-02 iPhone 当前书架构建的多语言续读（2026-12-09）
