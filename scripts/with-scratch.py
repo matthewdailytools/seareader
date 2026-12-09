@@ -17,6 +17,7 @@ def reap_abandoned_runs(parent, prefix, *, apply=True, report=False):
     import fcntl
 
     cutoff = time.time() - 7 * 24 * 60 * 60
+    reclaimed = 0
     for folder in parent.glob(prefix + "*"):
         if folder.is_symlink():
             continue
@@ -28,12 +29,14 @@ def reap_abandoned_runs(parent, prefix, *, apply=True, report=False):
                 fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 if apply:
                     rmtree(folder)
+                reclaimed += 1
                 if report:
                     print(f"{'Removed' if apply else 'Would remove'} scratch directory: {folder}")
         except (FileNotFoundError, NotADirectoryError, BlockingIOError):
             continue
         except OSError as error:
             print(f"Could not reclaim {folder}: {error}", file=sys.stderr)
+    return reclaimed
 
 
 def stop_interrupted_group(group):
@@ -93,12 +96,17 @@ def main(command):
             return 2
         apply = command[1:] == ["--apply"]
         if os.name == "posix":
-            reap_abandoned_runs(parent, prefix, apply=apply, report=True)
+            reclaimed = reap_abandoned_runs(parent, prefix, apply=apply, report=True)
             if not release.is_symlink():
                 for platform in ("macos", "ios", "android"):
                     output = release / platform
                     if not output.is_symlink():
-                        reap_abandoned_runs(output, prefix, apply=apply, report=True)
+                        reclaimed += reap_abandoned_runs(output, prefix, apply=apply, report=True)
+            if not reclaimed:
+                print("No eligible abandoned scratch directories.")
+        else:
+            print("Abandoned scratch scanning is available on macOS and Linux.")
+        sys.stdout.flush()
         return subprocess.call([sys.executable, "-B", str(checkout / "native/android/check.py"),
                                 "--prune-candidates", *(["--apply"] if apply else [])])
     if command[0] == "--publish-in":

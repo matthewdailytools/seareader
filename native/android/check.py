@@ -57,6 +57,7 @@ def prune_candidates(release, current=None, *, apply=True, minimum_age=24 * 60 *
                     raise RuntimeError(f"Cannot prune with a damaged retained package: {directory / name}")
 
     cutoff = time.time() - minimum_age
+    reclaimed = 0
     for modified, directory, _ in others[retained:]:
         if modified >= cutoff:
             continue
@@ -64,8 +65,10 @@ def prune_candidates(release, current=None, *, apply=True, minimum_age=24 * 60 *
             if apply:
                 shutil.rmtree(directory)
             print(f"{'Removed' if apply else 'Would remove'} superseded Android candidate: {directory}")
+            reclaimed += 1
         except FileNotFoundError:
             continue
+    return reclaimed
 
 
 def run(command):
@@ -89,13 +92,13 @@ def access_candidates(release, action, *, preview=False):
     if lock_path.is_symlink():
         raise RuntimeError(f"Expected a local Android publishing lock: {lock_path}")
     if preview and not lock_path.exists():
-        action()
-        return
+        return action()
     lock = sqlite3.connect(lock_path, timeout=120)
     try:
         lock.execute("BEGIN EXCLUSIVE")
-        action()
+        result = action()
         lock.commit()
+        return result
     finally:
         lock.close()
 
@@ -144,9 +147,12 @@ def main(tasks):
             raise SystemExit("--prune-candidates takes only the optional --apply flag")
         release = project.parents[1] / "release/android"
         apply = tasks[1:] == ["--apply"]
+        reclaimed = 0
         if release.is_dir():
-            access_candidates(release, lambda: prune_candidates(release, apply=apply, minimum_age=0),
-                              preview=not apply)
+            reclaimed = access_candidates(release, lambda: prune_candidates(release, apply=apply, minimum_age=0),
+                                          preview=not apply)
+        if not reclaimed:
+            print("No eligible superseded Android candidates.")
         return 0
     if not tasks or tasks[0] != "--in-scratch":
         wrapper = project.parents[1] / "scripts" / "with-scratch.py"
