@@ -2633,3 +2633,5 @@ APK SHA-256 为 `0c4354fca5acb3ca48c512c136beb4b024e46256498cda1b1ece1b629e18cba
 旧版使用 APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22`，更新至 AAB `28708fa6d62715cc85a8147ea91e60374555bf2c057995101d1859ffb84d9efc` 经 bundletool 1.17.2 生成的分包。旧 APK 与新分包使用同一临时测试密钥。先经系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT，逐本核对开篇、跳转末页、强制停止进程并删除导入原件。保留书库覆盖安装后逐本从书库重开，验证新进程、仍位于末页及同一段可见原文。测试允许新版重新分页。
 
 Android 15 Pixel 6 隔离模拟器使用 16 KB 系统镜像，三份样书通过。复跑以 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --upgrade-from <旧 APK> --bundle <新 AAB> --bundletool <可执行文件>` 执行。
+
+Android 14 Pixel Tablet 隔离模拟器复跑同一流程，覆盖安装后系统列出基础、ARM64 和 xhdpi 三个分包。繁体 Big5 TXT 更新前后均为第 13–14／14 页，日文竖排 EPUB 均为第 10／10 页，阿拉伯文 RTL TXT 均为第 13–14／14 页。三份均核对到同一末段原文。手机和平板合计 6／6。复跑平板时将设备参数改为 `--device tablet`。两轮临时模拟器、测试签名和分包已清理。正式签名与实体设备的覆盖安装仍待验收。
