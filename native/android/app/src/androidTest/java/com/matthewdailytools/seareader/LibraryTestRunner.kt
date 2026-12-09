@@ -46,7 +46,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
@@ -251,6 +253,7 @@ class LibraryTestRunner : Instrumentation() {
                     "talkback-text-focus" -> verifyMultilingualThemeAccessibility(talkBack = true, restoreTextFocus = true)
                     "talkback-shelf-actions" -> verifyShelfActionsAccessibility()
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
+                    "pending-reader-back" -> verifyPendingReaderBack()
                     else -> verifyMultilingualReaders(multilingual)
                 }
             }
@@ -576,6 +579,77 @@ class LibraryTestRunner : Instrumentation() {
             }
             library.close()
         }
+    }
+
+    private fun verifyPendingReaderBack(): String {
+        val library = Library(targetContext)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val resumeKey = ShelfDisplaySettings.RESUME_KEY
+        val previousResume = settings.all[resumeKey] as? Boolean
+        val previousShelf = settings.getString("last_reader_shelf", null)
+        val books = mutableListOf<Book>()
+        val marker = "Fresh reader body ${UUID.randomUUID()}"
+        try {
+            check(settings.edit().putBoolean(resumeKey, false).commit())
+            for ((title, body) in listOf("Pending Home QA" to "Home reader body",
+                "Pending Shelf QA" to "Shelf reader body", "Replacement QA" to marker)) {
+                books.add(library.importBook("$title.txt", "$body\n\n$title".byteInputStream()))
+            }
+            val (home, shelf, replacement) = books
+            library.setPosition(home.id, 0, reopened = true, readingPageCount = 2)
+            val homeOpened = library.books().first { it.id == home.id }.opened
+            val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val releaseWorker = CountDownLatch(1)
+            try {
+                fun card(book: Book) = waitForAccessibilityNode(book.title) {
+                    it.isVisibleToUser && it.isClickable && it.contentDescription?.startsWith(book.title) == true
+                }
+                fun press(book: Book) = check(card(book).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                fun back() {
+                    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    waitForIdleSync()
+                }
+                val worker = MainActivity::class.java.getDeclaredField("worker").apply { isAccessible = true }
+                    .get(activity) as ExecutorService
+                val workerBlocked = CountDownLatch(1)
+                worker.execute {
+                    workerBlocked.countDown()
+                    releaseWorker.await(45, TimeUnit.SECONDS)
+                }
+                check(workerBlocked.await(10, TimeUnit.SECONDS))
+
+                press(home)
+                back()
+                card(home)
+                clickMultilingualControl(activity, R.string.library)
+                press(shelf)
+                back()
+                card(shelf)
+                press(replacement)
+                releaseWorker.countDown()
+
+                waitForAccessibilityNode(marker) { it.text?.contains(marker) == true }
+                check(library.books().first { it.id == home.id }.opened == homeOpened) { "Cancelled Home resume opened" }
+                check(library.books().first { it.id == shelf.id }.opened == 0L) { "Cancelled shelf book opened" }
+                back()
+                card(shelf)
+            } finally {
+                releaseWorker.countDown()
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+        } finally {
+            val edit = settings.edit().putString("last_reader_shelf", previousShelf)
+            if (previousResume == null) edit.remove(resumeKey) else edit.putBoolean(resumeKey, previousResume)
+            edit.commit()
+            for (book in books) {
+                library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
+                library.file(book).delete()
+            }
+            library.close()
+        }
+        return "PASS: Back cancelled pending Home and Library opens and the replacement opened from the same shelf"
     }
 
     private fun verifyHomeResumeCards() {

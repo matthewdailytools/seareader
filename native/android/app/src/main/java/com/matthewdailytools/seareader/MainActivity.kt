@@ -241,7 +241,12 @@ class MainActivity : Activity() {
     private val readerFontPinch by lazy { ReaderFontPinch(this) }
     private var readerFontRevision = 0
     private var inlineLinkActivated = false
-    private var pendingOpenId: String? = null
+    private class ReaderOpenRequest(val bookId: String?) {
+        @Volatile var cancelled = false
+    }
+    private var readerOpenRequest: ReaderOpenRequest? = null
+    private val pendingOpenId: String? get() = readerOpenRequest?.bookId
+    private val opening: Boolean get() = readerOpenRequest != null
     private var incomingBook: Book? = null
     private val goals by lazy { ReadingGoals(getSharedPreferences("reading_goals", MODE_PRIVATE)) }
     private val readingClock = ReadingTimeSampler()
@@ -351,7 +356,6 @@ class MainActivity : Activity() {
         }
     }
     private var tools = false
-    private var opening = false
     private var encodingChanging = false
     private var encodingProgress: AlertDialog? = null
     private var backRegistered = false
@@ -845,6 +849,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        readerOpenRequest?.cancelled = true
         stopReadingDisplay()
         pageThumbnailDialog?.dismiss()
         encodingProgress?.dismiss()
@@ -1081,6 +1086,7 @@ class MainActivity : Activity() {
     private fun handleBack(): Boolean {
         if (importingPreview) return true
         when {
+            opening -> cancelReaderOpen()
             dockedContentsWidth > 0 -> toggleDockedContents()
             document != null && tools -> {
                 tools = false
@@ -1100,7 +1106,7 @@ class MainActivity : Activity() {
 
     private fun updateSystemBack() {
         if (android.os.Build.VERSION.SDK_INT < 33) return
-        val intercept = document != null || tab != 0
+        val intercept = opening || importingPreview || document != null || tab != 0
         if (intercept == backRegistered) return
         if (intercept) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, readerBack)
@@ -2022,6 +2028,7 @@ class MainActivity : Activity() {
             showShelf()
             return
         }
+        cancelReaderOpen()
         if (tab in 0..1) {
             val viewport = captureShelf()
             if (viewport == null) tabViewports.remove(tab) else tabViewports[tab] = viewport
@@ -3183,6 +3190,24 @@ class MainActivity : Activity() {
         openReader(job.name, null, preview = preview) { downloads.copyPreview(job.id, cacheDir) }
     }
 
+    private fun cancelReaderOpen() {
+        val request = readerOpenRequest ?: return
+        request.cancelled = true
+        readerOpenRequest = null
+        incomingBook = null
+        resetUnopenedReader()
+        updateSystemBack()
+    }
+
+    private fun resetUnopenedReader() {
+        if (previewResume != null || downloadReturn != null) clearDownloadReaderCheckpoint()
+        previewResume = null
+        downloadReturn = null
+        fixedZoom = 1f
+        dockedContents = false
+        jumpHistory.clear()
+    }
+
     private fun openReader(title: String, book: Book?, restoredViewport: ShelfViewport? = null,
                            restoreTools: Boolean = false, preview: PreviewResume? = null,
                            restoredFixedViewport: FixedReaderViewport? = null,
@@ -3193,16 +3218,19 @@ class MainActivity : Activity() {
                            restoreResumeFocus: ResumeFocus? = null,
                            source: () -> File) {
         if (opening || document != null) return
-        opening = true
-        pendingOpenId = book?.id
+        val request = ReaderOpenRequest(book?.id)
+        readerOpenRequest = request
         previewResume = preview
+        updateSystemBack()
         val encodingSwitch = book?.id?.let(encodingSwitches::get)
         worker.execute {
+            if (request.cancelled) return@execute
             var temporary: File? = null
             var readerBook = book
             val result = runCatching {
                 if (book != null && encodingSwitch != null) {
                     encodingSwitch.finished.await()
+                    if (request.cancelled) return@execute
                     readerBook = library.books().first { it.id == book.id }
                 }
                 val file = source()
@@ -3217,11 +3245,11 @@ class MainActivity : Activity() {
                     keepVerticalRunsTogether = preview?.keepVerticalRunsTogether == true)
                 val prior = opened as? Epub
                 val savedBook = readerBook
-                if (savedBook != null && opened.format == "ODT") {
+                if (!request.cancelled && savedBook != null && opened.format == "ODT") {
                     runCatching { library.repairOpenDocumentHighlights(savedBook.id, opened) }
                         .onFailure { android.util.Log.w("SeaReader", "Could not restore ODT highlight positions", it) }
                 }
-                if (migrateVerticalPagination && savedBook != null && prior != null && prior.hasSplitVerticalRuns &&
+                if (!request.cancelled && migrateVerticalPagination && savedBook != null && prior != null && prior.hasSplitVerticalRuns &&
                     !savedBook.keepVerticalRunsTogether) {
                     runCatching {
                         val replacement = NativeDocument.open(file, savedBook.copy(keepVerticalRunsTogether = true)) as Epub
@@ -3243,12 +3271,17 @@ class MainActivity : Activity() {
                 opened
             }
             runOnUiThread {
-                opening = false
-                pendingOpenId = null
-                if (isDestroyed || isFinishing || (book == null && tab != 2)) {
+                if (readerOpenRequest !== request || isDestroyed || isFinishing) {
                     result.getOrNull()?.close()
                     temporary?.delete()
-                    previewResume = null
+                    return@runOnUiThread
+                }
+                readerOpenRequest = null
+                if (book == null && tab != 2) {
+                    result.getOrNull()?.close()
+                    temporary?.delete()
+                    resetUnopenedReader()
+                    updateSystemBack()
                     return@runOnUiThread
                 }
                 result.onSuccess { opened ->
@@ -3319,11 +3352,8 @@ class MainActivity : Activity() {
                     }
                 }.onFailure {
                     temporary?.delete()
-                    if (previewResume != null || downloadReturn != null) clearDownloadReaderCheckpoint()
-                    previewResume = null
-                    fixedZoom = 1f
-                    jumpHistory.clear()
-                    downloadReturn = null
+                    resetUnopenedReader()
+                    updateSystemBack()
                     alert(getString(R.string.open_failed), documentError(it, title))
                 }
                 openIncomingBook()

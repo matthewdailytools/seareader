@@ -1484,7 +1484,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False,
-                   cold_failure_evidence=None):
+                   cold_failure_evidence=None, pending_reader_back_only=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -1518,6 +1518,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             debuggable = subprocess.run([*adb, "shell", "run-as", APP, "id"], text=True, capture_output=True)
             if debuggable.returncode == 0 or "package not debuggable" not in debuggable.stdout + debuggable.stderr:
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
+            if pending_reader_back_only:
+                instrument(adb, "-e", "multilingual_reader_mode", "pending-reader-back")
+                return
             if image_ocr_files_only:
                 verify_image_ocr_files(adb, work)
                 return
@@ -1788,6 +1791,8 @@ def main():
     modes.add_argument("--horizontal-selection-only", action="store_true",
                        help="Verify native selection and page edges in English TXT and Arabic EPUB")
     modes.add_argument("--native-only", action="store_true", help="Run the general native instrumentation suite")
+    modes.add_argument("--pending-reader-back-only", action="store_true",
+                       help="Verify Back cancels async Home and Library opens on Android 8 and 15")
     modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
     modes.add_argument("--flow-defaults-only", action="store_true", help="Verify imported EPUB and TXT reading mode defaults")
     modes.add_argument("--epub-system-exchange-only", action="store_true",
@@ -1858,6 +1863,8 @@ def main():
     selection = ("phone", "tablet") if args.device == "both" else [args.device]
     if args.system_split_only and args.device == "both":
         selection = ["tablet"]
+    if args.pending_reader_back_only and args.device == "both":
+        selection = ["api26", "phone"]
 
     for device in selection:
         package = system_image_package(device)
@@ -1956,7 +1963,8 @@ def main():
                            shelf_favorite_viewport=args.shelf_favorite_viewport_only,
                            epub_link_accessibility_only=args.epub_link_accessibility_only,
                            localized_preview_only=args.localized_preview_only,
-                           cold_failure_evidence=args.cold_failure_evidence_dir)
+                           cold_failure_evidence=args.cold_failure_evidence_dir,
+                           pending_reader_back_only=args.pending_reader_back_only)
 
 
 if __name__ == "__main__":

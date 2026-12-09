@@ -2990,6 +2990,14 @@ Android 14 Pixel Tablet 用同一修复版 APK 经系统「文件」导入 12 �
 
 **RD-02／RD-03 Android 14 平板分屏。** 同一 `81c63d69…` APK 在 Pixel Tablet 隔离模拟器与系统「设置」并排，窗口宽度均为 2560→1270→2560 px。日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 和繁体 Big5 TXT 逐本核对临时目录、恢复的停靠目录与第二章原文，**4／4**。用 `--device tablet --system-split-only --apk <未签名 APK>` 复跑。模拟器配置及调制解调器状态写入单次临时目录，退出后已清除，宿主同端口原有配置时间戳未变。并发试验中的 Android 15 平板未在 180 秒内完成系统启动，未进入应用验收。
 
+<a id="android-pending-reader-back"></a>
+
+### LIB-02／SYS-01 Android 后台开书期间的系统返回（2026-12-09）
+
+在隔离的 Android 15 Pixel 6 模拟器，用原 APK `81c63d69…` 点首页续读卡片，在后台解析完成前按系统返回。系统焦点转到了桌面，随后无法在 SeaReader 内打开书库。测试固定后台任务的时序，并经系统返回键复现。
+
+修复版 Release APK `60625f8c3abee741a89f828a0858dade5beaeb98fd7f867e8857b318e2d186e9` 在 Android 8.0 Pixel 2 与 Android 15 Pixel 6 各通过一次，**2／2**。从首页续读和书库分别取消尚未完成的打开，确认被取消的书未更新打开时间。再在相同书库点另一份 TXT，释放后台任务后读到该书正文，按返回仍落回原书库。Android 15 另外通过前台窗口焦点复核。成功和失败两轮的临时目录均已清除。以 `python3 -B native/tests/verify_android_multilingual.py --pending-reader-back-only` 复跑。
+
 <a id="android-viewport-aab16k"></a>
 
 ### FMT-01／FMT-02 书架位置修订版 Android AAB 实测（2026-12-09）
