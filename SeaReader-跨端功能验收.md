@@ -2853,3 +2853,9 @@ Android 15 平板原发布包在全屏切换系统深浅色时，两轮均出现
 ### FMT-01／FMT-02 最终 Android APK 在 Android 8.0 的多语言冷启动（2026-12-09）
 
 发布 APK `8ef09f44dba4b3cef75931d9b4f7e6a3756a16cc68b563d0f5f637a8270ec5bd` 用本地测试签名安装在 Android 8.0 Pixel 2 隔离模拟器。六语种 TXT／EPUB 经系统文件选择器导入，读到末页后结束进程、删除导入原件，再从本地书库打开并检查末页原文。十二份均通过。繁体 Big5 TXT 恢复第 20／20 页，日文竖排 EPUB 恢复第 16／16 页，阿拉伯文 RTL TXT 与 EPUB 分别恢复第 25／25 页和第 20／20 页。复跑参数为 `--device api26 --cold-only --apk <当前未签名 APK>`。隔离设备、测试签名和样书已清理。
+
+### VIS-01／LIB-02 iPhone 列表和封面之间的单书菜单（2026-12-09）
+
+iOS 26.4 的 iPhone 16 Pro Release 在标准和最大辅助字号下各通过一次全流程。暖纸书架先从封面切到全宽单列，确认首本书保持一致、单书操作区至少 44×44 pt。分别在封面和列表点开原生菜单，实际进入「编辑书籍信息」后取消。再切回封面，检查同一本书的卡片宽度恢复。两种字号及三套外观共 6／6 通过。
+
+最初测试用固定空白坐标关闭菜单，最大辅助字号下未能可靠关闭。复跑改用菜单打开原生编辑页并点取消。Release 模拟器可执行文件 SHA-256 为 `0b3584b1032da1c7bdb405c6306ae669b769bbfffe733197642130d3cc7e1823`，十二份样书入库均核对哈希。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only`。临时模拟器、样书和测试构建已清理。
