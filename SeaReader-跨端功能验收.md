@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 查找续读版在手机通过原生阅读 12／12，平板候选通过 12／12。此前同系列候选在手机分别通过 16 KB 分包阅读和 4 KB 系统文件导入、冷启动续读，各 12／12。OCR 修订版通过查找回归，当前发布候选通过 TXT／EPUB 高亮笔记重试。 | [手机实测](#android-reader-find-continuity) · [平板实测](#android-vertical-dock-document-update) · [16 KB 回归](#android-opds-focus-aab16k) · [系统文件与冷启动](#android-opds-focus-cold) · [OCR 修订](#android-ocr-find-invalidation) · [标注重试](#android-reflowable-note-retry) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。平板候选通过 12／12。OCR 修订版通过查找回归，当前发布候选通过 TXT／EPUB 高亮笔记重试。 | [16 KB 分包和冷重开](#android-find-release-aab16k) · [4 KB 手机实测](#android-reader-find-continuity) · [平板实测](#android-vertical-dock-document-update) · [OCR 修订](#android-ocr-find-invalidation) · [标注重试](#android-reflowable-note-retry) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -3347,6 +3347,35 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 在已发布 APK `6c1f6601684e…
 从新发布目录安装实际 APK 的测试签名副本，在 Android 15 Pixel 6 复跑六语种十二份 TXT／EPUB，**12／12**。五项旧编码验证通过。繁体 Big5 TXT 改选再切回仍在原文偏移 1712，日文竖排及阿拉伯文 RTL 样书通过查找、旋转和原位返回，阿拉伯文 EPUB 还通过系统注入滑动。复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --apk <未签名 APK>` 以 0 退出。运行临时文件随隔离模拟器清理。
 
 通用清理回收约 **201 MiB** 的旧候选 `a0411de41654-f63feae4765c`。保留当前候选、上一版 `6c1f6601684e-b39199a35fbe` 回退包和已固定的验收包。
+
+<a id="android-find-release-aab16k"></a>
+
+### FMT-01／FMT-02 Android 查找续读版 AAB 的 16 KB 安装和阅读（2026-12-10）
+
+用 bundletool 1.17.2 将查找续读版发布 AAB `3468f92fab5999b4796c9ec1410ede49ffddbc2fb8c0d822f665af9595ea3326` 拆分并临时签名。在 Android 15 Pixel 6 ARM64 的 Google APIs 16 KB 系统镜像第 5 版上安装，`getconf PAGE_SIZE` 为 `16384`。三个实际分包均通过 `zipalign -c -P 16 4`，设备和主机 SHA-256 一致。
+
+| 实际安装的分包 | SHA-256 |
+| --- | --- |
+| `base-master_2.apk` | `9ee83263aabf5e6f83fc43f4678406a9bf4d96cbd64a3e56ce1378da311b4751` |
+| `base-arm64_v8a.apk` | `015ca24421f52310e960451746bd1c674d2f00f0811f59c4c28b4a10c212fb1d` |
+| `base-xxhdpi.apk` | `b355e4234ed8134ef538a3ff7ca48e19fc2e3b1b8b6deead471215e0a6d012a4` |
+
+六语种十二份样书的原生阅读 **12／12**。繁体 Big5 TXT 切到 GB18030 再切回，保留原文偏移 1712。Big5、GB18030、Big5-HKSCS、EUC-KR 和 Windows-1256 短篇验证通过。日文 EPUB 通过右起竖排、注音、直排数字、翻页以及旋转后的查找和两次原位返回。阿拉伯文 TXT／EPUB 均通过 RTL 混排、搜索返回及阿拉伯和波斯数字页码，EPUB 另通过系统注入的 RTL 滑动。仪器结果码为 −1。
+
+保留同一套已校验的分包，清空本次应用数据后，经 Android 系统「文件」逐本导入。每本跳到末页、删除 Downloads 中的原件并结束应用。从书库在新进程打开，十二份均恢复原末页并显示对应语种的同一末句，**12／12**。
+
+| 样书语言 | TXT 恢复末页 | EPUB 恢复末页 |
+| --- | --- | --- |
+| 繁体中文，TXT 为 Big5 | 14／14 | 11／11 |
+| 日文，EPUB 为右起竖排 | 14／14 | 14／14 |
+| 阿拉伯文 RTL | 17／17 | 14／14 |
+| 简体中文 | 14／14 | 11／11 |
+| 英语 | 17／17 | 14／14 |
+| 韩语 | 14／14 | 11／11 |
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle <AAB> --bundletool <bundletool 1.17.2>`，加 `--cold-only` 单独跑系统文件和冷启动。此轮在单次临时测试副本上将引导等待放宽至 360 秒，两组在同一安装串行完成，全程退出码为 0。UIAutomator 偶发空根节点，经原有重试恢复。临时 SDK、系统镜像、签名、分包、样书、报告和隔离模拟器均已清理。
+
+查找续读版 AAB 可从 `a33e2dde` 构建并按上方 SHA-256 核对。完成分包安装后，通用清理按候选保留规则回收其本地发布目录，约 **213 MiB**。当前 `06aa0842434b-8ce0837b8314` 与回退候选 `82c4b659e356-8c54a723f786` 已保留。
 
 <a id="android-ocr-find-invalidation"></a>
 
