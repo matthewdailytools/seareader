@@ -1622,6 +1622,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if measured_txt_only:
                 output = instrument(adb, "-e", "measured_txt_only", "true")
+                if "PASS: measured paragraph direction across pages for TXT and EPUB" not in output:
+                    raise RuntimeError(f"{key} did not verify the direction of split Arabic paragraphs")
                 if not re.search(
                     r"^PASS: measured ranges cover TXT and preserve UTF-16 anchors; .*"
                     r"Synthetic 14 MiB: first pages \d+ms, \d+ pages in \d+ms\.$",
@@ -1827,7 +1829,7 @@ def main():
     modes.add_argument("--large-txt-index-only", action="store_true",
                        help="Verify initial and complete indexes for two 14 MiB TXT books")
     modes.add_argument("--measured-txt-only", action="store_true",
-                       help="Verify native TXT page layout, resizing, navigation and measured pagination")
+                       help="Verify TXT pagination and Arabic paragraph direction across TXT/EPUB pages")
     modes.add_argument("--large-txt-import-only", action="store_true",
                        help="Import two 14 MiB TXT samples via Files and verify navigation and cold reopen")
     modes.add_argument("--import-integrity-only", action="store_true",

@@ -37,6 +37,7 @@ import android.provider.OpenableColumns
 import java.time.ZonedDateTime
 import android.text.Spannable
 import android.text.SpannableString
+import android.text.Selection
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
@@ -727,7 +728,7 @@ class MainActivity : Activity() {
         out.putString("book", current?.id ?: pendingOpenId)
         out.putInt("readerNightMode", readerUiMode and Configuration.UI_MODE_NIGHT_MASK)
         val focused = readerTextLeaf((readerBody as? FrameLayout)?.getChildAt(0)) { it.isAccessibilityFocused }
-        if (focused != null) out.putString("readerFocusedText", focused.text.take(160).toString())
+        if (focused != null) out.putString("readerFocusedText", focused.readerFocusText().take(160).toString())
         out.putString("shelfQuery", query)
         out.putBoolean("shelfFavorites", favorites)
         out.putBoolean("seriesMode", seriesMode)
@@ -3527,11 +3528,11 @@ class MainActivity : Activity() {
             if (offset !in top until top + block.height) return@firstNotNullOfOrNull null
             val base = block.tag as Int
             if (block is ImageView) return@firstNotNullOfOrNull base
-            val text = block as TextView
+            val text = block as ReaderTextBlock
             val layout = text.layout ?: return@firstNotNullOfOrNull null
             val line = layout.getLineForVertical(offset - top - text.totalPaddingTop)
-            val start = base + layout.getLineStart(line)
-            val end = base + layout.getLineEnd(line)
+            val start = base + text.sourceOffset(layout.getLineStart(line))
+            val end = base + text.sourceOffset(layout.getLineEnd(line))
             // A change in width can move the anchor into the middle of its new line.
             retained?.takeIf { it in start until end } ?: start
         }
@@ -3558,16 +3559,16 @@ class MainActivity : Activity() {
 
     private fun continuousSourceBlocks(leaf: View): Sequence<View> =
         (if (leaf is LinearLayout) (0 until leaf.childCount).asSequence().map(leaf::getChildAt) else sequenceOf(leaf))
-            .filter { (it is TextView || it is ImageView) && it.tag is Int }
+            .filter { (it is ReaderTextBlock || it is ImageView) && it.tag is Int }
 
     private fun textTopForOffset(leaf: View, offset: Int): Int? =
         continuousSourceBlocks(leaf).firstNotNullOfOrNull { block ->
             val start = block.tag as Int
             if (block is ImageView) return@firstNotNullOfOrNull block.top.takeIf { offset == start }
-            val text = block as TextView
+            val text = block as ReaderTextBlock
             val layout = text.layout ?: return@firstNotNullOfOrNull null
-            if (offset !in start until start + text.length()) return@firstNotNullOfOrNull null
-            val line = layout.getLineForOffset(offset - start)
+            if (offset !in start until start + text.sourceOffset(text.length())) return@firstNotNullOfOrNull null
+            val line = layout.getLineForOffset(offset - start + text.paragraphPrefix)
             (if (text === leaf) 0 else text.top) + text.totalPaddingTop + layout.getLineTop(line)
         }
 
@@ -4102,13 +4103,16 @@ class MainActivity : Activity() {
         return null
     }
 
+    private fun TextView.readerFocusText(): CharSequence =
+        text.subSequence((this as? ReaderTextBlock)?.paragraphPrefix ?: 0, text.length)
+
     private fun restoreReaderTextFocus(body: FrameLayout) {
         val (book, text) = restoringReaderTextFocus ?: return
         restoringReaderTextFocus = null
         if (current?.id != book || !getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) return
         fun focus(remaining: Int) {
             if (readerBody !== body || current?.id != book) return
-            val target = readerTextLeaf(body.getChildAt(0)) { it.text.startsWith(text) && it.isShown }
+            val target = readerTextLeaf(body.getChildAt(0)) { it.readerFocusText().startsWith(text) && it.isShown }
             if (target?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) == true) return
             if (remaining > 0) body.postDelayed({ focus(remaining - 1) }, 100)
         }
@@ -5031,6 +5035,33 @@ class MainActivity : Activity() {
         }
     }
 
+    private class ReaderTextBlock(context: Context, private val paragraphMark: Char?) : TextView(context) {
+        val paragraphPrefix get() = if (paragraphMark == null) 0 else 1
+
+        fun sourceOffset(layoutOffset: Int): Int = (layoutOffset - paragraphPrefix).coerceAtLeast(0)
+
+        fun setSourceText(content: CharSequence) = setText(content.withParagraphMark(paragraphMark), BufferType.SPANNABLE)
+
+        override fun onTextContextMenuItem(id: Int): Boolean {
+            if (paragraphPrefix != 0 && (id == android.R.id.copy || id == android.R.id.shareText)) {
+                val selected = text as? Spannable
+                val start = selectionStart
+                val end = selectionEnd
+                if (selected != null && minOf(start, end) == 0 && maxOf(start, end) > paragraphPrefix) {
+                    Selection.setSelection(selected, maxOf(start, paragraphPrefix), maxOf(end, paragraphPrefix))
+                }
+            }
+            return super.onTextContextMenuItem(id)
+        }
+    }
+
+    private fun readerTextBlock(mark: Char?, padded: Boolean, measured: Boolean = false) = ReaderTextBlock(this, mark).apply {
+        textSize = preferences.getInt(ReaderDisplaySettings.FONT_SIZE_KEY, 21).toFloat()
+        setTextColor(palette.ink)
+        configureReaderText(this, padded, measured)
+        if (mark != null) textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+    }
+
     private fun configureReaderText(field: TextView, padded: Boolean, measured: Boolean = false) {
         val preset = typographyPreset()
         val bold = preferences.getBoolean(preset.key("reader_bold"), preset.bold)
@@ -5126,9 +5157,9 @@ class MainActivity : Activity() {
                 }
             }, link.start - start, link.end - start, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        return label("", preferences.getInt(ReaderDisplaySettings.FONT_SIZE_KEY, 21)).apply {
-            configureReaderText(this, padded, measured = true)
-            setText(decorated(), TextView.BufferType.SPANNABLE)
+        val mark = doc.readerParagraphDirections?.markFor(start, bodyEnd)
+        return readerTextBlock(mark, padded, measured = true).apply {
+            setSourceText(decorated())
             setTextIsSelectable(true)
             if (links.isNotEmpty()) {
                 linksClickable = false
@@ -5148,9 +5179,11 @@ class MainActivity : Activity() {
 
                 override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
                     if (item.itemId != HIGHLIGHT_SELECTION && item.itemId != TRANSLATE_SELECTION) return false
-                    val lower = minOf(selectionStart, selectionEnd)
-                    val upper = maxOf(selectionStart, selectionEnd)
-                    if (lower < 0 || upper <= lower || upper > body.length || body.substring(lower, upper).isBlank()) {
+                    val first = minOf(selectionStart, selectionEnd)
+                    if (first < 0) return true
+                    val lower = sourceOffset(first)
+                    val upper = sourceOffset(maxOf(selectionStart, selectionEnd))
+                    if (upper <= lower || upper > body.length || body.substring(lower, upper).isBlank()) {
                         return true
                     }
                     if (item.itemId == TRANSLATE_SELECTION) {
@@ -5162,7 +5195,7 @@ class MainActivity : Activity() {
                                 ?: doc.textHighlightSegments(start + lower, start + upper)
                             library.saveTextSelection(book.id, marks)
                             mode.finish()
-                            setText(decorated(), TextView.BufferType.SPANNABLE)
+                            setSourceText(decorated())
                         } catch (error: Exception) {
                             alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
                         }
@@ -5215,11 +5248,13 @@ class MainActivity : Activity() {
                 return result
             }
             var pageContent = decorated()
-            fun textBlock(blockStart: Int, blockEnd: Int, padded: Boolean) = label("", preferences.getInt(ReaderDisplaySettings.FONT_SIZE_KEY, 21)).apply {
+            val sourceBase = measuredBase(doc, index)
+            fun textBlock(blockStart: Int, blockEnd: Int, padded: Boolean) = readerTextBlock(
+                sourceBase?.let { doc.readerParagraphDirections?.markFor(it + blockStart, it + blockEnd) }, padded
+            ).apply {
                 tag = blockStart
                 fun content() = SpannableString(pageContent.subSequence(blockStart, blockEnd))
-                setText(content(), TextView.BufferType.SPANNABLE)
-                configureReaderText(this, padded)
+                setSourceText(content())
                 setTextIsSelectable(true)
                 val field = this
                 if (links.any { it.start < blockEnd && it.end > blockStart }) {
@@ -5241,8 +5276,8 @@ class MainActivity : Activity() {
                         if (item.itemId != HIGHLIGHT_SELECTION && item.itemId != TRANSLATE_SELECTION) return false
                         val selectionStart = minOf(field.selectionStart, field.selectionEnd)
                         if (selectionStart < 0) return true
-                        val start = blockStart + selectionStart
-                        val end = blockStart + maxOf(field.selectionStart, field.selectionEnd)
+                        val start = blockStart + sourceOffset(selectionStart)
+                        val end = blockStart + sourceOffset(maxOf(field.selectionStart, field.selectionEnd))
                         if (start >= 0 && end > start && end <= blockEnd && text.substring(start, end).isNotBlank()) {
                             if (item.itemId == TRANSLATE_SELECTION) {
                                 mode.finish()
@@ -5254,7 +5289,7 @@ class MainActivity : Activity() {
                                 library.saveHighlight(book.id, index, start, end, text)
                                 mode.finish()
                                 pageContent = decorated()
-                                field.setText(content(), TextView.BufferType.SPANNABLE)
+                                field.setSourceText(content())
                             } catch (_: Exception) {
                                 alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
                             }

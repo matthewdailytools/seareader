@@ -2,9 +2,34 @@ package com.matthewdailytools.seareader
 
 import android.graphics.text.LineBreaker
 import android.text.Layout
+import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
+
+/** Keep the original paragraph base direction if a layout starts partway through it. */
+internal class ReaderParagraphDirections(private val text: CharSequence) {
+    private var paragraph = IntRange.EMPTY
+    private var rightToLeft = false
+
+    fun markFor(start: Int, end: Int): Char? {
+        if (start >= end) return null
+        val heuristic = TextDirectionHeuristics.FIRSTSTRONG_LTR
+        if (start !in paragraph) {
+            // EPUB joins the canonical slices without adding characters, even at a chapter break.
+            val chapter = (text as? EpubScreenSource)?.chapterAt(start) ?: text.indices
+            val first = if (start == chapter.first) start else maxOf(chapter.first, text.lastIndexOf('\n', start - 1) + 1)
+            val last = text.indexOf('\n', start).takeIf { it in chapter } ?: (chapter.last + 1)
+            paragraph = first until last
+            rightToLeft = heuristic.isRtl(text, first, last - first)
+        }
+        val clipped = heuristic.isRtl(text, start, minOf(end, paragraph.last + 1) - start)
+        return if (clipped == rightToLeft) null else if (rightToLeft) '\u200f' else '\u200e'
+    }
+}
+
+internal fun CharSequence.withParagraphMark(mark: Char?): CharSequence =
+    if (mark == null) this else SpannableStringBuilder().append(mark).append(this)
 
 /** Screen pages over immutable text, separate from persistent publication positions. */
 internal class MeasuredTextPages private constructor(
@@ -43,6 +68,7 @@ internal class MeasuredTextPages private constructor(
             publish: (MeasuredTextPages) -> Unit
         ) {
             val starts = ArrayList<Int>()
+            val paragraphDirections = ReaderParagraphDirections(source)
             val imageHeights = mutableMapOf<Int, Int>()
             val sizes = mutableMapOf<String, Pair<Int, Int>?>()
             var pageStart = 0
@@ -77,19 +103,22 @@ internal class MeasuredTextPages private constructor(
                 var window = 16_384
                 while (cursor < end && !Thread.currentThread().isInterrupted) {
                     var limit = cursor + minOf(window, end - cursor)
-                    if (limit < end && source.charAt(limit).isLowSurrogate()) limit--
-                    val text = source.styled(cursor, limit)
+                    if (limit < end && source[limit].isLowSurrogate()) limit--
+                    val mark = paragraphDirections.markFor(cursor, limit)
+                    val prefix = if (mark == null) 0 else 1
+                    val text = source.styled(cursor, limit).withParagraphMark(mark)
                     val probe = layout(text, 0, text.length, paint, width, lineSpacing)
                     val keepLines = if (limit < end) probe.lineCount - 1 else probe.lineCount
-                    val next = if (limit < end) cursor + probe.getLineStart(keepLines) else limit
+                    fun sourceOffset(line: Int) = cursor + (probe.getLineStart(line) - prefix).coerceAtLeast(0)
+                    val next = if (limit < end) sourceOffset(keepLines) else limit
                     if (cursor == next && limit < end) {
                         window += window.coerceAtMost(end - cursor - window)
                         continue
                     }
                     for (line in 0 until keepLines) {
-                        val position = probe.getLineStart(line)
-                        if (position >= text.length) break
-                        allocate(cursor + position, probe.getLineBottom(line) - probe.getLineTop(line))
+                        val position = sourceOffset(line)
+                        if (position >= limit) break
+                        allocate(position, probe.getLineBottom(line) - probe.getLineTop(line))
                     }
                     cursor = next
                     window = 16_384
@@ -119,7 +148,7 @@ internal class MeasuredTextPages private constructor(
                             spanEnd = maxOf(spanEnd, atomic[spanIndex++].end)
                         }
                         check(boundary > previous && boundary <= chapter.last - chapter.first && boundary >= spanEnd &&
-                            !source.charAt(chapter.first + boundary).isLowSurrogate())
+                            !source[chapter.first + boundary].isLowSurrogate())
                         previous = boundary
                     }
                     for (index in 1 until boundaries.size) seal(chapter.first + boundaries[index])
@@ -148,6 +177,7 @@ internal class MeasuredTextPages private constructor(
             anchor: Int, publish: (MeasuredTextPages) -> Unit
         ) {
             val starts = ArrayList<Int>()
+            val paragraphDirections = ReaderParagraphDirections(text)
             var start = 0
             var published = 0
             var anchorPage: Int? = null
@@ -156,7 +186,12 @@ internal class MeasuredTextPages private constructor(
                 val initial = start
                 var limit = start + windowSize.coerceAtMost(text.length - start)
                 if (limit < text.length && text[limit].isLowSurrogate()) limit--
-                val layout = layout(text, start, limit, paint, width, lineSpacing)
+                val mark = paragraphDirections.markFor(start, limit)
+                val layout = if (mark == null) layout(text, start, limit, paint, width, lineSpacing) else {
+                    val window = text.subSequence(start, limit).withParagraphMark(mark)
+                    layout(window, 0, window.length, paint, width, lineSpacing)
+                }
+                val sourceBase = if (mark == null) 0 else start - 1
                 var line = 0
                 while (line < layout.lineCount && start < limit) {
                     val top = layout.getLineTop(line)
@@ -164,7 +199,7 @@ internal class MeasuredTextPages private constructor(
                     while (after < layout.lineCount && layout.getLineBottom(after) - top <= height) after++
                     // The last line of a window can be incomplete. Lay it out with its following text.
                     if (after == layout.lineCount && limit < text.length) break
-                    val end = if (after == layout.lineCount) limit else layout.getLineStart(after)
+                    val end = if (after == layout.lineCount) limit else sourceBase + layout.getLineStart(after)
                     if (end <= start) break
                     if (anchor in start until end) anchorPage = starts.size
                     starts.add(start)

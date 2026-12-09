@@ -5,14 +5,14 @@ import android.text.SpannableString
 import android.text.style.StyleSpan
 
 /** Screen-only coordinates over EPUB's canonical pages and their local UTF-16 offsets. */
-internal class EpubScreenSource(private val publication: Epub) {
+internal class EpubScreenSource(private val publication: Epub) : CharSequence {
     data class Figure(val start: Int, val end: Int, val resource: String, val description: String)
     data class Link(val start: Int, val end: Int, val target: EpubInlineLink)
 
     private val offsets = IntArray(publication.pageCount + 1).apply {
         for (page in 0 until publication.pageCount) this[page + 1] = this[page] + publication.text(page).length.coerceAtLeast(1)
     }
-    val length: Int get() = offsets.last()
+    override val length: Int get() = offsets.last()
     val chapters = buildList {
         var start = 0
         for (page in 1 until publication.pageCount) if (!publication.continuesChapter(page)) {
@@ -37,16 +37,23 @@ internal class EpubScreenSource(private val publication: Epub) {
 
     fun writingAt(offset: Int): EpubWriting = publication.writing(checkNotNull(position(offset)).first)
 
+    fun chapterAt(offset: Int): IntRange {
+        val index = chapters.binarySearch { it.first.compareTo(offset) }
+        return chapters[if (index >= 0) index else -index - 2]
+    }
+
     private fun pages(start: Int, end: Int): IntRange {
         val first = position(start)?.first ?: return IntRange.EMPTY
         val last = position(end - 1)?.first ?: return IntRange.EMPTY
         return first..last
     }
 
-    fun charAt(offset: Int): Char {
-        val (page, local) = checkNotNull(position(offset))
+    override fun get(index: Int): Char {
+        val (page, local) = checkNotNull(position(index))
         return publication.text(page).getOrNull(local) ?: '\u200B'
     }
+
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = slice(startIndex, endIndex)
 
     fun slice(start: Int, end: Int): String = buildString(end - start) {
         for (page in pages(start, end)) {

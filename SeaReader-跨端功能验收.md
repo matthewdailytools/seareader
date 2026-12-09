@@ -3195,3 +3195,11 @@ iOS 26.4 iPhone 16 Pro 隔离模拟器的 Release 可执行文件 SHA-256 为 `7
 在 macOS 26.4.1（25E253）Apple Silicon 本机，使用这次打包产出的应用，以隔离书库执行 `native/macos/Tests/Window/reader_window.py --case multilingual`。六语种十二份 TXT／EPUB 经系统打开文件，均通过开篇、正反翻页、第二章、末段和退出重开原位核对。繁体 Big5 TXT 恢复第 22／22 页，日文竖排 EPUB 恢复第二章第 10／10 页，阿拉伯文 RTL TXT 与 EPUB 分别恢复第 27／27 页和第 20／20 页。
 
 打包后检查发布目录里的编译暂存已删除。另在独立目录注入构建失败，确认退出码 37 按原值传递，失败构建的暂存目录清除且发布目录为空。完整运行结束后已清理本轮临时包、构建及样书。
+
+<a id="android-rtl-page-continuation"></a>
+
+### FMT-01／FMT-02 Android 阿拉伯文跨页续段（2026-12-10）
+
+阿拉伯文段落跨页时，阅读器按完整段落决定基本方向。续页即使从拉丁词开始，也沿用原段的右起布局。显示用的方向标记在选字和复制时映射回原文的 UTF-16 位置。
+
+在 Android 14 Pixel Tablet 隔离模拟器安装 Release APK `ef87c50f0838459b58d6813b6e57ea2476146494c889097bba0523ba7cadf434`。TXT 和 EPUB 各验证一段由拉丁词起头的阿拉伯文续页，**2／2**。两份续段均贴齐 2420 px 读区右缘，段内拉丁文字仍从左到右，系统剪贴板与原文逐字一致，后续独立英文段保持左对齐。同次核对改字号前后从 20 到 60 页、原文定位、缩略图跳转和返回。14 MiB TXT 本轮首个分页结果 15 ms，完整索引 25,311 页用时 4,584 ms。用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --measured-txt-only` 复跑。测试进程以 0 退出，隔离模拟器和中间产物已清理。

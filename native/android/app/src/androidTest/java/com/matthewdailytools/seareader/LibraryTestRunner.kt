@@ -20,6 +20,8 @@ import android.os.Build
 import android.os.Bundle
 import android.graphics.Rect
 import android.provider.MediaStore
+import android.text.Selection
+import android.text.Spannable
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.BackgroundColorSpan
@@ -266,7 +268,10 @@ class LibraryTestRunner : Instrumentation() {
             return
         }
         if (measuredTextOnly || measuredEpubOnly) {
-            val result = runCatching { if (measuredEpubOnly) verifyMeasuredEpubPages() else verifyMeasuredTextPages() }
+            val result = runCatching {
+                if (measuredEpubOnly) verifyMeasuredEpubPages()
+                else verifyMeasuredParagraphDirection() + "\n" + verifyMeasuredTextPages()
+            }
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
                 putString("stream", "\n" + result.fold({ it }, Throwable::stackTraceToString))
             })
@@ -4520,6 +4525,59 @@ class LibraryTestRunner : Instrumentation() {
             if (previousSize == null) edit.remove(fontKey) else edit.putInt(fontKey, previousSize)
             check(edit.commit())
         }
+    }
+
+    private fun verifyMeasuredParagraphDirection(): String {
+        val arabic = "هذه بداية الفقرة العربية."
+        val latin = "SeaReader B12"
+        val paragraph = "$arabic " + "$latin beside the harbor. ".repeat(750)
+        val nextParagraph = "This independent English paragraph starts at the left edge."
+        val epub = uniqueEpubFixture("multilingual/ar-rtl.epub") { path, data ->
+            if (path == "EPUB/chapter-1.xhtml") {
+                """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Bidi</title></head><body>
+                    <p>$paragraph</p><p>$nextParagraph</p></body></html>""".toByteArray()
+            } else if (path == "EPUB/package.opf") {
+                data.toString(Charsets.UTF_8).replace("يوميات الميناء", "Bidi continuation QA").toByteArray()
+            } else data
+        }
+        val txt = "$paragraph\n$nextParagraph".toByteArray()
+        for ((format, data) in listOf("TXT" to txt, "EPUB" to epub)) {
+            withResumedTestBook("Bidi continuation QA.${format.lowercase()}", data, "OFF", ReaderLayout.SINGLE) { activity ->
+                multilingualText(activity, arabic, verifyArabic = true)
+                check(multilingualFolio(activity, 1).second > 2)
+                clickMultilingualControl(activity, R.string.reading_tools)
+                clickMultilingualControl(activity, R.string.next_page)
+                multilingualFolio(activity, 2)
+                val geometry = multilingualText(activity, latin, verifyArabic = true)
+                val leaf = waitForReaderView(activity) { view ->
+                    (view as? TextView)?.takeIf { it.isTextSelectable && latin in it.text }
+                }
+                runOnMainSync {
+                    val text = leaf.text.toString().trimStart('\u200e', '\u200f')
+                    check(text.first().isLetter() && text.first().code < 128) { "$format continuation starts: ${text.take(28)}" }
+                    val sample = text.take(32)
+                    check(leaf.requestFocus())
+                    Selection.setSelection(leaf.text as Spannable, 0, sample.length + leaf.length() - text.length)
+                    check(leaf.onTextContextMenuItem(android.R.id.copy))
+                    val copied = activity.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text
+                    check(copied?.toString() == sample) { "$format continuation changed copied text: $copied" }
+                }
+                findMultilingualEnding(activity, nextParagraph)
+                waitForReaderView(activity, "$format independent English paragraph") { view ->
+                    val field = view as? TextView ?: return@waitForReaderView null
+                    val at = field.text.indexOf(nextParagraph)
+                    val layout = field.layout ?: return@waitForReaderView null
+                    if (!field.isTextSelectable || at < 0) return@waitForReaderView null
+                    val line = layout.getLineForOffset(at)
+                    check(layout.getParagraphDirection(line) == 1 && kotlin.math.abs(layout.getLineLeft(line)) <= 1f) {
+                        "$format following English paragraph did not retain its own left-to-right direction"
+                    }
+                    true
+                }
+                sendStatus(1, Bundle().apply { putString("stream", "\nPASS: $format retained the Arabic paragraph base on a Latin-starting screen$geometry\n") })
+            }
+        }
+        return "PASS: measured paragraph direction across pages for TXT and EPUB"
     }
 
     private fun verifyMeasuredTextPages(): String {
