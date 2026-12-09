@@ -968,7 +968,9 @@ class Library(
         return shelves.map { (id, item) -> CollectionShelf(id, item.first, item.second) }
     }
 
-    internal fun saveCollection(rawName: String, id: Long? = null) = bookTransaction {
+    internal fun saveCollection(rawName: String, id: Long? = null) = saveCollection(rawName, id, emptySet())
+
+    internal fun saveCollection(rawName: String, id: Long?, bookIDs: Set<String>) = bookTransaction {
         val name = rawName.trim()
         val key = collectionKey(name)
         if (key.isEmpty() || name.length > 80 || name.any { it.isISOControl() }) {
@@ -979,8 +981,9 @@ class Library(
             throw CollectionNameFailure(R.string.shelf_duplicate_name)
         }
         val values = collectionValues(name, key)
-        if (id == null) insertOrThrow("collection_shelves", null, values)
-        else update("collection_shelves", values, "id = ?", arrayOf(id.toString())).toLong()
+        if (id == null) insertOrThrow("collection_shelves", null, values).also { created ->
+            for (bookID in bookIDs) addCollectionMember(this, created, bookID)
+        } else update("collection_shelves", values, "id = ?", arrayOf(id.toString())).toLong()
     }
 
     internal fun removeCollection(id: Long) = bookTransaction {
@@ -1249,6 +1252,11 @@ class Library(
     fun setFinished(id: String, date: Long?) = update(id, ContentValues().apply { put("finished", date) })
 
     fun setFavorite(id: String, favorite: Boolean) = update(id, ContentValues().apply { put("favorite", favorite) })
+
+    internal fun setFavorites(ids: Set<String>, favorite: Boolean) = bookTransaction {
+        val values = ContentValues().apply { put("favorite", favorite) }
+        for (id in ids) update("books", values, "id = ?", arrayOf(id))
+    }
 
     private fun update(id: String, values: ContentValues) {
         writableDatabase.update("books", values, "id = ?", arrayOf(id))

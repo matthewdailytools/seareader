@@ -1532,7 +1532,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False,
                    cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False,
-                   download_faults_only=False, series_overview_viewport_only=False):
+                   download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -1571,6 +1571,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if series_overview_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
+                return
+            if shelf_batch_actions_only:
+                instrument(adb, "-e", "multilingual_reader_mode", "shelf-batch-actions")
                 return
             if image_ocr_files_only:
                 verify_image_ocr_files(adb, work)
@@ -1896,6 +1899,8 @@ def main():
                        help="Verify that adding and removing a favorite preserves a scrolled book list")
     modes.add_argument("--series-overview-viewport-only", action="store_true",
                        help="Verify that both Back controls restore a scrolled, filtered series overview")
+    modes.add_argument("--shelf-batch-actions-only", action="store_true",
+                       help="Verify native grid and list selection, batch favorites and custom bookshelf membership")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--cold-failure-evidence-dir", type=Path,
                         help="Keep a screenshot and the last accessibility dump only if a cold reopen check fails")
@@ -2047,7 +2052,8 @@ def main():
                            pending_reader_back_only=args.pending_reader_back_only,
                            catalog_refresh_position_only=args.catalog_refresh_position_only,
                            download_faults_only=args.download_faults_only,
-                           series_overview_viewport_only=args.series_overview_viewport_only)
+                           series_overview_viewport_only=args.series_overview_viewport_only,
+                           shelf_batch_actions_only=args.shelf_batch_actions_only)
 
 
 if __name__ == "__main__":

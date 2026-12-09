@@ -69,6 +69,7 @@ import android.widget.Spinner
 import android.widget.BaseAdapter
 import android.widget.ListView
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.CheckedTextView
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -142,6 +143,8 @@ class MainActivity : Activity() {
     private val seriesMetadata = mutableMapOf<String, List<EpubSeries>>()
     private var favorites = false
     private var selectedCollectionID: Long? = null
+    private var shelfSelection: MutableSet<String>? = null
+    private var shelfSelectionBar: ShelfSelectionBar? = null
     private var query = ""
     private var seriesOverviewQuery = ""
     private var seriesOverviewViewport: ShelfViewport? = null
@@ -518,6 +521,7 @@ class MainActivity : Activity() {
         readingFilter = ReadingFilter.entries.firstOrNull { it.name == state?.getString("shelfFilter") }
         libraryFormat = state?.getString("libraryFormat")
         selectedCollectionID = state?.getString("shelfCollection")?.toLongOrNull()
+        shelfSelection = state?.getStringArrayList("shelfSelection")?.toMutableSet()
         homeResumeViewport = state?.getString("homeResumeBook")?.let {
             HomeResumeViewport(it, state.getInt("homeResumeOffset"))
         }
@@ -742,6 +746,7 @@ class MainActivity : Activity() {
         out.putString("shelfFilter", readingFilter?.name)
         out.putString("libraryFormat", libraryFormat)
         out.putString("shelfCollection", selectedCollectionID?.toString())
+        shelfSelection?.let { out.putStringArrayList("shelfSelection", ArrayList(it)) }
         homeResumeViewport?.let {
             out.putString("homeResumeBook", it.bookId)
             out.putInt("homeResumeOffset", it.offset)
@@ -1122,6 +1127,7 @@ class MainActivity : Activity() {
                 catalogPage = catalogBack.removeLastOrNull()
                 showShelf()
             }
+            tab == 1 && shelfSelection != null -> finishShelfSelection()
             tab == 1 && seriesMode && selectedSeriesKey != null -> showSeriesOverview()
             tab != 0 -> switchMainTab(0)
             else -> return false
@@ -1242,6 +1248,7 @@ class MainActivity : Activity() {
                           resumeFocus: ResumeFocusTarget? = null) {
         readingHandler.removeCallbacks(shelfExpiry)
         shelfScroll = null
+        shelfSelectionBar = null
         shelfSeriesKeys = emptyList()
         sourceScroll = null
         shelfSnapshotTime = null
@@ -1362,6 +1369,7 @@ class MainActivity : Activity() {
             }
         }
         if (inSeries && series == null) {
+            shelfSelection = null
             val term = shelfSearchKey(query)
             val matching = groups.mapNotNull { group ->
                 val members = group.books.filter(::matchesLibraryFormat)
@@ -1436,6 +1444,13 @@ class MainActivity : Activity() {
             if (series != null) filtered else {
                 val sorted = currentSort.apply(filtered)
                 if (currentSort == LibrarySort.MANUAL) library.manuallyOrdered(sorted, shelfKey(shelf)) else sorted
+            }
+        }
+        shelfSelection?.let { selected ->
+            selected.retainAll(visible.mapTo(mutableSetOf(), Book::id))
+            shelfSelectionBar = ShelfSelectionBar(stackedActions).also { bar ->
+                bar.update(selected.size)
+                content.addView(bar)
             }
         }
         if (visible.isEmpty()) {
@@ -1625,6 +1640,33 @@ class MainActivity : Activity() {
         }
     }
 
+    private inner class ShelfSelectionBar(stacked: Boolean) : LinearLayout(this@MainActivity) {
+        private val count = label("", 14, bold = true).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        private val organize = button(getString(R.string.shelf_organize_selection), ::showShelfSelectionActions)
+
+        init {
+            orientation = VERTICAL
+            setBackgroundColor(palette.paper)
+            if (stacked) {
+                count.setPadding(dp(20), dp(8), dp(20), 0)
+                addView(count)
+            }
+            addView(row().apply {
+                if (!stacked) addView(count, LayoutParams(0, -2, 1f))
+                addView(organize, if (stacked) LayoutParams(0, -2, 1f) else LayoutParams(-2, -2))
+                addView(button(getString(R.string.done), ::finishShelfSelection))
+            })
+        }
+
+        fun update(size: Int) {
+            count.text = resources.getQuantityString(R.plurals.shelf_selected_count, size, size)
+            organize.isEnabled = size > 0
+            organize.alpha = if (organize.isEnabled) 1f else 0.45f
+        }
+    }
+
     private inner class ShelfCard(rows: Boolean, coverHeight: Int) : LinearLayout(this@MainActivity) {
         private val cover = ShelfCover(portraitHeightLimit = if (rows) null else dp(coverHeight))
         private val title = label("", 15, bold = true).apply {
@@ -1637,6 +1679,13 @@ class MainActivity : Activity() {
         private val arrival = label(getString(R.string.added_today), 12, bold = true).apply { setTextColor(palette.accent) }
         private val status = label("", 12)
         private var currentBook: Book? = null
+        private val checkMark = CheckBox(this@MainActivity).apply {
+            isFocusable = false
+            isClickable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            buttonTintList = ColorStateList.valueOf(palette.accent)
+            if (!rows) background = rounded(palette.paper, 10)
+        }
         private val actions = if (rows) readerIcon("", R.drawable.ic_source_more) {
             currentBook?.let(::showBookActions)
         } else null
@@ -1648,7 +1697,10 @@ class MainActivity : Activity() {
             if (rows) {
                 addView(cover, LayoutParams(dp(44), dp(coverHeight)))
             } else {
-                addView(cover, LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                addView(FrameLayout(this@MainActivity).apply {
+                    addView(cover, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
+                    addView(checkMark, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+                }, LayoutParams(-1, -2))
             }
             addView(column().apply {
                 if (rows) setPadding(dp(12), 0, 0, 0)
@@ -1657,18 +1709,51 @@ class MainActivity : Activity() {
                 addView(arrival)
                 addView(status)
             }, if (rows) LayoutParams(0, -2, 1f) else LayoutParams(-1, -2))
-            actions?.let { addView(it, LayoutParams(dp(48), dp(48))) }
+            actions?.let {
+                addView(it, LayoutParams(dp(48), dp(48)))
+                addView(checkMark, LayoutParams(dp(48), dp(48)))
+            }
             isFocusable = true
-            setOnClickListener { currentBook?.let(::open) }
+            setOnClickListener {
+                val book = currentBook ?: return@setOnClickListener
+                val selected = shelfSelection
+                if (selected == null) open(book) else {
+                    if (!selected.add(book.id)) selected.remove(book.id)
+                    updateSelection()
+                    shelfSelectionBar?.update(selected.size)
+                    sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+                }
+            }
             setOnLongClickListener {
-                val book = currentBook ?: return@setOnLongClickListener false
+                val book = currentBook?.takeIf { shelfSelection == null } ?: return@setOnLongClickListener false
                 showBookActions(book)
                 true
             }
         }
 
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            if (checkMark.visibility == View.VISIBLE) {
+                info.className = CheckBox::class.java.name
+                info.isCheckable = true
+                info.isChecked = checkMark.isChecked
+            }
+        }
+
+        private fun updateSelection() {
+            val selected = shelfSelection
+            val book = currentBook
+            val choosing = selected != null && book != null
+            checkMark.isChecked = book != null && selected?.contains(book.id) == true
+            checkMark.visibility = if (choosing) View.VISIBLE else View.GONE
+            actions?.visibility = if (choosing) View.GONE else View.VISIBLE
+            isLongClickable = !choosing
+            background = if (checkMark.isChecked) selectedOutline(10) else null
+        }
+
         fun bind(book: Book, isArrival: Boolean) {
             currentBook = book
+            updateSelection()
             cover.bind(book)
             title.text = book.title
             actions?.let {
@@ -1691,6 +1776,7 @@ class MainActivity : Activity() {
 
         fun clear() {
             currentBook = null
+            updateSelection()
             cover.bind(null)
             contentDescription = null
             actions?.let {
@@ -2037,29 +2123,82 @@ class MainActivity : Activity() {
         val shelf = library.collections().firstOrNull { it.id == selectedCollectionID }
         val key = shelfKey(shelf)
         val sort = librarySort(key)
-        val options = buildList {
-            add(getString(if (rows) R.string.library_switch_to_covers else R.string.library_switch_to_list))
-            if (!seriesMode) {
-                add(getString(R.string.library_sort_summary, getString(sort.labelResource)))
-                if (booksForShelf(shelf).size > 1) add(getString(R.string.library_reorder_option))
-            }
-        }
-        AlertDialog.Builder(this).setTitle(R.string.library_display).setItems(options.toTypedArray()) { _, index ->
-            if (index == 0) {
+        val options = buildList<Pair<String, () -> Unit>> {
+            add(getString(if (rows) R.string.library_switch_to_covers else R.string.library_switch_to_list) to {
                 preferences.edit().putBoolean(ShelfDisplaySettings.ROWS_KEY, !rows).apply()
                 showShelf(captureShelf())
-            } else if (index == 2) {
-                editShelfOrder(shelf)
-            } else {
-                val sorts = LibrarySort.entries.filter { key == "finished" || it != LibrarySort.FINISHED }
-                AlertDialog.Builder(this).setTitle(R.string.library_sort)
-                    .setSingleChoiceItems(sorts.map { getString(it.labelResource) }.toTypedArray(), sorts.indexOf(sort)) { dialog, which ->
-                        preferences.edit().putString(sortPreference(key), sorts[which].name).apply()
-                        dialog.dismiss()
-                        showShelf()
-                    }.setNegativeButton(getString(R.string.cancel), null).show()
+            })
+            if (shelfSelection == null && shelfItems.isNotEmpty()) {
+                add(getString(R.string.shelf_select_books) to {
+                    shelfSelection = mutableSetOf()
+                    showShelf(captureShelf())
+                })
             }
-        }.setNegativeButton(getString(R.string.cancel), null).show()
+            if (!seriesMode) {
+                add(getString(R.string.library_sort_summary, getString(sort.labelResource)) to {
+                    val sorts = LibrarySort.entries.filter { key == "finished" || it != LibrarySort.FINISHED }
+                    AlertDialog.Builder(this@MainActivity).setTitle(R.string.library_sort)
+                        .setSingleChoiceItems(sorts.map { getString(it.labelResource) }.toTypedArray(), sorts.indexOf(sort)) { dialog, which ->
+                            preferences.edit().putString(sortPreference(key), sorts[which].name).apply()
+                            dialog.dismiss()
+                            showShelf()
+                        }.setNegativeButton(getString(R.string.cancel), null).show()
+                })
+                if (booksForShelf(shelf).size > 1) {
+                    add(getString(R.string.library_reorder_option) to { editShelfOrder(shelf) })
+                }
+            }
+        }
+        AlertDialog.Builder(this).setTitle(R.string.library_display)
+            .setItems(options.map { it.first }.toTypedArray()) { _, index -> options[index].second() }
+            .setNegativeButton(getString(R.string.cancel), null).show()
+    }
+
+    private fun finishShelfSelection() {
+        shelfSelection = null
+        showShelf(captureShelf())
+    }
+
+    private fun showShelfSelectionActions() {
+        val selected = shelfSelection.orEmpty().toSet()
+        if (selected.isEmpty()) return
+        val selectedBooks = books.filter { it.id in selected }
+        val shelves = library.collections()
+        val destinations = shelves.filterNot { it.bookIDs.containsAll(selected) }
+        val currentShelf = shelves.firstOrNull { it.id == selectedCollectionID }
+        val actions = buildList<Pair<Int, () -> Unit>> {
+            if (selectedBooks.any { !it.favorite }) {
+                add(R.string.favorite_add to { changeShelfSelection { library.setFavorites(selected, true) } })
+            }
+            if (selectedBooks.any(Book::favorite)) {
+                add(R.string.favorite_remove to { changeShelfSelection { library.setFavorites(selected, false) } })
+            }
+            if (destinations.isNotEmpty()) {
+                add(R.string.shelf_add_selection to {
+                    AlertDialog.Builder(this@MainActivity).setTitle(R.string.shelf_add_selection)
+                        .setItems(destinations.map(CollectionShelf::name).toTypedArray()) { _, index ->
+                            changeShelfSelection { library.updateCollectionMembers(destinations[index].id, selected, emptySet()) }
+                        }.setNegativeButton(R.string.cancel, null).show()
+                })
+            }
+            add(R.string.shelf_create_with_selection to { editCollection(null, adding = selected) })
+            if (currentShelf != null) {
+                add(R.string.shelf_remove_selection to {
+                    changeShelfSelection { library.updateCollectionMembers(currentShelf.id, emptySet(), selected) }
+                })
+            }
+        }
+        AlertDialog.Builder(this).setTitle(R.string.shelf_organize_selection)
+            .setItems(actions.map { getString(it.first) }.toTypedArray()) { _, index -> actions[index].second() }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    private fun changeShelfSelection(operation: () -> Unit) {
+        val viewport = captureShelf()
+        runCatching(operation).onSuccess {
+            reload()
+            showShelf(viewport)
+        }.onFailure { alert(getString(R.string.shelf_organize_selection), documentError(it)) }
     }
 
     private fun navigationRailWidth(): Int {
@@ -2078,6 +2217,7 @@ class MainActivity : Activity() {
             val viewport = captureShelf()
             if (viewport == null) tabViewports.remove(tab) else tabViewports[tab] = viewport
         }
+        shelfSelection = null
         tab = destination
         showShelf(tabViewports[destination])
     }
@@ -2720,6 +2860,7 @@ class MainActivity : Activity() {
     }
 
     private fun showSeriesOverview() {
+        shelfSelection = null
         selectedSeriesKey = null
         query = seriesOverviewQuery
         seriesOverviewQuery = ""
@@ -2774,6 +2915,7 @@ class MainActivity : Activity() {
     }
 
     private fun selectShelf(index: Int, shelves: List<CollectionShelf>) {
+        shelfSelection = null
         val filters = ReadingFilter.entries
         seriesMode = index == 1
         selectedSeriesKey = null
@@ -2786,6 +2928,7 @@ class MainActivity : Activity() {
     }
 
     private fun selectFavorites(enabled: Boolean) {
+        shelfSelection = null
         favorites = enabled
         seriesMode = false
         selectedSeriesKey = null
@@ -2893,7 +3036,7 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private fun editCollection(shelf: CollectionShelf?) {
+    private fun editCollection(shelf: CollectionShelf?, adding: Set<String> = emptySet()) {
         val input = EditText(this).apply {
             hint = getString(R.string.shelf_name)
             isSingleLine = true
@@ -2913,10 +3056,11 @@ class MainActivity : Activity() {
             .setPositiveButton(getString(R.string.save), null).setNegativeButton(getString(R.string.cancel), null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                runCatching { library.saveCollection(input.text.toString(), shelf?.id) }.onSuccess {
+                val viewport = if (adding.isEmpty()) null else captureShelf()
+                runCatching { library.saveCollection(input.text.toString(), shelf?.id, adding) }.onSuccess {
                     dialog.dismiss()
-                    showShelf()
-                    manageCollections()
+                    showShelf(viewport)
+                    if (adding.isEmpty()) manageCollections()
                 }.onFailure { error ->
                     validation.setText((error as? CollectionNameFailure)?.messageResource ?: R.string.shelf_save_failed)
                     validation.visibility = View.VISIBLE

@@ -268,6 +268,7 @@ class LibraryTestRunner : Instrumentation() {
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
                     "pending-reader-back" -> verifyPendingReaderBack()
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
+                    "shelf-batch-actions" -> verifyShelfBatchActions()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
                     "download-faults" -> {
                         verifyDownloadFaults(checkNotNull(queueFaults))
@@ -1049,6 +1050,160 @@ class LibraryTestRunner : Instrumentation() {
             edit.commit()
             library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
             library.file(book).delete()
+            library.close()
+        }
+    }
+
+    private fun verifyShelfBatchActions(): String {
+        val library = Library(targetContext)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val resumeKey = ShelfDisplaySettings.RESUME_KEY
+        val rowsKey = ShelfDisplaySettings.ROWS_KEY
+        val previousResume = settings.all[resumeKey] as? Boolean
+        val previousRows = settings.all[rowsKey] as? Boolean
+        val readerShelfKey = "last_reader_shelf"
+        val previousReaderShelf = settings.getString(readerShelfKey, null)
+        val fixtures = mutableListOf<Book>()
+        val runTag = UUID.randomUUID().toString().take(8)
+        val existingName = "Batch QA Existing $runTag"
+        val createdName = "Batch QA New $runTag"
+        val shelfNames = setOf(existingName, createdName)
+        val marker = "Native shelf batch reading marker."
+        fun launch() = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        var activity: Activity? = null
+        try {
+            check(settings.edit().putBoolean(resumeKey, false).putBoolean(rowsKey, false).commit())
+            for (suffix in listOf("Alpha", "Beta", "Gamma", "Delta")) {
+                fixtures += library.importBook("Batch QA $suffix.txt", "$marker\n\n$suffix ${UUID.randomUUID()}".byteInputStream())
+            }
+            val (alpha, beta, gamma, delta) = fixtures
+            val chosen = setOf(alpha.id, beta.id)
+            val all = fixtures.map(Book::id).toSet()
+            val existingId = library.saveCollection(existingName)
+            library.updateCollectionMembers(existingId, setOf(gamma.id), emptySet())
+            library.setFavorite(delta.id, true)
+
+            var owner = launch()
+            activity = owner
+            fun label(resource: String, baselineFallback: String? = null): String {
+                val id = owner.resources.getIdentifier(resource, "string", targetContext.packageName)
+                return if (id != 0) owner.getString(id) else checkNotNull(baselineFallback) { resource }
+            }
+            fun card(book: Book, choosing: Boolean, checked: Boolean = false) = waitForAccessibilityNode(book.title) {
+                it.isVisibleToUser && it.isClickable && it.contentDescription?.startsWith(book.title) == true &&
+                    it.isCheckable == choosing && it.isChecked == checked
+            }
+            fun selectBook(book: Book) {
+                check(card(book, choosing = true).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                card(book, choosing = true, checked = true)
+            }
+            fun selectBooks() {
+                clickMultilingualControl(owner, R.string.display)
+                chooseVisibleReaderOption(label("shelf_select_books", "Select Books"))
+            }
+            fun count(expected: Int) {
+                val id = owner.resources.getIdentifier("shelf_selected_count", "plurals", targetContext.packageName)
+                val text = owner.resources.getQuantityString(id, expected, expected)
+                waitForAccessibilityNode(text) { it.isVisibleToUser && it.text?.toString() == text }
+            }
+            fun organize(option: String) {
+                clickAccessibilityNode(label("shelf_organize_selection"))
+                chooseVisibleReaderOption(option)
+                waitForIdleSync()
+            }
+            fun membership(store: Library, name: String) = store.collections().single { it.name == name }.bookIDs
+            fun favorites(store: Library) = store.books().filter { it.id in all && it.favorite }.map(Book::id).toSet()
+            fun chooseShelf(name: String) {
+                if (owner.resources.configuration.screenWidthDp < 720) {
+                    clickMultilingualControl(owner, R.string.shelf_picker)
+                    chooseVisibleReaderOption(name)
+                } else clickAccessibilityNode(name)
+            }
+            clickMultilingualControl(owner, R.string.library)
+            card(alpha, choosing = false)
+            selectBooks()
+            count(0)
+            selectBook(alpha)
+            count(1)
+            clickMultilingualControl(owner, R.string.display)
+            chooseVisibleReaderOption(owner.getString(R.string.library_switch_to_list))
+            card(alpha, choosing = true, checked = true)
+            count(1)
+            selectBook(beta)
+            count(2)
+            organize(owner.getString(R.string.favorite_add))
+            check(favorites(library) == chosen + delta.id)
+            organize(owner.getString(R.string.favorite_remove))
+            check(favorites(library) == setOf(delta.id))
+            organize(label("shelf_add_selection"))
+            chooseVisibleReaderOption(existingName)
+            waitForIdleSync()
+            check(membership(library, existingName) == chosen + gamma.id)
+
+            organize(label("shelf_create_with_selection"))
+            val edit = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+            fun nameDraft(name: String) {
+                check(edit.refresh() && edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, name)
+                }))
+                clickAccessibilityNode(owner.getString(R.string.save))
+                waitForIdleSync()
+            }
+            nameDraft(existingName)
+            val duplicate = owner.getString(R.string.shelf_duplicate_name)
+            waitForAccessibilityNode(duplicate) { it.isVisibleToUser && it.text?.toString() == duplicate }
+            check(library.collections().count { it.name in shelfNames } == 1)
+            nameDraft(createdName)
+            check(membership(library, createdName) == chosen)
+            count(2)
+
+            chooseShelf(existingName)
+            card(alpha, choosing = false)
+            selectBooks()
+            selectBook(beta)
+            organize(label("shelf_remove_selection"))
+            count(0)
+            check(membership(library, existingName) == setOf(alpha.id, gamma.id))
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            clickAccessibilityNode(owner.getString(R.string.shelf_book_actions, alpha.title))
+            val details = owner.getString(R.string.edit_book_details)
+            waitForAccessibilityNode(details) { it.isVisibleToUser && it.text?.toString() == details }
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            check(card(alpha, choosing = false).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            multilingualText(owner, marker)
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            card(gamma, choosing = false)
+
+            runOnMainSync { owner.finish() }
+            waitForIdleSync()
+            owner = launch()
+            activity = owner
+            clickMultilingualControl(owner, R.string.library)
+            chooseShelf(createdName)
+            card(alpha, choosing = false)
+            card(beta, choosing = false)
+            Library(targetContext).use { reopened ->
+                check(membership(reopened, existingName) == setOf(alpha.id, gamma.id))
+                check(membership(reopened, createdName) == chosen)
+                check(favorites(reopened) == setOf(delta.id))
+                check(reopened.books().map(Book::id).toSet().containsAll(all))
+            }
+            return "PASS: checked grid/list cards and exact reopened IDs " +
+                "existing=${alpha.id},${gamma.id} new=${alpha.id},${beta.id} favorite=${delta.id}"
+        } finally {
+            activity?.let { runOnMainSync { it.finish() } }
+            waitForIdleSync()
+            settings.edit().apply {
+                putString(readerShelfKey, previousReaderShelf)
+                if (previousResume == null) remove(resumeKey) else putBoolean(resumeKey, previousResume)
+                if (previousRows == null) remove(rowsKey) else putBoolean(rowsKey, previousRows)
+            }.commit()
+            library.collections().filter { it.name in shelfNames }.forEach { library.removeCollection(it.id) }
+            fixtures.forEach { book ->
+                library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
+                library.file(book).delete()
+            }
             library.close()
         }
     }

@@ -3321,3 +3321,9 @@ Android 用 `python3 -B native/android/check.py --package-release` 完成 Releas
 修复系列列表表头后重建 Android 候选 `release/android/e0147de974d9-9d5a11e389d7/`。APK SHA-256 为 `e0147de974d991e3a3e7ad731e86c79c0a6b03ec0aacaa4cba400b8515ee4fe5`，与通过手机和平板系列专项的构建一致。AAB SHA-256 为 `9d5a11e389d70496cdd5e07094026fdec9d75135278a417210850587c94b2f38`。Release lint、SHA-256 清单、AAB 压缩校验及 APK 16 KB ZIP 对齐均通过。
 
 通用清理回收了约 201 MiB 的过期滚动候选。保留当前 Android 候选和通过 PDF／AZW4 专项的回退候选 `f56d572e7f26-b6fdfb828179`。用 `.keep` 固定 `268fcb4687c4-0d708400993a`，供继续复现已记录的日文竖排无障碍问题。
+
+### LIB-02 Android 手机与平板书库原生批量操作（2026-12-10）
+
+Android 14 Pixel Tablet 的旧发布 APK `e0147de974d991e3a3e7ad731e86c79c0a6b03ec0aacaa4cba400b8515ee4fe5` 从实际书库进入「显示」，专项找不到「选择书籍」。新构建在同一菜单启用选择。封面和列表共用已选书籍，书库内可批量收藏或取消收藏、加入已有书架、带所选书籍新建书架，以及从当前自定义书架移出。系统返回先退出选择，恢复单书操作。
+
+Release APK `0ef11b2de9a6010a953c98821a201eb067cf5f51cd1c75e9056afc3f1a6cd1c7` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器各通过原生专项，合计 **2／2**。两端分别对四本 TXT 样书执行网格与列表多选、已有书架、批量收藏增删、新建时重名提示及修正、移出当前书架。重新打开主界面并用新的数据库连接逐一核对书籍 ID、书架成员和未选书的收藏。两端仪器结果码均为 −1，整轮退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-batch-actions-only`。临时构建、样书、签名和隔离模拟器均随运行清理。

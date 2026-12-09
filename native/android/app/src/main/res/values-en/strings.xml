@@ -275,6 +275,15 @@
     <string name="shelf_invalid_name">Enter a single-line bookshelf name of 1 to 80 characters.</string>
     <string name="shelf_duplicate_name">This bookshelf name already exists.</string>
     <string name="shelf_save_failed">Could not save the bookshelf.</string>
+    <string name="shelf_select_books">Select Books</string>
+    <string name="shelf_organize_selection">Organize Selection</string>
+    <string name="shelf_add_selection">Add to Bookshelf</string>
+    <string name="shelf_create_with_selection">New Bookshelf and Add</string>
+    <string name="shelf_remove_selection">Remove from Current Bookshelf</string>
+    <plurals name="shelf_selected_count">
+        <item quantity="one">%d book selected</item>
+        <item quantity="other">%d books selected</item>
+    </plurals>
     <plurals name="shelf_book_count">
         <item quantity="one">%1$s · %2$d book</item>
         <item quantity="other">%1$s · %2$d books</item>

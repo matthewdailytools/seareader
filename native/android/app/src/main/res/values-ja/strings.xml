@@ -275,6 +275,14 @@
     <string name="shelf_invalid_name">本棚の名前を 1 行、1〜80 文字で入力してください。</string>
     <string name="shelf_duplicate_name">この名前の本棚はすでにあります。</string>
     <string name="shelf_save_failed">本棚を保存できません。</string>
+    <string name="shelf_select_books">本を選択</string>
+    <string name="shelf_organize_selection">選んだ本を整理</string>
+    <string name="shelf_add_selection">本棚に追加</string>
+    <string name="shelf_create_with_selection">新しい本棚に追加</string>
+    <string name="shelf_remove_selection">現在の本棚から外す</string>
+    <plurals name="shelf_selected_count">
+        <item quantity="other">%d 冊を選択</item>
+    </plurals>
     <plurals name="shelf_book_count">
         <item quantity="other">%1$s · %2$d 冊</item>
     </plurals>

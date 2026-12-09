@@ -275,6 +275,14 @@
     <string name="shelf_invalid_name">请输入 1 至 80 个字符的单行书架名称。</string>
     <string name="shelf_duplicate_name">书架名称已存在。</string>
     <string name="shelf_save_failed">无法保存书架。</string>
+    <string name="shelf_select_books">选择书籍</string>
+    <string name="shelf_organize_selection">整理所选</string>
+    <string name="shelf_add_selection">加入书架</string>
+    <string name="shelf_create_with_selection">新建书架并加入</string>
+    <string name="shelf_remove_selection">移出当前书架</string>
+    <plurals name="shelf_selected_count">
+        <item quantity="other">已选 %d 本</item>
+    </plurals>
     <plurals name="shelf_book_count">
         <item quantity="other">%1$s · %2$d 本</item>
     </plurals>
