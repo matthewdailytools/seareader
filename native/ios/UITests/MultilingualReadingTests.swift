@@ -28,6 +28,12 @@ final class MultilingualReadingTests: XCTestCase {
             let shelf = app.buttons["书库"].firstMatch
             XCTAssertTrue(shelf.waitForExistence(timeout: 15), app.debugDescription)
             shelf.tap()
+            let phone = app.frame.width < 600
+            if accessibilitySize && phone {
+                let title = app.navigationBars.staticTexts["书库"].firstMatch
+                XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+                XCTAssertTrue(app.frame.contains(title.frame))
+            }
             let cards = app.buttons.matching(NSPredicate(
                 format: "label ENDSWITH %@ OR label ENDSWITH %@ OR label CONTAINS %@ OR label CONTAINS %@",
                 "TXT", "EPUB", "TXT、", "EPUB、"))
@@ -38,7 +44,6 @@ final class MultilingualReadingTests: XCTestCase {
                 return
             }
             let firstRow = visible.filter { abs($0.minY - top) < 3 }.sorted { $0.minX < $1.minX }
-            let phone = app.frame.width < 600
             if phone {
                 XCTAssertEqual(firstRow.count, accessibilitySize || theme == "清透浅色" ? 2 : 3)
             } else {

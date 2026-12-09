@@ -923,6 +923,8 @@ private struct MobileShelf: View {
             .background(palette.background)
             .navigationTitle(selectedSeries?.name ?? selectedCollection?.name ??
                              String(localized: String.LocalizationValue(shelfFilter.title)))
+            .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize && horizontalSizeClass == .compact
+                                           ? .inline : .automatic)
             .searchable(text: $search, prompt: Text(LocalizedStringKey(
                 showsSeriesOverview ? "系列、书名或作者" : "书名或作者"
             )))

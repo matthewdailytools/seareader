@@ -2801,3 +2801,11 @@ iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 各从系统文件
 运行中有一次 UIAutomator 返回空根节点，后续抓取成功。日文用例退出分屏时触发重新定位分隔线，重试后恢复全宽。此次未出现此前日文正文节点缺失的现象，仍需诊断其偶发条件。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --system-split-only --apk <当前未签名 APK>`。临时设备、签名和样书已清理。
 
 同一 APK 换用 Android 14 Google APIs ARM64 的 Pixel Tablet 隔离镜像再运行一轮。设备报告 WebView 为 `com.google.android.webview` 113.0.5672.136。四份样书仍为 4／4，窗口宽度和原文回读结果一致。此镜像开跑时出现多次 UIAutomator 空根节点，日文用例退出分屏时两次重新定位分隔线后恢复。两种镜像均已实际复测，日文正文节点偶发缺失仍未定位。隔离设备和临时文件已清理。
+
+### VIS-01 iPhone 最大辅助字号显示原生书架标题（2026-12-09）
+
+书架在紧凑宽度且开启辅助字号时使用系统行内标题。「书库」出现在搜索框上方，屏幕顶部留白缩短，首排仍为两列竖向封面。初次将行内标题应用到全宽 iPad 时，原生导航栏未提供预期的标题节点，最终改动限定于紧凑宽度。对照[改前画面](native/ios/验收/2026-12-09/iphone-ios-26-4-large-before-title.jpg)与[修复后的 iPhone 墨色书架](native/ios/验收/2026-12-09/iphone-ios-26-4-large-ink-dark.jpg)。
+
+iPhone 16 Pro 在 iOS 18.1 与 26.4、iPad Pro 11 英寸 M4 在 iPadOS 26.4，共 18／18 组通过。各环境均导入十二份样书并核对 SHA-256，检查三套书库外观、两种字号、格式筛选、取消导入及工具行。两套 iPhone 系统另在最大辅助字号下确认导航栏标题存在且位于窗口内。全宽 iPad 在标准字号仍为 5／4／5 列，在最大辅助字号下三套均为四列。[iPad 最大辅助字号截图](native/ios/验收/2026-12-09/ipad-ios-26-4-large-warm-paper.jpg)显示书卡菜单的省略号超出圆形底板，该视觉问题单独跟踪。
+
+26.4 Release 可执行文件 SHA-256 为 `dc6652b4690086d54a4e525a9cf3cbf5bf043c06b6fa127cba5d5e6c6411d5be`，18.1 为 `28a0cb5a92f79384954ba5b886b4483d5cd4d635d477a04a3d2fda9da1fbf425`。本轮设备版未签名 IPA SHA-256 为 `baf2017b1514a67e429e4875f0ef9cd5a1c7c633c561e0a6fa8620f4fb910899`，ZIP 为 `4062b97cdaae7e3683a3db51a962bd1910714453b6cc144bfeec8a3fe607ae67`，两份归档内 18 个文件一致。临时模拟器、构建、原始截图和打包暂存已清理。正式签名及真机仍待验收。
