@@ -3,11 +3,11 @@ set -euo pipefail
 
 project="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$project/../.." && pwd)"
-if [[ -z "${SEAREADER_SCRATCH:-}" ]]; then
-    exec "$root/scripts/with-scratch.sh" "$project/build-ios.sh" "$@"
+if [[ "${1:-}" != --in-package-scratch ]]; then
+    exec "$root/scripts/with-scratch.sh" --publish-in "$root/release/ios" \
+        "$project/build-ios.sh" --in-package-scratch "$@"
 fi
-work="$(mktemp -d "${TMPDIR:-/tmp}/seareader-ios-device.XXXXXXXX")"
-trap 'rm -rf -- "$work"' EXIT
+work="$SEAREADER_SCRATCH"
 
 mkdir -p "$work/native/ios"
 for directory in Sources Shared ShareExtension Tests UITests; do
@@ -27,14 +27,11 @@ ln -s "$root/native/SeaReader.Native" "$work/native/SeaReader.Native"
 app="$work/build/Build/Products/Release-iphoneos/SeaReader.app"
 python3 -B - "$app" "$work" "$root" <<'PY'
 import hashlib
-import os
 from pathlib import Path
 import plistlib
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
 app, work, root = map(Path, sys.argv[1:])
@@ -95,35 +92,26 @@ packages = (
 )
 expected = {str(path.relative_to(app)): hashlib.sha256(path.read_bytes()).digest() for path in files}
 staged = []
-try:
-    for output, prefix in packages:
-        archive = work / output.name
-        bundle_prefix = prefix + app.name + "/"
-        with ZipFile(archive, "w", ZIP_DEFLATED) as bundle:
-            for path in files:
-                bundle.write(path, bundle_prefix + str(path.relative_to(app)))
-        with ZipFile(archive) as bundle:
-            if bundle.testzip() is not None:
-                raise RuntimeError(f"Failed ZIP integrity check for {output.name}")
-            actual = {
-                name.removeprefix(bundle_prefix): hashlib.sha256(bundle.read(name)).digest()
-                for name in bundle.namelist()
-            }
-            if actual != expected:
-                raise RuntimeError(f"Packaged payload differs from the build in {output.name}")
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=output.parent, prefix=".seareader-", delete=False) as pending:
-            pending_path = Path(pending.name)
-            staged.append((pending_path, output))
-            with archive.open("rb") as source:
-                shutil.copyfileobj(source, pending)
+for output, prefix in packages:
+    archive = work / output.name
+    bundle_prefix = prefix + app.name + "/"
+    with ZipFile(archive, "w", ZIP_DEFLATED) as bundle:
+        for path in files:
+            bundle.write(path, bundle_prefix + str(path.relative_to(app)))
+    with ZipFile(archive) as bundle:
+        if bundle.testzip() is not None:
+            raise RuntimeError(f"Failed ZIP integrity check for {output.name}")
+        actual = {
+            name.removeprefix(bundle_prefix): hashlib.sha256(bundle.read(name)).digest()
+            for name in bundle.namelist()
+        }
+        if actual != expected:
+            raise RuntimeError(f"Packaged payload differs from the build in {output.name}")
+    archive.chmod(0o600)
+    staged.append((archive, output))
 
-    for pending, output in staged:
-        pending.replace(output)
-        print(f"{hashlib.sha256(output.read_bytes()).hexdigest()}  {output.relative_to(root)}")
-finally:
-    for pending, _ in staged:
-        if pending.exists():
-            os.unlink(pending)
+for archive, output in staged:
+    archive.replace(output)
+    print(f"{hashlib.sha256(output.read_bytes()).hexdigest()}  {output.relative_to(root)}")
 print(f"Verified {len(files)} matching files in both unsigned archives, version {version} ({application['CFBundleVersion']}).")
 PY

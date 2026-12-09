@@ -95,7 +95,7 @@ def main(command):
         if os.name == "posix":
             reap_abandoned_runs(parent, prefix, apply=apply, report=True)
             if not release.is_symlink():
-                for platform in ("macos", "android"):
+                for platform in ("macos", "ios", "android"):
                     output = release / platform
                     if not output.is_symlink():
                         reap_abandoned_runs(output, prefix, apply=apply, report=True)

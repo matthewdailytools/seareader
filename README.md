@@ -181,7 +181,7 @@ python -B scripts/with-scratch.py --cleanup
 python -B scripts/with-scratch.py --cleanup --apply
 ```
 
-macOS 和 Android 打包在发布目录所在磁盘创建专用临时目录。编译、测试和发布暂存随退出清理。在 macOS 和 Linux 上，异常退出的残留由下次打包按七天规则回收，独立清理命令也检查默认的 `release/macos/` 和 `release/android/`。已验证的交付物才移到正式路径。
+macOS、iOS 和 Android 打包在发布目录所在磁盘创建专用临时目录。编译、测试和发布暂存随退出清理。在 macOS 和 Linux 上，异常退出的残留由下次打包按七天规则回收，独立清理命令也检查默认的 `release/macos/`、`release/ios/` 和 `release/android/`。已验证的交付物才移到正式路径。
 
 独立清理可立即回收符合发布格式的旧 Android 候选。Android 清理和发布共用同一把锁，删除前校验最新两个未固定候选的包哈希。需要额外保留的候选可用 `.keep` 固定。手工存放的旧发行包或验收目录按原有留档管理。
 
