@@ -1581,7 +1581,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False,
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
-                   reader_find_continuity_only=False,
+                   reader_find_continuity_only=False, ocr_find_invalidation_only=False,
                    vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1624,6 +1624,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if reader_find_continuity_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "reader-find-continuity")
+                return
+            if ocr_find_invalidation_only:
+                instrument(adb, "-e", "multilingual_reader_mode", "ocr-find-invalidation")
                 return
             if vertical_dock_accessibility_diagnostic:
                 # Direct WebView inspection keeps an accessibility connection in the app process.
@@ -1977,6 +1980,8 @@ def main():
                        help="Verify native grid and list selection, batch favorites and custom bookshelf membership")
     modes.add_argument("--reader-find-continuity-only", action="store_true",
                        help="Verify in-book query and selected result batch survive reopening Find")
+    modes.add_argument("--ocr-find-invalidation-only", action="store_true",
+                       help="Verify clearing or replacing saved OCR invalidates cached results without losing the query")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--cold-failure-evidence-dir", type=Path,
                         help="Keep a screenshot and the last accessibility dump only if a cold reopen check fails")
@@ -2134,6 +2139,7 @@ def main():
                            series_overview_viewport_only=args.series_overview_viewport_only,
                            shelf_batch_actions_only=args.shelf_batch_actions_only,
                            reader_find_continuity_only=args.reader_find_continuity_only,
+                           ocr_find_invalidation_only=args.ocr_find_invalidation_only,
                            vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 
 

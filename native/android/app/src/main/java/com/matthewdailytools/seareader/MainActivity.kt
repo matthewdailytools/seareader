@@ -7252,7 +7252,7 @@ class MainActivity : Activity() {
     }
 
     private fun showOcr() {
-        if (document?.hasFixedPages != true) return
+        val doc = document?.takeIf { it.hasFixedPages } ?: return
         val book = current
         val file = book?.let(library::file) ?: previewFile ?: return
         val originalPage = page
@@ -7267,13 +7267,13 @@ class MainActivity : Activity() {
             contentDescription = getString(R.string.ocr_language)
             minimumHeight = dp(48)
         }
-        val existing = book?.let { library.recognizedPages(it.id)[originalPage] }.orEmpty()
+        var savedText = book?.let { library.recognizedPages(it.id)[originalPage] }.orEmpty()
         val field = EditText(this).apply {
             setHint(R.string.ocr_text)
             minLines = 3
             maxLines = 9
             gravity = Gravity.TOP
-            setText(existing)
+            setText(savedText)
         }
         val run = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
             setText(R.string.ocr_recognize)
@@ -7281,12 +7281,16 @@ class MainActivity : Activity() {
         }
         val clear = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
             setText(R.string.ocr_clear_text)
-            visibility = if (existing.isEmpty()) View.GONE else View.VISIBLE
+            visibility = if (savedText.isEmpty()) View.GONE else View.VISIBLE
         }
         fun saveText(text: String) {
             if (book == null) return
             try {
                 library.saveOcr(book.id, originalPage, text)
+                if (text != savedText) {
+                    savedText = text
+                    readerFind?.takeIf { it.document === doc }?.results = null
+                }
                 clear.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
                 if (text.isEmpty()) field.setText("")
                 status.setText(if (text.isEmpty()) R.string.ocr_cleared else R.string.ocr_saved)

@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 新发布 APK 在手机通过原生阅读 12／12。平板候选通过 12／12。此前同系列候选在手机分别通过 16 KB 分包阅读和 4 KB 系统文件导入、冷启动续读，各 12／12。 | APK `9a437ad1…`。[手机实测](#android-reader-find-continuity) · [平板实测](#android-vertical-dock-document-update) · [16 KB 回归](#android-opds-focus-aab16k) · [系统文件与冷启动](#android-opds-focus-cold) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 查找续读版在手机通过原生阅读 12／12，平板候选通过 12／12。此前同系列候选在手机分别通过 16 KB 分包阅读和 4 KB 系统文件导入、冷启动续读，各 12／12。当前发布候选另通过 OCR 和查找批次回归。 | [手机实测](#android-reader-find-continuity) · [平板实测](#android-vertical-dock-document-update) · [16 KB 回归](#android-opds-focus-aab16k) · [系统文件与冷启动](#android-opds-focus-cold) · [OCR 修订](#android-ocr-find-invalidation) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -75,14 +75,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-series-overview-restore) · [Android 构建与校验](#android-reader-find-continuity)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-series-overview-restore) · [Android 构建与校验](#android-ocr-find-invalidation)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `04d5470b0248` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `7378dbc597fb` |
-| Android 直接安装候选 | `release/android/9a437ad1af46-3468f92fab59/SeaReader-Android-unsigned.apk` | `9a437ad1af46` |
-| Android 分发候选 | `release/android/9a437ad1af46-3468f92fab59/SeaReader-Android-unsigned.aab` | `3468f92fab59` |
+| Android 直接安装候选 | `release/android/82c4b659e356-8c54a723f786/SeaReader-Android-unsigned.apk` | `82c4b659e356` |
+| Android 分发候选 | `release/android/82c4b659e356-8c54a723f786/SeaReader-Android-unsigned.aab` | `8c54a723f786` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -3347,6 +3347,20 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 在已发布 APK `6c1f6601684e…
 从新发布目录安装实际 APK 的测试签名副本，在 Android 15 Pixel 6 复跑六语种十二份 TXT／EPUB，**12／12**。五项旧编码验证通过。繁体 Big5 TXT 改选再切回仍在原文偏移 1712，日文竖排及阿拉伯文 RTL 样书通过查找、旋转和原位返回，阿拉伯文 EPUB 还通过系统注入滑动。复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --apk <未签名 APK>` 以 0 退出。运行临时文件随隔离模拟器清理。
 
 通用清理回收约 **201 MiB** 的旧候选 `a0411de41654-f63feae4765c`。保留当前候选、上一版 `6c1f6601684e-b39199a35fbe` 回退包和已固定的验收包。
+
+<a id="android-ocr-find-invalidation"></a>
+
+### FMT-03a／RD-04 Android 修改或清除 OCR 后的书内查找（2026-12-10）
+
+在同一台 Android 15 Pixel 6 隔离模拟器先后安装旧版和修订版 Release。样本 PDF 的第一页有原生文字，第二、三页为图像并各有已保存的 OCR。旧发布 APK `9a437ad1af46165fa6f396794716aa370d30ef3a794c61c7cd244dd2581a3b02` 经原生界面确认清除第二页 OCR 后，数据库已移除对应文字，查找界面仍提供先前的命中结果，仪器结果码为 0。
+
+修订版在当前书目实际写入新 OCR 或删除旧文字后刷新查找结果，保留可编辑的搜索词及阅读位置历史。Release APK `82c4b659e35626591dbc999b870ecbfe9082a05a1355bb1fb6022c51ff8df2ad` 实测取消清除或保存原文字时仍可重开原结果。确认清除和改写后，旧结果入口消失，重新搜索旧词无匹配。新词定位第二页，返回原位可回第一页，第三页 OCR 和第一页的原生文字仍可独立查找。PDF 入库原件逐字节一致，仪器结果码为 −1。用 `python3 -B native/tests/verify_android_multilingual.py --device phone --ocr-find-invalidation-only --apk <未签名 APK>` 复跑。
+
+同一个修订 APK 另通过 255 处匹配的 TXT 查找回归，验证结果批次和命中项恢复、连续返回原位及换书后的状态隔离。A/B 全程退出码为 0，测试签名、PDF 样本和隔离模拟器均已清理。
+
+用 `python3 -B native/android/check.py --package-release` 发布 `release/android/82c4b659e356-8c54a723f786/`。APK 与回归安装源的字节相同，AAB SHA-256 为 `8c54a723f7860454d21f9c0a420f2858772ba7087e9a7a004e0b0495776f3649`。Release lint、发布校验和、ZIP 完整性与 APK 16 KB ZIP 对齐均通过。AAB 的八份本机库与查找续读版逐字节一致。
+
+通用清理按候选保留规则回收旧版 `6c1f6601684e-b39199a35fbe`，实测约 **201 MiB**。当前候选和查找续读版回退包仍保留。
 
 <a id="apple-series-overview-restore"></a>
 

@@ -274,6 +274,7 @@ class LibraryTestRunner : Instrumentation() {
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
                     "reader-find-continuity" -> verifyReaderFindContinuity()
+                    "ocr-find-invalidation" -> verifyOcrFindInvalidation()
                     "download-faults" -> {
                         verifyDownloadFaults(checkNotNull(queueFaults))
                         "PASS: interrupted download recovery, empty response retry, HTML response and size limit"
@@ -3892,6 +3893,121 @@ class LibraryTestRunner : Instrumentation() {
             library.file(other).delete()
             library.close()
         }
+    }
+
+    private fun verifyOcrFindInvalidation(): String {
+        val oldText = "PrivateHarborOCR"
+        val correctedText = "CorrectedHarborOCR"
+        val otherText = "SiblingHarborOCR"
+        val nativeText = "OriginalHarborText"
+        val original = ByteArrayOutputStream().use { output ->
+            val pdf = PdfDocument()
+            try {
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 30f }
+                for ((index, text) in listOf(nativeText, oldText, otherText).withIndex()) {
+                    val page = pdf.startPage(PdfDocument.PageInfo.Builder(500, 650, index + 1).create())
+                    val scan = if (index == 0) null else
+                        android.graphics.Bitmap.createBitmap(500, 650, android.graphics.Bitmap.Config.ARGB_8888)
+                    try {
+                        if (scan == null) page.canvas.drawText(text, 36f, 96f, paint)
+                        else {
+                            android.graphics.Canvas(scan).apply {
+                                drawColor(android.graphics.Color.WHITE)
+                                drawText(text, 36f, 96f, paint)
+                            }
+                            page.canvas.drawBitmap(scan, 0f, 0f, null)
+                        }
+                        pdf.finishPage(page)
+                    } finally { scan?.recycle() }
+                }
+                pdf.writeTo(output)
+            } finally { pdf.close() }
+            output.toByteArray()
+        }
+        lateinit var book: Book
+        withResumedTestBook("OCR Find Invalidation QA.pdf", original, "OFF", ReaderLayout.SINGLE,
+            prepare = { library, imported ->
+                book = imported
+                library.saveOcr(book.id, 1, oldText)
+                library.saveOcr(book.id, 2, otherText)
+            }) { activity ->
+            Library(targetContext).use { library ->
+                fun click(resource: Int) = clickAccessibilityNode(activity.getString(resource))
+                fun expectText(resource: Int) {
+                    val text = activity.getString(resource)
+                    waitForAccessibilityNode(text) { it.isVisibleToUser && it.text?.toString() == text }
+                }
+                fun openOcr() {
+                    val control = waitForAccessibilityNode("OCR") {
+                        it.isVisibleToUser && it.isClickable && (it.text?.toString() == "OCR" || it.contentDescription?.toString() == "OCR")
+                    }
+                    check(control.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    val title = activity.getString(R.string.ocr_page, 2)
+                    waitForAccessibilityNode(title) { it.isVisibleToUser && it.text?.toString() == title }
+                }
+                fun editOcr(text: String) {
+                    val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                    check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                    }))
+                    click(R.string.save)
+                    expectText(R.string.ocr_saved)
+                    check(library.recognizedPages(book.id) == mapOf(1 to text, 2 to otherText))
+                    click(R.string.close)
+                }
+                fun searchAfterMutation(oldTerm: String) {
+                    check(openMultilingualSearch(activity).text?.toString() == oldTerm)
+                    val savedResults = activity.getString(R.string.search_results)
+                    val stale = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(savedResults).orEmpty()
+                        .any { it.isVisibleToUser && it.isClickable && it.text?.toString() == savedResults }
+                    check(!stale) { "Saved OCR result still offered after changing stored text: $oldTerm" }
+                    click(R.string.find)
+                    expectText(R.string.no_matches)
+                    click(R.string.ok)
+                    multilingualFolio(activity, 2, after = "editing OCR text")
+                }
+                multilingualFolio(activity, 1)
+                findMultilingualEnding(activity, oldText)
+                multilingualFolio(activity, 2, after = "opening the original OCR result")
+                openOcr()
+                click(R.string.ocr_clear_text)
+                expectText(R.string.ocr_clear_confirmation)
+                click(R.string.cancel)
+                check(library.recognizedPages(book.id) == mapOf(1 to oldText, 2 to otherText))
+                editOcr(oldText)
+                check(openMultilingualSearch(activity).text?.toString() == oldText)
+                click(R.string.search_results)
+                waitForAccessibilityNode(oldText) { it.isVisibleToUser && it.text?.contains(oldText) == true }
+                click(R.string.close)
+
+                openOcr()
+                click(R.string.ocr_clear_text)
+                expectText(R.string.ocr_clear_confirmation)
+                click(R.string.clear_query)
+                expectText(R.string.ocr_cleared)
+                check(library.recognizedPages(book.id) == mapOf(2 to otherText))
+                click(R.string.close)
+                searchAfterMutation(oldText)
+
+                openOcr()
+                editOcr(oldText)
+                findMultilingualEnding(activity, oldText)
+                openOcr()
+                editOcr(correctedText)
+                searchAfterMutation(oldText)
+                findMultilingualEnding(activity, correctedText)
+                multilingualFolio(activity, 2, after = "opening the corrected OCR result")
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                multilingualFolio(activity, 1, after = "returning through the original OCR result")
+                findMultilingualEnding(activity, otherText)
+                multilingualFolio(activity, 3, after = "opening the unaffected OCR result")
+                findMultilingualEnding(activity, nativeText)
+                multilingualFolio(activity, 1, after = "opening the original PDF text result")
+                check(library.file(book).readBytes().contentEquals(original))
+            }
+        }
+        return "PASS: OCR cancellation and unchanged save kept the cached hit; clearing and replacing page 2 " +
+            "removed its stale result, preserved the query and return position, and left page 3 OCR and original PDF text intact"
     }
 
     private fun findMultilingualEnding(activity: Activity, term: String) {
