@@ -3274,6 +3274,10 @@ Android 14 Pixel Tablet 隔离模拟器安装当前 Release APK `268fcb4687c4b8d
 
 另在 Android 15 Pixel Tablet 隔离模拟器安装同一 APK，使用 Google WebView 124.0.6367.219 及 TalkBack 15.0.0.639625893。经系统文件导入并打开日文 EPUB 后启用 TalkBack，确认服务绑定及触摸探索开启。独立观察程序保持 TalkBack 运行，并从全宽阅读窗口的系统无障碍树读回第二章编号段落和原书第 23 页。系统「设置」未成功进入并排窗口，本轮只验证了分屏前的正文节点。正文焦点、实际播报及分屏期间的回读仍待验收。测试程序、端口转发和临时模拟器均已清理。
 
+后续用系列表头修订版 APK `e0147de974d991e3a3e7ad731e86c79c0a6b03ec0aacaa4cba400b8515ee4fe5`，在 Android 14 Pixel Tablet／AOSP WebView 113.0.5672.136 上分别保持和延后连接无障碍客户端。一次对照的 12 个竖排阅读 WebView 有 2 个复现，分别出现在延后连接及持续连接条件。系统树与应用进程内直接读取的 WebView 都得到 0 个文字节点。相应页面仍显示正文，DOM 报告加载完成并分别含 490 和 531 个字符。
+
+补发系统子树事件、刷新网页无障碍属性、切换 WebView 可见性及等到画面提交后开放节点均未稳定恢复。另轮在实际失效的 WebView 上做两次单页重载试验，一次恢复 33 个原生文字节点，一次等待 6 秒仍为 0。修复仍待完成。本阶段记录的是正文节点，TalkBack 的焦点与播报需另行验证。隔离设备和临时试验改动随运行清理。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。
