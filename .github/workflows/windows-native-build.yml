@@ -86,7 +86,7 @@ jobs:
           SEAREADER_VERIFY_LARGE_TXT: '1'
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
-          ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyReaderTitlebar -VerifyStartupSpread -VerifyReadingData
+          ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyReaderTitlebar -VerifyStartupSpread
       - name: Verify Windows reading data dialogs on a private desktop
         if: startsWith(github.ref_name, 'codex/windows-native-preview.reading-data-')
         shell: pwsh

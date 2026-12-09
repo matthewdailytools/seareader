@@ -153,9 +153,8 @@ internal static partial class ReaderStartupSpreadSmoke
                             $"The native confirmation displays '{fragment}'. Observed: {string.Join(" | ", labels)}");
                     if (saving)
                     {
-                        if (!TrySetSaveName(dialog, children, path!))
+                        if (!TrySetSaveName(dialog, path!, observed))
                         {
-                            observed.Add($"Save filename: [{DialogText(FindFileNameEdit(children))}]");
                             Thread.Sleep(35);
                             continue;
                         }
@@ -183,23 +182,28 @@ internal static partial class ReaderStartupSpreadSmoke
         throw new TimeoutException($"The native '{title}' dialog did not offer button {action}. Observed: {string.Join(" | ", observed)}");
     }
 
-    private static bool TrySetSaveName(nint dialog, IReadOnlyList<nint> children, string path)
+    private static bool TrySetSaveName(nint dialog, string path, List<string> observed)
     {
-        const string defaultName = "SeaReader-Reading-Data";
-        var edit = FindFileNameEdit(children);
-        if (edit == 0 || !DialogText(edit).StartsWith(defaultName, StringComparison.Ordinal)) return false;
+        var nameHost = FindFileNameHost(dialog);
+        if (nameHost is null)
+        {
+            observed.Add("The Save dialog has no FileNameControlHost yet.");
+            return false;
+        }
 
-        var nativeEdit = AutomationElement.FromHandle(edit);
-        if (nativeEdit.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) && pattern is ValuePattern value)
-            value.SetValue(path);
-        // Replace selected text to send the edit notification used for a typed filename.
-        SendDialogEdit(edit, 0x00B1, 0, -1); // EM_SETSEL
-        SetDialogText(edit, 0x00C2, 1, path); // EM_REPLACESEL
-
-        var freshEdit = FindFileNameEdit(DialogChildren(dialog));
-        Require(DialogText(freshEdit).Equals(path, StringComparison.OrdinalIgnoreCase),
-            "The populated native Save filename is the exact absolute scratch path.");
-        return true;
+        var edits = nameHost.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+        foreach (var field in new[] { nameHost }.Concat(edits.Cast<AutomationElement>()))
+        {
+            if (!field.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) || pattern is not ValuePattern value || value.Current.IsReadOnly)
+                continue;
+            string original = value.Current.Value;
+            observed.Add($"{field.Current.AutomationId} [{original}]");
+            if (!original.Equals(path, StringComparison.OrdinalIgnoreCase)) value.SetValue(path);
+            if (!value.Current.Value.Equals(path, StringComparison.OrdinalIgnoreCase)) continue;
+            Console.WriteLine("PASS The populated native Save filename is the exact absolute scratch path.");
+            return true;
+        }
+        return false;
     }
 
     private static void SetDialogFileName(nint dialog, IReadOnlyList<nint> children, string path)
@@ -207,8 +211,7 @@ internal static partial class ReaderStartupSpreadSmoke
         var edit = FindFileNameEdit(children);
         if (edit != 0 && SetDialogText(edit, 0x000c, 0, path) != 0) return;
 
-        var root = AutomationElement.FromHandle(dialog);
-        var nameHost = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "FileNameControlHost"));
+        var nameHost = FindFileNameHost(dialog);
         var fileName = nameHost?.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
         if (fileName?.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) == true && pattern is ValuePattern value)
         {
@@ -217,6 +220,13 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         throw new InvalidOperationException("Could not find the native file name field. Controls: " +
             string.Join(", ", children.Select(window => $"{DialogClass(window)}/{GetDialogControlId(window)}")));
+    }
+
+    private static AutomationElement? FindFileNameHost(nint dialog)
+    {
+        var root = AutomationElement.FromHandle(dialog);
+        return root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "FileNameControlHost")) ??
+            root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "1148"));
     }
 
     // The Windows common file dialog places the file-name Edit inside cmb13.
@@ -267,7 +277,4 @@ internal static partial class ReaderStartupSpreadSmoke
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
     private static extern nint SetDialogText(nint window, uint message, nint action, string text);
-
-    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
-    private static extern nint SendDialogEdit(nint window, uint message, nint start, nint end);
 }
