@@ -2459,7 +2459,14 @@ class LibraryTestRunner : Instrumentation() {
         val script = """
             (() => {
                const ruby = document.querySelector('ruby rt');
-               const upright = [...document.querySelectorAll('.upright, .upright-group')].some(n => n.textContent === '2026');
+               const upright = [...document.querySelectorAll('.upright, .upright-group')].some(n => {
+                   if (n.textContent !== '2026') return false;
+                   const run = n.querySelector('.upright-run');
+                   if (!run) return true;
+                   const cell = n.getBoundingClientRect();
+                   const glyphs = run.getBoundingClientRect();
+                   return glyphs.width > 0 && glyphs.left >= cell.left - 0.6 && glyphs.right <= cell.right + 0.6;
+               });
                return { marker: !!document.body && document.body.textContent.includes($quoted),
                    writing: getComputedStyle(document.documentElement).writingMode,
                    ruby: ruby && ruby.textContent, upright: upright,
@@ -5525,8 +5532,9 @@ class LibraryTestRunner : Instrumentation() {
             val marked = verticalPublicationHTML(page, book.writing(0), spans, links, book.illustrations(0),
                 { "/book/image.png" }, "#000000", "#ffffff", "#ffdaa6", "serif", 21, 7, 25, false,
                 marks = listOf(TextHighlight(0, number, number + 1, "1")))
-            check("<span class=\"upright-group\"><span data-source=\"$number\" class=\"mark\">1</span>" +
-                "<span data-source=\"${number + 1}\">2</span></span>" in marked)
+            check("<span class=\"upright-group\"><span class=\"upright-run\"" in marked)
+            check("<span data-source=\"$number\" class=\"mark\">1</span>" +
+                "<span data-source=\"${number + 1}\">2</span></span></span>" in marked)
             val selected = verticalPublicationHTML(page, book.writing(0), spans, links, book.illustrations(0),
                 { "/book/image.png" }, "#000000", "#ffffff", "#ffdaa6", "serif", 21, 7, 25, false,
                 marks = listOf(TextHighlight(0, number, number + 1, "1")),

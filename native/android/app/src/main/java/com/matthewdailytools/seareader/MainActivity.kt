@@ -4723,7 +4723,13 @@ class MainActivity : Activity() {
         view.isVerticalScrollBarEnabled = false
         view.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
-                if (url == pageURL) ready()
+                if (url != pageURL) return
+                if (thumbnail) ready()
+                else if (view.isAttachedToWindow) {
+                    view.evaluateJavascript(verticalFitUprightGroupsScript) {
+                        if (view.isAttachedToWindow) ready()
+                    }
+                }
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {

@@ -332,7 +332,10 @@ internal fun verticalPublicationHTML(
             if (group?.start == start) {
                 append("<span class=\"upright-group\"")
                 if (paged) append(" data-atomic-source=\"").append(start).append('"')
-                append('>')
+                // Thumbnails have JavaScript disabled and use an approximate fit for the run.
+                val count = text.codePointCount(group.start, group.end)
+                val thumbnailScale = 1.0 / maxOf(1.0, count * 0.6)
+                append("><span class=\"upright-run\" style=\"--upright-scale:").append(thumbnailScale).append("\">")
             }
             val ruby = spans.firstOrNull { it.ruby != null && start >= it.start && start < it.end }
             if (ruby?.start == start) {
@@ -360,7 +363,7 @@ internal fun verticalPublicationHTML(
                 if (link >= 0) append("</a>")
             }
             if (ruby?.end == end) append("<rt>").append(TextUtils.htmlEncode(ruby.ruby.orEmpty())).append("</rt></ruby>")
-            if (group?.end == end) append("</span>")
+            if (group?.end == end) append("</span></span>")
         }
     }
     val authoredScroll = scrollAnchor != null
@@ -385,9 +388,10 @@ internal fun verticalPublicationHTML(
                white-space:pre-wrap; overflow-wrap:anywhere; }
         $bookStyle
         .upright { text-combine-upright:all; }
-        .upright-group { display:inline-block; writing-mode:horizontal-tb; width:1em; height:1em;
-                         line-height:1; vertical-align:middle; text-align:center; white-space:nowrap; }
-        .upright-group span { font-size:0.8em; }
+        .upright-group { display:inline-block; position:relative; writing-mode:horizontal-tb; width:1em; height:1em;
+                         line-height:1; vertical-align:middle; white-space:nowrap; }
+        .upright-run { position:absolute; left:50%; top:0; font-size:0.8em;
+                       transform:translateX(-50%) scaleX(var(--upright-scale,1)); }
         .mark { background:var(--mark); }
         .search { background:var(--search);
                   text-decoration: underline; }
@@ -405,6 +409,19 @@ internal fun verticalThemeProperties(ink: String, paper: String, link: String): 
     val search = if (dark) "#565946" else "#d0e2d8"
     return "--ink:$ink; --paper:$paper; --link:$link; --mark:$mark; --search:$search;"
 }
+
+/** Keeps an authored horizontal run inside its vertical character cell without shrinking its height. */
+internal val verticalFitUprightGroupsScript = """
+    (() => {
+        for (const run of document.querySelectorAll('.upright-run')) {
+            const width = run.offsetWidth;
+            if (width > 0) {
+                const available = run.parentElement.getBoundingClientRect().width;
+                run.style.setProperty('--upright-scale', Math.min(1, available / width));
+            }
+        }
+    })()
+""".trimIndent()
 
 /** Gets screen starts from the same generated DOM and logical padding used for reading. */
 internal val verticalScreenStartsScript = """
