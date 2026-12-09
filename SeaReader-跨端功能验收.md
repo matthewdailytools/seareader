@@ -50,7 +50,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 当前书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 当前记录](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 上一轮 12／12，另有 2／2 组触屏高亮。当前书架构建的同范围复测正在进行。 | 上一轮可执行文件 `02a8f420…`。[iPad 上一轮记录](#ipad-current-multilingual) |
 | Android 8.0 Pixel 2 和 Android 15 Pixel 6 原生 Release 模拟器 | 当前 APK 与 16 KB 候选分包的冷启动回归各 12／12。Android 15 另以 APK 核对十二份正文、旧编码、竖排与 RTL 操作。 | APK `8ef09f44…` 与 AAB `dcef8fed…`。[Android 8.0 APK](#android-final-apk-api26) · [Android 15 的 16 KB 分包](#android-final-aab16k) · [Android 15 方向和编码](#android-final-phone-native) |
-| Android 14 Pixel Tablet 原生 Release 模拟器 | 上一轮 12／12。当前 APK 另完成 4／4 组系统分屏原文回读。 | 上一轮 APK `0a8d878b…`，当前 APK `8ef09f44…`。[平板上一轮记录](#android-tablet-current-multilingual) · [当前分屏记录](#android-final-tablet-split) · [方向及编码专项](native/tests/mobile-release-android-runtime-2026-12-06.log) |
+| Android 14 Pixel Tablet 原生 Release 模拟器 | 当前 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `8ef09f44…`。[平板当前续读](#android-final-tablet-cold) · [当前分屏记录](#android-final-tablet-split) · [平板上一轮记录](#android-tablet-current-multilingual) |
 
 **实体设备与分发缺口。** 2026-12-09 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
@@ -2903,3 +2903,11 @@ iOS 26.4 的 iPhone 16 Pro 隔离模拟器安装当前 Release，可执行文件
 Android 15 Pixel 6 隔离模拟器运行 APK `8ef09f44dba4b3cef75931d9b4f7e6a3756a16cc68b563d0f5f637a8270ec5bd` 的本地测试签名副本，并安装同构建类型的仪器测试包。六语种 TXT／EPUB 共 12／12，逐本验证实际阅读、翻页、末段和返回原位置。另通过短篇繁体 Big5 与简体 GB18030 自动识别，以及 Big5-HKSCS、EUC-KR 和 Windows-1256 的手动选择与重开。繁体 TXT 从错误选择的 GB18030 切回 Big5 后保持原文偏移 1712。
 
 日文竖排 EPUB 核对注音、行内横排数字、左缘前进和右缘返回。阿拉伯文 TXT／EPUB 检查正文从右往左并夹排拉丁文字，EPUB 另检查读向对应的边缘翻页及系统注入滑动。三份均在旋转后恢复同一原文的查找标记和两处返回点，并用系统 Page Down／Page Up 核对页序及返回开篇。阿拉伯文 TXT 和 EPUB 分别用阿拉伯-印度数字和波斯数字经进度、查找入口跳到末页。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --apk <当前未签名 APK>`。隔离设备、样书、仪器包和签名已清理。
+
+<a id="android-final-tablet-cold"></a>
+
+### FMT-01／FMT-02 当前 Android 14 平板 APK 的多语言续读（2026-12-09）
+
+Android 14 Pixel Tablet 隔离模拟器运行 APK `8ef09f44dba4b3cef75931d9b4f7e6a3756a16cc68b563d0f5f637a8270ec5bd` 的本地测试签名副本。六语种十二份 TXT／EPUB 均从系统文件选择器导入并阅读到末页，结束进程并删除下载原件后，从书库冷启动重开，逐本确认新进程、原末页及末段。12／12 通过。
+
+繁体 Big5 TXT 恢复第 13–14／14 页，日文右起竖排 EPUB 恢复第 10／10 页，阿拉伯文 RTL TXT 和 EPUB 分别恢复第 13–14／14 页与第 9–10／10 页。繁体 TXT 测试中的一次 UIAutomator 空根节点由后续抓取恢复。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --cold-only --apk <当前未签名 APK>`。隔离模拟器、样书和签名已清理。
