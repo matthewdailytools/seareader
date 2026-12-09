@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `81c0f81`。[最新实测](#macos-current-multilingual) · [此前逐本日志](native/macos/验收/2026-12-06/multilingual-current-2026-12-08.log) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 当前书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 当前记录](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 上一轮 12／12，另有 2／2 组触屏高亮。当前书架构建的同范围复测正在进行。 | 上一轮可执行文件 `02a8f420…`。[iPad 上一轮记录](#ipad-current-multilingual) |
-| Android 8.0 Pixel 2 和 Android 15 16 KB Pixel 6 原生 Release 模拟器 | 当前候选各 12／12。逐本通过系统文件入口导入，结束进程并删除下载原件后从书库恢复同一末页和末段。 | APK `8ef09f44…` 与 AAB `dcef8fed…`。[Android 8.0 APK](#android-final-apk-api26) · [Android 15 的 16 KB 分包](#android-final-aab16k) |
+| Android 8.0 Pixel 2 和 Android 15 Pixel 6 原生 Release 模拟器 | 当前 APK 与 16 KB 候选分包的冷启动回归各 12／12。Android 15 另以 APK 核对十二份正文、旧编码、竖排与 RTL 操作。 | APK `8ef09f44…` 与 AAB `dcef8fed…`。[Android 8.0 APK](#android-final-apk-api26) · [Android 15 的 16 KB 分包](#android-final-aab16k) · [Android 15 方向和编码](#android-final-phone-native) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 上一轮 12／12。当前 APK 另完成 4／4 组系统分屏原文回读。 | 上一轮 APK `0a8d878b…`，当前 APK `8ef09f44…`。[平板上一轮记录](#android-tablet-current-multilingual) · [当前分屏记录](#android-final-tablet-split) · [方向及编码专项](native/tests/mobile-release-android-runtime-2026-12-06.log) |
 
 **实体设备与分发缺口。** 2026-12-09 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
@@ -2895,3 +2895,11 @@ AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Andro
 iOS 26.4 的 iPhone 16 Pro 隔离模拟器安装当前 Release，可执行文件 SHA-256 为 `9c08e9e31d5a36d18a5f1a8864613045f15638a17eda0f7b5907feb8ac3374f2`。通过系统文件入口导入同一组六语种十二份 TXT／EPUB，逐本核对原件哈希。包含最近加入的原生单书菜单和封面／列表操作验收。三套外观在两种字号下通过 6／6 组书架检查。
 
 十二份均从书架进入阅读，核对开篇、从目录跳转第二章及返回原位，再核对末段原文。终止进程后均从书库恢复同一末页。繁体 Big5 TXT 恢复第 16／16 页，日文右起竖排 EPUB 恢复第 16／16 页及原书第 23 页，阿拉伯文 RTL TXT 与 EPUB 分别恢复第 20／20 页和第 16／16 页。该项 12／12 通过。随后在英语界面各用 TXT、EPUB 实际选字，保存后重开验证高亮，删除后再重开确认不再显示，共 2／2。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。
+
+<a id="android-final-phone-native"></a>
+
+### FMT-01／FMT-02／RD-02 当前 Android 15 APK 的方向、编码与定位（2026-12-09）
+
+Android 15 Pixel 6 隔离模拟器运行 APK `8ef09f44dba4b3cef75931d9b4f7e6a3756a16cc68b563d0f5f637a8270ec5bd` 的本地测试签名副本，并安装同构建类型的仪器测试包。六语种 TXT／EPUB 共 12／12，逐本验证实际阅读、翻页、末段和返回原位置。另通过短篇繁体 Big5 与简体 GB18030 自动识别，以及 Big5-HKSCS、EUC-KR 和 Windows-1256 的手动选择与重开。繁体 TXT 从错误选择的 GB18030 切回 Big5 后保持原文偏移 1712。
+
+日文竖排 EPUB 核对注音、行内横排数字、左缘前进和右缘返回。阿拉伯文 TXT／EPUB 检查正文从右往左并夹排拉丁文字，EPUB 另检查读向对应的边缘翻页及系统注入滑动。三份均在旋转后恢复同一原文的查找标记和两处返回点，并用系统 Page Down／Page Up 核对页序及返回开篇。阿拉伯文 TXT 和 EPUB 分别用阿拉伯-印度数字和波斯数字经进度、查找入口跳到末页。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --apk <当前未签名 APK>`。隔离设备、样书、仪器包和签名已清理。
