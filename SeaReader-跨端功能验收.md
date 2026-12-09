@@ -2848,4 +2848,8 @@ Android 15 平板原发布包在全屏切换系统深浅色时，两轮均出现
 
 发布 APK `8ef09f44dba4b3cef75931d9b4f7e6a3756a16cc68b563d0f5f637a8270ec5bd` 在 Android 15 Pixel 6 隔离模拟器同时检查原生阿拉伯文 RTL TXT 的焦点和纸色。TalkBack 启用后，五阶段 5／5。系统切入深色和护眼下切回浅色时，测试等待原文焦点自动回到相同正文，两个阶段均通过。复跑用 `--device phone --talkback-text-focus-only --apk <当前未签名 APK>`。
 
-同一 APK 在 Android 14 Pixel Tablet 与系统「设置」分屏，日文竖排 EPUB、阿拉伯文 TXT、阿拉伯文 EPUB 和繁体 Big5 TXT 共 4／4。实际窗口宽度均为 2560→1270→2560 px。分屏中读到同一第二章，退出分屏后再次核对原文位置。三份 EPUB 中，日文样本另外核对进入与退出分屏前后的可见原文段落交集。阿拉伯文 TXT 与 EPUB 之间曾遇到一次 UIAutomator 空根节点，后续抓取成功。此前偶发的日文分屏正文节点缺失在本轮未出现，仍独立跟踪。复跑用 `--device tablet --system-split-only --apk <当前未签名 APK>`。测试模拟器、样书、签名和中间文件已清理。
+同一 APK 在 Android 14 Pixel Tablet 与系统「设置」分屏，日文竖排 EPUB、阿拉伯文 TXT、阿拉伯文 EPUB 和繁体 Big5 TXT 共 4／4。实际窗口宽度均为 2560→1270→2560 px。分屏中读到同一第二章，退出分屏后再次核对原文位置。日文样本另外核对进入与退出分屏前后的可见原文段落交集。阿拉伯文 TXT 与 EPUB 之间曾遇到一次 UIAutomator 空根节点，后续抓取成功。此前偶发的日文分屏正文节点缺失在本轮未出现，仍独立跟踪。复跑用 `--device tablet --system-split-only --apk <当前未签名 APK>`。测试模拟器、样书、签名和中间文件已清理。
+
+### FMT-01／FMT-02 最终 Android APK 在 Android 8.0 的多语言冷启动（2026-12-09）
+
+发布 APK `8ef09f44dba4b3cef75931d9b4f7e6a3756a16cc68b563d0f5f637a8270ec5bd` 用本地测试签名安装在 Android 8.0 Pixel 2 隔离模拟器。六语种 TXT／EPUB 经系统文件选择器导入，读到末页后结束进程、删除导入原件，再从本地书库打开并检查末页原文。十二份均通过。繁体 Big5 TXT 恢复第 20／20 页，日文竖排 EPUB 恢复第 16／16 页，阿拉伯文 RTL TXT 与 EPUB 分别恢复第 25／25 页和第 20／20 页。复跑参数为 `--device api26 --cold-only --apk <当前未签名 APK>`。隔离设备、测试签名和样书已清理。
