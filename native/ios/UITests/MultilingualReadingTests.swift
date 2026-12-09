@@ -981,6 +981,114 @@ final class MultilingualReadingTests: XCTestCase {
         drop("ODT")
     }
 
+    func testSeriesOverviewRestoresViewportThroughVolumeAndColdReturn() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "YES"]
+        app.launch()
+
+        func tap(_ control: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(control.waitForExistence(timeout: 12), "Missing \(control)", file: file, line: line)
+            if control.isHittable { control.tap() }
+            else { control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        }
+        let overviewButton = app.buttons["系列"].firstMatch
+        let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Harbor Series "))
+        func visibleRows() -> [XCUIElement] {
+            rows.allElementsBoundByIndex.filter(\.isHittable).sorted { $0.frame.minY < $1.frame.minY }
+        }
+        func seriesNumber(_ row: XCUIElement) -> Int {
+            Int(row.label.dropFirst("Harbor Series ".count).prefix(2)) ?? 0
+        }
+        func restoreOverview(_ originalRows: [Int], selected: XCUIElement, path: String) {
+            let back = app.navigationBars.buttons["系列"].firstMatch
+            let cancelSearch = app.buttons["取消"].firstMatch
+            if !back.exists && cancelSearch.exists { tap(cancelSearch) }
+            tap(back)
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in selected.isHittable }, object: nil)
+            if XCTWaiter.wait(for: [restored], timeout: 10) != .completed {
+                XCTFail("Series overview lost its viewport after \(path). Expected \(originalRows), saw \(visibleRows().map(seriesNumber))")
+            }
+            let returnedRows = visibleRows().map(seriesNumber)
+            XCTAssertLessThanOrEqual(abs((returnedRows.first ?? 0) - (originalRows.first ?? 0)), 1,
+                                     "Series overview did not return to the leading row after \(path)")
+            XCTAssertGreaterThanOrEqual(Set(returnedRows).intersection(originalRows).count, 2)
+        }
+
+        tap(app.buttons["书库"].firstMatch)
+        if !overviewButton.isHittable { tap(app.buttons["library-shelf-filter"].firstMatch) }
+        tap(overviewButton)
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 12), app.debugDescription)
+        func overviewSearch() -> XCUIElement {
+            let search = app.searchFields.firstMatch
+            return search.exists ? search : app.textFields["系列、书名或作者"].firstMatch
+        }
+        let reveal = app.navigationBars.buttons.matching(NSPredicate(
+            format: "label IN %@", ["Search", "搜索", "系列、书名或作者"])).firstMatch
+        if !overviewSearch().isHittable {
+            if reveal.isHittable { reveal.tap() }
+            else {
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.34))
+                let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.76))
+                start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+        }
+        let search = overviewSearch()
+        XCTAssertTrue(search.waitForExistence(timeout: 5), app.debugDescription)
+        tap(search)
+        search.typeText("h")
+        XCTAssertEqual(search.value as? String, "h")
+        let submit = app.keyboards.buttons.matching(NSPredicate(format: "label IN %@", ["Search", "搜索"])).firstMatch
+        if submit.exists { submit.tap() } else { search.typeText("\n") }
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+
+        var visible = visibleRows()
+        for _ in 0..<8 where (visible.first.map(seriesNumber) ?? 0) < 14 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.81))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.30))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.16)
+            visible = visibleRows()
+        }
+        let originalRows = visible.map(seriesNumber)
+        XCTAssertGreaterThanOrEqual(originalRows.first ?? 0, 14, "Did not browse deep enough into the filtered series")
+        let number = try XCTUnwrap(originalRows.dropFirst(3).first)
+        let label = String(format: "%02d", number)
+        let selected = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Harbor Series \(label)")).firstMatch
+        let volumeName = "Dock Volume \(label)"
+        let volume = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", volumeName, "EPUB")).firstMatch
+        tap(selected)
+        XCTAssertTrue(volume.waitForExistence(timeout: 12))
+        restoreOverview(originalRows, selected: selected, path: "volume Back")
+        tap(selected)
+        XCTAssertTrue(volume.waitForExistence(timeout: 12), app.debugDescription)
+        tap(volume)
+
+        let source = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "English opening marker.", "English opening marker.")
+        let body = app.textViews.matching(source).firstMatch
+        XCTAssertTrue(body.waitForExistence(timeout: 18))
+        XCUIDevice.shared.press(.home)
+        let background = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            app.state == .runningBackground || app.state == .runningBackgroundSuspended
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [background], timeout: 10), .completed)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(body.waitForExistence(timeout: 18))
+        XCTAssertTrue(app.staticTexts[volumeName].firstMatch.exists)
+        tap(app.buttons["返回"].firstMatch)
+        XCTAssertTrue(volume.waitForExistence(timeout: 12))
+        restoreOverview(originalRows, selected: selected, path: "cold reader Back")
+        if !overviewSearch().exists && reveal.isHittable { reveal.tap() }
+        for _ in 0..<8 where !overviewSearch().exists {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.30))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.81))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.16)
+        }
+        XCTAssertTrue(overviewSearch().waitForExistence(timeout: 5))
+        XCTAssertEqual(overviewSearch().value as? String, "h")
+        print("APPLE_MULTILINGUAL_SERIES_OVERVIEW_PASS first=\(originalRows.first ?? 0) opened=\(number)")
+    }
+
     func testReadingDisplayPreferenceSurvivesRelaunch() {
         continueAfterFailure = false
         let app = XCUIApplication()

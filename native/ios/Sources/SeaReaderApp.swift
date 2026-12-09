@@ -181,6 +181,7 @@ private struct MobileShelf: View {
         let search: String
         let seriesID: String?
         let seriesOverviewSearch: String?
+        let seriesOverviewAtTop: String?
         let returnBookID: String?
         let fallbackBookID: String?
     }
@@ -204,6 +205,9 @@ private struct MobileShelf: View {
     @SceneStorage("mobileLibraryFormat") private var shelfFormatKey = ""
     @SceneStorage("mobileSeriesID") private var seriesID: String?
     @SceneStorage("mobileSeriesOverviewSearch") private var seriesOverviewSearch = ""
+    @SceneStorage("mobileSeriesOverviewAtTop") private var seriesOverviewAtTop: String?
+    @State private var visibleSeriesOverviewAtTop: String?
+    @State private var pendingSeriesOverviewAnchor: String?
     @SceneStorage("mobileHomeBookAtTop") private var homeBookAtTop: String?
     @SceneStorage("mobileHomeResumeBookAtLeading") private var homeResumeBookAtLeading: String?
     @SceneStorage("mobileLibraryBookAtTop") private var libraryBookAtTop: String?
@@ -414,6 +418,7 @@ private struct MobileShelf: View {
                 search = checkpoint.search
                 seriesID = shelfFilter == .series ? checkpoint.seriesID : nil
                 seriesOverviewSearch = seriesID == nil ? "" : checkpoint.seriesOverviewSearch ?? ""
+                if let seriesID { seriesOverviewAtTop = checkpoint.seriesOverviewAtTop ?? seriesID }
                 readerReturnBookID = checkpoint.returnBookID
                 readerReturnFallbackID = checkpoint.fallbackBookID
                 openBookID = recent.id
@@ -681,6 +686,7 @@ private struct MobileShelf: View {
             let checkpoint = ReaderShelfCheckpoint(bookID: book.id, filter: shelfFilter.rawValue,
                                                    format: shelfFormat, search: search,
                                                    seriesID: seriesID, seriesOverviewSearch: seriesOverviewSearch,
+                                                   seriesOverviewAtTop: shelfFilter == .series ? seriesOverviewAtTop : nil,
                                                    returnBookID: readerReturnBookID,
                                                    fallbackBookID: readerReturnFallbackID)
             lastReaderShelf = (try? JSONEncoder().encode(checkpoint)) ?? Data()
@@ -891,18 +897,7 @@ private struct MobileShelf: View {
                     librarySidebar
                     Divider()
                 }
-                ScrollView {
-                    if showsSeriesOverview {
-                        seriesOverview.padding(20)
-                    } else {
-                        bookshelf(books, tab: 1,
-                                  isFiltered: shelfFilter != .all || shelfFormat != nil || !search.isEmpty,
-                                  showArrivals: shelfFilter == .all, rows: shelfRows,
-                                  showsBookActions: true).padding(20)
-                    }
-                }
-                .scrollPosition(id: $libraryBookAtTop, anchor: .top)
-                .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.25) { visibleLibraryBookIDs = $0 }
+                libraryScroll(books)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if let shelfSelection {
                         selectionActions(shelfSelection)
@@ -956,6 +951,7 @@ private struct MobileShelf: View {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("系列", systemImage: "chevron.left") {
                             shelfSelection = nil
+                            pendingSeriesOverviewAnchor = seriesOverviewAtTop
                             seriesID = nil
                             search = seriesOverviewSearch
                             seriesOverviewSearch = ""
@@ -978,6 +974,34 @@ private struct MobileShelf: View {
                 }
                 .disabled(selectionShelfName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+        }
+    }
+
+    @ViewBuilder private func libraryScroll(_ books: [MobileBook]) -> some View {
+        if showsSeriesOverview {
+            let matching = filteredSeries
+            ScrollViewReader { scroll in
+                ScrollView { seriesOverview(matching).padding(20) }
+                    .scrollPosition(id: $visibleSeriesOverviewAtTop, anchor: .top)
+                    .task(id: pendingSeriesOverviewAnchor) {
+                        guard let anchor = pendingSeriesOverviewAnchor else { return }
+                        await Task.yield()
+                        guard !Task.isCancelled, pendingSeriesOverviewAnchor == anchor else { return }
+                        if matching.contains(where: { $0.id == anchor }) {
+                            scroll.scrollTo(anchor, anchor: .top)
+                        }
+                        pendingSeriesOverviewAnchor = nil
+                    }
+            }
+        } else {
+            ScrollView {
+                bookshelf(books, tab: 1,
+                          isFiltered: shelfFilter != .all || shelfFormat != nil || !search.isEmpty,
+                          showArrivals: shelfFilter == .all, rows: shelfRows,
+                          showsBookActions: true).padding(20)
+            }
+            .scrollPosition(id: $libraryBookAtTop, anchor: .top)
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.25) { visibleLibraryBookIDs = $0 }
         }
     }
 
@@ -1181,42 +1205,50 @@ private struct MobileShelf: View {
         catch { library.error = error.localizedDescription }
     }
 
-    private var seriesOverview: some View {
-        let matchingGroups = shelfFormat.map { format in
+    private var filteredSeries: [MobileSeries] {
+        let groups = shelfFormat.map { format in
             MobileSeries.groups(library.books.filter { $0.format == format })
         } ?? seriesGroups
-        let matching = matchingGroups.filter { $0.matchesShelfSearch(search) }
-        return LazyVStack(spacing: 0) {
+        return groups.filter { $0.matchesShelfSearch(search) }
+    }
+
+    private func seriesOverview(_ matching: [MobileSeries]) -> some View {
+        LazyVStack(spacing: 0) {
             if matching.isEmpty {
                 let isFiltered = !search.isEmpty || shelfFormat != nil
                 ContentUnavailableView(LocalizedStringKey(isFiltered ? "没有匹配的系列" : "暂无系列"),
                                        systemImage: "books.vertical")
             }
             ForEach(matching) { group in
-                Button {
-                    seriesOverviewSearch = search
-                    search = ""
-                    seriesID = group.id
-                    libraryBookAtTop = nil
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "books.vertical").foregroundStyle(palette.accent(for: contrast))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(group.name).font(.headline)
-                            let count = String(localized: "\(group.books.count) 本")
-                            Text([group.authors, count].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    Button {
+                        seriesOverviewAtTop = visibleSeriesOverviewAtTop ?? group.id
+                        seriesOverviewSearch = search
+                        search = ""
+                        seriesID = group.id
+                        libraryBookAtTop = nil
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "books.vertical").foregroundStyle(palette.accent(for: contrast))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(group.name).font(.headline)
+                                let count = String(localized: "\(group.books.count) 本")
+                                Text([group.authors, count].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.vertical, 12)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    Divider()
                 }
-                .buttonStyle(.plain)
-                Divider()
+                .id(group.id)
             }
         }
+        .scrollTargetLayout()
     }
 
     private func bookshelf(_ books: [MobileBook], tab: Int, isFiltered: Bool = false, showArrivals: Bool = false,

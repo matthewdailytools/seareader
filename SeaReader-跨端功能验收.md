@@ -75,12 +75,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-outline-candidate) · [Android 构建与校验](#android-reader-find-continuity)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-series-overview-restore) · [Android 构建与校验](#android-reader-find-continuity)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `d63ef390dea3` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `b27e0710937e` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `04d5470b0248` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `7378dbc597fb` |
 | Android 直接安装候选 | `release/android/9a437ad1af46-3468f92fab59/SeaReader-Android-unsigned.apk` | `9a437ad1af46` |
 | Android 分发候选 | `release/android/9a437ad1af46-3468f92fab59/SeaReader-Android-unsigned.aab` | `3468f92fab59` |
 
@@ -3347,6 +3347,18 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 在已发布 APK `6c1f6601684e…
 从新发布目录安装实际 APK 的测试签名副本，在 Android 15 Pixel 6 复跑六语种十二份 TXT／EPUB，**12／12**。五项旧编码验证通过。繁体 Big5 TXT 改选再切回仍在原文偏移 1712，日文竖排及阿拉伯文 RTL 样书通过查找、旋转和原位返回，阿拉伯文 EPUB 还通过系统注入滑动。复跑 `python3 -B native/tests/verify_android_multilingual.py --device phone --apk <未签名 APK>` 以 0 退出。运行临时文件随隔离模拟器清理。
 
 通用清理回收约 **201 MiB** 的旧候选 `a0411de41654-f63feae4765c`。保留当前候选、上一版 `6c1f6601684e-b39199a35fbe` 回退包和已固定的验收包。
+
+<a id="apple-series-overview-restore"></a>
+
+### LIB-02 iPhone 与 iPad 系列书架的返回位置（2026-12-10）
+
+在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 iOS／iPadOS 18.1 模拟器中，用 48 个匹配系列和一个不匹配的系列复现。输入筛选词 `h`、滚动到列表中段、打开一个 EPUB 分卷的所在系列再返回。旧 Release 的手机可见范围从第 14–25 个系列跳回第 1–9 个，平板从第 18–36 个跳回第 1–17 个。
+
+修订版分别记录系列列表和分卷列表的位置，并把系列筛选与滚动位置写入继续阅读的检查点。两台设备均完成两条原生界面路径。直接从分卷列表返回后，原系列仍可点开，再打开 EPUB 分卷、返回系统桌面、结束应用、冷启动续读，最后返回原系列及列表中段，筛选词保持 `h`。手机打开分卷 15，平板打开分卷 22，读取对应 EPUB 正文后通过冷返回。验收按可见首行与其相邻一行、原系列仍可操作来判定列表恢复。
+
+两端使用同一生产源码，iPhone Release 模拟器可执行文件 SHA-256 为 `96ea764a1346edff8fe677b828c093cf575671f7dda48f29ed7cc2d8757da1ac`，iPad 为 `994e0489ff6a690abf4350a66d085719ca4c5f2d0cff45914e6e3ac810312d34`。可用 `python3 -B native/tests/verify_apple_multilingual.py --series-overview-only --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 复跑。临时 EPUB、报告和隔离设备已清理。
+
+用 `native/ios/build-ios.sh` 打包同一修订。未签名 IPA SHA-256 为 `04d5470b024812117e96dc7f3ac45332c5c93dfe594def8920398d9502d9ab1f`，应用 ZIP 为 `7378dbc597fba4663c5df8e21404e1cb30b934d6bf7c1e5076b74cab440eb526`。主应用和分享扩展均为 arm64，最低 iOS 18.0。两包 18 个对应文件逐字节一致，10 种文档类型与三套本地化通过打包检查。
 
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 

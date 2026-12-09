@@ -3,6 +3,7 @@
 import argparse
 from contextlib import contextmanager
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 BUNDLE_ID = "com.matthewdailytools.seareader"
@@ -181,6 +183,31 @@ def directory_scroll_fixture(samples):
         for chapter in range(1, 53)
     ), encoding="utf-8")
     return source
+
+
+def prepare_series_overview(device, label, app, sample):
+    sim("install", device, str(app))
+    shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+    shelf.mkdir(parents=True, exist_ok=True)
+    books = []
+    original = sample.read_bytes()
+    for number in range(49):
+        title = f"Harbor Series {number:02}" if number else "Inland Series"
+        volume = f"Dock Volume {number:02}"
+        data = io.BytesIO(original)
+        with ZipFile(data, "a") as book:
+            book.comment = volume.encode("utf-8")
+        content = data.getvalue()
+        digest = hashlib.sha256(content).hexdigest()
+        filename = digest + ".epub"
+        (shelf / filename).write_bytes(content)
+        books.append({"id": digest, "filename": filename, "title": volume, "author": "SeaReader QA",
+                      "format": "EPUB", "imported": 0, "favorite": False,
+                      "series": [{"key": f"qa-series-{number:02}", "name": title,
+                                  "position": {"label": "1", "sortKey": "1"}}]})
+    with (shelf / "library.json").open("x", encoding="utf-8") as index:
+        json.dump({"books": books, "collections": []}, index, ensure_ascii=False)
+    print(f"{label} prepared 48 matching EPUB series plus one out-of-filter control", flush=True)
 
 
 def prepare_shelf_drop_sources(ios):
@@ -559,6 +586,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         sim("install", device, str(app))
     elif mode == "shelf-drop":
         prepare_shelf_drop_files(device, app, samples)
+    elif mode == "series-overview":
+        prepare_series_overview(device, label, app, samples[0])
     elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll"):
         prepare_shelf_fixtures(device, label, app, samples)
     else:
@@ -592,7 +621,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if mode in ("directory-scroll", "shelf-drop"):
+    if mode in ("directory-scroll", "shelf-drop", "series-overview"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -607,6 +636,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "directory": "testPrintedDirectoryJumpsToBody",
         "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
         "shelf-drop": "testDropsTypedBookRepresentationsIntoShelf",
+        "series-overview": "testSeriesOverviewRestoresViewportThroughVolumeAndColdReturn",
         "big5": "testBig5ManualEncodingSurvivesColdReopen",
         "direction": "testReadingPageEdges",
         "study-cards": "testEPUBStudyCardsAcrossLayouts",
@@ -644,6 +674,17 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if re.findall(r"^APPLE_MULTILINGUAL_TYPED_DROP_PASS (\w+)$", output, re.MULTILINE) != ["PDF", "ODT"]:
             raise RuntimeError(f"{label} did not complete both native drag gestures")
         verify_shelf_drop_bytes(device, label, samples)
+        return
+    if mode == "series-overview":
+        if "APPLE_MULTILINGUAL_SERIES_OVERVIEW_PASS" not in output:
+            raise RuntimeError(f"{label} did not complete the native series viewport checks")
+        container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+        preferences = container / "Library/Preferences" / f"{BUNDLE_ID}.plist"
+        checkpoint = json.loads(plistlib.loads(preferences.read_bytes())["mobileLastReaderShelf"])
+        anchor = checkpoint.get("seriesOverviewAtTop", "")
+        if checkpoint.get("seriesOverviewSearch") != "h" or not re.fullmatch(r"qa-series-[1-4]\d", anchor):
+            raise RuntimeError(f"{label} did not persist the filtered series viewport with its resume checkpoint")
+        print(f"{label} persisted filtered series viewport {anchor} in its resume checkpoint", flush=True)
         return
     if mode == "directory-scroll":
         if "APPLE_MULTILINGUAL_DIRECTORY_VIEWPORT_PASS" not in output:
@@ -877,6 +918,8 @@ def main():
                        help="Verify chapter selection and scroll context in the native reading directory")
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
                        help="Drag typed book attachments into the native shelf from disposable sources")
+    modes.add_argument("--series-overview-only", dest="mode", action="store_const", const="series-overview",
+                       help="Restore a filtered series viewport after normal and cold reading return")
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
@@ -922,6 +965,8 @@ def main():
             samples = [directory_scroll_fixture(fixtures)]
         if args.mode == "shelf-drop":
             samples = prepare_shelf_drop_sources(ios)
+        if args.mode == "series-overview":
+            samples = [fixtures / "en.epub"]
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
         if args.mode == "large-txt-import":
