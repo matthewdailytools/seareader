@@ -1,6 +1,7 @@
 using System.Collections;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
@@ -382,9 +383,8 @@ internal static partial class ReaderStartupSpreadSmoke
             await VerifyGoalPage(compactGoal, enabled: false);
 
             var narrowWidth = library.Width;
-            library.Width = 1280;
-            await Wait(() => library.ActualWidth > 1200 && shelf.ActualWidth > 900,
-                "The native window has arranged the wide shelf before comparing themes", 6);
+            await ArrangeWideHome(library, shelf, () => shelf.ActualWidth > 900,
+                "The native window has arranged the wide shelf before comparing themes");
             double CoverWidth() => Descendants(shelf).OfType<Grid>().First(grid => grid.Name == "ShelfCover").ActualWidth;
             var light = await ChooseTheme("暖纸书房", palette => Brightness(palette.Canvas) > 180);
             var warmWidth = CoverWidth();
@@ -1069,10 +1069,9 @@ internal static partial class ReaderStartupSpreadSmoke
         PressKey(Handle(library), 0x28);
         await Wait(() => second.IsKeyboardFocused, "Down focuses the second stacked card", 4);
 
-        library.Width = 1280;
-        await Wait(() => wideGoal.IsVisible && !compactGoal.IsVisible &&
+        await ArrangeWideHome(library, list, () => wideGoal.IsVisible && !compactGoal.IsVisible &&
                 Descendants(list).OfType<UniformGrid>().Any(panel => panel.Columns == 3),
-            "Wide Home lays out all three books alongside the annual goal", 6);
+            "Wide Home lays out all three books alongside the annual goal");
         Require(Math.Abs(second.TranslatePoint(default, list).Y - first.TranslatePoint(default, list).Y) < 1 &&
             second.TranslatePoint(default, list).X >= first.TranslatePoint(default, list).X + first.ActualWidth,
             "The first and second cards occupy the same row without overlap.");
@@ -1080,6 +1079,57 @@ internal static partial class ReaderStartupSpreadSmoke
         Invoke(seeAll);
         await Wait(() => !list.IsVisible && Read<string>(library, "librarySectionKey") == "continue",
             "All continuing opens the Continue shelf", 5);
+    }
+
+    private static async Task ArrangeWideHome(MainWindow library, FrameworkElement content, Func<bool> arranged, string phase)
+    {
+        const int width = 1280;
+        const uint getMinMaxInfo = 0x0024;
+        const uint noMoveNoZOrderNoActivate = 0x0016;
+        var hwnd = Handle(library);
+        var before = ReadPhysicalRectangle(hwnd);
+        var scale = VisualTreeHelper.GetDpi(library).DpiScaleX;
+        var pixelWidth = (int)Math.Round(width * scale);
+        int? originalTrackWidth = null;
+
+        // Allow an actual wide window on hosted desktops whose work area is narrower.
+        nint AllowWideViewport(nint handle, uint message, nint wParam, nint lParam, nuint id, nuint data)
+        {
+            if (message == getMinMaxInfo)
+            {
+                var bounds = Marshal.PtrToStructure<NativeMinMaxInfo>(lParam);
+                originalTrackWidth ??= bounds.MaximumTrackWidth;
+                bounds.MaximumTrackWidth = Math.Max(bounds.MaximumTrackWidth, pixelWidth);
+                Marshal.StructureToPtr(bounds, lParam, false);
+            }
+            return DefSubclassProc(handle, message, wParam, lParam);
+        }
+
+        string Geometry() => $"Requested {width} DIP ({pixelWidth} px at {scale:F2}×), actual window " +
+            $"{library.ActualWidth:F1} DIP and {content.Name} {content.ActualWidth:F1} DIP, " +
+            $"HWND {before} to {ReadPhysicalRectangle(hwnd)} px, original maximum track width " +
+            $"{originalTrackWidth?.ToString() ?? "unreported"} px.";
+
+        WindowSubclass resize = AllowWideViewport;
+        if (!SetWindowSubclass(hwnd, resize, 1, 0))
+            throw new InvalidOperationException($"Could not configure the Home test window. {Geometry()}");
+        try
+        {
+            library.Width = width;
+            if (!SetWindowPos(hwnd, 0, 0, 0, pixelWidth, before.Bottom - before.Top, noMoveNoZOrderNoActivate))
+                throw new InvalidOperationException($"Could not size the Home HWND, Win32 error {Marshal.GetLastWin32Error()}. {Geometry()}");
+            await Wait(() => library.ActualWidth > 1200 && arranged(), phase, 6);
+            Console.WriteLine($"{phase}. {Geometry()}");
+        }
+        catch (TimeoutException failure)
+        {
+            throw new TimeoutException($"{phase}. {Geometry()}", failure);
+        }
+        finally
+        {
+            RemoveWindowSubclass(hwnd, resize, 1);
+            GC.KeepAlive(resize);
+        }
     }
 
     private static async Task ChooseView(MainWindow library, string label, Func<bool> applied)
@@ -1156,4 +1206,24 @@ internal static partial class ReaderStartupSpreadSmoke
         }
         finally { window.Closed -= OnClosed; }
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMinMaxInfo
+    {
+        public int ReservedX, ReservedY, MaximumWidth, MaximumHeight, MaximumX, MaximumY;
+        public int MinimumTrackWidth, MinimumTrackHeight, MaximumTrackWidth, MaximumTrackHeight;
+    }
+
+    private delegate nint WindowSubclass(nint handle, uint message, nint wParam, nint lParam, nuint id, nuint data);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowSubclass(nint handle, WindowSubclass callback, nuint id, nuint data);
+
+    [DllImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RemoveWindowSubclass(nint handle, WindowSubclass callback, nuint id);
+
+    [DllImport("comctl32.dll")]
+    private static extern nint DefSubclassProc(nint handle, uint message, nint wParam, nint lParam);
 }
