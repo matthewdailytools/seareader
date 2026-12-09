@@ -57,6 +57,8 @@ Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两�
 
 Windows 阅读窗口现在用已初始化的 HWND 注册原生滚轮钩子，覆盖先创建窗口句柄、后显示界面的顺序。源码 `ab9c9351` 在 Windows Server 2025 两次实测通过原读窗 HWND 向「更多」菜单转发滚轮，菜单保持打开，书名、纸面与两侧原文位置保持。两轮完整冒烟均在独立的首页宽窗书架布局探针超时。包含修复的便携包 `d38ee8366af38871d5f739917b76cd2450dbbdd1b7afd74c39c6b15a89971b7c` 的十二份多语言样书和临时目录清理通过。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48309208249/job/148324311701) · [多语言通过记录](https://github.com/matthewdailytools/seareader/actions/runs/48310993768/job/148327798303)
 
+Windows `53bcf79b` 的完整原生桌面冒烟通过。托管桌面在 100% DPI 下默认限制窗口跟踪宽度为 1044 px，测试通过真实 HWND 将首页设为 1280 DIP，测得书架宽 1008 DIP，三套外观和三列断言通过。两组宽屏续读场景都测得窗口 1280 DIP、续读列表 702 DIP。阅读首屏相关的 20 个探针均以 0 退出。便携包 SHA-256 为 `f3fe50cc766f93691ef621abadb9e75d388e47ccbda6a633f2784bb7fdd82d9b`。[Windows 完整冒烟通过记录](https://github.com/matthewdailytools/seareader/actions/runs/48327591538/job/148386852562)
+
 macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_64 各通过 162 项冒烟检查，确认两轮临时目录均已清除。[macOS 清理复验](native/macos/验收/0.1.5/对照与实测.md#复测)
 
 **实体设备与分发缺口。** 2026-12-09 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
