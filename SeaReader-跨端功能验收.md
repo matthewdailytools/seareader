@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 实测](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 书架构建 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPad 实测](#ipad-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6 原生 Release 模拟器 | 书架位置修复版 APK 原生阅读 12／12，同版 AAB 的 16 KB 分包冷启动续读 12／12。此前竖排修订版的 TalkBack 焦点 10／10。 | 当前 APK `81c63d69…` 与 AAB `78246069…`。[书架位置修订](#android-shelf-position-regression) · [16 KB 分包详情](#android-viewport-aab16k) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
+| Android 15 Pixel 6 原生 Release 模拟器 | 书架位置修复版 APK 原生阅读 12／12，同版 AAB 的 16 KB 分包冷启动续读 12／12。当前 APK 通过后台开书期间的系统返回。此前竖排修订版的 TalkBack 焦点 10／10。 | 多语言 APK `81c63d69…` 与 AAB `78246069…`，后台取消回归 APK `60625f8c…`。[书架位置修订](#android-shelf-position-regression) · [16 KB 分包详情](#android-viewport-aab16k) · [后台开书回归](#android-pending-reader-back) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -69,14 +69,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 设备包记录](#apple-book-details-retry) · [Android 已验证 16 KB 分包的候选](#android-viewport-aab16k)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 导入回退](#apple-share-representation-fallback) · [Android 后台开书回归](#android-pending-reader-back)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `da3571402b6a` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `7ba96e89e812` |
-| Android 直接安装候选 | `release/android/81c63d69d4d5-78246069ed10/SeaReader-Android-unsigned.apk` | `81c63d69d4d5` |
-| Android 分发候选 | `release/android/81c63d69d4d5-78246069ed10/SeaReader-Android-unsigned.aab` | `78246069ed10` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `160440a9619f` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `5bd2f809393f` |
+| Android 直接安装候选 | `release/android/60625f8c3abe-18e9bf6f55b1/SeaReader-Android-unsigned.apk` | `60625f8c3abe` |
+| Android 分发候选 | `release/android/60625f8c3abe-18e9bf6f55b1/SeaReader-Android-unsigned.aab` | `18e9bf6f55b1` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -2978,6 +2978,8 @@ iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 18.1 Release 模拟器在中、�
 
 iPhone 16 Pro 的 iOS 18.1 Release 模拟器通过原生 XCTest **4／4**。逐项核对失效地址及首种文件表示读取失败后采用 EPUB 副本，原书字节和导入队列保持正确。另验证 `.JSON` 回退及超限拒绝、既有多文件拖放去重与损坏提示、ODT 文件原样复制。主应用和嵌入的分享扩展通过 Release 构建，临时模拟器及编译目录已清理。本轮的新回退路径仍待系统分享面板和正式签名真机复验。
 
+从 `f566d7c9` 的生产源码重建设备版 arm64 Release。IPA SHA-256 为 `160440a9619f3ca3e3f8bc00166a693845d3e747609b46aaec3dbbe7405367c4`，应用 ZIP 为 `5bd2f809393fbd6eec6d9564fb9d9b44882c3088dff03b77ac84982f8cd6ccec`。两份归档的 18 个文件逐一一致。
+
 ### SYS-01a Android 预览恢复提示语言（2026-12-09）
 
 将下载预览恢复、正文显示失败、保存书目和保存批注的提示改用系统语言资源。Android 8.0 Pixel 2 和 Android 15 Pixel 6 隔离模拟器安装 Release APK，分别设置简体中文、英语和日语，恢复一份指向缺失下载项的预览记录。六组均核对系统对话框的标题和正文，点击确认后验证旧预览记录清除并显示对应语言的下载页。可用 `--localized-preview-only` 在这两个设备配置复跑。Release 构建与 lint 通过，临时模拟器、样书和测试签名随运行清理。
@@ -3005,6 +3007,8 @@ Android 14 Pixel Tablet 用同一修复版 APK 经系统「文件」导入 12 �
 在隔离的 Android 15 Pixel 6 模拟器，用原 APK `81c63d69…` 点首页续读卡片，在后台解析完成前按系统返回。系统焦点转到了桌面，随后无法在 SeaReader 内打开书库。测试固定后台任务的时序，并经系统返回键复现。
 
 修复版 Release APK `60625f8c3abee741a89f828a0858dade5beaeb98fd7f867e8857b318e2d186e9` 在 Android 8.0 Pixel 2 与 Android 15 Pixel 6 各通过一次，**2／2**。从首页续读和书库分别取消尚未完成的打开，确认被取消的书未更新打开时间。再在相同书库点另一份 TXT，释放后台任务后读到该书正文，按返回仍落回原书库。Android 15 另外通过前台窗口焦点复核。成功和失败两轮的临时目录均已清除。以 `python3 -B native/tests/verify_android_multilingual.py --pending-reader-back-only` 复跑。
+
+从 `0887b969` 的生产源码重建未签名 APK 和 AAB，Release Lint 通过。发布 APK 与专项实测 APK 的 SHA-256 一致。发布 AAB 的 SHA-256 为 `18e9bf6f55b152219a0d98a71e759f3442650f305a274879ac4c0e454b92f9ca`。
 
 <a id="android-viewport-aab16k"></a>
 
