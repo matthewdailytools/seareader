@@ -2888,6 +2888,14 @@ iOS 26.4 的 iPhone 16 Pro Release 在标准和最大辅助字号下各通过一
 
 最初测试用固定空白坐标关闭菜单，最大辅助字号下未能可靠关闭。复跑改用菜单打开原生编辑页并点取消。Release 模拟器可执行文件 SHA-256 为 `0b3584b1032da1c7bdb405c6306ae669b769bbfffe733197642130d3cc7e1823`，十二份样书入库均核对哈希。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only`。临时模拟器、样书和测试构建已清理。
 
+<a id="apple-shelf-list-menu-ipad"></a>
+
+### VIS-01／LIB-02 iPhone 与 iPad 列表单书菜单（2026-12-09）
+
+iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 各通过系统入口导入 12 份样书，文件哈希全部相符。标准及最大辅助字号下，在暖纸书架切换封面至列表，确认首本书不变，使用同一本书的原生操作菜单进入编辑页并取消，再切回封面核对原书与卡片宽度。**4／4** 组通过，操作入口均核对至少 44×44 pt。三套书架外观和两个字号共 **12／12**，取消系统导入回到书架 **4／4**。
+
+Release 模拟器可执行文件 SHA-256 为 `57db4c8fb32ef8e5e56fae9b170475f38f1ac0a45c5ea7a4958e15ba6d57cadb`。改动在验收测试中，原生布局代码沿用当前实现。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only`。临时模拟器、样书、构建和测试报告已清理。
+
 <a id="android-final-aab16k"></a>
 
 ### SYS-01／FMT-01／FMT-02 最终 Android AAB 的 16 KB 分包安装与续读（2026-12-09）

@@ -339,6 +339,8 @@ def verify_shelf_layout(device, label, command, work, shelf_evidence=None, evide
             raise RuntimeError(f"{label} did not verify all three shelves at {category}")
         if f"APPLE_MULTILINGUAL_SHELF_IMPORT_CANCEL {phase}" not in output.splitlines():
             raise RuntimeError(f"{label} did not return to the bookshelf after cancelling import at {category}")
+        if f"APPLE_MULTILINGUAL_SHELF_LIST_MENU {phase}" not in output.splitlines():
+            raise RuntimeError(f"{label} did not retain the same book through the shelf list menu at {category}")
         if shelf_evidence is not None:
             export_shelf_screenshots(result, shelf_evidence, f"{evidence_prefix}-{phase}", work)
 

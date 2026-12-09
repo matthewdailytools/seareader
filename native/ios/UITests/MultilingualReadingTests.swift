@@ -124,8 +124,8 @@ final class MultilingualReadingTests: XCTestCase {
                 attachment.lifetime = .keepAlways
                 add(attachment)
             }
-            func verifyBookMenu() {
-                let bookMenu = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "》的操作")).firstMatch
+            let bookMenus = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "》的操作"))
+            func verifyBookMenu(_ bookMenu: XCUIElement) {
                 XCTAssertTrue(bookMenu.exists && bookMenu.isEnabled)
                 // The phone grid can report a nominal 44 pt frame at a fractional origin.
                 XCTAssertGreaterThanOrEqual(bookMenu.frame.width, 44 - 0.01)
@@ -139,8 +139,11 @@ final class MultilingualReadingTests: XCTestCase {
                 cancel.tap()
                 XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
             }
+            var testedBookMenu: String?
             if theme == "暖纸书房" {
-                verifyBookMenu()
+                let bookMenu = bookMenus.firstMatch
+                testedBookMenu = bookMenu.label
+                verifyBookMenu(bookMenu)
                 print("APPLE_MULTILINGUAL_SHELF_BOOK_MENU \(accessibilitySize ? "large" : "standard")")
             }
             let anchor = cards.firstMatch.label
@@ -148,7 +151,7 @@ final class MultilingualReadingTests: XCTestCase {
             let menu = app.descendants(matching: .any).matching(
                 NSPredicate(format: "label IN %@", ["布局", "封面", "列表"])).firstMatch
             XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
-            if phone && theme == "暖纸书房" {
+            if let testedBookMenu {
                 let firstBook = cards.matching(NSPredicate(format: "label == %@", anchor)).firstMatch
                 func selectLayout(_ label: String) {
                     let item = app.descendants(matching: .any).matching(
@@ -163,12 +166,15 @@ final class MultilingualReadingTests: XCTestCase {
                     XCTAssertEqual(XCTWaiter.wait(for: [size], timeout: 10), .completed)
                 }
                 selectLayout("列表")
-                let minimumRowWidth = app.frame.width - 64
+                let minimumRowWidth = firstRow.last!.maxX - firstRow[0].minX - 8
                 waitForCardWidth { $0 >= minimumRowWidth }
-                verifyBookMenu()
+                XCTAssertEqual(cards.firstMatch.label, anchor)
+                verifyBookMenu(bookMenus.matching(NSPredicate(format: "label == %@", testedBookMenu)).firstMatch)
+                XCTAssertEqual(cards.firstMatch.label, anchor)
                 tapTool(tools[0])
                 selectLayout("封面")
                 waitForCardWidth { abs($0 - firstRow[0].width) < 1 }
+                XCTAssertEqual(cards.firstMatch.label, anchor)
                 print("APPLE_MULTILINGUAL_SHELF_LIST_MENU \(accessibilitySize ? "large" : "standard")")
             }
             print("APPLE_MULTILINGUAL_SHELF_GRID \(accessibilitySize ? "large" : "standard") \(theme) \(firstRow.count) \(detail)")
