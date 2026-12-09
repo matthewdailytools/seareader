@@ -2859,3 +2859,15 @@ Android 15 平板原发布包在全屏切换系统深浅色时，两轮均出现
 iOS 26.4 的 iPhone 16 Pro Release 在标准和最大辅助字号下各通过一次全流程。暖纸书架先从封面切到全宽单列，确认首本书保持一致、单书操作区至少 44×44 pt。分别在封面和列表点开原生菜单，实际进入「编辑书籍信息」后取消。再切回封面，检查同一本书的卡片宽度恢复。两种字号及三套外观共 6／6 通过。
 
 最初测试用固定空白坐标关闭菜单，最大辅助字号下未能可靠关闭。复跑改用菜单打开原生编辑页并点取消。Release 模拟器可执行文件 SHA-256 为 `0b3584b1032da1c7bdb405c6306ae669b769bbfffe733197642130d3cc7e1823`，十二份样书入库均核对哈希。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only`。临时模拟器、样书和测试构建已清理。
+
+### SYS-01 最终 Android AAB 的 16 KB 分包安装（2026-12-09）
+
+AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Android 15 Pixel 6 隔离模拟器分包安装，设备报告运行时页大小为 16,384 字节。使用本机 Gradle 缓存的 bundletool 1.17.2 和临时测试密钥提取基础、ARM64、xxhdpi 三个分包。三份均通过 Build Tools 35.0.0 的 `zipalign -c -P 16 4`，安装后从设备读回的 SHA-256 与生成文件逐一一致。
+
+| 安装文件 | SHA-256 |
+| --- | --- |
+| `base-master_2.apk` | `6ad1e12edf2e9c26fa25a306c6002a7a42b81fd42503601e02a62008320d2111` |
+| `base-arm64_v8a.apk` | `4478eecade0099bdd4e6c13058ca9d0ada334ea87d4959a98097894af115c6dc` |
+| `base-xxhdpi.apk` | `68b8043300e54237182c3faf77784730210f6039707da0f7ffc3461737505d83` |
+
+运行参数为 `--device phone16k --cold-only --bundle <当前未签名 AAB> --bundletool <可执行文件>`。镜像和签名位于一次性 SDK 和测试目录内。
