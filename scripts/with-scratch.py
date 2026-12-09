@@ -86,7 +86,7 @@ def main(command):
     identifier = hashlib.sha256(os.fsencode(checkout)).hexdigest()[:16]
     prefix = f"seareader-scratch-{identifier}."
     parent = Path(tempfile.gettempdir())
-    macos_output = checkout / "release" / "macos"
+    release = checkout / "release"
     if command[0] == "--cleanup":
         if command[1:] not in ([], ["--apply"]):
             print("Usage: with-scratch.py --cleanup [--apply]", file=sys.stderr)
@@ -94,13 +94,16 @@ def main(command):
         apply = command[1:] == ["--apply"]
         if os.name == "posix":
             reap_abandoned_runs(parent, prefix, apply=apply, report=True)
-            if not macos_output.parent.is_symlink() and not macos_output.is_symlink():
-                reap_abandoned_runs(macos_output, prefix, apply=apply, report=True)
+            if not release.is_symlink():
+                for platform in ("macos", "android"):
+                    output = release / platform
+                    if not output.is_symlink():
+                        reap_abandoned_runs(output, prefix, apply=apply, report=True)
         return subprocess.call([sys.executable, "-B", str(checkout / "native/android/check.py"),
                                 "--prune-candidates", *(["--apply"] if apply else [])])
     if command[0] == "--publish-in":
-        if len(command) < 3 or os.name != "posix":
-            print("Usage (macOS/Linux): with-scratch.py --publish-in directory command [arguments...]",
+        if len(command) < 3:
+            print("Usage: with-scratch.py --publish-in directory command [arguments...]",
                   file=sys.stderr)
             return 2
         parent = Path(command[1]).resolve()

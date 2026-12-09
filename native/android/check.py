@@ -9,7 +9,6 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import time
 from zipfile import ZipFile
 
@@ -112,27 +111,22 @@ def publish_release(project, android):
                 raise RuntimeError(f"Invalid Android archive: {archive}")
         hashes[name] = sha256(archive)
 
+    scratch = Path(os.environ["SEAREADER_SCRATCH"])
     release = project.parents[1] / "release" / "android"
-    release.mkdir(parents=True, exist_ok=True)
     # Serialize promotion and pruning across concurrent package commands.
-    access_candidates(release, lambda: promote_candidate(release, artifacts, hashes))
+    access_candidates(release, lambda: promote_candidate(release, scratch, artifacts, hashes))
 
 
-def promote_candidate(release, artifacts, hashes):
+def promote_candidate(release, scratch, artifacts, hashes):
     destination = release / "-".join(digest[:12] for digest in hashes.values())
     checksums = "".join(f"{digest}  {name}\n" for name, digest in hashes.items())
     if not destination.exists():
-        with tempfile.TemporaryDirectory(prefix=".seareader-", dir=release) as pending:
-            staged = Path(pending) / destination.name
-            staged.mkdir()
-            for name, source in artifacts.items():
-                shutil.copy2(source, staged / name)
-            (staged / "SHA256SUMS").write_bytes(checksums.encode("ascii"))
-            try:
-                staged.rename(destination)
-            except OSError:
-                if not destination.is_dir():
-                    raise
+        staged = scratch / "candidate"
+        staged.mkdir()
+        for name, source in artifacts.items():
+            source.rename(staged / name)
+        (staged / "SHA256SUMS").write_bytes(checksums.encode("ascii"))
+        staged.rename(destination)
     if (destination / "SHA256SUMS").read_text(encoding="ascii") != checksums:
         raise RuntimeError(f"Published Android checksum manifest differs: {destination}")
     for name, digest in hashes.items():
@@ -156,7 +150,13 @@ def main(tasks):
         return 0
     if not tasks or tasks[0] != "--in-scratch":
         wrapper = project.parents[1] / "scripts" / "with-scratch.py"
-        return run([sys.executable, "-B", str(wrapper), sys.executable, "-B",
+        publish_options = []
+        if tasks == ["--package-release"]:
+            release = project.parents[1] / "release" / "android"
+            if release.is_symlink() or release.parent.is_symlink():
+                raise RuntimeError(f"Expected a local Android release directory: {release}")
+            publish_options = ["--publish-in", str(release)]
+        return run([sys.executable, "-B", str(wrapper), *publish_options, sys.executable, "-B",
                     str(Path(__file__).resolve()), "--in-scratch", *tasks])
 
     tasks = tasks[1:] or [":app:assembleDebug"]
