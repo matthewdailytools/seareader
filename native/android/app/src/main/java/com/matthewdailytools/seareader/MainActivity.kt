@@ -6890,17 +6890,25 @@ class MainActivity : Activity() {
             minLines = 3
             gravity = Gravity.TOP or Gravity.START
         }
-        AlertDialog.Builder(this).setTitle(R.string.annotation_edit_note)
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.annotation_edit_note)
             .setView(column().apply {
                 setPadding(dp(18), dp(8), dp(18), 0)
                 addView(label(entry.quote.take(240), 15))
                 addView(field)
             })
             .setNegativeButton(getString(R.string.cancel), null)
-            .setPositiveButton(R.string.save) { _, _ ->
+            .setPositiveButton(R.string.save, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            try {
                 library.saveHighlightNote(book.id, entry, field.text.toString().trim())
-                showMarks()
-            }.show()
+            } catch (_: android.database.sqlite.SQLiteException) {
+                alert(getString(R.string.annotation_edit_note), getString(R.string.annotation_save_failed))
+                return@setOnClickListener
+            }
+            dialog.dismiss()
+            showMarks()
+        }
     }
 
     private data class StudyCard(val excerpt: AnnotationExcerpt, val isGlossary: Boolean = false, val locate: () -> Unit)

@@ -275,6 +275,7 @@ class LibraryTestRunner : Instrumentation() {
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
                     "reader-find-continuity" -> verifyReaderFindContinuity()
                     "ocr-find-invalidation" -> verifyOcrFindInvalidation()
+                    "reflowable-note-retry" -> verifyReflowableNoteRetry()
                     "download-faults" -> {
                         verifyDownloadFaults(checkNotNull(queueFaults))
                         "PASS: interrupted download recovery, empty response retry, HTML response and size limit"
@@ -4017,6 +4018,91 @@ class LibraryTestRunner : Instrumentation() {
         var result: AccessibilityNodeInfo? = excerpt
         while (result != null && !result.isClickable) result = result.parent
         check(result?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+    }
+
+    private fun verifyReflowableNoteRetry(): String {
+        val text = buildString {
+            appendLine(UUID.randomUUID().toString())
+            repeat(160) { appendLine("Note retry paragraph $it. A harbor ledger preserves the original quotation.") }
+        }.toByteArray()
+        val epub = uniqueEpubFixture("multilingual/en.epub")
+        for ((format, bytes) in listOf("TXT" to text, "EPUB" to epub)) {
+            lateinit var book: Book
+            lateinit var entry: HighlightEntry
+            val original = "Original $format note"
+            val draft = "Retried $format note"
+            withResumedTestBook("Note Retry QA.${format.lowercase()}", bytes, "OFF", ReaderLayout.SINGLE,
+                prepare = { library, imported ->
+                    book = imported
+                    val segments = NativeDocument.open(library.file(book), book).use { doc ->
+                        if (format == "TXT") {
+                            val boundary = checkNotNull(doc.sourceOffset(1))
+                            doc.textHighlightSegments(boundary - 16, boundary + 18).also { check(it.size == 2) }
+                        } else {
+                            val index = (0 until doc.pageCount).first { !doc.text(it).isNullOrBlank() }
+                            val body = checkNotNull(doc.text(index))
+                            val lower = body.indexOfFirst { !it.isWhitespace() }
+                            val upper = minOf(lower + 18, body.length)
+                            listOf(TextHighlight(index, lower, upper, body.substring(lower, upper)))
+                        }
+                    }
+                    library.saveTextSelection(book.id, segments)
+                    library.saveHighlightNote(book.id, library.highlightEntries(book.id).single(), original)
+                    entry = library.highlightEntries(book.id).single()
+                    check(entry.segments == segments && entry.note == original)
+                }) { activity ->
+                Library(targetContext).use { library ->
+                    fun click(resource: Int) = clickAccessibilityNode(activity.getString(resource))
+                    fun locateNote(note: String): AccessibilityNodeInfo = waitForAccessibilityNode(note) {
+                        it.isVisibleToUser && it.text?.contains(note) == true
+                    }
+                    fun editField(note: String): AccessibilityNodeInfo = waitForAccessibilityNode(note) {
+                        it.isVisibleToUser && it.isEditable && it.text?.toString() == note
+                    }
+                    val start = multilingualFolio(activity, 1)
+                    val position = library.books().single { it.id == book.id }.let { it.page to it.sourceOffset }
+                    clickMultilingualControl(activity, R.string.reading_tools)
+                    clickMultilingualControl(activity, R.string.annotations)
+                    var row: AccessibilityNodeInfo? = locateNote(original)
+                    while (row != null && !row.isClickable) row = row.parent
+                    check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+                    click(R.string.annotation_edit_note)
+                    check(editField(original).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, draft)
+                    }))
+                    editField(draft)
+                    val segment = entry.start
+                    val table = if (entry.groupId == null) "text_highlights" else "epub_highlight_segments"
+                    check(book.id.matches(Regex("[0-9a-f]{64}")))
+                    val db = library.writableDatabase
+                    db.execSQL("""
+                        CREATE TRIGGER reject_reflowable_note_save BEFORE UPDATE OF note ON $table
+                        WHEN OLD.book_id = '${book.id}' AND OLD.page = ${segment.page}
+                            AND OLD.start_offset = ${segment.start} AND OLD.end_offset = ${segment.end}
+                        BEGIN SELECT RAISE(ABORT, 'reject selected reflowable note update'); END
+                    """.trimIndent())
+                    try {
+                        click(R.string.save)
+                        val failure = activity.getString(R.string.annotation_save_failed)
+                        waitForAccessibilityNode(failure) { it.isVisibleToUser && it.text?.toString() == failure }
+                        check(library.highlightEntries(book.id).single() == entry)
+                        click(R.string.ok)
+                        editField(draft)
+                    } finally {
+                        db.execSQL("DROP TRIGGER reject_reflowable_note_save")
+                    }
+                    click(R.string.save)
+                    locateNote(draft)
+                    check(library.highlightEntries(book.id).single() == entry.copy(note = draft))
+                    click(R.string.close)
+                    check(multilingualFolio(activity, start.first) == start)
+                    check(library.books().single { it.id == book.id }.let { it.page to it.sourceOffset } == position)
+                    check(library.file(book).readBytes().contentEquals(bytes))
+                }
+            }
+        }
+        return "PASS: TXT two-segment and EPUB single-range note write failures preserved the editor draft, " +
+            "reader position and original annotation; retry changed only the note"
     }
 
     private fun verifyMultilingualReader(sample: JSONObject, extension: String, verifySearch: Boolean): String {
