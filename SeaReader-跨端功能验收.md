@@ -3241,3 +3241,11 @@ iPad 同轮完成四份样书的原生用例并以状态 0 退出。繁体 Big5 
 Windows Server 2025 托管隔离桌面使用 `64a2ed16` 的 x64 Release 便携包，SHA-256 为 `9b45fee3593bfcbae4d57e3b3ecfd9159ee5c4c016d89e43506cd2fbe355af64`。从实际设置菜单打开系统文件选择器，验证取消、缺书提示、匹配确认及取消后偏好保持。导入已经匹配原书的 iPhone EPUB 阅读数据后，默认 EPUB 连续滚动生效，本机单页偏好仍可读。重复接受同一文件补入零条记录。选择截断 JSON 时出现错误并保留已恢复设置。
 
 同轮通过系统另存为对话框的取消及有效保存。测试向文件名控件发送按键，读回本次临时目录的完整目标路径，再触发实际保存按钮。解析写到指定路径的 Windows v1 JSON，逐项核对书籍 SHA-256、原 EPUB 文本锚点、连续滚动及单页偏好。JSON SHA-256 为 `4650f97d898d15ae297cdb0e3c104139ea66b715ad1c8bbaa4cc01fc5a7d52f3`。验证进程退出码为 0。[Windows 原生对话框验收](https://github.com/matthewdailytools/seareader/actions/runs/48358749034/job/148499114857)
+
+<a id="android-progress-release-candidate"></a>
+
+### FMT-01／FMT-02／RD-02 更新后的 Android 多语言回归和候选包（2026-12-10）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 Release APK `ef87c50f0838459b58d6813b6e57ea2476146494c889097bba0523ba7cadf434`。两端各通过六种语言的十二份 TXT／EPUB 阅读用例，合计 **24／24**。英文 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 的进度滑杆额外检查共 **6／6**。`python3 -B native/tests/verify_android_multilingual.py --device both` 完整退出码为 0。
+
+发布检查对读取正文的原生 `TextView` 单独声明 AppCompat lint 例外，该控件使用系统 Material 主题和系统选字行为。用 `python3 -B native/android/check.py --package-release` 重新构建后，完整 `lintRelease`、APK 和 AAB 的 SHA-256 清单及压缩包完整性检查通过。候选目录为 `release/android/268fcb4687c4-0d708400993a/`。APK SHA-256 为 `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac`，AAB 为 `0d708400993a525272087ad93cd538a0802767e5954ad8887c2376c56be1b529`。失败打包和成功打包均清除了各自的临时编译和 lint 输出。

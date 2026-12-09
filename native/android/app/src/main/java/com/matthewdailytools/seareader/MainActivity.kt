@@ -5036,6 +5036,8 @@ class MainActivity : Activity() {
         }
     }
 
+    // The reader uses the platform Material theme and native text selection.
+    @SuppressLint("AppCompatCustomView")
     private class ReaderTextBlock(context: Context, private val paragraphMark: Char?) : TextView(context) {
         val paragraphPrefix get() = if (paragraphMark == null) 0 else 1
 
