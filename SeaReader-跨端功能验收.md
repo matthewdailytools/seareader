@@ -45,15 +45,17 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
-| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `bc63f9f`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
+| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | Release 便携包，源码 `defbc9ca`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48307832791/job/148316777837) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 当前书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 当前记录](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 当前书架构建 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPad 当前记录](#ipad-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6 原生 Release 模拟器 | 新列表按钮候选 APK 原生阅读 12／12，AAB 的 16 KB 分包冷启动续读 12／12。此前修订 APK 的 TalkBack 焦点 10／10。 | 当前 APK `d5ca15e4…` 与 AAB `4398d828…`。[当前候选详情](#android-shelf-list-favorite) · [先前 TalkBack 记录](#android-vertical-accessibility-candidate) |
+| Android 15 Pixel 6 原生 Release 模拟器 | 书架位置修复版 APK 原生阅读 12／12。此前候选的 AAB 在 16 KB 分包冷启动续读 12／12，竖排修订版的 TalkBack 焦点 10／10。 | 当前 APK `81c63d69…` 与此前 AAB `4398d828…`。[书架位置修订](#android-shelf-position-regression) · [16 KB 分包详情](#android-shelf-list-favorite) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
-当前分支的 Windows 阅读器源码和打包脚本与表中测试提交一致。macOS 使用更新了打包暂存清理方式的构建复验。
+Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
+
+macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_64 各通过 162 项冒烟检查，确认两轮临时目录均已清除。[macOS 清理复验](native/macos/验收/0.1.5/对照与实测.md#复测)
 
 **实体设备与分发缺口。** 2026-12-09 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
@@ -65,7 +67,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 设备包记录](#apple-final-device-candidates) · [Android 当前候选实测](#android-shelf-list-favorite)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 设备包记录](#apple-compact-large-text-contents) · [Android 已验证 16 KB 分包的候选](#android-shelf-list-favorite)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
@@ -2959,6 +2961,8 @@ Android 原生书架列表新增可见的单书操作按钮，使用 48×48 dp �
 ### SYS-01a Android 预览恢复提示语言（2026-12-09）
 
 将下载预览恢复、正文显示失败、保存书目和保存批注的提示改用系统语言资源。Android 8.0 Pixel 2 和 Android 15 Pixel 6 隔离模拟器安装 Release APK，分别设置简体中文、英语和日语，恢复一份指向缺失下载项的预览记录。六组均核对系统对话框的标题和正文，点击确认后验证旧预览记录清除并显示对应语言的下载页。可用 `--localized-preview-only` 在这两个设备配置复跑。Release 构建与 lint 通过，临时模拟器、样书和测试签名随运行清理。
+
+<a id="android-shelf-position-regression"></a>
 
 ### LIB-02a Android 书架列表操作保留滚动位置（2026-12-09）
 
