@@ -212,6 +212,7 @@
     <string name="exchange_too_large">ファイルが 64 MiB を超えています。</string>
     <string name="exchange_cannot_write">ファイルに書き込めませんでした。</string>
     <string name="source_actions">%1$s の操作</string>
+    <string name="shelf_book_actions">%1$s の書籍操作</string>
     <string name="source_remove_prompt">この購読を削除しますか？</string>
     <string name="source_address">RSS または OPDS のアドレス</string>
     <string name="source_refresh_all">すべての書籍ソースを更新</string>

@@ -1042,17 +1042,34 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
                             return visible
                     return None
 
-                def open_list_book_actions():
+                def open_list_book_actions(*, long_press=False):
                     [(bounds, _)] = ui.wait_for_match(list_row)
                     left, top, right, bottom = bounds
-                    x, y = str((left + right) // 2), str((top + bottom) // 2)
-                    ui.shell("input", "swipe", x, y, x, y, "750")
+                    if long_press:
+                        x, y = str((left + right) // 2), str((top + bottom) // 2)
+                        ui.shell("input", "swipe", x, y, x, y, "750")
+                        return
+
+                    def first_book_actions(node):
+                        if node.get("package") != APP or node.get("clickable") != "true":
+                            return False
+                        description = node.get("content-desc", "")
+                        if not (description.startswith("Book actions for ") or description.endswith(" 的书籍操作")):
+                            return False
+                        x1, y1, x2, y2 = ui.bounds(node)
+                        return left <= x1 < x2 <= right and top <= y1 < y2 <= bottom
+
+                    action = ui.wait_for(first_book_actions)
+                    x1, y1, x2, y2 = ui.bounds(action)
+                    if min(x2 - x1, y2 - y1) < minimum - 1:
+                        raise RuntimeError(f"{scale}: list book actions target is too small")
+                    ui.tap(action)
 
                 open_list_book_actions()
                 ui.button("Add to Favorites", "加入收藏")
                 open_list_book_actions()
                 ui.button("Remove from Favorites", "移出收藏")
-                open_list_book_actions()
+                open_list_book_actions(long_press=True)
                 ui.exact("Add to Favorites", "加入收藏")
                 ui.shell("input", "keyevent", "KEYCODE_BACK")
                 ui.button("View", "显示")

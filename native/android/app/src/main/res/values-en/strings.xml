@@ -212,6 +212,7 @@
     <string name="exchange_too_large">The file is larger than 64 MiB.</string>
     <string name="exchange_cannot_write">The file could not be written.</string>
     <string name="source_actions">Actions for %1$s</string>
+    <string name="shelf_book_actions">Book actions for %1$s</string>
     <string name="source_remove_prompt">Remove this subscription?</string>
     <string name="source_address">RSS or OPDS address</string>
     <string name="source_refresh_all">Refresh All Sources</string>

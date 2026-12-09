@@ -1586,6 +1586,9 @@ class MainActivity : Activity() {
         private val arrival = label(getString(R.string.added_today), 12, bold = true).apply { setTextColor(palette.accent) }
         private val status = label("", 12)
         private var currentBook: Book? = null
+        private val actions = if (rows) readerIcon("", R.drawable.ic_source_more) {
+            currentBook?.let(::showBookActions)
+        } else null
 
         init {
             orientation = if (rows) HORIZONTAL else VERTICAL
@@ -1603,6 +1606,7 @@ class MainActivity : Activity() {
                 addView(arrival)
                 addView(status)
             }, if (rows) LayoutParams(0, -2, 1f) else LayoutParams(-1, -2))
+            actions?.let { addView(it, LayoutParams(dp(48), dp(48))) }
             isFocusable = true
             setOnClickListener { currentBook?.let(::open) }
             setOnLongClickListener {
@@ -1616,6 +1620,11 @@ class MainActivity : Activity() {
             currentBook = book
             cover.bind(book)
             title.text = book.title
+            actions?.let {
+                val description = getString(R.string.shelf_book_actions, book.title)
+                it.contentDescription = description
+                it.tooltipText = description
+            }
             val position = if (tab == 1 && seriesMode) {
                 seriesMetadata[book.id]?.firstOrNull { it.key == selectedSeriesKey }?.position?.label
             } else null
@@ -1633,6 +1642,10 @@ class MainActivity : Activity() {
             currentBook = null
             cover.bind(null)
             contentDescription = null
+            actions?.let {
+                it.contentDescription = null
+                it.tooltipText = null
+            }
         }
     }
 

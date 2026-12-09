@@ -212,6 +212,7 @@
     <string name="exchange_too_large">文件超过 64 MiB。</string>
     <string name="exchange_cannot_write">无法写入文件。</string>
     <string name="source_actions">%1$s 的书源操作</string>
+    <string name="shelf_book_actions">%1$s 的书籍操作</string>
     <string name="source_remove_prompt">移除此订阅？</string>
     <string name="source_address">RSS 或 OPDS 地址</string>
     <string name="source_refresh_all">刷新全部书源</string>

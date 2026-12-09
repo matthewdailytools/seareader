@@ -2906,6 +2906,8 @@ Release 模拟器可执行文件 SHA-256 为 `57db4c8fb32ef8e5e56fae9b170475f38f
 
 修订 APK `b76903bb8a5a19f6a106184034423febda64ac0479f43dfadcbb85db6d94700c` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器通过列表收藏专项。标准和 200% 字号下，在暖纸书架从封面切至列表，长按同一本首位书目，依次加入及移出收藏。重新长按核对菜单恢复「加入收藏」，再切回封面核对原首排及位置。**4／4** 组通过。同轮三套书架外观 **12／12**，取消系统导入并回到原书架 **4／4**，平板 200% 字号的窄视口菜单与恢复全宽侧栏也通过。复跑用 `--device both --shelf-layout-only --apk <修订 APK>`。临时模拟器、样书和测试签名已清理。
 
+Android 原生书架列表新增可见的单书操作按钮，使用 48×48 dp 操作区和中、英、日书名标签。在相同手机和平板配置、标准及 200% 字号下，均点按该按钮对同一本书加入及移出收藏，再用长按验证同一菜单仍可打开。切回封面后核对原首排及位置，**4／4**。三套外观复验 **12／12**。候选 APK 和 AAB 位于本地 `release/android/d5ca15e41c5d-4398d828cb3e/`，分别为 SHA-256 `d5ca15e41c5dafa476230f16c1ebc6c7bede16c2c5b022b643ae8ef5baaedbc0` 和 `4398d828cb3e2205b6fc05b1fda44fbe4f50fd5dc514de9a96b7b38e36703aa2`。Release lint 和包校验通过，分包安装验收仍跟踪实际构建哈希。
+
 <a id="android-final-aab16k"></a>
 
 ### SYS-01／FMT-01／FMT-02 最终 Android AAB 的 16 KB 分包安装与续读（2026-12-09）
