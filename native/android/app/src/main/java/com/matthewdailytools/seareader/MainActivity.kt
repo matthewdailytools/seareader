@@ -1369,8 +1369,9 @@ class MainActivity : Activity() {
         }
         val coverHeight = when {
             rows -> 66
+            largeShelfText -> 216
             compactCoolShelf || (coolShelf && wideShelf) -> 216
-            wideShelf || largeShelfText -> 180
+            wideShelf -> 180
             else -> 144
         }
         val scroll = ListView(this).apply {
@@ -1523,7 +1524,7 @@ class MainActivity : Activity() {
     }
 
     private inner class ShelfCard(rows: Boolean, coverHeight: Int) : LinearLayout(this@MainActivity) {
-        private val cover = ShelfCover()
+        private val cover = ShelfCover(portraitHeightLimit = if (rows) null else dp(coverHeight))
         private val title = label("", 15, bold = true).apply {
             if (resources.configuration.fontScale >= 1.8f) {
                 maxLines = 3
@@ -1539,7 +1540,11 @@ class MainActivity : Activity() {
             orientation = if (rows) HORIZONTAL else VERTICAL
             if (rows) gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(3), 0, dp(3), 0)
-            addView(cover, LayoutParams(if (rows) dp(44) else -1, dp(coverHeight)))
+            if (rows) {
+                addView(cover, LayoutParams(dp(44), dp(coverHeight)))
+            } else {
+                addView(cover, LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            }
             addView(column().apply {
                 if (rows) setPadding(dp(12), 0, 0, 0)
                 addView(title)
@@ -2528,7 +2533,7 @@ class MainActivity : Activity() {
     private fun cover(book: Book) = ShelfCover().apply { bind(book) }
 
     @SuppressLint("AppCompatCustomView")
-    private inner class ShelfCover : ImageView(this@MainActivity) {
+    private inner class ShelfCover(private val portraitHeightLimit: Int? = null) : ImageView(this@MainActivity) {
         private var book: Book? = null
         private var loading: java.util.concurrent.Future<*>? = null
 
@@ -2536,6 +2541,16 @@ class MainActivity : Activity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             background = rounded(palette.selected, 5)
             clipToOutline = true
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val limit = portraitHeightLimit
+            if (limit == null) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                return
+            }
+            val width = resolveSize(limit * 2 / 3, widthMeasureSpec)
+            setMeasuredDimension(width, resolveSize(width * 3 / 2, heightMeasureSpec))
         }
 
         fun bind(next: Book?) {

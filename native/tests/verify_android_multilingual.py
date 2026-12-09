@@ -325,6 +325,7 @@ class AndroidUI:
     def import_book(self, source):
         filename = source.name
         path = f"/sdcard/Download/{filename}"
+        self.shell("mkdir", "-p", "/sdcard/Download")
         run(*self.adb, "push", str(source), path, stdout=subprocess.DEVNULL)
         # The system Downloads provider can lag behind files pushed directly over adb.
         self.shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
