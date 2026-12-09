@@ -3330,6 +3330,8 @@ Android 15 Pixel 6 隔离模拟器从实际发布目录安装同一 APK 的测�
 
 同页补验为 PDF、AZW4 各加入两个仅指向页码的 `/Fit` 目录项。修订版在原生目录选中同页「整页」条目时对齐该页顶部，保留缩放，返回时恢复原视口及选中的目录项。旧包的仪器对照停在初次打开缩放控件，未执行到目录定位。新版 Release APK `e84a301d6fda7fba5cbf2082efc9a2dbc8e1b4b1f68f6ed1407ce9ba2e7b1b48` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 上通过两个格式的单页及连续模式，共 **8／8**。单页 230% 时，同页整页跳转把纵坐标从约 0.671 恢复到 0.329（手机）、从约 0.758 恢复到 0.217（平板）。随后跳转至第二物理页，逐次返回核对两个目标及原目录项。连续模式从 1008 px／1983 px 到 0，再返回原滚动位置。两端仪器结果码均为 −1，复跑命令以 0 退出。
 
+用源码 `7b39ce8b` 发布 `release/android/e84a301d6fda-e1cc0a19e3c3/`。未签名 APK 与两台设备的专项构建字节相同。AAB SHA-256 为 `e1cc0a19e3c34a8a9e2549130487df00f81c4dbffd199b578fa3549bdb5d9d3a`。Release lint、两包 SHA-256 清单、AAB 压缩完整性和 APK 16 KB ZIP 对齐通过。AAB 内八份本机库与实际通过 16 KB 分包安装回归的 `ef7c059e…` 逐字节一致。通用清理回收约 201 MiB 的旧 `0ef11b2de9a6-d524dbbc1a28`，保留本候选、回退候选 `b1a88195b604-ef7c059e3674` 和已固定的验收包。
+
 <a id="mobile-device-candidates-current"></a>
 
 ### 本轮 iOS 和 Android 设备候选包（2026-12-10）
