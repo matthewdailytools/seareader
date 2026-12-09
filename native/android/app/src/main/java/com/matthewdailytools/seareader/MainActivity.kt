@@ -4782,20 +4782,18 @@ class MainActivity : Activity() {
             // The decor survives reader page and toolbar rebuilds while this chapter is measuring.
             (window.decorView as ViewGroup).addView(probe, 0, FrameLayout.LayoutParams(request.leafWidth, request.leafHeight))
             loadVerticalPublication(probe, book, "vertical-measure/${chapter.first}", html, content, allowLinks = false) {
-                probe.postVisualStateCallback(chapter.first.toLong(), object : WebView.VisualStateCallback() {
-                    override fun onComplete(requestId: Long) {
-                        if (verticalMeasurementView !== probe) return
-                        probe.evaluateJavascript(verticalScreenStartsScript) { value ->
-                            if (verticalMeasurementView !== probe) return@evaluateJavascript
-                            val boundaries = runCatching {
-                                val starts = JSONArray(value)
-                                IntArray(starts.length()) { starts.getInt(it) }
-                            }
-                            releaseVerticalMeasurement()
-                            boundaries.fold(result::complete, result::completeExceptionally)
-                        }
+                if (verticalMeasurementView !== probe) return@loadVerticalPublication
+                // Range geometry computes layout in the loaded DOM. The transparent probe
+                // does not need to wait for a compositor frame before measuring.
+                probe.evaluateJavascript(verticalScreenStartsScript) { value ->
+                    if (verticalMeasurementView !== probe) return@evaluateJavascript
+                    val boundaries = runCatching {
+                        val starts = JSONArray(value)
+                        IntArray(starts.length()) { starts.getInt(it) }
                     }
-                })
+                    releaseVerticalMeasurement()
+                    boundaries.fold(result::complete, result::completeExceptionally)
+                }
             }
         }
         try {

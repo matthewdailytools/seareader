@@ -2715,3 +2715,11 @@ Android 14 Pixel Tablet 隔离模拟器安装 Release APK `0c796e7000d00f01e0294
 iPad Pro 11 英寸 M4 使用当前 Release，模拟器可执行文件 SHA-256 为 `7080c8d5ba3786d847ebf07a69eec637d8abd666cb7bcc61fb3fe142df023c22`。iPadOS 18.1 与 26.4 各通过系统文件导入 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB，入库哈希逐本匹配。用停靠目录进入第二章，确认目录中章节选中，再与 Safari 系统分屏。18.1 的宽度为 834→504→834 pt，26.4 为 834→412→834 pt。
 
 收窄时先核对章节及可见正文，再打开临时目录，确认同一章仍为选中项并从目录返回正文。恢复全宽后，停靠目录重新出现，原章节仍为选中项。关闭目录后核对同一开篇原文。两代系统合计 8／8。26.4 首轮点按目录时窗口尚未响应，测试增加了目录面板出现检查，并在面板尚未出现时再次点按；生产代码未改动。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --system-split-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。模拟器、样书及测试结果包已清理，实体 iPad 待验收。
+
+### FMT-02／RD-02 Android 竖排 EPUB 分页测量（2026-12-09）
+
+竖排分页的透明 WebView 在生成的文档加载完成后直接读取 DOM 范围几何，取消测量前等候绘制回调。显示正文的 WebView 渲染流程继续沿用原有路径。Release APK `43e1a4dc31fed1db38f77c149b4d5ae04612730c8cfd2a5a1c56b219edaa9105` 和 AAB `9b7acde7a536140e7ff61de13744220173cc5dffc05c262388cd4fa6481cab7a` 通过 Release lint 和归档校验。
+
+Android 8.0 Pixel 2、Android 15 Pixel 6、Android 14 Pixel Tablet 各实测右起和左起两份竖排 EPUB，合计 6／6。核对原书页码、两幅图片、缩略图跳转、字体放大、窄窗及极窄窗回退，恢复全宽后仍读取同一原文锚点。复跑用 `python3 -B native/tests/verify_android_multilingual.py --vertical-reflow-only --apk <本轮未签名 APK>`，设备分别选 `api26`、`phone`、`tablet`。
+
+新版平板第一轮系统分屏仍有一次拿不到日文正文辅助功能节点，页码已生成并显示原书第 23 页。这一现象与上一轮停在「正在分页」的观测不同，首轮分页卡顿的原因仍未确认。
