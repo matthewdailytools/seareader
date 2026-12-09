@@ -1185,6 +1185,7 @@ private struct MobileShelf: View {
                                     bookActions(for: book)
                                 } label: {
                                     Image(systemName: "ellipsis")
+                                        .font(.system(size: 16, weight: .semibold))
                                         .foregroundStyle(.primary)
                                         .frame(width: 44, height: 44)
                                         .background(.regularMaterial, in: Circle().inset(by: 5))

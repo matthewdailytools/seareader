@@ -2815,3 +2815,9 @@ iPhone 16 Pro 在 iOS 18.1 与 26.4、iPad Pro 11 英寸 M4 在 iPadOS 26.4，�
 在 Android 15 Pixel 6 隔离模拟器安装 APK `037865d62bbfb16d07cf5a8ba32ae0828d69f2a40aef71bf9eb9b962ad07aa68` 的本地测试签名副本。系统 TalkBack 已绑定，触摸探索已启用。阿拉伯文 RTL TXT 和日文竖排 EPUB 在系统浅色、深色、手动护眼、系统切回浅色后保留护眼、恢复跟随书库五个阶段，逐一核对截图纸色及当前可见原文，向正文节点发出聚焦动作并从无障碍焦点读回原文。10／10 通过。
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-theme-only --apk <当前未签名 APK>`。本轮覆盖全屏纸色切换和节点焦点。分屏偶发缺失、实体设备和听到的实际播报仍待验收。隔离模拟器、样书、仪器包和测试签名已清理。
+
+### VIS-01／LIB-02 iPad 书卡菜单在最大辅助字号下保持清晰（2026-12-09）
+
+iPad 书卡菜单原先继承系统辅助字号，省略号的两端会伸出圆形底板。修复后菜单符号保持 16 pt，操作区域仍至少 44×44 pt。iPadOS 26.4 的 iPad Pro 11 英寸 M4 在标准及最大辅助字号均点开暖纸书架的单书菜单，确认「编辑书籍信息」存在，关闭菜单后继续核对书架布局。三种外观两种字号共 6／6 通过。两张同尺寸画面可直接比较[修复前](native/ios/验收/2026-12-09/ipad-ios-26-4-large-warm-paper.jpg)和[修复后](native/ios/验收/2026-12-09/ipad-ios-26-4-large-warm-paper-menu.jpg)。
+
+Release 可执行文件 SHA-256 为 `f20f7b40a7235b19f2aa8b7df344004f335f1eb2546d3c56795dd69f006e6967`。十二份样书入库均核对原件哈希。临时模拟器、样书、构建和其余截图已清理，保留最大辅助字号的对照图。

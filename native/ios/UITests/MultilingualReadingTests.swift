@@ -124,6 +124,18 @@ final class MultilingualReadingTests: XCTestCase {
                 attachment.lifetime = .keepAlways
                 add(attachment)
             }
+            if !phone && theme == "暖纸书房" {
+                let bookMenu = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "》的操作")).firstMatch
+                XCTAssertTrue(bookMenu.exists && bookMenu.isEnabled)
+                XCTAssertGreaterThanOrEqual(bookMenu.frame.width, 44)
+                XCTAssertGreaterThanOrEqual(bookMenu.frame.height, 44)
+                tapTool(bookMenu)
+                let edit = app.buttons["编辑书籍信息"].firstMatch
+                XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
+                XCTAssertTrue(edit.waitForNonExistence(timeout: 10))
+                print("APPLE_MULTILINGUAL_SHELF_BOOK_MENU \(accessibilitySize ? "large" : "standard")")
+            }
             tapTool(tools[0])
             let menu = app.descendants(matching: .any).matching(
                 NSPredicate(format: "label IN %@", ["布局", "封面", "列表"])).firstMatch
