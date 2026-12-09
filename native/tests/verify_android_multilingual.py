@@ -822,6 +822,12 @@ def verify_system_split(adb, assets):
     ui = AndroidUI(adb)
     samples = {sample["name"]: sample for sample in json.loads((assets / "manifest.json").read_text())}
     settings = "com.android.settings"
+    # This scenario drags a vertical divider between side-by-side app windows.
+    physical_size = re.search(r"Physical size: (\d+)x(\d+)", ui.shell("wm", "size"))
+    if physical_size is None:
+        raise RuntimeError("Could not determine the tablet display size")
+    display_width, display_height = map(int, physical_size.groups())
+    ui.shell("wm", "user-rotation", "lock", "0" if display_width > display_height else "1")
 
     def frame(package):
         windows = ui.shell("dumpsys", "window", "windows")

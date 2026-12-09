@@ -2936,6 +2936,8 @@ AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Andro
 
 修订 APK 在曾复现竖排正文缺失的 Android 15 Pixel Tablet Google APIs ARM64 配置上，也通过全屏 TalkBack 专项 **10／10**。阿拉伯文 RTL TXT 和日文竖排 EPUB 在五个纸色阶段均核对实际画面纸色，并从 TalkBack 焦点读回原文。曾失败的日文系统深色和护眼状态切回浅色均通过。复跑参数为 `--device tablet35 --talkback-theme-only`，测试签名、仪器包和隔离模拟器随运行清理。
 
+另在 Android 15 Pixel Tablet 使用同一修订 APK 验证系统分屏。首次因设备处于竖屏，脚本在准备并排分屏时停止。脚本明确锁定横屏后，用新模拟器进入并退出与系统「设置」的左右分屏，四份样书的原文位置均保持，**4／4**。日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 和繁体 Big5 TXT 的实际窗口宽度均为 2560→1270→2560 px，第二章原文均可回读。日文 EPUB 过程中 UIAutomator 两次返回空根节点，后续抓取成功。本轮分屏通过，长期稳定性及实体设备语音播报仍待验收。临时文件已清理。
+
 <a id="iphone-final-multilingual"></a>
 
 ### FMT-01／FMT-02 iPhone 当前书架构建的多语言续读（2026-12-09）
