@@ -38,6 +38,7 @@ import android.view.InputDevice
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
@@ -258,6 +259,7 @@ class LibraryTestRunner : Instrumentation() {
                     "talkback-shelf-actions" -> verifyShelfActionsAccessibility()
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
                     "pending-reader-back" -> verifyPendingReaderBack()
+                    "series-overview-viewport" -> verifySeriesOverviewViewport()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
                     "download-faults" -> {
                         verifyDownloadFaults(checkNotNull(queueFaults))
@@ -584,6 +586,126 @@ class LibraryTestRunner : Instrumentation() {
                 if (value == null) edit.remove(key) else edit.putBoolean(key, value)
             }
             for (key in listOf(sortKey, "last_reader_shelf")) edit.putString(key, saved[key] as? String)
+            edit.commit()
+            for (book in fixtures) {
+                library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))
+                library.file(book).delete()
+            }
+            library.close()
+        }
+    }
+
+    private fun verifySeriesOverviewViewport(): String {
+        val library = Library(targetContext)
+        val fixtures = mutableListOf<Book>()
+        val groupPrefix = "Viewport Series"
+        val groupCount = 48
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val resumeKey = ShelfDisplaySettings.RESUME_KEY
+        val previousResume = settings.all[resumeKey] as? Boolean
+        val readerShelfKey = "last_reader_shelf"
+        val previousReaderShelf = settings.getString(readerShelfKey, null)
+        fun launch() = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        var activity: Activity? = null
+        try {
+            check(settings.edit().putBoolean(resumeKey, false).commit())
+            for (name in (1..groupCount).map { "$groupPrefix ${it.toString().padStart(2, '0')}" } + "Outside Viewport") {
+                val epub = uniqueEpubFixture("multilingual/en.epub") { path, bytes ->
+                    if (!path.endsWith(".opf")) bytes else bytes.toString(Charsets.UTF_8)
+                        .replace(Regex("<dc:title>.*?</dc:title>"), "<dc:title>$name Volume</dc:title>")
+                        .replace("</metadata>", "<meta name=\"calibre:series\" content=\"$name\"/></metadata>").toByteArray()
+                }
+                fixtures.add(library.importBook("$name Volume.epub", epub.inputStream()))
+            }
+            var owner = launch()
+            activity = owner
+            clickMultilingualControl(owner, R.string.library)
+            if (owner.resources.configuration.screenWidthDp < 720) clickMultilingualControl(owner, R.string.shelf_picker)
+            clickAccessibilityNode(owner.getString(R.string.shelf_series))
+            fun seriesList(expectedCount: Int) = waitForReaderView(owner, "$expectedCount native series rows") { view ->
+                (view as? ListView)?.takeIf { it.count == expectedCount + 1 && it.childCount > 2 }
+            }
+            seriesList(groupCount + 1)
+            clickMultilingualControl(owner, R.string.search)
+            waitForAccessibilityNode(owner.getString(R.string.library_search)) { it.text != null }
+            val search = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+            check(search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, groupPrefix)
+            }))
+            clickAccessibilityNode(owner.getString(R.string.search))
+
+            fun snapshot(list: ListView): List<Pair<String, Int>> {
+                var rows = emptyList<Pair<String, Int>>()
+                runOnMainSync {
+                    rows = (0 until list.childCount).mapNotNull { index ->
+                        val view = list.getChildAt(index) as? TextView ?: return@mapNotNull null
+                        view.text.toString().takeIf { it.startsWith(groupPrefix) }?.let { it to view.top }
+                    }
+                }
+                return rows
+            }
+            fun waitForDetail(title: String) {
+                waitForReaderView(owner, title) { (it as? TextView)?.takeIf { view -> view.text.toString() == title } }
+            }
+            fun openVisibleSeries(list: ListView, expected: String) {
+                val bounds = Rect()
+                runOnMainSync {
+                    val row = list.getChildAt(2) as TextView
+                    check(row.text.toString().substringBefore(" · ") == expected)
+                    check(row.getGlobalVisibleRect(bounds))
+                }
+                val time = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(time, SystemClock.uptimeMillis(), action,
+                        bounds.centerX().toFloat(), bounds.centerY().toFloat(), 0)
+                    try { sendPointerSync(event) } finally { event.recycle() }
+                }
+                waitForDetail(expected)
+            }
+            var list = seriesList(groupCount)
+            runOnMainSync { list.setSelectionFromTop(16, -11) }
+            waitForIdleSync()
+            val before = snapshot(list)
+            check(before.size >= 4 && before.first().first.startsWith("$groupPrefix 16 · ")) { before }
+            val target = before[2].first.substringBefore(" · ")
+            for (useSystemBack in listOf(false, true)) {
+                openVisibleSeries(list, target)
+                if (useSystemBack) sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                else clickMultilingualControl(owner, R.string.series_back)
+                list = seriesList(groupCount)
+                waitForIdleSync()
+                val after = snapshot(list)
+                check(before == after) { "Series return reset the original rows: $before → $after" }
+            }
+            openVisibleSeries(list, target)
+            val volume = "$target Volume"
+            check(waitForAccessibilityNode(volume) {
+                it.isClickable && it.contentDescription?.startsWith(volume) == true
+            }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            multilingualText(owner, "English opening marker.")
+            val checkpoint = JSONObject(checkNotNull(settings.getString(readerShelfKey, null)))
+            check(checkpoint.getString("book") == fixtures.single { it.title == volume }.id)
+            check(settings.edit().putBoolean(resumeKey, true).commit())
+            runOnMainSync { owner.finish() }
+            waitForIdleSync()
+            owner = launch()
+            activity = owner
+            multilingualText(owner, "English opening marker.")
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            waitForDetail(target)
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            list = seriesList(groupCount)
+            waitForIdleSync()
+            val restored = snapshot(list)
+            check(before == restored) { "Reader startup restoration reset the series rows: $before → $restored" }
+            return "PASS: $target retained ${before.first().first.substringBefore(" · ")} at y=${before.first().second} " +
+                "and all ${before.size} visible rows after toolbar Back, system Back and reader startup restoration"
+        } finally {
+            activity?.let { runOnMainSync { it.finish() } }
+            waitForIdleSync()
+            val edit = settings.edit().putString(readerShelfKey, previousReaderShelf)
+            if (previousResume == null) edit.remove(resumeKey) else edit.putBoolean(resumeKey, previousResume)
             edit.commit()
             for (book in fixtures) {
                 library.writableDatabase.delete("books", "id = ?", arrayOf(book.id))

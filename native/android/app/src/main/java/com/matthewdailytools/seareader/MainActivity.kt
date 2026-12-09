@@ -144,6 +144,7 @@ class MainActivity : Activity() {
     private var selectedCollectionID: Long? = null
     private var query = ""
     private var seriesOverviewQuery = ""
+    private var seriesOverviewViewport: ShelfViewport? = null
     private var current: Book? = null
     private class ScrollReaderList(context: Context, val sourcePages: IntRange) : ListView(context) {
         val firstSourcePage: Int get() = sourcePages.first + firstVisiblePosition
@@ -251,11 +252,11 @@ class MainActivity : Activity() {
     private var incomingBook: Book? = null
     private val goals by lazy { ReadingGoals(getSharedPreferences("reading_goals", MODE_PRIVATE)) }
     private val readingClock = ReadingTimeSampler()
-    private data class ShelfViewport(val row: Int, val top: Int, val bookId: String?, val focusBookId: String? = null) {
+    private data class ShelfViewport(val row: Int, val top: Int, val anchorId: String?, val focusBookId: String? = null) {
         fun save() = Bundle().apply {
             putInt("row", row)
             putInt("top", top)
-            putString("book", bookId)
+            putString("book", anchorId)
             putString("focusBook", focusBookId)
         }
 
@@ -269,6 +270,7 @@ class MainActivity : Activity() {
     private var appearanceViewport: ShelfViewport? = null
     private var shelfScroll: ListView? = null
     private var shelfItems = emptyList<Book>()
+    private var shelfSeriesKeys = emptyList<String>()
     private var shelfOpeningReorders: (Book) -> Boolean = { false }
     private var shelfColumns = 1
     private var shelfWindowWidth = 0
@@ -511,6 +513,7 @@ class MainActivity : Activity() {
         seriesMode = state?.getBoolean("seriesMode") == true
         selectedSeriesKey = state?.getString("seriesKey")
         seriesOverviewQuery = state?.getString("seriesOverviewQuery").orEmpty()
+        seriesOverviewViewport = state?.getBundle("seriesOverviewViewport")?.let(ShelfViewport::restore)
         readingFilter = ReadingFilter.entries.firstOrNull { it.name == state?.getString("shelfFilter") }
         libraryFormat = state?.getString("libraryFormat")
         selectedCollectionID = state?.getString("shelfCollection")?.toLongOrNull()
@@ -734,6 +737,7 @@ class MainActivity : Activity() {
         out.putBoolean("seriesMode", seriesMode)
         out.putString("seriesKey", selectedSeriesKey)
         out.putString("seriesOverviewQuery", seriesOverviewQuery)
+        seriesOverviewViewport?.let { out.putBundle("seriesOverviewViewport", it.save()) }
         out.putString("shelfFilter", readingFilter?.name)
         out.putString("libraryFormat", libraryFormat)
         out.putString("shelfCollection", selectedCollectionID?.toString())
@@ -1161,7 +1165,9 @@ class MainActivity : Activity() {
         val list = shelfScroll ?: return null
         val first = list.firstVisiblePosition
         val firstChild = list.getChildAt(0) ?: return null
-        if (first == 0 || shelfItems.isEmpty()) return ShelfViewport(first, firstChild.top, null, openingBookId)
+        if (first == 0 || shelfItems.isEmpty()) {
+            return ShelfViewport(first, firstChild.top, shelfSeriesKeys.getOrNull(first - 1), openingBookId)
+        }
         val firstIndex = (first - 1) * shelfColumns
         if (firstIndex !in shelfItems.indices) return null
         val excluded = openingBookId?.let { id -> shelfItems.firstOrNull { it.id == id } }
@@ -1188,6 +1194,9 @@ class MainActivity : Activity() {
         seriesMode = checkpoint.optBoolean("series")
         selectedSeriesKey = checkpoint.optString("seriesKey", "").takeIf { seriesMode && it.isNotEmpty() }
         seriesOverviewQuery = if (selectedSeriesKey == null) "" else checkpoint.optString("seriesOverviewQuery", "")
+        seriesOverviewViewport = checkpoint.optJSONObject("seriesOverviewViewport")?.takeIf { selectedSeriesKey != null }?.let {
+            ShelfViewport(it.optInt("row").coerceAtLeast(0), it.optInt("top"), it.optString("anchor", "").takeIf(String::isNotEmpty))
+        }
         readingFilter = ReadingFilter.entries.firstOrNull { it.name == checkpoint.optString("filter") }
         libraryFormat = checkpoint.optString("format", "").takeIf(String::isNotEmpty)
         selectedCollectionID = checkpoint.optLong("collection").takeIf { id ->
@@ -1203,8 +1212,11 @@ class MainActivity : Activity() {
             val checkpoint = JSONObject().put("book", book.id).put("query", query)
                 .put("favorites", favorites).put("series", seriesMode).put("seriesKey", selectedSeriesKey)
                 .put("seriesOverviewQuery", seriesOverviewQuery)
+                .put("seriesOverviewViewport", seriesOverviewViewport?.let {
+                    JSONObject().put("row", it.row).put("top", it.top).put("anchor", it.anchorId)
+                })
                 .put("filter", readingFilter?.name).put("format", libraryFormat).put("collection", selectedCollectionID)
-                .put("row", readerReturn?.row).put("top", readerReturn?.top).put("anchor", readerReturn?.bookId)
+                .put("row", readerReturn?.row).put("top", readerReturn?.top).put("anchor", readerReturn?.anchorId)
             editor.putString("last_reader_shelf", checkpoint.toString())
         } else {
             editor.remove("last_reader_shelf")
@@ -1229,6 +1241,7 @@ class MainActivity : Activity() {
                           resumeFocus: ResumeFocusTarget? = null) {
         readingHandler.removeCallbacks(shelfExpiry)
         shelfScroll = null
+        shelfSeriesKeys = emptyList()
         sourceScroll = null
         shelfSnapshotTime = null
         val railWidth = navigationRailWidth()
@@ -1383,6 +1396,7 @@ class MainActivity : Activity() {
                     }
                 }
                 setOnItemClickListener { _, _, position, _ ->
+                    seriesOverviewViewport = captureShelf()
                     selectedSeriesKey = matching[position - headerViewsCount].key
                     seriesOverviewQuery = query
                     query = ""
@@ -1391,9 +1405,18 @@ class MainActivity : Activity() {
             }
             shelfScroll = seriesList
             shelfItems = emptyList()
+            shelfSeriesKeys = matching.map(SeriesShelf::key)
             shelfColumns = 1
             addLibraryContent(content, seriesList, sidebarWidth)
-            viewport?.let { seriesList.setSelectionFromTop(it.row.coerceIn(0, seriesList.count - 1), it.top) }
+            if (selectedSeriesKey == null) {
+                val saved = viewport ?: seriesOverviewViewport
+                seriesOverviewViewport = saved.takeIf { seriesLoading && matching.isEmpty() }
+                if (saved != null && seriesOverviewViewport == null) {
+                    val index = saved.anchorId?.let(shelfSeriesKeys::indexOf) ?: -1
+                    val row = if (index >= 0) index + seriesList.headerViewsCount else saved.row
+                    seriesList.setSelectionFromTop(row.coerceIn(0, seriesList.count - 1), saved.top)
+                }
+            }
             addNavigation(content)
             return
         }
@@ -1485,7 +1508,7 @@ class MainActivity : Activity() {
         shelfColumns = columns
         addLibraryContent(content, scroll, sidebarWidth)
         if (viewport != null) {
-            val index = viewport.bookId?.let { id -> visible.indexOfFirst { it.id == id } } ?: -1
+            val index = viewport.anchorId?.let { id -> visible.indexOfFirst { it.id == id } } ?: -1
             val position = if (index >= 0) index / columns + 1 else viewport.row
             scroll.setSelectionFromTop(position.coerceIn(0, scroll.count - 1), viewport.top)
         }
@@ -1519,7 +1542,7 @@ class MainActivity : Activity() {
                         val card = row.getChildAt(index % shelfColumns) as? ShelfCard ?: return null
                         return card.takeIf { it.getGlobalVisibleRect(Rect()) }
                     }
-                    (visibleCard(requested) ?: visibleCard(viewport?.bookId))
+                    (visibleCard(requested) ?: visibleCard(viewport?.anchorId))
                         ?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
                 }
             }
@@ -2070,6 +2093,7 @@ class MainActivity : Activity() {
         selectedCollectionID = null
         query = ""
         seriesOverviewQuery = ""
+        seriesOverviewViewport = null
         switchMainTab(1)
     }
 
@@ -2752,6 +2776,7 @@ class MainActivity : Activity() {
         seriesMode = index == 1
         selectedSeriesKey = null
         seriesOverviewQuery = ""
+        seriesOverviewViewport = null
         readingFilter = filters.getOrNull(index - 2)
         selectedCollectionID = shelves.getOrNull(index - filters.size - 2)?.id
         favorites = false
@@ -2763,6 +2788,7 @@ class MainActivity : Activity() {
         seriesMode = false
         selectedSeriesKey = null
         seriesOverviewQuery = ""
+        seriesOverviewViewport = null
         selectedCollectionID = null
         readingFilter = null
         showShelf()
@@ -7781,11 +7807,11 @@ class MainActivity : Activity() {
                 getString(R.string.cool_light), getString(R.string.ink_dark)), preferences.getInt("theme", 0)) { dialog, index ->
                 val visible = captureShelf()
                 val previous = appearanceViewport
-                val previousIndex = previous?.bookId?.let { id -> shelfItems.indexOfFirst { it.id == id } } ?: -1
+                val previousIndex = previous?.anchorId?.let { id -> shelfItems.indexOfFirst { it.id == id } } ?: -1
                 // A previous theme may have regrouped earlier books into the anchor's row.
                 val viewport = if (visible != null && previous != null && previousIndex >= 0 &&
                     previousIndex / shelfColumns + 1 == visible.row && previous.top == visible.top
-                ) visible.copy(bookId = previous.bookId) else visible
+                ) visible.copy(anchorId = previous.anchorId) else visible
                 appearanceViewport = viewport
                 preferences.edit().putInt("theme", index).apply()
                 dialog.dismiss()

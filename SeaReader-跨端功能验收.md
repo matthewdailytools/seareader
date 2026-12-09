@@ -3267,3 +3267,11 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 Release APK
 Android 14 Pixel Tablet 隔离模拟器安装当前 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac`。日文竖排 EPUB 与系统「设置」并排期间，两次从辅助功能树读到第二章正文。恢复全宽并关掉停靠目录后，原生页脚仍显示第 6–7／10 页、原书第 23 页和「第二章 夜の灯」，等待 45 秒仍未从辅助功能树读到当页正文。专项在首份样书停止。
 
 复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --system-split-only --apk <当前未签名 APK>`。随后独立复跑在系统文件入口导入前，模拟器的 `/sdcard/Download` 出现 `Transport endpoint is not connected`，未进入正文检查。两次的测试签名、样书和隔离模拟器均已清理。首次的分屏回读仍待修复并复验。
+
+### LIB-02 Android 系列列表返回位置（2026-12-10）
+
+Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。
+
+修复保存系列标识和可见行偏移，同时保留筛选条件。Release APK `f56d572e7f263b0a00c280126e3a6def86d265a47fd92cbf148ae2b107fa4019` 在同型号模拟器实测工具栏返回、系统返回及从上次阅读位置启动后返回书库，三次均恢复 Series 16、−11 px 和原有 13 个可见行。原生仪器测试退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --series-overview-viewport-only`。
+
+Android 15 手机试跑时模拟器蓝牙服务因 SIGABRT 退出，应用未获得窗口焦点。该轮未验证手机上的系列返回。临时模拟器、样书和测试签名已清理。

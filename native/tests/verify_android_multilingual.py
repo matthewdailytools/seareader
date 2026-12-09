@@ -1531,7 +1531,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False,
                    cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False,
-                   download_faults_only=False):
+                   download_faults_only=False, series_overview_viewport_only=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -1567,6 +1567,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 raise RuntimeError("Installed app did not report the expected non-debuggable Release state")
             if pending_reader_back_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "pending-reader-back")
+                return
+            if series_overview_viewport_only:
+                instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
                 return
             if image_ocr_files_only:
                 verify_image_ocr_files(adb, work)
@@ -1883,6 +1886,8 @@ def main():
                        help="Verify the three library themes at standard and 200%% system text size")
     modes.add_argument("--shelf-favorite-viewport-only", action="store_true",
                        help="Verify that adding and removing a favorite preserves a scrolled book list")
+    modes.add_argument("--series-overview-viewport-only", action="store_true",
+                       help="Verify that both Back controls restore a scrolled, filtered series overview")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--cold-failure-evidence-dir", type=Path,
                         help="Keep a screenshot and the last accessibility dump only if a cold reopen check fails")
@@ -2032,7 +2037,8 @@ def main():
                            cold_failure_evidence=args.cold_failure_evidence_dir,
                            pending_reader_back_only=args.pending_reader_back_only,
                            catalog_refresh_position_only=args.catalog_refresh_position_only,
-                           download_faults_only=args.download_faults_only)
+                           download_faults_only=args.download_faults_only,
+                           series_overview_viewport_only=args.series_overview_viewport_only)
 
 
 if __name__ == "__main__":
