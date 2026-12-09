@@ -3303,3 +3303,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 使用 iOS／iPadOS 18.1 隔离模拟器
 Android 14 Pixel Tablet 隔离模拟器使用 Release APK `f56d572e7f263b0a00c280126e3a6def86d265a47fd92cbf148ae2b107fa4019` 的本地测试签名副本。PDF 和 AZW4 使用与 Apple 专项相同的两份生成样书。逐本从停靠目录选择同一物理页的两个条目。在单页 230% 缩放时，可见中心的归一化纵坐标从 0.500 到 0.217 再到 0.758，第二条的横坐标保持 0.462，连续两次「返回原处」逐级恢复原视口。选择第二条后核对页脚的目录标题。
 
 切换连续滚动后，两份样书的同页滚动位置均从 0 到 159 再到 1983 px。逐次返回恢复上一个目标与 0 px，按 2 px 误差验收。原生仪器也检查旋转裁切的页面及 FitH、FitV、FitBH、FitBV、FitR 的坐标，保留全页 Fit 的页码定位。两份样书在两种阅读模式合计 **4／4**，仪器结果码为 −1，命令退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --pdf-outline-position-only`。编译、签名与隔离模拟器均随运行清理。
+
+### 本轮 iOS 和 Android 设备候选包（2026-12-10）
+
+iOS 用 `native/ios/build-ios.sh` 构建 0.1.0（1）。主应用和分享扩展均为 arm64，最低 iOS 18.0。系统分享覆盖 10 种文档类型，三套本地化齐全。未签名 IPA SHA-256 为 `3c7024b04c96807a83eb6831dd69bc08fbbd9e81f7d3a0c47a223bd18bdd7102`，应用 ZIP 为 `1c9dfe9d221ae3bc799cb18d12fa93f76f1c4260e7a909c7e5efe44dcea40b34`。两份归档的 18 个应用文件逐项匹配，独立压缩校验通过。
+
+Android 用 `python3 -B native/android/check.py --package-release` 完成 Release lint、APK 和 AAB 构建，校验目录为 `release/android/f56d572e7f26-b6fdfb828179/`。APK SHA-256 为 `f56d572e7f263b0a00c280126e3a6def86d265a47fd92cbf148ae2b107fa4019`，与通过以上平板专项的构建相同，并通过 `zipalign -c -P 16 4`。AAB SHA-256 为 `b6fdfb8281791a12d16322abff606ffcf6fbeb09d8607d8afd946535bfc22200`。两份归档的 SHA-256 清单校验通过，发布中间文件随运行清理。两端实体设备与正式签名仍待验收。
