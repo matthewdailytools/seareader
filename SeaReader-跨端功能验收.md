@@ -2773,3 +2773,5 @@ Android 8.0 的旧文件选择器首屏只展示部分下载项，现沿可滚�
 iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用当前模拟器 Release，可执行文件 SHA-256 为 `de0904435396d22f4ea47b14ddc00aeaf7bbf99301c990cab60d508e5af6e56a`。从独立发送应用经系统分享面板先交付英文 EPUB 到未读书库，再以文件 URL 分享 Android 导出的 Windows v1 阅读数据。测试附件另外带有 EPUB 默认连续滚动偏好。
 
 两端均在原生预览中验证取消后附件仍可再打开，确认合并成功后立即结束应用。冷启动后共享副本均清理，原书哈希一致，书库保存一条书签，落在第二章 UTF-16 偏移 4124。打开书目时可见「English closing marker.」，排版仍显示连续滚动，冷启动 2／2 通过。复跑使用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shared-exchange-cold-only`。测试使用模拟器临时签名，正式签名与实体设备待验收。
+
+同一 26.4 Release 在另一组 iPhone 与 iPad 隔离模拟器先完成上述有效数据的合并，再从系统分享面板发送截断的 JSON。两端都显示 JSON 错误且没有合并入口，损坏附件可单独删除。两次拒绝后，原 EPUB 哈希、第二章末段、一条原文书签和连续滚动设置均保留。2／2 通过。复跑参数为 `--shared-exchange-invalid-only`。四轮测试的隔离模拟器、发送应用、签名、样书和测试结果包已清理。
