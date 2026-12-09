@@ -97,6 +97,9 @@ jobs:
           python ./native/tests/FormatFeed/multilingual_fixtures.py $env:SEAREADER_MULTILINGUAL_FIXTURES --mixed-default-direction --mixed-vertical-first
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
           $transcript = Join-Path $env:RUNNER_TEMP 'seareader-windows-multilingual.txt'
+          $portableScratch = Join-Path $env:RUNNER_TEMP 'seareader-multilingual-portable-scratch'
+          New-Item -ItemType Directory -Path $portableScratch | Out-Null
+          $env:SEAREADER_SCRATCH = $portableScratch
           $env:SEAREADER_WINDOWS_EXCHANGE_OUT = Join-Path $env:RUNNER_TEMP 'seareader-windows-epub-exchange.json'
           $env:SEAREADER_MOBILE_EXCHANGE_FIXTURES = Join-Path $env:GITHUB_WORKSPACE 'native/tests/FormatFeed/epub-exchange'
           $env:SEAREADER_ANDROID_UTF32_EXCHANGE = Join-Path $env:GITHUB_WORKSPACE 'native/ios/Tests/ExchangeFixtures/from-android-utf32.json'
@@ -107,6 +110,10 @@ jobs:
             "WINDOWS_EPUB_SOURCE_BASE64 $([Convert]::ToBase64String([IO.File]::ReadAllBytes($sample)))"
           } finally {
             Stop-Transcript
+            if (Get-ChildItem -LiteralPath $portableScratch -Force) {
+              throw 'Multilingual portable test left temporary data'
+            }
+            Remove-Item -LiteralPath $portableScratch
           }
       - uses: actions/upload-artifact@v6
         if: ${{ always() && startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-') }}
