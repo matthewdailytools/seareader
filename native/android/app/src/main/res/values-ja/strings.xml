@@ -99,6 +99,7 @@
     <string name="mark_finished">読了にする</string>
     <string name="finished">読了</string>
     <string name="page_number">ページ番号</string>
+    <string name="reader_page_scrubber">ページをすばやく移動</string>
     <string name="go">移動</string>
     <string name="original_pages">原書のページ番号</string>
     <string name="page_thumbnails">ページのサムネール</string>

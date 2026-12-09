@@ -2602,6 +2602,40 @@ class LibraryTestRunner : Instrumentation() {
         return "PASS: ${reports.size} multilingual TXT and EPUB reader sessions"
     }
 
+    private fun verifyPageScrubber(activity: Activity, opening: Int, ending: Int, showEnding: () -> Unit) {
+        check(ending > opening)
+        fun draftLastPage(useTouch: Boolean) {
+            clickAccessibilityNode(activity.getString(R.string.page_of_count, opening.toString(), ending))
+            val slider = waitForAccessibilityNode(activity.getString(R.string.reader_page_scrubber)) {
+                it.isEnabled && it.className == "android.widget.SeekBar"
+            }
+            val range = checkNotNull(slider.rangeInfo)
+            check(range.min == 1f && range.max == ending.toFloat() && range.current == opening.toFloat())
+            if (useTouch) {
+                val bounds = Rect().also(slider::getBoundsInScreen)
+                val endX = if (activity.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL)
+                    bounds.left + 2 else bounds.right - 2
+                val command = "input touchscreen swipe ${bounds.centerX()} ${bounds.centerY()} $endX ${bounds.centerY()} 350"
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+            } else {
+                check(slider.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, Bundle().apply {
+                    putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, ending.toFloat())
+                }))
+            }
+            waitForAccessibilityNode(activity.getString(R.string.page_number)) { it.isEditable && it.text?.toString() == ending.toString() }
+        }
+
+        draftLastPage(useTouch = true)
+        clickAccessibilityNode(activity.getString(R.string.cancel))
+        multilingualFolio(activity, opening, after = "cancelling a page-slider draft")
+        draftLastPage(useTouch = false)
+        clickAccessibilityNode(activity.getString(R.string.go))
+        multilingualFolio(activity, ending, after = "confirming a page-slider draft")
+        showEnding()
+        clickMultilingualControl(activity, R.string.return_to_origin)
+        multilingualFolio(activity, opening, after = "returning from a page-slider jump")
+    }
+
     private fun verifyUnambiguousLegacyMultilingualEncodings() {
         val fixture = File.createTempFile("multilingual-legacy-", ".txt", targetContext.cacheDir)
         try {
@@ -3284,6 +3318,16 @@ class LibraryTestRunner : Instrumentation() {
                             val restored = active()
                             check(restored.page == saved.page && restored.sourceOffset == saved.sourceOffset)
                             show(reopened, chapterMarker)
+                            if (verifySearch && (vertical || epub && arabic || !epub && name == "en")) {
+                                verifyPageScrubber(reopened, savedFolio, resumed.second) {
+                                    if (vertical) multilingualVertical(reopened, last, verifyAnnotations = false, writing = writing)
+                                    else multilingualText(reopened, last)
+                                }
+                                show(reopened, chapterMarker)
+                                val afterScrubbing = active()
+                                check(afterScrubbing.page == saved.page && afterScrubbing.sourceOffset == saved.sourceOffset)
+                                sendStatus(1, Bundle().apply { putString("stream", "\nSCRUBBER PASS $name.$extension\n") })
+                            }
                             clickAccessibilityNode(reopened.getString(R.string.page_of_count, savedFolio.toString(), resumed.second))
                             val number = waitForAccessibilityNode(reopened.getString(R.string.page_number)) { it.isEditable }
                             fun keyboardIsVisible(): Boolean = android.os.ParcelFileDescriptor.AutoCloseInputStream(

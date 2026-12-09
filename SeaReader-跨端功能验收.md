@@ -3205,3 +3205,11 @@ iOS 26.4 iPhone 16 Pro 隔离模拟器的 Release 可执行文件 SHA-256 为 `7
 在 Android 14 Pixel Tablet 隔离模拟器安装 Release APK `ef87c50f0838459b58d6813b6e57ea2476146494c889097bba0523ba7cadf434`。TXT 和 EPUB 各验证一段由拉丁词起头的阿拉伯文续页，**2／2**。两份续段均贴齐 2420 px 读区右缘，段内拉丁文字仍从左到右，系统剪贴板与原文逐字一致，后续独立英文段保持左对齐。同次核对改字号前后从 20 到 60 页、原文定位、缩略图跳转和返回。14 MiB TXT 本轮首个分页结果 15 ms，完整索引 25,311 页用时 4,584 ms。用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --measured-txt-only` 复跑。测试进程以 0 退出，隔离模拟器和中间产物已清理。
 
 Android 15 Pixel 6 使用同一测试程序先安装旧 APK `b10c8fe4…`，再覆盖为上述修复版并清除测试应用的数据，分别重跑同一流程。旧版 TXT 的第 2 页从左缘开始，段落方向为 LTR，宽 896 px 的行覆盖 `0–879 px`。修复后 TXT 和 EPUB 均通过，RTL 行覆盖 `17–896 px`。同轮通过剪贴板原文、后续英文段、字号调整、UTF-16 定位、缩略图跳转、返回和高亮验证。隔离模拟器、两版测试签名和临时包已清理。
+
+<a id="android-native-page-scrubber"></a>
+
+### RD-02 Android 阅读进度原生滑杆（2026-12-10）
+
+阅读进度面板用原生滑杆选择设备页码，并与精确页码输入同步。滑动期间保留原阅读位置，确认时经已有页码入口跳转。取消后可以继续阅读。
+
+Android 15 Pixel 6 隔离模拟器安装 Release APK `ef87c50f0838459b58d6813b6e57ea2476146494c889097bba0523ba7cadf434`。英文 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 均实际发出触摸拖动，点取消并核对原页。重新打开进度面板，分别用 Android 无障碍调节动作设为末页，确认跳转、显示末段原文并返回原页和原文偏移，**3／3**。随后用页码输入重复跳转；阿拉伯文 EPUB 以波斯数字输入，日文 EPUB 另通过竖排及书内查找的原文定位。共用多语言仪器测试 **12／12** 通过。可用 `python3 -B native/tests/verify_android_multilingual.py --device phone` 复跑。

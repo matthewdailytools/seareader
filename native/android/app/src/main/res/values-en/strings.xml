@@ -99,6 +99,7 @@
     <string name="mark_finished">Mark as Finished</string>
     <string name="finished">Finished</string>
     <string name="page_number">Page Number</string>
+    <string name="reader_page_scrubber">Quick Page Jump</string>
     <string name="go">Go</string>
     <string name="original_pages">Original Page Labels</string>
     <string name="page_thumbnails">Page Thumbnails</string>

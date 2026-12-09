@@ -99,6 +99,7 @@
     <string name="mark_finished">标为读完</string>
     <string name="finished">已读完</string>
     <string name="page_number">页码</string>
+    <string name="reader_page_scrubber">快速跳页</string>
     <string name="go">前往</string>
     <string name="original_pages">原书页码</string>
     <string name="page_thumbnails">页面缩略图</string>

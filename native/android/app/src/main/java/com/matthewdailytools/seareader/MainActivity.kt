@@ -5491,7 +5491,7 @@ class MainActivity : Activity() {
         for (index in 0 until host.childCount) update(host.getChildAt(index))
     }
 
-    private fun readerPercentSlider() = SeekBar(this).apply {
+    private fun readerRangeSlider() = SeekBar(this).apply {
         if (Build.VERSION.SDK_INT < 30) {
             // Older Android versions can expose a zero minimum for a bounded SeekBar.
             accessibilityDelegate = object : View.AccessibilityDelegate() {
@@ -5520,7 +5520,7 @@ class MainActivity : Activity() {
         val amount = label(zoomLabel(), 17).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        val slider = readerPercentSlider().apply {
+        val slider = readerRangeSlider().apply {
             min = 50
             max = 300
             progress = (fixedZoom * 100).roundToInt()
@@ -5799,14 +5799,15 @@ class MainActivity : Activity() {
         val pageSnapshot = screenTextPages(doc)?.takeIf { it.isComplete }
         fun pageCount() = pageSnapshot?.count ?: presentedPageCount(doc)
         fun paginationPending() = pageSnapshot == null && presentedPaginationPending(doc)
+        fun visiblePage() = screenTextPages(doc)?.pageAt(currentMeasuredAnchor(doc))?.plus(1)
+            ?: (page + 1).takeUnless { usesMeasuredText(doc, readerLayout) }
         val range = "1–${pageCount()}"
         val input = EditText(this).apply {
             // Keep the numeric IME without the locale-specific DigitsKeyListener filtering pasted digits.
             setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO or
                 android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            setText((screenTextPages(doc)?.pageAt(currentMeasuredAnchor(doc))?.plus(1)
-                ?: (page + 1).takeUnless { usesMeasuredText(doc, readerLayout) })?.toString().orEmpty())
+            setText(visiblePage()?.toString().orEmpty())
             contentDescription = if (legacySections || authoredSections) getString(R.string.reader_source_section, (page + 1).toString())
                 else getString(R.string.page_number)
         }
@@ -5826,10 +5827,36 @@ class MainActivity : Activity() {
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        val scrubber = readerRangeSlider().apply {
+            contentDescription = getString(R.string.reader_page_scrubber)
+            minimumHeight = dp(48)
+            min = 1
+            visibility = View.GONE
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(view: SeekBar, progress: Int, fromUser: Boolean) {
+                    if (fromUser) input.setText(progress.toString())
+                }
+                override fun onStartTrackingTouch(view: SeekBar) {}
+                override fun onStopTrackingTouch(view: SeekBar) {}
+            })
+        }
+        fun refreshScrubber() {
+            val count = pageCount()
+            if (legacySections || authoredSections || paginationPending() || count <= 1) return
+            scrubber.max = count
+            val selected = numericPageInput(input.text.toString())?.toIntOrNull()
+            scrubber.progress = (selected?.takeIf { it in 1..count } ?: visiblePage() ?: 1).coerceIn(1, count)
+            scrubber.visibility = View.VISIBLE
+        }
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(value: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(value: CharSequence?, start: Int, before: Int, count: Int) {
                 error.visibility = View.GONE
+                if (scrubber.visibility == View.VISIBLE) {
+                    numericPageInput(value.toString())?.toIntOrNull()?.takeIf { it in 1..scrubber.max }?.let {
+                        scrubber.progress = it
+                    }
+                }
             }
             override fun afterTextChanged(value: Editable?) {}
         })
@@ -5838,6 +5865,8 @@ class MainActivity : Activity() {
             if (!hybridPaged) {
                 addView(input)
                 addView(error)
+                addView(scrubber)
+                refreshScrubber()
             }
         }
         val builder = AlertDialog.Builder(this).setTitle(pageRangeTitle())
@@ -5900,6 +5929,7 @@ class MainActivity : Activity() {
         refreshPageDialogOnPagination(doc, dialog) {
             dialog.setTitle(pageRangeTitle())
             error.text = pageRangeMessage()
+            refreshScrubber()
             if (textThumbnails) thumbnails?.isEnabled = !presentedPaginationPending(doc)
         }
         val go = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
@@ -7389,7 +7419,7 @@ class MainActivity : Activity() {
         val amount = label(percentage(initial), 17).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        val slider = readerPercentSlider().apply {
+        val slider = readerRangeSlider().apply {
             max = 100
             min = 70
             progress = initial
