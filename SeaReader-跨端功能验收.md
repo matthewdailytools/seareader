@@ -3304,6 +3304,8 @@ Android 14 Pixel Tablet 隔离模拟器使用 Release APK `f56d572e7f263b0a00c28
 
 切换连续滚动后，两份样书的同页滚动位置均从 0 到 159 再到 1983 px。逐次返回恢复上一个目标与 0 px，按 2 px 误差验收。原生仪器也检查旋转裁切的页面及 FitH、FitV、FitBH、FitBV、FitR 的坐标，保留全页 Fit 的页码定位。两份样书在两种阅读模式合计 **4／4**，仪器结果码为 −1，命令退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --pdf-outline-position-only`。编译、签名与隔离模拟器均随运行清理。
 
+Android 15 Pixel 6 隔离模拟器从实际发布目录安装同一 APK 的测试签名副本。两份样书均经手机临时目录跳转。单页 230% 下的归一化纵坐标从 0.500 到 0.329 再到 0.671，第二条保持横坐标 0.217，两次返回后恢复 0.500。连续滚动的两份样书均从 0 到 81 再到 1008 px，逐次返回恢复 81 和 0 px。手机专项 **4／4**，仪器结果码为 −1。用同一命令改为 `--device phone` 复跑。
+
 <a id="mobile-device-candidates-current"></a>
 
 ### 本轮 iOS 和 Android 设备候选包（2026-12-10）
