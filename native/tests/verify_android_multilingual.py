@@ -932,6 +932,14 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
                     return sorted(card for card in cards if card[0][1] == top)
 
             row = ui.wait_for_match(first_row)
+            if not tablet and scale == "1.0":
+                favorites = ui.bounds(ui.exact("Favorites Only", "只看收藏"))
+                picker = ui.bounds(ui.exact("Bookshelf", "书架"))
+                if favorites[1] != picker[1] or favorites[2] > picker[0]:
+                    raise RuntimeError(f"{english}: favorites and bookshelf controls did not fit a shared row")
+                if min(favorites[3] - favorites[1], picker[3] - picker[1]) < minimum - 1:
+                    raise RuntimeError(f"{english}: compact filter controls fell below the minimum touch height")
+                print(f"SHELF FILTERS PASS {english} favorites and bookshelf share a row", flush=True)
             card_bounds = [bounds for bounds, _ in row]
             expected = (3 if tablet else 2) if scale == "2.0" else (
                 (4 if tablet else 2) if english == "Cool Light" else (5 if tablet else 3))

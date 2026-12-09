@@ -1271,18 +1271,39 @@ class MainActivity : Activity() {
         val shelf = if (tab == 0 || selectedCollectionID == null) null
             else library.collections().firstOrNull { it.id == selectedCollectionID }
         if (tab != 0) {
-            if (sidebarWidth == 0) {
-                list.addView(button(getString(if (favorites) R.string.library_show_all else R.string.library_favorites_only)) {
-                    selectFavorites(!favorites)
-                })
+            val filters = buildList {
+                if (sidebarWidth == 0) {
+                    add(button(getString(if (favorites) R.string.library_show_all else R.string.library_favorites_only)) {
+                        selectFavorites(!favorites)
+                    })
+                }
+                if (series != null) add(button(getString(R.string.series_back), ::showSeriesOverview))
+                if (sidebarWidth == 0) {
+                    add(button(if (inSeries) getString(R.string.shelf_series) else shelf?.name
+                        ?: readingFilter?.let { getString(it.titleResource) } ?: getString(R.string.shelf_picker),
+                        ::chooseCollection))
+                }
+                add(button(getString(R.string.library_format_summary, libraryFormatLabel(libraryFormat)), ::chooseLibraryFormat))
             }
-            if (series != null) list.addView(button(getString(R.string.series_back), ::showSeriesOverview))
             if (sidebarWidth == 0) {
-                list.addView(button(if (inSeries) getString(R.string.shelf_series) else shelf?.name
-                    ?: readingFilter?.let { getString(it.titleResource) } ?: getString(R.string.shelf_picker), ::chooseCollection))
+                val available = dp(headerWidth) - list.paddingLeft - list.paddingRight
+                val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                var filterRow = row().apply { setPadding(0, 0, 0, 0) }
+                var occupied = 0
+                for (filter in filters) {
+                    filter.measure(unspecified, unspecified)
+                    if (occupied > 0 && occupied + filter.measuredWidth > available) {
+                        list.addView(filterRow)
+                        filterRow = row().apply { setPadding(0, 0, 0, 0) }
+                        occupied = 0
+                    }
+                    occupied += filter.measuredWidth
+                    filterRow.addView(filter, LinearLayout.LayoutParams(-2, -2))
+                }
+                list.addView(filterRow)
+            } else {
+                for (filter in filters) list.addView(filter, LinearLayout.LayoutParams(-2, -2))
             }
-            list.addView(button(getString(R.string.library_format_summary, libraryFormatLabel(libraryFormat)), ::chooseLibraryFormat),
-                LinearLayout.LayoutParams(-2, -2))
         }
         if (inSeries && series == null) {
             val term = shelfSearchKey(query)

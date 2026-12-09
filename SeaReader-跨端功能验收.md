@@ -2665,3 +2665,11 @@ iPhone 16 Pro 使用修正后的同一综合入口再次运行并正常退出。
 用 Release APK `0c4354fca5acb3ca48c512c136beb4b024e46256498cda1b1ece1b629e18cba2` 在 Android 15 Pixel 6 与 Android 14 Pixel Tablet 导入同一组中、英、韩 TXT／EPUB。两端通过 12／12 组书架主题与字号检查、4／4 组列表／封面切换和取消导入。平板 200% 字号下，「Manage Bookshelves」完整分成两行，清透外观首排为三张纵向封面。手机标准字号下的暖纸书架首排为三张纵向封面，收藏、书架及格式控件分占三行，已作为下一轮收紧布局的对照。
 
 保留[手机暖纸标准字号](native/android/验收/2026-12-09/phone-warm-paper-standard.png)和[平板清透 200% 字号](native/android/验收/2026-12-09/tablet-cool-light-large.png)两张原生截图。可在 `--shelf-layout-only` 命令上加 `--shelf-evidence-dir <新目录>` 采集原图，其余逐轮截图随临时目录清理。
+
+### VIS-01 Android 窄屏书架筛选布局（2026-12-09）
+
+窄窗的原生收藏、书架和格式控件按当前字体实际测量宽度，在同一行放得下的按钮并排，超宽时换行。Android 15 Pixel 6 的标准字号三套书架均通过收藏与书架同排、触控高度至少 48 dp 的检查。手机暖纸截图里三个筛选控件由三行缩为一行；墨色 200% 字号下收藏与书架在首行、格式在次行，文字完整。对照[调整前暖纸](native/android/验收/2026-12-09/phone-warm-paper-standard.png)、[调整后暖纸](native/android/验收/2026-12-09/phone-warm-paper-standard-compact.png)和[调整后墨色 200%](native/android/验收/2026-12-09/phone-ink-dark-large-compact.png)。
+
+本地 Release APK SHA-256 为 `0c796e7000d00f01e0294eb1c46b2a99f77a3a3341e9c6dc4f1b092df48a1e95`，AAB 为 `0dc105bd71c9b30f513edf82fc2615c3c743e4ae50bc9cf9c10f6988ae19bcb8`。Release lint 和归档校验通过。
+
+修复包在 Android 15 Pixel 6 与 Android 14 Pixel Tablet 通过三套外观和两档字号，共 12／12 组。列表与封面互换及取消导入 4／4 组通过。平板 200% 字号下缩到 850 dp 时，书架选择菜单仍能打开并显示管理入口，恢复全宽后管理入口回到侧栏原位。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-layout-only --apk <修复版 APK>`。临时模拟器、签名和未留档截图已清理。
