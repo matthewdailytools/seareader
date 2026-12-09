@@ -34,11 +34,12 @@ internal enum class ReaderLayout(val title: String) {
 internal fun contentsSidebarWidth(widthDp: Int): Int = if (widthDp >= 720) 248 else 0
 
 internal data class FixedReaderViewport(
-    val zoom: Float, val centers: Map<Int, PointF>, val continuousPageFraction: Float?
+    val zoom: Float, val centers: Map<Int, PointF>, val continuousPageFraction: Float?, val outlineIndex: Int? = null
 ) {
     fun save() = Bundle().apply {
         putFloat("zoom", zoom)
         continuousPageFraction?.let { putFloat("continuousPageFraction", it) }
+        outlineIndex?.let { putInt("outlineIndex", it) }
         putIntArray("pages", centers.keys.toIntArray())
         putFloatArray("centers", centers.values.flatMap { listOf(it.x, it.y) }.toFloatArray())
     }
@@ -55,7 +56,8 @@ internal data class FixedReaderViewport(
                 page to PointF(coordinates[index * 2], coordinates[index * 2 + 1])
             }
             val fraction = state.getFloat("continuousPageFraction", Float.NaN).takeIf { it in 0f..1f }
-            return FixedReaderViewport(zoom, centers, fraction)
+            val outline = state.getInt("outlineIndex", -1).takeIf { it >= 0 }
+            return FixedReaderViewport(zoom, centers, fraction, outline)
         }
     }
 }
@@ -145,6 +147,7 @@ internal fun FixedReaderViewport.saveCheckpoint(): JSONObject {
     return JSONObject()
         .put("zoom", zoom.toDouble())
         .put("fraction", continuousPageFraction?.toDouble())
+        .put("outlineIndex", outlineIndex)
         .put("pages", JSONArray(pages.map { it.key }))
         .put("centers", JSONArray(pages.flatMap { listOf(it.value.x.toDouble(), it.value.y.toDouble()) }))
 }
@@ -159,6 +162,7 @@ internal fun restoreFixedCheckpoint(checkpoint: JSONObject?): FixedReaderViewpor
     return FixedReaderViewport.restore(Bundle().apply {
         putFloat("zoom", checkpoint.optDouble("zoom").toFloat())
         putFloat("continuousPageFraction", checkpoint.optDouble("fraction").toFloat())
+        putInt("outlineIndex", checkpoint.optInt("outlineIndex", -1))
         putIntArray("pages", indices)
         putFloatArray("centers", centers)
     })

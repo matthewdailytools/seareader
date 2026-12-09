@@ -1519,7 +1519,8 @@ def verify_study_cards(adb, assets, *, choose_single_page):
         print(f"STUDY CARDS PASS {filename} folios={opening} → {destination} → {restored}", flush=True)
 
 
-def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *, large_text=False, appearance_only=False,
+def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *,
+                   pdf_outline_position_only=False, large_text=False, appearance_only=False,
                    system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False,
                    vertical_reflow_only=False, large_txt_index_only=False, measured_txt_only=False,
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
@@ -1573,6 +1574,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if image_ocr_files_only:
                 verify_image_ocr_files(adb, work)
+                return
+            if pdf_outline_position_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "pdf-outline-position")
+                if set(re.findall(r"^PDF OUTLINE PASS (\S+) ", output, re.MULTILINE)) != {"pdf", "azw4"}:
+                    raise RuntimeError(f"{key} did not verify both fixed outline formats")
                 return
             if translation_only:
                 verify_translation_models(adb)
@@ -1870,6 +1876,8 @@ def main():
                        help="Verify refresh preserves the visible Android OPDS row after inserting new entries")
     modes.add_argument("--image-ocr-files-only", action="store_true",
                        help="Verify system Files OCR, clipboard readback and blank/damaged image handling")
+    modes.add_argument("--pdf-outline-position-only", action="store_true",
+                       help="Verify same-page PDF and AZW4 outline destinations and viewport return")
     modes.add_argument("--translation-only", action="store_true",
                        help="Download Chinese and Japanese models and verify cold offline translation")
     modes.add_argument("--talkback-theme-only", action="store_true",
@@ -1961,7 +1969,7 @@ def main():
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
-                or args.catalog_download_formats_only or args.epub_link_accessibility_only):
+                or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.pdf_outline_position_only):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
             run(sys.executable, "-B", str(generator), "--native-root", str(work / "native"))
             if args.study_cards_only:
@@ -2001,6 +2009,7 @@ def main():
                            if args.cold_only or args.large_text_only or args.appearance_only or args.system_theme_only
                            else None)
             verify_profile(work, sdk, device, env, signed, samples, cold_assets, study_assets,
+                               pdf_outline_position_only=args.pdf_outline_position_only,
                                large_text=args.large_text_only, appearance_only=args.appearance_only,
                                theme_accessibility_only=args.theme_accessibility_only,
                            system_theme_only=args.system_theme_only, direction_only=args.direction_only,

@@ -1,9 +1,15 @@
 package com.matthewdailytools.seareader
 
 import com.tom_roush.pdfbox.cos.COSDictionary
+import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSNumber
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
+import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionGoTo
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDNamedDestination
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageDestination
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import com.tom_roush.pdfbox.rendering.PDFRenderer
 import java.io.File
@@ -79,10 +85,40 @@ internal object PdfContents {
                 item.nextSibling?.let { pending.addLast(it to depth) }
                 if (depth < 64) item.firstChild?.let { pending.addLast(it to depth + 1) }
                 val title = item.title?.trim()?.takeIf { it.isNotEmpty() } ?: continue
-                val destination = try { item.findDestinationPage(pdf) } catch (_: IOException) { null }
-                val index = destination?.let { pages[it.cosObject] } ?: continue
-                add(NativeDocument.ContentsEntry(index, title.take(512), depth))
+                val destination = (try { item.findDestinationPage(pdf) } catch (_: IOException) { null }) ?: continue
+                val index = pages[destination.cosObject] ?: continue
+                val position = runCatching { outlinePosition(pdf, item, destination) }.getOrNull()
+                add(NativeDocument.ContentsEntry(index, title.take(512), depth, fixedPosition = position))
             }
+        }
+    }
+
+    private fun outlinePosition(pdf: PDDocument, item: PDOutlineItem, page: PDPage): NativeDocument.FixedContentsPosition? {
+        val destination = item.destination ?: (item.action as? PDActionGoTo)?.destination
+        val resolved = if (destination is PDNamedDestination) pdf.documentCatalog.findNamedDestinationPage(destination) else destination
+        val operands = (resolved as? PDPageDestination)?.cosObject ?: return null
+        val mode = (operands.getObject(1) as? COSName)?.name
+        // Read operands directly to retain fractional values and distinguish PDF null from -1.
+        fun coordinate(index: Int): Float? = if (index < operands.size())
+            (operands.getObject(index) as? COSNumber)?.floatValue()?.takeIf(Float::isFinite) else null
+        val (left, top) = when (mode) {
+            "XYZ" -> coordinate(2) to coordinate(3)
+            "FitH", "FitBH" -> null to coordinate(2)
+            "FitV", "FitBV" -> coordinate(2) to null
+            "FitR" -> coordinate(2) to coordinate(5)
+            else -> return null
+        }
+        val crop = page.cropBox
+        if (!crop.width.isFinite() || !crop.height.isFinite() || crop.width <= 0f || crop.height <= 0f) return null
+        val x = left?.let { ((it - crop.lowerLeftX) / crop.width).coerceIn(0f, 1f) }
+        val y = top?.let { ((crop.upperRightY - it) / crop.height).coerceIn(0f, 1f) }
+        if (x == null && y == null) return null
+        fun flipped(value: Float?) = value?.let { 1f - it }
+        return when (page.rotation) {
+            90 -> NativeDocument.FixedContentsPosition(flipped(y), x)
+            180 -> NativeDocument.FixedContentsPosition(flipped(x), flipped(y))
+            270 -> NativeDocument.FixedContentsPosition(y, flipped(x))
+            else -> NativeDocument.FixedContentsPosition(x, y)
         }
     }
 

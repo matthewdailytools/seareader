@@ -157,6 +157,7 @@ class MainActivity : Activity() {
     private val hasReaderWebView by lazy { WebView.getCurrentWebViewPackage() != null }
     private var warnedUnavailableVerticalEngine = false
     private var fixedZoom = 1f
+    private var fixedOutlineIndex: Int? = null
     private var restoredSpreadCenters = emptyMap<Int, PointF>()
     private var zoomButton: Button? = null
     private var pageThumbnailDialog: AlertDialog? = null
@@ -3642,10 +3643,12 @@ class MainActivity : Activity() {
     private fun showReader(
         continuousOffset: Int? = null, textScrollY: List<Int> = emptyList(), turnDirection: Int = 0,
         fixedViewport: FixedReaderViewport? = null, continuousFraction: Float? = null, continuousTextOffset: Int? = null,
-        pagedTextOffset: Int? = null, pagedViewport: ReaderOrigin? = null, reuseVerticalLeaves: Boolean = false
+        pagedTextOffset: Int? = null, pagedViewport: ReaderOrigin? = null, reuseVerticalLeaves: Boolean = false,
+        fixedPageScrollTarget: Float? = null
     ) {
         val title = current?.title ?: previewTitle ?: return
         val doc = document ?: return
+        fixedOutlineIndex = fixedViewport?.outlineIndex
         renewReadingDisplay()
         cancelReaderFontPinch()
         suspendVerticalReadingSample()
@@ -3778,7 +3781,8 @@ class MainActivity : Activity() {
                 else -> "$range / ${if (pending) "…" else count}"
             }
             val sectionOffset = if (doc.plainTextSource != null) localReaderTextAnchor(doc) else readerSourceOffset
-            val chapter = doc.sectionAt(page, sectionOffset)
+            val chapter = fixedOutlineIndex?.let(doc.navigationContents::getOrNull)?.takeIf { it.page == page }
+                ?: doc.sectionAt(page, sectionOffset)
             if (chapterList != null) {
                 val selected = chapter?.let(doc.navigationContents::indexOf) ?: -1
                 if (selected >= 0) chapterList.setItemChecked(selected, true)
@@ -3866,7 +3870,7 @@ class MainActivity : Activity() {
             val initialIndex = initial - list.sourcePages.first
             list.setSelectionFromTop(initialIndex, continuousOffset ?: 0)
             val fraction = fixedViewport?.continuousPageFraction ?: continuousFraction
-            if (continuousOffset == null && (scrollTextOffset != null || (fraction != null && fraction > 0f))) {
+            if (continuousOffset == null && (scrollTextOffset != null || fixedPageScrollTarget != null || (fraction != null && fraction > 0f))) {
                 pendingContinuousFraction = fraction
                 pendingContinuousTextOffset = scrollTextOffset
                 list.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
@@ -3878,7 +3882,8 @@ class MainActivity : Activity() {
                         val firstPage = list.getChildAt(0) ?: return true
                         if (list.firstSourcePage != initial || firstPage.height <= 0) return true
                         val textTop = scrollTextOffset?.let { textTopForOffset(firstPage, it) }
-                        val top = textTop ?: fraction?.let { (firstPage.height * it).roundToInt() } ?: return true
+                        val fixedTop = fixedPageScrollTarget?.let { (firstPage as? FixedPageView)?.scrollOffsetForPageY(it) }
+                        val top = textTop ?: fixedTop ?: fraction?.let { (firstPage.height * it).roundToInt() } ?: return true
                         list.setSelectionFromTop(initialIndex, -top)
                         return false
                     }
@@ -3899,6 +3904,7 @@ class MainActivity : Activity() {
                         if (continuousPages !== list || !list.isAttachedToWindow || visible == 0) return
                         if (list.firstSourcePage != page) {
                             continuousTextAnchor = null
+                            fixedOutlineIndex = null
                             recordPage(list.firstSourcePage)
                             updateFolio()
                         }
@@ -5661,10 +5667,11 @@ class MainActivity : Activity() {
 
     private fun jump(target: Int, anchor: Int? = null, hit: AndroidPdfSearch.Hit? = null,
                      continuousTextOffset: Int? = null, pagedTextOffset: Int? = null,
-                     textMatch: List<TextHighlight> = emptyList()) {
+                     textMatch: List<TextHighlight> = emptyList(), fixedPosition: NativeDocument.FixedContentsPosition? = null,
+                     outlineIndex: Int? = null) {
         val doc = document ?: return
         if (target !in 0 until doc.pageCount) return
-        if (target == page && (anchor == null || anchor == readerSourceOffset) && hit == null &&
+        if (target == page && (anchor == null || anchor == readerSourceOffset) && hit == null && fixedPosition == null &&
             pdfSearchHit == null && continuousTextOffset == null && pagedTextOffset == null && textMatch == textSearchMatch) {
             if (anchor != null && effectiveEpubFlow(doc, target)?.scrolls == true) {
                 // A deliberate jump must settle the viewport even if a fling just sampled this source position.
@@ -5678,10 +5685,17 @@ class MainActivity : Activity() {
         val pagedOrigin = if (fixedViewport == null && continuous == null) capturePagedTextViewport(doc) else null
         val origin = continuous ?: pagedOrigin ?: ReaderOrigin(page, readerSourceOffset, fixedViewport = fixedViewport)
         jumpHistory.addLast(origin.copy(pdfHit = pdfSearchHit, textMatch = textSearchMatch))
+        val destination = fixedPosition?.let { position ->
+            val previousCenter = fixedViewport?.centers?.get(target)
+            val center = PointF(position.x ?: previousCenter?.x ?: .5f, position.y ?: previousCenter?.y ?: .5f)
+            val fraction = fixedViewport?.continuousPageFraction?.takeIf { position.y == null && target == page }
+            FixedReaderViewport(fixedZoom, mapOf(target to center), fraction, outlineIndex)
+        }
         pdfSearchHit = hit
         textSearchMatch = textMatch
         recordPage(target, anchor ?: doc.sourceOffset(target))
-        showReader(continuousTextOffset = continuousTextOffset, pagedTextOffset = pagedTextOffset)
+        showReader(fixedViewport = destination, continuousTextOffset = continuousTextOffset,
+            pagedTextOffset = pagedTextOffset, fixedPageScrollTarget = fixedPosition?.y)
     }
 
     private fun captureFixedViewport(): FixedReaderViewport? {
@@ -5696,7 +5710,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        return FixedReaderViewport(fixedZoom, centers, captureContinuousFraction())
+        return FixedReaderViewport(fixedZoom, centers, captureContinuousFraction(), fixedOutlineIndex)
     }
 
     private fun captureContinuousFraction(): Float? {
@@ -5760,10 +5774,13 @@ class MainActivity : Activity() {
                 }
             }
         }
-        setOnItemClickListener { _, _, index, _ ->
-            val entry = chapters[index]
-            jumpToText(entry.page, entry.offset)
-        }
+        setOnItemClickListener { _, _, index, _ -> jumpToContentsEntry(chapters[index], index) }
+    }
+
+    private fun jumpToContentsEntry(entry: NativeDocument.ContentsEntry, index: Int) {
+        val fixedPosition = entry.fixedPosition
+        if (fixedPosition != null) jump(entry.page, fixedPosition = fixedPosition, outlineIndex = index)
+        else jumpToText(entry.page, entry.offset)
     }
 
     private fun chapterLabels(chapters: List<NativeDocument.ContentsEntry>) =
@@ -5781,10 +5798,7 @@ class MainActivity : Activity() {
             return
         }
         val builder = AlertDialog.Builder(this).setTitle(getString(R.string.contents))
-            .setItems(chapterLabels(chapters).toTypedArray()) { _, index ->
-                val entry = chapters[index]
-                jumpToText(entry.page, entry.offset)
-            }
+            .setItems(chapterLabels(chapters).toTypedArray()) { _, index -> jumpToContentsEntry(chapters[index], index) }
             .setNegativeButton(getString(R.string.close), null)
         if (doc is Epub && doc.glossary.isNotEmpty()) {
             builder.setNeutralButton(R.string.glossary_title) { _, _ -> showGlossary(doc) }

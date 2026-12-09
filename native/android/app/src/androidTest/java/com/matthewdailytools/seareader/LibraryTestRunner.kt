@@ -42,6 +42,13 @@ import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
+import com.tom_roush.pdfbox.cos.COSArray
+import com.tom_roush.pdfbox.cos.COSInteger
+import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDDestination
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -253,6 +260,7 @@ class LibraryTestRunner : Instrumentation() {
             val result = runCatching {
                 when (multilingual) {
                     "probe-big5" -> probeMultilingualBig5()
+                    "pdf-outline-position" -> verifyPdfOutlinePositions()
                     "theme-accessibility" -> verifyMultilingualThemeAccessibility()
                     "talkback-theme" -> verifyMultilingualThemeAccessibility(talkBack = true)
                     "talkback-text-focus" -> verifyMultilingualThemeAccessibility(talkBack = true, restoreTextFocus = true)
@@ -5396,6 +5404,107 @@ class LibraryTestRunner : Instrumentation() {
                 NativeDocument.ContentsEntry(1, "Named end of the harbor", depth = 1)
             )) { doc.navigationContents }
             checkNotNull(doc.render(1, 120)).recycle()
+        }
+    }
+
+    private fun verifyPdfOutlinePositions(): String {
+        fun choose(activity: Activity, entry: String) {
+            val nodes = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(entry).orEmpty()
+            if (nodes.none { it.isVisibleToUser && it.text?.toString() == entry }) {
+                clickMultilingualControl(activity, R.string.contents)
+            }
+            chooseVisibleReaderOption(entry)
+            waitForIdleSync()
+        }
+        for (extension in listOf("pdf", "azw4")) {
+            val bytes = context.assets.open("mobile-positioned-outline.$extension").use { it.readBytes() }
+            withResumedTestBook("Positioned outline.$extension", bytes, "OFF", ReaderLayout.SINGLE) { activity ->
+                fun center(): PointF = waitForReaderView(activity, "rendered first original page") { view ->
+                    (view as? FixedPageView)?.takeIf { it.originalPage == 0 }?.captureCenter()
+                }
+                applyAccessibleReaderZoom(activity)
+                val origin = center()
+                clickMultilingualControl(activity, R.string.reading_tools)
+                choose(activity, "Start of the harbor")
+                val upper = center()
+                check(upper.y < origin.y - .12f) { "The upper $extension outline kept its old center: origin=$origin target=$upper" }
+                choose(activity, "　Named end of the harbor")
+                val lower = center()
+                check(lower.y > upper.y + .25f && kotlin.math.abs(lower.x - upper.x) < .03f) {
+                    "The named $extension outline lost its page coordinates: upper=$upper lower=$lower"
+                }
+                waitForAccessibilityNode("Named end of the harbor") {
+                    it.contentDescription?.toString()?.contains("Named end of the harbor") == true
+                }
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                val restoredUpper = center()
+                check(kotlin.math.abs(restoredUpper.y - upper.y) < .015f && kotlin.math.abs(restoredUpper.x - upper.x) < .015f)
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                val restored = center()
+                check(kotlin.math.abs(restored.y - origin.y) < .015f && kotlin.math.abs(restored.x - origin.x) < .015f)
+                sendStatus(1, Bundle().apply { putString("stream", "\nPDF OUTLINE CENTER $extension $origin → $upper → $lower → $restored\n") })
+            }
+            withResumedTestBook("Positioned outline.$extension", bytes, "OFF", ReaderLayout.CONTINUOUS) { activity ->
+                fun offset(expected: Int? = null) = waitForReaderView(
+                    activity, "position of the first original page in the reading list (expected offset: ${expected ?: "any"})"
+                ) { view ->
+                    val list = view as? ListView ?: return@waitForReaderView null
+                    val leaf = list.getChildAt(0) as? FixedPageView ?: return@waitForReaderView null
+                    val current = list.paddingTop - leaf.top
+                    if (leaf.originalPage == 0 && leaf.height > 0 && (expected == null || kotlin.math.abs(current - expected) <= 2)) {
+                        current to leaf.height
+                    } else null
+                }
+                val origin = offset().first
+                clickMultilingualControl(activity, R.string.reading_tools)
+                choose(activity, "Start of the harbor")
+                val (upper, height) = offset()
+                check(upper > origin + height * .03f) { "The upper $extension outline did not scroll the first page: $origin → $upper" }
+                choose(activity, "　Named end of the harbor")
+                val lower = offset().first
+                check(lower > upper + height * .20f) { "The named $extension outline did not scroll to its lower section: $upper → $lower" }
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                offset(expected = upper)
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                val restored = offset(expected = origin).first
+                sendStatus(1, Bundle().apply { putString("stream", "\nPDF OUTLINE PASS $extension scroll=$origin → $upper → $lower → $restored\n") })
+            }
+        }
+        verifyFixedOutlineGeometry()
+        return "PASS: PDF and AZW4 same-page outlines and fixed viewport return"
+    }
+
+    private fun verifyFixedOutlineGeometry() {
+        context.assets.open("mobile-positioned-outline.pdf").use { input ->
+            PDDocument.load(input).use { pdf ->
+                val page = pdf.getPage(0)
+                page.cropBox = PDRectangle(10f, 20f, 400f, 740f)
+                page.rotation = 90
+                fun add(mode: String, vararg coordinates: Long) {
+                    val destination = COSArray().apply {
+                        add(page.cosObject)
+                        add(COSName.getPDFName(mode))
+                        coordinates.forEach { add(COSInteger.get(it)) }
+                    }
+                    pdf.documentCatalog.documentOutline.addLast(PDOutlineItem().apply {
+                        title = mode
+                        setDestination(PDDestination.create(destination))
+                    })
+                }
+                add("FitH", 390)
+                add("FitBH", 390)
+                add("FitV", 110)
+                add("FitBV", 110)
+                add("FitR", 110, 300, 310, 575)
+                add("Fit")
+                val positions = PdfContents.metadata(pdf, pdf.numberOfPages).outline.associate { it.title to it.fixedPosition }
+                val start = checkNotNull(positions["Start of the harbor"])
+                check(kotlin.math.abs(checkNotNull(start.x) - 724f / 740f) < .001f && start.y == .11f) { start }
+                for (mode in listOf("FitH", "FitBH")) check(positions[mode] == NativeDocument.FixedContentsPosition(.5f, null)) { positions }
+                for (mode in listOf("FitV", "FitBV")) check(positions[mode] == NativeDocument.FixedContentsPosition(null, .25f)) { positions }
+                check(positions["FitR"] == NativeDocument.FixedContentsPosition(.75f, .25f)) { positions }
+                check("Fit" in positions && positions["Fit"] == null) { positions }
+            }
         }
     }
 

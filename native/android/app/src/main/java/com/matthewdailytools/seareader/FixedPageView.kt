@@ -12,6 +12,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.widget.ImageView
+import kotlin.math.roundToInt
 
 @SuppressLint("AppCompatCustomView")
 internal class FixedPageView(
@@ -101,6 +102,12 @@ internal class FixedPageView(
     fun restoreCenter(center: PointF) {
         pendingCenter = center
         updateTransform()
+    }
+
+    fun scrollOffsetForPageY(pageY: Float): Int {
+        val point = floatArrayOf(0f, pageY * bitmap.height)
+        transform.mapPoints(point)
+        return point[1].roundToInt().coerceIn(0, (height - 1).coerceAtLeast(0))
     }
 
     override fun onDraw(canvas: Canvas) {

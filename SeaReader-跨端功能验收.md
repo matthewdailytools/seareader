@@ -3297,3 +3297,9 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器均使用 iOS／iPadOS 18
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 使用 iOS／iPadOS 18.1 隔离模拟器。两端以同一 Release 可执行文件 `60077b1302ba412417b5247c9b479f7a7db379919dc16cf44380251816bd6571` 和 3 份哈希核对的 TXT 样书进行原生 XCUITest，各通过 1 项，合计 **2／2**。
 
 两端均从封面选择 2 本书，建立含这两本书的新书架，批量加入和移出收藏。切换列表后选择另一组 2 本加入现有书架，再移除一条书架成员关系。三本原书均留在书库。结束应用进程并重启后，核对目标书架只显示预期的两本。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --batch-shelf-only`。
+
+### RD-02／RD-03 Android 的 PDF／AZW4 同页目录定位（2026-12-10）
+
+Android 14 Pixel Tablet 隔离模拟器使用 Release APK `f56d572e7f263b0a00c280126e3a6def86d265a47fd92cbf148ae2b107fa4019` 的本地测试签名副本。PDF 和 AZW4 使用与 Apple 专项相同的两份生成样书。逐本从停靠目录选择同一物理页的两个条目。在单页 230% 缩放时，可见中心的归一化纵坐标从 0.500 到 0.217 再到 0.758，第二条的横坐标保持 0.462，连续两次「返回原处」逐级恢复原视口。选择第二条后核对页脚的目录标题。
+
+切换连续滚动后，两份样书的同页滚动位置均从 0 到 159 再到 1983 px。逐次返回恢复上一个目标与 0 px，按 2 px 误差验收。原生仪器也检查旋转裁切的页面及 FitH、FitV、FitBH、FitBV、FitR 的坐标，保留全页 Fit 的页码定位。两份样书在两种阅读模式合计 **4／4**，仪器结果码为 −1，命令退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --pdf-outline-position-only`。编译、签名与隔离模拟器均随运行清理。
