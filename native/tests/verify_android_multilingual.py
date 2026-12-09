@@ -893,7 +893,7 @@ def verify_system_split(adb, assets):
               f"anchor={sample['second']}", flush=True)
 
 
-def verify_shelf_layout(adb, assets, *, tablet):
+def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
     ui = AndroidUI(adb)
     for name in ("zh-hans", "en", "ko"):
         for extension in ("txt", "epub"):
@@ -937,6 +937,14 @@ def verify_shelf_layout(adb, assets, *, tablet):
                 (4 if tablet else 2) if english == "Cool Light" else (5 if tablet else 3))
             if len(row) != expected or any(left[2] > right[0] for left, right in zip(card_bounds, card_bounds[1:])):
                 raise RuntimeError(f"{scale} {english}: expected {expected} separate book cards, got {row}")
+            if evidence is not None:
+                prefix = "tablet" if tablet else "phone"
+                theme = english.lower().replace(" ", "-")
+                size = "standard" if scale == "1.0" else "large"
+                screenshot = evidence / f"{prefix}-{theme}-{size}.png"
+                with screenshot.open("xb") as output:
+                    subprocess.run([*adb, "exec-out", "screencap", "-p"], stdout=output,
+                                   check=True, timeout=20)
             ui.tap(controls[1])
             ui.exact("Library View", "书库显示")
             if english == "Warm Paper":
@@ -1271,7 +1279,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
                    kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
-                   talkback_text_focus_only=False, shelf_layout_assets=None):
+                   talkback_text_focus_only=False, shelf_layout_assets=None, shelf_evidence=None):
     device, version, _ = PROFILES[key]
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
     avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
@@ -1312,7 +1320,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 verify_translation_models(adb)
                 return
             if shelf_layout_assets is not None:
-                verify_shelf_layout(adb, shelf_layout_assets, tablet=key == "tablet")
+                verify_shelf_layout(adb, shelf_layout_assets, tablet=key == "tablet", evidence=shelf_evidence)
                 return
             if catalog_assets is not None:
                 verify_catalog_downloads(adb, work, catalog_assets)
@@ -1567,12 +1575,15 @@ def main():
                        help="Verify automatic TalkBack focus restoration in native TXT after a system theme change")
     modes.add_argument("--shelf-layout-only", action="store_true",
                        help="Verify the three library themes at standard and 200%% system text size")
+    parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--download-fixture-port", type=int, help="Host port of the local fault-enabled FormatFeed server")
     parser.add_argument("--wifi-download-policy", action="store_true",
                         help="Switch the isolated Android 14/15 emulator from cellular to Wi-Fi during download tests")
     parser.add_argument("--cross-page-txt-return", type=Path, help="Verify a TXT annotation re-exported by iOS")
     parser.add_argument("--kindlegen-fixture-port", type=int, help="Host port serving the pinned sample-multimedia.mobi")
     args = parser.parse_args()
+    if args.shelf_evidence_dir is not None and (not args.shelf_layout_only or args.device not in ("phone", "tablet", "both")):
+        parser.error("--shelf-evidence-dir requires --shelf-layout-only and a phone or tablet profile")
     if args.bundle and shutil.which(args.bundletool) is None:
         parser.error(f"--bundle requires bundletool; cannot run {args.bundletool!r}. "
                      "Add it to PATH or pass an executable with --bundletool.")
@@ -1658,6 +1669,8 @@ def main():
             else:
                 runner_apk, previous_apk = signed
             signed = [previous_apk, runner_apk]
+        if args.shelf_evidence_dir is not None:
+            args.shelf_evidence_dir.mkdir(parents=True)
         for device in selection:
             cold_assets = (android / "app/src/androidTest/assets/multilingual"
                            if args.cold_only or args.large_text_only or args.appearance_only or args.system_theme_only
@@ -1690,7 +1703,8 @@ def main():
                            talkback_theme_only=args.talkback_theme_only,
                            talkback_text_focus_only=args.talkback_text_focus_only,
                            shelf_layout_assets=(android / "app/src/androidTest/assets/multilingual"
-                                                if args.shelf_layout_only else None))
+                                                if args.shelf_layout_only else None),
+                           shelf_evidence=args.shelf_evidence_dir)
 
 
 if __name__ == "__main__":

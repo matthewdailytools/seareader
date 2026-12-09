@@ -2659,3 +2659,9 @@ iPhone 16 Pro 隔离模拟器通过系统文件入口导入六种语言的 12 �
 iPad Pro 11 英寸 M4（iPadOS 18.1）的综合入口以 Release 可执行文件 `4b8ffc79c0db76390437cc72f9b6662aa5f7c96ffd3db34fc4f06693400f591e` 运行并正常退出。先通过两档字号的六组书架检查和两次取消导入，再恢复标准字号完成 12／12 份 TXT／EPUB 的目录导航及冷启动续读。繁体 Big5 TXT 与阿拉伯文 RTL TXT 均恢复第 9–10／10 页。日文竖排 EPUB 恢复第 7–8／8 页及原书第 23 页，阿拉伯文 RTL EPUB 恢复第 7–8／8 页。日语界面的 TXT 和 EPUB 触屏高亮保存、重开、删除和再次重开均通过。临时模拟器和构建已清理。复跑使用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。
 
 iPhone 16 Pro 使用修正后的同一综合入口再次运行并正常退出。Release 可执行文件 SHA-256 为 `74d75f6ebcb9c6eb1ff5c8b8e6a2159ceaa123b880a70fb3226da9f587f86667`。书架阶段 6／6、取消导入 2／2、阅读 12／12、高亮 2／2，覆盖重点样书的页码与上述 iPhone 首轮结果一致。两种设备的综合复跑用 `--device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。临时模拟器、样书及构建已清理。正式签名安装和实体设备验收仍待完成。
+
+### VIS-01 Android 当前书架原生画面（2026-12-09）
+
+用 Release APK `0c4354fca5acb3ca48c512c136beb4b024e46256498cda1b1ece1b629e18cba2` 在 Android 15 Pixel 6 与 Android 14 Pixel Tablet 导入同一组中、英、韩 TXT／EPUB。两端通过 12／12 组书架主题与字号检查、4／4 组列表／封面切换和取消导入。平板 200% 字号下，「Manage Bookshelves」完整分成两行，清透外观首排为三张纵向封面。手机标准字号下的暖纸书架首排为三张纵向封面，收藏、书架及格式控件分占三行，已作为下一轮收紧布局的对照。
+
+保留[手机暖纸标准字号](native/android/验收/2026-12-09/phone-warm-paper-standard.png)和[平板清透 200% 字号](native/android/验收/2026-12-09/tablet-cool-light-large.png)两张原生截图。可在 `--shelf-layout-only` 命令上加 `--shelf-evidence-dir <新目录>` 采集原图，其余逐轮截图随临时目录清理。
