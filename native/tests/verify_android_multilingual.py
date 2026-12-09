@@ -815,6 +815,20 @@ def verify_system_split(adb, assets):
 
         return ui.wait_for_match(collect)
 
+    def open_contents():
+        def toolbar_action(nodes):
+            buttons = [node for node in nodes if node.get("package") == APP and node.get("clickable") == "true"]
+            for labels, prefix in ((("Contents", "目录"), False), (("Reading Tools", "阅读工具"), True)):
+                for node in buttons:
+                    if any(label.startswith(labels) if prefix else label in labels for label in ui.labels(node)):
+                        return node, prefix
+            return None
+
+        node, opens_toolbar = ui.wait_for_match(toolbar_action)
+        ui.tap(node)
+        if opens_toolbar:
+            ui.button("Contents", "目录")
+
     def focus_leaf(bounds, fraction):
         left, top, right, bottom = bounds
         ui.shell("input", "tap", str(left + int((right - left) * fraction)), str((top + bottom) // 2))
@@ -828,10 +842,7 @@ def verify_system_split(adb, assets):
         imported = ui.import_book(assets / filename)
         ui.open_book(name if extension == "txt" else sample["title"], extension.upper())
         body(sample["first"])
-        ui.tap(ui.wait_for(lambda node: any(
-            label.startswith(("Reading Tools", "阅读工具")) for label in ui.labels(node)
-        )))
-        ui.button("Contents", "目录")
+        open_contents()
         ui.tap(ui.wait_for(lambda node: any(label.strip() == sample["headings"][1] for label in ui.labels(node))))
         ui.button("Close Contents", "关闭目录")
         full = wait_for_frame(APP, lambda bounds: bounds[2] - bounds[0] >= 2000)
@@ -843,6 +854,8 @@ def verify_system_split(adb, assets):
         else:
             body(sample["second"])
 
+        open_contents()
+        ui.exact("Close Contents", "关闭目录")
         ui.shell("input", "keyevent", "KEYCODE_APP_SWITCH")
         ui.button("Split", "Split screen", "分屏")
         second_app = ui.wait_for(lambda node: any(
@@ -880,8 +893,13 @@ def verify_system_split(adb, assets):
             destination = full[0] + 2
         middle = (narrow[1] + narrow[3]) // 2
         body(sample["second"])
+        open_contents()
+        ui.exact(sample["headings"][1])
+        ui.button("Close", "关闭")
+        body(sample["second"])
         ui.shell("input", "swipe", str(divider), str(middle), str(destination), str(middle), "650")
         restored = wait_for_frame(APP, lambda bounds: bounds[2] - bounds[0] == width)
+        ui.button("Close Contents", "关闭目录")
         if name == "ja-vertical":
             returned_paragraphs = visible_chapter_paragraphs()
             if not wide_paragraphs.intersection(returned_paragraphs):
