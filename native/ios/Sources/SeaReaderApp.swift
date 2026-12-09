@@ -880,7 +880,7 @@ private struct MobileShelf: View {
                         bookshelf(filteredBooks, tab: 1,
                                   isFiltered: shelfFilter != .all || shelfFormat != nil || !search.isEmpty,
                                   showArrivals: shelfFilter == .all, rows: shelfRows,
-                                  showsBookActions: horizontalSizeClass == .regular).padding(20)
+                                  showsBookActions: true).padding(20)
                     }
                 }
                 .scrollPosition(id: $libraryBookAtTop, anchor: .top)

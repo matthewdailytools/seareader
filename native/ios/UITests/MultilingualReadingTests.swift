@@ -124,11 +124,12 @@ final class MultilingualReadingTests: XCTestCase {
                 attachment.lifetime = .keepAlways
                 add(attachment)
             }
-            if !phone && theme == "暖纸书房" {
+            if theme == "暖纸书房" {
                 let bookMenu = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "》的操作")).firstMatch
                 XCTAssertTrue(bookMenu.exists && bookMenu.isEnabled)
-                XCTAssertGreaterThanOrEqual(bookMenu.frame.width, 44)
-                XCTAssertGreaterThanOrEqual(bookMenu.frame.height, 44)
+                // The phone grid can report a nominal 44 pt frame at a fractional origin.
+                XCTAssertGreaterThanOrEqual(bookMenu.frame.width, 44 - 0.01)
+                XCTAssertGreaterThanOrEqual(bookMenu.frame.height, 44 - 0.01)
                 tapTool(bookMenu)
                 let edit = app.buttons["编辑书籍信息"].firstMatch
                 XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)

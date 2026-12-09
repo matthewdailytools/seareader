@@ -2827,3 +2827,11 @@ Release 可执行文件 SHA-256 为 `f20f7b40a7235b19f2aa8b7df344004f335f1eb2546
 使用 APK `037865d62bbfb16d07cf5a8ba32ae0828d69f2a40aef71bf9eb9b962ad07aa68` 的本地测试签名副本，在 Android 15 Google APIs Pixel Tablet 隔离模拟器开启 TalkBack。两轮中，阿拉伯文 RTL TXT 均通过全部五项纸色与焦点检查。日文竖排 EPUB 首轮在系统切为深色时失败，第二轮在手动护眼状态下系统切回浅色时失败。两次前台 WebView 均有文档子节点，预期原文匹配失败，同时截图纸色符合该阶段。两轮失败的 WebView 屏幕区域分别是 2520×1288 px 和 1560×2248 px。
 
 新增 `tablet35` 测试配置，可用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-theme-only --apk <当前未签名 APK>` 复跑。这个用例覆盖全屏系统主题切换，另有独立的系统分屏验收。临时模拟器、样书和签名已清理。
+
+### VIS-01／LIB-02 iPhone 书架显示单书操作入口（2026-12-09）
+
+iPhone 的原生书卡右上角新增可见的更多按钮，菜单复用现有单书操作，仍可长按书卡打开。封面上的合成书名移至底部，避免挡住操作图标。标准字号的暖纸和墨色书架各三列、清透两列，最大辅助字号三套均两列。保留[标准暖纸](native/ios/验收/2026-12-09/iphone-ios-26-4-standard-warm-paper-menu.jpg)和[最大辅助字号墨色](native/ios/验收/2026-12-09/iphone-ios-26-4-large-ink-dark-menu.jpg)两张代表图。
+
+iPhone 16 Pro 在 iOS 18.1 与 26.4 下各导入同样的十二份样书并校验 SHA-256。每台检查三套外观、标准和最大辅助字号，共 12／12 通过。暖纸书架在四个系统和字号组合均检查至少 44×44 pt 的操作区域，实际点开菜单、确认「编辑书籍信息」可见，再点空白处关闭。首次 XCTest 的 44 pt 宽度读数因小数坐标报告为 43.999999999999986 pt，复跑断言采用 0.01 pt 测量容差。
+
+Release 模拟器可执行文件 SHA-256 为 `e610a194031b2fb55a669b4bdc02109558ab6875abcec33f074486bd7cde5f50`。本地未签名 IPA SHA-256 为 `3b1e2fae1a9e3d509df0defec4307fafe4ca06fa0cfd7d4015c814e53197037c`，ZIP 为 `835f57e95bd2531fa4387237900f0e519beda8fe6883f6aa2209ae212953c159`，两包的 18 个应用文件一致。临时模拟器、样书、构建与原始截图已清理。列表模式菜单和真机留待专项验收。
