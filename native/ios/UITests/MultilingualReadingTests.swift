@@ -54,6 +54,17 @@ final class MultilingualReadingTests: XCTestCase {
                 XCTAssertTrue(app.frame.contains(control.frame), "\(name) is outside the shelf window")
                 XCTAssertGreaterThanOrEqual(control.frame.width, 44, "\(control.label) width in \(theme)")
             }
+            let format = app.buttons["library-format-filter"].firstMatch
+            let shelfPicker = app.buttons["library-shelf-filter"].firstMatch
+            let hasSidebar = !phone && !accessibilitySize
+            let filters = hasSidebar ? [format] : [shelfPicker, format]
+            for control in filters {
+                XCTAssertTrue(control.exists && control.isEnabled, "\(theme): \(control.debugDescription)")
+                XCTAssertTrue(app.frame.contains(control.frame))
+                XCTAssertGreaterThanOrEqual(control.frame.width, 44)
+                XCTAssertFalse(tools.contains { $0.frame.intersects(control.frame) })
+            }
+            if !hasSidebar { XCTAssertFalse(shelfPicker.frame.intersects(format.frame)) }
             XCTAssertFalse(tools[0].frame.intersects(tools[1].frame))
             func tapTool(_ control: XCUIElement) {
                 if control.isHittable { control.tap() }
@@ -73,6 +84,33 @@ final class MultilingualReadingTests: XCTestCase {
                 XCTAssertTrue(restored.waitForExistence(timeout: 15), app.debugDescription)
                 XCTAssertTrue(app.frame.intersects(restored.frame))
                 print("APPLE_MULTILINGUAL_SHELF_IMPORT_CANCEL \(accessibilitySize ? "large" : "standard")")
+                if !hasSidebar {
+                    tapTool(shelfPicker)
+                    let favorites = app.buttons["收藏"].firstMatch
+                    XCTAssertTrue(favorites.waitForExistence(timeout: 10))
+                    favorites.tap()
+                    XCTAssertTrue(app.navigationBars["收藏"].waitForExistence(timeout: 10))
+                    tapTool(shelfPicker)
+                    let allBooks = app.buttons["全部书籍"].firstMatch
+                    XCTAssertTrue(allBooks.waitForExistence(timeout: 10))
+                    allBooks.tap()
+                    XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 15))
+                }
+                tapTool(format)
+                let txt = app.buttons["TXT"].firstMatch
+                XCTAssertTrue(txt.waitForExistence(timeout: 10))
+                txt.tap()
+                let epubs = cards.matching(NSPredicate(format: "label CONTAINS %@", "EPUB"))
+                let removedEPUBs = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !epubs.firstMatch.exists },
+                                                           object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [removedEPUBs], timeout: 10), .completed)
+                XCTAssertTrue(cards.firstMatch.exists)
+                tapTool(format)
+                let allFormats = app.buttons["全部格式"].firstMatch
+                XCTAssertTrue(allFormats.waitForExistence(timeout: 10))
+                allFormats.tap()
+                XCTAssertTrue(epubs.firstMatch.waitForExistence(timeout: 10))
+                print("APPLE_MULTILINGUAL_SHELF_FILTERS_PASS \(accessibilitySize ? "large" : "standard")")
             }
             let detail = firstRow.map { String(format: "%.1f", $0.width) }.joined(separator: ",")
             tapTool(tools[0])

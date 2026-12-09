@@ -2673,3 +2673,9 @@ iPhone 16 Pro 使用修正后的同一综合入口再次运行并正常退出。
 本地 Release APK SHA-256 为 `0c796e7000d00f01e0294eb1c46b2a99f77a3a3341e9c6dc4f1b092df48a1e95`，AAB 为 `0dc105bd71c9b30f513edf82fc2615c3c743e4ae50bc9cf9c10f6988ae19bcb8`。Release lint 和归档校验通过。
 
 修复包在 Android 15 Pixel 6 与 Android 14 Pixel Tablet 通过三套外观和两档字号，共 12／12 组。列表与封面互换及取消导入 4／4 组通过。平板 200% 字号下缩到 850 dp 时，书架选择菜单仍能打开并显示管理入口，恢复全宽后管理入口回到侧栏原位。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-layout-only --apk <修复版 APK>`。临时模拟器、签名和未留档截图已清理。
+
+### VIS-01／LIB-02 Apple 原生书架筛选触控（2026-12-09）
+
+iPhone 和窄窗的书架选择、格式筛选使用带无障碍名称的原生菜单。菜单标签的最小触控区域为 44 × 44 点，宽窗格式筛选显示当前格式。18.1 模拟器上的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 各经系统文件入口导入 12 份样书，每份入库哈希与原件一致。标准字号及最大辅助字号通过 12／12 组布局，核对筛选、显示和导入控件的范围及相互间隔。无侧栏的组合从书架菜单进入收藏再恢复全部书籍。两个设备在两档字号下都实际筛选 TXT，确认 EPUB 消失并在恢复全部格式后重新出现，4／4 通过。取消系统导入 4／4 通过。模拟器可执行文件 SHA-256 为 `005bbb2d3bb3fdabf68fdc40a50e37bbc81c893e5db6c50a466b1601ea772692`。
+
+已重建 iOS/iPadOS 0.1.0（1）未签名 IPA，SHA-256 为 `27dc11634c08101583e84e5ae3954ef5b6fe2219d92c075a210a41b36ac90d6f`。主应用和分享扩展均为 arm64，最低 iOS 18.0。ZIP 与 IPA 的 18 个应用文件逐字节一致，校验覆盖三语资源和 10 种文档声明。

@@ -978,11 +978,15 @@ private struct MobileShelf: View {
             }
             .pickerStyle(.inline)
         } label: {
-            if showsTitle {
-                Label(title, systemImage: icon).labelStyle(.titleAndIcon)
-            } else {
-                Label(title, systemImage: icon).labelStyle(.iconOnly)
+            Group {
+                if showsTitle {
+                    Label(title, systemImage: icon).labelStyle(.titleAndIcon)
+                } else {
+                    Image(systemName: icon)
+                }
             }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel("格式筛选")
         .accessibilityValue(Text(verbatim: title))
@@ -1036,7 +1040,7 @@ private struct MobileShelf: View {
     }
 
     private var shelfMenu: some View {
-        Menu("书架", systemImage: "line.3.horizontal.decrease.circle") {
+        Menu {
             Picker("显示书架", selection: $shelfFilter) {
                 Text("全部书籍").tag(MobileShelfFilter.all)
                 Text("系列").tag(MobileShelfFilter.series)
@@ -1048,7 +1052,13 @@ private struct MobileShelf: View {
                 }
             }
             Button("管理书架", systemImage: "folder") { managingShelves = true }
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
+        .accessibilityLabel("书架")
+        .accessibilityIdentifier("library-shelf-filter")
     }
 
     private var layoutMenu: some View {
