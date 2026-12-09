@@ -286,6 +286,7 @@ final class MobileSources: ObservableObject {
             retain = validator != nil && total > 0
             throw SourceError.downloadFailed
         }
+        guard total > 0 else { throw SourceError.downloadFailed }
         retain = true
     }
 
@@ -331,7 +332,8 @@ final class MobileSources: ObservableObject {
     }
 
     private func hasDownloadedFile(_ job: QueuedBook) -> Bool {
-        (try? file(for: job).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        let values = try? file(for: job).resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0
     }
 
     func file(for job: QueuedBook) -> URL {

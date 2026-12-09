@@ -612,6 +612,65 @@ final class MobileSourceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: reopened.file(for: saved).path))
     }
 
+    func testEmptyDownloadFailsAndCanBeRetried() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FixtureCatalogProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let sources = MobileSources(directory: directory, session: session)
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/harbor-notes.epub")
+        let expected = try Data(contentsOf: fixture)
+
+        for status in [200, 204] {
+            let url = try XCTUnwrap(URL(string: "https://reader.invalid/empty/\(status).epub"))
+            try sources.addDownload(CatalogLink(url: url, title: "Empty \(status)", action: .download,
+                                                fileExtension: "epub"), allowCellular: false)
+            let job = try XCTUnwrap(sources.jobs.last)
+            try await waitForDownload(job.id, state: .failed, in: sources)
+            XCTAssertEqual(sources.jobs.last?.error, SourceError.downloadFailed.localizedDescription)
+            XCTAssertNil(sources.previewJob(job.id))
+            let published = sources.file(for: job)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: published.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: published.deletingLastPathComponent()
+                .appendingPathComponent(".resume").path))
+
+            sources.start(job.id, allowCellular: true)
+            try await waitForDownload(job.id, state: .downloaded, in: sources)
+            XCTAssertEqual(sources.previewJob(job.id)?.link.url, url)
+            XCTAssertEqual(try Data(contentsOf: published), expected)
+        }
+    }
+
+    func testRestartedQueueTreatsExistingEmptyDownloadsAsUnavailable() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = try XCTUnwrap(URL(string: "https://reader.invalid/empty.epub"))
+        let link = CatalogLink(url: url, title: "Empty download", action: .download, fileExtension: "epub")
+        let published = QueuedBook(link: link, name: "empty.epub", state: .downloaded)
+        let interrupted = QueuedBook(link: link, name: "interrupted.epub", state: .running)
+        let fixture = MobileSources(directory: directory)
+        for job in [published, interrupted] {
+            let file = fixture.file(for: job)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: file)
+        }
+        struct Index: Encodable {
+            let catalogs: [SavedCatalog] = []
+            let jobs: [QueuedBook]
+        }
+        try JSONEncoder().encode(Index(jobs: [published, interrupted]))
+            .write(to: directory.appendingPathComponent("sources.json"))
+
+        let restored = MobileSources(directory: directory)
+        XCTAssertEqual(restored.jobs.map(\.id), [published.id, interrupted.id])
+        XCTAssertEqual(restored.jobs.map(\.state), [.failed, .failed])
+        XCTAssertNil(restored.previewJob(published.id))
+        XCTAssertNil(restored.previewJob(interrupted.id))
+    }
+
     func testRetryWaitsForQueueIndexToBeWritable() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let index = directory.appendingPathComponent("sources.json")
@@ -775,7 +834,19 @@ private final class FixtureCatalogProtocol: URLProtocol {
             let data: Data
             let status: Int
             var headers = ["Content-Type": "application/rss+xml"]
-            if url.path == "/policy/harbor-notes.epub" {
+            if let emptyStatus = ["/empty/200.epub": 200, "/empty/204.epub": 204][url.path] {
+                if request.allowsCellularAccess {
+                    let fixture = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+                        .appendingPathComponent("Fixtures/harbor-notes.epub")
+                    data = try Data(contentsOf: fixture)
+                    status = 200
+                } else {
+                    status = emptyStatus
+                    data = Data()
+                }
+                headers = ["Content-Type": "application/epub+zip"]
+                if status == 200 { headers["Content-Length"] = String(data.count) }
+            } else if url.path == "/policy/harbor-notes.epub" {
                 let fixture = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
                     .appendingPathComponent("Fixtures/harbor-notes.epub")
                 let full = try Data(contentsOf: fixture)

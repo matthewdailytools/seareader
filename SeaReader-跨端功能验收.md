@@ -75,12 +75,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 导入回退](#apple-share-representation-fallback) · [Android 后台开书回归](#android-pending-reader-back)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 空下载修复](#apple-empty-download) · [Apple 导入回退](#apple-share-representation-fallback) · [Android 后台开书回归](#android-pending-reader-back)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `ec58fbd34dbc` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `fdb8af8d3711` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cdbae122daac` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `a709e375838d` |
 | Android 直接安装候选 | `release/android/60625f8c3abe-18e9bf6f55b1/SeaReader-Android-unsigned.apk` | `60625f8c3abe` |
 | Android 分发候选 | `release/android/60625f8c3abe-18e9bf6f55b1/SeaReader-Android-unsigned.aab` | `18e9bf6f55b1` |
 
@@ -2986,7 +2986,7 @@ iPhone 16 Pro 的 iOS 18.1 Release 模拟器通过原生 XCTest **4／4**。逐�
 
 2026-12-10 在 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的 18.1 模拟器打开真实系统分享面板，由独立发送应用声明失效的文件 URL 与可用的 EPUB 表示。两台设备均收到分享扩展完成提示，核对发送端 EPUB 表示确实被读取，入库副本与原文件逐字节一致，并在原生阅读器显示开篇原文。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --shared-exchange-fallback-only`。正式签名真机复验仍待完成。
 
-从 `f566d7c9` 的生产源码重建设备版 arm64 Release。当前 IPA SHA-256 为 `ec58fbd34dbcd362bee66ac8abc138311898f3e17e6d226e0dbda63d94db0715`，应用 ZIP 为 `fdb8af8d371139059cd61e15d2bf93a468120644c5464e7079c5169e7ef6abb9`。两份归档的 18 个文件逐一一致。
+从 `f566d7c9` 的生产源码重建的设备版 arm64 Release，IPA SHA-256 为 `ec58fbd34dbcd362bee66ac8abc138311898f3e17e6d226e0dbda63d94db0715`，应用 ZIP 为 `fdb8af8d371139059cd61e15d2bf93a468120644c5464e7079c5169e7ef6abb9`。两份归档的 18 个文件逐一一致。
 
 <a id="apple-files-mixed-batch"></a>
 
@@ -2998,6 +2998,16 @@ iPhone 16 Pro 的 iOS 18.1 Release 模拟器通过原生 XCTest **4／4**。逐�
 
 用 `python3 -B native/tests/verify_apple_multilingual.py --files-import-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 复验。测试核对选择器选中状态，应用仍在运行时检查十二份书目均落盘，再逐本核对入库字节和每份样书的书目数量。
 
+
+<a id="apple-empty-download"></a>
+
+### SRC-02 iOS／iPadOS 空下载与重试（2026-12-10）
+
+旧版在 iPhone 16 Pro 的 iOS 18.1 Release 上把无正文的 HTTP 200 和 HTTP 204 标为已下载并允许预览，旧索引中已下载和中断中的空文件也会恢复为已下载。两项回归用例在旧版均失败。修复后空响应进入失败状态，未发布空书。重试取得有效 EPUB 后可预览，文件字节与原件一致。重启会把旧的空下载记录恢复为失败并提供重试入口。
+
+iPhone 与 iPad 的 18.1 Release 模拟器各通过 22 项书源和下载队列 XCTest，包含两项新增的确定性空下载用例及本地 HTTP 故障书源用例。手机用例全部通过后，双设备命令停在 Xcode 的收尾阶段。使用同一构建单独运行的 iPad 命令以 0 退出。
+
+更新后的 arm64 IPA SHA-256 为 `cdbae122daac24ca8a7b67045e68d58b69883eb9752a71d725ee7849902bc46d`，应用 ZIP 为 `a709e375838d39d94fba406767ca28413100cd634b0f5528342fe3347be6f34a`。两份归档逐一校验主应用与分享扩展的 18 个文件、10 种文档类型和三语资源，最低 iOS 18.0。
 
 ### SYS-01a Android 预览恢复提示语言（2026-12-09）
 
