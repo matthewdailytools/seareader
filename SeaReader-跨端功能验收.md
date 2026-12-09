@@ -45,7 +45,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
-| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | Release 便携包，源码 `ab386de4`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48310993768/job/148327798303) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
+| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | Release 便携包，源码 `0555d202`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48348450268/job/148461987393) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 实测](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 书架构建 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPad 实测](#ipad-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
@@ -58,6 +58,8 @@ Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两�
 Windows 阅读窗口现在用已初始化的 HWND 注册原生滚轮钩子，覆盖先创建窗口句柄、后显示界面的顺序。源码 `ab9c9351` 在 Windows Server 2025 两次实测通过原读窗 HWND 向「更多」菜单转发滚轮，菜单保持打开，书名、纸面与两侧原文位置保持。两轮完整冒烟均在独立的首页宽窗书架布局探针超时。包含修复的便携包 `d38ee8366af38871d5f739917b76cd2450dbbdd1b7afd74c39c6b15a89971b7c` 的十二份多语言样书和临时目录清理通过。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48309208249/job/148324311701) · [多语言通过记录](https://github.com/matthewdailytools/seareader/actions/runs/48310993768/job/148327798303)
 
 Windows `53bcf79b` 的完整原生桌面冒烟通过。托管桌面在 100% DPI 下默认限制窗口跟踪宽度为 1044 px，测试通过真实 HWND 将首页设为 1280 DIP，测得书架宽 1008 DIP，三套外观和三列断言通过。两组宽屏续读场景都测得窗口 1280 DIP、续读列表 702 DIP。阅读首屏相关的 20 个探针均以 0 退出。便携包 SHA-256 为 `f3fe50cc766f93691ef621abadb9e75d388e47ccbda6a633f2784bb7fdd82d9b`。[Windows 完整冒烟通过记录](https://github.com/matthewdailytools/seareader/actions/runs/48327591538/job/148386852562)
+
+Windows `0555d202` 的 PDF 交换专项导入 Android 实际导出的琥珀、薄荷、淡紫和下划线标注。每份重复导入后保留一条标注，打开原 PDF 后两处区域的绘制和命中均通过，再导出核对五个关键字段。第一轮把 PDF 与流式阅读验证合在同一进程时，断言通过后进程异常退出。分开运行后，PDF 四组与多语言十二份均通过，两组退出码为 0，临时目录清理通过。便携包 SHA-256 为 `c6c270f00a5c53aec771492881674640956f045802c3dbfa8a3a8402fc805d1e`。[首次联合运行](https://github.com/matthewdailytools/seareader/actions/runs/48347317815/job/148457886274) · [隔离复验](https://github.com/matthewdailytools/seareader/actions/runs/48348450268/job/148461987393)
 
 macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_64 各通过 162 项冒烟检查，确认两轮临时目录均已清除。[macOS 清理复验](native/macos/验收/0.1.5/对照与实测.md#复测)
 
