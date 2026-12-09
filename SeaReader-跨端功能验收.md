@@ -2860,7 +2860,9 @@ iOS 26.4 的 iPhone 16 Pro Release 在标准和最大辅助字号下各通过一
 
 最初测试用固定空白坐标关闭菜单，最大辅助字号下未能可靠关闭。复跑改用菜单打开原生编辑页并点取消。Release 模拟器可执行文件 SHA-256 为 `0b3584b1032da1c7bdb405c6306ae669b769bbfffe733197642130d3cc7e1823`，十二份样书入库均核对哈希。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only`。临时模拟器、样书和测试构建已清理。
 
-### SYS-01 最终 Android AAB 的 16 KB 分包安装（2026-12-09）
+<a id="android-final-aab16k"></a>
+
+### SYS-01／FMT-01／FMT-02 最终 Android AAB 的 16 KB 分包安装与续读（2026-12-09）
 
 AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Android 15 Pixel 6 隔离模拟器分包安装，设备报告运行时页大小为 16,384 字节。使用本机 Gradle 缓存的 bundletool 1.17.2 和临时测试密钥提取基础、ARM64、xxhdpi 三个分包。三份均通过 Build Tools 35.0.0 的 `zipalign -c -P 16 4`，安装后从设备读回的 SHA-256 与生成文件逐一一致。
 
@@ -2874,7 +2876,9 @@ AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Andro
 
 首次用同一次分包安装执行六语种冷启动续读，前九份通过，其中繁体 Big5 TXT 恢复第 14／14 页和末段。第十份日文竖排 EPUB 经页码入口跳到第 14／14 页，辅助功能树读到页码和第二章，45 秒内未读到预期末段原文。读屏节点检查未通过，剩余两份阿拉伯文样书未执行。该轮没有保留同一时刻的截图，暂无法判定正文显示与节点缺失的关系。临时 SDK、模拟器、拆分包和签名已清理。
 
-同一 AAB 在新的 16 KB Pixel 6 隔离模拟器完成专项复测。日文 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 共 4／4，经系统文件选择器导入并跳到末页，确认原文后终止进程、移走导入原件，从书库重开时恢复同一末页及末段。日文竖排 EPUB 恢复第 14／14 页，阿拉伯文 TXT 与 EPUB 分别恢复第 17／17 页和第 14／14 页。日文 EPUB 过程中一次 UIAutomator 返回空根节点，后续抓取读到正文。本轮未复现上次末页缺失，按原十二份顺序的完整复测仍在进行。专项模拟器、拆分包与签名已清理。
+同一 AAB 在新的 16 KB Pixel 6 隔离模拟器完成专项复测。日文 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 共 4／4，经系统文件选择器导入并跳到末页，确认原文后终止进程、移走导入原件，从书库重开时恢复同一末页及末段。日文竖排 EPUB 恢复第 14／14 页，阿拉伯文 TXT 与 EPUB 分别恢复第 17／17 页和第 14／14 页。日文 EPUB 过程中一次 UIAutomator 返回空根节点，后续抓取读到正文。专项模拟器、拆分包与签名已清理。
+
+原顺序完整复跑 **12／12 通过**，六语种 TXT／EPUB 逐本核对系统导入、末段、结束进程、删除导入原件及冷启动续读。繁体 Big5 TXT 与日文竖排 EPUB 恢复第 14／14 页，阿拉伯文 RTL TXT 恢复第 17／17 页，RTL EPUB 恢复第 14／14 页。日文 EPUB 测试时有三次 UIAutomator 空根节点，随后读回末段，首轮持续缺失本次未复现，问题原因仍未确认。完整复跑的 16 KB SDK 副本、模拟器、拆分包、签名和样书均已清理。
 
 <a id="iphone-final-multilingual"></a>
 
