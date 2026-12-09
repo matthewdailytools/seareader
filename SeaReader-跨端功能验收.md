@@ -2908,6 +2908,8 @@ Release 模拟器可执行文件 SHA-256 为 `57db4c8fb32ef8e5e56fae9b170475f38f
 
 Android 原生书架列表新增可见的单书操作按钮，使用 48×48 dp 操作区和中、英、日书名标签。在相同手机和平板配置、标准及 200% 字号下，均点按该按钮对同一本书加入及移出收藏，再用长按验证同一菜单仍可打开。切回封面后核对原首排及位置，**4／4**。三套外观复验 **12／12**。候选 APK 和 AAB 位于本地 `release/android/d5ca15e41c5d-4398d828cb3e/`，分别为 SHA-256 `d5ca15e41c5dafa476230f16c1ebc6c7bede16c2c5b022b643ae8ef5baaedbc0` 和 `4398d828cb3e2205b6fc05b1fda44fbe4f50fd5dc514de9a96b7b38e36703aa2`。Release lint 和包校验通过，分包安装验收仍跟踪实际构建哈希。
 
+同一列表按钮候选 APK 在 Android 15 Pixel 6 原生仪器回归 **12／12**。繁体 Big5 往返编码仍保持原文偏移，日文竖排及阿拉伯文 RTL 通过翻页、跳到末页、搜索返回和旋转后原文高亮。临时测试产物已清理。
+
 <a id="android-final-aab16k"></a>
 
 ### SYS-01／FMT-01／FMT-02 最终 Android AAB 的 16 KB 分包安装与续读（2026-12-09）
