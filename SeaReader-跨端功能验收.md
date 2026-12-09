@@ -64,7 +64,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 候选与哈希](#iphone-final-multilingual) · [Android 候选与分包哈希](#android-final-aab16k)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 设备包记录](#apple-final-device-candidates) · [Android APK 实测](#android-final-apk-api26) · [Android AAB 实测](#android-final-aab16k)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
@@ -2847,6 +2847,8 @@ Release 可执行文件 SHA-256 为 `f20f7b40a7235b19f2aa8b7df344004f335f1eb2546
 
 新增 `tablet35` 测试配置，可用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --talkback-theme-only --apk <当前未签名 APK>` 复跑。这个用例覆盖全屏系统主题切换，另有独立的系统分屏验收。临时模拟器、样书和签名已清理。
 
+<a id="apple-final-device-candidates"></a>
+
 ### VIS-01／LIB-02 iPhone 书架显示单书操作入口（2026-12-09）
 
 iPhone 的原生书卡右上角新增可见的更多按钮，菜单复用现有单书操作，仍可长按书卡打开。封面上的合成书名移至底部，避免挡住操作图标。标准字号的暖纸和墨色书架各三列、清透两列，最大辅助字号三套均两列。保留[标准暖纸](native/ios/验收/2026-12-09/iphone-ios-26-4-standard-warm-paper-menu.jpg)和[最大辅助字号墨色](native/ios/验收/2026-12-09/iphone-ios-26-4-large-ink-dark-menu.jpg)两张代表图。
@@ -2934,3 +2936,9 @@ Android 14 Pixel Tablet 隔离模拟器运行 APK `8ef09f44dba4b3cef75931d9b4f7e
 iPadOS 26.4 的 iPad Pro 11 英寸 M4 与 iPhone 使用同一模拟器 Release，可执行文件 SHA-256 为 `9c08e9e31d5a36d18a5f1a8864613045f15638a17eda0f7b5907feb8ac3374f2`。系统文件入口导入十二份样书后逐本核对 SHA-256。标准及最大辅助字号下的三套外观共 6／6，核对格式筛选、书卡操作和取消系统导入。双页阅读阶段 12／12，覆盖开篇、第二章目录跳转与原位返回，末段和终止进程后从书库恢复同一页。
 
 繁体 Big5 TXT 与阿拉伯文 RTL TXT 均恢复第 9–10／10 页，日文竖排 EPUB 与阿拉伯文 RTL EPUB 均恢复第 7–8／8 页，日文样本另核对原书第 23 页。日语界面的 TXT、EPUB 实际选字高亮各通过保存、重开、删除和再次重开，共 2／2。双设备完整入口以状态 0 退出，临时模拟器、构建、结果包和样书均已清理。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。正式签名安装和实体设备验收仍待完成。
+
+### FMT-02／RD-02 iPhone 当前构建的翻页方向与选区（2026-12-09）
+
+iOS 26.4 iPhone 16 Pro 隔离模拟器的 Release 可执行文件 SHA-256 为 `78f66136500952d225b23b830b5e2e57790fea931c3037b89130da1c4406fe19`。经系统文件入口导入七份样书，逐本核对入库哈希。日文竖排 EPUB、阿拉伯文 RTL EPUB 与横排英文 TXT 等共 7／7 通过页缘前进、返回及选区关闭后翻页。日文右起竖排和阿拉伯文 EPUB 都从第 1 页左缘前进到第 2 页，再从右缘返回原文。
+
+两份日文横竖混排 EPUB 还分别验证第一章的读向，以及第二章按当前写作方向做系统滑动前进、反向返回。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direction-only`。同轮 iPad 专项另外记录。
