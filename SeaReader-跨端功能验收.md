@@ -3359,3 +3359,11 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 iOS／iPadOS 18.1 隔离模拟器使
 iPad 用等待实际窗口尺寸和工具出现的用例单独复跑，Release 可执行文件 `d4c834d1253bbcd4dcbb90b189bae411a7d0a2bd8b97199f0e0da7aa9460f40a`，相同旋转与目录操作以 0 退出。临时构建、样书和隔离模拟器均已清理。
 
 用 `native/ios/build-ios.sh` 重建 0.1.0（1）。主应用、分享扩展均为 arm64，最低 iOS 18.0。未签名 IPA SHA-256 为 `58d95ab1ef4018e7d410fa994b5f573d376e185067850de3c18fc5132db0a3f8`，应用 ZIP 为 `e68e3d3438bde8e2f07fb00f57dd8720335717761fb7ab73f470f6c358f6e808`。两份归档通过压缩完整性检查，18 个文件逐项一致，并核对 10 种文档类型与三套本地化。
+
+### LIB-01 iPhone 与 iPad 书库原生文档拖放（2026-12-10）
+
+旧版书库拖放接收列表未覆盖所有应用注册的文档类型。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 iOS／iPadOS 18.1 原生 XCTest 都复现了仅声明 DOCX、ODT 或 FB2 类型的提供项未被书库接受。修订版从主应用的文档声明读取拖放类型，交给原有复制、去重和入库流程。
+
+两端同一组原生测试各通过 4 项，合计 **8／8**。相应测试从仅声明文档类型的系统项目提供器导入 DOCX、ODT、FB2、CBZ 和 AZW4，重新打开书库后逐字节核对原件，并检查 PNG 和阅读数据 JSON 的拖放类型协商。
+
+另外，在临时 Release 测试构建中，从同窗口的原生测试拖动源真实拖入书库。旧版 iPhone 先成功拖入 PDF，随后同一操作未能导入 ODT。修订版 iPhone 和 iPad 均成功拖入 PDF 和 ODT，入库原件哈希一致，合计 **2／2**，命令退出码为 0。对应模拟器可执行文件 SHA-256 为 `c4a7289cdcb7d0d450f62b5de24d4909be2c64692072fdfa6b76782c8c5e91ed`。旧版 iPad 的手势对照在模拟器启动时失败，两端的旧版文档协商结果见原生 XCTest。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --shelf-drop-only`。临时拖动源、样书、构建和隔离模拟器均已清理。

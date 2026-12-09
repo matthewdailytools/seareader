@@ -937,7 +937,7 @@ private struct MobileShelf: View {
                             .accessibilityHidden(true)
                     }
                 }
-                .onDrop(of: [.fileURL, .pdf, .epub, .plainText, .html, .zip], isTargeted: $shelfDropTargeted) { providers in
+                .onDrop(of: MobileLibrary.dropContentTypes, isTargeted: $shelfDropTargeted) { providers in
                     guard !working else { return false }
                     working = library.startDropImport(providers) { working = false }
                     return working

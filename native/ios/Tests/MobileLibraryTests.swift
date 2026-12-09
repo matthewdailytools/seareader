@@ -352,6 +352,48 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertTrue(try ShareInbox.batches(in: inbox).isEmpty)
     }
 
+    func testShelfNegotiatesTypedOnlyDocumentsAndKeepsTheirOriginalBytes() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let cases: [(format: ReaderFormat, identifier: String)] = [
+            (.docx, "org.openxmlformats.wordprocessingml.document"),
+            (.odt, "org.oasis-open.opendocument.text"),
+            (.fb2, "com.matthewdailytools.seareader.fictionbook"),
+            (.cbz, "com.matthewdailytools.seareader.comic-zip"),
+            (.azw4, "com.matthewdailytools.seareader.kindle-book")
+        ]
+        let providers = cases.map { format, identifier in
+            let source = fixtures.appendingPathComponent("harbor-notes.\(format.rawValue.lowercased())")
+            let provider = NSItemProvider()
+            provider.registerFileRepresentation(forTypeIdentifier: identifier, fileOptions: [], visibility: .all) { complete in
+                complete(source, false, nil)
+                return nil
+            }
+            XCTAssertEqual(provider.registeredTypeIdentifiers, [identifier])
+            XCTAssertFalse(provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier))
+            XCTAssertTrue(MobileLibrary.dropContentTypes.contains { provider.hasItemConformingToTypeIdentifier($0.identifier) },
+                          "Bookshelf does not accept a typed-only \(format.rawValue) drop")
+            return provider
+        }
+        XCTAssertFalse(MobileLibrary.dropContentTypes.contains { UTType.png.conforms(to: $0) })
+        XCTAssertFalse(MobileLibrary.dropContentTypes.contains { UTType.json.conforms(to: $0) })
+        let library = MobileLibrary(directory: root)
+        await withCheckedContinuation { (completion: CheckedContinuation<Void, Never>) in
+            if !library.startDropImport(providers, onCompletion: { completion.resume() }) {
+                XCTFail("Library could not start importing supported representations")
+                completion.resume()
+            }
+        }
+        XCTAssertNil(library.error)
+        let reopened = MobileLibrary(directory: root)
+        XCTAssertEqual(Set(reopened.books.map(\.format)), Set(cases.map(\.format)))
+        for item in reopened.books {
+            let source = fixtures.appendingPathComponent("harbor-notes.\(item.format.rawValue.lowercased())")
+            XCTAssertEqual(try Data(contentsOf: reopened.url(for: item)), try Data(contentsOf: source))
+        }
+    }
+
     func testSharedBookUsesAvailableTypedRepresentationAfterStaleFileURL() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

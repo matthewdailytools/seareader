@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import ImageIO
 import PDFKit
+import UniformTypeIdentifiers
 
 struct MobileMark: Codable, Hashable, Identifiable {
     let id: UUID
@@ -253,6 +254,12 @@ struct MobileCollection: Codable, Equatable, Identifiable {
 
 @MainActor
 final class MobileLibrary: ObservableObject {
+    static let dropContentTypes: [UTType] = {
+        let documents = Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]] ?? []
+        let identifiers = documents.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] }
+        return [.fileURL] + identifiers.compactMap { UTType($0) }
+    }()
+
     @Published private(set) var books: [MobileBook] = []
     @Published private(set) var collections: [MobileCollection] = []
     @Published private(set) var manualOrder: [String: [String]] = [:]

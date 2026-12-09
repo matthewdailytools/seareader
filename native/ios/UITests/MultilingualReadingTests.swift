@@ -956,6 +956,31 @@ final class MultilingualReadingTests: XCTestCase {
         print("APPLE_MULTILINGUAL_DIRECTORY_VIEWPORT_PASS selected=32 browsed=\(browsed) returned=1")
     }
 
+    func testDropsTypedBookRepresentationsIntoShelf() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
+        app.launch()
+        let shelf = app.buttons["书库"].firstMatch
+        XCTAssertTrue(shelf.waitForExistence(timeout: 12))
+        shelf.tap()
+
+        func drop(_ format: String) {
+            let source = app.descendants(matching: .any)["qa-shelf-drop-\(format)"].firstMatch
+            XCTAssertTrue(source.waitForExistence(timeout: 12), "Missing drag source for \(format)")
+            let start = source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let target = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.45))
+            start.press(forDuration: 0.75, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.4)
+            let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                       "Harbor Notes", format)).firstMatch
+            XCTAssertTrue(book.waitForExistence(timeout: 12), "Typed-only \(format) did not enter the native shelf")
+            print("APPLE_MULTILINGUAL_TYPED_DROP_PASS \(format)")
+        }
+
+        drop("PDF")
+        drop("ODT")
+    }
+
     func testReadingDisplayPreferenceSurvivesRelaunch() {
         continueAfterFailure = false
         let app = XCUIApplication()

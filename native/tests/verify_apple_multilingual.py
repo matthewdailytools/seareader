@@ -183,6 +183,72 @@ def directory_scroll_fixture(samples):
     return source
 
 
+def prepare_shelf_drop_sources(ios):
+    # Add the drag source to this disposable app only, beside the unchanged shelf drop target.
+    source = ios / "Sources" / "SeaReaderApp.swift"
+    code = source.read_text()
+    landmark = "            .navigationTitle(selectedSeries?.name ?? selectedCollection?.name ??"
+    if code.count(landmark) != 1:
+        raise RuntimeError("Could not locate the native shelf for the drag fixtures")
+    code = code.replace(landmark, "            .overlay(alignment: .bottomTrailing) { QAShelfDragSource() }\n" + landmark)
+    source.write_text(code)
+    (ios / "Sources" / "QAShelfDragSource.swift").write_text('''import SwiftUI
+
+struct QAShelfDragSource: View {
+    var body: some View {
+        HStack {
+            source("PDF", identifier: "com.adobe.pdf")
+            source("ODT", identifier: "org.oasis-open.opendocument.text")
+        }
+        .padding(12)
+    }
+
+    private func source(_ format: String, identifier: String) -> some View {
+        Text("Drag \\(format)")
+            .padding(10).background(.regularMaterial, in: Capsule())
+            .accessibilityIdentifier("qa-shelf-drop-\\(format)")
+            .onDrag {
+                let filename = "harbor-notes.\\(format.lowercased())"
+                let file = URL.documentsDirectory.appendingPathComponent("ShelfDropFixtures").appendingPathComponent(filename)
+                let provider = NSItemProvider()
+                provider.suggestedName = filename
+                provider.registerFileRepresentation(forTypeIdentifier: identifier, fileOptions: [], visibility: .all) { complete in
+                    complete(file, false, nil)
+                    return nil
+                }
+                return provider
+            }
+    }
+}
+''', encoding="utf-8")
+    generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
+    subprocess.run([sys.executable, "-B", str(generator), "--native-root", str(ios.parent)], check=True)
+    return [ios / "Tests/Fixtures" / f"harbor-notes.{extension}" for extension in ("pdf", "odt")]
+
+
+def prepare_shelf_drop_files(device, app, samples):
+    sim("install", device, str(app))
+    container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+    source = container / "Documents" / "ShelfDropFixtures"
+    source.mkdir(parents=True)
+    for sample in samples:
+        shutil.copy2(sample, source / sample.name)
+
+
+def verify_shelf_drop_bytes(device, label, samples):
+    container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
+    library = container / "Library/Application Support/SeaReader"
+    books = json.loads((library / "library.json").read_text())["books"]
+    originals = {hashlib.sha256(sample.read_bytes()).hexdigest(): sample for sample in samples}
+    if sorted(book["id"] for book in books) != sorted(originals):
+        raise RuntimeError(f"{label} did not retain exactly the two native drops")
+    for book in books:
+        sample = originals[book["id"]]
+        if (library / book["filename"]).read_bytes() != sample.read_bytes():
+            raise RuntimeError(f"{label} changed the bytes of {sample.name}")
+    print(f"{label} verified original bytes for both native drops", flush=True)
+
+
 def import_samples_from_files(device, label, app, test_plan, samples, work):
     sim("install", device, str(app))
     sim("install", device, str(work / "ExchangeFixtures.app"))
@@ -491,6 +557,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     shared_exchange = mode is not None and mode.startswith("shared-exchange")
     if shared_exchange:
         sim("install", device, str(app))
+    elif mode == "shelf-drop":
+        prepare_shelf_drop_files(device, app, samples)
     elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll"):
         prepare_shelf_fixtures(device, label, app, samples)
     else:
@@ -524,7 +592,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if mode == "directory-scroll":
+    if mode in ("directory-scroll", "shelf-drop"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -538,6 +606,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     for specialty, test in {
         "directory": "testPrintedDirectoryJumpsToBody",
         "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
+        "shelf-drop": "testDropsTypedBookRepresentationsIntoShelf",
         "big5": "testBig5ManualEncodingSurvivesColdReopen",
         "direction": "testReadingPageEdges",
         "study-cards": "testEPUBStudyCardsAcrossLayouts",
@@ -571,6 +640,11 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "shelf-drop":
+        if re.findall(r"^APPLE_MULTILINGUAL_TYPED_DROP_PASS (\w+)$", output, re.MULTILINE) != ["PDF", "ODT"]:
+            raise RuntimeError(f"{label} did not complete both native drag gestures")
+        verify_shelf_drop_bytes(device, label, samples)
+        return
     if mode == "directory-scroll":
         if "APPLE_MULTILINGUAL_DIRECTORY_VIEWPORT_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the native directory viewport checks")
@@ -801,6 +875,8 @@ def main():
                        help="Organize multiple books directly from the native shelf")
     modes.add_argument("--directory-scroll-only", dest="mode", action="store_const", const="directory-scroll",
                        help="Verify chapter selection and scroll context in the native reading directory")
+    modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
+                       help="Drag typed book attachments into the native shelf from disposable sources")
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
@@ -844,6 +920,8 @@ def main():
             samples = [fixtures / name for name in ("en.txt", "ko.txt", "zh-hans.txt")]
         if args.mode == "directory-scroll":
             samples = [directory_scroll_fixture(fixtures)]
+        if args.mode == "shelf-drop":
+            samples = prepare_shelf_drop_sources(ios)
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
         if args.mode == "large-txt-import":
