@@ -75,12 +75,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#mobile-device-candidates-current) · [Android 构建与校验](#android-shelf-batch-current)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reading-directory) · [Android 构建与校验](#android-shelf-batch-current)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `3c7024b04c96` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `1c9dfe9d221a` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `58d95ab1ef40` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `e68e3d3438bd` |
 | Android 直接安装候选 | `release/android/0ef11b2de9a6-d524dbbc1a28/SeaReader-Android-unsigned.apk` | `0ef11b2de9a6` |
 | Android 分发候选 | `release/android/0ef11b2de9a6-d524dbbc1a28/SeaReader-Android-unsigned.aab` | `d524dbbc1a28` |
 
@@ -3338,8 +3338,16 @@ Release APK `0ef11b2de9a6010a953c98821a201eb067cf5f51cd1c75e9056afc3f1a6cd1c7` �
 
 系列表头修订版 AAB `9d5a11e389d70496cdd5e07094026fdec9d75135278a417210850587c94b2f38` 另用 bundletool 1.17.2 安装到 Android 15 Pixel 6 ARM64 隔离模拟器，设备确认为真实 16,384 字节内存页。基础、ARM64 和 xxhdpi 三个分包的 16 KB ZIP 对齐与设备端 SHA-256 均校验通过。随后六语种流程中的 ADB 页码输入命令等待超过 30 秒，本轮完成分包安装校验，未完成冷启动样书验收。隔离 SDK、镜像、临时签名和设备已清理。
 
+批量书库修订版 AAB 中的 8 份本机动态库与上述分包实测候选逐字节相同。ARM64 和 x86_64 的 4 份本机库的 ELF 加载段均至少按 16 KB 对齐。
+
+<a id="apple-reading-directory"></a>
+
 ### RD-02／RD-03 iPhone 与 iPad 阅读目录滚动恢复（2026-12-10）
 
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 iOS／iPadOS 18.1 隔离模拟器使用同一份 52 章 TXT 样书。样书 SHA-256 为 `de04ac9285ab3b61844a2024ab8df526f7934b3e664e261c2357e9ff4b07514c`。改动前的 Release `db1423ca9059f1c5f27706f822a3a949ea972f3a3be4d5cfa01ded20a908f986` 两端均实际进入第 32 章并读到对应正文，重开目录后该章均不在可点击范围内。
 
 修订版以原生 SwiftUI 滚动容器恢复当前章节或最近浏览的目录条目。目录滑动和正文位置分别记录，目录内另有系统选中状态。Release `efbfb6c991b82c008f8f8ecc6693cafd838182273aebee3d5bf6e494c692d930` 在两端均通过当前章可见、手动浏览、关闭重开、正文位置和返回原位检查，**2／2**。iPhone 临时目录恢复手动浏览过的第 48 章。iPad 经横屏到竖屏切换恢复第 47 章。两端在目录浏览期间均保持第 32 章正文，返回原位后读回第 1 章。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --directory-scroll-only`。
+
+iPad 用等待实际窗口尺寸和工具出现的用例单独复跑，Release 可执行文件 `d4c834d1253bbcd4dcbb90b189bae411a7d0a2bd8b97199f0e0da7aa9460f40a`，相同旋转与目录操作以 0 退出。临时构建、样书和隔离模拟器均已清理。
+
+用 `native/ios/build-ios.sh` 重建 0.1.0（1）。主应用、分享扩展均为 arm64，最低 iOS 18.0。未签名 IPA SHA-256 为 `58d95ab1ef4018e7d410fa994b5f573d376e185067850de3c18fc5132db0a3f8`，应用 ZIP 为 `e68e3d3438bde8e2f07fb00f57dd8720335717761fb7ab73f470f6c358f6e808`。两份归档通过压缩完整性检查，18 个文件逐项一致，并核对 10 种文档类型与三套本地化。
