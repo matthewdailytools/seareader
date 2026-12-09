@@ -2888,6 +2888,10 @@ iOS 26.4 的 iPhone 16 Pro Release 在标准和最大辅助字号下各通过一
 
 最初测试用固定空白坐标关闭菜单，最大辅助字号下未能可靠关闭。复跑改用菜单打开原生编辑页并点取消。Release 模拟器可执行文件 SHA-256 为 `0b3584b1032da1c7bdb405c6306ae669b769bbfffe733197642130d3cc7e1823`，十二份样书入库均核对哈希。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only`。临时模拟器、样书和测试构建已清理。
 
+### RD-02／RD-03 当前 iPadOS 26.4 书架构建的系统分屏复验
+
+当前 Release 在 iPad Pro 11 英寸 M4 模拟器重新执行 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only`，可执行文件 SHA-256 为 `17019951a7309483b836217642aac109ade28f94f2628ea004255738f266c044`。经系统入口导入四份样书并核对 SHA-256。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT／EPUB 均通过 834→412→834 pt 的系统分屏，保留第二章原文位置。窄窗可打开临时目录，恢复全宽后停靠目录重新出现并仍选中同一章，**4／4**。临时模拟器、样书、构建和报告已清理。
+
 <a id="apple-shelf-list-menu-ipad"></a>
 
 ### VIS-01／LIB-02 iPhone 与 iPad 列表单书菜单（2026-12-09）
