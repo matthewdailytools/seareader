@@ -2627,3 +2627,9 @@ APK SHA-256 为 `0c4354fca5acb3ca48c512c136beb4b024e46256498cda1b1ece1b629e18cba
 使用 APK `0c4354fca5acb3ca48c512c136beb4b024e46256498cda1b1ece1b629e18cba2`，在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器各导入同一组六份中英韩 TXT／EPUB。两台设备在标准和 200% 字号下，共通过 12／12 组三套外观、首排卡片、触控区域及显示菜单核对。
 
 暖纸外观下，两台设备各在两种字号实际切换封面到列表，核对同一本书仍在首位且成为单列全宽书卡，再切回封面核对原首排和边界。从导入入口打开系统文件选择器，使用系统返回取消后再次核对同一批书卡和位置。组合共 4／4。平板 200% 字号的 850 dp 窄视口菜单和恢复全宽侧栏也通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --shelf-layout-only --apk <未签名APK>`。临时模拟器、签名和样书已清理。
+
+### RD-02／SYS-02 Android 从单体 APK 覆盖更新至 AAB 分包（2026-12-09）
+
+旧版使用 APK `0a8d878b137e5d76f90377d384e96bdbe6082c5813ad33fd0c0c075b74175b22`，更新至 AAB `28708fa6d62715cc85a8147ea91e60374555bf2c057995101d1859ffb84d9efc` 经 bundletool 1.17.2 生成的分包。旧 APK 与新分包使用同一临时测试密钥。先经系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL TXT，逐本核对开篇、跳转末页、强制停止进程并删除导入原件。保留书库覆盖安装后逐本从书库重开，验证新进程、仍位于末页及同一段可见原文。测试允许新版重新分页。
+
+Android 15 Pixel 6 隔离模拟器使用 16 KB 系统镜像，三份样书通过。复跑以 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --upgrade-from <旧 APK> --bundle <新 AAB> --bundletool <可执行文件>` 执行。
