@@ -110,10 +110,12 @@ jobs:
             "WINDOWS_EPUB_SOURCE_BASE64 $([Convert]::ToBase64String([IO.File]::ReadAllBytes($sample)))"
           } finally {
             Stop-Transcript
-            if (Get-ChildItem -LiteralPath $portableScratch -Force) {
+            $remaining = @(Get-ChildItem -LiteralPath $portableScratch -Force)
+            Remove-Item -LiteralPath $portableScratch -Recurse -Force
+            if ($remaining.Count) {
               throw 'Multilingual portable test left temporary data'
             }
-            Remove-Item -LiteralPath $portableScratch
+            Write-Output 'PASS multilingual portable test cleaned its scratch directory'
           }
       - uses: actions/upload-artifact@v6
         if: ${{ always() && startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-') }}
