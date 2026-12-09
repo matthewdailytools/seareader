@@ -75,12 +75,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reading-directory) · [Android 构建与校验](#android-shelf-batch-current)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-document-drop-candidate) · [Android 构建与校验](#android-shelf-batch-current)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `58d95ab1ef40` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `e68e3d3438bd` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `28428ca37f28` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `cf73d1d76cf3` |
 | Android 直接安装候选 | `release/android/0ef11b2de9a6-d524dbbc1a28/SeaReader-Android-unsigned.apk` | `0ef11b2de9a6` |
 | Android 分发候选 | `release/android/0ef11b2de9a6-d524dbbc1a28/SeaReader-Android-unsigned.aab` | `d524dbbc1a28` |
 
@@ -3362,6 +3362,8 @@ iPad 用等待实际窗口尺寸和工具出现的用例单独复跑，Release �
 
 用 `native/ios/build-ios.sh` 重建 0.1.0（1）。主应用、分享扩展均为 arm64，最低 iOS 18.0。未签名 IPA SHA-256 为 `58d95ab1ef4018e7d410fa994b5f573d376e185067850de3c18fc5132db0a3f8`，应用 ZIP 为 `e68e3d3438bde8e2f07fb00f57dd8720335717761fb7ab73f470f6c358f6e808`。两份归档通过压缩完整性检查，18 个文件逐项一致，并核对 10 种文档类型与三套本地化。
 
+<a id="apple-document-drop-candidate"></a>
+
 ### LIB-01 iPhone 与 iPad 书库原生文档拖放（2026-12-10）
 
 旧版书库拖放接收列表未覆盖所有应用注册的文档类型。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 iOS／iPadOS 18.1 原生 XCTest 都复现了仅声明 DOCX、ODT 或 FB2 类型的提供项未被书库接受。修订版从主应用的文档声明读取拖放类型，交给原有复制、去重和入库流程。
@@ -3369,6 +3371,8 @@ iPad 用等待实际窗口尺寸和工具出现的用例单独复跑，Release �
 两端同一组原生测试各通过 4 项，合计 **8／8**。相应测试从仅声明文档类型的系统项目提供器导入 DOCX、ODT、FB2、CBZ 和 AZW4，重新打开书库后逐字节核对原件，并检查 PNG 和阅读数据 JSON 的拖放类型协商。
 
 另外，在临时 Release 测试构建中，从同窗口的原生测试拖动源真实拖入书库。旧版 iPhone 先成功拖入 PDF，随后同一操作未能导入 ODT。修订版 iPhone 和 iPad 均成功拖入 PDF 和 ODT，入库原件哈希一致，合计 **2／2**，命令退出码为 0。对应模拟器可执行文件 SHA-256 为 `c4a7289cdcb7d0d450f62b5de24d4909be2c64692072fdfa6b76782c8c5e91ed`。旧版 iPad 的手势对照在模拟器启动时失败，两端的旧版文档协商结果见原生 XCTest。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --shelf-drop-only`。临时拖动源、样书、构建和隔离模拟器均已清理。
+
+用 `native/ios/build-ios.sh` 生成 0.1.0（1）设备候选。主应用和分享扩展为 arm64，最低 iOS 18.0。未签名 IPA SHA-256 为 `28428ca37f2888bf760fbab407f8160866ba7163205af871f8808a0de85b5582`，应用 ZIP 为 `cf73d1d76cf31df6ac3387d2394286d5b495f430426fdd6b5b3bfa5ca35e4f8d`。两份归档各有 18 个对应文件，压缩校验通过，覆盖 10 种文档类型和三套本地化。
 
 ### SRC-01 Android OPDS 目录返回时恢复入口焦点（2026-12-10）
 
