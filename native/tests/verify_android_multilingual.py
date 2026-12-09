@@ -29,6 +29,7 @@ RUNNER = f"{APP}.test/{APP}.LibraryTestRunner"
 PROFILES = {
     "phone": ("pixel_6", "android-35", "google_apis"),
     "tablet": ("pixel_tablet", "android-34", "default"),
+    "tablet35": ("pixel_tablet", "android-35", "google_apis"),
     "api26": ("pixel_2", "android-26", "google_apis"),
     "phone16k": ("pixel_6", "android-35", "google_apis_ps16k"),
 }
@@ -1351,6 +1352,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
                    talkback_text_focus_only=False, shelf_layout_assets=None, shelf_evidence=None):
     device, version, _ = PROFILES[key]
+    tablet = device == "pixel_tablet"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
     avdmanager = sdk / "cmdline-tools/latest/bin/avdmanager"
     run(str(avdmanager), "create", "avd", "--name", name, "--device", device,
@@ -1390,7 +1392,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 verify_translation_models(adb)
                 return
             if shelf_layout_assets is not None:
-                verify_shelf_layout(adb, shelf_layout_assets, tablet=key == "tablet", evidence=shelf_evidence)
+                verify_shelf_layout(adb, shelf_layout_assets, tablet=tablet, evidence=shelf_evidence)
                 return
             if catalog_assets is not None:
                 verify_catalog_downloads(adb, work, catalog_assets)
@@ -1493,7 +1495,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 verify_cold_reopen(adb, cold_assets, large_text=large_text, install_replacement=install_replacement)
                 return
             if study_assets is not None:
-                verify_study_cards(adb, study_assets, choose_single_page=key == "tablet")
+                verify_study_cards(adb, study_assets, choose_single_page=tablet)
                 return
             if cross_page_directory is not None:
                 options = ["-e", "cross_page_txt_exchange", "true"]
@@ -1540,7 +1542,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             mode = "horizontal-selection" if horizontal_selection else "direction" if direction_only else "all"
             options = ["-e", "multilingual_reader_mode", mode, "-e", "multilingual_trace_swipe", "true"]
-            if direction_only and key == "tablet":
+            if direction_only and tablet:
                 options.extend(["-e", "multilingual_mixed_facing", "true"])
             output = instrument(adb, *options)
             filenames = re.findall(r"^PASS: (\S+\.(?:txt|epub)) ", output, re.MULTILINE)
@@ -1560,9 +1562,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 selection = re.findall(r"^PASS: (\S+) .*selection dismissed before page turn$", output, re.MULTILINE)
                 if sorted(selection) != sorted({name for name in samples if not name.startswith("ja-mixed-")}):
                     raise RuntimeError(f"{key} did not pass selection dismissal on both samples")
-                if direction_only and output.count("chapter direction matched both page edges and opposing swipes") != (4 if key == "tablet" else 2):
+                if direction_only and output.count("chapter direction matched both page edges and opposing swipes") != (4 if tablet else 2):
                     raise RuntimeError(f"{key} did not follow the implicit vertical chapter direction")
-            if key == "tablet" and mode == "all":
+            if tablet and mode == "all":
                 output = instrument(adb, "-e", "fixed_authored_spreads_only", "true")
                 if "PASS: authored RTL cover" not in output:
                     raise RuntimeError("Tablet did not pass the fixed-layout RTL spread test")
@@ -1653,13 +1655,13 @@ def main():
     parser.add_argument("--cross-page-txt-return", type=Path, help="Verify a TXT annotation re-exported by iOS")
     parser.add_argument("--kindlegen-fixture-port", type=int, help="Host port serving the pinned sample-multimedia.mobi")
     args = parser.parse_args()
-    if args.shelf_evidence_dir is not None and (not args.shelf_layout_only or args.device not in ("phone", "tablet", "both")):
+    if args.shelf_evidence_dir is not None and (not args.shelf_layout_only or args.device not in ("phone", "tablet", "tablet35", "both")):
         parser.error("--shelf-evidence-dir requires --shelf-layout-only and a phone or tablet profile")
     if args.bundle and shutil.which(args.bundletool) is None:
         parser.error(f"--bundle requires bundletool; cannot run {args.bundletool!r}. "
                      "Add it to PATH or pass an executable with --bundletool.")
-    if args.system_split_only and args.device not in ("both", "tablet"):
-        parser.error("--system-split-only requires the tablet profile")
+    if args.system_split_only and args.device not in ("both", "tablet", "tablet35"):
+        parser.error("--system-split-only requires a tablet profile")
     if args.wifi_download_policy and (not args.native_only or args.download_fixture_port is None
                                       or args.device == "api26"):
         parser.error("--wifi-download-policy requires --native-only, --download-fixture-port and an Android 14/15 profile")
@@ -1683,7 +1685,7 @@ def main():
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk).expanduser().resolve()
     selection = ("phone", "tablet") if args.device == "both" else [args.device]
-    if args.system_split_only:
+    if args.system_split_only and args.device == "both":
         selection = ["tablet"]
 
     for device in selection:
