@@ -1871,7 +1871,10 @@ def main():
         work = Path(scratch).resolve()
         avds = work / "avd"
         avds.mkdir()
-        env = dict(os.environ, ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk), ANDROID_AVD_HOME=str(avds))
+        emulator_home = work / "emulator-home"
+        emulator_home.mkdir()
+        env = dict(os.environ, ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk),
+                   ANDROID_AVD_HOME=str(avds), ANDROID_EMULATOR_HOME=str(emulator_home))
         android, samples = prepare_project(work, direction_variants=args.direction_only)
         if len(samples) != (16 if args.direction_only else 12):
             raise RuntimeError("Unexpected number of multilingual sample files")
