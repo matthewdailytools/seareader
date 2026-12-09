@@ -373,8 +373,8 @@ class AndroidUI:
         # Select the whole file row, rather than tapping a nested title beside the preview control.
         self.tap(self.wait_for_match(file_item))
 
-        # Old DocumentsUI may display the target before its list handles the first tap.
-        # Wait for the current screen before tapping again, with no action after returning to SeaReader.
+        # The picker can report the row before its window accepts the tap.
+        # Refresh the tree before each retry and stop as soon as SeaReader returns.
         def after_tap(nodes):
             if any(node.get("package") == APP for node in nodes):
                 return False, None
@@ -382,10 +382,12 @@ class AndroidUI:
             if row is not None:
                 return True, row
 
-        retry, row = self.wait_for_match(after_tap)
-        if retry:
+        for _ in range(3):
+            retry, row = self.wait_for_match(after_tap)
+            if not retry:
+                return
             self.tap(row)
-            self.wait_for(lambda node: node.get("package") == APP)
+        self.wait_for(lambda node: node.get("package") == APP)
 
     def open_book(self, title, kind):
         book = self.wait_for(lambda node: node.get("package") == APP and any(

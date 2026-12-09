@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 实测](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 书架构建 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPad 实测](#ipad-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6 原生 Release 模拟器 | 后台开书修订 APK 通过十二份样书的系统文件导入、冷启动续读及后台开书取消。书架位置修复版 AAB 通过 16 KB 分包冷启动续读 12／12。当前 APK 通过 OPDS 刷新视口验证。 | 多语言 APK `60625f8c…`，16 KB 多语言 AAB `78246069…`，OPDS APK `b10c8fe4…`。[多语言 APK 实测](#android-pending-reader-back) · [16 KB 分包详情](#android-viewport-aab16k) · [OPDS 回归](#android-catalog-refresh-position) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
+| Android 15 Pixel 6 原生 Release 模拟器 | 当前 AAB 在 16 KB 运行时分包安装后通过系统文件导入及冷启动续读 12／12。当前 APK 通过 OPDS 刷新视口验证。后台开书修订 APK 另通过十二份样书及后台开书取消。 | 当前 AAB `ac9ae9d2…` 与 APK `b10c8fe4…`。[当前 16 KB 实测](#android-opds-aab16k) · [OPDS 回归](#android-catalog-refresh-position) · [后台开书回归](#android-pending-reader-back) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -3065,6 +3065,20 @@ Android 14 Pixel Tablet 用同一修复版 APK 经系统「文件」导入 12 �
 从 `0887b969` 的生产源码重建未签名 APK 和 AAB，Release Lint 通过。发布 APK 与专项实测 APK 的 SHA-256 一致。发布 AAB 的 SHA-256 为 `18e9bf6f55b152219a0d98a71e759f3442650f305a274879ac4c0e454b92f9ca`。
 
 在独立 Android 15 Pixel 6 模拟器安装 `60625f8c…` 的同一发布 APK，经系统「文件」逐本导入六语种 TXT／EPUB，核对正文、跳至末页、结束进程、删除原件后重新从书库打开，十二份均恢复原末页和末段，**12／12**。繁体 Big5 TXT 和日文竖排 EPUB 均恢复第 14／14 页，阿拉伯文 RTL TXT 和 EPUB 分别恢复第 17／17 页与第 14／14 页。复跑用 `--device phone --cold-only --apk <未签名 APK>`，分包验收记录对应上一版 AAB。
+
+<a id="android-opds-aab16k"></a>
+
+### FMT-01／FMT-02 当前 Android 分发包 16 KB 冷启动续读（2026-12-10）
+
+当前 AAB `ac9ae9d22ea7acebf0c214b9a4cd118cefc14ee2fff71af79fb1be5b2c1816b8` 由 bundletool 1.17.2 分包后安装到 Android 15 ARM64 Pixel 6 隔离模拟器，实际内存页为 16,384 字节。三份测试签名包均通过 16 KB ZIP 对齐，设备端 SHA-256 与本机逐一匹配。
+
+| 分包 | 设备端 SHA-256 |
+| --- | --- |
+| `base-master_2.apk` | `1f48446a53d9179b6a0dd14563a3a3781729e74d2512155b5c1db578326a934a` |
+| `base-arm64_v8a.apk` | `18a56fbe9a6c91034a92bbc6b4348d71565633a963a5f41d3a512dcbbe979900` |
+| `base-xxhdpi.apk` | `ae72209acbb2e4b62df5f1e3db8f83d4e4b0171e2dd237e434c78e4771254ed1` |
+
+上一候选 `18e9bf6f…` 已完成同一运行时的分包安装，但脚本曾停在首份样书的系统文件选择页。验收入口现在重新读取选择器并重试可见的同一文件行，应用重获前台即停止点击。用当前分发包完整跑通十二份六语种样书，**12／12**。逐本检查开篇、跳至末页、强制停止进程、删除导入原件，再从书库核对原末页与末段。繁体 Big5 TXT 和日文竖排 EPUB 均为 14／14 页，阿拉伯文 RTL TXT 和 EPUB 分别为 17／17 与 14／14 页。命令以 0 退出。使用 `--device phone16k --cold-only --bundle <AAB> --bundletool <可执行文件>` 可复跑。
 
 <a id="android-viewport-aab16k"></a>
 
