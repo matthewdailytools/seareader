@@ -261,6 +261,8 @@ class LibraryTestRunner : Instrumentation() {
                 when (multilingual) {
                     "probe-big5" -> probeMultilingualBig5()
                     "pdf-outline-position" -> verifyPdfOutlinePositions()
+                    "vertical-dock-early", "vertical-dock-late", "vertical-dock-continuous" ->
+                        probeVerticalDockAccessibility(multilingual.substringAfterLast('-'))
                     "theme-accessibility" -> verifyMultilingualThemeAccessibility()
                     "talkback-theme" -> verifyMultilingualThemeAccessibility(talkBack = true)
                     "talkback-text-focus" -> verifyMultilingualThemeAccessibility(talkBack = true, restoreTextFocus = true)
@@ -1363,6 +1365,142 @@ class LibraryTestRunner : Instrumentation() {
             }
         }
         return "PASS: TalkBack focused and activated both shelf actions with matching favorite records"
+    }
+
+    private fun probeVerticalDockAccessibility(phase: String): String {
+        check(Build.VERSION.SDK_INT >= 34) { "The vertical dock diagnostic needs Android 14 or later" }
+        data class Leaf(val view: android.webkit.WebView, val bounds: Rect, val source: String)
+        fun report(values: JSONObject) {
+            sendStatus(1, Bundle().apply { putString("stream", "\nVERTICAL_DOCK_AX_DIAGNOSTIC $values\n") })
+        }
+        fun readyLeaves(activity: Activity, previous: List<Leaf> = emptyList(), requireSpread: Boolean = false): List<Leaf> =
+            waitForReaderView(activity, "newly drawn vertical EPUB leaves") { view ->
+                if (view !== activity.findViewById<View>(android.R.id.content)) return@waitForReaderView null
+                val leaves = mutableListOf<Leaf>()
+                fun collect(child: View) {
+                    if (child is android.webkit.WebView && child.isShown && child.isAttachedToWindow &&
+                        previous.none { it.view === child }) {
+                        val source = child.url
+                        val bounds = Rect()
+                        if (source?.contains("/vertical-screen/") == true && child.getGlobalVisibleRect(bounds) &&
+                            child.javaClass.getMethod("getReadyForPageTurn").invoke(child) == true) {
+                            leaves.add(Leaf(child, bounds, source))
+                        }
+                    }
+                    if (child is ViewGroup) for (index in 0 until child.childCount) collect(child.getChildAt(index))
+                }
+                collect(view)
+                leaves.takeIf { it.size == 2 || (!requireSpread && it.size == 1) }
+            }
+        fun textNodes(node: AccessibilityNodeInfo?, local: Boolean): Int {
+            if (node == null || !node.isVisibleToUser) return 0
+            return (if (node.text.isNullOrBlank()) 0 else 1) +
+                (0 until node.childCount).sumOf { textNodes(if (local) node.getChild(it, 0) else node.getChild(it), local) }
+        }
+        fun systemTextNodes(root: AccessibilityNodeInfo?, leaf: Leaf): Int? {
+            if (root == null || !root.isVisibleToUser) return null
+            if (root.className == "android.webkit.WebView") {
+                val bounds = Rect().also(root::getBoundsInScreen)
+                if (kotlin.math.abs(bounds.left - leaf.bounds.left) <= 2 &&
+                    kotlin.math.abs(bounds.top - leaf.bounds.top) <= 2 &&
+                    kotlin.math.abs(bounds.right - leaf.bounds.right) <= 4 &&
+                    kotlin.math.abs(bounds.bottom - leaf.bounds.bottom) <= 6) {
+                    return textNodes(root, local = false)
+                }
+            }
+            return (0 until root.childCount).mapNotNull { systemTextNodes(root.getChild(it), leaf) }.maxOrNull()
+        }
+
+        val bytes = context.assets.open("multilingual/ja-vertical.epub").use { it.readBytes() }
+        var checked = 0
+        var emptySystem = 0
+        var emptyLocal = 0
+        var missingSystemHost = 0
+        var missingLocalHost = 0
+        withResumedTestBook("ja-vertical.epub", bytes, "OFF", ReaderLayout.FACING) { activity ->
+            val manager = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+            clickMultilingualControl(activity, R.string.reading_tools)
+            readyLeaves(activity, requireSpread = true)
+            clickMultilingualControl(activity, R.string.contents)
+            chooseVisibleReaderOption("第二章 夜の灯")
+            waitForReaderView(activity, "second chapter folio") { view ->
+                (view as? TextView)?.takeIf {
+                    it.text.contains("第二章 夜の灯") && it.text.contains("23")
+                }
+            }
+            val previous = readyLeaves(activity)
+            try {
+                if (phase != "continuous") {
+                    checkNotNull(getUiAutomation(android.app.UiAutomation.FLAG_DONT_USE_ACCESSIBILITY))
+                    val deadline = SystemClock.uptimeMillis() + 3000
+                    while (manager.isEnabled && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(25)
+                }
+                val serviceBeforeClose = manager.isEnabled
+                check(serviceBeforeClose == (phase == "continuous")) {
+                    "Unexpected accessibility service state before $phase attach"
+                }
+                clickMultilingualControl(activity, R.string.close_contents)
+                if (phase == "early") checkNotNull(getUiAutomation(0))
+                val current = readyLeaves(activity, previous, requireSpread = true)
+                if (phase == "late") checkNotNull(getUiAutomation(0))
+                // Sample the independent system tree before the first in-process connection.
+                val observations = listOf(0L, 350L, 500L).map { delay ->
+                    SystemClock.sleep(delay)
+                    val root = uiAutomation.rootInActiveWindow
+                    current.map { systemTextNodes(root, it) }
+                }
+                for ((index, leaf) in current.withIndex()) {
+                    val dom = java.util.concurrent.CompletableFuture<String>()
+                    var localCount: Int? = null
+                    var localChildren: Int? = null
+                    runOnMainSync {
+                        val provider = leaf.view.accessibilityNodeProvider
+                        val host = provider?.createAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeProvider.HOST_VIEW_ID)
+                        if (host != null) {
+                            localChildren = host.childCount
+                            host.setQueryFromAppProcessEnabled(leaf.view, true)
+                            try {
+                                localCount = textNodes(host, local = true)
+                            } finally {
+                                host.setQueryFromAppProcessEnabled(leaf.view, false)
+                            }
+                        }
+                        leaf.view.evaluateJavascript(
+                            "[document.readyState, document.visibilityState, document.body ? document.body.innerText.length : 0]"
+                        ) { dom.complete(it) }
+                    }
+                    val state = JSONArray(dom.get(5, TimeUnit.SECONDS))
+                    val characters = state.getInt(2)
+                    check(state.getString(0) == "complete" && state.getString(1) == "visible" && characters > 0) {
+                        "The measured document was not ready for $phase at ${leaf.source}: $state"
+                    }
+                    val systemCounts = observations.map { it[index] }
+                    val settledSystemCount = systemCounts.last()
+                    checked++
+                    if (settledSystemCount == null) missingSystemHost++
+                    if (settledSystemCount == 0) emptySystem++
+                    if (localCount == null) missingLocalHost++
+                    if (localCount == 0) emptyLocal++
+                    report(JSONObject().put("event", "leaf").put("attach", phase)
+                        .put("service_before_close", serviceBeforeClose)
+                        .put("source", leaf.source.substringAfterLast('/'))
+                        .put("bounds", leaf.bounds.toShortString()).put("dom_characters", characters)
+                        .put("system_text_nodes", JSONArray(systemCounts.map { it ?: JSONObject.NULL }))
+                        .put("local_host_children", localChildren ?: JSONObject.NULL)
+                        .put("local_text_nodes", localCount ?: JSONObject.NULL))
+                }
+            } finally {
+                getUiAutomation(0)
+            }
+        }
+        report(JSONObject().put("event", "summary").put("attach", phase).put("leaves", checked)
+            .put("webview_version", android.webkit.WebView.getCurrentWebViewPackage()?.versionName ?: JSONObject.NULL)
+            .put("empty_system", emptySystem).put("empty_local", emptyLocal)
+            .put("missing_system_hosts", missingSystemHost).put("missing_local_hosts", missingLocalHost))
+        check(checked == 2 && emptySystem + emptyLocal + missingSystemHost + missingLocalHost == 0) {
+            "Vertical dock diagnostic found missing text or hosts in the system or local WebView tree"
+        }
+        return "Vertical dock diagnostic observed accessible text in all $checked measured leaves"
     }
 
     private fun verifyMultilingualThemeAccessibility(talkBack: Boolean = false, restoreTextFocus: Boolean = false): String {

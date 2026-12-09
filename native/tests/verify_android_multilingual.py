@@ -1532,7 +1532,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False,
                    cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False,
-                   download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False):
+                   download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
+                   vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -1571,6 +1572,20 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if series_overview_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
+                return
+            if vertical_dock_accessibility_diagnostic:
+                # Direct WebView inspection keeps an accessibility connection in the app process.
+                # Start each attach case in a fresh instrumentation process.
+                failed_cases = []
+                for attach in ("early", "late", "continuous"):
+                    try:
+                        instrument(adb, "-e", "multilingual_reader_mode", f"vertical-dock-{attach}")
+                    except RuntimeError as error:
+                        if str(error) != "Android instrumentation failed":
+                            raise
+                        failed_cases.append(attach)
+                if failed_cases:
+                    raise RuntimeError(f"Vertical dock accessibility diagnostic failed in {', '.join(failed_cases)}")
                 return
             if shelf_batch_actions_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "shelf-batch-actions")
@@ -1845,6 +1860,8 @@ def main():
                        help="Verify live system appearance and independent reader paper with multilingual books")
     modes.add_argument("--theme-accessibility-only", action="store_true",
                        help="Verify the same theme transitions with a continuously connected Android accessibility client")
+    modes.add_argument("--vertical-dock-accessibility-diagnostic", action="store_true",
+                       help="Compare system and local WebView text nodes through Android 14/15 tablet dock changes")
     modes.add_argument("--large-text-only", action="store_true",
                        help="Verify all 12 system imports and cold reopens at 200%% font size")
     modes.add_argument("--large-txt-index-only", action="store_true",
@@ -1919,6 +1936,8 @@ def main():
                      "Add it to PATH or pass an executable with --bundletool.")
     if args.system_split_only and args.device not in ("both", "tablet", "tablet35"):
         parser.error("--system-split-only requires a tablet profile")
+    if args.vertical_dock_accessibility_diagnostic and args.device not in ("tablet", "tablet35"):
+        parser.error("--vertical-dock-accessibility-diagnostic requires --device tablet or tablet35")
     if args.wifi_download_policy and (not args.native_only or args.download_fixture_port is None
                                       or args.device == "api26"):
         parser.error("--wifi-download-policy requires --native-only, --download-fixture-port and an Android 14/15 profile")
@@ -2053,7 +2072,8 @@ def main():
                            catalog_refresh_position_only=args.catalog_refresh_position_only,
                            download_faults_only=args.download_faults_only,
                            series_overview_viewport_only=args.series_overview_viewport_only,
-                           shelf_batch_actions_only=args.shelf_batch_actions_only)
+                           shelf_batch_actions_only=args.shelf_batch_actions_only,
+                           vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 
 
 if __name__ == "__main__":

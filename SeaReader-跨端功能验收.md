@@ -3278,6 +3278,10 @@ Android 14 Pixel Tablet 隔离模拟器安装当前 Release APK `268fcb4687c4b8d
 
 补发系统子树事件、刷新网页无障碍属性、切换 WebView 可见性及等到画面提交后开放节点均未稳定恢复。另轮在实际失效的 WebView 上做两次单页重载试验，一次恢复 33 个原生文字节点，一次等待 6 秒仍为 0。修复仍待完成。本阶段记录的是正文节点，TalkBack 的焦点与播报需另行验证。隔离设备和临时试验改动随运行清理。
 
+可用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --vertical-dock-accessibility-diagnostic --apk <APK>` 复跑。诊断在三个独立进程测试早接入、晚接入和持续接入，每次关闭停靠目录后比对两页的系统树、WebView 自身节点和 DOM。每页输出 JSON。任一就绪页缺少系统或 WebView 正文节点时命令退出非零。Android 15 平板用 `--device tablet35`。
+
+同一 `e0147de…` APK 及仪器包在 Android 14 AOSP WebView 113.0.5672.136 和 Android 15 Google WebView 124.0.6367.219 各测 6 页，命令均以 0 退出。Android 14 的两页 DOM 分别有 531／490 个字符，两种树均读到 37／33 个文字节点。Android 15 为 590／490 个字符及 41／33 个节点。Android 15 晚接入时首轮系统快照为空，之后读回两页。本轮未复现已记录的持续缺失，仍需验证故障修复、TalkBack 正文焦点及播报。临时模拟器、样书和签名均已清理。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。
@@ -3341,6 +3345,8 @@ Release APK `0ef11b2de9a6010a953c98821a201eb067cf5f51cd1c75e9056afc3f1a6cd1c7` �
 批量书库修订版 AAB 中的 8 份本机动态库与上述分包实测候选逐字节相同。ARM64 和 x86_64 的 4 份本机库的 ELF 加载段均至少按 16 KB 对齐。
 
 Android 14 Pixel Tablet 隔离模拟器另安装批量书库修订版 APK `0ef11b2de9a6010a953c98821a201eb067cf5f51cd1c75e9056afc3f1a6cd1c7` 的临时签名版本。六种语言的 TXT／EPUB 从系统「文件」逐本导入，核对开篇后跳到末页，结束进程并删除导入原件，再从书库核对新进程、原末页和末段。**12／12**，命令退出码为 0。繁体 Big5 TXT 恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页，阿拉伯文 RTL TXT 和 EPUB 恢复第 13–14／14 页与第 9–10／10 页，均读回对应末句。可用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --cold-only --apk <该 APK>` 复跑。样书、签名和隔离设备均已清理。
+
+本轮通用清理回收约 201 MiB 的过期候选。保留批量书库候选、用于回退的系列表头修订版 `e0147de974d9-9d5a11e389d7` 以及已固定的日文竖排复现包。
 
 <a id="apple-reading-directory"></a>
 
