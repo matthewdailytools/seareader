@@ -113,6 +113,12 @@ final class MultilingualReadingTests: XCTestCase {
                 print("APPLE_MULTILINGUAL_SHELF_FILTERS_PASS \(accessibilitySize ? "large" : "standard")")
             }
             let detail = firstRow.map { String(format: "%.1f", $0.width) }.joined(separator: ",")
+            if ProcessInfo.processInfo.environment["SEAREADER_CAPTURE_SHELF"] == "1" {
+                let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                attachment.name = "Shelf-\(theme)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
             tapTool(tools[0])
             let menu = app.descendants(matching: .any).matching(
                 NSPredicate(format: "label IN %@", ["布局", "封面", "列表"])).firstMatch

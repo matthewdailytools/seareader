@@ -2785,3 +2785,11 @@ iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用当前模拟
 在 iOS／iPadOS 26.4 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 上，从系统分享导入未读原书和 Android 导出的 Windows v1 数据。确认合并后先检查第二章末段，再从目录回到第一章开篇并结束应用。重新打开后从系统分享面板再次发送同一份数据、确认合并并冷启动。两端均读到第一章原文，书库仍只有一条第二章原文书签，UTF-16 偏移 4124，原书文件哈希和连续滚动设置保持一致。重复合并测试 2／2 通过。
 
 两种模拟器的 Release 可执行文件 SHA-256 为 `646d1030ea572292b75a87e6043682a8f28626196f972464d19abc7afc7e2199`。复跑使用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shared-exchange-only`。临时模拟器、发送应用、样书与构建已清理。
+
+### VIS-01 Apple 当前原生书架截图复核（2026-12-09）
+
+iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 各从系统文件入口导入六语种的十二份样书，逐本校验 SHA-256。Release 可执行文件 SHA-256 为 `7db39dd6211719f1ab864c69504315f91c7b877c37ae43e1e1f32074fa93fc08`。标准及最大辅助字号下，三套外观共 12／12 组通过首排网格、可点工具和显示菜单检查。暖纸书架在四种设备与字号组合均通过取消导入与格式筛选。
+
+[标准字号的 iPad 清透书架](native/ios/验收/2026-12-09/ipad-ios-26-4-standard-baseline.jpg)保留左侧书架导航及四列竖向封面。[最大辅助字号的 iPhone 墨色书架](native/ios/验收/2026-12-09/iphone-ios-26-4-large-before-title.jpg)显示两列完整封面、放大的搜索框和独立工具行，搜索框上方有大段留白，书架标题未显示。此问题由实际截图发现，标题调整另外复测。
+
+截图由 XCUITest 在打开显示菜单之前采集。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shelf-layout-only --shelf-evidence-dir <新目录>`。保留两张压缩后的代表图，原图、模拟器、样书和构建临时目录已清理。

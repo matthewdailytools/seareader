@@ -298,7 +298,28 @@ int main(int argc, char **argv) {
     subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
 
 
-def verify_shelf_layout(device, label, command, work):
+def export_shelf_screenshots(result, directory, prefix, work):
+    output = work / f"{prefix}-attachments"
+    subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", str(result),
+                    "--output-path", str(output)], check=True, capture_output=True)
+    themes = {"暖纸书房": "warm-paper", "清透浅色": "cool-light", "墨色夜读": "ink-dark"}
+    entries = json.loads((output / "manifest.json").read_text())
+    captured = set()
+    for test in entries:
+        for attachment in test["attachments"]:
+            name = attachment["suggestedHumanReadableName"]
+            for theme, slug in themes.items():
+                if name.startswith(f"Shelf-{theme}"):
+                    source = output / attachment["exportedFileName"]
+                    if source.suffix.lower() != ".png" or slug in captured:
+                        raise RuntimeError(f"Unexpected shelf screenshot: {name}")
+                    shutil.copyfile(source, directory / f"{prefix}-{slug}.png")
+                    captured.add(slug)
+    if captured != set(themes.values()):
+        raise RuntimeError(f"Incomplete shelf screenshots for {prefix}: {sorted(captured)}")
+
+
+def verify_shelf_layout(device, label, command, work, shelf_evidence=None, evidence_prefix=None):
     for phase, category, test in (
         ("standard", "large", "testStandardShelfGrid"),
         ("large", "accessibility-extra-extra-extra-large", "testAccessibleShelfGrid"),
@@ -307,7 +328,8 @@ def verify_shelf_layout(device, label, command, work):
         if sim("ui", device, "content_size") != category:
             raise RuntimeError(f"{label} did not retain the {category} system text size")
         phase_log = work / f"{device}-{phase}.log"
-        phase_command = [*command[:-1], str(work / f"{device}-{phase}.xcresult"),
+        result = work / f"{device}-{phase}.xcresult"
+        phase_command = [*command[:-1], str(result),
                          f"-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}"]
         recorded_run(phase_command, phase_log, label=label)
         output = phase_log.read_text()
@@ -317,9 +339,12 @@ def verify_shelf_layout(device, label, command, work):
             raise RuntimeError(f"{label} did not verify all three shelves at {category}")
         if f"APPLE_MULTILINGUAL_SHELF_IMPORT_CANCEL {phase}" not in output.splitlines():
             raise RuntimeError(f"{label} did not return to the bookshelf after cancelling import at {category}")
+        if shelf_evidence is not None:
+            export_shelf_screenshots(result, shelf_evidence, f"{evidence_prefix}-{phase}", work)
 
 
-def verify_device(device, label, app, test_plan, samples, work, mode, previous=None):
+def verify_device(device, label, app, test_plan, samples, work, mode, previous=None, *, shelf_evidence=None,
+                  evidence_prefix=None):
     if previous is not None:
         verify_update(device, label, app, test_plan, previous, samples, work)
         return
@@ -360,7 +385,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
     if mode in (None, "shelf-layout"):
-        verify_shelf_layout(device, label, command, work)
+        verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
         if mode == "shelf-layout":
             return
         sim("ui", device, "content_size", "large")
@@ -568,12 +593,14 @@ def booted_simulator(name, device_type, runtime):
         sim("delete", device)
 
 
-def verify_runtime(runtime, selection, app, test_plan, samples, work, mode, previous=None):
+def verify_runtime(runtime, selection, app, test_plan, samples, work, mode, previous=None, *, shelf_evidence=None):
     print(f"Testing {runtime}", flush=True)
     for key in selection:
         label, device_type = DEVICES[key]
+        prefix = f"{key}-{runtime.split('.')[-1].lower()}"
         with booted_simulator(f"SeaReader Multilingual QA {label}", device_type, runtime) as device:
-            verify_device(device, label, app, test_plan, samples, work, mode, previous)
+            verify_device(device, label, app, test_plan, samples, work, mode, previous,
+                          shelf_evidence=shelf_evidence, evidence_prefix=prefix)
 
 
 def build_for_testing(ios, work, name):
@@ -598,7 +625,12 @@ def main():
     for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split", "shelf-layout"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
+    parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     args = parser.parse_args()
+    if args.shelf_evidence_dir is not None and args.mode != "shelf-layout":
+        parser.error("--shelf-evidence-dir requires --shelf-layout-only")
+    if args.shelf_evidence_dir is not None and args.shelf_evidence_dir.exists():
+        parser.error("--shelf-evidence-dir must be a new directory")
     selection = DEVICES if args.device == "both" else [args.device]
     if args.mode in ("system-split", "hardware-keyboard"):
         if args.device == "iphone":
@@ -708,8 +740,27 @@ def main():
             for bundle in (extension, app):
                 subprocess.run(["codesign", "--force", "--sign", "-", "--entitlements",
                                 str(entitlements), str(bundle)], check=True)
+        shelf_evidence = None
+        if args.shelf_evidence_dir is not None:
+            shelf_evidence = work / "shelf-evidence"
+            shelf_evidence.mkdir()
+            plan = plistlib.loads(test_plan.read_bytes())
+            if "TestConfigurations" in plan:
+                targets = [target for config in plan["TestConfigurations"] for target in config["TestTargets"]]
+            else:
+                targets = [target for target in plan.values()
+                           if isinstance(target, dict) and "TestBundlePath" in target]
+            if not targets:
+                raise RuntimeError("Missing test targets for shelf evidence")
+            for target in targets:
+                target.setdefault("EnvironmentVariables", {})["SEAREADER_CAPTURE_SHELF"] = "1"
+            test_plan = test_plan.with_name(f"{test_plan.stem}-shelf-evidence.xctestrun")
+            test_plan.write_bytes(plistlib.dumps(plan))
         for runtime in runtimes:
-            verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode, previous)
+            verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode, previous,
+                           shelf_evidence=shelf_evidence)
+        if shelf_evidence is not None:
+            shutil.copytree(shelf_evidence, args.shelf_evidence_dir)
 
 
 if __name__ == "__main__":
