@@ -1042,10 +1042,23 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
                             return visible
                     return None
 
-                ui.wait_for_match(list_row)
+                def open_list_book_actions():
+                    [(bounds, _)] = ui.wait_for_match(list_row)
+                    left, top, right, bottom = bounds
+                    x, y = str((left + right) // 2), str((top + bottom) // 2)
+                    ui.shell("input", "swipe", x, y, x, y, "750")
+
+                open_list_book_actions()
+                ui.button("Add to Favorites", "加入收藏")
+                open_list_book_actions()
+                ui.button("Remove from Favorites", "移出收藏")
+                open_list_book_actions()
+                ui.exact("Add to Favorites", "加入收藏")
+                ui.shell("input", "keyevent", "KEYCODE_BACK")
                 ui.button("View", "显示")
                 ui.button("Switch to Covers", "切换到封面")
                 ui.wait_for_match(lambda nodes: first_row(nodes) == row)
+                print(f"SHELF FAVORITE PASS {scale} same book added and removed in list view", flush=True)
                 ui.button("Import", "导入")
                 ui.wait_for(lambda node: node.get("package") in ("com.android.documentsui", "com.google.android.documentsui"))
                 ui.shell("input", "keyevent", "KEYCODE_BACK")
