@@ -3268,6 +3268,10 @@ Android 14 Pixel Tablet 隔离模拟器安装当前 Release APK `268fcb4687c4b8d
 
 复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --system-split-only --apk <当前未签名 APK>`。随后独立复跑在系统文件入口导入前，模拟器的 `/sdcard/Download` 出现 `Transport endpoint is not connected`，未进入正文检查。两次的测试签名、样书和隔离模拟器均已清理。首次的分屏回读仍待修复并复验。
 
+同一 APK 在 Android 14 Pixel Tablet 的两个新隔离实例上复核日文样书，使用 AOSP WebView 113.0.5672.136。一轮在进入系统分屏后，原书页码和章标题仍在，45 秒内未取得正文节点。另一轮在进入分屏前关闭停靠目录时，两侧画面均绘有正文，但右侧 WebView 的文档根节点有 0 个子节点，左侧有 37 个文字节点。相同画面的首轮对照可取得右侧 33 个文字节点。
+
+第二轮完成了 2560→1270→2560 px 的系统分屏。缩窄时和恢复全宽后都读到第二章开篇，关闭恢复的停靠目录后读回全部 17 个编号段落，全程保持原书第 23 页。说明正文节点缺失可在系统分屏前或分屏中出现，复现具有间歇性。两轮的临时截图、节点导出和隔离实例均已清理。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。
