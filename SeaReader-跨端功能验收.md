@@ -2739,3 +2739,11 @@ Android 8.0 Pixel 2、Android 15 Pixel 6 和 Android 14 Pixel Tablet 的本地�
 Android 14 Pixel Tablet 用含行内数字字格修复的 Release APK `b0db29ead09e68731ff4dd2b6aa109bf4e921c0fab9067810e2c06344f43f92c` 再次进入系统分屏。「设置」与 SeaReader 并排，SeaReader 的窗口仍持有焦点，进度显示第 6／10 页、原书第 23 页及第二章标题。单次 UIAutomator 抓取未读到正文「第二章の最初の行。」。
 
 保持窗口与阅读位置，改由独立测试包建立 UiAutomation 连接，连续检查焦点窗口的可见节点，仍只发现两个 WebView 容器，未读到该原句。观察期间没有重启 SeaReader、跳页或变更窗口。该次分屏的无障碍正文检查仍未通过，已排除仅靠延长单次抓取就能恢复的情况。TalkBack 实际朗读与实体设备表现仍缺少验收证据。一次性测试包、临时签名和模拟器已清理。
+
+同一 APK 在另一台独立 Android 14 Pixel Tablet 模拟器完整复跑 4／4，日文竖排及其余三份样书均在分屏中读到原文，退出后恢复停靠目录。结合前一次失败，分屏节点缺失仍可偶发，原因未确认。
+
+### FMT-01／FMT-02 最新 Android AAB 的 16 KB 分包续读（2026-12-09）
+
+使用 Release AAB `fe1e63c06acd75934319767d2a11eaa4aa61f93eb4d807094ba9df88f7b53db4`，以 bundletool 1.17.2 生成分包并使用临时测试密钥。Android 15 Pixel 6 隔离模拟器报告运行时页大小 16384 字节。基础、ARM64 和 xxhdpi 三个分包逐一校验 16 KB 对齐，设备侧 SHA-256 与主机生成的分包一致。
+
+六种语言的 TXT／EPUB 共 12／12。逐本通过系统文件入口导入，核对开篇并跳转末页，随后终止应用并删除导入原件。从书库冷重开时核对新进程、原末页和末段文字。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 均恢复第 14／14 页，阿拉伯文 RTL TXT 恢复第 17／17 页。复跑使用 `--device phone16k --cold-only --bundle <当前未签名 AAB> --bundletool <可执行文件>`。临时系统镜像、SDK 副本、模拟器、分包、签名和样书已清理，正式分发签名及实体设备待验收。
