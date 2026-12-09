@@ -2635,3 +2635,9 @@ APK SHA-256 为 `0c4354fca5acb3ca48c512c136beb4b024e46256498cda1b1ece1b629e18cba
 Android 15 Pixel 6 隔离模拟器使用 16 KB 系统镜像，三份样书通过。复跑以 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --upgrade-from <旧 APK> --bundle <新 AAB> --bundletool <可执行文件>` 执行。
 
 Android 14 Pixel Tablet 隔离模拟器复跑同一流程，覆盖安装后系统列出基础、ARM64 和 xhdpi 三个分包。繁体 Big5 TXT 更新前后均为第 13–14／14 页，日文竖排 EPUB 均为第 10／10 页，阿拉伯文 RTL TXT 均为第 13–14／14 页。三份均核对到同一末段原文。手机和平板合计 6／6。复跑平板时将设备参数改为 `--device tablet`。两轮临时模拟器、测试签名和分包已清理。正式签名与实体设备的覆盖安装仍待验收。
+
+### FMT-01／FMT-02 当前 Android 发布候选多语言续读（2026-12-09）
+
+Android 15 Pixel 6 隔离模拟器安装当前 Release APK `0c4354fca5acb3ca48c512c136beb4b024e46256498cda1b1ece1b629e18cba2` 的本地测试签名副本。简体中文、英语、韩文、繁体中文、日文和阿拉伯文的 TXT／EPUB 共 12／12 通过。逐本用系统文件入口导入并核对开篇，跳到末页再结束进程及删除下载原件。从书库冷重开后核对新进程、原末页与原末段正文。
+
+繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL EPUB 都恢复至第 14／14 页，阿拉伯文 RTL TXT 恢复至第 17／17 页。复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cold-only --apk <当前未签名 APK>`。
