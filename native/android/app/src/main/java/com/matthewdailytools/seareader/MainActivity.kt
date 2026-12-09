@@ -1247,7 +1247,7 @@ class MainActivity : Activity() {
             if (stackedActions) content.addView(actions)
         }
         val list = column().apply { setPadding(dp(18), dp(8), dp(18), dp(24)) }
-        val sidebarWidth = if (tab == 1 && resources.configuration.screenWidthDp >= 720) 184 else 0
+        val sidebarWidth = librarySidebarWidth(headerWidth)
         var resumeAccessibilityTarget: View? = null
         if (tab == 0) {
             list.addView(homeReadingOverview(resumeFocus) { resumeAccessibilityTarget = it })
@@ -1496,6 +1496,20 @@ class MainActivity : Activity() {
             addView(main, LinearLayout.LayoutParams(0, -1, 1f))
         }
         parent.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun librarySidebarWidth(available: Int): Int {
+        val configuration = resources.configuration
+        if (tab != 1 || configuration.screenWidthDp < 720) return 0
+        if (configuration.fontScale < 1.8f) return 184
+
+        val labels = shelfChoices(emptyList()) + listOf(getString(R.string.shelf_favorites), getString(R.string.shelf_manage))
+        val paint = styledButton("").paint
+        val widestWord = labels.flatMap { it.split(Regex("\\s+")) }.maxOf(paint::measureText)
+        // Account for the panel's gutters and the button's own horizontal padding.
+        val required = kotlin.math.ceil((widestWord + dp(36)) / resources.displayMetrics.density).toInt()
+            .coerceAtLeast(184)
+        return required.takeIf { available - it >= 520 } ?: 0
     }
 
     private fun librarySidebar(): View {

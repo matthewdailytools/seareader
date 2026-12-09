@@ -2605,3 +2605,11 @@ iPhone 16 Pro 和 iPad Pro 11 英寸（M4）的隔离 Release 模拟器各导入
 Android 14 Pixel Tablet 在 200% 系统字号下，原先三列书卡宽约 605 px，封面被撑成约 593×360 px 的横幅。原生封面控件现按可用宽度保持 2:3，并限制封面高度，书卡仍保留整列触控范围。修复后在同一平板的暖纸书架截图中核对首排封面约 288×432 px，书脊方向和原图构图可见。
 
 修复版在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 复验三套外观、标准与 200% 字号、工具触控区域及实际打开显示菜单，共 12／12。平板复验首轮的 ADB 样书推送失败，脚本确保隔离设备的下载目录已创建后单独复跑通过。APK SHA-256 为 `8d7eb1f3255cbb33a127aeecaf9ff52950bbcd8a652ec1554f5981f1fdd9473a`，AAB 为 `17e66720b2bedc3dbf074153b514dc6b474fd371f0938388db67cf6f4140fb94`。Release lint 和归档校验通过。临时模拟器、截图和样书已清理。
+
+### VIS-01 Android 平板辅助字号书架侧栏（2026-12-09）
+
+Android 14 Pixel Tablet 的英语界面在 200% 系统字号下，旧版把「Manage Bookshelves」的最后一个字母挤到第三行。现在依据原生按钮字体测量内置标签的最长词来决定侧栏宽度，剩余读区不足时使用原生书架菜单。修复版全宽截图中，「Manage」和「Bookshelves」分别完整显示在两行。
+
+安装同一 Release APK，导入六份中英韩 TXT／EPUB，验证标准与 200% 字号的三套书架及显示菜单，共 6／6。保持 200% 字号把模拟器视口缩至 850 dp，从「Bookshelf」打开选择菜单并核对管理入口。恢复原宽后，同一管理入口回到侧栏原位置。此次通过模拟器视口尺寸切换复验，系统最近任务的真实分屏另见对应专项。
+
+APK SHA-256 为 `0c4354fca5acb3ca48c512c136beb4b024e46256498cda1b1ece1b629e18cba2`，AAB 为 `28708fa6d62715cc85a8147ea91e60374555bf2c057995101d1859ffb84d9efc`。Release lint 和归档校验通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --shelf-layout-only --apk <未签名APK>`。临时模拟器、截图和签名已清理。

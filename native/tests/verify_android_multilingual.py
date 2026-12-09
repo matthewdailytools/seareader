@@ -941,6 +941,22 @@ def verify_shelf_layout(adb, assets, *, tablet):
             ui.shell("input", "keyevent", "KEYCODE_BACK")
             widths = "/".join(str(right - left) for left, _, right, _ in row)
             print(f"SHELF LAYOUT PASS {scale} {english} columns={len(row)} card-widths={widths}", flush=True)
+    if tablet:
+        manage = ("Manage Bookshelves", "管理书架")
+        picker = ("Bookshelf", "书架")
+        full = ui.bounds(ui.exact(*manage))
+        try:
+            narrow = round(850 * density / 160)
+            _, height, _ = ui.screen_pixels()
+            ui.shell("wm", "size", f"{narrow}x{height}")
+            ui.button(*picker)
+            ui.exact(*manage)
+            ui.button("Cancel", "取消")
+        finally:
+            ui.shell("wm", "size", "reset")
+        if ui.bounds(ui.exact(*manage)) != full:
+            raise RuntimeError("The bookshelf sidebar did not restore its full-width location")
+        print(f"SHELF SIDEBAR PASS 2.0 full-manage-width={full[2] - full[0]} narrow={narrow}px menu", flush=True)
 
 
 def verify_reader_appearance(adb, assets, *, system_only=False):
