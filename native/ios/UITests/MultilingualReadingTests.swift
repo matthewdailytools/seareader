@@ -71,6 +71,10 @@ final class MultilingualReadingTests: XCTestCase {
             }
             if !hasSidebar { XCTAssertFalse(shelfPicker.frame.intersects(format.frame)) }
             XCTAssertFalse(tools[0].frame.intersects(tools[1].frame))
+            let displayFrame = tools[0].frame
+            let displayButton = app.coordinate(withNormalizedOffset: .zero).withOffset(
+                CGVector(dx: displayFrame.midX - app.frame.minX, dy: displayFrame.midY - app.frame.minY)
+            )
             func tapTool(_ control: XCUIElement) {
                 if control.isHittable { control.tap() }
                 else {
@@ -147,7 +151,8 @@ final class MultilingualReadingTests: XCTestCase {
                 print("APPLE_MULTILINGUAL_SHELF_BOOK_MENU \(accessibilitySize ? "large" : "standard")")
             }
             let anchor = cards.firstMatch.label
-            tapTool(tools[0])
+            // Use the verified screen coordinate to avoid a hit-test query on the SwiftUI menu wrapper.
+            displayButton.tap()
             let menu = app.descendants(matching: .any).matching(
                 NSPredicate(format: "label IN %@", ["布局", "封面", "列表"])).firstMatch
             XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
@@ -171,7 +176,7 @@ final class MultilingualReadingTests: XCTestCase {
                 XCTAssertEqual(cards.firstMatch.label, anchor)
                 verifyBookMenu(bookMenus.matching(NSPredicate(format: "label == %@", testedBookMenu)).firstMatch)
                 XCTAssertEqual(cards.firstMatch.label, anchor)
-                tapTool(tools[0])
+                displayButton.tap()
                 selectLayout("封面")
                 waitForCardWidth { abs($0 - firstRow[0].width) < 1 }
                 XCTAssertEqual(cards.firstMatch.label, anchor)
