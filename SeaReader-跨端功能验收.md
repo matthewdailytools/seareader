@@ -2934,6 +2934,8 @@ AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Andro
 
 同一修订 APK 在 Android 14 Pixel Tablet ARM64 模拟器完成系统导入与冷启动续读 **12／12**。繁体 Big5 TXT 和阿拉伯文 TXT 恢复第 13–14／14 页、日文竖排 EPUB 恢复第 10／10 页、阿拉伯文 EPUB 恢复第 9–10／10 页，四份均读回末句。另用新的平板模拟器与系统「设置」实际分屏，窗口宽度 2560→1270→2560 px，日文竖排 EPUB、阿拉伯文 TXT／EPUB、繁体 Big5 TXT 的第二章原文回读 **4／4**。模拟器、测试签名和样书已清理。正式签名与实体设备验收仍待完成。
 
+修订 APK 在曾复现竖排正文缺失的 Android 15 Pixel Tablet Google APIs ARM64 配置上，也通过全屏 TalkBack 专项 **10／10**。阿拉伯文 RTL TXT 和日文竖排 EPUB 在五个纸色阶段均核对实际画面纸色，并从 TalkBack 焦点读回原文。曾失败的日文系统深色和护眼状态切回浅色均通过。复跑参数为 `--device tablet35 --talkback-theme-only`，测试签名、仪器包和隔离模拟器随运行清理。
+
 <a id="iphone-final-multilingual"></a>
 
 ### FMT-01／FMT-02 iPhone 当前书架构建的多语言续读（2026-12-09）
