@@ -3261,3 +3261,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 Release APK
 一次中断的 Android 验收编译留下 Kotlin 的 `dirty-sources.txt`。临时打包和原生验收入口改用 Gradle 进程内 Kotlin 编译，避免独立编译进程在包装器退出后重新写入临时目录。Release APK、AAB、完整 lint 和 Release 仪器 APK 均重新编译通过，输出随运行清理。
 
 在 Android 多语言验收入口已经写入 Kotlin 编译目录时发送 `SIGINT`。包装器返回 130，退出后持续检查 18 秒未发现目录重建。此次清除上次遗留的编译标记和一个约 201 MiB 的过期 Android 候选。再次执行通用清理后，系统临时目录及 Android、iOS 发布目录均无本仓库的临时运行目录。
+
+### SYS-01 Android 竖排 EPUB 退出系统分屏后的正文回读（2026-12-10）
+
+Android 14 Pixel Tablet 隔离模拟器安装当前 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac`。日文竖排 EPUB 与系统「设置」并排期间，两次从辅助功能树读到第二章正文。恢复全宽并关掉停靠目录后，原生页脚仍显示第 6–7／10 页、原书第 23 页和「第二章 夜の灯」，等待 45 秒仍未从辅助功能树读到当页正文。专项在首份样书停止。
+
+复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --system-split-only --apk <当前未签名 APK>`。随后独立复跑在系统文件入口导入前，模拟器的 `/sdcard/Download` 出现 `Transport endpoint is not connected`，未进入正文检查。两次的测试签名、样书和隔离模拟器均已清理。首次的分屏回读仍待修复并复验。
