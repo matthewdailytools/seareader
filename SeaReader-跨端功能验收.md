@@ -46,7 +46,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `bc63f9f`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `81c0f81`。[最新实测](#macos-current-multilingual) · [此前逐本日志](native/macos/验收/2026-12-06/multilingual-current-2026-12-08.log) |
 | iOS／iPadOS 26.4 原生 Release 模拟器 | iPhone 16 Pro 和 iPad Pro 11 英寸 M4 各 12／12。核对导入哈希、开篇、第二章、返回原位、末段及进程终止后同页重开。两端各 2／2 组触屏高亮。 | 含文件选择器修复的 Release 可执行文件 `02a8f420…`。[iPhone 记录](#iphone-current-multilingual) · [iPad 记录](#ipad-current-multilingual) · [18.1 当前构建复测](#apple-18-1-current-full-regression) |
-| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、16 KB Pixel 6 和 Pixel Tablet 各 12／12。均经系统文件入口导入，结束进程并删除下载原件后从书库恢复同一末页和末段。 | Pixel 2 与 Pixel Tablet 用 APK `0a8d878b…`，Pixel 6 用同源码 AAB `dd0c55ed…` 拆分包。[8.0 记录](#android-8-current-multilingual) · [14 平板记录](#android-tablet-current-multilingual) · [15 拆分记录](#android-16kb-current-multilingual) · [方向及编码专项](native/tests/mobile-release-android-runtime-2026-12-06.log) · [筛选布局更新后手机与平板复测](#android-filter-release-multilingual) |
+| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、16 KB Pixel 6 和 Pixel Tablet 各 12／12。均经系统文件入口导入，结束进程并删除下载原件后从书库恢复同一末页和末段。 | Pixel 2 与 Pixel Tablet 用 APK `0a8d878b…`，Pixel 6 用同源码 AAB `dd0c55ed…` 拆分包。[8.0 记录](#android-8-current-multilingual) · [14 平板记录](#android-tablet-current-multilingual) · [15 拆分记录](#android-16kb-current-multilingual) · [方向及编码专项](native/tests/mobile-release-android-runtime-2026-12-06.log) · [筛选布局更新后 Android 8.0／15 手机与 14 平板复测](#android-filter-release-multilingual) |
 
 **实体设备与分发缺口。** 2026-12-09 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
@@ -2689,6 +2689,8 @@ iPhone 和窄窗的书架选择、格式筛选使用带无障碍名称的原生�
 Android 14 Pixel Tablet 首轮通过前九份样书。日文竖排 EPUB 已显示第 10／10 页及第二章，但测试在跳到末页后未从辅助功能树读到预期末段，未进入该书的冷启动步骤。用同一 APK 和独立平板模拟器仅复测日文的两份书，TXT 恢复第 13–14／14 页，竖排 EPUB 恢复第 10／10 页，均读到末段原文。首轮失败未在专项复测中重现，尚不能确认原因。完整平板矩阵另行复跑。
 
 同一 APK 在独立 Android 14 Pixel Tablet 模拟器完整复跑 12／12 通过。繁体 Big5 TXT 和阿拉伯文 RTL TXT 恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页，阿拉伯文 RTL EPUB 恢复第 9–10／10 页。逐本核对新进程、末段文字和结束进程前相同的页码。首次未从辅助功能树读到的日文末段在完整复跑中可读。新版 APK 的手机与平板合计 24／24，临时模拟器、签名及样书已清理。
+
+同一新版 APK 在最低支持的 Android 8.0 Pixel 2 隔离模拟器上复跑 12／12 通过。通过系统文件逐本导入六种语言的 TXT／EPUB，核对开篇，经页码跳转末页，结束进程并删除原件，从书库冷启动核对新进程、原末页和末段。繁体 Big5 TXT 恢复第 20／20 页，日文竖排 EPUB 恢复第 16／16 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 25／25 页和第 20／20 页。新版 APK 在 Android 8.0、15 手机和 14 平板合计 36／36。复跑最低支持版本使用 `--device api26 --cold-only --apk <当前未签名 APK>`。临时设备、样书及签名已清理。
 
 ### VIS-01／LIB-02 iPad 宽窗格式筛选（2026-12-09）
 
