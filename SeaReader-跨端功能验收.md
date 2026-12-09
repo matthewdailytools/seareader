@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 当前书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 当前记录](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 当前书架构建 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPad 当前记录](#ipad-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6 原生 Release 模拟器 | 修订 APK 原生阅读 12／12、TalkBack 焦点 10／10。修订 AAB 的 16 KB 分包冷启动续读 12／12。 | APK `b76903bb…` 与 AAB `ec0e85b6…`。[修订候选详情](#android-vertical-accessibility-candidate) |
+| Android 15 Pixel 6 原生 Release 模拟器 | 新列表按钮候选 APK 原生阅读 12／12，AAB 的 16 KB 分包冷启动续读 12／12。此前修订 APK 的 TalkBack 焦点 10／10。 | 当前 APK `d5ca15e4…` 与 AAB `4398d828…`。[当前候选详情](#android-shelf-list-favorite) · [先前 TalkBack 记录](#android-vertical-accessibility-candidate) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -65,14 +65,14 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 设备包记录](#apple-final-device-candidates) · [Android 修订候选实测](#android-vertical-accessibility-candidate)
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 设备包记录](#apple-final-device-candidates) · [Android 当前候选实测](#android-shelf-list-favorite)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `3b1e2fae1a9e` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `835f57e95bd2` |
-| Android 直接安装候选 | `release/android/b76903bb8a5a-ec0e85b6415e/SeaReader-Android-unsigned.apk` | `b76903bb8a5a` |
-| Android 分发候选 | `release/android/b76903bb8a5a-ec0e85b6415e/SeaReader-Android-unsigned.aab` | `ec0e85b6415e` |
+| Android 直接安装候选 | `release/android/d5ca15e41c5d-4398d828cb3e/SeaReader-Android-unsigned.apk` | `d5ca15e41c5d` |
+| Android 分发候选 | `release/android/d5ca15e41c5d-4398d828cb3e/SeaReader-Android-unsigned.aab` | `4398d828cb3e` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -2909,6 +2909,8 @@ Release 模拟器可执行文件 SHA-256 为 `57db4c8fb32ef8e5e56fae9b170475f38f
 Android 原生书架列表新增可见的单书操作按钮，使用 48×48 dp 操作区和中、英、日书名标签。在相同手机和平板配置、标准及 200% 字号下，均点按该按钮对同一本书加入及移出收藏，再用长按验证同一菜单仍可打开。切回封面后核对原首排及位置，**4／4**。三套外观复验 **12／12**。候选 APK 和 AAB 位于本地 `release/android/d5ca15e41c5d-4398d828cb3e/`，分别为 SHA-256 `d5ca15e41c5dafa476230f16c1ebc6c7bede16c2c5b022b643ae8ef5baaedbc0` 和 `4398d828cb3e2205b6fc05b1fda44fbe4f50fd5dc514de9a96b7b38e36703aa2`。Release lint 和包校验通过，分包安装验收仍跟踪实际构建哈希。
 
 同一列表按钮候选 APK 在 Android 15 Pixel 6 原生仪器回归 **12／12**。繁体 Big5 往返编码仍保持原文偏移，日文竖排及阿拉伯文 RTL 通过翻页、跳到末页、搜索返回和旋转后原文高亮。临时测试产物已清理。
+
+同目录 AAB 用 bundletool 1.17.2 分包安装至 Android 15 Pixel 6 ARM64 模拟器，系统内存页为 16,384 字节。三个分包通过 16 KB ZIP 对齐校验及设备读回哈希比对。六种语言的 TXT／EPUB 冷启动续读 **12／12**。关闭进程并移除导入原件后，繁体 Big5 TXT 与日文竖排 EPUB 均恢复第 14／14 页，阿拉伯文 TXT／EPUB 分别恢复第 17／17 页与第 14／14 页，辅助功能树均读回末句。未生成失败证据，临时镜像、模拟器、测试签名、分包及样书均已清理。
 
 <a id="android-final-aab16k"></a>
 
