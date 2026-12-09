@@ -3251,3 +3251,7 @@ Windows Server 2025 托管隔离桌面使用 `64a2ed16` 的 x64 Release 便携�
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 Release APK `ef87c50f0838459b58d6813b6e57ea2476146494c889097bba0523ba7cadf434`。两端各通过六种语言的十二份 TXT／EPUB 阅读用例，合计 **24／24**。英文 TXT、日文竖排 EPUB、阿拉伯文 RTL EPUB 的进度滑杆额外检查共 **6／6**。`python3 -B native/tests/verify_android_multilingual.py --device both` 完整退出码为 0。
 
 发布检查对读取正文的原生 `TextView` 单独声明 AppCompat lint 例外，该控件使用系统 Material 主题和系统选字行为。用 `python3 -B native/android/check.py --package-release` 重新构建后，完整 `lintRelease`、APK 和 AAB 的 SHA-256 清单及压缩包完整性检查通过。候选目录为 `release/android/268fcb4687c4-0d708400993a/`。APK SHA-256 为 `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac`，AAB 为 `0d708400993a525272087ad93cd538a0802767e5954ad8887c2376c56be1b529`。失败打包和成功打包均清除了各自的临时编译和 lint 输出。
+
+上述最终 APK 在 Android 14 Pixel Tablet 隔离模拟器经系统「文件」导入后，逐本跳到末段、结束进程、移除导入原件，再从书库重开。六语种的 TXT 和 EPUB 共 **12／12**，全部读回相同末页及末段原文。繁体 Big5 TXT 和阿拉伯文 RTL TXT 恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页，阿拉伯文 RTL EPUB 恢复第 9–10／10 页。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --cold-only --apk <未签名 APK>`。退出码为 0。
+
+最终 APK 通过 `zipalign -c -P 16 4`。AAB 中八份本机动态库与[此前实际 16 KB 运行时复验](#android-opds-aab16k)的候选逐字节一致，其中 ARM64 和 x86_64 的四份库的 ELF 加载段对齐均至少为 16 KB。本次冷启动运行的签名、样书和隔离模拟器已清理。
