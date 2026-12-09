@@ -19,10 +19,85 @@ final class MultilingualReadingTests: XCTestCase {
         checkShelfGrid(accessibilitySize: true)
     }
 
-    func testBookDetailsRetainDraftAfterWriteFailure() throws {
+    func testSystemFilesBatchImport() throws {
         continueAfterFailure = false
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"))
+        let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: fixture))
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
+        app.launch()
+
+        func tap(_ element: XCUIElement) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), app.debugDescription)
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+
+        tap(app.buttons["书库"].firstMatch)
+        let importButton = app.buttons["导入文件"].firstMatch
+        tap(importButton)
+        let folder = app.cells.containing(.staticText, identifier: "Exchange Fixtures").firstMatch
+        if !folder.waitForExistence(timeout: 3) {
+            let browse = app.tabBars.buttons.matching(NSPredicate(format: "label IN %@", ["Browse", "浏览"])).firstMatch
+            if browse.exists && !browse.isSelected { browse.tap() }
+            let local = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@",
+                ["On My iPhone", "On My iPad", "我的iPhone", "我的iPad"])).firstMatch
+            if !folder.exists { tap(local) }
+        }
+        tap(folder)
+        tap(app.cells.containing(.staticText, identifier: "Multilingual Books").firstMatch)
+
+        // Files may hide extensions, so the fixture provider gives EPUBs distinct basenames.
+        let files = samples.map(\.name).sorted().flatMap { [$0 + ".txt", $0 + "-EPUB.epub"] }
+        XCTAssertEqual(files.count, 12)
+        for name in files {
+            let stem = (name as NSString).deletingPathExtension
+            let cell = app.cells.containing(.staticText, identifier: stem).firstMatch
+            let fullName = app.cells.containing(.staticText, identifier: name).firstMatch
+            let choice = fullName.exists ? fullName : cell
+            for _ in 0..<3 where !choice.isHittable { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(choice.isHittable, "\(name) is unavailable in Files. \(app.debugDescription)")
+            let alreadySelected = choice.isSelected
+            if !alreadySelected { choice.tap() }
+            print("APPLE_MULTILINGUAL_FILES_CHOICE \(name) enabled=\(choice.isEnabled) before=\(alreadySelected) selected=\(choice.isSelected)")
+        }
+        let selected = app.cells.allElementsBoundByIndex.filter(\.isSelected).map(\.label)
+        print("APPLE_MULTILINGUAL_FILES_VISIBLE_SELECTION \(selected)")
+        tap(app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch)
+        let firstBook = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", samples[0].title)).firstMatch
+        XCTAssertTrue(firstBook.waitForExistence(timeout: 30), app.debugDescription)
+        let importComplete = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            importButton.exists && importButton.isEnabled
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [importComplete], timeout: 90), .completed, app.debugDescription)
+        XCTAssertFalse(app.alerts["SeaReader"].exists, app.debugDescription)
+        let index = try requestShelfDirectory("files").appendingPathComponent("library.json")
+        let allFilesPersisted = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard let bytes = try? Data(contentsOf: index),
+                  let snapshot = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+                  let books = snapshot["books"] as? [[String: Any]] else { return false }
+            return books.count == files.count
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [allFilesPersisted], timeout: 45), .completed,
+                       "The running app did not persist all selected documents. \(app.debugDescription)")
+        print("APPLE_MULTILINGUAL_FILES_BATCH_SELECTED \(files.count)")
+    }
+
+    private func requestShelfDirectory(_ key: String) throws -> URL {
         let exchangePath = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_TEST_SHELF_EXCHANGE"])
         let exchange = URL(fileURLWithPath: exchangePath, isDirectory: true)
+        let response = exchange.appendingPathComponent("\(key).txt")
+        // XCTest may relocate the app's simulator container before launch.
+        FileHandle.standardOutput.write(Data("APPLE_MULTILINGUAL_REQUEST_SHELF \(key)\n".utf8))
+        let deadline = Date().addingTimeInterval(15)
+        while !FileManager.default.fileExists(atPath: response.path) && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        let directory = try String(contentsOf: response, encoding: .utf8)
+        return URL(fileURLWithPath: directory, isDirectory: true)
+    }
+
+    func testBookDetailsRetainDraftAfterWriteFailure() throws {
+        continueAfterFailure = false
         let files = FileManager.default
         func savedBook(at url: URL) throws -> [String: Any] {
             let snapshot = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -43,15 +118,7 @@ final class MultilingualReadingTests: XCTestCase {
             let shelf = app.buttons[shelfLabel].firstMatch
             XCTAssertTrue(shelf.waitForExistence(timeout: 15), app.debugDescription)
             shelf.tap()
-            // XCTest may relocate the app's simulator container before launch.
-            FileHandle.standardOutput.write(Data("APPLE_MULTILINGUAL_REQUEST_SHELF \(language)\n".utf8))
-            let response = exchange.appendingPathComponent("\(language).txt")
-            let deadline = Date().addingTimeInterval(15)
-            while !files.fileExists(atPath: response.path) && Date() < deadline {
-                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-            }
-            let directory = try String(contentsOf: response, encoding: .utf8)
-            let index = URL(fileURLWithPath: directory, isDirectory: true).appendingPathComponent("library.json")
+            let index = try requestShelfDirectory(language).appendingPathComponent("library.json")
             let backup = index.deletingLastPathComponent().appendingPathComponent("metadata-test-backup.json")
             let storedBook = try savedBook(at: index)
             let savedTitle = try XCTUnwrap(storedBook["title"] as? String)

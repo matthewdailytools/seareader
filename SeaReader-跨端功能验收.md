@@ -75,8 +75,8 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `160440a9619f` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `5bd2f809393f` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `ec58fbd34dbc` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `fdb8af8d3711` |
 | Android 直接安装候选 | `release/android/60625f8c3abe-18e9bf6f55b1/SeaReader-Android-unsigned.apk` | `60625f8c3abe` |
 | Android 分发候选 | `release/android/60625f8c3abe-18e9bf6f55b1/SeaReader-Android-unsigned.aab` | `18e9bf6f55b1` |
 
@@ -2980,7 +2980,18 @@ iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 18.1 Release 模拟器在中、�
 
 iPhone 16 Pro 的 iOS 18.1 Release 模拟器通过原生 XCTest **4／4**。逐项核对失效地址及首种文件表示读取失败后采用 EPUB 副本，原书字节和导入队列保持正确。另验证 `.JSON` 回退及超限拒绝、既有多文件拖放去重与损坏提示、ODT 文件原样复制。主应用和嵌入的分享扩展通过 Release 构建，临时模拟器及编译目录已清理。本轮的新回退路径仍待系统分享面板和正式签名真机复验。
 
-从 `f566d7c9` 的生产源码重建设备版 arm64 Release。IPA SHA-256 为 `160440a9619f3ca3e3f8bc00166a693845d3e747609b46aaec3dbbe7405367c4`，应用 ZIP 为 `5bd2f809393fbd6eec6d9564fb9d9b44882c3088dff03b77ac84982f8cd6ccec`。两份归档的 18 个文件逐一一致。
+从 `f566d7c9` 的生产源码重建设备版 arm64 Release。当前 IPA SHA-256 为 `ec58fbd34dbcd362bee66ac8abc138311898f3e17e6d226e0dbda63d94db0715`，应用 ZIP 为 `fdb8af8d371139059cd61e15d2bf93a468120644c5464e7079c5169e7ef6abb9`。两份归档的 18 个文件逐一一致。
+
+<a id="apple-files-mixed-batch"></a>
+
+### LIB-01 iOS／iPadOS「文件」混合批量导入（2026-12-09 至 12-10）
+
+由宿主写入模拟器的辅助应用文档目录时，iPadOS 26.4 的「文件」选择器显示六份 TXT 和六份 EPUB 均已选中，应用继续运行 45 秒后书库仍只有六份 EPUB。独立 UIKit 探针在打开原件模式复现了回调只返回六个 EPUB 地址，复制模式返回十二个地址，逐本 SHA-256 一致。调整允许的文件类型未稳定消除遗漏。正式候选包沿用原有选择器和书库复制流程。
+
+新验收让独立辅助应用在模拟器内从自己的应用包发布同一组样书。同一个 Release 构建在 iPhone 16 Pro 与 iPad Pro 11 英寸（M4）的 26.4 模拟器各通过 12／12，入库哈希逐一一致。iPad 的另一轮独立运行也通过十二份。实体设备上的外部文件提供方交接仍待验收。
+
+用 `python3 -B native/tests/verify_apple_multilingual.py --files-import-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 复验。测试核对选择器选中状态，应用仍在运行时检查十二份书目均落盘，再逐本核对入库字节和每份样书的书目数量。
+
 
 ### SYS-01a Android 预览恢复提示语言（2026-12-09）
 

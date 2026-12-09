@@ -42,7 +42,7 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
                     sim("ui", appearance_device, "appearance", style)
                     if sim("ui", appearance_device, "appearance") != style:
                         raise RuntimeError(f"{label} did not switch the system appearance to {style}")
-                if shelf_exchange and (request := re.fullmatch(r"APPLE_MULTILINGUAL_REQUEST_SHELF (zh-Hans|en|ja)\s*", line)):
+                if shelf_exchange and (request := re.fullmatch(r"APPLE_MULTILINGUAL_REQUEST_SHELF (zh-Hans|en|ja|files)\s*", line)):
                     device, directory = shelf_exchange
                     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
                     response = directory / f"{request[1]}.txt"
@@ -151,6 +151,43 @@ def import_samples(device, app, samples):
     sim("terminate", device, BUNDLE_ID)
 
 
+def import_samples_from_files(device, label, app, test_plan, samples, work):
+    sim("install", device, str(app))
+    sim("install", device, str(work / "ExchangeFixtures.app"))
+    sim("launch", device, FIXTURE_BUNDLE_ID)
+    documents = Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents"
+    folder = documents / "Multilingual Books"
+    deadline = time.monotonic() + 15
+    while not all((folder / file_picker_filename(source)).is_file() for source in samples):
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"{label} fixture app did not publish all multilingual samples")
+        time.sleep(0.25)
+    expected = {hashlib.sha256(source.read_bytes()).hexdigest(): source.name for source in samples}
+
+    exchange = work / f"{device}-files-exchange"
+    exchange.mkdir()
+    test_plan = test_plan_with_environment(test_plan, device, {"SEAREADER_TEST_SHELF_EXCHANGE": str(exchange)})
+    log = work / f"{device}-files.log"
+    recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
+                  "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                  "-only-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/testSystemFilesBatchImport",
+                  "-resultBundlePath", str(work / f"{device}-files.xcresult")], log, label=label,
+                 shelf_exchange=(device, exchange))
+    if f"APPLE_MULTILINGUAL_FILES_BATCH_SELECTED {len(samples)}" not in log.read_text().splitlines():
+        raise RuntimeError(f"{label} did not complete the native Files selection")
+    shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+    books = json.loads((shelf / "library.json").read_text())["books"]
+    installed = [row["id"] for row in books]
+    if sorted(installed) != sorted(expected):
+        missing = sorted(expected[digest] for digest in expected.keys() - set(installed))
+        raise RuntimeError(f"{label} imported {len(installed)}/{len(expected)} Files samples: missing {missing}")
+    for row in books:
+        imported = (shelf / row["filename"]).read_bytes()
+        if hashlib.sha256(imported).hexdigest() != row["id"]:
+            raise RuntimeError(f"Imported bytes differ for {expected[row['id']]}")
+    print(f"{label} imported {len(samples)} files through the system Files picker with matching SHA-256", flush=True)
+
+
 def verify_update(device, label, app, test_plan, previous, samples, work):
     previous_app, previous_plan = previous
 
@@ -190,7 +227,12 @@ def verify_update(device, label, app, test_plan, previous, samples, work):
         raise RuntimeError(f"{label} reading folios changed after update: {before} → {after}")
 
 
-def build_exchange_fixture_provider(work):
+def file_picker_filename(source):
+    # Files can hide extensions. Give EPUBs basenames distinct from the matching TXT samples.
+    return f"{source.stem}-EPUB.epub" if source.suffix == ".epub" else source.name
+
+
+def build_exchange_fixture_provider(work, *, books=()):
     app = work / "ExchangeFixtures.app"
     app.mkdir()
     (app / "Info.plist").write_bytes(plistlib.dumps({
@@ -214,6 +256,11 @@ def build_exchange_fixture_provider(work):
     (app / "QA-Android-Reading.json").write_text(json.dumps(from_android), encoding="utf-8")
     shutil.copy2(ROOT / "native/tests/FormatFeed/epub-exchange/en.epub", app / "QA-Original.epub")
     (app / "QA-Truncated.json").write_bytes(b'{"schema":"seareader.windows.reading-data","version":1,')
+    if books:
+        folder = app / "Multilingual Books"
+        folder.mkdir()
+        for source in books:
+            shutil.copy2(source, folder / file_picker_filename(source))
     source = work / "ExchangeFixtures.m"
     source.write_text("""#import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -289,6 +336,17 @@ int main(int argc, char **argv) {
                 NSError *error;
                 if (![files copyItemAtURL:source toURL:target error:&error]) {
                     NSLog(@"Cannot stage exchange sample: %@", error);
+                    return 1;
+                }
+            }
+        }
+        NSURL *books = [NSBundle.mainBundle URLForResource:@"Multilingual Books" withExtension:nil];
+        if (books != nil) {
+            NSURL *target = [documents URLByAppendingPathComponent:@"Multilingual Books" isDirectory:YES];
+            if (![files fileExistsAtPath:target.path]) {
+                NSError *error;
+                if (![files copyItemAtURL:books toURL:target error:&error]) {
+                    NSLog(@"Cannot publish multilingual samples: %@", error);
                     return 1;
                 }
             }
@@ -375,6 +433,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if previous is not None:
         verify_update(device, label, app, test_plan, previous, samples, work)
         return
+    if mode == "files-import":
+        import_samples_from_files(device, label, app, test_plan, samples, work)
+        return
     if mode == "large-text" or maximum_text_size:
         category = "accessibility-extra-extra-extra-large"
         sim("ui", device, "content_size", category)
@@ -453,7 +514,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
-    for test in ("testPrepareReadingForInPlaceUpdate", "testRestoreReadingAfterInPlaceUpdate"):
+    for test in ("testPrepareReadingForInPlaceUpdate", "testRestoreReadingAfterInPlaceUpdate", "testSystemFilesBatchImport"):
         command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
@@ -665,6 +726,8 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     for mode in ("highlights", "directory", "big5", "direction", "study-cards", "large-text", "large-txt-import", "search", "appearance", "system-theme", "stored-epub-flow", "epub-default", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized", "txt-default", "reading-display", "hardware-keyboard", "system-split", "shelf-layout", "book-details"):
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
+    modes.add_argument("--files-import-only", dest="mode", action="store_const", const="files-import",
+                       help="Import the 12 samples as a batch through the native Files picker")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--maximum-text-size", action="store_true", help="Use maximum system text size for split-screen checks")
@@ -775,8 +838,8 @@ def main():
             shutil.copytree(ios / "UITests", previous_ios / "UITests")
             print(f"Previous iOS source {ref}", flush=True)
             previous = build_for_testing(previous_ios, work, "previous")
-        if args.mode in ("epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized"):
-            build_exchange_fixture_provider(work)
+        if args.mode in ("files-import", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized"):
+            build_exchange_fixture_provider(work, books=samples if args.mode == "files-import" else ())
         app, test_plan = build_for_testing(ios, work, "current")
         if args.mode in ("shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized"):
             entitlements = ios / "Shared/AppGroup.entitlements"
