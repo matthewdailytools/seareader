@@ -28,6 +28,31 @@ jobs:
         with:
           lfs: true
           persist-credentials: false
+      - name: Verify cleanup after a failed portable package test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'seareader-portable-cleanup'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $env:SEAREADER_SCRATCH = $root
+          $env:TEMP = $root
+          $env:TMP = $root
+          $env:TMPDIR = $root
+          try {
+            $archive = Join-Path $root 'invalid.zip'
+            Set-Content -LiteralPath $archive -Value 'not a ZIP archive'
+            $failure = $null
+            try { ./native/tests/Test-PortablePackage.ps1 -Archive $archive }
+            catch { $failure = $_.Exception.GetBaseException() }
+            if ($failure -isnot [IO.InvalidDataException]) { throw 'Expected invalid ZIP data' }
+            if (Get-ChildItem -LiteralPath $root -Directory) { throw 'Portable test left temporary data' }
+            if (!(Test-Path -LiteralPath $archive -PathType Leaf)) { throw 'Portable test deleted its input' }
+            if ($env:TEMP -ne $root -or $env:TMP -ne $root -or $env:TMPDIR -ne $root) {
+              throw 'Portable test changed temporary paths'
+            }
+          } finally {
+            Remove-Item -LiteralPath $root -Recurse -Force
+          }
       - name: Set fresh dependency directories
         shell: pwsh
         run: |
