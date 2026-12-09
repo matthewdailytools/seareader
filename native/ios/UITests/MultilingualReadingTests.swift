@@ -840,10 +840,15 @@ final class MultilingualReadingTests: XCTestCase {
         try verifyReadingDataThroughSystemShare(rejectOversized: true)
     }
 
+    func testBookThroughAlternateSystemShareRepresentation() throws {
+        try verifyReadingDataThroughSystemShare(fallbackBook: true)
+    }
+
     private func verifyReadingDataThroughSystemShare(terminateAfterMerge: Bool = false,
                                                      repeatMerge: Bool = false,
                                                      rejectMalformed: Bool = false,
-                                                     rejectOversized: Bool = false) throws {
+                                                     rejectOversized: Bool = false,
+                                                     fallbackBook: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
@@ -857,6 +862,7 @@ final class MultilingualReadingTests: XCTestCase {
         func sendAttachment(book: Bool = false, malformed: Bool = false, oversized: Bool = false) throws {
             sender.launchArguments = malformed ? ["-malformedFixture", "YES"] : []
             if book { sender.launchArguments += ["-bookFixture", "YES"] }
+            if book && fallbackBook { sender.launchArguments += ["-fallbackBookFixture", "YES"] }
             if oversized { sender.launchArguments += ["-oversizedFixture", "YES"] }
             if terminateAfterMerge || oversized { sender.launchArguments += ["-shareFileURL", "YES"] }
             sender.launch()
@@ -920,6 +926,12 @@ final class MultilingualReadingTests: XCTestCase {
         tap(app.buttons["书库"].firstMatch)
         XCTAssertTrue(book.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertFalse(app.buttons["阅读进度"].firstMatch.exists)
+        if fallbackBook {
+            tap(book)
+            waitForVisibleText("English opening marker.")
+            print("APPLE_READING_DATA_ALTERNATE_BOOK_REPRESENTATION_PASS")
+            return
+        }
         try sendAttachment()
         app.activate()
         openReadingData()

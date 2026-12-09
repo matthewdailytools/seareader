@@ -305,7 +305,19 @@ def build_exchange_fixture_provider(work, *, books=()):
         [handle closeFile];
     }
     NSItemProvider *provider;
-    if (book || [NSUserDefaults.standardUserDefaults boolForKey:@"shareFileURL"]) {
+    if (book && [NSUserDefaults.standardUserDefaults boolForKey:@"fallbackBookFixture"]) {
+        NSURL *missing = [documents URLByAppendingPathComponent:@"QA-Unavailable.epub"];
+        NSURL *requested = [documents URLByAppendingPathComponent:@"QA-Alternate-Requested.txt"];
+        provider = [[NSItemProvider alloc] initWithItem:missing typeIdentifier:UTTypeFileURL.identifier];
+        provider.suggestedName = file.lastPathComponent;
+        [provider registerFileRepresentationForTypeIdentifier:UTTypeEPUB.identifier
+                                                 fileOptions:NSItemProviderFileOptionOpenInPlace
+            visibility:NSItemProviderRepresentationVisibilityAll loadHandler:^NSProgress *(void (^completion)(NSURL *, BOOL, NSError *)) {
+                [NSData.data writeToURL:requested atomically:YES];
+                completion(file, YES, nil);
+                return nil;
+            }];
+    } else if (book || [NSUserDefaults.standardUserDefaults boolForKey:@"shareFileURL"]) {
         provider = [[NSItemProvider alloc] initWithItem:file typeIdentifier:UTTypeFileURL.identifier];
         provider.suggestedName = nil;
     } else {
@@ -504,6 +516,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "shared-exchange-cold": "testReadingDataThroughSystemShareThenTerminate",
         "shared-exchange-invalid": "testMalformedReadingDataThroughSystemShare",
         "shared-exchange-oversized": "testOversizedReadingDataThroughSystemShare",
+        "shared-exchange-fallback": "testBookThroughAlternateSystemShareRepresentation",
         "epub-exchange": "testEPUBDefaultThroughSystemExchange",
         "epub-export": "testEPUBDefaultThroughSystemExport",
         "epub-roundtrip": "testEPUBDefaultThroughSystemRoundTrip",
@@ -528,8 +541,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if "APPLE_MULTILINGUAL_HARDWARE_KEYBOARD_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the hardware keyboard reader commands")
         return
-    if mode in ("shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized"):
-        if "APPLE_READING_DATA_SYSTEM_SHARE_PASS" not in output:
+    if shared_exchange:
+        fallback_book = mode == "shared-exchange-fallback"
+        marker = "APPLE_READING_DATA_ALTERNATE_BOOK_REPRESENTATION_PASS" if fallback_book else "APPLE_READING_DATA_SYSTEM_SHARE_PASS"
+        if marker not in output:
             raise RuntimeError(f"{label} did not complete the native share-and-merge flow")
         container = Path(sim("get_app_container", device, BUNDLE_ID, "data"))
         if mode in ("shared-exchange-invalid", "shared-exchange-oversized"):
@@ -541,6 +556,11 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         sample, = samples
         if (shelf / book["filename"]).read_bytes() != sample.read_bytes():
             raise RuntimeError(f"{label} did not preserve the original book")
+        if fallback_book:
+            if not (documents / "QA-Alternate-Requested.txt").is_file():
+                raise RuntimeError(f"{label} did not request the alternate EPUB representation")
+            print(f"{label} opened the alternate EPUB representation and preserved its SHA-256", flush=True)
+            return
         anchor = book.get("sourcePosition") or {}
         marks = book.get("marks") or []
         # The exported context maps to its UTF-16 offset in the Apple reader's chapter.
@@ -728,6 +748,8 @@ def main():
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--files-import-only", dest="mode", action="store_const", const="files-import",
                        help="Import the 12 samples as a batch through the native Files picker")
+    modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
+                       help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--maximum-text-size", action="store_true", help="Use maximum system text size for split-screen checks")
@@ -838,10 +860,11 @@ def main():
             shutil.copytree(ios / "UITests", previous_ios / "UITests")
             print(f"Previous iOS source {ref}", flush=True)
             previous = build_for_testing(previous_ios, work, "previous")
-        if args.mode in ("files-import", "epub-exchange", "epub-export", "epub-roundtrip", "shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized"):
+        shared_exchange = args.mode is not None and args.mode.startswith("shared-exchange")
+        if shared_exchange or args.mode in ("files-import", "epub-exchange", "epub-export", "epub-roundtrip"):
             build_exchange_fixture_provider(work, books=samples if args.mode == "files-import" else ())
         app, test_plan = build_for_testing(ios, work, "current")
-        if args.mode in ("shared-exchange", "shared-exchange-cold", "shared-exchange-invalid", "shared-exchange-oversized"):
+        if shared_exchange:
             entitlements = ios / "Shared/AppGroup.entitlements"
             extension, = (app / "PlugIns").glob("*.appex")
             for bundle in (extension, app):
