@@ -273,6 +273,7 @@ class LibraryTestRunner : Instrumentation() {
                     "shelf-batch-actions" -> verifyShelfBatchActions()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
+                    "reader-find-continuity" -> verifyReaderFindContinuity()
                     "download-faults" -> {
                         verifyDownloadFaults(checkNotNull(queueFaults))
                         "PASS: interrupted download recovery, empty response retry, HTML response and size limit"
@@ -3750,7 +3751,7 @@ class LibraryTestRunner : Instrumentation() {
         return ", OS-injected RTL with trace [$trace]"
     }
 
-    private fun enterMultilingualSearch(activity: Activity, term: String) {
+    private fun openMultilingualSearch(activity: Activity): AccessibilityNodeInfo {
         val find = activity.getString(R.string.find)
         var findVisible = false
         runOnMainSync {
@@ -3765,10 +3766,132 @@ class LibraryTestRunner : Instrumentation() {
         if (!findVisible) clickMultilingualControl(activity, R.string.reading_tools)
         clickMultilingualControl(activity, R.string.find)
         waitForAccessibilityNode(activity.getString(R.string.find_in_book)) { it.text != null }
-        val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+        return checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+    }
+
+    private fun enterMultilingualSearch(activity: Activity, term: String) {
+        val field = openMultilingualSearch(activity)
         check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, term)
         }))
+    }
+
+    private fun verifyReaderFindContinuity(): String {
+        val name = "Find Continuity QA"
+        val otherName = "Find Continuity Other"
+        val opening = "The original reading position."
+        val term = "HarborTrace"
+        val firstHit = "$term result 252"
+        val secondHit = "$term result 253"
+        val text = buildString {
+            append(opening).append("\n\n").append(UUID.randomUUID()).append("\n\n")
+            for (index in 1..255) append("$term result $index. This is a separate search occurrence.\n\n")
+        }
+        val library = Library(targetContext)
+        val other = library.importBook("$otherName.txt", "Another book opens here. ${UUID.randomUUID()}".byteInputStream())
+        try {
+            withResumedTestBook("$name.txt", text.toByteArray(), "OFF", ReaderLayout.SINGLE) { activity ->
+                multilingualText(activity, opening)
+                val id = library.books().single { it.title == name }.id
+                fun find(resource: Int) = clickAccessibilityNode(activity.getString(resource))
+                fun resultRow(excerpt: String): AccessibilityNodeInfo {
+                    var row: AccessibilityNodeInfo? = waitForAccessibilityNode(excerpt) {
+                        it.isVisibleToUser && it.text?.contains(excerpt) == true
+                    }
+                    while (row != null && !row.isClickable) row = row.parent
+                    return checkNotNull(row) { "No selectable result row for $excerpt" }
+                }
+                fun openResult(excerpt: String) {
+                    check(resultRow(excerpt).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    multilingualText(activity, excerpt)
+                    val saved = library.books().single { it.id == id }
+                    check(saved.sourceOffset == text.indexOf(excerpt)) { "Wrong source offset for $excerpt: ${saved.sourceOffset}" }
+                }
+                fun expectQuery(value: String) {
+                    val field = checkNotNull(editableAccessibilityNode(uiAutomation.rootInActiveWindow))
+                    if (value.isEmpty()) check(field.isShowingHintText || field.text.isNullOrEmpty()) { field.text.toString() }
+                    else check(field.text?.toString() == value) { "Find query was lost: expected $value, got ${field.text}" }
+                }
+                fun hasSavedResults(): Boolean {
+                    val label = activity.getString(R.string.search_results)
+                    return uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label).orEmpty().any {
+                        it.isVisibleToUser && it.isClickable && it.text?.toString() == label
+                    }
+                }
+                enterMultilingualSearch(activity, term)
+                find(R.string.find)
+                find(R.string.more_search_results)
+                openResult(firstHit)
+
+                openMultilingualSearch(activity)
+                expectQuery(term)
+                find(R.string.search_results)
+                val resumedHit = resultRow(firstHit)
+                check(resumedHit.isSelected || resumedHit.collectionItemInfo?.isSelected == true) {
+                    "The resumed result batch did not mark its current hit"
+                }
+                find(R.string.close)
+                openMultilingualSearch(activity)
+                expectQuery(term)
+                find(R.string.search_results)
+                openResult(secondHit)
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                multilingualText(activity, firstHit)
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                multilingualText(activity, opening)
+
+                openMultilingualSearch(activity)
+                waitForAccessibilityNode(activity.getString(R.string.clear_search)) {
+                    it.isClickable && it.contentDescription?.toString() == activity.getString(R.string.clear_search)
+                }.also { check(it.performAction(AccessibilityNodeInfo.ACTION_CLICK)) }
+                expectQuery("")
+                check(!hasSavedResults())
+                find(R.string.cancel)
+                val draft = "A different, unsubmitted query"
+                enterMultilingualSearch(activity, draft)
+                find(R.string.cancel)
+                openMultilingualSearch(activity)
+                expectQuery(draft)
+                check(!hasSavedResults())
+                find(R.string.cancel)
+
+                val currentBook = library.books().single { it.id == id }
+                val encoding = NativeDocument.open(library.file(currentBook), currentBook).use { it.textEncoding.orEmpty().uppercase() }
+                clickMultilingualControl(activity, R.string.layout)
+                chooseVisibleReaderOption(activity.getString(R.string.encoding_current, encoding))
+                chooseVisibleReaderOption(activity.getString(R.string.encoding_utf8))
+                waitForReaderView(activity, "finished explicit UTF-8 reload") { view ->
+                    view.takeIf { activity.hasWindowFocus() && library.books().single { it.id == id }
+                        .textEncodingOverride == TextEncoding.UTF8.name }
+                }
+                multilingualText(activity, opening)
+                openMultilingualSearch(activity)
+                expectQuery("")
+                check(!hasSavedResults())
+                find(R.string.cancel)
+                enterMultilingualSearch(activity, draft)
+                find(R.string.cancel)
+
+                clickMultilingualControl(activity, R.string.back)
+                clickMultilingualControl(activity, R.string.back)
+                clickMultilingualControl(activity, R.string.library)
+                val card = waitForAccessibilityNode(otherName) {
+                    it.isVisibleToUser && it.isClickable && it.contentDescription?.startsWith(otherName) == true
+                }
+                check(card.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                multilingualText(activity, "Another book opens here.")
+                openMultilingualSearch(activity)
+                expectQuery("")
+                check(!hasSavedResults())
+                find(R.string.cancel)
+            }
+            return "PASS: Android Find restored the second batch and selected hit, preserved two source returns, " +
+                "retained an unsubmitted draft and cleared search on user request, encoding change and book change"
+        } finally {
+            library.writableDatabase.delete("books", "id = ?", arrayOf(other.id))
+            library.file(other).delete()
+            library.close()
+        }
     }
 
     private fun findMultilingualEnding(activity: Activity, term: String) {

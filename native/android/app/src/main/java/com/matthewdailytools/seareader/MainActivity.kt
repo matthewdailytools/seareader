@@ -235,6 +235,7 @@ class MainActivity : Activity() {
     private var textViewportFallback: NativeDocument? = null
     private var pdfSearchHit: AndroidPdfSearch.Hit? = null
     private var textSearchMatch: List<TextHighlight> = emptyList()
+    private var readerFind: ReaderFindSession? = null
     private val jumpHistory = ArrayDeque<ReaderOrigin>()
     private var readerBody: View? = null
     private var readerUiMode = Configuration.UI_MODE_TYPE_UNDEFINED
@@ -3823,6 +3824,7 @@ class MainActivity : Activity() {
         previewFile?.delete()
         previewFile = null
         previewTitle = null
+        readerFind = null
         textSearchMatch = emptyList()
         pdfSearchHit = null
         encodingChanging = false
@@ -7360,24 +7362,42 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private class ReaderFindSession(val document: NativeDocument) {
+        var draft = ""
+        var results: ReaderFindResults? = null
+    }
+
+    private class ReaderFindResults(val term: String, val rows: () -> List<Pair<String, String>>,
+                                    val more: (() -> Unit)?, val previous: (() -> Unit)?, val select: (Int) -> Unit) {
+        var selected = -1
+        var firstVisible = 0
+        var top = 0
+    }
+
     private fun findText() {
         val doc = document ?: return
+        val session = readerFind?.takeIf { it.document === doc }
+            ?: ReaderFindSession(doc).also { readerFind = it }
         val file = doc.pdfSource
         val input = EditText(this).apply {
             hint = getString(R.string.search_term)
             setSingleLine(true)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH or
                 android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setText(session.draft)
+            setSelection(length())
         }
         val rangeMessage = label(getString(R.string.search_page_out_of_range), 14).apply {
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val clear = readerIcon(getString(R.string.clear_search), android.R.drawable.ic_menu_close_clear_cancel) {
+            session.results = null
             input.requestFocus()
             input.text.clear()
         }.apply { visibility = View.GONE }
         val pageAction = button("") {}.apply { visibility = View.GONE }
+        val previousResults = button(getString(R.string.search_results)) {}.apply { visibility = View.GONE }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.find_in_book)
             .setView(column().apply {
                 setPadding(dp(24), 0, dp(24), 0)
@@ -7386,6 +7406,7 @@ class MainActivity : Activity() {
                     addView(input, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(clear, LinearLayout.LayoutParams(dp(48), dp(48)))
                 }, LinearLayout.LayoutParams(-1, -2))
+                addView(previousResults, LinearLayout.LayoutParams(-1, -2))
                 addView(pageAction, LinearLayout.LayoutParams(-1, -2))
                 addView(rangeMessage)
             })
@@ -7393,6 +7414,12 @@ class MainActivity : Activity() {
             .setPositiveButton(getString(R.string.find), null)
             .create()
         fun pageNumber() = numericPageInput(input.text.toString())
+        fun availableResults() = session.results?.takeIf { it.term == input.text.toString().trim() }
+        previousResults.setOnClickListener {
+            val results = availableResults() ?: return@setOnClickListener
+            dialog.dismiss()
+            showSearchHits(session, results)
+        }
         pageAction.setOnClickListener {
             val target = pageNumber()?.toIntOrNull() ?: return@setOnClickListener
             if (document !== doc || target !in 1..presentedPageCount(doc)) return@setOnClickListener
@@ -7401,6 +7428,7 @@ class MainActivity : Activity() {
         }
         fun refreshPageSuggestion() {
             clear.visibility = if (input.text.isEmpty()) View.GONE else View.VISIBLE
+            previousResults.visibility = if (availableResults() == null) View.GONE else View.VISIBLE
             val numeric = pageNumber()
             val target = numeric?.toIntOrNull()?.takeIf { it in 1..presentedPageCount(doc) }
             pageAction.visibility = if (target == null) View.GONE else View.VISIBLE
@@ -7411,7 +7439,10 @@ class MainActivity : Activity() {
         }
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(value: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(value: CharSequence?, start: Int, before: Int, count: Int) = refreshPageSuggestion()
+            override fun onTextChanged(value: CharSequence?, start: Int, before: Int, count: Int) {
+                session.draft = value?.toString().orEmpty()
+                refreshPageSuggestion()
+            }
             override fun afterTextChanged(value: Editable?) {}
         })
         dialog.setOnShowListener {
@@ -7419,6 +7450,7 @@ class MainActivity : Activity() {
             find.setOnClickListener {
                 val term = input.text.toString().trim()
                 if (term.isEmpty()) return@setOnClickListener
+                if (session.results?.term != term) session.results = null
                 dialog.dismiss()
                 val recognized = current?.let { library.recognizedPages(it.id) }.orEmpty()
                 if (file != null) searchPDF(doc, file, term, recognized)
@@ -7430,6 +7462,7 @@ class MainActivity : Activity() {
                 true
             }
         }
+        refreshPageSuggestion()
         dialog.show()
         refreshPageDialogOnPagination(doc, dialog, ::refreshPageSuggestion)
     }
@@ -7444,34 +7477,44 @@ class MainActivity : Activity() {
                 { searchText(doc, recognized, term, SearchPage(next, batchPage.displayed + batch.hits.size, batchPage)) }
             }
             val previous = batchPage.previous?.let { page -> { searchText(doc, recognized, term, page) } }
-            showTextSearchResults(batch.hits, term, batchPage.displayed, more, previous)
+            showTextSearchResults(doc, batch.hits, term, batchPage.displayed, more, previous)
         }
     }
 
-    private fun showTextSearchResults(hits: List<ReaderOcr.Hit>, term: String, displayed: Int,
+    private fun showTextSearchResults(doc: NativeDocument, hits: List<ReaderOcr.Hit>, term: String, displayed: Int,
                                       more: (() -> Unit)?, previous: (() -> Unit)?) {
         if (hits.isEmpty()) {
+            readerFind?.takeIf { it.document === doc }?.results = null
             alert(getString(R.string.no_matches), term)
             return
         }
-        val rows = hits.mapIndexed { index, hit ->
-            val pageNumber = document?.let { doc ->
-                if (usesMeasuredText(doc, readerLayout)) measuredPageNumber(doc, hit.page, hit.offset) else hit.page + 1
+        val rows = {
+            hits.mapIndexed { index, hit ->
+                val pageNumber = if (usesMeasuredText(doc, readerLayout)) measuredPageNumber(doc, hit.page, hit.offset)
+                    else hit.page + 1
+                val pageLabel = pageNumber?.let { getString(R.string.physical_page, it) }
+                val kind = if (hit.fromOcr) "OCR" else getString(R.string.search_match, displayed + index + 1)
+                listOfNotNull(pageLabel, kind).joinToString(" · ") to hit.excerpt
             }
-            val pageLabel = pageNumber?.let { getString(R.string.physical_page, it) }
-            val kind = if (hit.fromOcr) "OCR" else getString(R.string.search_match, displayed + index + 1)
-            listOfNotNull(pageLabel, kind).joinToString(" · ") to hit.excerpt
         }
-        showSearchHits(getString(R.string.search_results), rows, more, previous) { index ->
+        val results = ReaderFindResults(term, rows, more, previous) { index ->
             val hit = hits[index]
-            val match = document?.let { ReaderOcr.textMatch(it, hit, term) }.orEmpty()
-            jumpToText(hit.page, hit.offset, match)
+            jumpToText(hit.page, hit.offset, ReaderOcr.textMatch(doc, hit, term))
         }
+        presentSearchResults(doc, results)
     }
 
-    private fun showSearchHits(title: String, rows: List<Pair<String, String>>, more: (() -> Unit)? = null,
-                               previous: (() -> Unit)? = null,
-                               select: (Int) -> Unit) {
+    private fun presentSearchResults(doc: NativeDocument, results: ReaderFindResults) {
+        val session = readerFind?.takeIf { it.document === doc } ?: return
+        session.results = results
+        showSearchHits(session, results)
+    }
+
+    private fun showSearchHits(session: ReaderFindSession, results: ReaderFindResults) {
+        if (readerFind !== session || document !== session.document) return
+        val rows = results.rows()
+        val more = results.more
+        val previous = results.previous
         val largeText = resources.configuration.fontScale >= 1.5f
         val navigation = buildList {
             if (largeText && previous != null) add(R.string.previous_search_results to previous)
@@ -7482,6 +7525,8 @@ class MainActivity : Activity() {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val row = convertView ?: layoutInflater.inflate(android.R.layout.simple_list_item_2, parent, false)
                 val (caption, excerpt) = displayRows[position]
+                val selected = position >= navigation.size && position - navigation.size == results.selected
+                row.background = if (selected) selectedOutline(10) else null
                 row.findViewById<TextView>(android.R.id.text1).apply {
                     text = caption
                     if (largeText) isSingleLine = false
@@ -7497,13 +7542,33 @@ class MainActivity : Activity() {
                 return row
             }
         }
-        AlertDialog.Builder(this).setTitle(title).setAdapter(adapter) { _, index ->
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.search_results).setAdapter(adapter) { _, index ->
             val action = navigation.getOrNull(index)?.second
-            if (action != null) action() else select(index - navigation.size)
+            if (action != null) action() else {
+                val hit = index - navigation.size
+                results.selected = hit
+                if (document === session.document) results.select(hit)
+            }
         }.apply {
             if (!largeText && more != null) setNeutralButton(R.string.more_search_results) { _, _ -> more() }
             if (!largeText && previous != null) setPositiveButton(R.string.previous_search_results) { _, _ -> previous() }
         }.setNegativeButton(R.string.close, null).show()
+        val list = dialog.listView
+        val selected = results.selected.takeIf { it in rows.indices }
+        if (selected != null) {
+            val row = selected + navigation.size
+            list.choiceMode = ListView.CHOICE_MODE_SINGLE
+            list.setItemChecked(row, true)
+            list.setSelectionFromTop(row, 0)
+        } else {
+            list.setSelectionFromTop(results.firstVisible.coerceIn(0, displayRows.lastIndex), results.top)
+        }
+        dialog.setOnDismissListener {
+            list.getChildAt(0)?.let { row ->
+                results.firstVisible = list.firstVisiblePosition
+                results.top = row.top
+            }
+        }
     }
 
     private fun searchPDF(doc: NativeDocument, file: File, term: String, recognized: Map<Int, String>,
@@ -7513,20 +7578,24 @@ class MainActivity : Activity() {
             if (matches == null) {
                 searchText(doc, recognized, term)
             } else if (matches.hits.isEmpty()) {
+                readerFind?.takeIf { it.document === doc }?.results = null
                 alert(getString(R.string.no_matches), term)
             } else {
-                val rows = matches.hits.map { hit ->
-                    val kind = if (hit.fromOcr) "OCR" else getString(R.string.search_match, hit.ordinal)
-                    "${getString(R.string.physical_page, hit.page + 1)} · $kind" to hit.excerpt
+                val rows = {
+                    matches.hits.map { hit ->
+                        val kind = if (hit.fromOcr) "OCR" else getString(R.string.search_match, hit.ordinal)
+                        "${getString(R.string.physical_page, hit.page + 1)} · $kind" to hit.excerpt
+                    }
                 }
                 val more = matches.next?.let { next ->
                     { searchPDF(doc, file, term, recognized, SearchPage(next, previous = batchPage)) }
                 }
                 val previous = batchPage.previous?.let { page -> { searchPDF(doc, file, term, recognized, page) } }
-                showSearchHits(getString(R.string.search_results), rows, more, previous) { index ->
+                val results = ReaderFindResults(term, rows, more, previous) { index ->
                     val hit = matches.hits[index]
                     jump(hit.page, hit = hit.takeIf { it.bounds.isNotEmpty() })
                 }
+                presentSearchResults(doc, results)
             }
         }
     }
@@ -7792,6 +7861,7 @@ class MainActivity : Activity() {
                         encodingChanging = false
                         result.onSuccess { (opened, mappedOrigins) ->
                             val (replacement, anchor, newPage) = opened
+                            readerFind = null
                             textSearchMatch = emptyList()
                             previous.close()
                             previewResume = previewResume?.copy(encoding = choice)

@@ -3332,6 +3332,16 @@ Android 15 Pixel 6 用同一 APK 通过四份日文 EPUB 的正常翻页专项�
 
 自动化首次在系统文件选择器取树时中断，第二轮在折叠前的正文节点等待中止。正式结果在处理模拟器的系统界面无响应提示后，经实际文件选择、目录点按及系统窗口回读完成。三轮隔离模拟器、临时文件和截图已清理。
 
+<a id="android-reader-find-continuity"></a>
+
+### RD-03 Android 书内查找恢复搜索词、结果批次与命中项（2026-12-10）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 在已发布 APK `6c1f6601684e…` 上用 255 处匹配的 TXT 样书复现。进入第二批并点第 252 条，读到原文且书库偏移为 15775。再次展开查找只见空输入框的提示。
+
+修订版在同一次开书会话中保存编辑中的查找词、最近的结果批次和所选命中项。再次打开查找，可以继续改词、清除，或用「搜索结果」回到当前批次。换书或重新解码后按新的正文开始查找。
+
+同一 Release APK `9a437ad1af46165fa6f396794716aa370d30ef3a794c61c7cd244dd2581a3b02` 在两台隔离模拟器均通过。重新打开搜索结果时显示第 251–255 条，第 252 条维持选中。再点第 253 条后，原文偏移为 15838，两次「返回原位」依次回到第 252 条和开篇。还验证了未提交草稿、清除、切换 UTF-8 解码及换书的独立状态。通过 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-find-continuity-only` 复跑。专用 TXT 样书、签名和模拟器均已清理。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。

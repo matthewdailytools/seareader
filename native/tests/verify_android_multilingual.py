@@ -1581,6 +1581,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False,
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
+                   reader_find_continuity_only=False,
                    vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1620,6 +1621,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if series_overview_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
+                return
+            if reader_find_continuity_only:
+                instrument(adb, "-e", "multilingual_reader_mode", "reader-find-continuity")
                 return
             if vertical_dock_accessibility_diagnostic:
                 # Direct WebView inspection keeps an accessibility connection in the app process.
@@ -1971,6 +1975,8 @@ def main():
                        help="Verify that both Back controls restore a scrolled, filtered series overview")
     modes.add_argument("--shelf-batch-actions-only", action="store_true",
                        help="Verify native grid and list selection, batch favorites and custom bookshelf membership")
+    modes.add_argument("--reader-find-continuity-only", action="store_true",
+                       help="Verify in-book query and selected result batch survive reopening Find")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--cold-failure-evidence-dir", type=Path,
                         help="Keep a screenshot and the last accessibility dump only if a cold reopen check fails")
@@ -2127,6 +2133,7 @@ def main():
                            download_faults_only=args.download_faults_only,
                            series_overview_viewport_only=args.series_overview_viewport_only,
                            shelf_batch_actions_only=args.shelf_batch_actions_only,
+                           reader_find_continuity_only=args.reader_find_continuity_only,
                            vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 
 
