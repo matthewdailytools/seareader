@@ -1970,7 +1970,8 @@ def main():
         if args.apk is None and args.bundle is None:
             tasks.append(":app:assembleRelease")
         if tasks:
-            run(str(android / "gradlew"), "--no-daemon", "--console=plain", "-PseaReaderTestBuildType=release",
+            run(str(android / "gradlew"), "--no-daemon", "--console=plain", "-Pkotlin.compiler.execution.strategy=in-process",
+                "-PseaReaderTestBuildType=release",
                 *tasks, cwd=android, env=env)
         output = android / "app/build/outputs/apk"
         bundle = args.bundle.resolve(strict=True) if args.bundle else None

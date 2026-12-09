@@ -3255,3 +3255,9 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 Release APK
 上述最终 APK 在 Android 14 Pixel Tablet 隔离模拟器经系统「文件」导入后，逐本跳到末段、结束进程、移除导入原件，再从书库重开。六语种的 TXT 和 EPUB 共 **12／12**，全部读回相同末页及末段原文。繁体 Big5 TXT 和阿拉伯文 RTL TXT 恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页，阿拉伯文 RTL EPUB 恢复第 9–10／10 页。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet --cold-only --apk <未签名 APK>`。退出码为 0。
 
 最终 APK 通过 `zipalign -c -P 16 4`。AAB 中八份本机动态库与[此前实际 16 KB 运行时复验](#android-opds-aab16k)的候选逐字节一致，其中 ARM64 和 x86_64 的四份库的 ELF 加载段对齐均至少为 16 KB。本次冷启动运行的签名、样书和隔离模拟器已清理。
+
+### 维护 Android 临时编译清理（2026-12-10）
+
+一次中断的 Android 验收编译留下 Kotlin 的 `dirty-sources.txt`。临时打包和原生验收入口改用 Gradle 进程内 Kotlin 编译，避免独立编译进程在包装器退出后重新写入临时目录。Release APK、AAB、完整 lint 和 Release 仪器 APK 均重新编译通过，输出随运行清理。
+
+在 Android 多语言验收入口已经写入 Kotlin 编译目录时发送 `SIGINT`。包装器返回 130，退出后持续检查 18 秒未发现目录重建。此次清除上次遗留的编译标记和一个约 201 MiB 的过期 Android 候选。再次执行通用清理后，系统临时目录及 Android、iOS 发布目录均无本仓库的临时运行目录。

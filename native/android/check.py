@@ -190,13 +190,14 @@ def main(tasks):
         subprocess.run([sys.executable, "-B", str(generator), "--native-root", str(native)],
                        check=True)
     gradle = android / ("gradlew.bat" if os.name == "nt" else "gradlew")
+    gradle_command = [str(gradle), "--no-daemon", "-Pkotlin.compiler.execution.strategy=in-process"]
     os.chdir(android)
     if package_release:
-        subprocess.run([str(gradle), "--no-daemon", ":app:assembleRelease",
+        subprocess.run([*gradle_command, ":app:assembleRelease",
                         ":app:bundleRelease", ":app:lintRelease"], check=True)
         publish_release(project, android)
         return 0
-    return run([str(gradle), "--no-daemon", *tasks])
+    return run([*gradle_command, *tasks])
 
 
 if __name__ == "__main__":
