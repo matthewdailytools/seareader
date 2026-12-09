@@ -969,6 +969,67 @@ def verify_system_split(adb, assets):
               f"anchor={sample['second']}", flush=True)
 
 
+def verify_shelf_favorite_viewport(adb, assets):
+    ui = AndroidUI(adb)
+    for name in ("zh-hans", "en", "ko", "zh-hant-big5", "ja-vertical", "ar-rtl"):
+        for extension in ("txt", "epub"):
+            ui.shell("rm", ui.import_book(assets / f"{name}.{extension}"))
+    ui.button("View", "显示")
+    ui.button("Switch to List", "切换到列表")
+
+    def visible_rows(nodes):
+        for shelf in nodes:
+            if shelf.get("package") != APP or shelf.get("class") != "android.widget.ListView":
+                continue
+            rows = []
+            for card in shelf.iter("node"):
+                description = card.get("content-desc", "")
+                if card.get("clickable") != "true" or not re.search(r"[,，]\s*(?:TXT|EPUB)(?:[,，]|$)", description):
+                    continue
+                action = next((child for child in card.iter("node") if child.get("clickable") == "true"
+                               and (child.get("content-desc", "").startswith("Book actions for ")
+                                    or child.get("content-desc", "").endswith(" 的书籍操作"))), None)
+                rows.append((description, ui.bounds(card), action))
+            if rows:
+                return ui.bounds(shelf), sorted(rows, key=lambda row: row[1][1])
+
+    (left, top, right, bottom), first_rows = ui.wait_for_match(visible_rows)
+    x = str((left + right) // 2)
+    height = bottom - top
+    ui.shell("input", "swipe", x, str(top + height * 5 // 6), x, str(top + height // 6), "650")
+    viewport, scrolled = ui.wait_for_match(visible_rows)
+    if first_rows[0][0] in [description for description, _, _ in scrolled]:
+        raise RuntimeError(f"Library did not scroll past its first book: {first_rows[0][0]}")
+
+    def row_positions(rows):
+        return [(description, bounds[1], bounds[3]) for description, bounds, _ in rows]
+
+    expected = row_positions(scrolled)
+    target_index = next((index for index, (_, bounds, action) in enumerate(scrolled)
+                         if viewport[1] < bounds[1] and bounds[3] < viewport[3] and action is not None), None)
+    if target_index is None:
+        raise RuntimeError(f"No complete book action row was visible in the scrolled library: {expected}")
+    target = scrolled[target_index][0]
+    for english, chinese in (("Add to Favorites", "加入收藏"), ("Remove from Favorites", "移出收藏")):
+        action = scrolled[target_index][2]
+        if action is None:
+            raise RuntimeError(f"Book actions disappeared for {target}")
+        ui.tap(action)
+        ui.button(english, chinese)
+        _, scrolled = ui.wait_for_match(visible_rows)
+        actual = row_positions(scrolled)
+        if actual != expected:
+            raise RuntimeError(f"{english} moved the scrolled library while acting on {target}: "
+                               f"expected {expected}, got {actual}")
+    action = scrolled[target_index][2]
+    if action is None:
+        raise RuntimeError(f"Book actions disappeared for {target}")
+    ui.tap(action)
+    ui.exact("Add to Favorites", "加入收藏")
+    ui.shell("input", "keyevent", "KEYCODE_BACK")
+    print(f"SHELF FAVORITE VIEWPORT PASS {target} at y={expected[target_index][1]} after adding and removing", flush=True)
+
+
 def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
     ui = AndroidUI(adb)
     for name in ("zh-hans", "en", "ko"):
@@ -1422,7 +1483,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False,
-                   localized_preview_only=False,
+                   localized_preview_only=False, shelf_favorite_viewport=False,
                    cold_failure_evidence=None):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1464,7 +1525,10 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 verify_translation_models(adb)
                 return
             if shelf_layout_assets is not None:
-                verify_shelf_layout(adb, shelf_layout_assets, tablet=tablet, evidence=shelf_evidence)
+                if shelf_favorite_viewport:
+                    verify_shelf_favorite_viewport(adb, shelf_layout_assets)
+                else:
+                    verify_shelf_layout(adb, shelf_layout_assets, tablet=tablet, evidence=shelf_evidence)
                 return
             if catalog_assets is not None:
                 verify_catalog_downloads(adb, work, catalog_assets)
@@ -1749,6 +1813,8 @@ def main():
                        help="Verify recovery and localized alerts for a missing downloaded preview")
     modes.add_argument("--shelf-layout-only", action="store_true",
                        help="Verify the three library themes at standard and 200%% system text size")
+    modes.add_argument("--shelf-favorite-viewport-only", action="store_true",
+                       help="Verify that adding and removing a favorite preserves a scrolled book list")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--cold-failure-evidence-dir", type=Path,
                         help="Keep a screenshot and the last accessibility dump only if a cold reopen check fails")
@@ -1824,7 +1890,7 @@ def main():
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
         ui_only = (args.system_split_only or args.catalog_download_formats_only or args.large_text_only or args.shelf_layout_only
-                   or (args.cold_only and args.upgrade_from is None))
+                   or args.shelf_favorite_viewport_only or (args.cold_only and args.upgrade_from is None))
         tasks = [] if ui_only else [":app:assembleReleaseAndroidTest"]
         if args.apk is None and args.bundle is None:
             tasks.append(":app:assembleRelease")
@@ -1882,8 +1948,9 @@ def main():
                            talkback_text_focus_only=args.talkback_text_focus_only,
                            talkback_shelf_actions_only=args.talkback_shelf_actions_only,
                            shelf_layout_assets=(android / "app/src/androidTest/assets/multilingual"
-                                                if args.shelf_layout_only else None),
+                                                if args.shelf_layout_only or args.shelf_favorite_viewport_only else None),
                            shelf_evidence=args.shelf_evidence_dir,
+                           shelf_favorite_viewport=args.shelf_favorite_viewport_only,
                            epub_link_accessibility_only=args.epub_link_accessibility_only,
                            localized_preview_only=args.localized_preview_only,
                            cold_failure_evidence=args.cold_failure_evidence_dir)

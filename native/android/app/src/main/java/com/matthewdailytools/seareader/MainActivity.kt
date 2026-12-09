@@ -1996,7 +1996,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(R.string.library_display).setItems(options.toTypedArray()) { _, index ->
             if (index == 0) {
                 preferences.edit().putBoolean(ShelfDisplaySettings.ROWS_KEY, !rows).apply()
-                showShelf()
+                showShelf(captureShelf())
             } else if (index == 2) {
                 editShelfOrder(shelf)
             } else {
@@ -2886,7 +2886,7 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this).setTitle(R.string.shelf_assign).setItems(titles.toTypedArray()) { _, index ->
             library.toggleCollection(shelves[index].id, book.id)
-            showShelf()
+            refreshBookOnShelf(book.id)
         }.setNegativeButton(getString(R.string.cancel), null).show()
     }
 
@@ -2912,12 +2912,16 @@ class MainActivity : Activity() {
                     if (saved) {
                         dialog.dismiss()
                         reload()
-                        showShelf()
+                        refreshBookOnShelf(book.id)
                     } else {
                         title.error = getString(R.string.invalid_book_details)
                     }
                 }.onFailure { title.error = getString(R.string.book_details_save_failed) }
         }
+    }
+
+    private fun refreshBookOnShelf(bookId: String) {
+        showShelf(captureShelf()?.copy(focusBookId = bookId))
     }
 
     private fun showBookActions(book: Book) {
@@ -2955,7 +2959,7 @@ class MainActivity : Activity() {
                 try {
                     actions[index].second()
                     reload()
-                    if (document == null) showShelf()
+                    if (document == null) refreshBookOnShelf(book.id)
                 } catch (error: Exception) {
                     alert(getString(R.string.reader_book_update_failed), documentError(error))
                 }
@@ -3026,7 +3030,7 @@ class MainActivity : Activity() {
             }.setNegativeButton(R.string.cancel, null).show()
     }
 
-    private fun chooseFinishedDate(book: Book, onChanged: () -> Unit = { showShelf() }) {
+    private fun chooseFinishedDate(book: Book, onChanged: () -> Unit = { refreshBookOnShelf(book.id) }) {
         val zone = java.time.ZoneId.systemDefault()
         val date = java.time.Instant.ofEpochMilli(book.finished ?: return).atZone(zone).toLocalDate()
         val picker = DatePickerDialog(this, { _, year, month, day ->
