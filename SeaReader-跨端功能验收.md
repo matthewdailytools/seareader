@@ -45,8 +45,10 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `bc63f9f`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `81c0f81`。[最新实测](#macos-current-multilingual) · [此前逐本日志](native/macos/验收/2026-12-06/multilingual-current-2026-12-08.log) |
-| iOS／iPadOS 26.4 原生 Release 模拟器 | iPhone 16 Pro 和 iPad Pro 11 英寸 M4 各 12／12。核对导入哈希、开篇、第二章、返回原位、末段及进程终止后同页重开。两端各 2／2 组触屏高亮。 | 含文件选择器修复的 Release 可执行文件 `02a8f420…`。[iPhone 记录](#iphone-current-multilingual) · [iPad 记录](#ipad-current-multilingual) · [18.1 当前构建复测](#apple-18-1-current-full-regression) |
-| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、16 KB Pixel 6 和 Pixel Tablet 各 12／12。均经系统文件入口导入，结束进程并删除下载原件后从书库恢复同一末页和末段。 | Pixel 2 与 Pixel Tablet 用 APK `0a8d878b…`，Pixel 6 用同源码 AAB `dd0c55ed…` 拆分包。[8.0 记录](#android-8-current-multilingual) · [14 平板记录](#android-tablet-current-multilingual) · [15 拆分记录](#android-16kb-current-multilingual) · [方向及编码专项](native/tests/mobile-release-android-runtime-2026-12-06.log) · [筛选布局更新后 Android 8.0／15 手机与 14 平板复测](#android-filter-release-multilingual) |
+| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 当前书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 当前记录](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 上一轮 12／12，另有 2／2 组触屏高亮。当前书架构建的同范围复测正在进行。 | 上一轮可执行文件 `02a8f420…`。[iPad 上一轮记录](#ipad-current-multilingual) |
+| Android 8.0 Pixel 2 和 Android 15 16 KB Pixel 6 原生 Release 模拟器 | 当前候选各 12／12。逐本通过系统文件入口导入，结束进程并删除下载原件后从书库恢复同一末页和末段。 | APK `8ef09f44…` 与 AAB `dcef8fed…`。[Android 8.0 APK](#android-final-apk-api26) · [Android 15 的 16 KB 分包](#android-final-aab16k) |
+| Android 14 Pixel Tablet 原生 Release 模拟器 | 上一轮 12／12。当前 APK 另完成 4／4 组系统分屏原文回读。 | 上一轮 APK `0a8d878b…`，当前 APK `8ef09f44…`。[平板上一轮记录](#android-tablet-current-multilingual) · [当前分屏记录](#android-final-tablet-split) · [方向及编码专项](native/tests/mobile-release-android-runtime-2026-12-06.log) |
 
 **实体设备与分发缺口。** 2026-12-09 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
@@ -2844,11 +2846,15 @@ Android 15 平板原发布包在全屏切换系统深浅色时，两轮均出现
 
 发布 APK SHA-256 为 `8ef09f44dba4b3cef75931d9b4f7e6a3756a16cc68b563d0f5f637a8270ec5bd`，AAB 为 `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d`。Release lint、归档完整性及两包哈希核对通过。平板测试的临时设备、样书、签名和构建已清理。
 
+<a id="android-final-tablet-split"></a>
+
 ### SYS-01 Android 最终候选的手机焦点与平板分屏回归（2026-12-09）
 
 发布 APK `8ef09f44dba4b3cef75931d9b4f7e6a3756a16cc68b563d0f5f637a8270ec5bd` 在 Android 15 Pixel 6 隔离模拟器同时检查原生阿拉伯文 RTL TXT 的焦点和纸色。TalkBack 启用后，五阶段 5／5。系统切入深色和护眼下切回浅色时，测试等待原文焦点自动回到相同正文，两个阶段均通过。复跑用 `--device phone --talkback-text-focus-only --apk <当前未签名 APK>`。
 
 同一 APK 在 Android 14 Pixel Tablet 与系统「设置」分屏，日文竖排 EPUB、阿拉伯文 TXT、阿拉伯文 EPUB 和繁体 Big5 TXT 共 4／4。实际窗口宽度均为 2560→1270→2560 px。分屏中读到同一第二章，退出分屏后再次核对原文位置。日文样本另外核对进入与退出分屏前后的可见原文段落交集。阿拉伯文 TXT 与 EPUB 之间曾遇到一次 UIAutomator 空根节点，后续抓取成功。此前偶发的日文分屏正文节点缺失在本轮未出现，仍独立跟踪。复跑用 `--device tablet --system-split-only --apk <当前未签名 APK>`。测试模拟器、样书、签名和中间文件已清理。
+
+<a id="android-final-apk-api26"></a>
 
 ### FMT-01／FMT-02 最终 Android APK 在 Android 8.0 的多语言冷启动（2026-12-09）
 
@@ -2886,4 +2892,4 @@ AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Andro
 
 iOS 26.4 的 iPhone 16 Pro 隔离模拟器安装当前 Release，可执行文件 SHA-256 为 `9c08e9e31d5a36d18a5f1a8864613045f15638a17eda0f7b5907feb8ac3374f2`。通过系统文件入口导入同一组六语种十二份 TXT／EPUB，逐本核对原件哈希。包含最近加入的原生单书菜单和封面／列表操作验收。三套外观在两种字号下通过 6／6 组书架检查。
 
-十二份均从书架进入阅读，核对开篇、从目录跳转第二章及返回原位，再核对末段原文。终止进程后均从书库恢复同一末页。繁体 Big5 TXT 恢复第 16／16 页，日文右起竖排 EPUB 恢复第 16／16 页及原书第 23 页，阿拉伯文 RTL TXT 与 EPUB 分别恢复第 20／20 页和第 16／16 页。该项 12／12 通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。本条只记录已验证的 iPhone 书架与阅读部分，iPad 与本次高亮验收另行记录。
+十二份均从书架进入阅读，核对开篇、从目录跳转第二章及返回原位，再核对末段原文。终止进程后均从书库恢复同一末页。繁体 Big5 TXT 恢复第 16／16 页，日文右起竖排 EPUB 恢复第 16／16 页及原书第 23 页，阿拉伯文 RTL TXT 与 EPUB 分别恢复第 20／20 页和第 16／16 页。该项 12／12 通过。随后在英语界面各用 TXT、EPUB 实际选字，保存后重开验证高亮，删除后再重开确认不再显示，共 2／2。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。
