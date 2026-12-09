@@ -2797,7 +2797,7 @@ struct MobileReader: View {
         let active: MobileDirectoryRowID?
         if !document.contents.isEmpty {
             active = currentDirectorySection(document: document, pages: pages)
-                .flatMap { document.contents.firstIndex(of: $0) }.map(MobileDirectoryRowID.contents)
+                .map(MobileDirectoryRowID.contents)
         } else if hasAuthoredScrolling(document) {
             active = sourceAnchor.map { .chapter($0.chapter) }
         } else {
@@ -2840,15 +2840,18 @@ struct MobileReader: View {
         }
     }
 
-    private func currentDirectorySection(document: ReaderDocument, pages: MobilePages) -> ReaderContentsItem? {
-        let selectedOutline = pdfDestination.flatMap { target -> ReaderContentsItem? in
-            guard target.page == position, let point = target.outlinePoint else { return nil }
-            return document.contents.first { $0.chapter == target.page && $0.pdfPoint == point }
+    private func currentDirectorySection(document: ReaderDocument, pages: MobilePages) -> Int? {
+        if let target = pdfDestination, target.page == position {
+            if let index = target.outlineEntry, document.contents.indices.contains(index),
+               document.contents[index].chapter == position { return index }
+            if let point = target.outlinePoint,
+               let index = document.contents.firstIndex(where: { $0.chapter == position && $0.pdfPoint == point }) { return index }
         }
-        return selectedOutline ?? document.contents.first { section in
+        return document.contents.firstIndex { section in
             sourceAnchor == ReadingPosition(chapter: section.chapter, offset: section.offset)
                 && pages.index(chapter: section.chapter, offset: section.offset) == position
         } ?? pages.currentSection(at: position, in: document, anchor: sourceAnchor)
+            .flatMap { document.contents.firstIndex(of: $0) }
     }
 
     private func chapterRows(document: ReaderDocument, pages: MobilePages, dismissPanel: Bool,
@@ -2858,8 +2861,9 @@ struct MobileReader: View {
             let index = row.index
             let section = document.contents[index]
             if let page = pages.index(chapter: section.chapter, offset: section.offset) {
-                directoryRow(title: section.title, page: page, current: section == active, dismissPanel: dismissPanel,
-                             anchor: ReadingPosition(chapter: section.chapter, offset: section.offset), pdfPoint: section.pdfPoint)
+                directoryRow(title: section.title, page: page, current: index == active, dismissPanel: dismissPanel,
+                             anchor: ReadingPosition(chapter: section.chapter, offset: section.offset),
+                             pdfOutline: document.format.hasPDFPages ? (index, section.pdfPoint) : nil)
                     .padding(.leading, CGFloat(min(section.depth, 5)) * 8)
                     .directoryRowStyle(directoryStyle).id(row)
             }
@@ -2891,9 +2895,12 @@ struct MobileReader: View {
     }
 
     private func directoryRow(title: String, page: Int, current: Bool, dismissPanel: Bool,
-                              anchor: ReadingPosition? = nil, detail: String? = nil, pdfPoint: ReaderPDFOutlinePoint? = nil) -> some View {
+                              anchor: ReadingPosition? = nil, detail: String? = nil,
+                              pdfOutline: (index: Int, point: ReaderPDFOutlinePoint?)? = nil) -> some View {
         Button {
-            let destination = pdf.flatMap { pdf in pdfPoint.flatMap { MobilePDFDestination.outline($0, page: page, in: pdf) } }
+            let destination = pdfOutline.flatMap { outline in
+                pdf.flatMap { MobilePDFDestination.outline(outline.point, page: page, in: $0, entry: outline.index) }
+            }
             if dismissPanel {
                 dismissPanelAndJump(to: page, anchor: anchor, pdf: destination)
             } else if let destination {
@@ -4533,7 +4540,7 @@ struct MobileReader: View {
             let origin = isScrolling || document?.hasAuthoredReadingFlow == true ? sourceAnchor
                 : (textViewportNavigator.visiblePosition(in: pages.entries[position], retaining: sourceAnchor) ?? sourceAnchor)
             let fraction = continuousOrigin?.page == position ? continuousOrigin?.fraction : nil
-            jumpHistory.record(origin, pdf: pdfNavigator.capture(page: position, relativeZoom: fixedZoom),
+            jumpHistory.record(origin, pdf: capturePDFViewport(),
                                fraction: fraction, comic: comicNavigator.capture(page: position),
                                publication: publicationPositions.capture(zoom: fixedZoom), textProgress: captureTextScrollProgress(),
                                textMatch: activeTextMatch)
@@ -4598,10 +4605,17 @@ struct MobileReader: View {
     }
 
     private func jumpToPDFDestination(_ destination: MobilePDFDestination) {
-        if let sourceAnchor { jumpHistory.record(sourceAnchor, pdf: pdfNavigator.capture(page: position, relativeZoom: fixedZoom)) }
+        if let sourceAnchor { jumpHistory.record(sourceAnchor, pdf: capturePDFViewport()) }
         jump(destination.page)
         pdfDestination = destination
         saveReaderPosition()
+    }
+
+    private func capturePDFViewport() -> MobilePDFDestination? {
+        let outlineEntry = pdfDestination.flatMap {
+            $0.page == position && pdfNavigator.appliedDestination == $0.id ? $0.outlineEntry : nil
+        }
+        return pdfNavigator.capture(page: position, relativeZoom: fixedZoom, outlineEntry: outlineEntry)
     }
 
     private func returnToOrigin() {
@@ -4615,7 +4629,7 @@ struct MobileReader: View {
         }
         pdfDestination = origin.pdf.map {
             MobilePDFDestination(page: $0.page, bounds: $0.bounds, alignViewport: $0.alignViewport,
-                                 relativeZoom: $0.relativeZoom, outlinePoint: $0.outlinePoint)
+                                 relativeZoom: $0.relativeZoom, outlinePoint: $0.outlinePoint, outlineEntry: $0.outlineEntry)
         }
         if document?.format == .cbz { restoreComicViewport(origin.comic, at: index) }
         if let document { restorePublicationViewport(origin.publication, in: document) }
@@ -4724,7 +4738,7 @@ struct MobileReader: View {
         let pdfTarget = pdfDestination.flatMap { $0.page == position ? $0 : nil }
         var pdfViewport = pdfTarget
         if (pdfTarget == nil || pdfNavigator.appliedDestination == pdfTarget?.id),
-           var captured = pdfNavigator.capture(page: position, relativeZoom: fixedZoom) {
+           var captured = capturePDFViewport() {
             captured.searchRange = pdfTarget?.searchRange
             pdfViewport = captured
         }
@@ -4763,7 +4777,7 @@ struct MobileReader: View {
               stored.location == position, stored.sourcePosition == anchor else { return }
         if pdf != nil {
             guard pdfDestination == nil || pdfNavigator.appliedDestination == pdfDestination?.id,
-                  let captured = pdfNavigator.capture(page: position, relativeZoom: fixedZoom) else { return }
+                  let captured = capturePDFViewport() else { return }
             let viewport = MobilePDFViewport(captured)
             if stored.pdfReadingViewport != viewport {
                 library.update(book.id) { $0.pdfReadingViewport = viewport }
@@ -5999,10 +6013,11 @@ struct MobilePDFDestination {
     var alignViewport = false
     var relativeZoom: Double? = nil
     var outlinePoint: ReaderPDFOutlinePoint? = nil
+    var outlineEntry: Int? = nil
 
-    static func outline(_ point: ReaderPDFOutlinePoint, page index: Int, in document: PDFDocument) -> Self? {
-        guard let page = document.page(at: index) else { return nil }
-        return Self(page: index, bounds: page.bounds(for: .cropBox), outlinePoint: point)
+    static func outline(_ point: ReaderPDFOutlinePoint?, page index: Int, in document: PDFDocument, entry: Int? = nil) -> Self? {
+        guard point != nil || entry != nil, let page = document.page(at: index) else { return nil }
+        return Self(page: index, bounds: page.bounds(for: .cropBox), outlinePoint: point, outlineEntry: entry)
     }
 }
 
@@ -6013,6 +6028,7 @@ struct MobilePDFViewport: Codable, Hashable {
     let alignViewport: Bool?
     let relativeZoom: Double?
     let outlinePoint: ReaderPDFOutlinePoint?
+    let outlineEntry: Int?
 
     init(_ destination: MobilePDFDestination) {
         page = destination.page
@@ -6021,13 +6037,15 @@ struct MobilePDFViewport: Codable, Hashable {
         alignViewport = destination.alignViewport ? true : nil
         relativeZoom = destination.relativeZoom
         outlinePoint = destination.outlinePoint
+        outlineEntry = destination.outlineEntry
     }
 
     var destination: MobilePDFDestination? {
         guard page >= 0, bounds.minX.isFinite, bounds.minY.isFinite, bounds.width.isFinite, bounds.height.isFinite,
               !bounds.isEmpty else { return nil }
         return MobilePDFDestination(page: page, bounds: bounds, searchRange: searchRange,
-                                    alignViewport: alignViewport == true, relativeZoom: relativeZoom, outlinePoint: outlinePoint)
+                                    alignViewport: alignViewport == true, relativeZoom: relativeZoom,
+                                    outlinePoint: outlinePoint, outlineEntry: outlineEntry)
     }
 
     func hash(into hasher: inout Hasher) {
@@ -6040,6 +6058,7 @@ struct MobilePDFViewport: Codable, Hashable {
         hasher.combine(alignViewport)
         hasher.combine(relativeZoom)
         hasher.combine(outlinePoint)
+        hasher.combine(outlineEntry)
     }
 }
 
@@ -6063,11 +6082,12 @@ final class MobilePDFNavigator {
         return MobileFixedZoom.clamp(Double(max(1, view.bounds.width / fittedWidth)))
     }
 
-    func capture(page index: Int, relativeZoom: Double? = nil) -> MobilePDFDestination? {
+    func capture(page index: Int, relativeZoom: Double? = nil, outlineEntry: Int? = nil) -> MobilePDFDestination? {
         guard let view, let page = view.document?.page(at: index), view.visiblePages.contains(page) else { return nil }
         let bounds = view.convert(view.bounds, to: page).intersection(page.bounds(for: view.displayBox))
         guard !bounds.isNull, !bounds.isEmpty else { return nil }
-        return MobilePDFDestination(page: index, bounds: bounds, alignViewport: true, relativeZoom: relativeZoom)
+        return MobilePDFDestination(page: index, bounds: bounds, alignViewport: true, relativeZoom: relativeZoom,
+                                    outlineEntry: outlineEntry)
     }
 }
 
@@ -6249,8 +6269,8 @@ struct NativePDFPage: UIViewRepresentable {
             }
             searchSelection?.color = UIColor.systemTeal.withAlphaComponent(0.42)
             view.highlightedSelections = searchSelection.map { [$0] }
-            if let point = destination.outlinePoint {
-                alignOutline(point, on: page, within: bounds, in: view)
+            if !destination.alignViewport, destination.outlinePoint != nil || destination.outlineEntry != nil {
+                alignOutline(destination.outlinePoint, on: page, within: bounds, in: view)
             } else if !destination.alignViewport || !alignViewport(bounds, page: page, in: view) {
                 view.go(to: bounds, on: page)
             }
@@ -6258,12 +6278,13 @@ struct NativePDFPage: UIViewRepresentable {
             return true
         }
 
-        private func alignOutline(_ point: ReaderPDFOutlinePoint, on page: PDFPage, within bounds: CGRect, in view: PDFView) {
+        private func alignOutline(_ point: ReaderPDFOutlinePoint?, on page: PDFPage, within bounds: CGRect, in view: PDFView) {
             if !view.visiblePages.contains(page) { view.go(to: page) }
             view.layoutIfNeeded()
-            let origin = view.convert(view.bounds.origin, to: page)
-            let target = CGPoint(x: point.x.map { min(bounds.maxX, max(bounds.minX, $0)) } ?? origin.x,
-                                 y: point.y.map { min(bounds.maxY, max(bounds.minY, $0)) } ?? origin.y)
+            let visibleOrigin = point == nil ? view.convert(bounds, from: page).origin : view.bounds.origin
+            let origin = view.convert(visibleOrigin, to: page)
+            let target = CGPoint(x: point?.x.map { min(bounds.maxX, max(bounds.minX, $0)) } ?? origin.x,
+                                 y: point?.y.map { min(bounds.maxY, max(bounds.minY, $0)) } ?? origin.y)
             if let scroll = NativePDFPage.documentScroll(in: view) {
                 // Round-trip through page space to retain an omitted axis, even on rotated PDF pages.
                 let location = scroll.convert(view.convert(target, from: page), from: view)

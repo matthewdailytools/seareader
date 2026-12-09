@@ -3312,6 +3312,8 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器均使用 iOS／iPadOS 18
 
 共享解析器更新后，macOS arm64 的原生 smoke 运行退出码为 0，共 162 项通过，覆盖原有 PDFKit 视口回归、AZW4 与多语言格式样书。原有 PDF／AZW4 生成样书的字节与变更前一致。临时编译、样书与本轮结果包随运行清理。
 
+同页补验为 PDF、AZW4 各增加同页和下一页的 `/Fit` 目录项。使用恢复旧判断的对照构建，从页下部 XYZ 位置请求同页 `/Fit`，iPhone 与 iPad 的十组格式及模式组合均拒绝跳转。修订版对齐目标页的顶部，保留当前缩放，并记录实际选择的目录项。两台 iOS／iPadOS 18.1 隔离模拟器的原生 PDFKit 测试从下部 XYZ 跳同页 `/Fit`、再跳下一物理页的 `/Fit`，序列化返回历史后连续两次恢复同页 `/Fit` 与下部 XYZ，核对视口、缩放和目录项。iPhone 覆盖单页及连续，iPad 另覆盖双页。两台设备各通过 7 项原生测试，**14／14**，零失败、零跳过。专项为 `SeaReaderTests/MobileLayoutTests/testPDFPageOnlyOutlineRestoresSamePageViewportAndSelectedEntry`，可通过 `native/ios/check.sh` 指定模拟器复跑。临时构建、样书、报告和模拟器均已清理。
+
 ### LIB-02 iPhone 与 iPad 书库原生批量操作（2026-12-10）
 
 旧版在 iPhone 16 Pro 的「书库显示」菜单可以切换列表，缺少直接选择多本书的入口。修复后在同一菜单启用选择模式，封面与列表均可选书。收藏或书架成员的批量更改单次保存，书库更新后可从原筛选继续操作。
