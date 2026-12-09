@@ -133,6 +133,7 @@
     <string name="download_failed">Failed</string>
     <string name="download_rejected_size">Failed: file exceeds 512 MiB</string>
     <string name="download_rejected_html">Failed: server returned a web page</string>
+    <string name="download_rejected_empty">Failed: server returned an empty file</string>
     <string name="download_cancelled">Cancelled</string>
     <string name="refresh">Refresh</string>
     <string name="remove">Remove</string>

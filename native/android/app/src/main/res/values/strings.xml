@@ -133,6 +133,7 @@
     <string name="download_failed">失败</string>
     <string name="download_rejected_size">下载失败，文件超过 512 MiB</string>
     <string name="download_rejected_html">下载失败，服务器返回了网页</string>
+    <string name="download_rejected_empty">下载失败，服务器返回了空文件</string>
     <string name="download_cancelled">已取消</string>
     <string name="refresh">刷新</string>
     <string name="remove">移除</string>

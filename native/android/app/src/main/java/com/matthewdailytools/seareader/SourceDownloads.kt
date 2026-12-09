@@ -19,7 +19,7 @@ internal class SourceDownloads(context: Context) {
                 status == DownloadManager.STATUS_PAUSED
     }
 
-    enum class Rejection { TOO_LARGE, UNEXPECTED_HTML }
+    enum class Rejection { TOO_LARGE, EMPTY, UNEXPECTED_HTML }
     enum class Pause { WIFI, NETWORK, RETRY }
 
     private data class DownloadState(
@@ -145,6 +145,7 @@ internal class SourceDownloads(context: Context) {
             val htmlBook = name.endsWith(".html", ignoreCase = true) || name.endsWith(".xhtml", ignoreCase = true)
             val rejected = when {
                 total > MAX_DOWNLOAD_BYTES || received > MAX_DOWNLOAD_BYTES -> Rejection.TOO_LARGE
+                state == DownloadManager.STATUS_SUCCESSFUL && received == 0L -> Rejection.EMPTY
                 state == DownloadManager.STATUS_SUCCESSFUL && html && !htmlBook -> Rejection.UNEXPECTED_HTML
                 else -> null
             }

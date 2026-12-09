@@ -160,6 +160,10 @@ def handler_for(feed, downloads, download_faults=False):
             if kind in ("page.html", "page.epub"):
                 self.send_resource(b"<html><body>Sample HTML page</body></html>", "text/html", head_only)
                 return True
+            if kind == "empty.epub":
+                sample = downloads["/books/harbor-notes.epub"]
+                self.send_resource(sample.body if token in recovered else b"", sample.media_type, head_only)
+                return True
             if kind == "resumable-complete.epub":
                 self.send_resource(large_epub.body, large_epub.media_type, head_only)
                 return True

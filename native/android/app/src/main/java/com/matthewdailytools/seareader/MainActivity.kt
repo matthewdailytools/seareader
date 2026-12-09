@@ -2287,6 +2287,7 @@ class MainActivity : Activity() {
                     DownloadManager.STATUS_SUCCESSFUL -> if (imported == null) R.string.downloaded else R.string.in_library
                     DownloadManager.STATUS_FAILED -> when (job.rejection) {
                         SourceDownloads.Rejection.TOO_LARGE -> R.string.download_rejected_size
+                        SourceDownloads.Rejection.EMPTY -> R.string.download_rejected_empty
                         SourceDownloads.Rejection.UNEXPECTED_HTML -> R.string.download_rejected_html
                         null -> R.string.download_failed
                     }

@@ -1530,7 +1530,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False,
-                   cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False):
+                   cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False,
+                   download_faults_only=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
     name = f"SeaReader_{key}_{work.name.rsplit('-', 1)[-1]}"
@@ -1584,6 +1585,14 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if catalog_refresh_position_only:
                 verify_catalog_refresh_position(adb)
+                return
+            if download_faults_only:
+                port = f"tcp:{download_port}"
+                run(*adb, "reverse", port, port)
+                output = instrument(adb, "-e", "multilingual_reader_mode", "download-faults",
+                                    "-e", "queue_faults", f"http://127.0.0.1:{download_port}")
+                if "PASS: interrupted download recovery, empty response retry" not in output:
+                    raise RuntimeError(f"{key} did not verify download rejection and retry")
                 return
             if epub_system_exchange_only:
                 verify_epub_system_exchange(adb, work)
@@ -1842,6 +1851,7 @@ def main():
     modes.add_argument("--horizontal-selection-only", action="store_true",
                        help="Verify native selection and page edges in English TXT and Arabic EPUB")
     modes.add_argument("--native-only", action="store_true", help="Run the general native instrumentation suite")
+    modes.add_argument("--download-faults-only", action="store_true", help="Verify fault responses and retries with FormatFeed")
     modes.add_argument("--pending-reader-back-only", action="store_true",
                        help="Verify Back cancels async Home and Library opens on Android 8 and 15")
     modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
@@ -1907,10 +1917,12 @@ def main():
         if args.device == "both":
             parser.error("--cross-page-txt-exchange-dir requires one device profile")
     if args.download_fixture_port is not None:
-        if not args.native_only:
-            parser.error("--download-fixture-port requires --native-only")
+        if not (args.native_only or args.download_faults_only):
+            parser.error("--download-fixture-port requires --native-only or --download-faults-only")
         if not 1 <= args.download_fixture_port <= 65535:
             parser.error("--download-fixture-port must be between 1 and 65535")
+    elif args.download_faults_only:
+        parser.error("--download-faults-only requires --download-fixture-port")
     default_sdk = Path.home() / ("Library/Android/sdk" if sys.platform == "darwin" else "Android/Sdk")
     sdk = Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or default_sdk).expanduser().resolve()
     selection = ("phone", "tablet") if args.device == "both" else [args.device]
@@ -2018,7 +2030,8 @@ def main():
                            localized_preview_only=args.localized_preview_only,
                            cold_failure_evidence=args.cold_failure_evidence_dir,
                            pending_reader_back_only=args.pending_reader_back_only,
-                           catalog_refresh_position_only=args.catalog_refresh_position_only)
+                           catalog_refresh_position_only=args.catalog_refresh_position_only,
+                           download_faults_only=args.download_faults_only)
 
 
 if __name__ == "__main__":

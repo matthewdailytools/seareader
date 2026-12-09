@@ -259,6 +259,10 @@ class LibraryTestRunner : Instrumentation() {
                     "localized-preview" -> verifyLocalizedPreviewRecovery()
                     "pending-reader-back" -> verifyPendingReaderBack()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
+                    "download-faults" -> {
+                        verifyDownloadFaults(checkNotNull(queueFaults))
+                        "PASS: interrupted download recovery, empty response retry, HTML response and size limit"
+                    }
                     else -> verifyMultilingualReaders(multilingual)
                 }
             }
@@ -446,7 +450,7 @@ class LibraryTestRunner : Instrumentation() {
         val output = result.exceptionOrNull()?.stackTraceToString()
             ?: "PASS: TXT import, deduplication, reopen, rejected corrupt input, PDF rendering and fixed-page pinch zoom, EPUB order, series, vertical writing, links, footnotes, original page labels and authored layouts, legacy Kindle decompression, KF8 reconstruction, HUFF/CDIC and original covers, FB2 and FB2 ZIP illustrations, persisted notes and highlights, RSS/OPDS parsing, reading exchange with EPUB chapter anchors, TXT encoding and annotation remapping, reader preferences and layout, gesture direction, PDF/CBZ/AZW4 OCR, reading goals and goal exchange, reread rounds and native activity start" +
                 (if (queueFixture != null) "; download failure, cancellation and retry, and recovery from queue write failures and interrupted cleanup" else "") +
-                (if (queueFaults != null) "; interrupted download recovery, HTML response and size limit" else "") +
+                (if (queueFaults != null) "; interrupted download recovery, empty response retry, HTML response and size limit" else "") +
                 (if (wifiQueueFixture != null) "; Wi-Fi-only download waits on cellular and resumes on Wi-Fi" else "") +
                 (if (resumableQueueFixture != null) "; interrupted EPUB resumes at nonzero HTTP range and matches original bytes" else "") +
                 (if (networkChangeQueueFixture != null) "; active EPUB download resumes after the network is restored" else "") +
@@ -7127,11 +7131,15 @@ class LibraryTestRunner : Instrumentation() {
         val wifiOnly = queue.wifiOnly
         val ids = mutableListOf<Long>()
         val base = BookSources.address(fixture).resolve("/faults/${UUID.randomUUID()}/")
+        val empty = base.resolve("empty.epub")
         try {
             queue.wifiOnly = false
             val interrupted = queue.enqueue(base.resolve("interrupted.epub"), "Interrupted.epub").also(ids::add)
             awaitDownload(queue, interrupted, DownloadManager.STATUS_FAILED)
             check(runCatching { queue.open(interrupted).close() }.isFailure)
+            val emptyId = queue.enqueue(empty, "Empty.epub").also(ids::add)
+            awaitDownload(queue, emptyId, DownloadManager.STATUS_FAILED)
+            check(runCatching { queue.open(emptyId).close() }.isFailure)
 
             val connection = base.resolve("recover").toURL().openConnection() as java.net.HttpURLConnection
             try {
@@ -7147,6 +7155,18 @@ class LibraryTestRunner : Instrumentation() {
             val cache = File(targetContext.cacheDir, "fault-preview-${UUID.randomUUID()}").apply { check(mkdir()) }
             try {
                 NativeDocument.open(queue.copyPreview(retry, cache)).use { check(it.format == "EPUB" && it.pageCount > 1) }
+                val failedEmpty = SourceDownloads(targetContext).records().single { it.id == emptyId }
+                check(failedEmpty.rejection == SourceDownloads.Rejection.EMPTY)
+                check(runCatching { queue.copyPreview(failedEmpty.id, cache) }.isFailure)
+                retryEmptyDownloadInQueue(failedEmpty.name)
+                val replacement = queue.records().single { it.url == empty }
+                val retriedEmpty = replacement.id.also(ids::add)
+                check(retriedEmpty != emptyId && replacement.name == failedEmpty.name && replacement.queueOrder == failedEmpty.queueOrder)
+                awaitDownload(queue, retriedEmpty, DownloadManager.STATUS_SUCCESSFUL)
+                val expected = base.resolve("/books/harbor-notes.epub").toURL().openStream().use { it.readBytes() }
+                val restored = queue.copyPreview(retriedEmpty, cache)
+                check(restored.readBytes().contentEquals(expected))
+                NativeDocument.open(restored).use { check(it.format == "EPUB" && it.pageCount > 1) }
             } finally {
                 cache.deleteRecursively()
             }
@@ -7165,6 +7185,33 @@ class LibraryTestRunner : Instrumentation() {
         } finally {
             ids.forEach(queue::remove)
             queue.wifiOnly = wifiOnly
+        }
+    }
+
+    private fun retryEmptyDownloadInQueue(name: String) {
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val previous = settings.all["source_show_downloads"] as? Boolean
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            clickMultilingualControl(activity, R.string.sources)
+            clickMultilingualControl(activity, R.string.downloads)
+            val status = "$name · ${activity.getString(R.string.download_rejected_empty)}"
+            val retry = waitForReaderView(activity, status) { view ->
+                if ((view as? TextView)?.text?.toString() != status) return@waitForReaderView null
+                val list = view.parent as ViewGroup
+                val actions = list.getChildAt(list.indexOfChild(view) + 1) as ViewGroup
+                val buttons = (0 until actions.childCount).map { actions.getChildAt(it) as Button }
+                check(buttons.map { it.text.toString() } == listOf(activity.getString(R.string.retry),
+                    activity.getString(R.string.remove))) { "The empty download offered unexpected actions" }
+                buttons.first()
+            }
+            runOnMainSync { check(retry.performClick()) }
+        } finally {
+            runOnMainSync { activity.finish() }
+            waitForIdleSync()
+            val edit = settings.edit()
+            if (previous == null) edit.remove("source_show_downloads") else edit.putBoolean("source_show_downloads", previous)
+            edit.commit()
         }
     }
 

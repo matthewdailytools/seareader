@@ -133,6 +133,7 @@
     <string name="download_failed">失敗</string>
     <string name="download_rejected_size">失敗：ファイルが 512 MiB を超えています</string>
     <string name="download_rejected_html">失敗：サーバーがウェブページを返しました</string>
+    <string name="download_rejected_empty">失敗：サーバーが空のファイルを返しました</string>
     <string name="download_cancelled">キャンセル済み</string>
     <string name="refresh">更新</string>
     <string name="remove">取り除く</string>
