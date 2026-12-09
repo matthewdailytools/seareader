@@ -19,6 +19,121 @@ final class MultilingualReadingTests: XCTestCase {
         checkShelfGrid(accessibilitySize: true)
     }
 
+    func testOrganizeSelectedShelfBooks() throws {
+        continueAfterFailure = false
+        struct Snapshot: Decodable {
+            struct Book: Decodable { let id: String; let title: String; let favorite: Bool }
+            struct Shelf: Decodable { let name: String; let bookIDs: Set<String> }
+            let books: [Book]
+            let collections: [Shelf]
+        }
+        let names = ["en", "ko", "zh-hans"]
+        let newShelf = "Batch QA Shelf"
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO"]
+        app.launch()
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 12), "Missing \(element)", file: file, line: line)
+            if element.isHittable { element.tap() }
+            else { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        }
+        func button(_ label: String) -> XCUIElement { app.buttons[label].firstMatch }
+        func choice(_ label: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        }
+        func book(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        }
+        func startSelecting() {
+            tap(button("书库显示"))
+            XCTAssertTrue(choice("列表").waitForExistence(timeout: 5), "The native display menu did not open")
+            tap(choice("选择书籍"))
+        }
+        func organize(_ action: String) {
+            tap(button("整理所选"))
+            tap(choice(action))
+        }
+        func openCustomShelf() {
+            if button(newShelf).exists { tap(button(newShelf)) }
+            else {
+                tap(button("library-shelf-filter"))
+                tap(choice(newShelf))
+            }
+            XCTAssertTrue(app.navigationBars[newShelf].waitForExistence(timeout: 12))
+        }
+        func snapshot(_ path: URL) throws -> Snapshot {
+            try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: path))
+        }
+
+        tap(button("书库"))
+        startSelecting()
+        let index = try requestShelfDirectory("files").appendingPathComponent("library.json")
+        let books = try snapshot(index).books
+        XCTAssertEqual(Set(books.map(\.title)), Set(names))
+        let ids = Dictionary(uniqueKeysWithValues: books.map { ($0.title, $0.id) })
+        let pairs = try Set(names.prefix(2).map { try XCTUnwrap(ids[$0]) })
+        let all = Set(ids.values)
+
+        tap(book(names[0]))
+        tap(book(names[1]))
+        XCTAssertTrue(app.staticTexts["已选 2 本"].exists)
+        organize("新建书架并加入")
+        let name = app.alerts.textFields.firstMatch
+        tap(name)
+        name.typeText(newShelf)
+        tap(app.alerts.buttons["保存"].firstMatch)
+        XCTAssertEqual(try snapshot(index).collections.first?.bookIDs, pairs)
+        organize("加入收藏")
+        XCTAssertEqual(try Set(snapshot(index).books.filter(\.favorite).map(\.id)), pairs)
+        organize("移出收藏")
+        XCTAssertTrue(try snapshot(index).books.allSatisfy { !$0.favorite })
+        organize("加入收藏")
+        tap(button("完成"))
+
+        let gridWidth = book(names[0]).frame.width
+        XCTAssertGreaterThan(gridWidth, 0)
+        tap(button("书库显示"))
+        tap(choice("列表"))
+        let row = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            book(names[0]).frame.width > gridWidth * 1.5
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [row], timeout: 10), .completed)
+        startSelecting()
+        tap(book(names[1]))
+        tap(book(names[2]))
+        organize("加入书架")
+        let targets = app.buttons.matching(NSPredicate(format: "label == %@", newShelf))
+        XCTAssertTrue(targets.firstMatch.waitForExistence(timeout: 10))
+        // The iPad sidebar has the same title as the menu item, but only the open menu accepts touches.
+        let destination = try XCTUnwrap(targets.allElementsBoundByIndex.first(where: \.isHittable))
+        destination.tap()
+        XCTAssertEqual(try snapshot(index).collections.first?.bookIDs, all)
+        tap(button("完成"))
+
+        openCustomShelf()
+        startSelecting()
+        tap(book(names[1]))
+        organize("移出当前书架")
+        let remaining = all.subtracting([try XCTUnwrap(ids[names[1]])])
+        XCTAssertEqual(try snapshot(index).collections.first?.bookIDs, remaining)
+        XCTAssertEqual(try Set(snapshot(index).books.map(\.id)), all)
+        tap(button("完成"))
+        app.terminate()
+        app.launch()
+        if !app.navigationBars[newShelf].exists {
+            tap(button("书库"))
+            if !app.navigationBars[newShelf].exists { openCustomShelf() }
+        }
+        XCTAssertTrue(book(names[0]).waitForExistence(timeout: 12))
+        XCTAssertTrue(book(names[2]).exists)
+        XCTAssertFalse(book(names[1]).exists)
+        XCTAssertEqual(try snapshot(index).collections.first?.bookIDs, remaining)
+        XCTAssertEqual(try Set(snapshot(index).books.filter(\.favorite).map(\.id)), pairs)
+        XCTAssertEqual(try Set(snapshot(index).books.map(\.id)), all)
+        print("APPLE_MULTILINGUAL_BATCH_SHELF_PASS")
+    }
+
     func testSystemFilesBatchImport() throws {
         continueAfterFailure = false
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "manifest", withExtension: "json"))

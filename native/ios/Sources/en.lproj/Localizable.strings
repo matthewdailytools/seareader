@@ -208,6 +208,12 @@
 "全部书籍" = "All Books";
 "管理书架" = "Manage Bookshelves";
 "新建书架" = "New Bookshelf";
+"选择书籍" = "Select Books";
+"已选 %lld 本" = "%lld selected";
+"整理所选" = "Organize Selection";
+"加入书架" = "Add to Bookshelf";
+"新建书架并加入" = "Add to New Bookshelf";
+"移出当前书架" = "Remove from This Bookshelf";
 "重命名书架" = "Rename Bookshelf";
 "书架名称" = "Bookshelf name";
 "%lld 本" = "Books: %lld";

@@ -232,6 +232,9 @@ private struct MobileShelf: View {
     @State private var visibleHomeBookIDs: [String] = []
     @State private var visibleLibraryBookIDs: [String] = []
     @State private var managingShelves = false
+    @State private var shelfSelection: Set<String>?
+    @State private var namingSelectionShelf = false
+    @State private var selectionShelfName = ""
     @State private var editingOrder = false
     @State private var orderDraft: [MobileBook] = []
     @State private var finishDateBook: MobileBook?
@@ -477,6 +480,7 @@ private struct MobileShelf: View {
         }
         .onChange(of: selectedTab) { _, tab in
             if tab != 2 { lastCatalogPath = Data() }
+            if tab != 1 { shelfSelection = nil }
         }
         .onChange(of: library.books.map(\.imported)) { shelfDate = .now }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
@@ -593,7 +597,10 @@ private struct MobileShelf: View {
         .sheet(isPresented: $managingShelves) { MobileCollectionsView() }
         .onChange(of: library.collections) { validateShelf() }
         .task { await library.indexExistingSeries() }
-        .onChange(of: shelfFilter) { libraryBookAtTop = nil }
+        .onChange(of: shelfFilter) {
+            libraryBookAtTop = nil
+            shelfSelection = nil
+        }
         .onChange(of: search) { libraryBookAtTop = nil }
         .task { restoreShelfSession() }
         .sheet(item: $finishDateBook) { book in
@@ -877,6 +884,7 @@ private struct MobileShelf: View {
 
     private var libraryTab: some View {
         let showsSidebar = horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
+        let books = filteredBooks
         return NavigationStack {
             HStack(spacing: 0) {
                 if showsSidebar {
@@ -887,7 +895,7 @@ private struct MobileShelf: View {
                     if showsSeriesOverview {
                         seriesOverview.padding(20)
                     } else {
-                        bookshelf(filteredBooks, tab: 1,
+                        bookshelf(books, tab: 1,
                                   isFiltered: shelfFilter != .all || shelfFormat != nil || !search.isEmpty,
                                   showArrivals: shelfFilter == .all, rows: shelfRows,
                                   showsBookActions: true).padding(20)
@@ -896,7 +904,9 @@ private struct MobileShelf: View {
                 .scrollPosition(id: $libraryBookAtTop, anchor: .top)
                 .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.25) { visibleLibraryBookIDs = $0 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if dynamicTypeSize.isAccessibilitySize {
+                    if let shelfSelection {
+                        selectionActions(shelfSelection)
+                    } else if dynamicTypeSize.isAccessibilitySize {
                         HStack(spacing: 8) {
                             Spacer(minLength: 0)
                             libraryActions(showsSidebar: showsSidebar)
@@ -914,6 +924,9 @@ private struct MobileShelf: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
+                .onChange(of: books.map(\.id)) { _, ids in
+                    if let shelfSelection { self.shelfSelection = shelfSelection.intersection(ids) }
+                }
                 .contentShape(Rectangle())
                 .overlay {
                     if shelfDropTargeted && !working {
@@ -942,6 +955,7 @@ private struct MobileShelf: View {
                 if selectedSeries != nil {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("系列", systemImage: "chevron.left") {
+                            shelfSelection = nil
                             seriesID = nil
                             search = seriesOverviewSearch
                             seriesOverviewSearch = ""
@@ -949,11 +963,20 @@ private struct MobileShelf: View {
                         }
                     }
                 }
-                if !dynamicTypeSize.isAccessibilitySize {
+                if !dynamicTypeSize.isAccessibilitySize && shelfSelection == nil {
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         libraryActions(showsSidebar: showsSidebar)
                     }
                 }
+            }
+            .alert("新建书架", isPresented: $namingSelectionShelf) {
+                TextField("书架名称", text: $selectionShelfName)
+                Button("取消", role: .cancel) {}
+                Button("保存") {
+                    guard let shelfSelection, !shelfSelection.isEmpty else { return }
+                    organizeSelection { try library.saveCollection(named: selectionShelfName, bookIDs: shelfSelection) }
+                }
+                .disabled(selectionShelfName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
     }
@@ -1083,6 +1106,9 @@ private struct MobileShelf: View {
 
     private var layoutMenu: some View {
         Menu {
+            if !showsSeriesOverview && !filteredBooks.isEmpty {
+                Button("选择书籍", systemImage: "checkmark.circle") { shelfSelection = [] }
+            }
             Picker("布局", selection: $shelfRows) {
                 Label("封面", systemImage: "square.grid.2x2").tag(false)
                 Label("列表", systemImage: "list.bullet").tag(true)
@@ -1104,6 +1130,55 @@ private struct MobileShelf: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("书库显示")
+    }
+
+    private func selectionActions(_ ids: Set<String>) -> some View {
+        let selectedBooks = library.books.filter { ids.contains($0.id) }
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            Text("已选 \(ids.count) 本")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Menu {
+                Button("加入收藏", systemImage: "star") {
+                    organizeSelection { try library.setFavorites(ids, included: true) }
+                }.disabled(selectedBooks.allSatisfy(\.favorite))
+                Button("移出收藏", systemImage: "star.slash") {
+                    organizeSelection { try library.setFavorites(ids, included: false) }
+                }.disabled(!selectedBooks.contains(where: \.favorite))
+                if !library.collections.isEmpty {
+                    Menu("加入书架", systemImage: "folder.badge.plus") {
+                        ForEach(library.collections) { shelf in
+                            Button(shelf.name) {
+                                organizeSelection { try library.updateCollectionMembers(shelf.id, adding: ids, removing: []) }
+                            }.disabled(ids.isSubset(of: shelf.bookIDs))
+                        }
+                    }
+                }
+                Button("新建书架并加入", systemImage: "folder.badge.plus") {
+                    selectionShelfName = ""
+                    namingSelectionShelf = true
+                }
+                if let shelf = selectedCollection {
+                    Button("移出当前书架", systemImage: "folder.badge.minus") {
+                        organizeSelection { try library.updateCollectionMembers(shelf.id, adding: [], removing: ids) }
+                    }
+                }
+            } label: {
+                Text("整理所选").frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }.disabled(ids.isEmpty)
+            Button("完成") { shelfSelection = nil }.frame(minHeight: 44)
+        }
+        .padding(.horizontal, 20)
+        .background(palette.background)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func organizeSelection(_ operation: () throws -> Void) {
+        do { try operation() }
+        catch { library.error = error.localizedDescription }
     }
 
     private var seriesOverview: some View {
@@ -1158,7 +1233,16 @@ private struct MobileShelf: View {
                     : palette.coverGridColumn(accessibilitySize: dynamicTypeSize.isAccessibilitySize)
                 LazyVGrid(columns: [column], alignment: .leading, spacing: rows ? 12 : 18) {
                     ForEach(books) { book in
-                        Button { openBook(book) } label: {
+                        let selecting = tab == 1 && shelfSelection != nil
+                        let selected = selecting && shelfSelection?.contains(book.id) == true
+                        Button {
+                            if selecting, var selection = shelfSelection {
+                                if !selection.insert(book.id).inserted { selection.remove(book.id) }
+                                shelfSelection = selection
+                            } else {
+                                openBook(book)
+                            }
+                        } label: {
                             let layout = rows ? AnyLayout(HStackLayout(alignment: .center, spacing: 14))
                                               : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                             layout {
@@ -1187,10 +1271,19 @@ private struct MobileShelf: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                         .accessibilityFocused($shelfAccessibilityFocus, equals: .book(tab: tab, bookID: book.id))
-                        .contextMenu { bookActions(for: book) }
+                        .contextMenu { if !selecting { bookActions(for: book) } }
                         .overlay(alignment: rows ? .trailing : .topTrailing) {
-                            if showsBookActions {
+                            if selecting {
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .font(.title2.weight(.semibold))
+                                    .foregroundStyle(palette.accent(for: contrast))
+                                    .frame(width: 44, height: 44)
+                                    .background(.regularMaterial, in: Circle().inset(by: 5))
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            } else if showsBookActions {
                                 Menu {
                                     bookActions(for: book)
                                 } label: {

@@ -3282,6 +3282,14 @@ Android 15 手机试跑时模拟器蓝牙服务因 SIGABRT 退出，应用未获
 
 修复后由 PDFKit 读取页内坐标，并用原生滚动区域定位。没有指定的轴沿用当前视口，当前位置和缩放可经「返回原处」恢复。冷重开按原有检查点恢复视口，目录高亮按当前物理页判断。
 
-iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 iOS／iPadOS 18.1 隔离模拟器运行六项指定的原生 PDF XCTest，整轮退出码为 0。PDF 和 AZW4 各验证同页直接与命名目标、视口返回和缩放保持。iPhone 覆盖单页和连续，iPad 另覆盖双页。其余用例检查按物理页导航、同页搜索定位及返回、布局切换和原生选字。可用 `native/ios/check.sh` 指定 Debug、对应模拟器以及 `SeaReaderTests/MobileLayoutTests` 中的 PDF 用例复跑。
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 隔离模拟器均使用 iOS／iPadOS 18.1（22B81）arm64。两端各通过六项指定的原生 PDF XCTest，合计 **12／12**，结果包记录零失败、零跳过。PDF 和 AZW4 各验证同页直接与命名目标、视口返回和缩放保持。iPhone 覆盖单页和连续，iPad 另覆盖双页。其余用例检查按物理页导航、同页搜索定位及返回、布局切换和原生选字。可用 `native/ios/check.sh` 指定 Debug、对应模拟器以及 `SeaReaderTests/MobileLayoutTests` 中的 PDF 用例复跑。
 
 共享解析器更新后，macOS arm64 的原生 smoke 运行退出码为 0，共 162 项通过，覆盖原有 PDFKit 视口回归、AZW4 与多语言格式样书。原有 PDF／AZW4 生成样书的字节与变更前一致。临时编译、样书与本轮结果包随运行清理。
+
+### LIB-02 iPhone 与 iPad 书库原生批量操作（2026-12-10）
+
+旧版在 iPhone 16 Pro 的「书库显示」菜单可以切换列表，缺少直接选择多本书的入口。修复后在同一菜单启用选择模式，封面与列表均可选书。收藏或书架成员的批量更改单次保存，书库更新后可从原筛选继续操作。
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 使用 iOS／iPadOS 18.1 隔离模拟器。两端以同一 Release 可执行文件 `60077b1302ba412417b5247c9b479f7a7db379919dc16cf44380251816bd6571` 和 3 份哈希核对的 TXT 样书进行原生 XCUITest，各通过 1 项，合计 **2／2**。
+
+两端均从封面选择 2 本书，建立含这两本书的新书架，批量加入和移出收藏。切换列表后选择另一组 2 本加入现有书架，再移除一条书架成员关系。三本原书均留在书库。结束应用进程并重启后，核对目标书架只显示预期的两本。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --batch-shelf-only`。

@@ -151,8 +151,8 @@ def import_samples(device, app, samples):
     sim("terminate", device, BUNDLE_ID)
 
 
-def prepare_progress_shelf(device, label, app, samples):
-    # Keep page navigation testing independent of the simulator's file-delivery service.
+def prepare_shelf_fixtures(device, label, app, samples):
+    # Keep tests of the loaded library independent of the simulator's file-delivery service.
     sim("install", device, str(app))
     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
     shelf.mkdir(parents=True, exist_ok=True)
@@ -481,8 +481,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     shared_exchange = mode is not None and mode.startswith("shared-exchange")
     if shared_exchange:
         sim("install", device, str(app))
-    elif mode == "progress-scrubber":
-        prepare_progress_shelf(device, label, app, samples)
+    elif mode in ("progress-scrubber", "batch-shelf"):
+        prepare_shelf_fixtures(device, label, app, samples)
     else:
         import_samples(device, app, samples)
         print(f"{label} imported {len(samples)} files with matching SHA-256", flush=True)
@@ -503,7 +503,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book["epubReadingLayout"] = "连续滚动"
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     shelf_exchange = None
-    if mode == "book-details":
+    if mode in ("book-details", "batch-shelf"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -549,6 +549,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "reading-display": "testReadingDisplayPreferenceSurvivesRelaunch",
         "hardware-keyboard": "testHardwareKeyboardReaderCommands",
         "book-details": "testBookDetailsRetainDraftAfterWriteFailure",
+        "batch-shelf": "testOrganizeSelectedShelfBooks",
     }.items():
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
@@ -557,6 +558,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "batch-shelf":
+        if "APPLE_MULTILINGUAL_BATCH_SHELF_PASS" not in output:
+            raise RuntimeError(f"{label} did not complete native batch organization")
+        return
     if mode == "book-details":
         languages = re.findall(r"^APPLE_MULTILINGUAL_BOOK_DETAILS_RETRY_PASS (\S+)$", output, re.MULTILINE)
         if languages != ["zh-Hans", "en", "ja"]:
@@ -775,6 +780,8 @@ def main():
                        help="Import the 12 samples as a batch through the native Files picker")
     modes.add_argument("--progress-scrubber-only", dest="mode", action="store_const", const="progress-scrubber",
                        help="Try the native page slider, cancel or jump, and return to the original page")
+    modes.add_argument("--batch-shelf-only", dest="mode", action="store_const", const="batch-shelf",
+                       help="Organize multiple books directly from the native shelf")
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
@@ -814,6 +821,8 @@ def main():
             samples = [fixtures / "en.epub"]
         if args.mode in ("txt-default", "book-details"):
             samples = [fixtures / "en.txt"]
+        if args.mode == "batch-shelf":
+            samples = [fixtures / name for name in ("en.txt", "ko.txt", "zh-hans.txt")]
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
         if args.mode == "large-txt-import":

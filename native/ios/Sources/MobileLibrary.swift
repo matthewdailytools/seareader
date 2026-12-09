@@ -760,7 +760,15 @@ final class MobileLibrary: ObservableObject {
         if updated != books { try save(updated) }
     }
 
-    func saveCollection(named rawName: String, id: UUID? = nil) throws {
+    func setFavorites(_ ids: Set<String>, included: Bool) throws {
+        var updated = books
+        for index in updated.indices where ids.contains(updated[index].id) {
+            updated[index].favorite = included
+        }
+        if updated != books { try save(updated) }
+    }
+
+    func saveCollection(named rawName: String, id: UUID? = nil, bookIDs: Set<String> = []) throws {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = WindowsReadingData.collectionKey(name)
         guard !key.isEmpty, name.utf16.count <= 80,
@@ -776,7 +784,7 @@ final class MobileLibrary: ObservableObject {
             guard let index = updated.firstIndex(where: { $0.id == id }) else { return }
             updated[index].name = name
         } else {
-            updated.append(MobileCollection(name: name))
+            updated.append(MobileCollection(name: name, bookIDs: bookIDs.intersection(books.map(\.id))))
         }
         try save(books, collections: updated)
     }
