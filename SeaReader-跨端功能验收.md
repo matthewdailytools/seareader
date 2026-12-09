@@ -2912,6 +2912,8 @@ iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用当前原生
 
 修订版 arm64 设备候选已用 `native/ios/build-ios.sh` 重建。IPA SHA-256 为 `f814367a87821b8f2a03bdf1770945e8db79e3520cd08cc3f79da46201a848d4`，应用 ZIP 为 `ebd70b9aad36176ce26991dc0d0c4cb7181ba3c5ace6617ff028dc97e37a7dde`。两包的 18 个文件逐一一致，核对主应用及分享扩展最低 iOS 18.0、10 个文档类型与三种界面语言。临时打包文件已清理。
 
+修订后的 iPhone SE Release 在 iOS 26.4 最大辅助字号完成六种语言十二份样书的完整回归，**12／12**。入库逐本核对哈希，通过正反翻页、目录进入第二章、跳末页、结束进程与冷启动重开。繁体 Big5 TXT 恢复第 25／25 页，日文竖排 EPUB 恢复第 23／23 页及原书页标 23，阿拉伯文 RTL TXT／EPUB 分别恢复第 31／31 和 26／26 页并读回末段。模拟器可执行文件 SHA-256 为 `63f28889ef26b7af2bbbcdad4dccf16878abca570605352ac8020649dec47eee`。可用 `--device iphone-se --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --large-text-only` 复跑。临时模拟器、样书、构建和报告已清理。
+
 <a id="apple-shelf-list-menu-ipad"></a>
 
 ### VIS-01／LIB-02 iPhone 与 iPad 列表单书菜单（2026-12-09）
