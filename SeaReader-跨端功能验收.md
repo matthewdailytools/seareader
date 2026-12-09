@@ -2907,6 +2907,10 @@ AAB `dcef8fed3e44b3d291af6cdbcc320b105b2ef1437499116f5788de845424c70d` 在 Andro
 
 原顺序完整复跑 **12／12 通过**，六语种 TXT／EPUB 逐本核对系统导入、末段、结束进程、删除导入原件及冷启动续读。繁体 Big5 TXT 与日文竖排 EPUB 恢复第 14／14 页，阿拉伯文 RTL TXT 恢复第 17／17 页，RTL EPUB 恢复第 14／14 页。日文 EPUB 测试时有三次 UIAutomator 空根节点，随后读回末段，首轮持续缺失本次未复现，问题原因仍未确认。完整复跑的 16 KB SDK 副本、模拟器、拆分包、签名和样书均已清理。
 
+同一 SHA-256 的 AAB 重新分包并安装到 Android 15 Pixel 6 的 16 KB ARM64 隔离模拟器。去掉 `--cold-only` 运行签名匹配的原生仪器测试，**12／12 通过**。逐本验证翻页、章节续读、末段显示和返回原文位置。繁体 Big5 经 GB18030 切回 Big5 后保留原文偏移 1712，另验证 Big5-HKSCS、EUC-KR 和 Windows-1256 手动选择后重新打开。日文竖排 EPUB 显示第 14 页末段、注音和直立字形，左缘前进、右缘返回。阿拉伯文 TXT／EPUB 均核对混排 RTL 正文和页码，EPUB 另通过系统注入的右滑翻页。日文 EPUB 和两份阿拉伯文样书均通过原文搜索、旋转屏幕后的高亮及返回点校验。首次冷启动读屏节点缺失的原因仍未确认。
+
+本轮从设备读回的分包 SHA-256 为基础包 `cbcdf9e870a2c925350ef7172301e80e2dca9731bf24cd06967e3c5b31a0cead`、ARM64 `1a5fdcb838dd4a66424bfe69b5fb148f217cfee1dbe3e7ee5bb846913bcdd908`、xxhdpi `99c663019e3a198a37e6215efd3ed4c5fb67890182aba477266dd6b654ebd37d`。临时 SDK、模拟器、签名、样书和构建输出已随测试清理。
+
 <a id="iphone-final-multilingual"></a>
 
 ### FMT-01／FMT-02 iPhone 当前书架构建的多语言续读（2026-12-09）
