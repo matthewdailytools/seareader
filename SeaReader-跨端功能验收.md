@@ -46,7 +46,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。阿拉伯文 TXT 另在三种实际阅读区尺寸往返首尾页。 | Release 便携包，源码 `bc63f9f`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | arm64 Release，源码 `81c0f81`。[最新实测](#macos-current-multilingual) · [此前逐本日志](native/macos/验收/2026-12-06/multilingual-current-2026-12-08.log) |
 | iOS／iPadOS 26.4 原生 Release 模拟器 | iPhone 16 Pro 和 iPad Pro 11 英寸 M4 各 12／12。核对导入哈希、开篇、第二章、返回原位、末段及进程终止后同页重开。两端各 2／2 组触屏高亮。 | 含文件选择器修复的 Release 可执行文件 `02a8f420…`。[iPhone 记录](#iphone-current-multilingual) · [iPad 记录](#ipad-current-multilingual) · [18.1 实测](native/tests/mobile-current-apple-2026-12-08.log) |
-| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、16 KB Pixel 6 和 Pixel Tablet 各 12／12。均经系统文件入口导入，结束进程并删除下载原件后从书库恢复同一末页和末段。 | Pixel 2 与 Pixel Tablet 用 APK `0a8d878b…`，Pixel 6 用同源码 AAB `dd0c55ed…` 拆分包。[8.0 记录](#android-8-current-multilingual) · [14 平板记录](#android-tablet-current-multilingual) · [15 拆分记录](#android-16kb-current-multilingual) · [方向及编码专项](native/tests/mobile-release-android-runtime-2026-12-06.log) |
+| Android 8.0／15 手机及 14 平板原生 Release 模拟器 | Pixel 2、16 KB Pixel 6 和 Pixel Tablet 各 12／12。均经系统文件入口导入，结束进程并删除下载原件后从书库恢复同一末页和末段。 | Pixel 2 与 Pixel Tablet 用 APK `0a8d878b…`，Pixel 6 用同源码 AAB `dd0c55ed…` 拆分包。[8.0 记录](#android-8-current-multilingual) · [14 平板记录](#android-tablet-current-multilingual) · [15 拆分记录](#android-16kb-current-multilingual) · [方向及编码专项](native/tests/mobile-release-android-runtime-2026-12-06.log) · [当前 APK 手机与平板复测](#android-current-release-cold-reopen) |
 
 **实体设备与分发缺口。** 2026-12-09 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
@@ -2636,8 +2636,12 @@ Android 15 Pixel 6 隔离模拟器使用 16 KB 系统镜像，三份样书通过
 
 Android 14 Pixel Tablet 隔离模拟器复跑同一流程，覆盖安装后系统列出基础、ARM64 和 xhdpi 三个分包。繁体 Big5 TXT 更新前后均为第 13–14／14 页，日文竖排 EPUB 均为第 10／10 页，阿拉伯文 RTL TXT 均为第 13–14／14 页。三份均核对到同一末段原文。手机和平板合计 6／6。复跑平板时将设备参数改为 `--device tablet`。两轮临时模拟器、测试签名和分包已清理。正式签名与实体设备的覆盖安装仍待验收。
 
+<a id="android-current-release-cold-reopen"></a>
+
 ### FMT-01／FMT-02 当前 Android 发布候选多语言续读（2026-12-09）
 
 Android 15 Pixel 6 隔离模拟器安装当前 Release APK `0c4354fca5acb3ca48c512c136beb4b024e46256498cda1b1ece1b629e18cba2` 的本地测试签名副本。简体中文、英语、韩文、繁体中文、日文和阿拉伯文的 TXT／EPUB 共 12／12 通过。逐本用系统文件入口导入并核对开篇，跳到末页再结束进程及删除下载原件。从书库冷重开后核对新进程、原末页与原末段正文。
 
 繁体 Big5 TXT、日文竖排 EPUB 和阿拉伯文 RTL EPUB 都恢复至第 14／14 页，阿拉伯文 RTL TXT 恢复至第 17／17 页。复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cold-only --apk <当前未签名 APK>`。
+
+同一 APK 在 Android 14 Pixel Tablet 隔离模拟器上完成相同流程，12／12 通过。繁体 Big5 TXT 和阿拉伯文 RTL TXT 均恢复第 13–14／14 页，日文竖排 EPUB 恢复第 10／10 页，阿拉伯文 RTL EPUB 恢复第 9–10／10 页。手机与平板合计 24／24，复跑可使用 `--device both`。临时模拟器、签名和样书已清理。
