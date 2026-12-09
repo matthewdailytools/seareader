@@ -2904,6 +2904,8 @@ Release 模拟器可执行文件 SHA-256 为 `57db4c8fb32ef8e5e56fae9b170475f38f
 
 在 iOS／iPadOS 26.4 的同两种设备上扩充列表收藏验收。标准和最大辅助字号下，通过同一本书的列表菜单执行「加入收藏」与「移出收藏」，再次打开菜单核对操作恢复为「加入收藏」，切回封面核对该书仍在首位。四组收藏往返 **4／4**，三套外观 **12／12**。本轮核对列表菜单状态和首本位置。Release 模拟器可执行文件 SHA-256 为 `85298e0cf4f4522a0bc0e1d7c235b74f5f5c0aa2e6464d83b72a7a7d87b67f96`。仍用 `--shelf-layout-only` 入口，临时构建、样书和模拟器已清理。
 
+**VIS-01 iPhone SE 窄屏。** iOS 26.4 的 iPhone SE 第三代（375 pt）隔离模拟器导入 12 份书并核对哈希。标准、最大辅助字号均通过同一本书的列表菜单、收藏往返及切回封面后的首位核对，**2／2**。三套外观 **6／6**，标准字号为 3／2／3 列，最大辅助字号均为两列、卡片宽约 160.5 pt。两档字号的取消系统导入及格式筛选也通过。Release 可执行文件 SHA-256 为 `917d67d51301a0b3364f6197e471c84eb7eac818fcfdbb93a1ced408d402d92d`。可用 `--device iphone-se --shelf-layout-only --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 复跑。临时模拟器、样书、构建和结果已清理。
+
 <a id="android-shelf-list-favorite"></a>
 
 ### LIB-02 Android 列表收藏操作（2026-12-09）

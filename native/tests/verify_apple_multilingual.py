@@ -21,6 +21,7 @@ SCHEME = "SeaReaderMultilingualQA"
 FIXTURE_BUNDLE_ID = "com.matthewdailytools.seareader.qa-fixtures"
 DEVICES = {
     "iphone": ("iPhone 16 Pro", "iPhone-16-Pro"),
+    "iphone-se": ("iPhone SE (3rd generation)", "iPhone-SE-3rd-generation"),
     "ipad": ("iPad Pro 11-inch (M4)", "iPad-Pro-11-inch-M4-8GB"),
 }
 
@@ -635,9 +636,9 @@ def main():
         parser.error("--shelf-evidence-dir requires --shelf-layout-only")
     if args.shelf_evidence_dir is not None and args.shelf_evidence_dir.exists():
         parser.error("--shelf-evidence-dir must be a new directory")
-    selection = DEVICES if args.device == "both" else [args.device]
+    selection = ("iphone", "ipad") if args.device == "both" else [args.device]
     if args.mode in ("system-split", "hardware-keyboard"):
-        if args.device == "iphone":
+        if args.device not in ("both", "ipad"):
             parser.error(f"--{args.mode}-only requires an iPad")
         selection = ["ipad"]
     runtimes = args.runtime or ["com.apple.CoreSimulator.SimRuntime.iOS-18-1"]
