@@ -6,24 +6,20 @@ root="$(cd "$project/../.." && pwd)"
 output="${SEAREADER_MACOS_OUTPUT:-$root/release/macos}"
 identity="${SEAREADER_MACOS_SIGN_IDENTITY:--}"
 
-case "${1:-package}" in
-    debug|package) ;;
-    *) printf 'Usage: %s [debug|package]\n' "$0" >&2; exit 2 ;;
-esac
-
-if [[ -z "${SEAREADER_SCRATCH:-}" ]]; then
-    exec "$root/scripts/with-scratch.sh" "$project/build-macos.sh" "$@"
+if [[ "${1:-}" != --in-package-scratch ]]; then
+    case "${1:-package}" in
+        debug|package) ;;
+        *) printf 'Usage: %s [debug|package]\n' "$0" >&2; exit 2 ;;
+    esac
+    exec "$root/scripts/with-scratch.sh" --publish-in "$output" \
+        "$project/build-macos.sh" --in-package-scratch "$@"
 fi
+shift
 
-mkdir -p "$output"
 output="$(cd "$output" && pwd)"
-staging="$(mktemp -d "$output/.package.XXXXXXXX")"
-build=""
-trap 'rm -rf -- "$staging" ${build:+"$build"}' EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
-build="$(mktemp -d "$SEAREADER_SCRATCH/macos-build.XXXXXXXX")"
+staging="$SEAREADER_SCRATCH/staging"
+build="$SEAREADER_SCRATCH/build"
+mkdir "$staging"
 
 if [[ "${1:-package}" == debug ]]; then
     xcodebuild -project "$project/SeaReader.xcodeproj" -scheme SeaReader \

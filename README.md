@@ -181,7 +181,9 @@ python -B scripts/with-scratch.py --cleanup
 python -B scripts/with-scratch.py --cleanup --apply
 ```
 
-独立清理沿用 macOS／Linux 的七天临时目录回收规则，并可立即回收符合发布格式的旧 Android 候选。Android 清理和发布共用同一把锁，删除前校验最新两个未固定候选的包哈希。需要额外保留的候选可用 `.keep` 固定。手工存放的旧发行包或验收目录按原有留档管理。
+macOS 打包在输出目录所在磁盘创建带锁的临时目录，编译和打包暂存随退出自动清理。异常退出的残留由下次打包按七天规则回收，独立清理命令也检查默认的 `release/macos/`。
+
+独立清理可立即回收符合发布格式的旧 Android 候选。Android 清理和发布共用同一把锁，删除前校验最新两个未固定候选的包哈希。需要额外保留的候选可用 `.keep` 固定。手工存放的旧发行包或验收目录按原有留档管理。
 
 从 Windows 迁移时，先退出 Windows 版并复制包含 `library.sqlite` 和 `books` 的目录，再从 macOS 设置的「数据」页选择该副本。迁移会核对书籍哈希，并列出无法映射的阅读记录。
 
