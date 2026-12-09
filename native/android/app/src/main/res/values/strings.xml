@@ -41,6 +41,7 @@
     <string name="epub_footnote_copy">复制脚注</string>
     <string name="epub_footnote_copied">已复制脚注。</string>
     <string name="reading_progress">阅读进度</string>
+    <string name="reader_page_display_failed">无法显示第 %1$d 页</string>
     <string name="contents">目录</string>
     <string name="close_contents">关闭目录</string>
     <string name="layout">排版</string>
@@ -136,6 +137,8 @@
     <string name="remove">移除</string>
     <string name="retry">重试</string>
     <string name="preview">预览</string>
+    <string name="download_preview_restore_failed">无法恢复预览</string>
+    <string name="download_preview_missing">该下载已不可用。</string>
     <string name="add_to_library">加入书库</string>
     <string name="no_links">无可用链接</string>
     <string name="search">搜索</string>

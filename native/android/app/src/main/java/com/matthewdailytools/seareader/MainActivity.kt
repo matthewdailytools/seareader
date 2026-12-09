@@ -553,7 +553,7 @@ class MainActivity : Activity() {
             downloadReturn = null
             if (checkpoint != null || preview != null) clearDownloadReaderCheckpoint()
             if (preview != null) {
-                alert("无法恢复预览", "该下载已不可用。")
+                alert(getString(R.string.download_preview_restore_failed), getString(R.string.download_preview_missing))
             }
             return
         }
@@ -2957,7 +2957,7 @@ class MainActivity : Activity() {
                     reload()
                     if (document == null) showShelf()
                 } catch (error: Exception) {
-                    alert("无法更新书籍", error.localizedMessage.orEmpty())
+                    alert(getString(R.string.reader_book_update_failed), documentError(error))
                 }
             }.show()
     }
@@ -4936,8 +4936,8 @@ class MainActivity : Activity() {
                     try {
                         library.saveHighlight(localBook.id, index, start, end, text)
                         showReader()
-                    } catch (error: Exception) {
-                        alert("无法保存高亮", error.localizedMessage.orEmpty())
+                    } catch (_: Exception) {
+                        alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
                     }
                 }
             }
@@ -5201,8 +5201,8 @@ class MainActivity : Activity() {
                                 mode.finish()
                                 pageContent = decorated()
                                 field.setText(content(), TextView.BufferType.SPANNABLE)
-                            } catch (error: Exception) {
-                                alert("无法保存高亮", error.localizedMessage.orEmpty())
+                            } catch (_: Exception) {
+                                alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
                             }
                         }
                         return true
@@ -5235,7 +5235,7 @@ class MainActivity : Activity() {
             }
         }
         val image = try { doc.render(index, width) } catch (_: Exception) { null }
-        if (image == null) return label("无法显示第 ${index + 1} 页", 16)
+        if (image == null) return label(getString(R.string.reader_page_display_failed, index + 1), 16)
         return FixedPageView(this, image, continuous, fixedZoom, ::updateFixedZoom) { view, detailWidth ->
             val file = current?.let(library::file) ?: previewFile
             if (file != null) worker.execute {

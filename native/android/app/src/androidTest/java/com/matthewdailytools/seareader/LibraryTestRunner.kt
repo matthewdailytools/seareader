@@ -16,6 +16,7 @@ import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.PointF
 import android.graphics.pdf.PdfDocument
+import android.os.Build
 import android.os.Bundle
 import android.graphics.Rect
 import android.provider.MediaStore
@@ -249,6 +250,7 @@ class LibraryTestRunner : Instrumentation() {
                     "talkback-theme" -> verifyMultilingualThemeAccessibility(talkBack = true)
                     "talkback-text-focus" -> verifyMultilingualThemeAccessibility(talkBack = true, restoreTextFocus = true)
                     "talkback-shelf-actions" -> verifyShelfActionsAccessibility()
+                    "localized-preview" -> verifyLocalizedPreviewRecovery()
                     else -> verifyMultilingualReaders(multilingual)
                 }
             }
@@ -787,6 +789,55 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun clickAccessibilityNode(label: String) {
         check(waitForAccessibilityNode(label) { it.isClickable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private fun verifyLocalizedPreviewRecovery(): String {
+        val preferences = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val checkpoint = targetContext.getSharedPreferences("download_preview_checkpoint", Context.MODE_PRIVATE)
+        val originalLanguage = preferences.getString("app_language", null)
+        val originalPreview = checkpoint.getString("preview", null)
+        val originalLocales = if (Build.VERSION.SDK_INT >= 33)
+            targetContext.getSystemService(android.app.LocaleManager::class.java).applicationLocales else null
+        try {
+            for ((language, title, message) in listOf(
+                Triple("zh-Hans", "无法恢复预览", "该下载已不可用。"),
+                Triple("en", "Could not restore the preview", "This download is no longer available."),
+                Triple("ja", "プレビューを復元できませんでした", "このダウンロードは利用できなくなりました。")
+            )) {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    targetContext.getSystemService(android.app.LocaleManager::class.java).applicationLocales =
+                        android.os.LocaleList.forLanguageTags(language)
+                } else {
+                    check(preferences.edit().putString("app_language", language).commit())
+                }
+                check(checkpoint.edit().putString("preview", """{"id":9223372036854775807}""").commit())
+                val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                try {
+                    waitForAccessibilityNode(title) { it.isVisibleToUser && it.text?.toString() == title }
+                    waitForAccessibilityNode(message) { it.isVisibleToUser && it.text?.toString() == message }
+                    clickAccessibilityNode(activity.getString(R.string.ok))
+                    waitForIdleSync()
+                    runOnMainSync {
+                        val tabs = arrayListOf<View>()
+                        activity.findViewById<View>(android.R.id.content).findViewsWithText(
+                            tabs, activity.getString(R.string.downloads), View.FIND_VIEWS_WITH_TEXT)
+                        check(tabs.any { it.isShown && it.isClickable }) { "Downloads tab unavailable in $language" }
+                    }
+                    check(!checkpoint.contains("preview")) { "Removed preview checkpoint was retained in $language" }
+                } finally {
+                    runOnMainSync { activity.finish() }
+                    waitForIdleSync()
+                }
+            }
+        } finally {
+            if (Build.VERSION.SDK_INT >= 33 && originalLocales != null) {
+                targetContext.getSystemService(android.app.LocaleManager::class.java).applicationLocales = originalLocales
+            }
+            check(preferences.edit().putString("app_language", originalLanguage).commit())
+            check(checkpoint.edit().putString("preview", originalPreview).commit())
+        }
+        return "PASS: missing download preview recovered in Simplified Chinese, English, and Japanese"
     }
 
     private fun verifyShelfActionsAccessibility(): String {

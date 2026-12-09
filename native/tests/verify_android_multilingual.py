@@ -1422,6 +1422,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
                    shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False,
+                   localized_preview_only=False,
                    cold_failure_evidence=None):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1478,6 +1479,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "epub_link_accessibility_only", "true")
                 if "PASS: accessibility opened an EPUB footnote and jumped to the linked text with return history" not in output:
                     raise RuntimeError(f"{key} did not complete the accessible EPUB link regression")
+                return
+            if localized_preview_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "localized-preview")
+                if "PASS: missing download preview recovered in Simplified Chinese, English, and Japanese" not in output:
+                    raise RuntimeError(f"{key} did not verify all three preview error languages")
                 return
             if reading_display_only:
                 output = instrument(adb, "-e", "reading_display_only", "true")
@@ -1739,6 +1745,8 @@ def main():
                        help="Verify TalkBack focus and activation on the list book action buttons at 200%% text size")
     modes.add_argument("--epub-link-accessibility-only", action="store_true",
                        help="Verify accessible EPUB footnotes, links, return history, and rendered highlights")
+    modes.add_argument("--localized-preview-only", action="store_true",
+                       help="Verify recovery and localized alerts for a missing downloaded preview")
     modes.add_argument("--shelf-layout-only", action="store_true",
                        help="Verify the three library themes at standard and 200%% system text size")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
@@ -1877,6 +1885,7 @@ def main():
                                                 if args.shelf_layout_only else None),
                            shelf_evidence=args.shelf_evidence_dir,
                            epub_link_accessibility_only=args.epub_link_accessibility_only,
+                           localized_preview_only=args.localized_preview_only,
                            cold_failure_evidence=args.cold_failure_evidence_dir)
 
 

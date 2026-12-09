@@ -41,6 +41,7 @@
     <string name="epub_footnote_copy">Copy Footnote</string>
     <string name="epub_footnote_copied">Footnote copied.</string>
     <string name="reading_progress">Reading Progress</string>
+    <string name="reader_page_display_failed">Could not display page %1$d</string>
     <string name="contents">Contents</string>
     <string name="close_contents">Close Contents</string>
     <string name="layout">Layout</string>
@@ -136,6 +137,8 @@
     <string name="remove">Remove</string>
     <string name="retry">Retry</string>
     <string name="preview">Preview</string>
+    <string name="download_preview_restore_failed">Could not restore the preview</string>
+    <string name="download_preview_missing">This download is no longer available.</string>
     <string name="add_to_library">Add to Library</string>
     <string name="no_links">No available links</string>
     <string name="search">Search</string>

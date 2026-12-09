@@ -2956,6 +2956,10 @@ Android 原生书架列表新增可见的单书操作按钮，使用 48×48 dp �
 
 **FMT-02c Android EPUB 脚注及书内链接回归。** 当前 APK `d5ca15e4…` 在 Android 8.0 Pixel 2 与 Android 15 Pixel 6 隔离模拟器均通过。通过系统辅助功能节点打开脚注及书内链接，核对跳转到目标原文、返回原位、带样式链接上的高亮、竖排 EPUB 旧分页位置迁移和搜索标记。新增 `--epub-link-accessibility-only` 可用当前 APK 在独立模拟器复跑，样书、仪器包与测试签名随测试自动清理。本轮实测系统辅助功能动作，实体设备用 TalkBack 实际操作仍待验收。
 
+### SYS-01a Android 预览恢复提示语言（2026-12-09）
+
+将下载预览恢复、正文显示失败、保存书目和保存批注的提示改用系统语言资源。Android 8.0 Pixel 2 和 Android 15 Pixel 6 隔离模拟器安装 Release APK，分别设置简体中文、英语和日语，恢复一份指向缺失下载项的预览记录。六组均核对系统对话框的标题和正文，点击确认后验证旧预览记录清除并显示对应语言的下载页。可用 `--localized-preview-only` 在这两个设备配置复跑。Release 构建与 lint 通过，临时模拟器、样书和测试签名随运行清理。
+
 <a id="android-final-aab16k"></a>
 
 ### SYS-01／FMT-01／FMT-02 最终 Android AAB 的 16 KB 分包安装与续读（2026-12-09）

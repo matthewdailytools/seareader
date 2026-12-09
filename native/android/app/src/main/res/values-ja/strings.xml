@@ -41,6 +41,7 @@
     <string name="epub_footnote_copy">脚注をコピー</string>
     <string name="epub_footnote_copied">脚注をコピーしました。</string>
     <string name="reading_progress">読書の進捗</string>
+    <string name="reader_page_display_failed">%1$d ページを表示できません</string>
     <string name="contents">目次</string>
     <string name="close_contents">目次を閉じる</string>
     <string name="layout">レイアウト</string>
@@ -136,6 +137,8 @@
     <string name="remove">取り除く</string>
     <string name="retry">再試行</string>
     <string name="preview">プレビュー</string>
+    <string name="download_preview_restore_failed">プレビューを復元できませんでした</string>
+    <string name="download_preview_missing">このダウンロードは利用できなくなりました。</string>
     <string name="add_to_library">ライブラリに追加</string>
     <string name="no_links">利用可能なリンクがありません</string>
     <string name="search">検索</string>
