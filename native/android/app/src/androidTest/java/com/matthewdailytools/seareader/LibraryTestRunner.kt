@@ -1468,28 +1468,29 @@ class LibraryTestRunner : Instrumentation() {
 
     private fun probeVerticalDockAccessibility(phase: String): String {
         check(Build.VERSION.SDK_INT >= 34) { "The vertical dock diagnostic needs Android 14 or later" }
-        data class Leaf(val view: android.webkit.WebView, val bounds: Rect, val source: String)
+        data class Leaf(val view: android.webkit.WebView, val bounds: Rect, val range: IntRange)
         fun report(values: JSONObject) {
             sendStatus(1, Bundle().apply { putString("stream", "\nVERTICAL_DOCK_AX_DIAGNOSTIC $values\n") })
         }
-        fun readyLeaves(activity: Activity, previous: List<Leaf> = emptyList(), requireSpread: Boolean = false): List<Leaf> =
-            waitForReaderView(activity, "newly drawn vertical EPUB leaves") { view ->
+        fun readyLeaves(activity: Activity, previous: List<Leaf> = emptyList()): List<Leaf> =
+            waitForReaderView(activity, "drawn vertical EPUB spread at its measured width") { view ->
                 if (view !== activity.findViewById<View>(android.R.id.content)) return@waitForReaderView null
                 val leaves = mutableListOf<Leaf>()
                 fun collect(child: View) {
-                    if (child is android.webkit.WebView && child.isShown && child.isAttachedToWindow &&
-                        previous.none { it.view === child }) {
+                    if (child is android.webkit.WebView && child.isShown && child.isAttachedToWindow) {
                         val source = child.url
                         val bounds = Rect()
                         if (source?.contains("/vertical-screen/") == true && child.getGlobalVisibleRect(bounds) &&
                             child.javaClass.getMethod("getReadyForPageTurn").invoke(child) == true) {
-                            leaves.add(Leaf(child, bounds, source))
+                            val range = child.javaClass.getMethod("getMeasuredSourceRange").invoke(child) as? IntRange
+                            if (range != null) leaves.add(Leaf(child, bounds, range))
                         }
                     }
                     if (child is ViewGroup) for (index in 0 until child.childCount) collect(child.getChildAt(index))
                 }
                 collect(view)
-                leaves.takeIf { it.size == 2 || (!requireSpread && it.size == 1) }
+                leaves.sortedBy { it.bounds.left }.takeIf { current -> current.size == 2 &&
+                    current.zip(previous).all { (leaf, old) -> leaf.range != old.range && leaf.bounds.width() > old.bounds.width() } }
             }
         fun textNodes(node: AccessibilityNodeInfo?, local: Boolean): Int {
             if (node == null || !node.isVisibleToUser) return 0
@@ -1510,16 +1511,46 @@ class LibraryTestRunner : Instrumentation() {
             return (0 until root.childCount).mapNotNull { systemTextNodes(root.getChild(it), leaf) }.maxOrNull()
         }
 
+        fun documentState(leaf: Leaf, mark: Boolean): JSONArray {
+            val result = java.util.concurrent.CompletableFuture<String>()
+            runOnMainSync {
+                leaf.view.evaluateJavascript("""
+                    (() => {
+                        if ($mark) window.seaReaderDockDiagnosticBody = document.body;
+                        return [document.readyState, document.visibilityState, document.body.innerText.length,
+                            document.body.innerText.includes("第二章の最初の行。"),
+                            window.seaReaderDockDiagnosticBody === document.body,
+                            [...document.querySelectorAll('[data-source]')].map(node =>
+                                node.tagName === 'IMG' ? '\ufffc' : node.textContent).join('')];
+                    })()
+                """.trimIndent()) { result.complete(it) }
+            }
+            return JSONArray(result.get(5, TimeUnit.SECONDS))
+        }
+
+        fun systemAutomationConnected(automation: android.app.UiAutomation): Boolean {
+            val state = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                automation.executeShellCommand("dumpsys accessibility")
+            ).bufferedReader().use { it.readText() }
+            check("Bound services:" in state) { "Could not read system accessibility service state" }
+            return "Ui Automation[eventTypes=" in state
+        }
+
         val bytes = context.assets.open("multilingual/ja-vertical.epub").use { it.readBytes() }
         var checked = 0
         var emptySystem = 0
         var emptyLocal = 0
         var missingSystemHost = 0
         var missingLocalHost = 0
+        var reusedDocuments = 0
+        var previousReadable = 0
+        var lostPreviouslyReadable = 0
+        // An attach phase owns one instrumentation connection lifecycle. Repeated samples share a live service instead.
+        val cycles = if (phase == "continuous") 6 else 1
         withResumedTestBook("ja-vertical.epub", bytes, "OFF", ReaderLayout.FACING) { activity ->
             val manager = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
             clickMultilingualControl(activity, R.string.reading_tools)
-            readyLeaves(activity, requireSpread = true)
+            readyLeaves(activity)
             clickMultilingualControl(activity, R.string.contents)
             chooseVisibleReaderOption("第二章 夜の灯")
             waitForReaderView(activity, "second chapter folio") { view ->
@@ -1527,76 +1558,98 @@ class LibraryTestRunner : Instrumentation() {
                     it.text.contains("第二章 夜の灯") && it.text.contains("23")
                 }
             }
-            val previous = readyLeaves(activity)
+            val document = MainActivity::class.java.getDeclaredField("document").apply { isAccessible = true }
+            val source = checkNotNull((document.get(activity) as Epub).screenText)
             try {
-                if (phase != "continuous") {
-                    checkNotNull(getUiAutomation(android.app.UiAutomation.FLAG_DONT_USE_ACCESSIBILITY))
-                    val deadline = SystemClock.uptimeMillis() + 3000
-                    while (manager.isEnabled && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(25)
-                }
-                val serviceBeforeClose = manager.isEnabled
-                check(serviceBeforeClose == (phase == "continuous")) {
-                    "Unexpected accessibility service state before $phase attach"
-                }
-                clickMultilingualControl(activity, R.string.close_contents)
-                if (phase == "early") checkNotNull(getUiAutomation(0))
-                val current = readyLeaves(activity, previous, requireSpread = true)
-                if (phase == "late") checkNotNull(getUiAutomation(0))
-                // Sample the independent system tree before the first in-process connection.
-                val observations = listOf(0L, 350L, 500L).map { delay ->
-                    SystemClock.sleep(delay)
-                    val root = uiAutomation.rootInActiveWindow
-                    current.map { systemTextNodes(root, it) }
-                }
-                for ((index, leaf) in current.withIndex()) {
-                    val dom = java.util.concurrent.CompletableFuture<String>()
-                    var localCount: Int? = null
-                    var localChildren: Int? = null
-                    runOnMainSync {
-                        val provider = leaf.view.accessibilityNodeProvider
-                        val host = provider?.createAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeProvider.HOST_VIEW_ID)
-                        if (host != null) {
-                            localChildren = host.childCount
-                            host.setQueryFromAppProcessEnabled(leaf.view, true)
-                            try {
-                                localCount = textNodes(host, local = true)
-                            } finally {
-                                host.setQueryFromAppProcessEnabled(leaf.view, false)
+                repeat(cycles) { cycle ->
+                    if (cycle > 0) clickMultilingualControl(activity, R.string.contents)
+                    val previous = readyLeaves(activity)
+                    val previousStates = previous.map { documentState(it, mark = true) }
+                    val before = previous.map { systemTextNodes(uiAutomation.rootInActiveWindow, it) }
+                    val expectedService = phase == "continuous"
+                    val connection = if (expectedService) uiAutomation else
+                        checkNotNull(getUiAutomation(android.app.UiAutomation.FLAG_DONT_USE_ACCESSIBILITY))
+                    val deadline = SystemClock.uptimeMillis() + 3_000
+                    var serviceBeforeClose = systemAutomationConnected(connection)
+                    while (serviceBeforeClose != expectedService && SystemClock.uptimeMillis() < deadline) {
+                        SystemClock.sleep(50)
+                        serviceBeforeClose = systemAutomationConnected(connection)
+                    }
+                    val appAccessibilityBeforeClose = manager.isEnabled
+                    check(serviceBeforeClose == expectedService) {
+                        "Unexpected system automation connection before $phase attach; app accessibility=$appAccessibilityBeforeClose"
+                    }
+                    clickMultilingualControl(activity, R.string.close_contents)
+                    if (phase == "early") checkNotNull(getUiAutomation(0))
+                    val current = readyLeaves(activity, previous)
+                    if (phase == "late") checkNotNull(getUiAutomation(0))
+                    // Sample the independent system tree before the first in-process connection.
+                    val observations = listOf(0L, 350L, 500L).map { delay ->
+                        SystemClock.sleep(delay)
+                        val root = uiAutomation.rootInActiveWindow
+                        current.map { systemTextNodes(root, it) }
+                    }
+                    for ((index, leaf) in current.withIndex()) {
+                        val state = documentState(leaf, mark = false)
+                        var localCount: Int? = null
+                        var localChildren: Int? = null
+                        // Direct app-process queries can affect later Chromium accessibility initialization.
+                        // Leave them until the remote-only cycles and both leaves' remote samples are complete.
+                        if (cycle == cycles - 1) runOnMainSync {
+                            val provider = leaf.view.accessibilityNodeProvider
+                            val host = provider?.createAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeProvider.HOST_VIEW_ID)
+                            if (host != null) {
+                                localChildren = host.childCount
+                                host.setQueryFromAppProcessEnabled(leaf.view, true)
+                                try {
+                                    localCount = textNodes(host, local = true)
+                                } finally {
+                                    host.setQueryFromAppProcessEnabled(leaf.view, false)
+                                }
                             }
                         }
-                        leaf.view.evaluateJavascript(
-                            "[document.readyState, document.visibilityState, document.body ? document.body.innerText.length : 0]"
-                        ) { dom.complete(it) }
+                        val characters = state.getInt(2)
+                        check(state.getString(0) == "complete" && state.getString(1) == "visible" &&
+                            characters > previousStates[index].getInt(2) && (index != 1 || state.getBoolean(3)) &&
+                            state.getString(5) == source.slice(leaf.range.first, leaf.range.last + 1)) {
+                            "The measured document did not show the expanded original range for $phase at ${leaf.range}: $state"
+                        }
+                        val systemCounts = observations.map { it[index] }
+                        val settledSystemCount = systemCounts.last()
+                        checked++
+                        if (settledSystemCount == null) missingSystemHost++
+                        if (settledSystemCount == 0) emptySystem++
+                        if (cycle == cycles - 1 && localCount == null) missingLocalHost++
+                        if (cycle == cycles - 1 && localCount == 0) emptyLocal++
+                        if ((before[index] ?: 0) > 0) {
+                            previousReadable++
+                            if ((settledSystemCount ?: 0) == 0) lostPreviouslyReadable++
+                        }
+                        if (state.getBoolean(4)) reusedDocuments++
+                        report(JSONObject().put("event", "leaf").put("attach", phase)
+                            .put("cycle", cycle)
+                            .put("service_before_close", serviceBeforeClose)
+                            .put("app_accessibility_before_close", appAccessibilityBeforeClose)
+                            .put("old_range", previous[index].range.toString()).put("new_range", leaf.range.toString())
+                            .put("same_webview", previous[index].view === leaf.view).put("same_document", state.getBoolean(4))
+                            .put("system_text_nodes_before", before[index] ?: JSONObject.NULL)
+                            .put("bounds", leaf.bounds.toShortString()).put("dom_characters", characters)
+                            .put("system_text_nodes", JSONArray(systemCounts.map { it ?: JSONObject.NULL }))
+                            .put("local_host_children", localChildren ?: JSONObject.NULL)
+                            .put("local_text_nodes", localCount ?: JSONObject.NULL))
                     }
-                    val state = JSONArray(dom.get(5, TimeUnit.SECONDS))
-                    val characters = state.getInt(2)
-                    check(state.getString(0) == "complete" && state.getString(1) == "visible" && characters > 0) {
-                        "The measured document was not ready for $phase at ${leaf.source}: $state"
-                    }
-                    val systemCounts = observations.map { it[index] }
-                    val settledSystemCount = systemCounts.last()
-                    checked++
-                    if (settledSystemCount == null) missingSystemHost++
-                    if (settledSystemCount == 0) emptySystem++
-                    if (localCount == null) missingLocalHost++
-                    if (localCount == 0) emptyLocal++
-                    report(JSONObject().put("event", "leaf").put("attach", phase)
-                        .put("service_before_close", serviceBeforeClose)
-                        .put("source", leaf.source.substringAfterLast('/'))
-                        .put("bounds", leaf.bounds.toShortString()).put("dom_characters", characters)
-                        .put("system_text_nodes", JSONArray(systemCounts.map { it ?: JSONObject.NULL }))
-                        .put("local_host_children", localChildren ?: JSONObject.NULL)
-                        .put("local_text_nodes", localCount ?: JSONObject.NULL))
                 }
             } finally {
                 getUiAutomation(0)
             }
         }
         report(JSONObject().put("event", "summary").put("attach", phase).put("leaves", checked)
+            .put("previous_readable", previousReadable).put("lost_previously_readable", lostPreviouslyReadable)
+            .put("same_documents", reusedDocuments)
             .put("webview_version", android.webkit.WebView.getCurrentWebViewPackage()?.versionName ?: JSONObject.NULL)
             .put("empty_system", emptySystem).put("empty_local", emptyLocal)
             .put("missing_system_hosts", missingSystemHost).put("missing_local_hosts", missingLocalHost))
-        check(checked == 2 && emptySystem + emptyLocal + missingSystemHost + missingLocalHost == 0) {
+        check(checked == cycles * 2 && previousReadable > 0 && emptySystem + emptyLocal + missingSystemHost + missingLocalHost == 0) {
             "Vertical dock diagnostic found missing text or hosts in the system or local WebView tree"
         }
         return "Vertical dock diagnostic observed accessible text in all $checked measured leaves"

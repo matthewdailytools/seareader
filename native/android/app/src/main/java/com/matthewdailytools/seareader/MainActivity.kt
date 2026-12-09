@@ -229,6 +229,7 @@ class MainActivity : Activity() {
     private var verticalMeasurementView: WebView? = null
     private var unavailableVerticalMeasurement: TextPageMeasurement? = null
     private var measuredTextPages: MeasuredTextPages? = null
+    private var verticalDocumentUpdate = 0L
     private var pendingMeasuredForward: Int? = null
     private var showMeasuredText: ((Int) -> Unit)? = null
     private var textViewportFallback: NativeDocument? = null
@@ -3854,7 +3855,7 @@ class MainActivity : Activity() {
         continuousOffset: Int? = null, textScrollY: List<Int> = emptyList(), turnDirection: Int = 0,
         fixedViewport: FixedReaderViewport? = null, continuousFraction: Float? = null, continuousTextOffset: Int? = null,
         pagedTextOffset: Int? = null, pagedViewport: ReaderOrigin? = null, reuseVerticalLeaves: Boolean = false,
-        fixedPageScrollTarget: Float? = null
+        fixedPageScrollTarget: Float? = null, preserveVerticalDocument: Boolean = false
     ) {
         val title = current?.title ?: previewTitle ?: return
         val doc = document ?: return
@@ -3864,7 +3865,11 @@ class MainActivity : Activity() {
         suspendVerticalReadingSample()
         val previousBody = readerBody as? FrameLayout
         val previousLeaves = previousBody?.getChildAt(0) as? LinearLayout
-        val verticalLeaves = if (reuseVerticalLeaves) reusableVerticalLeaves(doc, previousLeaves) else null
+        val verticalLeaves = if (reuseVerticalLeaves || preserveVerticalDocument) reusableVerticalLeaves(doc, previousLeaves) else null
+        val dockLeaves = verticalLeaves?.takeIf { candidates ->
+            preserveVerticalDocument && readerLayout == ReaderLayout.FACING && candidates.size == 2 &&
+                candidates.all(VerticalPublicationWebView::canUpdateMeasuredDocument)
+        }
         if (textViewportFallback !== doc) textViewportFallback = null
         // A narrow window may temporarily show only one leaf of the same spread.
         restoredSpreadCenters = fixedViewport?.let { viewport ->
@@ -4132,7 +4137,17 @@ class MainActivity : Activity() {
             val waiting = android.widget.ProgressBar(this)
             body.addView(waiting, FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
             var displayed = emptyList<IntRange>()
-            if (verticalLeaves != null) {
+            var parked = dockLeaves
+            var updating = false
+            if (parked != null) {
+                // Move before the old leaves' deferred detach cleanup can destroy their WebViews.
+                leaves.visibility = View.INVISIBLE
+                val width = measuredLeafWidth(checkNotNull(previousBody).width, layout)
+                for (leaf in checkNotNull(parked)) {
+                    previousLeaves?.removeView(leaf)
+                    leaves.addView(leaf, LinearLayout.LayoutParams(width, -1))
+                }
+            } else if (reuseVerticalLeaves && verticalLeaves != null) {
                 val pages = checkNotNull(screenTextPages(doc))
                 val visible = measuredVisible(pages, layout)
                 val columns = if (pageTurnIsRightToLeft(doc)) visible.reversed() else visible
@@ -4148,17 +4163,39 @@ class MainActivity : Activity() {
                         leaves.addView(leaf, LinearLayout.LayoutParams(width, -1))
                         leaf.setBackgroundColor(palette.paper)
                         leaf.evaluateJavascript("document.documentElement.style.cssText = ${JSONObject.quote(css)}", null)
+                        leaf.measuredBinding = leaf.measuredBinding?.copy(style = style)
                     }
                     waiting.visibility = View.GONE
                     spine?.visibility = if (displayed.size == 2) View.VISIBLE else View.GONE
                 }
+            }
+            fun displayMeasuredLeaves(pages: MeasuredTextPages, ranges: List<IntRange>, width: Int, direction: Int) {
+                updating = false
+                leaves.removeAllViews()
+                val rightToLeft = pageTurnIsRightToLeft(doc)
+                for (range in ranges) leaves.addView(measuredTextLeaf(doc, pages, range.first, range.last + 1),
+                    LinearLayout.LayoutParams(width, -1))
+                if (layout == ReaderLayout.FACING && ranges.size == 1) {
+                    leaves.addView(View(this), if (rightToLeft) 0 else 1, LinearLayout.LayoutParams(width, -1))
+                }
+                leaves.visibility = View.VISIBLE
+                if (ranges.isNotEmpty()) animateReaderTurn(leaves, if (rightToLeft) -direction else direction)
+            }
+            fun clearDisplayedLeaves() {
+                displayed = emptyList()
+                updating = false
+                leaves.removeAllViews()
             }
             showMeasuredText = update@ { direction ->
                 if (readerBody !== body || document !== doc) return@update
                 // A previous viewport's pagination can publish before this replacement view is laid out.
                 // The layout listener renders once this body can give its page leaves a nonzero width.
                 if (body.width <= 0 || body.height <= 0) return@update
-                val pages = screenTextPages(doc)
+                val request = requestedTextMeasurement
+                val width = measuredLeafWidth(body.width, layout)
+                val pages = screenTextPages(doc).takeIf {
+                    parked == null && !updating || request != null && request.leafWidth == width && request.leafHeight == body.height
+                }
                 val visible = pages?.let { measuredVisible(it, layout) } ?: IntRange.EMPTY
                 waiting.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
                 spine?.visibility = if (visible.count() == 2) View.VISIBLE else View.GONE
@@ -4167,26 +4204,50 @@ class MainActivity : Activity() {
                 val ranges = if (pages == null) emptyList() else columns.map { pages.start(it) until pages.end(it) }
                 if (pages != null && displayed != ranges) {
                     displayed = ranges
-                    leaves.removeAllViews()
-                    val width = measuredLeafWidth(body.width, layout)
-                    for (range in ranges) leaves.addView(measuredTextLeaf(doc, pages, range.first, range.last + 1),
-                        LinearLayout.LayoutParams(width, -1))
-                    if (layout == ReaderLayout.FACING && ranges.size == 1) {
-                        leaves.addView(View(this), if (rightToLeft) 0 else 1, LinearLayout.LayoutParams(width, -1))
+                    val retained = parked
+                    parked = null
+                    val epub = doc as? Epub
+                    val source = epub?.screenText
+                    val style = retained?.let { verticalReaderStyle() }
+                    if (retained != null && epub != null && source != null && style != null && retained.size == ranges.size &&
+                        retained.zip(ranges).all { (leaf, range) -> leaf.canPresentMeasuredRange(epub, source, range, style) }) {
+                        var remaining = retained.zip(ranges).count { (leaf, range) -> leaf.measuredSourceRange != range }
+                        updating = remaining > 0
+                        fun isCurrent() = readerBody === body && document === epub && requestedTextMeasurement === request &&
+                            displayed === ranges && body.width > 0 && measuredLeafWidth(body.width, layout) == width &&
+                            body.height == request?.leafHeight
+                        fun finished(success: Boolean) {
+                            if (!updating || !isCurrent()) return
+                            if (!success) displayMeasuredLeaves(pages, ranges, width, 0)
+                            else if (--remaining == 0) {
+                                updating = false
+                                retained.forEach(VerticalPublicationWebView::finishMeasuredUpdate)
+                            }
+                        }
+                        for ((index, range) in ranges.withIndex()) {
+                            val leaf = retained[index]
+                            leaf.layoutParams = LinearLayout.LayoutParams(width, -1)
+                            if (leaf.measuredSourceRange == range) continue
+                            val update = VerticalDocumentUpdate(leaf, ++verticalDocumentUpdate,
+                                { isCurrent() && leaf.parent === leaves && leaf.isAttachedToWindow }, ::finished)
+                            verticalScreenLeaf(epub, source, range.first, range.last + 1,
+                                checkNotNull(source.writingAt(range.first)), rebind = update)
+                        }
+                        leaves.visibility = View.VISIBLE
+                        if (updating) body.postDelayed({ finished(false) }, 3_000)
+                    } else {
+                        displayMeasuredLeaves(pages, ranges, width, direction)
                     }
-                    if (ranges.isNotEmpty()) animateReaderTurn(leaves, if (rightToLeft) -direction else direction)
-                } else if (pages == null && displayed.isNotEmpty()) {
-                    displayed = emptyList()
-                    leaves.removeAllViews()
-                }
+                } else if (pages == null && displayed.isNotEmpty()) clearDisplayedLeaves()
                 if (pages?.isComplete == true && !hybrid) persistMeasuredFolio(doc, pages)
                 updateFolio()
             }
             body.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-                if (readerBody === body && document === doc && right > left && bottom > top) {
+                if (readerBody !== body || document !== doc) return@addOnLayoutChangeListener
+                if (right > left && bottom > top) {
                     prepareMeasuredText(doc, layout, right - left, bottom - top)
                     showMeasuredText?.invoke(turnDirection)
-                }
+                } else if (updating) clearDisplayedLeaves()
             }
         } else {
             val visible = visibleReaderPages(doc, layout)
@@ -4762,7 +4823,30 @@ class MainActivity : Activity() {
         context: Context, val rightToLeft: Boolean, private val measuredLeaf: Boolean = false,
         private val authoredScroll: Boolean = false
     ) : WebView(context) {
-        var measuredSourceRange: IntRange? = null
+        var measuredBinding: VerticalMeasuredBinding? = null
+        val measuredSourceRange: IntRange? get() = measuredBinding?.range
+        var measuredUpdatePending = false
+            private set
+
+        val canUpdateMeasuredDocument: Boolean
+            get() = measuredBinding != null && measuredLeaf && isAttachedToWindow && isShown && readyForPageTurn &&
+                !measuredUpdatePending && !selectionActive && !activeTouch && !userPanned
+
+        fun canPresentMeasuredRange(book: Epub, source: EpubScreenSource, range: IntRange, style: VerticalReaderStyle): Boolean {
+            val binding = measuredBinding ?: return false
+            val writing = source.writingAt(range.first) ?: return false
+            return binding.book === book && binding.style == style && binding.range.first <= range.last &&
+                range.first <= binding.range.last && writing != EpubWriting.HORIZONTAL &&
+                rightToLeft == (writing == EpubWriting.RIGHT)
+        }
+
+        fun beginMeasuredUpdate() {
+            readyForPageTurn = false
+            measuredUpdatePending = true
+            suspendSourceSampling()
+        }
+
+        fun finishMeasuredUpdate() { measuredUpdatePending = false }
 
         init {
             // This listener is installed only on the generated reading page served by the app.
@@ -4793,6 +4877,8 @@ class MainActivity : Activity() {
         val allowsToolTap: Boolean get() = !selectionActive
 
         fun afterUnlinkedTap(rawX: Float, rawY: Float, action: () -> Unit) {
+            if (measuredUpdatePending) return
+            val binding = measuredBinding
             val origin = IntArray(2).also(::getLocationOnScreen)
             val x = rawX - origin[0]
             val y = rawY - origin[1]
@@ -4804,7 +4890,8 @@ class MainActivity : Activity() {
                     return !!hit && !hit.closest('a[href]') && window.getSelection().isCollapsed;
                 })()
             """.trimIndent()) { result ->
-                if (result == "true" && isAttachedToWindow && allowsToolTap) action()
+                if (result == "true" && isAttachedToWindow && measuredBinding === binding &&
+                    !measuredUpdatePending && allowsToolTap) action()
             }
         }
 
@@ -4825,6 +4912,7 @@ class MainActivity : Activity() {
         }
 
         override fun startActionMode(callback: ActionMode.Callback, type: Int): ActionMode? {
+            if (measuredUpdatePending) return null
             if (type != ActionMode.TYPE_FLOATING || (onHighlight == null && onTranslate == null)) {
                 return super.startActionMode(callback, type)
             }
@@ -4853,7 +4941,9 @@ class MainActivity : Activity() {
                         else -> return callback.onActionItemClicked(mode, item)
                     } ?: return false
                     evaluateJavascript(verticalSelectionScript) { result ->
-                        if (!isAttachedToWindow) return@evaluateJavascript
+                        if (!isAttachedToWindow || measuredUpdatePending || (action !== onHighlight && action !== onTranslate)) {
+                            return@evaluateJavascript
+                        }
                         val range = runCatching { org.json.JSONArray(result) }.getOrNull()
                         if (range?.length() == 2) {
                             mode.finish()
@@ -4882,6 +4972,7 @@ class MainActivity : Activity() {
         private var touchStartY = 0f
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (measuredUpdatePending) return true
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     activeTouch = true
@@ -4957,27 +5048,33 @@ class MainActivity : Activity() {
             postDelayed(captureOffset, 240)
         }
 
-        fun showReadingStart(offset: Int?, requestId: Long) {
+        fun showReadingStart(offset: Int?, requestId: Long, isCurrent: () -> Boolean = { true }, onReady: () -> Unit = {}) {
+            fun ready() {
+                if (isAttachedToWindow && isCurrent()) {
+                    readyForPageTurn = true
+                    onReady()
+                }
+            }
             postVisualStateCallback(requestId, object : VisualStateCallback() {
                 override fun onComplete(requestId: Long) {
-                    if (!isAttachedToWindow) return
+                    if (!isAttachedToWindow || !isCurrent()) return
                     if (authoredScroll) {
                         evaluateJavascript(verticalRestoreAuthoredAnchorScript(rightToLeft)) {
-                            if (isAttachedToWindow) readyForPageTurn = true
+                            ready()
                         }
                     } else if (offset != null && offset > 0) {
                         evaluateJavascript(verticalRestoreOffsetScript(offset)) { result ->
-                            if (!isAttachedToWindow) return@evaluateJavascript
+                            if (!isAttachedToWindow || !isCurrent()) return@evaluateJavascript
                             result?.toDoubleOrNull()?.takeIf(Double::isFinite)?.let {
                                 scrollBy((it * width).roundToInt(), 0)
                             }
-                            readyForPageTurn = true
+                            ready()
                         }
                     } else {
                         if (rightToLeft) {
                             scrollTo((computeHorizontalScrollRange() - computeHorizontalScrollExtent()).coerceAtLeast(0), 0)
                         }
-                        readyForPageTurn = true
+                        ready()
                     }
                 }
             })
@@ -5000,6 +5097,15 @@ class MainActivity : Activity() {
         val links: List<EpubInlineLink>, val images: List<NativeDocument.Illustration>
     )
 
+    private data class VerticalMeasuredBinding(
+        val book: Epub, val range: IntRange, val style: VerticalReaderStyle, val generation: Long
+    )
+
+    private class VerticalDocumentUpdate(
+        val leaf: VerticalPublicationWebView, val generation: Long, val isCurrent: () -> Boolean,
+        val finished: (Boolean) -> Unit
+    )
+
     private data class VerticalReaderStyle(
         val ink: String, val paper: String, val linkColor: String, val font: String,
         val size: Int, val spacing: Int, val margin: Int, val bold: Boolean
@@ -5007,11 +5113,8 @@ class MainActivity : Activity() {
         fun html(content: VerticalPublicationText, paged: Boolean, marks: List<TextHighlight> = emptyList(),
                  search: List<TextHighlight> = emptyList(), chapterBreaks: Set<Int> = emptySet(),
                  scrollAnchor: Int? = null): String = verticalPublicationHTML(
-            content.text, content.writing, content.spans, content.links, content.images, { path ->
-                path.split('/').fold(Uri.Builder().scheme("https").authority("seareader-publication.invalid")) { url, part ->
-                    url.appendPath(part)
-                }.build().toString()
-            }, ink, paper, linkColor, font, size, spacing, margin, bold, marks, search, paged, chapterBreaks, scrollAnchor)
+            content.text, content.writing, content.spans, content.links, content.images, ::verticalAssetURL,
+            ink, paper, linkColor, font, size, spacing, margin, bold, marks, search, paged, chapterBreaks, scrollAnchor)
     }
 
     private fun verticalReaderStyle(): VerticalReaderStyle {
@@ -5039,39 +5142,50 @@ class MainActivity : Activity() {
     private fun loadVerticalPublication(view: WebView, book: Epub, path: String, html: String,
                                         content: VerticalPublicationText, allowLinks: Boolean,
                                         thumbnail: Boolean = false, ready: () -> Unit) {
-        val host = "seareader-publication.invalid"
-        val pageURL = "https://$host/$path"
-        val assets = content.images.mapTo(mutableSetOf()) { it.resource }
+        val pageURL = "$VERTICAL_PUBLICATION_ORIGIN/$path"
         // Only generated markup is navigable. Its CSP blocks document scripts.
         view.settings.javaScriptEnabled = !thumbnail
         view.settings.allowFileAccess = false
         view.settings.allowContentAccess = false
         view.settings.setSupportZoom(false)
         view.isVerticalScrollBarEnabled = false
-        view.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView, url: String) {
-                if (url != pageURL) return
-                if (thumbnail) ready()
-                else if (view.isAttachedToWindow) {
-                    view.evaluateJavascript(verticalFitUprightGroupsScript) {
-                        if (!view.isAttachedToWindow) return@evaluateJavascript
-                        ready()
-                        // A service may have queried the replacement WebView before Chromium
-                        // committed its page. Invalidate that subtree once the page can be drawn.
-                        view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
-                            override fun onComplete(requestId: Long) {
-                                if (!view.isAttachedToWindow) return
-                                view.parent?.notifySubtreeAccessibilityStateChanged(
-                                    view, view, AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE)
-                            }
-                        })
-                    }
+        view.webViewClient = verticalPublicationClient(book, content, allowLinks, pageURL, html) {
+            if (thumbnail) ready() else finishVerticalPublication(it, ready = ready)
+        }
+        view.loadUrl(pageURL)
+    }
+
+    private fun finishVerticalPublication(view: WebView, isCurrent: () -> Boolean = { true }, ready: () -> Unit) {
+        if (!view.isAttachedToWindow || !isCurrent()) return
+        view.evaluateJavascript(verticalFitUprightGroupsScript) {
+            if (!view.isAttachedToWindow || !isCurrent()) return@evaluateJavascript
+            ready()
+            // A service may have queried these leaves before the current page could be drawn.
+            view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    if (!view.isAttachedToWindow || !isCurrent()) return
+                    view.parent?.notifySubtreeAccessibilityStateChanged(
+                        view, view, AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE)
                 }
+            })
+        }
+    }
+
+    private fun verticalPublicationClient(
+        book: Epub, content: VerticalPublicationText, allowLinks: Boolean, pageURL: String? = null,
+        html: String? = null, generation: Long? = null, onLoad: ((WebView) -> Unit)? = null
+    ): WebViewClient {
+        val host = "seareader-publication.invalid"
+        val assets = content.images.mapTo(mutableSetOf()) { it.resource }
+        val linkPath = if (generation == null) listOf("vertical-link") else listOf("vertical-link", generation.toString())
+        return object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                if (url == pageURL) onLoad?.invoke(view)
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
                 val url = request.url
-                if (request.isForMainFrame && url.toString() == pageURL) {
+                if (request.isForMainFrame && html != null && url.toString() == pageURL) {
                     return WebResourceResponse("text/html", "UTF-8", ByteArrayInputStream(html.toByteArray(Charsets.UTF_8)))
                 }
                 val resource = url.path?.removePrefix("/")
@@ -5085,14 +5199,45 @@ class MainActivity : Activity() {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
+                val leaf = view as? VerticalPublicationWebView
+                val currentGeneration = leaf?.measuredBinding?.generation ?: 0L
+                val bound = currentGeneration == (generation ?: 0L) &&
+                    (generation == null || leaf != null && leaf.isAttachedToWindow && !leaf.measuredUpdatePending && document === book)
                 if (allowLinks && request.isForMainFrame && request.hasGesture() && url.scheme == "https" &&
-                    url.host == host && url.port == -1 && url.pathSegments.firstOrNull() == "vertical-link") {
+                    url.host == host && url.port == -1 && bound && url.pathSegments.dropLast(1) == linkPath) {
                     url.lastPathSegment?.toIntOrNull()?.let { content.links.getOrNull(it) }?.let(::openInlineLink)
                 }
                 return true
             }
         }
-        view.loadUrl(pageURL)
+    }
+
+    private fun updateVerticalPublication(book: Epub, content: VerticalPublicationText, markup: String,
+                                          update: VerticalDocumentUpdate, ready: () -> Unit) {
+        if (!update.isCurrent()) return
+        val leaf = update.leaf
+        val pageURL = leaf.url?.takeIf { it.startsWith("$VERTICAL_PUBLICATION_ORIGIN/vertical-screen/") }
+        if (pageURL == null) {
+            update.finished(false)
+            return
+        }
+        // Keep the existing document and its CSP. Only generated, escaped publication markup enters the template.
+        leaf.webViewClient = verticalPublicationClient(book, content, allowLinks = true, generation = update.generation)
+        val script = """
+            (() => {
+                if (location.href !== ${JSONObject.quote(pageURL)} || document.readyState !== "complete" ||
+                    !document.body || !window.getSelection().isCollapsed) return false;
+                const template = document.createElement("template");
+                template.innerHTML = ${JSONObject.quote(markup)};
+                document.body.replaceChildren(template.content);
+                return true;
+            })()
+        """.trimIndent()
+        leaf.evaluateJavascript(script) { result ->
+            if (!update.isCurrent()) return@evaluateJavascript
+            if (result == "true") finishVerticalPublication(leaf, update.isCurrent, ready)
+            else update.finished(false)
+        }
     }
 
     private fun releaseVerticalMeasurement() {
@@ -5167,7 +5312,7 @@ class MainActivity : Activity() {
     private fun verticalScreenLeaf(
         book: Epub, source: EpubScreenSource, start: Int, end: Int, writing: EpubWriting,
         chapterBreaks: Set<Int> = emptySet(), scrollAnchor: Int? = null, thumbnail: Boolean = false,
-        onOffsetChanged: () -> Unit = {}
+        onOffsetChanged: () -> Unit = {}, rebind: VerticalDocumentUpdate? = null
     ): View {
         val paged = scrollAnchor == null
         val content = verticalScreenContent(source, start, end, writing)
@@ -5180,15 +5325,20 @@ class MainActivity : Activity() {
         }.orEmpty()
         val matchingPages = textSearchMatch.groupBy(TextHighlight::page)
         val matches = source.localMarks(start, end) { matchingPages[it].orEmpty() }
-        val html = verticalReaderStyle().html(content, paged, marks, matches, chapterBreaks, scrollAnchor)
+        val style = verticalReaderStyle()
+        val html = if (rebind == null) style.html(content, paged, marks, matches, chapterBreaks, scrollAnchor)
+        else verticalPublicationBodyHTML(content.text, content.spans, content.links, content.images,
+            ::verticalAssetURL, marks, matches, paged, chapterBreaks, scrollAnchor, linkGeneration = rebind.generation)
         if (thumbnail) return WebView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(palette.paper)
             loadVerticalPublication(this, book, "vertical-thumbnail/$start", html, content,
                 allowLinks = false, thumbnail = true) {}
         }
-        return VerticalPublicationWebView(this, writing == EpubWriting.RIGHT, measuredLeaf = paged, authoredScroll = !paged).apply {
-            if (paged) measuredSourceRange = start until end
+        return (rebind?.leaf ?: VerticalPublicationWebView(this, writing == EpubWriting.RIGHT,
+            measuredLeaf = paged, authoredScroll = !paged)).apply {
+            if (rebind != null) beginMeasuredUpdate()
+            if (paged) measuredBinding = VerticalMeasuredBinding(book, start until end, style, rebind?.generation ?: 0)
             isHorizontalScrollBarEnabled = !paged
             setBackgroundColor(palette.paper)
             if (!paged) onSourceOffset = saveOffset@ { local ->
@@ -5216,8 +5366,14 @@ class MainActivity : Activity() {
                 if (selected.isNotBlank()) showTranslation(selected)
             }
             val path = if (paged) "vertical-screen" else "vertical-scroll"
-            loadVerticalPublication(this, book, "$path/$start", html, content, allowLinks = true) {
-                showReadingStart(scrollAnchor, start.toLong())
+            if (rebind == null) {
+                loadVerticalPublication(this, book, "$path/$start", html, content, allowLinks = true) {
+                    showReadingStart(scrollAnchor, start.toLong())
+                }
+            } else {
+                updateVerticalPublication(book, content, html, rebind) {
+                    showReadingStart(scrollAnchor, rebind.generation, rebind.isCurrent) { rebind.finished(true) }
+                }
             }
         }
     }
@@ -5946,11 +6102,12 @@ class MainActivity : Activity() {
     }
 
     private fun toggleDockedContents() {
+        val preserveVerticalDocument = hasWindowFocus() && dockedContentsWidth > 0 && readerLayout == ReaderLayout.FACING
         dockedContents = !dockedContents
-        refreshReaderLayout()
+        refreshReaderLayout(preserveVerticalDocument = preserveVerticalDocument)
     }
 
-    private fun refreshReaderLayout(reuseVerticalLeaves: Boolean = false) {
+    private fun refreshReaderLayout(reuseVerticalLeaves: Boolean = false, preserveVerticalDocument: Boolean = false) {
         val fixedViewport = captureFixedViewport()
         val scroll = captureContinuousViewport()
         val leaves = (readerBody as? FrameLayout)?.getChildAt(0) as? LinearLayout
@@ -5960,7 +6117,7 @@ class MainActivity : Activity() {
         val offset = scroll?.offsetForLayout(readerBodyWidth(dockedContentsWidth), readerTextLayoutKey())
         showReader(continuousOffset = offset?.let { -it }.takeIf { fixedViewport == null }, textScrollY = pagedScroll,
             fixedViewport = fixedViewport, continuousFraction = scroll?.continuousFraction, continuousTextOffset = scroll?.continuousTextOffset,
-            reuseVerticalLeaves = reuseVerticalLeaves)
+            reuseVerticalLeaves = reuseVerticalLeaves, preserveVerticalDocument = preserveVerticalDocument)
     }
 
     private fun reusableVerticalLeaves(doc: NativeDocument, leaves: LinearLayout?): List<VerticalPublicationWebView>? {
@@ -8229,6 +8386,8 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 
     companion object {
+        private fun verticalAssetURL(path: String): String = path.split('/')
+            .fold(Uri.parse(VERTICAL_PUBLICATION_ORIGIN).buildUpon()) { url, part -> url.appendPath(part) }.build().toString()
         private val encodingSwitches = ConcurrentHashMap<String, EncodingSwitch>()
         private const val PICK_FILES = 100
         private const val PICK_READING_DATA = 101

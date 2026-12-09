@@ -3292,6 +3292,14 @@ Android 14 AOSP WebView 上进一步对照停靠目录调整触发的原生容�
 
 Android 14 AOSP WebView 113.0.5672.136 的同一临时测试 APK `26d34c4aca54b44216df2b8e41a0346fac334c2c5009f80a2c3bb0aac8f73214` 进一步对照 Chromium 文档生命周期。两组都复用可见 WebView 和渲染进程，核对停靠目录关闭后重新分页的正文。重新导航文档的对照组在 12 次合格单页读数中发生 2 次正文节点缺失，原节点数 29 和 26，各连续三次读到 0。保留同一 `Document` 和 `body`、在原文档内替换正文的试验组在 12 轮中通过全部 20 次合格单页读数。首个合格左页的原文范围从 2219–2582 改为 2323–2790，DOM 从 413 增至 531 个字符，无障碍文字节点从 29 增至 37，三次采样一致。两组仪器均以 0 退出，正文读数单独判定。结论限于目录关闭后的正文树，退出系统分屏及 TalkBack 焦点和语音尚待复验。试验未合入产品，临时构建和隔离设备已清理。
 
+<a id="android-vertical-dock-document-update"></a>
+
+关闭宽屏停靠目录后，修订版在符合条件的两个竖排 WebView 原文档内更新正文。页面重排不兼容、窗口再次改变或更新失败时仍走原加载流程。诊断核对重排后的每页完整原文、WebView 与 Chromium 文档标识，再采样系统和本地无障碍树。Android 14 AOSP 对照旧包 `268fcb4687c4…` 的十二次系统树读数中有四次为空，其中三次切换前已有可读正文。
+
+最终 Release APK `a0411de4165421111a144aa3f451fea59d49c31bc470f9974cb54d2ca32eb147` 在 Android 14 Pixel Tablet 通过早接入、晚接入、持续接入三组，共 **16／16** 页。切换前均有正文，切换后同一 WebView 和文档包含新的完整原文，十六次系统读数与六次本地读数均有正文。附加脚注样本实测点按重排后的链接，打开预期原书脚注。原生长按选字、第一次点页缘收起选区、第二次点页缘翻页通过。复跑 `python3 -B native/tests/verify_android_multilingual.py --device tablet --vertical-dock-accessibility-diagnostic --apk <APK>`，Android 15 用 `--device tablet35`。
+
+加入零尺寸窗口保护前的候选 `9b68c1217a5ae99c80b29bebb718051450ec9a8f190a1919584f4f9b590ec691` 在 Android 14 和 15 的同一诊断均通过 **16／16**，双方向竖排、重排后原书位置、图片、脚注及缩略图回归通过。Android 15 通过 Launcher 与系统「设置」实际分屏，日文竖排 EPUB 和阿拉伯文 TXT 从 2560 缩至 1270 px，恢复 2560 px 后读出同章原文。阿拉伯文 EPUB 的分隔条拖动未能恢复全宽，繁体 Big5 TXT 未执行。实际绑定 TalkBack 后，日文 EPUB 和阿拉伯文 TXT 的主题切换焦点专项 **10／10**，分屏期间的 TalkBack 焦点与语音待测。临时构建和隔离设备均已清理。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。

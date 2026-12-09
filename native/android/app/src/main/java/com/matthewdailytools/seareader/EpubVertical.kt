@@ -297,12 +297,13 @@ internal class EpubWritingStyles(stylesheets: List<String>) {
 
 internal const val VERTICAL_READING_ANCHOR = "seareader-reading-anchor"
 
-internal fun verticalPublicationHTML(
-    text: String, writing: EpubWriting, spans: List<EpubVerticalSpan>, links: List<EpubInlineLink>,
-    images: List<NativeDocument.Illustration>, imageURL: (String) -> String, ink: String, paper: String, linkColor: String,
-    font: String, size: Int, spacing: Int, margin: Int, bold: Boolean, marks: List<TextHighlight> = emptyList(),
+internal const val VERTICAL_PUBLICATION_ORIGIN = "https://seareader-publication.invalid"
+
+internal fun verticalPublicationBodyHTML(
+    text: String, spans: List<EpubVerticalSpan>, links: List<EpubInlineLink>, images: List<NativeDocument.Illustration>,
+    imageURL: (String) -> String, marks: List<TextHighlight> = emptyList(),
     searchMatches: List<TextHighlight> = emptyList(), paged: Boolean = false, chapterBreaks: Set<Int> = emptySet(),
-    scrollAnchor: Int? = null
+    scrollAnchor: Int? = null, linkGeneration: Long? = null
 ): String {
     val boundaries = sortedSetOf(0, text.length)
     boundaries.addAll(chapterBreaks)
@@ -350,7 +351,11 @@ internal fun verticalPublicationHTML(
                     .append("\" alt=\"").append(TextUtils.htmlEncode(image.description)).append("\">")
             } else {
                 val link = links.indexOfFirst { start in it.start until it.end }
-                if (link >= 0) append("<a href=\"https://seareader-publication.invalid/vertical-link/").append(link).append("\">")
+                if (link >= 0) {
+                    append("<a href=\"").append(VERTICAL_PUBLICATION_ORIGIN).append("/vertical-link/")
+                    if (linkGeneration != null) append(linkGeneration).append('/')
+                    append(link).append("\">")
+                }
                 val upright = group == null && spans.any { it.ruby == null && start in it.start until it.end }
                 append("<span").append(anchor).append(" data-source=\"").append(start).append('"')
                 val classes = listOfNotNull(
@@ -366,6 +371,19 @@ internal fun verticalPublicationHTML(
             if (group?.end == end) append("</span></span>")
         }
     }
+    return if (scrollAnchor != null) "<div class=\"vertical-scroll\"><main class=\"vertical-book\">$content</main></div>"
+    else content
+}
+
+internal fun verticalPublicationHTML(
+    text: String, writing: EpubWriting, spans: List<EpubVerticalSpan>, links: List<EpubInlineLink>,
+    images: List<NativeDocument.Illustration>, imageURL: (String) -> String, ink: String, paper: String, linkColor: String,
+    font: String, size: Int, spacing: Int, margin: Int, bold: Boolean, marks: List<TextHighlight> = emptyList(),
+    searchMatches: List<TextHighlight> = emptyList(), paged: Boolean = false, chapterBreaks: Set<Int> = emptySet(),
+    scrollAnchor: Int? = null
+): String {
+    val markup = verticalPublicationBodyHTML(text, spans, links, images, imageURL, marks, searchMatches, paged,
+        chapterBreaks, scrollAnchor)
     val authoredScroll = scrollAnchor != null
     // A vertical body propagates its writing mode to the window. Keep the scrolling element in physical LTR coordinates.
     val rootWriting = if (authoredScroll) "writing-mode:horizontal-tb; direction:ltr;" else "writing-mode:${writing.css};"
@@ -377,7 +395,6 @@ internal fun verticalPublicationHTML(
         .vertical-book { display:inline-block; vertical-align:top; height:100%; box-sizing:border-box;
                          padding:${margin}px; writing-mode:${writing.css}; direction:ltr; white-space:pre-wrap; }
     """.trimIndent() else ""
-    val markup = if (authoredScroll) "<div class=\"vertical-scroll\"><main class=\"vertical-book\">$content</main></div>" else content
     return """
         <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://seareader-publication.invalid; style-src 'unsafe-inline'; form-action 'none'">
