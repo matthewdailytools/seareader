@@ -3,13 +3,27 @@
 
 import hashlib
 import os
+import re
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 from shutil import rmtree
+
+
+def scratch_roots(checkout, temp_root, publish_root):
+    """Return the standard locations for disposable runs of this checkout."""
+    roots = {temp_root.resolve(), publish_root.resolve()}
+    release = checkout / "release"
+    if not release.is_symlink():
+        for name in ("android", "device-acceptance", "ios", "macos", "windows-native"):
+            output = release / name
+            if not output.is_symlink():
+                roots.add(output)
+    return sorted(roots)
 
 
 def reap_abandoned_runs(parent, prefix, *, apply=True, report=False):
@@ -19,14 +33,19 @@ def reap_abandoned_runs(parent, prefix, *, apply=True, report=False):
     cutoff = time.time() - 7 * 24 * 60 * 60
     reclaimed = 0
     for folder in parent.glob(prefix + "*"):
-        if folder.is_symlink():
+        suffix = folder.name[len(prefix):]
+        if not re.fullmatch(r"[a-z0-9_]{8}", suffix) or folder.is_symlink():
             continue
         try:
             fd = os.open(folder / ".lease", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as lease:
-                if os.fstat(lease.fileno()).st_mtime > cutoff:
+                info = os.fstat(lease.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mtime > cutoff:
                     continue
                 fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                # A different sweep may have removed this lease while we opened it.
+                if not os.path.samestat(info, (folder / ".lease").lstat()):
+                    continue
                 if apply:
                     rmtree(folder)
                 reclaimed += 1
@@ -88,20 +107,16 @@ def main(command):
     checkout = Path(__file__).resolve().parent.parent
     identifier = hashlib.sha256(os.fsencode(checkout)).hexdigest()[:16]
     prefix = f"seareader-scratch-{identifier}."
-    parent = Path(tempfile.gettempdir())
-    release = checkout / "release"
+    temp_root = Path(tempfile.gettempdir())
+    parent = temp_root
     if command[0] == "--cleanup":
         if command[1:] not in ([], ["--apply"]):
             print("Usage: with-scratch.py --cleanup [--apply]", file=sys.stderr)
             return 2
         apply = command[1:] == ["--apply"]
         if os.name == "posix":
-            reclaimed = reap_abandoned_runs(parent, prefix, apply=apply, report=True)
-            if not release.is_symlink():
-                for platform in ("macos", "ios", "android"):
-                    output = release / platform
-                    if not output.is_symlink():
-                        reclaimed += reap_abandoned_runs(output, prefix, apply=apply, report=True)
+            reclaimed = sum(reap_abandoned_runs(location, prefix, apply=apply, report=True)
+                            for location in scratch_roots(checkout, temp_root, parent))
             if not reclaimed:
                 print("No eligible abandoned scratch directories.")
         else:
@@ -118,7 +133,11 @@ def main(command):
         parent.mkdir(parents=True, exist_ok=True)
         command = command[2:]
     if os.name == "posix":
-        reap_abandoned_runs(parent, prefix)
+        if os.environ.get("SEAREADER_SCRATCH"):
+            reap_abandoned_runs(parent, prefix)
+        else:
+            for location in scratch_roots(checkout, temp_root, parent):
+                reap_abandoned_runs(location, prefix)
     with tempfile.TemporaryDirectory(prefix=prefix, dir=parent) as scratch:
         env = dict(os.environ, SEAREADER_SCRATCH=scratch, TMPDIR=scratch,
                    TEMP=scratch, TMP=scratch, PYTHONDONTWRITEBYTECODE="1")

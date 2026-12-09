@@ -49,18 +49,21 @@ def prune_candidates(release, current=None, *, apply=True, minimum_age=24 * 60 *
 
     others = sorted((item for item in candidates if item[1] != current), reverse=True)
     retained = 1 if current is not None else 2
-    # A standalone cleanup has no newly verified publication to fall back on.
-    if current is None and apply and len(others) > retained:
+    cutoff = time.time() - minimum_age
+    expired = [directory for modified, directory, _ in others[retained:] if modified < cutoff]
+    if expired:
+        # Verify the rollback as well as the current publication before deleting older copies.
         for _, directory, hashes in others[:retained]:
             for name, digest in zip(CANDIDATE_FILES, hashes):
                 if sha256(directory / name) != digest:
-                    raise RuntimeError(f"Cannot prune with a damaged retained package: {directory / name}")
+                    message = f"Cannot prune with a damaged retained package: {directory / name}"
+                    if current is None and apply:
+                        raise RuntimeError(message)
+                    print(message, file=sys.stderr)
+                    return 0
 
-    cutoff = time.time() - minimum_age
     reclaimed = 0
-    for modified, directory, _ in others[retained:]:
-        if modified >= cutoff:
-            continue
+    for directory in expired:
         try:
             if apply:
                 shutil.rmtree(directory)

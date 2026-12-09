@@ -170,7 +170,7 @@ iOS 打包和 XCTest、macOS 打包和冒烟测试会自动使用包装器。Win
 
 Android 日常检查使用 `python3 -B native/android/check.py`，默认编译 Debug 版，也接受其他 Gradle 任务，例如 `python3 -B native/android/check.py :app:lintDebug`。脚本在临时目录复制构建所需的源码和样书，Gradle 项目缓存、Kotlin 会话数据和构建产物随临时副本一起清除。Windows 上将 `python3` 换为 `python`。需要留下 APK、AAB 或报告时，请使用发布流程。
 
-构建和测试命令应在前台运行到结束，以便退出时自动清理。macOS 和 Linux 下，包装器下次启动时会回收同一工作副本中超过 7 天且已解除锁定的专用临时目录，涵盖部分强制终止或异常关机的残留。Windows 在正常退出、失败退出和可捕获中断时清理本次目录。IDE 构建仍遵循 IDE 中配置的输出路径。
+构建和测试命令应在前台运行到结束，以便退出时自动清理。macOS 和 Linux 下，每次从包装器启动构建或测试，都会同时检查系统临时目录和所有默认发布目录。超过 7 天且已解除锁定的同工作副本残留会自动回收。Windows 在正常退出、失败退出和可捕获中断时清理本次目录。便携包验收脚本 `native/tests/Test-PortablePackage.ps1` 会清理解包、样书、临时书库和探针输出。IDE 构建仍遵循 IDE 中配置的输出路径。
 
 `release/` 用于交付。逐轮截图、日志、生成样书和打包中间文件随临时目录清理。按平台发布流程保留当前交付物和所需回退包。需要长期留档的验收证据、可复用样书、指定归档的发布包、用户书库和共享依赖缓存保留在各自的位置。
 
@@ -181,9 +181,9 @@ python -B scripts/with-scratch.py --cleanup
 python -B scripts/with-scratch.py --cleanup --apply
 ```
 
-macOS、iOS 和 Android 打包在发布目录所在磁盘创建专用临时目录。编译、测试和发布暂存随退出清理。在 macOS 和 Linux 上，异常退出的残留由下次打包按七天规则回收，独立清理命令也检查默认的 `release/macos/`、`release/ios/` 和 `release/android/`。已验证的交付物才移到正式路径。
+macOS、iOS 和 Android 打包在发布目录所在磁盘创建专用临时目录。编译、测试和发布暂存随退出清理。在 macOS 和 Linux 上，自动回收和独立清理均检查默认的 `release/macos/`、`release/ios/`、`release/android/`、`release/windows-native/` 和 `release/device-acceptance/`。只有带有本工作副本创建的持有标记的临时目录才能回收。已验证的交付物才移到正式路径。
 
-独立清理可立即回收符合发布格式的旧 Android 候选。Android 清理和发布共用同一把锁，删除前校验最新两个未固定候选的包哈希。需要额外保留的候选可用 `.keep` 固定。手工存放的旧发行包或验收目录按原有留档管理。
+独立清理可立即回收符合发布格式的旧 Android 候选。Android 清理和发布共用同一把锁，回收前校验当前候选和回退候选的包哈希。验收记录或覆盖安装测试需要保留具体 APK、AAB 时，在对应候选目录内创建 `.keep`。手工存放的旧发行包或验收目录按原有留档管理。
 
 排查磁盘占用时可分别查看 `release/`、`native/` 和 `.git/`。历史发行包、指定回退包和验收截图可能占用较多空间。`release/cross-platform-fixtures/` 也可能含验收命令引用的样书。清理命令会报告是否找到符合条件的临时目录或旧 Android 候选。新增脚本时，构建和测试应默认写入单次临时目录，确需跨轮保留的输出应注明用途及由哪个发布流程负责清理。
 
