@@ -2775,3 +2775,7 @@ iOS／iPadOS 26.4 的 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用当前模拟
 两端均在原生预览中验证取消后附件仍可再打开，确认合并成功后立即结束应用。冷启动后共享副本均清理，原书哈希一致，书库保存一条书签，落在第二章 UTF-16 偏移 4124。打开书目时可见「English closing marker.」，排版仍显示连续滚动，冷启动 2／2 通过。复跑使用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --shared-exchange-cold-only`。测试使用模拟器临时签名，正式签名与实体设备待验收。
 
 同一 26.4 Release 在另一组 iPhone 与 iPad 隔离模拟器先完成上述有效数据的合并，再从系统分享面板发送截断的 JSON。两端都显示 JSON 错误且没有合并入口，损坏附件可单独删除。两次拒绝后，原 EPUB 哈希、第二章末段、一条原文书签和连续滚动设置均保留。2／2 通过。复跑参数为 `--shared-exchange-invalid-only`。四轮测试的隔离模拟器、发送应用、签名、样书和测试结果包已清理。
+
+### FMT-01／FMT-02 最新 Android APK 在 Android 8.0 的多语言续读（2026-12-09）
+
+包含竖排数字字格修复的 Release APK `b0db29ead09e68731ff4dd2b6aa109bf4e921c0fab9067810e2c06344f43f92c`，以本地测试签名在 Android 8.0 Pixel 2 隔离模拟器上通过 12／12。六种语言的 TXT／EPUB 均从系统文件选择器导入，核对开篇，跳到末页后结束应用并删除导入原件。从书库冷重开时核对新进程、同一末页及对应末段。繁体 Big5 TXT 恢复第 20／20 页，日文竖排 EPUB 恢复第 16／16 页，阿拉伯文 RTL TXT／EPUB 分别恢复第 25／25 页和第 20／20 页。复跑使用 `--device api26 --cold-only --apk <当前未签名 APK>`。临时模拟器、样书与签名已清理。
