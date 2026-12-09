@@ -62,6 +62,19 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | 触屏、读屏与大小变化 | 用日文竖排 EPUB、阿拉伯文 TXT／EPUB 和繁体 Big5 TXT 验证页缘与反向翻页、原文搜索、系统大字号、结束进程后续读。启用 VoiceOver／TalkBack 后切换系统深浅色和独立纸色，检查正文可读及焦点恢复。iPad 和 Android 平板进入及退出系统分屏，核对原文锚点。 |
 | 平台网络能力 | Android 在 Wi-Fi 与蜂窝间切换时验证下载继续及仅 Wi-Fi 限制。Apple 在支持的实体设备上复验翻译模型下载、实际译文和断网缓存。 |
 
+### 真机验收所用的本地候选包
+
+四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 候选与哈希](#iphone-final-multilingual) · [Android 候选与分包哈希](#android-final-aab16k)
+
+| 用途 | 本地文件 | SHA-256 前缀 |
+| --- | --- | --- |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `3b1e2fae1a9e` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `835f57e95bd2` |
+| Android 直接安装候选 | `release/android/8ef09f44dba4-dcef8fed3e44/SeaReader-Android-unsigned.apk` | `8ef09f44dba4` |
+| Android 分发候选 | `release/android/8ef09f44dba4-dcef8fed3e44/SeaReader-Android-unsigned.aab` | `dcef8fed3e44` |
+
+Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
+
 **SYS-02 Android 覆盖安装后续读。** Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器先安装 `2343a7e` Release，通过系统文件选择器导入繁体 Big5 TXT、阿拉伯文 TXT 和日文竖排 EPUB，分别读到末页。结束旧版进程并删除下载目录里的原件后，用同一测试签名覆盖安装 `234e4ed` Release，核对设备上的 APK 哈希。两种设备均从原书库恢复三本书的末页和对应原句，合计六组通过。两次构建的包版本均为 0.1.0（1）。可用 `--cold-only --upgrade-from <旧APK> --apk <新APK>` 复跑。[覆盖安装实测](native/tests/mobile-release-android-multilingual-repro-2026-12-06.log)
 
 **SYS-02 iOS／iPadOS 覆盖安装后续读。** iPhone 16 Pro 和 iPad Pro M4 的 18.1 Release 模拟器先安装 `e922a87`，经系统文件入口导入繁体 Big5 TXT、阿拉伯文 TXT 和日文竖排 EPUB，核对入库哈希并逐本保存末页。覆盖安装当前 Release 后核对设备中的可执行文件哈希及原书库三个原文锚点，再打开书目核对末页和原句。两台设备共六组通过。两次构建的版本均为 0.1.0（1）。可用 `--replace-from-ref e922a87` 复跑。[覆盖安装实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
