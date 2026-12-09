@@ -3229,3 +3229,7 @@ Android 15 Pixel 6 隔离模拟器安装 Release APK `ef87c50f0838459b58d6813b6e
 原生进度面板增加可访问的滑杆，与精确页码字段共用目标页。拖动后可取消或确认跳转。确认后，沿用按原文保存的返回位置。
 
 iPhone 16 Pro 和 iPad Pro 11 英寸（M4）使用 iOS／iPadOS 18.1 Release，模拟器可执行文件 SHA-256 为 `c1794629735065c98331b1edf29392eaa31d762f6ef9d1be2a8c71582a7b938b`。隔离书库预置经 SHA-256 核对的样书。繁体 Big5 TXT 的原生 UI 用例在两端均通过拖动及取消、确认后显示末段、一次返回原位和精确页码输入，**2／2**。iPhone 从第 1／16 页跳到第 16／16 页，iPad 从第 1–2／10 页跳到第 9–10／10 页。系统交接和导入见独立验收。用 `python3 -B native/tests/verify_apple_multilingual.py --progress-scrubber-only` 复跑。首轮 iPhone 日文 EPUB 在打开进度面板前，XCTest 查询正文的辅助功能快照超时。
+
+iPad 同轮完成四份样书的原生用例并以状态 0 退出。繁体 Big5 TXT 和阿拉伯文 RTL TXT 从第 1–2／10 页跳到第 9–10／10 页。日文竖排 EPUB 和阿拉伯文 RTL EPUB 从第 1–2／8 页跳到第 7–8／8 页，日文的原书页码由 12 到 23。四份均核对取消、末段原文、单次返回和精确页码，**4／4**。
+
+设备候选包用 `native/ios/build-ios.sh` 构建。arm64 未签名 IPA SHA-256 为 `22652a28dcfe48485a699fc0de44f23d668ed1ba86f8203590277f44cfc540b2`，未签名应用 ZIP 为 `ba7ed1cf4f0c4e910c066a6b0750d28c7e6d60ddf27534e95ebe6976d5319e14`。主应用及分享扩展最低 iOS 18.0，两份归档的 18 个文件逐项一致，并通过 10 种文档类型及三套界面语言校验。
