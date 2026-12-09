@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 书架构建 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPhone 实测](#iphone-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 书架构建 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `9c08e9e3…`。[iPad 实测](#ipad-final-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6 原生 Release 模拟器 | OPDS 刷新修订版 AAB 在 16 KB 运行时分包安装后通过系统文件导入及冷启动续读 12／12。阅读进度滑杆修订版另通过十二份样书和三组滑杆操作。 | AAB `ac9ae9d2…` 与后续 APK `ef87c50f…`。[16 KB 实测](#android-opds-aab16k) · [滑杆修订版](#android-progress-release-candidate) · [后台开书回归](#android-pending-reader-back) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
+| Android 15 Pixel 6 原生 Release 模拟器 | 含 OPDS 返回焦点修订的 AAB 在 16 KB 运行时分包安装后通过原生阅读 12／12。早期 16 KB 候选另通过系统文件导入和冷启动续读 12／12。 | AAB `ef7c059e…`。[16 KB 回归](#android-opds-focus-aab16k) · [系统文件与冷启动](#android-opds-aab16k) · [TalkBack 记录](#android-vertical-accessibility-candidate) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -3262,6 +3262,8 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器使用 Release APK
 
 在 Android 多语言验收入口已经写入 Kotlin 编译目录时发送 `SIGINT`。包装器返回 130，退出后持续检查 18 秒未发现目录重建。此次清除上次遗留的编译标记和一个约 201 MiB 的过期 Android 候选。再次执行通用清理后，系统临时目录及 Android、iOS 发布目录均无本仓库的临时运行目录。
 
+单独复验共享包装器。子命令成功退出、返回 17 和收到 `SIGTERM` 时，单次目录都随运行清除。中断用例还核对了子命令完成清理期间仍可读取该目录，包装器最终返回 143。
+
 ### SYS-01 Android 竖排 EPUB 退出系统分屏后的正文回读（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器安装当前 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac`。日文竖排 EPUB 与系统「设置」并排期间，两次从辅助功能树读到第二章正文。恢复全宽并关掉停靠目录后，原生页脚仍显示第 6–7／10 页、原书第 23 页和「第二章 夜の灯」，等待 45 秒仍未从辅助功能树读到当页正文。专项在首份样书停止。
@@ -3287,6 +3289,8 @@ Android 14 AOSP WebView 上进一步对照停靠目录调整触发的原生容�
 同一 Android 14 环境使用测试 APK `0edef863c84c1d34cc95d5fd3643430be2921685d91cb473fb7f648efeff031a` 对照透明分页测量 WebView。原路径在 14 个页面样本中出现 3 次正文缺失，观察到 5 次测量 WebView 无障碍提供器查询和 3 次子树通知。试验路径在测量 WebView 的 6 次查询中均返回空提供器，且没有发出测量子树通知。20 个页面样本仍有 2 次正文缺失，均在关闭目录后的右侧阅读页，两种树同时为 0，DOM 中 490 个字符仍可见。对应左页仍读到 37 个文字节点。关闭测量 WebView 的节点和通知尚不足以修复问题，需继续验证新建可见 WebView 的正文树初始化。
 
 另一轮在 Android 14 使用测试 APK `c8b5415964cad0acbe30b455c8f4af96287ad0f918d7037baa809a38b7edb474`，关闭目录引发重新分页时保留实际可见 WebView 和 Chromium 渲染进程。切换前两个页面可读，8 个合格页面转换均复用同一实例并核对新的原文范围。一次调整中的两页分别从 29、25 个节点降为连续两次读到 0，新的 DOM 正文有 531 和 490 个字符，仍可读到第二章开篇。对照组有 4 次相同起始条件的页面转换，均可读。样本数量有限，复用实例和渲染进程的试验仍无法通过修复验收。仪器输出用于记录诊断，临时构建和隔离设备已清理。
+
+Android 14 AOSP WebView 113.0.5672.136 的同一临时测试 APK `26d34c4aca54b44216df2b8e41a0346fac334c2c5009f80a2c3bb0aac8f73214` 进一步对照 Chromium 文档生命周期。两组都复用可见 WebView 和渲染进程，核对停靠目录关闭后重新分页的正文。重新导航文档的对照组在 12 次合格单页读数中发生 2 次正文节点缺失，原节点数 29 和 26，各连续三次读到 0。保留同一 `Document` 和 `body`、在原文档内替换正文的试验组在 12 轮中通过全部 20 次合格单页读数。首个合格左页的原文范围从 2219–2582 改为 2323–2790，DOM 从 413 增至 531 个字符，无障碍文字节点从 29 增至 37，三次采样一致。两组仪器均以 0 退出，正文读数单独判定。结论限于目录关闭后的正文树，退出系统分屏及 TalkBack 焦点和语音尚待复验。试验未合入产品，临时构建和隔离设备已清理。
 
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
@@ -3393,6 +3397,8 @@ iPad 用等待实际窗口尺寸和工具出现的用例单独复跑，Release �
 Android 15 Pixel 6 Google APIs 隔离模拟器另外安装同一发布 APK 的测试签名版本，实际绑定 TalkBack `15.0.0.639625893` 并开启触摸探索。通过原生无障碍动作聚焦并激活第 18 个同名目录入口。工具栏返回和系统返回均自动恢复同一按钮的原生无障碍焦点，连续三次观察均为 y=1189 px。系统焦点查询和原生控件状态相符，实际请求 `/catalog` 与两次 `/child/17` 均为 200，命令退出码为 0。本轮验证焦点与激活，语音播报仍待验证。临时测试与隔离模拟器已清理。
 
 通用清理回收约 201 MiB 的过期 Android 候选，保留当前候选、回退候选 `0ef11b2de9a6-d524dbbc1a28` 和已固定的日文竖排复现包。
+
+<a id="android-opds-focus-aab16k"></a>
 
 ### FMT-01／FMT-02 Android OPDS 修订版 AAB 的 16 KB 阅读验收（2026-12-10）
 
