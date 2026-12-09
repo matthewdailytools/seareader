@@ -348,8 +348,23 @@ class AndroidUI:
         self.shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
                    "-d", f"file:///storage/emulated/0/Download/{quote(filename, safe='')}")
         self.launch()
-        self.button("Library", "书库")
-        self.button("Import", "导入")
+        import_labels = ("Import", "导入", "Import Files", "导入文件")
+        library_labels = ("Library", "书库")
+
+        def next_control(nodes):
+            for labels in (import_labels, library_labels):
+                for node in reversed(nodes):
+                    if node.get("package") == APP and any(label in labels for label in self.labels(node)):
+                        return node
+            return None
+
+        for _ in range(4):
+            control = self.wait_for_match(next_control)
+            self.tap(control)
+            if any(label in import_labels for label in self.labels(control)):
+                break
+        else:
+            raise RuntimeError("Could not open the import action in the library")
         self.choose_file(filename)
         return path
 
@@ -970,8 +985,45 @@ def verify_system_split(adb, assets):
         left, top, right, bottom = bounds
         ui.shell("input", "tap", str(left + int((right - left) * fraction)), str((top + bottom) // 2))
 
-    for name, extension in (("ja-vertical", "epub"), ("ar-rtl", "txt"),
-                            ("ar-rtl", "epub"), ("zh-hant-big5", "txt")):
+    def choose_settings(full):
+        settings_labels = ("Settings", "设置")
+        chooser_labels = ("Tap another app to use split screen", "Choose another app to use split screen",
+                          "Exit split screen selection")
+
+        def selection(nodes):
+            for node in reversed(nodes):
+                if any(label in settings_labels for label in ui.labels(node)):
+                    bounds = ui.bounds(node)
+                    if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
+                        return (node, None)
+            prompt = next((label for node in nodes for label in ui.labels(node) if label in chooser_labels), None)
+            return (None, prompt) if prompt else None
+
+        tile, prompt = ui.wait_for_match(selection)
+        if tile is not None:
+            ui.tap(tile)
+            return
+        # The isolated tablet starts with Settings as its only other recent task.
+        # Its card can be visible while Launcher omits it from the accessibility tree.
+        left, top, right, bottom = full
+        x = left + (right - left) * 69 // 100
+        y = top + (bottom - top) * 24 // 100
+        print(f"SYSTEM SPLIT CHOOSER {prompt!r}; selecting Settings card at {x},{y}", flush=True)
+        ui.shell("input", "tap", str(x), str(y))
+
+    def divider_touch_point():
+        for window in ui.shell("dumpsys", "input").splitlines():
+            if "SplitDivider" not in window:
+                continue
+            region = re.search(r"touchableRegion=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", window)
+            if region:
+                left, top, right, bottom = map(int, region.groups())
+                if left < right and top < bottom:
+                    return (left + right) // 2, (top + bottom) // 2
+        return None
+
+    for name, extension in (("zh-hant-big5", "txt"), ("ja-vertical", "epub"),
+                            ("ar-rtl", "txt"), ("ar-rtl", "epub")):
         sample = samples[name]
         filename = f"{name}.{extension}"
         ui.shell("am", "force-stop", APP)
@@ -995,16 +1047,8 @@ def verify_system_split(adb, assets):
         ui.exact("Close Contents", "关闭目录")
         ui.shell("input", "keyevent", "KEYCODE_APP_SWITCH")
         ui.button("Split", "Split screen", "分屏")
-        second_app = ui.wait_for(lambda node: any(
-            label in ("Settings", "设置", "Tap another app to use split screen") for label in ui.labels(node)
-        ))
-        if any(label in ("Settings", "设置") for label in ui.labels(second_app)):
-            ui.tap(second_app)
-        else:
-            # Settings is the only other recent task in this disposable tablet profile.
-            # Some Launcher builds omit its thumbnail from the split selection accessibility tree.
-            ui.shell("input", "tap", str(full[0] + width * 71 // 100),
-                     str(full[1] + (full[3] - full[1]) * 29 // 100))
+        choose_settings(full)
+
         def is_narrow(bounds):
             return 0 < bounds[2] - bounds[0] < width - 100
 
@@ -1029,7 +1073,8 @@ def verify_system_split(adb, assets):
         ui.exact(sample["headings"][1])
         ui.button("Close", "关闭")
         body(sample["second"])
-        for attempt in range(3):
+        # Allow the system divider to receive movement even while the guest redraws both apps.
+        for attempt, duration in enumerate((1800, 2400, 3200)):
             active_reader = wait_for_frame(APP, lambda bounds: is_narrow(bounds) or full_width(bounds))
             if full_width(active_reader):
                 restored = active_reader
@@ -1041,8 +1086,13 @@ def verify_system_split(adb, assets):
             else:
                 divider = (beside[2] + active_reader[0]) // 2
                 destination = full[0] + 2
-            middle = (active_reader[1] + active_reader[3]) // 2
-            ui.shell("input", "swipe", str(divider), str(middle), str(destination), str(middle), "650")
+            touch = divider_touch_point()
+            if touch is not None:
+                divider, middle = touch
+            else:
+                middle = (active_reader[1] + active_reader[3]) // 2
+            print(f"SYSTEM SPLIT DIVIDER {divider},{middle} → {destination},{middle} ({duration} ms)", flush=True)
+            ui.shell("input", "swipe", str(divider), str(middle), str(destination), str(middle), str(duration))
             try:
                 restored = wait_for_frame(APP, full_width, timeout=8)
                 break
@@ -1604,6 +1654,15 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
         try:
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
+            if system_split_assets is not None and key == "tablet35":
+                # Controller crashes can steal Files and Launcher focus on this headless image.
+                # Stop the guest from restarting the controller for background scans during this run.
+                ui = AndroidUI(adb)
+                ui.shell("settings", "put", "global", "ble_scan_always_enabled", "0")
+                ui.shell("cmd", "bluetooth_manager", "disable")
+                if re.search(r"mCurrentFocus=[^\n]*Application Error: com\.google\.android\.bluetooth",
+                             ui.shell("dumpsys", "window")):
+                    ui.shell("input", "keyevent", "KEYCODE_BACK")
             if key == "phone16k":
                 page_size = subprocess.check_output([*adb, "shell", "getconf", "PAGE_SIZE"],
                                                     text=True, timeout=10).strip()

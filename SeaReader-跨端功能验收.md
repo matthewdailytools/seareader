@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在手机通过原生阅读 12／12 和 TXT／EPUB 高亮笔记重试。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。平板候选通过 12／12，OCR 修订版通过查找回归。 | [当前手机版](#android-reflowable-note-retry) · [16 KB 分包和冷重开](#android-find-release-aab16k) · [平板实测](#android-vertical-dock-document-update) · [OCR 修订](#android-ocr-find-invalidation) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在手机通过原生阅读 12／12 和 TXT／EPUB 高亮笔记重试，在平板通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。此前平板候选通过原生阅读 12／12。 | [当前手机版](#android-reflowable-note-retry) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) · [平板原生阅读](#android-vertical-dock-document-update) · [OCR 修订](#android-ocr-find-invalidation) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -3402,6 +3402,21 @@ Android 15 Pixel 6 隔离模拟器在系统读页打开高亮笔记，临时用�
 用 `python3 -B native/android/check.py --package-release` 发布 `release/android/06aa0842434b-8ce0837b8314/`。APK 与上述验收安装源同一 SHA-256。AAB SHA-256 为 `8ce0837b8314de9cb098235cbfa581d755e8eb189b093fc18c0b6b53ce81c491`。Release lint、发布校验和、ZIP 完整性与 APK 的 16 KB ZIP 对齐均通过。AAB 八份本机库与 `3468f92fab59…` 分发候选逐字节一致。
 
 用发布目录中的实际 APK 在 Android 15 Pixel 6 复跑六语种十二份样书，**12／12**。五项旧编码检查通过，Big5 TXT 切换到 GB18030 后再切回仍保留偏移 1712。日文 EPUB 实测右起竖排、注音及直排数字。阿拉伯文两份样书通过 RTL 混排及本地数字页码，EPUB 另通过实际系统滑动。日文和阿拉伯文的搜索及旋转后两级原位返回通过。`python3 -B native/tests/verify_android_multilingual.py --device phone --apk <未签名 APK>` 以 0 退出，样书、测试包、签名和隔离模拟器随运行清理。
+
+<a id="android-15-tablet-system-split"></a>
+
+### RD-02／RD-03 Android 15 平板的系统分屏与第二章原文（2026-12-10）
+
+Android 15 Pixel Tablet Google APIs 隔离模拟器安装当前发布 APK `06aa0842434b700f8e0ac6c25185a71e4c2cae8a766a634c42a512d315474f5d` 的测试签名副本。从系统「文件」逐本导入，经 Launcher 与系统「设置」并排，再从实际可触摸区域拖动系统分隔条恢复全屏。四本窗口宽度均为 **2560→1270→2560 px**，窄窗能打开临时目录并回到同一章，恢复后停靠目录和原文仍可用。
+
+| 样书 | 第二章原文及结果 |
+| --- | --- |
+| 繁体 Big5 TXT | 「第二章的鐘聲響了。」通过 |
+| 日文竖排 EPUB | 「第二章の最初の行。」通过，原书第 23 页和同一编号段落保持 |
+| 阿拉伯文 RTL TXT | 「هنا يبدأ الفصل الثاني.」通过 |
+| 阿拉伯文 RTL EPUB | 「هنا يبدأ الفصل الثاني.」通过 |
+
+首次运行在文件导入时遭遇模拟器蓝牙控制器崩溃。另一轮已验证三本，Big5 的 0.65 秒拖动未能退出分屏。验收入口现识别 Launcher 的两种分屏提示，优先使用原生「设置」任务卡片，并依据系统输入窗口给出的实际可触摸区域拖动。在该次 Android 15 临时设备关闭蓝牙及其后台扫描。最后一轮四本均以 1.8 秒的真实系统拖动恢复，**4／4**，命令退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --apk <未签名 APK>`。应用测试签名、样书和隔离模拟器均已清理。[Launcher 系统提示源码](https://android.googlesource.com/platform/packages/apps/Launcher3/+/f53e369650/quickstep/res/values/strings.xml)
 
 <a id="apple-series-overview-restore"></a>
 
