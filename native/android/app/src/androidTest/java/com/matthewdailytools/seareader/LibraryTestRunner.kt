@@ -629,8 +629,13 @@ class LibraryTestRunner : Instrumentation() {
             var owner = launch()
             activity = owner
             clickMultilingualControl(owner, R.string.library)
-            if (owner.resources.configuration.screenWidthDp < 720) clickMultilingualControl(owner, R.string.shelf_picker)
-            clickAccessibilityNode(owner.getString(R.string.shelf_series))
+            val seriesLabel = owner.getString(R.string.shelf_series)
+            if (owner.resources.configuration.screenWidthDp < 720) {
+                clickMultilingualControl(owner, R.string.shelf_picker)
+                chooseVisibleReaderOption(seriesLabel)
+            } else {
+                clickAccessibilityNode(seriesLabel)
+            }
             fun seriesList(expectedCount: Int) = waitForReaderView(owner, "$expectedCount native series rows") { view ->
                 (view as? ListView)?.takeIf { it.count == expectedCount + 1 && it.childCount > 2 }
             }

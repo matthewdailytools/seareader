@@ -1380,6 +1380,7 @@ class MainActivity : Activity() {
             ))
             val seriesList = ListView(this).apply {
                 setPadding(dp(18), 0, dp(18), dp(16))
+                list.layoutParams = AbsListView.LayoutParams(-1, -2)
                 addHeaderView(list, null, false)
                 adapter = object : BaseAdapter() {
                     override fun getCount() = matching.size

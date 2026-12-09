@@ -3282,6 +3282,8 @@ Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8dda
 
 Android 15 手机试跑时模拟器蓝牙服务因 SIGABRT 退出，应用未获得窗口焦点。该轮未验证手机上的系列返回。临时模拟器、样书和测试签名已清理。
 
+Android 15 Pixel 6 后续用同一 APK 经窄屏书架菜单进入「系列」，系统 `ListView.removeUnusedFixedViews` 因表头布局参数类型错误触发 `ClassCastException`。系列列表改用普通书库同款原生表头参数后，用新 Release APK `e0147de974d991e3a3e7ad731e86c79c0a6b03ec0aacaa4cba400b8515ee4fe5` 重测。Android 15 手机与 Android 14 Pixel Tablet 均通过工具栏返回、系统返回及阅读恢复后三条路径，第一条可见系列均为 Series 16、−11 px。手机的 15 行与平板的 13 行分别逐行保持。两台设备的仪器结果码均为 −1。用 `python3 -B native/tests/verify_android_multilingual.py --device both --series-overview-viewport-only` 复跑。
+
 ### RD-02／RD-03 iOS 和 iPadOS 的 PDF／AZW4 同页目录定位（2026-12-10）
 
 两份样书各包含指向原版第 1 页上部的直接 XYZ 目标，以及同页下部的命名目标。命名目标仅指定纵坐标。iPhone 16 Pro 的旧版 XCTest 可读取两条目录及页码，两条的页内坐标均为空。
