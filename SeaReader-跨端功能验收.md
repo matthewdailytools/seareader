@@ -3391,3 +3391,11 @@ iPad 用等待实际窗口尺寸和工具出现的用例单独复跑，Release �
 Android 15 Pixel 6 Google APIs 隔离模拟器另外安装同一发布 APK 的测试签名版本，实际绑定 TalkBack `15.0.0.639625893` 并开启触摸探索。通过原生无障碍动作聚焦并激活第 18 个同名目录入口。工具栏返回和系统返回均自动恢复同一按钮的原生无障碍焦点，连续三次观察均为 y=1189 px。系统焦点查询和原生控件状态相符，实际请求 `/catalog` 与两次 `/child/17` 均为 200，命令退出码为 0。本轮验证焦点与激活，语音播报仍待验证。临时测试与隔离模拟器已清理。
 
 通用清理回收约 201 MiB 的过期 Android 候选，保留当前候选、回退候选 `0ef11b2de9a6-d524dbbc1a28` 和已固定的日文竖排复现包。
+
+### FMT-01／FMT-02 Android OPDS 修订版 AAB 的 16 KB 阅读验收（2026-12-10）
+
+用 bundletool 1.17.2 安装当前 AAB `ef7c059e3674f150a6e1bc3759f3777e0ac81edfff716af2e30e72ff567192bd` 的测试签名分包。Android 15 Pixel 6 ARM64 隔离模拟器确认运行时内存页为 16,384 字节，基础、ARM64 和 xxhdpi 分包各通过 16 KB ZIP 对齐，设备端 SHA-256 与主机文件匹配。
+
+原生阅读仪器通过六种语言的 TXT／EPUB **12／12**，逐本核对开篇、翻页、重新打开、末段和返回原文。繁体 Big5 TXT 手动切至 GB18030 后切回 Big5，仍恢复原文偏移 1712。日文 EPUB 核对右起竖排、注音、页缘与系统键翻页，以及旋转后的原文搜索和返回。阿拉伯文样书核对 RTL 混排、数字页码和搜索原位，EPUB 另通过真实注入的 RTL 滑动。短篇 Big5、GB18030、Big5-HKSCS、EUC-KR 和 Windows-1256 专项均通过。仪器结果码为 −1，进程退出码为 0。
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --bundle <AAB> --bundletool <bundletool 1.17.2>`。本轮在一次性测试副本将模拟器引导等待放宽至 360 秒，保留启动完成检查。测试签名、分包、样书、SDK 镜像和隔离设备均随运行清理。
