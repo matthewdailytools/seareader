@@ -61,7 +61,7 @@ final class MultilingualReadingTests: XCTestCase {
             for control in filters {
                 XCTAssertTrue(control.exists && control.isEnabled, "\(theme): \(control.debugDescription)")
                 XCTAssertTrue(app.frame.contains(control.frame))
-                XCTAssertGreaterThanOrEqual(control.frame.width, 44)
+                XCTAssertGreaterThanOrEqual(control.frame.width, 44, "\(control.label) in \(theme): \(control.frame)")
                 XCTAssertFalse(tools.contains { $0.frame.intersects(control.frame) })
             }
             if !hasSidebar { XCTAssertFalse(shelfPicker.frame.intersects(format.frame)) }

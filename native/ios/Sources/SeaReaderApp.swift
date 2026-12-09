@@ -895,6 +895,12 @@ private struct MobileShelf: View {
                         .padding(.horizontal, 20)
                         .padding(.vertical, 4)
                         .background(palette.background)
+                    } else if showsSidebar && (!library.books.isEmpty || shelfFormat != nil) {
+                        formatMenu(showsTitle: true)
+                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20)
+                            .background(palette.background)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -942,9 +948,11 @@ private struct MobileShelf: View {
 
     @ViewBuilder
     private func libraryActions(showsSidebar: Bool) -> some View {
-        if !showsSidebar { shelfMenu }
-        if !library.books.isEmpty || shelfFormat != nil {
-            formatMenu(showsTitle: showsSidebar)
+        if !showsSidebar {
+            shelfMenu
+            if !library.books.isEmpty || shelfFormat != nil {
+                formatMenu(showsTitle: false)
+            }
         }
         layoutMenu
         Button { importing = true } label: {
