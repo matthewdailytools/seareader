@@ -409,7 +409,8 @@ public partial class MainWindow
 
     private void OnReaderGestureSourceInitialized(object? sender, EventArgs e)
     {
-        readerGestureSource = PresentationSource.FromVisual(this) as HwndSource;
+        // SourceInitialized can run before WPF attaches the window's visual tree.
+        readerGestureSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
         readerGestureSource?.AddHook(OnReaderGestureMessage);
         if (isDedicatedReader && readerGestureSource is { } source)
             readerTouchpad = PrecisionTouchpadPinch.TryAttach(source.Handle, PrepareRawTouchpadPageZoom, PreviewRawTouchpadZoom);
