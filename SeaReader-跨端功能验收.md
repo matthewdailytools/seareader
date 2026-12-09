@@ -75,14 +75,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-document-drop-candidate) · [Android 构建与校验](#android-opds-focus-candidate)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-outline-candidate) · [Android 构建与校验](#android-authored-vertical-scroll-touch)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `28428ca37f28` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `cf73d1d76cf3` |
-| Android 直接安装候选 | `release/android/b1a88195b604-ef7c059e3674/SeaReader-Android-unsigned.apk` | `b1a88195b604` |
-| Android 分发候选 | `release/android/b1a88195b604-ef7c059e3674/SeaReader-Android-unsigned.aab` | `ef7c059e3674` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `d63ef390dea3` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `b27e0710937e` |
+| Android 直接安装候选 | `release/android/6c1f6601684e-b39199a35fbe/SeaReader-Android-unsigned.apk` | `6c1f6601684e` |
+| Android 分发候选 | `release/android/6c1f6601684e-b39199a35fbe/SeaReader-Android-unsigned.aab` | `b39199a35fbe` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -3331,6 +3331,8 @@ Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8dda
 Android 15 手机试跑时模拟器蓝牙服务因 SIGABRT 退出，应用未获得窗口焦点。该轮未验证手机上的系列返回。临时模拟器、样书和测试签名已清理。
 
 Android 15 Pixel 6 后续用同一 APK 经窄屏书架菜单进入「系列」，系统 `ListView.removeUnusedFixedViews` 因表头布局参数类型错误触发 `ClassCastException`。系列列表改用普通书库同款原生表头参数后，用新 Release APK `e0147de974d991e3a3e7ad731e86c79c0a6b03ec0aacaa4cba400b8515ee4fe5` 重测。Android 15 手机与 Android 14 Pixel Tablet 均通过工具栏返回、系统返回及阅读恢复后三条路径，第一条可见系列均为 Series 16、−11 px。手机的 15 行与平板的 13 行分别逐行保持。两台设备的仪器结果码均为 −1。用 `python3 -B native/tests/verify_android_multilingual.py --device both --series-overview-viewport-only` 复跑。
+
+<a id="apple-fixed-outline-candidate"></a>
 
 ### RD-02／RD-03 iOS 和 iPadOS 的 PDF／AZW4 同页目录定位（2026-12-10）
 
