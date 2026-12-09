@@ -5813,11 +5813,14 @@ class LibraryTestRunner : Instrumentation() {
             chooseVisibleReaderOption(entry)
             waitForIdleSync()
         }
+        fun verifySelectedOutline(title: String) {
+            waitForAccessibilityNode(title) { it.contentDescription?.toString()?.contains(title) == true }
+        }
         for (extension in listOf("pdf", "azw4")) {
-            val bytes = context.assets.open("mobile-positioned-outline.$extension").use { it.readBytes() }
+            val bytes = context.assets.open("mobile-mixed-outline.$extension").use { it.readBytes() }
             withResumedTestBook("Positioned outline.$extension", bytes, "OFF", ReaderLayout.SINGLE) { activity ->
-                fun center(): PointF = waitForReaderView(activity, "rendered first original page") { view ->
-                    (view as? FixedPageView)?.takeIf { it.originalPage == 0 }?.captureCenter()
+                fun center(page: Int = 0): PointF = waitForReaderView(activity, "rendered original page $page") { view ->
+                    (view as? FixedPageView)?.takeIf { it.originalPage == page }?.captureCenter()
                 }
                 applyAccessibleReaderZoom(activity)
                 val origin = center()
@@ -5830,16 +5833,35 @@ class LibraryTestRunner : Instrumentation() {
                 check(lower.y > upper.y + .25f && kotlin.math.abs(lower.x - upper.x) < .03f) {
                     "The named $extension outline lost its page coordinates: upper=$upper lower=$lower"
                 }
-                waitForAccessibilityNode("Named end of the harbor") {
-                    it.contentDescription?.toString()?.contains("Named end of the harbor") == true
+                verifySelectedOutline("Named end of the harbor")
+                choose(activity, "Page one overview")
+                val pageStart = center()
+                check(pageStart.y < lower.y - .25f) {
+                    "The page-only $extension outline kept the same-page lower viewport: lower=$lower overview=$pageStart"
                 }
+                verifySelectedOutline("Page one overview")
+                waitForAccessibilityNode(activity.getString(R.string.zoom_value, "230%")) { it.isClickable }
+                choose(activity, "Page two overview")
+                val nextStart = center(1)
+                check(kotlin.math.abs(nextStart.y - pageStart.y) < .03f && kotlin.math.abs(nextStart.x - pageStart.x) < .03f)
+                verifySelectedOutline("Page two overview")
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                val restoredStart = center()
+                check(kotlin.math.abs(restoredStart.y - pageStart.y) < .015f && kotlin.math.abs(restoredStart.x - pageStart.x) < .015f)
+                verifySelectedOutline("Page one overview")
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                val restoredLower = center()
+                check(kotlin.math.abs(restoredLower.y - lower.y) < .015f && kotlin.math.abs(restoredLower.x - lower.x) < .015f)
+                verifySelectedOutline("Named end of the harbor")
                 clickMultilingualControl(activity, R.string.return_to_origin)
                 val restoredUpper = center()
                 check(kotlin.math.abs(restoredUpper.y - upper.y) < .015f && kotlin.math.abs(restoredUpper.x - upper.x) < .015f)
                 clickMultilingualControl(activity, R.string.return_to_origin)
                 val restored = center()
                 check(kotlin.math.abs(restored.y - origin.y) < .015f && kotlin.math.abs(restored.x - origin.x) < .015f)
-                sendStatus(1, Bundle().apply { putString("stream", "\nPDF OUTLINE CENTER $extension $origin → $upper → $lower → $restored\n") })
+                sendStatus(1, Bundle().apply {
+                    putString("stream", "\nPDF OUTLINE CENTER $extension $origin → $upper → $lower → $pageStart → $nextStart → $restoredLower → $restored\n")
+                })
             }
             withResumedTestBook("Positioned outline.$extension", bytes, "OFF", ReaderLayout.CONTINUOUS) { activity ->
                 fun offset(expected: Int? = null) = waitForReaderView(
@@ -5860,11 +5882,17 @@ class LibraryTestRunner : Instrumentation() {
                 choose(activity, "　Named end of the harbor")
                 val lower = offset().first
                 check(lower > upper + height * .20f) { "The named $extension outline did not scroll to its lower section: $upper → $lower" }
+                choose(activity, "Page one overview")
+                val pageStart = offset(expected = origin).first
+                verifySelectedOutline("Page one overview")
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                offset(expected = lower)
+                verifySelectedOutline("Named end of the harbor")
                 clickMultilingualControl(activity, R.string.return_to_origin)
                 offset(expected = upper)
                 clickMultilingualControl(activity, R.string.return_to_origin)
                 val restored = offset(expected = origin).first
-                sendStatus(1, Bundle().apply { putString("stream", "\nPDF OUTLINE PASS $extension scroll=$origin → $upper → $lower → $restored\n") })
+                sendStatus(1, Bundle().apply { putString("stream", "\nPDF OUTLINE PASS $extension scroll=$origin → $upper → $lower → $pageStart → $lower → $restored\n") })
             }
         }
         verifyFixedOutlineGeometry()

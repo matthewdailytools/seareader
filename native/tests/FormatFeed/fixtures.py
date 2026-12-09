@@ -406,7 +406,8 @@ def pdf_string(text: str) -> str:
 
 
 def pdf_book(title: str = TITLE, contents: list[tuple[str, tuple[str, ...]]] | None = None,
-             *, outline: bool = False, page_labels: tuple[str, ...] = (), same_page_outline: bool = False) -> bytes:
+             *, outline: bool = False, page_labels: tuple[str, ...] = (), same_page_outline: bool = False,
+             include_fit_outline: bool = False) -> bytes:
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
     for index, (heading, body) in enumerate(chapters("PDF") if contents is None else contents, 1):
@@ -423,13 +424,22 @@ def pdf_book(title: str = TITLE, contents: list[tuple[str, tuple[str, ...]]] | N
     if outline or same_page_outline:
         start = b"[4 0 R /XYZ 54 744 null]" if same_page_outline else b"[4 0 R /Fit]"
         end = b"[4 0 R /XYZ null 192 null]" if same_page_outline else b"[6 0 R /Fit]"
+        first_sibling, last_sibling = (13, 14) if include_fit_outline else (12, 10)
+        count = 5 if include_fit_outline else 3
         objects[0] = b"<< /Type /Catalog /Pages 2 0 R /Outlines 9 0 R /Dests << /ReadingEnd " + end + b" >> >>"
         objects.extend([
-            b"<< /Type /Outlines /First 10 0 R /Last 12 0 R /Count 3 >>",
-            b"<< /Title (Start of the harbor) /Parent 9 0 R /Next 12 0 R /First 11 0 R /Last 11 0 R /Count 1 /Dest " + start + b" >>",
+            b"<< /Type /Outlines /First 10 0 R /Last 12 0 R /Count %d >>" % count,
+            b"<< /Title (Start of the harbor) /Parent 9 0 R /Next %d 0 R /First 11 0 R /Last 11 0 R /Count 1 /Dest "
+            % first_sibling + start + b" >>",
             b"<< /Title (Named end of the harbor) /Parent 10 0 R /A << /S /GoTo /D /ReadingEnd >> >>",
-            b"<< /Title (Outside the book) /Parent 9 0 R /Prev 10 0 R /A << /S /URI /URI (https://example.invalid/) >> >>",
+            b"<< /Title (Outside the book) /Parent 9 0 R /Prev %d 0 R /A << /S /URI /URI (https://example.invalid/) >> >>"
+            % last_sibling,
         ])
+        if include_fit_outline:
+            objects.extend([
+                b"<< /Title (Page one overview) /Parent 9 0 R /Prev 10 0 R /Next 14 0 R /Dest [4 0 R /Fit] >>",
+                b"<< /Title (Page two overview) /Parent 9 0 R /Prev 13 0 R /Next 12 0 R /Dest [6 0 R /Fit] >>",
+            ])
     if page_labels:
         ranges = " ".join(f"{index} << /P ({pdf_string(label)}) >>" for index, label in enumerate(page_labels))
         objects[0] = objects[0][:-2] + f"/PageLabels << /Nums [{ranges}] >> >>".encode("ascii")

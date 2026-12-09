@@ -5988,7 +5988,9 @@ class MainActivity : Activity() {
     }
 
     private fun jumpToContentsEntry(entry: NativeDocument.ContentsEntry, index: Int) {
-        val fixedPosition = entry.fixedPosition
+        val fixedPosition = entry.fixedPosition ?: if (document?.pdfSource != null) {
+            NativeDocument.FixedContentsPosition(0f, 0f)
+        } else null
         if (fixedPosition != null) jump(entry.page, fixedPosition = fixedPosition, outlineIndex = index)
         else jumpToText(entry.page, entry.offset)
     }
