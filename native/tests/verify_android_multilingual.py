@@ -795,8 +795,8 @@ def verify_system_split(adb, assets):
                 return tuple(map(int, match.groups()))
         return None
 
-    def wait_for_frame(package, predicate):
-        deadline = time.monotonic() + 25
+    def wait_for_frame(package, predicate, *, timeout=25):
+        deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             bounds = frame(package)
             if bounds and predicate(bounds):
@@ -871,6 +871,9 @@ def verify_system_split(adb, assets):
         def is_narrow(bounds):
             return 0 < bounds[2] - bounds[0] < width - 100
 
+        def full_width(bounds):
+            return bounds[2] - bounds[0] == width
+
         # Wait for both tasks: the first resized frame during the Launcher transition can
         # still use the opposite side of the display.
         wait_for_frame(settings, is_narrow)
@@ -883,22 +886,33 @@ def verify_system_split(adb, assets):
             time.sleep(0.4)
         else:
             raise RuntimeError("The reader did not receive focus in system split screen")
-        beside = wait_for_frame(settings, is_narrow)
-        reader_on_left = narrow[0] < beside[0]
-        if reader_on_left:
-            divider = (narrow[2] + beside[0]) // 2
-            destination = full[2] - 2
-        else:
-            divider = (beside[2] + narrow[0]) // 2
-            destination = full[0] + 2
-        middle = (narrow[1] + narrow[3]) // 2
+
         body(sample["second"])
         open_contents()
         ui.exact(sample["headings"][1])
         ui.button("Close", "关闭")
         body(sample["second"])
-        ui.shell("input", "swipe", str(divider), str(middle), str(destination), str(middle), "650")
-        restored = wait_for_frame(APP, lambda bounds: bounds[2] - bounds[0] == width)
+        for attempt in range(3):
+            active_reader = wait_for_frame(APP, lambda bounds: is_narrow(bounds) or full_width(bounds))
+            if full_width(active_reader):
+                restored = active_reader
+                break
+            beside = wait_for_frame(settings, is_narrow)
+            if active_reader[0] < beside[0]:
+                divider = (active_reader[2] + beside[0]) // 2
+                destination = full[2] - 2
+            else:
+                divider = (beside[2] + active_reader[0]) // 2
+                destination = full[0] + 2
+            middle = (active_reader[1] + active_reader[3]) // 2
+            ui.shell("input", "swipe", str(divider), str(middle), str(destination), str(middle), "650")
+            try:
+                restored = wait_for_frame(APP, full_width, timeout=8)
+                break
+            except RuntimeError:
+                if attempt == 2:
+                    raise
+                print("SYSTEM SPLIT RETRY: divider moved or remained in split view", flush=True)
         ui.button("Close Contents", "关闭目录")
         if name == "ja-vertical":
             returned_paragraphs = visible_chapter_paragraphs()
@@ -1409,11 +1423,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 if talkback:
                     ui = AndroidUI(adb)
                     package = "com.google.android.marvin.talkback"
-                    ui.shell("pm", "path", package)
+                    if not ui.shell("pm", "path", package):
+                        raise RuntimeError("The isolated profile does not include TalkBack")
                     ui.shell("settings", "put", "secure", "enabled_accessibility_services", f"{package}/.TalkBackService")
                     ui.shell("settings", "put", "secure", "accessibility_enabled", "1")
                     ui.shell("settings", "put", "secure", "touch_exploration_enabled", "1")
-                    deadline = time.monotonic() + 20
+                    deadline = time.monotonic() + 45
                     while time.monotonic() < deadline:
                         state = ui.shell("dumpsys", "accessibility", timeout=10)
                         if re.search(r"Bound services:[^\n]*label=TalkBack\b", state) and "touchExplorationEnabled=true" in state:
