@@ -352,6 +352,81 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertTrue(try ShareInbox.batches(in: inbox).isEmpty)
     }
 
+    func testSharedBookUsesAvailableTypedRepresentationAfterStaleFileURL() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let source = fixtures.appendingPathComponent("harbor-notes.epub")
+        let missing = root.appendingPathComponent("Unavailable.epub")
+        let provider = NSItemProvider(item: missing as NSURL, typeIdentifier: UTType.fileURL.identifier)
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.pdf.identifier, fileOptions: [], visibility: .all) { complete in
+            complete(nil, false, CocoaError(.fileReadNoPermission))
+            return nil
+        }
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.epub.identifier, fileOptions: [], visibility: .all) { complete in
+            complete(source, false, nil)
+            return nil
+        }
+        let inbox = root.appendingPathComponent("Books")
+        let receipt = try await ShareInbox.publishAttachments([provider], books: inbox,
+                                                              readingData: root.appendingPathComponent("Reading Data"))
+        XCTAssertEqual(receipt.books, 1)
+        XCTAssertEqual(receipt.readingData, 0)
+        XCTAssertEqual(receipt.failures, [])
+
+        let library = MobileLibrary(directory: root.appendingPathComponent("Library"))
+        let imported = await library.importSharedBatches(in: inbox)
+        XCTAssertTrue(imported)
+        let book = try XCTUnwrap(library.books.first)
+        XCTAssertEqual(book.format, .epub)
+        XCTAssertEqual(try Data(contentsOf: library.url(for: book)), try Data(contentsOf: source))
+        XCTAssertTrue(try ShareInbox.batches(in: inbox).isEmpty)
+    }
+
+    func testSharedFileURLFallbackKeepsReadingDataRouteAndLimits() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let books = root.appendingPathComponent("Books")
+        let readingData = root.appendingPathComponent("Reading Data")
+        let alternate = root.appendingPathComponent("Alternate.bin")
+        let missing = root.appendingPathComponent("Stale.JSON")
+        let bytes = try WindowsReadingData(exportedAt: WindowsReadingData.exportDate(.now)).encoded()
+        try bytes.write(to: alternate)
+        func provider(for url: URL, alternate: URL) -> NSItemProvider {
+            let provider = NSItemProvider(item: url as NSURL, typeIdentifier: UTType.fileURL.identifier)
+            provider.registerFileRepresentation(forTypeIdentifier: UTType.data.identifier, fileOptions: [], visibility: .all) { complete in
+                complete(alternate, false, nil)
+                return nil
+            }
+            return provider
+        }
+
+        let result = try await ShareInbox.publishAttachments([provider(for: missing, alternate: alternate)],
+                                                             books: books, readingData: readingData)
+        XCTAssertEqual(result.books, 0)
+        XCTAssertEqual(result.readingData, 1)
+        XCTAssertEqual(result.failures, [])
+        let published = try ShareInbox.batches(in: readingData).flatMap { try ShareInbox.files(in: $0) }
+        let file = try XCTUnwrap(published.first)
+        XCTAssertEqual(file.lastPathComponent, "Stale.JSON")
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+
+        let oversized = root.appendingPathComponent("Oversized.JSON")
+        try Data().write(to: oversized)
+        let handle = try FileHandle(forWritingTo: oversized)
+        try handle.truncate(atOffset: UInt64(BookImportCopy.readingDataMaximumBytes + 1))
+        try handle.close()
+        for candidate in [provider(for: oversized, alternate: alternate), provider(for: missing, alternate: oversized)] {
+            let rejected = try await ShareInbox.publishAttachments([candidate], books: books, readingData: readingData)
+            XCTAssertEqual(rejected.books, 0)
+            XCTAssertEqual(rejected.readingData, 0)
+            XCTAssertEqual(rejected.failures.count, 1)
+            XCTAssertTrue(rejected.failures.first?.contains("64 MiB") == true)
+        }
+    }
+
     func testSharedBatchCanRetryAfterLibraryWriteFailure() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
