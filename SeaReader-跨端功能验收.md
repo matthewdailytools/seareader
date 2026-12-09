@@ -2939,8 +2939,10 @@ iPadOS 26.4 的 iPad Pro 11 英寸 M4 与 iPhone 使用同一模拟器 Release�
 
 繁体 Big5 TXT 与阿拉伯文 RTL TXT 均恢复第 9–10／10 页，日文竖排 EPUB 与阿拉伯文 RTL EPUB 均恢复第 7–8／8 页，日文样本另核对原书第 23 页。日语界面的 TXT、EPUB 实际选字高亮各通过保存、重开、删除和再次重开，共 2／2。双设备完整入口以状态 0 退出，临时模拟器、构建、结果包和样书均已清理。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。正式签名安装和实体设备验收仍待完成。
 
-### FMT-02／RD-02 iPhone 当前构建的翻页方向与选区（2026-12-09）
+### FMT-02／RD-02 iPhone 与 iPad 当前构建的翻页方向与选区（2026-12-09）
 
 iOS 26.4 iPhone 16 Pro 隔离模拟器的 Release 可执行文件 SHA-256 为 `78f66136500952d225b23b830b5e2e57790fea931c3037b89130da1c4406fe19`。经系统文件入口导入七份样书，逐本核对入库哈希。日文竖排 EPUB、阿拉伯文 RTL EPUB 与横排英文 TXT 等共 7／7 通过页缘前进、返回及选区关闭后翻页。日文右起竖排和阿拉伯文 EPUB 都从第 1 页左缘前进到第 2 页，再从右缘返回原文。
 
-两份日文横竖混排 EPUB 还分别验证第一章的读向，以及第二章按当前写作方向做系统滑动前进、反向返回。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direction-only`。同轮 iPad 专项另外记录。
+两份日文横竖混排 EPUB 还分别验证第一章的读向，以及第二章按当前写作方向做系统滑动前进、反向返回。
+
+同一 Release 在 iPadOS 26.4 的 iPad Pro 11 英寸 M4 隔离模拟器也通过 7／7。日文右起竖排 EPUB 和阿拉伯文 RTL EPUB 均从第 1–2 页向前翻至第 3–4 页，再返回第 1–2 页；两份横竖混排 EPUB 在第二章按当前读向从第 5–6 页滑到第 7–8 页，反向滑动恢复原位。七份样书均通过页缘和选区处理，入库文件 SHA-256 与原件一致。iPhone 与 iPad 的双端专项共 14／14。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --direction-only`。临时模拟器、构建、测试结果及样书已清理。
