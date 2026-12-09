@@ -36,6 +36,8 @@ macOS、iOS、iPadOS 和 Android 以 Windows 原生提交 [655dcb4](https://gith
 
 移动端原型顶部可切换标准字号与辅助字号。辅助字号下手机书架使用两列封面，iPad 将书架分类收到菜单。iPhone 和 iPad 把书架、格式、显示和导入放在书架上方的固定工具行，Android 手机将书源的订阅和下载入口纵排。原型里的字号选项只切换示意布局，原生应用使用设备的系统字号。
 
+Android 原生书架列表保持小封面、书名和格式纵向分层，每行尾部提供独立的竖向省略号按钮，触控区为 48×48 dp。点书目进入阅读，点省略号或长按书目进入单书操作。手机使用底部导航，宽屏平板使用侧边导航和书架分类。[手机列表](native/android/验收/2026-12-09/phone-warm-paper-list-large.jpg) · [平板列表](native/android/验收/2026-12-09/tablet-warm-paper-list-large.jpg)
+
 书库和书源各自保留最近所在的分类或队列。退出阅读器回到来源列表，焦点回到原书卡。改变设备预览、窗口宽度或目录停靠时，当前页保持为阅读锚点。连续滚动时，页码和章节提示随当前可见内容更新。
 
 SeaReader 保留独立配色与界面，以 Apple Books 的续读、书库分类、页顶工具和随窗口调整单双页作为参考。Android 的宽窄布局和返回路径沿用平台习惯。[Apple Books 书库与阅读](https://support.apple.com/guide/iphone/iphc1af7c57/ios) · [Apple Books Mac 排版](https://support.apple.com/guide/books/ibks8923126d/mac) · [Android 自适应布局](https://developer.android.com/develop/adaptive-apps/guides/list-detail)

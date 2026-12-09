@@ -2922,6 +2922,8 @@ Android 原生书架列表新增可见的单书操作按钮，使用 48×48 dp �
 
 **SYS-02 APK 覆盖到 16 KB AAB 分包。** Android 15 Pixel 6 ARM64 模拟器确认运行时页大小为 16,384 字节。先装 `b76903bb…` APK，经系统文件入口导入三份样书并读到末页，停止进程并移除导入原件。用同一临时证书签署 `4398d828…` AAB 的基础、ARM64、xxhdpi 分包并覆盖安装，三个分包均完成 16 KB 对齐校验和设备读回哈希比对。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 分别恢复第 14／14、14／14、17／17 页及原末句，**3／3**。模拟器对初始 APK 不支持增量安装，ADB 回退流式安装成功。复跑用 `--device phone16k --cold-only --upgrade-from <旧 APK> --bundle <当前 AAB> --bundletool <可执行文件>`。临时 SDK、镜像、模拟器、样书和签名均已清理。
 
+**VIS-01 列表大字画面。** 用同一 APK 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 重跑标准及 200% 字号的书架测试。收藏和列表切换 **4／4**、三套外观 **12／12**。逐张核对暖纸 200% 字号列表图，书名、格式和行尾更多按钮均可辨认，截图保留手机底部导航与平板双侧栏差异。复跑可给 `--shelf-layout-only` 加 `--shelf-evidence-dir <新目录>`。仅保留两张压缩截图，原图及其他临时文件已清理。[手机](native/android/验收/2026-12-09/phone-warm-paper-list-large.jpg) · [平板](native/android/验收/2026-12-09/tablet-warm-paper-list-large.jpg)
+
 <a id="android-final-aab16k"></a>
 
 ### SYS-01／FMT-01／FMT-02 最终 Android AAB 的 16 KB 分包安装与续读（2026-12-09）

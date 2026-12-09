@@ -977,7 +977,16 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
     density = int(re.findall(r"density:\s*(\d+)", ui.shell("wm", "density"))[-1])
     minimum = 48 * density / 160
     themes = (("Warm Paper", "暖纸书房"), ("Cool Light", "清透浅色"), ("Ink Dark", "墨色夜读"))
+    prefix = "tablet" if tablet else "phone"
+
+    def capture_shelf(name):
+        if evidence is None:
+            return
+        with (evidence / f"{prefix}-{name}.png").open("xb") as output:
+            subprocess.run([*adb, "exec-out", "screencap", "-p"], stdout=output, check=True, timeout=20)
+
     for scale in ("1.0", "2.0"):
+        size = "standard" if scale == "1.0" else "large"
         ui.shell("settings", "put", "system", "font_scale", scale)
         if float(ui.shell("settings", "get", "system", "font_scale")) != float(scale):
             raise RuntimeError(f"The isolated emulator did not retain font scale {scale}")
@@ -1021,14 +1030,8 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
                 (4 if tablet else 2) if english == "Cool Light" else (5 if tablet else 3))
             if len(row) != expected or any(left[2] > right[0] for left, right in zip(card_bounds, card_bounds[1:])):
                 raise RuntimeError(f"{scale} {english}: expected {expected} separate book cards, got {row}")
-            if evidence is not None:
-                prefix = "tablet" if tablet else "phone"
-                theme = english.lower().replace(" ", "-")
-                size = "standard" if scale == "1.0" else "large"
-                screenshot = evidence / f"{prefix}-{theme}-{size}.png"
-                with screenshot.open("xb") as output:
-                    subprocess.run([*adb, "exec-out", "screencap", "-p"], stdout=output,
-                                   check=True, timeout=20)
+            theme = english.lower().replace(" ", "-")
+            capture_shelf(f"{theme}-{size}")
             ui.tap(controls[1])
             ui.exact("Library View", "书库显示")
             if english == "Warm Paper":
@@ -1072,6 +1075,9 @@ def verify_shelf_layout(adb, assets, *, tablet, evidence=None):
                 open_list_book_actions(long_press=True)
                 ui.exact("Add to Favorites", "加入收藏")
                 ui.shell("input", "keyevent", "KEYCODE_BACK")
+                if evidence is not None:
+                    ui.wait_for_match(list_row)
+                    capture_shelf(f"warm-paper-list-{size}")
                 ui.button("View", "显示")
                 ui.button("Switch to Covers", "切换到封面")
                 ui.wait_for_match(lambda nodes: first_row(nodes) == row)
