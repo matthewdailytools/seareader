@@ -2924,6 +2924,8 @@ Android 原生书架列表新增可见的单书操作按钮，使用 48×48 dp �
 
 **VIS-01 列表大字画面。** 用同一 APK 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 重跑标准及 200% 字号的书架测试。收藏和列表切换 **4／4**、三套外观 **12／12**。逐张核对暖纸 200% 字号列表图，书名、格式和行尾更多按钮均可辨认，截图保留手机底部导航与平板双侧栏差异。复跑可给 `--shelf-layout-only` 加 `--shelf-evidence-dir <新目录>`。仅保留两张压缩截图，原图及其他临时文件已清理。[手机](native/android/验收/2026-12-09/phone-warm-paper-list-large.jpg) · [平板](native/android/验收/2026-12-09/tablet-warm-paper-list-large.jpg)
 
+**VIS-01 320 dp 手机窄窗。** Android 15 Pixel 6 隔离模拟器安装同一 APK，按显示密度将实际窗口宽度缩至 840 px（320 dp），并核对系统字号为 200%。暖纸书架的搜索、显示和导入三个操作区均在窗口内，宽高至少 48 dp，且横向不重叠。通过显示菜单切到列表，从同一本英文 EPUB 的独立操作按钮加入收藏、移出收藏，再切回封面并确认书卡依旧可访问。窄窗验证通过，临时模拟器、样书和测试签名已清理。
+
 <a id="android-final-aab16k"></a>
 
 ### SYS-01／FMT-01／FMT-02 最终 Android AAB 的 16 KB 分包安装与续读（2026-12-09）
