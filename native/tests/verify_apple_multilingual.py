@@ -349,11 +349,11 @@ def verify_shelf_layout(device, label, command, work, shelf_evidence=None, evide
 
 
 def verify_device(device, label, app, test_plan, samples, work, mode, previous=None, *, shelf_evidence=None,
-                  evidence_prefix=None):
+                  evidence_prefix=None, maximum_text_size=False):
     if previous is not None:
         verify_update(device, label, app, test_plan, previous, samples, work)
         return
-    if mode == "large-text":
+    if mode == "large-text" or maximum_text_size:
         category = "accessibility-extra-extra-extra-large"
         sim("ui", device, "content_size", category)
         if sim("ui", device, "content_size") != category:
@@ -598,14 +598,15 @@ def booted_simulator(name, device_type, runtime):
         sim("delete", device)
 
 
-def verify_runtime(runtime, selection, app, test_plan, samples, work, mode, previous=None, *, shelf_evidence=None):
+def verify_runtime(runtime, selection, app, test_plan, samples, work, mode, previous=None, *, shelf_evidence=None,
+                   maximum_text_size=False):
     print(f"Testing {runtime}", flush=True)
     for key in selection:
         label, device_type = DEVICES[key]
         prefix = f"{key}-{runtime.split('.')[-1].lower()}"
         with booted_simulator(f"SeaReader Multilingual QA {label}", device_type, runtime) as device:
             verify_device(device, label, app, test_plan, samples, work, mode, previous,
-                          shelf_evidence=shelf_evidence, evidence_prefix=prefix)
+                          shelf_evidence=shelf_evidence, evidence_prefix=prefix, maximum_text_size=maximum_text_size)
 
 
 def build_for_testing(ios, work, name):
@@ -631,7 +632,10 @@ def main():
         modes.add_argument(f"--{mode}-only", dest="mode", action="store_const", const=mode)
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
+    parser.add_argument("--maximum-text-size", action="store_true", help="Use maximum system text size for split-screen checks")
     args = parser.parse_args()
+    if args.maximum_text_size and args.mode != "system-split":
+        parser.error("--maximum-text-size requires --system-split-only")
     if args.shelf_evidence_dir is not None and args.mode != "shelf-layout":
         parser.error("--shelf-evidence-dir requires --shelf-layout-only")
     if args.shelf_evidence_dir is not None and args.shelf_evidence_dir.exists():
@@ -763,7 +767,7 @@ def main():
             test_plan.write_bytes(plistlib.dumps(plan))
         for runtime in runtimes:
             verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode, previous,
-                           shelf_evidence=shelf_evidence)
+                           shelf_evidence=shelf_evidence, maximum_text_size=args.maximum_text_size)
         if shelf_evidence is not None:
             shutil.copytree(shelf_evidence, args.shelf_evidence_dir)
 
