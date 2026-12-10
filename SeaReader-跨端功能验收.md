@@ -1450,7 +1450,7 @@ iOS/iPadOS 和 Android 都能导入导出 Windows v1 的 TXT 琥珀色高亮。�
 | --- | --- | --- |
 | 书籍 | `id` 是原文件内容 SHA-256 的小写 64 位十六进制字符串。`format` 是识别后的格式标识。`importedAt`、`openedAt` 为 Unix 毫秒时间戳，未打开时后者为空。 | 按 ID 和格式匹配，格式比较忽略大小写，并确认本地原文件存在。报告缺失书籍，待原书导入后可再次恢复。 |
 | 阅读位置 | `readingPositions`、`nativeEpubPositions` 的 `bookId` 为字符串，`position` 为原生位置字符串，`percent` 可省略，存在时为 0–100 的整数。 | 已有本机位置或进行中的本机重读受保护。没有可靠解码的原生锚点时，保留原值并报告该位置无法跨端恢复。 |
-| 书签与标注 | 整型 `id` 是导出记录标识。`createdAt`、`updatedAt` 为 Unix 毫秒。`highlight` 可为 `none`、`amber`、`mint`、`lavender` 或 `underline`。 | Windows 先按书籍匹配。TXT 标注识别解码方式、UTF-16 起止偏移和引文相同的完整选区。横排 EPUB 的共有线性书脊支持按原文核对换行偏移，识别已保存的同一选区。其余锚点沿用位置字符串去重。已有记录的笔记及样式优先，新标注恢复导入样式。 |
+| 书签与标注 | 整型 `id` 是导出记录标识。`createdAt`、`updatedAt` 为 Unix 毫秒。`highlight` 可为 `none`、`amber`、`mint`、`lavender` 或 `underline`。 | Windows 先按书籍匹配。TXT 标注识别解码方式、UTF-16 起止偏移和引文相同的完整选区。横排 EPUB 的共有线性书脊支持按原文核对换行偏移，并以 Windows 正文偏移保存可精确定位的新标注。其余锚点沿用位置字符串去重。已有记录的笔记及样式优先，新标注恢复导入样式。 |
 | OCR | `recognizedPages` 的 `page` 是从 1 开始的物理页整数，`text` 是已识别文字。 | 只恢复到匹配的固定页面书籍，按 `(bookId, page)` 补缺，本地同页文字优先。 |
 | 收藏与排序 | `collections` 中的整型 ID 与本次文件内的成员记录关联。`manualOrder` 记录书架、书籍、序位和可空收藏 ID。 | 导入时先映射本地收藏，再恢复成员与顺序。以恢复代码和往返测试确认冲突，禁止把导出中的 ID 直接当作本地数据库主键。 |
 | 目标、重读与偏好 | `dayNumber` 和可空 `finishedDay` 从公历 0001-01-01 起按天计数，当天为 0。`milliseconds` 为阅读时长，`targetMinutes` 为目标分钟数。`preferences` 的键和值均为字符串。`rereads` 可省略。 | 默认补缺，现有同日统计及偏好优先。仅接受支持的偏好键和值。 |
@@ -3526,6 +3526,10 @@ Windows Server 2025 的原生便携包测试使用同一份含 emoji 的 TXT，�
 Android 15 Pixel 6 的发布 APK `f7a147012039…` 经系统文件选择器两次导入同一份 `en.epub` 笔记，再由原生设置实际导出一条无高亮笔记。Windows Server 2025 从同一原书加载排版正文，核对第二章的唯一引文，Android 范围为 `23..55`，Windows 为 `24..56`。[Android 原始导出](native/tests/FormatFeed/epub-exchange/from-android-annotation.json)
 
 旧 Windows 便携包第一次回导后已有库出现两条。修订包 `742fa2a5` 连续两次导入后均保留同一个本地 ID、原始位置、引文、笔记和下划线。短重叠选区、另一章、未知定位字段、超出章节的偏移和同章重复引文均保持独立。原有 Windows 阅读数据对话框回归通过。[旧包实测](https://github.com/matthewdailytools/seareader/actions/runs/48576413780/job/149258015041) · [修订包实测](https://github.com/matthewdailytools/seareader/actions/runs/48576289382/job/149257568856)
+
+### RD-04 Windows 空书库首次导入横排 EPUB 标注（2026-12-10）
+
+早期便携包首次导入同一份 Android 实际文件时保存了 `23..55`。修订包 `284324c9` 在 Windows Server 2025 原生书库保存为第二章 `24..56`，保留原引文、笔记和无高亮样式。重复导入沿用同一记录。原生 WPF 阅读窗口从第一章打开标注列表，点「跳转到标注」后到第二章原文偏移 24。短选区保留独立记录和薄荷绿样式，定位为 `24..55`。另一章、未知定位字段、越界偏移和重复引文的原始定位均保留。[旧包实测](https://github.com/matthewdailytools/seareader/actions/runs/48577202544/job/149260816614) · [修订包实测](https://github.com/matthewdailytools/seareader/actions/runs/48577605388/job/149262254331)
 
 ### RD-02／RD-03 iPhone 和 iPad 的查找结果位置（2026-12-10）
 
