@@ -3527,6 +3527,12 @@ Windows Server 2025 的原生便携包测试使用同一份含 emoji 的 TXT，�
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器通过 **2／2**。两端重新打开查找后，第 271 条均在可见区域并被无障碍标记为已选。再点第 291 条，连续两次「返回原位」依次读回第 271 条和开篇。两端安装的 Release 可执行文件 SHA-256 均为 `322d5ca3d93f46c4eb7b077bea449885ff584ff64ed0b04585846d31d898cbe7`。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --reader-find-continuity-only` 复跑。专项临时工程、样书和模拟器已清理。
 
+### RD-04 Android 直接从选区添加笔记（2026-12-10）
+
+旧 Release APK `a28b0ee33db4…` 在 Android 15 Pixel 6 通过原生长按选中文字后，菜单缺少「添加笔记」。修订版可以从该菜单直接打开笔记表单，默认无高亮，保存后可在标注列表查看。对已有同范围标注添加笔记时，表单沿用该条目的内容和样式。
+
+Release APK `f7a14701203995f6027d0660a2ac2d8d5eee78b730cb09cf32c86e71bb22b2d7` 在同型号隔离模拟器通过 TXT、横排 EPUB、原书指定 `vertical-rl` 的 EPUB **3／3**。原生菜单、取消后无记录、SQLite 拒写后保留草稿并重试、正文无高亮、标注列表和 Windows v1 重复导入均通过。三份样书的 UTF-16 范围依次为 `19..37`、`39..57`、`27..45`。结束进程并重开后，选区、引文、笔记和 `highlight: "none"` 保持一致。两次仪器测试结果码均为 −1。用 `python3 -B native/tests/verify_android_multilingual.py --device phone --direct-selection-note-only` 复跑。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。

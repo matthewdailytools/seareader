@@ -277,6 +277,8 @@ class LibraryTestRunner : Instrumentation() {
                     "reader-find-continuity" -> verifyReaderFindContinuity()
                     "ocr-find-invalidation" -> verifyOcrFindInvalidation()
                     "reflowable-note-retry" -> verifyReflowableNoteRetry()
+                    "direct-selection-note" -> verifyDirectSelectionNote(cold = false)
+                    "direct-selection-note-cold" -> verifyDirectSelectionNote(cold = true)
                     "reflowable-annotation-styles" -> verifyReflowableAnnotationStyles(cold = false)
                     "reflowable-annotation-styles-cold" -> verifyReflowableAnnotationStyles(cold = true)
                     "selected-text-note" -> verifySelectedTextNote()
@@ -3604,7 +3606,6 @@ class LibraryTestRunner : Instrumentation() {
                 val isReady = leaf.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
                 leaf.takeIf { isReady.invoke(it) == true }
             }
-            val selection = web.javaClass.getDeclaredField("selectionActive").apply { isAccessible = true }
             val script = """
                 (() => {
                     const range = document.createRange();
@@ -3660,7 +3661,7 @@ class LibraryTestRunner : Instrumentation() {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
                 runCatching {
                     waitForReaderView(activity, "active selection after long press at ($x, $y)") {
-                        it.takeIf { it === web && selection.getBoolean(web) }
+                        it.takeIf { it === web && nativeVerticalSelectionActive(web) }
                     }
                 }.isSuccess
             }
@@ -3672,11 +3673,18 @@ class LibraryTestRunner : Instrumentation() {
             val dismissalTap = tapMultilingualPageEdge(activity, left = forwardOnLeft, vertical = true)
             waitForIdleSync()
             check(multilingualFolio(activity).first == 1) { "$dismissalTap turned the page during text selection" }
-            waitForReaderView(activity) { view -> view.takeIf { view === web && !selection.getBoolean(web) } }
+            waitForReaderView(activity) { view -> view.takeIf { view === web && !nativeVerticalSelectionActive(web) } }
             val forwardTap = tapMultilingualPageEdge(activity, left = forwardOnLeft, vertical = true)
             multilingualFolio(activity, 2, after = forwardTap)
         }
         return "PASS: a real long press selected Japanese vertical text; the edge tap dismissed selection, then advanced"
+    }
+
+    private fun nativeVerticalSelectionActive(web: android.webkit.WebView): Boolean {
+        val type = web.javaClass
+        val getter = runCatching { type.getDeclaredMethod("getSelectionActive") }.getOrNull()
+        return if (getter != null) getter.apply { isAccessible = true }.invoke(web) == true
+        else type.getDeclaredField("selectionActive").apply { isAccessible = true }.getBoolean(web)
     }
 
     private fun verifyHorizontalSelectionAtPageEdge(sample: JSONObject, extension: String) {
@@ -4128,6 +4136,154 @@ class LibraryTestRunner : Instrumentation() {
         }
         return "PASS: TXT two-segment and EPUB single-range note write failures preserved the editor draft, " +
             "reader position and original annotation; retry changed only the note"
+    }
+
+    private fun verifyDirectSelectionNote(cold: Boolean): String {
+        val quote = "ExactSelectionNote"
+        val ids = targetContext.getSharedPreferences("direct_selection_note_qa", Context.MODE_PRIVATE)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        check(settings.edit().putBoolean(ShelfDisplaySettings.RESUME_KEY, true)
+            .putString("reader_layout", ReaderLayout.SINGLE.name)
+            .putString(ReaderDisplaySettings.TXT_LAYOUT_KEY, ReaderLayout.SINGLE.name)
+            .putString(ReaderDisplaySettings.EPUB_LAYOUT_KEY, ReaderLayout.SINGLE.name).commit())
+        Library(targetContext).use { library ->
+            for (format in listOf("TXT", "EPUB", "VERTICAL")) {
+                val vertical = format == "VERTICAL"
+                val draft = "Direct $format selection note"
+                val book = if (cold) library.books().single { it.id == ids.getString(format, null) } else {
+                    val bytes = if (format == "TXT") {
+                        ("The harbor ledger. $quote belongs to this passage.\n" + "The next record.\n".repeat(180)).encodeToByteArray()
+                    } else uniqueEpubFixture(if (vertical) "multilingual/ja-vertical.epub" else "multilingual/en.epub") { name, contents ->
+                        if (name == "EPUB/chapter-1.xhtml") contents.decodeToString()
+                            .replaceFirst("</h1>", "</h1><p>The harbor ledger. $quote belongs to this passage.</p>")
+                            .encodeToByteArray() else contents
+                    }
+                    val extension = if (format == "TXT") "txt" else "epub"
+                    library.importBook("Direct Selection Note $format QA.$extension", bytes.inputStream()).also {
+                        check(ids.edit().putString(format, it.id).commit())
+                    }
+                }
+                library.setPosition(book.id, book.page, book.sourceOffset, reopened = true)
+                val expected = NativeDocument.open(library.file(book), book).use { doc ->
+                    (0 until doc.pageCount).mapNotNull { index ->
+                        val body = doc.text(index) ?: return@mapNotNull null
+                        val start = body.indexOf(quote)
+                        if (start < 0) null else TextHighlight(index, start, start + quote.length, quote, noteOnly = true)
+                    }.single()
+                }
+                val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                try {
+                    multilingualFolio(activity, 1)
+                    fun click(resource: Int) {
+                        val title = activity.getString(resource)
+                        val button = waitForAccessibilityNode(title) {
+                            it.isClickable && it.text?.toString()?.equals(title, ignoreCase = true) == true
+                        }
+                        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Could not press $title" }
+                    }
+                    fun editField(note: String): AccessibilityNodeInfo {
+                        repeat(60) {
+                            val field = editableAccessibilityNode(uiAutomation.rootInActiveWindow)
+                            if (field != null && field.refresh() && field.isVisibleToUser &&
+                                (note.isEmpty() || field.text?.toString() == note)) return field
+                            SystemClock.sleep(100)
+                        }
+                        error("Missing editable selection note with draft '$note'")
+                    }
+                    fun changeDraft(note: String) {
+                        check(editField("").performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, note)
+                        }))
+                        editField(note)
+                    }
+                    if (!cold) {
+                        val position = library.books().single { it.id == book.id }.let { it.page to it.sourceOffset }
+                        fun openDraft() {
+                            // The label is a literal so the same test can run on an older Release without its resource ID.
+                            activateNativeTextAction(activity, quote, "Add Note", vertical)
+                            waitForAccessibilityNode(quote) { it.isVisibleToUser && it.text?.toString() == quote }
+                            val noHighlight = activity.getString(R.string.annotation_no_highlight)
+                            waitForAccessibilityNode(noHighlight) { it.isVisibleToUser && it.text?.toString() == noHighlight }
+                        }
+                        openDraft()
+                        changeDraft("Canceled $format note")
+                        click(R.string.cancel)
+                        check(library.highlightEntries(book.id).isEmpty()) { "$format wrote an annotation on Cancel" }
+                        openDraft()
+                        changeDraft(draft)
+                        val db = library.writableDatabase
+                        check(book.id.matches(Regex("[0-9a-f]{64}")))
+                        db.execSQL("""
+                            CREATE TRIGGER reject_direct_selection_note BEFORE INSERT ON text_highlights
+                            WHEN NEW.book_id = '${book.id}' AND NEW.page = ${expected.page}
+                                AND NEW.start_offset = ${expected.start} AND NEW.end_offset = ${expected.end}
+                            BEGIN SELECT RAISE(ABORT, 'reject direct selected note insert'); END
+                        """.trimIndent())
+                        try {
+                            click(R.string.save)
+                            val failure = activity.getString(R.string.annotation_save_failed)
+                            waitForAccessibilityNode(failure) { it.isVisibleToUser && it.text?.toString() == failure }
+                            check(library.highlightEntries(book.id).isEmpty()) { "$format wrote after a rejected save" }
+                            click(R.string.ok)
+                            editField(draft)
+                        } finally {
+                            db.execSQL("DROP TRIGGER reject_direct_selection_note")
+                        }
+                        click(R.string.save)
+                        check(library.books().single { it.id == book.id }.let { it.page to it.sourceOffset } == position)
+                    }
+                    val entry = library.highlightEntries(book.id).single()
+                    check(entry.segments == listOf(expected) && entry.note == draft && library.highlights(book.id).isEmpty()) {
+                        "$format changed the note-only source range: $entry"
+                    }
+                    if (vertical) {
+                        val (_, state) = waitForVerticalNoteLeaf(activity, """
+                            (() => {
+                                if (!document.body?.textContent.includes(${JSONObject.quote(quote)})) return null;
+                                const book = document.querySelector('.vertical-book') ?? document.documentElement;
+                                return [getComputedStyle(book).writingMode, document.querySelectorAll('[class*="mark-"]').length];
+                            })()
+                        """.trimIndent())
+                        check(state.getString(0) == "vertical-rl" && state.getInt(1) == 0) { "Unexpected vertical paint: $state" }
+                    } else waitForReaderView(activity, "$format displayed $quote without annotation paint") { view ->
+                        val text = (view as? TextView)?.takeIf { it.isTextSelectable && activity.hasWindowFocus() }?.text as? Spanned
+                            ?: return@waitForReaderView null
+                        val start = text.indexOf(quote)
+                        if (start < 0) return@waitForReaderView null
+                        val end = start + quote.length
+                        Unit.takeIf { text.getSpans(start, end, android.text.style.BackgroundColorSpan::class.java).isEmpty() &&
+                            text.getSpans(start, end, android.text.style.UnderlineSpan::class.java).isEmpty() }
+                    }
+                    clickMultilingualControl(activity, R.string.reading_tools)
+                    clickMultilingualControl(activity, R.string.annotations)
+                    waitForAccessibilityNode(draft) { it.isVisibleToUser && it.text?.contains(draft) == true }
+                    click(R.string.close)
+                    val exported = ReadingExchange.export(library)
+                    check(exported.omitted == 0)
+                    val annotations = JSONObject(exported.bytes.decodeToString()).getJSONArray("annotations")
+                    val row = (0 until annotations.length()).map(annotations::getJSONObject).single {
+                        it.getString("bookId") == book.id
+                    }
+                    check(row.getString("quotation") == quote && row.getString("highlight") == "none" && row.getString("note") == draft)
+                    val position = JSONObject(row.getString("position").removePrefix("native-epub:"))
+                    check(position.getInt("end") - position.getInt("offset") == quote.length)
+                    val plan = ReadingExchange.prepare(exported.bytes.inputStream(), library)
+                    check(plan.unmapped == 0)
+                    library.applyExchange(plan.changes)
+                    check(library.highlightEntries(book.id) == listOf(entry))
+                    val phase = if (cold) "cold" else "live"
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nDIRECT SELECTION NOTE PASS $phase $format ${expected.page}:${expected.start}..${expected.end} $position\n")
+                    })
+                } finally {
+                    runOnMainSync { activity.finish() }
+                    waitForIdleSync()
+                }
+            }
+        }
+        return "PASS: direct TXT, horizontal EPUB and vertical EPUB notes without paint, cancel, draft retry, exact export and cold reopen\n" +
+            "DIRECT SELECTION NOTE PID ${android.os.Process.myPid()}"
     }
 
     private fun verifySelectedTextNote(): String {
@@ -4586,13 +4742,15 @@ class LibraryTestRunner : Instrumentation() {
         clickAccessibilityNode(activity.getString(R.string.close))
     }
 
-    private fun activateNativeTextAction(activity: Activity, quote: String, resource: Int) {
+    private fun activateNativeTextAction(activity: Activity, quote: String, resource: Int) =
+        activateNativeTextAction(activity, quote, activity.getString(resource))
+
+    private fun activateNativeTextAction(activity: Activity, quote: String, label: String, vertical: Boolean = false) {
         val automation = uiAutomation
         val previousFlags = automation.serviceInfo.flags
         automation.serviceInfo = automation.serviceInfo.apply {
             flags = previousFlags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
-        val label = activity.getString(resource)
         val more = android.content.res.Resources.getSystem().getIdentifier("floating_toolbar_open_overflow_description",
             "string", "android")
         check(more != 0)
@@ -4604,7 +4762,7 @@ class LibraryTestRunner : Instrumentation() {
             .flatMap { generateSequence(it) { node -> node.parent } }
             .firstOrNull { it.isVisibleToUser && it.isClickable }
 
-        fun activate() {
+        fun activate(selectionMode: () -> android.view.ActionMode?) {
             var overflowOpened = false
             repeat(16) {
                 val selectedAction = action(label)
@@ -4618,9 +4776,7 @@ class LibraryTestRunner : Instrumentation() {
             // Some emulator builds omit the floating toolbar window from UiAutomation.
             var dispatched = false
             runOnMainSync {
-                val selection = MainActivity::class.java.getDeclaredField("readerTextSelection").apply { isAccessible = true }
-                    .get(activity) as? android.view.ActionMode
-                val menu = checkNotNull(selection?.menu) { "No native selection ActionMode for $label" }
+                val menu = checkNotNull(selectionMode()?.menu) { "No native selection ActionMode for $label" }
                 val item = (0 until menu.size()).map(menu::getItem).singleOrNull {
                     it.title.toString() == label && it.isEnabled && it.isVisible
                 }
@@ -4631,19 +4787,84 @@ class LibraryTestRunner : Instrumentation() {
         }
 
         try {
-            val field = longPressSelectableText(activity, quote)
-            runOnMainSync {
-                val start = minOf(field.selectionStart, field.selectionEnd)
-                val end = maxOf(field.selectionStart, field.selectionEnd)
-                check(start >= 0 && field.text.subSequence(start, end).toString() == quote) {
-                    "Native selection was $start..$end instead of '$quote'"
+            if (vertical) {
+                val web = longPressVerticalNoteText(activity, quote)
+                activate {
+                    web.javaClass.getDeclaredField("selectionActionMode").apply { isAccessible = true }.get(web)
+                        as? android.view.ActionMode
+                }
+            } else {
+                val field = longPressSelectableText(activity, quote)
+                runOnMainSync {
+                    val start = minOf(field.selectionStart, field.selectionEnd)
+                    val end = maxOf(field.selectionStart, field.selectionEnd)
+                    check(start >= 0 && field.text.subSequence(start, end).toString() == quote) {
+                        "Native selection was $start..$end instead of '$quote'"
+                    }
+                }
+                activate {
+                    MainActivity::class.java.getDeclaredField("readerTextSelection").apply { isAccessible = true }.get(activity)
+                        as? android.view.ActionMode
                 }
             }
-            activate()
         } finally {
             automation.serviceInfo = automation.serviceInfo.apply { flags = previousFlags }
         }
         waitForIdleSync()
+    }
+
+    private fun waitForVerticalNoteLeaf(activity: Activity, script: String): Pair<android.webkit.WebView, JSONArray> {
+        repeat(50) {
+            val web = waitForReaderView(activity, "focused vertical note leaf") { view ->
+                (view as? android.webkit.WebView)?.takeIf { activity.hasWindowFocus() }
+            }
+            val result = evaluateNoteJavascript(web, script)
+            if (result != "null") return web to JSONArray(result)
+            SystemClock.sleep(100)
+        }
+        error("Vertical reader did not expose visible note text")
+    }
+
+    private fun evaluateNoteJavascript(web: android.webkit.WebView, script: String): String {
+        val result = java.util.concurrent.atomic.AtomicReference<String>()
+        val ready = CountDownLatch(1)
+        runOnMainSync { web.evaluateJavascript(script) { result.set(it); ready.countDown() } }
+        check(ready.await(2, TimeUnit.SECONDS))
+        return result.get()
+    }
+
+    private fun longPressVerticalNoteText(activity: Activity, quote: String): android.webkit.WebView {
+        val (web, point) = waitForVerticalNoteLeaf(activity, """
+            (() => {
+                const quote = ${JSONObject.quote(quote)}, range = document.createRange();
+                const viewport = window.visualViewport || { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight };
+                const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                for (let node; (node = walker.nextNode());) {
+                    const start = node.data.indexOf(quote);
+                    if (start < 0) continue;
+                    range.setStart(node, start);
+                    range.setEnd(node, start + quote.length);
+                    const box = range.getBoundingClientRect();
+                    const x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
+                    if (box.width && box.height && node.parentElement.contains(document.elementFromPoint(x, y))) {
+                        return [(x - viewport.offsetLeft) / viewport.width, (y - viewport.offsetTop) / viewport.height];
+                    }
+                }
+                return null;
+            })()
+        """.trimIndent())
+        val origin = IntArray(2)
+        runOnMainSync { web.getLocationOnScreen(origin) }
+        val x = (origin[0] + web.width * point.getDouble(0)).toInt()
+        val y = (origin[1] + web.height * point.getDouble(1)).toInt()
+        val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 800")
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+        waitForReaderView(activity, "native vertical selection at ($x, $y)") { it.takeIf { it === web && nativeVerticalSelectionActive(web) } }
+        val selected = JSONArray(evaluateNoteJavascript(web, "[window.getSelection().toString(), $verticalSelectionScript]"))
+        check(selected.getString(0) == quote && selected.getJSONArray(1).let { it.getInt(1) - it.getInt(0) } == quote.length) {
+            "Native vertical selection was $selected instead of '$quote'"
+        }
+        return web
     }
 
     private fun createNativeTextStyle(activity: Activity, library: Library, book: Book, quote: String, style: PdfMarkStyle) {

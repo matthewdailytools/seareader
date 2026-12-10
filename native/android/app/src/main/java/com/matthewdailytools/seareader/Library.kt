@@ -683,6 +683,30 @@ class Library(
         else insertHighlightGroup(this, id, entry, styleUpdate = update)
     }
 
+    internal fun findTextSelection(id: String, segments: List<TextHighlight>): HighlightEntry? {
+        val segment = segments.singleOrNull()
+        if (segment == null) return highlightEntries(id).firstOrNull { it.segments.matchesTextRanges(segments) }
+        val row = highlightRows(id, segment.page).firstOrNull {
+            it.groupId == null && it.highlight.hasSameTextRange(segment)
+        } ?: return null
+        return HighlightEntry(listOf(row.highlight), note = row.note)
+    }
+
+    internal fun saveTextSelectionNote(id: String, segments: List<TextHighlight>, note: String,
+                                       style: PdfMarkStyle?): Unit = bookTransaction {
+        require(segments.isNotEmpty() && segments.any { it.quote.isNotBlank() } && note.isNotBlank())
+        val existing = findTextSelection(id, segments)
+        if (existing != null) {
+            updateHighlightNote(this, id, existing, note, style)
+        } else {
+            val entry = HighlightEntry.fromSegments(segments.map {
+                it.copy(style = style ?: PdfMarkStyle.AMBER, noteOnly = style == null)
+            }, note)
+            if (entry.groupId == null) insertHighlight(this, id, entry.start, note)
+            else insertHighlightGroup(this, id, entry)
+        }
+    }
+
     private fun insertHighlight(db: SQLiteDatabase, id: String, highlight: TextHighlight, note: String = "",
                                 styleUpdate: HighlightStyleUpdate = HighlightStyleUpdate.KEEP) {
         val inserted = db.insertWithOnConflict("text_highlights", null, ContentValues().apply {
@@ -707,18 +731,22 @@ class Library(
             deleteHighlightEntry(id, entry)
             return@bookTransaction
         }
+        updateHighlightNote(this, id, entry, note, style)
+    }
+
+    private fun updateHighlightNote(db: SQLiteDatabase, id: String, entry: HighlightEntry, note: String, style: PdfMarkStyle?) {
         val values = ContentValues().apply { put("note", note) }
         val group = entry.groupId
         if (group == null) {
             val mark = entry.start
             if (style != null) values.put("style", style.exchangeName)
-            update("text_highlights", values,
+            db.update("text_highlights", values,
                 "book_id = ? AND page = ? AND start_offset = ? AND end_offset = ? AND quote = ?",
                 arrayOf(id, mark.page.toString(), mark.start.toString(), mark.end.toString(), mark.quote))
         } else {
-            update("epub_highlight_segments", values, "book_id = ? AND group_id = ? AND page = ?",
+            db.update("epub_highlight_segments", values, "book_id = ? AND group_id = ? AND page = ?",
                 arrayOf(id, group, entry.start.page.toString()))
-            if (style != null) updateGroupStyle(this, id, group, style.exchangeName)
+            if (style != null) updateGroupStyle(db, id, group, style.exchangeName)
         }
     }
 

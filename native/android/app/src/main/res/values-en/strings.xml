@@ -406,6 +406,7 @@
     <string name="annotation_no_matches">No matching annotations</string>
     <string name="annotation_jump">Go to Original</string>
     <string name="annotation_edit_note">Edit Note</string>
+    <string name="annotation_add_selection_note">Add Note</string>
     <string name="annotation_delete">Delete</string>
     <string name="annotation_edit">Edit Annotation</string>
     <string name="study_cards">Study Cards</string>

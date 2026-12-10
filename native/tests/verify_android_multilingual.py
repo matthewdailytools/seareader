@@ -1633,7 +1633,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
                    reader_find_continuity_only=False, ocr_find_invalidation_only=False,
                    reflowable_note_retry_only=False,
-                   reflowable_annotation_styles_only=False, selected_text_note_only=False,
+                   reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
                    vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1694,6 +1694,21 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if selected_text_note_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "selected-text-note")
+                return
+            if direct_selection_note_only:
+                pids = []
+                for phase, mode in (("live", "direct-selection-note"), ("cold", "direct-selection-note-cold")):
+                    run(*adb, "shell", "am", "force-stop", APP)
+                    output = instrument(adb, "-e", "multilingual_reader_mode", mode)
+                    completed = set(re.findall(rf"^DIRECT SELECTION NOTE PASS {phase} (\S+) ", output, re.MULTILINE))
+                    if completed != {"TXT", "EPUB", "VERTICAL"}:
+                        raise RuntimeError(f"{key} did not verify all {phase} direct selection note formats")
+                    pid = re.search(r"^DIRECT SELECTION NOTE PID (\d+)$", output, re.MULTILINE)
+                    if pid is None:
+                        raise RuntimeError(f"{key} did not report its {phase} direct selection note reader process")
+                    pids.append(pid[1])
+                if pids[0] == pids[1]:
+                    raise RuntimeError(f"{key} reused the direct selection note reader process")
                 return
             if reflowable_annotation_styles_only:
                 pids = []
@@ -2073,6 +2088,8 @@ def main():
                        help="Verify reflowable annotation styles, v28 migration, export, and cold reader reopening")
     modes.add_argument("--selected-text-note-only", action="store_true",
                        help="Verify exact selected-text notes round-trip and survive clearing highlight paint")
+    modes.add_argument("--direct-selection-note-only", action="store_true",
+                       help="Verify direct TXT and EPUB selection notes, cancel, save retry, export and cold reopen")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--cold-failure-evidence-dir", type=Path,
                         help="Keep a screenshot and the last accessibility dump only if a cold reopen check fails")
@@ -2234,6 +2251,7 @@ def main():
                            reflowable_note_retry_only=args.reflowable_note_retry_only,
                            reflowable_annotation_styles_only=args.reflowable_annotation_styles_only,
                            selected_text_note_only=args.selected_text_note_only,
+                           direct_selection_note_only=args.direct_selection_note_only,
                            vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 
 

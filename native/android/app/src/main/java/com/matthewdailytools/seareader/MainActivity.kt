@@ -4875,7 +4875,8 @@ class MainActivity : Activity() {
         var readyForPageTurn = false
             private set
 
-        private var selectionActive = false
+        private var selectionActionMode: ActionMode? = null
+        val selectionActive: Boolean get() = selectionActionMode != null
         val allowsEdgeTap: Boolean get() = !authoredScroll && !selectionActive
         val allowsToolTap: Boolean get() = !selectionActive
 
@@ -4900,6 +4901,7 @@ class MainActivity : Activity() {
 
         var onSourceOffset: ((Int) -> Unit)? = null
         var onHighlight: ((Int, Int, PdfMarkStyle?) -> Unit)? = null
+        var onAddNote: ((Int, Int) -> Unit)? = null
         var onTranslate: ((Int, Int) -> Unit)? = null
 
         fun canPanColumns(direction: Int): Boolean {
@@ -4916,7 +4918,7 @@ class MainActivity : Activity() {
 
         override fun startActionMode(callback: ActionMode.Callback, type: Int): ActionMode? {
             if (measuredUpdatePending) return null
-            if (type != ActionMode.TYPE_FLOATING || (onHighlight == null && onTranslate == null)) {
+            if (type != ActionMode.TYPE_FLOATING || (onHighlight == null && onAddNote == null && onTranslate == null)) {
                 return super.startActionMode(callback, type)
             }
             val wrapper = object : ActionMode.Callback2() {
@@ -4927,11 +4929,12 @@ class MainActivity : Activity() {
                             .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                         menu.add(Menu.NONE, HIGHLIGHT_STYLE_SELECTION, Menu.NONE, R.string.annotation_style)
                     }
+                    if (onAddNote != null) addSelectionNoteAction(menu)
                     if (onTranslate != null) {
                         menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                             .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                     }
-                    selectionActive = true
+                    selectionActionMode = mode
                     return true
                 }
 
@@ -4952,6 +4955,13 @@ class MainActivity : Activity() {
                                 }
                             }
                             save
+                        }
+                        ADD_SELECTION_NOTE -> {
+                            val addNote = onAddNote ?: return false
+                            val show: (Int, Int) -> Unit = { start, end ->
+                                if (addNote === onAddNote) addNote(start, end)
+                            }
+                            show
                         }
                         TRANSLATE_SELECTION -> {
                             val translate = onTranslate ?: return false
@@ -4976,7 +4986,7 @@ class MainActivity : Activity() {
                 }
 
                 override fun onDestroyActionMode(mode: ActionMode) {
-                    selectionActive = false
+                    if (selectionActionMode === mode) selectionActionMode = null
                     callback.onDestroyActionMode(mode)
                 }
 
@@ -5382,6 +5392,11 @@ class MainActivity : Activity() {
                         .onFailure { alert(getString(R.string.annotations), getString(R.string.annotation_save_failed)) }
                 }
             }
+            if (localBook != null) onAddNote = note@ { lower, upper ->
+                if (document !== book || current?.id != localBook.id || lower !in content.text.indices ||
+                    upper <= lower || upper > content.text.length) return@note
+                addTextSelectionNote(localBook, source.highlights(start + lower, start + upper))
+            }
             onTranslate = translate@ { lower, upper ->
                 if (document !== book || lower !in content.text.indices || upper <= lower || upper > content.text.length) return@translate
                 val selected = content.text.substring(lower, upper)
@@ -5418,6 +5433,11 @@ class MainActivity : Activity() {
                     } catch (_: Exception) {
                         alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
                     }
+                }
+                onAddNote = note@ { start, end ->
+                    if (document !== book || current?.id != localBook.id || start !in text.indices ||
+                        end <= start || end > text.length) return@note
+                    addTextSelectionNote(localBook, listOf(TextHighlight(index, start, end, text.substring(start, end))))
                 }
             }
             onTranslate = translate@ { start, end ->
@@ -5595,6 +5615,7 @@ class MainActivity : Activity() {
                     if (book != null && !doc.textPaginationPending) {
                         menu.add(Menu.NONE, HIGHLIGHT_SELECTION, Menu.NONE, R.string.highlight_selection)
                         menu.add(Menu.NONE, HIGHLIGHT_STYLE_SELECTION, Menu.NONE, R.string.annotation_style)
+                        if (supportsTextSelectionNotes(doc)) addSelectionNoteAction(menu)
                     }
                     menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                     readerTextSelection = mode
@@ -5618,6 +5639,13 @@ class MainActivity : Activity() {
                     } else if (book != null) {
                         val marks = epub?.highlights(start + lower, start + upper)
                             ?: doc.textHighlightSegments(start + lower, start + upper)
+                        if (item.itemId == ADD_SELECTION_NOTE) {
+                            mode.finish()
+                            if (document === doc && current?.id == book.id && !doc.textPaginationPending) {
+                                addTextSelectionNote(book, marks)
+                            }
+                            return true
+                        }
                         val save = save@ { style: PdfMarkStyle? ->
                             if (document !== doc || current?.id != book.id) return@save
                             try {
@@ -5700,6 +5728,7 @@ class MainActivity : Activity() {
                         if (book != null) {
                             menu.add(Menu.NONE, HIGHLIGHT_SELECTION, Menu.NONE, R.string.highlight_selection)
                             menu.add(Menu.NONE, HIGHLIGHT_STYLE_SELECTION, Menu.NONE, R.string.annotation_style)
+                            if (supportsTextSelectionNotes(doc) && !doc.textPaginationPending) addSelectionNoteAction(menu)
                         }
                         menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                         readerTextSelection = mode
@@ -5721,6 +5750,13 @@ class MainActivity : Activity() {
                                 return true
                             }
                             if (book == null) return false
+                            if (item.itemId == ADD_SELECTION_NOTE) {
+                                mode.finish()
+                                if (document === doc && current?.id == book.id && !doc.textPaginationPending) {
+                                    addTextSelectionNote(book, listOf(TextHighlight(index, start, end, text.substring(start, end))))
+                                }
+                                return true
+                            }
                             val save = save@ { style: PdfMarkStyle? ->
                                 if (document !== doc || current?.id != book.id) return@save
                                 try {
@@ -6873,7 +6909,7 @@ class MainActivity : Activity() {
                         library.deleteHighlightEntry(book.id, entry)
                         showReader()
                     },
-                    onClearHighlight = if (!entry.noteOnly && (doc.format == "TXT" || doc is Epub && doc.fixedSheets.isEmpty())) {
+                    onClearHighlight = if (!entry.noteOnly && supportsTextSelectionNotes(doc)) {
                         { library.clearTextHighlight(book.id, entry) }
                     } else null)
             } else {
@@ -6944,7 +6980,16 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private fun editTextHighlightNote(book: Book, entry: HighlightEntry) {
+    private fun addTextSelectionNote(book: Book, segments: List<TextHighlight>) {
+        if (segments.none { it.quote.isNotBlank() }) return
+        val existing = library.findTextSelection(book.id, segments)
+        val entry = existing ?: HighlightEntry.fromSegments(segments.map { it.copy(noteOnly = true) }, "")
+        editTextHighlightNote(book, entry, freshSelection = existing == null, onSaved = {})
+    }
+
+    private fun editTextHighlightNote(book: Book, entry: HighlightEntry, freshSelection: Boolean = false,
+                                      onSaved: () -> Unit = { showMarks() }) {
+        val title = if (freshSelection) R.string.annotation_add_selection_note else R.string.annotation_edit_note
         val field = EditText(this).apply {
             setHint(R.string.annotation_note)
             setText(entry.note)
@@ -6958,7 +7003,7 @@ class MainActivity : Activity() {
             addView(styleField, LinearLayout.LayoutParams(-1, -2))
             addView(field)
         }
-        val dialog = AlertDialog.Builder(this).setTitle(R.string.annotation_edit_note)
+        val dialog = AlertDialog.Builder(this).setTitle(title)
             .setView(ScrollView(this).apply { addView(form) })
             .setNegativeButton(getString(R.string.cancel), null)
             .setPositiveButton(R.string.save, null)
@@ -6966,20 +7011,29 @@ class MainActivity : Activity() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val index = styleField.selectedItemPosition - if (entry.noteOnly) 1 else 0
             val style = PdfMarkStyle.entries.getOrNull(index).takeUnless { !entry.noteOnly && it == entry.style }
+            val note = field.text.toString().trim()
+            if (freshSelection && note.isBlank()) {
+                dialog.dismiss()
+                return@setOnClickListener
+            }
             try {
-                library.saveHighlightNote(book.id, entry, field.text.toString().trim(), style)
+                if (freshSelection) library.saveTextSelectionNote(book.id, entry.segments, note, style)
+                else library.saveHighlightNote(book.id, entry, note, style)
             } catch (_: android.database.sqlite.SQLiteException) {
-                alert(getString(R.string.annotation_edit_note), getString(R.string.annotation_save_failed))
+                alert(getString(title), getString(R.string.annotation_save_failed))
                 return@setOnClickListener
             }
             dialog.dismiss()
             if (style != null) refreshReaderLayout()
-            showMarks()
+            onSaved()
         }
     }
 
+    private fun supportsTextSelectionNotes(doc: NativeDocument): Boolean =
+        doc.format == "TXT" || doc is Epub && doc.fixedSheets.isEmpty()
+
     private fun isReaderSelectionAction(id: Int): Boolean =
-        id == HIGHLIGHT_SELECTION || id == HIGHLIGHT_STYLE_SELECTION || id == TRANSLATE_SELECTION
+        id == HIGHLIGHT_SELECTION || id == HIGHLIGHT_STYLE_SELECTION || id == ADD_SELECTION_NOTE || id == TRANSLATE_SELECTION
 
     private fun annotationStyleField(style: PdfMarkStyle, noteOnly: Boolean = false): Spinner = Spinner(this).apply {
         val styles = PdfMarkStyle.entries.map { getString(it.titleResource) }
@@ -8542,6 +8596,10 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 
     companion object {
+        private fun addSelectionNoteAction(menu: Menu) {
+            menu.add(Menu.NONE, ADD_SELECTION_NOTE, Menu.NONE, R.string.annotation_add_selection_note)
+        }
+
         private fun chooseAnnotationStyle(context: Context, onSelect: (PdfMarkStyle) -> Unit) {
             val styles = PdfMarkStyle.entries
             AlertDialog.Builder(context).setTitle(R.string.annotation_style)
@@ -8560,6 +8618,7 @@ class MainActivity : Activity() {
         private const val TRANSLATE_SELECTION = 0x00ABC125
         private const val HIGHLIGHT_SELECTION = 0x00ABC124
         private const val HIGHLIGHT_STYLE_SELECTION = 0x00ABC127
+        private const val ADD_SELECTION_NOTE = 0x00ABC128
         private const val TOOLS_ID = 0x00ABC123
         private const val TOOLS_TOGGLE_ID = 0x00ABC126
     }
