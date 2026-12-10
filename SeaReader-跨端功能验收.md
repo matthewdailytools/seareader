@@ -45,7 +45,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
-| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | Release 便携包，源码与 `284324c9` 相同。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48578635757/job/149265904316) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
+| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | `3312b595` Release 便携包。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48615403005/job/149398785761) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 当前源码 arm64 Release 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | [本机旧版与当前源码复验](#macos-present-source-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 直接添加笔记版可执行文件 `1cf85ca4…`。[26.4 回归](#apple-26-4-direct-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 直接添加笔记版可执行文件 `1cf85ca4…`。[26.4 回归](#apple-26-4-direct-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
@@ -60,6 +60,8 @@ Windows 阅读窗口现在用已初始化的 HWND 注册原生滚轮钩子，覆
 Windows `53bcf79b` 的完整原生桌面冒烟通过。托管桌面在 100% DPI 下默认限制窗口跟踪宽度为 1044 px，测试通过真实 HWND 将首页设为 1280 DIP，测得书架宽 1008 DIP，三套外观和三列断言通过。两组宽屏续读场景都测得窗口 1280 DIP、续读列表 702 DIP。阅读首屏相关的 20 个探针均以 0 退出。便携包 SHA-256 为 `f3fe50cc766f93691ef621abadb9e75d388e47ccbda6a633f2784bb7fdd82d9b`。[Windows 完整冒烟通过记录](https://github.com/matthewdailytools/seareader/actions/runs/48327591538/job/148386852562)
 
 Windows `0555d202` 的 PDF 交换专项导入 Android 实际导出的琥珀、薄荷、淡紫和下划线标注。每份重复导入后保留一条标注，打开原 PDF 后两处区域的绘制和命中均通过，再导出核对五个关键字段。第一轮把 PDF 与流式阅读验证合在同一进程时，断言通过后进程异常退出。分开运行后，PDF 四组与多语言十二份均通过，两组退出码为 0，临时目录清理通过。便携包 SHA-256 为 `c6c270f00a5c53aec771492881674640956f045802c3dbfa8a3a8402fc805d1e`。[首次联合运行](https://github.com/matthewdailytools/seareader/actions/runs/48347317815/job/148457886274) · [隔离复验](https://github.com/matthewdailytools/seareader/actions/runs/48348450268/job/148461987393)
+
+Windows `3312b595` 在托管原生桌面从真实 Android 琥珀交换文件临时派生一份 `highlight: "none"`。同一文件导入两次保留一条笔记，两段原选区均可命中，渲染层仅绘制圆点笔记提示。原样回写书籍 ID、选区位置、引文、笔记和无高亮字段。原有四种样式和十二份多语言样书一并通过。对同一 PDF 选区若交换文件使用不同的坐标序列化，Windows 仍按原始位置字符串区分条目，跨来源的等价区域合并待验。便携包 SHA-256 为 `65b2ef68f2f357aa60dbfc6208db150019718bd0e222ab75fdaf8c9258763be8`，两轮临时目录已清理。[Windows 原生运行](https://github.com/matthewdailytools/seareader/actions/runs/48615403005/job/149398785761)
 
 macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_64 各通过 162 项冒烟检查，确认两轮临时目录均已清除。[macOS 清理复验](native/macos/验收/0.1.5/对照与实测.md#复测)
 
