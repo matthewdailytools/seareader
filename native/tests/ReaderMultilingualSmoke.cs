@@ -471,7 +471,10 @@ internal static partial class ReaderStartupSpreadSmoke
                     Require(row.GetProperty(field).GetString() == expected.GetProperty(field).GetString(),
                         $"Windows re-exports the Android {wireStyle} PDF annotation's {field}.");
                 if (noteOnly)
+                {
                     Console.WriteLine("PASS Windows restores and re-exports highlight=none with two hit-testable PDF note indicators.");
+                    Console.WriteLine($"WINDOWS_PDF_NOTE_EXCHANGE_BASE64 {Convert.ToBase64String(File.ReadAllBytes(output))}");
+                }
                 else
                 {
                     Console.WriteLine($"PASS Windows draws and re-exports the Android {wireStyle} PDF annotation with both regions.");
