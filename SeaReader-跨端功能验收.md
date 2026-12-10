@@ -45,7 +45,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
-| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | Release 便携包，源码 `0555d202`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48348450268/job/148461987393) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
+| Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | Release 便携包，源码与 `284324c9` 相同。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48578635757/job/149265904316) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读。 | 标注样式版可执行文件 `67780300…`。[26.4 回归](#apple-26-4-annotation-release) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读。 | 标注样式版可执行文件 `67780300…`。[26.4 回归](#apple-26-4-annotation-release) · [18.1 实测](#apple-18-1-current-full-regression) |
@@ -3530,6 +3530,8 @@ Android 15 Pixel 6 的发布 APK `f7a147012039…` 经系统文件选择器两�
 ### RD-04 Windows 空书库首次导入横排 EPUB 标注（2026-12-10）
 
 早期便携包首次导入同一份 Android 实际文件时保存了 `23..55`。修订包 `284324c9` 在 Windows Server 2025 原生书库保存为第二章 `24..56`，保留原引文、笔记和无高亮样式。重复导入沿用同一记录。原生 WPF 阅读窗口从第一章打开标注列表，点「跳转到标注」后到第二章原文偏移 24。短选区保留独立记录和薄荷绿样式，定位为 `24..55`。另一章、未知定位字段、越界偏移和重复引文的原始定位均保留。[旧包实测](https://github.com/matthewdailytools/seareader/actions/runs/48577202544/job/149260816614) · [修订包实测](https://github.com/matthewdailytools/seareader/actions/runs/48577605388/job/149262254331)
+
+同一源码树重新构建的 Windows 便携包在原生桌面通过六语种 TXT／EPUB **12／12** 和 Android PDF 四种标注样式交换。繁体 Big5 TXT 自动选码及重开、日文竖排、阿拉伯文 RTL 和冷启动原位恢复均通过。临时目录清理通过。[Windows 多语言复验](https://github.com/matthewdailytools/seareader/actions/runs/48578635757/job/149265904316)
 
 ### RD-02／RD-03 iPhone 和 iPad 的查找结果位置（2026-12-10）
 
