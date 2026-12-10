@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -18,6 +19,7 @@ internal static partial class ReaderStartupSpreadSmoke
 
     private static async Task VerifyLibraryReadingData(string scratch)
     {
+        await VerifyPortableTxtAnnotationIdentity(scratch);
         const string export = "Export reading data";
         const string restore = "Restore reading data";
         const string open = "Select reading data";
@@ -119,6 +121,106 @@ internal static partial class ReaderStartupSpreadSmoke
             await dialogs;
             // The modal loop can run this continuation before the task field is assigned.
             await Wait(() => Read<CancellationTokenSource?>(library, operation) is null, $"The {action} operation completes.");
+        }
+    }
+
+    private static async Task VerifyPortableTxtAnnotationIdentity(string scratch)
+    {
+        const string quotation = "Portable note target.";
+        const string localNote = "Keep the Windows note and underline.";
+        const string androidNote = "Original Android note";
+        const string appleNote = "Conflicting Apple note";
+        var source = Path.Combine(scratch, "portable-annotation-identity.txt");
+        await File.WriteAllTextAsync(source, $"🌊 Opening. {quotation} A different line. {quotation}", new UTF8Encoding(false));
+        var document = await TextDocument.LoadAsync(source);
+        int first = document.Text.IndexOf(quotation, StringComparison.Ordinal);
+        int second = document.Text.LastIndexOf(quotation, StringComparison.Ordinal);
+        int end = first + quotation.Length;
+        int secondEnd = second + quotation.Length;
+        string overlap = document.Text[first..(end - 1)];
+        Require(document.EncodingName == "utf-8" && first > 0 && second >= end &&
+            document.Text[first..end] == quotation && document.Text[second..secondEnd] == quotation,
+            "The native TXT decoder locates both literal quotations at distinct UTF-16 ranges.");
+
+        // The native Windows anchor contains a null chapter. Android writes encoding/offset/lineFraction/end,
+        // while Apple sorts the keys. Each representation must resolve to the same selected range.
+        var json = JsonSerializerOptions.Web;
+        var nativeType = typeof(MainWindow).GetNestedType("TextLocation", BindingFlags.NonPublic)!;
+        var native = Activator.CreateInstance(nativeType, Members, null,
+            [document.EncodingName, first, 0d, null, end, null, null, null, null, null], null)!;
+        var localPosition = JsonSerializer.Serialize(native, json);
+        var androidPosition = JsonSerializer.Serialize(new { encoding = document.EncodingName, offset = first, lineFraction = 0, end });
+        var applePosition = JsonSerializer.Serialize(new { encoding = document.EncodingName, end, lineFraction = 0, offset = first });
+        Require(new[] { localPosition, androidPosition, applePosition }.Distinct(StringComparer.Ordinal).Count() == 3,
+            "Windows, Android and Apple use different v1 strings for the same exact TXT selection.");
+
+        var windows = new LibraryStore(Path.Combine(scratch, "windows-annotation-identity"));
+        await windows.InitializeAsync();
+        var book = await windows.ImportAsync(source);
+        var emptyExport = (Task)Call(windows, "GetReadingDataExportAsync", CancellationToken.None)!;
+        await emptyExport;
+        var template = JsonSerializer.SerializeToNode(Read<object>(emptyExport, "Result"), json)!.AsObject();
+        await windows.SaveAnnotationAsync(book.Id, localPosition, quotation, localNote);
+        await (Task)Call(windows, "SaveAnnotationHighlightAsync", book.Id, localPosition, quotation, AnnotationHighlight.Underline)!;
+        var original = (await windows.ListAnnotationsAsync(book.Id)).Single();
+        Require(original.Note == localNote && original.Highlight == AnnotationHighlight.Underline,
+            "The native Windows store has a local note and underline before restore.");
+
+        var overlapPosition = JsonSerializer.Serialize(new { encoding = document.EncodingName, offset = first, end = end - 1 });
+        var secondPosition = JsonSerializer.Serialize(new { encoding = document.EncodingName, end = secondEnd, offset = second });
+        var legacyPosition = JsonSerializer.Serialize(new { encoding = document.EncodingName, lineFraction = 0, offset = first });
+        var otherEncoding = JsonSerializer.Serialize(new { encoding = "windows-1252", end, lineFraction = 0, offset = first });
+        var android = Row(1, androidPosition, quotation, androidNote, "mint");
+        var apple = Row(1, applePosition, quotation, appleNote, "none");
+        var androidExport = new JsonArray(android.DeepClone(), Row(2, overlapPosition, overlap, "Short overlapping range", "none"));
+        var appleExport = new JsonArray(apple.DeepClone(), Row(2, secondPosition, quotation, "Same quote at next occurrence", "none"),
+            Row(3, legacyPosition, quotation, "Legacy range without an end", "none"),
+            Row(4, otherEncoding, quotation, "Explicit different decoder", "none"));
+        await Restore(windows, androidExport);
+        var afterAndroid = await windows.ListAnnotationsAsync(book.Id);
+        Require(afterAndroid.Count == 2 && afterAndroid.Contains(original),
+            "Android restore adds the overlapping range while preserving the same native Windows annotation ID, note and underline.");
+        await Restore(windows, appleExport);
+        await Restore(windows, androidExport);
+        await Restore(windows, appleExport);
+        var restored = (await windows.ListAnnotationsAsync(book.Id)).ToDictionary(mark => mark.Position, StringComparer.Ordinal);
+        Require(restored.Count == 5 && restored.GetValueOrDefault(localPosition) == original &&
+            restored.GetValueOrDefault(overlapPosition)?.Quotation == overlap &&
+            restored.GetValueOrDefault(secondPosition)?.Quotation == quotation &&
+            restored.GetValueOrDefault(legacyPosition)?.Note == "Legacy range without an end" &&
+            restored.GetValueOrDefault(otherEncoding)?.Note == "Explicit different decoder",
+            "Repeated Android and Apple restores keep five distinct TXT rows and preserve the exact local conflict winner.");
+
+        var fresh = new LibraryStore(Path.Combine(scratch, "fresh-annotation-identity"));
+        await fresh.InitializeAsync();
+        Require((await fresh.ImportAsync(source)).Id == book.Id, "Both restores use the identical imported TXT bytes.");
+        await Restore(fresh, new JsonArray(android.DeepClone(), Row(2, applePosition, quotation, appleNote, "none")));
+        var merged = (await fresh.ListAnnotationsAsync(book.Id)).Single();
+        Require(merged.Position == androidPosition && merged.Quotation == quotation && merged.Note == androidNote &&
+            merged.Highlight == AnnotationHighlight.Mint,
+            "Two serializations in one restore retain the first v1 TXT range and its note and color.");
+
+        JsonObject Row(int id, string position, string quote, string note, string highlight) => new()
+        {
+            ["id"] = id, ["bookId"] = book.Id, ["position"] = position, ["quotation"] = quote,
+            ["note"] = note, ["updatedAt"] = 0, ["highlight"] = highlight
+        };
+
+        async Task Restore(LibraryStore target, JsonArray rows)
+        {
+            var fixture = template.DeepClone().AsObject();
+            fixture["annotations"] = rows.DeepClone();
+            var path = Path.Combine(scratch, "mobile-txt-annotation-identity.json");
+            await File.WriteAllTextAsync(path, fixture.ToJsonString());
+            var decoder = typeof(MainWindow).Assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
+            var read = (Task)decoder.GetMethod("ReadJsonAsync", BindingFlags.Static | BindingFlags.NonPublic)!
+                .Invoke(null, [path, CancellationToken.None])!;
+            await read;
+            var restore = (Task)Call(target, "RestoreReadingDataAsync", Read<object>(read, "Result"), CancellationToken.None)!;
+            await restore;
+            var result = Read<object>(restore, "Result");
+            Require(Read<int>(result, "MatchedBooks") == 1 && Read<int>(result, "MissingBooks") == 0,
+                "The v1 fixture matches the real Windows library TXT by original bytes.");
         }
     }
 
