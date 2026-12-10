@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读。 | 标注样式版可执行文件 `67780300…`。[26.4 回归](#apple-26-4-annotation-release) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读。 | 标注样式版可执行文件 `67780300…`。[26.4 回归](#apple-26-4-annotation-release) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前候选在手机通过原生阅读 12／12、选区笔记和四种样式专项。标注样式版在平板通过样式、交换及冷启动。笔记重试版另通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [当前候选](#android-note-only-selection) · [标注样式版](#android-reflowable-annotation-styles) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 直接添加笔记版在手机通过原生阅读 12／12 和选区笔记 3／3。标注样式版在平板通过四种样式、交换及冷启动。笔记重试版另通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [当前候选](#android-direct-selection-note) · [标注样式版](#android-reflowable-annotation-styles) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -75,14 +75,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-note-only-selection) · [Android 构建与校验](#android-note-only-selection)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-note-only-selection) · [Android 构建与校验](#android-direct-selection-note)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `3f9050e7ff71` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9a71de2a1701` |
-| Android 直接安装候选 | `release/android/a28b0ee33db4-da1fe5cd1e71/SeaReader-Android-unsigned.apk` | `a28b0ee33db4` |
-| Android 分发候选 | `release/android/a28b0ee33db4-da1fe5cd1e71/SeaReader-Android-unsigned.aab` | `da1fe5cd1e71` |
+| Android 直接安装候选 | `release/android/f7a147012039-3b3c5d705f4b/SeaReader-Android-unsigned.apk` | `f7a147012039` |
+| Android 分发候选 | `release/android/f7a147012039-3b3c5d705f4b/SeaReader-Android-unsigned.aab` | `3b3c5d705f4b` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -3527,11 +3527,17 @@ Windows Server 2025 的原生便携包测试使用同一份含 emoji 的 TXT，�
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器通过 **2／2**。两端重新打开查找后，第 271 条均在可见区域并被无障碍标记为已选。再点第 291 条，连续两次「返回原位」依次读回第 271 条和开篇。两端安装的 Release 可执行文件 SHA-256 均为 `322d5ca3d93f46c4eb7b077bea449885ff584ff64ed0b04585846d31d898cbe7`。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --reader-find-continuity-only` 复跑。专项临时工程、样书和模拟器已清理。
 
+<a id="android-direct-selection-note"></a>
+
 ### RD-04 Android 直接从选区添加笔记（2026-12-10）
 
 旧 Release APK `a28b0ee33db4…` 在 Android 15 Pixel 6 通过原生长按选中文字后，菜单缺少「添加笔记」。修订版可以从该菜单直接打开笔记表单，默认无高亮，保存后可在标注列表查看。对已有同范围标注添加笔记时，表单沿用该条目的内容和样式。
 
 Release APK `f7a14701203995f6027d0660a2ac2d8d5eee78b730cb09cf32c86e71bb22b2d7` 在同型号隔离模拟器通过 TXT、横排 EPUB、原书指定 `vertical-rl` 的 EPUB **3／3**。原生菜单、取消后无记录、SQLite 拒写后保留草稿并重试、正文无高亮、标注列表和 Windows v1 重复导入均通过。三份样书的 UTF-16 范围依次为 `19..37`、`39..57`、`27..45`。结束进程并重开后，选区、引文、笔记和 `highlight: "none"` 保持一致。两次仪器测试结果码均为 −1。用 `python3 -B native/tests/verify_android_multilingual.py --device phone --direct-selection-note-only` 复跑。
+
+相同 APK 在另一台 Android 15 Pixel 6 隔离模拟器通过六语种 TXT／EPUB **12／12**，核对开篇翻页、末段可见和原文位置恢复。繁体 Big5 切换 GB18030 再切回后保持偏移 1712，Big5-HKSCS、EUC-KR 和 Windows-1256 手动选码后重开通过。日文竖排通过注音、双向页缘翻页与旋转后的查找和返回。阿拉伯文 RTL TXT／EPUB 通过拉丁字符混排、阿拉伯和波斯数字页码、查找及旋转后的返回。仪器结果码为 −1。
+
+用 `python3 -B native/android/check.py --package-release` 构建 APK 和 AAB 并通过 Release lint。AAB SHA-256 为 `3b3c5d705f4b3e5eaf60d4e3fee31a17160dbf6b0c22c830f1dc5faef04494f0`。APK 与实测安装源逐字节一致，两份归档及其校验清单均通过，APK 的 16 KB ZIP 对齐通过。通用清理回收旧候选约 **201 MiB**，当前回退候选为 `a28b0ee33db4-da1fe5cd1e71`。
 
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
