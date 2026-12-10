@@ -1018,6 +1018,10 @@ class MainActivity : Activity() {
             val toolbar = findViewById<View>(TOOLS_ID)
             fun readerInteractiveLeaf(view: View): View? {
                 if (!containsTouch(view, event, 0)) return null
+                if (view is ReaderTextBlock && view.hasInlineNotes) {
+                    val origin = IntArray(2).also(view::getLocationOnScreen)
+                    if (view.inlineNoteAt(event.rawX - origin[0], event.rawY - origin[1]) != null) return view
+                }
                 if (view is VerticalPublicationWebView || view is InlineEpubArtworkButton &&
                     view.hitsArtwork(event.rawX, event.rawY) || view is FixedPageView &&
                     view.hitsSavedAnnotation(event.rawX, event.rawY)) return view
@@ -1040,6 +1044,7 @@ class MainActivity : Activity() {
                 val canPanLeft = leaf?.canPanColumns(-1) == true
                 val canPanRight = leaf?.canPanColumns(1) == true
                 val edge = if (paging && touchedLeaf !is InlineEpubArtworkButton && touchedLeaf !is FixedPageView &&
+                    touchedLeaf !is ReaderTextBlock &&
                     (leaf == null || !canPanLeft && !canPanRight && leaf.allowsEdgeTap)) {
                     pageEdgeTurn(localX, body.width.toFloat(), dp(24).toFloat(),
                         rightToLeft, preferences.getBoolean("reader_both_edges_advance", false))
@@ -5705,20 +5710,21 @@ class MainActivity : Activity() {
             return verticalScreenLeaf(doc, source, start, end, writing, thumbnail = thumbnail)
         }
         val figures = source?.figures(start, end).orEmpty()
-        if (figures.isEmpty()) return measuredTextBlock(doc, start, end, padded = true)
+        if (figures.isEmpty()) return measuredTextBlock(doc, start, end, padded = true, thumbnail = thumbnail)
         return column().apply {
             val preset = typographyPreset()
             val margin = dp(preferences.getInt(preset.key("reader_side_margin"), preset.margin))
             setPadding(margin, dp(30), margin, dp(30))
             var cursor = start
             for (figure in figures) {
-                if (cursor < figure.start) addView(measuredTextBlock(doc, cursor, figure.start, padded = false),
+                if (cursor < figure.start) addView(measuredTextBlock(doc, cursor, figure.start, padded = false, thumbnail = thumbnail),
                     LinearLayout.LayoutParams(-1, -2))
                 addView(readerIllustration(doc, figure.resource, figure.description, thumbnail),
                     LinearLayout.LayoutParams(-1, checkNotNull(pages.illustrationHeight(figure.start))))
                 cursor = figure.end
             }
-            if (cursor < end) addView(measuredTextBlock(doc, cursor, end, padded = false), LinearLayout.LayoutParams(-1, -2))
+            if (cursor < end) addView(measuredTextBlock(doc, cursor, end, padded = false, thumbnail = thumbnail),
+                LinearLayout.LayoutParams(-1, -2))
         }
     }
 
@@ -5777,7 +5783,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun measuredTextBlock(doc: NativeDocument, start: Int, end: Int, padded: Boolean): TextView {
+    private fun measuredTextBlock(doc: NativeDocument, start: Int, end: Int, padded: Boolean, thumbnail: Boolean): TextView {
         val epub = (doc as? Epub)?.screenText
         // A terminal newline belongs to the source range but must not add a blank screen line.
         val text = epub?.slice(start, end) ?: checkNotNull(doc.plainTextSource).substring(start, end)
@@ -5786,6 +5792,7 @@ class MainActivity : Activity() {
         val links = epub?.links(start, bodyEnd).orEmpty()
         val book = current
         fun decorated() = (epub?.styled(start, bodyEnd) ?: SpannableString(body)).apply {
+            val inlineNoteRanges = ArrayList<InlineNoteRange>()
             fun applyMark(mark: TextHighlight, decorate: (Int, Int) -> Unit) {
                 val base = measuredBase(doc, mark.page) ?: return
                 val low = maxOf(start, base + mark.start)
@@ -5801,6 +5808,9 @@ class MainActivity : Activity() {
                     for (mark in library.highlights(book.id, index)) {
                         applyMark(mark) { low, high -> applyHighlightStyle(mark.style, low, high) }
                     }
+                    if (!thumbnail) for (anchor in library.textNoteAnchors(book.id, index)) {
+                        applyMark(anchor.mark) { low, high -> inlineNoteRanges.add(InlineNoteRange(anchor, low, high)) }
+                    }
                 }
             }
             val color = (palette.accent and 0x00ffffff) or 0x55000000
@@ -5815,14 +5825,15 @@ class MainActivity : Activity() {
                     ds.isUnderlineText = true
                 }
             }, link.start - start, link.end - start, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (book != null) addInlineTextNotes(doc, book, inlineNoteRanges)
         }
         val directions = doc.readerParagraphDirections?.marksFor(start, body) ?: ReaderDirectionMarks.EMPTY
         return readerTextBlock(directions, padded, measured = true).apply {
             setSourceText(decorated())
             setTextIsSelectable(true)
-            if (links.isNotEmpty()) {
+            if (links.isNotEmpty() || hasInlineNotes) {
                 linksClickable = false
-                wireInlineLinks(this)
+                wireInlineReaderActions(this)
             }
             customSelectionActionModeCallback = object : ActionMode.Callback {
                 override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
@@ -5860,7 +5871,7 @@ class MainActivity : Activity() {
                         if (item.itemId == ADD_SELECTION_NOTE) {
                             mode.finish()
                             if (document === doc && current?.id == book.id && !doc.textPaginationPending) {
-                                addTextSelectionNote(book, marks)
+                                addTextSelectionNote(book, marks, inlineSource = true)
                             }
                             return true
                         }
@@ -5924,6 +5935,10 @@ class MainActivity : Activity() {
                         }
                     }, link.start, link.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
+                if (book != null && supportsTextSelectionNotes(doc)) {
+                    val notes = library.textNoteAnchors(book.id, index).filter { it.mark.matches(text) }
+                    result.addInlineTextNotes(doc, book, notes.map { InlineNoteRange(it, it.mark.start, it.mark.end) })
+                }
                 return result
             }
             var pageContent = decorated()
@@ -5937,10 +5952,10 @@ class MainActivity : Activity() {
                 setSourceText(content())
                 setTextIsSelectable(true)
                 val field = this
-                if (links.any { it.start < blockEnd && it.end > blockStart }) {
+                if (hasInlineNotes || links.any { it.start < blockEnd && it.end > blockStart }) {
                     // Keep selection and scrolling independent from short link taps.
                     linksClickable = false
-                    wireInlineLinks(field)
+                    wireInlineReaderActions(field)
                 }
                 customSelectionActionModeCallback = object : ActionMode.Callback {
                     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
@@ -5976,7 +5991,7 @@ class MainActivity : Activity() {
                             if (item.itemId == ADD_SELECTION_NOTE) {
                                 mode.finish()
                                 if (document === doc && current?.id == book.id && !doc.textPaginationPending) {
-                                    addTextSelectionNote(book, listOf(TextHighlight(index, start, end, selected)))
+                                    addTextSelectionNote(book, listOf(TextHighlight(index, start, end, selected)), inlineSource = true)
                                 }
                                 return true
                             }
@@ -6124,10 +6139,41 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun wireInlineLinks(view: TextView) {
+    private data class InlineNoteRange(val anchor: TextNoteAnchor, val start: Int, val end: Int)
+
+    private fun Spannable.addInlineTextNotes(doc: NativeDocument, book: Book, notes: List<InlineNoteRange>) {
+        if (notes.isEmpty()) return
+        // Keep authored EPUB links actionable and give an overlapping shorter selection the narrower target.
+        val occupied = getSpans(0, length, ClickableSpan::class.java).map { getSpanStart(it) until getSpanEnd(it) }.toMutableList()
+        for (range in notes.sortedBy { it.end - it.start }) {
+            fun mark(start: Int, end: Int) {
+                if (start >= end) return
+                setSpan(InlineTextNote(range.anchor) { view ->
+                    if (!view.isAttachedToWindow || document !== doc || current?.id != book.id) return@InlineTextNote false
+                    val entry = library.textNote(book.id, range.anchor) ?: return@InlineTextNote false
+                    inlineReaderActionActivated = true
+                    showTextAnnotationDetails(book, doc, entry, inline = true)
+                    true
+                }, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                occupied.add(start until end)
+            }
+            var start = range.start
+            for (blocked in occupied.sortedBy { it.first }) {
+                if (blocked.last < start) continue
+                if (blocked.first >= range.end) break
+                mark(start, blocked.first)
+                start = blocked.last + 1
+                if (start >= range.end) break
+            }
+            mark(start, range.end)
+        }
+    }
+
+    private fun wireInlineReaderActions(view: ReaderTextBlock) {
         var downX = 0f
         var downY = 0f
         var singleTap = false
+        var pressedNote: InlineTextNote? = null
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
@@ -6135,6 +6181,7 @@ class MainActivity : Activity() {
                     downX = event.x
                     downY = event.y
                     singleTap = true
+                    pressedNote = view.inlineNoteAt(downX, downY)
                 }
                 MotionEvent.ACTION_MOVE -> if (kotlin.math.abs(event.x - downX) > slop ||
                     kotlin.math.abs(event.y - downY) > slop) singleTap = false
@@ -6152,12 +6199,16 @@ class MainActivity : Activity() {
                                 val link = text?.getSpans(at, at, ClickableSpan::class.java)?.firstOrNull {
                                     at in text.getSpanStart(it) until text.getSpanEnd(it)
                                 }
-                                if (link != null) {
+                                val note = pressedNote?.takeIf { view.inlineNoteAt(event.x, event.y) === it }
+                                if (link != null || note != null) {
                                     val cancel = MotionEvent.obtain(event)
                                     cancel.action = MotionEvent.ACTION_CANCEL
                                     try { view.onTouchEvent(cancel) } finally { cancel.recycle() }
-                                    link.onClick(view)
-                                    return@setOnTouchListener true
+                                    if (link != null) {
+                                        link.onClick(view)
+                                        return@setOnTouchListener true
+                                    }
+                                    return@setOnTouchListener note?.open?.invoke(view) == true
                                 }
                             }
                         }
@@ -7165,18 +7216,7 @@ class MainActivity : Activity() {
                         }
                     }.setNegativeButton(getString(R.string.close), null).show()
             } else if (index <= marks.size + highlights.size) {
-                val entry = highlights[index - marks.size - 1]
-                val mark = entry.start
-                showAnnotationDetails(book, entry.annotationExcerpt(), R.string.annotation_edit_note,
-                    onJump = { jumpToText(mark.page, mark.start) },
-                    onEdit = { editTextHighlightNote(book, entry) },
-                    onDelete = {
-                        library.deleteHighlightEntry(book.id, entry)
-                        showReader()
-                    },
-                    onClearHighlight = if (!entry.noteOnly && supportsTextSelectionNotes(doc)) {
-                        { library.clearTextHighlight(book.id, entry) }
-                    } else null)
+                showTextAnnotationDetails(book, doc, highlights[index - marks.size - 1])
             } else {
                 val mark = pdfHighlights[index - marks.size - highlights.size - 1]
                 showPdfAnnotationDetails(book, mark)
@@ -7205,6 +7245,25 @@ class MainActivity : Activity() {
 
     private data class AnnotationRow(val label: String, val kind: Int, val fields: List<String>,
                                      val bookmarked: Boolean = false)
+
+    private fun showTextAnnotationDetails(book: Book, doc: NativeDocument, entry: HighlightEntry, inline: Boolean = false) {
+        val supportsNotes = supportsTextSelectionNotes(doc)
+        showAnnotationDetails(book, entry.annotationExcerpt(), R.string.annotation_edit_note,
+            onJump = if (inline) null else { { jumpToText(entry.start.page, entry.start.start) } },
+            onEdit = {
+                editTextHighlightNote(book, entry, refreshNoteSourceOnSave = supportsNotes) {
+                    if (!inline) showMarks()
+                }
+            },
+            onDelete = {
+                library.deleteHighlightEntry(book.id, entry)
+                if (inline) refreshReaderLayout() else showReader()
+            },
+            onClearHighlight = if (!entry.noteOnly && supportsNotes) {
+                { library.clearTextHighlight(book.id, entry) }
+            } else null,
+            onCleared = { refreshReaderLayout(); if (!inline) showMarks() })
+    }
 
     private fun showAnnotationDetails(
         book: Book,
@@ -7276,15 +7335,15 @@ class MainActivity : Activity() {
             onCleared = refreshAfterEdit)
     }
 
-    private fun addTextSelectionNote(book: Book, segments: List<TextHighlight>) {
+    private fun addTextSelectionNote(book: Book, segments: List<TextHighlight>, inlineSource: Boolean = false) {
         if (segments.none { it.quote.isNotBlank() }) return
         val existing = library.findTextSelection(book.id, segments)
         val entry = existing ?: HighlightEntry.fromSegments(segments.map { it.copy(noteOnly = true) }, "")
-        editTextHighlightNote(book, entry, freshSelection = existing == null, onSaved = {})
+        editTextHighlightNote(book, entry, freshSelection = existing == null, refreshNoteSourceOnSave = inlineSource, onSaved = {})
     }
 
     private fun editTextHighlightNote(book: Book, entry: HighlightEntry, freshSelection: Boolean = false,
-                                      onSaved: () -> Unit = { showMarks() }) {
+                                      refreshNoteSourceOnSave: Boolean = false, onSaved: () -> Unit) {
         val title = if (freshSelection) R.string.annotation_add_selection_note else R.string.annotation_edit_note
         val field = EditText(this).apply {
             setHint(R.string.annotation_note)
@@ -7320,7 +7379,7 @@ class MainActivity : Activity() {
                 return@setOnClickListener
             }
             dialog.dismiss()
-            if (style != null) refreshReaderLayout()
+            if (style != null || refreshNoteSourceOnSave) refreshReaderLayout()
             onSaved()
         }
     }

@@ -79,6 +79,8 @@ data class TextHighlight(val page: Int, val start: Int, val end: Int, val quote:
 internal fun List<TextHighlight>.matchesTextRanges(other: List<TextHighlight>): Boolean =
     size == other.size && indices.all { this[it].hasSameTextRange(other[it]) }
 
+internal data class TextNoteAnchor(val mark: TextHighlight, val groupId: String?)
+
 internal data class HighlightEntry(val segments: List<TextHighlight>, val groupId: String? = null, val note: String = "") {
     val start: TextHighlight get() = segments.first()
     val end: TextHighlight get() = segments.last()
@@ -630,12 +632,18 @@ class Library(
 
     private data class HighlightRow(val groupId: String?, val highlight: TextHighlight, val note: String)
 
-    private fun highlightRows(id: String, page: Int?): List<HighlightRow> {
+    private fun highlightRows(id: String, page: Int?, notesOnly: Boolean = false): List<HighlightRow> {
         val where = "book_id = ?" + (if (page == null) "" else " AND page = ?")
         val args = if (page == null) arrayOf(id) else arrayOf(id, page.toString())
+        val standalone = if (notesOnly) " AND TRIM(note) <> ''" else ""
+        // Group notes are stored on the first segment. Their continuation pages still belong to the note.
+        val grouped = if (notesOnly) """ AND EXISTS (SELECT 1 FROM epub_highlight_segments AS annotation
+            WHERE annotation.book_id = segment.book_id AND annotation.group_id = segment.group_id
+            AND TRIM(annotation.note) <> '')""" else ""
         return readableDatabase.rawQuery(
-            """SELECT NULL AS group_id,page,start_offset,end_offset,quote,note,style FROM text_highlights WHERE $where
-               UNION ALL SELECT group_id,page,start_offset,end_offset,quote,note,style FROM epub_highlight_segments WHERE $where
+            """SELECT NULL AS group_id,page,start_offset,end_offset,quote,note,style FROM text_highlights WHERE $where$standalone
+               UNION ALL SELECT group_id,page,start_offset,end_offset,quote,note,style
+               FROM epub_highlight_segments AS segment WHERE $where$grouped
                ORDER BY page,start_offset,end_offset,group_id""", args + args
         ).use { rows ->
             buildList {
@@ -652,6 +660,14 @@ class Library(
 
     fun highlights(id: String, page: Int? = null): List<TextHighlight> =
         highlightRows(id, page).map(HighlightRow::highlight).filterNot(TextHighlight::noteOnly).distinct()
+
+    internal fun textNoteAnchors(id: String, page: Int): List<TextNoteAnchor> =
+        highlightRows(id, page, notesOnly = true).map { TextNoteAnchor(it.highlight, it.groupId) }
+
+    internal fun textNote(id: String, anchor: TextNoteAnchor): HighlightEntry? =
+        (if (anchor.groupId == null) findTextSelection(id, listOf(anchor.mark)) else highlightEntries(id).firstOrNull { entry ->
+            entry.groupId == anchor.groupId && entry.segments.any { it.hasSameTextRange(anchor.mark) }
+        })?.takeIf { it.note.isNotBlank() }
 
     internal fun highlightEntries(id: String): List<HighlightEntry> {
         val rows = highlightRows(id, null)

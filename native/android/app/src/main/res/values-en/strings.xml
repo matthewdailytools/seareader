@@ -418,6 +418,7 @@
     <string name="annotation_no_matches">No matching annotations</string>
     <string name="annotation_jump">Go to Original</string>
     <string name="annotation_edit_note">Edit Note</string>
+    <string name="annotation_open_selection_note">Open Note: %1$s</string>
     <string name="annotation_add_selection_note">Add Note</string>
     <string name="annotation_delete">Delete</string>
     <string name="annotation_edit">Edit Annotation</string>
