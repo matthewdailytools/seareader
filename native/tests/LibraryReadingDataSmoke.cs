@@ -271,9 +271,22 @@ internal static partial class ReaderStartupSpreadSmoke
         Require((await fresh.ImportAsync(source)).Id == book.Id, "The fresh Windows profile has the identical EPUB bytes.");
         await RestoreAnnotationFixture(fresh, androidPath, "EPUB");
         var received = (await fresh.ListAnnotationsAsync(book.Id)).Single();
-        Require(received.Position == androidPosition && received.Quotation == quotation &&
-            received.Note == incoming.GetProperty("note").GetString() && received.Highlight == AnnotationHighlight.None,
-            "A fresh Windows profile preserves the original Android raw offset, quotation, note and style.");
+        Require(received.Position == localPosition,
+            $"A fresh Windows profile must anchor Android EPUB offset 23..55 at native offset 24..56. Got {received.Position}.");
+        using (var receivedRange = JsonDocument.Parse(received.Position["native-epub:".Length..]))
+        {
+            var anchor = receivedRange.RootElement;
+            int first = anchor.GetProperty("offset").GetInt32();
+            int last = anchor.GetProperty("end").GetInt32();
+            Require(anchor.GetProperty("chapter").GetInt32() == chapter && document.Text[first..last] == quotation &&
+                received.Quotation == quotation && received.Note == incoming.GetProperty("note").GetString() &&
+                received.Highlight == AnnotationHighlight.None,
+                "The imported range selects the exact source quotation and retains the Android note and style.");
+        }
+        await RestoreAnnotationFixture(fresh, androidPath, "EPUB");
+        var receivedAgain = await fresh.ListAnnotationsAsync(book.Id);
+        Require(receivedAgain.Count == 1 && receivedAgain[0] == received,
+            "Repeating the Android Files import retains one re-anchored Windows row with its original ID, range, note and style.");
 
         var shortQuote = quotation[..^1];
         string shortRange = AndroidPosition(chapter, 23, 54);
