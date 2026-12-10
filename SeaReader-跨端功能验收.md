@@ -4022,3 +4022,9 @@ iPhone 英文界面和 iPad 日文界面分别通过 TXT、EPUB 的实际选字�
 从发布目录安装同一 `8ce7615d775d…` APK 的本地测试签名副本，在新启动的 Android 15 Pixel Tablet 上完成两轮复验，分别覆盖目录停靠和关闭目录。首次开书直接提供正文读屏节点。随后从全宽实际进入 1270 px 系统分屏并恢复到 2560 px，两轮的两个重排阶段均自动恢复同一日文原句的 TalkBack 焦点，保留原书第 23 页、内部页序 2 及原文偏移 0。首次开书和重排阶段均未由测试重载或主动聚焦正文。初次两次额外尝试遇到模拟器 System UI 无响应，均在打开样书前退出。复验后运行数据及临时产物已清理。
 
 同一发布 APK 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 各通过三种脚注入口、纯文本复制、原位关闭以及普通章节链接返回历史。两端再各通过六语种 TXT／EPUB **12／12**。繁体 Big5 TXT 换码往返保留偏移 1712，短篇 Big5／GB18030 和手动 Big5-HKSCS、EUC-KR、Windows-1256 均通过。日文竖排及阿拉伯文 RTL 的排版、旋转查找和返回通过，平板另通过固定版 RTL 跨页。首次手机旧脚注节点定位一度超时，重建隔离模拟器后完整复跑通过。整轮退出码为 0，测试签名、样书及模拟器随运行清理。
+
+<a id="apple-rich-footnote-26-4"></a>
+
+### FMT-02c iOS 26.4 的 EPUB 脚注复验（2026-12-11）
+
+从 `b61b733a` 构建 iOS 模拟器 Release，安装的可执行文件 SHA-256 为 `10452e27c8d8b7611de9cafb51b3b5405b3c50da4f458a2dcdcf9de8cf28688b`。iPhone 16 Pro 26.4 隔离模拟器核对两份 EPUB 样书的入库字节，从实际横排、日文竖排和固定版链接打开原生脚注。三次均读回预期正文，剪贴板纯文本与预期 UTF-8 字节一致，关闭后页位及返回状态保持，**3／3**。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --rich-footnote-only`。
