@@ -28,6 +28,16 @@ struct MobileSourceView: View {
     @State private var catalogAnchors: [CatalogRoute: CatalogEntryAnchor] = [:]
     @State private var catalogPath: [CatalogRoute] = []
     @State private var restoredCatalogPath = false
+    @State private var restoredCatalogDepth = 0
+    @State private var catalogReturn: CatalogReturn?
+    @FocusState private var subscriptionKeyboardFocus: URL?
+    @AccessibilityFocusState(for: .voiceOver) private var subscriptionAccessibilityFocus: URL?
+
+    private var returningSubscription: URL? {
+        guard isSelected, section == .subscriptions, let catalogReturn, catalogReturn.parent == nil,
+              case .subscription(let url) = catalogReturn.child else { return nil }
+        return url
+    }
 
     private enum QueueAction: Hashable { case preview, openBook, heading }
 
@@ -75,7 +85,8 @@ struct MobileSourceView: View {
                 }
             }
             .navigationDestination(for: CatalogRoute.self) { route in
-                RemoteCatalog(route: route, sources: sources, scrollAnchor: catalogAnchors[route]) { anchor in
+                RemoteCatalog(route: route, sources: sources, path: $catalogPath, restoredDepth: $restoredCatalogDepth, returning: $catalogReturn,
+                              anchors: $catalogAnchors) { anchor in
                     guard isSelected, catalogPath.last == route, catalogAnchors[route] != anchor else { return }
                     catalogAnchors[route] = anchor
                     saveCatalogAnchors()
@@ -112,9 +123,17 @@ struct MobileSourceView: View {
             let anchors = savedCatalogAnchors ?? lastCatalogAnchors
             catalogAnchors = (try? JSONDecoder().decode([CatalogRoute: CatalogEntryAnchor].self, from: anchors)) ?? [:]
             section = .subscriptions
+            restoredCatalogDepth = path.count
             catalogPath = path
         }
-        .onChange(of: catalogPath) { _, path in
+        .onChange(of: catalogPath) { previous, path in
+            if previous.count > path.count && previous.starts(with: path) {
+                catalogReturn = CatalogReturn(parent: path.last, child: previous[path.count],
+                                              restoredFromCheckpoint: path.count < restoredCatalogDepth)
+                restoredCatalogDepth = min(restoredCatalogDepth, path.count)
+            } else {
+                catalogReturn = nil
+            }
             let checkpoint = path.isEmpty ? Data() : (try? JSONEncoder().encode(path)) ?? Data()
             savedCatalogPath = checkpoint
             if isSelected { lastCatalogPath = checkpoint }
@@ -235,36 +254,49 @@ struct MobileSourceView: View {
     }
 
     private var subscriptionsList: some View {
-        List {
-            Section("订阅") {
-                TextField("RSS 或 OPDS 地址", text: $address)
-                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .focused($isSubscriptionAddressFocused)
-                Button("添加书源") {
-                    let input = address
-                    loading = true
-                    Task {
-                        defer { loading = false }
-                        do {
-                            try await sources.subscribe(input)
-                            isSubscriptionAddressFocused = false
-                            address = ""
+        ScrollViewReader { scroll in
+            List {
+                Section("订阅") {
+                    TextField("RSS 或 OPDS 地址", text: $address)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .focused($isSubscriptionAddressFocused)
+                    Button("添加书源") {
+                        let input = address
+                        loading = true
+                        Task {
+                            defer { loading = false }
+                            do {
+                                try await sources.subscribe(input)
+                                isSubscriptionAddressFocused = false
+                                address = ""
+                            }
+                            catch { message = sourceErrorMessage(error) }
                         }
-                        catch { message = sourceErrorMessage(error) }
-                    }
-                }.disabled(loading || sources.refreshingCatalogs || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                ForEach(sources.catalogs) { saved in
-                    NavigationLink(saved.catalog.title, value: CatalogRoute.subscription(saved.id))
-                    .swipeActions {
-                        Button("刷新") { Task { await refreshCatalogs(saved.id) } }
-                            .tint(.blue)
-                            .disabled(loading || sources.refreshingCatalogs)
-                        Button("移除", role: .destructive) { subscriptionToRemove = saved }
-                    }
-                    .contextMenu {
-                        Button("移除", systemImage: "trash", role: .destructive) { subscriptionToRemove = saved }
+                    }.disabled(loading || sources.refreshingCatalogs || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    ForEach(sources.catalogs) { saved in
+                        NavigationLink(saved.catalog.title, value: CatalogRoute.subscription(saved.id))
+                            .id(saved.id)
+                            .focused($subscriptionKeyboardFocus, equals: saved.id)
+                            .accessibilityFocused($subscriptionAccessibilityFocus, equals: saved.id)
+                            .swipeActions {
+                                Button("刷新") { Task { await refreshCatalogs(saved.id) } }
+                                    .tint(.blue)
+                                    .disabled(loading || sources.refreshingCatalogs)
+                                Button("移除", role: .destructive) { subscriptionToRemove = saved }
+                            }
+                            .contextMenu {
+                                Button("移除", systemImage: "trash", role: .destructive) { subscriptionToRemove = saved }
+                            }
                     }
                 }
+            }
+            .task(id: returningSubscription) { [target = returningSubscription] in
+                guard let target, sources.catalogs.contains(where: { $0.id == target }) else { return }
+                scroll.scrollTo(target)
+                await Task.yield()
+                guard !Task.isCancelled, returningSubscription == target else { return }
+                subscriptionKeyboardFocus = target
+                if UIAccessibility.isVoiceOverRunning { subscriptionAccessibilityFocus = target }
             }
         }
         .refreshable { await refreshCatalogs() }
@@ -424,27 +456,66 @@ struct MobileSourceView: View {
 enum CatalogRoute: Hashable, Codable {
     static let storageKey = "mobileLastCatalogPath"
 
+    enum Origin: Hashable, Codable {
+        case link(CatalogEntryAnchor)
+        case next
+    }
+
     case subscription(URL)
-    case remote(URL)
+    case remote(URL, origin: Origin? = nil)
 
     var url: URL {
         switch self {
-        case .subscription(let url), .remote(let url): url
+        case .subscription(let url), .remote(let url, _): url
         }
+    }
+
+    var origin: Origin? {
+        if case .remote(_, let origin) = self { return origin }
+        return nil
     }
 }
 
-private struct CatalogEntryAnchor: Codable, Equatable {
+private struct CatalogReturn {
+    let parent: CatalogRoute?
+    let child: CatalogRoute
+    let restoredFromCheckpoint: Bool
+}
+
+struct CatalogEntryAnchor: Codable, Hashable {
+    private struct LinkAnchor: Codable, Hashable {
+        let id: UUID
+        let url: URL
+        let title: String
+
+        init(_ link: CatalogLink) {
+            id = link.id
+            url = link.url
+            title = link.title
+        }
+    }
+
     let title: String
     let firstLink: URL?
+    private let link: LinkAnchor?
 
-    init(_ entry: CatalogEntry) {
+    init(_ entry: CatalogEntry, link: CatalogLink? = nil) {
         title = entry.title
         firstLink = entry.links.first?.url
+        self.link = link.map(LinkAnchor.init)
     }
 
     func rowID(in catalog: BookCatalog) -> UUID? {
         let sameTitle = catalog.entries.filter { $0.title == title }
+        if let link {
+            let candidates = sameTitle.flatMap { entry in
+                entry.links.filter { $0.url == link.url && $0.title == link.title }
+                    .map { (firstLink: entry.links.first?.url, id: $0.id) }
+            }
+            if let exact = candidates.first(where: { $0.id == link.id }) { return exact.id }
+            let matches = candidates.filter { $0.firstLink == firstLink }
+            return matches.count == 1 ? matches.first?.id : (candidates.count == 1 ? candidates.first?.id : nil)
+        }
         let matches = sameTitle.filter { $0.links.first?.url == firstLink }
         let entry = matches.count == 1 ? matches.first : (sameTitle.count == 1 ? sameTitle.first : nil)
         return entry.map { $0.links.first?.id ?? $0.id }
@@ -452,58 +523,183 @@ private struct CatalogEntryAnchor: Codable, Equatable {
 }
 
 private struct CatalogContents: View {
+    private enum RowID: Hashable {
+        case heading(UUID)
+        case entry(UUID)
+        case next
+    }
+
+    private enum CatalogRow: Identifiable {
+        case heading(CatalogEntry)
+        case empty(CatalogEntry)
+        case link(CatalogEntry, CatalogLink)
+        case next(URL)
+
+        var id: RowID {
+            switch self {
+            case .heading(let entry): .heading(entry.id)
+            case .empty(let entry): .entry(entry.id)
+            case .link(_, let link): .entry(link.id)
+            case .next: .next
+            }
+        }
+    }
+
     @AppStorage("downloadOnlyNoncellular") private var noncellularOnly = false
     let catalog: BookCatalog
     let sources: MobileSources
-    let scrollAnchor: CatalogEntryAnchor?
+    let returnOrigin: CatalogRoute.Origin?
+    let restoreViewport: Bool
     let saveAnchor: (CatalogEntryAnchor) -> Void
-    @State private var didRestore = false
+    @State private var scrollRow: RowID?
+    @State private var visibleRows: Set<RowID> = []
+    @FocusState private var keyboardFocus: RowID?
+    @AccessibilityFocusState(for: .voiceOver) private var accessibilityFocus: RowID?
+
+    init(catalog: BookCatalog, sources: MobileSources, scrollAnchor: CatalogEntryAnchor?,
+         initialOrigin: CatalogRoute.Origin?, returnOrigin: CatalogRoute.Origin?, restoreViewport: Bool,
+         saveAnchor: @escaping (CatalogEntryAnchor) -> Void) {
+        self.catalog = catalog
+        self.sources = sources
+        self.returnOrigin = returnOrigin
+        self.restoreViewport = restoreViewport
+        self.saveAnchor = saveAnchor
+        _scrollRow = State(initialValue: Self.row(for: initialOrigin, in: catalog) ?? scrollAnchor?.rowID(in: catalog).map(RowID.entry))
+    }
+
+    private static func row(for origin: CatalogRoute.Origin?, in catalog: BookCatalog) -> RowID? {
+        switch origin {
+        case .link(let anchor): anchor.rowID(in: catalog).map(RowID.entry)
+        case .next: catalog.next == nil ? nil : .next
+        case nil: nil
+        }
+    }
+
+    private var returnRow: RowID? { Self.row(for: returnOrigin, in: catalog) }
+
+    private var rows: [CatalogRow] {
+        var rows = catalog.entries.flatMap { entry -> [CatalogRow] in
+            if entry.links.isEmpty { return [.heading(entry), .empty(entry)] }
+            return [.heading(entry)] + entry.links.map { .link(entry, $0) }
+        }
+        if let next = catalog.next { rows.append(.next(next)) }
+        return rows
+    }
 
     var body: some View {
         GeometryReader { viewport in
             ScrollViewReader { scroll in
-                List {
-                    ForEach(catalog.entries) { entry in
-                        Section(entry.title) {
-                            if entry.links.isEmpty {
-                                anchorRow(Text("无可用链接").foregroundStyle(.secondary), entry: entry,
-                                          id: entry.id, midpoint: viewport.size.height / 2)
-                            }
-                            ForEach(entry.links) { link in
-                                anchorRow(linkRow(link), entry: entry, id: link.id, midpoint: viewport.size.height / 2)
-                            }
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(rows) { row in
+                            catalogRow(row, viewportHeight: viewport.size.height).id(row.id)
                         }
                     }
-                    if let next = catalog.next {
-                        NavigationLink("下一页", value: CatalogRoute.remote(next))
-                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, 20).padding(.bottom, 16)
                 }
-                .task {
-                    guard !didRestore else { return }
-                    if let row = scrollAnchor?.rowID(in: catalog) {
-                        scroll.scrollTo(row, anchor: .center)
+                .scrollPosition(id: $scrollRow, anchor: .center)
+                .onChange(of: returnRow, initial: true) {
+                    guard let returnRow else { return }
+                    if visibleRows.contains(returnRow) { restoreFocus(returnRow) }
+                    else if restoreViewport {
+                        if scrollRow == returnRow { scroll.scrollTo(returnRow, anchor: .center) }
+                        else { scrollRow = returnRow }
                     }
-                    didRestore = true
                 }
             }
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(catalog.title)
     }
 
-    private func anchorRow<Row: View>(_ row: Row, entry: CatalogEntry, id: UUID, midpoint: CGFloat) -> some View {
-        row.id(id).onGeometryChange(for: Bool.self) { proxy in
-            let frame = proxy.frame(in: .scrollView(axis: .vertical))
-            return frame.minY <= midpoint && frame.maxY > midpoint
-        } action: { atCenter in
-            if didRestore && atCenter { saveAnchor(CatalogEntryAnchor(entry)) }
+    @ViewBuilder private func catalogRow(_ row: CatalogRow, viewportHeight: CGFloat) -> some View {
+        switch row {
+        case .heading(let entry):
+            Text(entry.title)
+                .font(.footnote).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 6)
+        case .empty(let entry):
+            anchorRow(catalogRowLabel(Text("无可用链接").foregroundStyle(.secondary)),
+                      anchor: CatalogEntryAnchor(entry), id: row.id, viewportHeight: viewportHeight)
+        case .link(let entry, let link):
+            let anchor = CatalogEntryAnchor(entry, link: link)
+            anchorRow(linkRow(link, origin: anchor), anchor: anchor, id: row.id, viewportHeight: viewportHeight)
+        case .next(let url):
+            anchorRow(NavigationLink(value: CatalogRoute.remote(url, origin: .next)) {
+                catalogRowLabel(Text("下一页"), symbol: "chevron.forward")
+            }.buttonStyle(.plain).focused($keyboardFocus, equals: .next)
+                .accessibilityFocused($accessibilityFocus, equals: .next),
+                      anchor: nil, id: row.id, viewportHeight: viewportHeight)
         }
     }
 
-    @ViewBuilder private func linkRow(_ link: CatalogLink) -> some View {
+    private struct RowVisibility: Equatable {
+        let fullyVisible: Bool
+        let atCenter: Bool
+    }
+
+    private func anchorRow<Row: View>(_ row: Row, anchor: CatalogEntryAnchor?, id: RowID, viewportHeight: CGFloat) -> some View {
+        row.onGeometryChange(for: RowVisibility.self) { proxy in
+            let frame = proxy.frame(in: .scrollView(axis: .vertical))
+            let midpoint = viewportHeight / 2
+            return RowVisibility(fullyVisible: frame.minY >= 0 && frame.maxY <= viewportHeight,
+                                 atCenter: frame.minY <= midpoint && frame.maxY > midpoint)
+        } action: { visibility in
+            if visibility.fullyVisible {
+                if visibleRows.insert(id).inserted, returnRow == id { restoreFocus(id) }
+            } else {
+                visibleRows.remove(id)
+            }
+            if visibility.atCenter, let anchor {
+                saveAnchor(anchor)
+            }
+        }
+        .onDisappear {
+            visibleRows.remove(id)
+        }
+    }
+
+    private func restoreFocus(_ row: RowID) {
+        keyboardFocus = row
+        if UIAccessibility.isVoiceOverRunning { accessibilityFocus = row }
+    }
+
+    private func catalogRowLabel(_ text: Text, symbol: String? = nil) -> some View {
+        HStack(spacing: 8) {
+            text.frame(maxWidth: .infinity, alignment: .leading)
+            if let symbol {
+                Image(systemName: symbol).font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .overlay(alignment: .bottom) {
+            Divider().padding(.leading, 16)
+        }
+    }
+
+    @ViewBuilder private func linkRow(_ link: CatalogLink, origin: CatalogEntryAnchor) -> some View {
+        let title = Text(linkTitle(link))
         switch link.action {
-        case .catalog: NavigationLink(linkTitle(link), value: CatalogRoute.remote(link.url))
-        case .web: Link(destination: link.url) { Text(linkTitle(link)) }
-        case .download: Button(linkTitle(link)) { sources.enqueue(link, allowCellular: !noncellularOnly) }
+        case .catalog:
+            NavigationLink(value: CatalogRoute.remote(link.url, origin: .link(origin))) {
+                catalogRowLabel(title, symbol: "chevron.forward")
+            }
+            .buttonStyle(.plain)
+            .focused($keyboardFocus, equals: .entry(link.id))
+            .accessibilityFocused($accessibilityFocus, equals: .entry(link.id))
+        case .web:
+            Link(destination: link.url) {
+                catalogRowLabel(title)
+            }
+        case .download:
+            Button { sources.enqueue(link, allowCellular: !noncellularOnly) } label: {
+                catalogRowLabel(title)
+            }
         }
     }
 
@@ -522,7 +718,10 @@ private struct CatalogContents: View {
 private struct RemoteCatalog: View {
     let route: CatalogRoute
     @ObservedObject var sources: MobileSources
-    let scrollAnchor: CatalogEntryAnchor?
+    @Binding var path: [CatalogRoute]
+    @Binding var restoredDepth: Int
+    @Binding var returning: CatalogReturn?
+    @Binding var anchors: [CatalogRoute: CatalogEntryAnchor]
     let saveAnchor: (CatalogEntryAnchor) -> Void
 
     private var url: URL { route.url }
@@ -543,10 +742,19 @@ private struct RemoteCatalog: View {
         loading || (isSubscription && sources.refreshingCatalogs)
     }
 
+    private var initialOrigin: CatalogRoute.Origin? {
+        if let returning, returning.parent == route, returning.restoredFromCheckpoint { return returning.child.origin }
+        guard let index = path.lastIndex(of: route), index + 1 < restoredDepth, path.indices.contains(index + 1) else { return nil }
+        return path[index + 1].origin
+    }
+
     var body: some View {
         Group {
             if let catalog {
-                CatalogContents(catalog: catalog, sources: sources, scrollAnchor: scrollAnchor, saveAnchor: saveAnchor)
+                let activeReturn = returning?.parent == route ? returning : nil
+                CatalogContents(catalog: catalog, sources: sources, scrollAnchor: anchors[route], initialOrigin: initialOrigin,
+                                returnOrigin: activeReturn?.child.origin, restoreViewport: activeReturn?.restoredFromCheckpoint == true,
+                                saveAnchor: saveAnchor)
                     .refreshable { await load(reload: true) }
             } else if loading || failure == nil {
                 ProgressView("正在加载")

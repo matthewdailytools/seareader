@@ -3738,6 +3738,14 @@ Android 15 Pixel 6 Google APIs 隔离模拟器另外安装同一发布 APK 的�
 
 通用清理回收约 201 MiB 的过期 Android 候选，保留当前候选、回退候选 `0ef11b2de9a6-d524dbbc1a28` 和已固定的日文竖排复现包。
 
+<a id="apple-opds-parent-return"></a>
+
+### SRC-01 iPhone 与 iPad 的 OPDS 父目录恢复（2026-12-11）
+
+在真实本地 HTTP OPDS 目录的同一条目中提供多条入口。iPhone 16 Pro 的 iOS 18.1 旧 Release `07ff006a…` 能在冷启动恢复第 31 卷子目录。点返回后父目录显示靠前条目，第 31 卷入口不在可见区。修订版保存实际入口标识，冷启动后从子目录返回时直接定位该行。普通返回保留父目录已滚到的位置。
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 模拟器均通过实际滚动与点按。普通返回前后第 31 卷入口中心分别保持 y=600.00 pt 和 y=1100.50 pt。冷启动返回时两端分别位于 y=584.67 pt 和 y=751.00 pt，无需再次滚动即可点开同一子目录。两端的 `/catalog`、四次 `/child/31` 和 `/next` 均收到 HTTP 200，返回「下一页」入口和原订阅也通过。两端 Release 可执行文件 SHA-256 均为 `80ca6402ba902e59065a9730c82ec11ffe0437eef7c7768d7a99d2ad0e4da40d`，整轮退出码为 0。触控模拟器的原生焦点探针未取得键盘焦点，外接键盘与 VoiceOver 待实测。复跑用 `python3 -B native/tests/verify_apple_catalog_return.py`。临时工程、目录样本、报告及隔离模拟器均已清理。
+
 <a id="android-opds-focus-cold"></a>
 
 ### FMT-01／FMT-02 Android OPDS 修订版 APK 的系统文件导入和冷启动（2026-12-10）
