@@ -4025,9 +4025,11 @@ iPhone 英文界面和 iPad 日文界面分别通过 TXT、EPUB 的实际选字�
 
 <a id="apple-rich-footnote-26-4"></a>
 
-### FMT-02c iOS 26.4 的 EPUB 脚注复验（2026-12-11）
+### FMT-02c iOS／iPadOS 26.4 的 EPUB 脚注复验（2026-12-11）
 
 从 `b61b733a` 构建 iOS 模拟器 Release，安装的可执行文件 SHA-256 为 `10452e27c8d8b7611de9cafb51b3b5405b3c50da4f458a2dcdcf9de8cf28688b`。iPhone 16 Pro 26.4 隔离模拟器核对两份 EPUB 样书的入库字节，从实际横排、日文竖排和固定版链接打开原生脚注。三次均读回预期正文，剪贴板纯文本与预期 UTF-8 字节一致，关闭后页位及返回状态保持，**3／3**。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --rich-footnote-only`。
+
+iPadOS 26.4 在 iPad（A16）隔离模拟器使用 `b61b733a` 的另一份 Release 构建，可执行文件 SHA-256 为 `16fe65b14f0e3789deaaeaa2979089a24125c28a9ad057bbdde2310448b73440`。两份样书哈希一致，实际打开横排、日文竖排和固定版脚注后，剪贴板原文逐字节匹配，关闭保持原位及返回状态，**3／3**。iPad Pro 11 英寸 M4 首轮停在 XCTest 启动，独立复跑停在 Core Location 数据迁移。切换 iPad（A16）执行同一验收，并在该轮隔离副本关闭 XCTest 附加诊断，退出码为 0。所有本轮独立设备、样书、截图和构建已随退出清理。
 
 <a id="android-folio-cold-aab16k-dec11"></a>
 
