@@ -3988,3 +3988,9 @@ Release APK `ee5ade61d3e14c728448fdd77578d4d66ec455ff062c289420aec8aac49316fb` �
 用 `python3 -B native/android/check.py --package-release` 构建合并两项修订的 Release。APK SHA-256 为 `7f5b35f2d44238efaaee8a55caafeca4fd99aafcd654628e474cb3f2a10e540f`，AAB 为 `497a023eec7d1e85c81d4d1655cdc6684d56b4110fca3cb1d052c6556a6c52df`。发布前补齐正文节点查询的显式 API 34 判断，保留最低 API 26。Release lint、清单哈希、两个归档完整性及 APK 16 KB ZIP 对齐均通过。初次 lint 失败的暂存目录已经清理。
 
 独立清理保留本候选及已验证回退候选 `5543b898a514-7a9866a77e8e`，移除已被替代且未固定的 `52758433e171-bfc30a60d0fc`，约 202 MiB。复查已无可清理的过期暂存目录或 Android 候选。
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 安装 `7f5b35f2d442…` APK 的测试签名副本。两端的横排原生链接及竖排、固定版页面的实际触摸链接各通过 **3／3**。在原生文本面板核对五种样式和原有纯文本复制。横排通过关闭与系统返回，竖排关闭后链接位置一致，固定版关闭后原书页、倍率和视口位置一致。普通书内链接仍能跳到精确段落并返回原位。用 `python3 -B native/tests/verify_android_multilingual.py --epub-footnote-styles-only --apk <未签名 APK>` 复跑。
+
+Android 15 Pixel 6 随后用同一安装包通过六语种 TXT／EPUB **12／12**。五项旧编码检查通过，繁体 Big5 TXT 换码往返保持原文偏移 1712。日文竖排核对注音和直排数字，阿拉伯文核对 RTL 混排及阿拉伯、波斯数字跳页。两种语言均通过旋转后的查找及返回原位。
+
+同一个 `7f5b35f2d442…` APK 在 Android 15 Pixel Tablet 上复验实际系统分屏。目录停靠和关闭目录的两个往返均通过 **4／4** 次焦点恢复。TalkBack 保持绑定，宽度 2560 → 1270 → 2560 px，原书第 23 页及原文偏移 0 保持。另一次停靠分屏触发自动重载并恢复正文焦点，回到全宽的首个早期采样仍在重载。随后独立完整复测通过。首次从书库开书仍可能在正文画出后没有真实 Chromium 文字节点。本轮一次冷开预检手动刷新才能建立初始正文焦点。分屏往返期间没有手动聚焦，冷开异常单独跟踪。

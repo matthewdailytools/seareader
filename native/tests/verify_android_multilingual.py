@@ -1627,7 +1627,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    kindlegen_port=None, epub_system_exchange_only=False, catalog_assets=None, wifi_policy=False,
                    image_ocr_files_only=False, translation_only=False, talkback_theme_only=False,
                    talkback_text_focus_only=False, talkback_shelf_actions_only=False,
-                   shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False,
+                   shelf_layout_assets=None, shelf_evidence=None, epub_link_accessibility_only=False, epub_footnote_styles_only=False,
                    localized_preview_only=False, shelf_favorite_viewport=False,
                    cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False,
                    catalog_return_focus_only=False,
@@ -1836,6 +1836,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "epub_link_accessibility_only", "true")
                 if "PASS: accessibility opened an EPUB footnote and jumped to the linked text with return history" not in output:
                     raise RuntimeError(f"{key} did not complete the accessible EPUB link regression")
+                return
+            if epub_footnote_styles_only:
+                output = instrument(adb, "-e", "epub_footnote_styles_only", "true")
+                if "PASS: native EPUB footnotes retained inline styles, plain clipboard text and three reader positions" not in output:
+                    raise RuntimeError(f"{key} did not verify styled EPUB footnotes")
                 return
             if localized_preview_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "localized-preview")
@@ -2129,6 +2134,8 @@ def main():
                        help="Verify TalkBack focus and activation on the list book action buttons at 200%% text size")
     modes.add_argument("--epub-link-accessibility-only", action="store_true",
                        help="Verify accessible EPUB footnotes, links, return history, and rendered highlights")
+    modes.add_argument("--epub-footnote-styles-only", action="store_true",
+                       help="Verify native EPUB footnote styles, plain clipboard text and horizontal, vertical, and fixed reader positions")
     modes.add_argument("--localized-preview-only", action="store_true",
                        help="Verify recovery and localized alerts for a missing downloaded preview")
     modes.add_argument("--shelf-layout-only", action="store_true",
@@ -2208,6 +2215,8 @@ def main():
         selection = ["tablet"]
     if args.pending_reader_back_only and args.device == "both":
         selection = ["api26", "phone"]
+    if args.epub_footnote_styles_only and args.device == "api26":
+        parser.error("--epub-footnote-styles-only needs Android 14 or 15 window inspection")
 
     for device in selection:
         package = system_image_package(device)
@@ -2235,7 +2244,8 @@ def main():
         study_assets = None
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
                 or args.reader_bookmark_controls_only
-                or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.pdf_outline_position_only
+                or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.epub_footnote_styles_only
+                or args.pdf_outline_position_only
                 or args.authored_epub_direction_only or args.epub_illustration_viewer_only):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
             run(sys.executable, "-B", str(generator), "--native-root", str(work / "native"))
@@ -2311,6 +2321,7 @@ def main():
                            shelf_evidence=args.shelf_evidence_dir,
                            shelf_favorite_viewport=args.shelf_favorite_viewport_only,
                            epub_link_accessibility_only=args.epub_link_accessibility_only,
+                           epub_footnote_styles_only=args.epub_footnote_styles_only,
                            localized_preview_only=args.localized_preview_only,
                            cold_failure_evidence=args.cold_failure_evidence_dir,
                            pending_reader_back_only=args.pending_reader_back_only,

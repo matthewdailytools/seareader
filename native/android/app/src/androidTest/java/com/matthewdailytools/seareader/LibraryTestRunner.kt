@@ -25,9 +25,11 @@ import android.provider.MediaStore
 import android.text.Selection
 import android.text.Spannable
 import android.text.Spanned
+import android.text.SpannedString
 import android.text.TextPaint
 import android.text.style.BackgroundColorSpan
 import android.text.style.ClickableSpan
+import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import android.view.View
@@ -46,6 +48,7 @@ import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inspector.WindowInspector
 import com.tom_roush.pdfbox.cos.COSArray
 import com.tom_roush.pdfbox.cos.COSInteger
 import com.tom_roush.pdfbox.cos.COSName
@@ -90,6 +93,7 @@ class LibraryTestRunner : Instrumentation() {
     private var requireFolioKeyboard = false
     private var readingGuideOnly = false
     private var epubLinkAccessibilityOnly = false
+    private var epubFootnoteStylesOnly = false
     private var homeResumeCardsOnly = false
     private var libraryFormatOnly = false
     private var captureHomeResumeCards = false
@@ -144,6 +148,7 @@ class LibraryTestRunner : Instrumentation() {
         readingDisplayOnly = arguments?.getString("reading_display_only") == "true"
         epubDefaultOnly = arguments?.getString("epub_default_only") == "true"
         epubLinkAccessibilityOnly = arguments?.getString("epub_link_accessibility_only") == "true"
+        epubFootnoteStylesOnly = arguments?.getString("epub_footnote_styles_only") == "true"
         fixedPageAccessibilityOnly = arguments?.getString("fixed_page_accessibility_only") == "true"
         fixedPublicationAccessibilityOnly = arguments?.getString("fixed_publication_accessibility_only") == "true"
         fixedAuthoredSpreadsOnly = arguments?.getString("fixed_authored_spreads_only") == "true"
@@ -338,7 +343,7 @@ class LibraryTestRunner : Instrumentation() {
             })
             return
         }
-        if (epubDefaultOnly || readingDisplayOnly || readingGuideOnly || epubLinkAccessibilityOnly || fixedPageAccessibilityOnly || fixedPublicationAccessibilityOnly || fixedAuthoredSpreadsOnly ||
+        if (epubDefaultOnly || readingDisplayOnly || readingGuideOnly || epubLinkAccessibilityOnly || epubFootnoteStylesOnly || fixedPageAccessibilityOnly || fixedPublicationAccessibilityOnly || fixedAuthoredSpreadsOnly ||
             libraryDropOnly) {
             val result = runCatching {
                 if (libraryDropOnly) {
@@ -355,6 +360,10 @@ class LibraryTestRunner : Instrumentation() {
                 } else if (readingGuideOnly) {
                     verifyReadingGuideControls()
                     "PASS: native reading guide range actions, keyboard controls and 48 dp target"
+                } else if (epubFootnoteStylesOnly) {
+                    verifyStyledEpubFootnotes()
+                    verifyAccessibleEpubLinks()
+                    "PASS: native EPUB footnotes retained inline styles, plain clipboard text and three reader positions; ordinary links retained return history"
                 } else if (epubLinkAccessibilityOnly) {
                     verifyAccessibleEpubLinks()
                     verifyStyledEpubLinkHighlight()
@@ -2532,6 +2541,151 @@ class LibraryTestRunner : Instrumentation() {
     private fun openAccessibleEpubSpan(activity: Activity, span: ClickableSpan) {
         check(span.javaClass.name == "android.text.style.AccessibilityClickableSpan")
         span.onClick(activity.findViewById<View>(android.R.id.content))
+    }
+
+    private fun verifyStyledEpubFootnotes() {
+        check(Build.VERSION.SDK_INT >= 29)
+        val linkLabel = "Styled note reference"
+        val expected = "PlainBefore StrongHarbor and SlantedTide, UnderlinedReef, StruckMarker, BoldItalicBeacon.\nPlainAfter."
+        fun verifyPanel(activity: Activity, folio: Int) {
+            waitForAccessibilityNode("PlainBefore") { it.isVisibleToUser && it.text?.toString() == expected }
+            clickAccessibilityNode(activity.getString(R.string.epub_footnote_copy))
+            waitForAccessibilityNode(activity.getString(R.string.epub_footnote_copied)) { it.isVisibleToUser }
+            var panel: Result<SpannedString>? = null
+            runOnMainSync {
+                panel = runCatching {
+                    val matches = ArrayList<View>()
+                    WindowInspector.getGlobalWindowViews().forEach { it.findViewsWithText(matches, "PlainBefore", View.FIND_VIEWS_WITH_TEXT) }
+                    val body = matches.filterIsInstance<TextView>().single { it.isShown && it.text.toString() == expected }
+                    check(body.isTextSelectable)
+                    val copied = activity.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)
+                    check(copied?.text?.toString() == expected && copied.htmlText == null) { "Footnote clipboard changed plain source: $copied" }
+                    val styled = checkNotNull(body.text as? Spanned) { "The native footnote body had no style spans" }
+                    SpannedString(styled)
+                }
+            }
+            val styled = checkNotNull(panel).getOrThrow()
+            fun styles(word: String): Int {
+                val start = styled.indexOf(word)
+                val end = start + word.length
+                return styled.getSpans(start, end, StyleSpan::class.java)
+                    .filter { styled.getSpanStart(it) <= start && styled.getSpanEnd(it) >= end }
+                    .fold(0) { flags, span -> flags or span.style }
+            }
+            check(styles("StrongHarbor") == Typeface.BOLD) { "StrongHarbor lost its native bold style" }
+            check(styles("SlantedTide") == Typeface.ITALIC)
+            check(styles("BoldItalicBeacon") == Typeface.BOLD_ITALIC)
+            check(styles("PlainBefore") == Typeface.NORMAL && styles("PlainAfter") == Typeface.NORMAL)
+            val underline = styled.getSpans(0, styled.length, UnderlineSpan::class.java).single()
+            check(styled.subSequence(styled.getSpanStart(underline), styled.getSpanEnd(underline)).toString() == "UnderlinedReef")
+            val strike = styled.getSpans(0, styled.length, StrikethroughSpan::class.java).single()
+            check(styled.subSequence(styled.getSpanStart(strike), styled.getSpanEnd(strike)).toString() == "StruckMarker")
+            clickAccessibilityNode(activity.getString(R.string.close))
+            multilingualFolio(activity, folio, after = "closing a styled EPUB footnote")
+        }
+
+        fun verticalLinkPosition(activity: Activity): PointF {
+            val readyForPageTurn = Class.forName("${MainActivity::class.java.name}\$VerticalPublicationWebView")
+                .getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
+            val script = """(() => {
+                if (!document.body || getComputedStyle(document.body).writingMode !== 'vertical-rl'
+                    || !document.body.textContent.includes('脚注のあとの本文。')) return null;
+                const link = Array.from(document.links).find(a => a.textContent === ${JSONObject.quote(linkLabel)});
+                const area = link && Array.from(link.getClientRects()).find(r => r.width > 0 && r.height > 0
+                    && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight);
+                return area ? [(Math.max(0, area.left) + Math.min(innerWidth, area.right)) / 2,
+                    (Math.max(0, area.top) + Math.min(innerHeight, area.bottom)) / 2, innerWidth] : null;
+            })()""".trimIndent()
+            repeat(10) {
+                val web = waitForReaderView(activity, "ready vertical footnote source", attempts = 300) { view ->
+                    (view as? android.webkit.WebView)?.takeIf { it.url?.contains("/vertical-screen/") == true &&
+                        activity.hasWindowFocus() && readyForPageTurn.invoke(it) == true }
+                }
+                val result = java.util.concurrent.atomic.AtomicReference<String?>()
+                val rendered = CountDownLatch(1)
+                runOnMainSync {
+                    web.evaluateJavascript(script) { result.set(it); rendered.countDown() }
+                }
+                if (!rendered.await(5, TimeUnit.SECONDS)) return@repeat
+                val value = result.get()
+                if (value != null && value != "null") {
+                    val geometry = JSONArray(value)
+                    val screen = IntArray(2)
+                    var width = 0
+                    runOnMainSync { web.getLocationOnScreen(screen); width = web.width }
+                    val scale = width / geometry.getDouble(2)
+                    return PointF((screen[0] + geometry.getDouble(0) * scale).toFloat(),
+                        (screen[1] + geometry.getDouble(1) * scale).toFloat())
+                }
+                SystemClock.sleep(100)
+            }
+            error("Styled footnote link was missing from the displayed vertical source")
+        }
+
+        fun tapLink(position: PointF) {
+            val time = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(time, SystemClock.uptimeMillis(), action,
+                    position.x, position.y, 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { check(uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+            }
+        }
+
+        withResumedTestBook("Styled Footnote QA.epub", uniqueEpubFixture("mobile-rich-footnote.epub"), "OFF",
+            ReaderLayout.SINGLE) { activity ->
+            multilingualFolio(activity, 1)
+            activateVisibleEpubLink(activity, linkLabel)
+            verifyPanel(activity, 1)
+            activateVisibleEpubLink(activity, linkLabel)
+            waitForAccessibilityNode("PlainBefore") { it.isVisibleToUser }
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            multilingualFolio(activity, 1)
+            waitForAccessibilityNode("Horizontal source marker.") { it.isVisibleToUser }
+
+            clickMultilingualControl(activity, R.string.next_page)
+            multilingualFolio(activity, 2)
+            val position = verticalLinkPosition(activity)
+            tapLink(position)
+            verifyPanel(activity, 2)
+            check(verticalLinkPosition(activity) == position) { "Closing the footnote moved the vertical source" }
+        }
+
+        val fixedAsset = uniqueEpubFixture("mobile-rich-footnote-fixed.epub") { name, bytes ->
+            if (name != "EPUB/chapter-1.xhtml") bytes else {
+                // Keep a known touch target in the 480×640 fixture while leaving the actual fixed viewer script-disabled.
+                val source = bytes.toString(Charsets.UTF_8)
+                val anchor = "<a epub:type=\"noteref\" href=\"notes.xhtml#styled-note\">"
+                check(anchor in source)
+                source.replace(anchor, anchor.dropLast(1) +
+                    " style=\"position:absolute;display:block;left:48px;top:160px;width:384px;height:160px\">")
+                    .toByteArray(Charsets.UTF_8)
+            }
+        }
+        data class FixedViewport(val page: Int, val source: String, val bounds: Rect, val center: PointF, val scale: Float)
+
+        withResumedTestBook("Styled Fixed Footnote QA.epub", fixedAsset, "OFF", ReaderLayout.SINGLE) { activity ->
+            multilingualFolio(activity, 1)
+            fun viewport() = waitForReaderView(activity, "fixed footnote viewport", attempts = 300) { view ->
+                val web = view as? android.webkit.WebView ?: return@waitForReaderView null
+                val source = web.url?.takeIf { it.endsWith("/chapter-1.xhtml") } ?: return@waitForReaderView null
+                val page = web.parent as? FixedPublicationView ?: return@waitForReaderView null
+                val bounds = Rect()
+                val center = page.captureCenter() ?: return@waitForReaderView null
+                if (!activity.hasWindowFocus() || web.settings.javaScriptEnabled || web.progress != 100 ||
+                    !web.getGlobalVisibleRect(bounds) || bounds.width() != web.width || bounds.height() != web.height) {
+                    return@waitForReaderView null
+                }
+                val screen = IntArray(2).also(web::getLocationOnScreen)
+                bounds.offsetTo(screen[0], screen[1])
+                FixedViewport(page.originalPage, source, bounds, center, web.scaleX)
+            }
+            val original = viewport()
+            check(original.scale == 1f)
+            tapLink(PointF(original.bounds.exactCenterX(), original.bounds.top + original.bounds.height() * (240f / 640f)))
+            verifyPanel(activity, 1)
+            check(viewport() == original) { "Closing the footnote moved the fixed source" }
+        }
     }
 
     private fun verifyStyledEpubLinkHighlight() {
@@ -8703,7 +8857,7 @@ class LibraryTestRunner : Instrumentation() {
             val offset = checkNotNull(match.offset)
             check(offset == book.text(chapter).indexOf("The precise ledger target.") && offset > 0)
             check(links.first().targetOffset == offset)
-            check(links.last().note == "Original footnote text from outside the reading order.")
+            check(links.last().note?.toString() == "Original footnote text from outside the reading order.")
             check((0 until book.pageCount).none { book.text(it).contains('\u2060') })
         }
     }
@@ -8744,7 +8898,7 @@ class LibraryTestRunner : Instrumentation() {
             val offset = checkNotNull(match.offset)
             check(offset > 0 && book.text(match.page).substring(offset).startsWith("The precise ledger target."))
             check(links.first().target == match.page && links.first().targetOffset == offset)
-            check(links.last().note == "Original footnote text from outside the reading order.")
+            check(links.last().note?.toString() == "Original footnote text from outside the reading order.")
             val view = verticalPublicationHTML(page, book.writing(0), spans, links, book.illustrations(0),
                 { "/book/image.png" }, "#000000", "#ffffff", "#ffdaa6", "serif", 21, 7, 25, false)
             check("writing-mode:vertical-rl" in view && "<ruby><span data-source=\"" in view && "潮汐</span><rt>ちょうせき</rt></ruby>" in view)
