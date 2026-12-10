@@ -75,12 +75,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-selection-note-retry) · [Android 构建与校验](#android-reflowable-note-retry)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reflowable-annotation-styles) · [Android 构建与校验](#android-reflowable-note-retry)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `5f3cbc73287b` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `93b6adbbfa0a` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `010bc6332e1e` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `682f27b38ca8` |
 | Android 直接安装候选 | `release/android/06aa0842434b-8ce0837b8314/SeaReader-Android-unsigned.apk` | `06aa0842434b` |
 | Android 分发候选 | `release/android/06aa0842434b-8ce0837b8314/SeaReader-Android-unsigned.aab` | `8ce0837b8314` |
 
@@ -3439,6 +3439,20 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器各测试 TXT �
 修订版 Release 可执行文件 `8e30c8a31622d183093dcbd557c795bba268d3d75ce283f36190ebab8695d39a` 在同两种设备通过 **4／4**。写入失败时，原编辑器显示本地化错误，保留编辑中的完整草稿。书库原索引中的笔记和标注 UUID、章节、偏移、引文保持一致。移除阻断后，在同一表单直接重试并保存，终止应用再启动仍可从原高亮读回新笔记。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --selection-note-retry-only` 复跑。四台隔离模拟器、样书、报告与构建目录均已清理。
 
 `native/ios/build-ios.sh` 用同一源码发布未签名设备候选。IPA SHA-256 为 `5f3cbc73287bad587480da241fc847d9b7a6d407484760e6be8901f815624538`，应用 ZIP 为 `93b6adbbfa0a3c7a06042699342820a3a434eaddd065c5ceea59f28b7e1cbbb4`。主应用和分享扩展均为 arm64、最低 iOS 18.0，两包中的 18 个应用文件逐字节一致。10 种文档类型及三套本地化通过检查，临时发布目录已清理。
+
+<a id="apple-reflowable-annotation-styles"></a>
+
+### RD-04 iPhone 与 iPad 的 TXT／流式 EPUB 标注样式（2026-12-10）
+
+用 Windows v1 结构构造 TXT 和竖排 EPUB 各四条标注。旧版在 iOS 18.1 的 iPhone 16 Pro 上漏掉 **6／8** 条，只能往返两条琥珀色标注。修订版在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器各往返 **8／8** 条，核对琥珀、薄荷绿、淡紫和下划线，以及原章节、UTF-16 偏移、引文和笔记。重复导入维持原数量，导入旧交换文件时保留已在本机改过的样式和笔记。跨移动页面 TXT 标注和按章节唯一引文定位 EPUB 的回归通过。
+
+两端在原生长按选字菜单实测样式表。TXT 点选薄荷绿，EPUB 点选下划线，共 **4／4** 组核对标注列表、冷启动读回、删除和再次冷启动。该轮 Release 模拟器可执行文件 SHA-256 为 `4571e9add8072267ce38521797d37a08b52a7f5d995a2f7907e647296f525e09`。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --highlights-only` 复跑。
+
+iOS 18.1 的 WebKit 绘制专项发现竖排下划线的 CSS 简写没有生效。拆开线型和颜色声明后，最终源码在两端的 UIKit 富文本和 WebKit 实测中通过四种样式的明暗纸色绘制。竖中横局部标记保持原文范围。用 `native/ios/check.sh` 指定 18.1 模拟器并选择 `SeaReaderTests/MobileLayoutTests/testTextHighlightStylesPaintInUIKitAndVerticalWebKit` 复跑绘制，选择 `SeaReaderTests/MobileExchangeTests/testDesktopTextHighlightStylesRoundTripAcrossTXTAndEPUB` 复跑交换。
+
+最终源码两端各通过五项原生专项。iPhone 的旧竖排选区用例曾等待 WebKit 就绪超时，独立复跑通过。临时报告、构建、样书和隔离模拟器均已清理。
+
+用 `native/ios/build-ios.sh` 发布同一修订的未签名设备候选。IPA SHA-256 为 `010bc6332e1ee4c0bcaaacc9a07ebc150c5bb235102826772a7209e60f688c07`，应用 ZIP 为 `682f27b38ca8626e6ca2587c856816e55d551058527ee595e6f99b5e44eba2c8`。两包 18 个应用文件逐字节一致，主应用和分享扩展均为 arm64、最低 iOS 18.0，10 种文档类型和三套本地化通过检查。
 
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 

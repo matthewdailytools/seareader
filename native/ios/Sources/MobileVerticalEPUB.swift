@@ -49,7 +49,7 @@ struct MobileVerticalEPUB {
     let chapter: ReaderChapter
     let page: MobilePage
     let links: [MobileInlineLink]
-    let marks: [NSRange]
+    let marks: [MobileTextMarkSpan]
     let fontSize: Double
     let typography: MobileTypography
     let night: Bool
@@ -96,10 +96,12 @@ struct MobileVerticalEPUB {
             return visible.length == 0 ? nil : ReaderEmphasis(range: visible, style: item.style)
         }
         let linkRanges = links.map { NSRange(location: start + $0.range.location, length: $0.range.length) }
-        let markRanges = marks.map { NSRange(location: start + $0.location, length: $0.length) }
+        let markRanges = marks.map {
+            MobileTextMarkSpan(range: NSRange(location: start + $0.range.location, length: $0.range.length), style: $0.style)
+        }
         let sourceMatch = searchRange.map { NSRange(location: start + $0.location, length: $0.length) }
         var points: Set<Int> = [start, end]
-        for range in ruby.map(\.range) + upright + emphasis.map(\.range) + linkRanges + markRanges + [sourceMatch].compactMap({ $0 }) {
+        for range in ruby.map(\.range) + upright + emphasis.map(\.range) + linkRanges + markRanges.map(\.range) + [sourceMatch].compactMap({ $0 }) {
             points.insert(range.location)
             points.insert(NSMaxRange(range))
         }
@@ -141,11 +143,14 @@ struct MobileVerticalEPUB {
                 let text = Self.escape(source.substring(with: NSRange(offset..<next)))
                     .replacingOccurrences(of: "\r", with: "&#13;")
                 let combinesUpright = group == nil && upright.contains { NSLocationInRange(offset, $0) }
+                let styles = markRanges.lazy.filter { NSLocationInRange(offset, $0.range) }.map(\.style)
+                let paint = styles.last { $0 != .underline }.map { $0 == .amber ? "mark" : "mark-\($0.rawValue)" }
                 let classes = [
                     combinesUpright ? "upright" : "",
                     emphasis.contains { $0.style == .bold && NSLocationInRange(offset, $0.range) } ? "bold" : "",
                     emphasis.contains { $0.style == .italic && NSLocationInRange(offset, $0.range) } ? "italic" : "",
-                    markRanges.contains { NSLocationInRange(offset, $0) } ? "mark" : "",
+                    paint ?? "",
+                    styles.contains(.underline) ? "mark-underline" : "",
                     sourceMatch.map { NSLocationInRange(offset, $0) } == true ? "search" : ""
                 ].filter { !$0.isEmpty }.joined(separator: " ")
                 // WebKit exposes a combined run as an object replacement character without a text label.
@@ -180,6 +185,7 @@ struct MobileVerticalEPUB {
             ? "html { writing-mode:\(writing); overflow-y:hidden; overflow-x:auto; height:100%; }"
             : "html, body { writing-mode:horizontal-tb; overflow:hidden; margin:0; height:100%; }"
         let pageContent = viewport == nil ? content : "<main class=\"vertical-sheet\">\(content)</main>"
+        func color(_ style: MobileAnnotationStyle) -> String { String(format: "#%06x", style.textColor(night: night)) }
         return """
         <!doctype html><html><head><meta charset="utf-8">
         <meta name="viewport" content="width=\(width), initial-scale=1, shrink-to-fit=no">
@@ -200,7 +206,10 @@ struct MobileVerticalEPUB {
         .bold { font-weight:700; }
         .italic { font-style:italic; }
         \(viewport == nil ? "" : "ruby { white-space:nowrap; }")
-        .mark { background:\(night ? "#63481f" : "#ffe394"); }
+        .mark { background:\(color(.amber)); }
+        .mark-mint { background:\(color(.mint)); }
+        .mark-lavender { background:\(color(.lavender)); }
+        .mark-underline { text-decoration-line:underline; text-decoration-color:\(color(.underline)); }
         .search { background:\(night ? "#565946" : "#d0e2d8"); text-decoration:underline; }
         rt { user-select:none; }
         a { color:\(linkCSSColor); text-decoration:underline; }

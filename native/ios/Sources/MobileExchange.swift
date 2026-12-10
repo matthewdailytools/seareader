@@ -412,7 +412,7 @@ enum MobileExchange {
             for row in notes {
                 if row.highlight == "none", row.quotation.isEmpty, let anchor = resolve(row.position) {
                     if marks[anchor]?.isEmpty != false { marks[anchor] = row.note }
-                } else if let pdf, let style = MobilePDFMarkStyle(rawValue: row.highlight),
+                } else if let pdf, let style = MobileAnnotationStyle(rawValue: row.highlight),
                           !row.quotation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                           let target = WindowsExchangeAnchor.resolve(row.position, document: document, pdf: pdf),
                           let bounds = target.bounds, !bounds.isEmpty {
@@ -577,7 +577,7 @@ enum MobileExchange {
                 }
                 data.annotations.append(.init(id: Int64(data.annotations.count) + 1, bookId: book.id, position: raw,
                                               quotation: highlight.quote, note: highlight.note ?? "",
-                                              updatedAt: timestamp, highlight: "amber"))
+                                              updatedAt: timestamp, highlight: (highlight.style ?? .amber).rawValue))
             }
             if let marks = book.pdfHighlights, !marks.isEmpty {
                 let pdf = source?.makePDFDocument()
@@ -617,7 +617,7 @@ enum MobileExchange {
     }
 
     private static func resolveHighlight(_ row: WindowsReadingData.Annotation, document: ReaderDocument) -> MobileTextHighlight? {
-        guard row.highlight == "amber", !row.quotation.isEmpty else { return nil }
+        guard let style = MobileAnnotationStyle(rawValue: row.highlight), !row.quotation.isEmpty else { return nil }
         if document.format == .epub {
             struct Anchor: Decodable {
                 let chapter: Int
@@ -641,6 +641,7 @@ enum MobileExchange {
             guard var highlight = MobileTextHighlight(page: entry, selection: range, text: text),
                   highlight.offset == range.location, highlight.quote.utf16.elementsEqual(row.quotation.utf16) else { return nil }
             highlight.note = row.note.isEmpty ? nil : row.note
+            highlight.style = style == .amber ? nil : style
             return highlight
         }
         guard document.format == .txt,
@@ -659,6 +660,7 @@ enum MobileExchange {
               var mark = MobileTextHighlight(page: entry, selection: NSRange(location: offset, length: length), text: text),
               mark.offset == offset, mark.quote.utf16.elementsEqual(row.quotation.utf16) else { return nil }
         mark.note = row.note.isEmpty ? nil : row.note
+        mark.style = style == .amber ? nil : style
         return mark
     }
 

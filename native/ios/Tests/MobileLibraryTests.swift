@@ -746,14 +746,15 @@ final class MobileLibraryTests: XCTestCase {
         for preset in MobileTypographyPreset.allCases {
             let view = ReaderSelectableText(text: blockText, fontSize: 20,
                                             typography: preset.defaults, ink: .black, linkColor: .blue,
-                                            highlightColor: .yellow, highlights: [highlight], links: [blockLink],
+                                            highlights: [.init(range: highlight)], links: [blockLink],
                                             onLink: { _ in }, onHighlight: nil, onTranslate: { _ in },
                                             emphasis: chapter.emphasis.compactMap { $0.relative(to: blockRange) })
             let content = view.attributedContent()
             let offset = selection.location
             let font = try XCTUnwrap(content.attribute(.font, at: offset, effectiveRange: nil) as? UIFont)
             XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains([.traitBold, .traitItalic]))
-            XCTAssertEqual(content.attribute(.backgroundColor, at: offset, effectiveRange: nil) as? UIColor, .yellow)
+            XCTAssertEqual(content.attribute(.backgroundColor, at: offset, effectiveRange: nil) as? UIColor,
+                           UIColor(red: 1, green: 227.0 / 255, blue: 148.0 / 255, alpha: 1))
             XCTAssertNotNil(content.attribute(.link, at: offset, effectiveRange: nil))
         }
         XCTAssertEqual(document.contents.count, 2)
@@ -853,7 +854,7 @@ final class MobileLibraryTests: XCTestCase {
                 for preset in MobileTypographyPreset.allCases {
                     let view = ReaderSelectableText(text: body.substring(with: range), fontSize: 20,
                                                     typography: preset.defaults, ink: .black, linkColor: .blue,
-                                                    highlightColor: .yellow, highlights: [], links: [],
+                                                    highlights: [], links: [],
                                                     onLink: { _ in }, onHighlight: nil, onTranslate: { _ in },
                                                     emphasis: visible)
                     let attributed = view.attributedContent()

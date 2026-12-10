@@ -233,7 +233,7 @@ final class MobileExchangeTests: XCTestCase {
         } else {
             exportDirectory = nil
         }
-        for style in MobilePDFMarkStyle.allCases {
+        for style in MobileAnnotationStyle.allCases {
             edited.style = style
             library.update(book.id) { $0.pdfHighlights = [edited] }
             let package = try MobileExchange.makeExport(books: library.books, directory: directory)
@@ -679,6 +679,76 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(exported.omitted, 0)
         XCTAssertEqual(row.quotation, quote)
         XCTAssertEqual(row.note, "One note across pages")
+    }
+
+    func testDesktopTextHighlightStylesRoundTripAcrossTXTAndEPUB() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let text = scratch.appendingPathComponent("Styled harbor notes.txt")
+        try Data("Harbor lanterns mark the eastern channel. Fog blankets the pier.\n".utf8).write(to: text)
+        let epub = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("Fixtures/mobile-vertical.epub")
+        let directory = scratch.appendingPathComponent("library")
+        let library = MobileLibrary(directory: directory)
+        let styles = ["amber", "mint", "lavender", "underline"]
+        var annotations: [WindowsReadingData.Annotation] = []
+        var anchors: [String: [String: ReadingPosition]] = [:]
+        let words = try NSRegularExpression(pattern: #"[A-Za-z]{4,}"#)
+        for (file, chapter) in [(text, 0), (epub, 1)] {
+            let book = try await library.importFile(file)
+            let document = try DocumentLoader.load(url: library.url(for: book))
+            let body = document.chapters[chapter].text as NSString
+            let uniqueQuotes = words.matches(in: body as String, range: NSRange(0..<body.length)).filter { match in
+                let quote = body.substring(with: match.range)
+                return body.range(of: quote, options: .literal).location == match.range.location &&
+                    body.range(of: quote, options: .literal,
+                               range: NSRange((match.range.location + 1)..<body.length)).location == NSNotFound
+            }
+            XCTAssertGreaterThanOrEqual(uniqueQuotes.count, styles.count)
+            for (style, quote) in zip(styles, uniqueQuotes) {
+                let anchor = ReadingPosition(chapter: chapter, offset: quote.range.location)
+                let quotation = body.substring(with: quote.range)
+                let raw = try XCTUnwrap(WindowsExchangeAnchor.encode(anchor, document: document, format: book.format,
+                                                                      pdf: nil, quote: quotation))
+                anchors[book.id, default: [:]][quotation] = anchor
+                annotations.append(.init(id: Int64(annotations.count) + 1, bookId: book.id, position: raw,
+                                         quotation: quotation, note: "Desktop \(style) note", updatedAt: 0,
+                                         highlight: style))
+            }
+        }
+
+        var data = try WindowsReadingData.decode(MobileExchange.makeExport(books: library.books, directory: directory).data)
+        data.annotations = annotations
+        let plan = try MobileExchange.prepare(WindowsReadingData.decode(data.encoded()), books: library.books, directory: directory)
+        XCTAssertEqual(plan.unmapped, 0, "Apple lost desktop text highlight styles during import")
+        try library.applyExchange(plan.changes)
+        try library.applyExchange(plan.changes)
+        let reopened = MobileLibrary(directory: directory)
+        for book in reopened.books {
+            let marks = try XCTUnwrap(book.highlights)
+            XCTAssertEqual(marks.count, styles.count)
+            for mark in marks {
+                XCTAssertEqual(ReadingPosition(chapter: mark.chapter, offset: mark.offset), anchors[book.id]?[mark.quote])
+            }
+        }
+        let output = try MobileExchange.makeExport(books: reopened.books, directory: directory)
+        XCTAssertEqual(output.omitted, 0)
+        let exported = try WindowsReadingData.decode(output.data).annotations
+        XCTAssertEqual(exported.count, annotations.count)
+        for expected in annotations {
+            let row = try XCTUnwrap(exported.first { $0.bookId == expected.bookId && $0.quotation == expected.quotation })
+            XCTAssertEqual(row.note, expected.note)
+            XCTAssertEqual(row.highlight, expected.highlight)
+        }
+        let book = try XCTUnwrap(reopened.books.first { $0.format == .txt })
+        let mark = try XCTUnwrap(book.highlights?.first { $0.style == .mint })
+        try reopened.editTextHighlight(bookID: book.id, markID: mark.id, note: "Local note", style: .underline)
+        try reopened.applyExchange(plan.changes)
+        var local = mark
+        local.note = "Local note"
+        local.style = .underline
+        XCTAssertEqual(MobileLibrary(directory: directory).books.first { $0.id == book.id }?.highlights?.first { $0.id == mark.id }, local)
     }
 
     func testValidatedDesktopExchangeMapsPDFAndTextAndKeepsLocalChanges() async throws {

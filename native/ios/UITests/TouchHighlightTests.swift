@@ -3,20 +3,21 @@ import XCTest
 
 final class TouchHighlightTests: XCTestCase {
     func testTXTSelectionPersistsAndDeletes() {
-        verifySelection(title: "en", format: "TXT")
+        verifySelection(title: "en", format: "TXT", englishStyle: "Mint", japaneseStyle: "ミントグリーン")
     }
 
     func testEPUBSelectionPersistsAndDeletes() {
-        verifySelection(title: "Harbor Reading Log", format: "EPUB")
+        verifySelection(title: "Harbor Reading Log", format: "EPUB", englishStyle: "Underline", japaneseStyle: "下線")
     }
 
-    private func verifySelection(title: String, format: String) {
+    private func verifySelection(title: String, format: String, englishStyle: String, japaneseStyle: String) {
         continueAfterFailure = false
         let japanese = UIDevice.current.userInterfaceIdiom == .pad
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", japanese ? "(ja)" : "(en)", "-resumeOnLaunch", "NO",
                                "-mobileReaderLayout", "单页"]
         let word = "Chapter"
+        let style = japanese ? japaneseStyle : englishStyle
 
         func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
             XCTAssertTrue(element.waitForExistence(timeout: 10), app.debugDescription, file: file, line: line)
@@ -56,14 +57,21 @@ final class TouchHighlightTests: XCTestCase {
             forward.tap()
         }
         tap(highlight)
+        let availableStyles = japanese ? ["アンバー", "ミントグリーン", "ラベンダー", "下線"] : ["Amber", "Mint", "Lavender", "Underline"]
+        for choice in availableStyles {
+            XCTAssertTrue(app.buttons[choice].firstMatch.waitForExistence(timeout: 8), "Missing native style \(choice)")
+        }
+        tap(app.buttons[style].firstMatch)
 
         openAnnotations()
         let quote = app.buttons[word].firstMatch
         XCTAssertTrue(quote.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(quote.value as? String, style)
         app.terminate()
         openBook()
         openAnnotations()
         XCTAssertTrue(quote.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(quote.value as? String, style)
         quote.swipeLeft(velocity: .slow)
         tap(app.buttons[japanese ? "削除" : "Delete"].firstMatch)
         XCTAssertTrue(quote.waitForNonExistence(timeout: 10), app.debugDescription)
@@ -71,6 +79,6 @@ final class TouchHighlightTests: XCTestCase {
         openBook()
         openAnnotations()
         XCTAssertFalse(quote.exists, app.debugDescription)
-        print("APPLE_MULTILINGUAL_HIGHLIGHT_PASS \(format) locale=\(japanese ? "ja" : "en") selected, saved, reopened, deleted, reopened")
+        print("APPLE_MULTILINGUAL_HIGHLIGHT_PASS \(format) locale=\(japanese ? "ja" : "en") style=\(englishStyle) selected, saved, reopened, deleted, reopened")
     }
 }

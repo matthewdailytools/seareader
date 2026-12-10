@@ -24,6 +24,7 @@ struct MobileTextHighlight: Codable, Hashable, Identifiable {
     var offset: Int
     var quote: String
     var note: String? = nil
+    var style: MobileAnnotationStyle? = nil
 
     init?(page: MobilePage, selection: NSRange, text: String) {
         let source = text as NSString
@@ -50,9 +51,18 @@ struct MobileTextHighlight: Codable, Hashable, Identifiable {
         return source.substring(with: range) == cited.substring(with: NSRange(location: quoteStart, length: length))
             ? range : nil
     }
+
+    func span(in page: MobilePage, text: String) -> MobileTextMarkSpan? {
+        range(in: page, text: text).map { MobileTextMarkSpan(range: $0, style: style ?? .amber) }
+    }
 }
 
-enum MobilePDFMarkStyle: String, Codable, CaseIterable {
+struct MobileTextMarkSpan: Equatable {
+    let range: NSRange
+    var style: MobileAnnotationStyle = .amber
+}
+
+enum MobileAnnotationStyle: String, Codable, CaseIterable {
     case amber, mint, lavender, underline
 
     var title: String {
@@ -65,6 +75,15 @@ enum MobilePDFMarkStyle: String, Codable, CaseIterable {
     }
 
     var icon: String { self == .underline ? "underline" : "highlighter" }
+
+    func textColor(night: Bool) -> Int {
+        switch self {
+        case .amber: return night ? 0x63481f : 0xffe394
+        case .mint: return night ? 0x245747 : 0xc8efdc
+        case .lavender: return night ? 0x50406d : 0xe8ddf8
+        case .underline: return night ? 0x87d9bb : 0x23705c
+        }
+    }
 }
 
 struct MobilePDFHighlight: Codable, Hashable, Identifiable {
@@ -90,7 +109,7 @@ struct MobilePDFHighlight: Codable, Hashable, Identifiable {
     let quote: String
     let regions: [Region]
     var note: String? = nil
-    var style: MobilePDFMarkStyle? = nil
+    var style: MobileAnnotationStyle? = nil
 
     func matches(_ mark: Self) -> Bool {
         guard page == mark.page, quote == mark.quote, regions.count == mark.regions.count else { return false }
@@ -676,7 +695,7 @@ final class MobileLibrary: ObservableObject {
         if changed { update(id) { $0.highlights = highlights } }
     }
 
-    func editPDFHighlight(bookID: String, markID: UUID, note: String, style: MobilePDFMarkStyle) throws {
+    func editPDFHighlight(bookID: String, markID: UUID, note: String, style: MobileAnnotationStyle) throws {
         guard let bookIndex = books.firstIndex(where: { $0.id == bookID }),
               let markIndex = books[bookIndex].pdfHighlights?.firstIndex(where: { $0.id == markID }) else {
             throw CocoaError(.fileNoSuchFile)
@@ -687,7 +706,7 @@ final class MobileLibrary: ObservableObject {
         try save(updated)
     }
 
-    func editTextHighlightNote(bookID: String, markID: UUID, note: String) throws {
+    func editTextHighlight(bookID: String, markID: UUID, note: String, style: MobileAnnotationStyle) throws {
         guard let bookIndex = books.firstIndex(where: { $0.id == bookID }),
               let markIndex = books[bookIndex].highlights?.firstIndex(where: { $0.id == markID }) else {
             throw CocoaError(.fileNoSuchFile)
@@ -695,6 +714,25 @@ final class MobileLibrary: ObservableObject {
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         var updated = books
         updated[bookIndex].highlights?[markIndex].note = trimmed.isEmpty ? nil : trimmed
+        updated[bookIndex].highlights?[markIndex].style = style == .amber ? nil : style
+        if updated != books { try save(updated) }
+    }
+
+    func saveTextHighlight(_ selection: MobileTextHighlight, style: MobileAnnotationStyle, bookID: String) throws {
+        guard let bookIndex = books.firstIndex(where: { $0.id == bookID }) else { throw CocoaError(.fileNoSuchFile) }
+        var marks = books[bookIndex].highlights ?? []
+        let storedStyle = style == .amber ? nil : style
+        if let index = marks.firstIndex(where: {
+            $0.chapter == selection.chapter && $0.offset == selection.offset && $0.quote.utf16.elementsEqual(selection.quote.utf16)
+        }) {
+            marks[index].style = storedStyle
+        } else {
+            var mark = selection
+            mark.style = storedStyle
+            marks.append(mark)
+        }
+        var updated = books
+        updated[bookIndex].highlights = marks
         if updated != books { try save(updated) }
     }
 

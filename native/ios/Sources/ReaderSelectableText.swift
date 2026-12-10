@@ -405,8 +405,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     let typography: MobileTypography
     let ink: UIColor
     let linkColor: UIColor
-    let highlightColor: UIColor
-    let highlights: [NSRange]
+    let highlights: [MobileTextMarkSpan]
     let links: [MobileInlineLink]
     let onLink: (MobileInlineLink.Destination) -> Void
     let onHighlight: ((NSRange) -> Void)?
@@ -416,6 +415,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     var searchRange: NSRange? = nil
     var paragraphDirections: [ReaderParagraphDirectionSpan] = []
     var allowsSelection = true
+    var night = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -455,9 +455,20 @@ struct ReaderSelectableText: UIViewRepresentable {
         let attributed = typography.attributedBody(text, fontSize: fontSize, emphasis: emphasis,
                                                   directions: paragraphDirections)
         attributed.addAttribute(.foregroundColor, value: ink, range: NSRange(0..<attributed.length))
-        for range in highlights where range.location >= 0 && range.location <= attributed.length &&
-            range.length > 0 && range.length <= attributed.length - range.location {
-            attributed.addAttribute(.backgroundColor, value: highlightColor, range: range)
+        for mark in highlights {
+            let range = mark.range
+            guard range.location >= 0, range.location <= attributed.length, range.length > 0,
+                  range.length <= attributed.length - range.location else { continue }
+            let rgb = mark.style.textColor(night: night)
+            let color = UIColor(red: CGFloat((rgb >> 16) & 255) / 255,
+                                green: CGFloat((rgb >> 8) & 255) / 255,
+                                blue: CGFloat(rgb & 255) / 255, alpha: 1)
+            if mark.style == .underline {
+                attributed.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: color],
+                                         range: range)
+            } else {
+                attributed.addAttribute(.backgroundColor, value: color, range: range)
+            }
         }
         if let searchRange, searchRange.location >= 0, searchRange.length > 0,
            NSMaxRange(searchRange) <= attributed.length {

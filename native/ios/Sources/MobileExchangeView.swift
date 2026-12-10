@@ -435,11 +435,13 @@ struct MobileGlossary: View {
 struct MobileTextNoteEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var note: String
+    @State private var style: MobileAnnotationStyle
     @State private var saveFailed = false
-    let save: (String) throws -> Void
+    let save: (String, MobileAnnotationStyle) throws -> Void
 
-    init(note: String, save: @escaping (String) throws -> Void) {
+    init(note: String, style: MobileAnnotationStyle, save: @escaping (String, MobileAnnotationStyle) throws -> Void) {
         _note = State(initialValue: note)
+        _style = State(initialValue: style)
         self.save = save
     }
 
@@ -448,6 +450,11 @@ struct MobileTextNoteEditor: View {
             TextField("选区笔记", text: $note, axis: .vertical)
                 .lineLimit(4...12)
                 .accessibilityLabel("选区笔记")
+            Picker("标注样式", selection: $style) {
+                ForEach(MobileAnnotationStyle.allCases, id: \.self) { style in
+                    Text(LocalizedStringKey(style.title)).tag(style)
+                }
+            }
             if saveFailed {
                 Text("无法保存标注。").font(.footnote).foregroundStyle(.red)
             }
@@ -458,7 +465,7 @@ struct MobileTextNoteEditor: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存选区笔记") {
                     do {
-                        try save(note)
+                        try save(note, style)
                         dismiss()
                     } catch {
                         saveFailed = true

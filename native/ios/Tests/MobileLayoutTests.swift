@@ -226,7 +226,7 @@ final class MobileLayoutTests: XCTestCase {
                 let range = MobileTextPageLayout.renderedRange(page.range, in: source)
                 let selection = ReaderSelectableText(text: source.substring(with: range),
                     fontSize: layout.fontSize, typography: layout.typography, ink: .black, linkColor: .blue,
-                    highlightColor: .yellow, highlights: [], links: [], onLink: { _ in },
+                    highlights: [], links: [], onLink: { _ in },
                     onHighlight: nil, onTranslate: { _ in })
                 let view = ReaderSelectableText.ReaderTextView()
                 view.isScrollEnabled = false
@@ -273,7 +273,7 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertEqual(directions.relativeSpans(in: continuation), [.init(range: NSRange(0..<continuation.length), direction: .rightToLeft)])
         let appearance = MobileTypographyPreset.classic.defaults
         let body = ReaderSelectableText(text: text, fontSize: 21, typography: appearance, ink: .black,
-            linkColor: .blue, highlightColor: .yellow, highlights: [], links: [], onLink: { _ in },
+            linkColor: .blue, highlights: [], links: [], onLink: { _ in },
             onHighlight: nil, onTranslate: { _ in }, paragraphDirections: directions.relativeSpans(in: whole))
         let width: CGFloat = 315
         let view = ReaderSelectableText.ReaderTextView(frame: CGRect(x: 0, y: 0, width: width, height: 300), textContainer: nil)
@@ -307,7 +307,7 @@ final class MobileLayoutTests: XCTestCase {
         let whole = NSRange(0..<source.length)
         let appearance = MobileTypographyPreset.classic.defaults
         let reader = ReaderSelectableText(text: chapter.text, fontSize: 21, typography: appearance, ink: .black,
-            linkColor: .blue, highlightColor: .yellow, highlights: [], links: [], onLink: { _ in },
+            linkColor: .blue, highlights: [], links: [], onLink: { _ in },
             onHighlight: nil, onTranslate: { _ in }, paragraphDirections: directions.relativeSpans(in: whole))
         let width: CGFloat = 400
         let view = ReaderSelectableText.ReaderTextView(frame: CGRect(x: 0, y: 0, width: width, height: 650), textContainer: nil)
@@ -402,7 +402,7 @@ final class MobileLayoutTests: XCTestCase {
                     let range = MobileTextPageLayout.renderedRange(raw, in: body)
                     guard range.length > 0 else { continue }
                     let content = ReaderSelectableText(text: body.substring(with: range), fontSize: layout.fontSize,
-                        typography: layout.typography, ink: .black, linkColor: .blue, highlightColor: .yellow,
+                        typography: layout.typography, ink: .black, linkColor: .blue,
                         highlights: [], links: [], onLink: { _ in }, onHighlight: nil, onTranslate: { _ in },
                         emphasis: chapter.emphasis.compactMap { $0.relative(to: range) })
                     let view = ReaderSelectableText.ReaderTextView()
@@ -531,7 +531,7 @@ final class MobileLayoutTests: XCTestCase {
                                               night: false, linkColor: .blue, anchorOffset: range.location)
                 XCTAssertTrue(page.html.contains(markup))
                 let marked = MobileVerticalEPUB(chapter: chapter, page: pages.entries[index], links: [],
-                                                marks: [NSRange(location: 0, length: 1)], fontSize: 24,
+                                                marks: [.init(range: NSRange(location: 0, length: 1))], fontSize: 24,
                                                 typography: MobileTypographyPreset.classic.defaults, night: false,
                                                 linkColor: .blue, searchRange: NSRange(location: 1, length: 1))
                 XCTAssertTrue(marked.html.contains("class=\"mark\">"))
@@ -623,8 +623,8 @@ final class MobileLayoutTests: XCTestCase {
             let offset = chapter == 0 ? 0 : try XCTUnwrap(source.anchors["ledger entry"])
             let index = try XCTUnwrap(pages.index(chapter: chapter, offset: offset))
             let entry = pages.entries[index]
-            let marks = source.uprightRuns.first.map {
-                [NSRange(location: $0.location - entry.range.location, length: 1)]
+            let marks: [MobileTextMarkSpan] = source.uprightRuns.first.map {
+                [.init(range: NSRange(location: $0.location - entry.range.location, length: 1))]
             } ?? []
             let page = MobileVerticalEPUB(chapter: source, page: entry, links: pages.links(at: index, in: book),
                                           marks: marks, fontSize: 24, typography: MobileTypographyPreset.classic.defaults,
@@ -687,6 +687,95 @@ final class MobileLayoutTests: XCTestCase {
         }
     }
 
+    func testTextHighlightStylesPaintInUIKitAndVerticalWebKit() async throws {
+        let text = "Amber Mint Lavender Underline"
+        let styles = MobileAnnotationStyle.allCases
+        let typography = MobileTypographyPreset.classic.defaults
+        let paint: [[Int]] = [[0xffe394, 0xc8efdc, 0xe8ddf8, 0x23705c], [0x63481f, 0x245747, 0x50406d, 0x87d9bb]]
+        let horizontal = zip(styles, text.split(separator: " ")).map { style, word in
+            MobileTextMarkSpan(range: (text as NSString).range(of: String(word)), style: style)
+        }
+        func components(_ rgb: Int) -> [Int] { [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255] }
+        for (night, colors) in zip([false, true], paint) {
+            let textView = ReaderSelectableText(text: text, fontSize: 20, typography: typography,
+                ink: night ? .white : .black, linkColor: .systemBlue, highlights: horizontal, links: [],
+                onLink: { _ in }, onHighlight: nil, onTranslate: { _ in }, night: night)
+            let attributed = textView.attributedContent()
+            XCTAssertEqual(attributed.string, text)
+            for (mark, rgb) in zip(horizontal, colors) {
+                var range = NSRange()
+                let key: NSAttributedString.Key = mark.style == .underline ? .underlineColor : .backgroundColor
+                let expected = components(rgb).map { CGFloat($0) / 255 }
+                XCTAssertEqual(attributed.attribute(key, at: mark.range.location, effectiveRange: &range) as? UIColor,
+                               UIColor(red: expected[0], green: expected[1], blue: expected[2], alpha: 1))
+                XCTAssertEqual(range, mark.range)
+                if mark.style == .underline {
+                    XCTAssertEqual(attributed.attribute(.underlineStyle, at: mark.range.location, effectiveRange: nil) as? Int,
+                                   NSUnderlineStyle.single.rawValue)
+                    XCTAssertNil(attributed.attribute(.backgroundColor, at: mark.range.location, effectiveRange: nil))
+                }
+            }
+        }
+
+        let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures/mobile-vertical.epub")
+        let document = try DocumentLoader.load(url: url)
+        let chapter = document.chapters[0]
+        let source = chapter.text as NSString
+        let page = MobilePage(chapter: 0, range: NSRange(0..<source.length), title: "")
+        let digits = try XCTUnwrap(chapter.uprightRuns.first)
+        let ruby = try XCTUnwrap(chapter.ruby.first)
+        let offsets = [source.range(of: "Chapter"), NSRange(location: digits.location, length: 1),
+                       ruby.range, source.range(of: "Jump to the ledger entry")]
+        XCTAssertTrue(offsets.allSatisfy { $0.location != NSNotFound })
+        let spans = zip(styles, offsets).map { MobileTextMarkSpan(range: $1, style: $0) }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true }
+        func webView(in view: UIView) -> WKWebView? {
+            if let web = view as? WKWebView { return web }
+            return view.subviews.lazy.compactMap { webView(in: $0) }.first
+        }
+        for (night, colors) in zip([false, true], paint) {
+            let leaf = MobileVerticalEPUB(chapter: chapter, page: page, links: [], marks: spans,
+                fontSize: 24, typography: typography, night: night, linkColor: .systemBlue)
+            let host = UIHostingController(rootView: MobileVerticalEPUBView(document: document, page: leaf,
+                dataStore: .nonPersistent(), onLink: { _ in }).frame(width: 330, height: 500))
+            window.rootViewController = host
+            window.isHidden = false
+            var ready: WKWebView?
+            for _ in 0..<60 {
+                if let web = webView(in: host.view),
+                   (web.navigationDelegate as? MobileVerticalEPUBView.Coordinator)?.ready == true {
+                    ready = web
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            let web = try XCTUnwrap(ready)
+            let output = try await web.callAsyncJavaScript("""
+                const classes = ['mark', 'mark-mint', 'mark-lavender', 'mark-underline'];
+                const paint = classes.map((name, i) => {
+                    const span = document.querySelector('.' + name);
+                    const style = getComputedStyle(span);
+                    return span.dataset.source + ':' + (i === 3 ? style.textDecorationLine + ':' + style.textDecorationColor : style.backgroundColor);
+                });
+                const digits = document.querySelector('.upright-group');
+                const members = [...digits.querySelectorAll('[data-source]')];
+                return paint.concat([
+                  document.querySelector('ruby rt').textContent,
+                  digits.textContent,
+                  getComputedStyle(digits.querySelector('.upright-content')).writingMode,
+                  String(members.length === 2 && members[0].classList.contains('mark-mint') && !members[1].classList.contains('mark-mint'))
+                ]);
+                """, contentWorld: .defaultClient)
+            let expected = zip(offsets, colors).enumerated().map { index, pair in
+                let rgb = components(pair.1).map(String.init).joined(separator: ", ")
+                return "\(pair.0.location):\(index == 3 ? "underline:" : "")rgb(\(rgb))"
+            }
+            XCTAssertEqual(output as? [String], expected + [ruby.reading, "12", "horizontal-tb", "true"])
+        }
+    }
+
     func testVerticalEPUBSelectionReportsBaseTextAndRestoresSavedHighlight() async throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
             .appendingPathComponent("Fixtures/mobile-vertical.epub")
@@ -710,7 +799,7 @@ final class MobileLayoutTests: XCTestCase {
         }
 
         var selected: NSRange?
-        func launch(marks: [NSRange]) async throws -> WKWebView {
+        func launch(marks: [MobileTextMarkSpan]) async throws -> WKWebView {
             let page = MobileVerticalEPUB(chapter: document.chapters[entry.chapter], page: entry,
                 links: pages.links(at: 0, in: document), marks: marks, fontSize: 24,
                 typography: MobileTypographyPreset.classic.defaults, night: false, linkColor: .systemBlue)
@@ -757,7 +846,7 @@ final class MobileLayoutTests: XCTestCase {
 
         let saved = try XCTUnwrap(MobileLibrary(directory: directory).books.first?.highlights?.first)
         let restored = try XCTUnwrap(saved.range(in: entry, text: text))
-        let reopened = try await launch(marks: [restored])
+        let reopened = try await launch(marks: [.init(range: restored)])
         let marked = try await reopened.callAsyncJavaScript("""
             return Array.from(document.querySelectorAll('.mark'), span => span.textContent).join('');
             """, contentWorld: .defaultClient) as? String
@@ -1192,7 +1281,7 @@ final class MobileLayoutTests: XCTestCase {
             for (index, range) in ranges.enumerated() {
                 let text = pages.text(at: index, in: document)
                 let view = ReaderSelectableText(text: text, fontSize: 20, typography: MobileTypographyPreset.classic.defaults,
-                                                ink: .black, linkColor: .blue, highlightColor: .yellow, highlights: [], links: [],
+                                                ink: .black, linkColor: .blue, highlights: [], links: [],
                                                 onLink: { _ in }, onHighlight: nil, onTranslate: { _ in }, searchRange: range)
                 let attributes = view.attributedContent()
                 XCTAssertEqual(attributes.attribute(.underlineStyle, at: range.location, effectiveRange: nil) as? Int,

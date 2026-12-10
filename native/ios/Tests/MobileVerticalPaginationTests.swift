@@ -67,7 +67,8 @@ final class MobileVerticalPaginationTests: XCTestCase {
         let run = try XCTUnwrap(upright.first)
         let partial = NSRange(location: run.location + 1, length: 2)
         let link = MobileInlineLink(range: partial, destination: .location(ReadingPosition(chapter: 0, offset: 0)))
-        let cases: [(marks: [NSRange], links: [MobileInlineLink])] = [([], []), ([partial], []), ([partial], [link])]
+        let mark = MobileTextMarkSpan(range: partial)
+        let cases: [(marks: [MobileTextMarkSpan], links: [MobileInlineLink])] = [([], []), ([mark], []), ([mark], [link])]
         for test in cases {
             let leaf = MobileVerticalEPUB(chapter: chapter, page: page, links: test.links, marks: test.marks, fontSize: 21,
                                           typography: MobileTypographyPreset.classic.defaults, night: false,
