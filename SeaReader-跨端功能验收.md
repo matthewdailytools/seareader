@@ -3240,6 +3240,8 @@ iOS 26.4 iPhone 16 Pro 隔离模拟器的 Release 可执行文件 SHA-256 为 `7
 
 在同一台 Mac 上从当前源码 `f7749567` 隔离构建 arm64 Release，可执行文件 SHA-256 为 `be6a100fc4ed7eaaa7629ddf454c77960f59f1bdd2ab9b69ecbdbab7a672922e`。通过原生窗口复验六语种 **12／12**，繁体 Big5 TXT 读出首句并重开到第 13／13 页，日文竖排 EPUB 重开到第二章第 7／7 页，阿拉伯文 RTL TXT 与 EPUB 分别重开到第 13／13 页和第 8／8 页。`native/macos/Tests/Window/reader_window.py --case multilingual` 以 0 退出，隔离书库、构建和样书均随运行清理。本机已安装包保持原版本。
 
+清理修订 `049ec1fd` 复验 macOS 翻译打包。两种架构的实际依赖暂存、解包失败后的退出清理、跨 APFS 卷发布和同名目录保护通过。隔离的 `XDG_CACHE_HOME` 中，通用清理只回收属于当前检出的过龄临时目录。随后以原发布入口完成 Universal Release，两个架构的翻译工作进程、应用临时签名和 DMG 完整性均校验通过，DMG SHA-256 为 `4aea89d49611412140bd1185b11e6f3f798b9ce9872965ad61c7a90316ad18ed`。包装器以 0 退出，确认本轮包、解包与安装依赖的暂存目录均已清理。
+
 <a id="android-rtl-page-continuation"></a>
 
 ### FMT-01／FMT-02 Android 阿拉伯文跨页续段（2026-12-10）
