@@ -3494,6 +3494,12 @@ iPhone 18.1 的原生交换专项另验证 TXT 和 EPUB 带引文的 `highlight:
 
 同一源码的未签名 IPA SHA-256 为 `3f9050e7ff71fa86286768cad6e8fe851c62544d3cf271d9a0d9b196eb20594a`，应用 ZIP 为 `9a71de2a1701b74ff1dd612fbe7b34ea1796ae8059fce8fb04736a0d7752ff1a`。用 `native/ios/build-ios.sh` 构建，核对 18 个对应文件、arm64 设备构建、最低 iOS 18.0、10 种文档类型和三套本地化。
 
+### RD-04 macOS 原生书库的选区笔记交换对照（2026-12-10）
+
+用真实 macOS 原生书库接口验收 TXT 和横排 EPUB **2／2**。TXT 引文含 emoji，EPUB 使用第二章选区并将已有淡紫标注改为纯笔记。Windows v1 导出均为带引文的 `highlight: "none"`，保留笔记及 UTF-16 范围。干净书库重复导入共匹配两本，无法定位为零。每本仍只有一条原选区笔记，重新启动验证进程后，位置、引文和笔记一致。EPUB 清除高亮时保留原标注 ID。临时样书、书库和验证程序已清理。[macOS 原生书库实现](native/macos/Sources/LibraryStore.swift)
+
+移动端清除选区高亮及干净书库往返已按上文验证。把移动端重导出的同一选区导回已有该标注的 Windows 书库时，仍需实测去重。Windows 以原始位置字符串匹配标注，移动端可能重新序列化同一位置。[Windows 导入实现](native/SeaReader.Native/LibraryStore.Import.cs)
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。
