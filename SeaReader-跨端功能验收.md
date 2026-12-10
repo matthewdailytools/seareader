@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 当前源码 arm64 Release 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | [本机旧版与当前源码复验](#macos-present-source-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `92793ee9…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `affd3589…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前发布 AAB 在 Pixel 6 的 16 KB 环境通过十二份样书的系统文件导入及冷启动续读。Android 15 平板此前通过系统分屏 4／4。 | [当前 AAB 拆分安装与冷重开](#android-fixed-release-aab-16kb) · [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 固定版标注交换候选 AAB 在 Pixel 6 的 16 KB 环境通过十二份样书的系统文件导入及冷启动续读。Android 15 平板此前通过系统分屏 4／4。 | [AAB 拆分安装与冷重开](#android-fixed-release-aab-16kb) · [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 多语言回归 APK 通过 12／12 和 RTL 固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [冷启动复验](#android-vertical-accessibility-candidate) |
 
@@ -89,14 +89,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-epub-original-text-note) · [Android 构建与校验](#android-fixed-epub-windows-geometry)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-epub-original-text-note) · [Android 构建与校验](#android-fixed-epub-selection-note)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `546888257032` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `373c4b96ada0` |
-| Android 直接安装候选 | `release/android/2c9529d8d1c2-c4c40f58f57b/SeaReader-Android-unsigned.apk` | `2c9529d8d1c2` |
-| Android 分发候选 | `release/android/2c9529d8d1c2-c4c40f58f57b/SeaReader-Android-unsigned.aab` | `c4c40f58f57b` |
+| Android 直接安装候选 | `release/android/9f656a1c2fa8-1a7abfd9d5c8/SeaReader-Android-unsigned.apk` | `9f656a1c2fa8` |
+| Android 分发候选 | `release/android/9f656a1c2fa8-1a7abfd9d5c8/SeaReader-Android-unsigned.aab` | `1a7abfd9d5c8` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -4111,7 +4111,7 @@ Android 14 Pixel Tablet 后用当前固定版修订 APK `2c9529d8d1c26e8a5147930
 
 Android 导入固定版 EPUB 的 Windows v1 `page/rects` 标注，按原稿的归一化矩形绘制。可在标注或学习卡面板跳到原稿位置并原路返回，在原生编辑器修改笔记后重新导出。无高亮标注保持无填色，作者链接接收原有触摸。互换流程另修复固定版 EPUB 续读记录遗漏，按从 1 开始的物理页码导入和导出，并保留原有 EPUB 章节位置的读取。
 
-Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装同一 Release APK `2c9529d8d1c26e8a5147930232a16b0304ef259c75a244e07e492cdc7f336b51`。使用 Windows v1 格式的两份矩形笔记，重导两次后仍为两条，超出书页范围的第三条被拒绝。两端均实际核对薄荷绿像素、无高亮区域的原纸色、点按与笔记重叠的书内链接、跳转后返回、编辑及物理第 2 页续读位置和矩形导出再读。初次平板点击发生在 WebView 完成绘制前，等待原文链接出现后完整复验通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --fixed-epub-geometry-note-only`。Android 从固定版原生选区新建笔记另待实现，macOS 当前固定版笔记仍用本地文本锚。
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装同一 Release APK `2c9529d8d1c26e8a5147930232a16b0304ef259c75a244e07e492cdc7f336b51`。使用 Windows v1 格式的两份矩形笔记，重导两次后仍为两条，超出书页范围的第三条被拒绝。两端均实际核对薄荷绿像素、无高亮区域的原纸色、点按与笔记重叠的书内链接、跳转后返回、编辑及物理第 2 页续读位置和矩形导出再读。初次平板点击发生在 WebView 完成绘制前，等待原文链接出现后完整复验通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --fixed-epub-geometry-note-only`。Android 从固定版原生选区新建笔记见[后续专项](#android-fixed-epub-selection-note)。macOS 当前固定版笔记使用本地文本锚。
 
 `python3 -B native/android/check.py --package-release` 发布的 APK 与两端实际测试的 APK 字节一致。AAB SHA-256 为 `c4c40f58f57bd59f9cd6f6462eb42ac2303e57f198e71078959c43e62e1421c3`。两包通过清单和归档完整性校验，Release lint、APK 16 KB ZIP 对齐、最低 API 26／目标 API 35 均通过。保留 `aa5532484ebd-5359c74ca72e` 供回退，清理约 213 MiB 的过期候选，按发布规则复查无剩余可清理候选。测试及打包临时目录均已清理。
 
@@ -4139,3 +4139,15 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 隔离模拟器安装同一 Relea
 | 阿拉伯语 | 18／18 | 14／14 |
 
 使用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <AAB> --bundletool <可执行文件>` 复跑。整轮退出码为 0，临时镜像、模拟器、分包、测试签名与样书已清理。
+
+<a id="android-fixed-epub-selection-note"></a>
+
+### RD-04 Android 固定版 EPUB 长按选字、原稿笔记与书内片段（2026-12-11）
+
+固定 XHTML 原稿用原生长按进入选字，选择「添加笔记」时读取真实 DOM 文字矩形，按物理页归一化后保存。作者的同页链接可以在 WebView 内滚动，更新后的绘制和点按会计入这个偏移及外层缩放。已有笔记可从原文字形或系统命名无障碍动作打开。默认只保存笔记，启用高亮后沿用同一物理范围。
+
+旧发布 APK 在实际长按后没有「添加笔记」。修订 APK `9f656a1c2fa8209e2fee57e289b25ddfe65a28c94d88472b70829f28740f2e17` 在三台 Release 模拟器共通过六个独立进程。Android 15 Pixel 6 为 `2848`／`3858`，Android 14 Pixel Tablet 为 `2193`／`2756`，Android 8 Pixel 2 为 `3988`／`4494`。点击作者片段后分别观测到约 124.57、138、139 个 CSS 像素的页内滚动，真实选区仍保存到原稿第二次出现的词。三端均核对在原页打开笔记、冷启动重开、排除同词另一处、原稿薄荷色像素、230% 重选仍编辑同一条笔记、Windows v1 矩形导出及书内链接跳转返回。原 EPUB 的 SHA-256 保持一致。
+
+Android 8 的 Chromium WebView 58.0.3029.125 实际拒绝夹具在原书里写入的脚本和点击事件。新版 Android 的相同视觉标记也保持不变。旧 WebView 会把紧邻的绝对定位文本节点连起来选词，夹具补充明确词界，并用同一真实选区的范围检查覆盖文字首尾。复跑用 `python3 -B native/tests/verify_android_multilingual.py --fixed-epub-selection-note-only`。独立 SVG 单页选字及实体屏幕读屏待另验。
+
+发布目录 `release/android/9f656a1c2fa8-1a7abfd9d5c8` 内 APK 与上述实测输入一致，AAB SHA-256 为 `1a7abfd9d5c8dac454e7226d0897b0a17daa3e738359819405a349c5688be805`。Release lint、归档和清单校验及 APK 的 16 KB ZIP 对齐均通过，最低 API 26、目标 API 35。

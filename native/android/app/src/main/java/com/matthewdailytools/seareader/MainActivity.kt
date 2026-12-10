@@ -1024,7 +1024,8 @@ class MainActivity : Activity() {
                 }
                 if (view is VerticalPublicationWebView || view is InlineEpubArtworkButton &&
                     view.hitsArtwork(event.rawX, event.rawY) || view is FixedPageView &&
-                    view.hitsSavedAnnotation(event.rawX, event.rawY)) return view
+                    view.hitsSavedAnnotation(event.rawX, event.rawY) || view is FixedPublicationView &&
+                    (view.selectionActive || view.hitsSavedAnnotation(event.rawX, event.rawY))) return view
                 if (view is ViewGroup) {
                     for (index in view.childCount - 1 downTo 0) {
                         readerInteractiveLeaf(view.getChildAt(index))?.let { return it }
@@ -1040,11 +1041,12 @@ class MainActivity : Activity() {
                 val fraction = localX / body.width.coerceAtLeast(1)
                 val touchedLeaf = readerInteractiveLeaf(body)
                 val leaf = touchedLeaf as? VerticalPublicationWebView
+                val fixedPublication = touchedLeaf as? FixedPublicationView
                 val rightToLeft = pageTurnIsRightToLeft(doc)
                 val canPanLeft = leaf?.canPanColumns(-1) == true
                 val canPanRight = leaf?.canPanColumns(1) == true
                 val edge = if (paging && touchedLeaf !is InlineEpubArtworkButton && touchedLeaf !is FixedPageView &&
-                    touchedLeaf !is ReaderTextBlock &&
+                    touchedLeaf !is ReaderTextBlock && fixedPublication == null &&
                     (leaf == null || !canPanLeft && !canPanRight && leaf.allowsEdgeTap)) {
                     pageEdgeTurn(localX, body.width.toFloat(), dp(24).toFloat(),
                         rightToLeft, preferences.getBoolean("reader_both_edges_advance", false))
@@ -1053,11 +1055,12 @@ class MainActivity : Activity() {
                 val scrollOnly = leaf != null && (leaf.rightToLeft != rightToLeft && (canPanLeft || canPanRight))
                 val selection = (body.findFocus() as? TextView)?.takeIf { it.isTextSelectable && it.hasSelection() }
                 when {
+                    fixedPublication?.selectionActive == true -> null
                     leaf != null && (!leaf.readyForPageTurn || scrollOnly) -> null
                     selection != null && edge == null -> null
                     else -> ReaderSwipe(
                         event.rawX, event.rawY, event.eventTime, edge, rightToLeft, canPanLeft, canPanRight,
-                        fraction in 0.33f..0.67f && (leaf?.allowsToolTap != false), selection, leaf
+                        fraction in 0.33f..0.67f && fixedPublication == null && (leaf?.allowsToolTap != false), selection, leaf
                     )
                 }
             } else null
@@ -4847,13 +4850,10 @@ class MainActivity : Activity() {
         val address = sheet.path.split('/').fold(Uri.Builder().scheme("https").authority(host)) { url, part ->
             url.appendPath(part)
         }.build()
-        val web = object : WebView(this) {
-            override fun onDetachedFromWindow() {
-                super.onDetachedFromWindow()
-                Handler(Looper.getMainLooper()).post { if (!isAttachedToWindow) destroy() }
-            }
-        }.apply {
-            settings.javaScriptEnabled = false
+        val owner = current?.takeUnless { thumbnail }
+        val web = FixedPublicationWebView(this, sheet, index, address.toString()).apply {
+            // Only the app evaluates fixed-page selection queries. Archive responses block all scripts.
+            settings.javaScriptEnabled = owner != null
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.useWideViewPort = true
@@ -4868,12 +4868,15 @@ class MainActivity : Activity() {
                     // Serve only the book archive. Returning a response even for denied URLs prevents network fallback.
                     val url = request.url
                     val path = url.path?.removePrefix("/")
-                    if (url.scheme == "https" && url.host == host && url.port == -1 && path != null) {
+                    if (request.method == "GET" && url.scheme == "https" && url.host == host && url.port == -1 &&
+                        url.userInfo == null && path != null) {
                         val resource = book.fixedResource(path)
                         if (resource != null) {
                             val (type, bytes) = resource
                             val headers = mapOf("Content-Security-Policy" to
-                                "default-src 'none'; img-src https://$host data:; style-src https://$host 'unsafe-inline'; font-src https://$host; script-src 'none'; frame-src 'none'; connect-src 'none'; form-action 'none'")
+                                "default-src 'none'; img-src https://$host data:; style-src https://$host 'unsafe-inline'; " +
+                                    "font-src https://$host; script-src 'none'; frame-src 'none'; " +
+                                    "connect-src 'none'; form-action 'none'; base-uri 'none'")
                             return WebResourceResponse(type, null, 200, "OK", headers, ByteArrayInputStream(bytes))
                         }
                     }
@@ -4882,7 +4885,9 @@ class MainActivity : Activity() {
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url
-                    if (!thumbnail && request.isForMainFrame && request.hasGesture() && url.scheme == "https" && url.host == host && url.port == -1) {
+                    if (!thumbnail && document === book && view.isAttachedToWindow &&
+                        request.isForMainFrame && request.hasGesture() && url.scheme == "https" &&
+                        url.host == host && url.port == -1 && url.userInfo == null) {
                         url.path?.removePrefix("/")?.let { path ->
                             book.fixedTarget(path, url.fragment)?.let(::openInlineLink)
                         }
@@ -4905,10 +4910,33 @@ class MainActivity : Activity() {
             FixedPublicationView(this, web, fixedZoom, scrollBook, ::updateFixedZoom).also { publication ->
                 publication.originalPage = index
                 publication.contentDescription = getString(R.string.physical_page, index + 1)
-                val marks = current?.let { library.pdfHighlights(it.id, index) }.orEmpty()
-                val target = pdfSearchHit?.takeIf { it.page == index }?.bounds.orEmpty()
-                publication.showAnnotations(marks, target)
+                fun active() = publication.isAttachedToWindow && document === book && current?.id == owner?.id
+                fun showAnnotations() {
+                    val marks = owner?.let { library.pdfHighlights(it.id, index) }.orEmpty()
+                    val target = pdfSearchHit?.takeIf { it.page == index }?.bounds.orEmpty()
+                    publication.showAnnotations(marks, target, palette.ink)
+                }
+                if (owner != null) {
+                    fun refreshAnnotations() {
+                        if (active()) showAnnotations() else refreshReaderLayout()
+                    }
+                    publication.onOpenAnnotation = open@ { hit ->
+                        if (!active()) return@open false
+                        val saved = library.pdfHighlights(owner.id, index).firstOrNull { it.bounds == hit.bounds }
+                            ?: return@open false
+                        inlineReaderActionActivated = true
+                        showPdfAnnotationDetails(owner, saved, refreshInline = ::refreshAnnotations)
+                        true
+                    }
+                    web.onAddSelectionNote = note@ { selected ->
+                        if (!active()) return@note
+                        val existing = library.pdfHighlights(owner.id, index).firstOrNull { it.bounds == selected.bounds }
+                        editPdfMark(owner, existing ?: selected, freshSelection = existing == null, onSaved = ::refreshAnnotations)
+                    }
+                }
+                showAnnotations()
                 fixedCenter?.let(publication::restoreCenter)
+                web.setOnScrollChangeListener { _, _, _, _, _ -> publication.invalidate() }
                 web.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publication.updateTransform() }
             }
         }
@@ -6111,7 +6139,12 @@ class MainActivity : Activity() {
                     } else {
                         library.pdfHighlights(book.id, index).firstOrNull { it.bounds == saved.bounds }?.let { mark ->
                             inlineReaderActionActivated = true
-                            showPdfAnnotationDetails(book, mark, this@readerPage)
+                            showPdfAnnotationDetails(book, mark) {
+                                if (isAttachedToWindow && current?.id == book.id) {
+                                    highlights = library.pdfHighlights(book.id, mark.page)
+                                    showSearchMatch(pdfSearchHit?.takeIf { it.page == mark.page }?.bounds.orEmpty(), focus = false)
+                                } else refreshReaderLayout()
+                            }
                             true
                         } ?: false
                     }
@@ -7352,21 +7385,14 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private fun showPdfAnnotationDetails(book: Book, mark: PdfHighlight, source: FixedPageView? = null) {
-        fun refresh() {
-            if (source != null && source.isAttachedToWindow && current?.id == book.id) {
-                source.highlights = library.pdfHighlights(book.id, mark.page)
-                source.showSearchMatch(pdfSearchHit?.takeIf { it.page == mark.page }?.bounds.orEmpty(), focus = false)
-            } else {
-                refreshReaderLayout()
-            }
-        }
+    private fun showPdfAnnotationDetails(book: Book, mark: PdfHighlight, refreshInline: (() -> Unit)? = null) {
+        fun refresh() = refreshInline?.invoke() ?: refreshReaderLayout()
         val refreshAfterEdit = {
             refresh()
-            if (source == null) showMarks()
+            if (refreshInline == null) showMarks()
         }
         showAnnotationDetails(book, AnnotationExcerpt(mark.page, 0, mark.quote, mark.note), R.string.annotation_edit,
-            onJump = if (source == null) {
+            onJump = if (refreshInline == null) {
                 { jumpToPageGeometryAnnotation(mark) }
             } else null,
             onEdit = { editPdfMark(book, mark, onSaved = refreshAfterEdit) },

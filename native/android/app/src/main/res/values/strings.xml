@@ -98,6 +98,7 @@
     <string name="annotation_clear_highlight">清除高亮</string>
     <string name="annotation_no_highlight">无高亮</string>
     <string name="annotation_save_failed">无法保存标注。</string>
+    <string name="annotation_selection_without_geometry">无法确定所选文字在原页上的准确位置。</string>
     <string name="previous_page">上一页</string>
     <string name="next_page">下一页</string>
     <string name="previous_chapter">上一章</string>

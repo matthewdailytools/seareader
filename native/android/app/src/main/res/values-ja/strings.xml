@@ -98,6 +98,7 @@
     <string name="annotation_clear_highlight">ハイライトを解除</string>
     <string name="annotation_no_highlight">ハイライトなし</string>
     <string name="annotation_save_failed">注釈を保存できません。</string>
+    <string name="annotation_selection_without_geometry">選択した文字のページ上の正確な位置を取得できません。</string>
     <string name="previous_page">前のページ</string>
     <string name="next_page">次のページ</string>
     <string name="previous_chapter">前の章</string>

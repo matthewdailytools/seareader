@@ -302,6 +302,8 @@ class LibraryTestRunner : Instrumentation() {
                     "pdf-selection-note" -> verifyPdfSelectionNote(cold = false)
                     "pdf-selection-note-cold" -> verifyPdfSelectionNote(cold = true)
                     "fixed-epub-geometry-note" -> verifyFixedEpubGeometryNotes()
+                    "fixed-epub-selection-note" -> verifyFixedEpubSelectionNote(cold = false)
+                    "fixed-epub-selection-note-cold" -> verifyFixedEpubSelectionNote(cold = true)
                     "reflowable-annotation-styles" -> verifyReflowableAnnotationStyles(cold = false)
                     "reflowable-annotation-styles-cold" -> verifyReflowableAnnotationStyles(cold = true)
                     "selected-text-note" -> verifySelectedTextNote()
@@ -4721,6 +4723,245 @@ class LibraryTestRunner : Instrumentation() {
             "reader position and original annotation; retry changed only the note"
     }
 
+    private fun verifyFixedEpubSelectionNote(cold: Boolean): String {
+        val quote = "HarborArchive"
+        val note = "Fixed EPUB note added at the second occurrence"
+        val revised = "Fixed EPUB note edited in the original leaf"
+        val marker = 0xFFD01572.toInt()
+        val fragmentMarker = 0xFFB97631.toInt()
+        val checkpoint = targetContext.getSharedPreferences("fixed_epub_selection_note_qa", Context.MODE_PRIVATE)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        check(settings.edit().putBoolean(ShelfDisplaySettings.RESUME_KEY, true)
+            .putBoolean("reader_both_edges_advance", false)
+            .putString("reader_layout", ReaderLayout.SINGLE.name).commit())
+        Library(targetContext).use { library ->
+            val book = if (cold) library.books().single { it.id == checkpoint.getString("book", null) } else {
+                val bytes = uniqueEpubFixture("mobile-fixed-epub.epub") { path, contents ->
+                    if (path != "EPUB/chapter-2.xhtml") contents else contents.decodeToString().replace("</body>", """
+                        <div id="other-copy" style="position:absolute;left:128px;top:480px;font:32px/42px monospace;">$quote heading!&#160;</div>
+                        <div id="selected-copy" style="position:absolute;left:128px;top:540px;font:32px/42px monospace;">$quote passage</div>
+                        <a href="chapter-1.xhtml" style="display:block;position:absolute;left:128px;top:640px;width:192px;height:40px;background:#d01572;">Source link</a>
+                        <a href="#selected-copy" style="display:block;position:absolute;left:416px;top:640px;width:146px;height:40px;background:#b97631;">Same page link</a>
+                        <div id="script-check" style="position:absolute;left:448px;top:540px;width:64px;height:42px;background:#365da9;"
+                            aria-label="Book marker" onclick="this.style.background='#ffffff'"></div>
+                        <script>document.getElementById('script-check').style.backgroundColor='#ffffff';</script>
+                        </body>
+                    """.trimIndent()).encodeToByteArray()
+                }
+                library.importBook("Fixed EPUB Original Text QA.epub", bytes.inputStream()).also {
+                    library.setPosition(it.id, 0, reopened = true)
+                    check(checkpoint.edit().putString("book", it.id).commit())
+                }
+            }
+            val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                fun click(resource: Int) = clickAccessibilityNode(activity.getString(resource))
+                fun sourceWeb(): android.webkit.WebView = waitForReaderView(activity, "original fixed EPUB leaf ready") { view ->
+                    val publication = view as? FixedPublicationView ?: return@waitForReaderView null
+                    if (publication.originalPage != 1 || !activity.hasWindowFocus()) return@waitForReaderView null
+                    (0 until publication.childCount).map(publication::getChildAt)
+                        .filterIsInstance<android.webkit.WebView>().singleOrNull()?.takeIf { it.width > 0 }
+                }
+                fun point(x: Float, y: Float): Pair<Int, Int> {
+                    val web = sourceWeb()
+                    var location: Pair<Int, Int>? = null
+                    runOnMainSync {
+                        val origin = IntArray(2).also(web::getLocationOnScreen)
+                        location = (origin[0] + web.width * web.scaleX * x).toInt() to
+                            (origin[1] + web.height * web.scaleY * y).toInt()
+                    }
+                    return checkNotNull(location)
+                }
+                fun tap(x: Float, y: Float) = point(x, y).let { tapReaderScreenPoint(it.first, it.second) }
+                fun glyph(id: String = "selected-copy"): PointF {
+                    val rectangle = JSONArray(evaluateNoteJavascript(sourceWeb(), """
+                        (() => {
+                            const documentText = document.getElementById(${JSONObject.quote(id)}).firstChild;
+                            const range = document.createRange();
+                            range.setStart(documentText, 0);
+                            range.setEnd(documentText, ${quote.length});
+                            const box = range.getBoundingClientRect();
+                            const viewport = window.visualViewport ||
+                                { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight };
+                            return [(box.left + box.width * .30 - viewport.offsetLeft) / viewport.width,
+                                (box.top + box.height * .54 - viewport.offsetTop) / viewport.height];
+                        })()
+                    """.trimIndent()))
+                    return PointF(rectangle.getDouble(0).toFloat(), rectangle.getDouble(1).toFloat()).also {
+                        check(it.x in 0f..1f && it.y in 0f..1f) { "Fixed EPUB glyph outside viewport: $rectangle" }
+                    }
+                }
+                fun pixel(x: Float, y: Float): Int {
+                    val (screenX, screenY) = point(x, y)
+                    val image = checkNotNull(uiAutomation.takeScreenshot())
+                    return try { image.getPixel(screenX, screenY) } finally { image.recycle() }
+                }
+                fun field(draft: String): AccessibilityNodeInfo {
+                    repeat(60) {
+                        val node = editableAccessibilityNode(uiAutomation.rootInActiveWindow)
+                        if (node != null && node.refresh() && node.isVisibleToUser &&
+                            (draft.isEmpty() || node.text?.toString() == draft)) return node
+                        SystemClock.sleep(100)
+                    }
+                    error("Missing fixed EPUB annotation editor for '$draft'")
+                }
+                fun changeDraft(before: String, after: String) {
+                    check(field(before).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, after)
+                    }))
+                    field(after)
+                }
+                fun openNote(text: String) {
+                    glyph().let { tap(it.x, it.y) }
+                    waitForAccessibilityNode(text) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$text" }
+                }
+                fun addSelectionNote(inspect: (android.webkit.WebView) -> Unit = {}) {
+                    val web = sourceWeb()
+                    val action = activity.getString(R.string.annotation_add_selection_note)
+                    dispatchNativeSelectionAction(activity, action, selectionMode = {
+                        runCatching { web.javaClass.getDeclaredField("selectionMode").apply { isAccessible = true }.get(web)
+                            as? android.view.ActionMode }.getOrNull()
+                    }) {
+                        val (x, y) = glyph().let { point(it.x, it.y) }
+                        val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 800")
+                        android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+                        inspect(web)
+                    }
+                }
+                fun actualMint(): Boolean {
+                    val color = glyph().let { pixel(it.x, it.y) }
+                    return android.graphics.Color.green(color) > android.graphics.Color.red(color) + 20
+                }
+                fun savedMark(text: String, noteOnly: Boolean): PdfHighlight = library.pdfHighlights(book.id).single().also {
+                    check(it.page == 1 && it.quote == quote && it.note == text && it.noteOnly == noteOnly) { "Wrong fixed EPUB note: $it" }
+                    check(it.bounds.single().let { rect -> rect.left in 0.19f..0.21f && rect.top in 0.599f..0.622f &&
+                        rect.width() in 0.34f..0.44f && rect.height() in 0.028f..0.055f }) { "Wrong physical anchor: ${it.bounds}" }
+                }
+
+                if (!cold) {
+                    multilingualFolio(activity, 1)
+                    clickMultilingualControl(activity, R.string.next_page)
+                }
+                val opening = multilingualFolio(activity, 2)
+                waitForRenderedMarker(marker)
+                val baseBlue = 0xFF365DA9.toInt()
+                check(pixel(.78f, .638f) == baseBlue) { "The book's script changed its marker on load" }
+                tap(.78f, .638f)
+                check(pixel(.78f, .638f) == baseBlue) { "The book's authored event handler ran" }
+
+                if (!cold) {
+                    val fragment = waitForRenderedMarker(fragmentMarker)
+                    tapReaderScreenPoint(fragment.x.toInt(), fragment.y.toInt())
+                    check(multilingualFolio(activity, 2) == opening)
+                    check((0 until 30).any {
+                        if ((evaluateNoteJavascript(sourceWeb(), "scrollY").toDoubleOrNull() ?: 0.0) > 0.5) true
+                        else { SystemClock.sleep(100); false }
+                    }) { "The authored fragment did not scroll within its fixed sheet" }
+                    lateinit var originalRange: JSONArray
+                    addSelectionNote { web ->
+                        originalRange = JSONArray(evaluateNoteJavascript(web, """
+                            (() => {
+                                const selected = window.getSelection(), target = document.getElementById('selected-copy');
+                                const range = document.createRange();
+                                range.setStart(target.firstChild, 0);
+                                range.setEnd(target.firstChild, ${quote.length});
+                                const box = range.getBoundingClientRect();
+                                const actual = selected.rangeCount ? selected.getRangeAt(0) : null;
+                                const coversTarget = actual && actual.comparePoint(target.firstChild, 0) === 0 &&
+                                    actual.comparePoint(target.firstChild, ${quote.length}) === 0;
+                                return [selected.toString(), !!coversTarget, box.left + scrollX, box.top + scrollY,
+                                    box.right + scrollX, box.bottom + scrollY, scrollY];
+                            })()
+                        """.trimIndent()))
+                        check(originalRange.getString(0) == quote && originalRange.getBoolean(1)) { "Wrong native selection: $originalRange" }
+                    }
+                    waitForAccessibilityNode(quote) { it.isVisibleToUser && it.text?.toString() == quote }
+                    changeDraft("", note)
+                    click(R.string.save)
+                    val saved = savedMark(note, noteOnly = true)
+                    val actual = saved.bounds.single()
+                    listOf(actual.left.toDouble(), actual.top.toDouble(), actual.right.toDouble(), actual.bottom.toDouble())
+                        .forEachIndexed { index, value ->
+                            val expected = originalRange.getDouble(index + 2) / if (index % 2 == 0) 640 else 900
+                            check(kotlin.math.abs(value - expected) < .004) { "Selected rectangle $actual differs from DOM $originalRange" }
+                        }
+                    check(checkpoint.edit().putString("bounds", saved.encodedBounds()).commit())
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nFIXED EPUB SELECTION RECT ${saved.encodedBounds()} fragmentScroll=${originalRange.getDouble(6)}\n")
+                    })
+                    check(multilingualFolio(activity, 2) == opening)
+                    check(!actualMint())
+                    openNote(note)
+                    click(R.string.close)
+                } else {
+                    val previous = savedMark(note, noteOnly = true)
+                    check(previous.encodedBounds() == checkpoint.getString("bounds", null))
+                    glyph("other-copy").let { tap(it.x, it.y) }
+                    SystemClock.sleep(350)
+                    check(uiAutomation.rootInActiveWindow.findAccessibilityNodeInfosByText(note).orEmpty().none { it.isVisibleToUser }) {
+                        "The same word at a different fixed-page position opened the note"
+                    }
+                    openNote(note)
+                    click(R.string.annotation_edit)
+                    changeDraft(note, revised)
+                    val spinner = waitForAccessibilityNode(activity.getString(R.string.annotation_style)) {
+                        it.isVisibleToUser && it.className == "android.widget.Spinner"
+                    }
+                    check(spinner.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    chooseVisibleReaderOption(activity.getString(PdfMarkStyle.MINT.titleResource))
+                    click(R.string.save)
+                    val saved = savedMark(revised, noteOnly = false)
+                    check(saved.bounds == previous.bounds && saved.style == PdfMarkStyle.MINT)
+                    check(multilingualFolio(activity, 2) == opening)
+                    openNote(revised)
+                    click(R.string.close)
+                    val noteAction = activity.getString(R.string.pdf_open_note, quote)
+                    val leafLabel = activity.getString(R.string.physical_page, 2)
+                    val leaf = waitForAccessibilityNode(leafLabel) { node ->
+                        node.isVisibleToUser && node.actionList.any { it.label?.toString() == noteAction }
+                    }
+                    check(leaf.performAction(leaf.actionList.single { it.label?.toString() == noteAction }.id))
+                    waitForAccessibilityNode(revised) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$revised" }
+                    click(R.string.close)
+                    check((0 until 20).any {
+                        if (actualMint()) true else { SystemClock.sleep(150); false }
+                    }) { "The selected geometry was not painted mint" }
+                    applyAccessibleReaderZoom(activity)
+                    addSelectionNote()
+                    field(revised)
+                    click(R.string.cancel)
+                    check(savedMark(revised, noteOnly = false).bounds == previous.bounds)
+                    clickAccessibilityNode(activity.getString(R.string.zoom_value, "230%"))
+                    click(R.string.fit_page)
+                    waitForAccessibilityNode(activity.getString(R.string.zoom_value, "100%")) { it.isClickable }
+                    val exported = ReadingExchange.export(library)
+                    check(exported.omitted == 0)
+                    val row = JSONObject(exported.bytes.decodeToString()).getJSONArray("annotations").getJSONObject(0)
+                    check(row.getString("quotation") == quote && row.getString("note") == revised && row.getString("highlight") == "mint")
+                    val position = JSONObject(row.getString("position"))
+                    check(position.getInt("page") == 2 && position.getJSONArray("rects").length() == 1)
+                    val roundTrip = ReadingExchange.prepare(exported.bytes.inputStream(), library)
+                    check(roundTrip.unmapped == 0 && roundTrip.changes.single().pdfHighlights.single().let {
+                        it.page == saved.page && it.quote == saved.quote && it.note == saved.note && it.style == saved.style
+                    })
+                }
+                val link = waitForRenderedMarker(marker)
+                tapReaderScreenPoint(link.x.toInt(), link.y.toInt())
+                multilingualFolio(activity, 1)
+                click(R.string.return_to_origin)
+                check(multilingualFolio(activity, 2) == opening)
+                val digest = MessageDigest.getInstance("SHA-256").digest(library.file(book).readBytes())
+                    .joinToString("") { "%02x".format(it) }
+                check(digest == book.id) { "Selecting an annotation modified the original EPUB" }
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+        }
+        return "FIXED EPUB SELECTION NOTE PASS ${if (cold) "cold" else "live"} pid=${android.os.Process.myPid()}"
+    }
+
     private fun verifyFixedEpubGeometryNotes(): String {
         val quote = "Ledger text"
         val link = "Ledger link"
@@ -6212,6 +6453,31 @@ class LibraryTestRunner : Instrumentation() {
         activateNativeTextAction(activity, quote, activity.getString(resource))
 
     private fun activateNativeTextAction(activity: Activity, quote: String, label: String, vertical: Boolean = false) {
+        if (vertical) {
+            lateinit var web: android.webkit.WebView
+            dispatchNativeSelectionAction(activity, label, selectionMode = {
+                web.javaClass.getDeclaredField("selectionActionMode").apply { isAccessible = true }.get(web)
+                    as? android.view.ActionMode
+            }) { web = longPressVerticalNoteText(activity, quote) }
+        } else {
+            dispatchNativeSelectionAction(activity, label, selectionMode = {
+                MainActivity::class.java.getDeclaredField("readerTextSelection").apply { isAccessible = true }.get(activity)
+                    as? android.view.ActionMode
+            }) {
+                val field = longPressSelectableText(activity, quote)
+                runOnMainSync {
+                    val start = minOf(field.selectionStart, field.selectionEnd)
+                    val end = maxOf(field.selectionStart, field.selectionEnd)
+                    check(start >= 0 && field.text.subSequence(start, end).toString() == quote) {
+                        "Native selection was $start..$end instead of '$quote'"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun dispatchNativeSelectionAction(activity: Activity, label: String,
+                                              selectionMode: () -> android.view.ActionMode?, beginSelection: () -> Unit) {
         val automation = uiAutomation
         val previousFlags = automation.serviceInfo.flags
         automation.serviceInfo = automation.serviceInfo.apply {
@@ -6228,7 +6494,7 @@ class LibraryTestRunner : Instrumentation() {
             .flatMap { generateSequence(it) { node -> node.parent } }
             .firstOrNull { it.isVisibleToUser && it.isClickable }
 
-        fun activate(selectionMode: () -> android.view.ActionMode?) {
+        fun activate() {
             var overflowOpened = false
             repeat(16) {
                 val selectedAction = action(label)
@@ -6253,26 +6519,8 @@ class LibraryTestRunner : Instrumentation() {
         }
 
         try {
-            if (vertical) {
-                val web = longPressVerticalNoteText(activity, quote)
-                activate {
-                    web.javaClass.getDeclaredField("selectionActionMode").apply { isAccessible = true }.get(web)
-                        as? android.view.ActionMode
-                }
-            } else {
-                val field = longPressSelectableText(activity, quote)
-                runOnMainSync {
-                    val start = minOf(field.selectionStart, field.selectionEnd)
-                    val end = maxOf(field.selectionStart, field.selectionEnd)
-                    check(start >= 0 && field.text.subSequence(start, end).toString() == quote) {
-                        "Native selection was $start..$end instead of '$quote'"
-                    }
-                }
-                activate {
-                    MainActivity::class.java.getDeclaredField("readerTextSelection").apply { isAccessible = true }.get(activity)
-                        as? android.view.ActionMode
-                }
-            }
+            beginSelection()
+            activate()
         } finally {
             automation.serviceInfo = automation.serviceInfo.apply { flags = previousFlags }
         }
@@ -8460,7 +8708,9 @@ class LibraryTestRunner : Instrumentation() {
         page.imageMatrix.getValues(values)
         check(kotlin.math.abs(values[android.graphics.Matrix.MSCALE_X] * 2 - .5f) < 0.01f)
         verifyFixedPageAccessibility(page)
-        val web = android.webkit.WebView(activity)
+        val web = FixedPublicationWebView(activity,
+            EpubFixedSheet("chapter.xhtml", 800.0, 1200.0, null, false, false), 0,
+            "https://seareader-publication.invalid/chapter.xhtml")
         var publicationZoom = 1f
         var scrolledBook = 0
         val publication = FixedPublicationView(activity, web, publicationZoom, { scrolledBook += it }) { _, scale ->

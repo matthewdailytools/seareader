@@ -2,18 +2,20 @@ package com.matthewdailytools.seareader
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
-import android.webkit.WebView
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
+import androidx.core.view.ViewCompat
 import kotlin.math.roundToInt
 
 internal class FixedPublicationView(
     context: Context,
-    private val web: WebView,
+    private val web: FixedPublicationWebView,
     initialZoom: Float,
     private val scrollBook: ((Int) -> Unit)? = null,
     private val onZoomChanged: (FixedPublicationView, Float) -> Unit
@@ -39,7 +41,14 @@ internal class FixedPublicationView(
     private var usedPinch = false
     private var highlights: List<PdfHighlight> = emptyList()
     private var annotationTarget: List<RectF> = emptyList()
+    var onOpenAnnotation: ((PdfHighlight) -> Boolean)? = null
+    val selectionActive: Boolean get() = web.selectionActive
+    private val accessibilityActions = mutableListOf<Int>()
+    private var pressedMark: PdfHighlight? = null
+    private var pendingTap: Runnable? = null
+    private var tapRevision = 0
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val notePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val targetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = PdfMarkStyle.UNDERLINE.pageHighlightColor
         style = Paint.Style.STROKE
@@ -73,14 +82,51 @@ internal class FixedPublicationView(
         updateTransform()
     }
 
-    fun showAnnotations(marks: List<PdfHighlight>, target: List<RectF>) {
-        highlights = marks.filterNot(PdfHighlight::noteOnly)
+    fun showAnnotations(marks: List<PdfHighlight>, target: List<RectF>, ink: Int) {
+        highlights = marks
         annotationTarget = target
+        notePaint.color = ink
+        accessibilityActions.forEach { ViewCompat.removeAccessibilityAction(this, it) }
+        accessibilityActions.clear()
+        for (mark in marks) {
+            val label = if (mark.note.isBlank()) R.string.pdf_open_highlight else R.string.pdf_open_note
+            val title = context.getString(label, mark.quote.ifBlank { mark.note }.take(100))
+            val id = ViewCompat.addAccessibilityAction(this, title) { _, _ ->
+                !selectionActive && onOpenAnnotation?.invoke(mark) == true
+            }
+            if (id != NO_ID) accessibilityActions.add(id)
+        }
         invalidate()
     }
 
+    fun hitsSavedAnnotation(screenX: Float, screenY: Float): Boolean {
+        if (highlights.isEmpty() || selectionActive) return false
+        val origin = IntArray(2).also(::getLocationOnScreen)
+        return markAt(pagePoint(screenX - origin[0], screenY - origin[1])) != null
+    }
+
+    private data class PublicationPoint(val page: PointF, val viewport: PointF)
+
+    private fun pagePoint(x: Float, y: Float): PublicationPoint? {
+        if (x < 0f || y < 0f || x >= width || y >= height || web.width <= 0 || web.height <= 0) return null
+        val inverse = Matrix()
+        if (!web.matrix.invert(inverse)) return null
+        val point = floatArrayOf(x - web.left, y - web.top)
+        inverse.mapPoints(point)
+        if (point[0] !in 0f..web.width.toFloat() || point[1] !in 0f..web.height.toFloat()) return null
+        return PublicationPoint(
+            page = PointF((point[0] + web.scrollX) / web.width, (point[1] + web.scrollY) / web.height),
+            viewport = PointF(point[0] / web.width, point[1] / web.height),
+        )
+    }
+
+    private fun markAt(point: PublicationPoint?): PdfHighlight? {
+        if (point == null) return null
+        return highlights.firstOrNull { mark -> mark.bounds.any { it.contains(point.page.x, point.page.y) } }
+    }
+
     fun scrollOffsetForPageY(pageY: Float): Int {
-        val point = floatArrayOf(0f, pageY * web.height)
+        val point = floatArrayOf(0f, pageY * web.height - web.scrollY)
         web.matrix.mapPoints(point)
         return (web.top + point[1]).roundToInt().coerceIn(0, (height - 1).coerceAtLeast(0))
     }
@@ -92,9 +138,14 @@ internal class FixedPublicationView(
         canvas.translate(web.left.toFloat(), web.top.toFloat())
         canvas.concat(web.matrix)
         canvas.clipRect(0f, 0f, web.width.toFloat(), web.height.toFloat())
+        canvas.translate(-web.scrollX.toFloat(), -web.scrollY.toFloat())
         for (mark in highlights) {
-            highlightPaint.color = mark.style.pageHighlightColor
-            drawBounds(canvas, mark.bounds, highlightPaint, underline = mark.style == PdfMarkStyle.UNDERLINE)
+            if (mark.noteOnly) {
+                mark.bounds.firstOrNull()?.let { drawNoteIndicator(canvas, it) }
+            } else {
+                highlightPaint.color = mark.style.pageHighlightColor
+                drawBounds(canvas, mark.bounds, highlightPaint, underline = mark.style == PdfMarkStyle.UNDERLINE)
+            }
         }
         targetPaint.strokeWidth = 2f * resources.displayMetrics.density / zoom
         drawBounds(canvas, annotationTarget, targetPaint)
@@ -106,6 +157,18 @@ internal class FixedPublicationView(
             val top = if (underline) bound.bottom - bound.height() * .15f else bound.top
             canvas.drawRect(bound.left * web.width, top * web.height, bound.right * web.width,
                 bound.bottom * web.height, paint)
+        }
+    }
+
+    private fun drawNoteIndicator(canvas: Canvas, bounds: RectF) {
+        val unit = resources.displayMetrics.density / zoom
+        val dot = .8f * unit
+        val left = bounds.left * web.width
+        val right = bounds.right * web.width
+        val y = bounds.bottom * web.height - dot
+        for (index in 0..2) {
+            val x = left + (1 + 3 * index) * unit
+            if (x + dot <= right) canvas.drawCircle(x, y, dot, notePaint)
         }
     }
 
@@ -159,13 +222,20 @@ internal class FixedPublicationView(
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                val duringPendingTap = pendingTap != null
+                cancelAnnotationTap()
+                pressedMark = if (duringPendingTap || selectionActive || highlights.isEmpty()) null
+                    else markAt(pagePoint(event.x, event.y))
                 lastX = event.x
                 lastY = event.y
                 manipulating = false
                 usedPinch = false
-                if (zoom > 1f) parent?.requestDisallowInterceptTouchEvent(true)
+                if (zoom > 1f || selectionActive) parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
+                cancelAnnotationTap()
+                pressedMark = null
+                web.finishSelection()
                 cancelChildTouch(event)
                 manipulating = true
                 usedPinch = true
@@ -173,7 +243,11 @@ internal class FixedPublicationView(
             }
         }
         pinch.onTouchEvent(event)
-        if (event.actionMasked == MotionEvent.ACTION_MOVE && !usedPinch && zoom > 1f) {
+        if (event.actionMasked == MotionEvent.ACTION_MOVE && !manipulating) {
+            val slop = ViewConfiguration.get(context).scaledTouchSlop
+            if (kotlin.math.hypot(event.x - lastX, event.y - lastY) > slop) pressedMark = null
+        }
+        if (event.actionMasked == MotionEvent.ACTION_MOVE && !usedPinch && !selectionActive && zoom > 1f) {
             val dx = event.x - lastX
             val dy = event.y - lastY
             val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
@@ -193,11 +267,47 @@ internal class FixedPublicationView(
                 }
             }
         }
+        val point = if (event.actionMasked == MotionEvent.ACTION_UP && pressedMark != null) pagePoint(event.x, event.y) else null
+        val tapped = pressedMark?.takeIf {
+            !manipulating && !selectionActive && event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout() &&
+                markAt(point) == it
+        }
         val handled = if (manipulating) true else super.dispatchTouchEvent(event)
+        if (tapped != null && point != null) scheduleAnnotationTap(tapped, point.viewport)
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            pressedMark = null
             parent?.requestDisallowInterceptTouchEvent(false)
         }
         return handled || event.actionMasked == MotionEvent.ACTION_DOWN
+    }
+
+    private fun scheduleAnnotationTap(mark: PdfHighlight, point: PointF) {
+        val revision = tapRevision
+        val scrollX = web.scrollX
+        val scrollY = web.scrollY
+        val tap = Runnable {
+            pendingTap = null
+            if (web.scrollX == scrollX && web.scrollY == scrollY) {
+                web.afterUnlinkedTap(point) {
+                    if (revision == tapRevision && mark in highlights && web.scrollX == scrollX && web.scrollY == scrollY) {
+                        onOpenAnnotation?.invoke(mark)
+                    }
+                }
+            }
+        }
+        pendingTap = tap
+        postDelayed(tap, ViewConfiguration.getDoubleTapTimeout().toLong())
+    }
+
+    private fun cancelAnnotationTap() {
+        tapRevision++
+        pendingTap?.let(::removeCallbacks)
+        pendingTap = null
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelAnnotationTap()
+        super.onDetachedFromWindow()
     }
 
     private fun cancelChildTouch(event: MotionEvent) {

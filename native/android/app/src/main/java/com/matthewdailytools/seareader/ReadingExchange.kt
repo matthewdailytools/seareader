@@ -207,6 +207,7 @@ internal data class ReaderDisplaySettings(private val values: Map<String, Any>) 
 }
 
 internal object ReadingExchange {
+    const val FIXED_PAGE_RECT_LIMIT = 80
     private const val SCHEMA = "seareader.windows.reading-data"
     private const val EPUB_ANCHOR_PREFIX = "native-epub:"
     private const val MAX_BYTES = 64 * 1024 * 1024
@@ -624,7 +625,7 @@ internal object ReadingExchange {
         else -> 0
     }
 
-    private fun windowsPageCoordinate(value: Double): Double = round(value * 100_000) / 100_000
+    fun windowsPageCoordinate(value: Double): Double = round(value * 100_000) / 100_000
 
     private fun resolvePageGeometryHighlight(doc: NativeDocument, row: JSONObject): PdfHighlight? {
         val pageCount = pageGeometryCount(doc)
@@ -643,7 +644,7 @@ internal object ReadingExchange {
             if (!anchor.isNull(key) && (anchor.opt(key) as? Number)?.toDouble() != 0.0) return null
         }
         val page = number(anchor.opt("page"))?.takeIf { it in 1..pageCount.toLong() }?.toInt() ?: return null
-        val rects = anchor.optJSONArray("rects")?.takeIf { it.length() > 0 && (doc !is Epub || it.length() <= 80) }
+        val rects = anchor.optJSONArray("rects")?.takeIf { it.length() > 0 && (doc !is Epub || it.length() <= FIXED_PAGE_RECT_LIMIT) }
             ?: return null
         val edgeTolerance = if (doc is Epub) 1.00001 else 1.000001
         val bounds = ArrayList<RectF>(rects.length())

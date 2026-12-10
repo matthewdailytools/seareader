@@ -50,6 +50,8 @@ Android 可用 `--vertical-authored-scroll-note-only` 复跑作者指定 `scroll
 
 Android 可用 `--fixed-epub-geometry-note-only` 复跑固定版 EPUB 从 Windows v1 导入矩形标注、原稿绘制、作者链接、编辑、物理页续读与重新导出。
 
+Android 可用 `--fixed-epub-selection-note-only` 复跑固定版 XHTML 里的原生长按选字、页内链接滚动后的原稿坐标、冷启动重开和高亮。用 `--device api26` 复验 Android 8 的原生选区和脚本隔离。
+
 Apple 可用 `--direct-selection-note-only` 复跑 TXT、横排 EPUB 和日文竖排 EPUB 的原文笔记。用例核对从选区新增、冷启动、从原书正文打开及保留绘制样式。竖排用例另核对单击、双击与长按。
 
 Apple 可用 `--fixed-epub-note-only` 复跑固定版 EPUB XHTML 原文笔记。用例核对长按选字、重复词的准确位置、冷启动后从原文打开、实际高亮颜色和作者脚注。
