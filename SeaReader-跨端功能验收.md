@@ -3934,3 +3934,11 @@ iPhone 原生 XCUITest 逐本核对开篇、章节跳转、末段和结束进程
 iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器使用同一 Release 可执行文件，也从系统文件入口导入十二份并逐本核对 SHA-256。原生双页阅读 **12／12**，逐本核对开篇第 1–2 页、章节跳转、末段和结束进程后恢复原文。繁体 Big5 TXT、阿拉伯文 TXT 均恢复第 9–10／10 页，日文竖排 EPUB、阿拉伯文 RTL EPUB 均恢复第 7–8／8 页，前者同时读回原书第 23 页。日语界面通过 TXT 与 EPUB 实际触屏选字、高亮、重开、删除和再次重开，**2／2**。标准及最大辅助字号的三套书库外观 **6／6**。
 
 两端多语言阅读共 **24／24**。`python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 以 0 退出，两台隔离模拟器、样书、构建与报告均已清理。此轮基于上述独立源码，之后的原生文档拖放专项见[实测记录](#apple-document-drop-candidate)。
+
+<a id="desktop-multilingual-footnote-regression"></a>
+
+### FMT-01／FMT-02 脚注解析改动后的桌面多语言回归（2026-12-11）
+
+macOS 26.4.1 在本机用含新版共享 EPUB 脚注解析的 arm64 Release 实测。可执行文件 SHA-256 为 `45d73a22a1844d4b64b93ad072e045b8868a37f62c048964f2a00de17dfee555`，共享解析文件的 Git blob 为 `52585e81f026310a2124d68dd65977f7449c501c`。六语种十二份 TXT／EPUB 经桌面原生窗口打开，核对开篇、下一页、上一页返回开篇、第二章、末段和进程重开恢复，**12／12**。繁体 Big5 TXT 恢复第 13／13 页，日文竖排 EPUB 恢复第二章第 7／7 页，阿拉伯文 RTL TXT 和 EPUB 分别恢复第 13／13 和第 8／8 页。`native/macos/Tests/Window/reader_window.py --case multilingual` 以 0 退出，隔离构建、书库和样书随运行清理。
+
+Windows 阅读器、打包入口和同一组六语种样书及桌面测试入口与 `7a085edd` 相同。该提交的 Windows 运行器原生桌面多语言步骤和失败后清理步骤均通过，沿用其 **12／12** 验收结果。 [Windows 原生桌面验收](https://github.com/matthewdailytools/seareader/actions/runs/48625451820/job/149434806259)
