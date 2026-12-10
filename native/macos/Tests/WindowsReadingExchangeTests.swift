@@ -1,10 +1,12 @@
 import Foundation
+import PDFKit
 
 private struct ExchangeCheckError: Error { let check: String }
 
 @MainActor
 enum WindowsReadingExchangeTests {
     static func run(fixtures: URL) async throws {
+        try await pdfRegionGeometry(fixtures: fixtures)
         if let directory = ProcessInfo.processInfo.environment["SEAREADER_APPLE_EPUB_EXCHANGE_FIXTURES"] {
             try await verifyAppleEPUBDefaults(from: URL(fileURLWithPath: directory), fixtures: fixtures)
         }
@@ -193,6 +195,137 @@ enum WindowsReadingExchangeTests {
                   WindowsReadingData.dayKey(3_652_058) == "9999-12-31")
         try await readingGoalHistory(fixtures: fixtures)
         try timing()
+    }
+
+    private static func pdfRegionGeometry(fixtures: URL) async throws {
+        let file = fixtures.appendingPathComponent("cropped-rotated-exchange.pdf")
+        try writeRegionPDF(to: file)
+        let pdf = try value(PDFDocument(url: file))
+        let document = try DocumentLoader.load(url: file)
+        let regions = [CGRect(x: 76, y: 162, width: 80, height: 36), CGRect(x: 273, y: 438, width: 24, height: 51)]
+        // Deliberately asymmetric known page coordinates, independently normalized against the displayed crop.
+        let rows: [[[Double]]] = [
+            [[76/400, 402/600, 80/400, 36/600], [273/400, 111/600, 24/400, 51/600]],
+            [[162/600, 76/400, 36/600, 80/400], [438/600, 273/400, 51/600, 24/400]],
+            [[244/400, 162/600, 80/400, 36/600], [103/400, 438/600, 24/400, 51/600]],
+            [[402/600, 244/400, 36/600, 80/400], [111/600, 103/400, 51/600, 24/400]],
+            [[41/330, 387/495, 80/330, 36/495], [238/330, 96/495, 24/330, 51/495]],
+            [[72/495, 41/330, 36/495, 80/330], [348/495, 238/330, 51/495, 24/330]],
+            [[209/330, 72/495, 80/330, 36/495], [68/330, 348/495, 24/330, 51/495]],
+            [[387/495, 209/330, 36/495, 80/330], [96/495, 68/330, 51/495, 24/330]]
+        ]
+        func wire(_ page: Int, _ regions: [[Double]]) throws -> String {
+            let data = try JSONSerialization.data(withJSONObject: ["page": page + 1, "rects": regions])
+            return String(decoding: data, as: UTF8.self)
+        }
+        func close(_ actual: [CGRect]?, _ expected: [CGRect]) -> Bool {
+            guard let actual, actual.count == expected.count else { return false }
+            return zip(actual, expected).allSatisfy { left, right in
+                abs(left.minX - right.minX) < 0.000_001 && abs(left.minY - right.minY) < 0.000_001 &&
+                    abs(left.width - right.width) < 0.000_001 && abs(left.height - right.height) < 0.000_001
+            }
+        }
+        for (index, expected) in rows.enumerated() {
+            let resolved = try value(WindowsExchangeAnchor.resolve(wire(index, expected), document: document, pdf: pdf))
+            let output = try value(WindowsExchangeAnchor.encode(ReadingPosition(chapter: index), document: document,
+                                                                format: .pdf, pdf: pdf, bounds: regions))
+            let json = try value(JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any])
+            let encoded = try value(json["rects"] as? [[Double]])
+            try check("Windows v1 PDF page \(index + 1) rotation and crop use the known display regions",
+                      resolved.position.chapter == index && close(resolved.bounds, regions) &&
+                      json["page"] as? Int == index + 1 && encoded.count == expected.count &&
+                      zip(encoded, expected).allSatisfy { left, right in
+                          left.count == 4 && zip(left, right).allSatisfy { abs($0 - $1) < 0.000_001 }
+                      })
+        }
+
+        let quote = "Harbor anchor"
+        let page = try value(pdf.page(at: 4))
+        let text = try value(page.string) as NSString
+        let selected = try value(page.selection(for: text.range(of: quote)))
+        let original = selected.bounds(for: page)
+        let old = [[(original.minX - 10) / 400, (620 - original.maxY) / 600,
+                    original.width / 400, original.height / 600].map { Double($0) }]
+        let oldWire = try wire(4, old)
+        let recovered = WindowsExchangeAnchor.resolve(oldWire, document: document, pdf: pdf, quote: quote)
+        let withoutQuote = WindowsExchangeAnchor.resolve(oldWire, document: document, pdf: pdf)
+        let duplicateWire = try wire(8, old)
+        let duplicatePage = try value(pdf.page(at: 8))
+        let duplicate = WindowsExchangeAnchor.resolve(duplicateWire, document: document, pdf: pdf, quote: quote)
+        let duplicateWithoutQuote = WindowsExchangeAnchor.resolve(duplicateWire, document: document, pdf: pdf)
+        let canonical = try value(WindowsExchangeAnchor.encode(ReadingPosition(chapter: 4), document: document,
+                                                               format: .pdf, pdf: pdf, bounds: [original]))
+        let canonicalBounds = WindowsExchangeAnchor.resolve(canonical, document: document, pdf: pdf, quote: quote)?.bounds
+        try check("Old Apple PDF MediaBox regions are restored only for a unique exact matching quote",
+                  close(recovered?.bounds, [original]) && close(canonicalBounds, [original]) &&
+                  withoutQuote?.bounds != nil && !close(withoutQuote?.bounds, [original]) &&
+                  duplicatePage.string?.components(separatedBy: quote).count == 3 &&
+                  duplicate?.bounds != nil && duplicate?.bounds == duplicateWithoutQuote?.bounds)
+
+        let invalid = [[], [[0, 0, 0, 0.2]], [[0, 0, -0.2, 0.2]], [[0.89, 0.9, 0.2, 0.2]],
+                       [[0, 0, 0.2]], rows[5] + [[0, 0, 0, 0]]]
+        let invalidWires = try invalid.map { try wire(5, $0) }
+        let pageOnly = WindowsExchangeAnchor.resolve(#"{"page":6}"#, document: document, pdf: nil)
+        let badExport = WindowsExchangeAnchor.encode(ReadingPosition(chapter: 5), document: document,
+                                                     format: .pdf, pdf: pdf, bounds: [.null])
+        let unsupportedWire = try wire(9, rows[5])
+        let unsupportedPage = try value(pdf.page(at: 9))
+        let unsupportedExport = WindowsExchangeAnchor.encode(ReadingPosition(chapter: 9), document: document,
+                                                             format: .pdf, pdf: pdf, bounds: regions)
+        try check("Windows PDF exchange rejects invalid regions and non-quarter-turn rotation, preserving page-only anchors",
+                  invalidWires.allSatisfy { WindowsExchangeAnchor.resolve($0, document: document, pdf: pdf) == nil } &&
+                  badExport == nil && unsupportedPage.pageRef?.rotationAngle == 45 && unsupportedExport == nil &&
+                  WindowsExchangeAnchor.resolve(unsupportedWire, document: document, pdf: pdf) == nil &&
+                  pageOnly?.position.chapter == 5 && pageOnly?.bounds == nil &&
+                  WindowsExchangeAnchor.encode(ReadingPosition(chapter: 5), document: document, format: .pdf, pdf: nil) == "6")
+
+        let library = LibraryStore(directory: fixtures.appendingPathComponent("rotated-pdf-exchange"))
+        let book = try await library.importBook(file)
+        var data = WindowsReadingData(exportedAt: "2026-12-03T00:00:00Z")
+        data.books = [.init(id: book.digest, originalTitle: book.title, title: book.title, author: "", format: "pdf",
+                            importedAt: 0, openedAt: nil, readingState: "none", continueHidden: false)]
+        let croppedWire = try wire(5, rows[5])
+        data.annotations = [.init(id: 1, bookId: book.digest, position: croppedWire,
+                                  quotation: quote, note: "PDF region note", updatedAt: 0, highlight: "none")]
+        let exchange = fixtures.appendingPathComponent("cropped-rotated-exchange.json")
+        try data.encoded().write(to: exchange)
+        let plan = try await library.previewWindowsReadingData(from: exchange)
+        let report = try await library.importWindowsReadingData(plan)
+        _ = try await library.importWindowsReadingData(plan)
+        let marks = library.marks(for: book.id)
+        let exported = fixtures.appendingPathComponent("cropped-rotated-echo.json")
+        _ = try await library.exportWindowsReadingData(to: exported)
+        let echo = try WindowsReadingData.read(exported).annotations
+        try check("Windows v1 rotated cropped PDF note restores once and preserves the original wire anchor",
+                  report.unmappedLocations == 0 && marks.count == 1 && marks[0].position.chapter == 5 &&
+                  close(marks[0].bounds, regions) && echo.count == 1 && echo[0].highlight == "none" &&
+                  echo[0].position == croppedWire)
+    }
+
+    private static func writeRegionPDF(to url: URL) throws {
+        let angles = [0, 90, 180, 270, 360, 90, 180, -90, 0, 45]
+        let pages = angles.indices.map { 4 + 2 * $0 }
+        let kids = pages.map { "\($0) 0 R" }.joined(separator: " ")
+        var objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [\(kids)] /Count \(pages.count) >>",
+                       "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+        for (index, page) in pages.enumerated() {
+            let boxes = index < 4 ? "/MediaBox [0 0 400 600]" : "/MediaBox [10 20 410 620] /CropBox [35 90 365 585]"
+            let stream = "1 0 0 rg 76 162 80 36 re f\n0 0 1 rg 273 438 24 51 re f\n0 0 0 rg BT /F1 20 Tf 112 238 Td (Harbor anchor) Tj ET\n" +
+                (index == 8 ? "BT /F1 20 Tf 112 338 Td (Harbor anchor) Tj ET\n" : "")
+            objects.append("<< /Type /Page /Parent 2 0 R \(boxes) /Rotate \(angles[index]) /Resources << /Font << /F1 3 0 R >> >> /Contents \(page + 1) 0 R >>")
+            objects.append("<< /Length \(stream.utf8.count) >>\nstream\n\(stream)endstream")
+        }
+        var bytes = Data("%PDF-1.4\n".utf8)
+        var offsets: [Int] = []
+        for (index, object) in objects.enumerated() {
+            offsets.append(bytes.count)
+            bytes.append(contentsOf: "\(index + 1) 0 obj\n\(object)\nendobj\n".utf8)
+        }
+        let start = bytes.count
+        bytes.append(contentsOf: "xref\n0 \(objects.count + 1)\n0000000000 65535 f \n".utf8)
+        for offset in offsets { bytes.append(contentsOf: String(format: "%010d 00000 n \n", offset).utf8) }
+        bytes.append(contentsOf: "trailer\n<< /Size \(objects.count + 1) /Root 1 0 R >>\nstartxref\n\(start)\n%%EOF\n".utf8)
+        try bytes.write(to: url)
     }
 
     private static func verifyAndroidEPUBHighlights(book: URL, exchange: URL, fixtures: URL) async throws {

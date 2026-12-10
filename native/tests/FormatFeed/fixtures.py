@@ -407,9 +407,15 @@ def pdf_string(text: str) -> str:
 
 def pdf_book(title: str = TITLE, contents: list[tuple[str, tuple[str, ...]]] | None = None,
              *, outline: bool = False, page_labels: tuple[str, ...] = (), same_page_outline: bool = False,
-             include_fit_outline: bool = False) -> bytes:
+             include_fit_outline: bool = False, crop_box: tuple[int, int, int, int] | None = None,
+             rotation: int = 0) -> bytes:
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+    page_boxes = "/MediaBox [0 0 612 792] "
+    if crop_box is not None:
+        page_boxes += "/CropBox [" + " ".join(map(str, crop_box)) + "] "
+    if rotation:
+        page_boxes += f"/Rotate {rotation} "
     for index, (heading, body) in enumerate(chapters("PDF") if contents is None else contents, 1):
         lines = [f"BT /F1 23 Tf 54 704 Td ({pdf_string(heading)}) Tj /F1 13 Tf 0 -36 Td"]
         for paragraph in body:
@@ -417,7 +423,7 @@ def pdf_book(title: str = TITLE, contents: list[tuple[str, tuple[str, ...]]] | N
             lines.append("0 -12 Td")
         lines.append(f"0 -36 Td (SeaReader sample - page {index}) Tj ET")
         content = "\n".join(lines).encode("ascii")
-        objects.append((f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        objects.append((f"<< /Type /Page /Parent 2 0 R {page_boxes}"
                         f"/Resources << /Font << /F1 3 0 R >> >> /Contents {3 + index * 2} 0 R >>").encode("ascii"))
         objects.append(f"<< /Length {len(content)} >>\nstream\n".encode("ascii") + content + b"\nendstream")
     objects.append(f"<< /Title ({pdf_string(title)}) /Author ({AUTHOR}) >>".encode("ascii"))

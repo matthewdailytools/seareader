@@ -321,6 +321,54 @@ final class MobileExchangeTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), try Data(contentsOf: fixture))
     }
 
+    func testRotatedPDFSelectionNoteRetainsItsCroppedPageRegions() async throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        for rotation in [0, 90, 180, 270] {
+            let source = fixtures.appendingPathComponent("mobile-annotation-rotation-\(rotation).pdf")
+            let directory = scratch.appendingPathComponent("library-\(rotation)")
+            let library = MobileLibrary(directory: directory)
+            let book = try await library.importFile(source)
+            let file = library.url(for: book)
+            let pdf = try XCTUnwrap(PDFDocument(url: file))
+            let storedPage = try XCTUnwrap(pdf.page(at: 0))
+            XCTAssertEqual(storedPage.rotation, rotation)
+            XCTAssertNotEqual(storedPage.bounds(for: .cropBox), storedPage.bounds(for: .mediaBox))
+            let text = try XCTUnwrap(storedPage.string, "Rotation \(rotation) lost the fixture text") as NSString
+            let range = text.range(of: "Upper passage")
+            XCTAssertNotEqual(range.location, NSNotFound, "Rotation \(rotation) lost the sample quotation: \(text)")
+            let selected = try XCTUnwrap(storedPage.selection(for: range), "Rotation \(rotation) lost the native selection")
+            let selection = MobilePDFHighlight.capture(selected, in: pdf)
+            let originalMark = try XCTUnwrap(selection.first)
+            XCTAssertEqual(originalMark.page, 0)
+            try library.savePDFNote(selection, note: "Cropped page note \(rotation)", bookID: book.id)
+
+            let exported = try MobileExchange.makeExport(books: library.books, directory: directory)
+            XCTAssertEqual(exported.omitted, 0, "Rotation \(rotation)")
+            let payload = try WindowsReadingData.decode(exported.data)
+            let annotation = try XCTUnwrap(payload.annotations.first)
+            XCTAssertEqual(payload.annotations.count, 1)
+            XCTAssertEqual(annotation.highlight, "none")
+            XCTAssertEqual(annotation.quotation, originalMark.quote)
+
+            library.update(book.id) { $0.pdfHighlights = [] }
+            let plan = try MobileExchange.prepare(payload, books: library.books, directory: directory)
+            XCTAssertEqual(plan.unmapped, 0, "Rotation \(rotation)")
+            try library.applyExchange(plan.changes)
+            try library.applyExchange(plan.changes)
+            let restored = try XCTUnwrap(MobileLibrary(directory: directory).books.first?.pdfHighlights)
+            XCTAssertEqual(restored.count, 1)
+            let mark = try XCTUnwrap(restored.first)
+            XCTAssertTrue(mark.matches(originalMark), "Rotation \(rotation) changed the source regions")
+            XCTAssertEqual(mark.note, "Cropped page note \(rotation)")
+            XCTAssertNil(mark.paintStyle)
+            XCTAssertEqual(try Data(contentsOf: file), try Data(contentsOf: source))
+        }
+    }
+
     func testEPUBGlossaryTermsPointToTheBookText() throws {
         let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
         for variant in ["", "-vertical", "-fixed"] {

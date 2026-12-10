@@ -39,6 +39,11 @@ for name in ("kindle-kf8.azw3", "kindle-ncx.azw",
         write_fixture(ios / name, source.read_bytes())
 
 write_fixture(ios / "mobile-duplicate-page-labels.pdf", pdf_book(page_labels=("1", "1")))
+note_pages = [("Upper passage", ("The cropped PDF retains its selectable text.",)),
+              ("Second physical page", ("This passage has no note.",))]
+for rotation in (0, 90, 180, 270):
+    write_fixture(ios / f"mobile-annotation-rotation-{rotation}.pdf",
+                  pdf_book("Cropped PDF note", note_pages, crop_box=(24, 36, 553, 749), rotation=rotation))
 outline_text = ("Between the outline targets.",) * 17 + ("Lower outline target",)
 outline_pages = [
     ("Upper outline target", outline_text),

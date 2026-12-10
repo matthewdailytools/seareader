@@ -134,20 +134,12 @@ extension LibraryStore {
                     }
                     let note = row[3] ?? ""
                     let color = ["1": "yellow", "2": "green", "3": "purple", "4": "underline"][row[4] ?? ""]
-                    let bounds: [CGRect]?
-                    if let rects = target.location.rects, let pdfPage = pdf?.page(at: target.position.chapter), pdfPage.rotation == 0 {
-                        let frame = pdfPage.bounds(for: .mediaBox)
-                        bounds = rects.compactMap { values in
-                            guard values.count == 4, values.allSatisfy({ $0.isFinite && (0...1).contains($0) }) else { return nil }
-                            return CGRect(x: frame.minX + values[0] * frame.width,
-                                          y: frame.minY + (1 - values[1] - values[3]) * frame.height,
-                                          width: values[2] * frame.width, height: values[3] * frame.height)
-                        }
-                    } else {
-                        bounds = nil
-                        if target.location.rects != nil {
-                            skipped.append(InterfaceText.format("《%@》有一条标注保留了文本和页码，页内区域无法映射", locale: locale, title))
-                        }
+                    let bounds = target.location.rects.flatMap { rectangles -> [CGRect]? in
+                        guard let page = pdf?.page(at: target.position.chapter) else { return nil }
+                        return WindowsExchangeAnchor.pdfRegions(rectangles, on: page, quote: quote)
+                    }
+                    if target.location.rects != nil && bounds == nil {
+                        skipped.append(InterfaceText.format("《%@》有一条标注保留了文本和页码，页内区域无法映射", locale: locale, title))
                     }
                     data.marks.append(ReadingMark(position: target.position, quote: quote, note: note,
                                                   kind: color == nil ? .note : .highlight, color: color ?? "yellow", bounds: bounds))
@@ -322,10 +314,9 @@ enum WindowsExchangeAnchor {
                   abs(stored.x ?? 0) <= 0.001, abs(stored.y ?? 0) <= 0.001 else { return nil }
             var bounds: [CGRect]?
             if let rects = stored.rects {
-                guard let pdfPage = pdf?.page(at: page - 1), pdfPage.rotation == 0, !rects.isEmpty else { return nil }
-                let frame = pdfPage.bounds(for: .mediaBox)
-                bounds = rects.compactMap { rectangle($0, in: frame) }
-                guard bounds?.count == rects.count else { return nil }
+                guard let pdfPage = pdf?.page(at: page - 1),
+                      let regions = pdfRegions(rects, on: pdfPage, quote: quote) else { return nil }
+                bounds = regions
             }
             return Target(position: ReadingPosition(chapter: page - 1), bounds: bounds)
         }
@@ -355,14 +346,15 @@ enum WindowsExchangeAnchor {
                        pdf: PDFDocument?, bounds: [CGRect]? = nil, quote: String = "") -> String? {
         if WindowsReadingData.pageFormats.contains(format.rawValue.lowercased()) {
             if let bounds, !bounds.isEmpty {
-                guard let page = pdf?.page(at: position.chapter), page.rotation == 0 else { return nil }
-                let frame = page.bounds(for: .mediaBox)
-                guard frame.width > 0, frame.height > 0 else { return nil }
-                let rects: [[Double]] = bounds.map { bound in
-                    [(bound.minX - frame.minX) / frame.width, (frame.maxY - bound.maxY) / frame.height,
-                     bound.width / frame.width, bound.height / frame.height].map { Double($0) }
+                guard let page = pdf?.page(at: position.chapter), let geometry = pdfGeometry(on: page),
+                      bounds.allSatisfy(validPDFRectangle) else { return nil }
+                let rects = bounds.map { bound in
+                    let displayed = bound.applying(geometry.transform)
+                    let frame = geometry.frame
+                    return [(displayed.minX - frame.minX) / frame.width, (frame.maxY - displayed.maxY) / frame.height,
+                            displayed.width / frame.width, displayed.height / frame.height].map { Double($0) }
                 }
-                guard rects.allSatisfy({ rectangle($0, in: frame) != nil }) else { return nil }
+                guard rects.allSatisfy({ rectangle($0, in: geometry.frame) != nil }) else { return nil }
                 return serialize(Stored(page: position.chapter + 1, rects: rects))
             }
             return String(position.chapter + 1)
@@ -423,6 +415,56 @@ enum WindowsExchangeAnchor {
     private static func exactQuote(_ quote: String, in text: NSString, at offset: Int) -> Bool {
         let count = quote.utf16.count
         return count <= text.length - offset && text.substring(with: NSRange(location: offset, length: count)) == quote
+    }
+
+    private static func pdfGeometry(on page: PDFPage) -> (frame: CGRect, transform: CGAffineTransform)? {
+        let crop = page.bounds(for: .cropBox)
+        let sourceRotation = page.pageRef.map { Int($0.rotationAngle) } ?? page.rotation
+        guard validPDFRectangle(crop), sourceRotation.isMultiple(of: 90),
+              [0, 90, 180, 270].contains(page.rotation) else { return nil }
+        // PDFKit selections use unrotated page space. Windows v1 uses the displayed crop, with Y down.
+        let transform: CGAffineTransform = page.rotation == 0 ? .identity : page.transform(for: .cropBox)
+        let frame = crop.applying(transform)
+        guard validPDFRectangle(frame) else { return nil }
+        return (frame, transform)
+    }
+
+    private static func validPDFRectangle(_ rect: CGRect) -> Bool {
+        rect.origin.x.isFinite && rect.origin.y.isFinite && rect.size.width.isFinite && rect.size.height.isFinite &&
+            rect.size.width > 0 && rect.size.height > 0 && rect.maxX.isFinite && rect.maxY.isFinite
+    }
+
+    static func pdfRegions(_ rectangles: [[Double]], on page: PDFPage, quote: String) -> [CGRect]? {
+        guard !rectangles.isEmpty, let geometry = pdfGeometry(on: page) else { return nil }
+        let displayed = rectangles.compactMap { rectangle($0, in: geometry.frame) }
+        guard displayed.count == rectangles.count else { return nil }
+        let inverse = geometry.transform.inverted()
+        let regions = displayed.map { $0.applying(inverse) }
+        return legacyPDFRegions(rectangles, displayedRegions: regions, on: page, quote: quote) ?? regions
+    }
+
+    private static func legacyPDFRegions(_ rectangles: [[Double]], displayedRegions: [CGRect], on page: PDFPage,
+                                         quote: String) -> [CGRect]? {
+        guard page.rotation == 0, !quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let crop = page.bounds(for: .cropBox)
+        let media = page.bounds(for: .mediaBox)
+        guard crop != media, validPDFRectangle(media), let text = page.string as NSString?,
+              let offset = uniqueOffset(of: quote, in: text),
+              let selection = page.selection(for: NSRange(location: offset, length: quote.utf16.count)) else { return nil }
+
+        // Older Apple exports used MediaBox on unrotated pages. Only prefer that reading if it reproduces the native quote bounds.
+        let lines = selection.selectionsByLine().map { $0.bounds(for: page) }
+        func matchesQuote(_ regions: [CGRect]) -> Bool {
+            func agrees(_ region: CGRect, _ line: CGRect) -> Bool {
+                abs(region.minX - line.minX) <= 0.05 && abs(region.minY - line.minY) <= 0.05 &&
+                    abs(region.maxX - line.maxX) <= 0.05 && abs(region.maxY - line.maxY) <= 0.05
+            }
+            return !lines.isEmpty && lines.count == regions.count && zip(regions, lines).allSatisfy { region, line in
+                agrees(region, line) || agrees(region, line.intersection(crop))
+            }
+        }
+        let legacy = rectangles.compactMap { rectangle($0, in: media) }
+        return matchesQuote(legacy) && !matchesQuote(displayedRegions) ? legacy : nil
     }
 
     private static func rectangle(_ values: [Double], in frame: CGRect) -> CGRect? {
