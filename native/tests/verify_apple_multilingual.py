@@ -815,8 +815,13 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         return
     if mode == "direct-selection-note":
         completed = re.findall(r"^APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_PASS (\S+)$", output, re.MULTILINE)
+        inline = re.findall(r"^APPLE_MULTILINGUAL_INLINE_SELECTION_NOTE_PASS (\S+)$", output, re.MULTILINE)
         if sorted(completed) != ["epub", "txt", "vertical"]:
             raise RuntimeError(f"{label} did not directly create and reopen all three native selection notes")
+        if sorted(inline) != ["epub", "txt", "vertical"]:
+            raise RuntimeError(f"{label} did not reopen every saved selection note from its source")
+        if "APPLE_MULTILINGUAL_INLINE_SELECTION_GESTURES_PASS vertical" not in output:
+            raise RuntimeError(f"{label} did not preserve vertical long and double tap selection behavior")
         if "APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_EXISTING_PASS txt" not in output:
             raise RuntimeError(f"{label} did not verify exact original selection and paint preservation")
         return

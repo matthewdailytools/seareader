@@ -70,11 +70,30 @@ struct MobileTextHighlight: Codable, Hashable, Identifiable {
         guard let paintStyle, let range = range(in: page, text: text) else { return nil }
         return MobileTextMarkSpan(range: range, style: paintStyle)
     }
+
+    func noteSpan(in page: MobilePage, text: String) -> MobileTextNoteSpan? {
+        guard let note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let range = range(in: page, text: text) else { return nil }
+        return MobileTextNoteSpan(id: id, range: range, quote: quote, isUnpainted: paintStyle == nil)
+    }
 }
 
 struct MobileTextMarkSpan: Equatable {
     let range: NSRange
     var style: MobileAnnotationStyle = .amber
+}
+
+struct MobileTextNoteSpan: Equatable {
+    let id: UUID
+    var range: NSRange
+    let quote: String
+    let isUnpainted: Bool
+
+    static func at(_ offset: Int, in notes: [Self]) -> Self? {
+        notes.lazy.filter { NSLocationInRange(offset, $0.range) }.min {
+            ($0.quote.utf16.count, $0.id.uuidString) < ($1.quote.utf16.count, $1.id.uuidString)
+        }
+    }
 }
 
 enum MobileAnnotationStyle: String, Codable, CaseIterable {

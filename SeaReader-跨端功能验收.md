@@ -89,12 +89,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-authored-epub-footnote-style) · [Android 构建与校验](#android-inline-horizontal-text-note)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-inline-original-text-note) · [Android 构建与校验](#android-inline-horizontal-text-note)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `70d1f8d9de9a` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9a8fa1c5ea19` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `a43a3ae85264` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `368af0c1471b` |
 | Android 直接安装候选 | `release/android/65ee5be75959-1534d8cba44c/SeaReader-Android-unsigned.apk` | `65ee5be75959` |
 | Android 分发候选 | `release/android/65ee5be75959-1534d8cba44c/SeaReader-Android-unsigned.aab` | `1534d8cba44c` |
 
@@ -4060,3 +4060,15 @@ Release APK `65ee5be75959cc00bd5590749d6b656861ed0e2653139c238a975ee220906225` �
 Android 15 Pixel 6 随后用同一 APK 完整复验 **2／2**。TXT 与横排 EPUB 的前台、冷启动和连续滚动均通过实际点按。同步通过 Windows v1 无高亮选区导入及导出、本机已有笔记优先、清除及恢复高亮，以及分组 TXT 笔记换码后的原文范围。一次重新启动时系统设置服务崩溃，未到达 EPUB 复验点按。改为等待新正文节点可操作后用同一 APK 复跑，整轮退出码为 0。两台隔离模拟器、构建和样书已清理。
 
 通过 `python3 -B native/android/check.py --package-release` 发布的 APK 与上述手机和平板实测输入逐字节一致。AAB SHA-256 为 `1534d8cba44c5d0c4c7ffa37462f0bbaeeebde1228969a9d27ac4bbac7afd309`。两份归档、校验清单、Release lint、APK 16 KB ZIP 对齐及最低 API 26／目标 API 35 均已核对。清理保留上一份 `8ce7615d775d-5e1337776f44` 供回退，回收一份再前的旧候选约 202 MiB。
+
+<a id="apple-inline-original-text-note"></a>
+
+### RD-04 iPhone 与 iPad 从 TXT 和流式 EPUB 原文打开已保存笔记（2026-12-11）
+
+修订让 TXT 与可重排 EPUB 的已保存选区笔记可从原文字形打开，继续使用原有笔记编辑器及同一个标注 UUID。无高亮笔记在原位置显示细点线，保存和交换值仍为无高亮。作者链接享有点按优先，重叠笔记优先命中较窄范围。点按原文时核对当前页与选区，关闭后保持原阅读位置。
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器均通过 TXT 和横排 EPUB 的选区新增、冷启动后原文点按及关闭后续读。TXT 另从原文编辑薄荷绿笔记，核对 UUID、原文范围和样式保持。iPhone 上同时回归横排、竖排及固定版 EPUB 原有脚注。原生模型 XCTest 核对 UTF-16 范围、无高亮状态、作者链接优先、空白及活动选区保护和较窄范围命中。
+
+竖排最终手势修订以同一 Release 可执行文件 `2f6269d6d6595c38cefb3293a174995fc243b87a1c71ffc130dcdc3928b7f8a7` 在两台 18.1 模拟器实际复测。两端单击原字形均打开同一条已保存笔记，双击保持原页且没有打开编辑器，长按显示原生选字操作，核对笔记原文位置保持。早期测试曾发现 WebKit 的第二次触摸会触发笔记，已通过最终构建的实际双击复验。可用 `python3 -B native/tests/verify_apple_multilingual.py --direct-selection-note-only` 复跑。隔离构建、样书、模拟器和报告已清理。
+
+用 `native/ios/build-ios.sh` 打包以上手势修订及下载取消修复。未签名设备 IPA SHA-256 为 `a43a3ae85264d64d2ba047795cb93c21d3e88f8009010649fecf70dc55e5e48b`，应用 ZIP 为 `368af0c1471ba2f5837bafc18e55420635908436ba51b533ebcece789beb1f86`。18 个文件在两归档内逐字节一致，主程序和分享扩展均为 arm64、最低 iOS 18.0，覆盖两类设备。正式签名及真机验收待完成。

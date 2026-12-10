@@ -50,6 +50,7 @@ struct MobileVerticalEPUB {
     let page: MobilePage
     let links: [MobileInlineLink]
     let marks: [MobileTextMarkSpan]
+    var notes: [MobileTextNoteSpan] = []
     let fontSize: Double
     let typography: MobileTypography
     let night: Bool
@@ -61,7 +62,7 @@ struct MobileVerticalEPUB {
     var illustrationActionsEnabled = false
 
     func hasSameContent(as other: Self) -> Bool {
-        chapter == other.chapter && page == other.page && links == other.links && marks == other.marks &&
+        chapter == other.chapter && page == other.page && links == other.links && marks == other.marks && notes == other.notes &&
             fontSize == other.fontSize && typography == other.typography && night == other.night &&
             linkColor == other.linkColor && searchRange == other.searchRange && viewport == other.viewport &&
             isJoinedScroll == other.isJoinedScroll && illustrationActionsEnabled == other.illustrationActionsEnabled
@@ -100,9 +101,17 @@ struct MobileVerticalEPUB {
         let markRanges = marks.map {
             MobileTextMarkSpan(range: NSRange(location: start + $0.range.location, length: $0.range.length), style: $0.style)
         }
+        let noteRanges = notes.compactMap { note -> MobileTextNoteSpan? in
+            guard note.range.location >= 0, note.range.length > 0, note.range.location <= page.range.length,
+                  note.range.length <= page.range.length - note.range.location else { return nil }
+            var visible = note
+            visible.range.location += start
+            return visible
+        }
         let sourceMatch = searchRange.map { NSRange(location: start + $0.location, length: $0.length) }
         var points: Set<Int> = [start, end]
-        for range in ruby.map(\.range) + upright + emphasis.map(\.range) + linkRanges + markRanges.map(\.range) + [sourceMatch].compactMap({ $0 }) {
+        for range in ruby.map(\.range) + upright + emphasis.map(\.range) + linkRanges + markRanges.map(\.range) +
+            noteRanges.map(\.range) + [sourceMatch].compactMap({ $0 }) {
             points.insert(range.location)
             points.insert(NSMaxRange(range))
         }
@@ -128,7 +137,7 @@ struct MobileVerticalEPUB {
             let group = groupedUpright.first { NSLocationInRange(offset, $0) }
             if let group, group.location == offset {
                 let label = Self.escape(source.substring(with: group))
-                let hasLink = linkRanges.contains { NSIntersectionRange($0, group).length > 0 }
+                let hasLink = (linkRanges + noteRanges.map(\.range)).contains { NSIntersectionRange($0, group).length > 0 }
                 let spoken = hasLink ? "" : " role=\"text\" aria-label=\"\(label)\""
                 content += "<span class=\"upright-group\"\(spoken)><span class=\"upright-content\">"
             }
@@ -151,18 +160,26 @@ struct MobileVerticalEPUB {
                 let combinesUpright = group == nil && upright.contains { NSLocationInRange(offset, $0) }
                 let styles = markRanges.lazy.filter { NSLocationInRange(offset, $0.range) }.map(\.style)
                 let paint = styles.last { $0 != .underline }.map { $0 == .amber ? "mark" : "mark-\($0.rawValue)" }
+                let linkIndex = linkRanges.firstIndex { NSLocationInRange(offset, $0) }
+                let note = linkIndex == nil ? MobileTextNoteSpan.at(offset, in: noteRanges) : nil
                 let classes = [
                     combinesUpright ? "upright" : "",
                     emphasis.contains { $0.style == .bold && NSLocationInRange(offset, $0.range) } ? "bold" : "",
                     emphasis.contains { $0.style == .italic && NSLocationInRange(offset, $0.range) } ? "italic" : "",
                     paint ?? "",
+                    note?.isUnpainted == true && !styles.contains(.underline) ? "note-reference" : "",
                     styles.contains(.underline) ? "mark-underline" : "",
                     sourceMatch.map { NSLocationInRange(offset, $0) } == true ? "search" : ""
                 ].filter { !$0.isEmpty }.joined(separator: " ")
                 // WebKit exposes a combined run as an object replacement character without a text label.
-                let spoken = combinesUpright && viewport != nil ? " role=\"text\" aria-label=\"\(text)\"" : ""
+                let spoken: String
+                if let note {
+                    spoken = " data-note=\"\(note.id.uuidString)\" role=\"link\" tabindex=\"0\""
+                } else {
+                    spoken = combinesUpright && viewport != nil ? " role=\"text\" aria-label=\"\(text)\"" : ""
+                }
                 let span = "<span data-source=\"\(offset)\" class=\"\(classes)\"\(spoken)>\(text)</span>"
-                if let index = linkRanges.firstIndex(where: { NSLocationInRange(offset, $0) }) {
+                if let index = linkIndex {
                     content += "<a href=\"seareader-vertical://link/\(index)\">\(span)</a>"
                 } else {
                     content += span
@@ -216,6 +233,8 @@ struct MobileVerticalEPUB {
         .mark-mint { background:\(color(.mint)); }
         .mark-lavender { background:\(color(.lavender)); }
         .mark-underline { text-decoration-line:underline; text-decoration-color:\(color(.underline)); }
+        .note-reference { text-decoration-line:underline; text-decoration-style:dotted; text-decoration-color:\(linkCSSColor); }
+        [data-note] { cursor:pointer; }
         .search { background:\(night ? "#565946" : "#d0e2d8"); text-decoration:underline; }
         rt { user-select:none; }
         a { color:\(linkCSSColor); text-decoration:underline; }
@@ -224,6 +243,66 @@ struct MobileVerticalEPUB {
         </style></head><body>\(pageContent)</body></html>
         """
     }
+
+    static let savedNoteScript = """
+        (() => {
+            let press, previousPointer, timer, sequence = 0;
+            const tapWindow = \(MobileVerticalEPUB.noteTapMilliseconds);
+            const send = (phase, note, token = 0) => window.webkit.messageHandlers.seaVerticalSavedNote
+                .postMessage({phase, id:note.dataset.note, token});
+            const target = event => event.target instanceof Element && !event.target.closest('rt')
+                ? event.target.closest('[data-note]') : null;
+            const selecting = () => document.getSelection()?.isCollapsed === false;
+            const cancel = () => {
+                clearTimeout(timer);
+                if (press) send('cancel', press.note, press.token);
+                press = null;
+            };
+            document.addEventListener('pointerdown', event => {
+                cancel();
+                const note = target(event);
+                const pointer = {id:note?.dataset.note, time:performance.now(), x:event.clientX, y:event.clientY};
+                const repeats = pointer.id && pointer.id === previousPointer?.id &&
+                    pointer.time - previousPointer.time < tapWindow &&
+                    Math.hypot(pointer.x - previousPointer.x, pointer.y - previousPointer.y) <= 24;
+                previousPointer = pointer;
+                if (!note || !event.isPrimary || event.button !== 0 || selecting()) return;
+                press = {note, pointer:event.pointerId, token:++sequence, repeats};
+                send('reserve', note, press.token);
+            }, true);
+            document.addEventListener('pointerup', event => {
+                if (press?.pointer === event.pointerId && press.note === target(event)) {
+                    send('refresh', press.note, press.token);
+                }
+            }, true);
+            document.addEventListener('pointercancel', cancel, true);
+            document.addEventListener('selectionchange', () => { if (selecting()) cancel(); });
+            document.addEventListener('click', event => {
+                const note = target(event);
+                if (!note || selecting() || event.detail > 1 || press?.repeats) { cancel(); return; }
+                const recentPointer = previousPointer && performance.now() - previousPointer.time < tapWindow;
+                if (event.detail === 0 && !press && !recentPointer) { send('accessibility', note); return; }
+                if (note !== press?.note) { cancel(); return; }
+                const opening = press;
+                timer = setTimeout(() => {
+                    if (press !== opening) return;
+                    if (!selecting()) {
+                        send('open', note, opening.token);
+                        press = null;
+                    } else cancel();
+                }, tapWindow);
+            });
+            document.addEventListener('keydown', event => {
+                const note = target(event);
+                if (event.key === 'Enter' && !event.repeat && note && !selecting()) {
+                    cancel();
+                    send('accessibility', note);
+                }
+            });
+        })();
+        """
+
+    static let noteTapMilliseconds = 350
 
     static let illustrationTouchScript = """
         (() => {
@@ -354,6 +433,8 @@ struct MobileVerticalEPUBLeaf: View {
     let dataStore: WKWebsiteDataStore
     let onLink: (MobileInlineLink.Destination) -> Void
     var onIllustration: ((ReaderIllustration) -> Void)? = nil
+    var onReserveNoteTap: (() -> Void)? = nil
+    var onOpenNote: ((UUID) -> Void)? = nil
     let onTurn: ((Int) -> Void)?
     let onSourceOffset: ((Int) -> Void)?
     let onHighlight: ((NSRange) -> Void)?
@@ -369,7 +450,8 @@ struct MobileVerticalEPUBLeaf: View {
 
     var body: some View {
         MobileVerticalEPUBView(document: document, page: page, dataStore: dataStore, onLink: onLink,
-                               onIllustration: onIllustration, onTurn: onTurn,
+                               onIllustration: onIllustration, onReserveNoteTap: onReserveNoteTap,
+                               onOpenNote: onOpenNote, onTurn: onTurn,
                                onSourceOffset: onSourceOffset,
                                onSelection: { selection = $0 }, onLoadFailed: { loadFailed = $0 },
                                clearSelectionRevision: clearSelectionRevision)
@@ -438,6 +520,8 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
     let dataStore: WKWebsiteDataStore
     let onLink: (MobileInlineLink.Destination) -> Void
     var onIllustration: ((ReaderIllustration) -> Void)? = nil
+    var onReserveNoteTap: (() -> Void)? = nil
+    var onOpenNote: ((UUID) -> Void)? = nil
     var onTurn: ((Int) -> Void)? = nil
     var onSourceOffset: ((Int) -> Void)? = nil
     var onSelection: ((NSRange?) -> Void)? = nil
@@ -459,6 +543,9 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, contentWorld: .defaultClient,
                                          name: "seaVerticalIllustration")
         config.userContentController.addUserScript(WKUserScript(source: MobileVerticalEPUB.illustrationTouchScript,
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        config.userContentController.add(context.coordinator, contentWorld: .defaultClient, name: "seaVerticalSavedNote")
+        config.userContentController.addUserScript(WKUserScript(source: MobileVerticalEPUB.savedNoteScript,
             injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         let view = VerticalWebView(frame: .zero, configuration: config)
         let coordinator = context.coordinator
@@ -485,6 +572,8 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         coordinator.links = page.links
         coordinator.onLink = onLink
         coordinator.onIllustration = onIllustration
+        coordinator.onReserveNoteTap = onReserveNoteTap
+        coordinator.onOpenNote = onOpenNote
         coordinator.onTurn = onTurn
         coordinator.rightToLeft = page.chapter.writingMode == .verticalRightToLeft
         coordinator.pageTurnRightToLeft = document.epubPageProgressionRightToLeft ?? coordinator.rightToLeft
@@ -519,6 +608,8 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
                                                                              contentWorld: .defaultClient)
         view.configuration.userContentController.removeScriptMessageHandler(forName: "seaVerticalIllustration",
                                                                              contentWorld: .defaultClient)
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "seaVerticalSavedNote",
+                                                                             contentWorld: .defaultClient)
     }
 
     final class VerticalWebView: MobileReaderWebView {
@@ -544,6 +635,8 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         var links: [MobileInlineLink] = []
         var onLink: ((MobileInlineLink.Destination) -> Void)?
         var onIllustration: ((ReaderIllustration) -> Void)?
+        var onReserveNoteTap: (() -> Void)?
+        var onOpenNote: ((UUID) -> Void)?
         var onTurn: ((Int) -> Void)?
         var onSourceOffset: ((Int) -> Void)?
         var onSelection: ((NSRange?) -> Void)?
@@ -559,9 +652,11 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         private var scrollObservation: NSKeyValueObservation?
         private var pendingRestore: Task<Void, Never>?
         private var initialEdges: MobileVerticalPageEdges?
+        private var pendingNote: (id: UUID, token: Int, offset: CGPoint, open: (UUID) -> Void)?
 
         func load(in view: WKWebView) {
             guard let html else { return }
+            pendingNote = nil
             navigationWatchdog?.cancel()
             pendingSample?.cancel()
             pendingRestore?.cancel()
@@ -595,12 +690,21 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
             scrollObservation?.invalidate()
             navigation = nil
             onLoadFailed = nil
+            ready = false
+            content = nil
+            onReserveNoteTap = nil
+            onOpenNote = nil
+            pendingNote = nil
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.frameInfo.isMainFrame else { return }
             if message.name == "seaVerticalIllustration" {
                 if let offset = message.body as? Int { activateIllustration(at: offset) }
+                return
+            }
+            if message.name == "seaVerticalSavedNote" {
+                handleSavedNote(message)
                 return
             }
             guard let onSelection else { return }
@@ -610,6 +714,33 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
                 return
             }
             onSelection(NSRange((bounds[0] - pageRange.location)..<(bounds[1] - pageRange.location)))
+        }
+
+        private func handleSavedNote(_ response: WKScriptMessage) {
+            guard ready, let view = response.webView, view.window != nil,
+                  let message = response.body as? [String: Any], let phase = message["phase"] as? String,
+                  let id = (message["id"] as? String).flatMap(UUID.init(uuidString:)), let token = message["token"] as? Int,
+                  content?.notes.contains(where: { $0.id == id }) == true else { return }
+            if phase == "accessibility" {
+                pendingNote = nil
+                onOpenNote?(id)
+            } else if phase == "reserve", let onOpenNote {
+                pendingNote = (id, token, view.scrollView.contentOffset, onOpenNote)
+                onReserveNoteTap?()
+            } else if let note = pendingNote, note.token == token, note.id == id {
+                switch phase {
+                case "refresh": onReserveNoteTap?()
+                case "open":
+                    pendingNote = nil
+                    let offset = view.scrollView.contentOffset
+                    if !view.scrollView.isTracking && !view.scrollView.isDragging && !view.scrollView.isDecelerating &&
+                        abs(offset.x - note.offset.x) < 1 && abs(offset.y - note.offset.y) < 1 {
+                        note.open(id)
+                    }
+                case "cancel": pendingNote = nil
+                default: break
+                }
+            }
         }
 
         func observe(_ view: WKWebView) {

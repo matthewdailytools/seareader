@@ -689,6 +689,65 @@ final class MobileLayoutTests: XCTestCase {
         }
     }
 
+    func testSavedNoteRespectsOriginalTextAndAuthoredLink() throws {
+        let source = "葦👋 harbor link memo"
+        let original = source as NSString
+        let linkRange = original.range(of: "link")
+        let memoRange = original.range(of: "memo")
+        let range = NSUnionRange(linkRange, memoRange)
+        let page = MobilePage(chapter: 0, range: NSRange(0..<original.length), title: "")
+        var mark = try XCTUnwrap(MobileTextHighlight(page: page, selection: range, text: source))
+        mark.note = "Unpainted saved note"
+        mark.setPaintStyle(nil)
+        let note = try XCTUnwrap(mark.noteSpan(in: page, text: source))
+        XCTAssertEqual(note.range, range)
+        XCTAssertNil(mark.span(in: page, text: source))
+        XCTAssertNil(mark.noteSpan(in: page, text: source.replacingOccurrences(of: "memo", with: "dock")))
+        let link = MobileInlineLink(range: linkRange, destination: .location(ReadingPosition(chapter: 1, offset: 0)))
+        let typography = MobileTypographyPreset.classic.defaults
+
+        let rendered = ReaderSelectableText(text: source, fontSize: 20, typography: typography,
+            ink: .black, linkColor: .systemBlue, highlights: [], notes: [note], links: [link], onLink: { _ in },
+            onHighlight: nil, onTranslate: { _ in }).attributedContent()
+        XCTAssertEqual(rendered.string, source)
+        XCTAssertNil(rendered.attribute(.backgroundColor, at: memoRange.location, effectiveRange: nil))
+        XCTAssertNotNil(rendered.attribute(.link, at: linkRange.location, effectiveRange: nil))
+        XCTAssertNil(rendered.attribute(.link, at: memoRange.location, effectiveRange: nil))
+        let view = ReaderSelectableText.ReaderTextView(frame: CGRect(x: 0, y: 0, width: 260, height: 80))
+        view.isEditable = false
+        view.isScrollEnabled = false
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.attributedText = rendered
+        view.layoutIfNeeded()
+        let coordinator = ReaderSelectableText.Coordinator()
+        coordinator.links = [link]
+        coordinator.onOpenNote = { _ in }
+        coordinator.updateNotes([note], in: view)
+        func center(_ location: Int) throws -> CGPoint {
+            let start = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: location))
+            let end = try XCTUnwrap(view.position(from: start, offset: 1))
+            let textRange = try XCTUnwrap(view.textRange(from: start, to: end))
+            let painted = try XCTUnwrap(view.selectionRects(for: textRange).first { $0.rect.width > 0 })
+            return CGPoint(x: painted.rect.midX, y: painted.rect.midY)
+        }
+        XCTAssertNil(coordinator.note(at: try center(linkRange.location), in: view))
+        XCTAssertEqual(coordinator.note(at: try center(memoRange.location), in: view)?.id, mark.id)
+        XCTAssertNil(coordinator.note(at: CGPoint(x: 250, y: 75), in: view))
+        let narrower = MobileTextNoteSpan(id: UUID(), range: NSRange(location: memoRange.location, length: 1),
+                                         quote: "m", isUnpainted: true)
+        coordinator.updateNotes([narrower, note], in: view)
+        XCTAssertEqual(coordinator.note(at: try center(memoRange.location), in: view)?.id, narrower.id)
+        view.selectedRange = memoRange
+        XCTAssertNil(coordinator.note(at: try center(memoRange.location), in: view))
+
+        let chapter = ReaderChapter(id: "first", title: "", text: source, writingMode: .verticalRightToLeft)
+        let vertical = MobileVerticalEPUB(chapter: chapter, page: page, links: [link], marks: [], notes: [note],
+                                         fontSize: 20, typography: typography, night: false, linkColor: .systemBlue)
+        XCTAssertTrue(vertical.html.contains("href=\"seareader-vertical://link/0\"><span data-source=\"\(linkRange.location)\" class=\"\">link"))
+        XCTAssertTrue(vertical.html.contains("data-note=\"\(note.id.uuidString)\" role=\"link\" tabindex=\"0\"> memo"))
+    }
+
     func testTextHighlightStylesPaintInUIKitAndVerticalWebKit() async throws {
         let text = "Amber Mint Lavender Underline"
         let styles = MobileAnnotationStyle.allCases

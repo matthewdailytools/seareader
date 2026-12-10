@@ -406,8 +406,10 @@ struct ReaderSelectableText: UIViewRepresentable {
     let ink: UIColor
     let linkColor: UIColor
     let highlights: [MobileTextMarkSpan]
+    var notes: [MobileTextNoteSpan] = []
     let links: [MobileInlineLink]
     let onLink: (MobileInlineLink.Destination) -> Void
+    var onOpenNote: ((UUID) -> Void)? = nil
     let onHighlight: ((NSRange) -> Void)?
     var onAddNote: ((NSRange) -> Void)? = nil
     var onFindSelection: ((String) -> Void)? = nil
@@ -432,6 +434,14 @@ struct ReaderSelectableText: UIViewRepresentable {
         view.textContainer.lineFragmentPadding = 0
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.delegate = context.coordinator
+        let noteTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.openNote(_:)))
+        noteTap.cancelsTouchesInView = false
+        noteTap.delegate = context.coordinator
+        for case let selectionTap as UITapGestureRecognizer in view.gestureRecognizers ?? []
+            where selectionTap.numberOfTapsRequired > 1 {
+            noteTap.require(toFail: selectionTap)
+        }
+        view.addGestureRecognizer(noteTap)
         return view
     }
 
@@ -443,7 +453,9 @@ struct ReaderSelectableText: UIViewRepresentable {
         context.coordinator.onCopySelectionWithSource = onCopySelectionWithSource
         context.coordinator.onTranslate = onTranslate
         context.coordinator.onLink = onLink
+        context.coordinator.onOpenNote = onOpenNote
         context.coordinator.links = links
+        context.coordinator.updateNotes(notes, in: view)
         if view.linkTextAttributes[.foregroundColor] as? UIColor != linkColor {
             view.linkTextAttributes = [
                 .foregroundColor: linkColor,
@@ -461,6 +473,11 @@ struct ReaderSelectableText: UIViewRepresentable {
         let attributed = typography.attributedBody(text, fontSize: fontSize, emphasis: emphasis,
                                                   directions: paragraphDirections)
         attributed.addAttribute(.foregroundColor, value: ink, range: NSRange(0..<attributed.length))
+        for note in notes where note.isUnpainted && note.range.location >= 0 && note.range.length > 0 &&
+            note.range.location <= attributed.length && note.range.length <= attributed.length - note.range.location {
+            attributed.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue | NSUnderlineStyle.patternDot.rawValue,
+                                      .underlineColor: linkColor], range: note.range)
+        }
         for mark in highlights {
             let range = mark.range
             guard range.location >= 0, range.location <= attributed.length, range.length > 0,
@@ -497,6 +514,13 @@ struct ReaderSelectableText: UIViewRepresentable {
         var readerKeyActions: MobileReaderKeyActions?
         var selectionMenuVisible = false
 
+        var hasActiveSelection: Bool {
+            guard selectedRange.length > 0 else { return false }
+            // iOS 26 may keep the old text range after dismissing the native menu.
+            if #available(iOS 26, *) { return selectionMenuVisible }
+            return true
+        }
+
         override var keyCommands: [UIKeyCommand]? {
             readerKeyActions?.addingCommands(to: super.keyCommands, action: #selector(handleReaderKey(_:)))
                 ?? super.keyCommands
@@ -505,14 +529,53 @@ struct ReaderSelectableText: UIViewRepresentable {
         @objc private func handleReaderKey(_ command: UIKeyCommand) { readerKeyActions?.perform(command) }
     }
 
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var onHighlight: ((NSRange) -> Void)?
         var onAddNote: ((NSRange) -> Void)?
         var onFindSelection: ((String) -> Void)?
         var onCopySelectionWithSource: ((String, NSRange) -> Void)?
         var onTranslate: ((String) -> Void)?
         var onLink: ((MobileInlineLink.Destination) -> Void)?
+        var onOpenNote: ((UUID) -> Void)?
         var links: [MobileInlineLink] = []
+        private var notes: [MobileTextNoteSpan] = []
+
+        func updateNotes(_ notes: [MobileTextNoteSpan], in view: UITextView) {
+            guard self.notes != notes else { return }
+            self.notes = notes
+            view.accessibilityCustomActions = notes.map { note in
+                let title = String(localized: "编辑笔记") + " · " + String(note.quote.prefix(40))
+                return UIAccessibilityCustomAction(name: title) { [weak self] _ in
+                    guard let action = self?.onOpenNote else { return false }
+                    action(note.id)
+                    return true
+                }
+            }
+        }
+
+        func note(at point: CGPoint, in view: UITextView) -> MobileTextNoteSpan? {
+            guard !notes.isEmpty, onOpenNote != nil, (view as? ReaderTextView)?.hasActiveSelection != true,
+                  let glyph = view.characterRange(at: point) else { return nil }
+            let offset = view.offset(from: view.beginningOfDocument, to: glyph.start)
+            guard !links.contains(where: { NSLocationInRange(offset, $0.range) }),
+                  let note = MobileTextNoteSpan.at(offset, in: notes),
+                  view.selectionRects(for: glyph).contains(where: { $0.rect.contains(point) }) else { return nil }
+            return note
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let view = gestureRecognizer.view as? UITextView else { return false }
+            return note(at: touch.location(in: view), in: view) != nil
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+
+        @objc func openNote(_ tap: UITapGestureRecognizer) {
+            guard tap.state == .ended, let view = tap.view as? UITextView,
+                  let note = note(at: tap.location(in: view), in: view) else { return }
+            onOpenNote?(note.id)
+        }
 
         private func action(for item: UITextItem) -> UIAction? {
             guard case let .link(url) = item.content, url.scheme == "seareader-link", url.host == "item",
@@ -614,16 +677,19 @@ final class MobileTextViewportNavigator {
     }
 
     func dismissActiveSelection() -> Bool {
-        guard let view = blocks.values.compactMap({ $0.view as? ReaderSelectableText.ReaderTextView }).first(where: {
-            guard $0.window != nil, $0.isFirstResponder, $0.selectedRange.length > 0 else { return false }
-            // On iOS 26 UIKit can close the menu and keep the previous selected range.
-            if #available(iOS 26, *) { return $0.selectionMenuVisible }
-            return true
-        }) else { return false }
+        guard let view = activeSelectionView else { return false }
         view.selectionMenuVisible = false
         view.selectedTextRange = nil
         view.resignFirstResponder()
         return true
+    }
+
+    var hasActiveSelection: Bool { activeSelectionView != nil }
+
+    private var activeSelectionView: ReaderSelectableText.ReaderTextView? {
+        blocks.values.lazy.compactMap { $0.view as? ReaderSelectableText.ReaderTextView }.first {
+            $0.window != nil && $0.isFirstResponder && $0.hasActiveSelection
+        }
     }
 
     func visiblePosition(in page: MobilePage, retaining anchor: ReadingPosition? = nil) -> ReadingPosition? {

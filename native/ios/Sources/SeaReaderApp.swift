@@ -1894,13 +1894,14 @@ struct MobileReader: View {
     private enum ReaderSheet: Identifiable {
         case tool(Panel)
         case selectionNote(MobileTextHighlight)
+        case savedTextNote(MobileTextHighlight)
         case pdfSelectionNote([MobilePDFHighlight])
         case savedPDFNote(MobilePDFHighlight)
 
         var panel: Panel {
             switch self {
             case .tool(let panel): panel
-            case .selectionNote, .pdfSelectionNote, .savedPDFNote: .selectionNote
+            case .selectionNote, .savedTextNote, .pdfSelectionNote, .savedPDFNote: .selectionNote
             }
         }
 
@@ -2159,32 +2160,43 @@ struct MobileReader: View {
                                                             bothAdvance: bothEdgesAdvance)
                             let isCenter = (0.33...0.67).contains(tap.location.x / max(1, frame.size.width))
                             guard direction != nil || isCenter else { return }
-                            if direction != nil, textViewportNavigator.dismissActiveSelection() { return }
+                            if direction != nil, textViewportNavigator.dismissActiveSelection() {
+                                pendingReaderTap?.cancel()
+                                pendingReaderTap = nil
+                                return
+                            }
                             let performTap = {
                                 if let direction { move(direction, layout: layout, finishAtBoundary: true) }
                                 else { toggleReadingTools() }
                             }
-                            if document.format == .epub {
+                            if document.format == .txt || document.format == .epub {
                                 // Inline actions and the SwiftUI page tap can arrive in either order.
                                 if let inlineLinkOpenedAt,
                                    inlineLinkOpenedAt.duration(to: .now) <= inlineLinkTapWindow { return }
+                                let notes = highlights.filter { $0.note?.isEmpty == false }
                                 let tappedPosition = position
                                 let mayContainInlineAction = document.fixedLayout || layout == .continuous ||
                                     pages.visible(layout, from: tappedPosition, landscape: fixedSpreadLandscape).contains {
                                         let entry = pages.entries[$0]
                                         return !pages.links(at: $0, in: document).isEmpty ||
+                                            notes.contains { mark in
+                                                mark.chapter == entry.chapter && mark.offset >= 0 && mark.offset < NSMaxRange(entry.range) &&
+                                                    max(0, entry.range.location - mark.offset) < mark.quote.utf16.count
+                                            } ||
                                             document.chapters[entry.chapter].illustrations.contains {
                                                 NSLocationInRange($0.offset, entry.range)
                                             }
                                     }
                                 pendingReaderTap?.cancel()
-                                guard mayContainInlineAction else {
+                                guard mayContainInlineAction,
+                                      document.format == .epub || !notes.isEmpty else {
                                     performTap()
                                     return
                                 }
                                 pendingReaderTap = Task { @MainActor in
                                     try? await Task.sleep(for: inlineLinkTapWindow)
                                     guard !Task.isCancelled, !blocksPinchCompanions, panel == nil,
+                                          !hasVerticalSelection, !textViewportNavigator.hasActiveSelection,
                                           position == tappedPosition else { return }
                                     performTap()
                                 }
@@ -3279,6 +3291,11 @@ struct MobileReader: View {
                         MobileTextNoteEditor(note: note, style: nil, addingNote: true) { draft, _ in
                             try library.saveTextNote(selection, note: draft, bookID: book.id)
                         }
+                    case .savedTextNote(let mark):
+                        textNoteEditor(mark)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) { Button("取消") { readerSheet = nil } }
+                            }
                     case .pdfSelectionNote(let selection):
                         let note = pdfHighlights.first { mark in
                             mark.note?.isEmpty == false && selection.contains(where: mark.matches)
@@ -3494,10 +3511,7 @@ struct MobileReader: View {
                                             shareAnnotation(.highlight(mark, pages: pages))
                                         }
                                         NavigationLink {
-                                            MobileTextNoteEditor(note: mark.note ?? "", style: mark.paintStyle) { draft, style in
-                                                guard let book = item.book else { throw CocoaError(.fileNoSuchFile) }
-                                                try library.editTextHighlight(bookID: book.id, markID: mark.id, note: draft, style: style)
-                                            }
+                                            textNoteEditor(mark)
                                         } label: {
                                             Image(systemName: "square.and.pencil")
                                                 .frame(minWidth: 44, minHeight: 44)
@@ -4271,13 +4285,26 @@ struct MobileReader: View {
                   let range = content.range(for: mark.range, chapter: highlight.chapter) else { return nil }
             return MobileTextMarkSpan(range: range, style: mark.style)
         }
+        let notes = highlights.compactMap { highlight -> MobileTextNoteSpan? in
+            guard content.chapters.contains(highlight.chapter) else { return nil }
+            let source = document.chapters[highlight.chapter].text
+            let original = MobilePage(chapter: highlight.chapter, range: NSRange(0..<source.utf16.count), title: "")
+            guard var note = highlight.noteSpan(in: original, text: source),
+                  let range = content.range(for: note.range, chapter: highlight.chapter) else { return nil }
+            note.range = range
+            return note
+        }
         let page = MobileVerticalEPUB(chapter: content.chapter, page: entry, links: content.links, marks: marks,
+            notes: notes,
             fontSize: fontSize, typography: typography, night: palette == .night, linkColor: UIColor(palette.accent(for: contrast)),
             anchorOffset: sourceAnchor.flatMap(content.offset), searchRange: activeTextMatch.flatMap {
                 content.range(for: $0.range, chapter: $0.chapter)
             }, isJoinedScroll: true, illustrationActionsEnabled: true)
+        let origin = position
         return MobileVerticalEPUBLeaf(document: document, page: page, dataStore: verticalDataStore, onLink: openInlineLink,
             onIllustration: { openIllustration($0, in: document) },
+            onReserveNoteTap: { if position == origin { reserveInlineNoteTap() } },
+            onOpenNote: { if position == origin { openInlineTextNote($0) } },
             onTurn: nil, onSourceOffset: { offset in
                 guard verticalScrollContent?.chapters == content.chapters,
                       let anchor = content.anchor(at: offset), let pages,
@@ -4396,6 +4423,7 @@ struct MobileReader: View {
                 let page = MobileVerticalEPUB(chapter: document.chapters[entry.chapter], page: entry,
                                               links: pages.links(at: index, in: document),
                                               marks: highlights.compactMap { $0.span(in: entry, text: text) },
+                                              notes: thumbnail ? [] : highlights.compactMap { $0.noteSpan(in: entry, text: text) },
                                               fontSize: measured?.fontSize ?? fontSize,
                                               typography: measured?.typography ?? typography, night: palette == .night,
                                               linkColor: UIColor(palette.accent(for: contrast)),
@@ -4407,8 +4435,11 @@ struct MobileReader: View {
                     MobileVerticalEPUBView(document: document, page: page, dataStore: verticalDataStore, onLink: { _ in })
                         .frame(height: viewport?.height)
                 } else {
+                    let origin = position
                     MobileVerticalEPUBLeaf(document: document, page: page, dataStore: verticalDataStore, onLink: openInlineLink,
                                            onIllustration: { openIllustration($0, in: document) },
+                                           onReserveNoteTap: { if position == origin { reserveInlineNoteTap() } },
+                                           onOpenNote: { if position == origin { openInlineTextNote($0) } },
                                            onTurn: layout == .continuous || viewport != nil ? nil
                                                : { move($0, layout: layout, finishAtBoundary: true) },
                                            onSourceOffset: index == position && viewport == nil ? { offset in
@@ -4485,7 +4516,9 @@ struct MobileReader: View {
                                     ink: UIColor(palette.ink),
                                     linkColor: UIColor(palette.accent(for: contrast)),
                                     highlights: highlights.compactMap { $0.span(in: entry, text: text) },
+                                    notes: canAddNote ? highlights.compactMap { $0.noteSpan(in: entry, text: text) } : [],
                                     links: visibleLinks, onLink: openInlineLink,
+                                    onOpenNote: canAddNote ? openInlineTextNote : nil,
                                     onHighlight: thumbnail || item.book == nil ? nil : { range in
                                         openTextSelectionEditor(page: entry, range: range, text: text, editor: .annotationStyle)
                                     }, onAddNote: canAddNote ? { range in
@@ -4617,6 +4650,26 @@ struct MobileReader: View {
     private var highlights: [MobileTextHighlight] {
         guard let id = item.book?.id else { return [] }
         return library.books.first { $0.id == id }?.highlights ?? []
+    }
+
+    private func openInlineTextNote(_ id: UUID) {
+        guard panel == nil, !blocksPinchCompanions, !hasVerticalSelection,
+              let mark = highlights.first(where: { $0.id == id && $0.note?.isEmpty == false }) else { return }
+        reserveInlineNoteTap()
+        readerSheet = .savedTextNote(mark)
+    }
+
+    private func reserveInlineNoteTap() {
+        inlineLinkOpenedAt = .now
+        pendingReaderTap?.cancel()
+        pendingReaderTap = nil
+    }
+
+    private func textNoteEditor(_ mark: MobileTextHighlight) -> some View {
+        MobileTextNoteEditor(note: mark.note ?? "", style: mark.paintStyle, quote: mark.quote) { draft, style in
+            guard let book = item.book else { throw CocoaError(.fileNoSuchFile) }
+            try library.editTextHighlight(bookID: book.id, markID: mark.id, note: draft, style: style)
+        }
     }
 
     private func openTextSelectionEditor(page: MobilePage, range: NSRange, text: String, editor: Panel) {

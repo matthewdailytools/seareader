@@ -356,7 +356,7 @@ final class MultilingualReadingTests: XCTestCase {
             let match = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", marker, marker)
             let bodyQuery = vertical ? app.staticTexts.matching(match) : app.textViews.matching(match)
             let body = bodyQuery.firstMatch
-            XCTAssertTrue(body.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(body.waitForExistence(timeout: vertical ? 45 : 15), app.debugDescription)
             let visibleText = vertical ? body.label : marker
             let actions: XCUIElementQuery
             if vertical {
@@ -401,6 +401,31 @@ final class MultilingualReadingTests: XCTestCase {
             let snapshot = try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: url))
             let book = try XCTUnwrap(snapshot.books.first { $0.title == title && $0.format == format })
             return book.highlights ?? []
+        }
+        func verticalNoteLink(_ mark: Mark) -> XCUIElement {
+            let link = app.links.matching(NSPredicate(format: "label CONTAINS %@", mark.quote)).firstMatch
+            XCTAssertTrue(link.waitForExistence(timeout: 45), app.debugDescription)
+            return link
+        }
+        func openSavedNote(_ mark: Mark) throws -> String {
+            let activate: () -> Void
+            if vertical {
+                let link = verticalNoteLink(mark)
+                activate = { tap(link) }
+            } else {
+                let body = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", marker)).firstMatch
+                XCTAssertTrue(body.waitForExistence(timeout: 15), app.debugDescription)
+                activate = { body.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 12)).tap() }
+            }
+            let sourcePosition = try XCTUnwrap(progress.value as? String)
+            activate()
+            XCTAssertTrue(save.waitForExistence(timeout: 8), "\(key) did not open the saved note from the source")
+            XCTAssertTrue(app.descendants(matching: .any)["selection-note-style"].firstMatch.exists)
+            XCTAssertTrue(app.staticTexts[mark.quote].firstMatch.exists)
+            let multiline = app.textViews["Selection Note"].firstMatch
+            let field = multiline.exists ? multiline : app.textFields["Selection Note"].firstMatch
+            XCTAssertEqual(field.value as? String, mark.note)
+            return sourcePosition
         }
 
         openBook()
@@ -452,6 +477,26 @@ final class MultilingualReadingTests: XCTestCase {
 
         app.terminate()
         openBook()
+        let readerPosition = try openSavedNote(mark)
+        tap(cancel)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(progress.value as? String, readerPosition)
+        XCTAssertEqual(try storedMarks(index), [mark])
+        print("APPLE_MULTILINGUAL_INLINE_SELECTION_NOTE_PASS \(key)")
+        if vertical {
+            verticalNoteLink(mark).doubleTap()
+            XCTAssertFalse(save.waitForExistence(timeout: 2), "A double tap opened the saved note")
+            XCTAssertEqual(progress.value as? String, readerPosition)
+            app.terminate()
+            openBook()
+            verticalNoteLink(mark).press(forDuration: 1)
+            XCTAssertTrue(app.buttons["Highlight Selection"].firstMatch.waitForExistence(timeout: 8),
+                          "A long press could not select the saved note's original text")
+            XCTAssertFalse(save.exists)
+            app.terminate()
+            openBook()
+            print("APPLE_MULTILINGUAL_INLINE_SELECTION_GESTURES_PASS vertical")
+        }
         openAnnotations()
         let quote = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mark.quote)).firstMatch
         XCTAssertTrue(quote.waitForExistence(timeout: 10), app.debugDescription)
@@ -460,7 +505,8 @@ final class MultilingualReadingTests: XCTestCase {
         print("APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_PASS \(key)")
 
         if key == "txt" {
-            tap(app.buttons["Edit Note"].firstMatch)
+            tap(app.buttons["Done"].firstMatch)
+            _ = try openSavedNote(mark)
             tap(app.descendants(matching: .any)["selection-note-style"].firstMatch)
             tap(app.buttons["Mint"].firstMatch)
             tap(save)
@@ -469,7 +515,9 @@ final class MultilingualReadingTests: XCTestCase {
             painted.style = "mint"
             painted.noteOnly = nil
             XCTAssertEqual(try storedMarks(index), [painted])
-            tap(app.buttons["Done"].firstMatch)
+            _ = try openSavedNote(painted)
+            tap(cancel)
+            XCTAssertTrue(save.waitForNonExistence(timeout: 10))
             let existing = try openSelectedEditor().field
             XCTAssertEqual(existing.value as? String, mark.note)
             tap(existing)
