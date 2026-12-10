@@ -4903,6 +4903,7 @@ class MainActivity : Activity() {
         var onHighlight: ((Int, Int, PdfMarkStyle?) -> Unit)? = null
         var onAddNote: ((Int, Int) -> Unit)? = null
         var onTranslate: ((Int, Int) -> Unit)? = null
+        var onFind: ((Int, Int) -> Unit)? = null
 
         fun canPanColumns(direction: Int): Boolean {
             if (authoredScroll) {
@@ -4918,7 +4919,7 @@ class MainActivity : Activity() {
 
         override fun startActionMode(callback: ActionMode.Callback, type: Int): ActionMode? {
             if (measuredUpdatePending) return null
-            if (type != ActionMode.TYPE_FLOATING || (onHighlight == null && onAddNote == null && onTranslate == null)) {
+            if (type != ActionMode.TYPE_FLOATING || (onHighlight == null && onAddNote == null && onTranslate == null && onFind == null)) {
                 return super.startActionMode(callback, type)
             }
             val wrapper = object : ActionMode.Callback2() {
@@ -4934,6 +4935,7 @@ class MainActivity : Activity() {
                         menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                             .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                     }
+                    if (onFind != null) menu.add(Menu.NONE, FIND_SELECTION, Menu.NONE, R.string.find_in_book)
                     selectionActionMode = mode
                     return true
                 }
@@ -4968,6 +4970,11 @@ class MainActivity : Activity() {
                             val show: (Int, Int) -> Unit = { start, end ->
                                 if (translate === onTranslate) translate(start, end)
                             }
+                            show
+                        }
+                        FIND_SELECTION -> {
+                            val find = onFind ?: return false
+                            val show: (Int, Int) -> Unit = { start, end -> if (find === onFind) find(start, end) }
                             show
                         }
                         else -> return callback.onActionItemClicked(mode, item)
@@ -5402,6 +5409,10 @@ class MainActivity : Activity() {
                 val selected = content.text.substring(lower, upper)
                 if (selected.isNotBlank()) showTranslation(selected)
             }
+            onFind = find@ { lower, upper ->
+                if (document !== book || lower !in content.text.indices || upper <= lower || upper > content.text.length) return@find
+                submitReaderFind(book, content.text.substring(lower, upper))
+            }
             val path = if (paged) "vertical-screen" else "vertical-scroll"
             if (rebind == null) {
                 loadVerticalPublication(this, book, "$path/$start", html, content, allowLinks = true) {
@@ -5444,6 +5455,10 @@ class MainActivity : Activity() {
                 if (document !== book || start !in text.indices || end <= start || end > text.length) return@translate
                 val selected = text.substring(start, end)
                 if (selected.isNotBlank()) showTranslation(selected)
+            }
+            onFind = find@ { start, end ->
+                if (document !== book || start !in text.indices || end <= start || end > text.length) return@find
+                submitReaderFind(book, text.substring(start, end))
             }
             onSourceOffset = saveOffset@ { raw ->
                 if (document !== book || page != index || raw !in text.indices) return@saveOffset
@@ -5618,6 +5633,7 @@ class MainActivity : Activity() {
                         if (supportsTextSelectionNotes(doc)) addSelectionNoteAction(menu)
                     }
                     menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
+                    menu.add(Menu.NONE, FIND_SELECTION, Menu.NONE, R.string.find_in_book)
                     readerTextSelection = mode
                     return true
                 }
@@ -5630,13 +5646,10 @@ class MainActivity : Activity() {
                     if (first < 0) return true
                     val lower = sourceOffset(first)
                     val upper = sourceOffset(maxOf(selectionStart, selectionEnd))
-                    if (upper <= lower || upper > body.length || body.substring(lower, upper).isBlank()) {
-                        return true
-                    }
-                    if (item.itemId == TRANSLATE_SELECTION) {
-                        mode.finish()
-                        showTranslation(body.substring(lower, upper))
-                    } else if (book != null) {
+                    if (upper <= lower || upper > body.length) return true
+                    val selected = body.substring(lower, upper)
+                    if (selected.isBlank() || openSelectedTextTool(doc, mode, item.itemId, selected)) return true
+                    if (book != null) {
                         val marks = epub?.highlights(start + lower, start + upper)
                             ?: doc.textHighlightSegments(start + lower, start + upper)
                         if (item.itemId == ADD_SELECTION_NOTE) {
@@ -5731,6 +5744,7 @@ class MainActivity : Activity() {
                             if (supportsTextSelectionNotes(doc) && !doc.textPaginationPending) addSelectionNoteAction(menu)
                         }
                         menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
+                        menu.add(Menu.NONE, FIND_SELECTION, Menu.NONE, R.string.find_in_book)
                         readerTextSelection = mode
                         return true
                     }
@@ -5743,17 +5757,14 @@ class MainActivity : Activity() {
                         if (selectionStart < 0) return true
                         val start = blockStart + sourceOffset(selectionStart)
                         val end = blockStart + sourceOffset(maxOf(field.selectionStart, field.selectionEnd))
-                        if (start >= 0 && end > start && end <= blockEnd && text.substring(start, end).isNotBlank()) {
-                            if (item.itemId == TRANSLATE_SELECTION) {
-                                mode.finish()
-                                showTranslation(text.substring(start, end))
-                                return true
-                            }
+                        if (start >= 0 && end > start && end <= blockEnd) {
+                            val selected = text.substring(start, end)
+                            if (selected.isBlank() || openSelectedTextTool(doc, mode, item.itemId, selected)) return true
                             if (book == null) return false
                             if (item.itemId == ADD_SELECTION_NOTE) {
                                 mode.finish()
                                 if (document === doc && current?.id == book.id && !doc.textPaginationPending) {
-                                    addTextSelectionNote(book, listOf(TextHighlight(index, start, end, text.substring(start, end))))
+                                    addTextSelectionNote(book, listOf(TextHighlight(index, start, end, selected)))
                                 }
                                 return true
                             }
@@ -5854,11 +5865,16 @@ class MainActivity : Activity() {
                                     }
                                 }
                                 val selectionDialog = dialog.create()
-                                val translateSelection = button(getString(R.string.translate)) {
-                                    selectionDialog.dismiss()
-                                    showTranslation(selected.text)
-                                }
-                                selectionDialog.setView(translateSelection, dp(24), 0, dp(24), 0)
+                                selectionDialog.setView(column().apply {
+                                    addView(button(getString(R.string.translate)) {
+                                        selectionDialog.dismiss()
+                                        showTranslation(selected.text)
+                                    })
+                                    addView(button(getString(R.string.find_in_book)) {
+                                        selectionDialog.dismiss()
+                                        submitReaderFind(doc, selected.text)
+                                    })
+                                }, dp(24), 0, dp(24), 0)
                                 selectionDialog.show()
                             }
                         }
@@ -7033,7 +7049,16 @@ class MainActivity : Activity() {
         doc.format == "TXT" || doc is Epub && doc.fixedSheets.isEmpty()
 
     private fun isReaderSelectionAction(id: Int): Boolean =
-        id == HIGHLIGHT_SELECTION || id == HIGHLIGHT_STYLE_SELECTION || id == ADD_SELECTION_NOTE || id == TRANSLATE_SELECTION
+        id == HIGHLIGHT_SELECTION || id == HIGHLIGHT_STYLE_SELECTION || id == ADD_SELECTION_NOTE ||
+            id == TRANSLATE_SELECTION || id == FIND_SELECTION
+
+    private fun openSelectedTextTool(doc: NativeDocument, mode: ActionMode, action: Int, selection: String): Boolean {
+        if (action != TRANSLATE_SELECTION && action != FIND_SELECTION) return false
+        mode.finish()
+        if (action == FIND_SELECTION) submitReaderFind(doc, selection)
+        else showTranslation(selection)
+        return true
+    }
 
     private fun annotationStyleField(style: PdfMarkStyle, noteOnly: Boolean = false): Spinner = Spinner(this).apply {
         val styles = PdfMarkStyle.entries.map { getString(it.titleResource) }
@@ -7513,11 +7538,23 @@ class MainActivity : Activity() {
         var top = 0
     }
 
+    private fun findSession(doc: NativeDocument): ReaderFindSession = readerFind?.takeIf { it.document === doc }
+        ?: ReaderFindSession(doc).also { readerFind = it }
+
+    private fun submitReaderFind(doc: NativeDocument, term: String, draft: String = term) {
+        if (document !== doc || term.isBlank()) return
+        val session = findSession(doc)
+        session.draft = draft
+        if (session.results?.term != term) session.results = null
+        val recognized = current?.let { library.recognizedPages(it.id) }.orEmpty()
+        val file = doc.pdfSource
+        if (file != null) searchPDF(doc, file, term, recognized)
+        else searchText(doc, recognized, term)
+    }
+
     private fun findText() {
         val doc = document ?: return
-        val session = readerFind?.takeIf { it.document === doc }
-            ?: ReaderFindSession(doc).also { readerFind = it }
-        val file = doc.pdfSource
+        val session = findSession(doc)
         val input = EditText(this).apply {
             hint = getString(R.string.search_term)
             setSingleLine(true)
@@ -7553,7 +7590,10 @@ class MainActivity : Activity() {
             .setPositiveButton(getString(R.string.find), null)
             .create()
         fun pageNumber() = numericPageInput(input.text.toString())
-        fun availableResults() = session.results?.takeIf { it.term == input.text.toString().trim() }
+        fun availableResults() = session.results?.takeIf {
+            val draft = input.text.toString()
+            it.term == draft || it.term == draft.trim()
+        }
         previousResults.setOnClickListener {
             val results = availableResults() ?: return@setOnClickListener
             dialog.dismiss()
@@ -7587,13 +7627,11 @@ class MainActivity : Activity() {
         dialog.setOnShowListener {
             val find = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             find.setOnClickListener {
-                val term = input.text.toString().trim()
+                val draft = input.text.toString()
+                val term = draft.trim()
                 if (term.isEmpty()) return@setOnClickListener
-                if (session.results?.term != term) session.results = null
                 dialog.dismiss()
-                val recognized = current?.let { library.recognizedPages(it.id) }.orEmpty()
-                if (file != null) searchPDF(doc, file, term, recognized)
-                else searchText(doc, recognized, term)
+                submitReaderFind(doc, term, draft)
             }
             input.setOnEditorActionListener { _, action, _ ->
                 if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
@@ -8619,6 +8657,7 @@ class MainActivity : Activity() {
         private const val HIGHLIGHT_SELECTION = 0x00ABC124
         private const val HIGHLIGHT_STYLE_SELECTION = 0x00ABC127
         private const val ADD_SELECTION_NOTE = 0x00ABC128
+        private const val FIND_SELECTION = 0x00ABC129
         private const val TOOLS_ID = 0x00ABC123
         private const val TOOLS_TOGGLE_ID = 0x00ABC126
     }

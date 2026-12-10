@@ -3565,6 +3565,12 @@ Release APK `f7a14701203995f6027d0660a2ac2d8d5eee78b730cb09cf32c86e71bb22b2d7` �
 
 用 `python3 -B native/android/check.py --package-release` 构建 APK 和 AAB 并通过 Release lint。AAB SHA-256 为 `3b3c5d705f4b3e5eaf60d4e3fee31a17160dbf6b0c22c830f1dc5faef04494f0`。APK 与实测安装源逐字节一致，两份归档及其校验清单均通过，APK 的 16 KB ZIP 对齐通过。通用清理回收旧候选约 **201 MiB**，当前回退候选为 `a28b0ee33db4-da1fe5cd1e71`。
 
+### RD-02／RD-04 Android 从选区查找所选文字（2026-12-11）
+
+旧 Release APK `f7a147012039…` 在 Android 15 Pixel 6 可用原生长按选中 `002`，但选字菜单无法发起「书内查找」。修订版可从 TXT、横排 EPUB、原书竖排 EPUB 和文字 PDF 直接提交所选文字，沿用现有查找结果与原位返回。选区中的 `002` 按字面搜索。普通工具栏仍支持手输页码跳转。
+
+Android 15 Pixel 6 隔离模拟器安装修订 APK `36ef2eb879aaf6f2fb574256b05be4fcbaac1562a69bb46e7bffb573555931e2`。TXT、横排 EPUB 和 PDF 均从实际 `002` 选区命中预期原文，竖排 EPUB 在 WebView 中选中 `VerticalFindCode` 并显示原文着色。四种格式均核对打开查找时留在原位、结果选择、重开时的草稿和已选条目，以及返回原页与锚点。竖排浮动菜单未向自动化公开「书内查找」，该步在真实长按后调用系统原生菜单中的命令。上述专项 **4／4**，原有查找续位专项也通过。用 `python3 -B native/tests/verify_android_multilingual.py --device phone --selected-text-find-only` 复跑。样书、签名和隔离模拟器随运行清理。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。

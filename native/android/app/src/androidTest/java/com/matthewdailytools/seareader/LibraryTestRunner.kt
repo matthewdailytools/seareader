@@ -275,6 +275,7 @@ class LibraryTestRunner : Instrumentation() {
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
                     "reader-find-continuity" -> verifyReaderFindContinuity()
+                    "selected-text-find" -> verifySelectedTextFind()
                     "ocr-find-invalidation" -> verifyOcrFindInvalidation()
                     "reflowable-note-retry" -> verifyReflowableNoteRetry()
                     "direct-selection-note" -> verifyDirectSelectionNote(cold = false)
@@ -3809,6 +3810,139 @@ class LibraryTestRunner : Instrumentation() {
         check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, term)
         }))
+    }
+
+    private fun verifySelectedTextFind(): String {
+        for (format in listOf("TXT", "EPUB", "VERTICAL", "PDF")) {
+            val vertical = format == "VERTICAL"
+            val term = if (vertical) "VerticalFindCode" else "002"
+            val originText = "OpeningLedger $term local"
+            val targetText = "HarborResult $term remote"
+            val extension = if (vertical) "epub" else format.lowercase()
+            val bytes = when (format) {
+                "TXT" -> (originText + "\n\n" + "A harbor ledger lists cargo and tides.\n".repeat(110) + targetText)
+                    .encodeToByteArray()
+                "PDF" -> {
+                    val pdf = PdfDocument()
+                    try {
+                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 24f }
+                        for ((index, line) in listOf(originText, targetText).withIndex()) {
+                            val page = pdf.startPage(PdfDocument.PageInfo.Builder(612, 792, index + 1).create())
+                            page.canvas.drawText(line, 56f, 120f, paint)
+                            pdf.finishPage(page)
+                        }
+                        ByteArrayOutputStream().also(pdf::writeTo).toByteArray()
+                    } finally {
+                        pdf.close()
+                    }
+                }
+                else -> uniqueEpubFixture(if (vertical) "multilingual/ja-vertical.epub" else "multilingual/en.epub") { name, contents ->
+                    val marker = when (name) {
+                        "EPUB/chapter-1.xhtml" -> originText
+                        "EPUB/chapter-2.xhtml" -> targetText
+                        else -> return@uniqueEpubFixture contents
+                    }
+                    contents.decodeToString().replaceFirst("</h1>", "</h1><p>$marker</p>").encodeToByteArray()
+                }
+            }
+            lateinit var book: Book
+            lateinit var destination: Pair<Int, Int?>
+            var pdfPoint: PointF? = null
+            withResumedTestBook("Selected Find $format QA.$extension", bytes, "OFF", ReaderLayout.SINGLE,
+                prepare = { library, imported ->
+                    book = imported
+                    NativeDocument.open(library.file(book), book).use { doc ->
+                        destination = if (format == "PDF") {
+                            val file = checkNotNull(doc.pdfSource)
+                            val hits = checkNotNull(AndroidPdfSearch.find(file, term, emptyMap(), targetContext.cacheDir)).hits
+                            check(hits.map { it.page } == listOf(0, 1)) { hits }
+                            val match = hits.first().bounds.first()
+                            pdfPoint = PointF(match.centerX(), match.centerY())
+                            1 to null
+                        } else {
+                            val page = (0 until doc.pageCount).single { doc.text(it)?.contains(targetText) == true }
+                            val offset = checkNotNull(doc.text(page)).indexOf(targetText) + "HarborResult ".length
+                            page to if (format == "TXT") checkNotNull(doc.sourceOffset(page)) + offset else offset
+                        }
+                    }
+                }) { activity ->
+                Library(targetContext).use { library ->
+                    fun position() = library.books().single { it.id == book.id }.let { it.page to it.sourceOffset }
+                    fun control(resource: Int) {
+                        val label = activity.getString(resource)
+                        val node = waitForAccessibilityNode(label) {
+                            it.isVisibleToUser && it.isClickable && it.text?.toString()?.equals(label, ignoreCase = true) == true
+                        }
+                        check(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { label }
+                    }
+                    fun resultRow(marker: String): AccessibilityNodeInfo {
+                        var row: AccessibilityNodeInfo? = waitForAccessibilityNode(marker) {
+                            it.isVisibleToUser && it.text?.contains(marker) == true
+                        }
+                        while (row != null && !row.isClickable) row = row.parent
+                        return checkNotNull(row) { "No clickable result for $marker in $format" }
+                    }
+
+                    val folio = multilingualFolio(activity, 1)
+                    check(folio.second > 1)
+                    val origin = position()
+                    if (format == "TXT") {
+                        enterMultilingualSearch(activity, "Older unsubmitted draft")
+                        control(R.string.cancel)
+                    }
+                    if (format == "PDF") {
+                        longPressFixedFindText(activity, checkNotNull(pdfPoint))
+                        waitForAccessibilityNode(term) { it.isVisibleToUser && it.text?.toString() == term }
+                        control(R.string.find_in_book)
+                    } else activateNativeTextAction(activity, term, activity.getString(R.string.find_in_book), vertical)
+
+                    resultRow(originText)
+                    check(position() == origin) { "$format Find moved before selecting a result" }
+                    check(resultRow(targetText).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    waitForReaderView(activity, "$format selected literal jump to $destination") {
+                        Unit.takeIf { activity.hasWindowFocus() && position() == destination }
+                    }
+                    if (vertical) multilingualVertical(activity, term, verifyAnnotations = false, verifySearchMark = true)
+                    else if (format != "PDF") multilingualText(activity, targetText)
+                    else multilingualFolio(activity, 2)
+
+                    val query = openMultilingualSearch(activity)
+                    check(query.text?.toString() == term) { "$format changed the selected Find query to ${query.text}" }
+                    control(R.string.search_results)
+                    val current = resultRow(targetText)
+                    check(current.isSelected || current.collectionItemInfo?.isSelected == true) { "Lost current $format result" }
+                    control(R.string.close)
+                    clickMultilingualControl(activity, R.string.return_to_origin)
+                    check(multilingualFolio(activity, folio.first) == folio && position() == origin) {
+                        "$format changed the original source location: $origin → ${position()}"
+                    }
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nSELECTED TEXT FIND PASS $format literal=$term hit=$destination origin=$origin\n")
+                    })
+                }
+            }
+        }
+        return "PASS: native selected-text Find for TXT, horizontal EPUB, vertical EPUB and PDF, literal queries, exact hit and origin"
+    }
+
+    private fun longPressFixedFindText(activity: Activity, point: PointF) {
+        val leaf = waitForReaderView(activity, "fixed PDF leaf ready for selection") { view ->
+            (view as? FixedPageView)?.takeIf { activity.hasWindowFocus() && it.originalPage == 0 && it.width > 0 }
+        }
+        val coordinate = FloatArray(2)
+        runOnMainSync {
+            val image = checkNotNull(leaf.drawable)
+            coordinate[0] = point.x * image.intrinsicWidth
+            coordinate[1] = point.y * image.intrinsicHeight
+            leaf.imageMatrix.mapPoints(coordinate)
+            val origin = IntArray(2).also(leaf::getLocationOnScreen)
+            coordinate[0] += origin[0]
+            coordinate[1] += origin[1]
+        }
+        val x = coordinate[0].toInt()
+        val y = coordinate[1].toInt()
+        val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 800")
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
     }
 
     private fun verifyReaderFindContinuity(): String {
