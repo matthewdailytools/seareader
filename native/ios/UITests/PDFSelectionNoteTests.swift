@@ -81,15 +81,20 @@ final class PDFSelectionNoteTests: XCTestCase {
             }
             return try XCTUnwrap(quote, "The editor did not show the actual PDF selection. \(app.debugDescription)").label
         }
-        func marks(in index: URL) throws -> [Mark] {
-            struct Shelf: Decodable {
-                struct Book: Decodable { let pdfHighlights: [Mark]? }
-                let books: [Book]
-            }
-            return try XCTUnwrap(JSONDecoder().decode(Shelf.self, from: Data(contentsOf: index)).books.first)
-                .pdfHighlights ?? []
+        func inlineControl(_ mark: Mark) -> XCUIElement {
+            app.buttons["reader-pdf-note-\(mark.id.uuidString)"].firstMatch
         }
-
+        func openInlineNote(_ mark: Mark) throws -> XCUIElement {
+            let marker = inlineControl(mark)
+            XCTAssertTrue(marker.waitForExistence(timeout: 10),
+                          "Saved PDF note has no inline control on its original page. \(app.debugDescription)")
+            XCTAssertTrue(marker.isHittable, app.debugDescription)
+            XCTAssertEqual(marker.value as? String, mark.quote)
+            marker.tap()
+            XCTAssertTrue(app.navigationBars["Selection Note"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertEqual(try selectedQuote(), mark.quote)
+            return noteField()
+        }
         openBook()
         jump(to: 2)
         XCTAssertTrue(app.staticTexts["Original A5"].firstMatch.exists)
@@ -145,6 +150,25 @@ final class PDFSelectionNoteTests: XCTestCase {
         app.terminate()
         openBook()
         awaitPage(2)
+        let tools = app.buttons["Reading Tools"].firstMatch
+        let initialTools = tools.value as? String
+        let inline = try openInlineNote(mark)
+        XCTAssertEqual(inline.value as? String, note)
+        XCTAssertTrue(app.descendants(matching: .any)["selection-note-style"].firstMatch.exists)
+        tap(cancel)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(progress.value as? String, originalFolio)
+        XCTAssertEqual(tools.value as? String, initialTools)
+        XCTAssertEqual(try marks(in: index), [mark])
+        print("APPLE_MULTILINGUAL_PDF_INLINE_NOTE_PASS unpainted-cold page=2 quote=\(mark.quote)")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.52))
+            .withOffset(CGVector(dx: 12, dy: 0)).tap()
+        awaitPage(1)
+        XCTAssertTrue(inlineControl(mark).waitForNonExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.52))
+            .withOffset(CGVector(dx: -12, dy: 0)).tap()
+        awaitPage(2)
+        XCTAssertTrue(inlineControl(mark).waitForExistence(timeout: 5))
         jump(to: 1)
         openAnnotations()
         let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mark.quote)).firstMatch
@@ -179,6 +203,134 @@ final class PDFSelectionNoteTests: XCTestCase {
         painted.note = edited.trimmingCharacters(in: .whitespacesAndNewlines)
         XCTAssertEqual(try marks(in: index), [painted])
         print("APPLE_MULTILINGUAL_PDF_SELECTION_NOTE_STYLE_PRESERVED mint")
+
+        let zoom = app.buttons["Page Zoom"].firstMatch
+        let viewport = try XCTUnwrap(app.scrollViews.allElementsBoundByIndex
+            .filter { $0.frame.height > 200 && app.frame.intersects($0.frame) }
+            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
+        viewport.pinch(withScale: 1.16, velocity: 1)
+        let zoomed = NSPredicate { _, _ in
+            guard let value = zoom.value as? String, let percent = Int(value.dropLast()) else { return false }
+            return percent > 100
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: zoomed, object: nil)], timeout: 7),
+                       .completed, app.debugDescription)
+        let zoomBefore = zoom.value as? String
+        let toolsBefore = tools.value as? String
+        let zoomedEditor = try openInlineNote(painted)
+        XCTAssertEqual(zoomedEditor.value as? String, painted.note)
+        tap(zoomedEditor)
+        zoomedEditor.typeText("QAv")
+        painted.note = try XCTUnwrap(zoomedEditor.value as? String).trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertTrue(painted.note?.contains("QAv") == true)
+        tap(save)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10), app.debugDescription)
+        awaitPage(2)
+        XCTAssertEqual(zoom.value as? String, zoomBefore)
+        XCTAssertEqual(tools.value as? String, toolsBefore)
+        XCTAssertEqual(try marks(in: index), [painted])
+        print("APPLE_MULTILINGUAL_PDF_INLINE_NOTE_PASS mint-zoomed page=2 zoom=\(zoomBefore ?? "unknown")")
+    }
+
+    func testSavedPDFNoteOpensAtClippedTextWhenNoButtonFits() throws {
+        continueAfterFailure = false
+        let title = "reader-note-clipped"
+        let quote = "AnchorBeacon"
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        app.launch()
+        let library = app.buttons["Library"].firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: 15))
+        library.tap()
+        let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 15))
+        book.tap()
+        let progress = app.buttons["Reading Progress"].firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 15), app.debugDescription)
+        let viewport = try XCTUnwrap(app.scrollViews.allElementsBoundByIndex
+            .filter { $0.frame.height > 200 && $0.frame.minY > 20 && $0.frame.maxY <= progress.frame.minY + 2 }
+            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
+        // The fixture paints the actual word around (246, 401) in a 612 × 792 PDF page.
+        let fit = min(viewport.frame.width / 612, viewport.frame.height / 792)
+        let fittedWord = CGPoint(x: viewport.frame.midX + (246 - 306) * fit,
+                                 y: viewport.frame.midY + (396 - 401) * fit)
+        func coordinate(_ point: CGPoint) -> XCUICoordinate {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x - app.frame.minX,
+                                                                            dy: point.y - app.frame.minY))
+        }
+        coordinate(fittedWord).press(forDuration: 1)
+        let add = app.buttons["Add Selection Note"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
+        add.tap()
+        let textView = app.textViews["Selection Note"].firstMatch
+        let textField = app.textFields["Selection Note"].firstMatch
+        let hasEditor = NSPredicate { _, _ in textView.exists || textField.exists }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hasEditor, object: nil)], timeout: 10),
+                       .completed, app.debugDescription)
+        let editor = textView.exists ? textView : textField
+        editor.tap()
+        let note = "Original note at a packed line"
+        editor.typeText(note)
+        let save = app.buttons["Save Selection Note"].firstMatch
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+
+        let index = try requestShelfIndex()
+        let mark = try XCTUnwrap(marks(in: index, title: title).first)
+        XCTAssertEqual(mark.quote, quote)
+        XCTAssertEqual(mark.note, note)
+        XCTAssertEqual(mark.noteOnly, true)
+        let zoom = app.buttons["Page Zoom"].firstMatch
+        zoom.tap()
+        let scale = app.sliders["Fixed-layout Zoom"].firstMatch
+        XCTAssertTrue(scale.waitForExistence(timeout: 8), app.debugDescription)
+        scale.adjust(toNormalizedSliderPosition: 1)
+        app.buttons["Apply"].firstMatch.tap()
+        let isZoomed = NSPredicate { _, _ in zoom.value as? String == "300%" }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: isZoomed, object: nil)], timeout: 10),
+                       .completed, app.debugDescription)
+
+        let marker = app.buttons["reader-pdf-note-\(mark.id.uuidString)"].firstMatch
+        let fallback = app.buttons["reader-pdf-note-at-text-\(mark.id.uuidString)"].firstMatch
+        if !fallback.waitForExistence(timeout: 3) {
+            app.buttons["Find"].firstMatch.tap()
+            let field = app.textFields["Keyword or page number"].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+            field.tap()
+            field.typeText(quote)
+            let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", quote, "Page 1")).firstMatch
+            XCTAssertTrue(result.waitForExistence(timeout: 10), app.debugDescription)
+            result.tap()
+            XCTAssertTrue(app.navigationBars["Find"].firstMatch.waitForNonExistence(timeout: 10))
+        }
+        XCTAssertTrue(fallback.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(marker.exists, "A note button should never cover the packed original line.")
+        let before = fallback.frame
+        XCTAssertTrue(viewport.frame.contains(CGPoint(x: before.midX, y: before.midY)), app.debugDescription)
+        coordinate(CGPoint(x: before.midX, y: before.midY)).tap()
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(editor.value as? String, note)
+        XCTAssertTrue(app.staticTexts[quote].firstMatch.exists)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(zoom.value as? String, "300%")
+        XCTAssertTrue(fallback.waitForExistence(timeout: 8))
+        XCTAssertEqual(fallback.frame.midX, before.midX, accuracy: 1)
+        XCTAssertEqual(fallback.frame.midY, before.midY, accuracy: 1)
+        XCTAssertEqual(try marks(in: index, title: title), [mark])
+        print("APPLE_MULTILINGUAL_PDF_INLINE_NOTE_PASS clipped-text page=1 zoom=300%")
+    }
+
+    private func marks(in index: URL, title: String = "reader-copy-fixed") throws -> [Mark] {
+        struct Shelf: Decodable {
+            struct Book: Decodable {
+                let title: String
+                let pdfHighlights: [Mark]?
+            }
+            let books: [Book]
+        }
+        return try XCTUnwrap(JSONDecoder().decode(Shelf.self, from: Data(contentsOf: index)).books.first { $0.title == title })
+            .pdfHighlights ?? []
     }
 
     private func requestShelfIndex() throws -> URL {

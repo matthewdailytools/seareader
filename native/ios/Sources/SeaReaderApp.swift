@@ -1895,11 +1895,12 @@ struct MobileReader: View {
         case tool(Panel)
         case selectionNote(MobileTextHighlight)
         case pdfSelectionNote([MobilePDFHighlight])
+        case savedPDFNote(MobilePDFHighlight)
 
         var panel: Panel {
             switch self {
             case .tool(let panel): panel
-            case .selectionNote, .pdfSelectionNote: .selectionNote
+            case .selectionNote, .pdfSelectionNote, .savedPDFNote: .selectionNote
             }
         }
 
@@ -2149,8 +2150,10 @@ struct MobileReader: View {
                             handleBodyFontPinch($0, viewport: frame.size)
                         })
                         .simultaneousGesture(SpatialTapGesture().onEnded { tap in
-                            guard !blocksPinchCompanions, !hasVerticalSelection, fixedZoom <= 1, pdfSelectionText.isEmpty,
+                            guard !blocksPinchCompanions, !hasVerticalSelection, pdfSelectionText.isEmpty,
                                   pdfSelection.isEmpty, panel == nil, illustrationDetail == nil else { return }
+                            if document.format.hasPDFPages, handleInlinePDFNoteTap(at: tap.location) { return }
+                            guard fixedZoom <= 1 else { return }
                             let direction = layout.edgeTurn(at: tap.location.x, width: frame.size.width,
                                                             rightToLeft: pageTurnIsRightToLeft(in: document),
                                                             bothAdvance: bothEdgesAdvance)
@@ -3284,6 +3287,11 @@ struct MobileReader: View {
                                              quote: selection.map(\.quote).joined(separator: "\n")) { draft, _ in
                             try library.savePDFNote(selection, note: draft, bookID: book.id)
                         }
+                    case .savedPDFNote(let mark):
+                        pdfNoteEditor(mark)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) { Button("取消") { readerSheet = nil } }
+                            }
                     case .tool:
                         EmptyView()
                     }
@@ -3531,10 +3539,7 @@ struct MobileReader: View {
                                         shareAnnotation(annotationExcerpt(chapter: mark.page, quote: mark.quote, note: mark.note ?? ""))
                                     }
                                     NavigationLink {
-                                        MobileTextNoteEditor(note: mark.note ?? "", style: mark.paintStyle, quote: mark.quote) { draft, style in
-                                            guard let book = item.book else { throw CocoaError(.fileNoSuchFile) }
-                                            try library.editPDFHighlight(bookID: book.id, markID: mark.id, note: draft, style: style)
-                                        }
+                                        pdfNoteEditor(mark)
                                     } label: {
                                         Image(systemName: "square.and.pencil")
                                             .frame(minWidth: 44, minHeight: 44)
@@ -3958,6 +3963,7 @@ struct MobileReader: View {
                               pdfSelectionText = text
                               pdfSelection = item.book == nil ? [] : marks
                           },
+                          onOpenNote: openInlinePDFNote,
                           navigator: pdfNavigator, destination: pdfDestination)
                 .overlay(alignment: .bottomTrailing) {
                     if !pdfSelectionText.isEmpty || !pdfSelection.isEmpty {
@@ -4568,6 +4574,42 @@ struct MobileReader: View {
     private var pdfHighlights: [MobilePDFHighlight] {
         guard let id = item.book?.id else { return [] }
         return library.books.first { $0.id == id }?.pdfHighlights ?? []
+    }
+
+    private func openInlinePDFNote(_ id: UUID) {
+        guard panel == nil, !closingReader, pdfSelectionText.isEmpty, pdfSelection.isEmpty,
+              let mark = pdfHighlights.first(where: { $0.id == id }) else { return }
+        pendingReaderTap?.cancel()
+        pendingReaderTap = nil
+        readerSheet = .savedPDFNote(mark)
+    }
+
+    private func handleInlinePDFNoteTap(at point: CGPoint) -> Bool {
+        let pending = pendingReaderTap
+        pending?.cancel()
+        pendingReaderTap = nil
+        if pdfNavigator.inlineNoteContains(point) { return true }
+        guard let id = pdfNavigator.inlineNoteAtText(point) else { return false }
+        if pending != nil { return true }
+
+        let previousPage = position
+        let previousScale = pdfNavigator.view?.scaleFactor
+        // Let a native double tap or viewport change finish before treating this as a single tap.
+        pendingReaderTap = Task { @MainActor in
+            do { try await Task.sleep(for: inlineLinkTapWindow) } catch { return }
+            pendingReaderTap = nil
+            guard position == previousPage, pdfNavigator.view?.scaleFactor == previousScale,
+                  pdfNavigator.inlineNoteAtText(point) == id else { return }
+            openInlinePDFNote(id)
+        }
+        return true
+    }
+
+    private func pdfNoteEditor(_ mark: MobilePDFHighlight) -> some View {
+        MobileTextNoteEditor(note: mark.note ?? "", style: mark.paintStyle, quote: mark.quote) { draft, style in
+            guard let book = item.book else { throw CocoaError(.fileNoSuchFile) }
+            try library.editPDFHighlight(bookID: book.id, markID: mark.id, note: draft, style: style)
+        }
     }
 
     private var highlights: [MobileTextHighlight] {
@@ -6288,6 +6330,16 @@ final class MobilePDFNavigator {
     weak var view: PDFView?
     var appliedDestination: UUID?
 
+    func inlineNoteContains(_ point: CGPoint) -> Bool {
+        guard let view = view as? NativePDFPage.FittingPDFView, view.noteOverlay.superview != nil else { return false }
+        return view.noteOverlay.point(inside: view.noteOverlay.convert(point, from: view), with: nil)
+    }
+
+    func inlineNoteAtText(_ point: CGPoint) -> UUID? {
+        guard let view = view as? NativePDFPage.FittingPDFView else { return nil }
+        return view.noteOverlay.textNote(at: point, in: view)
+    }
+
     func fitWidthZoom(page index: Int) -> Double? {
         guard let view, let document = view.document, view.bounds.width > 0,
               let page = document.page(at: index) else { return nil }
@@ -6322,6 +6374,7 @@ struct NativePDFPage: UIViewRepresentable {
     let onPageChanged: (Int) -> Void
     var highlights: [MobilePDFHighlight] = []
     var onSelectionChanged: ((String, [MobilePDFHighlight]) -> Void)? = nil
+    var onOpenNote: ((UUID) -> Void)? = nil
     var navigator: MobilePDFNavigator? = nil
     var destination: MobilePDFDestination? = nil
 
@@ -6363,14 +6416,16 @@ struct NativePDFPage: UIViewRepresentable {
         } else if let destination {
             context.coordinator.navigate(to: destination, in: view)
         }
+        (view as? FittingPDFView)?.noteOverlay.update(highlights, in: view, onOpen: onOpenNote)
     }
 
     static func dismantleUIView(_ view: PDFView, coordinator: Coordinator) {
         coordinator.onSelectionChanged = nil
         coordinator.clearHighlights()
+        (view as? FittingPDFView)?.noteOverlay.update([], in: view, onOpen: nil)
     }
 
-    private static func documentScroll(in view: PDFView) -> UIScrollView? {
+    static func documentScroll(in view: PDFView) -> UIScrollView? {
         var ancestor = view.documentView?.superview
         while let candidate = ancestor, !(candidate is UIScrollView) {
             ancestor = candidate.superview
@@ -6380,6 +6435,7 @@ struct NativePDFPage: UIViewRepresentable {
 
     final class FittingPDFView: PDFView {
         var readerKeyActions: MobileReaderKeyActions?
+        let noteOverlay = MobilePDFNoteOverlay()
 
         override var keyCommands: [UIKeyCommand]? {
             readerKeyActions?.addingCommands(to: super.keyCommands, action: #selector(handleReaderKey(_:)))
@@ -6393,6 +6449,7 @@ struct NativePDFPage: UIViewRepresentable {
 
         override func layoutSubviews() {
             super.layoutSubviews()
+            noteOverlay.scheduleRefresh(in: self)
             guard bounds.size != previousSize else { return }
             previousSize = bounds.size
             onResize?(self)
@@ -6433,6 +6490,10 @@ struct NativePDFPage: UIViewRepresentable {
 
         func observe(_ view: PDFView) {
             let notifications = NotificationCenter.default
+            observations.append(notifications.addObserver(forName: .PDFViewVisiblePagesChanged, object: view, queue: .main) { [weak view] _ in
+                guard let view = view as? FittingPDFView else { return }
+                view.noteOverlay.scheduleRefresh(in: view)
+            })
             observations.append(notifications.addObserver(forName: .PDFViewPageChanged, object: view, queue: .main) { [weak self, weak view] _ in
                 guard let self, let view, !updating, startupDestination == nil, mode == .singlePageContinuous,
                       let page = view.currentPage, let document = view.document else { return }
@@ -6442,6 +6503,7 @@ struct NativePDFPage: UIViewRepresentable {
                 onPageChanged?(index)
             })
             observations.append(notifications.addObserver(forName: .PDFViewSelectionChanged, object: view, queue: .main) { [weak self, weak view] _ in
+                if let view = view as? FittingPDFView { view.noteOverlay.scheduleRefresh(in: view) }
                 DispatchQueue.main.async { [weak self, weak view] in
                     guard let self, let callback = onSelectionChanged else { return }
                     guard let view, let selection = view.currentSelection, let document = view.document else {
@@ -6453,6 +6515,7 @@ struct NativePDFPage: UIViewRepresentable {
                 }
             })
             observations.append(notifications.addObserver(forName: .PDFViewScaleChanged, object: view, queue: .main) { [weak self, weak view] _ in
+                if let view = view as? FittingPDFView { view.noteOverlay.scheduleRefresh(in: view) }
                 guard let self, let view, !updating, fitScale > 0 else { return }
                 relativeZoom = MobileFixedZoom.clamp(Double(view.scaleFactor / fitScale))
                 publishZoom()

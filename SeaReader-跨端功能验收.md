@@ -89,12 +89,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-pdf-rotated-region-exchange) · [Android 构建与校验](#android-pdf-selection-note)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-pdf-inline-note) · [Android 构建与校验](#android-pdf-selection-note)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `8103a942047f` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `ca4751a1e954` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cd301b551fa0` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `56d5325271bc` |
 | Android 直接安装候选 | `release/android/52758433e171-bfc30a60d0fc/SeaReader-Android-unsigned.apk` | `52758433e171` |
 | Android 分发候选 | `release/android/52758433e171-bfc30a60d0fc/SeaReader-Android-unsigned.aab` | `bfc30a60d0fc` |
 
@@ -3350,7 +3350,7 @@ Android 14 AOSP WebView 113.0.5672.136 的同一临时测试 APK `26d34c4aca54b4
 
 加入零尺寸窗口保护前的候选 `9b68c1217a5ae99c80b29bebb718051450ec9a8f190a1919584f4f9b590ec691` 在 Android 14 和 15 的同一诊断均通过 **16／16**，双方向竖排、重排后原书位置、图片、脚注及缩略图回归通过。Android 15 通过 Launcher 与系统「设置」实际分屏，日文竖排 EPUB 和阿拉伯文 TXT 从 2560 缩至 1270 px，恢复 2560 px 后读出同章原文。阿拉伯文 EPUB 的分隔条拖动未能恢复全宽，繁体 Big5 TXT 未执行。实际绑定 TalkBack 后，日文 EPUB 和阿拉伯文 TXT 的主题切换焦点专项 **10／10**，分屏期间的 TalkBack 焦点与语音待测。临时构建和隔离设备均已清理。
 
-Android 15 Pixel Tablet 的独立 Google APIs 模拟器以发布 APK `52758433e171…` 和系统 TalkBack `15.0.0.639625893` 复验。本轮已开启触摸探索。两次在全宽真实聚焦日文竖排 EPUB 第二章原句「第二章の最初の行。」，对应原书页标 23，源偏移均为 0。第一次相邻一叶的 DOM 已显示 552 字，系统树中该叶无正文节点，另一叶有 36 个。第二次两叶分别有 37 和 36 个正文节点。两次 Launcher 选择器未建立系统分屏，另一次在开书前遇到 System UI 无响应。分屏时及恢复全宽后的正文焦点继续待验。三轮隔离模型和临时数据已回收。
+Android 15 Pixel Tablet 的独立 Google APIs 模拟器以发布 APK `52758433e171…` 和系统 TalkBack `15.0.0.639625893` 复验。本轮已开启触摸探索。两次在全宽真实聚焦日文竖排 EPUB 第二章原句「第二章の最初の行。」，对应原书页标 23，源偏移均为 0。第一次相邻一叶的 DOM 已显示 552 字，系统树中该叶无正文节点，另一叶有 36 个。第二次两叶分别有 37 和 36 个正文节点。两次 Launcher 选择器未建立系统分屏，另一次在开书前遇到 System UI 无响应。分屏时及恢复全宽后的正文焦点继续待验。三轮隔离模拟器和临时数据已回收。
 
 用源码 `e797e1cd` 发布 `release/android/a0411de41654-f63feae4765c/`。未签名 APK 和 Android 14 专项测试的安装源字节相同。AAB SHA-256 为 `f63feae4765c6302be3bada96aa3d05512916afa871bd45d996b54ebb78f4206`。Release lint、SHA-256 清单、AAB 压缩完整性和 APK 16 KB ZIP 对齐通过，AAB 的八份本机库与实际 16 KB 安装验收包 `ef7c059e…` 一致。
 
@@ -3665,6 +3665,16 @@ macOS 标准烟测 **142 项**通过，含旋转及裁切 PDF 的新增 **11 项
 从 `7a4b3f52` 用 `native/ios/build-ios.sh` 发布 0.1.0（1）未签名设备候选。IPA SHA-256 为 `8103a942047fda50e028288072a4a20054777c98c742686b46b691d1dc8e649b`，应用 ZIP 为 `ca4751a1e954296ea56ad8c473649188dcb366d913836b185126dcadc6af745b`。两份归档完整性通过，18 个应用文件逐字节一致。主应用和分享扩展均为 arm64、最低 iOS 18.0，核对 10 种文档类型及三套界面本地化。临时打包目录已清理。
 
 iPad Pro 11 英寸 M4 的 iPadOS 26.4（23E244）arm64 隔离模拟器对同一修订复跑四项 PDF 交换 XCTest，**4／4**，零失败、零跳过。两端合计 **8／8**。复跑用 `native/ios/check.sh` 的 Release 配置，在 `SeaReaderTests/MobileExchangeTests` 中选取旋转裁切笔记、未旋转笔记、Android PDF 高亮及 AZW4 高亮的四项测试。iPad 临时构建、样书和设备随运行清理。
+
+<a id="apple-pdf-inline-note"></a>
+
+### FMT-03／RD-04 iPhone 与 iPad 从 PDF 原文打开已保存笔记（2026-12-11）
+
+旧 `61faad44` Release 源码在 iPhone 16 Pro 18.1 模拟器保存 PDF 第 2 页 `Lighthouse` 的无高亮笔记，冷启动后回到原文，段旁没有已保存笔记入口。新版本由 PDFKit 的实际裁切页坐标放置原生可访问按钮。按钮避开正文，在高倍缩放、文本密排或裁切后没有空位时，可直接点按原选区打开同一个编辑器，也可通过辅助功能激活。PDF 链接、表单和正在进行的文本选择沿用原来的触控入口。
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 模拟器安装同一 Release 可执行文件 `e3275ae66dc54387d24d66ae7771b06deae5ecb24238c40fc4cd8a532f835fa6`，各通过两项原生触控 XCTest，共 **4／4**。两端从冷启动后的原稿打开无高亮笔记，核对空白页缘翻页、长按选字与工具状态。实际捏合到 102% 和 115% 后，分别打开并修改薄荷绿笔记。两台都在 300% 的密排原稿中实际点按 `AnchorBeacon` 打开无高亮笔记，关闭后原稿位置与倍率保持。分项核对笔记 UUID、原物理页、引文、每个矩形和保存颜色。iPad 上 `Lighthouse` 的段旁按钮与文字的屏幕矩形没有相交，笔记坐标与直接由 PDFKit 从原稿取得的矩形逐值一致。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --pdf-selection-note-only`。
+
+用 `native/ios/build-ios.sh` 构建同一生产源码的 0.1.0（1）未签名候选。IPA SHA-256 为 `cd301b551fa068fc1dd6ad375da6ce0226324afbfb0165e7809e14a53bdf3c14`，应用 ZIP 为 `56d5325271bc412179441ba35511d89dcbfa7e248100ebd680f680adefe16719`。主应用与分享扩展均为 arm64、最低 iOS 18.0，两归档通过完整性检查并逐字节核对 18 个文件、10 种文档类型及三套界面本地化。临时构建、样书、测试设备和对应主机日志已清理。
 
 <a id="android-direct-selection-note"></a>
 

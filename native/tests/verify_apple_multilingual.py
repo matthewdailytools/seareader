@@ -271,6 +271,20 @@ def selection_copy_fixtures(samples):
     return [text, horizontal, vertical, pdf]
 
 
+def pdf_note_fallback_fixture(directory):
+    from FormatFeed.fixtures import pdf_book
+
+    repeated = "Harbor vessels record departure signals near the northern wharves."
+    anchor = "Harbor vessels report the AnchorBeacon near the northern wharves."
+    packed_lines = " ".join([repeated] * 15 + [anchor] + [repeated] * 16)
+    path = directory / "reader-note-clipped.pdf"
+    path.write_bytes(pdf_book("Clipped Note", [
+        ("Dense harbor log", (packed_lines,)),
+        ("Second page", ("The next watch begins.",)),
+    ]))
+    return path
+
+
 def prepare_series_overview(device, label, app, sample):
     sim("install", device, str(app))
     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
@@ -786,6 +800,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         for marker in ("PDF_SELECTION_NOTE_PASS", "PDF_SELECTION_NOTE_STYLE_PRESERVED"):
             if f"APPLE_MULTILINGUAL_{marker}" not in output:
                 raise RuntimeError(f"{label} did not verify {marker}")
+        inline = re.findall(r"^APPLE_MULTILINGUAL_PDF_INLINE_NOTE_PASS (\S+)", output, re.MULTILINE)
+        if sorted(inline) != ["clipped-text", "mint-zoomed", "unpainted-cold"]:
+            raise RuntimeError(f"{label} did not open every saved PDF note from its original text")
         return
     if mode == "direct-selection-note":
         completed = re.findall(r"^APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_PASS (\S+)$", output, re.MULTILINE)
@@ -1127,7 +1144,8 @@ def main():
             samples = selection_find_fixtures(fixtures)
         if args.mode in ("selection-copy", "pdf-selection-note"):
             copy_fixtures = selection_copy_fixtures(fixtures)
-            samples = copy_fixtures[-1:] if args.mode == "pdf-selection-note" else copy_fixtures
+            pdf = copy_fixtures[-1]
+            samples = [pdf, pdf_note_fallback_fixture(pdf.parent)] if args.mode == "pdf-selection-note" else copy_fixtures
         if args.mode == "shelf-drop":
             samples = prepare_shelf_drop_sources(ios)
         if args.mode == "series-overview":
