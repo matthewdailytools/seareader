@@ -1,7 +1,10 @@
 package com.matthewdailytools.seareader
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.PointF
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.webkit.WebView
@@ -34,6 +37,13 @@ internal class FixedPublicationView(
     private var lastY = 0f
     private var manipulating = false
     private var usedPinch = false
+    private var highlights: List<PdfHighlight> = emptyList()
+    private var annotationTarget: List<RectF> = emptyList()
+    private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val targetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = PdfMarkStyle.UNDERLINE.pageHighlightColor
+        style = Paint.Style.STROKE
+    }
 
     private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -61,6 +71,42 @@ internal class FixedPublicationView(
     fun restoreCenter(center: PointF) {
         pendingCenter = center
         updateTransform()
+    }
+
+    fun showAnnotations(marks: List<PdfHighlight>, target: List<RectF>) {
+        highlights = marks.filterNot(PdfHighlight::noteOnly)
+        annotationTarget = target
+        invalidate()
+    }
+
+    fun scrollOffsetForPageY(pageY: Float): Int {
+        val point = floatArrayOf(0f, pageY * web.height)
+        web.matrix.mapPoints(point)
+        return (web.top + point[1]).roundToInt().coerceIn(0, (height - 1).coerceAtLeast(0))
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (highlights.isEmpty() && annotationTarget.isEmpty()) return
+        val state = canvas.save()
+        canvas.translate(web.left.toFloat(), web.top.toFloat())
+        canvas.concat(web.matrix)
+        canvas.clipRect(0f, 0f, web.width.toFloat(), web.height.toFloat())
+        for (mark in highlights) {
+            highlightPaint.color = mark.style.pageHighlightColor
+            drawBounds(canvas, mark.bounds, highlightPaint, underline = mark.style == PdfMarkStyle.UNDERLINE)
+        }
+        targetPaint.strokeWidth = 2f * resources.displayMetrics.density / zoom
+        drawBounds(canvas, annotationTarget, targetPaint)
+        canvas.restoreToCount(state)
+    }
+
+    private fun drawBounds(canvas: Canvas, bounds: List<RectF>, paint: Paint, underline: Boolean = false) {
+        for (bound in bounds) {
+            val top = if (underline) bound.bottom - bound.height() * .15f else bound.top
+            canvas.drawRect(bound.left * web.width, top * web.height, bound.right * web.width,
+                bound.bottom * web.height, paint)
+        }
     }
 
     fun setZoom(value: Float, x: Float = width / 2f, y: Float = height / 2f) {
@@ -107,6 +153,7 @@ internal class FixedPublicationView(
         web.scaleY = zoom
         web.translationX = panX
         web.translationY = panY
+        if (highlights.isNotEmpty() || annotationTarget.isNotEmpty()) invalidate()
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {

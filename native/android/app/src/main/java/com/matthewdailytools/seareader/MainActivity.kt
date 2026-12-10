@@ -4162,7 +4162,13 @@ class MainActivity : Activity() {
                         val firstPage = list.getChildAt(0) ?: return true
                         if (list.firstSourcePage != initial || firstPage.height <= 0) return true
                         val textTop = scrollTextOffset?.let { textTopForOffset(firstPage, it) }
-                        val fixedTop = fixedPageScrollTarget?.let { (firstPage as? FixedPageView)?.scrollOffsetForPageY(it) }
+                        val fixedTop = fixedPageScrollTarget?.let { target ->
+                            when (firstPage) {
+                                is FixedPageView -> firstPage.scrollOffsetForPageY(target)
+                                is FixedPublicationView -> (firstPage.scrollOffsetForPageY(target) - dp(24)).coerceAtLeast(0)
+                                else -> null
+                            }
+                        }
                         val top = textTop ?: fixedTop ?: fraction?.let { (firstPage.height * it).roundToInt() } ?: return true
                         list.setSelectionFromTop(initialIndex, -top)
                         return false
@@ -4899,6 +4905,9 @@ class MainActivity : Activity() {
             FixedPublicationView(this, web, fixedZoom, scrollBook, ::updateFixedZoom).also { publication ->
                 publication.originalPage = index
                 publication.contentDescription = getString(R.string.physical_page, index + 1)
+                val marks = current?.let { library.pdfHighlights(it.id, index) }.orEmpty()
+                val target = pdfSearchHit?.takeIf { it.page == index }?.bounds.orEmpty()
+                publication.showAnnotations(marks, target)
                 fixedCenter?.let(publication::restoreCenter)
                 web.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publication.updateTransform() }
             }
@@ -7358,7 +7367,7 @@ class MainActivity : Activity() {
         }
         showAnnotationDetails(book, AnnotationExcerpt(mark.page, 0, mark.quote, mark.note), R.string.annotation_edit,
             onJump = if (source == null) {
-                { jump(mark.page, hit = AndroidPdfSearch.Hit(mark.page, mark.bounds, mark.quote, 1)) }
+                { jumpToPageGeometryAnnotation(mark) }
             } else null,
             onEdit = { editPdfMark(book, mark, onSaved = refreshAfterEdit) },
             onDelete = {
@@ -7373,6 +7382,13 @@ class MainActivity : Activity() {
                 }
             } else null,
             onCleared = refreshAfterEdit)
+    }
+
+    private fun jumpToPageGeometryAnnotation(mark: PdfHighlight) {
+        val target = (document as? Epub)?.takeIf { mark.page in it.fixedSheets.indices }
+            ?.let { mark.bounds.firstOrNull() }
+            ?.let { NativeDocument.FixedContentsPosition(it.centerX(), it.centerY()) }
+        jump(mark.page, hit = AndroidPdfSearch.Hit(mark.page, mark.bounds, mark.quote, 1), fixedPosition = target)
     }
 
     private fun addTextSelectionNote(book: Book, segments: List<TextHighlight>, inlineSource: Boolean = false) {
@@ -7497,7 +7513,7 @@ class MainActivity : Activity() {
         }
         val original = fixed.map { mark ->
             StudyCard(AnnotationExcerpt(mark.page, 0, mark.quote, mark.note)) {
-                jump(mark.page, hit = AndroidPdfSearch.Hit(mark.page, mark.bounds, mark.quote, 1))
+                jumpToPageGeometryAnnotation(mark)
             }
         }
         val terms = glossary.map { entry ->

@@ -48,6 +48,8 @@ Android 可用 `--vertical-inline-note-only` 复跑日文竖排 EPUB 的原文�
 
 Android 可用 `--vertical-authored-scroll-note-only` 复跑作者指定 `scrolled-continuous` 的日文竖排 EPUB。验收检查原生阅读页的滚动布局，并核对笔记位置和书内链接的往返。
 
+Android 可用 `--fixed-epub-geometry-note-only` 复跑固定版 EPUB 从 Windows v1 导入矩形标注、原稿绘制、作者链接、编辑、物理页续读与重新导出。
+
 Apple 可用 `--direct-selection-note-only` 复跑 TXT、横排 EPUB 和日文竖排 EPUB 的原文笔记。用例核对从选区新增、冷启动、从原书正文打开及保留绘制样式。竖排用例另核对单击、双击与长按。
 
 Apple 可用 `--fixed-epub-note-only` 复跑固定版 EPUB XHTML 原文笔记。用例核对长按选字、重复词的准确位置、冷启动后从原文打开、实际高亮颜色和作者脚注。

@@ -13,6 +13,7 @@ import java.nio.ByteBuffer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.round
 import kotlin.math.roundToInt
 
 internal data class ShelfDisplaySettings(
@@ -421,7 +422,7 @@ internal object ReadingExchange {
                     if (mark != null) mapped.putIfAbsent(mark.page to mark.sourceOffset, mark) else unmapped++
                 }
                 for (row in bookNotes) {
-                    val pdfHighlight = resolvePdfHighlight(doc, row)
+                    val pdfHighlight = resolvePageGeometryHighlight(doc, row)
                     if (pdfHighlight != null) {
                         pdfHighlights.add(pdfHighlight)
                         continue
@@ -596,12 +597,14 @@ internal object ReadingExchange {
                         .put("updatedAt", book.imported).put("highlight", entry.start.exchangeStyle))
                 }
                 for (mark in pdfHighlights) {
-                    if (doc?.pdfSource == null || mark.page !in 0 until doc.pageCount) { omitted++; continue }
+                    if (mark.page !in 0 until pageGeometryCount(doc)) { omitted++; continue }
                     val rects = JSONArray().apply {
-                        for (rect in mark.bounds) put(JSONArray(listOf(
-                            rect.left.toDouble(), rect.top.toDouble(),
-                            rect.right.toDouble() - rect.left, rect.bottom.toDouble() - rect.top
-                        )))
+                        for (rect in mark.bounds) {
+                            val coordinates = listOf(rect.left.toDouble(), rect.top.toDouble(),
+                                rect.right.toDouble() - rect.left, rect.bottom.toDouble() - rect.top)
+                            // Windows keys fixed EPUB annotations by their serialized, five-decimal position.
+                            put(JSONArray(if (doc is Epub) coordinates.map(::windowsPageCoordinate) else coordinates))
+                        }
                     }
                     val position = JSONObject().put("page", mark.page + 1).put("rects", rects).toString()
                     notes.put(JSONObject().put("id", notes.length() + 1).put("bookId", book.id)
@@ -615,8 +618,17 @@ internal object ReadingExchange {
         return Export(bytes, omitted)
     }
 
-    private fun resolvePdfHighlight(doc: NativeDocument, row: JSONObject): PdfHighlight? {
-        if (doc.pdfSource == null) return null
+    private fun pageGeometryCount(doc: NativeDocument?): Int = when {
+        doc is Epub -> doc.fixedSheets.size
+        doc?.pdfSource != null -> doc.pageCount
+        else -> 0
+    }
+
+    private fun windowsPageCoordinate(value: Double): Double = round(value * 100_000) / 100_000
+
+    private fun resolvePageGeometryHighlight(doc: NativeDocument, row: JSONObject): PdfHighlight? {
+        val pageCount = pageGeometryCount(doc)
+        if (pageCount == 0) return null
         val decoration = row.getString("highlight")
         val note = row.getString("note")
         val noteOnly = decoration == "none"
@@ -630,14 +642,16 @@ internal object ReadingExchange {
         for (key in listOf("x", "y")) {
             if (!anchor.isNull(key) && (anchor.opt(key) as? Number)?.toDouble() != 0.0) return null
         }
-        val page = number(anchor.opt("page"))?.takeIf { it in 1..doc.pageCount.toLong() }?.toInt() ?: return null
-        val rects = anchor.optJSONArray("rects")?.takeIf { it.length() > 0 } ?: return null
+        val page = number(anchor.opt("page"))?.takeIf { it in 1..pageCount.toLong() }?.toInt() ?: return null
+        val rects = anchor.optJSONArray("rects")?.takeIf { it.length() > 0 && (doc !is Epub || it.length() <= 80) }
+            ?: return null
+        val edgeTolerance = if (doc is Epub) 1.00001 else 1.000001
         val bounds = ArrayList<RectF>(rects.length())
         for (index in 0 until rects.length()) {
             val rect = rects.optJSONArray(index)?.takeIf { it.length() == 4 } ?: return null
             val values = (0..3).map { (rect.opt(it) as? Number)?.toDouble()?.takeIf { value -> value in 0.0..1.0 } ?: return null }
-            val (x, y, width, height) = values
-            if (width <= 0 || height <= 0 || x + width > 1.000001 || y + height > 1.000001) return null
+            val (x, y, width, height) = if (doc is Epub) values.map(::windowsPageCoordinate) else values
+            if (width <= 0 || height <= 0 || x + width > edgeTolerance || y + height > edgeTolerance) return null
             val normalized = RectF(x.toFloat(), y.toFloat(), (x + width).coerceAtMost(1.0).toFloat(),
                 (y + height).coerceAtMost(1.0).toFloat())
             if (normalized.isEmpty) return null
@@ -709,7 +723,14 @@ internal object ReadingExchange {
             val page = raw.toIntOrNull() ?: return null
             return if (page in 1..doc.pageCount) PageMark(page - 1, "") else null
         }
-        if (doc is Epub) return resolveEpub(doc, raw)
+        if (doc is Epub) {
+            if (doc.fixedSheets.isNotEmpty()) {
+                raw.toIntOrNull()?.let { page ->
+                    return if (page in 1..doc.fixedSheets.size) PageMark(page - 1, "") else null
+                }
+            }
+            return resolveEpub(doc, raw)
+        }
         if (doc.format != "TXT" || !raw.startsWith('{')) return null
         val anchor = runCatching { validateJson(raw); JSONObject(raw) }.getOrNull() ?: return null
         val supported = setOf("chapter", "offset", "encoding", "lineFraction")
@@ -751,7 +772,7 @@ internal object ReadingExchange {
     private fun encode(doc: NativeDocument?, page: Int, offset: Int?): String? {
         if (doc == null || page !in 0 until doc.pageCount) return null
         return when {
-            doc.hasFixedPages -> (page + 1).toString()
+            doc.hasFixedPages || (doc is Epub && page in doc.fixedSheets.indices) -> (page + 1).toString()
             doc is Epub -> doc.exchangeResumeAnchor(page, offset)?.let { anchor ->
                 val position = JSONObject().put("chapter", anchor.chapter).put("offset", 0).put("lineFraction", 0)
                 anchor.context?.let { position.put("context", it) }

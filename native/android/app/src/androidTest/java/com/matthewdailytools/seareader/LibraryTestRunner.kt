@@ -301,6 +301,7 @@ class LibraryTestRunner : Instrumentation() {
                     "vertical-authored-scroll-note-cold" -> verifyVerticalInlineNote(cold = true, authoredScroll = true)
                     "pdf-selection-note" -> verifyPdfSelectionNote(cold = false)
                     "pdf-selection-note-cold" -> verifyPdfSelectionNote(cold = true)
+                    "fixed-epub-geometry-note" -> verifyFixedEpubGeometryNotes()
                     "reflowable-annotation-styles" -> verifyReflowableAnnotationStyles(cold = false)
                     "reflowable-annotation-styles-cold" -> verifyReflowableAnnotationStyles(cold = true)
                     "selected-text-note" -> verifySelectedTextNote()
@@ -4718,6 +4719,149 @@ class LibraryTestRunner : Instrumentation() {
         }
         return "PASS: TXT two-segment and EPUB single-range note write failures preserved the editor draft, " +
             "reader position and original annotation; retry changed only the note"
+    }
+
+    private fun verifyFixedEpubGeometryNotes(): String {
+        val quote = "Ledger text"
+        val link = "Ledger link"
+        val note = "Imported from the desktop fixed page"
+        val changed = "Edited on Android at the same fixed page"
+        val color = 0xFFE2E6F1.toInt()
+        val epub = uniqueEpubFixture("mobile-fixed-epub.epub") { path, bytes ->
+            if (path != "EPUB/chapter-2.xhtml") bytes else bytes.decodeToString().replace("</body>", """
+                <div style="position:absolute;left:128px;top:540px;width:192px;height:36px;background:#e2e6f1;">$quote</div>
+                <a href="chapter-1.xhtml" style="display:block;position:absolute;left:128px;top:612px;width:192px;height:36px;background:#e2e6f1;">$link</a>
+                </body>
+            """.trimIndent()).encodeToByteArray()
+        }
+        lateinit var bookId: String
+        fun windowsAnchor(page: Int, top: Double) = JSONObject().put("page", page)
+            .put("rects", JSONArray().put(JSONArray(listOf(.2, top, .3, .04))))
+
+        withResumedTestBook("Fixed EPUB Geometry QA.epub", epub, "OFF", ReaderLayout.SINGLE,
+            prepare = { library, book ->
+                bookId = book.id
+                library.setPosition(bookId, 0, reopened = true)
+                val root = JSONObject(ReadingExchange.export(library).bytes.decodeToString())
+                fun row(id: Int, anchor: JSONObject, quote: String, note: String, style: String) = JSONObject()
+                    .put("id", id).put("bookId", bookId).put("position", anchor.toString())
+                    .put("quotation", quote).put("note", note).put("highlight", style).put("updatedAt", 0)
+                root.put("annotations", JSONArray().put(row(1, windowsAnchor(2, .6), quote, note, "mint"))
+                    .put(row(2, windowsAnchor(2, .68), link, "Desktop note without paint", "none"))
+                    .put(row(3, windowsAnchor(3, .6), quote, "Invalid third page", "mint")))
+                val plan = ReadingExchange.prepare(root.toString().byteInputStream(), library)
+                check(plan.unmapped == 1) { "Expected only the invalid physical page to be unmapped; got ${plan.unmapped}" }
+                repeat(2) { library.applyExchange(plan.changes) }
+                val rows = library.pdfHighlights(bookId)
+                check(rows.size == 2 && rows.all { it.page == 1 })
+            }) { activity ->
+            fun details(text: String) {
+                val annotations = activity.getString(R.string.annotations)
+                val controls = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(annotations).orEmpty()
+                if (controls.none { it.isVisibleToUser && it.isClickable }) {
+                    clickMultilingualControl(activity, R.string.reading_tools)
+                }
+                clickMultilingualControl(activity, R.string.annotations)
+                var row: AccessibilityNodeInfo? = waitForAccessibilityNode(text) {
+                    it.isVisibleToUser && it.text?.toString()?.contains(text) == true
+                }
+                while (row != null && !row.isClickable) row = row.parent
+                check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+            }
+            fun click(resource: Int) = clickAccessibilityNode(activity.getString(resource))
+            fun screenPoint(x: Float, y: Float): Pair<Int, Int> {
+                repeat(50) {
+                    var result: Pair<Int, Int>? = null
+                    runOnMainSync {
+                        val view = findFixedPublication(activity.window.decorView, 1)?.getChildAt(0)
+                        if (view != null && view.width > 0 && view.height > 0) {
+                            val origin = IntArray(2).also(view::getLocationOnScreen)
+                            result = origin[0] + (view.width * x).toInt() to origin[1] + (view.height * y).toInt()
+                        }
+                    }
+                    result?.let { return it }
+                    SystemClock.sleep(100)
+                }
+                error("Fixed EPUB page 2 never appeared")
+            }
+            fun pixel(x: Int, y: Int): Int {
+                val image = checkNotNull(uiAutomation.takeScreenshot())
+                return try { image.getPixel(x, y) } finally { image.recycle() }
+            }
+            fun renderedLinkPoint(): Pair<Int, Int> {
+                repeat(30) {
+                    val point = screenPoint(.46f, .70f)
+                    if (pixel(point.first, point.second) == color) return point
+                    SystemClock.sleep(150)
+                }
+                error("The authored link did not render at its original page coordinates")
+            }
+
+            val original = multilingualFolio(activity, 1)
+            details(note)
+            click(R.string.annotation_jump)
+            multilingualFolio(activity, 2)
+            val (linkX, linkY) = screenPoint(.46f, .70f)
+            val (markX, markY) = screenPoint(.46f, .62f)
+            var painted = false
+            repeat(25) {
+                if (!painted) {
+                    val markedColor = pixel(markX, markY)
+                    painted = pixel(linkX, linkY) == color &&
+                        android.graphics.Color.red(markedColor) < android.graphics.Color.red(color) - 15 &&
+                        android.graphics.Color.green(markedColor) > android.graphics.Color.red(markedColor) + 20
+                    if (!painted) SystemClock.sleep(200)
+                }
+            }
+            check(painted) { "Fixed EPUB expected a mint region and an unpainted link, got ${pixel(markX, markY).toUInt().toString(16)} / ${pixel(linkX, linkY).toUInt().toString(16)}" }
+            click(R.string.return_to_origin)
+            check(multilingualFolio(activity, 1) == original)
+            details(note)
+            click(R.string.annotation_edit)
+            val field = waitForAccessibilityNode(note) { it.isVisibleToUser && it.isEditable && it.text?.toString() == note }
+            check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, changed)
+            }))
+            click(R.string.save)
+            waitForAccessibilityNode(changed) {
+                it.isVisibleToUser && it.text?.toString()?.contains(changed) == true
+            }
+            click(R.string.close)
+            clickMultilingualControl(activity, R.string.next_page)
+            multilingualFolio(activity, 2)
+            val currentLink = renderedLinkPoint()
+            tapReaderScreenPoint(currentLink.first, currentLink.second)
+            check(multilingualFolio(activity, 1) == original)
+            click(R.string.return_to_origin)
+            multilingualFolio(activity, 2)
+
+            Library(targetContext).use { library ->
+                val exported = ReadingExchange.export(library)
+                check(exported.omitted == 0) { "Fixed EPUB export omitted ${exported.omitted} reading records" }
+                val root = JSONObject(exported.bytes.decodeToString())
+                val resume = root.getJSONArray("readingPositions").getJSONObject(0)
+                check(resume.getString("bookId") == bookId && resume.getString("position") == "2")
+                val roundTrip = ReadingExchange.prepare(exported.bytes.inputStream(), library)
+                check(roundTrip.unmapped == 0 && roundTrip.changes.single { it.id == bookId }.page == 1)
+                val output = root.getJSONArray("annotations")
+                val rows = (0 until output.length()).map(output::getJSONObject).filter { it.getString("bookId") == bookId }
+                check(rows.size == 2)
+                for ((term, expected) in listOf(quote to Triple(changed, "mint", .6),
+                        link to Triple("Desktop note without paint", "none", .68))) {
+                    val row = rows.single { it.getString("quotation") == term }
+                    val position = JSONObject(row.getString("position"))
+                    check(row.getString("note") == expected.first && row.getString("highlight") == expected.second)
+                    check(position.getInt("page") == 2)
+                    val rects = position.getJSONArray("rects")
+                    check(rects.length() == 1)
+                    val bounds = rects.getJSONArray(0)
+                    listOf(.2, expected.third, .3, .04).forEachIndexed { index, expectedValue ->
+                        check(kotlin.math.abs(bounds.getDouble(index) - expectedValue) < .00001)
+                    }
+                }
+            }
+        }
+        return "PASS: fixed EPUB Windows geometry, mint pixels, no paint, author link, precise return, edit and export"
     }
 
     private fun verifyPdfSelectionNote(cold: Boolean): String {

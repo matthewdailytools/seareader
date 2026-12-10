@@ -18,6 +18,14 @@ import androidx.core.view.ViewCompat
 import androidx.customview.widget.ExploreByTouchHelper
 import kotlin.math.roundToInt
 
+internal val PdfMarkStyle.pageHighlightColor: Int
+    get() = when (this) {
+        PdfMarkStyle.AMBER -> 0x66FFCB46
+        PdfMarkStyle.MINT -> 0x6662CFAB
+        PdfMarkStyle.LAVENDER -> 0x669D84E8
+        PdfMarkStyle.UNDERLINE -> 0xFF3665C1.toInt()
+    }
+
 @SuppressLint("AppCompatCustomView")
 internal class FixedPageView(
     context: Context,
@@ -163,12 +171,7 @@ internal class FixedPageView(
         canvas.concat(transform)
         for (mark in highlights) {
             if (mark.noteOnly) continue
-            highlightPaint.color = when (mark.style) {
-                PdfMarkStyle.AMBER -> 0x66FFCB46
-                PdfMarkStyle.MINT -> 0x6662CFAB
-                PdfMarkStyle.LAVENDER -> 0x669D84E8
-                PdfMarkStyle.UNDERLINE -> 0xFF3665C1.toInt()
-            }
+            highlightPaint.color = mark.style.pageHighlightColor
             drawBounds(canvas, mark.bounds, highlightPaint, underline = mark.style == PdfMarkStyle.UNDERLINE)
         }
         drawBounds(canvas, searchBounds, searchPaint)
