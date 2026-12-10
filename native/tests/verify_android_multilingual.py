@@ -1637,6 +1637,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    ocr_find_invalidation_only=False,
                    reflowable_note_retry_only=False,
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
+                   inline_selection_note_only=False,
                    pdf_selection_note_only=False,
                    vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
@@ -1742,14 +1743,22 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 if pids[0] == pids[1]:
                     raise RuntimeError(f"{key} reused the PDF note reader process")
                 return
-            if direct_selection_note_only:
+            if direct_selection_note_only or inline_selection_note_only:
+                selection_mode = "inline-selection-note" if inline_selection_note_only else "direct-selection-note"
+                formats = {"TXT", "EPUB"} if inline_selection_note_only else {"TXT", "EPUB", "VERTICAL"}
                 pids = []
-                for phase, mode in (("live", "direct-selection-note"), ("cold", "direct-selection-note-cold")):
+                for phase, mode in (("live", selection_mode), ("cold", f"{selection_mode}-cold")):
                     run(*adb, "shell", "am", "force-stop", APP)
                     output = instrument(adb, "-e", "multilingual_reader_mode", mode)
                     completed = set(re.findall(rf"^DIRECT SELECTION NOTE PASS {phase} (\S+) ", output, re.MULTILINE))
-                    if completed != {"TXT", "EPUB", "VERTICAL"}:
+                    if completed != formats:
                         raise RuntimeError(f"{key} did not verify all {phase} direct selection note formats")
+                    if inline_selection_note_only:
+                        states = (phase, "continuous") if phase == "cold" else (phase,)
+                        for state in states:
+                            inline = set(re.findall(rf"^INLINE SELECTION NOTE PASS {state} (\S+)$", output, re.MULTILINE))
+                            if inline != formats:
+                                raise RuntimeError(f"{key} did not verify {state} inline TXT and horizontal EPUB notes")
                     pid = re.search(r"^DIRECT SELECTION NOTE PID (\d+)$", output, re.MULTILINE)
                     if pid is None:
                         raise RuntimeError(f"{key} did not report its {phase} direct selection note reader process")
@@ -2164,6 +2173,8 @@ def main():
                        help="Verify exact selected-text notes round-trip and survive clearing highlight paint")
     modes.add_argument("--direct-selection-note-only", action="store_true",
                        help="Verify direct TXT and EPUB selection notes, cancel, save retry, export and cold reopen")
+    modes.add_argument("--inline-selection-note-only", action="store_true",
+                       help="Verify horizontal TXT and EPUB notes open from the original text in paged and continuous reading")
     modes.add_argument("--pdf-selection-note-only", action="store_true",
                        help="Verify native PDF selection notes, exact geometry, paint, Windows v1 exchange and cold reopen")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
@@ -2339,6 +2350,7 @@ def main():
                            reflowable_annotation_styles_only=args.reflowable_annotation_styles_only,
                            selected_text_note_only=args.selected_text_note_only,
                            direct_selection_note_only=args.direct_selection_note_only,
+                           inline_selection_note_only=args.inline_selection_note_only,
                            pdf_selection_note_only=args.pdf_selection_note_only,
                            vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 
