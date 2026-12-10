@@ -3571,6 +3571,8 @@ Release APK `f7a14701203995f6027d0660a2ac2d8d5eee78b730cb09cf32c86e71bb22b2d7` �
 
 Android 15 Pixel 6 隔离模拟器安装修订 APK `36ef2eb879aaf6f2fb574256b05be4fcbaac1562a69bb46e7bffb573555931e2`。TXT、横排 EPUB 和 PDF 均从实际 `002` 选区命中预期原文，竖排 EPUB 在 WebView 中选中 `VerticalFindCode` 并显示原文着色。四种格式均核对打开查找时留在原位、结果选择、重开时的草稿和已选条目，以及返回原页与锚点。竖排浮动菜单未向自动化公开「书内查找」，该步在真实长按后调用系统原生菜单中的命令。上述专项 **4／4**，原有查找续位专项也通过。用 `python3 -B native/tests/verify_android_multilingual.py --device phone --selected-text-find-only` 复跑。样书、签名和隔离模拟器随运行清理。
 
+同一 APK 在另一台 Android 15 隔离模拟器通过原生六语种 TXT／EPUB **12／12**，含繁体 Big5 换码后原文偏移 1712、手动 Big5-HKSCS／EUC-KR／Windows-1256、日文竖排注音及旋转后查找返回、阿拉伯文 RTL 混排与本地数字跳页。TXT、横排及竖排 EPUB 的三组直接选区笔记另验证取消、拒写、重试、选区和导出。两次仪器结果码均为 −1，整轮退出码为 0。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。
