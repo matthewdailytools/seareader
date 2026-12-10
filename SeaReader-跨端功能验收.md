@@ -48,7 +48,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | `3312b595` Release 便携包。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48615403005/job/149398785761) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 当前源码 arm64 Release 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | [本机旧版与当前源码复验](#macos-present-source-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `92793ee9…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 直接添加笔记版可执行文件 `1cf85ca4…`。[26.4 回归](#apple-26-4-direct-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `affd3589…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前发布 APK 在 Pixel 6 通过 12／12。Android 15 平板此前通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [当前发布 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 当前发布 APK 通过 12／12 和 RTL 固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [当前发布 APK 复验](#android-current-candidate-multilingual-20261211) · [冷启动复验](#android-vertical-accessibility-candidate) |
@@ -68,6 +68,8 @@ Windows `3312b595` 在托管原生桌面从真实 Android 琥珀交换文件临�
 ### FMT-01／FMT-02 Apple 26.4 插图查看和 PDF 选区笔记候选的十二份样书（2026-12-11）
 
 iPhone 16 Pro 26.4 隔离模拟器的 Release 可执行文件 SHA-256 为 `92793ee9adee2ab8bd65ca30cfa3f0e995a47490b5dfbcf76ad54fe4c6c9c27f`，与 `fea05632` 发布候选使用同一生产源码。实际通过系统文件入口导入 **12／12**，核对入库文件哈希。首件阿拉伯文 EPUB 的系统交接中断一次，由同一验收入口自动恢复。逐本完成第二章跳转及开篇、末段和冷启动原文 **12／12**。繁体 Big5 TXT 冷启动恢复第 16／16 页，日文竖排 EPUB 恢复第 16／16 页与原书页标 23，阿拉伯文 RTL TXT／EPUB 分别恢复第 20／20、16／16 页。标准和最大辅助字号下的三套书库外观 **6／6**，TXT 薄荷绿和 EPUB 下划线 **2／2**。本机 XCTest 执行通过，夹具专用的六项按默认参数跳过。
+
+iPad Pro 11 英寸 M4 的 iPadOS 26.4 独立 Release 构建基于 `589fca96`，与该候选的 Apple 生产源码一致，可执行文件 SHA-256 为 `affd35890a76ecfd2ce616d2276fa56302941f560e3d64d771783b623b9ea608`。经系统文件交接、逐本校验哈希和双页阅读 **12／12**，均核对前后翻页、第二章、末段和冷启动续读。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 分别恢复第 9–10／10、7–8／8、9–10／10 和 7–8／8 页。日文同时读回原书页标 23。书库外观 **6／6**，两项触屏标注均通过保存、冷重开、删除和再次重开。复跑入口为 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，命令以 0 退出。iPhone 的原生 XCTest 完成后受控取消了同一命令中重复的 iPad 引导，两个独立运行创建的设备、构建及日志均已清理。
 
 macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_64 各通过 162 项冒烟检查，确认两轮临时目录均已清除。[macOS 清理复验](native/macos/验收/0.1.5/对照与实测.md#复测)
 
@@ -3655,6 +3657,8 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器均从 PDFKit 
 macOS 标准烟测 **142 项**通过，含旋转及裁切 PDF 的新增 **11 项**。用独立的原稿和显示页坐标核对 0°、90°、180°、270°，并覆盖 −90°、360°、裁切原点、大于页界的矩形、非正交旋转拒绝、纯页锚点以及相同无高亮笔记重导去重。iPhone 16 Pro 18.1 arm64 模拟器的 Release XCTest **4／4**，零失败、零跳过。选区由 PDFKit 在带可选文字层的四份裁切 PDF 上取得，逐份保存无高亮笔记，导出 Windows v1，再导入两次，核对原稿坐标、引文、样式和原件字节。另外三个回归覆盖未旋转笔记、Android 四种 PDF 标注和 AZW4。首轮通过 PDFKit 重写生成的旧夹具丢失文字层，复跑改由共用生成器直接写入原稿页字典，原有样书字节保持一致。两轮临时构建、样书和设备均已清理。
 
 从 `7a4b3f52` 用 `native/ios/build-ios.sh` 发布 0.1.0（1）未签名设备候选。IPA SHA-256 为 `8103a942047fda50e028288072a4a20054777c98c742686b46b691d1dc8e649b`，应用 ZIP 为 `ca4751a1e954296ea56ad8c473649188dcb366d913836b185126dcadc6af745b`。两份归档完整性通过，18 个应用文件逐字节一致。主应用和分享扩展均为 arm64、最低 iOS 18.0，核对 10 种文档类型及三套界面本地化。临时打包目录已清理。
+
+iPad Pro 11 英寸 M4 的 iPadOS 26.4（23E244）arm64 隔离模拟器对同一修订复跑四项 PDF 交换 XCTest，**4／4**，零失败、零跳过。两端合计 **8／8**。复跑用 `native/ios/check.sh` 的 Release 配置，在 `SeaReaderTests/MobileExchangeTests` 中选取旋转裁切笔记、未旋转笔记、Android PDF 高亮及 AZW4 高亮的四项测试。iPad 临时构建、样书和设备随运行清理。
 
 <a id="android-direct-selection-note"></a>
 
