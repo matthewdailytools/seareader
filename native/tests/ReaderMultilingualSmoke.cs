@@ -474,11 +474,74 @@ internal static partial class ReaderStartupSpreadSmoke
                 {
                     Console.WriteLine("PASS Windows restores and re-exports highlight=none with two hit-testable PDF note indicators.");
                     Console.WriteLine($"WINDOWS_PDF_NOTE_EXCHANGE_BASE64 {Convert.ToBase64String(File.ReadAllBytes(output))}");
+                    await CheckEquivalentRegions(restored, book, path, expected, page, rectangles);
                 }
                 else
                 {
                     Console.WriteLine($"PASS Windows draws and re-exports the Android {wireStyle} PDF annotation with both regions.");
                     Console.WriteLine($"WINDOWS_PDF_EXCHANGE_BASE64 {wireStyle} {Convert.ToBase64String(File.ReadAllBytes(output))}");
+                }
+            }
+
+            async Task CheckEquivalentRegions(LibraryStore local, BookEntry book, string fixturePath,
+                JsonElement original, int page, IReadOnlyList<Rect> rectangles)
+            {
+                string Position(int physicalPage, double xOffset = 0) => JsonSerializer.Serialize(new
+                {
+                    rects = rectangles.Reverse().Select(rect => new[]
+                    {
+                        Math.Round(rect.X + xOffset, 5), Math.Round(rect.Y, 5),
+                        Math.Round(rect.Width, 5), Math.Round(rect.Height, 5)
+                    }),
+                    page = physicalPage
+                });
+
+                var originalRow = JsonNode.Parse(original.GetRawText())!.AsObject();
+                JsonObject Annotation(int id, string position, string note, string highlight)
+                {
+                    var row = originalRow.DeepClone().AsObject();
+                    row["id"] = id;
+                    row["position"] = position;
+                    row["note"] = note;
+                    row["highlight"] = highlight;
+                    return row;
+                }
+
+                string equivalent = Position(page + 1);
+                Require(equivalent != original.GetProperty("position").GetString() &&
+                    rectangles.Any(rect => rect.Width != Math.Round(rect.Width, 5)),
+                    "The equivalent PDF annotation changes both rectangle order and coordinate precision.");
+                var duplicate = Annotation(2, equivalent, "Incoming equivalent note", "mint");
+                await Restore(local, new JsonArray(duplicate.DeepClone()));
+                var existing = await local.ListAnnotationsAsync(book.Id);
+                Require(existing.Count == 1 && existing[0].Position == original.GetProperty("position").GetString() &&
+                    existing[0].Note == original.GetProperty("note").GetString() && existing[0].Highlight == AnnotationHighlight.None,
+                    $"Windows keeps one original PDF note after an equivalent incoming region. Found {existing.Count} rows.");
+
+                var fresh = new LibraryStore(Path.Combine(scratch, "android-pdf-equivalent-regions"));
+                await fresh.InitializeAsync();
+                var freshBook = await fresh.ImportAsync(source);
+                var adjacent = Annotation(3, Position(page + 1, .0125), "Nearby separate note", "lavender");
+                var nextPage = Annotation(4, Position(page + 2), "Same position on the next page", "underline");
+                var batch = new JsonArray(originalRow, duplicate, adjacent, nextPage);
+                await Restore(fresh, batch);
+                await Restore(fresh, batch);
+                var rows = await fresh.ListAnnotationsAsync(freshBook.Id);
+                Require(rows.Count == 3 && rows.Any(row => row.Note == "Nearby separate note" && row.Highlight == AnnotationHighlight.Lavender) &&
+                    rows.Any(row => row.Note == "Same position on the next page" && row.Highlight == AnnotationHighlight.Underline) &&
+                    rows.Any(row => row.Note == original.GetProperty("note").GetString() && row.Highlight == AnnotationHighlight.None),
+                    "A fresh restore merges a repeated PDF selection while keeping nearby regions and separate pages.");
+                Console.WriteLine("PASS Windows merges equivalent mobile PDF regions while retaining nearby selections, other pages and the original note style.");
+
+                async Task Restore(LibraryStore library, JsonArray annotations)
+                {
+                    var input = JsonNode.Parse(File.ReadAllText(fixturePath))!.AsObject();
+                    input["annotations"] = annotations.DeepClone();
+                    var file = Path.Combine(scratch, "equivalent-pdf-regions.json");
+                    await File.WriteAllTextAsync(file, input.ToJsonString());
+                    var decoded = (Task)read.Invoke(null, [file, CancellationToken.None])!;
+                    await decoded;
+                    await (Task)Call(library, "RestoreReadingDataAsync", Read<object>(decoded, "Result"), CancellationToken.None)!;
                 }
             }
 

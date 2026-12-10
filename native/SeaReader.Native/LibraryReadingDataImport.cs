@@ -8,6 +8,7 @@ namespace SeaReader.Native;
 
 internal readonly record struct TextAnnotationRange(int CodePage, int Start, int End, string Quotation);
 internal readonly record struct EpubAnnotationRange(int Chapter, int Start, bool HasEncoding);
+internal readonly record struct PdfAnnotationRange(int Page, string Rectangles, string Quotation);
 
 internal static class LibraryReadingDataImport
 {
@@ -102,6 +103,54 @@ internal static class LibraryReadingDataImport
 
     internal static string EncodeEpubAnnotationRange(int chapter, int start, int length) => NativeEpubPrefix +
         JsonSerializer.Serialize(new { encoding = "utf-8", offset = start, lineFraction = 0, chapter, end = start + length });
+
+    internal static PdfAnnotationRange? ReadPdfAnnotationRange(string position, string quotation)
+    {
+        if (!position.StartsWith('{') || position.Length > MaximumPositionLength || string.IsNullOrWhiteSpace(quotation))
+            return null;
+        try
+        {
+            using var json = JsonDocument.Parse(position, EmbeddedJson);
+            var anchor = json.RootElement;
+            if (anchor.ValueKind != JsonValueKind.Object ||
+                anchor.EnumerateObject().Any(field => field.Name is not ("page" or "rects")) ||
+                !anchor.TryGetProperty("page", out var rawPage) || rawPage.ValueKind != JsonValueKind.Number ||
+                !rawPage.TryGetInt32(out int page) || page < 1 ||
+                !anchor.TryGetProperty("rects", out var rawRectangles) || rawRectangles.ValueKind != JsonValueKind.Array ||
+                rawRectangles.GetArrayLength() is < 1 or > 80)
+                return null;
+
+            var rectangles = new List<(int X, int Y, int Width, int Height)>(rawRectangles.GetArrayLength());
+            Span<double> coordinates = stackalloc double[4];
+            foreach (var raw in rawRectangles.EnumerateArray())
+            {
+                if (raw.ValueKind != JsonValueKind.Array || raw.GetArrayLength() != coordinates.Length) return null;
+                int index = 0;
+                foreach (var coordinate in raw.EnumerateArray())
+                {
+                    if (coordinate.ValueKind != JsonValueKind.Number || !coordinate.TryGetDouble(out double value) ||
+                        !double.IsFinite(value) || value is < 0 or > 1) return null;
+                    coordinates[index++] = value;
+                }
+                var (x, y, width, height) = (coordinates[0], coordinates[1], coordinates[2], coordinates[3]);
+                if (width <= 0 || height <= 0 || x + width > 1.00001 || y + height > 1.00001) return null;
+                // Windows stores five decimal places. Compare at that precision and preserve the original wire anchor.
+                var rectangle = (X: Coordinate(x), Y: Coordinate(y), Width: Coordinate(width), Height: Coordinate(height));
+                if (rectangle.Width == 0 || rectangle.Height == 0) return null;
+                rectangles.Add(rectangle);
+            }
+            rectangles.Sort();
+            string key = string.Join(';', rectangles.Select(rectangle =>
+                FormattableString.Invariant($"{rectangle.X},{rectangle.Y},{rectangle.Width},{rectangle.Height}")));
+            return new PdfAnnotationRange(page, key, quotation);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        static int Coordinate(double value) => (int)Math.Round(value * 100_000);
+    }
 
     internal static Task<LibraryReadingData> ReadJsonAsync(string path, CancellationToken token) => Task.Run(async () =>
     {

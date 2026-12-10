@@ -171,6 +171,7 @@ public sealed partial class LibraryStore
     {
         var textRanges = new Dictionary<string, HashSet<TextAnnotationRange>>(StringComparer.Ordinal);
         var epubRanges = new Dictionary<string, HashSet<ResolvedEpubAnnotation>>(StringComparer.Ordinal);
+        var pdfRanges = new Dictionary<string, HashSet<PdfAnnotationRange>>(StringComparer.Ordinal);
         foreach (var annotation in annotations)
         {
             token.ThrowIfCancellationRequested();
@@ -205,14 +206,33 @@ public sealed partial class LibraryStore
                 if (known.Contains(selection)) continue;
             }
 
+            var pdfRange = BookFormats.HasPdfPages(local.Format)
+                ? LibraryReadingDataImport.ReadPdfAnnotationRange(position, annotation.Quotation) : null;
+            HashSet<PdfAnnotationRange>? knownPdf = null;
+            if (pdfRange is { } pdf)
+            {
+                if (!pdfRanges.TryGetValue(annotation.BookId, out knownPdf))
+                {
+                    knownPdf = db.Read("SELECT position, quotation FROM annotations WHERE book_id=?", row =>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        return LibraryReadingDataImport.ReadPdfAnnotationRange(row.Text(0), row.Text(1));
+                    }, annotation.BookId).Where(range => range.HasValue).Select(range => range.GetValueOrDefault()).ToHashSet();
+                    pdfRanges.Add(annotation.BookId, knownPdf);
+                }
+                if (knownPdf.Contains(pdf)) continue;
+            }
+
             db.Execute("""
                 INSERT INTO annotations(book_id, position, quotation, note, updated_at) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(book_id, position) DO NOTHING
                 """, annotation.BookId, position, annotation.Quotation, annotation.Note, annotation.UpdatedAt);
-            if ((knownEpub != null || known != null) && db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1)
+            if ((knownEpub != null || known != null || knownPdf != null) &&
+                db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1)
             {
                 knownEpub?.Add(epub);
                 if (range is { } inserted) known!.Add(inserted);
+                if (pdfRange is { } insertedPdf) knownPdf!.Add(insertedPdf);
             }
 
             var highlight = annotation.Highlight switch
