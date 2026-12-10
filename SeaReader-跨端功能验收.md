@@ -3622,6 +3622,8 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器均从 PDFKit 
 
 原生 XCTest **4／4**，验证 Windows v1 PDF 无高亮笔记导出、回读和去重，原 PDF 字节完整，并回归 Android 四种 PDF 高亮样式、AZW4 区域交换和编辑笔记写入失败后的重试。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --pdf-selection-note-only` 复跑 UI 验收。
 
+从包含插图查看和 PDF 笔记的 `fea05632` 源码，在 iOS 26.4 iPhone 16 Pro 和 iPadOS 26.4 iPad Pro 11 英寸 M4 复跑。两端均安装 Release 可执行文件 `d220c67a154fb435f7e8ea52a6b3ba253c68556b34c118ea4375a77764156f30`，逐本核对样书哈希。两端均通过添加无高亮笔记、失败重试、物理第 2 页 `Lighthouse` 的冷启动回跳，以及已有薄荷绿标注保留。整轮退出码为 0，样书、构建和模拟器已清理。
+
 <a id="android-direct-selection-note"></a>
 
 ### RD-04 Android 直接从选区添加笔记（2026-12-10）
