@@ -46,6 +46,8 @@ Android 可用 `--inline-selection-note-only` 复跑从 TXT 和横排 EPUB 原�
 
 Android 可用 `--vertical-inline-note-only` 复跑日文竖排 EPUB 的原文笔记，核对分页与连续滚动、冷启动、原文链接的跳转和返回，以及开启触摸探索后的系统无障碍动作。
 
+Android 可用 `--vertical-authored-scroll-note-only` 复跑作者指定 `scrolled-continuous` 的日文竖排 EPUB。验收检查原生阅读页的滚动布局，并核对笔记位置和书内链接的往返。
+
 Apple 可用 `--direct-selection-note-only` 复跑 TXT、横排 EPUB 和日文竖排 EPUB 的原文笔记。用例核对从选区新增、冷启动、从原书正文打开及保留绘制样式。竖排用例另核对单击、双击与长按。
 
 Android 另可用 `--theme-accessibility-only` 在同一次原生仪器测试中保持无障碍连接，逐步核对可见正文节点和截图纸色。可与 `--bundle` 搭配复测 Release 拆分包。

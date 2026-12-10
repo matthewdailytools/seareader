@@ -297,6 +297,8 @@ class LibraryTestRunner : Instrumentation() {
                     "vertical-inline-note" -> verifyVerticalInlineNote(cold = false)
                     "vertical-inline-note-cold" -> verifyVerticalInlineNote(cold = true)
                     "vertical-inline-note-accessibility" -> verifyVerticalInlineNote(cold = true, verifyAccessibility = true)
+                    "vertical-authored-scroll-note" -> verifyVerticalInlineNote(cold = false, authoredScroll = true)
+                    "vertical-authored-scroll-note-cold" -> verifyVerticalInlineNote(cold = true, authoredScroll = true)
                     "pdf-selection-note" -> verifyPdfSelectionNote(cold = false)
                     "pdf-selection-note-cold" -> verifyPdfSelectionNote(cold = true)
                     "reflowable-annotation-styles" -> verifyReflowableAnnotationStyles(cold = false)
@@ -5356,30 +5358,47 @@ class LibraryTestRunner : Instrumentation() {
         return "PASS: $verification\nDIRECT SELECTION NOTE PID ${android.os.Process.myPid()}"
     }
 
-    private fun verifyVerticalInlineNote(cold: Boolean, verifyAccessibility: Boolean = false): String {
+    private fun verifyVerticalInlineNote(
+        cold: Boolean, verifyAccessibility: Boolean = false, authoredScroll: Boolean = false
+    ): String {
         val lead = "読書注記冒頭"
         val link = "原書リンク"
         val quote = "$lead $link 読み続き"
         val draft = "Vertical source note"
         val revised = "Vertical source note edited from the original text"
+        val fixtureKey = if (authoredScroll) "authored_scroll" else "book"
         val ids = targetContext.getSharedPreferences("vertical_inline_note_qa", Context.MODE_PRIVATE)
         val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val layout = if (authoredScroll) ReaderLayout.AUTO else ReaderLayout.SINGLE
         check(settings.edit().putBoolean(ShelfDisplaySettings.RESUME_KEY, true)
-            .putString(ReaderDisplaySettings.EPUB_LAYOUT_KEY, ReaderLayout.SINGLE.name).commit())
+            .putString(ReaderDisplaySettings.EPUB_LAYOUT_KEY, layout.name).commit())
         Library(targetContext).use { library ->
-            val book = if (cold) library.books().single { it.id == ids.getString("book", null) } else {
+            val book = if (cold) library.books().single { it.id == ids.getString(fixtureKey, null) } else {
                 val epub = uniqueEpubFixture("multilingual/ja-vertical.epub") { name, bytes ->
-                    if (name != "EPUB/chapter-1.xhtml") bytes
-                    else bytes.decodeToString().replaceFirst("</h1>",
-                        "</h1><p>$lead <a href=\"chapter-2.xhtml#opening\">$link</a> 読み続き</p>").encodeToByteArray()
+                    when {
+                        name == "EPUB/chapter-1.xhtml" -> bytes.decodeToString().replaceFirst("</h1>",
+                            "</h1><p>$lead <a href=\"chapter-2.xhtml#opening\">$link</a> 読み続き</p>").encodeToByteArray()
+                        authoredScroll && name == "EPUB/package.opf" -> bytes.decodeToString().replaceFirst(
+                            "</metadata>", "<meta property=\"rendition:flow\">scrolled-continuous</meta></metadata>").encodeToByteArray()
+                        authoredScroll && name == "EPUB/chapter-2.xhtml" -> bytes.decodeToString().replaceFirst(
+                            "</h1>", "</h1><p><a href=\"chapter-1.xhtml#opening\">第二章の着地点</a></p>").encodeToByteArray()
+                        else -> bytes
+                    }
                 }
-                library.importBook("Vertical Inline Note QA.epub", epub.inputStream()).also {
-                    check(ids.edit().putString("book", it.id).commit())
+                val title = if (authoredScroll) "Vertical Authored Scroll Note QA.epub" else "Vertical Inline Note QA.epub"
+                library.importBook(title, epub.inputStream()).also {
+                    check(ids.edit().putString(fixtureKey, it.id).commit())
                 }
             }
             val expected = (NativeDocument.open(library.file(book), book) as Epub).use { doc ->
                 val page = (0 until doc.pageCount).single { doc.text(it).contains(quote) }
                 check(doc.writing(page) == EpubWriting.RIGHT)
+                if (authoredScroll) {
+                    check(book.readingLayoutOverride == null && doc.hasAuthoredReadingFlow)
+                    check(doc.readingFlow(page) == EpubReadingFlow.SCROLLED_CONTINUOUS)
+                    val run = doc.scrollRun(page, doc::readingFlow)
+                    check(doc.readingChapter(run.last) != doc.readingChapter(page))
+                }
                 val start = doc.text(page).indexOf(quote)
                 TextHighlight(page, start, start + quote.length, quote, noteOnly = true)
             }
@@ -5398,7 +5417,9 @@ class LibraryTestRunner : Instrumentation() {
             try {
                 fun sourcePosition() = library.books().single { it.id == book.id }.let { it.page to it.sourceOffset }
                 fun click(resource: Int) = clickAccessibilityNode(activity.getString(resource))
-                var presentationPath = "/vertical-screen/"
+                val initialPath = if (authoredScroll) "/vertical-scroll/" else "/vertical-screen/"
+                var presentationPath = initialPath
+                var columnScroll = 0.0
                 fun sourceLink(marker: String, path: String, note: Boolean): PointF {
                     val label = activity.getString(R.string.annotation_open_selection_note, quote)
                     val script = """
@@ -5406,6 +5427,8 @@ class LibraryTestRunner : Instrumentation() {
                             const page = document.querySelector('.vertical-book') ?? document.documentElement;
                             if (!location.pathname.startsWith(${JSONObject.quote(presentationPath)}) || !document.body ||
                                     getComputedStyle(page).writingMode !== 'vertical-rl') return null;
+                            const scrollHost = document.querySelector('.vertical-scroll');
+                            if ($authoredScroll && (!scrollHost || scrollHost.scrollWidth <= scrollHost.clientWidth)) return null;
                             const anchor = Array.from(document.links).find(a =>
                                 a.href.includes(${JSONObject.quote(path)}) && a.textContent.includes(${JSONObject.quote(marker)}));
                             if (!anchor) return null;
@@ -5422,7 +5445,7 @@ class LibraryTestRunner : Instrumentation() {
                                     const x = (Math.max(left, r.left) + Math.min(right, r.right)) / 2;
                                     const y = (Math.max(top, r.top) + Math.min(bottom, r.bottom)) / 2;
                                     if (document.elementFromPoint(x, y)?.closest('a') === anchor) {
-                                        return [(x - left) / viewport.width, (y - top) / viewport.height];
+                                        return [(x - left) / viewport.width, (y - top) / viewport.height, scrollHost?.scrollLeft ?? 0];
                                     }
                                 }
                             }
@@ -5457,7 +5480,10 @@ class LibraryTestRunner : Instrumentation() {
                                         clip.contains(x.toInt(), y.toInt())) point = PointF(x.toFloat(), y.toFloat())
                                 }
                             }
-                            point?.let { return it }
+                            point?.let {
+                                columnScroll = geometry.getDouble(2)
+                                return it
+                            }
                         }
                         SystemClock.sleep(100)
                     }
@@ -5469,9 +5495,8 @@ class LibraryTestRunner : Instrumentation() {
                     waitForAccessibilityNode(note) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$note" }
                     return hit
                 }
-
-
-                multilingualFolio(activity, 1)
+                if (authoredScroll) sourceLink(lead, "/vertical-note/", note = true)
+                else multilingualFolio(activity, 1)
                 val start = sourcePosition()
                 if (verifyAccessibility) sourceLink(lead, "/vertical-note/", note = true)
                 if (verifyAccessibility) {
@@ -5514,6 +5539,7 @@ class LibraryTestRunner : Instrumentation() {
                     return "VERTICAL INLINE NOTE PASS accessibility"
                 }
                 val hit = openOriginal(if (cold) revised else draft)
+                val originalColumnScroll = columnScroll
                 if (cold) {
                     sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
                 } else {
@@ -5530,12 +5556,17 @@ class LibraryTestRunner : Instrumentation() {
                 check(sourceLink(lead, "/vertical-note/", note = true) == hit) { "Opening the note moved the original vertical source" }
                 val authored = sourceLink(link, "/vertical-link/", note = false)
                 tapReaderScreenPoint(authored.x.toInt(), authored.y.toInt())
-                multilingualVertical(activity, "第二章の最初の行。")
+                if (authoredScroll) sourceLink("第二章の着地点", "/vertical-link/", note = false)
+                else multilingualVertical(activity, "第二章の最初の行。")
                 check(sourcePosition().first != expected.page) { "The note consumed the authored EPUB link" }
                 clickMultilingualControl(activity, R.string.return_to_origin)
-                multilingualFolio(activity, 1)
-                check(sourcePosition() == start)
-                check(sourceLink(lead, "/vertical-note/", note = true) == hit)
+                if (!authoredScroll) multilingualFolio(activity, 1)
+                val returned = sourceLink(lead, "/vertical-note/", note = true)
+                check(sourcePosition() == start) { "Returning from the EPUB link moved the source from $start to ${sourcePosition()}" }
+                check(returned == hit) {
+                    "Returning from the EPUB link moved the note from $hit to $returned " +
+                        "(column scroll $originalColumnScroll to $columnScroll)"
+                }
                 val saved = library.highlightEntries(book.id).single()
                 check(saved.segments == listOf(expected) && saved.note == revised && library.highlights(book.id).isEmpty())
                 val output = ReadingExchange.export(library)
@@ -5546,7 +5577,7 @@ class LibraryTestRunner : Instrumentation() {
                 val anchor = JSONObject(row.getString("position").removePrefix("native-epub:"))
                 check(anchor.getInt("end") - anchor.getInt("offset") == quote.length)
                 val phase = if (cold) "cold" else "live"
-                if (cold) {
+                if (cold && !authoredScroll) {
                     clickMultilingualControl(activity, R.string.reading_tools)
                     clickMultilingualControl(activity, R.string.layout)
                     chooseVisibleReaderOption(activity.getString(R.string.reading_layout))
@@ -5558,7 +5589,7 @@ class LibraryTestRunner : Instrumentation() {
                     check(library.highlightEntries(book.id) == listOf(saved))
                     sendStatus(1, Bundle().apply { putString("stream", "\nVERTICAL INLINE NOTE PASS continuous\n") })
                 }
-                return "VERTICAL INLINE NOTE PASS $phase ${expected.page}:${expected.start}..${expected.end} $anchor\n" +
+                return "VERTICAL INLINE NOTE PASS $phase ${expected.page}:${expected.start}..${expected.end} $anchor path=$initialPath\n" +
                     "VERTICAL INLINE NOTE PID ${android.os.Process.myPid()}"
             } finally {
                 if (verifyAccessibility) {

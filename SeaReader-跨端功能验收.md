@@ -4079,6 +4079,14 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器均通过 TXT 
 
 竖排正文从已保存的原书范围打开原生编辑器。无高亮笔记保留原文细点标记和无高亮交换值。作者链接重叠时，点按作者链接仍可前往原目标并返回原阅读位置，其余笔记原文可以打开编辑器。长按保留系统选字操作。
 
-Release APK SHA-256 为 `aa5532484ebd749c5c55312dff9cec2861f3a5a18996eb523bdf9e0cb47696cd`。Android 15 Pixel 6 和 Android 14 Pixel Tablet 两台模拟器各通过分页、冷启动后分页及应用内连续滚动中的原文点按（6/6）。两端均核对编辑和重开后的原文范围为第一章 UTF-16 `8..<25`，通过作者链接前往第二章并返回，保留真实长按选字，并以 Windows v1 导出保留无高亮状态。开启触摸探索后，两端均通过系统无障碍聚焦及打开动作。独立 TalkBack 朗读、实体触屏及作者指定滚动的 `/vertical-scroll/` 路径待单独验收。本轮连续滚动验证覆盖 `/vertical-page/` 的连续拼页。使用 `python3 -B native/tests/verify_android_multilingual.py --vertical-inline-note-only` 可复跑，构建、模拟器、样书及报告均已清理。
+Release APK SHA-256 为 `aa5532484ebd749c5c55312dff9cec2861f3a5a18996eb523bdf9e0cb47696cd`。Android 15 Pixel 6 和 Android 14 Pixel Tablet 两台模拟器各通过分页、冷启动后分页及应用内连续滚动中的原文点按（6/6）。两端均核对编辑和重开后的原文范围为第一章 UTF-16 `8..<25`，通过作者链接前往第二章并返回，保留真实长按选字，并以 Windows v1 导出保留无高亮状态。开启触摸探索后，两端均通过系统无障碍聚焦及打开动作。独立 TalkBack 朗读和实体触屏待单独验收。作者指定滚动另见[对应专项](#android-inline-authored-scroll-note)。本轮连续滚动验证覆盖 `/vertical-page/` 的连续拼页。使用 `python3 -B native/tests/verify_android_multilingual.py --vertical-inline-note-only` 可复跑，构建、模拟器、样书及报告均已清理。
 
 `python3 -B native/android/check.py --package-release` 发布的 APK 与上述实测输入逐字节一致。AAB SHA-256 为 `5359c74ca72ed2b1a4a7b6e9ec6fa8b29e011a08c4458f07f40090e99b23e870`。校验清单、两份归档完整性、Release lint、APK 16 KB ZIP 对齐及最低 API 26／目标 API 35 全部通过。新 AAB 的八份原生库与已完成 12/12 实际拆分包验收的 AAB 逐字节一致，当前整个 AAB 的拆分安装仍待实测。按发布保留规则保留已校验的横排候选 `65ee5be75959-1534d8cba44c` 供回退，清理已被替代的候选约 202 MiB。复查没有可清理的过期暂存或候选。
+
+<a id="android-inline-authored-scroll-note"></a>
+
+### RD-04 Android 作者指定连续滚动的日文竖排 EPUB（2026-12-11）
+
+Android 15 Pixel 6 隔离模拟器安装同一发布 APK `aa5532484ebd749c5c55312dff9cec2861f3a5a18996eb523bdf9e0cb47696cd`。样书声明 `rendition:flow=scrolled-continuous`。阅读布局使用书籍默认并核对真实 WebView 为 `/vertical-scroll/`、书写方向为 `vertical-rl`、正文容器可横向滚动。暖读及停止进程后重新打开的两轮分别使用进程 `2332`、`3341`。两轮均用触摸打开原文笔记、编辑后重开，并通过重叠的作者链接前往第二章再回到原位置。Windows v1 导出保留第一章 UTF-16 `8..<25` 及无高亮状态。首轮曾遇到返回时的屏幕坐标断言，保留诊断后在完整独立复跑中通过，应用仍为同一 APK。原有分页、应用内连续拼页和触摸探索另用同一 APK 回归通过。
+
+复跑入口为 `python3 -B native/tests/verify_android_multilingual.py --device phone --vertical-authored-scroll-note-only`，可用 `--apk <APK>` 指定同一候选。Android 14 平板作者指定滚动另待复验。本轮临时模拟器、应用签名、构建和样书已清理。
