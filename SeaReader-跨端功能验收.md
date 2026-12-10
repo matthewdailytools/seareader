@@ -207,6 +207,8 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 在 Release APK `fe932730e5692fd4
 
 同一 APK 复跑已有竖排重排专项，Android 14 平板和 Android 15 手机各通过左右两种翻页方向，核对了两张实际插图、原书标签、宽窄窗口重排、缩略图跳转与原文位置返回。平板复验保持原验收入口；Android 15 首次出现窗口失焦，第二次等待后台分页超时。手机复跑采用验收程序既有的隔离模拟器蓝牙规避措施，并将此专项的冷启动分页等待增至约 30 秒，两种方向均以 −1 完成。产品 APK 哈希一致，临时产物均已清理。
 
+用随后发布的合并 APK `52758433e171…` 复跑同一专项。Android 15 Pixel 6 和 Android 14 Pixel Tablet 分别通过右起与左起两份竖排 EPUB，共 **4／4**。手机重排页数为 25 → 52 → 79，原文锚点保持 `9:442`。平板为 11 → 18 → 23，原文锚点保持 `9:607`。两端均验证两幅插图、原书页标、竖排缩略图及原位返回。四次仪器结果码均为 −1，`python3 -B native/tests/verify_android_multilingual.py --device both --vertical-reflow-only --apk <当前 APK>` 以 0 退出，临时构建及隔离模拟器随运行清理。[合并 APK](#android-pdf-selection-note)
+
 ### Android 固定版 EPUB 的 WebView 缺失处理（2026-12-06）
 
 - **FMT-02／RD-02**。Android 缺少 WebView 时，固定版 EPUB 使用原生正文组件展示页面中可提取的内容，并提示原书版式需要 WebView。仍可按原书页码浏览与前后翻页。原版式缩放和缩略图入口只在 WebView 可用时显示。[模拟器验收](native/android/验收/2026-12-06/fixed-epub-webview.log)
