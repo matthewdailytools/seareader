@@ -83,12 +83,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-epub-illustration-inspection) · [Android 构建与校验](#android-pdf-selection-note)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-pdf-rotated-region-exchange) · [Android 构建与校验](#android-pdf-selection-note)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `c738b16416fd` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `030a91133625` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `8103a942047f` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `ca4751a1e954` |
 | Android 直接安装候选 | `release/android/52758433e171-bfc30a60d0fc/SeaReader-Android-unsigned.apk` | `52758433e171` |
 | Android 分发候选 | `release/android/52758433e171-bfc30a60d0fc/SeaReader-Android-unsigned.aab` | `bfc30a60d0fc` |
 
@@ -3653,6 +3653,8 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器均从 PDFKit 
 旧 Apple 共享转换器在实际 PDFKit 原稿上拒绝六张旋转页的选区导入和导出。未旋转但使用非零裁切原点时也会错位，小样中原稿矩形 `(76,162,80,36)` 被读为 `(59.697,107.273,96.970,43.636)`。修订使用 Windows v1 显示页左上归一坐标和 PDFKit 的实际裁切变换。以相同原稿对照 PDFKit、Quartz、PDFium 像素及 Windows 所用 PdfPig 版本。旧版未旋转 Apple 记录在同页唯一引文与 MediaBox 区域精确吻合时保留原位置。
 
 macOS 标准烟测 **142 项**通过，含旋转及裁切 PDF 的新增 **11 项**。用独立的原稿和显示页坐标核对 0°、90°、180°、270°，并覆盖 −90°、360°、裁切原点、大于页界的矩形、非正交旋转拒绝、纯页锚点以及相同无高亮笔记重导去重。iPhone 16 Pro 18.1 arm64 模拟器的 Release XCTest **4／4**，零失败、零跳过。选区由 PDFKit 在带可选文字层的四份裁切 PDF 上取得，逐份保存无高亮笔记，导出 Windows v1，再导入两次，核对原稿坐标、引文、样式和原件字节。另外三个回归覆盖未旋转笔记、Android 四种 PDF 标注和 AZW4。首轮通过 PDFKit 重写生成的旧夹具丢失文字层，复跑改由共用生成器直接写入原稿页字典，原有样书字节保持一致。两轮临时构建、样书和设备均已清理。
+
+从 `7a4b3f52` 用 `native/ios/build-ios.sh` 发布 0.1.0（1）未签名设备候选。IPA SHA-256 为 `8103a942047fda50e028288072a4a20054777c98c742686b46b691d1dc8e649b`，应用 ZIP 为 `ca4751a1e954296ea56ad8c473649188dcb366d913836b185126dcadc6af745b`。两份归档完整性通过，18 个应用文件逐字节一致。主应用和分享扩展均为 arm64、最低 iOS 18.0，核对 10 种文档类型及三套界面本地化。临时打包目录已清理。
 
 <a id="android-direct-selection-note"></a>
 
