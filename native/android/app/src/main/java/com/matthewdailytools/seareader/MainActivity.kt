@@ -240,6 +240,7 @@ class MainActivity : Activity() {
     private var readerBody: View? = null
     private var readerUiMode = Configuration.UI_MODE_TYPE_UNDEFINED
     private var restoringReaderTextFocus: Pair<String, String>? = null
+    private var restoringVerticalReadingFocus: VerticalReadingAccessibility.Anchor? = null
     private var readerTextSelection: ActionMode? = null
     private data class ReaderSwipe(
         val x: Float, val y: Float, val time: Long, val edge: Boolean?, val rightToLeft: Boolean,
@@ -531,6 +532,12 @@ class MainActivity : Activity() {
             val text = state.getString("readerFocusedText")
             if (book != null && text != null) restoringReaderTextFocus = book to text
         }
+        if (state != null && state.containsKey("readerWidthDp") &&
+            state.getInt("readerWidthDp") != resources.configuration.screenWidthDp) {
+            restoringVerticalReadingFocus = state.getBundle("readerVerticalFocus")?.let {
+                VerticalReadingAccessibility.Anchor.restore(it)
+            }
+        }
         appliedHighContrast = usesHighContrast()
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(applicationContext)
         SourceDownloads.cleanPreviewCacheOnce(cacheDir)
@@ -768,6 +775,18 @@ class MainActivity : Activity() {
         out.putInt("readerNightMode", readerUiMode and Configuration.UI_MODE_NIGHT_MASK)
         val focused = readerTextLeaf((readerBody as? FrameLayout)?.getChildAt(0)) { it.isAccessibilityFocused }
         if (focused != null) out.putString("readerFocusedText", focused.readerFocusText().take(160).toString())
+        out.putInt("readerWidthDp", resources.configuration.screenWidthDp)
+        val source = (document as? Epub)?.screenText
+        val book = current?.id
+        if (source != null && book != null && Build.VERSION.SDK_INT >= 34 && hasWindowFocus() &&
+            getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) {
+            val body = readerBody as? FrameLayout
+            val viewport = source.offset(page, readerSourceOffset)
+            if (body != null && viewport != null) {
+                VerticalReadingAccessibility.capture(measuredVerticalFocusLeaves(body), source, book, viewport)
+                    ?.let { out.putBundle("readerVerticalFocus", it.save()) }
+            }
+        }
         out.putString("shelfQuery", query)
         out.putBoolean("shelfFavorites", favorites)
         out.putBoolean("seriesMode", seriesMode)
@@ -861,6 +880,11 @@ class MainActivity : Activity() {
         if (!hasFocus && document != null) cancelReaderFontPinch()
         if (hasFocus) renewReadingDisplay() else stopReadingDisplay()
         sampleReading()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        restoringVerticalReadingFocus = null
     }
 
     private fun renewReadingDisplay() {
@@ -4433,6 +4457,54 @@ class MainActivity : Activity() {
         content.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
         content.addView(footer)
         restoreReaderTextFocus(body)
+        restoreVerticalReadingFocus(body, header.getChildAt(0), doc)
+    }
+
+    private fun measuredVerticalFocusLeaves(body: FrameLayout): List<Pair<VerticalPublicationWebView, IntRange>> {
+        val leaves = body.getChildAt(0) as? LinearLayout ?: return emptyList()
+        return (0 until leaves.childCount).mapNotNull { index ->
+            val leaf = leaves.getChildAt(index) as? VerticalPublicationWebView ?: return@mapNotNull null
+            leaf.measuredSourceRange?.takeIf { leaf.readyForPageTurn && !it.isEmpty() }?.let { leaf to it }
+        }
+    }
+
+    private fun restoreVerticalReadingFocus(body: FrameLayout, back: View, doc: NativeDocument) {
+        val focus = restoringVerticalReadingFocus ?: return
+        val book = doc as? Epub ?: return
+        val source = book.screenText ?: return
+        var heldWindowFocus = false
+        var emptyTreeSamples = 0
+        var reloaded = false
+        fun attempt(remaining: Int) {
+            if (restoringVerticalReadingFocus !== focus) return
+            if (current?.id != focus.book || source.offset(page, readerSourceOffset) != focus.viewport ||
+                readerBody !== body || document !== doc ||
+                !getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled) {
+                restoringVerticalReadingFocus = null
+                return
+            }
+            if (hasWindowFocus()) {
+                heldWindowFocus = true
+                val target = measuredVerticalFocusLeaves(body).singleOrNull { (_, range) -> focus.offset in range }
+                if (target != null) when (VerticalReadingAccessibility.restore(focus, body.rootView, back, target.first)) {
+                    VerticalReadingAccessibility.Result.FINISHED -> {
+                        restoringVerticalReadingFocus = null
+                        return
+                    }
+                    VerticalReadingAccessibility.Result.EMPTY_TREE -> if (!reloaded && ++emptyTreeSamples == 3) {
+                        reloaded = true
+                        target.first.reloadEmptyAccessibilityTree(book, target.second)
+                    }
+                    VerticalReadingAccessibility.Result.PENDING -> emptyTreeSamples = 0
+                }
+            } else if (heldWindowFocus) {
+                restoringVerticalReadingFocus = null
+                return
+            }
+            if (remaining > 0) body.postDelayed({ attempt(remaining - 1) }, 100)
+            else restoringVerticalReadingFocus = null
+        }
+        body.post { attempt(38) }
     }
 
     private fun readerTextLeaf(view: View?, matches: (TextView) -> Boolean): TextView? {
@@ -4883,6 +4955,15 @@ class MainActivity : Activity() {
         }
 
         fun finishMeasuredUpdate() { measuredUpdatePending = false }
+
+        fun reloadEmptyAccessibilityTree(book: Epub, range: IntRange) {
+            val binding = measuredBinding ?: return
+            if (binding.book !== book || binding.range != range || binding.generation != 0L ||
+                !canUpdateMeasuredDocument) return
+            // Reuse the generated leaf's initial publication client, content and renderer settings.
+            readyForPageTurn = false
+            reload()
+        }
 
         init {
             // This listener is installed only on the generated reading page served by the app.

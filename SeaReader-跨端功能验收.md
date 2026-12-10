@@ -3953,6 +3953,14 @@ Windows 阅读器、打包入口和同一组六语种样书及桌面测试入口
 
 复验时用 `adb shell dumpsys activity activities` 查找两项任务，在 Android 15 模拟器以 `adb shell dumpsys activity service SystemUIService WMShell splitscreen moveToSideStage <设置任务 ID> 1` 进入分屏，用同一服务的 `splitscreen exitSplitScreen <阅读器任务 ID>` 恢复全宽。通过任务模式、两个窗口的实际边界和 TalkBack 服务状态确认系统分屏已生效。
 
+<a id="android-talkback-system-split-focus"></a>
+
+### SYS-01／FMT-02 Android 阅读窗重建后恢复竖排正文焦点（2026-12-11）
+
+阅读窗宽度变化导致 Activity 重建时，Android 14 及以上可保存当前 TalkBack 正文节点对应的书目及原文位置。新窗口仍持有输入焦点时，恢复同一段可见正文。若该页已经画出且实际 Chromium 正文子树持续为空，仅重载负责原文的当前阅读页一次。读者已操作、新窗口失焦或原文位置变化时停止尝试。
+
+Android 15 Pixel Tablet Google APIs 隔离模拟器用含焦点修订的 Release APK `65ba7b4d10058643e4cc2037e9cb89906a061a45fa52c5e9f8ec8f8f8da52509` 复测。TalkBack `15.0.0.639625893` 持续绑定。目录停靠和关闭目录分别完成一次 2560 → 1270 → 2560 px 系统分屏往返，分屏和恢复全宽后均自动聚焦同一句「第二章の最初の行。」，合计 **4／4**。两次分屏均看到 DOM 的同一段范围 1889–2322 含 490 字，但原生无障碍树未提供正文。实际导航类型从 `navigate` 变为 `reload`，重载后该页重新提供 33 个真实 Chromium 文字节点。原书第 23 页和原文偏移 0 保持一致。另一次分屏由系统「设置」持有输入焦点，三次检查均观察到 SeaReader 未抢焦点。此轮仍需在实体设备核对语音播报。
+
 <a id="apple-authored-epub-footnote-style"></a>
 
 ### FMT-02c iPhone 与 iPad EPUB 脚注保留原书样式（2026-12-11）
