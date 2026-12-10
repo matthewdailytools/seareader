@@ -6872,7 +6872,10 @@ class MainActivity : Activity() {
                     onDelete = {
                         library.deleteHighlightEntry(book.id, entry)
                         showReader()
-                    })
+                    },
+                    onClearHighlight = if (!entry.noteOnly && (doc.format == "TXT" || doc is Epub && doc.fixedSheets.isEmpty())) {
+                        { library.clearTextHighlight(book.id, entry) }
+                    } else null)
             } else {
                 val mark = pdfHighlights[index - marks.size - highlights.size - 1]
                 showAnnotationDetails(book, AnnotationExcerpt(mark.page, 0, mark.quote, mark.note), R.string.annotation_edit,
@@ -6909,7 +6912,8 @@ class MainActivity : Activity() {
         editLabel: Int,
         onJump: () -> Unit,
         onEdit: () -> Unit,
-        onDelete: () -> Unit
+        onDelete: () -> Unit,
+        onClearHighlight: (() -> Unit)? = null
     ) {
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (excerpt.note.isBlank()) R.string.annotation_highlights else R.string.annotation_note)
@@ -6923,6 +6927,17 @@ class MainActivity : Activity() {
                 addView(button(getString(R.string.annotation_jump)) { dialog.dismiss(); onJump() })
                 addView(button(getString(editLabel)) { dialog.dismiss(); onEdit() })
                 addView(annotationShareButton(book, excerpt))
+                if (onClearHighlight != null) addView(button(getString(R.string.annotation_clear_highlight)) {
+                    try {
+                        onClearHighlight()
+                    } catch (_: android.database.sqlite.SQLiteException) {
+                        alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
+                        return@button
+                    }
+                    dialog.dismiss()
+                    refreshReaderLayout()
+                    showMarks()
+                })
                 addView(button(getString(R.string.annotation_delete)) { dialog.dismiss(); onDelete() })
             })
         })
@@ -6936,7 +6951,7 @@ class MainActivity : Activity() {
             minLines = 3
             gravity = Gravity.TOP or Gravity.START
         }
-        val styleField = annotationStyleField(entry.style)
+        val styleField = annotationStyleField(entry.style, noteOnly = entry.noteOnly)
         val form = column().apply {
             setPadding(dp(18), dp(8), dp(18), 0)
             addView(label(entry.quote.take(240), 15))
@@ -6949,7 +6964,8 @@ class MainActivity : Activity() {
             .setPositiveButton(R.string.save, null)
             .show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val style = PdfMarkStyle.entries[styleField.selectedItemPosition].takeUnless { it == entry.style }
+            val index = styleField.selectedItemPosition - if (entry.noteOnly) 1 else 0
+            val style = PdfMarkStyle.entries.getOrNull(index).takeUnless { !entry.noteOnly && it == entry.style }
             try {
                 library.saveHighlightNote(book.id, entry, field.text.toString().trim(), style)
             } catch (_: android.database.sqlite.SQLiteException) {
@@ -6957,7 +6973,7 @@ class MainActivity : Activity() {
                 return@setOnClickListener
             }
             dialog.dismiss()
-            if (style != null) showReader()
+            if (style != null) refreshReaderLayout()
             showMarks()
         }
     }
@@ -6965,11 +6981,12 @@ class MainActivity : Activity() {
     private fun isReaderSelectionAction(id: Int): Boolean =
         id == HIGHLIGHT_SELECTION || id == HIGHLIGHT_STYLE_SELECTION || id == TRANSLATE_SELECTION
 
-    private fun annotationStyleField(style: PdfMarkStyle): Spinner = Spinner(this).apply {
-        val styles = PdfMarkStyle.entries
+    private fun annotationStyleField(style: PdfMarkStyle, noteOnly: Boolean = false): Spinner = Spinner(this).apply {
+        val styles = PdfMarkStyle.entries.map { getString(it.titleResource) }
+        val titles = if (noteOnly) listOf(getString(R.string.annotation_no_highlight)) + styles else styles
         contentDescription = getString(R.string.annotation_style)
-        adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_list_item_1, styles.map { getString(it.titleResource) })
-        setSelection(styles.indexOf(style))
+        adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_list_item_1, titles)
+        setSelection(if (noteOnly) 0 else style.ordinal)
         minimumHeight = dp(48)
     }
 

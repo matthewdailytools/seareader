@@ -91,6 +91,8 @@
     <string name="annotation_style_mint">Mint Green</string>
     <string name="annotation_style_lavender">Lavender</string>
     <string name="annotation_style_underline">Underline</string>
+    <string name="annotation_clear_highlight">Clear Highlight</string>
+    <string name="annotation_no_highlight">No Highlight</string>
     <string name="annotation_save_failed">Could not save the annotation.</string>
     <string name="previous_page">Previous Page</string>
     <string name="next_page">Next Page</string>

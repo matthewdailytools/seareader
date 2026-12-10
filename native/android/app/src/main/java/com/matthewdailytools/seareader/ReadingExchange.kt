@@ -590,7 +590,7 @@ internal object ReadingExchange {
                     if (position == null) { omitted++; continue }
                     notes.put(JSONObject().put("id", notes.length() + 1).put("bookId", book.id)
                         .put("position", position).put("quotation", entry.quote).put("note", entry.note)
-                        .put("updatedAt", book.imported).put("highlight", entry.style.exchangeName))
+                        .put("updatedAt", book.imported).put("highlight", entry.start.exchangeStyle))
                 }
                 for (mark in pdfHighlights) {
                     if (doc?.pdfSource == null || mark.page !in 0 until doc.pageCount) { omitted++; continue }
@@ -640,7 +640,10 @@ internal object ReadingExchange {
     }
 
     private fun resolveHighlights(doc: NativeDocument, row: JSONObject): List<TextHighlight> {
-        val style = PdfMarkStyle.fromExchange(row.getString("highlight")) ?: return emptyList()
+        val highlight = row.getString("highlight")
+        val noteOnly = highlight == "none"
+        if (noteOnly && row.getString("note").isBlank()) return emptyList()
+        val style = if (noteOnly) PdfMarkStyle.AMBER else PdfMarkStyle.fromExchange(highlight) ?: return emptyList()
         val raw = row.getString("position")
         val quote = row.getString("quotation")
         if (quote.isBlank()) return emptyList()
@@ -653,7 +656,7 @@ internal object ReadingExchange {
             if (!fields.isNull("end") && number(fields.opt("end"))?.let { it in offset..Int.MAX_VALUE.toLong() } != true) {
                 return emptyList()
             }
-            return doc.resolveHighlight(chapter, quote).map { it.copy(style = style) }
+            return doc.resolveHighlight(chapter, quote).map { it.copy(style = style, noteOnly = noteOnly) }
         }
         if (doc.format != "TXT" || !raw.startsWith('{')) return emptyList()
         val anchor = runCatching { validateJson(raw); JSONObject(raw) }.getOrNull() ?: return emptyList()
@@ -668,7 +671,7 @@ internal object ReadingExchange {
         if (end > Int.MAX_VALUE || !anchor.isNull("end") && number(anchor.opt("end")) != end) return emptyList()
         val segments = doc.textHighlightSegments(offset, end.toInt())
         if (segments.joinToString("") { it.quote } != quote) return emptyList()
-        return segments.map { it.copy(style = style) }
+        return segments.map { it.copy(style = style, noteOnly = noteOnly) }
     }
 
     private fun encodeHighlight(doc: NativeDocument?, entry: HighlightEntry): String? {
