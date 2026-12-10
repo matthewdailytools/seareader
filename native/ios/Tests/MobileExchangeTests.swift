@@ -749,6 +749,58 @@ final class MobileExchangeTests: XCTestCase {
         local.note = "Local note"
         local.style = .underline
         XCTAssertEqual(MobileLibrary(directory: directory).books.first { $0.id == book.id }?.highlights?.first { $0.id == mark.id }, local)
+
+        var selectedNotes: [String: MobileTextHighlight] = [:]
+        for sourceBook in reopened.books {
+            let selection = try XCTUnwrap(sourceBook.highlights?.first { $0.paintStyle == .lavender })
+            let note = try XCTUnwrap(selection.note)
+            try reopened.editTextHighlight(bookID: sourceBook.id, markID: selection.id, note: note, style: nil)
+            let edited = try XCTUnwrap(reopened.books.first { $0.id == sourceBook.id }?.highlights?.first { $0.id == selection.id })
+            XCTAssertEqual(edited.chapter, selection.chapter)
+            XCTAssertEqual(edited.offset, selection.offset)
+            XCTAssertEqual(edited.quote, selection.quote)
+            XCTAssertEqual(edited.note, note)
+            XCTAssertNil(edited.paintStyle)
+            let document = try DocumentLoader.load(url: reopened.url(for: sourceBook))
+            let body = document.chapters[edited.chapter].text
+            let page = MobilePage(chapter: edited.chapter, range: NSRange(0..<body.utf16.count), title: "")
+            XCTAssertEqual(edited.range(in: page, text: body), NSRange(location: edited.offset, length: edited.quote.utf16.count))
+            XCTAssertNil(edited.span(in: page, text: body))
+            selectedNotes[sourceBook.id] = edited
+        }
+
+        let notePackage = try MobileExchange.makeExport(books: reopened.books, directory: directory)
+        XCTAssertEqual(notePackage.omitted, 0)
+        let noteData = try WindowsReadingData.decode(notePackage.data)
+        for (bookID, selection) in selectedNotes {
+            let row = try XCTUnwrap(noteData.annotations.first { $0.bookId == bookID && $0.quotation == selection.quote })
+            XCTAssertEqual(row.highlight, "none")
+            XCTAssertEqual(row.note, selection.note)
+        }
+
+        let cleanDirectory = scratch.appendingPathComponent("clean-receiver")
+        let clean = MobileLibrary(directory: cleanDirectory)
+        for file in [text, epub] { _ = try await clean.importFile(file) }
+        let notesPlan = try MobileExchange.prepare(noteData, books: clean.books, directory: cleanDirectory)
+        XCTAssertEqual(notesPlan.unmapped, 0)
+        try clean.applyExchange(notesPlan.changes)
+        try clean.applyExchange(notesPlan.changes)
+        let coldReceiver = MobileLibrary(directory: cleanDirectory)
+        for (bookID, selection) in selectedNotes {
+            let all = try XCTUnwrap(coldReceiver.books.first { $0.id == bookID }?.highlights)
+            XCTAssertEqual(all.count, styles.count)
+            let restored = try XCTUnwrap(all.first { $0.quote == selection.quote })
+            XCTAssertEqual(restored.chapter, selection.chapter)
+            XCTAssertEqual(restored.offset, selection.offset)
+            XCTAssertEqual(restored.note, selection.note)
+            XCTAssertNil(restored.paintStyle)
+            try coldReceiver.saveTextHighlight(restored, style: .mint, bookID: bookID)
+            let painted = try XCTUnwrap(coldReceiver.books.first { $0.id == bookID }?.highlights?.first { $0.id == restored.id })
+            XCTAssertEqual(painted.paintStyle, .mint)
+            XCTAssertEqual(painted.note, restored.note)
+            try coldReceiver.editTextHighlight(bookID: bookID, markID: painted.id, note: "", style: nil)
+            XCTAssertFalse(coldReceiver.books.first { $0.id == bookID }?.highlights?.contains { $0.id == painted.id } ?? true)
+        }
     }
 
     func testValidatedDesktopExchangeMapsPDFAndTextAndKeepsLocalChanges() async throws {

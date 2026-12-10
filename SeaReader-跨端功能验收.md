@@ -75,12 +75,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reflowable-annotation-styles) · [Android 构建与校验](#android-reflowable-annotation-styles)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-note-only-selection) · [Android 构建与校验](#android-reflowable-annotation-styles)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `010bc6332e1e` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `682f27b38ca8` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `3f9050e7ff71` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9a71de2a1701` |
 | Android 直接安装候选 | `release/android/84b4b2387a95-6a8562358c5b/SeaReader-Android-unsigned.apk` | `84b4b2387a95` |
 | Android 分发候选 | `release/android/84b4b2387a95-6a8562358c5b/SeaReader-Android-unsigned.aab` | `6a8562358c5b` |
 
@@ -3467,6 +3467,18 @@ iOS 18.1 的 WebKit 绘制专项发现竖排下划线的 CSS 简写没有生效�
 最终源码两端各通过五项原生专项。iPhone 的旧竖排选区用例曾等待 WebKit 就绪超时，独立复跑通过。临时报告、构建、样书和隔离模拟器均已清理。
 
 用 `native/ios/build-ios.sh` 发布同一修订的未签名设备候选。IPA SHA-256 为 `010bc6332e1ee4c0bcaaacc9a07ebc150c5bb235102826772a7209e60f688c07`，应用 ZIP 为 `682f27b38ca8626e6ca2587c856816e55d551058527ee595e6f99b5e44eba2c8`。两包 18 个应用文件逐字节一致，主应用和分享扩展均为 arm64、最低 iOS 18.0，10 种文档类型和三套本地化通过检查。
+
+<a id="apple-note-only-selection"></a>
+
+### RD-04 iPhone 和 iPad 清除选区高亮并保留笔记（2026-12-10）
+
+TXT 和流式 EPUB 的笔记编辑器可选择「无高亮」。保存后引文、原文位置、笔记和标注 ID 保留，原选区的色块或下划线清除。选区标注列表仍可打开笔记并跳回原文。重选样式可恢复同一条标注的高亮。清除无笔记的标注会移除记录。
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 Release 隔离模拟器实际操作 TXT 和 EPUB。四组均通过存储拒写后的草稿保留和重试，再通过「无高亮」保存、重启应用读回笔记、重新选薄荷绿。全程核对原标注 ID、章节、偏移和引文。模拟器可执行文件 SHA-256 为 `5090cbd25c1f5064197f6c0972f275efda1f35939e0aa857adf7491d9b67b760`。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --selection-note-retry-only` 复跑。
+
+iPhone 18.1 的原生交换专项另验证 TXT 和 EPUB 带引文的 `highlight: "none"` 在干净书库中的导入、重复导入和重开，核对范围精确且未生成绘制区间。该用例也验证了对同一条笔记重新标色和清除空标注。临时书库、样书、构建与隔离模拟器均已清理。
+
+同一源码的未签名 IPA SHA-256 为 `3f9050e7ff71fa86286768cad6e8fe851c62544d3cf271d9a0d9b196eb20594a`，应用 ZIP 为 `9a71de2a1701b74ff1dd612fbe7b34ea1796ae8059fce8fb04736a0d7752ff1a`。用 `native/ios/build-ios.sh` 构建，核对 18 个对应文件、arm64 设备构建、最低 iOS 18.0、10 种文档类型和三套本地化。
 
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 

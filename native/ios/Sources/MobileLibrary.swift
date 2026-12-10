@@ -25,6 +25,16 @@ struct MobileTextHighlight: Codable, Hashable, Identifiable {
     var quote: String
     var note: String? = nil
     var style: MobileAnnotationStyle? = nil
+    var noteOnly: Bool? = nil
+
+    var paintStyle: MobileAnnotationStyle? {
+        noteOnly == true ? nil : (style ?? .amber)
+    }
+
+    mutating func setPaintStyle(_ style: MobileAnnotationStyle?) {
+        self.style = style == .amber ? nil : style
+        noteOnly = style == nil ? true : nil
+    }
 
     init?(page: MobilePage, selection: NSRange, text: String) {
         let source = text as NSString
@@ -53,7 +63,8 @@ struct MobileTextHighlight: Codable, Hashable, Identifiable {
     }
 
     func span(in page: MobilePage, text: String) -> MobileTextMarkSpan? {
-        range(in: page, text: text).map { MobileTextMarkSpan(range: $0, style: style ?? .amber) }
+        guard let paintStyle, let range = range(in: page, text: text) else { return nil }
+        return MobileTextMarkSpan(range: range, style: paintStyle)
     }
 }
 
@@ -706,29 +717,32 @@ final class MobileLibrary: ObservableObject {
         try save(updated)
     }
 
-    func editTextHighlight(bookID: String, markID: UUID, note: String, style: MobileAnnotationStyle) throws {
+    func editTextHighlight(bookID: String, markID: UUID, note: String, style: MobileAnnotationStyle?) throws {
         guard let bookIndex = books.firstIndex(where: { $0.id == bookID }),
               let markIndex = books[bookIndex].highlights?.firstIndex(where: { $0.id == markID }) else {
             throw CocoaError(.fileNoSuchFile)
         }
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         var updated = books
-        updated[bookIndex].highlights?[markIndex].note = trimmed.isEmpty ? nil : trimmed
-        updated[bookIndex].highlights?[markIndex].style = style == .amber ? nil : style
+        if trimmed.isEmpty && style == nil {
+            updated[bookIndex].highlights?.remove(at: markIndex)
+        } else {
+            updated[bookIndex].highlights?[markIndex].note = trimmed.isEmpty ? nil : trimmed
+            updated[bookIndex].highlights?[markIndex].setPaintStyle(style)
+        }
         if updated != books { try save(updated) }
     }
 
     func saveTextHighlight(_ selection: MobileTextHighlight, style: MobileAnnotationStyle, bookID: String) throws {
         guard let bookIndex = books.firstIndex(where: { $0.id == bookID }) else { throw CocoaError(.fileNoSuchFile) }
         var marks = books[bookIndex].highlights ?? []
-        let storedStyle = style == .amber ? nil : style
         if let index = marks.firstIndex(where: {
             $0.chapter == selection.chapter && $0.offset == selection.offset && $0.quote.utf16.elementsEqual(selection.quote.utf16)
         }) {
-            marks[index].style = storedStyle
+            marks[index].setPaintStyle(style)
         } else {
             var mark = selection
-            mark.style = storedStyle
+            mark.setPaintStyle(style)
             marks.append(mark)
         }
         var updated = books

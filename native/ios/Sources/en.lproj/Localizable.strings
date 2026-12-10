@@ -62,6 +62,8 @@
 "复制脚注" = "Copy Footnote";
 "已复制脚注。" = "Footnote copied.";
 "标注样式" = "Annotation Style";
+"无高亮" = "No Highlight";
+"选区标注" = "Text Annotations";
 "标记所选文字" = "Mark Selected Text";
 "上一页" = "Previous Page";
 "下一页" = "Next Page";

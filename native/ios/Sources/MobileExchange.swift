@@ -577,7 +577,7 @@ enum MobileExchange {
                 }
                 data.annotations.append(.init(id: Int64(data.annotations.count) + 1, bookId: book.id, position: raw,
                                               quotation: highlight.quote, note: highlight.note ?? "",
-                                              updatedAt: timestamp, highlight: (highlight.style ?? .amber).rawValue))
+                                              updatedAt: timestamp, highlight: highlight.paintStyle?.rawValue ?? "none"))
             }
             if let marks = book.pdfHighlights, !marks.isEmpty {
                 let pdf = source?.makePDFDocument()
@@ -617,7 +617,9 @@ enum MobileExchange {
     }
 
     private static func resolveHighlight(_ row: WindowsReadingData.Annotation, document: ReaderDocument) -> MobileTextHighlight? {
-        guard let style = MobileAnnotationStyle(rawValue: row.highlight), !row.quotation.isEmpty else { return nil }
+        let style = MobileAnnotationStyle(rawValue: row.highlight)
+        let hasUnpaintedNote = row.highlight == "none" && !row.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !row.quotation.isEmpty, style != nil || hasUnpaintedNote else { return nil }
         if document.format == .epub {
             struct Anchor: Decodable {
                 let chapter: Int
@@ -641,7 +643,7 @@ enum MobileExchange {
             guard var highlight = MobileTextHighlight(page: entry, selection: range, text: text),
                   highlight.offset == range.location, highlight.quote.utf16.elementsEqual(row.quotation.utf16) else { return nil }
             highlight.note = row.note.isEmpty ? nil : row.note
-            highlight.style = style == .amber ? nil : style
+            highlight.setPaintStyle(style)
             return highlight
         }
         guard document.format == .txt,
@@ -660,7 +662,7 @@ enum MobileExchange {
               var mark = MobileTextHighlight(page: entry, selection: NSRange(location: offset, length: length), text: text),
               mark.offset == offset, mark.quote.utf16.elementsEqual(row.quotation.utf16) else { return nil }
         mark.note = row.note.isEmpty ? nil : row.note
-        mark.style = style == .amber ? nil : style
+        mark.setPaintStyle(style)
         return mark
     }
 

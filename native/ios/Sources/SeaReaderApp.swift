@@ -3402,7 +3402,7 @@ struct MobileReader: View {
                         }
                     }
                     if !visibleHighlights.isEmpty {
-                        Section("高亮") {
+                        Section("选区标注") {
                             ForEach(visibleHighlights) { mark in
                                 if let index = pages?.index(chapter: mark.chapter, offset: mark.offset) {
                                     HStack {
@@ -3410,7 +3410,7 @@ struct MobileReader: View {
                                             dismissPanelAndJump(to: index, anchor: ReadingPosition(chapter: mark.chapter, offset: mark.offset))
                                         } label: {
                                             VStack(alignment: .leading) {
-                                                Label(mark.quote, systemImage: (mark.style ?? .amber).icon).lineLimit(2)
+                                                Label(mark.quote, systemImage: mark.paintStyle?.icon ?? "note.text").lineLimit(2)
                                                 if let note = mark.note, !note.isEmpty {
                                                     Text(note).font(.subheadline).foregroundStyle(.secondary)
                                                 }
@@ -3418,12 +3418,12 @@ struct MobileReader: View {
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .contentShape(Rectangle())
                                         }
-                                        .accessibilityValue(Text(LocalizedStringKey((mark.style ?? .amber).title)))
+                                        .accessibilityValue(Text(LocalizedStringKey(mark.paintStyle?.title ?? "无高亮")))
                                         .contextMenu {
                                             shareAnnotation(.highlight(mark, pages: pages))
                                         }
                                         NavigationLink {
-                                            MobileTextNoteEditor(note: mark.note ?? "", style: mark.style ?? .amber) { draft, style in
+                                            MobileTextNoteEditor(note: mark.note ?? "", style: mark.paintStyle) { draft, style in
                                                 guard let book = item.book else { throw CocoaError(.fileNoSuchFile) }
                                                 try library.editTextHighlight(bookID: book.id, markID: mark.id, note: draft, style: style)
                                             }

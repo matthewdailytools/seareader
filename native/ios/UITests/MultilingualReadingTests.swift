@@ -304,6 +304,8 @@ final class MultilingualReadingTests: XCTestCase {
             let offset: Int
             let quote: String
             var note: String?
+            var style: String?
+            var noteOnly: Bool?
         }
         struct Snapshot: Decodable {
             struct Book: Decodable {
@@ -394,6 +396,25 @@ final class MultilingualReadingTests: XCTestCase {
         let reopened = openNote()
         XCTAssertEqual(reopened.value as? String, expected.note)
         print("APPLE_MULTILINGUAL_SELECTION_NOTE_RETRY_PASS \(format)")
+
+        func chooseStyle(_ label: String) {
+            tap(app.descendants(matching: .any).matching(identifier: "selection-note-style").firstMatch)
+            tap(app.buttons[label].firstMatch)
+            tap(save)
+            XCTAssertTrue(save.waitForNonExistence(timeout: 10), app.debugDescription)
+        }
+        chooseStyle("No Highlight")
+        expected.noteOnly = true
+        XCTAssertEqual(try highlight(at: index), expected)
+
+        app.terminate()
+        let noteOnly = openNote()
+        XCTAssertEqual(noteOnly.value as? String, expected.note)
+        chooseStyle("Mint")
+        expected.noteOnly = nil
+        expected.style = "mint"
+        XCTAssertEqual(try highlight(at: index), expected)
+        print("APPLE_MULTILINGUAL_SELECTION_NOTE_CLEAR_PASS \(format)")
     }
 
     private func checkShelfGrid(accessibilitySize: Bool) {
