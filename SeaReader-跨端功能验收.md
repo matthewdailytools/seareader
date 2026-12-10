@@ -3614,6 +3614,14 @@ Android 系统的第三方「处理文字」操作可能收到布局用的方向
 
 同一发布 APK 在手机和平板各完成六种语言 TXT／EPUB **12／12**。逐本检查开篇、翻页、后部原文和续读位置。两端繁体 Big5 切换 GB18030 后再切回，原文仍在 UTF-16 偏移 1712。手动选择 Big5-HKSCS、EUC-KR 和 Windows-1256 后重开均正确。日文竖排注音、页缘正反翻页、原文查找和旋转后返回通过。阿拉伯文两种格式还通过左右混排、阿拉伯和波斯数字跳页。平板另外通过固定版 RTL 封面、左右页与居中页、缩略图跳转及旋转后的原书页恢复。整轮退出码为 0，隔离测试产物已清理。
 
+<a id="android-selection-citation"></a>
+
+### RD-04 Android 从正文选区复制含出处（2026-12-11）
+
+旧 APK `778b4f1844e0…` 在 Android 15 Pixel 6 真实长按选中 `HarborCitation` 后，系统菜单只有已有的选区操作。修订版为书库中的 TXT、横排 EPUB、日文竖排 EPUB 和文字 PDF 提供「复制含出处」。引用包含书名、作者、原文和位置。TXT 使用从 1 开始的原文 UTF-16 位置，EPUB 使用原书章节，PDF 使用物理页码。普通复制仍只输出选中文字。
+
+Release APK `7f3218cca6e30d630c58ba7651809dc8236487aff771bc190294c54c787589ac` 在同型号隔离模拟器通过 **4／4**。剪贴板逐字符核对书名 `The Lantern Archive`、作者 `李 海`、引文 `HarborCitation`，以及 TXT 的原文位置 23、两份 EPUB 的各自第 2 章、PDF 第 2 页。TXT 引文前含非 BMP 字符。四种格式也核对普通复制、原文位置不变和未新增标注。日文竖排在真实 WebView 选字后调用系统原生菜单命令，部分横排普通复制同样调用原生菜单。原有从选区查找专项另通过 **4／4**。两项仪器结果码均为 −1，整轮退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --selection-copy-with-source-only`。临时工程、样书和隔离模拟器已清理。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。

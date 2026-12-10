@@ -276,6 +276,7 @@ class LibraryTestRunner : Instrumentation() {
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
                     "reader-find-continuity" -> verifyReaderFindContinuity()
                     "selected-text-find" -> verifySelectedTextFind()
+                    "selection-copy-with-source" -> verifySelectionCopyWithSource()
                     "authored-epub-direction" -> verifyAuthoredParagraphDirections()
                     "ocr-find-invalidation" -> verifyOcrFindInvalidation()
                     "reflowable-note-retry" -> verifyReflowableNoteRetry()
@@ -3892,7 +3893,7 @@ class LibraryTestRunner : Instrumentation() {
                         control(R.string.cancel)
                     }
                     if (format == "PDF") {
-                        longPressFixedFindText(activity, checkNotNull(pdfPoint))
+                        longPressFixedReaderText(activity, 0, checkNotNull(pdfPoint))
                         waitForAccessibilityNode(term) { it.isVisibleToUser && it.text?.toString() == term }
                         control(R.string.find_in_book)
                     } else activateNativeTextAction(activity, term, activity.getString(R.string.find_in_book), vertical)
@@ -3926,9 +3927,9 @@ class LibraryTestRunner : Instrumentation() {
         return "PASS: native selected-text Find for TXT, horizontal EPUB, vertical EPUB and PDF, literal queries, exact hit and origin"
     }
 
-    private fun longPressFixedFindText(activity: Activity, point: PointF) {
+    private fun longPressFixedReaderText(activity: Activity, page: Int, point: PointF) {
         val leaf = waitForReaderView(activity, "fixed PDF leaf ready for selection") { view ->
-            (view as? FixedPageView)?.takeIf { activity.hasWindowFocus() && it.originalPage == 0 && it.width > 0 }
+            (view as? FixedPageView)?.takeIf { activity.hasWindowFocus() && it.originalPage == page && it.width > 0 }
         }
         val coordinate = FloatArray(2)
         runOnMainSync {
@@ -3944,6 +3945,109 @@ class LibraryTestRunner : Instrumentation() {
         val y = coordinate[1].toInt()
         val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 800")
         android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+    }
+
+    private fun verifySelectionCopyWithSource(): String {
+        val quote = "HarborCitation"
+        val title = "The Lantern Archive"
+        val author = "李 海"
+        val txtPrefix = "📚 First shelf entry. "
+        val action = "Copy with Source" // Also run against the older release without this resource.
+        for (format in listOf("TXT", "EPUB", "VERTICAL", "PDF")) {
+            val pdf = format == "PDF"
+            val vertical = format == "VERTICAL"
+            val bytes = when (format) {
+                "TXT" -> (txtPrefix + quote + " begins the archive.\n" + "The harbor ledger.\n".repeat(145)).encodeToByteArray()
+                "PDF" -> {
+                    val document = PdfDocument()
+                    try {
+                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 24f }
+                        for ((index, line) in listOf("Cover sheet", "The reference $quote continues").withIndex()) {
+                            val page = document.startPage(PdfDocument.PageInfo.Builder(612, 792, index + 1).create())
+                            page.canvas.drawText(line, 56f, 120f, paint)
+                            document.finishPage(page)
+                        }
+                        ByteArrayOutputStream().also(document::writeTo).toByteArray()
+                    } finally { document.close() }
+                }
+                else -> uniqueEpubFixture(if (vertical) "multilingual/ja-vertical.epub" else "multilingual/en.epub") { path, source ->
+                    if (path != "EPUB/chapter-2.xhtml") source else source.decodeToString().replaceFirst(
+                        "</h1>", "</h1><p dir=\"rtl\">A source line 📚 with $quote and its context.</p>"
+                    ).encodeToByteArray()
+                }
+            }
+            lateinit var book: Book
+            var pdfPoint: PointF? = null
+            val extension = if (vertical) "epub" else format.lowercase()
+            withResumedTestBook("Citation $format QA.$extension", bytes, "OFF", ReaderLayout.SINGLE,
+                prepare = { library, imported ->
+                    check(library.editBookDetails(imported.id, title, author))
+                    book = library.books().single { it.id == imported.id }
+                    if (pdf) NativeDocument.open(library.file(book), book).use { doc ->
+                        val file = checkNotNull(doc.pdfSource)
+                        val match = checkNotNull(AndroidPdfSearch.find(file, quote, emptyMap(), targetContext.cacheDir)).hits.single()
+                        check(match.page == 1)
+                        pdfPoint = match.bounds.first().let { PointF(it.centerX(), it.centerY()) }
+                    }
+                }) { activity ->
+                Library(targetContext).use { library ->
+                    fun position() = library.books().single { it.id == book.id }.let { it.page to it.sourceOffset }
+                    fun click(label: String) {
+                        val node = waitForAccessibilityNode(label) {
+                            it.isVisibleToUser && it.isClickable && it.text?.toString()?.equals(label, ignoreCase = true) == true
+                        }
+                        check(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { label }
+                    }
+                    if (format == "TXT") {
+                        multilingualFolio(activity, 1)
+                        multilingualText(activity, quote)
+                    } else {
+                        enterMultilingualSearch(activity, quote)
+                        click(activity.getString(R.string.find))
+                        var result: AccessibilityNodeInfo? = waitForAccessibilityNode(quote) {
+                            it.isVisibleToUser && it.text?.contains(quote) == true
+                        }
+                        while (result != null && !result.isClickable) result = result.parent
+                        check(result?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+                        waitForReaderView(activity, "$format at the selected source location") {
+                            Unit.takeIf { activity.hasWindowFocus() && position().first > 0 }
+                        }
+                    }
+                    if (pdf) multilingualFolio(activity, 2)
+                    val before = position()
+                    val clipboard = activity.getSystemService(ClipboardManager::class.java)
+                    fun copy(label: String) {
+                        if (pdf) {
+                            longPressFixedReaderText(activity, 1, checkNotNull(pdfPoint))
+                            waitForAccessibilityNode(quote) { it.isVisibleToUser && it.text?.toString() == quote }
+                            click(label)
+                        } else activateNativeTextAction(activity, quote, label, vertical)
+                    }
+                    fun verifyClipboard(expected: String) {
+                        waitForReaderView(activity, "$format clipboard text '$expected'") {
+                            Unit.takeIf { activity.hasWindowFocus() && clipboard.primaryClip?.getItemAt(0)?.text?.toString() == expected }
+                        }
+                        check(position() == before) { "$format copying changed the reader location" }
+                        check(library.marks(book.id).isEmpty() && library.highlightEntries(book.id).isEmpty() &&
+                            library.pdfHighlights(book.id).isEmpty()) { "$format copying saved a reading mark" }
+                    }
+                    val location = when (format) {
+                        "TXT" -> "Source position ${txtPrefix.length + 1}"
+                        "EPUB" -> "Chapter 2 · Chapter 2: The Lantern"
+                        "VERTICAL" -> "Chapter 2 · 第二章 夜の灯"
+                        else -> "Page 2"
+                    }
+                    copy(action)
+                    verifyClipboard("$title\n\nAuthor: $author\n\n$location\n\n$quote")
+                    copy(activity.getString(R.string.copy_selection))
+                    verifyClipboard(quote)
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nCOPY WITH SOURCE PASS $format quote=$quote location=$location reader=$before\n")
+                    })
+                }
+            }
+        }
+        return "PASS: exact citation and plain Copy from native TXT, horizontal EPUB, vertical EPUB and PDF selections without saving marks or moving the reader"
     }
 
     private fun verifyReaderFindContinuity(): String {

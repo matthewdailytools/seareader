@@ -15,9 +15,11 @@ internal data class AnnotationExcerpt(
     }
 
     fun shareText(context: Context, book: Book): String =
-        listOf(book.title, author(context, book), location(context), quote, note)
-            .filter(String::isNotEmpty).joinToString("\n\n")
+        annotationCitationText(context, book, location(context), quote, note)
 }
+
+internal fun annotationCitationText(context: Context, book: Book, location: String, quote: String, note: String = ""): String =
+    listOf(book.title, author(context, book), location, quote, note).filter(String::isNotEmpty).joinToString("\n\n")
 
 internal fun HighlightEntry.annotationExcerpt() =
     AnnotationExcerpt(start.page, start.start, quote, note, lastPage = end.page)

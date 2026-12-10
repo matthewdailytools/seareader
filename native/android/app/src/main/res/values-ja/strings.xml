@@ -200,6 +200,8 @@
     <string name="archive_damaged">圧縮ファイルを読み取れません。ファイルが不完全か破損している可能性があります。</string>
     <string name="pdf_selection">%1$s の選択範囲</string>
     <string name="copy_selection">コピー</string>
+    <string name="copy_selection_with_source">出典付きでコピー</string>
+    <string name="citation_source_position">原文位置 %1$d</string>
     <string name="copy_selection_failed">選択したテキストをコピーできませんでした。</string>
     <string name="mark_selection">印を付ける</string>
     <string name="exchange_import">読書データを読み込む</string>

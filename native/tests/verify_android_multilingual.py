@@ -1631,7 +1631,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False,
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
-                   reader_find_continuity_only=False, selected_text_find_only=False, ocr_find_invalidation_only=False,
+                   reader_find_continuity_only=False, selected_text_find_only=False, selection_copy_with_source_only=False,
+                   ocr_find_invalidation_only=False,
                    reflowable_note_retry_only=False,
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
                    vertical_dock_accessibility_diagnostic=False):
@@ -1691,6 +1692,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 completed = set(re.findall(r"^SELECTED TEXT FIND PASS (\S+) ", output, re.MULTILINE))
                 if completed != {"TXT", "EPUB", "VERTICAL", "PDF"}:
                     raise RuntimeError(f"{key} did not verify all selected text Find formats")
+                return
+            if selection_copy_with_source_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "selection-copy-with-source")
+                completed = set(re.findall(r"^COPY WITH SOURCE PASS (\S+) ", output, re.MULTILINE))
+                if completed != {"TXT", "EPUB", "VERTICAL", "PDF"}:
+                    raise RuntimeError(f"{key} did not verify all selection citation and plain Copy formats")
                 return
             if ocr_find_invalidation_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "ocr-find-invalidation")
@@ -2095,6 +2102,8 @@ def main():
                        help="Verify in-book query and selected result batch survive reopening Find")
     modes.add_argument("--selected-text-find-only", action="store_true",
                        help="Verify literal native selected-text Find and exact return for text, EPUB and PDF")
+    modes.add_argument("--selection-copy-with-source-only", action="store_true",
+                       help="Verify exact citation and plain copy from native TXT, EPUB and PDF selections")
     modes.add_argument("--ocr-find-invalidation-only", action="store_true",
                        help="Verify clearing or replacing saved OCR invalidates cached results without losing the query")
     modes.add_argument("--reflowable-note-retry-only", action="store_true",
@@ -2265,6 +2274,7 @@ def main():
                            shelf_batch_actions_only=args.shelf_batch_actions_only,
                            reader_find_continuity_only=args.reader_find_continuity_only,
                            selected_text_find_only=args.selected_text_find_only,
+                           selection_copy_with_source_only=args.selection_copy_with_source_only,
                            ocr_find_invalidation_only=args.ocr_find_invalidation_only,
                            reflowable_note_retry_only=args.reflowable_note_retry_only,
                            reflowable_annotation_styles_only=args.reflowable_annotation_styles_only,

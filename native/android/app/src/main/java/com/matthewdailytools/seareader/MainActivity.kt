@@ -4903,6 +4903,7 @@ class MainActivity : Activity() {
         var onAddNote: ((Int, Int) -> Unit)? = null
         var onTranslate: ((Int, Int) -> Unit)? = null
         var onFind: ((Int, Int) -> Unit)? = null
+        var onCopyWithSource: ((Int, Int) -> Unit)? = null
 
         fun canPanColumns(direction: Int): Boolean {
             if (authoredScroll) {
@@ -4918,7 +4919,8 @@ class MainActivity : Activity() {
 
         override fun startActionMode(callback: ActionMode.Callback, type: Int): ActionMode? {
             if (measuredUpdatePending) return null
-            if (type != ActionMode.TYPE_FLOATING || (onHighlight == null && onAddNote == null && onTranslate == null && onFind == null)) {
+            if (type != ActionMode.TYPE_FLOATING ||
+                (onHighlight == null && onAddNote == null && onTranslate == null && onFind == null && onCopyWithSource == null)) {
                 return super.startActionMode(callback, type)
             }
             val wrapper = object : ActionMode.Callback2() {
@@ -4935,6 +4937,7 @@ class MainActivity : Activity() {
                             .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                     }
                     if (onFind != null) menu.add(Menu.NONE, FIND_SELECTION, Menu.NONE, R.string.find_in_book)
+                    if (onCopyWithSource != null) addCopyWithSourceAction(menu)
                     selectionActionMode = mode
                     return true
                 }
@@ -4975,6 +4978,13 @@ class MainActivity : Activity() {
                             val find = onFind ?: return false
                             val show: (Int, Int) -> Unit = { start, end -> if (find === onFind) find(start, end) }
                             show
+                        }
+                        COPY_SELECTION_WITH_SOURCE -> {
+                            val copy = onCopyWithSource ?: return false
+                            val useSelection: (Int, Int) -> Unit = { start, end ->
+                                if (copy === onCopyWithSource) copy(start, end)
+                            }
+                            useSelection
                         }
                         else -> return callback.onActionItemClicked(mode, item)
                     }
@@ -5412,6 +5422,10 @@ class MainActivity : Activity() {
                 if (document !== book || lower !in content.text.indices || upper <= lower || upper > content.text.length) return@find
                 submitReaderFind(book, content.text.substring(lower, upper))
             }
+            if (localBook != null) onCopyWithSource = copy@ { lower, upper ->
+                if (document !== book || lower !in content.text.indices || upper <= lower || upper > content.text.length) return@copy
+                copySelectionWithSource(book, localBook, source.highlights(start + lower, start + upper))
+            }
             val path = if (paged) "vertical-screen" else "vertical-scroll"
             if (rebind == null) {
                 loadVerticalPublication(this, book, "$path/$start", html, content, allowLinks = true) {
@@ -5448,6 +5462,10 @@ class MainActivity : Activity() {
                     if (document !== book || current?.id != localBook.id || start !in text.indices ||
                         end <= start || end > text.length) return@note
                     addTextSelectionNote(localBook, listOf(TextHighlight(index, start, end, text.substring(start, end))))
+                }
+                if (book.isReflowable(index)) onCopyWithSource = copy@ { start, end ->
+                    if (document !== book || start !in text.indices || end <= start || end > text.length) return@copy
+                    copySelectionWithSource(book, localBook, index, start, text.substring(start, end))
                 }
             }
             onTranslate = translate@ { start, end ->
@@ -5610,6 +5628,7 @@ class MainActivity : Activity() {
                         menu.add(Menu.NONE, HIGHLIGHT_STYLE_SELECTION, Menu.NONE, R.string.annotation_style)
                         if (supportsTextSelectionNotes(doc)) addSelectionNoteAction(menu)
                     }
+                    if (book != null && supportsTextSelectionCitation(doc)) addCopyWithSourceAction(menu)
                     menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                     menu.add(Menu.NONE, FIND_SELECTION, Menu.NONE, R.string.find_in_book)
                     readerTextSelection = mode
@@ -5630,6 +5649,11 @@ class MainActivity : Activity() {
                     if (book != null) {
                         val marks = epub?.highlights(start + lower, start + upper)
                             ?: doc.textHighlightSegments(start + lower, start + upper)
+                        if (item.itemId == COPY_SELECTION_WITH_SOURCE) {
+                            mode.finish()
+                            copySelectionWithSource(doc, book, marks)
+                            return true
+                        }
                         if (item.itemId == ADD_SELECTION_NOTE) {
                             mode.finish()
                             if (document === doc && current?.id == book.id && !doc.textPaginationPending) {
@@ -5721,6 +5745,7 @@ class MainActivity : Activity() {
                             menu.add(Menu.NONE, HIGHLIGHT_SELECTION, Menu.NONE, R.string.highlight_selection)
                             menu.add(Menu.NONE, HIGHLIGHT_STYLE_SELECTION, Menu.NONE, R.string.annotation_style)
                             if (supportsTextSelectionNotes(doc) && !doc.textPaginationPending) addSelectionNoteAction(menu)
+                            if (supportsTextSelectionCitation(doc, index)) addCopyWithSourceAction(menu)
                         }
                         menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                         menu.add(Menu.NONE, FIND_SELECTION, Menu.NONE, R.string.find_in_book)
@@ -5740,6 +5765,11 @@ class MainActivity : Activity() {
                             val selected = text.substring(start, end)
                             if (selected.isBlank() || openSelectedTextTool(doc, mode, item.itemId, selected)) return true
                             if (book == null) return false
+                            if (item.itemId == COPY_SELECTION_WITH_SOURCE) {
+                                mode.finish()
+                                copySelectionWithSource(doc, book, index, start, selected)
+                                return true
+                            }
                             if (item.itemId == ADD_SELECTION_NOTE) {
                                 mode.finish()
                                 if (document === doc && current?.id == book.id && !doc.textPaginationPending) {
@@ -5852,6 +5882,10 @@ class MainActivity : Activity() {
                                     addView(button(getString(R.string.find_in_book)) {
                                         selectionDialog.dismiss()
                                         submitReaderFind(doc, selected.text)
+                                    })
+                                    if (book != null) addView(button(getString(R.string.copy_selection_with_source)) {
+                                        selectionDialog.dismiss()
+                                        copySelectionWithSource(doc, book, index, 0, selected.text)
                                     })
                                 }, dp(24), 0, dp(24), 0)
                                 selectionDialog.show()
@@ -7027,9 +7061,40 @@ class MainActivity : Activity() {
     private fun supportsTextSelectionNotes(doc: NativeDocument): Boolean =
         doc.format == "TXT" || doc is Epub && doc.fixedSheets.isEmpty()
 
+    private fun supportsTextSelectionCitation(doc: NativeDocument, page: Int? = null): Boolean =
+        doc.format == "TXT" || doc is Epub && (page == null || doc.isReflowable(page))
+
+    private fun copySelectionWithSource(doc: NativeDocument, book: Book, segments: List<TextHighlight>) {
+        val start = segments.firstOrNull() ?: return
+        copySelectionWithSource(doc, book, start.page, start.start, segments.joinToString("") { it.quote })
+    }
+
+    private fun copySelectionWithSource(doc: NativeDocument, book: Book, page: Int, offset: Int, quote: String) {
+        if (document !== doc || current?.id != book.id || page !in 0 until doc.pageCount || quote.isBlank()) return
+        val location = when {
+            doc.format == "TXT" -> {
+                val start = doc.sourceOffset(page) ?: return
+                getString(R.string.citation_source_position, start.toLong() + offset + 1)
+            }
+            doc is Epub && doc.isReflowable(page) -> {
+                val (number, title) = doc.readingChapterLabel(page)
+                val chapter = getString(R.string.chapter_number, number)
+                if (title.isBlank() || title == chapter) chapter else "$chapter · $title"
+            }
+            doc.pdfSource != null -> getString(R.string.physical_page, page + 1)
+            else -> return
+        }
+        val text = annotationCitationText(this, book, location, quote)
+        runCatching {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))
+        }.onFailure {
+            android.widget.Toast.makeText(this, R.string.copy_selection_failed, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun isReaderSelectionAction(id: Int): Boolean =
         id == HIGHLIGHT_SELECTION || id == HIGHLIGHT_STYLE_SELECTION || id == ADD_SELECTION_NOTE ||
-            id == TRANSLATE_SELECTION || id == FIND_SELECTION
+            id == TRANSLATE_SELECTION || id == FIND_SELECTION || id == COPY_SELECTION_WITH_SOURCE
 
     private fun openSelectedTextTool(doc: NativeDocument, mode: ActionMode, action: Int, selection: String): Boolean {
         if (action != TRANSLATE_SELECTION && action != FIND_SELECTION) return false
@@ -8613,6 +8678,10 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 
     companion object {
+        private fun addCopyWithSourceAction(menu: Menu) {
+            menu.add(Menu.NONE, COPY_SELECTION_WITH_SOURCE, Menu.NONE, R.string.copy_selection_with_source)
+        }
+
         private fun addSelectionNoteAction(menu: Menu) {
             menu.add(Menu.NONE, ADD_SELECTION_NOTE, Menu.NONE, R.string.annotation_add_selection_note)
         }
@@ -8637,6 +8706,7 @@ class MainActivity : Activity() {
         private const val HIGHLIGHT_STYLE_SELECTION = 0x00ABC127
         private const val ADD_SELECTION_NOTE = 0x00ABC128
         private const val FIND_SELECTION = 0x00ABC129
+        private const val COPY_SELECTION_WITH_SOURCE = 0x00ABC130
         private const val TOOLS_ID = 0x00ABC123
         private const val TOOLS_TOGGLE_ID = 0x00ABC126
     }

@@ -184,9 +184,18 @@ internal class Epub private constructor(
 
     fun isReflowable(page: Int): Boolean = pages[page].reflowable
 
-    fun readingChapter(page: Int): IntRange {
+    private fun readingChapterIndex(page: Int): Int {
         val match = readingChapterStarts.binarySearch(page)
-        val chapter = if (match >= 0) match else -match - 2
+        return if (match >= 0) match else -match - 2
+    }
+
+    fun readingChapterLabel(page: Int): Pair<Int, String> {
+        val chapter = readingChapterIndex(page)
+        return chapter + 1 to pageTitle(readingChapterStarts[chapter])
+    }
+
+    fun readingChapter(page: Int): IntRange {
+        val chapter = readingChapterIndex(page)
         return readingChapterStarts[chapter] until (readingChapterStarts.getOrNull(chapter + 1) ?: pageCount)
     }
 

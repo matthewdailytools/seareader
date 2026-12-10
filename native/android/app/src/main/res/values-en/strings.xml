@@ -200,6 +200,8 @@
     <string name="archive_damaged">The archive could not be read. It may be incomplete or damaged.</string>
     <string name="pdf_selection">%1$s Selection</string>
     <string name="copy_selection">Copy</string>
+    <string name="copy_selection_with_source">Copy with Source</string>
+    <string name="citation_source_position">Source position %1$d</string>
     <string name="copy_selection_failed">Could not copy the selected text.</string>
     <string name="mark_selection">Mark</string>
     <string name="exchange_import">Import Reading Data</string>
