@@ -411,6 +411,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     let onHighlight: ((NSRange) -> Void)?
     var onAddNote: ((NSRange) -> Void)? = nil
     var onFindSelection: ((String) -> Void)? = nil
+    var onCopySelectionWithSource: ((String, NSRange) -> Void)? = nil
     let onTranslate: (String) -> Void
     var onUpdateView: ((UITextView) -> Void)? = nil
     var emphasis: [ReaderEmphasis] = []
@@ -439,6 +440,7 @@ struct ReaderSelectableText: UIViewRepresentable {
         context.coordinator.onHighlight = onHighlight
         context.coordinator.onAddNote = onAddNote
         context.coordinator.onFindSelection = onFindSelection
+        context.coordinator.onCopySelectionWithSource = onCopySelectionWithSource
         context.coordinator.onTranslate = onTranslate
         context.coordinator.onLink = onLink
         context.coordinator.links = links
@@ -507,6 +509,7 @@ struct ReaderSelectableText: UIViewRepresentable {
         var onHighlight: ((NSRange) -> Void)?
         var onAddNote: ((NSRange) -> Void)?
         var onFindSelection: ((String) -> Void)?
+        var onCopySelectionWithSource: ((String, NSRange) -> Void)?
         var onTranslate: ((String) -> Void)?
         var onLink: ((MobileInlineLink.Destination) -> Void)?
         var links: [MobileInlineLink] = []
@@ -561,11 +564,20 @@ struct ReaderSelectableText: UIViewRepresentable {
             if let body = textView.text as NSString?, range.location >= 0,
                range.location <= body.length && range.length <= body.length - range.location {
                 let selected = body.substring(with: range)
-                if let onFindSelection, !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    actions.insert(UIAction(title: String(localized: "查找选中文字"), image: UIImage(systemName: "magnifyingglass")) { _ in
-                        textView.selectedRange = NSRange(location: range.location, length: 0)
-                        onFindSelection(selected)
-                    }, at: onAddNote == nil ? 0 : 1)
+                if !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let primaryActions = onAddNote == nil ? 0 : 1
+                    if let onFindSelection {
+                        actions.insert(UIAction(title: String(localized: "查找选中文字"), image: UIImage(systemName: "magnifyingglass")) { _ in
+                            textView.selectedRange = NSRange(location: range.location, length: 0)
+                            onFindSelection(selected)
+                        }, at: primaryActions)
+                    }
+                    if let onCopySelectionWithSource {
+                        actions.insert(UIAction(title: String(localized: "复制含出处"), image: UIImage(systemName: "doc.on.doc")) { _ in
+                            textView.selectedRange = NSRange(location: range.location, length: 0)
+                            onCopySelectionWithSource(selected, range)
+                        }, at: primaryActions + (onFindSelection == nil ? 0 : 1))
+                    }
                 }
                 if let onTranslate {
                     actions.append(UIAction(title: String(localized: "翻译"), image: UIImage(systemName: "character.bubble")) { _ in

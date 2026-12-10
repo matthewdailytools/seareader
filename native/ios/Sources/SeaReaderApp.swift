@@ -3956,6 +3956,9 @@ struct MobileReader: View {
                     if !pdfSelectionText.isEmpty || !pdfSelection.isEmpty {
                         VStack(alignment: .trailing, spacing: 4) {
                             if !pdfSelectionText.isEmpty {
+                                Button("复制含出处", systemImage: "doc.on.doc") {
+                                    copyPDFSelectionWithSource(pdf, document: document)
+                                }
                                 Button("查找选中文字", systemImage: "magnifyingglass") {
                                     let selected = pdfSelectionText
                                     clearPDFSelection()
@@ -4264,6 +4267,11 @@ struct MobileReader: View {
             onAddNote: item.book == nil ? nil : { openSelection($0, editor: .selectionNote) },
             canAddNote: { selectionBounds($0) != nil },
             onFindSelection: findSelectedText,
+            onCopySelectionWithSource: { quote, range in
+                guard let anchor = (range.location..<NSMaxRange(range)).lazy
+                    .compactMap({ content.anchor(at: $0) }).first(where: { _ in true }) else { return }
+                copyReflowableSelectionWithSource(quote, chapter: anchor.chapter, offset: anchor.offset, document: document)
+            },
             onTranslate: translateSelection)
             .id(verticalPresentationRevision)
     }
@@ -4387,7 +4395,10 @@ struct MobileReader: View {
                                                openTextSelectionEditor(page: entry, range: range, text: text, editor: .annotationStyle)
                                            }, onAddNote: item.book == nil ? nil : { range in
                                                openTextSelectionEditor(page: entry, range: range, text: text, editor: .selectionNote)
-                                           }, onFindSelection: findSelectedText, onTranslate: translateSelection)
+                                           }, onFindSelection: findSelectedText, onCopySelectionWithSource: { quote, range in
+                                               copyReflowableSelectionWithSource(quote, chapter: entry.chapter,
+                                                   offset: entry.range.location + range.location, document: document)
+                                           }, onTranslate: translateSelection)
                         .frame(height: viewport?.height ?? max(1, verticalHeight))
                         // WebKit can retain the fallback columns' paint geometry when the viewport becomes measurable.
                         .id(VerticalLeafIdentity(revision: verticalPresentationRevision, isMeasured: viewport != nil))
@@ -4433,8 +4444,8 @@ struct MobileReader: View {
         let range = measured != nil ? MobileTextPageLayout.renderedRange(sourceRange, in: source) : sourceRange
         let entry = MobilePage(chapter: page.chapter, range: range, title: page.title)
         let text = source.substring(with: range)
-        let canFindSelection = !thumbnail && (document.format == .txt || document.format == .epub)
-        let canAddNote = canFindSelection && item.book != nil
+        let hasSelectionActions = !thumbnail && (document.format == .txt || document.format == .epub)
+        let canAddNote = hasSelectionActions && item.book != nil
         let relative = NSRange(location: range.location - page.range.location, length: range.length)
         let visibleLinks = links.compactMap { link -> MobileInlineLink? in
             let overlap = NSIntersectionRange(link.range, relative)
@@ -4452,7 +4463,11 @@ struct MobileReader: View {
                                         openTextSelectionEditor(page: entry, range: range, text: text, editor: .annotationStyle)
                                     }, onAddNote: canAddNote ? { range in
                                         openTextSelectionEditor(page: entry, range: range, text: text, editor: .selectionNote)
-                                    } : nil, onFindSelection: canFindSelection ? findSelectedText : nil,
+                                    } : nil, onFindSelection: hasSelectionActions ? findSelectedText : nil,
+                                    onCopySelectionWithSource: hasSelectionActions ? { quote, range in
+                                        copyReflowableSelectionWithSource(quote, chapter: entry.chapter,
+                                            offset: entry.range.location + range.location, document: document)
+                                    } : nil,
                                     onTranslate: translateSelection, onUpdateView: thumbnail ? nil : { view in
                                         textViewportNavigator.register(view, chapter: entry.chapter, range: range)
                                     }, emphasis: chapter.emphasis.compactMap { $0.relative(to: range) },
@@ -4470,6 +4485,37 @@ struct MobileReader: View {
         query = term
         findUsesSelectedText = true
         panel = .find
+    }
+
+    private func copyReflowableSelectionWithSource(_ quote: String, chapter: Int, offset: Int, document: ReaderDocument) {
+        let location: String
+        if document.format == .epub {
+            guard document.chapters.indices.contains(chapter) else { return }
+            let chapterNumber = String(localized: "第 \(chapter + 1) 章")
+            let title = document.chapters[chapter].title
+            location = title.isEmpty || title == chapterNumber || title == "第 \(chapter + 1) 章"
+                ? chapterNumber : "\(chapterNumber) · \(title)"
+        } else {
+            location = String(localized: "原文位置 \(offset + 1)")
+        }
+        copySelectionWithSource(quote, location: location, author: document.author)
+    }
+
+    private func copyPDFSelectionWithSource(_ pdf: PDFDocument, document: ReaderDocument) {
+        guard let view = pdfNavigator.view, view.document === pdf, let selection = view.currentSelection,
+              let quote = selection.string,
+              let first = selection.pages.lazy.map({ pdf.index(for: $0) }).filter({ (0..<pdf.pageCount).contains($0) }).min()
+        else { return }
+        copySelectionWithSource(quote, location: String(localized: "第 \(first + 1) 页"), author: document.author)
+        clearPDFSelection()
+    }
+
+    private func copySelectionWithSource(_ quote: String, location: String, author: String) {
+        guard !quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        pendingReaderTap?.cancel()
+        let excerpt = MobileAnnotationExcerpt(location: location, quote: quote, note: "")
+        UIPasteboard.general.string = excerpt.citationText(title: item.title, author: item.book?.author ?? author)
+        AccessibilityNotification.Announcement(String(localized: "已复制含出处。")).post()
     }
 
     private func translateSelection(_ selected: String) {

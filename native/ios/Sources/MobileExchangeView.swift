@@ -243,6 +243,13 @@ struct MobileAnnotationExcerpt {
         let attribution = author.isEmpty ? "" : String(localized: "作者：\(author)")
         return [title, attribution, location, quote, note].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
+
+    func citationText(title: String, author: String) -> String {
+        let attribution = author.isEmpty ? "" : String(localized: "作者：\(author)")
+        let header = [title, attribution, String(localized: "出处 \(location)")]
+            .filter { !$0.isEmpty }.joined(separator: "\n")
+        return "\(header)\n\n\(String(localized: "摘录"))\n\(quote)"
+    }
 }
 
 struct MobileAnnotationFile: FileDocument {

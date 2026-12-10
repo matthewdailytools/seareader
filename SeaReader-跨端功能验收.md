@@ -3578,6 +3578,14 @@ iPad Pro 11 英寸 M4（iPadOS 26.4）安装可执行文件 `5704f0bb97e0db1a1d2
 
 从 `99c6df2c` 的源码快照运行 `native/ios/build-ios.sh` 发布未签名设备候选。IPA SHA-256 为 `cfe9ccc3afed76afe6dc506f7c6991d6daf0531c030b452d2d5c4df1b08df747`，应用 ZIP 为 `6d1508bf28ba54e8618502725b5c7728602cf55ac097e88281f8ff1072b35805`。两包通过 ZIP 完整性检查，18 个文件逐字节一致。主应用和分享扩展均为 arm64、最低 iOS 18.0，10 种文档类型和三套本地化通过检查。临时打包目录已清理。
 
+<a id="apple-selection-citation"></a>
+
+### RD-04 iPhone 与 iPad 从正文选区复制含出处（2026-12-11）
+
+旧源码 `26364914` 在 iPhone 16 Pro 的 iOS 18.1 Release（`2936eef50644f2bbcf83b68b5294e942ab0a26b34103a0eb9bc56fcc2d4a2a15`）实际长按选中 `SeaReader`，普通复制逐字命中，选区菜单未提供含出处的操作。修订版允许在 TXT、横排 EPUB、日文竖排 EPUB 和文字 PDF 的原生选区中直接复制书名、作者、出处及引文。
+
+包含 OPDS 修复的 Release 可执行文件 `d472f146cfc52859da541b3f2f61343e0d3459d92922fafb40c03e0996bfb001` 在 iPhone 16 Pro（iOS 18.1）和 iPad Pro 11 英寸 M4（iPadOS 26.4）各通过 **4／4**。实际比较普通复制及含出处的系统剪贴板。TXT 出处为从 1 开始的原文位置 8，两份 EPUB 各记录实际章节，日文竖排实测选区为 `。`，印刷页标为 A5 的 PDF 使用物理第 2 页。四项同时核对阅读位置和已保存标注。通过 SHA-256 核对书库输入，使用真实原生选区操作。整轮退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device <iphone|ipad> --runtime <运行时> --selection-copy-only`。临时工程、报告、样书和隔离模拟器均已清理。
+
 <a id="android-direct-selection-note"></a>
 
 ### RD-04 Android 直接从选区添加笔记（2026-12-10）

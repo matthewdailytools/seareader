@@ -55,6 +55,8 @@
 "排版" = "Layout";
 "查找" = "Find";
 "查找选中文字" = "Find Selected Text";
+"复制含出处" = "Copy with Source";
+"已复制含出处。" = "Copied with source.";
 "标注" = "Annotations";
 "翻译" = "Translate";
 "高亮所选文字" = "Highlight Selection";
@@ -317,6 +319,9 @@
 "摘录" = "Excerpt";
 "笔记" = "Note";
 "作者：%@" = "Author: %@";
+"出处 %@" = "Source %@";
+"原文位置 %lld" = "Source position %lld";
+"第 %lld 章" = "Chapter %lld";
 "第 %lld 章 · 原文位置 %lld" = "Chapter %1$lld · Text Position %2$lld";
 "第 %lld–%lld 页" = "Pages %1$lld–%2$lld";
 

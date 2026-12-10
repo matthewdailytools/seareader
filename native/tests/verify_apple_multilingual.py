@@ -47,13 +47,23 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
                         raise RuntimeError(f"{label} did not switch the system appearance to {style}")
                 if shelf_exchange and (request := re.fullmatch(
                     r"APPLE_MULTILINGUAL_REQUEST_SHELF "
-                    r"(zh-Hans|en|ja|files|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical))\s*", line
+                    r"(zh-Hans|en|ja|files|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical)"
+                    r"|selection-copy-(?:txt|epub|vertical|pdf))\s*", line
                 )):
                     device, directory = shelf_exchange
                     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
                     response = directory / f"{request[1]}.txt"
                     pending = response.with_suffix(".tmp")
                     pending.write_text(str(shelf))
+                    pending.replace(response)
+                if shelf_exchange and (request := re.fullmatch(
+                    r"APPLE_MULTILINGUAL_REQUEST_CLIPBOARD ((?:txt|epub|vertical|pdf)-(?:plain|source))\s*", line
+                )):
+                    device, directory = shelf_exchange
+                    value = subprocess.check_output(["xcrun", "simctl", "pbpaste", device], timeout=15)
+                    response = directory / f"{request[1]}.txt"
+                    pending = response.with_suffix(".tmp")
+                    pending.write_bytes(value)
                     pending.replace(response)
                 if label and line.startswith(("APPLE_MULTILINGUAL_", "APPLE_READING_DATA_")):
                     print(f"{label} {line.rstrip()}", flush=True)
@@ -163,7 +173,7 @@ def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False
     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
     shelf.mkdir(parents=True, exist_ok=True)
     manifest = json.loads(samples[0].with_name("manifest.json").read_text())
-    titles = {sample["name"]: sample["title"] for sample in manifest}
+    metadata = {sample["name"]: sample for sample in manifest}
     books = []
     for source in samples:
         digest = hashlib.sha256(source.read_bytes()).hexdigest()
@@ -171,9 +181,10 @@ def prepare_shelf_fixtures(device, label, app, samples, *, selection_notes=False
         shutil.copyfile(source, destination)
         if hashlib.sha256(destination.read_bytes()).hexdigest() != digest:
             raise RuntimeError(f"Prepared fixture bytes differ for {source.name}")
+        details = metadata.get(source.stem, {})
         book = {"id": digest, "filename": destination.name,
-                "title": titles[source.stem] if source.suffix == ".epub" else source.stem,
-                "author": "", "format": source.suffix[1:].upper(), "imported": 0, "favorite": False}
+                "title": details["title"] if source.suffix == ".epub" else source.stem,
+                "author": details.get("author", ""), "format": source.suffix[1:].upper(), "imported": 0, "favorite": False}
         if selection_notes:
             book["highlights"] = [{"id": str(uuid.uuid4()), "chapter": 0, "offset": 0, "quote": "Chapter",
                                    "note": f"Original {book['format']} note"}]
@@ -232,6 +243,30 @@ def selection_find_fixtures(samples):
     manifest = json.loads((samples / "manifest.json").read_text())
     manifest.append({"name": sample.name, "title": sample.title})
     (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    return [text, horizontal, vertical, pdf]
+
+
+def selection_copy_fixtures(samples):
+    from FormatFeed.fixtures import pdf_book
+
+    directory = samples / "selection-copy"
+    directory.mkdir()
+    text = directory / "reader-copy-position.txt"
+    text.write_text("Harbor SeaReader beacon.\n\nThe first light remains visible.\n", encoding="utf-8")
+    horizontal = Path(shutil.copy2(samples / "en.epub", directory / "en.epub"))
+    vertical = Path(shutil.copy2(samples / "ja-vertical.epub", directory / "ja-vertical.epub"))
+    pdf = directory / "reader-copy-fixed.pdf"
+    pdf.write_bytes(pdf_book("Selection Copy Fixed", [
+        ("Lighthouse", ("Starting signal on the shore.",)),
+        ("Lighthouse", ("Final signal at the dock.",)),
+    ], page_labels=("iii", "A5")))
+    metadata = [
+        {"name": text.stem, "title": text.stem, "author": "Ada Marin"},
+        {"name": horizontal.stem, "title": "Harbor Reading Log", "author": "Elin Rowan"},
+        {"name": vertical.stem, "title": "港の縦書き日誌", "author": "潮見 文"},
+        {"name": pdf.stem, "title": pdf.stem, "author": "Ivo Shore"},
+    ]
+    (directory / "manifest.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
     return [text, horizontal, vertical, pdf]
 
 
@@ -639,7 +674,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
     elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
-                 "direct-selection-note", "reader-find-continuity", "selection-find"):
+                 "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
     else:
         import_samples(device, app, samples)
@@ -661,7 +696,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book["epubReadingLayout"] = "连续滚动"
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     shelf_exchange = None
-    if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note"):
+    if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note", "selection-copy"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -673,7 +708,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
     if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
-                "direct-selection-note", "reader-find-continuity", "selection-find"):
+                "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -686,6 +721,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
     command.append(f"-{'only' if mode == 'selection-find' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/ReaderSelectionFindTests")
+    command.append(f"-{'only' if mode == 'selection-copy' else 'skip'}-testing:"
+                   "SeaReaderMultilingualUITests/ReaderSelectionCopyTests")
     for specialty, test in {
         "directory": "testPrintedDirectoryJumpsToBody",
         "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
@@ -735,6 +772,11 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         completed = re.findall(r"^APPLE_MULTILINGUAL_SELECTION_FIND_PASS (\S+)$", output, re.MULTILINE)
         if sorted(completed) != ["epub", "pdf", "txt", "vertical"]:
             raise RuntimeError(f"{label} did not verify native literal selection Find and return in all four formats")
+        return
+    if mode == "selection-copy":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_SELECTION_COPY_PASS (\S+)$", output, re.MULTILINE)
+        if sorted(completed) != ["epub", "pdf", "txt", "vertical"]:
+            raise RuntimeError(f"{label} did not verify native plain Copy and selection provenance in all four formats")
         return
     if mode == "direct-selection-note":
         completed = re.findall(r"^APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_PASS (\S+)$", output, re.MULTILINE)
@@ -1002,6 +1044,8 @@ def main():
                        help="Restore the selected native search result and both reader back anchors")
     modes.add_argument("--selection-find-only", dest="mode", action="store_const", const="selection-find",
                        help="Find literal native TXT, horizontal EPUB, vertical EPUB, and PDF selections and return")
+    modes.add_argument("--selection-copy-only", dest="mode", action="store_const", const="selection-copy",
+                       help="Compare native Copy and Copy with Source for TXT, EPUB, and PDF selections")
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
                        help="Drag typed book attachments into the native shelf from disposable sources")
     modes.add_argument("--series-overview-only", dest="mode", action="store_const", const="series-overview",
@@ -1057,6 +1101,8 @@ def main():
             samples = [reader_find_fixture(fixtures)]
         if args.mode == "selection-find":
             samples = selection_find_fixtures(fixtures)
+        if args.mode == "selection-copy":
+            samples = selection_copy_fixtures(fixtures)
         if args.mode == "shelf-drop":
             samples = prepare_shelf_drop_sources(ios)
         if args.mode == "series-overview":
