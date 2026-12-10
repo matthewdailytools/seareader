@@ -4028,3 +4028,11 @@ iPhone 英文界面和 iPad 日文界面分别通过 TXT、EPUB 的实际选字�
 ### FMT-02c iOS 26.4 的 EPUB 脚注复验（2026-12-11）
 
 从 `b61b733a` 构建 iOS 模拟器 Release，安装的可执行文件 SHA-256 为 `10452e27c8d8b7611de9cafb51b3b5405b3c50da4f458a2dcdcf9de8cf28688b`。iPhone 16 Pro 26.4 隔离模拟器核对两份 EPUB 样书的入库字节，从实际横排、日文竖排和固定版链接打开原生脚注。三次均读回预期正文，剪贴板纯文本与预期 UTF-8 字节一致，关闭后页位及返回状态保持，**3／3**。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --rich-footnote-only`。
+
+<a id="android-folio-cold-aab16k-dec11"></a>
+
+### FMT-01／FMT-02 Android 首开读屏修订版 AAB 的 16 KB 冷重开（2026-12-11）
+
+用 bundletool 1.17.2 将发布 AAB `5e1337776f441b5dabbd4cac742cbf0751366fd47665de6f403fb4469a3b6658` 拆分并用本地一次性证书签名。Android 15 Pixel 6 ARM64 的 Google APIs 16 KB 镜像第 5 版报告 `getconf PAGE_SIZE` 为 16384。三个实际分包均通过 `zipalign -c -P 16 4`，并逐个核对设备端与本地分包 SHA-256。基础 `206ded7c…`、ARM64 `93a28870…`、xxhdpi `8f69e089…` 全部一致。
+
+从系统「文件」逐本导入同一组六语种 TXT／EPUB，验证开篇、末段、删除导入原件及结束进程后恢复同一末页和末句，**12／12**。繁体 Big5 TXT 恢复第 15／15 页，日文竖排 EPUB 第 14／14 页，阿拉伯文 RTL TXT 与 EPUB 分别第 18／18 和第 14／14 页。几次系统无障碍空根节点均由脚本原有重试恢复。复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前未签名 AAB> --bundletool <可执行文件>`。独立系统镜像、测试证书、分包、原件和模拟器数据已清理。
