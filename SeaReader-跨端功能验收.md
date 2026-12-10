@@ -3646,6 +3646,14 @@ Android 15 手机试跑时模拟器蓝牙服务因 SIGABRT 退出，应用未获
 
 Android 15 Pixel 6 后续用同一 APK 经窄屏书架菜单进入「系列」，系统 `ListView.removeUnusedFixedViews` 因表头布局参数类型错误触发 `ClassCastException`。系列列表改用普通书库同款原生表头参数后，用新 Release APK `e0147de974d991e3a3e7ad731e86c79c0a6b03ec0aacaa4cba400b8515ee4fe5` 重测。Android 15 手机与 Android 14 Pixel Tablet 均通过工具栏返回、系统返回及阅读恢复后三条路径，第一条可见系列均为 Series 16、−11 px。手机的 15 行与平板的 13 行分别逐行保持。两台设备的仪器结果码均为 −1。用 `python3 -B native/tests/verify_android_multilingual.py --device both --series-overview-viewport-only` 复跑。
 
+<a id="android-reader-bookmark-controls"></a>
+
+### RD-04／SYS-01 Android 阅读器快捷书签（2026-12-11）
+
+旧 APK `7f3218cca6e3…` 在 Android 15 Pixel 6 阅读第 2 页时收到 Ctrl+D，书签记录仍为空。修订版用 Ctrl+D 或「更多」中的操作切换当前位置的书签，用 Ctrl+Shift+D 打开已选书签筛选的列表。按住快捷键及重复按键事件不会反复切换。移除书签后，相同原文位置已有的页面笔记仍然可见。Windows v1 交换的书签和页面笔记分别保存。旧 v29 数据升级后保留原书签及其笔记。
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 使用同一 Release APK `258c1b620ef4c623004f2cbebc67a43d3b73fe4dec1cf27ce9e5cc6a82c43b84`，均通过 TXT、EPUB、PDF **3／3**。实测注入系统键盘事件、菜单增删、Escape 关闭、阅读锚点、旧数据迁移和 Windows v1 导出再导入。手机的 TXT 和 EPUB 原文分别为内部页索引 1、UTF-16 位置 518 和 582；平板分别为 `1:1044` 和 `2:460`。两端 PDF 均在物理第 2 页。两轮仪器结果码为 −1，整轮退出码为 0。用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only` 复跑。临时工程、样书和隔离模拟器已清理。
+
 <a id="apple-fixed-outline-candidate"></a>
 
 ### RD-02／RD-03 iOS 和 iPadOS 的 PDF／AZW4 同页目录定位（2026-12-10）

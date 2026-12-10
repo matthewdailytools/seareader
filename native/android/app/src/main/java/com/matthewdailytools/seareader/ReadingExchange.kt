@@ -439,10 +439,13 @@ internal object ReadingExchange {
                     }
                     val mark = if (row.getString("highlight") == "none" && row.getString("quotation").isEmpty())
                         resolve(doc, row.getString("position")) else null
-                    if (mark == null) unmapped++
+                    val note = row.getString("note")
+                    if (mark == null || note.isEmpty()) unmapped++
                     else {
                         val key = mark.page to mark.sourceOffset
-                        if (mapped[key]?.note.isNullOrEmpty()) mapped[key] = mark.copy(note = row.getString("note"))
+                        val existing = mapped[key]
+                        if (existing?.note.isNullOrEmpty()) mapped[key] = mark.copy(note = note,
+                            bookmarked = existing?.bookmarked == true)
                     }
                 }
                 val ocr = mutableMapOf<Int, String>()
@@ -568,7 +571,7 @@ internal object ReadingExchange {
                 for (mark in marks) {
                     val position = encode(doc, mark.page, mark.sourceOffset)
                     if (position == null) { omitted++; continue }
-                    bookmarks.put(JSONObject().put("id", bookmarks.length() + 1).put("bookId", book.id)
+                    if (mark.bookmarked) bookmarks.put(JSONObject().put("id", bookmarks.length() + 1).put("bookId", book.id)
                         .put("position", position).put("createdAt", book.imported))
                     if (mark.note.isNotEmpty()) notes.put(JSONObject().put("id", notes.length() + 1).put("bookId", book.id)
                         .put("position", position).put("quotation", "").put("note", mark.note)

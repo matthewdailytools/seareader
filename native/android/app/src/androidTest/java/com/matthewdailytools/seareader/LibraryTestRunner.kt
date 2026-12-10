@@ -275,6 +275,7 @@ class LibraryTestRunner : Instrumentation() {
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
                     "reader-find-continuity" -> verifyReaderFindContinuity()
+                    "reader-bookmark-controls" -> verifyReaderBookmarkControls()
                     "selected-text-find" -> verifySelectedTextFind()
                     "selection-copy-with-source" -> verifySelectionCopyWithSource()
                     "authored-epub-direction" -> verifyAuthoredParagraphDirections()
@@ -4051,6 +4052,132 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun verifyReaderFindContinuity(): String {
+    private fun verifyReaderBookmarkControls(): String {
+        verifyBookmarkMigration()
+        val source = "Keyboard bookmark opening ${UUID.randomUUID()}.\n\n" +
+            (1..90).joinToString("\n\n") { "Reading paragraph $it. " + "A lantern marks the harbor entrance. ".repeat(6) }
+        val passage = "The harbor master writes down the wind direction. Sailors read the notes before the fog reaches the pier."
+        val epub = uniqueEpubFixture("multilingual/en.epub") { name, contents ->
+            if (!name.endsWith(".xhtml")) contents else {
+                var item = 0
+                Regex(Regex.escape(passage)).replace(contents.decodeToString()) {
+                    item++
+                    "Lantern log entry $item. The keeper records signal $item near the lighthouse. Observations follow from harbor $item."
+                }.encodeToByteArray()
+            }
+        }
+        val pdf = context.assets.open("harbor-notes.pdf").use { it.readBytes() } + "\n% ${UUID.randomUUID()}\n".toByteArray()
+        val formats = listOf("txt" to source.toByteArray(), "epub" to epub, "pdf" to pdf)
+        val pageNote = "Return to the lantern"
+        for ((format, fixture) in formats) {
+            val fileName = "Keyboard Bookmark QA.$format"
+            lateinit var book: Book
+            withResumedTestBook(fileName, fixture, "OFF", ReaderLayout.SINGLE, prepare = { _, imported -> book = imported }) { activity ->
+                Library(targetContext).use { library ->
+                    fun position() = library.books().single { it.id == book.id }.let { it.page to it.sourceOffset }
+                    multilingualFolio(activity, 1)
+                    clickMultilingualControl(activity, R.string.next_page)
+                    multilingualFolio(activity, 2)
+                    val anchor = position()
+                    fun mark(bookmarked: Boolean, note: String): PageMark {
+                        val actual = library.marks(book.id)
+                        check(actual.size == 1) { "$format needs exactly one stored location: $actual" }
+                        val row = actual.single()
+                        check(row.bookmarked == bookmarked && row.note == note && (row.page to row.sourceOffset) == anchor) {
+                            "$format stored unexpected bookmark or page note at $anchor: $row"
+                        }
+                        check(position() == anchor && multilingualFolio(activity, 2).first == 2)
+                        return row
+                    }
+                    fun export(bookmarked: Boolean) {
+                        val data = ReadingExchange.export(library)
+                        check(data.omitted == 0) { "$format skipped a bookmark or page note on export" }
+                        val plan = ReadingExchange.prepare(data.bytes.inputStream(), library)
+                        val imported = plan.changes.single { it.id == book.id }.marks.single()
+                        check(imported.bookmarked == bookmarked && imported.note == pageNote) {
+                            "$format exchange changed bookmark/note presence: $imported"
+                        }
+                        library.applyExchange(plan.changes)
+                        mark(bookmarked, pageNote)
+                    }
+                    fun touchBookmark(resource: Int) {
+                        clickMultilingualControl(activity, R.string.reader_more)
+                        clickAccessibilityNode(activity.getString(resource))
+                        waitForReaderView(activity, "$format reading window after bookmark menu") { activity.takeIf { it.hasWindowFocus() } }
+                    }
+
+                    sendReaderBookmarkShortcut(activity, repeat = true)
+                    val added = mark(bookmarked = true, note = "")
+                    library.saveMark(book.id, added.page, pageNote, added.sourceOffset, added.slot)
+                    sendReaderBookmarkShortcut(activity)
+                    mark(bookmarked = false, note = pageNote)
+                    export(bookmarked = false)
+
+                    clickMultilingualControl(activity, R.string.reading_tools)
+                    touchBookmark(R.string.annotation_add_bookmark)
+                    mark(bookmarked = true, note = pageNote)
+                    export(bookmarked = true)
+                    sendReaderBookmarkShortcut(activity, shift = true)
+                    val filter = activity.getString(R.string.annotation_bookmarks)
+                    waitForAccessibilityNode(filter) { it.isVisibleToUser && it.text?.toString() == filter }
+                    waitForAccessibilityNode(pageNote) { it.isVisibleToUser && it.text?.toString()?.contains(pageNote) == true }
+                    sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+                    waitForReaderView(activity, "$format reading window after Escape") { activity.takeIf { it.hasWindowFocus() } }
+
+                    touchBookmark(R.string.annotation_remove_bookmark)
+                    mark(bookmarked = false, note = pageNote)
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nREADER BOOKMARK PASS ${format.uppercase()} folio=2 sourcePage=${anchor.first + 1} offset=${anchor.second}\n")
+                    })
+                }
+            }
+        }
+        return "PASS: native keyboard and touch bookmarks preserve reading positions and page notes"
+    }
+
+    private fun verifyBookmarkMigration() {
+        val name = "legacy-bookmarks-${UUID.randomUUID()}.db"
+        val folder = File(targetContext.cacheDir, name)
+        val pageMarks = listOf(PageMark(0, "Saved before upgrade", 0), PageMark(0, "", 20, 1))
+        try {
+            val id = Library(targetContext, name, folder).use { library ->
+                val book = library.importBook("Legacy Bookmarks.txt", "A preserved bookmark and note. ".repeat(50).byteInputStream())
+                for (mark in pageMarks) library.saveMark(book.id, mark.page, mark.note, mark.sourceOffset, mark.slot)
+                book.id
+            }
+            android.database.sqlite.SQLiteDatabase.openDatabase(targetContext.getDatabasePath(name).path, null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
+                restoreLegacyPageMarkBookmarks(db)
+                db.version = 29
+            }
+            Library(targetContext, name, folder).use { library ->
+                check(library.readableDatabase.version == 30 && library.marks(id) == pageMarks)
+                check(!library.toggleBookmark(id, 0, 0, 0))
+                check(library.marks(id) == listOf(pageMarks[0].copy(bookmarked = false), pageMarks[1]))
+            }
+            Library(targetContext, name, folder).use { library ->
+                check(library.marks(id) == listOf(pageMarks[0].copy(bookmarked = false), pageMarks[1]))
+            }
+            sendStatus(1, Bundle().apply { putString("stream", "\nREADER BOOKMARK PASS v29 migration\n") })
+        } finally {
+            targetContext.deleteDatabase(name)
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun sendReaderBookmarkShortcut(activity: Activity, shift: Boolean = false, repeat: Boolean = false) {
+        waitForReaderView(activity, "focused reader for native keyboard event") { activity.takeIf { it.hasWindowFocus() } }
+        val time = SystemClock.uptimeMillis()
+        val modifiers = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+            (if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+        fun event(action: Int, count: Int) = KeyEvent(time, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_D,
+            count, modifiers, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
+        check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_DOWN, 0), true))
+        if (repeat) check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_DOWN, 1), true))
+        check(uiAutomation.injectInputEvent(event(KeyEvent.ACTION_UP, 0), true))
+        waitForIdleSync()
+    }
+
         val name = "Find Continuity QA"
         val otherName = "Find Continuity Other"
         val opening = "The original reading position."
@@ -5150,9 +5277,10 @@ class LibraryTestRunner : Instrumentation() {
                 android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
                 restoreLegacyTextHighlightStyles(db)
                 db.version = 28
+                restoreLegacyPageMarkBookmarks(db)
             }
             Library(targetContext, name, folder).use { library ->
-                check(library.readableDatabase.version == 29 && library.highlightEntries(id) == original &&
+                check(library.readableDatabase.version == 30 && library.highlightEntries(id) == original &&
                     original.flatMap { it.segments }.all { it.style == PdfMarkStyle.AMBER })
             }
             sendStatus(1, Bundle().apply { putString("stream", "\nANNOTATION STYLE PASS migration v28\n") })
@@ -7832,6 +7960,10 @@ class LibraryTestRunner : Instrumentation() {
         val fixture = if (pdfExchangeSource != null) retainedPdf.readBytes() else File(folder, "pdf-search.pdf").readBytes()
         try {
             val exported = Library(targetContext, sourceName, File(folder, sourceName)).use { library ->
+    private fun restoreLegacyPageMarkBookmarks(db: android.database.sqlite.SQLiteDatabase) {
+        restoreLegacyTable(db, "page_marks", mapOf("bookmarked" to "bookmarked INTEGER NOT NULL DEFAULT 1"))
+    }
+
                 val book = library.importBook("pdf-search.pdf", fixture.inputStream())
                 val snapshot = JSONObject(ReadingExchange.export(library).bytes.toString(Charsets.UTF_8))
                 val rows = snapshot.getJSONArray("annotations")
@@ -7865,6 +7997,7 @@ class LibraryTestRunner : Instrumentation() {
             }
             if (keepExchangeFixture) {
                 retainedPdf.writeBytes(fixture)
+                restoreLegacyPageMarkBookmarks(db)
                 File(targetContext.cacheDir, "pdf-highlight-android-export.json").writeBytes(exported.bytes)
             }
             val packages = if (verifyPdfExchangeStyles) {
@@ -8232,6 +8365,7 @@ class LibraryTestRunner : Instrumentation() {
             NativeDocument.open(library.file(book)).use { document ->
                 check(document.pageCount == 2)
                 check(document.text(0)?.contains("The Lighthouse") == true)
+            restoreLegacyPageMarkBookmarks(db)
                 check(document.text(1)?.contains("The Tide Ledger") == true)
                 check(document.sectionAt(0)?.title?.contains("The Lighthouse") == true)
                 check(document.sectionAt(1)?.title?.contains("The Tide Ledger") == true)
@@ -9804,7 +9938,7 @@ class LibraryTestRunner : Instrumentation() {
             check(localPosition.page == 2 && localPosition.sourceOffset == null)
             check(library.marks(book.id) == listOf(
                 PageMark(1, "Local page note", slot = 3),
-                PageMark(1, "Incoming note 1", sourceOffset = quoteOffset, slot = 4)
+                PageMark(1, "Incoming note 1", sourceOffset = quoteOffset, slot = 4, bookmarked = false)
             ))
             val legacyExport = ReadingExchange.export(library)
             check(legacyExport.omitted == existingOmissions)
@@ -9835,7 +9969,7 @@ class LibraryTestRunner : Instrumentation() {
             repeat(2) { library.applyExchange(epubPlan.changes) }
             check(library.marks(bookWithChapters.id) == listOf(
                 PageMark(chapterStart, "Local chapter start"),
-                PageMark(chapterStart, "Incoming EPUB note 1", sourceOffset = marker, slot = 1)
+                PageMark(chapterStart, "Incoming EPUB note 1", sourceOffset = marker, slot = 1, bookmarked = false)
             ))
             val epubExport = ReadingExchange.export(library)
             val epubRoundTrip = ReadingExchange.prepare(epubExport.bytes.inputStream(), library)
@@ -10148,6 +10282,7 @@ class LibraryTestRunner : Instrumentation() {
         check(ReaderLayout.CONTINUOUS.turn(3, 5, forward = true) == 4)
 
         val viewport = FixedReaderViewport(2f, mapOf(2 to android.graphics.PointF(.25f, .75f)), .5f)
+                restoreLegacyPageMarkBookmarks(db)
         val bounds = listOf(android.graphics.RectF(.125f, .25f, .5f, .625f))
         val origin = ReaderOrigin(2, 17, AndroidPdfSearch.Hit(2, bounds, "match", 1), viewport, .5f,
             continuousOffset = 164, continuousWidth = 720, continuousTypography = "serif|21",
@@ -10201,6 +10336,7 @@ class LibraryTestRunner : Instrumentation() {
         check(horizontalPageTurn(200f, 10f, 55f, rightToLeft = false) == false)
         check(horizontalPageTurn(-200f, 10f, 55f, rightToLeft = true) == false)
         check(horizontalPageTurn(200f, 10f, 55f, rightToLeft = true) == true)
+                restoreLegacyPageMarkBookmarks(db)
         check(horizontalPageTurn(200f, 150f, 55f, rightToLeft = false) == null)
         check(horizontalPageTurn(45f, 0f, 55f, rightToLeft = false) == null)
     }

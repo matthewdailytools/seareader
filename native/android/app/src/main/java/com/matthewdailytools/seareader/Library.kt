@@ -114,7 +114,8 @@ internal fun NativeDocument.textHighlightSegments(start: Int, end: Int): List<Te
     return if (cursor == end) segments else emptyList()
 }
 
-data class PageMark(val page: Int, val note: String, val sourceOffset: Int? = null, val slot: Int = 0)
+data class PageMark(val page: Int, val note: String, val sourceOffset: Int? = null, val slot: Int = 0,
+                    val bookmarked: Boolean = true)
 
 internal class CollectionNameFailure(val messageResource: Int) : IllegalArgumentException()
 
@@ -209,7 +210,7 @@ class Library(
     context: Context,
     name: String = "library.db",
     private val files: File = File(context.filesDir, "books")
-) : SQLiteOpenHelper(context, name, null, 29), java.io.Closeable {
+) : SQLiteOpenHelper(context, name, null, 30), java.io.Closeable {
     init { files.mkdirs() }
 
 
@@ -226,6 +227,7 @@ class Library(
             )"""
         )
         createMarks(db, includeOffsets = true, includeSlots = true)
+        addPageMarkBookmark(db)
         createHighlights(db)
         createHighlightSegments(db)
         addHighlightNotes(db)
@@ -247,6 +249,10 @@ class Library(
                 PRIMARY KEY(book_id, page${if (includeSlots) ", slot" else ""})
             )"""
         )
+    }
+
+    private fun addPageMarkBookmark(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE page_marks ADD COLUMN bookmarked INTEGER NOT NULL DEFAULT 1")
     }
 
     private fun createHighlights(db: SQLiteDatabase) {
@@ -430,6 +436,7 @@ class Library(
         if (oldVersion < 27) db.execSQL("ALTER TABLE books ADD COLUMN author_edited INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 28) db.execSQL("ALTER TABLE books ADD COLUMN reading_layout_override TEXT")
         if (oldVersion < 29) addHighlightStyles(db)
+        if (oldVersion < 30) addPageMarkBookmark(db)
     }
 
     private val coverDirectory get() = File(files, "thumbnails")
@@ -804,15 +811,76 @@ class Library(
             "book_id = ? AND group_id = ?$filter", arrayOf(id, group))
     }
 
-    fun marks(id: String): List<PageMark> = readableDatabase.rawQuery(
-        "SELECT page,note,source_offset,slot FROM page_marks WHERE book_id = ? ORDER BY page,slot", arrayOf(id)
+    fun marks(id: String): List<PageMark> = readMarks(readableDatabase, "book_id = ?", arrayOf(id))
+
+    private fun readMarks(db: SQLiteDatabase, where: String, args: Array<String>): List<PageMark> = db.rawQuery(
+        "SELECT page,note,source_offset,slot,bookmarked FROM page_marks WHERE $where ORDER BY page,slot", args
     ).use { rows ->
-        buildList { while (rows.moveToNext()) add(PageMark(rows.getInt(0), rows.getString(1), if (rows.isNull(2)) null else rows.getInt(2), rows.getInt(3))) }
+        buildList {
+            while (rows.moveToNext()) add(PageMark(rows.getInt(0), rows.getString(1),
+                if (rows.isNull(2)) null else rows.getInt(2), rows.getInt(3), rows.getInt(4) != 0))
+        }
     }
 
-    fun saveMark(id: String, page: Int, note: String, sourceOffset: Int? = null, slot: Int = 0) {
-        insertMark(writableDatabase, id, PageMark(page, note, sourceOffset, slot), SQLiteDatabase.CONFLICT_REPLACE)
+    fun saveMark(id: String, page: Int, note: String, sourceOffset: Int? = null, slot: Int = 0, bookmarked: Boolean = true) {
+        insertMark(writableDatabase, id, PageMark(page, note, sourceOffset, slot, bookmarked), SQLiteDatabase.CONFLICT_REPLACE)
     }
+
+    fun bookmarkAt(id: String, page: Int, offset: Int?, pageStart: Int?): Boolean =
+        pageMarks(readableDatabase, id, page).any { it.bookmarked && sameMarkOffset(it, offset, pageStart) }
+
+    fun toggleBookmark(id: String, page: Int, offset: Int?, pageStart: Int?): Boolean {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val marks = pageMarks(db, id, page)
+            val existing = marks.filter { sameMarkOffset(it, offset, pageStart) }
+            val marked = existing.firstOrNull(PageMark::bookmarked)
+            val added = marked == null
+            if (marked != null) {
+                removeBookmark(db, id, marked)
+            } else {
+                val target = existing.firstOrNull()
+                if (target != null) {
+                    db.update("page_marks", ContentValues().apply { put("bookmarked", true) },
+                        "book_id = ? AND page = ? AND slot = ?", markKey(id, target))
+                } else {
+                    val slot = (marks.maxOfOrNull(PageMark::slot) ?: -1) + 1
+                    insertMark(db, id, PageMark(page, "", offset, slot), SQLiteDatabase.CONFLICT_ABORT)
+                }
+            }
+            db.setTransactionSuccessful()
+            return added
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun removeBookmark(id: String, mark: PageMark) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            removeBookmark(db, id, mark)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun removeBookmark(db: SQLiteDatabase, id: String, mark: PageMark) {
+        val where = "book_id = ? AND page = ? AND slot = ?"
+        val args = markKey(id, mark)
+        val removed = db.delete("page_marks", "$where AND note = ''", args)
+        if (removed == 0) db.update("page_marks", ContentValues().apply { put("bookmarked", false) }, where, args)
+    }
+
+    private fun pageMarks(db: SQLiteDatabase, id: String, page: Int) =
+        readMarks(db, "book_id = ? AND page = ?", arrayOf(id, page.toString()))
+
+    private fun sameMarkOffset(mark: PageMark, offset: Int?, pageStart: Int?) =
+        (mark.sourceOffset ?: pageStart) == (offset ?: pageStart)
+
+    private fun markKey(id: String, mark: PageMark) = arrayOf(id, mark.page.toString(), mark.slot.toString())
 
     private fun insertMark(db: SQLiteDatabase, id: String, mark: PageMark, conflict: Int) {
         db.insertWithOnConflict("page_marks", null, ContentValues().apply {
@@ -821,6 +889,7 @@ class Library(
             put("note", mark.note)
             put("source_offset", mark.sourceOffset)
             put("slot", mark.slot)
+            put("bookmarked", mark.bookmarked)
         }, conflict).also { if (conflict != SQLiteDatabase.CONFLICT_IGNORE) check(it != -1L) }
     }
 
@@ -1220,11 +1289,16 @@ class Library(
                         }
                         if (exact >= 0) {
                             val local = pageMarks[exact]
-                            if (local.note.isEmpty() && mark.note.isNotEmpty()) {
-                                db.update("page_marks", ContentValues().apply { put("note", mark.note) },
+                            val combined = local.copy(note = local.note.ifEmpty { mark.note },
+                                bookmarked = local.bookmarked || mark.bookmarked)
+                            if (local != combined) {
+                                db.update("page_marks", ContentValues().apply {
+                                    put("note", combined.note)
+                                    put("bookmarked", combined.bookmarked)
+                                },
                                     "book_id = ? AND page = ? AND slot = ?",
-                                    arrayOf(change.id, local.page.toString(), local.slot.toString()))
-                                pageMarks[exact] = local.copy(note = mark.note)
+                                    markKey(change.id, local))
+                                pageMarks[exact] = combined
                             }
                             continue
                         }

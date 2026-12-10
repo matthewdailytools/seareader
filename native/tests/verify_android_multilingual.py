@@ -1631,7 +1631,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    cold_failure_evidence=None, pending_reader_back_only=False, catalog_refresh_position_only=False,
                    catalog_return_focus_only=False,
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
-                   reader_find_continuity_only=False, selected_text_find_only=False, selection_copy_with_source_only=False,
+                   reader_find_continuity_only=False, reader_bookmark_controls_only=False,
+                   selected_text_find_only=False, selection_copy_with_source_only=False,
                    ocr_find_invalidation_only=False,
                    reflowable_note_retry_only=False,
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
@@ -1656,7 +1657,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
         try:
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
-            if system_split_assets is not None and key == "tablet35":
+            if ((system_split_assets is not None and key == "tablet35") or
+                    (reader_bookmark_controls_only and version == "android-35")):
                 # Controller crashes can steal Files and Launcher focus on this headless image.
                 # Stop the guest from restarting the controller for background scans during this run.
                 ui = AndroidUI(adb)
@@ -1688,6 +1690,12 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 instrument(adb, "-e", "multilingual_reader_mode", "reader-find-continuity")
                 return
             if selected_text_find_only:
+            if reader_bookmark_controls_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "reader-bookmark-controls")
+                completed = set(re.findall(r"^READER BOOKMARK PASS (\S+) ", output, re.MULTILINE))
+                if completed != {"TXT", "EPUB", "PDF", "v29"}:
+                    raise RuntimeError(f"{key} did not verify bookmarks in all three reader formats and v29 migration")
+                return
                 output = instrument(adb, "-e", "multilingual_reader_mode", "selected-text-find")
                 completed = set(re.findall(r"^SELECTED TEXT FIND PASS (\S+) ", output, re.MULTILINE))
                 if completed != {"TXT", "EPUB", "VERTICAL", "PDF"}:
@@ -2108,6 +2116,8 @@ def main():
                        help="Verify clearing or replacing saved OCR invalidates cached results without losing the query")
     modes.add_argument("--reflowable-note-retry-only", action="store_true",
                        help="Verify a rejected TXT or EPUB annotation note save keeps its draft for retry")
+    modes.add_argument("--reader-bookmark-controls-only", action="store_true",
+                       help="Verify keyboard and touch bookmarks keep reading positions and page notes")
     modes.add_argument("--reflowable-annotation-styles-only", action="store_true",
                        help="Verify reflowable annotation styles, v28 migration, export, and cold reader reopening")
     modes.add_argument("--selected-text-note-only", action="store_true",
@@ -2197,6 +2207,7 @@ def main():
                 study_assets = android / "app/src/androidTest/assets"
         if args.flow_defaults_only or args.native_only:
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
+                or args.reader_bookmark_controls_only
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
         ui_only = (args.system_split_only or args.catalog_download_formats_only or args.large_text_only or args.shelf_layout_only
                    or args.shelf_favorite_viewport_only or (args.cold_only and args.upgrade_from is None))
@@ -2282,6 +2293,7 @@ def main():
                            direct_selection_note_only=args.direct_selection_note_only,
                            vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 
+                           reader_bookmark_controls_only=args.reader_bookmark_controls_only,
 
 if __name__ == "__main__":
     if not os.environ.get("SEAREADER_SCRATCH"):
