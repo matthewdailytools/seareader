@@ -400,6 +400,8 @@
     <string name="annotation_filename">Annotations</string>
     <string name="annotation_excerpt">Excerpt</string>
     <string name="annotation_note">Note</string>
+    <string name="pdf_open_note">Open PDF note: %1$s</string>
+    <string name="pdf_open_highlight">Open PDF highlight: %1$s</string>
     <string name="annotation_author">Author: %1$s</string>
     <string name="annotation_export_page">Page %1$s</string>
     <string name="annotation_all">All Annotations</string>

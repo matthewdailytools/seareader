@@ -1728,6 +1728,13 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                         raise RuntimeError(f"{key} did not verify the {phase} PDF note and its physical page")
                     if phase == "live" and "PDF SELECTION NOTE PASS legacy four styles" not in output:
                         raise RuntimeError(f"{key} did not verify legacy PDF styles")
+                    expected_inline = (("text, margin badge, accessibility action and blank page edges",)
+                                       if phase == "live" else
+                                       ("cold reopen", "zoomed and panned viewport, virtual accessibility focus and Back",
+                                        "continuous scroll position",
+                                        "actual facing spread"))
+                    if any(f"PDF INLINE NOTE PASS {check}" not in output for check in expected_inline):
+                        raise RuntimeError(f"{key} did not verify opening the saved PDF note from the original {phase} reader")
                     pid = re.search(r"^PDF SELECTION NOTE PID (\d+)$", output, re.MULTILINE)
                     if pid is None:
                         raise RuntimeError(f"{key} did not report its {phase} PDF note reader process")

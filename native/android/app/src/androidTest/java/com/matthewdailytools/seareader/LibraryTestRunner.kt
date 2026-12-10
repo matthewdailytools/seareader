@@ -41,6 +41,7 @@ import android.view.InputDevice
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
@@ -3480,7 +3481,8 @@ class LibraryTestRunner : Instrumentation() {
         return "$side edge tap at ($x, $y)$state"
     }
 
-    private fun verifyReaderToolsCenterTap(activity: Activity, name: String, verifyOpening: () -> Unit) {
+    private fun verifyReaderToolsCenterTap(activity: Activity, name: String, expectedPage: Int = 1,
+                                           verifyOpening: () -> Unit) {
         val bodyField = MainActivity::class.java.getDeclaredField("readerBody").apply { isAccessible = true }
         val toolbarID = MainActivity::class.java.getDeclaredField("TOOLS_ID").apply { isAccessible = true }.getInt(null)
         val bounds = Rect()
@@ -3494,7 +3496,7 @@ class LibraryTestRunner : Instrumentation() {
             check(body.getGlobalVisibleRect(bounds))
             check(activity.findViewById<View>(toolbarID).visibility == View.GONE)
         }
-        val initial = multilingualFolio(activity, 1)
+        val initial = multilingualFolio(activity, expectedPage)
         for (visible in listOf(true, false, true, false)) {
             // Keep these separate taps; a double tap may select a word.
             SystemClock.sleep(android.view.ViewConfiguration.getDoubleTapTimeout().toLong() + 100)
@@ -3516,7 +3518,7 @@ class LibraryTestRunner : Instrumentation() {
             val current = Rect()
             runOnMainSync { check((bodyField.get(activity) as View).getGlobalVisibleRect(current)) }
             check(current == bounds) { "$name body moved from $bounds to $current" }
-            check(multilingualFolio(activity, 1) == initial)
+            check(multilingualFolio(activity, expectedPage) == initial)
             verifyOpening()
         }
         sendStatus(1, Bundle().apply { putString("stream", "\nTOOLS GEOMETRY PASS $name $bounds\n") })
@@ -3934,8 +3936,18 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun longPressFixedReaderText(activity: Activity, page: Int, point: PointF) {
+        val (x, y) = fixedReaderScreenPoint(activity, page, point)
+        val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 800")
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+    }
+
+    private fun fixedReaderScreenPoint(activity: Activity, page: Int, point: PointF): Pair<Int, Int> {
         val leaf = waitForReaderView(activity, "fixed PDF leaf ready for selection") { view ->
-            (view as? FixedPageView)?.takeIf { activity.hasWindowFocus() && it.originalPage == page && it.width > 0 }
+            (view as? FixedPageView)?.takeIf {
+                val keyboardHidden = Build.VERSION.SDK_INT < 30 ||
+                    it.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) != true
+                activity.hasWindowFocus() && it.originalPage == page && it.width > 0 && keyboardHidden
+            }
         }
         val coordinate = FloatArray(2)
         runOnMainSync {
@@ -3947,10 +3959,48 @@ class LibraryTestRunner : Instrumentation() {
             coordinate[0] += origin[0]
             coordinate[1] += origin[1]
         }
-        val x = coordinate[0].toInt()
-        val y = coordinate[1].toInt()
-        val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 800")
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+        return coordinate[0].toInt() to coordinate[1].toInt()
+    }
+
+    private fun tapFixedReaderText(activity: Activity, page: Int, point: PointF) {
+        val (x, y) = fixedReaderScreenPoint(activity, page, point)
+        tapPdfScreenPoint(x, y)
+    }
+
+    private fun tapPdfScreenPoint(x: Int, y: Int) {
+        val tap = uiAutomation.executeShellCommand("input touchscreen tap $x $y")
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(tap).use { check(it.bufferedReader().readText().isBlank()) }
+    }
+
+    private fun pdfNoteButton(activity: Activity, quote: String): AccessibilityNodeInfo {
+        val description = activity.getString(R.string.pdf_open_note, quote)
+        return waitForAccessibilityNode(description) { node ->
+            node.isVisibleToUser && node.isClickable && node.className == "android.widget.Button" &&
+                node.contentDescription?.toString() == description
+        }
+    }
+
+    private fun clickFocusedPdfNote(activity: Activity, quote: String) {
+        val info = uiAutomation.serviceInfo
+        val oldFlags = info.flags
+        info.flags = oldFlags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
+        uiAutomation.serviceInfo = info
+        try {
+            val accessibility = checkNotNull(activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java))
+            waitForReaderView(activity, "enabled system touch exploration") { view ->
+                view.takeIf { accessibility.isTouchExplorationEnabled }
+            }
+            val button = pdfNoteButton(activity, quote)
+            check(button.isAccessibilityFocused || button.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+            val description = button.contentDescription?.toString()
+            val focused = waitForAccessibilityNode(checkNotNull(description)) { it.isAccessibilityFocused }
+            check(uiAutomation.rootInActiveWindow.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+                ?.contentDescription?.toString() == description)
+            check(focused.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        } finally {
+            info.flags = oldFlags
+            uiAutomation.serviceInfo = info
+        }
     }
 
     private fun verifySelectionCopyWithSource(): String {
@@ -4516,6 +4566,7 @@ class LibraryTestRunner : Instrumentation() {
         val checkpoint = targetContext.getSharedPreferences("pdf_selection_note_qa", Context.MODE_PRIVATE)
         val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
         check(settings.edit().putBoolean(ShelfDisplaySettings.RESUME_KEY, true)
+            .putBoolean("reader_both_edges_advance", false)
             .putString("reader_layout", ReaderLayout.SINGLE.name).commit())
         Library(targetContext).use { library ->
             val book = if (cold) library.books().single { it.id == checkpoint.getString("book", null) } else {
@@ -4524,7 +4575,7 @@ class LibraryTestRunner : Instrumentation() {
                     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 24f }
                     for ((index, line) in listOf("Upper passage on the cover", "Open $quote in this passage").withIndex()) {
                         val page = fixture.startPage(PdfDocument.PageInfo.Builder(612, 792, index + 1).create())
-                        page.canvas.drawText(line, 56f, 120f, paint)
+                        page.canvas.drawText(line, if (index == 1) 214f else 56f, 120f, paint)
                         fixture.finishPage(page)
                     }
                     ByteArrayOutputStream().also(fixture::writeTo).toByteArray()
@@ -4534,7 +4585,7 @@ class LibraryTestRunner : Instrumentation() {
                     check(checkpoint.edit().putString("book", it.id).commit())
                 }
             }
-            val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+            var activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             try {
                 val (physicalPage, target, bounds) = NativeDocument.open(library.file(book), book).use { doc ->
@@ -4593,6 +4644,27 @@ class LibraryTestRunner : Instrumentation() {
                     while (row != null && !row.isClickable) row = row.parent
                     check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
                 }
+                fun inlineDetails(expected: String) {
+                    waitForAccessibilityNode(expected) {
+                        it.isVisibleToUser && it.text?.toString()?.contains(expected) == true
+                    }
+                }
+                fun openInlineText(expected: String) {
+                    tapFixedReaderText(activity, physicalPage, target)
+                    inlineDetails(expected)
+                }
+                val toolbar = MainActivity::class.java.getDeclaredField("TOOLS_ID").apply { isAccessible = true }.getInt(null)
+                fun toolsVisible(): Boolean {
+                    repeat(100) {
+                        var visible: Boolean? = null
+                        runOnMainSync {
+                            if (activity.hasWindowFocus()) visible = activity.findViewById<View>(toolbar)?.isShown
+                        }
+                        visible?.let { return it }
+                        SystemClock.sleep(100)
+                    }
+                    error("PDF toolbar did not attach to the active reader")
+                }
                 if (!cold) {
                     multilingualFolio(activity, 1)
                     clickMultilingualControl(activity, R.string.next_page)
@@ -4631,6 +4703,31 @@ class LibraryTestRunner : Instrumentation() {
                     check(pdfRegionPixels(activity, physicalPage, bounds.first()).contentEquals(baseline)) {
                         "Adding the PDF note painted the selected region"
                     }
+                    val originalTools = toolsVisible()
+                    openInlineText(note)
+                    click(R.string.close)
+                    check(toolsVisible() == originalTools) { "Tapping annotated text unexpectedly toggled reader tools" }
+                    val button = pdfNoteButton(activity, quote)
+                    val boundsOnScreen = Rect().also(button::getBoundsInScreen)
+                    check(boundsOnScreen.width() > 0 && boundsOnScreen.height() > 0)
+                    tapPdfScreenPoint(boundsOnScreen.centerX(), boundsOnScreen.centerY())
+                    inlineDetails(note)
+                    click(R.string.close)
+                    check(pdfNoteButton(activity, quote).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    inlineDetails(note)
+                    click(R.string.close)
+                    check(library.books().single { it.id == book.id }.page == physicalPage)
+                    tapMultilingualPageEdge(activity, left = true, vertical = false)
+                    multilingualFolio(activity, 1)
+                    tapMultilingualPageEdge(activity, left = false, vertical = false)
+                    multilingualFolio(activity, physicalPage + 1)
+                    if (toolsVisible()) clickMultilingualControl(activity, R.string.reading_tools)
+                    verifyReaderToolsCenterTap(activity, "PDF note blank center", physicalPage + 1) {
+                        selectionRecord(note, noteOnly = true, color = PdfMarkStyle.AMBER)
+                    }
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nPDF INLINE NOTE PASS text, margin badge, accessibility action and blank page edges\n")
+                    })
 
                     openDraft()
                     field(note)
@@ -4674,6 +4771,8 @@ class LibraryTestRunner : Instrumentation() {
                     multilingualFolio(activity, physicalPage + 1)
                     val plain = pdfRegionPixels(activity, physicalPage, bounds.first())
                     check(plain.contentHashCode() == checkpoint.getInt("unpainted", 0)) { "PDF note-only paint changed after cold reopen" }
+                    openInlineText(revised)
+                    click(R.string.close)
                     clickMultilingualControl(activity, R.string.previous_page)
                     multilingualFolio(activity, 1)
                     clickMultilingualControl(activity, R.string.reading_tools)
@@ -4687,10 +4786,74 @@ class LibraryTestRunner : Instrumentation() {
                     multilingualFolio(activity, 1)
                     clickMultilingualControl(activity, R.string.next_page)
                     multilingualFolio(activity, physicalPage + 1)
+                    sendStatus(1, Bundle().apply { putString("stream", "\nPDF INLINE NOTE PASS cold reopen\n") })
                 }
                 val mark = selectionRecord(revised, noteOnly = true, color = PdfMarkStyle.AMBER)
                 check(library.books().single { it.id == book.id }.page == physicalPage)
                 verifyPdfNoteExchange(library, book, mark)
+                if (cold) {
+                    fun showTools() {
+                        if (!toolsVisible()) clickMultilingualControl(activity, R.string.reading_tools)
+                    }
+                    fun center(): PointF = waitForReaderView(activity, "original PDF viewport") { view ->
+                        (view as? FixedPageView)?.takeIf { activity.hasWindowFocus() && it.originalPage == physicalPage }
+                            ?.captureCenter()
+                    }
+                    showTools()
+                    applyAccessibleReaderZoom(activity)
+                    panAccessibleOriginalPage(activity.getString(R.string.physical_page, physicalPage + 1),
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP)
+                    val zoomed = center()
+                    openInlineText(revised)
+                    click(R.string.close)
+                    val afterDetails = center()
+                    check(kotlin.math.abs(afterDetails.x - zoomed.x) < .01f &&
+                        kotlin.math.abs(afterDetails.y - zoomed.y) < .01f) { "PDF note moved the zoomed viewport" }
+                    clickFocusedPdfNote(activity, quote)
+                    inlineDetails(revised)
+                    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    val afterBack = center()
+                    check(kotlin.math.abs(afterBack.x - zoomed.x) < .01f &&
+                        kotlin.math.abs(afterBack.y - zoomed.y) < .01f) { "System Back moved the zoomed viewport" }
+                    clickAccessibilityNode(activity.getString(R.string.zoom_value, "230%"))
+                    clickAccessibilityNode(activity.getString(R.string.fit_page))
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nPDF INLINE NOTE PASS zoomed and panned viewport, virtual accessibility focus and Back\n")
+                    })
+
+                    fun chooseLayout(option: Int) {
+                        showTools()
+                        clickMultilingualControl(activity, R.string.layout)
+                        clickAccessibilityNode(activity.getString(R.string.reading_layout))
+                        chooseVisibleReaderOption(activity.getString(option))
+                    }
+                    chooseLayout(R.string.continuous)
+                    val list = waitForReaderView(activity, "actual continuous PDF list") { it as? ListView }
+                    fun offset() = waitForReaderView(activity, "original continuous PDF item offset") { view ->
+                        if (view !== list || !activity.hasWindowFocus()) return@waitForReaderView null
+                        val item = list.getChildAt(0) as? FixedPageView ?: return@waitForReaderView null
+                        (list.firstVisiblePosition to item.top).takeIf { item.originalPage == physicalPage }
+                    }
+                    val continuous = offset()
+                    openInlineText(revised)
+                    click(R.string.close)
+                    check(offset() == continuous)
+                    sendStatus(1, Bundle().apply { putString("stream", "\nPDF INLINE NOTE PASS continuous scroll position\n") })
+
+                    if (activity.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
+                        activity = rotateReader(activity, landscape = true)
+                    }
+                    chooseLayout(R.string.two_pages)
+                    waitForReaderView(activity, "two simultaneous original PDF leaves") { view ->
+                        val spread = view as? LinearLayout ?: return@waitForReaderView null
+                        spread.takeIf { it.childCount == 2 && (0..1).all { side -> it.getChildAt(side) is FixedPageView } }
+                    }
+                    val spreadPage = library.books().single { it.id == book.id }.page
+                    openInlineText(revised)
+                    click(R.string.close)
+                    check(library.books().single { it.id == book.id }.page == spreadPage)
+                    sendStatus(1, Bundle().apply { putString("stream", "\nPDF INLINE NOTE PASS actual facing spread\n") })
+                }
                 val phase = if (cold) "cold" else "live"
                 sendStatus(1, Bundle().apply { putString("stream", "\nPDF SELECTION NOTE PASS $phase physicalPage=2 region=$bounds\n") })
             } finally {

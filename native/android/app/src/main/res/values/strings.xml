@@ -402,6 +402,8 @@
     <string name="annotation_filename">阅读标注</string>
     <string name="annotation_excerpt">摘录</string>
     <string name="annotation_note">笔记</string>
+    <string name="pdf_open_note">打开 PDF 笔记：%1$s</string>
+    <string name="pdf_open_highlight">打开 PDF 高亮：%1$s</string>
     <string name="annotation_author">作者：%1$s</string>
     <string name="annotation_export_page">第 %1$s 页</string>
     <string name="annotation_all">全部标注</string>

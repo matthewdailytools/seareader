@@ -7,11 +7,15 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
+import android.graphics.Rect
 import android.graphics.Matrix
 import android.view.GestureDetector
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.widget.ImageView
+import androidx.core.view.ViewCompat
+import androidx.customview.widget.ExploreByTouchHelper
 import kotlin.math.roundToInt
 
 @SuppressLint("AppCompatCustomView")
@@ -26,12 +30,25 @@ internal class FixedPageView(
 ) : ImageView(context) {
     var onSelectText: ((PointF, PointF) -> Unit)? = null
     private var selectionStart: PointF? = null
+    private var annotations: PdfAnnotationOverlay? = null
     private val selectionGesture = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(event: MotionEvent) = true
+        private var pressedAnnotation = ExploreByTouchHelper.INVALID_ID
+
+        override fun onDown(event: MotionEvent): Boolean {
+            pressedAnnotation = annotations?.hit(event.x, event.y) ?: ExploreByTouchHelper.INVALID_ID
+            return true
+        }
 
         override fun onLongPress(event: MotionEvent) {
+            pressedAnnotation = ExploreByTouchHelper.INVALID_ID
             selectionStart = pagePoint(event.x, event.y, clamp = false) ?: return
             parent.requestDisallowInterceptTouchEvent(true)
+        }
+
+        override fun onSingleTapUp(event: MotionEvent): Boolean {
+            val overlay = annotations ?: return false
+            return pressedAnnotation != ExploreByTouchHelper.INVALID_ID &&
+                pressedAnnotation == overlay.hit(event.x, event.y) && overlay.open(pressedAnnotation)
         }
     })
 
@@ -39,6 +56,8 @@ internal class FixedPageView(
     var highlights: List<PdfHighlight> = emptyList()
         set(value) {
             field = value
+            annotations?.setMarks(value)
+            annotations?.updateGeometry(transform, bitmap.width, bitmap.height)
             invalidate()
         }
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -58,6 +77,14 @@ internal class FixedPageView(
     private var hadMultiplePointers = false
     private var requestedWidth = image.width
     private var renderedWidth = image.width
+    private val panAccessibility = FixedPagePanAccessibility(
+        position = { FixedPagePanAccessibility.Position(panX, panY, panLimitX, panLimitY) },
+        move = { dx, dy ->
+            panX += dx
+            panY += dy
+            updateTransform()
+        },
+    )
 
     private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScaleBegin(detector: ScaleGestureDetector) = true
@@ -78,14 +105,32 @@ internal class FixedPageView(
         scaleType = ScaleType.MATRIX
         image.density = Bitmap.DENSITY_NONE
         setImageBitmap(image)
-        accessibilityDelegate = FixedPagePanAccessibility(
-            position = { FixedPagePanAccessibility.Position(panX, panY, panLimitX, panLimitY) },
-            move = { dx, dy ->
-                panX += dx
-                panY += dy
-                updateTransform()
-            },
-        )
+        accessibilityDelegate = panAccessibility
+    }
+
+    fun enableSavedAnnotations(paper: Int, ink: Int, open: (PdfHighlight) -> Boolean) {
+        val overlay = PdfAnnotationOverlay(this, panAccessibility, paper, ink, open)
+        annotations = overlay
+        ViewCompat.setAccessibilityDelegate(this, overlay)
+        overlay.setMarks(highlights)
+        overlay.updateGeometry(transform, bitmap.width, bitmap.height)
+    }
+
+    fun hitsSavedAnnotation(screenX: Float, screenY: Float): Boolean {
+        val overlay = annotations ?: return false
+        val origin = IntArray(2).also(::getLocationOnScreen)
+        return overlay.hit(screenX - origin[0], screenY - origin[1]) != ExploreByTouchHelper.INVALID_ID
+    }
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        annotations?.dispatchHoverEvent(event) == true || super.dispatchHoverEvent(event)
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        annotations?.dispatchKeyEvent(event) == true || super.dispatchKeyEvent(event)
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        annotations?.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
     }
 
     fun showSearchMatch(bounds: List<RectF>, focus: Boolean = true) {
@@ -128,6 +173,7 @@ internal class FixedPageView(
         }
         drawBounds(canvas, searchBounds, searchPaint)
         canvas.restoreToCount(restore)
+        annotations?.draw(canvas)
     }
 
     private fun drawBounds(canvas: Canvas, bounds: List<RectF>, paint: Paint, underline: Boolean = false) {
@@ -204,6 +250,7 @@ internal class FixedPageView(
         transform.setScale(scale, scale)
         transform.postTranslate((width - imageWidth) / 2 + panX, (height - imageHeight) / 2 + panY)
         imageMatrix = transform
+        annotations?.updateGeometry(transform, bitmap.width, bitmap.height)
     }
 
     private fun pagePoint(x: Float, y: Float, clamp: Boolean): PointF? {

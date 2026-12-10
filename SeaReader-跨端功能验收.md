@@ -89,14 +89,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-pdf-inline-note) · [Android 构建与校验](#android-pdf-selection-note)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-pdf-inline-note) · [Android 构建与校验](#android-pdf-inline-note)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cd301b551fa0` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `56d5325271bc` |
-| Android 直接安装候选 | `release/android/52758433e171-bfc30a60d0fc/SeaReader-Android-unsigned.apk` | `52758433e171` |
-| Android 分发候选 | `release/android/52758433e171-bfc30a60d0fc/SeaReader-Android-unsigned.aab` | `bfc30a60d0fc` |
+| Android 直接安装候选 | `release/android/5543b898a514-7a9866a77e8e/SeaReader-Android-unsigned.apk` | `5543b898a514` |
+| Android 分发候选 | `release/android/5543b898a514-7a9866a77e8e/SeaReader-Android-unsigned.aab` | `7a9866a77e8e` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -3746,11 +3746,21 @@ Android 15 Pixel 6 在旧 Release APK `7f3218cca6e3…` 的 PDF 物理第 2 页�
 
 两端通过 Windows v1 无高亮条目的导出、读回、重复导入、五位小数区域坐标及已有四种高亮的兼容检查，也通过旧 v16 数据读取。手机和修订测试初始化后的平板分别完成两次进程实测，生产 APK 哈希一致。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --pdf-selection-note-only`。临时工程、样书和模拟器已清理。
 
-用 `python3 -B native/android/check.py --package-release` 发布与实测逐字节一致的 APK。AAB SHA-256 为 `bfc30a60d0fc03e395a423c5bc446bcd663d36c84a223993ab0709846949de5b`。Release lint、两份归档、SHA-256 清单及 APK 16 KB ZIP 对齐均通过。通用清理又回收一个 202 MiB 的旧候选，当前回退包为 `fe932730e569-db87572c799a`。
+用 `python3 -B native/android/check.py --package-release` 发布与实测逐字节一致的 APK。AAB SHA-256 为 `bfc30a60d0fc03e395a423c5bc446bcd663d36c84a223993ab0709846949de5b`。Release lint、两份归档、SHA-256 清单及 APK 16 KB ZIP 对齐均通过。通用清理又回收一个 202 MiB 的旧候选，该轮回退包为 `fe932730e569-db87572c799a`。
+
+<a id="android-pdf-inline-note"></a>
+
+### FMT-03／RD-04 Android 从 PDF 原文打开已保存笔记（2026-12-11）
+
+旧 APK `52758433e171…` 在 Android 15 Pixel 6 的 PDF 物理第 2 页保存 `LanternEntry` 的无高亮笔记。系统单点原选区后，已保存的笔记正文未出现，数据库和原书页位仍有效。修订支持从原选区或页边笔记图标打开原记录，并提供系统可搜索、聚焦和激活的按钮。初版虚拟节点导致系统文本搜索找不到物理页平移操作，修订版同时返回可见物理页与虚拟笔记节点。
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 安装同一 Release APK `5543b898a514386ce7a70cf7ac20444c31dccf70a8d263cd3e90941fd503d765`。两端均实际点原选区、页边图标及空白页缘和中央，冷启动后仍可打开同一笔记。系统文本搜索仍能找到 `Page 2` 并执行原生平移。两端均在 230% 的缩放、平移后实际点按原文并用系统返回关闭，验证视口不变。用系统触摸探索设置验证笔记节点获得无障碍焦点后可由窗口再次读取并激活。连续滚动保持位置，旋转后的实际双页可从右叶原处打开。无高亮笔记保留原文字形像素，原有四种 PDF 样式与 Windows v1 往返通过。四次仪器运行均为 −1，`python3 -B native/tests/verify_android_multilingual.py --device both --pdf-selection-note-only` 整轮退出 0。
+
+正式候选目录的未签名 APK 与两台模拟器的实测源 APK 逐字节一致，AAB SHA-256 为 `7a9866a77e8e3b3d51c1e6fccfb0ae8d61adc8f8d3b658474f8e48e39f8f18a2`。Release lint、SHA-256 清单、两归档及 APK 16 KB ZIP 对齐通过。保存前一份已校验的 `52758433e171-bfc30a60d0fc` 作为回退候选，定向清除中间候选 `54f544ed94f4-dee4597072c5`，回收 201.6 MiB。模拟器、临时签名、构建及样书随运行清理。
 
 <a id="android-current-candidate-multilingual-20261211"></a>
 
-### FMT-01／FMT-02 Android 当前发布 APK 的十二份样书复验（2026-12-11）
+### FMT-01／FMT-02 Android 发布 APK 的十二份样书复验（2026-12-11）
 
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 均安装 `52758433e171…` 发布 APK 的测试签名版本，各通过六语种 TXT／EPUB **12／12**。两端都核对旧编码原文、五项短样本和手动选码检查、繁体 Big5 换码往返保留 UTF-16 偏移 1712。日文竖排核对注音、直排数字、页缘与系统键翻页。阿拉伯文两种格式核对 RTL 与拉丁混排、本地数字跳页、搜索和旋转后的两级原位返回，EPUB 另用系统触摸事件验证反向滑动。平板另通过 RTL 固定版封面、物理页槽、缩略图跳转及旋转位置检查。三次仪器结果码均为 −1，`python3 -B native/tests/verify_android_multilingual.py --device both --apk <当前 APK>` 以 0 退出。临时签名、构建、样书及模拟器随运行清理。
 

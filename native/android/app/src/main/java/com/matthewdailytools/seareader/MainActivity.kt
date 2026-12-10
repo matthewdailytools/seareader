@@ -249,7 +249,7 @@ class MainActivity : Activity() {
     private var readerSwipe: ReaderSwipe? = null
     private val readerFontPinch by lazy { ReaderFontPinch(this) }
     private var readerFontRevision = 0
-    private var inlineLinkActivated = false
+    private var inlineReaderActionActivated = false
     private class ReaderOpenRequest(val bookId: String?) {
         @Volatile var cancelled = false
     }
@@ -989,13 +989,14 @@ class MainActivity : Activity() {
         val authoredFlow = epub?.let { effectiveEpubFlow(it, page) }
         val paging = readerLayout != ReaderLayout.CONTINUOUS || authoredFlow == EpubReadingFlow.SCROLLED_DOCUMENT
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            inlineLinkActivated = false
+            inlineReaderActionActivated = false
             val body = readerBody
             val toolbar = findViewById<View>(TOOLS_ID)
             fun readerInteractiveLeaf(view: View): View? {
                 if (!containsTouch(view, event, 0)) return null
                 if (view is VerticalPublicationWebView || view is InlineEpubArtworkButton &&
-                    view.hitsArtwork(event.rawX, event.rawY)) return view
+                    view.hitsArtwork(event.rawX, event.rawY) || view is FixedPageView &&
+                    view.hitsSavedAnnotation(event.rawX, event.rawY)) return view
                 if (view is ViewGroup) {
                     for (index in view.childCount - 1 downTo 0) {
                         readerInteractiveLeaf(view.getChildAt(index))?.let { return it }
@@ -1014,7 +1015,7 @@ class MainActivity : Activity() {
                 val rightToLeft = pageTurnIsRightToLeft(doc)
                 val canPanLeft = leaf?.canPanColumns(-1) == true
                 val canPanRight = leaf?.canPanColumns(1) == true
-                val edge = if (paging && touchedLeaf !is InlineEpubArtworkButton &&
+                val edge = if (paging && touchedLeaf !is InlineEpubArtworkButton && touchedLeaf !is FixedPageView &&
                     (leaf == null || !canPanLeft && !canPanRight && leaf.allowsEdgeTap)) {
                     pageEdgeTurn(localX, body.width.toFloat(), dp(24).toFloat(),
                         rightToLeft, preferences.getBoolean("reader_both_edges_advance", false))
@@ -1069,7 +1070,7 @@ class MainActivity : Activity() {
                         val tappedPage = page
                         super.dispatchTouchEvent(event)
                         leaf.afterUnlinkedTap(event.rawX, event.rawY) {
-                            if (document === doc && page == tappedPage && readerLayout == layout && !inlineLinkActivated) {
+                            if (document === doc && page == tappedPage && readerLayout == layout && !inlineReaderActionActivated) {
                                 performReaderTurn(doc, layout, edge)
                             }
                         }
@@ -1090,14 +1091,14 @@ class MainActivity : Activity() {
                 }
                 if (swipe.centerTap && tap) {
                     val handled = super.dispatchTouchEvent(event)
-                    if (document !== doc || inlineLinkActivated) return handled
+                    if (document !== doc || inlineReaderActionActivated) return handled
                     val leaf = swipe.verticalLeaf
                     if (leaf == null) {
                         toggleReadingTools()
                     } else {
                         val tappedPage = page
                         leaf.afterUnlinkedTap(event.rawX, event.rawY) {
-                            if (document === doc && page == tappedPage && !inlineLinkActivated) toggleReadingTools()
+                            if (document === doc && page == tappedPage && !inlineReaderActionActivated) toggleReadingTools()
                         }
                     }
                     return true
@@ -5640,7 +5641,7 @@ class MainActivity : Activity() {
     private fun openReaderIllustration(doc: NativeDocument, resource: String, description: String, source: View) {
         if (document !== doc || !source.isAttachedToWindow || isFinishing || isDestroyed ||
             illustrationDialog != null || coverWorker.isShutdown) return
-        inlineLinkActivated = true
+        inlineReaderActionActivated = true
         val hadFocus = source.hasFocus()
         val dialog = EpubIllustrationDialog(this, description, palette.paper, palette.ink, palette.accent)
         illustrationDialog = dialog
@@ -5926,6 +5927,17 @@ class MainActivity : Activity() {
             val book = current
             val file = doc.pdfSource
             if (book != null && file != null) {
+                enableSavedAnnotations(palette.paper, palette.ink) { saved ->
+                    if (!isAttachedToWindow || document !== doc || current?.id != book.id) {
+                        false
+                    } else {
+                        library.pdfHighlights(book.id, index).firstOrNull { it.bounds == saved.bounds }?.let { mark ->
+                            inlineReaderActionActivated = true
+                            showPdfAnnotationDetails(book, mark, this@readerPage)
+                            true
+                        } ?: false
+                    }
+                }
                 highlights = library.pdfHighlights(book.id, index)
             }
             if (fixedCenter != null) restoreCenter(fixedCenter)
@@ -6043,7 +6055,7 @@ class MainActivity : Activity() {
     }
 
     private fun openInlineLink(link: EpubInlineLink) {
-        inlineLinkActivated = true
+        inlineReaderActionActivated = true
         val note = link.note
         if (note != null) {
             val body = label(note, 17).apply { setTextIsSelectable(true) }
@@ -7050,20 +7062,7 @@ class MainActivity : Activity() {
                     } else null)
             } else {
                 val mark = pdfHighlights[index - marks.size - highlights.size - 1]
-                showAnnotationDetails(book, AnnotationExcerpt(mark.page, 0, mark.quote, mark.note), R.string.annotation_edit,
-                    onJump = { jump(mark.page, hit = AndroidPdfSearch.Hit(mark.page, mark.bounds, mark.quote, 1)) },
-                    onEdit = { editPdfMark(book, mark) },
-                    onDelete = {
-                        library.deletePdfHighlight(book.id, mark)
-                        clearPdfAnnotationHit(mark)
-                        refreshReaderLayout()
-                    },
-                    onClearHighlight = if (!mark.noteOnly) {
-                        {
-                            library.clearPdfHighlight(book.id, mark)
-                            clearPdfAnnotationHit(mark)
-                        }
-                    } else null)
+                showPdfAnnotationDetails(book, mark)
             }
         }
         search.addTextChangedListener(object : TextWatcher {
@@ -7094,10 +7093,11 @@ class MainActivity : Activity() {
         book: Book,
         excerpt: AnnotationExcerpt,
         editLabel: Int,
-        onJump: () -> Unit,
+        onJump: (() -> Unit)?,
         onEdit: () -> Unit,
         onDelete: () -> Unit,
-        onClearHighlight: (() -> Unit)? = null
+        onClearHighlight: (() -> Unit)? = null,
+        onCleared: () -> Unit = { refreshReaderLayout(); showMarks() },
     ) {
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (excerpt.note.isBlank()) R.string.annotation_highlights else R.string.annotation_note)
@@ -7108,7 +7108,7 @@ class MainActivity : Activity() {
                 setPadding(dp(20), dp(8), dp(20), dp(12))
                 val content = listOf(excerpt.quote, excerpt.note).filter(String::isNotBlank).joinToString("\n\n")
                 if (content.isNotEmpty()) addView(label(content, 16), LinearLayout.LayoutParams(-1, -2))
-                addView(button(getString(R.string.annotation_jump)) { dialog.dismiss(); onJump() })
+                if (onJump != null) addView(button(getString(R.string.annotation_jump)) { dialog.dismiss(); onJump() })
                 addView(button(getString(editLabel)) { dialog.dismiss(); onEdit() })
                 addView(annotationShareButton(book, excerpt))
                 if (onClearHighlight != null) addView(button(getString(R.string.annotation_clear_highlight)) {
@@ -7119,13 +7119,44 @@ class MainActivity : Activity() {
                         return@button
                     }
                     dialog.dismiss()
-                    refreshReaderLayout()
-                    showMarks()
+                    onCleared()
                 })
                 addView(button(getString(R.string.annotation_delete)) { dialog.dismiss(); onDelete() })
             })
         })
         dialog.show()
+    }
+
+    private fun showPdfAnnotationDetails(book: Book, mark: PdfHighlight, source: FixedPageView? = null) {
+        fun refresh() {
+            if (source != null && source.isAttachedToWindow && current?.id == book.id) {
+                source.highlights = library.pdfHighlights(book.id, mark.page)
+                source.showSearchMatch(pdfSearchHit?.takeIf { it.page == mark.page }?.bounds.orEmpty(), focus = false)
+            } else {
+                refreshReaderLayout()
+            }
+        }
+        val refreshAfterEdit = {
+            refresh()
+            if (source == null) showMarks()
+        }
+        showAnnotationDetails(book, AnnotationExcerpt(mark.page, 0, mark.quote, mark.note), R.string.annotation_edit,
+            onJump = if (source == null) {
+                { jump(mark.page, hit = AndroidPdfSearch.Hit(mark.page, mark.bounds, mark.quote, 1)) }
+            } else null,
+            onEdit = { editPdfMark(book, mark, onSaved = refreshAfterEdit) },
+            onDelete = {
+                library.deletePdfHighlight(book.id, mark)
+                clearPdfAnnotationHit(mark)
+                refresh()
+            },
+            onClearHighlight = if (!mark.noteOnly) {
+                {
+                    library.clearPdfHighlight(book.id, mark)
+                    clearPdfAnnotationHit(mark)
+                }
+            } else null,
+            onCleared = refreshAfterEdit)
     }
 
     private fun addTextSelectionNote(book: Book, segments: List<TextHighlight>) {
