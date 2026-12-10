@@ -205,6 +205,8 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 在 Release APK `fe932730e5692fd4
 
 从 `3a40fe46` 的源码快照发布带快捷书签和插图查看的 Android 候选。APK 与两台设备的插图专项逐字节一致，AAB SHA-256 为 `db87572c799adfa7bbd18f2bc14f63fa62063864f3fef595d94ecccb83c54b53`。两份归档、SHA-256 清单、Release lint 和 APK 16 KB ZIP 对齐均通过。通用清理回收一个 202 MiB 的旧候选，此轮回退包为 `7f3218cca6e3-3532dd62a1d0`。
 
+同一 APK 复跑已有竖排重排专项，Android 14 平板和 Android 15 手机各通过左右两种翻页方向，核对了两张实际插图、原书标签、宽窄窗口重排、缩略图跳转与原文位置返回。平板复验保持原验收入口；Android 15 首次出现窗口失焦，第二次等待后台分页超时。手机复跑采用验收程序既有的隔离模拟器蓝牙规避措施，并将此专项的冷启动分页等待增至约 30 秒，两种方向均以 −1 完成。产品 APK 哈希一致，临时产物均已清理。
+
 ### Android 固定版 EPUB 的 WebView 缺失处理（2026-12-06）
 
 - **FMT-02／RD-02**。Android 缺少 WebView 时，固定版 EPUB 使用原生正文组件展示页面中可提取的内容，并提示原书版式需要 WebView。仍可按原书页码浏览与前后翻页。原版式缩放和缩略图入口只在 WebView 可用时显示。[模拟器验收](native/android/验收/2026-12-06/fixed-epub-webview.log)

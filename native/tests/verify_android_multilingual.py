@@ -1660,7 +1660,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
             if ((system_split_assets is not None and key == "tablet35") or
-                    ((reader_bookmark_controls_only or pdf_selection_note_only) and version == "android-35")):
+                    ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only)
+                     and version == "android-35")):
                 # Controller crashes can steal Files and Launcher focus on this headless image.
                 # Stop the guest from restarting the controller for background scans during this run.
                 ui = AndroidUI(adb)

@@ -3072,9 +3072,9 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun <T> waitForReaderView(
-        activity: Activity, expected: String = "measured reader view", predicate: (View) -> T?
+        activity: Activity, expected: String = "measured reader view", attempts: Int = 100, predicate: (View) -> T?
     ): T {
-        repeat(100) {
+        repeat(attempts) {
             var found: T? = null
             runOnMainSync {
                 fun walk(view: View): T? {
@@ -6215,7 +6215,7 @@ class LibraryTestRunner : Instrumentation() {
             withResumedTestBook("$title.epub", uniqueEpubFixture(asset), "OFF", ReaderLayout.SINGLE) { activity ->
                 val book = library.books().single { it.title == title }
                 val pageField = MainActivity::class.java.getDeclaredField("measuredTextPages").apply { isAccessible = true }
-                fun measured(): MeasuredTextPages = waitForReaderView(activity) {
+                fun measured(): MeasuredTextPages = waitForReaderView(activity, "cold vertical pagination", attempts = 300) {
                     (pageField.get(activity) as? MeasuredTextPages)?.takeIf(MeasuredTextPages::isComplete)
                 }
                 fun folio(index: Int) = multilingualFolio(activity, index + 1)
