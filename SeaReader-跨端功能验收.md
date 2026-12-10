@@ -3527,6 +3527,8 @@ Windows Server 2025 的原生便携包测试使用同一份含 emoji 的 TXT，�
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器通过 **2／2**。两端重新打开查找后，第 271 条均在可见区域并被无障碍标记为已选。再点第 291 条，连续两次「返回原位」依次读回第 271 条和开篇。两端安装的 Release 可执行文件 SHA-256 均为 `322d5ca3d93f46c4eb7b077bea449885ff584ff64ed0b04585846d31d898cbe7`。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --reader-find-continuity-only` 复跑。专项临时工程、样书和模拟器已清理。
 
+同一 Release 可执行文件在两种设备各通过原文查找 **3／3**。日文竖排 EPUB 和阿拉伯文 RTL TXT／EPUB 均实测原文命中、旋转后可见的命中标记，以及依次返回命中处和开篇。两份阿拉伯文样书均通过本地数字页码跳转。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --search-only` 复跑。两台隔离模拟器及本轮产物已清理。
+
 <a id="android-direct-selection-note"></a>
 
 ### RD-04 Android 直接从选区添加笔记（2026-12-10）
