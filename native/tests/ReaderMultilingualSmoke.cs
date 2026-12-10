@@ -388,10 +388,19 @@ internal static partial class ReaderStartupSpreadSmoke
                 ("amber", AnnotationHighlight.Amber, "v1"),
                 ("mint", AnnotationHighlight.Mint, "mint"),
                 ("lavender", AnnotationHighlight.Lavender, "lavender"),
-                ("underline", AnnotationHighlight.Underline, "underline")
+                ("underline", AnnotationHighlight.Underline, "underline"),
+                ("none", AnnotationHighlight.None, "v1")
             })
             {
+                bool noteOnly = style == AnnotationHighlight.None;
                 var path = Path.Combine(directory, $"android-pdf-highlight-{suffix}.json");
+                if (noteOnly)
+                {
+                    var noteFixture = JsonNode.Parse(File.ReadAllText(path))!;
+                    noteFixture["annotations"]!.AsArray().Single()!["highlight"] = wireStyle;
+                    path = Path.Combine(scratch, "from-android-pdf-note.json");
+                    await File.WriteAllTextAsync(path, noteFixture.ToJsonString());
+                }
                 using var fixture = JsonDocument.Parse(File.ReadAllBytes(path));
                 var expected = fixture.RootElement.GetProperty("annotations").EnumerateArray().Single();
                 string position = expected.GetProperty("position").GetString()!;
@@ -426,16 +435,25 @@ internal static partial class ReaderStartupSpreadSmoke
                         $"Windows opens the PDF restored from Android {wireStyle}.");
                     var layer = Read<PdfSelectionLayer>(reader, "ActivePdfSelection");
                     await Wait(() => layer.IsVisible && Read<int>(reader, "pdfPage") == page &&
-                        Read<ImageSource?>(reader, "CurrentPdfImage") != null && rectangles.All(HasAnnotation),
-                        $"Windows draws the Android {wireStyle} annotation in both saved PDF regions.");
+                        Read<ImageSource?>(reader, "CurrentPdfImage") != null && HasAnnotations(), noteOnly
+                        ? "Both PDF note regions are hit-testable and draw only the dotted note indicators."
+                        : $"Windows draws the Android {wireStyle} annotation in both saved PDF regions.");
 
-                    bool HasAnnotation(Rect rectangle)
+                    bool HasAnnotations()
                     {
-                        var view = new Rect(rectangle.X * layer.ActualWidth, rectangle.Y * layer.ActualHeight,
-                            rectangle.Width * layer.ActualWidth, rectangle.Height * layer.ActualHeight);
-                        var center = new Point(view.X + view.Width / 2, view.Y + view.Height / 2);
-                        return Call(layer, "FindSavedMarkAt", center) is AnnotationEntry hit && hit.Id == annotation.Id &&
-                            HasDrawing(VisualTreeHelper.GetDrawing(layer), view);
+                        var views = rectangles.Select(rectangle => new Rect(
+                            rectangle.X * layer.ActualWidth, rectangle.Y * layer.ActualHeight,
+                            rectangle.Width * layer.ActualWidth, rectangle.Height * layer.ActualHeight)).ToArray();
+                        if (views.Any(view => Call(layer, "FindSavedMarkAt",
+                            new Point(view.X + view.Width / 2, view.Y + view.Height / 2)) is not AnnotationEntry hit ||
+                            hit.Id != annotation.Id)) return false;
+
+                        var drawing = VisualTreeHelper.GetDrawing(layer);
+                        if (!noteOnly) return views.All(view => HasDrawing(drawing, view));
+
+                        var ink = VisibleGeometry(drawing).ToArray();
+                        return ink.Length == views.Length * 2 &&
+                            views.All(view => ink.Count(shape => IsPdfNoteIndicator(shape, view)) == 2);
                     }
                 }
                 finally
@@ -452,8 +470,34 @@ internal static partial class ReaderStartupSpreadSmoke
                 foreach (string field in new[] { "bookId", "position", "quotation", "note", "highlight" })
                     Require(row.GetProperty(field).GetString() == expected.GetProperty(field).GetString(),
                         $"Windows re-exports the Android {wireStyle} PDF annotation's {field}.");
-                Console.WriteLine($"PASS Windows draws and re-exports the Android {wireStyle} PDF annotation with both regions.");
-                Console.WriteLine($"WINDOWS_PDF_EXCHANGE_BASE64 {wireStyle} {Convert.ToBase64String(File.ReadAllBytes(output))}");
+                if (noteOnly)
+                    Console.WriteLine("PASS Windows restores and re-exports highlight=none with two hit-testable PDF note indicators.");
+                else
+                {
+                    Console.WriteLine($"PASS Windows draws and re-exports the Android {wireStyle} PDF annotation with both regions.");
+                    Console.WriteLine($"WINDOWS_PDF_EXCHANGE_BASE64 {wireStyle} {Convert.ToBase64String(File.ReadAllBytes(output))}");
+                }
+            }
+
+            static IEnumerable<GeometryDrawing> VisibleGeometry(Drawing? drawing)
+            {
+                if (drawing is DrawingGroup group)
+                    return group.Children.SelectMany(VisibleGeometry);
+                if (drawing is GeometryDrawing shape && (shape.Pen != null ||
+                    shape.Brush is { Opacity: > 0 } and not SolidColorBrush { Color.A: 0 })) return [shape];
+                return [];
+            }
+
+            static bool IsPdfNoteIndicator(GeometryDrawing shape, Rect region)
+            {
+                if (shape.Brush != null || shape.Geometry is not LineGeometry line ||
+                    shape.Pen is not { DashCap: PenLineCap.Round, DashStyle.Dashes: { Count: 2 } dashes } ||
+                    dashes[0] != 0 || dashes[1] <= 0) return false;
+
+                var start = line.StartPoint;
+                var end = line.EndPoint;
+                return region.Contains(start) && region.Contains(end) && end.X - start.X > region.Width / 2 &&
+                    start.Y == end.Y && start.Y > region.Top + region.Height / 2;
             }
 
             static bool HasDrawing(Drawing? drawing, Rect target)
