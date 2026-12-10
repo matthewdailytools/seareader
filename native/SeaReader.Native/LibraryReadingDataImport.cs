@@ -100,6 +100,9 @@ internal static class LibraryReadingDataImport
         }
     }
 
+    internal static string EncodeEpubAnnotationRange(int chapter, int start, int length) => NativeEpubPrefix +
+        JsonSerializer.Serialize(new { encoding = "utf-8", offset = start, lineFraction = 0, chapter, end = start + length });
+
     internal static Task<LibraryReadingData> ReadJsonAsync(string path, CancellationToken token) => Task.Run(async () =>
     {
         await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192,

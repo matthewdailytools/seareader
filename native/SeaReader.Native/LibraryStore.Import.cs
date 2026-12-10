@@ -175,18 +175,21 @@ public sealed partial class LibraryStore
         {
             token.ThrowIfCancellationRequested();
             if (!matched.TryGetValue(annotation.BookId, out var local)) continue;
+            string position = annotation.Position;
+            HashSet<ResolvedEpubAnnotation>? knownEpub = null;
             if (resolvedEpubAnnotations.TryGetValue(annotation.Id, out var epub))
             {
-                if (!epubRanges.TryGetValue(annotation.BookId, out var existing))
+                if (!epubRanges.TryGetValue(annotation.BookId, out knownEpub))
                 {
-                    existing = ReadNativeEpubAnnotations(db, annotation.BookId, token);
-                    epubRanges.Add(annotation.BookId, existing);
+                    knownEpub = ReadNativeEpubAnnotations(db, annotation.BookId, token);
+                    epubRanges.Add(annotation.BookId, knownEpub);
                 }
-                if (existing.Contains(epub)) continue;
+                if (knownEpub.Contains(epub)) continue;
+                position = LibraryReadingDataImport.EncodeEpubAnnotationRange(epub.Chapter, epub.Start, epub.Quotation.Length);
             }
 
             var range = local.Format.Equals("txt", StringComparison.OrdinalIgnoreCase)
-                ? LibraryReadingDataImport.ReadTextAnnotationRange(annotation.Position, annotation.Quotation) : null;
+                ? LibraryReadingDataImport.ReadTextAnnotationRange(position, annotation.Quotation) : null;
             HashSet<TextAnnotationRange>? known = null;
             if (range is { } selection)
             {
@@ -205,9 +208,12 @@ public sealed partial class LibraryStore
             db.Execute("""
                 INSERT INTO annotations(book_id, position, quotation, note, updated_at) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(book_id, position) DO NOTHING
-                """, annotation.BookId, annotation.Position, annotation.Quotation, annotation.Note, annotation.UpdatedAt);
-            if (range is { } inserted && db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1)
-                known!.Add(inserted);
+                """, annotation.BookId, position, annotation.Quotation, annotation.Note, annotation.UpdatedAt);
+            if ((knownEpub != null || known != null) && db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1)
+            {
+                knownEpub?.Add(epub);
+                if (range is { } inserted) known!.Add(inserted);
+            }
 
             var highlight = annotation.Highlight switch
             {
