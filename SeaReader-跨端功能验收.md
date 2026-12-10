@@ -47,8 +47,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | Release 便携包，源码 `0555d202`。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48348450268/job/148461987393) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
-| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
-| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读。 | 标注样式版可执行文件 `67780300…`。[26.4 回归](#apple-26-4-annotation-release) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读。 | 标注样式版可执行文件 `67780300…`。[26.4 回归](#apple-26-4-annotation-release) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前候选在手机通过原生阅读 12／12、选区笔记和四种样式专项。标注样式版在平板通过样式、交换及冷启动。笔记重试版另通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [当前候选](#android-note-only-selection) · [标注样式版](#android-reflowable-annotation-styles) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
@@ -3481,6 +3481,21 @@ iOS 18.1 的 WebKit 绘制专项发现竖排下划线的 CSS 简写没有生效�
 最终源码两端各通过五项原生专项。iPhone 的旧竖排选区用例曾等待 WebKit 就绪超时，独立复跑通过。临时报告、构建、样书和隔离模拟器均已清理。
 
 用 `native/ios/build-ios.sh` 发布同一修订的未签名设备候选。IPA SHA-256 为 `010bc6332e1ee4c0bcaaacc9a07ebc150c5bb235102826772a7209e60f688c07`，应用 ZIP 为 `682f27b38ca8626e6ca2587c856816e55d551058527ee595e6f99b5e44eba2c8`。两包 18 个应用文件逐字节一致，主应用和分享扩展均为 arm64、最低 iOS 18.0，10 种文档类型和三套本地化通过检查。
+
+<a id="apple-26-4-annotation-release"></a>
+
+### FMT-01／FMT-02 Apple 标注样式版的 26.4 多语言回归（2026-12-10）
+
+源码 `79c3b4de` 的 Release 模拟器可执行文件 SHA-256 为 `677803008ddb786bef274ab61dcf36dcbe7c4df44f8bf69e9a002ad60dac593e`。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 均运行 26.4（23E244）。经系统文件入口逐本导入，核对原始 SHA-256，再核对开篇、第二章、末页和结束应用进程后的续读，两端各通过 **12／12**。
+
+| 重点样书 | iPhone 恢复到 | iPad 双页恢复到 |
+| --- | --- | --- |
+| 繁体 Big5 TXT | 16／16 | 9–10／10 |
+| 日文右起竖排 EPUB | 16／16，原书第 23 页 | 7–8／8，原书第 23 页 |
+| 阿拉伯文 RTL TXT | 20／20 | 9–10／10 |
+| 阿拉伯文 RTL EPUB | 16／16 | 7–8／8 |
+
+两端另通过三种书架外观在标准及最大辅助字号下的六组检查。iPhone 英语界面与 iPad 日语界面分别通过 TXT 薄荷绿、EPUB 下划线的新建、冷启动读回、删除和再次冷启动，合计 **4／4**。RSS Big5 下载、文件 OCR 和照片 OCR 按入口默认跳过这三个需要独立夹具的用例。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，全程退出码为 0。样书、构建、报告及隔离模拟器均已清理。
 
 <a id="apple-note-only-selection"></a>
 
