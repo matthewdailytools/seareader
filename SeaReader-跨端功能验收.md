@@ -75,14 +75,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-selection-find) · [Android 构建与校验](#android-authored-paragraph-direction)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-selection-find) · [Android 构建与校验](#android-selection-citation)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cfe9ccc3afed` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `6d1508bf28ba` |
-| Android 直接安装候选 | `release/android/778b4f1844e0-d4369a248ff9/SeaReader-Android-unsigned.apk` | `778b4f1844e0` |
-| Android 分发候选 | `release/android/778b4f1844e0-d4369a248ff9/SeaReader-Android-unsigned.aab` | `d4369a248ff9` |
+| Android 直接安装候选 | `release/android/7f3218cca6e3-3532dd62a1d0/SeaReader-Android-unsigned.apk` | `7f3218cca6e3` |
+| Android 分发候选 | `release/android/7f3218cca6e3-3532dd62a1d0/SeaReader-Android-unsigned.aab` | `3532dd62a1d0` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -3621,6 +3621,10 @@ Android 系统的第三方「处理文字」操作可能收到布局用的方向
 旧 APK `778b4f1844e0…` 在 Android 15 Pixel 6 真实长按选中 `HarborCitation` 后，系统菜单只有已有的选区操作。修订版为书库中的 TXT、横排 EPUB、日文竖排 EPUB 和文字 PDF 提供「复制含出处」。引用包含书名、作者、原文和位置。TXT 使用从 1 开始的原文 UTF-16 位置，EPUB 使用原书章节，PDF 使用物理页码。普通复制仍只输出选中文字。
 
 Release APK `7f3218cca6e30d630c58ba7651809dc8236487aff771bc190294c54c787589ac` 在同型号隔离模拟器通过 **4／4**。剪贴板逐字符核对书名 `The Lantern Archive`、作者 `李 海`、引文 `HarborCitation`，以及 TXT 的原文位置 23、两份 EPUB 的各自第 2 章、PDF 第 2 页。TXT 引文前含非 BMP 字符。四种格式也核对普通复制、原文位置不变和未新增标注。日文竖排在真实 WebView 选字后调用系统原生菜单命令，部分横排普通复制同样调用原生菜单。原有从选区查找专项另通过 **4／4**。两项仪器结果码均为 −1，整轮退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --selection-copy-with-source-only`。临时工程、样书和隔离模拟器已清理。
+
+Android 14 Pixel Tablet 安装同一发布 APK，四种格式 **4／4**，逐项核对引用与普通复制。打开选区前后的阅读位置依次为 `(0, 0)`、`(4, 45)`、`(2, 30)` 和 `(1, null)`，未新增标注。仪器结果码为 −1，整轮退出码为 0。可用 `--device tablet --selection-copy-with-source-only --apk <APK>` 复跑。
+
+用 `python3 -B native/android/check.py --package-release` 发布与两端测试逐字节一致的 APK。AAB SHA-256 为 `3532dd62a1d0835a968156031d0dfba93550bac24ab76ab8ab4dcb840cae9924`。两份归档、SHA-256、Release lint 及 APK 16 KB ZIP 对齐均通过。通用清理另回收一个约 202 MiB 的中间候选，回退包为 `778b4f1844e0-d4369a248ff9`。
 
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
