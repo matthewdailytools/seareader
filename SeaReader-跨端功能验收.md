@@ -49,9 +49,9 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 直接添加笔记版可执行文件 `1cf85ca4…`。[26.4 回归](#apple-26-4-direct-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 直接添加笔记版可执行文件 `1cf85ca4…`。[26.4 回归](#apple-26-4-direct-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 段落方向修订版在 Pixel 6 通过六语种原生阅读 12／12。Android 15 平板此前通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [当前候选](#android-authored-paragraph-direction) · [选区笔记](#android-direct-selection-note) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 段落方向修订版在 Pixel 6 通过六语种原生阅读 12／12。Android 15 平板此前通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [多语言回归](#android-authored-paragraph-direction) · [当前候选](#android-selection-citation) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
-| Android 14 Pixel Tablet 原生 Release 模拟器 | 段落方向修订版通过六语种原生阅读 12／12 和固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [当前候选](#android-authored-paragraph-direction) · [冷启动复验](#android-vertical-accessibility-candidate) · [选区笔记](#android-direct-selection-note) |
+| Android 14 Pixel Tablet 原生 Release 模拟器 | 段落方向修订版通过六语种原生阅读 12／12 和固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [多语言回归](#android-authored-paragraph-direction) · [当前候选](#android-selection-citation) · [冷启动复验](#android-vertical-accessibility-candidate) |
 
 Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
 
@@ -65,7 +65,7 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 2026-12-10 复验单次运行的中断清理。向管理临时目录的脚本发出 SIGINT，延迟清理的子进程成功完成关停工作。iOS 18.1 的独立 iPhone 16 Pro 模拟器也在脚本返回 130 前从 CoreSimulator 移除，单次临时目录同步清除。
 
-**实体设备与分发缺口。** 2026-12-10 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
+**实体设备与分发缺口。** 2026-12-11 复查未发现已连接的 iPhone、iPad 或 Android 实体设备，本机也没有有效的 Apple 代码签名身份。实体设备验收需使用正式签名候选包，记录系统版本、应用版本与构建号、安装来源及实测结果。移动端父项仍按本清单逐项跟踪。
 
 | 待验条件 | 实体设备验收操作 |
 | --- | --- |
@@ -75,12 +75,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-opds-parent-return) · [Android 构建与校验](#android-selection-citation)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-selection-citation) · [Android 构建与校验](#android-selection-citation)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `24a4ba2deb61` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `16fa62eacb05` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `25f0779722e2` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9f7bbd9e3d44` |
 | Android 直接安装候选 | `release/android/7f3218cca6e3-3532dd62a1d0/SeaReader-Android-unsigned.apk` | `7f3218cca6e3` |
 | Android 分发候选 | `release/android/7f3218cca6e3-3532dd62a1d0/SeaReader-Android-unsigned.aab` | `3532dd62a1d0` |
 
@@ -3585,6 +3585,8 @@ iPad Pro 11 英寸 M4（iPadOS 26.4）安装可执行文件 `5704f0bb97e0db1a1d2
 旧源码 `26364914` 在 iPhone 16 Pro 的 iOS 18.1 Release（`2936eef50644f2bbcf83b68b5294e942ab0a26b34103a0eb9bc56fcc2d4a2a15`）实际长按选中 `SeaReader`，普通复制逐字命中，选区菜单未提供含出处的操作。修订版允许在 TXT、横排 EPUB、日文竖排 EPUB 和文字 PDF 的原生选区中直接复制书名、作者、出处及引文。
 
 包含 OPDS 修复的 Release 可执行文件 `d472f146cfc52859da541b3f2f61343e0d3459d92922fafb40c03e0996bfb001` 在 iPhone 16 Pro（iOS 18.1）和 iPad Pro 11 英寸 M4（iPadOS 26.4）各通过 **4／4**。实际比较普通复制及含出处的系统剪贴板。TXT 出处为从 1 开始的原文位置 8，两份 EPUB 各记录实际章节，日文竖排实测选区为 `。`，印刷页标为 A5 的 PDF 使用物理第 2 页。四项同时核对阅读位置和已保存标注。通过 SHA-256 核对书库输入，使用真实原生选区操作。整轮退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device <iphone|ipad> --runtime <运行时> --selection-copy-only`。临时工程、报告、样书和隔离模拟器均已清理。
+
+从 `3cb4439f` 用 `native/ios/build-ios.sh` 发布包含选区查找、含出处复制和 OPDS 修复的未签名候选。IPA SHA-256 为 `25f0779722e25a996102670502dbc709403c7a55bff8f611c21b419f4e52e028`，应用 ZIP 为 `9f7bbd9e3d4431e9e1b7557e05df7b6db194b8832b77dd805db95cfe1f0ed9b5`。两份归档通过完整性检查，18 个文件逐字节一致。主应用及分享扩展均为 arm64、最低 iOS 18.0，10 种文档类型和三套本地化通过校验。
 
 <a id="android-direct-selection-note"></a>
 
