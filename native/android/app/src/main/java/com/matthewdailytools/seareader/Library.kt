@@ -187,21 +187,24 @@ enum class PdfMarkStyle(val exchangeName: String, val titleResource: Int) {
 
 internal data class PdfHighlight(
     val page: Int, val quote: String, val bounds: List<RectF>, val note: String = "",
-    val style: PdfMarkStyle = PdfMarkStyle.AMBER
+    val style: PdfMarkStyle = PdfMarkStyle.AMBER, val noteOnly: Boolean = false
 ) {
+    val exchangeStyle: String get() = if (noteOnly) "none" else style.exchangeName
+
     fun encodedBounds() = JSONArray().apply {
         for (rect in bounds) put(JSONArray(listOf(rect.left, rect.top, rect.right, rect.bottom)))
     }.toString()
 
     companion object {
-        fun decode(page: Int, quote: String, encoded: String, note: String, style: PdfMarkStyle): PdfHighlight {
+        fun decode(page: Int, quote: String, encoded: String, note: String, style: String): PdfHighlight {
             val rows = JSONArray(encoded)
             val bounds = List(rows.length()) { index ->
                 val row = rows.getJSONArray(index)
                 RectF(row.getDouble(0).toFloat(), row.getDouble(1).toFloat(),
                     row.getDouble(2).toFloat(), row.getDouble(3).toFloat())
             }
-            return PdfHighlight(page, quote, bounds, note, style)
+            return PdfHighlight(page, quote, bounds, note, PdfMarkStyle.fromExchange(style) ?: PdfMarkStyle.AMBER,
+                noteOnly = style == "none")
         }
     }
 }
@@ -303,8 +306,7 @@ class Library(
             where, args, null, null, "page, rowid").use { rows ->
             buildList {
                 while (rows.moveToNext()) {
-                    val style = PdfMarkStyle.fromExchange(rows.getString(4)) ?: PdfMarkStyle.AMBER
-                    add(PdfHighlight.decode(rows.getInt(0), rows.getString(1), rows.getString(2), rows.getString(3), style))
+                    add(PdfHighlight.decode(rows.getInt(0), rows.getString(1), rows.getString(2), rows.getString(3), rows.getString(4)))
                 }
             }
         }
@@ -314,6 +316,18 @@ class Library(
         insertPdfHighlight(writableDatabase, id, mark)
     }
 
+    internal fun savePdfSelectionNote(id: String, selection: PdfHighlight, note: String,
+                                      style: PdfMarkStyle?): Unit = bookTransaction {
+        require(note.isNotBlank() && selection.quote.isNotBlank() && selection.bounds.isNotEmpty())
+        val existing = pdfHighlights(id, selection.page).firstOrNull { it.bounds == selection.bounds }
+        if (existing == null) {
+            insertPdfHighlight(this, id, selection.copy(note = note, style = style ?: PdfMarkStyle.AMBER,
+                noteOnly = style == null))
+        } else {
+            updatePdfNote(this, id, existing, note, style)
+        }
+    }
+
     private fun insertPdfHighlight(db: SQLiteDatabase, id: String, mark: PdfHighlight) {
         db.insertWithOnConflict("pdf_highlights", null, ContentValues().apply {
             put("book_id", id)
@@ -321,7 +335,7 @@ class Library(
             put("quote", mark.quote)
             put("bounds", mark.encodedBounds())
             put("note", mark.note)
-            put("style", mark.style.exchangeName)
+            put("style", mark.exchangeStyle)
         }, SQLiteDatabase.CONFLICT_IGNORE)
         if (mark.note.isNotEmpty()) {
             db.update("pdf_highlights", ContentValues().apply { put("note", mark.note) },
@@ -330,18 +344,34 @@ class Library(
         }
     }
 
-    internal fun editPdfHighlight(id: String, mark: PdfHighlight, note: String, style: PdfMarkStyle = mark.style) {
-        writableDatabase.update("pdf_highlights", ContentValues().apply {
+    internal fun editPdfHighlight(id: String, mark: PdfHighlight, note: String,
+                                  style: PdfMarkStyle? = null): Unit = bookTransaction {
+        if (style == null && mark.noteOnly && note.isBlank()) deletePdfHighlight(id, mark)
+        else updatePdfNote(this, id, mark, note, style)
+    }
+
+    private fun updatePdfNote(db: SQLiteDatabase, id: String, mark: PdfHighlight, note: String,
+                              style: PdfMarkStyle?) {
+        db.update("pdf_highlights", ContentValues().apply {
             put("note", note)
-            put("style", style.exchangeName)
-        },
-            "book_id = ? AND page = ? AND bounds = ?", arrayOf(id, mark.page.toString(), mark.encodedBounds()))
+            if (style != null) put("style", style.exchangeName)
+        }, "book_id = ? AND page = ? AND bounds = ?", pdfHighlightKey(id, mark))
+    }
+
+    internal fun clearPdfHighlight(id: String, mark: PdfHighlight): Unit = bookTransaction {
+        val key = "book_id = ? AND page = ? AND bounds = ? AND style != 'none'"
+        val args = pdfHighlightKey(id, mark)
+        if (delete("pdf_highlights", "$key AND note = ''", args) == 0) {
+            update("pdf_highlights", ContentValues().apply { put("style", "none") }, "$key AND note != ''", args)
+        }
     }
 
     internal fun deletePdfHighlight(id: String, mark: PdfHighlight) {
         writableDatabase.delete("pdf_highlights", "book_id = ? AND page = ? AND bounds = ?",
-            arrayOf(id, mark.page.toString(), mark.encodedBounds()))
+            pdfHighlightKey(id, mark))
     }
+
+    private fun pdfHighlightKey(id: String, mark: PdfHighlight) = arrayOf(id, mark.page.toString(), mark.encodedBounds())
 
     private fun createRecognizedPages(db: SQLiteDatabase) {
         db.execSQL(

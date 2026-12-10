@@ -117,6 +117,7 @@ internal class FixedPageView(
         val restore = canvas.save()
         canvas.concat(transform)
         for (mark in highlights) {
+            if (mark.noteOnly) continue
             highlightPaint.color = when (mark.style) {
                 PdfMarkStyle.AMBER -> 0x66FFCB46
                 PdfMarkStyle.MINT -> 0x6662CFAB

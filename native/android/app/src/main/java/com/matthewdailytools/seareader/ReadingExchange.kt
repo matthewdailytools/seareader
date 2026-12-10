@@ -606,7 +606,7 @@ internal object ReadingExchange {
                     val position = JSONObject().put("page", mark.page + 1).put("rects", rects).toString()
                     notes.put(JSONObject().put("id", notes.length() + 1).put("bookId", book.id)
                         .put("position", position).put("quotation", mark.quote).put("note", mark.note)
-                        .put("updatedAt", book.imported).put("highlight", mark.style.exchangeName))
+                        .put("updatedAt", book.imported).put("highlight", mark.exchangeStyle))
                 }
             }
         }
@@ -617,7 +617,11 @@ internal object ReadingExchange {
 
     private fun resolvePdfHighlight(doc: NativeDocument, row: JSONObject): PdfHighlight? {
         if (doc.pdfSource == null) return null
-        val style = PdfMarkStyle.fromExchange(row.getString("highlight")) ?: return null
+        val decoration = row.getString("highlight")
+        val note = row.getString("note")
+        val noteOnly = decoration == "none"
+        if (noteOnly && note.isBlank()) return null
+        val style = if (noteOnly) PdfMarkStyle.AMBER else PdfMarkStyle.fromExchange(decoration) ?: return null
         val quote = row.getString("quotation").takeIf { it.isNotBlank() } ?: return null
         val raw = row.getString("position")
         val anchor = runCatching { validateJson(raw); JSONObject(raw) }.getOrNull() ?: return null
@@ -639,7 +643,7 @@ internal object ReadingExchange {
             if (normalized.isEmpty) return null
             bounds.add(normalized)
         }
-        return PdfHighlight(page - 1, quote, bounds, row.getString("note"), style)
+        return PdfHighlight(page - 1, quote, bounds, note, style, noteOnly = noteOnly)
     }
 
     private fun resolveHighlights(doc: NativeDocument, row: JSONObject): List<TextHighlight> {

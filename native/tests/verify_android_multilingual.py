@@ -1637,6 +1637,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    ocr_find_invalidation_only=False,
                    reflowable_note_retry_only=False,
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
+                   pdf_selection_note_only=False,
                    vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1659,7 +1660,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
             if ((system_split_assets is not None and key == "tablet35") or
-                    (reader_bookmark_controls_only and version == "android-35")):
+                    ((reader_bookmark_controls_only or pdf_selection_note_only) and version == "android-35")):
                 # Controller crashes can steal Files and Launcher focus on this headless image.
                 # Stop the guest from restarting the controller for background scans during this run.
                 ui = AndroidUI(adb)
@@ -1716,6 +1717,22 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if selected_text_note_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "selected-text-note")
+                return
+            if pdf_selection_note_only:
+                pids = []
+                for phase, mode in (("live", "pdf-selection-note"), ("cold", "pdf-selection-note-cold")):
+                    run(*adb, "shell", "am", "force-stop", APP)
+                    output = instrument(adb, "-e", "multilingual_reader_mode", mode)
+                    if f"PDF SELECTION NOTE PASS {phase} physicalPage=2" not in output:
+                        raise RuntimeError(f"{key} did not verify the {phase} PDF note and its physical page")
+                    if phase == "live" and "PDF SELECTION NOTE PASS legacy four styles" not in output:
+                        raise RuntimeError(f"{key} did not verify legacy PDF styles")
+                    pid = re.search(r"^PDF SELECTION NOTE PID (\d+)$", output, re.MULTILINE)
+                    if pid is None:
+                        raise RuntimeError(f"{key} did not report its {phase} PDF note reader process")
+                    pids.append(pid[1])
+                if pids[0] == pids[1]:
+                    raise RuntimeError(f"{key} reused the PDF note reader process")
                 return
             if direct_selection_note_only:
                 pids = []
@@ -2132,6 +2149,8 @@ def main():
                        help="Verify exact selected-text notes round-trip and survive clearing highlight paint")
     modes.add_argument("--direct-selection-note-only", action="store_true",
                        help="Verify direct TXT and EPUB selection notes, cancel, save retry, export and cold reopen")
+    modes.add_argument("--pdf-selection-note-only", action="store_true",
+                       help="Verify native PDF selection notes, exact geometry, paint, Windows v1 exchange and cold reopen")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--cold-failure-evidence-dir", type=Path,
                         help="Keep a screenshot and the last accessibility dump only if a cold reopen check fails")
@@ -2301,6 +2320,7 @@ def main():
                            reflowable_annotation_styles_only=args.reflowable_annotation_styles_only,
                            selected_text_note_only=args.selected_text_note_only,
                            direct_selection_note_only=args.direct_selection_note_only,
+                           pdf_selection_note_only=args.pdf_selection_note_only,
                            vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 
 

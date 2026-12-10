@@ -18,7 +18,9 @@ import android.graphics.PointF
 import android.graphics.pdf.PdfDocument
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Bitmap
 import android.graphics.Rect
+import android.graphics.RectF
 import android.provider.MediaStore
 import android.text.Selection
 import android.text.Spannable
@@ -284,6 +286,8 @@ class LibraryTestRunner : Instrumentation() {
                     "reflowable-note-retry" -> verifyReflowableNoteRetry()
                     "direct-selection-note" -> verifyDirectSelectionNote(cold = false)
                     "direct-selection-note-cold" -> verifyDirectSelectionNote(cold = true)
+                    "pdf-selection-note" -> verifyPdfSelectionNote(cold = false)
+                    "pdf-selection-note-cold" -> verifyPdfSelectionNote(cold = true)
                     "reflowable-annotation-styles" -> verifyReflowableAnnotationStyles(cold = false)
                     "reflowable-annotation-styles-cold" -> verifyReflowableAnnotationStyles(cold = true)
                     "selected-text-note" -> verifySelectedTextNote()
@@ -4503,6 +4507,279 @@ class LibraryTestRunner : Instrumentation() {
         }
         return "PASS: TXT two-segment and EPUB single-range note write failures preserved the editor draft, " +
             "reader position and original annotation; retry changed only the note"
+    }
+
+    private fun verifyPdfSelectionNote(cold: Boolean): String {
+        val quote = "LanternEntry"
+        val note = "PDF region note kept with its quote"
+        val revised = "PDF region note edited on the same text"
+        val checkpoint = targetContext.getSharedPreferences("pdf_selection_note_qa", Context.MODE_PRIVATE)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        check(settings.edit().putBoolean(ShelfDisplaySettings.RESUME_KEY, true)
+            .putString("reader_layout", ReaderLayout.SINGLE.name).commit())
+        Library(targetContext).use { library ->
+            val book = if (cold) library.books().single { it.id == checkpoint.getString("book", null) } else {
+                val fixture = PdfDocument()
+                val bytes = try {
+                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 24f }
+                    for ((index, line) in listOf("Upper passage on the cover", "Open $quote in this passage").withIndex()) {
+                        val page = fixture.startPage(PdfDocument.PageInfo.Builder(612, 792, index + 1).create())
+                        page.canvas.drawText(line, 56f, 120f, paint)
+                        fixture.finishPage(page)
+                    }
+                    ByteArrayOutputStream().also(fixture::writeTo).toByteArray()
+                } finally { fixture.close() }
+                library.importBook("PDF Selection Note QA.pdf", bytes.inputStream()).also {
+                    library.setPosition(it.id, 0, reopened = true)
+                    check(checkpoint.edit().putString("book", it.id).commit())
+                }
+            }
+            val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                val (physicalPage, target, bounds) = NativeDocument.open(library.file(book), book).use { doc ->
+                    val pdf = checkNotNull(doc.pdfSource)
+                    val hit = checkNotNull(AndroidPdfSearch.find(pdf, quote, emptyMap(), targetContext.cacheDir)).hits.single()
+                    check(hit.page == 1)
+                    val first = hit.bounds.first()
+                    val point = PointF(first.centerX(), first.centerY())
+                    val selection = checkNotNull(AndroidPdfSearch.select(pdf, hit.page, point, point, targetContext.cacheDir))
+                    check(selection.text == quote)
+                    Triple(hit.page, point, selection.bounds)
+                }
+                fun click(resource: Int) {
+                    val label = activity.getString(resource)
+                    val control = waitForAccessibilityNode(label) { node ->
+                        node.isVisibleToUser && node.isClickable &&
+                            (node.text?.toString().equals(label, ignoreCase = true) ||
+                                node.contentDescription?.toString().equals(label, ignoreCase = true))
+                    }
+                    check(control.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                }
+                fun openDraft() {
+                    longPressFixedReaderText(activity, physicalPage, target)
+                    waitForAccessibilityNode(quote) { it.isVisibleToUser && it.text?.toString() == quote }
+                    click(R.string.annotation_add_selection_note)
+                }
+                fun field(draft: String? = null): AccessibilityNodeInfo {
+                    repeat(60) {
+                        val input = editableAccessibilityNode(uiAutomation.rootInActiveWindow)
+                        if (input != null && input.refresh() && input.isVisibleToUser &&
+                            (draft == null || input.text?.toString() == draft)) return input
+                        SystemClock.sleep(100)
+                    }
+                    error("Missing PDF annotation text field with draft $draft")
+                }
+                fun type(text: String) {
+                    check(field().performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                    }))
+                    field(text)
+                }
+                fun selectionRecord(message: String, noteOnly: Boolean, color: PdfMarkStyle): PdfHighlight {
+                    repeat(60) {
+                        val row = library.pdfHighlights(book.id).singleOrNull()
+                        if (row != null && row.page == physicalPage && row.quote == quote && row.bounds == bounds &&
+                            row.note == message && row.noteOnly == noteOnly && row.style == color) return row
+                        SystemClock.sleep(100)
+                    }
+                    error("Unexpected PDF region note: ${library.pdfHighlights(book.id)} against $bounds")
+                }
+                fun openMark() {
+                    clickMultilingualControl(activity, R.string.annotations)
+                    var row: AccessibilityNodeInfo? = waitForAccessibilityNode(revised) {
+                        it.isVisibleToUser && it.text?.toString()?.contains(revised) == true
+                    }
+                    while (row != null && !row.isClickable) row = row.parent
+                    check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+                }
+                if (!cold) {
+                    multilingualFolio(activity, 1)
+                    clickMultilingualControl(activity, R.string.next_page)
+                    multilingualFolio(activity, physicalPage + 1)
+                    val baseline = pdfRegionPixels(activity, physicalPage, bounds.first())
+                    check(checkpoint.edit().putInt("unpainted", baseline.contentHashCode()).commit())
+                    openDraft()
+                    click(R.string.save)
+                    check(library.pdfHighlights(book.id).isEmpty())
+                    openDraft()
+                    type("Canceled PDF draft")
+                    click(R.string.cancel)
+                    check(library.pdfHighlights(book.id).isEmpty())
+
+                    openDraft()
+                    type(note)
+                    check(book.id.matches(Regex("[0-9a-f]{64}")))
+                    val db = library.writableDatabase
+                    db.execSQL("""
+                        CREATE TRIGGER reject_pdf_selection_note BEFORE INSERT ON pdf_highlights
+                        WHEN NEW.book_id = '${book.id}' AND NEW.page = $physicalPage
+                        BEGIN SELECT RAISE(ABORT, 'reject PDF selected note until retry'); END
+                    """.trimIndent())
+                    try {
+                        click(R.string.save)
+                        val failure = activity.getString(R.string.annotation_save_failed)
+                        waitForAccessibilityNode(failure) { it.isVisibleToUser && it.text?.toString() == failure }
+                        check(library.pdfHighlights(book.id).isEmpty())
+                        click(R.string.ok)
+                        field(note)
+                    } finally {
+                        db.execSQL("DROP TRIGGER reject_pdf_selection_note")
+                    }
+                    click(R.string.save)
+                    selectionRecord(note, noteOnly = true, color = PdfMarkStyle.AMBER)
+                    check(pdfRegionPixels(activity, physicalPage, bounds.first()).contentEquals(baseline)) {
+                        "Adding the PDF note painted the selected region"
+                    }
+
+                    openDraft()
+                    field(note)
+                    val spinner = waitForAccessibilityNode(activity.getString(R.string.annotation_style)) {
+                        it.isVisibleToUser && it.className == "android.widget.Spinner"
+                    }
+                    check(spinner.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    chooseVisibleReaderOption(activity.getString(PdfMarkStyle.LAVENDER.titleResource))
+                    click(R.string.save)
+                    selectionRecord(note, noteOnly = false, color = PdfMarkStyle.LAVENDER)
+                    val lavender = pdfRegionPixels(activity, physicalPage, bounds.first())
+                    check(!lavender.contentEquals(baseline)) { "The PDF note editor did not paint its explicitly selected color" }
+
+                    longPressFixedReaderText(activity, physicalPage, target)
+                    waitForAccessibilityNode(quote) { it.isVisibleToUser && it.text?.toString() == quote }
+                    click(R.string.mark_selection)
+                    chooseVisibleReaderOption(activity.getString(PdfMarkStyle.MINT.titleResource))
+                    selectionRecord(note, noteOnly = false, color = PdfMarkStyle.MINT)
+                    val painted = pdfRegionPixels(activity, physicalPage, bounds.first())
+                    check(!painted.contentEquals(baseline) && !painted.contentEquals(lavender)) {
+                        "Choosing mint did not repaint the PDF region"
+                    }
+                    openDraft()
+                    field(note)
+                    type(revised)
+                    click(R.string.save)
+                    selectionRecord(revised, noteOnly = false, color = PdfMarkStyle.MINT)
+                    check(pdfRegionPixels(activity, physicalPage, bounds.first()).contentEquals(painted)) {
+                        "Editing the PDF note changed its existing color"
+                    }
+
+                    clickMultilingualControl(activity, R.string.reading_tools)
+                    openMark()
+                    click(R.string.annotation_clear_highlight)
+                    waitForAccessibilityNode(revised) { it.isVisibleToUser && it.text?.toString()?.contains(revised) == true }
+                    click(R.string.close)
+                    check(pdfRegionPixels(activity, physicalPage, bounds.first()).contentEquals(baseline)) {
+                        "Clearing the PDF highlight did not remove its paint"
+                    }
+                } else {
+                    multilingualFolio(activity, physicalPage + 1)
+                    val plain = pdfRegionPixels(activity, physicalPage, bounds.first())
+                    check(plain.contentHashCode() == checkpoint.getInt("unpainted", 0)) { "PDF note-only paint changed after cold reopen" }
+                    clickMultilingualControl(activity, R.string.previous_page)
+                    multilingualFolio(activity, 1)
+                    clickMultilingualControl(activity, R.string.reading_tools)
+                    openMark()
+                    click(R.string.annotation_jump)
+                    multilingualFolio(activity, physicalPage + 1)
+                    check(!pdfRegionPixels(activity, physicalPage, bounds.first()).contentEquals(plain)) {
+                        "The PDF annotation jump did not target the exact region"
+                    }
+                    clickMultilingualControl(activity, R.string.return_to_origin)
+                    multilingualFolio(activity, 1)
+                    clickMultilingualControl(activity, R.string.next_page)
+                    multilingualFolio(activity, physicalPage + 1)
+                }
+                val mark = selectionRecord(revised, noteOnly = true, color = PdfMarkStyle.AMBER)
+                check(library.books().single { it.id == book.id }.page == physicalPage)
+                verifyPdfNoteExchange(library, book, mark)
+                val phase = if (cold) "cold" else "live"
+                sendStatus(1, Bundle().apply { putString("stream", "\nPDF SELECTION NOTE PASS $phase physicalPage=2 region=$bounds\n") })
+            } finally {
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+            if (!cold) {
+                val scratch = File(targetContext.cacheDir, "pdf-note-regression-${UUID.randomUUID()}").apply { mkdirs() }
+                try {
+                    library.file(book).copyTo(File(scratch, "pdf-search.pdf"))
+                    verifyPdfHighlightPersistence(scratch)
+                    verifyPdfHighlightExchange(scratch)
+                    sendStatus(1, Bundle().apply { putString("stream", "\nPDF SELECTION NOTE PASS legacy four styles\n") })
+                } finally { scratch.deleteRecursively() }
+            }
+        }
+        return "PASS: native PDF selection note, painting, exact region jump and Windows v1 roundtrip" +
+            "\nPDF SELECTION NOTE PID ${android.os.Process.myPid()}"
+    }
+
+    private fun pdfRegionPixels(activity: Activity, index: Int, region: RectF): IntArray {
+        val leaf = waitForReaderView(activity, "focused PDF page ${index + 1}") { view ->
+            (view as? FixedPageView)?.takeIf { activity.hasWindowFocus() && it.originalPage == index && it.width > 0 }
+        }
+        lateinit var pixels: IntArray
+        runOnMainSync {
+            val image = checkNotNull(leaf.drawable)
+            val box = RectF(region.left * image.intrinsicWidth, region.top * image.intrinsicHeight,
+                region.right * image.intrinsicWidth, region.bottom * image.intrinsicHeight)
+            leaf.imageMatrix.mapRect(box)
+            val rect = Rect()
+            box.roundOut(rect)
+            check(rect.intersect(0, 0, leaf.width, leaf.height)) { "PDF selection region is outside the viewport: $box" }
+            val bitmap = Bitmap.createBitmap(rect.width(), rect.height(), Bitmap.Config.ARGB_8888)
+            try {
+                leaf.draw(android.graphics.Canvas(bitmap).apply { translate(-rect.left.toFloat(), -rect.top.toFloat()) })
+                pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            } finally { bitmap.recycle() }
+        }
+        return pixels
+    }
+
+    private fun verifyPdfNoteExchange(library: Library, book: Book, mark: PdfHighlight) {
+        val exported = ReadingExchange.export(library)
+        check(exported.omitted == 0)
+        val root = JSONObject(exported.bytes.decodeToString())
+        val row = root.getJSONArray("annotations").getJSONObject(0)
+        check(row.getString("bookId") == book.id && row.getString("highlight") == "none" &&
+            row.getString("quotation") == mark.quote && row.getString("note") == mark.note)
+        val original = JSONObject(row.getString("position"))
+        check(original.getInt("page") == mark.page + 1 && original.getJSONArray("rects").length() == mark.bounds.size)
+        val plan = ReadingExchange.prepare(exported.bytes.inputStream(), library)
+        check(plan.unmapped == 0 && plan.changes.single().pdfHighlights == listOf(mark))
+        repeat(2) { library.applyExchange(plan.changes) }
+        check(library.pdfHighlights(book.id) == listOf(mark))
+
+        val rounded = JSONArray().apply {
+            // Windows' reader writes x, y, width and height rounded to five decimal places.
+            for (rect in mark.bounds) put(JSONArray(listOf(rect.left.toDouble(), rect.top.toDouble(),
+                rect.right.toDouble() - rect.left, rect.bottom.toDouble() - rect.top).map {
+                Math.rint(it * 100_000) / 100_000
+            }))
+        }
+        row.put("position", JSONObject().put("page", mark.page + 1).put("rects", rounded).toString())
+        val name = "pdf-note-roundtrip-${UUID.randomUUID()}.db"
+        val folder = File(targetContext.cacheDir, name)
+        try {
+            Library(targetContext, name, folder).use { target ->
+                val originalBook = library.file(book).readBytes()
+                val same = target.importBook("Same Original PDF.pdf", originalBook.inputStream())
+                check(same.id == book.id && target.file(same).readBytes().contentEquals(originalBook))
+                val fromWindows = ReadingExchange.prepare(root.toString().byteInputStream(), target)
+                check(fromWindows.unmapped == 0)
+                repeat(2) { target.applyExchange(fromWindows.changes) }
+                val imported = target.pdfHighlights(book.id).single()
+                check(imported.page == mark.page && imported.quote == mark.quote && imported.note == mark.note && imported.noteOnly)
+                for (index in imported.bounds.indices) {
+                    val rect = rounded.getJSONArray(index)
+                    check(imported.bounds[index] == RectF(rect.getDouble(0).toFloat(), rect.getDouble(1).toFloat(),
+                        (rect.getDouble(0) + rect.getDouble(2)).toFloat(), (rect.getDouble(1) + rect.getDouble(3)).toFloat()))
+                }
+                val echo = ReadingExchange.prepare(ReadingExchange.export(target).bytes.inputStream(), target)
+                check(echo.unmapped == 0 && echo.changes.single().pdfHighlights == listOf(imported))
+            }
+        } finally {
+            targetContext.deleteDatabase(name)
+            folder.deleteRecursively()
+        }
     }
 
     private fun verifyDirectSelectionNote(cold: Boolean): String {
