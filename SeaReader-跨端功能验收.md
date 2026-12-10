@@ -49,9 +49,9 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 直接添加笔记版可执行文件 `1cf85ca4…`。[26.4 回归](#apple-26-4-direct-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 直接添加笔记版可执行文件 `1cf85ca4…`。[26.4 回归](#apple-26-4-direct-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 段落方向修订版在 Pixel 6 通过六语种原生阅读 12／12。Android 15 平板此前通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [多语言回归](#android-authored-paragraph-direction) · [当前候选](#android-selection-citation) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前发布 APK 在 Pixel 6 通过 12／12。Android 15 平板此前通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [当前发布 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
-| Android 14 Pixel Tablet 原生 Release 模拟器 | 段落方向修订版通过六语种原生阅读 12／12 和固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [多语言回归](#android-authored-paragraph-direction) · [当前候选](#android-selection-citation) · [冷启动复验](#android-vertical-accessibility-candidate) |
+| Android 14 Pixel Tablet 原生 Release 模拟器 | 当前发布 APK 通过 12／12 和 RTL 固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [当前发布 APK 复验](#android-current-candidate-multilingual-20261211) · [冷启动复验](#android-vertical-accessibility-candidate) |
 
 Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
 
@@ -3699,6 +3699,12 @@ Android 15 Pixel 6 在旧 Release APK `7f3218cca6e3…` 的 PDF 物理第 2 页�
 两端通过 Windows v1 无高亮条目的导出、读回、重复导入、五位小数区域坐标及已有四种高亮的兼容检查，也通过旧 v16 数据读取。手机和修订测试初始化后的平板分别完成两次进程实测，生产 APK 哈希一致。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --pdf-selection-note-only`。临时工程、样书和模拟器已清理。
 
 用 `python3 -B native/android/check.py --package-release` 发布与实测逐字节一致的 APK。AAB SHA-256 为 `bfc30a60d0fc03e395a423c5bc446bcd663d36c84a223993ab0709846949de5b`。Release lint、两份归档、SHA-256 清单及 APK 16 KB ZIP 对齐均通过。通用清理又回收一个 202 MiB 的旧候选，当前回退包为 `fe932730e569-db87572c799a`。
+
+<a id="android-current-candidate-multilingual-20261211"></a>
+
+### FMT-01／FMT-02 Android 当前发布 APK 的十二份样书复验（2026-12-11）
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 均安装 `52758433e171…` 发布 APK 的测试签名版本，各通过六语种 TXT／EPUB **12／12**。两端都核对旧编码原文、五项短样本和手动选码检查、繁体 Big5 换码往返保留 UTF-16 偏移 1712。日文竖排核对注音、直排数字、页缘与系统键翻页。阿拉伯文两种格式核对 RTL 与拉丁混排、本地数字跳页、搜索和旋转后的两级原位返回，EPUB 另用系统触摸事件验证反向滑动。平板另通过 RTL 固定版封面、物理页槽、缩略图跳转及旋转位置检查。三次仪器结果码均为 −1，`python3 -B native/tests/verify_android_multilingual.py --device both --apk <当前 APK>` 以 0 退出。临时签名、构建、样书及模拟器随运行清理。
 
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
