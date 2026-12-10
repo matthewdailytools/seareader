@@ -56,21 +56,35 @@ internal object VerticalReadingAccessibility {
         return query(pane) { root ->
             var hasText = false
             val nodes = mutableListOf<AccessibilityNodeInfo>()
-            fun find(node: AccessibilityNodeInfo?) {
-                if (node == null || !node.isVisibleToUser || nodes.size > 1) return
-                if (node.childCount == 0 && node.className == "android.widget.TextView" && !node.text.isNullOrBlank()) {
-                    hasText = true
-                    if (node.text?.contains(anchor.text) == true) nodes.add(node)
-                }
-                for (child in 0 until node.childCount) find(node.getChild(child, 0))
+            hasVisibleText(root) { node ->
+                hasText = true
+                if (node.text?.contains(anchor.text) == true) nodes.add(node)
+                nodes.size > 1
             }
-            find(root)
             if (!hasText) return@query Result.EMPTY_TREE
             val target = nodes.singleOrNull() ?: return@query Result.PENDING
             if (target.isAccessibilityFocused ||
                 target.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)) Result.FINISHED
             else Result.PENDING
         } ?: Result.PENDING
+    }
+
+    @TargetApi(34)
+    fun hasEmptyUnfocusedTree(pane: WebView): Boolean? {
+        if (Build.VERSION.SDK_INT < 34) return null
+        return query(pane) { root ->
+            root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) == null &&
+                !hasVisibleText(root) { true }
+        }
+    }
+
+    @TargetApi(34)
+    private fun hasVisibleText(node: AccessibilityNodeInfo?, match: (AccessibilityNodeInfo) -> Boolean): Boolean {
+        if (node == null || !node.isVisibleToUser) return false
+        if (node.childCount == 0 && node.className == "android.widget.TextView" && !node.text.isNullOrBlank()) {
+            return match(node)
+        }
+        return (0 until node.childCount).any { hasVisibleText(node.getChild(it, 0), match) }
     }
 
     private inline fun <T> query(view: View, action: (AccessibilityNodeInfo) -> T): T? {

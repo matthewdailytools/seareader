@@ -4933,6 +4933,7 @@ class MainActivity : Activity() {
     ) : WebView(context) {
         var measuredBinding: VerticalMeasuredBinding? = null
         val measuredSourceRange: IntRange? get() = measuredBinding?.range
+        private var accessibilityBindingReloaded = false
         var measuredUpdatePending = false
             private set
 
@@ -4959,10 +4960,36 @@ class MainActivity : Activity() {
         fun reloadEmptyAccessibilityTree(book: Epub, range: IntRange) {
             val binding = measuredBinding ?: return
             if (binding.book !== book || binding.range != range || binding.generation != 0L ||
-                !canUpdateMeasuredDocument) return
+                accessibilityBindingReloaded || !canUpdateMeasuredDocument) return
+            accessibilityBindingReloaded = true
             // Reuse the generated leaf's initial publication client, content and renderer settings.
             readyForPageTurn = false
             reload()
+        }
+
+        fun inspectReadingAccessibility(book: Epub, range: IntRange, isCurrent: () -> Boolean) {
+            if (Build.VERSION.SDK_INT < 34 || accessibilityBindingReloaded) return
+            val accessibility = context.getSystemService(AccessibilityManager::class.java)
+            if (!accessibility.isTouchExplorationEnabled) return
+            var emptySamples = 0
+            fun inspect(remaining: Int) {
+                if (!isAttachedToWindow || !isCurrent() || accessibilityBindingReloaded ||
+                    !accessibility.isTouchExplorationEnabled) return
+                if (hasWindowFocus() && canUpdateMeasuredDocument) {
+                    when (VerticalReadingAccessibility.hasEmptyUnfocusedTree(this)) {
+                        false -> return
+                        true -> if (++emptySamples == 3) {
+                            reloadEmptyAccessibilityTree(book, range)
+                            return
+                        }
+                        null -> emptySamples = 0
+                    }
+                } else {
+                    emptySamples = 0
+                }
+                if (remaining > 0) postDelayed({ inspect(remaining - 1) }, 125)
+            }
+            postDelayed({ inspect(15) }, 250)
         }
 
         init {
@@ -5556,7 +5583,13 @@ class MainActivity : Activity() {
             val path = if (paged) "vertical-screen" else "vertical-scroll"
             if (rebind == null) {
                 loadVerticalPublication(this, book, "$path/$start", html, content, allowLinks = true) {
-                    showReadingStart(scrollAnchor, start.toLong())
+                    showReadingStart(scrollAnchor, start.toLong()) {
+                        if (paged && content.text.any { !it.isWhitespace() && it != '\uFFFC' && it != '\u200B' }) {
+                            inspectReadingAccessibility(book, start until end) {
+                                document === book && parent === (readerBody as? FrameLayout)?.getChildAt(0)
+                            }
+                        }
+                    }
                 }
             } else {
                 updateVerticalPublication(book, content, html, rebind) {
