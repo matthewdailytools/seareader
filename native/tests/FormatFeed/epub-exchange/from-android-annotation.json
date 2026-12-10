@@ -1,0 +1,43 @@
+{
+  "schema": "seareader.windows.reading-data",
+  "version": 1,
+  "exportedAt": "2026-12-10T14:58:41.824212Z",
+  "readingGoals": {
+    "days": [],
+    "finishes": []
+  },
+  "preferences": {
+    "reading-goals": "{\"dailyMinutes\":20,\"annualBooks\":12,\"enabled\":true,\"includePdf\":true}"
+  },
+  "books": [
+    {
+      "id": "0365bbe91b0154f1b0bf8337405c1ef7f055311d792dacee1fbf8bdf3423a735",
+      "originalTitle": "Harbor Reading Log",
+      "title": "Harbor Reading Log",
+      "author": "",
+      "format": "epub",
+      "importedAt": 1796914615825,
+      "openedAt": null,
+      "readingState": "none",
+      "continueHidden": false
+    }
+  ],
+  "readingPositions": [],
+  "nativeEpubPositions": [],
+  "bookmarks": [],
+  "annotations": [
+    {
+      "id": 1,
+      "bookId": "0365bbe91b0154f1b0bf8337405c1ef7f055311d792dacee1fbf8bdf3423a735",
+      "position": "native-epub:{\"chapter\":1,\"offset\":23,\"lineFraction\":0,\"end\":55}",
+      "quotation": "The lantern chapter begins here.",
+      "note": "Android return evidence for the unique second-chapter selection.",
+      "updatedAt": 1796914615825,
+      "highlight": "none"
+    }
+  ],
+  "recognizedPages": [],
+  "collections": [],
+  "collectionMemberships": [],
+  "manualOrder": []
+}
