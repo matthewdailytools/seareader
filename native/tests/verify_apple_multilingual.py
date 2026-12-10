@@ -1,7 +1,7 @@
 """Run the multilingual Release UI matrix on disposable iPhone and iPad simulators."""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import hashlib
 import io
 import json
@@ -11,6 +11,7 @@ import platform
 import plistlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -998,14 +999,27 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
 
 @contextmanager
 def booted_simulator(name, device_type, runtime):
-    device = sim("create", name, f"com.apple.CoreSimulator.SimDeviceType.{device_type}", runtime)
+    device = str(uuid.UUID(sim("create", name, f"com.apple.CoreSimulator.SimDeviceType.{device_type}", runtime))).upper()
+
+    def interrupt(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    handlers = {signum: signal.signal(signum, interrupt) for signum in (signal.SIGTERM, signal.SIGHUP)}
     try:
         sim("boot", device)
         sim("bootstatus", device, "-b")
         yield device
     finally:
-        subprocess.run(["xcrun", "simctl", "shutdown", device], check=False, capture_output=True)
-        sim("delete", device)
+        try:
+            subprocess.run(["xcrun", "simctl", "shutdown", device], check=False, capture_output=True)
+            sim("delete", device)
+            # CoreSimulator keeps these host logs even after removing the device.
+            logs = Path.home() / "Library" / "Logs" / "CoreSimulator" / device
+            with suppress(FileNotFoundError):
+                shutil.rmtree(logs)
+        finally:
+            for signum, handler in handlers.items():
+                signal.signal(signum, handler)
 
 
 def verify_runtime(runtime, selection, app, test_plan, samples, work, mode, previous=None, *, shelf_evidence=None,
