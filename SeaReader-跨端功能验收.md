@@ -3764,6 +3764,8 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 安装同一 Release APK `5543b89
 
 Android 15 Pixel 6 与 Android 14 Pixel Tablet 均安装 `52758433e171…` 发布 APK 的测试签名版本，各通过六语种 TXT／EPUB **12／12**。两端都核对旧编码原文、五项短样本和手动选码检查、繁体 Big5 换码往返保留 UTF-16 偏移 1712。日文竖排核对注音、直排数字、页缘与系统键翻页。阿拉伯文两种格式核对 RTL 与拉丁混排、本地数字跳页、搜索和旋转后的两级原位返回，EPUB 另用系统触摸事件验证反向滑动。平板另通过 RTL 固定版封面、物理页槽、缩略图跳转及旋转位置检查。三次仪器结果码均为 −1，`python3 -B native/tests/verify_android_multilingual.py --device both --apk <当前 APK>` 以 0 退出。临时签名、构建、样书及模拟器随运行清理。
 
+PDF 原文笔记的最终发布 APK `5543b898a514…` 经相同入口完整复验。Android 15 Pixel 6 与 Android 14 Pixel Tablet 各通过六语种 **12／12**。两端繁体 Big5 TXT 的手动换码往返保持原文偏移 1712，日文竖排 EPUB 的注音、直排数字、页缘翻页及旋转后查找回跳通过。阿拉伯文 TXT 与 EPUB 的 RTL 混排、本地数字跳页和旋转查找通过，EPUB 另通过实际系统触摸翻页。平板固定版 RTL 封面、页槽、缩略图跳转及旋转后的原选页通过。三次仪器结果码均为 −1，整轮退出 0。临时签名、工程、样书和隔离模拟器均随运行清理。[发布 APK](#android-pdf-inline-note)
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。
