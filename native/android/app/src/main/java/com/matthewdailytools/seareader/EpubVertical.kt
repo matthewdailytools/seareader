@@ -89,6 +89,24 @@ internal class EpubWritingStyles(stylesheets: List<String>) {
     fun writing(element: Element, ancestors: List<Element>): EpubWriting? =
         value(element, ancestors, writingNames) { EpubWriting.parse(it) }
 
+    val hasParagraphDirection: Boolean get() = rules.any { (_, declarations) -> paragraphDirectionDeclaration.containsMatchIn(declarations) }
+
+    fun paragraphDirection(element: Element, ancestors: List<Element>,
+                           inherited: EpubParagraphDirection): EpubParagraphDirection =
+        value(element, ancestors, directionNames) {
+            when (it) {
+                "rtl" -> EpubParagraphDirection.RTL
+                "ltr", "initial" -> EpubParagraphDirection.LTR
+                "inherit", "unset" -> inherited
+                else -> null
+            }
+        } ?: when (element.attributes["dir"]?.trim()?.lowercase()) {
+            "rtl" -> EpubParagraphDirection.RTL
+            "ltr" -> EpubParagraphDirection.LTR
+            "auto" -> EpubParagraphDirection.AUTO
+            else -> inherited
+        }
+
     fun upright(element: Element, ancestors: List<Element>): Boolean =
         value(element, ancestors, combineNames) {
             when (it) {
@@ -279,6 +297,8 @@ internal class EpubWritingStyles(stylesheets: List<String>) {
         private val qualifier = Regex("""([.#])([\w-]+)""")
         private val importantSuffix = Regex("""!\s*important$""")
         private val writingNames = setOf("writing-mode", "-epub-writing-mode", "-webkit-writing-mode")
+        private val directionNames = setOf("direction")
+        private val paragraphDirectionDeclaration = Regex("(?:^|;)\\s*direction\\s*:", RegexOption.IGNORE_CASE)
         private val combineNames = setOf("text-combine-upright", "-epub-text-combine", "-webkit-text-combine",
             "-epub-text-combine-horizontal")
 

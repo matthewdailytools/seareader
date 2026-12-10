@@ -75,14 +75,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-direct-selection-note) · [Android 构建与校验](#android-direct-selection-note)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-direct-selection-note) · [Android 构建与校验](#android-authored-paragraph-direction)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `65ad709ff340` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `438134b77a45` |
-| Android 直接安装候选 | `release/android/f7a147012039-3b3c5d705f4b/SeaReader-Android-unsigned.apk` | `f7a147012039` |
-| Android 分发候选 | `release/android/f7a147012039-3b3c5d705f4b/SeaReader-Android-unsigned.aab` | `3b3c5d705f4b` |
+| Android 直接安装候选 | `release/android/778b4f1844e0-d4369a248ff9/SeaReader-Android-unsigned.apk` | `778b4f1844e0` |
+| Android 分发候选 | `release/android/778b4f1844e0-d4369a248ff9/SeaReader-Android-unsigned.aab` | `d4369a248ff9` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -3572,6 +3572,18 @@ Release APK `f7a14701203995f6027d0660a2ac2d8d5eee78b730cb09cf32c86e71bb22b2d7` �
 Android 15 Pixel 6 隔离模拟器安装修订 APK `36ef2eb879aaf6f2fb574256b05be4fcbaac1562a69bb46e7bffb573555931e2`。TXT、横排 EPUB 和 PDF 均从实际 `002` 选区命中预期原文，竖排 EPUB 在 WebView 中选中 `VerticalFindCode` 并显示原文着色。四种格式均核对打开查找时留在原位、结果选择、重开时的草稿和已选条目，以及返回原页与锚点。竖排浮动菜单未向自动化公开「书内查找」，该步在真实长按后调用系统原生菜单中的命令。上述专项 **4／4**，原有查找续位专项也通过。用 `python3 -B native/tests/verify_android_multilingual.py --device phone --selected-text-find-only` 复跑。样书、签名和隔离模拟器随运行清理。
 
 同一 APK 在另一台 Android 15 隔离模拟器通过原生六语种 TXT／EPUB **12／12**，含繁体 Big5 换码后原文偏移 1712、手动 Big5-HKSCS／EUC-KR／Windows-1256、日文竖排注音及旋转后查找返回、阿拉伯文 RTL 混排与本地数字跳页。TXT、横排及竖排 EPUB 的三组直接选区笔记另验证取消、拒写、重试、选区和导出。两次仪器结果码均为 −1，整轮退出码为 0。
+
+<a id="android-authored-paragraph-direction"></a>
+
+### FMT-02／RD-04 Android 横排 EPUB 的段落方向（2026-12-11）
+
+用 iOS 原有测试的同一份 EPUB 复现。样书将 `SeaReader B12 مرحبًا.` 置于声明右到左的段落，旧版 `f7a147012039…` 在 Android 15 Pixel 6 的原生布局读成左到右。中间候选 `eea3379716f7…` 通过流式 EPUB。把第二章标为固定版后，其第一章横排正文再次复现方向错误。
+
+修订版让原生分页和正文使用 EPUB 声明的方向，在混合版式的横排章节中也生效。Release APK `778b4f1844e0610db7c67118d0cbac37f305cacfbb81cf69ccef852ab2e83d1d` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 上通过两份书各七组断言。覆盖书籍继承、显式左到右、显式右到左、`dir="auto"`、嵌套以及 CSS `!important` 覆盖。逐段核对原生布局方向和 UTF-16 原文位置。复制整段选区时，剪贴板与正文逐字符一致。两台设备的仪器结果码均为 −1，整轮退出码为 0。用 `python3 -B native/tests/verify_android_multilingual.py --device both --authored-epub-direction-only --apk <APK>` 复跑。
+
+Android 系统的第三方「处理文字」操作可能收到布局用的方向字符。直接相邻且内部没有独立段落的语义区块，仍沿用 Android HTML 解析产生的原文段落边界。
+
+用 `python3 -B native/android/check.py --package-release` 发布同一 APK 和 AAB。AAB SHA-256 为 `d4369a248ff94985a51e762ef98650725ae88c1e0e97dcfb0ceeb683cf417fd0`。Release lint、两份归档和校验清单、APK 16 KB ZIP 对齐均通过。通用清理移除两个过期候选，回收约 400 MiB，并保留回退候选 `eea3379716f7-bbb454a1f446`。另核对并删除 8 份可重生成或可从原件暂存的测试副本，共 1,267,387 字节。
 
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 

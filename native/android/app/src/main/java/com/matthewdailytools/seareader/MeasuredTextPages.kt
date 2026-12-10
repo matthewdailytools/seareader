@@ -21,15 +21,60 @@ internal class ReaderParagraphDirections(private val text: CharSequence) {
             val first = if (start == chapter.first) start else maxOf(chapter.first, text.lastIndexOf('\n', start - 1) + 1)
             val last = text.indexOf('\n', start).takeIf { it in chapter } ?: (chapter.last + 1)
             paragraph = first until last
-            rightToLeft = heuristic.isRtl(text, first, last - first)
+            rightToLeft = (text as? EpubScreenSource)?.authoredParagraphDirection(first)
+                ?: heuristic.isRtl(text, first, last - first)
         }
         val clipped = heuristic.isRtl(text, start, minOf(end, paragraph.last + 1) - start)
         return if (clipped == rightToLeft) null else if (rightToLeft) '\u200f' else '\u200e'
+    }
+
+    fun marksFor(start: Int, content: CharSequence): ReaderDirectionMarks {
+        val end = start + content.length
+        val leading = markFor(start, end)
+        if (text !is EpubScreenSource || !text.hasAuthoredParagraphDirections) return ReaderDirectionMarks.leading(leading)
+        val marks = buildList {
+            if (leading != null) add(0 to leading)
+            var next = content.indexOf('\n') + 1
+            while (next in 1 until content.length) {
+                markFor(start + next, end)?.let { add(next to it) }
+                next = content.indexOf('\n', next) + 1
+            }
+        }
+        return ReaderDirectionMarks(marks)
     }
 }
 
 internal fun CharSequence.withParagraphMark(mark: Char?): CharSequence =
     if (mark == null) this else SpannableStringBuilder().append(mark).append(this)
+
+/** Preserve source coordinates when the layout needs display-only paragraph direction marks. */
+internal class ReaderDirectionMarks(private val marks: List<Pair<Int, Char>>) {
+    private val sourceStarts = IntArray(marks.size) { marks[it].first }
+    private val layoutStarts = IntArray(marks.size) { sourceStarts[it] + it }
+    val isEmpty get() = marks.isEmpty()
+
+    fun decorate(source: CharSequence): CharSequence {
+        if (isEmpty) return source
+        return SpannableStringBuilder(source).apply {
+            for ((offset, mark) in marks.asReversed()) insert(offset, mark.toString())
+        }
+    }
+
+    fun sourceOffset(layoutOffset: Int): Int = layoutOffset - countBefore(layoutStarts, layoutOffset)
+
+    fun layoutOffset(sourceOffset: Int): Int = sourceOffset + countBefore(sourceStarts, sourceOffset + 1)
+
+    private fun countBefore(offsets: IntArray, boundary: Int): Int {
+        val index = offsets.binarySearch(boundary)
+        return if (index >= 0) index else -index - 1
+    }
+
+    companion object {
+        val EMPTY = ReaderDirectionMarks(emptyList())
+
+        fun leading(mark: Char?): ReaderDirectionMarks = if (mark == null) EMPTY else ReaderDirectionMarks(listOf(0 to mark))
+    }
+}
 
 /** Screen pages over immutable text, separate from persistent publication positions. */
 internal class MeasuredTextPages private constructor(
@@ -104,12 +149,12 @@ internal class MeasuredTextPages private constructor(
                 while (cursor < end && !Thread.currentThread().isInterrupted) {
                     var limit = cursor + minOf(window, end - cursor)
                     if (limit < end && source[limit].isLowSurrogate()) limit--
-                    val mark = paragraphDirections.markFor(cursor, limit)
-                    val prefix = if (mark == null) 0 else 1
-                    val text = source.styled(cursor, limit).withParagraphMark(mark)
+                    val content = source.styled(cursor, limit)
+                    val marks = paragraphDirections.marksFor(cursor, content)
+                    val text = marks.decorate(content)
                     val probe = layout(text, 0, text.length, paint, width, lineSpacing)
                     val keepLines = if (limit < end) probe.lineCount - 1 else probe.lineCount
-                    fun sourceOffset(line: Int) = cursor + (probe.getLineStart(line) - prefix).coerceAtLeast(0)
+                    fun sourceOffset(line: Int) = cursor + marks.sourceOffset(probe.getLineStart(line))
                     val next = if (limit < end) sourceOffset(keepLines) else limit
                     if (cursor == next && limit < end) {
                         window += window.coerceAtMost(end - cursor - window)

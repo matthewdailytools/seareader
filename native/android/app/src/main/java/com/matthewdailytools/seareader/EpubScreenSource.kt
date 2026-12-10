@@ -13,6 +13,7 @@ internal class EpubScreenSource(private val publication: Epub) : CharSequence {
         for (page in 0 until publication.pageCount) this[page + 1] = this[page] + publication.text(page).length.coerceAtLeast(1)
     }
     override val length: Int get() = offsets.last()
+    val hasAuthoredParagraphDirections get() = publication.hasAuthoredParagraphDirections
     val chapters = buildList {
         var start = 0
         for (page in 1 until publication.pageCount) if (!publication.continuesChapter(page)) {
@@ -36,6 +37,13 @@ internal class EpubScreenSource(private val publication: Epub) : CharSequence {
     }
 
     fun writingAt(offset: Int): EpubWriting = publication.writing(checkNotNull(position(offset)).first)
+
+    fun authoredParagraphDirection(offset: Int): Boolean? {
+        val (page, local) = position(offset) ?: return null
+        val spans = publication.paragraphDirections(page)
+        val index = spans.binarySearch { it.start.compareTo(local) }
+        return spans.getOrNull(if (index >= 0) index else -index - 2)?.takeIf { local < it.end }?.rightToLeft
+    }
 
     fun chapterAt(offset: Int): IntRange {
         val index = chapters.binarySearch { it.first.compareTo(offset) }

@@ -276,6 +276,7 @@ class LibraryTestRunner : Instrumentation() {
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
                     "reader-find-continuity" -> verifyReaderFindContinuity()
                     "selected-text-find" -> verifySelectedTextFind()
+                    "authored-epub-direction" -> verifyAuthoredParagraphDirections()
                     "ocr-find-invalidation" -> verifyOcrFindInvalidation()
                     "reflowable-note-retry" -> verifyReflowableNoteRetry()
                     "direct-selection-note" -> verifyDirectSelectionNote(cold = false)
@@ -6454,6 +6455,63 @@ class LibraryTestRunner : Instrumentation() {
             if (previousSize == null) edit.remove(fontKey) else edit.putInt(fontKey, previousSize)
             check(edit.commit())
         }
+    }
+
+
+    private fun verifyAuthoredParagraphDirections(): String {
+        val expected = listOf(
+            "SeaReader B12 مرحبًا." to -1,
+            "مرحبا من اليسار." to 1,
+            "Natural English direction." to 1,
+            "النص من القسم." to 1,
+            "Right within a left section." to -1,
+            "هذا سطر ذو نمط." to 1,
+            "Ends in the inherited direction." to -1
+        )
+        val variants = listOf(
+            "Flowing" to "mobile-epub-paragraph-direction.epub",
+            "Mixed" to "mobile-epub-mixed-paragraph-direction.epub",
+        )
+        for ((variant, asset) in variants) {
+            val fixture = context.assets.open(asset).use { it.readBytes() }
+            var source = ""
+            withResumedTestBook("$variant Authored Paragraph Direction QA.epub", fixture, "OFF", ReaderLayout.SINGLE,
+                prepare = { library, book ->
+                    NativeDocument.open(library.file(book), book).use { document ->
+                        val publication = document as Epub
+                        check((publication.screenText == null) == (variant == "Mixed"))
+                        source = publication.text(0).trimEnd('\r', '\n')
+                    }
+                }) { activity ->
+                val leaf = waitForReaderView(activity, "$variant authored EPUB paragraphs with native layout") { view ->
+                    (view as? ReaderTextBlock)?.takeIf {
+                        it.isTextSelectable && expected.all { (label, _) -> label in it.text } && it.layout != null
+                    }
+                }
+                runOnMainSync {
+                    val layout = checkNotNull(leaf.layout)
+                    check(leaf.sourceText.toString().trimEnd('\r', '\n') == source) {
+                        "$variant EPUB native reader replaced the original text"
+                    }
+                    for ((label, direction) in expected) {
+                        val index = leaf.text.indexOf(label)
+                        val line = layout.getLineForOffset(index)
+                        val actual = layout.getParagraphDirection(line)
+                        check(actual == direction) { "$variant EPUB paragraph '$label' had direction $actual, expected $direction" }
+                        check(leaf.sourceOffset(index) == source.indexOf(label)) {
+                            "Display direction changed the original UTF-16 offset of '$label'"
+                        }
+                    }
+                    check(leaf.requestFocus())
+                    val end = leaf.layoutOffset(source.length)
+                    Selection.setSelection(leaf.text as Spannable, 0, end)
+                    check(leaf.onTextContextMenuItem(android.R.id.copy))
+                    val copied = activity.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text
+                    check(copied?.toString() == source) { "$variant EPUB copy changed the original text: $copied" }
+                }
+            }
+        }
+        return "PASS: seven authored EPUB paragraph directions in both flowing and mixed books with exact UTF-16 offsets and clipboard text"
     }
 
     private fun verifyMeasuredParagraphDirection(): String {

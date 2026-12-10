@@ -1408,7 +1408,7 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
     abstract val pageCount: Int
     internal open val plainTextSource: String? get() = null
     internal val readerParagraphDirections by lazy {
-        (plainTextSource ?: (this as? Epub)?.screenText)?.let(::ReaderParagraphDirections)
+        (plainTextSource ?: (this as? Epub)?.paragraphText)?.let(::ReaderParagraphDirections)
     }
     val hasFixedPages get() = format == "PDF" || format == "CBZ" || format == "AZW4"
     open val title: String? = null

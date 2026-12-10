@@ -98,7 +98,14 @@ direction_parts["EPUB/chapter-1.xhtml"] = xhtml_document(
 ).encode("utf-8").replace(b'<html ', b'<html dir="rtl" ', 1).replace(
     b'</head>', b'<style>.force-left { direction:ltr !important }</style></head>', 1,
 )
-write_fixture(ios / "mobile-epub-paragraph-direction.epub", archive(list(direction_parts.items()), first_stored=True))
+direction_book = archive(list(direction_parts.items()), first_stored=True)
+for target in (ios, android):
+    write_fixture(target / "mobile-epub-paragraph-direction.epub", direction_book)
+direction_parts["EPUB/package.opf"] = direction_parts["EPUB/package.opf"].replace(
+    b'<itemref idref="ch2"/>', b'<itemref idref="ch2" properties="rendition:layout-pre-paginated"/>',
+)
+write_fixture(android / "mobile-epub-mixed-paragraph-direction.epub",
+              archive(list(direction_parts.items()), first_stored=True))
 
 
 for extension, data in {

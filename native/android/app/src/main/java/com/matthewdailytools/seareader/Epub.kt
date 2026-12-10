@@ -64,6 +64,7 @@ private data class EpubPage(
     val writing: EpubWriting = EpubWriting.HORIZONTAL, val verticalSpans: List<EpubVerticalSpan> = emptyList(),
     val continuesChapter: Boolean,
     val emphasis: List<NativeDocument.Emphasis> = emptyList(),
+    val paragraphDirections: List<EpubParagraphDirectionSpan> = emptyList(),
     val readingFlow: EpubReadingFlow = EpubReadingFlow.AUTO,
     val reflowable: Boolean = true
 )
@@ -87,9 +88,11 @@ internal class Epub private constructor(
     val hasFlowingScreenText = !hasAuthoredFixedSheets
     val hasVerticalScreenText = hasFlowingScreenText && pages.any { it.writing != EpubWriting.HORIZONTAL }
     val hasHorizontalScreenText = hasFlowingScreenText && !hasVerticalScreenText
+    val hasAuthoredParagraphDirections = pages.any { it.paragraphDirections.isNotEmpty() }
     val hasAuthoredReadingFlow = pages.any { it.readingFlow != EpubReadingFlow.AUTO }
     val hasAuthoredScrollFlow = pages.any { it.readingFlow.scrolls }
     val screenText by lazy { if (hasFlowingScreenText || hasAuthoredReadingFlow) EpubScreenSource(this) else null }
+    val paragraphText by lazy { screenText ?: if (hasAuthoredParagraphDirections) EpubScreenSource(this) else null }
 
     private val readingChapterStarts = pages.indices.filter { !pages[it].continuesChapter }
     private val chapterStarts = pages.mapIndexedNotNull { page, entry ->
@@ -144,6 +147,7 @@ internal class Epub private constructor(
     override val pageCount: Int = pages.size
     override fun text(page: Int): String = pages[page].text
     override fun emphasis(page: Int) = pages[page].emphasis
+    fun paragraphDirections(page: Int) = pages[page].paragraphDirections
     override fun textSearchWindow(page: Int, lookahead: Int): TextSearchWindow {
         val body = pages[page].text
         if (lookahead == 0 || pages.getOrNull(page + 1)?.continuesChapter != true) {
@@ -534,11 +538,21 @@ internal class Epub private constructor(
                         }
                     }
                 }
+                val directionsByPage = mutableMapOf<Int, MutableList<EpubParagraphDirectionSpan>>()
+                for (span in parsed.paragraphDirections) {
+                    for (page in pageAt(span.start)..pageAt(span.end - 1)) {
+                        val start = offsets[page - base]
+                        val end = offsets[page - base + 1]
+                        val local = span.copy(start = maxOf(span.start, start) - start, end = minOf(span.end, end) - start)
+                        if (local.start < local.end) directionsByPage.getOrPut(page) { mutableListOf() }.add(local)
+                    }
+                }
                 leaves.forEachIndexed { index, value ->
                     pages.add(EpubPage(if (index == 0) chapterTitle else "", value,
                         if (sharedChapterOrder && index == 0) chapter else null,
                         figures = figures[base + index].orEmpty(), writing = writing, continuesChapter = index > 0,
-                        emphasis = emphasisByPage[base + index].orEmpty(), readingFlow = flow, reflowable = reflowable,
+                        emphasis = emphasisByPage[base + index].orEmpty(), paragraphDirections = directionsByPage[base + index].orEmpty(),
+                        readingFlow = flow, reflowable = reflowable,
                         verticalSpans = spans[base + index].orEmpty().filter { it.end <= offsets[index + 1] }
                             .map { it.copy(start = it.start - offsets[index], end = it.end - offsets[index]) }))
                 }
@@ -747,7 +761,8 @@ internal class Epub private constructor(
         private data class MarkupLink(val start: Int, val end: Int, val href: String)
         private data class ParsedBody(val text: String, val links: List<MarkupLink>,
                                       val anchors: Map<String, Int>, val images: List<Illustration>,
-                                      val verticalSpans: List<EpubVerticalSpan>, val emphasis: List<Emphasis>)
+                                      val verticalSpans: List<EpubVerticalSpan>, val emphasis: List<Emphasis>,
+                                      val paragraphDirections: List<EpubParagraphDirectionSpan>)
         private const val anchorScheme = "seareader-internal-anchor:"
         private const val epubNamespace = "http://www.idpf.org/2007/ops"
         private val heading = Regex("<(?:title|h[1-3])(?:\\s[^>]*)?>(.*?)</(?:title|h[1-3])>",
@@ -919,6 +934,8 @@ internal class Epub private constructor(
                 AuthoredEmphasisMarkup(styles).rewrite(marked)
             } else marked
             val text = SpannableStringBuilder(Html.fromHtml(source, Html.FROM_HTML_MODE_COMPACT))
+            val paragraphs = styles?.let { EpubParagraphMarkup.create(body, it, writing) }
+            paragraphs?.attach(source, text)
             val spans = text.getSpans(0, text.length, URLSpan::class.java)
             val markerRanges = spans.mapNotNull { span ->
                 val ordinal = span.url.takeIf { it.startsWith(anchorScheme) }?.removePrefix(anchorScheme)?.toIntOrNull()
@@ -962,7 +979,7 @@ internal class Epub private constructor(
                 if (start < end) Emphasis(start, end, span.style) else null
             }
             return ParsedBody(plain, links, offsets.filterKeys { !it.startsWith("seareader-generated-vertical-") },
-                images, verticalSpans, emphasis)
+                images, verticalSpans, emphasis, paragraphs?.spans(text, leading, plain).orEmpty())
         }
 
         private data class GlossaryPair(val term: String, val definition: String, val termId: String?, val definitionId: String?)

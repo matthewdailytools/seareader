@@ -37,7 +37,6 @@ import android.provider.OpenableColumns
 import java.time.ZonedDateTime
 import android.text.Spannable
 import android.text.SpannableString
-import android.text.Selection
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
@@ -3809,7 +3808,7 @@ class MainActivity : Activity() {
             val text = block as ReaderTextBlock
             val layout = text.layout ?: return@firstNotNullOfOrNull null
             if (offset !in start until start + text.sourceOffset(text.length())) return@firstNotNullOfOrNull null
-            val line = layout.getLineForOffset(offset - start + text.paragraphPrefix)
+            val line = layout.getLineForOffset(text.layoutOffset(offset - start))
             (if (text === leaf) 0 else text.top) + text.totalPaddingTop + layout.getLineTop(line)
         }
 
@@ -4411,7 +4410,7 @@ class MainActivity : Activity() {
     }
 
     private fun TextView.readerFocusText(): CharSequence =
-        text.subSequence((this as? ReaderTextBlock)?.paragraphPrefix ?: 0, text.length)
+        (this as? ReaderTextBlock)?.sourceText ?: text
 
     private fun restoreReaderTextFocus(body: FrameLayout) {
         val (book, text) = restoringReaderTextFocus ?: return
@@ -5491,34 +5490,13 @@ class MainActivity : Activity() {
         }
     }
 
-    // The reader uses the platform Material theme and native text selection.
-    @SuppressLint("AppCompatCustomView")
-    private class ReaderTextBlock(context: Context, private val paragraphMark: Char?) : TextView(context) {
-        val paragraphPrefix get() = if (paragraphMark == null) 0 else 1
-
-        fun sourceOffset(layoutOffset: Int): Int = (layoutOffset - paragraphPrefix).coerceAtLeast(0)
-
-        fun setSourceText(content: CharSequence) = setText(content.withParagraphMark(paragraphMark), BufferType.SPANNABLE)
-
-        override fun onTextContextMenuItem(id: Int): Boolean {
-            if (paragraphPrefix != 0 && (id == android.R.id.copy || id == android.R.id.shareText)) {
-                val selected = text as? Spannable
-                val start = selectionStart
-                val end = selectionEnd
-                if (selected != null && minOf(start, end) == 0 && maxOf(start, end) > paragraphPrefix) {
-                    Selection.setSelection(selected, maxOf(start, paragraphPrefix), maxOf(end, paragraphPrefix))
-                }
-            }
-            return super.onTextContextMenuItem(id)
+    private fun readerTextBlock(directions: ReaderDirectionMarks, padded: Boolean, measured: Boolean = false) =
+        ReaderTextBlock(this, directions) { readerTextSelection?.finish() }.apply {
+            textSize = preferences.getInt(ReaderDisplaySettings.FONT_SIZE_KEY, 21).toFloat()
+            setTextColor(palette.ink)
+            configureReaderText(this, padded, measured)
+            if (!directions.isEmpty) textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
         }
-    }
-
-    private fun readerTextBlock(mark: Char?, padded: Boolean, measured: Boolean = false) = ReaderTextBlock(this, mark).apply {
-        textSize = preferences.getInt(ReaderDisplaySettings.FONT_SIZE_KEY, 21).toFloat()
-        setTextColor(palette.ink)
-        configureReaderText(this, padded, measured)
-        if (mark != null) textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
-    }
 
     private fun configureReaderText(field: TextView, padded: Boolean, measured: Boolean = false) {
         val preset = typographyPreset()
@@ -5617,8 +5595,8 @@ class MainActivity : Activity() {
                 }
             }, link.start - start, link.end - start, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        val mark = doc.readerParagraphDirections?.markFor(start, bodyEnd)
-        return readerTextBlock(mark, padded, measured = true).apply {
+        val directions = doc.readerParagraphDirections?.marksFor(start, body) ?: ReaderDirectionMarks.EMPTY
+        return readerTextBlock(directions, padded, measured = true).apply {
             setSourceText(decorated())
             setTextIsSelectable(true)
             if (links.isNotEmpty()) {
@@ -5722,9 +5700,10 @@ class MainActivity : Activity() {
                 return result
             }
             var pageContent = decorated()
-            val sourceBase = measuredBase(doc, index)
+            val sourceBase = (doc as? Epub)?.paragraphText?.base(index) ?: doc.sourceOffset(index)
             fun textBlock(blockStart: Int, blockEnd: Int, padded: Boolean) = readerTextBlock(
-                sourceBase?.let { doc.readerParagraphDirections?.markFor(it + blockStart, it + blockEnd) }, padded
+                sourceBase?.let { doc.readerParagraphDirections?.marksFor(it + blockStart, text.subSequence(blockStart, blockEnd)) }
+                    ?: ReaderDirectionMarks.EMPTY, padded
             ).apply {
                 tag = blockStart
                 fun content() = SpannableString(pageContent.subSequence(blockStart, blockEnd))
