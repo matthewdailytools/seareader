@@ -4003,6 +4003,10 @@ Android 14 Pixel Tablet 用同一安装包通过六语种 TXT／EPUB **12／12**
 
 iPhone 16 Pro 的 iOS 18.1 隔离模拟器从系统文件入口逐本导入六语种 TXT／EPUB，十二份入库原件均匹配 SHA-256。安装的 Release 可执行文件 SHA-256 为 `cf8ccc7b0d9b8e254d1aba871c235b56ed154d81b9735305ff6ed5d11e8b979c`。开篇、第二章、末段、结束进程后恢复同末页和原文均通过，**12／12**。繁体 Big5 TXT 恢复第 16／16 页，日文竖排 EPUB 恢复第 16／16 页并读回原书第 23 页，阿拉伯文 RTL TXT、EPUB 分别恢复第 20／20 和第 16／16 页。
 
+iPad Pro 11 英寸 M4 的 iPadOS 18.1 隔离模拟器使用同一 Release，经系统文件入口导入十二份并逐本核对 SHA-256。阿拉伯文 EPUB 的系统文件交接首次中断，自动重试后成功。原生双页阅读 **12／12**。繁体 Big5 TXT 和阿拉伯文 RTL TXT 恢复第 9–10／10 页，日文竖排 EPUB 和阿拉伯文 RTL EPUB 恢复第 7–8／8 页。日文 EPUB 同时读回原书第 23 页。两端合计通过 **24／24** 次开篇、章节跳转、末段和冷启动续读检查。
+
+iPhone 英文界面和 iPad 日文界面分别通过 TXT、EPUB 的实际选字、高亮保存、重开确认、删除后重开，合计 **4／4**。`python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 以 0 退出，单次构建、样书、报告和隔离模拟器均随退出清理。
+
 <a id="android-talkback-cold-vertical-tree"></a>
 
 ### SYS-01／FMT-02 Android 竖排 EPUB 首次开书时恢复正文读屏节点（2026-12-11）
