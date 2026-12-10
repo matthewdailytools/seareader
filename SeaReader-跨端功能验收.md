@@ -47,7 +47,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | `3312b595` Release 便携包。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48615403005/job/149398785761) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 当前源码 arm64 Release 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | [本机旧版与当前源码复验](#macos-present-source-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
-| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 直接添加笔记版可执行文件 `1cf85ca4…`。[26.4 回归](#apple-26-4-direct-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `92793ee9…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 直接添加笔记版可执行文件 `1cf85ca4…`。[26.4 回归](#apple-26-4-direct-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前发布 APK 在 Pixel 6 通过 12／12。Android 15 平板此前通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [当前发布 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
@@ -62,6 +62,12 @@ Windows `53bcf79b` 的完整原生桌面冒烟通过。托管桌面在 100% DPI 
 Windows `0555d202` 的 PDF 交换专项导入 Android 实际导出的琥珀、薄荷、淡紫和下划线标注。每份重复导入后保留一条标注，打开原 PDF 后两处区域的绘制和命中均通过，再导出核对五个关键字段。第一轮把 PDF 与流式阅读验证合在同一进程时，断言通过后进程异常退出。分开运行后，PDF 四组与多语言十二份均通过，两组退出码为 0，临时目录清理通过。便携包 SHA-256 为 `c6c270f00a5c53aec771492881674640956f045802c3dbfa8a3a8402fc805d1e`。[首次联合运行](https://github.com/matthewdailytools/seareader/actions/runs/48347317815/job/148457886274) · [隔离复验](https://github.com/matthewdailytools/seareader/actions/runs/48348450268/job/148461987393)
 
 Windows `3312b595` 在托管原生桌面从真实 Android 琥珀交换文件临时派生一份 `highlight: "none"`。同一文件导入两次保留一条笔记，两段原选区均可命中，渲染层仅绘制圆点笔记提示。原样回写书籍 ID、选区位置、引文、笔记和无高亮字段。原有四种样式和十二份多语言样书一并通过。对同一 PDF 选区若交换文件使用不同的坐标序列化，Windows 仍按原始位置字符串区分条目，跨来源的等价区域合并待验。便携包 SHA-256 为 `65b2ef68f2f357aa60dbfc6208db150019718bd0e222ab75fdaf8c9258763be8`，两轮临时目录已清理。[Windows 原生运行](https://github.com/matthewdailytools/seareader/actions/runs/48615403005/job/149398785761)
+
+<a id="apple-26-4-illustration-note-multilingual"></a>
+
+### FMT-01／FMT-02 Apple 26.4 插图查看和 PDF 选区笔记候选的十二份样书（2026-12-11）
+
+iPhone 16 Pro 26.4 隔离模拟器的 Release 可执行文件 SHA-256 为 `92793ee9adee2ab8bd65ca30cfa3f0e995a47490b5dfbcf76ad54fe4c6c9c27f`，与 `fea05632` 发布候选使用同一生产源码。实际通过系统文件入口导入 **12／12**，核对入库文件哈希。首件阿拉伯文 EPUB 的系统交接中断一次，由同一验收入口自动恢复。逐本完成第二章跳转及开篇、末段和冷启动原文 **12／12**。繁体 Big5 TXT 冷启动恢复第 16／16 页，日文竖排 EPUB 恢复第 16／16 页与原书页标 23，阿拉伯文 RTL TXT／EPUB 分别恢复第 20／20、16／16 页。标准和最大辅助字号下的三套书库外观 **6／6**，TXT 薄荷绿和 EPUB 下划线 **2／2**。本机 XCTest 执行通过，夹具专用的六项按默认参数跳过。
 
 macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_64 各通过 162 项冒烟检查，确认两轮临时目录均已清除。[macOS 清理复验](native/macos/验收/0.1.5/对照与实测.md#复测)
 
