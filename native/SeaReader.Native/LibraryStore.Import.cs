@@ -17,14 +17,21 @@ public sealed partial class LibraryStore
             return new ReadingDataRestorePreview(matched.Count, data.Books.Count - matched.Count);
         });
 
-    internal Task<ReadingDataRestoreResult> RestoreReadingDataAsync(LibraryReadingData data, CancellationToken token) => Query(db =>
+    internal async Task<ReadingDataRestoreResult> RestoreReadingDataAsync(LibraryReadingData data, CancellationToken token)
+    {
+        var resolvedEpubAnnotations = await ResolveEpubAnnotationsAsync(data, token).ConfigureAwait(false);
+        return await Query(db => RestoreReadingData(db, data, resolvedEpubAnnotations, token)).ConfigureAwait(false);
+    }
+
+    private ReadingDataRestoreResult RestoreReadingData(LibraryDatabase db, LibraryReadingData data,
+        IReadOnlyDictionary<long, ResolvedEpubAnnotation> resolvedEpubAnnotations, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         db.ExecuteScript("BEGIN IMMEDIATE;");
         try
         {
             var matched = MatchRestoreBooks(db, data.Books, token);
-            RestoreBookData(db, data, matched, token);
+            RestoreBookData(db, data, matched, resolvedEpubAnnotations, token);
             RestoreLibraryOrganization(db, data, matched, token);
             RestoreGoalsAndPreferences(db, data, matched, token);
             var added = checked((int)db.Read("SELECT total_changes()", row => row.Integer(0)).Single());
@@ -41,7 +48,7 @@ public sealed partial class LibraryStore
             catch (InvalidOperationException) { }
             throw;
         }
-    });
+    }
 
     private Dictionary<string, RestoreBook> MatchRestoreBooks(LibraryDatabase db, IReadOnlyList<ReadingDataBook> books,
         CancellationToken token)
@@ -66,7 +73,7 @@ public sealed partial class LibraryStore
     }
 
     private static void RestoreBookData(LibraryDatabase db, LibraryReadingData data, Dictionary<string, RestoreBook> matched,
-        CancellationToken token)
+        IReadOnlyDictionary<long, ResolvedEpubAnnotation> resolvedEpubAnnotations, CancellationToken token)
     {
         // An active local round with no position is a fresh start. Keep an older backup from supplying its resume point.
         var protectedPositions = db.Read("""
@@ -147,7 +154,7 @@ public sealed partial class LibraryStore
                     INSERT INTO bookmarks(book_id, position, created_at) VALUES (?, ?, ?) ON CONFLICT(book_id, position) DO NOTHING
                     """, bookmark.BookId, bookmark.Position, bookmark.CreatedAt);
         }
-        RestoreAnnotations(db, data.Annotations, matched, token);
+        RestoreAnnotations(db, data.Annotations, matched, resolvedEpubAnnotations, token);
         foreach (var page in data.RecognizedPages)
         {
             token.ThrowIfCancellationRequested();
@@ -159,13 +166,24 @@ public sealed partial class LibraryStore
     }
 
     private static void RestoreAnnotations(LibraryDatabase db, IReadOnlyList<ReadingDataAnnotation> annotations,
-        Dictionary<string, RestoreBook> matched, CancellationToken token)
+        Dictionary<string, RestoreBook> matched, IReadOnlyDictionary<long, ResolvedEpubAnnotation> resolvedEpubAnnotations,
+        CancellationToken token)
     {
         var textRanges = new Dictionary<string, HashSet<TextAnnotationRange>>(StringComparer.Ordinal);
+        var epubRanges = new Dictionary<string, HashSet<ResolvedEpubAnnotation>>(StringComparer.Ordinal);
         foreach (var annotation in annotations)
         {
             token.ThrowIfCancellationRequested();
             if (!matched.TryGetValue(annotation.BookId, out var local)) continue;
+            if (resolvedEpubAnnotations.TryGetValue(annotation.Id, out var epub))
+            {
+                if (!epubRanges.TryGetValue(annotation.BookId, out var existing))
+                {
+                    existing = ReadNativeEpubAnnotations(db, annotation.BookId, token);
+                    epubRanges.Add(annotation.BookId, existing);
+                }
+                if (existing.Contains(epub)) continue;
+            }
 
             var range = local.Format.Equals("txt", StringComparison.OrdinalIgnoreCase)
                 ? LibraryReadingDataImport.ReadTextAnnotationRange(annotation.Position, annotation.Quotation) : null;

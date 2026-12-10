@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 namespace SeaReader.Native;
 
 internal readonly record struct TextAnnotationRange(int CodePage, int Start, int End, string Quotation);
+internal readonly record struct EpubAnnotationRange(int Chapter, int Start, bool HasEncoding);
 
 internal static class LibraryReadingDataImport
 {
@@ -59,6 +60,41 @@ internal static class LibraryReadingDataImport
             return new TextAnnotationRange(TextDocument.ResolveEncoding(name).CodePage, start, end, quotation);
         }
         catch (Exception error) when (error is JsonException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    internal static EpubAnnotationRange? ReadEpubAnnotationRange(string position, string quotation)
+    {
+        if (!position.StartsWith(NativeEpubPrefix, StringComparison.Ordinal) ||
+            position.Length > MaximumPositionLength || string.IsNullOrWhiteSpace(quotation)) return null;
+        try
+        {
+            using var json = JsonDocument.Parse(position[NativeEpubPrefix.Length..], EmbeddedJson);
+            var anchor = json.RootElement;
+            if (anchor.ValueKind != JsonValueKind.Object || anchor.EnumerateObject().Any(field => field.Name switch
+                {
+                    "chapter" or "offset" or "end" => false,
+                    "encoding" => field.Value.ValueKind != JsonValueKind.String ||
+                        !string.Equals(field.Value.GetString(), "utf-8", StringComparison.OrdinalIgnoreCase),
+                    "lineFraction" => field.Value.ValueKind != JsonValueKind.Number || field.Value.GetDouble() != 0,
+                    "textPosition" or "vertical" or "verticalScroll" or "verticalPage" or "context"
+                        => field.Value.ValueKind != JsonValueKind.Null,
+                    _ => true
+                }) || !ReadNonnegativeInt("chapter", out int chapter) || !ReadNonnegativeInt("offset", out int start) ||
+                !ReadNonnegativeInt("end", out int end) || end <= start || end - start != quotation.Length) return null;
+
+            return new EpubAnnotationRange(chapter, start, anchor.TryGetProperty("encoding", out _));
+
+            bool ReadNonnegativeInt(string field, out int value)
+            {
+                value = 0;
+                return anchor.TryGetProperty(field, out var number) && number.ValueKind == JsonValueKind.Number &&
+                    number.TryGetInt32(out value) && value >= 0;
+            }
+        }
+        catch (JsonException)
         {
             return null;
         }

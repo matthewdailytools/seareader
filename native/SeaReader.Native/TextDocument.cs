@@ -100,6 +100,18 @@ public sealed class TextDocument
     internal bool IsStructuralSpacer(TextLine line) => line.Length == 0 &&
         Array.BinarySearch(structuralSpacers, line.Offset) >= 0;
 
+    internal int? OffsetWithoutStructuralSpacers(int start, int length)
+    {
+        int first = CountBefore(start);
+        return first == CountBefore(start + length) ? start - first : null;
+
+        int CountBefore(int offset)
+        {
+            int index = Array.BinarySearch(structuralSpacers, offset);
+            return index < 0 ? ~index : index;
+        }
+    }
+
     internal EpubIllustration? LastIllustrationBefore(int? offset)
     {
         for (var index = illustrations.Length - 1; index >= 0; index--)

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -27,6 +28,7 @@ internal static partial class ReaderStartupSpreadSmoke
         const string pageLayout = "reading-page-layout";
         var fixtures = Environment.GetEnvironmentVariable("SEAREADER_MOBILE_EXCHANGE_FIXTURES")
             ?? throw new InvalidOperationException("The Apple exchange fixture directory is required.");
+        await VerifyPortableEpubAnnotationIdentity(scratch, fixtures);
         var source = Path.Combine(fixtures, "epub-default-from-ios.epub");
         var apple = Path.Combine(fixtures, "epub-default-from-ios.json");
         var missingBook = Path.Combine(fixtures, "from-ios.json");
@@ -212,16 +214,147 @@ internal static partial class ReaderStartupSpreadSmoke
             fixture["annotations"] = rows.DeepClone();
             var path = Path.Combine(scratch, "mobile-txt-annotation-identity.json");
             await File.WriteAllTextAsync(path, fixture.ToJsonString());
-            var decoder = typeof(MainWindow).Assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
-            var read = (Task)decoder.GetMethod("ReadJsonAsync", BindingFlags.Static | BindingFlags.NonPublic)!
-                .Invoke(null, [path, CancellationToken.None])!;
-            await read;
-            var restore = (Task)Call(target, "RestoreReadingDataAsync", Read<object>(read, "Result"), CancellationToken.None)!;
-            await restore;
-            var result = Read<object>(restore, "Result");
-            Require(Read<int>(result, "MatchedBooks") == 1 && Read<int>(result, "MissingBooks") == 0,
-                "The v1 fixture matches the real Windows library TXT by original bytes.");
+            await RestoreAnnotationFixture(target, path, "TXT");
         }
+    }
+
+    private static async Task VerifyPortableEpubAnnotationIdentity(string scratch, string fixtures)
+    {
+        const string quotation = "The lantern chapter begins here.";
+        const string localNote = "Keep the native Windows EPUB note and underline.";
+        const int chapter = 1;
+        const int start = 24;
+        const int end = 56;
+        const string androidPosition = "native-epub:{\"chapter\":1,\"offset\":23,\"lineFraction\":0,\"end\":55}";
+        var source = Path.Combine(fixtures, "en.epub");
+        var androidPath = Path.Combine(fixtures, "from-android-annotation.json");
+        using var androidData = JsonDocument.Parse(await File.ReadAllBytesAsync(androidPath));
+        var incoming = androidData.RootElement.GetProperty("annotations").EnumerateArray().Single();
+        Require(incoming.GetProperty("position").GetString() == androidPosition &&
+            incoming.GetProperty("quotation").GetString() == quotation &&
+            incoming.GetProperty("highlight").GetString() == "none",
+            "The actual Android EPUB note has the exact unstyled chapter 1 selection at offset 23..55.");
+
+        var document = await LoadStyledChapter(source);
+        Require(document.Text.IndexOf(quotation, StringComparison.Ordinal) == start &&
+            document.Text.IndexOf(quotation, start + 1, StringComparison.Ordinal) == -1 &&
+            document.Text[start..end] == quotation,
+            "The native Windows styled EPUB chapter locates the unique Android quotation at offset 24..56.");
+        var nativeType = typeof(MainWindow).GetNestedType("TextLocation", BindingFlags.NonPublic)!;
+        var native = Activator.CreateInstance(nativeType, Members, null,
+            [document.EncodingName, start, 0d, chapter, end, null, null, null, null, null], null)!;
+        var localPosition = "native-epub:" + JsonSerializer.Serialize(native, JsonSerializerOptions.Web);
+
+        var windows = new LibraryStore(Path.Combine(scratch, "windows-epub-annotation-identity"));
+        await windows.InitializeAsync();
+        var book = await windows.ImportAsync(source);
+        Require(book.Id == incoming.GetProperty("bookId").GetString(),
+            "The Android annotation refers to the original EPUB bytes Windows imported.");
+        await windows.SaveAnnotationAsync(book.Id, localPosition, quotation, localNote);
+        await (Task)Call(windows, "SaveAnnotationHighlightAsync", book.Id, localPosition, quotation, AnnotationHighlight.Underline)!;
+        var original = (await windows.ListAnnotationsAsync(book.Id)).Single();
+        Require(original.Position == localPosition && original.Note == localNote &&
+            original.Highlight == AnnotationHighlight.Underline,
+            "The native Windows store has its own raw chapter 1 position, note and underline before restore.");
+
+        for (int attempt = 1; attempt <= 2; attempt++)
+        {
+            await RestoreAnnotationFixture(windows, androidPath, "EPUB");
+            var restored = await windows.ListAnnotationsAsync(book.Id);
+            Require(restored.Count == 1 && restored[0] == original,
+                $"Android EPUB restore {attempt} must keep the one existing Windows annotation with its original ID, " +
+                $"raw offset 24..56, note and underline. Found {restored.Count} annotations.");
+        }
+
+        var fresh = new LibraryStore(Path.Combine(scratch, "fresh-epub-annotation-identity"));
+        await fresh.InitializeAsync();
+        Require((await fresh.ImportAsync(source)).Id == book.Id, "The fresh Windows profile has the identical EPUB bytes.");
+        await RestoreAnnotationFixture(fresh, androidPath, "EPUB");
+        var received = (await fresh.ListAnnotationsAsync(book.Id)).Single();
+        Require(received.Position == androidPosition && received.Quotation == quotation &&
+            received.Note == incoming.GetProperty("note").GetString() && received.Highlight == AnnotationHighlight.None,
+            "A fresh Windows profile preserves the original Android raw offset, quotation, note and style.");
+
+        var shortQuote = quotation[..^1];
+        string shortRange = AndroidPosition(chapter, 23, 54);
+        string otherChapter = AndroidPosition(0, 23, 55);
+        string futureLocator = androidPosition[..^1] + ",\"futureLocator\":1}";
+        string outsideChapter = AndroidPosition(chapter, 2_000_000_000, 2_000_000_000 + quotation.Length);
+        await RestoreDerivedRows(windows, book.Id,
+            new JsonArray(Row(1, book.Id, shortRange, shortQuote), Row(2, book.Id, otherChapter, quotation),
+                Row(3, book.Id, futureLocator, quotation), Row(4, book.Id, outsideChapter, quotation)));
+        var distinct = (await windows.ListAnnotationsAsync(book.Id)).ToDictionary(mark => mark.Position, StringComparer.Ordinal);
+        Require(distinct.Count == 5 && distinct.GetValueOrDefault(localPosition) == original &&
+            distinct.GetValueOrDefault(shortRange)?.Quotation == shortQuote &&
+            distinct.GetValueOrDefault(otherChapter)?.Quotation == quotation &&
+            distinct.GetValueOrDefault(futureLocator)?.Quotation == quotation &&
+            distinct.GetValueOrDefault(outsideChapter)?.Quotation == quotation,
+            "An overlapping selection, another chapter, an unknown locator and an out-of-range offset remain distinct.");
+
+        var repeatedSource = Path.Combine(scratch, "repeated-annotation-quotation.epub");
+        File.Copy(source, repeatedSource);
+        using (var archive = ZipFile.Open(repeatedSource, ZipArchiveMode.Update))
+        {
+            const string chapterEntry = "EPUB/chapter-2.xhtml";
+            var entry = archive.GetEntry(chapterEntry) ?? throw new InvalidOperationException("The EPUB must contain chapter 1.");
+            string xhtml;
+            using (var reader = new StreamReader(entry.Open())) xhtml = await reader.ReadToEndAsync();
+            entry.Delete();
+            using var writer = new StreamWriter(archive.CreateEntry(chapterEntry).Open(), new UTF8Encoding(false));
+            await writer.WriteAsync(xhtml.Replace("</body>", $"<p>{quotation}</p></body>", StringComparison.Ordinal));
+        }
+        var repeatedDocument = await LoadStyledChapter(repeatedSource);
+        Require(repeatedDocument.Text.IndexOf(quotation, StringComparison.Ordinal) == start &&
+            repeatedDocument.Text.IndexOf(quotation, start + 1, StringComparison.Ordinal) > end,
+            "The derived EPUB has two occurrences of the quotation in the same native chapter, with the first at offset 24.");
+        var repeatedBook = await windows.ImportAsync(repeatedSource);
+        Require(repeatedBook.Id != book.Id, "The derived EPUB has its own Windows library ID.");
+        await windows.SaveAnnotationAsync(repeatedBook.Id, localPosition, quotation, localNote);
+        await RestoreDerivedRows(windows, repeatedBook.Id, new JsonArray(Row(1, repeatedBook.Id, androidPosition, quotation)));
+        var repeated = (await windows.ListAnnotationsAsync(repeatedBook.Id)).ToDictionary(mark => mark.Position, StringComparer.Ordinal);
+        Require(repeated.Count == 2 && repeated.GetValueOrDefault(localPosition)?.Note == localNote &&
+            repeated.GetValueOrDefault(androidPosition)?.Quotation == quotation,
+            "Two literal occurrences in one EPUB chapter leave the incoming raw selection distinct from the Windows note.");
+
+        async Task<TextDocument> LoadStyledChapter(string path)
+        {
+            var epub = await EpubDocument.LoadAsync(path);
+            var read = (Task)Call(epub, "ReadStyledChapterAsync", chapter, CancellationToken.None)!;
+            await read;
+            return Read<TextDocument>(read, "Result");
+        }
+
+        string AndroidPosition(int index, int offset, int limit) => "native-epub:" +
+            JsonSerializer.Serialize(new { chapter = index, offset, lineFraction = 0, end = limit });
+
+        JsonObject Row(int id, string bookId, string position, string quote) => new()
+        {
+            ["id"] = id, ["bookId"] = bookId, ["position"] = position, ["quotation"] = quote,
+            ["note"] = "Incoming distinct Android note", ["updatedAt"] = 0, ["highlight"] = "none"
+        };
+
+        async Task RestoreDerivedRows(LibraryStore target, string bookId, JsonArray rows)
+        {
+            var fixture = JsonNode.Parse(androidData.RootElement.GetRawText())!.AsObject();
+            fixture["books"]![0]!["id"] = bookId;
+            fixture["annotations"] = rows;
+            var path = Path.Combine(scratch, "mobile-epub-annotation-distinct.json");
+            await File.WriteAllTextAsync(path, fixture.ToJsonString());
+            await RestoreAnnotationFixture(target, path, "EPUB");
+        }
+    }
+
+    private static async Task RestoreAnnotationFixture(LibraryStore target, string path, string format)
+    {
+        var decoder = typeof(MainWindow).Assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
+        var read = (Task)decoder.GetMethod("ReadJsonAsync", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [path, CancellationToken.None])!;
+        await read;
+        var restore = (Task)Call(target, "RestoreReadingDataAsync", Read<object>(read, "Result"), CancellationToken.None)!;
+        await restore;
+        var result = Read<object>(restore, "Result");
+        Require(Read<int>(result, "MatchedBooks") == 1 && Read<int>(result, "MissingBooks") == 0,
+            $"The v1 fixture matches the Windows library {format} by original bytes.");
     }
 
     private static void DriveDialog(nint owner, string title, int action, string? path, IReadOnlyList<string> previewText,

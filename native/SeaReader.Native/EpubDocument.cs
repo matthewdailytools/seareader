@@ -99,6 +99,7 @@ public sealed partial class EpubDocument : IChapterBook
     internal bool RequiresSingleReflowPage { get; }
     internal EpubReadingFlow ReadingFlow { get; }
     internal bool HasAuthoredReadingFlow { get; }
+    internal bool SharesPortableReflowSpine { get; private init; }
 
     public static Task<EpubDocument> LoadAsync(string path, CancellationToken ct = default) =>
         Task.Run(() => Load(path, ct), ct);
@@ -240,7 +241,14 @@ public sealed partial class EpubDocument : IChapterBook
             return new EpubDocument(path, [.. chapters], [.. indexes], [.. spineIds], chaptersByPath, spineElement, navigation,
                 printedPages, readingStart,
                 publicationLanguage, textMediaTypes, rasterItems, ReadPublicationTitleAndAuthor(metadata), rightToLeft,
-                fixedLayout, readingFlow, items);
+                fixedLayout, readingFlow, items)
+            {
+                SharesPortableReflowSpine = fixedLayout == null && chapters.Count == references.Length &&
+                    chaptersByPath.Count == chapters.Count &&
+                    ReadRenderingProperty(metadata, "rendition:layout") != "pre-paginated" &&
+                    references.All(reference => ((string?)reference.Attribute("linear"))?.Trim() != "no" &&
+                        !ReadSpineProperties(reference).Contains("rendition:layout-pre-paginated"))
+            };
         }
         catch (XmlException ex)
         {
