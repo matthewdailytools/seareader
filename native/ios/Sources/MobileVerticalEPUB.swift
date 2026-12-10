@@ -58,12 +58,13 @@ struct MobileVerticalEPUB {
     var searchRange: NSRange? = nil
     var viewport: CGSize? = nil
     var isJoinedScroll = false
+    var illustrationActionsEnabled = false
 
     func hasSameContent(as other: Self) -> Bool {
         chapter == other.chapter && page == other.page && links == other.links && marks == other.marks &&
             fontSize == other.fontSize && typography == other.typography && night == other.night &&
             linkColor == other.linkColor && searchRange == other.searchRange && viewport == other.viewport &&
-            isJoinedScroll == other.isJoinedScroll
+            isJoinedScroll == other.isJoinedScroll && illustrationActionsEnabled == other.illustrationActionsEnabled
     }
 
     func selectedText(in range: NSRange) -> String? {
@@ -138,7 +139,12 @@ struct MobileVerticalEPUB {
             }
             if let image = images.first(where: { $0.offset == offset }),
                let url = NativePublicationPage.resourceURL(image.path) {
-                content += "<img data-source=\"\(offset)\" src=\"\(Self.escape(url.absoluteString))\" alt=\"\(Self.escape(image.description))\">"
+                let picture = "<img data-source=\"\(offset)\" src=\"\(Self.escape(url.absoluteString))\" alt=\"\(Self.escape(image.description))\">"
+                if illustrationActionsEnabled {
+                    content += "<a data-illustration=\"\(offset)\" href=\"seareader-vertical://illustration/\(offset)\">\(picture)</a>"
+                } else {
+                    content += picture
+                }
             } else {
                 let text = Self.escape(source.substring(with: NSRange(offset..<next)))
                     .replacingOccurrences(of: "\r", with: "&#13;")
@@ -213,10 +219,37 @@ struct MobileVerticalEPUB {
         .search { background:\(night ? "#565946" : "#d0e2d8"); text-decoration:underline; }
         rt { user-select:none; }
         a { color:\(linkCSSColor); text-decoration:underline; }
+        a[data-illustration] { touch-action:manipulation; }
         img { object-fit:contain; max-inline-size:\(imageInline); max-block-size:\(imageBlock); }
         </style></head><body>\(pageContent)</body></html>
         """
     }
+
+    static let illustrationTouchScript = """
+        (() => {
+            let pressed;
+            const link = event => event.target instanceof Element ? event.target.closest('a[data-illustration]') : null;
+            const moved = event => Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 8;
+            document.addEventListener('pointerdown', event => {
+                if (event.pointerType !== 'touch' || !event.isPrimary) { pressed = null; return; }
+                const target = link(event);
+                pressed = target ? { id:event.pointerId, target, x:event.clientX, y:event.clientY,
+                                      began:performance.now() } : null;
+            }, true);
+            document.addEventListener('pointermove', event => {
+                if (pressed && event.pointerId === pressed.id && moved(event)) pressed = null;
+            }, true);
+            document.addEventListener('pointercancel', () => { pressed = null; }, true);
+            document.addEventListener('pointerup', event => {
+                // WebKit's later navigation callback must not let the reader treat the same touch as a page tap.
+                if (pressed && event.pointerId === pressed.id && link(event) === pressed.target && !moved(event) &&
+                    performance.now() - pressed.began < 500) {
+                    window.webkit.messageHandlers.seaVerticalIllustration.postMessage(Number(pressed.target.dataset.illustration));
+                }
+                pressed = null;
+            }, true);
+        })();
+        """
 
     static let visibleSourceScript = """
         const style = getComputedStyle(document.querySelector('.vertical-sheet') ?? document.body);
@@ -320,6 +353,7 @@ struct MobileVerticalEPUBLeaf: View {
     let page: MobileVerticalEPUB
     let dataStore: WKWebsiteDataStore
     let onLink: (MobileInlineLink.Destination) -> Void
+    var onIllustration: ((ReaderIllustration) -> Void)? = nil
     let onTurn: ((Int) -> Void)?
     let onSourceOffset: ((Int) -> Void)?
     let onHighlight: ((NSRange) -> Void)?
@@ -334,7 +368,8 @@ struct MobileVerticalEPUBLeaf: View {
     @State private var reload = 0
 
     var body: some View {
-        MobileVerticalEPUBView(document: document, page: page, dataStore: dataStore, onLink: onLink, onTurn: onTurn,
+        MobileVerticalEPUBView(document: document, page: page, dataStore: dataStore, onLink: onLink,
+                               onIllustration: onIllustration, onTurn: onTurn,
                                onSourceOffset: onSourceOffset,
                                onSelection: { selection = $0 }, onLoadFailed: { loadFailed = $0 },
                                clearSelectionRevision: clearSelectionRevision)
@@ -402,6 +437,7 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
     let page: MobileVerticalEPUB
     let dataStore: WKWebsiteDataStore
     let onLink: (MobileInlineLink.Destination) -> Void
+    var onIllustration: ((ReaderIllustration) -> Void)? = nil
     var onTurn: ((Int) -> Void)? = nil
     var onSourceOffset: ((Int) -> Void)? = nil
     var onSelection: ((NSRange?) -> Void)? = nil
@@ -419,6 +455,10 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, contentWorld: .defaultClient,
                                          name: "seaVerticalSelection")
         config.userContentController.addUserScript(WKUserScript(source: MobileVerticalEPUB.selectionObserverScript,
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        config.userContentController.add(context.coordinator, contentWorld: .defaultClient,
+                                         name: "seaVerticalIllustration")
+        config.userContentController.addUserScript(WKUserScript(source: MobileVerticalEPUB.illustrationTouchScript,
             injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         let view = VerticalWebView(frame: .zero, configuration: config)
         let coordinator = context.coordinator
@@ -444,6 +484,7 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         let coordinator = context.coordinator
         coordinator.links = page.links
         coordinator.onLink = onLink
+        coordinator.onIllustration = onIllustration
         coordinator.onTurn = onTurn
         coordinator.rightToLeft = page.chapter.writingMode == .verticalRightToLeft
         coordinator.pageTurnRightToLeft = document.epubPageProgressionRightToLeft ?? coordinator.rightToLeft
@@ -476,6 +517,8 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         view.stopLoading()
         view.configuration.userContentController.removeScriptMessageHandler(forName: "seaVerticalSelection",
                                                                              contentWorld: .defaultClient)
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "seaVerticalIllustration",
+                                                                             contentWorld: .defaultClient)
     }
 
     final class VerticalWebView: MobileReaderWebView {
@@ -500,6 +543,7 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         var anchor = 0
         var links: [MobileInlineLink] = []
         var onLink: ((MobileInlineLink.Destination) -> Void)?
+        var onIllustration: ((ReaderIllustration) -> Void)?
         var onTurn: ((Int) -> Void)?
         var onSourceOffset: ((Int) -> Void)?
         var onSelection: ((NSRange?) -> Void)?
@@ -554,7 +598,12 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.frameInfo.isMainFrame, let onSelection else { return }
+            guard message.frameInfo.isMainFrame else { return }
+            if message.name == "seaVerticalIllustration" {
+                if let offset = message.body as? Int { activateIllustration(at: offset) }
+                return
+            }
+            guard let onSelection else { return }
             guard let bounds = message.body as? [Int], bounds.count == 2, bounds[0] < bounds[1],
                   bounds[0] >= pageRange.location, bounds[1] <= NSMaxRange(pageRange) else {
                 onSelection(nil)
@@ -675,9 +724,21 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
             }
             decisionHandler(.cancel)
             guard action.navigationType == .linkActivated, let url = action.request.url,
-                  url.scheme == "seareader-vertical", url.host == "link",
-                  let index = Int(url.lastPathComponent), links.indices.contains(index) else { return }
-            onLink?(links[index].destination)
+                  url.scheme == "seareader-vertical", let index = Int(url.lastPathComponent) else { return }
+            switch url.host {
+            case "link" where links.indices.contains(index):
+                onLink?(links[index].destination)
+            case "illustration":
+                activateIllustration(at: index)
+            default:
+                break
+            }
+        }
+
+        private func activateIllustration(at offset: Int) {
+            guard let content, content.illustrationActionsEnabled, NSLocationInRange(offset, pageRange),
+                  let figure = content.chapter.illustrations.first(where: { $0.offset == offset }) else { return }
+            onIllustration?(figure)
         }
     }
 }

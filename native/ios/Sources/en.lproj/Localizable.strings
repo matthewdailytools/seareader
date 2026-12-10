@@ -106,6 +106,10 @@
 "固定版缩放比例" = "Fixed-layout Zoom";
 "适合页宽" = "Fit Width";
 "适合页面" = "Fit Page";
+"适合窗口" = "Fit Window";
+"放大插图" = "Zoom In on Illustration";
+"缩小插图" = "Zoom Out of Illustration";
+"无法显示插图" = "Unable to Display Illustration";
 "应用" = "Apply";
 "琥珀色" = "Amber";
 "薄荷绿" = "Mint";

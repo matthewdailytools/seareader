@@ -1683,12 +1683,12 @@ struct MobileReader: View {
     }
 
     private var bodyFontPinchEnabled: Bool {
-        !closingReader && scene == .active && panel == nil && !importingPreview && requestedEncoding == nil &&
+        !closingReader && scene == .active && panel == nil && illustrationDetail == nil && !importingPreview && requestedEncoding == nil &&
             document.map(supportsMeasuredText) == true
     }
 
     private var blocksPinchCompanions: Bool {
-        closingReader || bodyFontPinch != nil || suppressPinchCompanionsUntil.map { .now < $0 } == true
+        closingReader || illustrationDetail != nil || bodyFontPinch != nil || suppressPinchCompanionsUntil.map { .now < $0 } == true
     }
 
     private var hasTransientBodyFontPreview: Bool {
@@ -1833,6 +1833,7 @@ struct MobileReader: View {
     @State private var inlineLinkOpenedAt: ContinuousClock.Instant?
     private let inlineLinkTapWindow: Duration = .milliseconds(350)
     @State private var pendingReaderTap: Task<Void, Never>?
+    @State private var illustrationDetail: MobileIllustrationRequest?
     @State private var dockedContents = false
     @State private var directoryBrowse: MobileDirectoryBrowseAnchor?
     @State private var readerSheet: ReaderSheet?
@@ -1936,7 +1937,7 @@ struct MobileReader: View {
     }
 
     private func readerKeyActions(viewport: MobileReaderViewport) -> MobileReaderKeyActions? {
-        guard panel == nil, pages != nil, document != nil, !importingPreview else { return nil }
+        guard panel == nil, illustrationDetail == nil, pages != nil, document != nil, !importingPreview else { return nil }
         let close: (() -> Void)?
         if viewport.showsDockedContents {
             close = { dockedContents = false }
@@ -2056,6 +2057,10 @@ struct MobileReader: View {
         .sheet(item: $readerSheet, onDismiss: readerPanelDismissed) { value in
             readerPanel(value)
         }
+        .sheet(item: $illustrationDetail) { request in
+            MobileIllustrationDetail(request: request)
+                .presentationDetents([.large])
+        }
         .alert("加入书库", isPresented: Binding(get: { previewImportError != nil }, set: { if !$0 { previewImportError = nil } })) {
             Button("好") { previewImportError = nil }
         } message: { Text(previewImportError ?? "") }
@@ -2145,7 +2150,7 @@ struct MobileReader: View {
                         })
                         .simultaneousGesture(SpatialTapGesture().onEnded { tap in
                             guard !blocksPinchCompanions, !hasVerticalSelection, fixedZoom <= 1, pdfSelectionText.isEmpty,
-                                  pdfSelection.isEmpty, panel == nil else { return }
+                                  pdfSelection.isEmpty, panel == nil, illustrationDetail == nil else { return }
                             let direction = layout.edgeTurn(at: tap.location.x, width: frame.size.width,
                                                             rightToLeft: pageTurnIsRightToLeft(in: document),
                                                             bothAdvance: bothEdgesAdvance)
@@ -2157,16 +2162,20 @@ struct MobileReader: View {
                                 else { toggleReadingTools() }
                             }
                             if document.format == .epub {
-                                // The native link action and the SwiftUI tap can arrive in either order.
+                                // Inline actions and the SwiftUI page tap can arrive in either order.
                                 if let inlineLinkOpenedAt,
                                    inlineLinkOpenedAt.duration(to: .now) <= inlineLinkTapWindow { return }
                                 let tappedPosition = position
-                                let mayContainLink = document.fixedLayout || layout == .continuous ||
+                                let mayContainInlineAction = document.fixedLayout || layout == .continuous ||
                                     pages.visible(layout, from: tappedPosition, landscape: fixedSpreadLandscape).contains {
-                                        !pages.links(at: $0, in: document).isEmpty
+                                        let entry = pages.entries[$0]
+                                        return !pages.links(at: $0, in: document).isEmpty ||
+                                            document.chapters[entry.chapter].illustrations.contains {
+                                                NSLocationInRange($0.offset, entry.range)
+                                            }
                                     }
                                 pendingReaderTap?.cancel()
-                                guard mayContainLink else {
+                                guard mayContainInlineAction else {
                                     performTap()
                                     return
                                 }
@@ -4258,8 +4267,9 @@ struct MobileReader: View {
             fontSize: fontSize, typography: typography, night: palette == .night, linkColor: UIColor(palette.accent(for: contrast)),
             anchorOffset: sourceAnchor.flatMap(content.offset), searchRange: activeTextMatch.flatMap {
                 content.range(for: $0.range, chapter: $0.chapter)
-            }, isJoinedScroll: true)
+            }, isJoinedScroll: true, illustrationActionsEnabled: true)
         return MobileVerticalEPUBLeaf(document: document, page: page, dataStore: verticalDataStore, onLink: openInlineLink,
+            onIllustration: { openIllustration($0, in: document) },
             onTurn: nil, onSourceOffset: { offset in
                 guard verticalScrollContent?.chapters == content.chapters,
                       let anchor = content.anchor(at: offset), let pages,
@@ -4383,12 +4393,14 @@ struct MobileReader: View {
                                               linkColor: UIColor(palette.accent(for: contrast)),
                                               anchorOffset: viewport == nil && index == position && sourceAnchor?.chapter == entry.chapter
                                                   ? sourceAnchor?.offset : nil,
-                                              searchRange: activeTextMatch?.range(in: entry), viewport: viewport)
+                                              searchRange: activeTextMatch?.range(in: entry), viewport: viewport,
+                                              illustrationActionsEnabled: !thumbnail)
                 if thumbnail {
                     MobileVerticalEPUBView(document: document, page: page, dataStore: verticalDataStore, onLink: { _ in })
                         .frame(height: viewport?.height)
                 } else {
                     MobileVerticalEPUBLeaf(document: document, page: page, dataStore: verticalDataStore, onLink: openInlineLink,
+                                           onIllustration: { openIllustration($0, in: document) },
                                            onTurn: layout == .continuous || viewport != nil ? nil
                                                : { move($0, layout: layout, finishAtBoundary: true) },
                                            onSourceOffset: index == position && viewport == nil ? { offset in
@@ -4430,7 +4442,11 @@ struct MobileReader: View {
                     case .illustration(let illustration):
                         MobilePublicationIllustration(document: document, illustration: illustration,
                             measuredHeight: measured?.illustrationHeight(ratio: epubIllustrationRatios?[illustration.path]),
-                            maximumPixels: thumbnail ? 320 : 1120)
+                            maximumPixels: thumbnail ? 320 : 1120,
+                            onOpen: !thumbnail && document.format == .epub ? {
+                                openIllustration(illustration, in: document, inlineImage: $0)
+                            } : nil)
+                            .accessibilityHidden(thumbnail)
                     }
                 }
             }.frame(maxWidth: 640, alignment: .leading)
@@ -4524,6 +4540,13 @@ struct MobileReader: View {
     private func translateSelection(_ selected: String) {
         translationText = selected
         panel = .translate
+    }
+
+    private func openIllustration(_ illustration: ReaderIllustration, in document: ReaderDocument, inlineImage: CGImage? = nil) {
+        guard !blocksPinchCompanions, panel == nil, illustrationDetail == nil else { return }
+        inlineLinkOpenedAt = .now
+        pendingReaderTap?.cancel()
+        illustrationDetail = MobileIllustrationRequest(document: document, illustration: illustration, inlineImage: inlineImage)
     }
 
     private func openInlineLink(_ destination: MobileInlineLink.Destination) {
@@ -5835,14 +5858,23 @@ private struct MobilePublicationIllustration: View {
     let illustration: ReaderIllustration
     let measuredHeight: CGFloat?
     var maximumPixels = 1120
+    var onOpen: ((CGImage) -> Void)? = nil
     @State private var image: CGImage?
 
     var body: some View {
         Group {
             if let image {
-                Image(image, scale: 1, label: Text(illustration.description))
+                let picture = Image(image, scale: 1, label: Text(illustration.description))
                     .resizable().scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: 560)
+                if let onOpen {
+                    Button { onOpen(image) } label: { picture }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(illustration.description)
+                        .accessibilityIdentifier("reader-illustration-open")
+                } else {
+                    picture
+                }
             } else {
                 Color.clear.frame(height: 0).accessibilityHidden(true)
             }
@@ -5956,6 +5988,9 @@ struct NativeComicPage: UIViewRepresentable {
     var navigator: MobileComicNavigator? = nil
     var destination: MobileComicDestination? = nil
     var isContinuous = false
+    var zoomRange = MobileFixedZoom.range
+    var imageDescription: String? = nil
+    var accessibilityID: String? = nil
 
     func makeUIView(context: Context) -> ComicScrollView {
         ComicScrollView()
@@ -5965,7 +6000,9 @@ struct NativeComicPage: UIViewRepresentable {
         view.readerKeyActions = keyActions
         view.onZoomChanged = onZoomChanged
         view.isContinuous = isContinuous
-        view.accessibilityLabel = String(localized: "第 \(index + 1) 页")
+        view.zoomRange = zoomRange
+        view.accessibilityLabel = imageDescription ?? String(localized: "第 \(index + 1) 页")
+        view.accessibilityIdentifier = accessibilityID
         navigator?.register(view, page: index)
         view.sync(image: image, initialZoom: zoom, request: request)
         view.prepare(destination?.viewport.page == index ? destination : nil)
@@ -5991,6 +6028,13 @@ struct NativeComicPage: UIViewRepresentable {
         private(set) var appliedDestination: UUID?
         var onZoomChanged: ((Double) -> Void)?
         var isContinuous = false
+        var zoomRange = MobileFixedZoom.range {
+            didSet {
+                guard oldValue != zoomRange else { return }
+                minimumZoomScale = zoomRange.lowerBound
+                maximumZoomScale = zoomRange.upperBound
+            }
+        }
 
         init() {
             super.init(frame: .zero)
@@ -6012,9 +6056,9 @@ struct NativeComicPage: UIViewRepresentable {
             let newImage = canvas.image !== image
             let target: Double
             if !newImage, let request, request.id != appliedRequest {
-                target = MobileFixedZoom.clamp(request.relative)
+                target = clampedZoom(request.relative)
             } else {
-                target = MobileFixedZoom.clamp(initialZoom)
+                target = clampedZoom(initialZoom)
             }
             appliedRequest = request?.id
             if newImage { canvas.image = image }
@@ -6024,7 +6068,7 @@ struct NativeComicPage: UIViewRepresentable {
 
         func capture(page: Int) -> MobileComicViewport? {
             guard let center = viewportCenter else { return nil }
-            return MobileComicViewport(page: page, center: center, zoom: MobileFixedZoom.clamp(zoomScale))
+            return MobileComicViewport(page: page, center: center, zoom: clampedZoom(zoomScale))
         }
 
         private var viewportCenter: CGPoint? {
@@ -6114,7 +6158,11 @@ struct NativeComicPage: UIViewRepresentable {
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
             centerCanvas()
-            if !applying { onZoomChanged?(MobileFixedZoom.clamp(zoomScale)) }
+            if !applying { onZoomChanged?(clampedZoom(zoomScale)) }
+        }
+
+        private func clampedZoom(_ value: Double) -> Double {
+            min(max(value, zoomRange.lowerBound), zoomRange.upperBound)
         }
 
         private func apply(_ scale: Double) {

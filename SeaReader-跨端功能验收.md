@@ -217,6 +217,14 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 在 Release APK `fe932730e5692fd4
 - **RD-02**。当 EPUB 的正文都已按设备尺寸分页时，包含横排和竖排章节的书共用同一缩略图网格。竖排缩略图按正文 WebKit 版面绘制，只在可见范围内加载，点按后通过设备页对应的原文锚点跳转。
 - iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 模拟器用右起翻页的日文 EPUB 样书验证，截图确认网格绘制了实际竖排字列。iPhone 从第 1 页跳到第 3 页，再恢复第 1 页。iPad 从第 1–2 页跳到第 3–4 页，再恢复第 1–2 页。混排分页与固定版 EPUB 缩略图等五项原生回归通过。[验收日志](native/ios/验收/2026-12-06/vertical-thumbnails.log) · [iPhone 缩略图](native/ios/验收/2026-12-06/iPhone/vertical-epub-thumbnails.png) · [iPad 缩略图](native/ios/验收/2026-12-06/iPad/vertical-epub-thumbnails.png)
 
+<a id="apple-epub-illustration-inspection"></a>
+
+### FMT-02／RD-03 iPhone 和 iPad 的 EPUB 正文插图查看（2026-12-11）
+
+旧源码 `57e6bd9c` 在 iPhone 16 Pro 的 18.1 模拟器安装 Release 可执行文件 `b8eeb9b9b9ef33c1ab876a01efe1a7ae5d45fec9352b184b840dcebd5d1e5f7a`。两份与 Android 共用的 EPUB 样书均核对了入库哈希。实际点按横排和日文竖排的可见插图，两次均未出现插图查看界面。
+
+修订版用独立原生面板展示插图，支持缩放按钮、双指缩放、拖动和平移后恢复适配窗口。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 均运行 18.1，安装的同一 Release 可执行文件 SHA-256 为 `ad18cac29b44e5c393a80a02bb25944910853284c1b1955cf955a4f7f8ead7b1`。实际点按横排和竖排插图，两端共 **4／4**。截图像素随缩放和平移变化，关闭后正文页码、原文进度与工具栏状态保持一致。横排缩略图没有单独的插图操作。复跑用 `python3 -B native/tests/verify_apple_illustration.py`。整轮退出码为 0，临时工程、样书、截图和隔离模拟器已清理。
+
 ### iPadOS 固定版 EPUB 原书跨页（2026-12-06）
 
 - **FMT-02／RD-01／RD-02**。双页阅读按 EPUB 书脊安排自动封面、明确指定的左页和右页、居中单页及仅横向可配对的页面。页脚、翻页和缩略图跳转使用同一组跨页，设备旋转后保留选中的原书页。
