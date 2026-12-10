@@ -3521,6 +3521,12 @@ Windows Server 2025 的原生便携包测试使用同一份含 emoji 的 TXT，�
 
 重复导入两种移动端格式后仍只有五条独立记录。干净书库在一次导入中收到同选区的两种序列化时，保留首条的引文、笔记和薄荷绿样式。原有 Windows 设置页的打开、预览、取消、导出及重复导入回归也通过。Windows 专项可用 `native/tests/Test-PortablePackage.ps1 -Archive <便携包> -VerifyReadingData` 复跑。
 
+### RD-02／RD-03 iPhone 和 iPad 的查找结果位置（2026-12-10）
+
+在含 520 处命中的 TXT 中进入第二批结果，点第 271 条跳到正文。旧版 iPhone 重新打开查找后，该条目未回到可见区域。修订版在同一查找词和结果批次中保留选中条目。换词、重新分页或成功写入 OCR 后，按当前内容更新查找结果。
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器通过 **2／2**。两端重新打开查找后，第 271 条均在可见区域并被无障碍标记为已选。再点第 291 条，连续两次「返回原位」依次读回第 271 条和开篇。两端安装的 Release 可执行文件 SHA-256 均为 `322d5ca3d93f46c4eb7b077bea449885ff584ff64ed0b04585846d31d898cbe7`。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --reader-find-continuity-only` 复跑。专项临时工程、样书和模拟器已清理。
+
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
 Android 14 Pixel Tablet 隔离模拟器以旧 Release APK `268fcb4687c4b8d3c8ddab0d01aaaf14cae0a1ec59d3cd542a8c70fd705bf1ac` 复现。搜索得到 48 个系列后滚动列表，进入 Series 18，再用工具栏返回。第一条可见系列由 Series 16、纵坐标 −11 px 跳到 Series 01、162 px。

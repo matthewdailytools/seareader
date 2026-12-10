@@ -1842,6 +1842,8 @@ struct MobileReader: View {
     @State private var activeTextMatch: MobileTextSearchMatch?
     @State private var findContinuation: FindRequest?
     @State private var findHistory: [FindRequest] = []
+    @State private var findSelection: FindSelection?
+    @State private var ocrFindRevision = 0
     @State private var pageDraft = ""
     @State private var guidePosition = 0.4
     @State private var turnRevision = 0
@@ -1891,12 +1893,18 @@ struct MobileReader: View {
         let paginating: Bool
         let pageCount: Int
         let pageRevision: Int
+        let ocrRevision: Int
     }
 
     private struct FindRequest: Equatable {
         let query: FindQuery
         var cursor: MobileSearchCursor? = nil
         var displayed = 0
+    }
+
+    private struct FindSelection {
+        let request: FindRequest
+        let id: String
     }
 
     private func numericPageInput(_ value: String) -> String? {
@@ -1927,7 +1935,8 @@ struct MobileReader: View {
 
     private var findQuery: FindQuery {
         FindQuery(term: query.trimmingCharacters(in: .whitespacesAndNewlines),
-                  paginating: paginating, pageCount: pages?.entries.count ?? 0, pageRevision: textPageRevision)
+                  paginating: paginating, pageCount: pages?.entries.count ?? 0,
+                  pageRevision: textPageRevision, ocrRevision: ocrFindRevision)
     }
 
     var body: some View {
@@ -2011,6 +2020,11 @@ struct MobileReader: View {
             else { MobileReadingDisplay.shared.release(readingDisplayID) }
         }
         .onChange(of: position) { renewReadingDisplay() }
+        .onChange(of: findQuery) {
+            findContinuation = nil
+            findHistory.removeAll()
+            findSelection = nil
+        }
         .onDisappear {
             MobileReadingDisplay.shared.release(readingDisplayID)
             cancelBodyFontPinch()
@@ -3547,7 +3561,10 @@ struct MobileReader: View {
                 if let document, let page = ocrTargetPage {
                     MobileOCRPanel(document: document, page: page, existing: recognizedPages[page] ?? "",
                                    onSave: item.book.map { book in
-                                       { text in try library.saveOCR(text, for: book.id, page: page) }
+                                       { text in
+                                           try library.saveOCR(text, for: book.id, page: page)
+                                           ocrFindRevision += 1
+                                       }
                                    })
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
@@ -3562,9 +3579,8 @@ struct MobileReader: View {
                 }
                 .navigationTitle(LocalizedStringKey(value.rawValue))
             case .progress, .find:
-                List {
+                let list = List {
                     if value == .find {
-                        let request = findRequest
                         HStack(spacing: 0) {
                             TextField("关键词或页码", text: $query)
                                 .focused($findFieldFocused)
@@ -3572,14 +3588,6 @@ struct MobileReader: View {
                                 .autocorrectionDisabled()
                                 .submitLabel(.search)
                                 .onSubmit { findFieldFocused = false }
-                                .task(id: request) {
-                                    if pdf != nil { await searchPDF(request) }
-                                    else { await searchText(request) }
-                                }
-                                .onChange(of: findQuery) {
-                                    findContinuation = nil
-                                    findHistory.removeAll()
-                                }
                             if !query.isEmpty {
                                 Button {
                                     query = ""
@@ -3721,7 +3729,8 @@ struct MobileReader: View {
                                 let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
                                 MobilePDFSearchResults(term: term, result: pdfSearchResult.flatMap {
                                     $0.request == findRequest ? $0.matches : nil
-                                }, displayed: findRequest.displayed) { hit in
+                                }, displayed: findRequest.displayed, selected: selectedFindResult) { hit in
+                                    findSelection = FindSelection(request: findRequest, id: hit.id)
                                     if let bounds = hit.bounds {
                                         jumpToPDFDestination(MobilePDFDestination(page: hit.page, bounds: bounds, searchRange: hit.range))
                                     } else {
@@ -3737,6 +3746,7 @@ struct MobileReader: View {
                                     ForEach(Array(result.batch.hits.enumerated()), id: \.element.id) { index, hit in
                                         let entry = pages.entries[hit.index]
                                         Button {
+                                            findSelection = FindSelection(request: result.request, id: hit.id)
                                             tools = false
                                             dismissPanelAndJump(to: hit.index, anchor: hit.anchor, match: hit.match)
                                         } label: {
@@ -3749,6 +3759,8 @@ struct MobileReader: View {
                                                 : entry.title.isEmpty ? page : "\(entry.title) · \(page)"
                                             MobileSearchHitLabel(excerpt: hit.excerpt, location: location)
                                         }
+                                        .accessibilityAddTraits(selectedFindResult == hit.id ? .isSelected : [])
+                                        .id(hit.id)
                                     }
                                 } else {
                                     ProgressView("正在查找")
@@ -3796,6 +3808,7 @@ struct MobileReader: View {
                         }
                     }
                 }
+                restoreFindViewport(in: list, panel: value)
             }
         }
         .presentationDetents(value == .text || value == .marks || value == .glossary ||
@@ -3808,6 +3821,31 @@ struct MobileReader: View {
         let query = findQuery
         if let findContinuation, findContinuation.query == query { return findContinuation }
         return FindRequest(query: query)
+    }
+
+    private var selectedFindResult: String? {
+        guard let findSelection, findSelection.request == findRequest, searchBatchIsReady else { return nil }
+        return findSelection.id
+    }
+
+    @ViewBuilder private func restoreFindViewport(in list: some View, panel: Panel) -> some View {
+        if panel == .find {
+            ScrollViewReader { scroll in
+                list
+                    .task(id: findRequest) { [request = findRequest] in
+                        if pdf != nil { await searchPDF(request) }
+                        else { await searchText(request) }
+                    }
+                    .task(id: selectedFindResult) { [target = selectedFindResult] in
+                        guard let target else { return }
+                        await Task.yield()
+                        guard !Task.isCancelled, selectedFindResult == target else { return }
+                        scroll.scrollTo(target, anchor: .center)
+                    }
+            }
+        } else {
+            list
+        }
     }
 
     private var searchBatchIsReady: Bool {
@@ -3829,6 +3867,7 @@ struct MobileReader: View {
     }
 
     private func searchText(_ request: FindRequest) async {
+        guard textSearchResult?.request != request else { return }
         textSearchResult = nil
         guard !request.query.term.isEmpty, !request.query.paginating, let document, let pages else { return }
         do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
@@ -3846,6 +3885,7 @@ struct MobileReader: View {
     }
 
     private func searchPDF(_ request: FindRequest) async {
+        guard pdfSearchResult?.request != request else { return }
         let term = request.query.term
         pdfSearchResult = nil
         guard let document, pdf != nil, !term.isEmpty else { return }
@@ -6023,6 +6063,7 @@ private struct MobilePDFSearchResults: View {
     let term: String
     let result: MobilePDFSearch.Results?
     let displayed: Int
+    let selected: String?
     let onSelect: (MobilePDFSearch.Hit) -> Void
 
     var body: some View {
@@ -6039,6 +6080,8 @@ private struct MobilePDFSearchResults: View {
                                 : String(localized: "第 \(hit.page + 1) 页 · 匹配 \(displayed + index + 1)")
                             MobileSearchHitLabel(excerpt: hit.excerpt, location: location)
                         }
+                        .accessibilityAddTraits(selected == hit.id ? .isSelected : [])
+                        .id(hit.id)
                     }
                 } else {
                     ProgressView("正在查找")

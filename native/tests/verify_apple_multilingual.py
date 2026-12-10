@@ -192,6 +192,16 @@ def directory_scroll_fixture(samples):
     return source
 
 
+def reader_find_fixture(samples):
+    source = samples / "find-continuity.txt"
+    source.write_text("Starting harbor passage.\n\n" + "\n\n".join(
+        f"Q{number:03} marks harbor passage {number:03}. "
+        + "The harbor chart marks the safe approach at daybreak. " * 3
+        for number in range(1, 521)
+    ), encoding="utf-8")
+    return source
+
+
 def prepare_series_overview(device, label, app, sample):
     sim("install", device, str(app))
     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
@@ -595,7 +605,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_shelf_drop_files(device, app, samples)
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
-    elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry"):
+    elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry", "reader-find-continuity"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
     else:
         import_samples(device, app, samples)
@@ -628,7 +638,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry"):
+    if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry", "reader-find-continuity"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -650,6 +660,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "large-text": "testLargeTextReading",
         "large-txt-import": "testLargeTXTImportColdReopen",
         "search": "testOriginalScriptSearch",
+        "reader-find-continuity": "testReaderFindRestoresSelectedRowAndBackAnchors",
         "progress-scrubber": "testProgressScrubber",
         "system-split": "testOriginalScriptSystemSplit",
         "appearance": "testMultilingualReaderFollowsPersistedLibraryAppearance",
@@ -699,6 +710,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "directory-scroll":
         if "APPLE_MULTILINGUAL_DIRECTORY_VIEWPORT_PASS" not in output:
             raise RuntimeError(f"{label} did not complete the native directory viewport checks")
+        return
+    if mode == "reader-find-continuity":
+        if "APPLE_MULTILINGUAL_FIND_CONTINUITY_PASS" not in output:
+            raise RuntimeError(f"{label} did not restore the selected search result and both reader anchors")
         return
     if mode == "batch-shelf":
         if "APPLE_MULTILINGUAL_BATCH_SHELF_PASS" not in output:
@@ -931,6 +946,8 @@ def main():
                        help="Organize multiple books directly from the native shelf")
     modes.add_argument("--directory-scroll-only", dest="mode", action="store_const", const="directory-scroll",
                        help="Verify chapter selection and scroll context in the native reading directory")
+    modes.add_argument("--reader-find-continuity-only", dest="mode", action="store_const", const="reader-find-continuity",
+                       help="Restore the selected native search result and both reader back anchors")
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
                        help="Drag typed book attachments into the native shelf from disposable sources")
     modes.add_argument("--series-overview-only", dest="mode", action="store_const", const="series-overview",
@@ -980,6 +997,8 @@ def main():
             samples = [fixtures / name for name in ("en.txt", "ko.txt", "zh-hans.txt")]
         if args.mode == "directory-scroll":
             samples = [directory_scroll_fixture(fixtures)]
+        if args.mode == "reader-find-continuity":
+            samples = [reader_find_fixture(fixtures)]
         if args.mode == "shelf-drop":
             samples = prepare_shelf_drop_sources(ios)
         if args.mode == "series-overview":

@@ -1898,6 +1898,89 @@ final class MultilingualReadingTests: XCTestCase {
         try checkReleaseReading(searchOnly: true)
     }
 
+    func testReaderFindRestoresSelectedRowAndBackAnchors() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-resumeOnLaunch", "NO",
+                               "-mobileReaderLayout", "单页", "-readerTXTDefaultLayout", "单页"]
+        app.launch()
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 12), app.debugDescription, file: file, line: line)
+            if element.isHittable { element.tap() }
+            else { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        }
+        let field = app.textFields["关键词或页码"].firstMatch
+        let previous = app.buttons["上一批结果"].firstMatch
+        func openFind() {
+            let find = app.buttons["查找"].firstMatch
+            if !find.isHittable { tap(app.buttons["阅读工具"].firstMatch) }
+            tap(find)
+            XCTAssertTrue(app.navigationBars["查找"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        }
+        func row(_ number: Int) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "匹配 \(number)")).firstMatch
+        }
+        func scrollToRow(_ number: Int) {
+            let target = row(number)
+            let bar = app.navigationBars["查找"].firstMatch
+            let sheet = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 1))
+            for _ in 0..<10 where !target.isHittable {
+                let distance = min(220, app.frame.maxY - bar.frame.maxY - 36)
+                let start = sheet.withOffset(CGVector(dx: 0, dy: distance))
+                let end = sheet.withOffset(CGVector(dx: 0, dy: 28))
+                start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+            }
+            XCTAssertTrue(target.isHittable, "Could not reach Find match \(number). \(app.debugDescription)")
+        }
+        func expectBody(_ marker: String, file: StaticString = #filePath, line: UInt = #line) {
+            let match = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", marker, marker)
+            let text = app.textViews.matching(match).firstMatch
+            XCTAssertTrue(text.waitForExistence(timeout: 18), "Missing visible reading marker \(marker)", file: file, line: line)
+            XCTAssertTrue(app.frame.intersects(text.frame), "Reading marker \(marker) is outside the reader", file: file, line: line)
+        }
+
+        let opening = "Starting harbor passage."
+        tap(app.buttons["书库"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                             "find-continuity", "TXT")).firstMatch)
+        expectBody(opening)
+        let progress = app.buttons["阅读进度"].firstMatch
+        let settled = NSPredicate { _, _ in (progress.value as? String)?.contains("共") == true }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 20), .completed)
+
+        openFind()
+        tap(field)
+        field.typeText("Q")
+        XCTAssertEqual(field.value as? String, "Q")
+        let submit = app.keyboards.buttons.matching(NSPredicate(format: "label IN %@", ["搜索", "Search"])).firstMatch
+        if submit.exists { submit.tap() } else { field.typeText("\n") }
+        tap(app.buttons["更多结果"].firstMatch)
+        XCTAssertTrue(previous.waitForExistence(timeout: 15))
+        let selected = row(271)
+        XCTAssertFalse(selected.isHittable, "The fixture did not put the selected result outside the initial batch viewport")
+        scrollToRow(271)
+        tap(selected)
+        expectBody("Q271")
+
+        openFind()
+        let selectedVisible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in selected.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [selectedVisible], timeout: 12), .completed,
+                       "Reopened Find did not restore selected match 271 into the visible viewport")
+        XCTAssertTrue(previous.exists, "Reopened Find lost its second batch")
+        XCTAssertTrue(selected.isSelected, "Reopened Find did not mark the selected hit")
+        scrollToRow(291)
+        tap(row(291))
+        expectBody("Q291")
+        let back = app.buttons["返回原位"].firstMatch
+        tap(back)
+        expectBody("Q271")
+        tap(back)
+        expectBody(opening)
+        XCTAssertFalse(back.exists)
+        print("APPLE_MULTILINGUAL_FIND_CONTINUITY_PASS 271 291 271 opening")
+    }
+
     func testProgressScrubber() throws {
         try checkReleaseReading(scrubOnly: true)
     }
