@@ -4089,7 +4089,9 @@ Release APK SHA-256 为 `aa5532484ebd749c5c55312dff9cec2861f3a5a18996eb523bdf9e0
 
 Android 15 Pixel 6 隔离模拟器安装同一发布 APK `aa5532484ebd749c5c55312dff9cec2861f3a5a18996eb523bdf9e0cb47696cd`。样书声明 `rendition:flow=scrolled-continuous`。阅读布局使用书籍默认并核对真实 WebView 为 `/vertical-scroll/`、书写方向为 `vertical-rl`、正文容器可横向滚动。暖读及停止进程后重新打开的两轮分别使用进程 `2332`、`3341`。两轮均用触摸打开原文笔记、编辑后重开，并通过重叠的作者链接前往第二章再回到原位置。Windows v1 导出保留第一章 UTF-16 `8..<25` 及无高亮状态。首轮曾遇到返回时的屏幕坐标断言，保留诊断后在完整独立复跑中通过，应用仍为同一 APK。原有分页、应用内连续拼页和触摸探索另用同一 APK 回归通过。
 
-复跑入口为 `python3 -B native/tests/verify_android_multilingual.py --device phone --vertical-authored-scroll-note-only`，可用 `--apk <APK>` 指定同一候选。Android 14 平板作者指定滚动另待复验。本轮临时模拟器、应用签名、构建和样书已清理。
+Android 14 Pixel Tablet 后用当前固定版修订 APK `2c9529d8d1c26e8a5147930232a16b0304ef259c75a244e07e492cdc7f336b51` 独立复跑。热读进程 `2170` 和冷启动进程 `2672` 均验证 `/vertical-scroll/`、原文点按编辑、作者链接往返、第一章偏移 `8..<25` 以及 Windows v1 无高亮导出，整个入口以 0 退出。
+
+复跑入口为 `python3 -B native/tests/verify_android_multilingual.py --device both --vertical-authored-scroll-note-only`，可用 `--apk <APK>` 指定候选。两轮临时模拟器、应用签名、构建和样书均已清理。
 
 <a id="apple-fixed-epub-original-text-note"></a>
 
