@@ -89,14 +89,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-authored-epub-footnote-style) · [Android 构建与校验](#android-footnotes-talkback-release)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-authored-epub-footnote-style) · [Android 构建与校验](#android-talkback-cold-vertical-tree)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `70d1f8d9de9a` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9a8fa1c5ea19` |
-| Android 直接安装候选 | `release/android/7f5b35f2d442-497a023eec7d/SeaReader-Android-unsigned.apk` | `7f5b35f2d442` |
-| Android 分发候选 | `release/android/7f5b35f2d442-497a023eec7d/SeaReader-Android-unsigned.aab` | `497a023eec7d` |
+| Android 直接安装候选 | `release/android/8ce7615d775d-5e1337776f44/SeaReader-Android-unsigned.apk` | `8ce7615d775d` |
+| Android 分发候选 | `release/android/8ce7615d775d-5e1337776f44/SeaReader-Android-unsigned.aab` | `5e1337776f44` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -4012,3 +4012,5 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器从系统文件入口逐本导入六�
 修订在 TalkBack 的触摸探索开启时检查已绘制并可见的测量页。如果同一页持续没有真实正文节点，且该页没有读屏焦点，只刷新当前绑定一次。系统已选中的控件继续持有焦点。这项检查与分屏焦点恢复共享重载标记。
 
 候选 Release APK `8ce7615d775d4f3f51c70d4ddcd7ec6462b70b13a8e9af04f1f991d936669040` 在新启动的 Android 15 Pixel Tablet 上实测两次首开。两次都是左页范围 2250–2634 已显示 434 个 DOM 正文字符，真实正文节点为 0。自动刷新后两次均恢复到 29 个真实节点，保留同一范围。相邻右页持续有 28 个节点且无需重载。焦点保持在系统已选中的返回按钮，测试在首次开书阶段没有刷新页面或主动聚焦。另一次清除应用数据后的回归通过真实分屏和恢复全宽的焦点检查。旧版本右页缺失和修订版左页恢复均由独立系统树观察。
+
+通过正式本地发布入口重建并比对 APK，与上述实测版本逐字节一致。AAB SHA-256 为 `5e1337776f441b5dabbd4cac742cbf0751366fd47665de6f403fb4469a3b6658`。Release lint、清单哈希、两个归档完整性、APK 16 KB ZIP 对齐和最低 API 26／目标 API 35 均通过。独立清理保留上一份已通过脚注、六语种和分屏验收的 `7f5b35f2d442-497a023eec7d` 供回退，移除再前一份无固定标记的旧候选，约 213 MiB。
