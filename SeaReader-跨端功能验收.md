@@ -75,14 +75,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-selection-citation) · [Android 构建与校验](#android-selection-citation)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-epub-illustration-inspection) · [Android 构建与校验](#android-epub-illustration-inspection)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `25f0779722e2` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9f7bbd9e3d44` |
-| Android 直接安装候选 | `release/android/7f3218cca6e3-3532dd62a1d0/SeaReader-Android-unsigned.apk` | `7f3218cca6e3` |
-| Android 分发候选 | `release/android/7f3218cca6e3-3532dd62a1d0/SeaReader-Android-unsigned.aab` | `3532dd62a1d0` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `c738b16416fd` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `030a91133625` |
+| Android 直接安装候选 | `release/android/fe932730e569-db87572c799a/SeaReader-Android-unsigned.apk` | `fe932730e569` |
+| Android 分发候选 | `release/android/fe932730e569-db87572c799a/SeaReader-Android-unsigned.aab` | `db87572c799a` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -203,6 +203,8 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 在 Release APK `fe932730e5692fd4
 
 共享样书 `mobile-epub-illustration-horizontal.epub` 的 SHA-256 为 `42684c384f0e87a8feb3c363f055456f30694a8130b4a511b760153fc0eec4dd`，竖排 `mobile-epub-illustration-vertical.epub` 为 `aabc5383ce07690e7fa80222c513fb5666dadc0c18cefe2bade13270b4ca3d94`。用 `python3 -B native/tests/verify_android_multilingual.py --device both --epub-illustration-viewer-only` 复跑。临时构建、样书和隔离模拟器已清理。
 
+从 `3a40fe46` 的源码快照发布带快捷书签和插图查看的 Android 候选。APK 与两台设备的插图专项逐字节一致，AAB SHA-256 为 `db87572c799adfa7bbd18f2bc14f63fa62063864f3fef595d94ecccb83c54b53`。两份归档、SHA-256 清单、Release lint 和 APK 16 KB ZIP 对齐均通过。通用清理回收一个 202 MiB 的旧候选，此轮回退包为 `7f3218cca6e3-3532dd62a1d0`。
+
 ### Android 固定版 EPUB 的 WebView 缺失处理（2026-12-06）
 
 - **FMT-02／RD-02**。Android 缺少 WebView 时，固定版 EPUB 使用原生正文组件展示页面中可提取的内容，并提示原书版式需要 WebView。仍可按原书页码浏览与前后翻页。原版式缩放和缩略图入口只在 WebView 可用时显示。[模拟器验收](native/android/验收/2026-12-06/fixed-epub-webview.log)
@@ -224,6 +226,8 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 在 Release APK `fe932730e5692fd4
 旧源码 `57e6bd9c` 在 iPhone 16 Pro 的 18.1 模拟器安装 Release 可执行文件 `b8eeb9b9b9ef33c1ab876a01efe1a7ae5d45fec9352b184b840dcebd5d1e5f7a`。两份与 Android 共用的 EPUB 样书均核对了入库哈希。实际点按横排和日文竖排的可见插图，两次均未出现插图查看界面。
 
 修订版用独立原生面板展示插图，支持缩放按钮、双指缩放、拖动和平移后恢复适配窗口。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 均运行 18.1，安装的同一 Release 可执行文件 SHA-256 为 `ad18cac29b44e5c393a80a02bb25944910853284c1b1955cf955a4f7f8ead7b1`。实际点按横排和竖排插图，两端共 **4／4**。截图像素随缩放和平移变化，关闭后正文页码、原文进度与工具栏状态保持一致。横排缩略图没有单独的插图操作。复跑用 `python3 -B native/tests/verify_apple_illustration.py`。整轮退出码为 0，临时工程、样书、截图和隔离模拟器已清理。
+
+从 `fea05632` 发布包含直接 PDF 选区笔记和 EPUB 插图查看的未签名候选。IPA SHA-256 为 `c738b16416fda45d4a3b552cac19ddfc760645a5a6c00dfeac6e002a1a765417`，应用 ZIP 为 `030a9113362594565620850fb3df87c6171ba78ccd5db925f95fba999d71ddbc`。两份归档通过完整性检查，主应用及分享扩展的 18 个文件逐字节一致。arm64、最低 iOS 18.0、10 种文档类型及三套本地化通过校验。
 
 ### iPadOS 固定版 EPUB 原书跨页（2026-12-06）
 
@@ -3673,6 +3677,8 @@ Android 14 Pixel Tablet 安装同一发布 APK，四种格式 **4／4**，逐项
 旧 APK `7f3218cca6e3…` 在 Android 15 Pixel 6 阅读第 2 页时收到 Ctrl+D，书签记录仍为空。修订版用 Ctrl+D 或「更多」中的操作切换当前位置的书签，用 Ctrl+Shift+D 打开已选书签筛选的列表。按住快捷键及重复按键事件不会反复切换。移除书签后，相同原文位置已有的页面笔记仍然可见。Windows v1 交换的书签和页面笔记分别保存。旧 v29 数据升级后保留原书签及其笔记。
 
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 使用同一 Release APK `258c1b620ef4c623004f2cbebc67a43d3b73fe4dec1cf27ce9e5cc6a82c43b84`，均通过 TXT、EPUB、PDF **3／3**。实测注入系统键盘事件、菜单增删、Escape 关闭、阅读锚点、旧数据迁移和 Windows v1 导出再导入。手机的 TXT 和 EPUB 原文分别为内部页索引 1、UTF-16 位置 518 和 582；平板分别为 `1:1044` 和 `2:460`。两端 PDF 均在物理第 2 页。两轮仪器结果码为 −1，整轮退出码为 0。用 `python3 -B native/tests/verify_android_multilingual.py --device both --reader-bookmark-controls-only` 复跑。临时工程、样书和隔离模拟器已清理。
+
+从修正暂存位置后的提交 `966d0d14` 单独检出，在 Android 15 Pixel 6 复跑同一入口，安装 APK 的 SHA-256 为 `3c0cfbb6d55e66d9f1050c422e7743a93b9f7424a1c95e6096cd143e77c0d72c`。再次通过 v29 迁移、三种格式的同一原文锚点、快捷键、触控及交换，退出码为 0。
 
 ### LIB-02 Android 系列列表返回位置（2026-12-10）
 
