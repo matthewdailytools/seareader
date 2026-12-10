@@ -4899,7 +4899,7 @@ class MainActivity : Activity() {
         }
 
         var onSourceOffset: ((Int) -> Unit)? = null
-        var onHighlight: ((Int, Int) -> Unit)? = null
+        var onHighlight: ((Int, Int, PdfMarkStyle?) -> Unit)? = null
         var onTranslate: ((Int, Int) -> Unit)? = null
 
         fun canPanColumns(direction: Int): Boolean {
@@ -4925,6 +4925,7 @@ class MainActivity : Activity() {
                     if (onHighlight != null) {
                         menu.add(Menu.NONE, HIGHLIGHT_SELECTION, Menu.NONE, R.string.highlight_selection)
                             .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                        menu.add(Menu.NONE, HIGHLIGHT_STYLE_SELECTION, Menu.NONE, R.string.annotation_style)
                     }
                     if (onTranslate != null) {
                         menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
@@ -4938,13 +4939,31 @@ class MainActivity : Activity() {
                     callback.onPrepareActionMode(mode, menu)
 
                 override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-                    val action = when (item.itemId) {
-                        HIGHLIGHT_SELECTION -> onHighlight
-                        TRANSLATE_SELECTION -> onTranslate
+                    val action: (Int, Int) -> Unit = when (item.itemId) {
+                        HIGHLIGHT_SELECTION, HIGHLIGHT_STYLE_SELECTION -> {
+                            val highlight = onHighlight ?: return false
+                            val chooseStyle = item.itemId == HIGHLIGHT_STYLE_SELECTION
+                            val save: (Int, Int) -> Unit = { start, end ->
+                                if (highlight === onHighlight) {
+                                    if (chooseStyle) chooseAnnotationStyle(context) {
+                                        if (highlight === onHighlight) highlight(start, end, it)
+                                    }
+                                    else highlight(start, end, null)
+                                }
+                            }
+                            save
+                        }
+                        TRANSLATE_SELECTION -> {
+                            val translate = onTranslate ?: return false
+                            val show: (Int, Int) -> Unit = { start, end ->
+                                if (translate === onTranslate) translate(start, end)
+                            }
+                            show
+                        }
                         else -> return callback.onActionItemClicked(mode, item)
-                    } ?: return false
+                    }
                     evaluateJavascript(verticalSelectionScript) { result ->
-                        if (!isAttachedToWindow || measuredUpdatePending || (action !== onHighlight && action !== onTranslate)) {
+                        if (!isAttachedToWindow || measuredUpdatePending) {
                             return@evaluateJavascript
                         }
                         val range = runCatching { org.json.JSONArray(result) }.getOrNull()
@@ -5353,12 +5372,12 @@ class MainActivity : Activity() {
                     onOffsetChanged()
                 }
             }
-            if (localBook != null) onHighlight = save@ { lower, upper ->
+            if (localBook != null) onHighlight = save@ { lower, upper, markStyle ->
                 if (document !== book || current?.id != localBook.id || lower !in content.text.indices ||
                     upper <= lower || upper > content.text.length) return@save
                 val segments = source.highlights(start + lower, start + upper)
                 if (segments.any { it.quote.isNotBlank() }) {
-                    runCatching { library.saveTextSelection(localBook.id, segments) }
+                    runCatching { library.saveTextSelection(localBook.id, segments, markStyle) }
                         .onSuccess { showReader() }
                         .onFailure { alert(getString(R.string.annotations), getString(R.string.annotation_save_failed)) }
                 }
@@ -5390,11 +5409,11 @@ class MainActivity : Activity() {
             marks = localBook?.let { library.highlights(it.id, index) }.orEmpty(), search = textSearchMatch.filter { it.page == index })
         return VerticalPublicationWebView(this, content.writing == EpubWriting.RIGHT).apply {
             if (localBook != null) {
-                onHighlight = saveHighlight@ { start, end ->
+                onHighlight = saveHighlight@ { start, end, markStyle ->
                     if (document !== book || current?.id != localBook.id || start !in text.indices ||
                         end <= start || end > text.length || text.substring(start, end).isBlank()) return@saveHighlight
                     try {
-                        library.saveHighlight(localBook.id, index, start, end, text)
+                        library.saveHighlight(localBook.id, index, start, end, text, markStyle)
                         showReader()
                     } catch (_: Exception) {
                         alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
@@ -5533,26 +5552,28 @@ class MainActivity : Activity() {
         val links = epub?.links(start, bodyEnd).orEmpty()
         val book = current
         fun decorated() = (epub?.styled(start, bodyEnd) ?: SpannableString(body)).apply {
-            fun applyMark(mark: TextHighlight, color: Int, underline: Boolean = false) {
+            fun applyMark(mark: TextHighlight, decorate: (Int, Int) -> Unit) {
                 val base = measuredBase(doc, mark.page) ?: return
                 val low = maxOf(start, base + mark.start)
                 val high = minOf(bodyEnd, base + mark.end)
                 if (low < high && doc.text(mark.page)?.let(mark::matches) == true) {
-                    setSpan(BackgroundColorSpan(color), low - start, high - start, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    if (underline) setSpan(android.text.style.UnderlineSpan(), low - start, high - start,
-                        Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    decorate(low - start, high - start)
                 }
             }
             if (book != null) {
                 val first = measuredPosition(doc, start)?.first ?: 0
                 val last = measuredPosition(doc, end - 1)?.first ?: first
-                val color = if (palette.ink == Color.parseColor("#F3EADB")) 0x766B4800 else 0x66FFC54C
                 for (index in first..last) {
-                    for (mark in library.highlights(book.id, index)) applyMark(mark, color)
+                    for (mark in library.highlights(book.id, index)) {
+                        applyMark(mark) { low, high -> applyHighlightStyle(mark.style, low, high) }
+                    }
                 }
             }
             val color = (palette.accent and 0x00ffffff) or 0x55000000
-            for (match in textSearchMatch) applyMark(match, color, underline = true)
+            for (match in textSearchMatch) applyMark(match) { low, high ->
+                setSpan(BackgroundColorSpan(color), low, high, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.UnderlineSpan(), low, high, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
             for (link in links) setSpan(object : ClickableSpan() {
                 override fun onClick(widget: View) = openInlineLink(link.target)
                 override fun updateDrawState(ds: TextPaint) {
@@ -5573,6 +5594,7 @@ class MainActivity : Activity() {
                 override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
                     if (book != null && !doc.textPaginationPending) {
                         menu.add(Menu.NONE, HIGHLIGHT_SELECTION, Menu.NONE, R.string.highlight_selection)
+                        menu.add(Menu.NONE, HIGHLIGHT_STYLE_SELECTION, Menu.NONE, R.string.annotation_style)
                     }
                     menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                     readerTextSelection = mode
@@ -5582,7 +5604,7 @@ class MainActivity : Activity() {
                 override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
 
                 override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-                    if (item.itemId != HIGHLIGHT_SELECTION && item.itemId != TRANSLATE_SELECTION) return false
+                    if (!isReaderSelectionAction(item.itemId)) return false
                     val first = minOf(selectionStart, selectionEnd)
                     if (first < 0) return true
                     val lower = sourceOffset(first)
@@ -5594,15 +5616,22 @@ class MainActivity : Activity() {
                         mode.finish()
                         showTranslation(body.substring(lower, upper))
                     } else if (book != null) {
-                        try {
-                            val marks = epub?.highlights(start + lower, start + upper)
-                                ?: doc.textHighlightSegments(start + lower, start + upper)
-                            library.saveTextSelection(book.id, marks)
-                            mode.finish()
-                            setSourceText(decorated())
-                        } catch (error: Exception) {
-                            alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
+                        val marks = epub?.highlights(start + lower, start + upper)
+                            ?: doc.textHighlightSegments(start + lower, start + upper)
+                        val save = save@ { style: PdfMarkStyle? ->
+                            if (document !== doc || current?.id != book.id) return@save
+                            try {
+                                library.saveTextSelection(book.id, marks, style)
+                                if (style == null) mode.finish()
+                                if (isAttachedToWindow) setSourceText(decorated()) else showReader()
+                            } catch (_: Exception) {
+                                alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
+                            }
                         }
+                        if (item.itemId == HIGHLIGHT_STYLE_SELECTION) {
+                            mode.finish()
+                            chooseAnnotationStyle(this@MainActivity, save)
+                        } else save(null)
                     }
                     return true
                 }
@@ -5668,7 +5697,10 @@ class MainActivity : Activity() {
                 }
                 customSelectionActionModeCallback = object : ActionMode.Callback {
                     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-                        if (book != null) menu.add(Menu.NONE, HIGHLIGHT_SELECTION, Menu.NONE, R.string.highlight_selection)
+                        if (book != null) {
+                            menu.add(Menu.NONE, HIGHLIGHT_SELECTION, Menu.NONE, R.string.highlight_selection)
+                            menu.add(Menu.NONE, HIGHLIGHT_STYLE_SELECTION, Menu.NONE, R.string.annotation_style)
+                        }
                         menu.add(Menu.NONE, TRANSLATE_SELECTION, Menu.NONE, R.string.translate)
                         readerTextSelection = mode
                         return true
@@ -5677,7 +5709,7 @@ class MainActivity : Activity() {
                     override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
 
                     override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-                        if (item.itemId != HIGHLIGHT_SELECTION && item.itemId != TRANSLATE_SELECTION) return false
+                        if (!isReaderSelectionAction(item.itemId)) return false
                         val selectionStart = minOf(field.selectionStart, field.selectionEnd)
                         if (selectionStart < 0) return true
                         val start = blockStart + sourceOffset(selectionStart)
@@ -5689,14 +5721,21 @@ class MainActivity : Activity() {
                                 return true
                             }
                             if (book == null) return false
-                            try {
-                                library.saveHighlight(book.id, index, start, end, text)
-                                mode.finish()
-                                pageContent = decorated()
-                                field.setSourceText(content())
-                            } catch (_: Exception) {
-                                alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
+                            val save = save@ { style: PdfMarkStyle? ->
+                                if (document !== doc || current?.id != book.id) return@save
+                                try {
+                                    library.saveHighlight(book.id, index, start, end, text, style)
+                                    if (style == null) mode.finish()
+                                    pageContent = decorated()
+                                    if (field.isAttachedToWindow) field.setSourceText(content()) else showReader()
+                                } catch (_: Exception) {
+                                    alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
+                                }
                             }
+                            if (item.itemId == HIGHLIGHT_STYLE_SELECTION) {
+                                mode.finish()
+                                chooseAnnotationStyle(this@MainActivity, save)
+                            } else save(null)
                         }
                         return true
                     }
@@ -5765,20 +5804,17 @@ class MainActivity : Activity() {
                                     .setOnDismissListener { showSearchMatch(previous, focus = false) }
                                 if (book != null) {
                                     dialog.setNeutralButton(R.string.mark_selection) { _, _ ->
-                                        val styles = PdfMarkStyle.entries
-                                        AlertDialog.Builder(this@MainActivity).setTitle(getString(R.string.annotation_style))
-                                            .setItems(styles.map { getString(it.titleResource) }.toTypedArray()) { _, choice ->
-                                                val existing = library.pdfHighlights(book.id, index)
-                                                    .firstOrNull { it.bounds == selected.bounds }
-                                                if (existing == null) {
-                                                    library.savePdfHighlight(book.id,
-                                                        PdfHighlight(index, selected.text, selected.bounds, style = styles[choice]))
-                                                } else {
-                                                    library.editPdfHighlight(book.id, existing, existing.note, styles[choice])
-                                                }
-                                                highlights = library.pdfHighlights(book.id, index)
+                                        chooseAnnotationStyle(this@MainActivity) { style ->
+                                            val existing = library.pdfHighlights(book.id, index)
+                                                .firstOrNull { it.bounds == selected.bounds }
+                                            if (existing == null) {
+                                                library.savePdfHighlight(book.id,
+                                                    PdfHighlight(index, selected.text, selected.bounds, style = style))
+                                            } else {
+                                                library.editPdfHighlight(book.id, existing, existing.note, style)
                                             }
-                                            .setNegativeButton(getString(R.string.cancel), null).show()
+                                            highlights = library.pdfHighlights(book.id, index)
+                                        }
                                     }
                                 }
                                 val selectionDialog = dialog.create()
@@ -5964,11 +6000,21 @@ class MainActivity : Activity() {
 
     private fun highlightedText(bookId: String, page: Int, text: String): SpannableString =
         SpannableString(text).apply {
-            val color = if (palette.ink == Color.parseColor("#F3EADB")) 0x766B4800 else 0x66FFC54C
             for (mark in library.highlights(bookId, page)) {
-                if (mark.matches(text)) setSpan(BackgroundColorSpan(color), mark.start, mark.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (mark.matches(text)) applyHighlightStyle(mark.style, mark.start, mark.end)
             }
         }
+
+    private fun Spannable.applyHighlightStyle(style: PdfMarkStyle, start: Int, end: Int) {
+        val dark = palette.ink == 0xFFF3EADB.toInt()
+        val span = when (style) {
+            PdfMarkStyle.AMBER -> BackgroundColorSpan(if (dark) 0x766B4800 else 0x66FFC54C)
+            PdfMarkStyle.MINT -> BackgroundColorSpan(if (dark) 0x763D806B else 0x6662CFAB)
+            PdfMarkStyle.LAVENDER -> BackgroundColorSpan(if (dark) 0x767565AA else 0x669D84E8)
+            PdfMarkStyle.UNDERLINE -> android.text.style.UnderlineSpan()
+        }
+        setSpan(span, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
 
     private fun updateTools(toolbar: ViewGroup?) {
         val closing = !tools && toolbar?.visibility == View.VISIBLE
@@ -6890,25 +6936,41 @@ class MainActivity : Activity() {
             minLines = 3
             gravity = Gravity.TOP or Gravity.START
         }
+        val styleField = annotationStyleField(entry.style)
+        val form = column().apply {
+            setPadding(dp(18), dp(8), dp(18), 0)
+            addView(label(entry.quote.take(240), 15))
+            addView(styleField, LinearLayout.LayoutParams(-1, -2))
+            addView(field)
+        }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.annotation_edit_note)
-            .setView(column().apply {
-                setPadding(dp(18), dp(8), dp(18), 0)
-                addView(label(entry.quote.take(240), 15))
-                addView(field)
-            })
+            .setView(ScrollView(this).apply { addView(form) })
             .setNegativeButton(getString(R.string.cancel), null)
             .setPositiveButton(R.string.save, null)
             .show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val style = PdfMarkStyle.entries[styleField.selectedItemPosition].takeUnless { it == entry.style }
             try {
-                library.saveHighlightNote(book.id, entry, field.text.toString().trim())
+                library.saveHighlightNote(book.id, entry, field.text.toString().trim(), style)
             } catch (_: android.database.sqlite.SQLiteException) {
                 alert(getString(R.string.annotation_edit_note), getString(R.string.annotation_save_failed))
                 return@setOnClickListener
             }
             dialog.dismiss()
+            if (style != null) showReader()
             showMarks()
         }
+    }
+
+    private fun isReaderSelectionAction(id: Int): Boolean =
+        id == HIGHLIGHT_SELECTION || id == HIGHLIGHT_STYLE_SELECTION || id == TRANSLATE_SELECTION
+
+    private fun annotationStyleField(style: PdfMarkStyle): Spinner = Spinner(this).apply {
+        val styles = PdfMarkStyle.entries
+        contentDescription = getString(R.string.annotation_style)
+        adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_list_item_1, styles.map { getString(it.titleResource) })
+        setSelection(styles.indexOf(style))
+        minimumHeight = dp(48)
     }
 
     private data class StudyCard(val excerpt: AnnotationExcerpt, val isGlossary: Boolean = false, val locate: () -> Unit)
@@ -7069,13 +7131,7 @@ class MainActivity : Activity() {
             setHint(R.string.annotation_note)
             setText(mark.note)
         }
-        val styles = PdfMarkStyle.entries
-        val styleField = Spinner(this).apply {
-            contentDescription = getString(R.string.annotation_style)
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_list_item_1, styles.map { getString(it.titleResource) })
-            setSelection(styles.indexOf(mark.style))
-            minimumHeight = dp(48)
-        }
+        val styleField = annotationStyleField(mark.style)
         val form = column().apply {
             setPadding(dp(20), 0, dp(20), 0)
             addView(styleField, LinearLayout.LayoutParams(-1, -2))
@@ -7087,7 +7143,7 @@ class MainActivity : Activity() {
             .setPositiveButton(R.string.save, null)
             .show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val style = styles[styleField.selectedItemPosition]
+            val style = PdfMarkStyle.entries[styleField.selectedItemPosition]
             try {
                 library.editPdfHighlight(book.id, mark, field.text.toString().trim(), style)
             } catch (error: android.database.sqlite.SQLiteException) {
@@ -8469,6 +8525,13 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 
     companion object {
+        private fun chooseAnnotationStyle(context: Context, onSelect: (PdfMarkStyle) -> Unit) {
+            val styles = PdfMarkStyle.entries
+            AlertDialog.Builder(context).setTitle(R.string.annotation_style)
+                .setItems(styles.map { context.getString(it.titleResource) }.toTypedArray()) { _, choice -> onSelect(styles[choice]) }
+                .setNegativeButton(R.string.cancel, null).show()
+        }
+
         private fun verticalAssetURL(path: String): String = path.split('/')
             .fold(Uri.parse(VERTICAL_PUBLICATION_ORIGIN).buildUpon()) { url, part -> url.appendPath(part) }.build().toString()
         private val encodingSwitches = ConcurrentHashMap<String, EncodingSwitch>()
@@ -8479,6 +8542,7 @@ class MainActivity : Activity() {
         private const val PICK_OCR_IMAGE = 104
         private const val TRANSLATE_SELECTION = 0x00ABC125
         private const val HIGHLIGHT_SELECTION = 0x00ABC124
+        private const val HIGHLIGHT_STYLE_SELECTION = 0x00ABC127
         private const val TOOLS_ID = 0x00ABC123
         private const val TOOLS_TOGGLE_ID = 0x00ABC126
     }

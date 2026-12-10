@@ -1633,6 +1633,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    download_faults_only=False, series_overview_viewport_only=False, shelf_batch_actions_only=False,
                    reader_find_continuity_only=False, ocr_find_invalidation_only=False,
                    reflowable_note_retry_only=False,
+                   reflowable_annotation_styles_only=False,
                    vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1690,6 +1691,24 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if reflowable_note_retry_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "reflowable-note-retry")
+                return
+            if reflowable_annotation_styles_only:
+                pids = []
+                for phase, mode in (("live", "reflowable-annotation-styles"),
+                                    ("cold", "reflowable-annotation-styles-cold")):
+                    run(*adb, "shell", "am", "force-stop", APP)
+                    output = instrument(adb, "-e", "multilingual_reader_mode", mode)
+                    completed = set(re.findall(rf"^ANNOTATION STYLE PASS {phase} (\S+)$", output, re.MULTILINE))
+                    if completed != {"txt", "horizontal", "vertical"}:
+                        raise RuntimeError(f"{key} did not verify every {phase} reflowable annotation format")
+                    if phase == "live" and "ANNOTATION STYLE PASS migration v28" not in output:
+                        raise RuntimeError(f"{key} did not verify the annotation migration")
+                    pid = re.search(r"^ANNOTATION STYLE PID (\d+)$", output, re.MULTILINE)
+                    if pid is None:
+                        raise RuntimeError(f"{key} did not report its {phase} annotation reader process")
+                    pids.append(pid[1])
+                if pids[0] == pids[1]:
+                    raise RuntimeError(f"{key} reused the annotation reader process")
                 return
             if vertical_dock_accessibility_diagnostic:
                 # Direct WebView inspection keeps an accessibility connection in the app process.
@@ -2047,6 +2066,8 @@ def main():
                        help="Verify clearing or replacing saved OCR invalidates cached results without losing the query")
     modes.add_argument("--reflowable-note-retry-only", action="store_true",
                        help="Verify a rejected TXT or EPUB annotation note save keeps its draft for retry")
+    modes.add_argument("--reflowable-annotation-styles-only", action="store_true",
+                       help="Verify reflowable annotation styles, v28 migration, export, and cold reader reopening")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--cold-failure-evidence-dir", type=Path,
                         help="Keep a screenshot and the last accessibility dump only if a cold reopen check fails")
@@ -2206,6 +2227,7 @@ def main():
                            reader_find_continuity_only=args.reader_find_continuity_only,
                            ocr_find_invalidation_only=args.ocr_find_invalidation_only,
                            reflowable_note_retry_only=args.reflowable_note_retry_only,
+                           reflowable_annotation_styles_only=args.reflowable_annotation_styles_only,
                            vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 
 

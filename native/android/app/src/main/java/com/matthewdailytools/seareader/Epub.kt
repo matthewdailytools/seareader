@@ -309,7 +309,7 @@ internal class Epub private constructor(
     fun highlightExchangeLocation(segments: List<TextHighlight>, quote: String): Pair<Int, Int>? {
         val selection = segments.firstOrNull() ?: return null
         val (chapter, first) = chapterStarts.entries.lastOrNull { it.value <= selection.page } ?: return null
-        if (resolveHighlight(chapter, quote) != segments) return null
+        if (!resolveHighlight(chapter, quote).matchesTextRanges(segments)) return null
         val offset = (first until selection.page).sumOf { pages[it].text.length } + selection.start
         return chapter to offset
     }

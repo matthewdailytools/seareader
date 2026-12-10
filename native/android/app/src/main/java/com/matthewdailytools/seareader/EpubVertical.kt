@@ -358,9 +358,15 @@ internal fun verticalPublicationBodyHTML(
                 }
                 val upright = group == null && spans.any { it.ruby == null && start in it.start until it.end }
                 append("<span").append(anchor).append(" data-source=\"").append(start).append('"')
+                val background = visibleMarks.lastOrNull {
+                    it.style != PdfMarkStyle.UNDERLINE && start in it.start until it.end
+                }?.style
+                val underlined = visibleMarks.any { it.style == PdfMarkStyle.UNDERLINE && start in it.start until it.end }
                 val classes = listOfNotNull(
                     "upright".takeIf { upright },
-                    "mark".takeIf { visibleMarks.any { mark -> start in mark.start until mark.end } },
+                    "mark".takeIf { background != null || underlined },
+                    background?.let { "mark-${it.exchangeName}" },
+                    "mark-underline".takeIf { underlined },
                     "search".takeIf { visibleSearch.any { match -> start in match.start until match.end } }
                 )
                 if (classes.isNotEmpty()) append(" class=\"").append(classes.joinToString(" ")).append('"')
@@ -409,7 +415,10 @@ internal fun verticalPublicationHTML(
                          line-height:1; vertical-align:middle; white-space:nowrap; }
         .upright-run { position:absolute; left:50%; top:0; font-size:0.8em;
                        transform:translateX(-50%) scaleX(var(--upright-scale,1)); }
-        .mark { background:var(--mark); }
+        .mark-amber { background:var(--mark); }
+        .mark-mint { background:var(--mark-mint); }
+        .mark-lavender { background:var(--mark-lavender); }
+        .mark-underline { text-decoration-line:underline; text-underline-position:under; }
         .search { background:var(--search);
                   text-decoration: underline; }
         rt { user-select:none; }
@@ -422,9 +431,12 @@ internal fun verticalPublicationHTML(
 
 internal fun verticalThemeProperties(ink: String, paper: String, link: String): String {
     val dark = ink.equals("#f3eadb", ignoreCase = true)
-    val mark = if (dark) "#715524" else "#ffe394"
+    val amber = if (dark) "#715524" else "#ffe394"
+    val mint = if (dark) "#2e594d" else "#b8e8d2"
+    val lavender = if (dark) "#50446f" else "#ded0f7"
     val search = if (dark) "#565946" else "#d0e2d8"
-    return "--ink:$ink; --paper:$paper; --link:$link; --mark:$mark; --search:$search;"
+    return "--ink:$ink; --paper:$paper; --link:$link; --mark:$amber; --mark-mint:$mint; " +
+        "--mark-lavender:$lavender; --search:$search;"
 }
 
 /** Keeps an authored horizontal run inside its vertical character cell without shrinking its height. */

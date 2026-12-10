@@ -27,6 +27,7 @@ import android.text.TextPaint
 import android.text.style.BackgroundColorSpan
 import android.text.style.ClickableSpan
 import android.text.style.StyleSpan
+import android.text.style.UnderlineSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
@@ -276,6 +277,8 @@ class LibraryTestRunner : Instrumentation() {
                     "reader-find-continuity" -> verifyReaderFindContinuity()
                     "ocr-find-invalidation" -> verifyOcrFindInvalidation()
                     "reflowable-note-retry" -> verifyReflowableNoteRetry()
+                    "reflowable-annotation-styles" -> verifyReflowableAnnotationStyles(cold = false)
+                    "reflowable-annotation-styles-cold" -> verifyReflowableAnnotationStyles(cold = true)
                     "download-faults" -> {
                         verifyDownloadFaults(checkNotNull(queueFaults))
                         "PASS: interrupted download recovery, empty response retry, HTML response and size limit"
@@ -3683,26 +3686,7 @@ class LibraryTestRunner : Instrumentation() {
         val forwardOnLeft = extension == "epub" && sample.getString("page_progression") == "rtl"
         withResumedTestBook("Selection $name.$extension", source, "OFF", ReaderLayout.SINGLE) { activity ->
             multilingualFolio(activity, 1)
-            val field = waitForReaderView(activity, "selectable text containing '$marker'") { view ->
-                (view as? TextView)?.takeIf { it.isTextSelectable && it.layout != null && it.text.contains(marker) }
-            }
-            var x = 0
-            var y = 0
-            runOnMainSync {
-                val layout = checkNotNull(field.layout)
-                val at = field.text.indexOf(marker) + 2
-                val line = layout.getLineForOffset(at)
-                val origin = IntArray(2).also(field::getLocationOnScreen)
-                val localX = (layout.getPrimaryHorizontal(at) + layout.getPrimaryHorizontal(at + 1)) / 2
-                x = origin[0] + field.totalPaddingLeft - field.scrollX + localX.toInt()
-                y = origin[1] + field.totalPaddingTop - field.scrollY +
-                    (layout.getLineTop(line) + layout.getLineBottom(line)) / 2
-            }
-            val press = uiAutomation.executeShellCommand("input touchscreen swipe $x $y $x $y 700")
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
-            waitForReaderView(activity, "active text selection after long press at ($x, $y)") {
-                it.takeIf { it === field && field.hasSelection() }
-            }
+            val field = longPressSelectableText(activity, marker)
             val dismissalTap = tapMultilingualPageEdge(activity, left = forwardOnLeft, vertical = false)
             waitForIdleSync()
             check(multilingualFolio(activity).first == 1) { "$dismissalTap turned the page during text selection" }
@@ -3715,6 +3699,46 @@ class LibraryTestRunner : Instrumentation() {
             multilingualFolio(activity, 1, after = backTap)
             multilingualText(activity, marker)
         }
+    }
+
+    private fun longPressSelectableText(activity: Activity, marker: String): TextView {
+        val attempted = mutableListOf<Pair<Float, Float>>()
+        for (duration in listOf(700L, 900L, 1_100L)) {
+            val field = waitForReaderView(activity, "focused reader with selectable '$marker'") { view ->
+                (view as? TextView)?.takeIf {
+                    activity.hasWindowFocus() && it.isTextSelectable && it.layout != null && it.text.contains(marker)
+                }
+            }
+            waitForIdleSync()
+            var x = 0f
+            var y = 0f
+            runOnMainSync {
+                val layout = checkNotNull(field.layout)
+                val at = field.text.indexOf(marker) + 2
+                val line = layout.getLineForOffset(at)
+                val origin = IntArray(2).also(field::getLocationOnScreen)
+                x = origin[0] + field.totalPaddingLeft - field.scrollX +
+                    (layout.getPrimaryHorizontal(at) + layout.getPrimaryHorizontal(at + 1)) / 2
+                y = (origin[1] + field.totalPaddingTop - field.scrollY +
+                    (layout.getLineTop(line) + layout.getLineBottom(line)) / 2).toFloat()
+            }
+            attempted.add(x to y)
+            val down = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { check(uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+                if (action == MotionEvent.ACTION_DOWN) SystemClock.sleep(duration)
+            }
+            val deadline = SystemClock.elapsedRealtime() + 1_500
+            while (SystemClock.elapsedRealtime() < deadline) {
+                var selected = false
+                runOnMainSync { selected = field.isAttachedToWindow && field.hasSelection() }
+                if (selected) return field
+                SystemClock.sleep(80)
+            }
+        }
+        error("Native long presses did not select '$marker' at $attempted")
     }
 
     private fun traceArabicOsSwipe(activity: Activity, left: Int, right: Int, y: Int): String {
@@ -4103,6 +4127,347 @@ class LibraryTestRunner : Instrumentation() {
         }
         return "PASS: TXT two-segment and EPUB single-range note write failures preserved the editor draft, " +
             "reader position and original annotation; retry changed only the note"
+    }
+
+    private data class ReflowableStyleFixture(val key: String, val quotes: List<String>, val asset: String? = null) {
+        val vertical: Boolean get() = key == "vertical"
+        fun expectedStyles(): Map<String, PdfMarkStyle> = quotes.zip(PdfMarkStyle.entries).toMap()
+    }
+
+    private fun verifyReflowableAnnotationStyles(cold: Boolean): String {
+        val english = listOf("AmberLedger", "MintLedger", "LavenderLedger", "UnderlinedLedger")
+        val fixtures = listOf(
+            ReflowableStyleFixture("txt", english),
+            ReflowableStyleFixture("horizontal", english, "multilingual/en.epub"),
+            ReflowableStyleFixture("vertical", listOf("琥珀色の港帳", "薄荷色の港帳", "淡紫色の港帳", "下線入りの港帳"),
+                "multilingual/ja-vertical.epub")
+        )
+        val ids = targetContext.getSharedPreferences("reflowable_annotation_qa", Context.MODE_PRIVATE)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        check(settings.edit().putBoolean(ShelfDisplaySettings.RESUME_KEY, true).putString("reader_layout", ReaderLayout.SINGLE.name)
+            .putString(ReaderDisplaySettings.TXT_LAYOUT_KEY, ReaderLayout.SINGLE.name)
+            .putString(ReaderDisplaySettings.EPUB_LAYOUT_KEY, ReaderLayout.SINGLE.name).commit())
+        Library(targetContext).use { library ->
+            for (fixture in fixtures) {
+                val book = if (cold) library.books().single { it.id == ids.getString(fixture.key, null) }
+                    else importStyleFixture(library, fixture).also {
+                        check(ids.edit().putString(fixture.key, it.id).commit())
+                    }
+                val expected = fixture.expectedStyles()
+                val saved = library.highlightEntries(book.id)
+                for ((quote, style) in expected) {
+                    val entry = saved.single { it.quote == quote }
+                    check(entry.note == "Original $quote" && entry.segments.all { it.style == style }) {
+                        "${fixture.key} changed $quote: $entry"
+                    }
+                }
+                val crossPage = if (fixture.asset == null) saved.single { it.note == "One styled cross-page note" } else null
+                if (crossPage != null) {
+                    check(crossPage.segments.size == 2 && crossPage.segments.all { it.style == PdfMarkStyle.MINT })
+                }
+                val locallyCreated = if (crossPage == null) emptyMap() else mapOf("LocalStyleMarker" to PdfMarkStyle.UNDERLINE)
+                library.setPosition(book.id, 0, reopened = true)
+                val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                try {
+                    verifyVisibleReflowableStyles(activity, fixture, expected + if (cold) locallyCreated else emptyMap())
+                    if (!cold) {
+                        clickMultilingualControl(activity, R.string.reading_tools)
+                        if (crossPage != null) {
+                            fun pickEncoding(current: String, encoding: TextEncoding) {
+                                clickMultilingualControl(activity, R.string.layout)
+                                chooseVisibleReaderOption(activity.getString(R.string.encoding_current, current))
+                                chooseVisibleReaderOption(activity.getString(encoding.titleResource))
+                                fun storedEncoding() = library.books().single { it.id == book.id }.textEncodingOverride
+                                val deadline = SystemClock.elapsedRealtime() + 10_000
+                                while (storedEncoding() != encoding.name && SystemClock.elapsedRealtime() < deadline) {
+                                    SystemClock.sleep(100)
+                                }
+                                check(storedEncoding() == encoding.name) { "Reader did not switch to $encoding" }
+                                verifyVisibleReflowableStyles(activity, fixture, expected)
+                            }
+                            pickEncoding("WINDOWS-1252", TextEncoding.GB18030)
+                            val remapped = library.highlightEntries(book.id)
+                                .single { it.note == crossPage.note }
+                            check(remapped.segments.all { it.style == PdfMarkStyle.MINT } &&
+                                remapped.quote != crossPage.quote) { "No styled range remap: $remapped" }
+                            pickEncoding("GB18030", TextEncoding.WINDOWS1252)
+                            check(library.highlightEntries(book.id) == saved)
+                            editNativeTextStyle(activity, library, book, crossPage)
+                            val (quote, style) = locallyCreated.entries.single()
+                            createNativeTextStyle(activity, library, book, quote, style)
+                            verifyVisibleReflowableStyles(activity, fixture, expected + locallyCreated)
+                        } else {
+                            clickMultilingualControl(activity, R.string.layout)
+                            chooseVisibleReaderOption(activity.getString(R.string.reading_layout))
+                            chooseVisibleReaderOption(activity.getString(R.string.continuous))
+                            verifyVisibleReflowableStyles(activity, fixture, expected)
+                            check(library.books().single { it.id == book.id }.readingLayoutOverride == ReaderLayout.CONTINUOUS.name)
+                            check(library.highlightEntries(book.id) == saved)
+                        }
+                    }
+                } finally {
+                    runOnMainSync { activity.finish() }
+                    waitForIdleSync()
+                }
+                val phase = if (cold) "cold" else "live"
+                val crossPageStyle = if (crossPage == null) emptyMap() else mapOf(crossPage.quote to PdfMarkStyle.MINT)
+                verifyTextStyleExport(library, book, expected + locallyCreated + crossPageStyle)
+                sendStatus(1, Bundle().apply { putString("stream", "\nANNOTATION STYLE PASS $phase ${fixture.key}\n") })
+            }
+        }
+        if (!cold) verifyReflowableStyleMigration()
+        return "PASS: ${if (cold) "cold" else "live"} reflowable annotation styles in TXT, horizontal EPUB and vertical EPUB\n" +
+            "ANNOTATION STYLE PID ${android.os.Process.myPid()}"
+    }
+
+    private fun importStyleFixture(library: Library, fixture: ReflowableStyleFixture): Book {
+        val bytes = fixture.asset?.let { asset ->
+            uniqueEpubFixture(asset) { name, contents ->
+                if (name == "EPUB/chapter-1.xhtml") contents.decodeToString().replaceFirst(
+                    "</h1>", "</h1><p>${fixture.quotes.joinToString(" · ")}</p>"
+                ).encodeToByteArray() else contents
+            }
+        } ?: (fixture.quotes.joinToString(" / ") + "\nThis line contains LocalStyleMarker for selection.\n\n" + "éZ".repeat(2400))
+            .toByteArray(TextEncoding.WINDOWS1252.charset)
+        val book = library.importBook("Annotation Style ${fixture.key}.${if (fixture.asset == null) "txt" else "epub"}",
+            bytes.inputStream())
+        val encoding = TextEncoding.WINDOWS1252
+        if (fixture.asset == null) library.setTextEncoding(book.id, encoding.name, 0, 0)
+        val wire = JSONObject(ReadingExchange.export(library).bytes.decodeToString())
+        val books = wire.getJSONArray("books")
+        wire.put("books", JSONArray().put((0 until books.length()).map(books::getJSONObject)
+            .single { it.getString("id") == book.id }))
+        wire.put("readingPositions", JSONArray()).put("nativeEpubPositions", JSONArray())
+        val annotations = JSONArray()
+        fun add(quote: String, position: String, style: PdfMarkStyle, note: String) {
+            annotations.put(JSONObject().put("id", annotations.length() + 1).put("bookId", book.id)
+                .put("position", position).put("quotation", quote).put("note", note)
+                .put("updatedAt", 0).put("highlight", style.exchangeName))
+        }
+        val encodingOverride = if (fixture.asset == null) encoding else TextEncoding.AUTOMATIC
+        NativeDocument.open(library.file(book), encodingOverride = encodingOverride).use { doc ->
+            fun txtPosition(offset: Int, end: Int) = JSONObject().put("encoding", "windows-1252")
+                .put("offset", offset).put("end", end).toString()
+            for ((quote, style) in fixture.expectedStyles()) {
+                val position = if (doc is Epub) {
+                    val (chapter, offset) = checkNotNull(doc.highlightExchangeLocation(doc.resolveHighlight(0, quote), quote))
+                    "native-epub:" + JSONObject().put("chapter", chapter).put("offset", offset)
+                        .put("lineFraction", 0).put("end", offset + quote.length)
+                } else {
+                    val offset = checkNotNull(doc.plainTextSource).indexOf(quote)
+                    check(offset >= 0)
+                    txtPosition(offset, offset + quote.length)
+                }
+                add(quote, position, style, "Original $quote")
+            }
+            if (fixture.asset == null) {
+                val boundary = checkNotNull(doc.sourceOffset(1))
+                val source = checkNotNull(doc.plainTextSource)
+                val start = (boundary - 4 downTo boundary - 6).first { source[it] == 'é' }
+                val end = (boundary + 4..boundary + 6).first { source[it] == 'é' }
+                add(source.substring(start, end), txtPosition(start, end), PdfMarkStyle.MINT, "One styled cross-page note")
+            }
+        }
+        wire.put("annotations", annotations)
+        val plan = ReadingExchange.prepare(wire.toString().byteInputStream(), library)
+        check(plan.matched == 1 && plan.unmapped == 0) {
+            "Windows v1-compatible ${fixture.key} fixture did not map all styled annotations: ${plan.unmapped} unmapped"
+        }
+        repeat(2) { library.applyExchange(plan.changes) }
+        val imported = library.highlightEntries(book.id)
+        check(imported.size == annotations.length())
+        for (index in 0 until annotations.length()) {
+            val row = annotations.getJSONObject(index)
+            row.put("note", "Conflicting incoming note")
+            row.put("highlight", if (row.getString("highlight") == "amber") "mint" else "amber")
+        }
+        val conflict = ReadingExchange.prepare(wire.toString().byteInputStream(), library)
+        check(conflict.matched == 1 && conflict.unmapped == 0)
+        library.applyExchange(conflict.changes)
+        check(library.highlightEntries(book.id) == imported) { "${fixture.key} replaced a local style, note or range" }
+        return book
+    }
+
+    private fun verifyVisibleReflowableStyles(activity: Activity, fixture: ReflowableStyleFixture,
+                                             expected: Map<String, PdfMarkStyle>) {
+        if (!fixture.vertical) {
+            waitForReaderView(activity, "${fixture.key} three distinct visible fills and separate underline") { view ->
+                if (!activity.hasWindowFocus()) return@waitForReaderView null
+                val text = (view as? TextView)?.takeIf { it.isTextSelectable }?.text as? Spanned
+                    ?: return@waitForReaderView null
+                val colors = mutableSetOf<Int>()
+                for ((quote, style) in expected) {
+                    val start = text.indexOf(quote)
+                    if (start < 0) return@waitForReaderView null
+                    val end = start + quote.length
+                    val fills = text.getSpans(start, end, BackgroundColorSpan::class.java)
+                        .filter { text.getSpanStart(it) == start && text.getSpanEnd(it) == end }
+                    val underline = text.getSpans(start, end, UnderlineSpan::class.java)
+                        .any { text.getSpanStart(it) == start && text.getSpanEnd(it) == end }
+                    if (style == PdfMarkStyle.UNDERLINE) {
+                        if (fills.isNotEmpty() || !underline) return@waitForReaderView null
+                    } else {
+                        val fill = fills.singleOrNull()?.backgroundColor ?: return@waitForReaderView null
+                        if (underline || fill == 0 || !colors.add(fill)) return@waitForReaderView null
+                    }
+                }
+                Unit
+            }
+            return
+        }
+        val script = """
+            (() => {
+                const colors = [];
+                for (const [quote, style] of ${JSONArray(expected.map { JSONArray(listOf(it.key, it.value.exchangeName)) })}) {
+                    const mark = [...document.querySelectorAll('.mark-' + style)].find(n => n.textContent === quote);
+                    if (!mark) return false;
+                    const box = mark.getBoundingClientRect(), css = getComputedStyle(mark);
+                    if (box.width <= 0 || box.height <= 0 || box.right <= 0 || box.left >= innerWidth ||
+                        box.bottom <= 0 || box.top >= innerHeight) return false;
+                    const underline = css.textDecorationLine.includes('underline');
+                    const transparent = css.backgroundColor === 'rgba(0, 0, 0, 0)';
+                    if (style === 'underline' ? !underline || !transparent : underline || transparent) return false;
+                    if (style !== 'underline') colors.push(css.backgroundColor);
+                }
+                const content = document.querySelector('.vertical-book') ?? document.documentElement;
+                return new Set(colors).size === 3 && getComputedStyle(content).writingMode === 'vertical-rl';
+            })()
+        """.trimIndent()
+        repeat(55) {
+            val web = waitForReaderView(activity) { (it as? android.webkit.WebView)?.takeIf { activity.hasWindowFocus() } }
+            val ready = CountDownLatch(1)
+            var rendered = false
+            runOnMainSync { web.evaluateJavascript(script) { rendered = it == "true"; ready.countDown() } }
+            if (ready.await(1, TimeUnit.SECONDS) && rendered) return
+            SystemClock.sleep(120)
+        }
+        error("Vertical EPUB did not display its three computed fills and separate underline")
+    }
+
+    private fun editNativeTextStyle(activity: Activity, library: Library, book: Book, entry: HighlightEntry) {
+        clickMultilingualControl(activity, R.string.annotations)
+        fun openEditor() {
+            var row: AccessibilityNodeInfo? = waitForAccessibilityNode(entry.note) {
+                it.isVisibleToUser && it.text?.contains(entry.note) == true
+            }
+            while (row != null && !row.isClickable) row = row.parent
+            check(row?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+            clickAccessibilityNode(activity.getString(R.string.annotation_edit_note))
+        }
+        fun changeStyle(next: PdfMarkStyle) {
+            openEditor()
+            val spinner = waitForAccessibilityNode(activity.getString(R.string.annotation_style)) {
+                it.isVisibleToUser && it.className == "android.widget.Spinner"
+            }
+            check(spinner.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            chooseVisibleReaderOption(activity.getString(next.titleResource))
+            clickAccessibilityNode(activity.getString(R.string.save))
+            val after = library.highlightEntries(book.id).single { it.note == entry.note }
+            check(after.segments == entry.segments.map { it.copy(style = next) } && after.groupId == entry.groupId)
+        }
+        changeStyle(PdfMarkStyle.LAVENDER)
+        changeStyle(PdfMarkStyle.MINT)
+        clickAccessibilityNode(activity.getString(R.string.close))
+    }
+
+    private fun createNativeTextStyle(activity: Activity, library: Library, book: Book, quote: String, style: PdfMarkStyle) {
+        val automation = uiAutomation
+        val previousFlags = automation.serviceInfo.flags
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = previousFlags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        val label = activity.getString(R.string.annotation_style)
+        val more = android.content.res.Resources.getSystem().getIdentifier("floating_toolbar_open_overflow_description",
+            "string", "android")
+        check(more != 0)
+        val overflow = activity.getString(more)
+
+        fun action(name: String): AccessibilityNodeInfo? = automation.windows.asSequence().mapNotNull { it.root }
+            .flatMap { it.findAccessibilityNodeInfosByText(name).asSequence() }
+            .filter { it.text?.toString() == name || it.contentDescription?.toString() == name }
+            .flatMap { generateSequence(it) { node -> node.parent } }
+            .firstOrNull { it.isVisibleToUser && it.isClickable }
+
+        fun openStyleChooser() {
+            var overflowOpened = false
+            repeat(60) {
+                val styleAction = action(label)
+                if (styleAction != null && styleAction.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+                if (!overflowOpened) {
+                    val toggle = action(overflow)
+                    overflowOpened = toggle?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                }
+                SystemClock.sleep(100)
+            }
+            error("Text selection toolbar did not expose $label in any interactive window")
+        }
+
+        try {
+            val field = longPressSelectableText(activity, quote)
+            runOnMainSync {
+                val start = minOf(field.selectionStart, field.selectionEnd)
+                val end = maxOf(field.selectionStart, field.selectionEnd)
+                check(start >= 0 && field.text.subSequence(start, end).toString() == quote) {
+                    "Native selection was $start..$end instead of '$quote'"
+                }
+            }
+            openStyleChooser()
+            chooseVisibleReaderOption(activity.getString(style.titleResource))
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { flags = previousFlags }
+        }
+        val saved = library.highlightEntries(book.id).single { it.quote == quote }
+        check(saved.note.isEmpty() && saved.segments.single().style == style)
+    }
+
+    private fun verifyTextStyleExport(library: Library, book: Book, expected: Map<String, PdfMarkStyle>) {
+        val exported = ReadingExchange.export(library)
+        check(exported.omitted == 0)
+        val annotations = JSONObject(exported.bytes.decodeToString()).getJSONArray("annotations")
+        val rows = (0 until annotations.length()).map(annotations::getJSONObject).filter { it.getString("bookId") == book.id }
+        val stored = library.highlightEntries(book.id).associateBy { it.quote }
+        check(rows.size == expected.size && rows.associate { it.getString("quotation") to it.getString("highlight") } ==
+            expected.mapValues { it.value.exchangeName })
+        check(rows.all { it.getString("note") == stored.getValue(it.getString("quotation")).note })
+        val plan = ReadingExchange.prepare(exported.bytes.inputStream(), library)
+        check(plan.unmapped == 0)
+        library.applyExchange(plan.changes)
+        check(library.highlightEntries(book.id).associateBy { it.quote } == stored)
+    }
+
+    private fun verifyReflowableStyleMigration() {
+        val name = "legacy-reflowable-style-${UUID.randomUUID()}.db"
+        val folder = File(targetContext.cacheDir, name)
+        try {
+            val (id, original) = Library(targetContext, name, folder).use { library ->
+                val bytes = "Legacy amber passage ".repeat(250).encodeToByteArray()
+                val book = library.importBook("Legacy Amber QA.txt", bytes.inputStream())
+                NativeDocument.open(library.file(book), book).use { doc ->
+                    val boundary = checkNotNull(doc.sourceOffset(1))
+                    library.saveTextSelection(book.id, doc.textHighlightSegments(0, 12))
+                    library.saveTextSelection(book.id, doc.textHighlightSegments(boundary - 5, boundary + 9))
+                }
+                for (entry in library.highlightEntries(book.id)) {
+                    library.saveHighlightNote(book.id, entry, if (entry.groupId == null) "Legacy single note" else "Legacy group note")
+                }
+                book.id to library.highlightEntries(book.id)
+            }
+            check(original.map { it.segments.size }.sorted() == listOf(1, 2))
+            android.database.sqlite.SQLiteDatabase.openDatabase(targetContext.getDatabasePath(name).path, null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
+                restoreLegacyTextHighlightStyles(db)
+                db.version = 28
+            }
+            Library(targetContext, name, folder).use { library ->
+                check(library.readableDatabase.version == 29 && library.highlightEntries(id) == original &&
+                    original.flatMap { it.segments }.all { it.style == PdfMarkStyle.AMBER })
+            }
+            sendStatus(1, Bundle().apply { putString("stream", "\nANNOTATION STYLE PASS migration v28\n") })
+        } finally {
+            targetContext.deleteDatabase(name)
+            folder.deleteRecursively()
+        }
     }
 
     private fun verifyMultilingualReader(sample: JSONObject, extension: String, verifySearch: Boolean): String {
@@ -6627,6 +6992,12 @@ class LibraryTestRunner : Instrumentation() {
         schema.drop(1).forEach(db::execSQL)
     }
 
+    private fun restoreLegacyTextHighlightStyles(db: android.database.sqlite.SQLiteDatabase) {
+        val style = mapOf("style" to "style TEXT NOT NULL DEFAULT 'amber'")
+        restoreLegacyTable(db, "text_highlights", style)
+        restoreLegacyTable(db, "epub_highlight_segments", style)
+    }
+
     private fun verifyPdfHighlightPersistence(folder: File) {
         val name = "pdf-highlight-${UUID.randomUUID()}.db"
         val scratch = File(folder, name)
@@ -6656,6 +7027,7 @@ class LibraryTestRunner : Instrumentation() {
                     "author_edited" to "author_edited INTEGER NOT NULL DEFAULT 0",
                     "reading_layout_override" to "reading_layout_override TEXT"
                 ))
+                restoreLegacyTextHighlightStyles(db)
                 restoreLegacyTable(db, "text_highlights", mapOf("note" to "note TEXT NOT NULL DEFAULT ''"))
                 restoreLegacyTable(db, "epub_highlight_segments", mapOf("note" to "note TEXT NOT NULL DEFAULT ''"))
                 restoreLegacyTable(db, "reread_rounds", mapOf("previous_viewport" to "previous_viewport TEXT"))
@@ -6975,13 +7347,13 @@ class LibraryTestRunner : Instrumentation() {
                 { "/book/image.png" }, "#000000", "#ffffff", "#ffdaa6", "serif", 21, 7, 25, false,
                 marks = listOf(TextHighlight(0, number, number + 1, "1")))
             check("<span class=\"upright-group\"><span class=\"upright-run\"" in marked)
-            check("<span data-source=\"$number\" class=\"mark\">1</span>" +
+            check("<span data-source=\"$number\" class=\"mark mark-amber\">1</span>" +
                 "<span data-source=\"${number + 1}\">2</span></span></span>" in marked)
             val selected = verticalPublicationHTML(page, book.writing(0), spans, links, book.illustrations(0),
                 { "/book/image.png" }, "#000000", "#ffffff", "#ffdaa6", "serif", 21, 7, 25, false,
                 marks = listOf(TextHighlight(0, number, number + 1, "1")),
                 searchMatches = listOf(TextHighlight(0, number + 1, number + 2, "2")))
-            check("class=\"mark\">1</span><span data-source=\"${number + 1}\" class=\"search\">2</span>" in selected)
+            check("class=\"mark mark-amber\">1</span><span data-source=\"${number + 1}\" class=\"search\">2</span>" in selected)
             check("港口图 &amp; 潮汐" in view)
             check("--link:#ffdaa6;" in view && "a { color:var(--link); text-decoration:underline; }" in view)
         }
@@ -7025,6 +7397,7 @@ class LibraryTestRunner : Instrumentation() {
                 "author_edited" to "author_edited INTEGER NOT NULL DEFAULT 0",
                 "reading_layout_override" to "reading_layout_override TEXT"
             ))
+            restoreLegacyTextHighlightStyles(db)
             db.version = 22
         }
         val newId = Library(targetContext, name, directory).use { store ->
@@ -8940,6 +9313,7 @@ class LibraryTestRunner : Instrumentation() {
                     "author_edited" to "author_edited INTEGER NOT NULL DEFAULT 0",
                     "reading_layout_override" to "reading_layout_override TEXT"
                 ))
+                restoreLegacyTextHighlightStyles(db)
                 db.version = 24
             }
             Library(targetContext, name, scratch).use { library ->
@@ -8979,7 +9353,9 @@ class LibraryTestRunner : Instrumentation() {
                 android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
                 db.execSQL("DROP TABLE epub_highlight_segments")
                 db.execSQL("DROP TABLE pdf_highlights")
-                restoreLegacyTable(db, "text_highlights", mapOf("note" to "note TEXT NOT NULL DEFAULT ''"))
+                restoreLegacyTable(db, "text_highlights", mapOf(
+                    "note" to "note TEXT NOT NULL DEFAULT ''", "style" to "style TEXT NOT NULL DEFAULT 'amber'"
+                ))
                 restoreLegacyTable(db, "books", mapOf(
                     "continue_hidden" to "continue_hidden INTEGER NOT NULL DEFAULT 0",
                     "publication_viewport" to "publication_viewport TEXT",

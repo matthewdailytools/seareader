@@ -99,8 +99,8 @@ internal class EpubScreenSource(private val publication: Epub) : CharSequence {
             if (!mark.matches(text)) continue
             val low = maxOf(start, offsets[page] + mark.start)
             val high = minOf(end, offsets[page] + mark.end)
-            if (low < high) add(TextHighlight(page, low - start, high - start,
-                text.substring(low - offsets[page], high - offsets[page])))
+            if (low < high) add(mark.copy(start = low - start, end = high - start,
+                quote = text.substring(low - offsets[page], high - offsets[page])))
         }
     }
 

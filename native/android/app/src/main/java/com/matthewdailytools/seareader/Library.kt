@@ -65,15 +65,24 @@ internal fun shelfSearchKey(value: String): String {
     return Normalizer.normalize(folded, Normalizer.Form.NFC)
 }
 
-data class TextHighlight(val page: Int, val start: Int, val end: Int, val quote: String) {
+data class TextHighlight(val page: Int, val start: Int, val end: Int, val quote: String,
+                         val style: PdfMarkStyle = PdfMarkStyle.AMBER) {
     fun matches(text: String): Boolean =
         start >= 0 && end > start && end <= text.length && text.substring(start, end) == quote
 }
+
+internal fun List<TextHighlight>.matchesTextRanges(other: List<TextHighlight>): Boolean =
+    size == other.size && indices.all { index ->
+        val left = this[index]
+        val right = other[index]
+        left.page == right.page && left.start == right.start && left.end == right.end && left.quote == right.quote
+    }
 
 internal data class HighlightEntry(val segments: List<TextHighlight>, val groupId: String? = null, val note: String = "") {
     val start: TextHighlight get() = segments.first()
     val end: TextHighlight get() = segments.last()
     val quote: String get() = segments.joinToString("") { it.quote }
+    val style: PdfMarkStyle get() = start.style
 
     companion object {
         fun fromSegments(segments: List<TextHighlight>, note: String): HighlightEntry {
@@ -164,7 +173,7 @@ internal const val FAVORITE_COLLECTION = "收藏"
 
 internal fun collectionKey(name: String) = Normalizer.normalize(name, Normalizer.Form.NFKC).trim().uppercase(Locale.ROOT)
 
-internal enum class PdfMarkStyle(val exchangeName: String, val titleResource: Int) {
+enum class PdfMarkStyle(val exchangeName: String, val titleResource: Int) {
     AMBER("amber", R.string.annotation_style_amber), MINT("mint", R.string.annotation_style_mint), LAVENDER("lavender", R.string.annotation_style_lavender),
     UNDERLINE("underline", R.string.annotation_style_underline);
 
@@ -198,7 +207,7 @@ class Library(
     context: Context,
     name: String = "library.db",
     private val files: File = File(context.filesDir, "books")
-) : SQLiteOpenHelper(context, name, null, 28), java.io.Closeable {
+) : SQLiteOpenHelper(context, name, null, 29), java.io.Closeable {
     init { files.mkdirs() }
 
 
@@ -218,6 +227,7 @@ class Library(
         createHighlights(db)
         createHighlightSegments(db)
         addHighlightNotes(db)
+        addHighlightStyles(db)
         createPdfHighlights(db)
         createRecognizedPages(db)
         createRereads(db)
@@ -262,6 +272,11 @@ class Library(
     private fun addHighlightNotes(db: SQLiteDatabase) {
         db.execSQL("ALTER TABLE text_highlights ADD COLUMN note TEXT NOT NULL DEFAULT ''")
         db.execSQL("ALTER TABLE epub_highlight_segments ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+    }
+
+    private fun addHighlightStyles(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE text_highlights ADD COLUMN style TEXT NOT NULL DEFAULT 'amber'")
+        db.execSQL("ALTER TABLE epub_highlight_segments ADD COLUMN style TEXT NOT NULL DEFAULT 'amber'")
     }
 
     private fun createPdfHighlights(db: SQLiteDatabase) {
@@ -412,6 +427,7 @@ class Library(
         if (oldVersion < 26) db.execSQL("ALTER TABLE books ADD COLUMN original_title TEXT")
         if (oldVersion < 27) db.execSQL("ALTER TABLE books ADD COLUMN author_edited INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 28) db.execSQL("ALTER TABLE books ADD COLUMN reading_layout_override TEXT")
+        if (oldVersion < 29) addHighlightStyles(db)
     }
 
     private val coverDirectory get() = File(files, "thumbnails")
@@ -579,14 +595,15 @@ class Library(
         val where = "book_id = ?" + (if (page == null) "" else " AND page = ?")
         val args = if (page == null) arrayOf(id) else arrayOf(id, page.toString())
         return readableDatabase.rawQuery(
-            """SELECT NULL AS group_id,page,start_offset,end_offset,quote,note FROM text_highlights WHERE $where
-               UNION ALL SELECT group_id,page,start_offset,end_offset,quote,note FROM epub_highlight_segments WHERE $where
-               ORDER BY page,start_offset,end_offset""", args + args
+            """SELECT NULL AS group_id,page,start_offset,end_offset,quote,note,style FROM text_highlights WHERE $where
+               UNION ALL SELECT group_id,page,start_offset,end_offset,quote,note,style FROM epub_highlight_segments WHERE $where
+               ORDER BY page,start_offset,end_offset,group_id""", args + args
         ).use { rows ->
             buildList {
                 while (rows.moveToNext()) {
+                    val style = PdfMarkStyle.fromExchange(rows.getString(6)) ?: PdfMarkStyle.AMBER
                     add(HighlightRow(rows.getString(0),
-                        TextHighlight(rows.getInt(1), rows.getInt(2), rows.getInt(3), rows.getString(4)), rows.getString(5)))
+                        TextHighlight(rows.getInt(1), rows.getInt(2), rows.getInt(3), rows.getString(4), style), rows.getString(5)))
                 }
             }
         }
@@ -638,45 +655,55 @@ class Library(
         }
     }
 
-    fun saveHighlight(id: String, page: Int, start: Int, end: Int, source: String) {
+    fun saveHighlight(id: String, page: Int, start: Int, end: Int, source: String, style: PdfMarkStyle? = null) {
         require(page >= 0 && start >= 0 && end > start && end <= source.length)
         val quote = source.substring(start, end)
         require(quote.isNotBlank())
-        insertHighlight(writableDatabase, id, TextHighlight(page, start, end, quote))
+        bookTransaction {
+            insertHighlight(this, id, TextHighlight(page, start, end, quote, style ?: PdfMarkStyle.AMBER),
+                replaceStyle = style != null)
+        }
     }
 
-    internal fun saveTextSelection(id: String, segments: List<TextHighlight>) = bookTransaction {
+    internal fun saveTextSelection(id: String, segments: List<TextHighlight>, style: PdfMarkStyle? = null) = bookTransaction {
         require(segments.isNotEmpty() && segments.any { it.quote.isNotBlank() })
-        val entry = HighlightEntry.fromSegments(segments, "")
-        if (entry.groupId == null) insertHighlight(this, id, entry.start)
-        else insertHighlightGroup(this, id, entry)
+        val styled = if (style == null) segments else segments.map { it.copy(style = style) }
+        val entry = HighlightEntry.fromSegments(styled, "")
+        if (entry.groupId == null) insertHighlight(this, id, entry.start, replaceStyle = style != null)
+        else insertHighlightGroup(this, id, entry, replaceStyle = style != null)
     }
 
-    private fun insertHighlight(db: SQLiteDatabase, id: String, highlight: TextHighlight, note: String = "") {
-        db.insertWithOnConflict("text_highlights", null, ContentValues().apply {
+    private fun insertHighlight(db: SQLiteDatabase, id: String, highlight: TextHighlight, note: String = "",
+                                replaceStyle: Boolean = false) {
+        val inserted = db.insertWithOnConflict("text_highlights", null, ContentValues().apply {
             put("book_id", id)
             put("page", highlight.page)
             put("start_offset", highlight.start)
             put("end_offset", highlight.end)
             put("quote", highlight.quote)
             put("note", note)
+            put("style", highlight.style.exchangeName)
         }, SQLiteDatabase.CONFLICT_IGNORE)
-        if (note.isNotEmpty()) db.update("text_highlights", ContentValues().apply { put("note", note) },
-            "book_id = ? AND page = ? AND start_offset = ? AND end_offset = ? AND quote = ? AND note = ''",
-            arrayOf(id, highlight.page.toString(), highlight.start.toString(), highlight.end.toString(), highlight.quote))
+        if (inserted != -1L) return
+        val key = "book_id = ? AND page = ? AND start_offset = ? AND end_offset = ? AND quote = ?"
+        val args = arrayOf(id, highlight.page.toString(), highlight.start.toString(), highlight.end.toString(), highlight.quote)
+        if (replaceStyle) db.update("text_highlights", ContentValues().apply { put("style", highlight.style.exchangeName) }, key, args)
+        if (note.isNotEmpty()) db.update("text_highlights", ContentValues().apply { put("note", note) }, "$key AND note = ''", args)
     }
 
-    internal fun saveHighlightNote(id: String, entry: HighlightEntry, note: String) {
+    internal fun saveHighlightNote(id: String, entry: HighlightEntry, note: String, style: PdfMarkStyle? = null): Unit = bookTransaction {
         val values = ContentValues().apply { put("note", note) }
         val group = entry.groupId
         if (group == null) {
             val mark = entry.start
-            writableDatabase.update("text_highlights", values,
+            if (style != null) values.put("style", style.exchangeName)
+            update("text_highlights", values,
                 "book_id = ? AND page = ? AND start_offset = ? AND end_offset = ? AND quote = ?",
                 arrayOf(id, mark.page.toString(), mark.start.toString(), mark.end.toString(), mark.quote))
         } else {
-            writableDatabase.update("epub_highlight_segments", values, "book_id = ? AND group_id = ? AND page = ?",
+            update("epub_highlight_segments", values, "book_id = ? AND group_id = ? AND page = ?",
                 arrayOf(id, group, entry.start.page.toString()))
+            if (style != null) updateGroupStyle(this, id, group, style)
         }
     }
 
@@ -691,7 +718,7 @@ class Library(
         else writableDatabase.delete("epub_highlight_segments", "book_id = ? AND group_id = ?", arrayOf(id, group))
     }
 
-    private fun insertHighlightGroup(db: SQLiteDatabase, id: String, group: HighlightEntry) {
+    private fun insertHighlightGroup(db: SQLiteDatabase, id: String, group: HighlightEntry, replaceStyle: Boolean = false) {
         val groupId = checkNotNull(group.groupId)
         for ((index, segment) in group.segments.withIndex()) {
             db.insertWithOnConflict("epub_highlight_segments", null, ContentValues().apply {
@@ -702,11 +729,18 @@ class Library(
                 put("end_offset", segment.end)
                 put("quote", segment.quote)
                 put("note", if (index == 0) group.note else "")
+                put("style", group.style.exchangeName)
             }, SQLiteDatabase.CONFLICT_IGNORE)
         }
+        if (replaceStyle) updateGroupStyle(db, id, groupId, group.style)
         if (group.note.isNotEmpty()) db.update("epub_highlight_segments", ContentValues().apply { put("note", group.note) },
             "book_id = ? AND group_id = ? AND page = ? AND note = ''",
             arrayOf(id, groupId, group.start.page.toString()))
+    }
+
+    private fun updateGroupStyle(db: SQLiteDatabase, id: String, group: String, style: PdfMarkStyle) {
+        db.update("epub_highlight_segments", ContentValues().apply { put("style", style.exchangeName) },
+            "book_id = ? AND group_id = ?", arrayOf(id, group))
     }
 
     fun marks(id: String): List<PageMark> = readableDatabase.rawQuery(
@@ -805,14 +839,14 @@ class Library(
             val migratedHighlights = highlightEntries(id).map { entry ->
                 val start = checkNotNull(previous.sourceOffset(entry.start.page)) + entry.start.start
                 val end = checkNotNull(previous.sourceOffset(entry.end.page)) + entry.end.end
-                if (previous.textHighlightSegments(start, end) != entry.segments) {
+                if (!previous.textHighlightSegments(start, end).matchesTextRanges(entry.segments)) {
                     throw TextEncodingFailure(R.string.encoding_highlight_unverified)
                 }
                 val lower = replacement.remapTextOffset(previous, start)
                 val upper = replacement.remapTextOffset(previous, end, roundUp = true)
                 val segments = replacement.textHighlightSegments(lower, upper)
                 if (segments.isEmpty()) throw TextEncodingFailure(R.string.encoding_highlight_unmapped)
-                HighlightEntry.fromSegments(segments, entry.note)
+                HighlightEntry.fromSegments(segments.map { it.copy(style = entry.style) }, entry.note)
             }
             val prior = rawQuery("SELECT id,previous_page,previous_offset FROM reread_rounds WHERE book_id = ? AND finished IS NULL",
                 arrayOf(id)).use { rows ->
@@ -879,12 +913,12 @@ class Library(
                 val text = replacement.text(page)
                 val lower = (start - pageStart).coerceAtLeast(0)
                 val upper = (end - pageStart).coerceAtMost(text.length)
-                TextHighlight(page, lower, upper, text.substring(lower, upper))
+                TextHighlight(page, lower, upper, text.substring(lower, upper), entry.style)
             }
             check(segments.joinToString("") { it.quote } == entry.quote)
             HighlightEntry.fromSegments(segments, entry.note)
         }
-        check(newHighlights.distinctBy { it.segments }.size == newHighlights.size)
+        check(newHighlights.distinctBy { entry -> entry.segments.map { it.copy(style = PdfMarkStyle.AMBER) } }.size == newHighlights.size)
         val rereads = rawQuery("SELECT id,previous_page,previous_offset,previous_viewport FROM reread_rounds WHERE book_id = ?",
             arrayOf(id)).use { rows ->
             buildList {
