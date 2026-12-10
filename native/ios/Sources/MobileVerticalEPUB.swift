@@ -323,15 +323,19 @@ struct MobileVerticalEPUBLeaf: View {
     let onTurn: ((Int) -> Void)?
     let onSourceOffset: ((Int) -> Void)?
     let onHighlight: ((NSRange) -> Void)?
+    let onAddNote: ((NSRange) -> Void)?
+    var canAddNote: (NSRange) -> Bool = { _ in true }
     let onTranslate: (String) -> Void
     @State private var selection: NSRange?
+    @State private var clearSelectionRevision = 0
     @State private var loadFailed = false
     @State private var reload = 0
 
     var body: some View {
         MobileVerticalEPUBView(document: document, page: page, dataStore: dataStore, onLink: onLink, onTurn: onTurn,
                                onSourceOffset: onSourceOffset,
-                               onSelection: { selection = $0 }, onLoadFailed: { loadFailed = $0 })
+                               onSelection: { selection = $0 }, onLoadFailed: { loadFailed = $0 },
+                               clearSelectionRevision: clearSelectionRevision)
             .id(reload)
             .overlay {
                 if loadFailed {
@@ -359,6 +363,14 @@ struct MobileVerticalEPUBLeaf: View {
                                 onHighlight(selection)
                             }
                         }
+                        if let onAddNote, canAddNote(selection),
+                           !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button("添加选区笔记", systemImage: "note.text") {
+                                self.selection = nil
+                                clearSelectionRevision += 1
+                                onAddNote(selection)
+                            }
+                        }
                     }
                     .buttonStyle(.borderedProminent)
                     .padding(12)
@@ -382,6 +394,7 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
     var onSourceOffset: ((Int) -> Void)? = nil
     var onSelection: ((NSRange?) -> Void)? = nil
     var onLoadFailed: ((Bool) -> Void)? = nil
+    var clearSelectionRevision = 0
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -425,6 +438,11 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         coordinator.onSourceOffset = onSourceOffset
         coordinator.onSelection = onSelection
         coordinator.onLoadFailed = onLoadFailed
+        if coordinator.clearSelectionRevision != clearSelectionRevision {
+            coordinator.clearSelectionRevision = clearSelectionRevision
+            view.evaluateJavaScript("document.getSelection()?.removeAllRanges()", in: nil, in: .defaultClient,
+                                    completionHandler: nil)
+        }
         view.scrollView.isScrollEnabled = page.viewport == nil
         let offset = page.anchorOffset ?? page.page.range.location
         if coordinator.content.map(page.hasSameContent) != true {
@@ -474,6 +492,7 @@ struct MobileVerticalEPUBView: UIViewRepresentable {
         var onSourceOffset: ((Int) -> Void)?
         var onSelection: ((NSRange?) -> Void)?
         var onLoadFailed: ((Bool) -> Void)?
+        var clearSelectionRevision = 0
         var rightToLeft = false
         var pageTurnRightToLeft = false
         var ready = false

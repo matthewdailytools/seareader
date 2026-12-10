@@ -296,6 +296,197 @@ final class MultilingualReadingTests: XCTestCase {
         try verifySelectionNoteRetry(title: "Harbor Reading Log", format: "EPUB")
     }
 
+    func testTXTDirectSelectionNote() throws {
+        try verifyDirectSelectionNote(title: "en", format: "TXT", marker: "Chapter", key: "txt")
+    }
+
+    func testEPUBDirectSelectionNote() throws {
+        try verifyDirectSelectionNote(title: "Harbor Reading Log", format: "EPUB", marker: "Chapter", key: "epub")
+    }
+
+    func testVerticalEPUBDirectSelectionNote() throws {
+        try verifyDirectSelectionNote(title: "港の縦書き日誌", format: "EPUB", marker: "日本語の読み始め。", key: "vertical")
+    }
+
+    private func verifyDirectSelectionNote(title: String, format: String, marker: String, key: String) throws {
+        continueAfterFailure = false
+        struct Mark: Decodable, Equatable {
+            let id: UUID
+            let chapter: Int
+            let offset: Int
+            let quote: String
+            var note: String?
+            var style: String?
+            var noteOnly: Bool?
+        }
+        struct Snapshot: Decodable {
+            struct Book: Decodable {
+                let title: String
+                let format: String
+                let highlights: [Mark]?
+            }
+            let books: [Book]
+        }
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        let save = app.buttons["Save Selection Note"].firstMatch
+        let progress = app.buttons["Reading Progress"].firstMatch
+        let cancel = app.buttons["Cancel"].firstMatch
+        let actionTitle = "Add Selection Note"
+        let vertical = key == "vertical"
+        let files = FileManager.default
+
+        func tap(_ control: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(control.waitForExistence(timeout: 10), app.debugDescription, file: file, line: line)
+            if control.isHittable { control.tap() }
+            else { control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        }
+        func openBook() {
+            app.launch()
+            tap(app.buttons["Library"].firstMatch)
+            tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, format)).firstMatch)
+            XCTAssertTrue(progress.waitForExistence(timeout: 15))
+        }
+        func openAnnotations() {
+            let annotations = app.buttons["Annotations"].firstMatch
+            if !annotations.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }
+            tap(annotations)
+        }
+        func openSelectedEditor() throws -> (field: XCUIElement, visibleText: String) {
+            let match = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", marker, marker)
+            let bodyQuery = vertical ? app.staticTexts.matching(match) : app.textViews.matching(match)
+            let body = bodyQuery.firstMatch
+            XCTAssertTrue(body.waitForExistence(timeout: 15), app.debugDescription)
+            let visibleText = vertical ? body.label : marker
+            let actions: XCUIElementQuery
+            if vertical {
+                actions = app.buttons
+            } else if #available(iOS 26.0, *) {
+                actions = app.buttons
+            } else {
+                actions = app.menuItems
+            }
+            let action = actions[actionTitle].firstMatch
+            let highlight = actions["Highlight Selection"].firstMatch
+            var selectionWasActive = false
+            if vertical {
+                let points = [CGVector(dx: 0.5, dy: 0.5), CGVector(dx: 0.75, dy: 0.38), CGVector(dx: 0.3, dy: 0.62)]
+                for point in points {
+                    body.coordinate(withNormalizedOffset: point).press(forDuration: 1)
+                    if action.waitForExistence(timeout: 3) { break }
+                    selectionWasActive = selectionWasActive || highlight.exists
+                }
+            } else {
+                body.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 12)).press(forDuration: 1)
+                for _ in 0..<3 where !action.waitForExistence(timeout: 2) {
+                    selectionWasActive = selectionWasActive || highlight.exists
+                    let more = app.buttons.matching(NSPredicate(format: "label IN %@", ["Forward", "Next"])).firstMatch
+                    if !more.exists { break }
+                    more.tap()
+                }
+            }
+            XCTAssertTrue(selectionWasActive || highlight.exists || action.exists,
+                          "\(key) did not expose a real native selection action. \(app.debugDescription)")
+            XCTAssertTrue(action.waitForExistence(timeout: 6), "\(key) native selection is missing Add Selection Note. \(app.debugDescription)")
+            let actionLocation = "\(action.elementType) \(action.frame), hittable=\(action.isHittable)"
+            tap(action)
+            XCTAssertTrue(app.navigationBars["Selection Note"].firstMatch.waitForExistence(timeout: 10),
+                          "\(key) selected action did not present its editor at \(actionLocation). \(app.debugDescription)")
+            XCTAssertTrue(save.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertFalse(app.descendants(matching: .any)["selection-note-style"].firstMatch.exists)
+            let multiline = app.textViews["Selection Note"].firstMatch
+            return (multiline.exists ? multiline : app.textFields["Selection Note"].firstMatch, visibleText)
+        }
+        func storedMarks(_ url: URL) throws -> [Mark] {
+            let snapshot = try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: url))
+            let book = try XCTUnwrap(snapshot.books.first { $0.title == title && $0.format == format })
+            return book.highlights ?? []
+        }
+
+        openBook()
+        let editor = try openSelectedEditor().field
+        let index = try requestShelfDirectory("selection-direct-\(key)").appendingPathComponent("library.json")
+        XCTAssertEqual(try storedMarks(index), [])
+        XCTAssertFalse(save.isEnabled)
+        tap(editor)
+        editor.typeText("   ")
+        XCTAssertFalse(save.isEnabled)
+        tap(cancel)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(try storedMarks(index), [])
+
+        let selected = try openSelectedEditor()
+        let draft = selected.field
+        tap(draft)
+        draft.typeText("Direct range note")
+        let backup = index.deletingLastPathComponent().appendingPathComponent("direct-note-test-backup.json")
+        try files.moveItem(at: index, to: backup)
+        var blocked = true
+        defer {
+            if blocked {
+                try? files.removeItem(at: index)
+                try? files.moveItem(at: backup, to: index)
+            }
+        }
+        try files.createDirectory(at: index, withIntermediateDirectories: false)
+        try Data([1]).write(to: index.appendingPathComponent("blocker"))
+        tap(save)
+        XCTAssertTrue(app.staticTexts["Could not save the annotation."].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(draft.value as? String, "Direct range note")
+        XCTAssertEqual(try storedMarks(backup), [])
+        try files.removeItem(at: index)
+        try files.moveItem(at: backup, to: index)
+        blocked = false
+
+        tap(save)
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10), app.debugDescription)
+        let initial = try storedMarks(index)
+        XCTAssertEqual(initial.count, 1)
+        let mark = try XCTUnwrap(initial.first)
+        XCTAssertEqual(mark.note, "Direct range note")
+        XCTAssertEqual(mark.noteOnly, true)
+        XCTAssertNil(mark.style)
+        XCTAssertEqual(mark.chapter, 0)
+        XCTAssertTrue(selected.visibleText.contains(mark.quote) && !mark.quote.isEmpty,
+                      "Unexpected selected quotation: \(mark.quote)")
+
+        app.terminate()
+        openBook()
+        openAnnotations()
+        let quote = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mark.quote)).firstMatch
+        XCTAssertTrue(quote.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(quote.value as? String, "No Highlight")
+        XCTAssertEqual(try storedMarks(index), [mark])
+        print("APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_PASS \(key)")
+
+        if key == "txt" {
+            tap(app.buttons["Edit Note"].firstMatch)
+            tap(app.descendants(matching: .any)["selection-note-style"].firstMatch)
+            tap(app.buttons["Mint"].firstMatch)
+            tap(save)
+            XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+            var painted = mark
+            painted.style = "mint"
+            painted.noteOnly = nil
+            XCTAssertEqual(try storedMarks(index), [painted])
+            tap(app.buttons["Done"].firstMatch)
+            let existing = try openSelectedEditor().field
+            XCTAssertEqual(existing.value as? String, mark.note)
+            tap(existing)
+            let addition = " updated"
+            existing.typeText(addition)
+            let editedNote = try XCTUnwrap(existing.value as? String)
+            XCTAssertTrue(editedNote.contains(addition))
+            XCTAssertEqual(editedNote.replacingOccurrences(of: addition, with: ""), mark.note)
+            tap(save)
+            XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+            var expected = painted
+            expected.note = editedNote.trimmingCharacters(in: .whitespacesAndNewlines)
+            XCTAssertEqual(try storedMarks(index), [expected])
+            print("APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_EXISTING_PASS txt")
+        }
+    }
+
     private func verifySelectionNoteRetry(title: String, format: String) throws {
         continueAfterFailure = false
         struct Highlight: Decodable, Equatable {

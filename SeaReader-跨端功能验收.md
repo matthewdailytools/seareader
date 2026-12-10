@@ -75,12 +75,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-note-only-selection) · [Android 构建与校验](#android-direct-selection-note)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-direct-selection-note) · [Android 构建与校验](#android-direct-selection-note)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `3f9050e7ff71` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9a71de2a1701` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `65ad709ff340` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `438134b77a45` |
 | Android 直接安装候选 | `release/android/f7a147012039-3b3c5d705f4b/SeaReader-Android-unsigned.apk` | `f7a147012039` |
 | Android 分发候选 | `release/android/f7a147012039-3b3c5d705f4b/SeaReader-Android-unsigned.aab` | `3b3c5d705f4b` |
 
@@ -3531,7 +3531,7 @@ Android 15 Pixel 6 的发布 APK `f7a147012039…` 经系统文件选择器两�
 
 早期便携包首次导入同一份 Android 实际文件时保存了 `23..55`。修订包 `284324c9` 在 Windows Server 2025 原生书库保存为第二章 `24..56`，保留原引文、笔记和无高亮样式。重复导入沿用同一记录。原生 WPF 阅读窗口从第一章打开标注列表，点「跳转到标注」后到第二章原文偏移 24。短选区保留独立记录和薄荷绿样式，定位为 `24..55`。另一章、未知定位字段、越界偏移和重复引文的原始定位均保留。[旧包实测](https://github.com/matthewdailytools/seareader/actions/runs/48577202544/job/149260816614) · [修订包实测](https://github.com/matthewdailytools/seareader/actions/runs/48577605388/job/149262254331)
 
-同一源码树重新构建的 Windows 便携包在原生桌面通过六语种 TXT／EPUB **12／12** 和 Android PDF 四种标注样式交换。繁体 Big5 TXT 自动选码及重开、日文竖排、阿拉伯文 RTL 和冷启动原位恢复均通过。临时目录清理通过。[Windows 多语言复验](https://github.com/matthewdailytools/seareader/actions/runs/48578635757/job/149265904316)
+同一源码树重新构建的 Windows 便携包在原生桌面通过六语种 TXT／EPUB **12／12** 和 Android PDF 四种标注样式交换。繁体 Big5 TXT 自动选码及重开、日文竖排、阿拉伯文 RTL 和重开读窗恢复原位均通过。临时目录清理通过。[Windows 多语言复验](https://github.com/matthewdailytools/seareader/actions/runs/48578635757/job/149265904316)
 
 ### RD-02／RD-03 iPhone 和 iPad 的查找结果位置（2026-12-10）
 
@@ -3540,6 +3540,16 @@ Android 15 Pixel 6 的发布 APK `f7a147012039…` 经系统文件选择器两�
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器通过 **2／2**。两端重新打开查找后，第 271 条均在可见区域并被无障碍标记为已选。再点第 291 条，连续两次「返回原位」依次读回第 271 条和开篇。两端安装的 Release 可执行文件 SHA-256 均为 `322d5ca3d93f46c4eb7b077bea449885ff584ff64ed0b04585846d31d898cbe7`。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --reader-find-continuity-only` 复跑。专项临时工程、样书和模拟器已清理。
 
 同一 Release 可执行文件在两种设备各通过原文查找 **3／3**。日文竖排 EPUB 和阿拉伯文 RTL TXT／EPUB 均实测原文命中、旋转后可见的命中标记，以及依次返回命中处和开篇。两份阿拉伯文样书均通过本地数字页码跳转。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --search-only` 复跑。两台隔离模拟器及本轮产物已清理。
+
+<a id="apple-direct-selection-note"></a>
+
+### RD-04 iPhone 和 iPad 直接从选区添加笔记（2026-12-10）
+
+旧 Release `c233d355` 在 iPhone 18.1 的原生选字菜单只提供已有的高亮等操作，找不到「添加选区笔记」。修订版在 TXT 和流式 EPUB 的选字操作中提供该入口。新笔记保存为无高亮，同范围的已有标注保留 ID 和样式。连续竖排 EPUB 对能定位到同一章的选区显示这项操作。
+
+iPhone 16 Pro iOS 18.1 与 iPad Pro 11 英寸 M4 iPadOS 26.4 的原生 Release 各通过 **3／3**，覆盖英语 TXT、横排英语 EPUB、日文竖排 EPUB。每份样书都用实际选字验证空白或取消时无记录、写入失败时保留草稿、重试后保存、冷启动读回以及无高亮状态。TXT 另实测同选区编辑后保留原 UUID、章节、UTF-16 位置、引文和薄荷绿。iPhone 同一可执行文件还通过原有 TXT／EPUB 清除高亮和笔记重试 **2／2**。两端安装的 Release 可执行文件 SHA-256 为 `835f1d3f380f90c03522e7bae48318abb9761140a9f2898f36bfb670733bf4f4`。用 `python3 -B native/tests/verify_apple_multilingual.py --direct-selection-note-only` 并指定设备与运行时复跑。临时样书、工程、报告和模拟器已清理。
+
+同一生产源码用 `native/ios/build-ios.sh` 构建设备候选。未签名 IPA SHA-256 为 `65ad709ff3401fa3504b9cdc959f913a670b6f0a9b93ea814b92243d1bae877b`，应用 ZIP 为 `438134b77a45f70f28af1c6a8a3438da44a390a6bc3a371d63c81ef9692bc59b`。两份归档均完整，18 个文件逐字节一致。主应用与分享扩展均为 arm64，最低 iOS 18.0，覆盖 iPhone、iPad、10 种文档类型和三套本地化。
 
 <a id="android-direct-selection-note"></a>
 

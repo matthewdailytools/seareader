@@ -1835,7 +1835,11 @@ struct MobileReader: View {
     @State private var pendingReaderTap: Task<Void, Never>?
     @State private var dockedContents = false
     @State private var directoryBrowse: MobileDirectoryBrowseAnchor?
-    @State private var panel: Panel?
+    @State private var readerSheet: ReaderSheet?
+    private var panel: Panel? {
+        get { readerSheet?.panel }
+        nonmutating set { readerSheet = newValue.map(ReaderSheet.tool) }
+    }
     @State private var query = ""
     @State private var pdfSearchResult: (request: FindRequest, matches: MobilePDFSearch.Results)?
     @State private var textSearchResult: (request: FindRequest, batch: MobilePages.SearchBatch)?
@@ -1856,7 +1860,7 @@ struct MobileReader: View {
     @State private var pdfSelection: [MobilePDFHighlight] = []
     @State private var pdfSelectionText = ""
     @State private var pendingPDFSelection: [MobilePDFHighlight] = []
-    @State private var pendingTextHighlight: MobileTextHighlight?
+    @State private var pendingTextSelection: MobileTextHighlight?
     @State private var annotationStyleSaveFailed = false
     @State private var fixedZoom = 1.0
     @State private var fixedZoomDraft = 1.0
@@ -1885,7 +1889,22 @@ struct MobileReader: View {
 
     private enum Panel: String, Identifiable {
         case contents = "目录", progress = "阅读进度", text = "排版", find = "查找", marks = "标注", ocr = "OCR", translate = "翻译", zoom = "页面缩放", footnote = "脚注", annotationStyle = "标注样式", glossary = "术语表"
+        case selectionNote = "添加选区笔记"
         var id: String { rawValue }
+    }
+
+    private enum ReaderSheet: Identifiable {
+        case tool(Panel)
+        case selectionNote(MobileTextHighlight)
+
+        var panel: Panel {
+            switch self {
+            case .tool(let panel): panel
+            case .selectionNote: .selectionNote
+            }
+        }
+
+        var id: Panel { panel }
     }
 
     private struct FindQuery: Equatable {
@@ -2033,7 +2052,7 @@ struct MobileReader: View {
             pendingReaderTap?.cancel()
             sampleReading(active: false)
         }
-        .sheet(item: $panel, onDismiss: readerPanelDismissed) { value in
+        .sheet(item: $readerSheet, onDismiss: readerPanelDismissed) { value in
             readerPanel(value)
         }
         .alert("加入书库", isPresented: Binding(get: { previewImportError != nil }, set: { if !$0 { previewImportError = nil } })) {
@@ -3147,7 +3166,7 @@ struct MobileReader: View {
     }
 
     private func readerPanelDismissed() {
-        pendingTextHighlight = nil
+        pendingTextSelection = nil
         pendingPDFSelection = []
         annotationStyleSaveFailed = false
         if let target = jumpAfterPanelDismissal {
@@ -3211,8 +3230,9 @@ struct MobileReader: View {
         })
     }
 
-    private func readerPanel(_ value: Panel) -> some View {
-        NavigationStack {
+    private func readerPanel(_ sheet: ReaderSheet) -> some View {
+        let value = sheet.panel
+        return NavigationStack {
             switch value {
             case .glossary:
                 if let document {
@@ -3237,6 +3257,13 @@ struct MobileReader: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("取消") { panel = nil }
+                    }
+                }
+            case .selectionNote:
+                if case .selectionNote(let selection) = sheet, let book = item.book {
+                    let note = highlights.first { $0.matchesSelection(selection) }?.note ?? ""
+                    MobileTextNoteEditor(note: note, style: nil, addingNote: true) { draft, _ in
+                        try library.saveTextNote(selection, note: draft, bookID: book.id)
                     }
                 }
             case .zoom:
@@ -4187,6 +4214,17 @@ struct MobileReader: View {
     private func scrollingVerticalEPUB(_ document: ReaderDocument, content: MobileVerticalScrollContent) -> some View {
         let range = NSRange(0..<content.chapter.text.utf16.count)
         let entry = MobilePage(chapter: content.chapters.lowerBound, range: range, title: content.chapter.title)
+        func selectionBounds(_ range: NSRange) -> (start: ReadingPosition, end: ReadingPosition)? {
+            guard range.length > 0, let start = content.anchor(at: range.location),
+                  let end = content.anchor(at: NSMaxRange(range) - 1), start.chapter == end.chapter else { return nil }
+            return (start, end)
+        }
+        func openSelection(_ range: NSRange, editor: Panel) {
+            guard let (start, end) = selectionBounds(range) else { return }
+            let text = document.chapters[start.chapter].text
+            let entry = MobilePage(chapter: start.chapter, range: NSRange(0..<text.utf16.count), title: "")
+            openTextSelectionEditor(page: entry, range: NSRange(start.offset..<(end.offset + 1)), text: text, editor: editor)
+        }
         let marks = highlights.compactMap { highlight -> MobileTextMarkSpan? in
             guard content.chapters.contains(highlight.chapter) else { return nil }
             let source = document.chapters[highlight.chapter].text
@@ -4207,13 +4245,10 @@ struct MobileReader: View {
                       let index = pages.index(chapter: anchor.chapter, offset: anchor.offset) else { return }
                 if index != position { jump(index, anchor: anchor, textMatch: activeTextMatch) }
                 else { saveVerticalOffset(anchor.offset, index: index, entry: pages.entries[index], document: document) }
-            }, onHighlight: item.book == nil ? nil : { range in
-                guard range.length > 0, let start = content.anchor(at: range.location),
-                      let end = content.anchor(at: NSMaxRange(range) - 1), start.chapter == end.chapter else { return }
-                let text = document.chapters[start.chapter].text
-                let entry = MobilePage(chapter: start.chapter, range: NSRange(0..<text.utf16.count), title: "")
-                chooseHighlightStyle(page: entry, range: NSRange(start.offset..<(end.offset + 1)), text: text)
-            }, onTranslate: translateSelection)
+            }, onHighlight: item.book == nil ? nil : { openSelection($0, editor: .annotationStyle) },
+            onAddNote: item.book == nil ? nil : { openSelection($0, editor: .selectionNote) },
+            canAddNote: { selectionBounds($0) != nil },
+            onTranslate: translateSelection)
             .id(verticalPresentationRevision)
     }
 
@@ -4333,7 +4368,9 @@ struct MobileReader: View {
                                                saveVerticalOffset(offset, index: index, entry: entry, document: document)
                                            } : nil,
                                            onHighlight: item.book == nil ? nil : { range in
-                                               chooseHighlightStyle(page: entry, range: range, text: text)
+                                               openTextSelectionEditor(page: entry, range: range, text: text, editor: .annotationStyle)
+                                           }, onAddNote: item.book == nil ? nil : { range in
+                                               openTextSelectionEditor(page: entry, range: range, text: text, editor: .selectionNote)
                                            }, onTranslate: translateSelection)
                         .frame(height: viewport?.height ?? max(1, verticalHeight))
                         // WebKit can retain the fallback columns' paint geometry when the viewport becomes measurable.
@@ -4380,6 +4417,7 @@ struct MobileReader: View {
         let range = measured != nil ? MobileTextPageLayout.renderedRange(sourceRange, in: source) : sourceRange
         let entry = MobilePage(chapter: page.chapter, range: range, title: page.title)
         let text = source.substring(with: range)
+        let canAddNote = !thumbnail && item.book != nil && (document.format == .txt || document.format == .epub)
         let relative = NSRange(location: range.location - page.range.location, length: range.length)
         let visibleLinks = links.compactMap { link -> MobileInlineLink? in
             let overlap = NSIntersectionRange(link.range, relative)
@@ -4394,8 +4432,10 @@ struct MobileReader: View {
                                     highlights: highlights.compactMap { $0.span(in: entry, text: text) },
                                     links: visibleLinks, onLink: openInlineLink,
                                     onHighlight: thumbnail || item.book == nil ? nil : { range in
-                                        chooseHighlightStyle(page: entry, range: range, text: text)
-                                    }, onTranslate: translateSelection, onUpdateView: thumbnail ? nil : { view in
+                                        openTextSelectionEditor(page: entry, range: range, text: text, editor: .annotationStyle)
+                                    }, onAddNote: canAddNote ? { range in
+                                        openTextSelectionEditor(page: entry, range: range, text: text, editor: .selectionNote)
+                                    } : nil, onTranslate: translateSelection, onUpdateView: thumbnail ? nil : { view in
                                         textViewportNavigator.register(view, chapter: entry.chapter, range: range)
                                     }, emphasis: chapter.emphasis.compactMap { $0.relative(to: range) },
                                     searchRange: activeTextMatch?.range(in: entry),
@@ -4435,15 +4475,19 @@ struct MobileReader: View {
         return library.books.first { $0.id == id }?.highlights ?? []
     }
 
-    private func chooseHighlightStyle(page: MobilePage, range: NSRange, text: String) {
-        guard item.book != nil, let mark = MobileTextHighlight(page: page, selection: range, text: text) else { return }
-        pendingTextHighlight = mark
-        panel = .annotationStyle
+    private func openTextSelectionEditor(page: MobilePage, range: NSRange, text: String, editor: Panel) {
+        guard item.book != nil, let selection = MobileTextHighlight(page: page, selection: range, text: text) else { return }
+        if editor == .selectionNote {
+            readerSheet = .selectionNote(selection)
+        } else {
+            pendingTextSelection = selection
+            panel = editor
+        }
     }
 
     private func applyAnnotationStyle(_ style: MobileAnnotationStyle) {
         guard let book = item.book else { return }
-        if let mark = pendingTextHighlight {
+        if let mark = pendingTextSelection {
             do {
                 try library.saveTextHighlight(mark, style: style, bookID: book.id)
             } catch {

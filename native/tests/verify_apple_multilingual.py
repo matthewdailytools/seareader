@@ -46,7 +46,8 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
                     if sim("ui", appearance_device, "appearance") != style:
                         raise RuntimeError(f"{label} did not switch the system appearance to {style}")
                 if shelf_exchange and (request := re.fullmatch(
-                    r"APPLE_MULTILINGUAL_REQUEST_SHELF (zh-Hans|en|ja|files|selection-txt|selection-epub)\s*", line
+                    r"APPLE_MULTILINGUAL_REQUEST_SHELF "
+                    r"(zh-Hans|en|ja|files|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical))\s*", line
                 )):
                     device, directory = shelf_exchange
                     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
@@ -605,7 +606,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_shelf_drop_files(device, app, samples)
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
-    elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry", "reader-find-continuity"):
+    elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
+                 "direct-selection-note", "reader-find-continuity"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
     else:
         import_samples(device, app, samples)
@@ -627,7 +629,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book["epubReadingLayout"] = "连续滚动"
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     shelf_exchange = None
-    if mode in ("book-details", "batch-shelf", "selection-note-retry"):
+    if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -638,7 +640,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry", "reader-find-continuity"):
+    if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
+                "direct-selection-note", "reader-find-continuity"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -688,9 +691,19 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     for format_name in ("TXT", "EPUB"):
         command.append(f"-{'only' if mode == 'selection-note-retry' else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/MultilingualReadingTests/test{format_name}SelectionNoteRetry")
+    for format_name in ("TXT", "EPUB", "VerticalEPUB"):
+        command.append(f"-{'only' if mode == 'direct-selection-note' else 'skip'}-testing:"
+                       f"SeaReaderMultilingualUITests/MultilingualReadingTests/test{format_name}DirectSelectionNote")
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "direct-selection-note":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_PASS (\S+)$", output, re.MULTILINE)
+        if sorted(completed) != ["epub", "txt", "vertical"]:
+            raise RuntimeError(f"{label} did not directly create and reopen all three native selection notes")
+        if "APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_EXISTING_PASS txt" not in output:
+            raise RuntimeError(f"{label} did not verify exact original selection and paint preservation")
+        return
     if mode == "shelf-drop":
         if re.findall(r"^APPLE_MULTILINGUAL_TYPED_DROP_PASS (\w+)$", output, re.MULTILINE) != ["PDF", "ODT"]:
             raise RuntimeError(f"{label} did not complete both native drag gestures")
@@ -954,6 +967,8 @@ def main():
                        help="Restore a filtered series viewport after normal and cold reading return")
     modes.add_argument("--selection-note-retry-only", dest="mode", action="store_const", const="selection-note-retry",
                        help="Retry a selection-note edit after an actual library index write failure")
+    modes.add_argument("--direct-selection-note-only", dest="mode", action="store_const", const="direct-selection-note",
+                       help="Create notes directly from native TXT, horizontal EPUB, and vertical EPUB selections")
     modes.add_argument("--shared-exchange-fallback-only", dest="mode", action="store_const", const="shared-exchange-fallback",
                        help="Open a book from an alternate file representation in the system share panel")
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
@@ -1005,6 +1020,8 @@ def main():
             samples = [fixtures / "en.epub"]
         if args.mode == "selection-note-retry":
             samples = [fixtures / "en.txt", fixtures / "en.epub"]
+        if args.mode == "direct-selection-note":
+            samples = [fixtures / name for name in ("en.txt", "en.epub", "ja-vertical.epub")]
         if args.mode == "search":
             samples = [fixtures / name for name in ("ja-vertical.epub", "ar-rtl.txt", "ar-rtl.epub")]
         if args.mode == "large-txt-import":

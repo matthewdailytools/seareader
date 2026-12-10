@@ -409,6 +409,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     let links: [MobileInlineLink]
     let onLink: (MobileInlineLink.Destination) -> Void
     let onHighlight: ((NSRange) -> Void)?
+    var onAddNote: ((NSRange) -> Void)? = nil
     let onTranslate: (String) -> Void
     var onUpdateView: ((UITextView) -> Void)? = nil
     var emphasis: [ReaderEmphasis] = []
@@ -435,6 +436,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     func updateUIView(_ view: UITextView, context: Context) {
         (view as? ReaderTextView)?.readerKeyActions = keyActions
         context.coordinator.onHighlight = onHighlight
+        context.coordinator.onAddNote = onAddNote
         context.coordinator.onTranslate = onTranslate
         context.coordinator.onLink = onLink
         context.coordinator.links = links
@@ -501,6 +503,7 @@ struct ReaderSelectableText: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var onHighlight: ((NSRange) -> Void)?
+        var onAddNote: ((NSRange) -> Void)?
         var onTranslate: ((String) -> Void)?
         var onLink: ((MobileInlineLink.Destination) -> Void)?
         var links: [MobileInlineLink] = []
@@ -545,6 +548,12 @@ struct ReaderSelectableText: UIViewRepresentable {
                     onHighlight(range)
                     textView.selectedRange = NSRange(location: range.location, length: 0)
                 })
+            }
+            if let onAddNote {
+                actions.insert(UIAction(title: String(localized: "添加选区笔记"), image: UIImage(systemName: "note.text")) { _ in
+                    textView.selectedRange = NSRange(location: range.location, length: 0)
+                    onAddNote(range)
+                }, at: 0)
             }
             if let onTranslate, let body = textView.text as NSString?,
                range.location <= body.length && range.length <= body.length - range.location {

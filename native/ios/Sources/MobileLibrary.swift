@@ -36,6 +36,10 @@ struct MobileTextHighlight: Codable, Hashable, Identifiable {
         noteOnly = style == nil ? true : nil
     }
 
+    func matchesSelection(_ other: MobileTextHighlight) -> Bool {
+        chapter == other.chapter && offset == other.offset && quote.utf16.elementsEqual(other.quote.utf16)
+    }
+
     init?(page: MobilePage, selection: NSRange, text: String) {
         let source = text as NSString
         guard selection.location >= 0, selection.location <= source.length, selection.length > 0,
@@ -734,15 +738,26 @@ final class MobileLibrary: ObservableObject {
     }
 
     func saveTextHighlight(_ selection: MobileTextHighlight, style: MobileAnnotationStyle, bookID: String) throws {
+        try updateTextSelection(selection, bookID: bookID) { $0.setPaintStyle(style) }
+    }
+
+    func saveTextNote(_ selection: MobileTextHighlight, note: String, bookID: String) throws {
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var unpainted = selection
+        unpainted.setPaintStyle(nil)
+        try updateTextSelection(unpainted, bookID: bookID) { $0.note = trimmed }
+    }
+
+    private func updateTextSelection(_ selection: MobileTextHighlight, bookID: String,
+                                     update: (inout MobileTextHighlight) -> Void) throws {
         guard let bookIndex = books.firstIndex(where: { $0.id == bookID }) else { throw CocoaError(.fileNoSuchFile) }
         var marks = books[bookIndex].highlights ?? []
-        if let index = marks.firstIndex(where: {
-            $0.chapter == selection.chapter && $0.offset == selection.offset && $0.quote.utf16.elementsEqual(selection.quote.utf16)
-        }) {
-            marks[index].setPaintStyle(style)
+        if let index = marks.firstIndex(where: { $0.matchesSelection(selection) }) {
+            update(&marks[index])
         } else {
             var mark = selection
-            mark.setPaintStyle(style)
+            update(&mark)
             marks.append(mark)
         }
         var updated = books

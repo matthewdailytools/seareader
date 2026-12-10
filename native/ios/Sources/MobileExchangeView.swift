@@ -437,11 +437,14 @@ struct MobileTextNoteEditor: View {
     @State private var note: String
     @State private var style: MobileAnnotationStyle?
     @State private var saveFailed = false
+    private let addingNote: Bool
     let save: (String, MobileAnnotationStyle?) throws -> Void
 
-    init(note: String, style: MobileAnnotationStyle?, save: @escaping (String, MobileAnnotationStyle?) throws -> Void) {
+    init(note: String, style: MobileAnnotationStyle?, addingNote: Bool = false,
+         save: @escaping (String, MobileAnnotationStyle?) throws -> Void) {
         _note = State(initialValue: note)
         _style = State(initialValue: style)
+        self.addingNote = addingNote
         self.save = save
     }
 
@@ -450,14 +453,16 @@ struct MobileTextNoteEditor: View {
             TextField("选区笔记", text: $note, axis: .vertical)
                 .lineLimit(4...12)
                 .accessibilityLabel("选区笔记")
-            Picker("标注样式", selection: $style) {
-                Text("无高亮").tag(nil as MobileAnnotationStyle?)
-                ForEach(MobileAnnotationStyle.allCases, id: \.self) { style in
-                    Text(LocalizedStringKey(style.title)).tag(Optional(style))
+            if !addingNote {
+                Picker("标注样式", selection: $style) {
+                    Text("无高亮").tag(nil as MobileAnnotationStyle?)
+                    ForEach(MobileAnnotationStyle.allCases, id: \.self) { style in
+                        Text(LocalizedStringKey(style.title)).tag(Optional(style))
+                    }
                 }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("selection-note-style")
             }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("selection-note-style")
             if saveFailed {
                 Text("无法保存标注。").font(.footnote).foregroundStyle(.red)
             }
@@ -465,6 +470,9 @@ struct MobileTextNoteEditor: View {
         .navigationTitle("选区笔记")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if addingNote {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存选区笔记") {
                     do {
@@ -475,6 +483,7 @@ struct MobileTextNoteEditor: View {
                         AccessibilityNotification.Announcement(String(localized: "无法保存标注。")).post()
                     }
                 }
+                .disabled(addingNote && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
     }
