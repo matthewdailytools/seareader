@@ -46,7 +46,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | 平台与实际环境 | 十二份样书结果 | 构建及证据 |
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章和末段，关闭后重开仍显示末段。此前另在三种实际阅读区尺寸验证阿拉伯文 TXT 首尾往返。 | Release 便携包，源码与 `284324c9` 相同。[本轮 Windows 回归](https://github.com/matthewdailytools/seareader/actions/runs/48578635757/job/149265904316) · [此前窗口尺寸复验](https://github.com/matthewdailytools/seareader/actions/runs/48060638103/job/147457498024) |
-| macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
+| macOS 26.4.1 Apple Silicon 本机窗口 | 当前源码 arm64 Release 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | [本机旧版与当前源码复验](#macos-present-source-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 直接添加笔记版可执行文件 `1cf85ca4…`。[26.4 回归](#apple-26-4-direct-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 直接添加笔记版可执行文件 `1cf85ca4…`。[26.4 回归](#apple-26-4-direct-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前发布 APK 在 Pixel 6 通过 12／12。Android 15 平板此前通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [当前发布 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
@@ -3229,6 +3229,14 @@ iOS 26.4 iPhone 16 Pro 隔离模拟器的 Release 可执行文件 SHA-256 为 `7
 在 macOS 26.4.1（25E253）Apple Silicon 本机，使用这次打包产出的应用，以隔离书库执行 `native/macos/Tests/Window/reader_window.py --case multilingual`。六语种十二份 TXT／EPUB 经系统打开文件，均通过开篇、正反翻页、第二章、末段和退出重开原位核对。繁体 Big5 TXT 恢复第 22／22 页，日文竖排 EPUB 恢复第二章第 10／10 页，阿拉伯文 RTL TXT 与 EPUB 分别恢复第 27／27 页和第 20／20 页。
 
 打包后检查发布目录里的编译暂存已删除。另在独立目录注入构建失败，确认退出码 37 按原值传递，失败构建的暂存目录清除且发布目录为空。完整运行结束后已清理本轮临时包、构建及样书。
+
+<a id="macos-present-source-multilingual"></a>
+
+### FMT-01／FMT-02 macOS 本机旧版与当前源码复验（2026-12-11）
+
+本机已安装 0.1.6 的可执行文件 SHA-256 为 `4ab5d5d4df5b995dfa513d18fd9712a594184e3e663846f8211d30deff61149c`。先通过简中、英语及韩文的六份样书。繁体 Big5 TXT 在第 1／13 页未读出首句 `繁體中文舊編碼起點。`。用相同 6,209 字节的样书直接核对系统解码，旧版接受的 GB18030 结果含 1,449 个私用区字符，Big5 解码得到原句。现有 `41ddbf19` 已补齐长篇 Big5 自动识别。
+
+在同一台 Mac 上从当前源码 `f7749567` 隔离构建 arm64 Release，可执行文件 SHA-256 为 `be6a100fc4ed7eaaa7629ddf454c77960f59f1bdd2ab9b69ecbdbab7a672922e`。通过原生窗口复验六语种 **12／12**，繁体 Big5 TXT 读出首句并重开到第 13／13 页，日文竖排 EPUB 重开到第二章第 7／7 页，阿拉伯文 RTL TXT 与 EPUB 分别重开到第 13／13 页和第 8／8 页。`native/macos/Tests/Window/reader_window.py --case multilingual` 以 0 退出，隔离书库、构建和样书均随运行清理。本机已安装包保持原版本。
 
 <a id="android-rtl-page-continuation"></a>
 
