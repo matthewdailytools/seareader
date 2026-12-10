@@ -1,5 +1,6 @@
 package com.matthewdailytools.seareader
 
+import android.annotation.TargetApi
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -45,7 +46,9 @@ internal object VerticalReadingAccessibility {
         return null
     }
 
+    @TargetApi(34)
     fun restore(anchor: Anchor, body: View, back: View, pane: WebView): Result {
+        if (Build.VERSION.SDK_INT < 34) return Result.FINISHED
         // TalkBack can give the new window's first control provisional focus during recreation.
         // Leave any other focused element in place.
         val current = query(body) { it.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) }

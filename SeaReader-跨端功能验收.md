@@ -89,14 +89,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-authored-epub-footnote-style) · [Android 构建与校验](#android-pdf-inline-note)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-authored-epub-footnote-style) · [Android 构建与校验](#android-footnotes-talkback-release)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `70d1f8d9de9a` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9a8fa1c5ea19` |
-| Android 直接安装候选 | `release/android/5543b898a514-7a9866a77e8e/SeaReader-Android-unsigned.apk` | `5543b898a514` |
-| Android 分发候选 | `release/android/5543b898a514-7a9866a77e8e/SeaReader-Android-unsigned.aab` | `7a9866a77e8e` |
+| Android 直接安装候选 | `release/android/7f5b35f2d442-497a023eec7d/SeaReader-Android-unsigned.apk` | `7f5b35f2d442` |
+| Android 分发候选 | `release/android/7f5b35f2d442-497a023eec7d/SeaReader-Android-unsigned.aab` | `497a023eec7d` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -3980,3 +3980,11 @@ iPhone 与 iPad 通用的 arm64 未签名 Release 重新打包。IPA SHA-256 为
 旧 Release APK `5543b898a514…` 在 Android 15 Pixel 6 的横排 EPUB 实际激活脚注链接。原生面板可以选字、复制原文并关闭，粗体标记 `StrongHarbor` 显示为普通正文。修订在 XML 解析时保留原书粗体、斜体、下划线和删除线的文字范围，原生可选文字面板应用这些样式。复制按钮仍写入纯文本，保留原有换行。
 
 Release APK `ee5ade61d3e14c728448fdd77578d4d66ec455ff062c289420aec8aac49316fb` 在同型号 Android 15 隔离模拟器上通过横排脚注的粗体、斜体、粗斜体组合、下划线及删除线检查。剪贴板为逐字节相同的纯文本。点关闭或使用系统返回都停在原阅读位置。
+
+<a id="android-footnotes-talkback-release"></a>
+
+### Android EPUB 脚注与分屏焦点合并候选包（2026-12-11）
+
+用 `python3 -B native/android/check.py --package-release` 构建合并两项修订的 Release。APK SHA-256 为 `7f5b35f2d44238efaaee8a55caafeca4fd99aafcd654628e474cb3f2a10e540f`，AAB 为 `497a023eec7d1e85c81d4d1655cdc6684d56b4110fca3cb1d052c6556a6c52df`。发布前补齐正文节点查询的显式 API 34 判断，保留最低 API 26。Release lint、清单哈希、两个归档完整性及 APK 16 KB ZIP 对齐均通过。初次 lint 失败的暂存目录已经清理。
+
+独立清理保留本候选及已验证回退候选 `5543b898a514-7a9866a77e8e`，移除已被替代且未固定的 `52758433e171-bfc30a60d0fc`，约 202 MiB。复查已无可清理的过期暂存目录或 Android 候选。
