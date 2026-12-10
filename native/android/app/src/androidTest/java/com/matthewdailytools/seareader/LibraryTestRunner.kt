@@ -294,6 +294,9 @@ class LibraryTestRunner : Instrumentation() {
                     "direct-selection-note-cold" -> verifyDirectSelectionNote(cold = true)
                     "inline-selection-note" -> verifyDirectSelectionNote(cold = false, inline = true)
                     "inline-selection-note-cold" -> verifyDirectSelectionNote(cold = true, inline = true)
+                    "vertical-inline-note" -> verifyVerticalInlineNote(cold = false)
+                    "vertical-inline-note-cold" -> verifyVerticalInlineNote(cold = true)
+                    "vertical-inline-note-accessibility" -> verifyVerticalInlineNote(cold = true, verifyAccessibility = true)
                     "pdf-selection-note" -> verifyPdfSelectionNote(cold = false)
                     "pdf-selection-note-cold" -> verifyPdfSelectionNote(cold = true)
                     "reflowable-annotation-styles" -> verifyReflowableAnnotationStyles(cold = false)
@@ -5351,6 +5354,221 @@ class LibraryTestRunner : Instrumentation() {
         val verification = if (inline) "inline horizontal TXT and EPUB notes, measured and continuous placement" else
             "direct TXT, horizontal EPUB and vertical EPUB notes without paint, cancel, draft retry, exact export and cold reopen"
         return "PASS: $verification\nDIRECT SELECTION NOTE PID ${android.os.Process.myPid()}"
+    }
+
+    private fun verifyVerticalInlineNote(cold: Boolean, verifyAccessibility: Boolean = false): String {
+        val lead = "読書注記冒頭"
+        val link = "原書リンク"
+        val quote = "$lead $link 読み続き"
+        val draft = "Vertical source note"
+        val revised = "Vertical source note edited from the original text"
+        val ids = targetContext.getSharedPreferences("vertical_inline_note_qa", Context.MODE_PRIVATE)
+        val settings = targetContext.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        check(settings.edit().putBoolean(ShelfDisplaySettings.RESUME_KEY, true)
+            .putString(ReaderDisplaySettings.EPUB_LAYOUT_KEY, ReaderLayout.SINGLE.name).commit())
+        Library(targetContext).use { library ->
+            val book = if (cold) library.books().single { it.id == ids.getString("book", null) } else {
+                val epub = uniqueEpubFixture("multilingual/ja-vertical.epub") { name, bytes ->
+                    if (name != "EPUB/chapter-1.xhtml") bytes
+                    else bytes.decodeToString().replaceFirst("</h1>",
+                        "</h1><p>$lead <a href=\"chapter-2.xhtml#opening\">$link</a> 読み続き</p>").encodeToByteArray()
+                }
+                library.importBook("Vertical Inline Note QA.epub", epub.inputStream()).also {
+                    check(ids.edit().putString("book", it.id).commit())
+                }
+            }
+            val expected = (NativeDocument.open(library.file(book), book) as Epub).use { doc ->
+                val page = (0 until doc.pageCount).single { doc.text(it).contains(quote) }
+                check(doc.writing(page) == EpubWriting.RIGHT)
+                val start = doc.text(page).indexOf(quote)
+                TextHighlight(page, start, start + quote.length, quote, noteOnly = true)
+            }
+            if (!cold) library.saveTextSelectionNote(book.id, listOf(expected), draft, null)
+            val automation = uiAutomation
+            val accessInfo = automation.serviceInfo
+            val accessFlags = accessInfo.flags
+            if (verifyAccessibility) {
+                library.setReadingLayout(book.id, ReaderLayout.SINGLE)
+                accessInfo.flags = accessFlags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
+                automation.serviceInfo = accessInfo
+            }
+            library.setPosition(book.id, expected.page, 0, reopened = true)
+            val activity = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                fun sourcePosition() = library.books().single { it.id == book.id }.let { it.page to it.sourceOffset }
+                fun click(resource: Int) = clickAccessibilityNode(activity.getString(resource))
+                var presentationPath = "/vertical-screen/"
+                fun sourceLink(marker: String, path: String, note: Boolean): PointF {
+                    val label = activity.getString(R.string.annotation_open_selection_note, quote)
+                    val script = """
+                        (() => {
+                            const page = document.querySelector('.vertical-book') ?? document.documentElement;
+                            if (!location.pathname.startsWith(${JSONObject.quote(presentationPath)}) || !document.body ||
+                                    getComputedStyle(page).writingMode !== 'vertical-rl') return null;
+                            const anchor = Array.from(document.links).find(a =>
+                                a.href.includes(${JSONObject.quote(path)}) && a.textContent.includes(${JSONObject.quote(marker)}));
+                            if (!anchor) return null;
+                            if ($note && (anchor.getAttribute('aria-label') !== ${JSONObject.quote(label)} ||
+                                    getComputedStyle(anchor).textDecorationStyle !== 'dotted')) return null;
+                            const viewport = window.visualViewport ||
+                                {offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight};
+                            const left = viewport.offsetLeft, top = viewport.offsetTop;
+                            const right = left + viewport.width, bottom = top + viewport.height;
+                            for (const text of anchor.querySelectorAll('[data-source]')) {
+                                for (const r of text.getClientRects()) {
+                                    if (!r.width || !r.height || r.right <= left || r.bottom <= top ||
+                                            r.left >= right || r.top >= bottom) continue;
+                                    const x = (Math.max(left, r.left) + Math.min(right, r.right)) / 2;
+                                    const y = (Math.max(top, r.top) + Math.min(bottom, r.bottom)) / 2;
+                                    if (document.elementFromPoint(x, y)?.closest('a') === anchor) {
+                                        return [(x - left) / viewport.width, (y - top) / viewport.height];
+                                    }
+                                }
+                            }
+                            return null;
+                        })()
+                    """.trimIndent()
+                    repeat(50) {
+                        val view = waitForReaderView(activity, "committed ${presentationPath} vertical reader") {
+                            val candidate = it as? android.webkit.WebView ?: return@waitForReaderView null
+                            if (!activity.hasWindowFocus() || !candidate.url.orEmpty().contains(presentationPath)) {
+                                return@waitForReaderView null
+                            }
+                            val ready = candidate.javaClass.getDeclaredMethod("getReadyForPageTurn").apply { isAccessible = true }
+                            candidate.takeIf { ready.invoke(it) == true }
+                        }
+                        val result = evaluateNoteJavascript(view, script)
+                        if (result != "null") {
+                            val geometry = JSONArray(result)
+                            val origin = IntArray(2)
+                            val clip = Rect()
+                            var point: PointF? = null
+                            runOnMainSync {
+                                val decor = activity.window.decorView
+                                val screen = IntArray(2).also(decor::getLocationOnScreen)
+                                val window = IntArray(2).also(decor::getLocationInWindow)
+                                if (view.getGlobalVisibleRect(clip)) {
+                                    clip.offset(screen[0] - window[0], screen[1] - window[1])
+                                    view.getLocationOnScreen(origin)
+                                    val x = origin[0] + view.width * geometry.getDouble(0)
+                                    val y = origin[1] + view.height * geometry.getDouble(1)
+                                    if (clip.intersect(screen[0], screen[1], screen[0] + decor.width, screen[1] + decor.height) &&
+                                        clip.contains(x.toInt(), y.toInt())) point = PointF(x.toFloat(), y.toFloat())
+                                }
+                            }
+                            point?.let { return it }
+                        }
+                        SystemClock.sleep(100)
+                    }
+                    error("Vertical '$marker' was not available for a screen touch in $presentationPath")
+                }
+                fun openOriginal(note: String): PointF {
+                    val hit = sourceLink(lead, "/vertical-note/", note = true)
+                    tapReaderScreenPoint(hit.x.toInt(), hit.y.toInt())
+                    waitForAccessibilityNode(note) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$note" }
+                    return hit
+                }
+
+
+                multilingualFolio(activity, 1)
+                val start = sourcePosition()
+                if (verifyAccessibility) sourceLink(lead, "/vertical-note/", note = true)
+                if (verifyAccessibility) {
+                    val accessibility = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+                    waitForReaderView(activity, "vertical reader with touch exploration") {
+                        it.takeIf { accessibility?.isTouchExplorationEnabled == true }
+                    }
+                    val label = activity.getString(R.string.annotation_open_selection_note, quote)
+                    fun namedLink(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                        if (root == null || !root.isVisibleToUser) return null
+                        if (root.isClickable && (root.text?.toString() == label || root.contentDescription?.toString() == label)) {
+                            return root
+                        }
+                        for (index in 0 until root.childCount) {
+                            namedLink(root.getChild(index))?.let { return it }
+                        }
+                        return null
+                    }
+                    var noteAction: AccessibilityNodeInfo? = null
+                    repeat(60) {
+                        if (noteAction == null) {
+                            noteAction = namedLink(uiAutomation.rootInActiveWindow)
+                            if (noteAction == null) SystemClock.sleep(100)
+                        }
+                    }
+                    val action = checkNotNull(noteAction) {
+                        var nodes = 0
+                        fun outline(root: AccessibilityNodeInfo?, depth: Int = 0): String {
+                            if (root == null || !root.isVisibleToUser || depth >= 12 || ++nodes > 100) return ""
+                            return "${"  ".repeat(depth)}${root.className} ${root.text} ${root.contentDescription} ${root.isClickable}\n" +
+                                (0 until root.childCount).joinToString("") { outline(root.getChild(it), depth + 1) }
+                        }
+                        "WebView note link missing from the Android accessibility tree:\n${outline(uiAutomation.rootInActiveWindow)}"
+                    }
+                    check(action.isAccessibilityFocused || action.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+                    check(action.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                    waitForAccessibilityNode(revised) { it.isVisibleToUser && it.text?.toString() == "$quote\n\n$revised" }
+                    click(R.string.close)
+                    check(sourcePosition() == start)
+                    return "VERTICAL INLINE NOTE PASS accessibility"
+                }
+                val hit = openOriginal(if (cold) revised else draft)
+                if (cold) {
+                    sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                } else {
+                    click(R.string.annotation_edit_note)
+                    val editor = waitForAccessibilityNode(draft) { it.isEditable && it.text?.toString() == draft }
+                    check(editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, revised)
+                    }))
+                    click(R.string.save)
+                    openOriginal(revised)
+                    click(R.string.close)
+                }
+                check(sourcePosition() == start)
+                check(sourceLink(lead, "/vertical-note/", note = true) == hit) { "Opening the note moved the original vertical source" }
+                val authored = sourceLink(link, "/vertical-link/", note = false)
+                tapReaderScreenPoint(authored.x.toInt(), authored.y.toInt())
+                multilingualVertical(activity, "第二章の最初の行。")
+                check(sourcePosition().first != expected.page) { "The note consumed the authored EPUB link" }
+                clickMultilingualControl(activity, R.string.return_to_origin)
+                multilingualFolio(activity, 1)
+                check(sourcePosition() == start)
+                check(sourceLink(lead, "/vertical-note/", note = true) == hit)
+                val saved = library.highlightEntries(book.id).single()
+                check(saved.segments == listOf(expected) && saved.note == revised && library.highlights(book.id).isEmpty())
+                val output = ReadingExchange.export(library)
+                val rows = JSONObject(output.bytes.decodeToString()).getJSONArray("annotations")
+                val row = (0 until rows.length()).map(rows::getJSONObject).single { it.getString("bookId") == book.id }
+                check(output.omitted == 0 && row.getString("quotation") == quote && row.getString("highlight") == "none" &&
+                    row.getString("note") == revised)
+                val anchor = JSONObject(row.getString("position").removePrefix("native-epub:"))
+                check(anchor.getInt("end") - anchor.getInt("offset") == quote.length)
+                val phase = if (cold) "cold" else "live"
+                if (cold) {
+                    clickMultilingualControl(activity, R.string.reading_tools)
+                    clickMultilingualControl(activity, R.string.layout)
+                    chooseVisibleReaderOption(activity.getString(R.string.reading_layout))
+                    chooseVisibleReaderOption(activity.getString(R.string.continuous))
+                    presentationPath = "/vertical-page/"
+                    openOriginal(revised)
+                    click(R.string.close)
+                    check(library.books().single { it.id == book.id }.readingLayoutOverride == ReaderLayout.CONTINUOUS.name)
+                    check(library.highlightEntries(book.id) == listOf(saved))
+                    sendStatus(1, Bundle().apply { putString("stream", "\nVERTICAL INLINE NOTE PASS continuous\n") })
+                }
+                return "VERTICAL INLINE NOTE PASS $phase ${expected.page}:${expected.start}..${expected.end} $anchor\n" +
+                    "VERTICAL INLINE NOTE PID ${android.os.Process.myPid()}"
+            } finally {
+                if (verifyAccessibility) {
+                    accessInfo.flags = accessFlags
+                    automation.serviceInfo = accessInfo
+                }
+                runOnMainSync { activity.finish() }
+                waitForIdleSync()
+            }
+        }
     }
 
     private fun verifySelectedTextNote(): String {

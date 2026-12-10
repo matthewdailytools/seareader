@@ -89,14 +89,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-inline-original-text-note) · [Android 构建与校验](#android-inline-horizontal-text-note)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-inline-original-text-note) · [Android 构建与校验](#android-inline-vertical-text-note)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `a43a3ae85264` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `368af0c1471b` |
-| Android 直接安装候选 | `release/android/65ee5be75959-1534d8cba44c/SeaReader-Android-unsigned.apk` | `65ee5be75959` |
-| Android 分发候选 | `release/android/65ee5be75959-1534d8cba44c/SeaReader-Android-unsigned.aab` | `1534d8cba44c` |
+| Android 直接安装候选 | `release/android/aa5532484ebd-5359c74ca72e/SeaReader-Android-unsigned.apk` | `aa5532484ebd` |
+| Android 分发候选 | `release/android/aa5532484ebd-5359c74ca72e/SeaReader-Android-unsigned.aab` | `5359c74ca72e` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -4072,3 +4072,13 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器均通过 TXT 
 竖排最终手势修订以同一 Release 可执行文件 `2f6269d6d6595c38cefb3293a174995fc243b87a1c71ffc130dcdc3928b7f8a7` 在两台 18.1 模拟器实际复测。两端单击原字形均打开同一条已保存笔记，双击保持原页且没有打开编辑器，长按显示原生选字操作，核对笔记原文位置保持。早期测试曾发现 WebKit 的第二次触摸会触发笔记，已通过最终构建的实际双击复验。可用 `python3 -B native/tests/verify_apple_multilingual.py --direct-selection-note-only` 复跑。隔离构建、样书、模拟器和报告已清理。
 
 用 `native/ios/build-ios.sh` 打包以上手势修订及下载取消修复。未签名设备 IPA SHA-256 为 `a43a3ae85264d64d2ba047795cb93c21d3e88f8009010649fecf70dc55e5e48b`，应用 ZIP 为 `368af0c1471ba2f5837bafc18e55420635908436ba51b533ebcece789beb1f86`。18 个文件在两归档内逐字节一致，主程序和分享扩展均为 arm64、最低 iOS 18.0，覆盖两类设备。正式签名及真机验收待完成。
+
+<a id="android-inline-vertical-text-note"></a>
+
+### RD-04 Android 从日文竖排 EPUB 原文打开已保存笔记（2026-12-11）
+
+竖排正文从已保存的原书范围打开原生编辑器。无高亮笔记保留原文细点标记和无高亮交换值。作者链接重叠时，点按作者链接仍可前往原目标并返回原阅读位置，其余笔记原文可以打开编辑器。长按保留系统选字操作。
+
+Release APK SHA-256 为 `aa5532484ebd749c5c55312dff9cec2861f3a5a18996eb523bdf9e0cb47696cd`。Android 15 Pixel 6 和 Android 14 Pixel Tablet 两台模拟器各通过分页、冷启动后分页及应用内连续滚动中的原文点按（6/6）。两端均核对编辑和重开后的原文范围为第一章 UTF-16 `8..<25`，通过作者链接前往第二章并返回，保留真实长按选字，并以 Windows v1 导出保留无高亮状态。开启触摸探索后，两端均通过系统无障碍聚焦及打开动作。独立 TalkBack 朗读、实体触屏及作者指定滚动的 `/vertical-scroll/` 路径待单独验收。本轮连续滚动验证覆盖 `/vertical-page/` 的连续拼页。使用 `python3 -B native/tests/verify_android_multilingual.py --vertical-inline-note-only` 可复跑，构建、模拟器、样书及报告均已清理。
+
+`python3 -B native/android/check.py --package-release` 发布的 APK 与上述实测输入逐字节一致。AAB SHA-256 为 `5359c74ca72ed2b1a4a7b6e9ec6fa8b29e011a08c4458f07f40090e99b23e870`。校验清单、两份归档完整性、Release lint、APK 16 KB ZIP 对齐及最低 API 26／目标 API 35 全部通过。新 AAB 的八份原生库与已完成 12/12 实际拆分包验收的 AAB 逐字节一致，当前整个 AAB 的拆分安装仍待实测。按发布保留规则保留已校验的横排候选 `65ee5be75959-1534d8cba44c` 供回退，清理已被替代的候选约 202 MiB。复查没有可清理的过期暂存或候选。

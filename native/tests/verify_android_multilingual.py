@@ -1637,7 +1637,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    ocr_find_invalidation_only=False,
                    reflowable_note_retry_only=False,
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
-                   inline_selection_note_only=False,
+                   inline_selection_note_only=False, vertical_inline_note_only=False,
                    pdf_selection_note_only=False,
                    vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
@@ -1661,7 +1661,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             wait_for_boot(emulator, adb, name)
             print(f"Testing {key} {version}", flush=True)
             if ((system_split_assets is not None and key == "tablet35") or
-                    ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only)
+                    ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only)
                      and version == "android-35")):
                 # Controller crashes can steal Files and Launcher focus on this headless image.
                 # Stop the guest from restarting the controller for background scans during this run.
@@ -1742,6 +1742,26 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                     pids.append(pid[1])
                 if pids[0] == pids[1]:
                     raise RuntimeError(f"{key} reused the PDF note reader process")
+                return
+            if vertical_inline_note_only:
+                pids = []
+                for phase, mode in (("live", "vertical-inline-note"), ("cold", "vertical-inline-note-cold")):
+                    run(*adb, "shell", "am", "force-stop", APP)
+                    output = instrument(adb, "-e", "multilingual_reader_mode", mode)
+                    if f"VERTICAL INLINE NOTE PASS {phase} " not in output:
+                        raise RuntimeError(f"{key} did not verify {phase} vertical original-text notes")
+                    if phase == "cold" and "VERTICAL INLINE NOTE PASS continuous" not in output:
+                        raise RuntimeError(f"{key} did not verify continuous vertical note opening")
+                    pid = re.search(r"^VERTICAL INLINE NOTE PID (\d+)$", output, re.MULTILINE)
+                    if pid is None:
+                        raise RuntimeError(f"{key} did not report its {phase} vertical inline note reader process")
+                    pids.append(pid[1])
+                if pids[0] == pids[1]:
+                    raise RuntimeError(f"{key} reused the original vertical reader process")
+                run(*adb, "shell", "am", "force-stop", APP)
+                output = instrument(adb, "-e", "multilingual_reader_mode", "vertical-inline-note-accessibility")
+                if "VERTICAL INLINE NOTE PASS accessibility" not in output:
+                    raise RuntimeError(f"{key} did not verify accessibility for vertical source notes")
                 return
             if direct_selection_note_only or inline_selection_note_only:
                 selection_mode = "inline-selection-note" if inline_selection_note_only else "direct-selection-note"
@@ -2175,6 +2195,8 @@ def main():
                        help="Verify direct TXT and EPUB selection notes, cancel, save retry, export and cold reopen")
     modes.add_argument("--inline-selection-note-only", action="store_true",
                        help="Verify horizontal TXT and EPUB notes open from the original text in paged and continuous reading")
+    modes.add_argument("--vertical-inline-note-only", action="store_true",
+                       help="Verify original vertical EPUB note taps, exact note edits and authored link precedence")
     modes.add_argument("--pdf-selection-note-only", action="store_true",
                        help="Verify native PDF selection notes, exact geometry, paint, Windows v1 exchange and cold reopen")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
@@ -2351,6 +2373,7 @@ def main():
                            selected_text_note_only=args.selected_text_note_only,
                            direct_selection_note_only=args.direct_selection_note_only,
                            inline_selection_note_only=args.inline_selection_note_only,
+                           vertical_inline_note_only=args.vertical_inline_note_only,
                            pdf_selection_note_only=args.pdf_selection_note_only,
                            vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 

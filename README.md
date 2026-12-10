@@ -44,6 +44,8 @@ Android 可用 `--epub-footnote-styles-only` 复跑相同的 EPUB 脚注。脚�
 
 Android 可用 `--inline-selection-note-only` 复跑从 TXT 和横排 EPUB 原文打开已保存笔记。用例核对触摸与无障碍动作、冷启动、连续滚动、无高亮标记及 Windows v1 交换。
 
+Android 可用 `--vertical-inline-note-only` 复跑日文竖排 EPUB 的原文笔记，核对分页与连续滚动、冷启动、原文链接的跳转和返回，以及开启触摸探索后的系统无障碍动作。
+
 Apple 可用 `--direct-selection-note-only` 复跑 TXT、横排 EPUB 和日文竖排 EPUB 的原文笔记。用例核对从选区新增、冷启动、从原书正文打开及保留绘制样式。竖排用例另核对单击、双击与长按。
 
 Android 另可用 `--theme-accessibility-only` 在同一次原生仪器测试中保持无障碍连接，逐步核对可见正文节点和截图纸色。可与 `--bundle` 搭配复测 Release 拆分包。

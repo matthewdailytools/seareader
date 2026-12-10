@@ -1094,7 +1094,7 @@ class MainActivity : Activity() {
                     event.eventTime - swipe.time < ViewConfiguration.getLongPressTimeout()
                 val edge = swipe.edge
                 if (edge != null && tap) {
-                    swipe.verticalLeaf?.takeIf { it.hasIllustrations }?.let { leaf ->
+                    swipe.verticalLeaf?.takeIf { it.hasIllustrations || it.hasInlineNotes }?.let { leaf ->
                         val layout = readerLayout
                         val tappedPage = page
                         super.dispatchTouchEvent(event)
@@ -5021,6 +5021,7 @@ class MainActivity : Activity() {
         var readyForPageTurn = false
             private set
         var hasIllustrations = false
+        var hasInlineNotes = false
 
         private var selectionActionMode: ActionMode? = null
         val selectionActive: Boolean get() = selectionActionMode != null
@@ -5290,7 +5291,8 @@ class MainActivity : Activity() {
 
     private data class VerticalPublicationText(
         val text: String, val writing: EpubWriting, val spans: List<EpubVerticalSpan>,
-        val links: List<EpubInlineLink>, val images: List<NativeDocument.Illustration>
+        val links: List<EpubInlineLink>, val images: List<NativeDocument.Illustration>,
+        val notes: List<EpubVerticalNote> = emptyList()
     )
 
     private data class VerticalMeasuredBinding(
@@ -5311,7 +5313,7 @@ class MainActivity : Activity() {
                  scrollAnchor: Int? = null, inspectImages: Boolean = false): String = verticalPublicationHTML(
             content.text, content.writing, content.spans, content.links, content.images, ::verticalAssetURL,
             ink, paper, linkColor, font, size, spacing, margin, bold, marks, search, paged, chapterBreaks, scrollAnchor,
-            inspectImages = inspectImages)
+            inspectImages = inspectImages, notes = content.notes)
     }
 
     private fun verticalReaderStyle(): VerticalReaderStyle {
@@ -5335,6 +5337,31 @@ class MainActivity : Activity() {
             source.figures(start, end).map {
                 NativeDocument.Illustration(it.start - start, it.resource, it.description, it.end - it.start)
             })
+
+    private fun verticalPageNotes(book: Epub, owner: Book?, index: Int): List<EpubVerticalNote> {
+        if (owner == null || !supportsTextSelectionNotes(book)) return emptyList()
+        val text = book.text(index)
+        return library.textNoteAnchors(owner.id, index).filter { it.mark.matches(text) }.map { anchor ->
+            EpubVerticalNote(anchor.mark.start, anchor.mark.end, anchor,
+                getString(R.string.annotation_open_selection_note, anchor.mark.quote.trim().take(80)))
+        }.sortedBy { it.end - it.start }
+    }
+
+    private fun verticalScreenNotes(book: Epub, owner: Book?, source: EpubScreenSource, start: Int, end: Int): List<EpubVerticalNote> {
+        if (owner == null) return emptyList()
+        val first = source.position(start)?.first ?: return emptyList()
+        val last = source.position(end - 1)?.first ?: first
+        return buildList {
+            for (page in first..last) {
+                val base = source.base(page) ?: continue
+                for (note in verticalPageNotes(book, owner, page)) {
+                    val low = maxOf(start, base + note.start)
+                    val high = minOf(end, base + note.end)
+                    if (low < high) add(note.copy(start = low - start, end = high - start))
+                }
+            }
+        }.sortedBy { it.end - it.start }
+    }
 
     private fun loadVerticalPublication(view: WebView, book: Epub, path: String, html: String,
                                         content: VerticalPublicationText, allowLinks: Boolean,
@@ -5376,6 +5403,8 @@ class MainActivity : Activity() {
         val assets = content.images.mapTo(mutableSetOf()) { it.resource }
         val linkPath = if (generation == null) listOf("vertical-link") else listOf("vertical-link", generation.toString())
         val artworkPath = if (generation == null) listOf("vertical-illustration") else listOf("vertical-illustration", generation.toString())
+        val notePath = if (generation == null) listOf("vertical-note") else listOf("vertical-note", generation.toString())
+        val noteOwner = current?.id
         return object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 if (url == pageURL) onLoad?.invoke(view)
@@ -5408,6 +5437,14 @@ class MainActivity : Activity() {
                         linkPath -> content.links.getOrNull(index)?.let(::openInlineLink)
                         artworkPath -> if (leaf != null && !leaf.selectionActive && !leaf.measuredUpdatePending) {
                             content.images.getOrNull(index)?.let { openReaderIllustration(book, it.resource, it.description, leaf) }
+                        }
+                        notePath -> if (leaf != null && leaf.isAttachedToWindow && !leaf.selectionActive &&
+                            !leaf.measuredUpdatePending && document === book) {
+                            val owner = current?.takeIf { it.id == noteOwner } ?: return true
+                            val anchor = content.notes.getOrNull(index)?.anchor ?: return true
+                            val entry = library.textNote(owner.id, anchor) ?: return true
+                            inlineReaderActionActivated = true
+                            showTextAnnotationDetails(owner, book, entry, inline = true)
                         }
                     }
                 }
@@ -5519,8 +5556,9 @@ class MainActivity : Activity() {
         onOffsetChanged: () -> Unit = {}, rebind: VerticalDocumentUpdate? = null
     ): View {
         val paged = scrollAnchor == null
-        val content = verticalScreenContent(source, start, end, writing)
         val localBook = current
+        val content = verticalScreenContent(source, start, end, writing).copy(
+            notes = if (thumbnail) emptyList() else verticalScreenNotes(book, localBook, source, start, end))
         val marks = localBook?.let { owner ->
             if (paged) source.localMarks(start, end) { library.highlights(owner.id, it) }
             else library.highlights(owner.id).groupBy(TextHighlight::page).let { byPage ->
@@ -5534,7 +5572,7 @@ class MainActivity : Activity() {
             inspectImages = !thumbnail)
         else verticalPublicationBodyHTML(content.text, content.spans, content.links, content.images,
             ::verticalAssetURL, marks, matches, paged, chapterBreaks, scrollAnchor, linkGeneration = rebind.generation,
-            inspectImages = true)
+            inspectImages = true, notes = content.notes)
         if (thumbnail) return WebView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(palette.paper)
@@ -5545,6 +5583,7 @@ class MainActivity : Activity() {
             measuredLeaf = paged, authoredScroll = !paged)).apply {
             if (rebind != null) beginMeasuredUpdate()
             hasIllustrations = content.images.isNotEmpty()
+            hasInlineNotes = content.notes.isNotEmpty()
             if (paged) measuredBinding = VerticalMeasuredBinding(book, start until end, style, rebind?.generation ?: 0)
             isHorizontalScrollBarEnabled = !paged
             setBackgroundColor(palette.paper)
@@ -5570,7 +5609,7 @@ class MainActivity : Activity() {
             if (localBook != null) onAddNote = note@ { lower, upper ->
                 if (document !== book || current?.id != localBook.id || lower !in content.text.indices ||
                     upper <= lower || upper > content.text.length) return@note
-                addTextSelectionNote(localBook, source.highlights(start + lower, start + upper))
+                addTextSelectionNote(localBook, source.highlights(start + lower, start + upper), inlineSource = true)
             }
             onTranslate = translate@ { lower, upper ->
                 if (document !== book || lower !in content.text.indices || upper <= lower || upper > content.text.length) return@translate
@@ -5608,12 +5647,13 @@ class MainActivity : Activity() {
         val text = book.text(index)
         val localBook = current
         val content = VerticalPublicationText(text, book.writing(index), book.verticalSpans(index), book.links(index),
-            book.illustrations(index))
+            book.illustrations(index), verticalPageNotes(book, localBook, index))
         val html = verticalReaderStyle().html(content, paged = false,
             marks = localBook?.let { library.highlights(it.id, index) }.orEmpty(),
             search = textSearchMatch.filter { it.page == index }, inspectImages = true)
         return VerticalPublicationWebView(this, content.writing == EpubWriting.RIGHT).apply {
             hasIllustrations = content.images.isNotEmpty()
+            hasInlineNotes = content.notes.isNotEmpty()
             if (localBook != null) {
                 onHighlight = saveHighlight@ { start, end, markStyle ->
                     if (document !== book || current?.id != localBook.id || start !in text.indices ||
@@ -5628,7 +5668,7 @@ class MainActivity : Activity() {
                 onAddNote = note@ { start, end ->
                     if (document !== book || current?.id != localBook.id || start !in text.indices ||
                         end <= start || end > text.length) return@note
-                    addTextSelectionNote(localBook, listOf(TextHighlight(index, start, end, text.substring(start, end))))
+                    addTextSelectionNote(localBook, listOf(TextHighlight(index, start, end, text.substring(start, end))), inlineSource = true)
                 }
                 if (book.isReflowable(index)) onCopyWithSource = copy@ { start, end ->
                     if (document !== book || start !in text.indices || end <= start || end > text.length) return@copy

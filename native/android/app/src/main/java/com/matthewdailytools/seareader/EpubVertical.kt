@@ -319,11 +319,16 @@ internal const val VERTICAL_READING_ANCHOR = "seareader-reading-anchor"
 
 internal const val VERTICAL_PUBLICATION_ORIGIN = "https://seareader-publication.invalid"
 
+internal data class EpubVerticalNote(
+    val start: Int, val end: Int, val anchor: TextNoteAnchor, val label: String
+)
+
 internal fun verticalPublicationBodyHTML(
     text: String, spans: List<EpubVerticalSpan>, links: List<EpubInlineLink>, images: List<NativeDocument.Illustration>,
     imageURL: (String) -> String, marks: List<TextHighlight> = emptyList(),
     searchMatches: List<TextHighlight> = emptyList(), paged: Boolean = false, chapterBreaks: Set<Int> = emptySet(),
-    scrollAnchor: Int? = null, linkGeneration: Long? = null, inspectImages: Boolean = false
+    scrollAnchor: Int? = null, linkGeneration: Long? = null, inspectImages: Boolean = false,
+    notes: List<EpubVerticalNote> = emptyList()
 ): String {
     val boundaries = sortedSetOf(0, text.length)
     boundaries.addAll(chapterBreaks)
@@ -336,6 +341,7 @@ internal fun verticalPublicationBodyHTML(
     }
     spans.forEach { boundaries.add(it.start); boundaries.add(it.end) }
     links.forEach { boundaries.add(it.start); boundaries.add(it.end) }
+    notes.forEach { boundaries.add(it.start); boundaries.add(it.end) }
     images.forEach { boundaries.add(it.offset); boundaries.add(it.offset + 1) }
     val visibleMarks = marks.filter { it.matches(text) }
     visibleMarks.forEach { boundaries.add(it.start); boundaries.add(it.end) }
@@ -378,10 +384,19 @@ internal fun verticalPublicationBodyHTML(
                 if (inspectImages) append("</a>")
             } else {
                 val link = links.indexOfFirst { start in it.start until it.end }
+                val note = if (link < 0) notes.indexOfFirst { start in it.start until it.end } else -1
                 if (link >= 0) {
                     append("<a href=\"").append(VERTICAL_PUBLICATION_ORIGIN).append("/vertical-link/")
                     if (linkGeneration != null) append(linkGeneration).append('/')
                     append(link).append("\">")
+                } else if (note >= 0) {
+                    val target = notes[note]
+                    append("<a class=\"reader-note")
+                    if (target.anchor.mark.noteOnly) append(" reader-note-unpainted")
+                    append("\" aria-label=\"").append(TextUtils.htmlEncode(target.label))
+                        .append("\" href=\"").append(VERTICAL_PUBLICATION_ORIGIN).append("/vertical-note/")
+                    if (linkGeneration != null) append(linkGeneration).append('/')
+                    append(note).append("\">")
                 }
                 val upright = group == null && spans.any { it.ruby == null && start in it.start until it.end }
                 append("<span").append(anchor).append(" data-source=\"").append(start).append('"')
@@ -398,7 +413,7 @@ internal fun verticalPublicationBodyHTML(
                 )
                 if (classes.isNotEmpty()) append(" class=\"").append(classes.joinToString(" ")).append('"')
                 append('>').append(TextUtils.htmlEncode(text.substring(start, end))).append("</span>")
-                if (link >= 0) append("</a>")
+                if (link >= 0 || note >= 0) append("</a>")
             }
             if (ruby?.end == end) append("<rt>").append(TextUtils.htmlEncode(ruby.ruby.orEmpty())).append("</rt></ruby>")
             if (group?.end == end) append("</span></span>")
@@ -413,10 +428,10 @@ internal fun verticalPublicationHTML(
     images: List<NativeDocument.Illustration>, imageURL: (String) -> String, ink: String, paper: String, linkColor: String,
     font: String, size: Int, spacing: Int, margin: Int, bold: Boolean, marks: List<TextHighlight> = emptyList(),
     searchMatches: List<TextHighlight> = emptyList(), paged: Boolean = false, chapterBreaks: Set<Int> = emptySet(),
-    scrollAnchor: Int? = null, inspectImages: Boolean = false
+    scrollAnchor: Int? = null, inspectImages: Boolean = false, notes: List<EpubVerticalNote> = emptyList()
 ): String {
     val markup = verticalPublicationBodyHTML(text, spans, links, images, imageURL, marks, searchMatches, paged,
-        chapterBreaks, scrollAnchor, inspectImages = inspectImages)
+        chapterBreaks, scrollAnchor, inspectImages = inspectImages, notes = notes)
     val authoredScroll = scrollAnchor != null
     // A vertical body propagates its writing mode to the window. Keep the scrolling element in physical LTR coordinates.
     val rootWriting = if (authoredScroll) "writing-mode:horizontal-tb; direction:ltr;" else "writing-mode:${writing.css};"
@@ -451,6 +466,8 @@ internal fun verticalPublicationHTML(
         rt { user-select:none; }
         ${if (paged) "ruby { white-space:nowrap; }" else ""}
         a { color:var(--link); text-decoration:underline; }
+        .reader-note { color:inherit; text-decoration:none; }
+        .reader-note-unpainted { text-decoration-line:underline; text-decoration-style:dotted; text-underline-position:under; }
         img { object-fit:contain; max-height:75vh; max-width:60vw; max-inline-size:75vh; max-block-size:60vw; }
         </style></head><body>$markup</body></html>
     """.trimIndent()
