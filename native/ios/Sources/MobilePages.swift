@@ -19,7 +19,7 @@ struct MobilePage: Hashable {
 struct MobileInlineLink: Hashable {
     enum Destination: Hashable {
         case location(ReadingPosition)
-        case footnote(String)
+        case footnote(ReaderFootnote)
     }
 
     let range: NSRange
@@ -345,7 +345,7 @@ struct MobilePages {
             let visible = NSIntersectionRange(link.range, entry.range)
             guard visible.length > 0 else { return nil }
             let destination: MobileInlineLink.Destination
-            if let note = link.footnote, !note.isEmpty { destination = .footnote(note) }
+            if let note = link.footnoteContent { destination = .footnote(note) }
             else if let target = document.epubLocation(from: chapter.id, href: link.href) {
                 destination = .location(ReadingPosition(chapter: target.chapter, offset: target.offset))
             } else { return nil }

@@ -58,7 +58,8 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
                     pending.write_text(str(shelf))
                     pending.replace(response)
                 if shelf_exchange and (request := re.fullmatch(
-                    r"APPLE_MULTILINGUAL_REQUEST_CLIPBOARD ((?:txt|epub|vertical|pdf)-(?:plain|source))\s*", line
+                    r"APPLE_MULTILINGUAL_REQUEST_CLIPBOARD "
+                    r"((?:txt|epub|vertical|pdf)-(?:plain|source)|footnote-(?:horizontal|vertical|fixed)-plain)\s*", line
                 )):
                     device, directory = shelf_exchange
                     value = subprocess.check_output(["xcrun", "simctl", "pbpaste", device], timeout=15)
@@ -689,7 +690,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
     elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
-                 "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note"):
+                 "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
+                 "rich-footnote"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
     else:
         import_samples(device, app, samples)
@@ -712,7 +714,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     shelf_exchange = None
     if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note",
-                "selection-copy", "pdf-selection-note"):
+                "selection-copy", "pdf-selection-note", "rich-footnote"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -724,7 +726,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
     if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
-                "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note"):
+                 "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -741,6 +743,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                    "SeaReaderMultilingualUITests/ReaderSelectionCopyTests")
     command.append(f"-{'only' if mode == 'pdf-selection-note' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/PDFSelectionNoteTests")
+    command.append(f"-{'only' if mode == 'rich-footnote' else 'skip'}-testing:"
+                   "SeaReaderMultilingualUITests/RichFootnoteAcceptance")
     for specialty, test in {
         "directory": "testPrintedDirectoryJumpsToBody",
         "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
@@ -786,6 +790,11 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "rich-footnote":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_RICH_FOOTNOTE_PASS (\S+)$", output, re.MULTILINE)
+        if sorted(completed) != ["fixed", "horizontal", "vertical"]:
+            raise RuntimeError(f"{label} did not open, copy and close the shared footnote in all three layouts")
+        return
     if mode == "selection-find":
         completed = re.findall(r"^APPLE_MULTILINGUAL_SELECTION_FIND_PASS (\S+)$", output, re.MULTILINE)
         if sorted(completed) != ["epub", "pdf", "txt", "vertical"]:
@@ -1085,6 +1094,8 @@ def main():
                        help="Find literal native TXT, horizontal EPUB, vertical EPUB, and PDF selections and return")
     modes.add_argument("--selection-copy-only", dest="mode", action="store_const", const="selection-copy",
                        help="Compare native Copy and Copy with Source for TXT, EPUB, and PDF selections")
+    modes.add_argument("--rich-footnote-only", dest="mode", action="store_const", const="rich-footnote",
+                       help="Verify the shared EPUB footnote through horizontal, vertical, and fixed reader links")
     modes.add_argument("--pdf-selection-note-only", dest="mode", action="store_const", const="pdf-selection-note",
                        help="Create a note directly from a PDFKit selection, retry, and reopen the saved anchor")
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
@@ -1100,10 +1111,10 @@ def main():
     modes.add_argument("--replace-from-ref", help="Build an older Git commit and verify an in-place update")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
     parser.add_argument("--maximum-text-size", action="store_true",
-                        help="Use maximum system text size for split-screen or page slider checks")
+                        help="Use maximum system text size for split-screen, page slider, or rich footnote checks")
     args = parser.parse_args()
-    if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber"):
-        parser.error("--maximum-text-size requires --system-split-only or --progress-scrubber-only")
+    if args.maximum_text_size and args.mode not in ("system-split", "progress-scrubber", "rich-footnote"):
+        parser.error("--maximum-text-size requires --system-split-only, --progress-scrubber-only, or --rich-footnote-only")
     if args.shelf_evidence_dir is not None and args.mode != "shelf-layout":
         parser.error("--shelf-evidence-dir requires --shelf-layout-only")
     if args.shelf_evidence_dir is not None and args.shelf_evidence_dir.exists():
@@ -1194,6 +1205,20 @@ def main():
                            check=True)
             samples = [ios / "Tests/Fixtures" / f"mobile-epub-glossary-{layout}.epub"
                        for layout in ("vertical", "fixed")]
+        if args.mode == "rich-footnote":
+            generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
+            subprocess.run([sys.executable, "-B", str(generator), "--native-root", str(work / "native")],
+                           check=True)
+            manifest_path = fixtures / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            samples = []
+            for name, title in (("mobile-rich-footnote", "Styled Footnote"),
+                                ("mobile-rich-footnote-fixed", "Styled Footnote (Fixed)")):
+                sample = fixtures / (name + ".epub")
+                shutil.copyfile(ios / "Tests/Fixtures" / sample.name, sample)
+                manifest.append({"name": name, "title": title})
+                samples.append(sample)
+            manifest_path.write_text(json.dumps(manifest))
         if args.mode == "directory":
             source = fixtures / "printed-directory.txt"
             bridge = "本文をここから読む。📖\r\n" * 120

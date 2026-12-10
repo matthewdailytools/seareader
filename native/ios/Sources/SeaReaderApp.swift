@@ -1875,7 +1875,7 @@ struct MobileReader: View {
     @State private var bookmarkDraftAnchor: ReadingPosition?
     @State private var ocrTargetPage: Int?
     @State private var translationText = ""
-    @State private var footnoteText = ""
+    @State private var footnote = ReaderFootnote(text: "")
     @State private var footnoteCopied = false
     private var paperTheme: ShelfTheme { paper.readerTheme(following: shelfTheme) }
     private var palette: ShelfTheme { paperTheme.resolved(colorScheme) }
@@ -3577,14 +3577,16 @@ struct MobileReader: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         Button("复制脚注") {
-                            UIPasteboard.general.string = footnoteText
+                            UIPasteboard.general.string = footnote.text
                             footnoteCopied = true
                             AccessibilityNotification.Announcement(String(localized: "已复制脚注。")).post()
                         }
                         if footnoteCopied {
                             Text("已复制脚注。").font(.footnote).foregroundStyle(.secondary)
                         }
-                        Text(footnoteText).textSelection(.enabled)
+                        Text(footnote.formattedText)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("reader-footnote-body")
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
@@ -4561,7 +4563,7 @@ struct MobileReader: View {
         pendingReaderTap?.cancel()
         switch destination {
         case .footnote(let note):
-            footnoteText = note
+            footnote = note
             footnoteCopied = false
             panel = .footnote
         case .location(let anchor):
@@ -5529,7 +5531,7 @@ struct NativePublicationPage: UIViewRepresentable {
             let base = NativePublicationPage.resourceURL(source.id)
             if let note = source.links.first(where: {
                 $0.footnote != nil && URL(string: $0.href, relativeTo: base)?.absoluteURL == url
-            })?.footnote {
+            })?.footnoteContent {
                 onLink?(.footnote(note))
                 return
             }

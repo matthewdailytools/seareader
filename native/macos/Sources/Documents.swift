@@ -147,7 +147,7 @@ struct ReaderParagraphDirectionSpan: Hashable {
 }
 
 struct ReaderEmphasis: Hashable {
-    enum Style: Hashable { case bold, italic }
+    enum Style: Hashable { case bold, italic, underline, strikethrough }
     let range: NSRange
     let style: Style
 
@@ -161,7 +161,13 @@ struct ReaderEmphasis: Hashable {
 struct ReaderLink: Hashable {
     let range: NSRange
     let href: String
-    var footnote: String?
+    var footnoteContent: ReaderFootnote?
+    var footnote: String? { footnoteContent?.text }
+}
+
+struct ReaderFootnote: Hashable {
+    let text: String
+    var emphasis: [ReaderEmphasis] = []
 }
 
 struct ReaderIllustration: Hashable {
@@ -1305,11 +1311,12 @@ private extension DocumentLoader {
                 continue
             }
             let requested = Set(links.map(\.fragment))
-            let notes = footnotes(root, anchors: requested)
+            let styles = styleCache.chapter(root: root, path: path, archive: archive, allowed: cssPaths)
+            let notes = footnotes(root, anchors: requested, styles: styles)
             for reference in links where notesCharacters < 1_048_576 {
-                guard let text = notes[reference.fragment] else { continue }
-                notesCharacters += text.count
-                chapters[reference.chapter].links[reference.link].footnote = text
+                guard let note = notes[reference.fragment] else { continue }
+                notesCharacters += note.text.count
+                chapters[reference.chapter].links[reference.link].footnoteContent = note
             }
         }
 
@@ -1460,17 +1467,21 @@ private extension DocumentLoader {
                                   sortKey: sortKey + ".H" + remainder.map(fixedWidth).joined(separator: "."))
     }
 
-    static func footnotes(_ root: XMLElement, anchors: Set<String>) -> [String: String] {
+    private static func footnotes(_ root: XMLElement, anchors: Set<String>, styles: EPUBWritingStyles) -> [String: ReaderFootnote] {
         var remaining = anchors
-        var results: [String: String] = [:]
+        var results: [String: ReaderFootnote] = [:]
         var pending = [root]
         while !remaining.isEmpty, let element = pending.popLast() {
             if let anchor = element.anchor, remaining.remove(anchor) != nil {
                 let note = element.tag == "a" && display(element.stringValue).isEmpty ? element.parent as? XMLElement ?? element : element
-                var text = MarkupText(notesExcerpt: true)
-                text.append(note)
-                let excerpt = text.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(8192)
-                if !excerpt.isEmpty { results[anchor] = String(excerpt) }
+                var text = MarkupText(notesExcerpt: true, styles: styles, preserveEmphasis: true)
+                text.appendWithInheritedEmphasis(note)
+                let excerpt = String(text.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(8192))
+                if !excerpt.isEmpty {
+                    let start = (text.text as NSString).rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted).location
+                    let range = NSRange(location: start, length: excerpt.utf16.count)
+                    results[anchor] = ReaderFootnote(text: excerpt, emphasis: text.emphasis.compactMap { $0.relative(to: range) })
+                }
             }
             pending.append(contentsOf: element.elements.reversed())
         }
@@ -1841,6 +1852,7 @@ private struct EPUBWritingStyles {
         var upright: Prioritized<Bool>?
         var bold: Prioritized<Bool?>?
         var italic: Prioritized<Bool?>?
+        var decoration: Prioritized<Set<ReaderEmphasis.Style>>?
         var direction: Prioritized<ReaderParagraphDirection?>?
     }
 
@@ -2008,7 +2020,8 @@ private struct EPUBWritingStyles {
             case "}":
                 if blocks.count > 1, case let .rule(selectors, start) = blocks.removeLast() {
                     let values = declarations(css[start..<range.lowerBound])
-                    if values.mode != nil || values.upright != nil || values.bold != nil || values.italic != nil || values.direction != nil {
+                    if values.mode != nil || values.upright != nil || values.bold != nil || values.italic != nil ||
+                        values.decoration != nil || values.direction != nil {
                         for selector in selectors.split(separator: ",") {
                             result.rules.append(Rule(selector: selector.trimmingCharacters(in: .whitespacesAndNewlines),
                                                      values: values))
@@ -2072,6 +2085,10 @@ private struct EPUBWritingStyles {
 
     func authoredItalic(_ element: XMLElement, inherited: Bool) -> Bool? {
         emphasis(for: element, keyPath: \.italic, inherited: inherited)
+    }
+
+    func authoredDecoration(_ element: XMLElement) -> Set<ReaderEmphasis.Style>? {
+        value(for: element, keyPath: \.decoration)
     }
 
     func paragraphDirection(_ element: XMLElement, inherited: ReaderParagraphDirection?) -> ReaderParagraphDirection? {
@@ -2184,6 +2201,14 @@ private struct EPUBWritingStyles {
                 } else if !isWeight, important || values.italic?.important != true {
                     values.italic = Prioritized(value: value, important: important)
                 }
+            case "text-decoration", "text-decoration-line":
+                let words = tokens(content)
+                var decoration: Set<ReaderEmphasis.Style> = []
+                if words.contains("underline") { decoration.insert(.underline) }
+                if words.contains("line-through") { decoration.insert(.strikethrough) }
+                guard !words.isDisjoint(with: ["none", "underline", "overline", "line-through", "blink"]) else { continue }
+                let declaration = Prioritized(value: decoration, important: important)
+                if declaration.wins(over: values.decoration) { values.decoration = declaration }
             default: break
             }
         }
@@ -2280,6 +2305,7 @@ private struct MarkupText {
     private var pendingSpace = false
     private var boldText = false
     private var italicText = false
+    private var textDecoration: Set<ReaderEmphasis.Style> = []
     private var paragraphDirection: ReaderParagraphDirection?
 
     init(sourcePath: String? = nil, illustrationPaths: Set<String> = [], notesExcerpt: Bool = false,
@@ -2314,9 +2340,11 @@ private struct MarkupText {
     mutating func appendWithInheritedEmphasis(_ node: XMLNode) {
         let previousBold = boldText
         let previousItalic = italicText
+        let previousDecoration = textDecoration
         defer {
             boldText = previousBold
             italicText = previousItalic
+            textDecoration = previousDecoration
         }
         // Chapter splitting can pass a child directly while leaving its XML ancestors intact.
         var ancestors: [XMLElement] = []
@@ -2335,6 +2363,11 @@ private struct MarkupText {
         let name = element.tag
         boldText = styles.authoredBold(element, inherited: boldText) ?? (boldText || name == "b" || name == "strong")
         italicText = styles.authoredItalic(element, inherited: italicText) ?? (italicText || name == "i" || name == "em")
+        if notesExcerpt {
+            if let decoration = styles.authoredDecoration(element) { textDecoration.formUnion(decoration) }
+            else if name == "u" || name == "ins" { textDecoration.insert(.underline) }
+            else if name == "s" || name == "strike" || name == "del" { textDecoration.insert(.strikethrough) }
+        }
     }
 
     mutating func append(_ node: XMLNode, depth: Int = 0, preserveSpace: Bool = false) {
@@ -2344,6 +2377,7 @@ private struct MarkupText {
             guard !Self.hidden.contains(name), element.attributeText("hidden") == nil else { return }
             let inheritedBold = boldText
             let inheritedItalic = italicText
+            let inheritedDecoration = textDecoration
             let inheritedDirection = paragraphDirection
             let isBlock = Self.blocks.contains(name)
             if kindleImage != nil || preserveEmphasis { applyEmphasis(element) }
@@ -2353,6 +2387,7 @@ private struct MarkupText {
             defer {
                 boldText = inheritedBold
                 italicText = inheritedItalic
+                textDecoration = inheritedDecoration
                 paragraphDirection = inheritedDirection
             }
             let roles = tokens(element.attributeText("role"))
@@ -2423,9 +2458,11 @@ private struct MarkupText {
             if let direction = paragraphDirection, outputLength > start {
                 recordParagraphDirection(direction, from: start)
             }
-            if (boldText || italicText), let range = textRange(from: start) {
+            if (boldText || italicText || !textDecoration.isEmpty), let range = textRange(from: start) {
                 if boldText { emphasis.append(ReaderEmphasis(range: range, style: .bold)) }
                 if italicText { emphasis.append(ReaderEmphasis(range: range, style: .italic)) }
+                if textDecoration.contains(.underline) { emphasis.append(ReaderEmphasis(range: range, style: .underline)) }
+                if textDecoration.contains(.strikethrough) { emphasis.append(ReaderEmphasis(range: range, style: .strikethrough)) }
             }
         }
     }

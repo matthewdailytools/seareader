@@ -38,6 +38,8 @@ Apple 可用 `--book-details-only` 复验简体中文、英语和日语界面的
 
 Apple 和 Android 脚本均支持 `--system-theme-only`，可用日文竖排 EPUB 和阿拉伯文 TXT 复验系统深浅色实时切换、独立护眼纸色和恢复跟随书库。两端核对实际截图中的纸色和开篇正文。
 
+Apple 可用 `--rich-footnote-only` 复跑 EPUB 脚注。样书覆盖横排、竖排和固定版式，核对脚注的原书文字样式、剪贴板纯文本和关闭后的阅读位置。可加 `--maximum-text-size` 复验最大辅助字号。
+
 Android 另可用 `--theme-accessibility-only` 在同一次原生仪器测试中保持无障碍连接，逐步核对可见正文节点和截图纸色。可与 `--bundle` 搭配复测 Release 拆分包。
 
 Android 可用 `--vertical-reflow-only` 验证竖排 EPUB 在增大阅读字号和缩窄窗口时重新分页，逐页核对原文和原文锚点，并检查竖排缩略图、脚注及插图。

@@ -89,12 +89,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-pdf-inline-note) · [Android 构建与校验](#android-pdf-inline-note)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-authored-epub-footnote-style) · [Android 构建与校验](#android-pdf-inline-note)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cd301b551fa0` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `56d5325271bc` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `70d1f8d9de9a` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9a8fa1c5ea19` |
 | Android 直接安装候选 | `release/android/5543b898a514-7a9866a77e8e/SeaReader-Android-unsigned.apk` | `5543b898a514` |
 | Android 分发候选 | `release/android/5543b898a514-7a9866a77e8e/SeaReader-Android-unsigned.aab` | `7a9866a77e8e` |
 
@@ -3952,3 +3952,15 @@ Windows 阅读器、打包入口和同一组六语种样书及桌面测试入口
 三段都保持日文竖排 EPUB 第二章、原书第 23 页、原文偏移 0。设备页码随重排从 5–6／8 变为 6／10，再恢复到 5–6／8。全宽时聚焦原句「第二章の最初の行。」。进入分屏后即使 SeaReader 仍持有系统输入焦点，也没有自动恢复该正文焦点。一轮系统树含该句，可手动从 `[1026,194][1198,1202]` 重新聚焦。另一轮页面已有 490 个 DOM 正文字符，实际 Chromium 无障碍子树连续超过 5 秒没有正文文字节点。退出分屏后原句可重新聚焦，自动焦点有时落在工具栏返回按钮。此轮验证节点和焦点，语音播报待验收。
 
 复验时用 `adb shell dumpsys activity activities` 查找两项任务，在 Android 15 模拟器以 `adb shell dumpsys activity service SystemUIService WMShell splitscreen moveToSideStage <设置任务 ID> 1` 进入分屏，用同一服务的 `splitscreen exitSplitScreen <阅读器任务 ID>` 恢复全宽。通过任务模式、两个窗口的实际边界和 TalkBack 服务状态确认系统分屏已生效。
+
+<a id="apple-authored-epub-footnote-style"></a>
+
+### FMT-02c iPhone 与 iPad EPUB 脚注保留原书样式（2026-12-11）
+
+iOS 原生脚注面板保留脚注正文的粗体、斜体、嵌套粗斜体、下划线和删除线。正文沿用系统辅助字号和文字选择，复制按钮写入原有纯文本。标准流式正文、日文竖排和固定版链接共用原生脚注面板。共享样书把带样式的脚注及另一条无关脚注放在阅读顺序之外，使用独立固定版样书覆盖实际固定版渲染入口。
+
+iPhone 16 Pro 的 iOS 18.1 隔离模拟器使用同一套样书对照旧版和修订版。两版均通过横排、竖排、固定版的实际链接激活、脚注纯文本复制和关闭后原位返回。旧版截图的五个样式标记全部显示为常规正文。修订版 **3／3** 显示预期样式，三张面板裁图字节一致，另核对未混入另一条脚注。旧版 Debug 代码镜像 SHA-256 为 `39e50e49fa233eb305fe73c76a65ccd795bbc63bf5facad8d91967dc0c110d19`，修订版为 `f0e49e1605d3dd87dbc3e6853c691ce7cf41ea7295af0abc7dfc6134d150cc59`。
+
+iPad Pro 11 英寸 M4 在 iPadOS 18.1 的最大辅助字号下用同一修订镜像完成 **3／3**。两台模拟器的测试均预置并核对 EPUB 原始字节，再从原生书库打开并实际触发链接。iPhone 的修订裁图 SHA-256 为 `84896bbc4fb7cc1aa53ed94f8dc3846660e7e8c15cea02c5be655b445e5f11fd`，iPad 为 `409df60ffdb7015dc0d0f060d8252ff687af517c2aa774e0949e7a554b58a03a`。三项原生模型 XCTest 通过，覆盖书外脚注与普通片段链接、原文样式范围及复制字节、组合字符内部的样式边界。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --rich-footnote-only`，可加 `--maximum-text-size`。26.4 专项模拟器冷启动停在 Core Location 数据迁移，未完成该轮复验。临时构建、样书、设备及裁图均已清理。
+
+iPhone 与 iPad 通用的 arm64 未签名 Release 重新打包。IPA SHA-256 为 `70d1f8d9de9afa0a402e2a06270a880288bc908bceab88e55f1daf7dd590eb89`，应用 ZIP 为 `9a8fa1c5ea19e28c149889f75d9b0cd0a79d2ca8ed0df26cecfb8566b1ca56ea`。两份归档完整并比对了 18 个应用文件，主应用和分享扩展的最低版本均为 iOS 18.0。正式签名实机验收待完成。

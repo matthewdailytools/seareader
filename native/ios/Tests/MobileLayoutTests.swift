@@ -420,7 +420,9 @@ final class MobileLayoutTests: XCTestCase {
         let linked = try DocumentLoader.load(url: fixtures.appendingPathComponent("mobile-epub-links.epub"))
         let linkedPages = layout.paginate(linked, legacy: MobilePages(linked), imageRatios: MobileTextPageLayout.illustrationRatios(in: linked))
         let notes = linkedPages.entries.indices.flatMap { linkedPages.links(at: $0, in: linked) }
-        XCTAssertTrue(notes.contains { $0.destination == .footnote("Original footnote text from outside the reading order.") })
+        XCTAssertTrue(notes.contains {
+            $0.destination == .footnote(ReaderFootnote(text: "Original footnote text from outside the reading order."))
+        })
 
         let published = try DocumentLoader.load(url: fixtures.appendingPathComponent("epub-printed-modern.epub"))
         let publishedPages = layout.paginate(published, legacy: MobilePages(published))
@@ -1385,7 +1387,49 @@ final class MobileLayoutTests: XCTestCase {
         let target = try XCTUnwrap(pages.index(chapter: anchor.chapter, offset: anchor.offset))
         XCTAssertGreaterThan(target, 1)
         XCTAssertTrue(pages.text(at: target, in: document).contains("The precise ledger target."))
-        XCTAssertEqual(links.last?.destination, .footnote("Original footnote text from outside the reading order."))
+        XCTAssertEqual(links.last?.destination, .footnote(ReaderFootnote(text: "Original footnote text from outside the reading order.")))
+    }
+
+    func testEPUBFootnoteStylesRenderWithoutChangingCopiedText() throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
+        let expected = "PlainBefore StrongHarbor and SlantedTide, UnderlinedReef, StruckMarker, BoldItalicBeacon.\nPlainAfter."
+        for (file, fixed) in [("mobile-rich-footnote.epub", false), ("mobile-rich-footnote-fixed.epub", true)] {
+            let document = try DocumentLoader.load(url: fixtures.appendingPathComponent(file))
+            XCTAssertEqual(document.fixedLayout, fixed)
+            if !fixed { XCTAssertEqual(document.chapters[1].writingMode, .verticalRightToLeft) }
+            let notes = document.chapters.flatMap(\.links).compactMap(\.footnoteContent)
+            XCTAssertEqual(notes.count, document.chapters.count)
+            for note in notes {
+                let styled = note.formattedText
+                XCTAssertEqual(Data(note.text.utf8), Data(expected.utf8))
+                XCTAssertEqual(String(styled.characters), expected)
+                for (marker, intent) in [
+                    ("StrongHarbor", InlinePresentationIntent.stronglyEmphasized),
+                    ("SlantedTide", .emphasized),
+                    ("BoldItalicBeacon", [.stronglyEmphasized, .emphasized])
+                ] {
+                    let range = try XCTUnwrap(styled.range(of: marker))
+                    XCTAssertTrue(styled[range].runs.allSatisfy { $0.inlinePresentationIntent == intent }, marker)
+                }
+                let underlined = try XCTUnwrap(styled.range(of: "UnderlinedReef"))
+                XCTAssertTrue(styled[underlined].runs.allSatisfy { $0.underlineStyle != nil })
+                let struck = try XCTUnwrap(styled.range(of: "StruckMarker"))
+                XCTAssertTrue(styled[struck].runs.allSatisfy { $0.strikethroughStyle != nil })
+                let plain = try XCTUnwrap(styled.range(of: "PlainBefore"))
+                XCTAssertTrue(styled[plain].runs.allSatisfy {
+                    $0.inlinePresentationIntent == nil && $0.underlineStyle == nil && $0.strikethroughStyle == nil
+                })
+            }
+        }
+    }
+
+    func testFootnoteEmphasisIncludesTheWholeComposedCharacter() throws {
+        let text = "港 e\u{301} العربية"
+        let note = ReaderFootnote(text: text, emphasis: [.init(range: NSRange(location: 3, length: 1), style: .bold)])
+        let styled = note.formattedText
+        let range = try XCTUnwrap(styled.range(of: "e\u{301}"))
+        XCTAssertTrue(styled[range].runs.allSatisfy { $0.inlinePresentationIntent == .stronglyEmphasized })
+        XCTAssertEqual(Data(String(styled.characters).utf8), Data(text.utf8))
     }
 
     func testTXTEncodingChangeMigratesBookmarksHighlightsAndRereadOrigin() async throws {
