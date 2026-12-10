@@ -120,6 +120,44 @@ def epub_book() -> bytes:
     return archive(parts, first_stored=True)
 
 
+def rich_footnote_epub() -> bytes:
+    with ZipFile(BytesIO(epub_book())) as source:
+        parts = {name: source.read(name) for name in source.namelist()}
+
+    parts["EPUB/package.opf"] = parts["EPUB/package.opf"].replace(
+        b"urn:seareader:test:harbor-notes:epub", b"urn:seareader:test:rich-footnote:epub",
+    ).replace(
+        b"<dc:title>Harbor Notes</dc:title>", b"<dc:title>Styled Footnote</dc:title>",
+    ).replace(
+        b"</manifest>", b'<item id="notes" href="notes.xhtml" media-type="application/xhtml+xml"/></manifest>',
+    )
+    link = '<a epub:type="noteref" href="notes.xhtml#styled-note">Styled note reference</a>'
+    horizontal_title = "Horizontal Harbor"
+    vertical_title = "縦書きの港"
+    parts["EPUB/nav.xhtml"] = xhtml_document(
+        "Contents", '<nav epub:type="toc"><h1>Contents</h1><ol>'
+        f'<li><a href="chapter-1.xhtml">{horizontal_title}</a></li>'
+        f'<li><a href="chapter-2.xhtml">{vertical_title}</a></li></ol></nav>', epub_nav=True,
+    )
+    parts["EPUB/chapter-1.xhtml"] = xhtml_document(
+        horizontal_title, f"<h1>{horizontal_title}</h1><p>{link}</p><p>Horizontal source marker.</p>",
+        epub_nav=True,
+    )
+    parts["EPUB/chapter-2.xhtml"] = xhtml_document(
+        vertical_title, f"<h1>{vertical_title}</h1><p>{link}</p><p>脚注のあとの本文。</p>", epub_nav=True,
+    ).replace('xml:lang="en"', 'xml:lang="ja"').replace(
+        "</head>", "<style>body { writing-mode: vertical-rl; }</style></head>",
+    )
+    parts["EPUB/notes.xhtml"] = xhtml_document(
+        "Notes", '<aside epub:type="footnote" id="styled-note">'
+        "<p>PlainBefore <strong>StrongHarbor</strong> and <em>SlantedTide</em>, "
+        "<u>UnderlinedReef</u>, <s>StruckMarker</s>, <strong><em>BoldItalicBeacon</em></strong>.</p>"
+        '<p>PlainAfter.</p></aside><aside epub:type="footnote" id="unrelated-note">'
+        "<p>Unrelated note.</p></aside>", epub_nav=True,
+    )
+    return archive(list(parts.items()), first_stored=True)
+
+
 def measured_vertical_epub(progression: str) -> bytes:
     if progression not in {"ltr", "rtl"}:
         raise ValueError("EPUB page progression must be ltr or rtl")

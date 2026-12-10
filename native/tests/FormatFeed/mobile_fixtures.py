@@ -10,7 +10,8 @@ from zipfile import ZipFile
 
 from fixtures import (
     KINDLE_FIXTURES, archive, authored_flow_epub, comic_book, docx_book, epub_book, fb2_book, html_book,
-    measured_vertical_epub, odt_book, pdf_book, print_replica_book, rgb_png, text_book, write_fixture, xhtml_document,
+    measured_vertical_epub, odt_book, pdf_book, print_replica_book, rgb_png, rich_footnote_epub, text_book,
+    write_fixture, xhtml_document,
 )
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -25,9 +26,11 @@ for target in (ios, android):
     if destination.is_relative_to(checkout) or not destination.is_relative_to(temp):
         parser.error("Generate mobile fixtures in a disposable project under the system temporary directory.")
 
+styled_note_book = rich_footnote_epub()
 for target in (ios, android):
     target.mkdir(parents=True, exist_ok=True)
     write_fixture(target / "harbor-notes.epub", epub_book())
+    write_fixture(target / "mobile-rich-footnote.epub", styled_note_book)
     write_fixture(target / "mobile-outline.pdf", pdf_book(outline=True))
     write_fixture(target / "mobile-odt-visible-text.odt", odt_book(hidden_text=True))
 
