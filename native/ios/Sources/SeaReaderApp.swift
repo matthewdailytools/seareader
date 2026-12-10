@@ -1561,6 +1561,11 @@ private struct MobileWindowHeaderGuide: UIViewRepresentable {
 }
 
 struct MobileReader: View {
+    private struct FixedPublicationSelection {
+        let owner: UUID
+        let mark: MobileTextHighlight
+    }
+
     @EnvironmentObject private var goals: MobileGoals
     @Environment(\.scenePhase) private var scene
     @State private var readingTimer = ActiveReadingTimer()
@@ -1619,6 +1624,8 @@ struct MobileReader: View {
     @State private var verticalPaginationRetry = 0
     @State private var verticalPresentationRevision = 0
     @State private var hasVerticalSelection = false
+    @State private var fixedPublicationSelection: FixedPublicationSelection?
+    @State private var fixedPublicationSelectionRevision = 0
     @State private var verticalDataStore = WKWebsiteDataStore.nonPersistent()
     @State private var verticalMeasurementHost: UIView?
     @ScaledMetric(relativeTo: .title2) private var measuredTitleSize = 22.0
@@ -2046,7 +2053,10 @@ struct MobileReader: View {
             if canHoldReadingDisplay { renewReadingDisplay() }
             else { MobileReadingDisplay.shared.release(readingDisplayID) }
         }
-        .onChange(of: position) { renewReadingDisplay() }
+        .onChange(of: position) {
+            if fixedPublicationSelection != nil { clearFixedPublicationSelection() }
+            renewReadingDisplay()
+        }
         .onChange(of: findQuery, resetFindNavigation)
         .onDisappear {
             MobileReadingDisplay.shared.release(readingDisplayID)
@@ -2151,7 +2161,8 @@ struct MobileReader: View {
                             handleBodyFontPinch($0, viewport: frame.size)
                         })
                         .simultaneousGesture(SpatialTapGesture().onEnded { tap in
-                            guard !blocksPinchCompanions, !hasVerticalSelection, pdfSelectionText.isEmpty,
+                            guard !blocksPinchCompanions, !hasVerticalSelection, fixedPublicationSelection == nil,
+                                  pdfSelectionText.isEmpty,
                                   pdfSelection.isEmpty, panel == nil, illustrationDetail == nil else { return }
                             if document.format.hasPDFPages, handleInlinePDFNoteTap(at: tap.location) { return }
                             guard fixedZoom <= 1 else { return }
@@ -2196,7 +2207,8 @@ struct MobileReader: View {
                                 pendingReaderTap = Task { @MainActor in
                                     try? await Task.sleep(for: inlineLinkTapWindow)
                                     guard !Task.isCancelled, !blocksPinchCompanions, panel == nil,
-                                          !hasVerticalSelection, !textViewportNavigator.hasActiveSelection,
+                                          !hasVerticalSelection, fixedPublicationSelection == nil,
+                                          !textViewportNavigator.hasActiveSelection,
                                           position == tappedPosition else { return }
                                     performTap()
                                 }
@@ -2205,6 +2217,23 @@ struct MobileReader: View {
                             }
                         })
                 }
+                    .overlay(alignment: .bottomTrailing) {
+                        if let selection = fixedPublicationSelection?.mark {
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Button("高亮所选文字", systemImage: "highlighter") {
+                                    clearFixedPublicationSelection()
+                                    pendingTextSelection = selection
+                                    panel = .annotationStyle
+                                }
+                                Button("添加选区笔记", systemImage: "note.text") {
+                                    clearFixedPublicationSelection()
+                                    readerSheet = .selectionNote(selection)
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .padding(12)
+                        }
+                    }
                     .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
                         guard canObserveReaderViewport else { return }
                         if fixedPageViewport != size { fixedPageViewport = size }
@@ -3288,7 +3317,8 @@ struct MobileReader: View {
                     switch sheet {
                     case .selectionNote(let selection):
                         let note = highlights.first { $0.matchesSelection(selection) }?.note ?? ""
-                        MobileTextNoteEditor(note: note, style: nil, addingNote: true) { draft, _ in
+                        MobileTextNoteEditor(note: note, style: nil, addingNote: true,
+                                             quote: document?.fixedLayout == true ? selection.quote : nil) { draft, _ in
                             try library.saveTextNote(selection, note: draft, bookID: book.id)
                         }
                     case .savedTextNote(let mark):
@@ -4340,7 +4370,7 @@ struct MobileReader: View {
 
     private func pageSwipe(_ document: ReaderDocument, layout: MobileReaderLayout, allowsTurning: Bool) -> some Gesture {
         DragGesture(minimumDistance: 45).onEnded { value in
-            guard !blocksPinchCompanions else { return }
+            guard !blocksPinchCompanions, fixedPublicationSelection == nil else { return }
             if let direction = layout.swipeTurn(value.translation, rightToLeft: pageTurnIsRightToLeft(in: document),
                                                 allowsTurning: allowsTurning) {
                 move(direction, layout: layout, finishAtBoundary: true)
@@ -4378,6 +4408,27 @@ struct MobileReader: View {
         }
         let positions = publicationPositions
         let generation = positions.generation
+        func isCurrentLeaf() -> Bool {
+            canObserveReaderViewport && positions.generation == generation && positions.isVisible(chapter)
+        }
+        let annotations = item.book.map { _ in
+            MobileFixedPublicationAnnotations(
+                marks: highlights.filter { $0.chapter == chapter }, clearRevision: fixedPublicationSelectionRevision,
+                onSelection: { owner, selection in
+                    if let selection {
+                        guard panel == nil, isCurrentLeaf() else { return }
+                        pendingReaderTap?.cancel()
+                        pendingReaderTap = nil
+                        fixedPublicationSelection = FixedPublicationSelection(owner: owner, mark: selection)
+                    } else if fixedPublicationSelection?.owner == owner {
+                        fixedPublicationSelection = nil
+                    }
+                },
+                onReserveNoteTap: { if isCurrentLeaf() { reserveInlineNoteTap() } },
+                onOpenNote: { id in
+                    if isCurrentLeaf(), fixedPublicationSelection == nil { openInlineTextNote(id) }
+                })
+        }
         return NativePublicationPage(document: document, chapter: chapter, fragment: fragment, baseZoom: geometry.baseZoom,
                                      geometry: geometry, zoom: fixedZoom, continuous: height == nil,
                                      initialCenter: positions.center(for: chapter, zoom: fixedZoom),
@@ -4396,6 +4447,7 @@ struct MobileReader: View {
                                          if positions.generation == generation { saveReaderPosition() }
                                      },
                                      onZoomChanged: { fixedZoom = $0 },
+                                     annotations: annotations,
                                      onLink: openInlineLink)
             .frame(width: geometry.size.width, height: geometry.size.height)
     }
@@ -4663,6 +4715,12 @@ struct MobileReader: View {
         inlineLinkOpenedAt = .now
         pendingReaderTap?.cancel()
         pendingReaderTap = nil
+    }
+
+    private func clearFixedPublicationSelection() {
+        fixedPublicationSelection = nil
+        fixedPublicationSelectionRevision &+= 1
+        reserveInlineNoteTap()
     }
 
     private func textNoteEditor(_ mark: MobileTextHighlight) -> some View {
@@ -5224,6 +5282,11 @@ private final class MobilePublicationPositions {
         leaves[chapter] = Leaf(view: view)
     }
 
+    func isVisible(_ chapter: Int) -> Bool {
+        guard let view = leaves[chapter]?.view, let window = view.window else { return false }
+        return view.convert(view.bounds, to: window).intersects(window.bounds)
+    }
+
     func capture(zoom: Double) -> MobilePublicationViewport? {
         var points = centers.compactMapValues { abs($0.zoom - zoom) < 0.0001 ? $0.point : nil }
         for (chapter, leaf) in leaves {
@@ -5274,6 +5337,7 @@ struct NativePublicationPage: UIViewRepresentable {
     var onViewportSettled: (() -> Void)? = nil
     var websiteDataStore: WKWebsiteDataStore? = nil
     var onZoomChanged: ((Double) -> Void)? = nil
+    var annotations: MobileFixedPublicationAnnotations? = nil
     let onLink: (MobileInlineLink.Destination) -> Void
 
     static let scheme = "seareader-publication"
@@ -5306,12 +5370,20 @@ struct NativePublicationPage: UIViewRepresentable {
         configuration.websiteDataStore = websiteDataStore ?? .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.setURLSchemeHandler(context.coordinator, forURLScheme: Self.scheme)
+        if annotations != nil {
+            let bridge = MobileFixedPublicationAnnotations.self
+            configuration.userContentController.add(context.coordinator, contentWorld: bridge.world, name: bridge.handler)
+            configuration.userContentController.addUserScript(WKUserScript(source: bridge.bridge, injectionTime: .atDocumentEnd,
+                                                                           forMainFrameOnly: true, in: bridge.world))
+        }
         let view = MobileReaderWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
         view.scrollView.isScrollEnabled = false
         view.isOpaque = true
         view.backgroundColor = .white
-        return PublicationScrollView(web: view, initialCenter: initialCenter)
+        let scrollView = PublicationScrollView(web: view, initialCenter: initialCenter)
+        context.coordinator.scrollView = scrollView
+        return scrollView
     }
 
     func updateUIView(_ scrollView: PublicationScrollView, context: Context) {
@@ -5328,9 +5400,15 @@ struct NativePublicationPage: UIViewRepresentable {
         coordinator.onDetach = onDetach
         coordinator.chapter = chapter
         if view.pageZoom != baseZoom { view.pageZoom = baseZoom }
-        guard let url = Self.resourceURL(document.chapters[chapter].id, fragment: fragment),
-              coordinator.requested != url else { return }
+        guard let url = Self.resourceURL(document.chapters[chapter].id, fragment: fragment) else { return }
+        coordinator.annotations = annotations
+        if coordinator.requested == url {
+            coordinator.updateAnnotations(in: view)
+            return
+        }
+        if !Self.sameResource(coordinator.requested, url) { coordinator.resetAnnotations() }
         coordinator.requested = url
+        coordinator.updateAnnotations(in: view)
         Task { @MainActor [weak view, weak coordinator] in
             guard let rules = try? await Self.blockingRules.value,
                   let view, let coordinator, coordinator.requested == url else { return }
@@ -5344,6 +5422,19 @@ struct NativePublicationPage: UIViewRepresentable {
 
     static func dismantleUIView(_ view: PublicationScrollView, coordinator: Coordinator) {
         if let center = view.logicalCenter { coordinator.onDetach?(center, view.zoomScale) }
+        coordinator.requested = nil
+        coordinator.resetAnnotations()
+        coordinator.annotations = nil
+        coordinator.scrollView = nil
+        coordinator.onLink = nil
+        coordinator.onDetach = nil
+        let bridge = MobileFixedPublicationAnnotations.self
+        view.web.configuration.userContentController.removeScriptMessageHandler(forName: bridge.handler, contentWorld: bridge.world)
+    }
+
+    private static func sameResource(_ left: URL?, _ right: URL?) -> Bool {
+        guard let left, let right else { return false }
+        return left.scheme == right.scheme && left.host == right.host && left.path == right.path && left.query == right.query
     }
 
     final class PublicationScrollView: UIScrollView, UIScrollViewDelegate {
@@ -5536,15 +5627,93 @@ struct NativePublicationPage: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKScriptMessageHandler {
         let document: ReaderDocument
         var chapter = 0
         var requested: URL?
         var installedRules = false
         var onLink: ((MobileInlineLink.Destination) -> Void)?
         var onDetach: ((CGPoint, Double) -> Void)?
+        var annotations: MobileFixedPublicationAnnotations?
+        weak var scrollView: PublicationScrollView?
+        private var annotationToken: UUID?
+        private var annotationsReady = false
+        private var lastAnnotations: (marks: [MobileTextHighlight], revision: Int)?
+        private var reservedViewport: (scale: CGFloat, offset: CGPoint)?
 
         init(document: ReaderDocument) { self.document = document }
+
+        func resetAnnotations() {
+            if let token = annotationToken, let clear = annotations?.onSelection {
+                Task { @MainActor in clear(token, nil) }
+            }
+            annotationToken = nil
+            annotationsReady = false
+            lastAnnotations = nil
+            reservedViewport = nil
+        }
+
+        func webView(_ view: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            resetAnnotations()
+        }
+
+        func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+            guard annotations != nil, NativePublicationPage.sameResource(view.url, requested), annotationToken == nil else { return }
+            let token = UUID()
+            annotationToken = token
+            view.callAsyncJavaScript("return seaReaderFixedAnnotations.start(source, token)",
+                arguments: ["source": document.chapters[chapter].text, "token": token.uuidString], in: nil,
+                in: MobileFixedPublicationAnnotations.world,
+                completionHandler: { [weak self, weak view] result in
+                    guard let self, let view, annotationToken == token, case .success(let ready) = result,
+                          ready as? Bool == true else { return }
+                    annotationsReady = true
+                    updateAnnotations(in: view)
+                })
+        }
+
+        func updateAnnotations(in view: WKWebView) {
+            guard let annotations, annotationsReady, let token = annotationToken,
+                  lastAnnotations?.marks != annotations.marks || lastAnnotations?.revision != annotations.clearRevision else { return }
+            lastAnnotations = (annotations.marks, annotations.clearRevision)
+            let marks = MobileFixedPublicationAnnotations.payload(annotations.marks, chapter: chapter,
+                                                                   text: document.chapters[chapter].text)
+            view.callAsyncJavaScript("seaReaderFixedAnnotations.update(marks, revision, token)",
+                arguments: ["marks": marks, "revision": annotations.clearRevision, "token": token.uuidString], in: nil,
+                in: MobileFixedPublicationAnnotations.world, completionHandler: nil)
+        }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let annotations, annotationsReady, let token = annotationToken, let scrollView,
+                  message.webView?.window != nil, message.frameInfo.isMainFrame,
+                  NativePublicationPage.sameResource(message.frameInfo.request.url, requested),
+                  let body = message.body as? [String: Any], body["token"] as? String == token.uuidString else { return }
+            switch body["type"] as? String {
+            case "selection":
+                let source = document.chapters[chapter].text
+                let page = MobilePage(chapter: chapter, range: NSRange(0..<source.utf16.count), title: "")
+                guard let value = body["selection"] as? [String: Int], let start = value["start"],
+                      let length = value["length"] else {
+                    annotations.onSelection(token, nil)
+                    return
+                }
+                annotations.onSelection(token, MobileTextHighlight(
+                    page: page, selection: NSRange(location: start, length: length), text: source))
+            case "reserve":
+                reservedViewport = (scrollView.zoomScale, scrollView.contentOffset)
+                annotations.onReserveNoteTap()
+            case "open":
+                guard let viewport = reservedViewport, !scrollView.isDragging, !scrollView.isDecelerating,
+                      viewport.scale == scrollView.zoomScale, viewport.offset == scrollView.contentOffset else { return }
+                reservedViewport = nil
+                guard let value = body["id"] as? String, let id = UUID(uuidString: value),
+                      annotations.marks.contains(where: { $0.id == id && $0.chapter == chapter && $0.note?.isEmpty == false })
+                else { return }
+                annotations.onOpenNote(id)
+            default:
+                break
+            }
+        }
 
         func webView(_ view: WKWebView, start task: any WKURLSchemeTask) {
             guard let url = task.request.url, url.scheme == NativePublicationPage.scheme,

@@ -4090,3 +4090,13 @@ Release APK SHA-256 为 `aa5532484ebd749c5c55312dff9cec2861f3a5a18996eb523bdf9e0
 Android 15 Pixel 6 隔离模拟器安装同一发布 APK `aa5532484ebd749c5c55312dff9cec2861f3a5a18996eb523bdf9e0cb47696cd`。样书声明 `rendition:flow=scrolled-continuous`。阅读布局使用书籍默认并核对真实 WebView 为 `/vertical-scroll/`、书写方向为 `vertical-rl`、正文容器可横向滚动。暖读及停止进程后重新打开的两轮分别使用进程 `2332`、`3341`。两轮均用触摸打开原文笔记、编辑后重开，并通过重叠的作者链接前往第二章再回到原位置。Windows v1 导出保留第一章 UTF-16 `8..<25` 及无高亮状态。首轮曾遇到返回时的屏幕坐标断言，保留诊断后在完整独立复跑中通过，应用仍为同一 APK。原有分页、应用内连续拼页和触摸探索另用同一 APK 回归通过。
 
 复跑入口为 `python3 -B native/tests/verify_android_multilingual.py --device phone --vertical-authored-scroll-note-only`，可用 `--apk <APK>` 指定同一候选。Android 14 平板作者指定滚动另待复验。本轮临时模拟器、应用签名、构建和样书已清理。
+
+<a id="apple-fixed-epub-original-text-note"></a>
+
+### RD-04 iPhone 与 iPad 固定版 EPUB 原文选区笔记（2026-12-11）
+
+固定版 XHTML 通过原生长按选字创建笔记。应用在原稿页内按章节和 UTF-16 位置校验选区；笔记保持原书字节，原生编辑器沿用同一个标注 UUID。默认只保存笔记，可在编辑时选择高亮。作者链接仍处理其原有跳转和脚注。
+
+旧 Release 在 iPhone 16 Pro 18.1 隔离模拟器加载作者原稿，实际长按后缺少「添加选区笔记」。修订后的同一 Release 可执行文件 `374efd6efa1cc091146250cdac1ffd6d098da35e3822dddfc1960cae9cd64144` 在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 两台 18.1 模拟器均通过三组检查。长按正文第二个 `Fixed` 保存无高亮笔记，核对确切 UTF-16 偏移 35。结束进程后点原文打开相同 UUID，点击同词标题和双击均未触发编辑。修改为薄荷绿后核对实际绘制像素。原有脚注能打开和关闭，阅读位置及原 EPUB 字节保持一致。
+
+复跑入口为 `python3 -B native/tests/verify_apple_multilingual.py --fixed-epub-note-only`。两台设备的修订版流程以 0 退出，旧版与修订版的临时设备、设备日志、构建和样书均已清理。本节点验收覆盖含正文的固定 XHTML 单页。固定 SVG、VoiceOver 从原文直接打开和 Windows 几何标注交换另待验收。

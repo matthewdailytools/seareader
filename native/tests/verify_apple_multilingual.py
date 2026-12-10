@@ -49,7 +49,7 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
                 if shelf_exchange and (request := re.fullmatch(
                     r"APPLE_MULTILINGUAL_REQUEST_SHELF "
                     r"(zh-Hans|en|ja|files|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical)"
-                    r"|selection-copy-(?:txt|epub|vertical|pdf)|selection-note-pdf)\s*", line
+                    r"|selection-copy-(?:txt|epub|vertical|pdf)|selection-note-(?:pdf|fixed-epub))\s*", line
                 )):
                     device, directory = shelf_exchange
                     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
@@ -691,7 +691,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         prepare_series_overview(device, label, app, samples[0])
     elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "rich-footnote"):
+                 "rich-footnote", "fixed-epub-note"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
     else:
         import_samples(device, app, samples)
@@ -714,7 +714,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         index_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     shelf_exchange = None
     if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note",
-                "selection-copy", "pdf-selection-note", "rich-footnote"):
+                "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -726,7 +726,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
     if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
-                 "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note"):
+                 "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
+                 "fixed-epub-note"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -745,6 +746,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                    "SeaReaderMultilingualUITests/PDFSelectionNoteTests")
     command.append(f"-{'only' if mode == 'rich-footnote' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/RichFootnoteAcceptance")
+    command.append(f"-{'only' if mode == 'fixed-epub-note' else 'skip'}-testing:"
+                   "SeaReaderMultilingualUITests/FixedPublicationSelectionNoteTests")
     for specialty, test in {
         "directory": "testPrintedDirectoryJumpsToBody",
         "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
@@ -790,6 +793,15 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "fixed-epub-note":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_FIXED_NOTE_PASS (\S+)$", output, re.MULTILINE)
+        if completed != ["anchored", "cold-reopen-and-paint", "authored-link"]:
+            raise RuntimeError(f"{label} did not preserve the fixed EPUB note and its authored link")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        book, = json.loads((shelf / "library.json").read_text())["books"]
+        if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
+            raise RuntimeError(f"{label} rewrote the original fixed EPUB archive")
+        return
     if mode == "rich-footnote":
         completed = re.findall(r"^APPLE_MULTILINGUAL_RICH_FOOTNOTE_PASS (\S+)$", output, re.MULTILINE)
         if sorted(completed) != ["fixed", "horizontal", "vertical"]:
@@ -1101,6 +1113,8 @@ def main():
                        help="Compare native Copy and Copy with Source for TXT, EPUB, and PDF selections")
     modes.add_argument("--rich-footnote-only", dest="mode", action="store_const", const="rich-footnote",
                        help="Verify the shared EPUB footnote through horizontal, vertical, and fixed reader links")
+    modes.add_argument("--fixed-epub-note-only", dest="mode", action="store_const", const="fixed-epub-note",
+                       help="Save and reopen a native fixed EPUB text selection and verify its original archive and link")
     modes.add_argument("--pdf-selection-note-only", dest="mode", action="store_const", const="pdf-selection-note",
                        help="Create a note directly from a PDFKit selection, retry, and reopen the saved anchor")
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
@@ -1210,15 +1224,17 @@ def main():
                            check=True)
             samples = [ios / "Tests/Fixtures" / f"mobile-epub-glossary-{layout}.epub"
                        for layout in ("vertical", "fixed")]
-        if args.mode == "rich-footnote":
+        if args.mode in ("rich-footnote", "fixed-epub-note"):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
             subprocess.run([sys.executable, "-B", str(generator), "--native-root", str(work / "native")],
                            check=True)
             manifest_path = fixtures / "manifest.json"
             manifest = json.loads(manifest_path.read_text())
             samples = []
-            for name, title in (("mobile-rich-footnote", "Styled Footnote"),
-                                ("mobile-rich-footnote-fixed", "Styled Footnote (Fixed)")):
+            choices = [("mobile-rich-footnote-fixed", "Styled Footnote (Fixed)")]
+            if args.mode == "rich-footnote":
+                choices.insert(0, ("mobile-rich-footnote", "Styled Footnote"))
+            for name, title in choices:
                 sample = fixtures / (name + ".epub")
                 shutil.copyfile(ios / "Tests/Fixtures" / sample.name, sample)
                 manifest.append({"name": name, "title": title})

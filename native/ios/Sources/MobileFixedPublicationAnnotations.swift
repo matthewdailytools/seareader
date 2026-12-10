@@ -1,0 +1,267 @@
+import Foundation
+import WebKit
+
+struct MobileFixedPublicationAnnotations {
+    let marks: [MobileTextHighlight]
+    let clearRevision: Int
+    let onSelection: (UUID, MobileTextHighlight?) -> Void
+    let onReserveNoteTap: () -> Void
+    let onOpenNote: (UUID) -> Void
+
+    static let world = WKContentWorld.world(name: "SeaReaderFixedAnnotations")
+    static let handler = "fixedAnnotations"
+
+    static func payload(_ marks: [MobileTextHighlight], chapter: Int, text: String) -> [[String: Any]] {
+        let source = text as NSString
+        return marks.compactMap { mark in
+            let length = mark.quote.utf16.count
+            guard mark.chapter == chapter, mark.offset >= 0, mark.offset < source.length, length > 0,
+                  length <= source.length - mark.offset,
+                  source.substring(with: NSRange(location: mark.offset, length: length)).utf16
+                    .elementsEqual(mark.quote.utf16) else { return nil }
+            let hasNote = mark.note?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            guard hasNote || mark.paintStyle != nil else { return nil }
+            return ["id": hasNote ? mark.id.uuidString : "", "start": mark.offset, "length": length,
+                    "style": mark.paintStyle?.rawValue ?? "note"]
+        }
+    }
+
+    // Project the published DOM to the same UTF-16 stream as EPUBBookLoader's MarkupText.
+    // Accept anchors only when that full projection agrees with the loader, even for repeated quotes.
+    static let bridge = #"""
+    (() => {
+        const blocks = new Set('address article aside blockquote caption cite div dl dt dd figcaption figure footer header hr li ol p pre section table tbody tr ul h1 h2 h3 h4 h5 h6 poem stanza subtitle v text'.split(' '));
+        const skipped = new Set('head script style template iframe object noscript rt rp rtc'.split(' '));
+        const noteTypes = new Set(['footnote', 'endnote', 'rearnote']);
+        const graphemes = new Intl.Segmenter(undefined, {granularity: 'grapheme'});
+        const whitespace = /^\p{White_Space}/u;
+        const horizontal = 'http://www.w3.org/1999/xhtml';
+        const styles = {
+            amber: 'background-color: #ffe394',
+            mint: 'background-color: #c8efdc',
+            lavender: 'background-color: #e8ddf8',
+            underline: 'text-decoration: underline #23705c',
+            note: 'text-decoration: underline dotted currentColor'
+        };
+        const prefix = 'seareader-fixed-';
+        const tapWindow = 350;
+        let projection, token, notes = [], revision;
+        let pendingTap, lastPointer, suppressUntil = 0;
+
+        function project() {
+            const chunks = [], runs = [], alternatives = [];
+            let offset = 0, pendingSpace = false, last = '';
+            function append(value, node, rawStart, rawOffsets) {
+                if (!value) return;
+                if (node) runs.push({node, rawStart, rawOffsets, start: offset, length: value.length});
+                chunks.push(value);
+                offset += value.length;
+                last = value.at(-1);
+            }
+            function lineBreak() {
+                pendingSpace = false;
+                if (offset && last !== '\n') append('\n');
+            }
+            function write(value, node) {
+                let start;
+                function writeWord(end) {
+                    if (pendingSpace && offset && last !== '\n') append(' ');
+                    if (!node) alternatives.push([offset, offset + end - start]);
+                    append(value.slice(start, end), node, start);
+                }
+                for (const {segment, index} of graphemes.segment(value)) {
+                    if (whitespace.test(segment)) {
+                        if (start !== undefined) writeWord(index);
+                        start = undefined;
+                        pendingSpace = true;
+                    } else start ??= index;
+                }
+                if (start !== undefined) {
+                    writeWord(value.length);
+                    pendingSpace = false;
+                }
+            }
+            function preformatted(value, node) {
+                if (!value.includes('\r')) { append(value, node, 0); return; }
+                const endings = [0];
+                let normalized = '';
+                for (const part of value.matchAll(/\r\n?|[^\r]/g)) {
+                    normalized += part[0].startsWith('\r') ? '\n' : part[0];
+                    endings.push(part.index + part[0].length);
+                }
+                append(normalized, node, 0, endings);
+            }
+            function attribute(element, name) {
+                return Array.from(element.attributes).find(item => item.localName.toLowerCase() === name)?.value ?? '';
+            }
+            function visit(node, depth, pre) {
+                if (depth >= 256) return;
+                if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE) {
+                    if (pre) preformatted(node.data, node);
+                    else write(node.data, node);
+                    return;
+                }
+                if (node.nodeType !== Node.ELEMENT_NODE) return;
+                const name = node.localName.toLowerCase();
+                if (skipped.has(name) || Array.from(node.attributes).some(item => item.localName.toLowerCase() === 'hidden')) return;
+                if (blocks.has(name)) lineBreak();
+                if (name === 'aside' && (attribute(node, 'type').split(/\p{White_Space}+/u).some(type => noteTypes.has(type)) ||
+                    attribute(node, 'role').split(/\p{White_Space}+/u).includes('doc-footnote'))) return;
+                if (name === 'br') lineBreak();
+                else if (name === 'img') write(attribute(node, 'alt'));
+                else for (const child of node.childNodes) visit(child, depth + 1, pre || name === 'pre');
+                if (blocks.has(name)) lineBreak();
+            }
+            visit(document.body ?? document.documentElement, 0, false);
+            return {runs, alternatives, text: chunks.join('').replace(/[\n\r\u000b\u000c\u0085\u2028\u2029]+$/u, '')};
+        }
+
+        function rawOffset(run, relative) {
+            return run.rawStart + (run.rawOffsets?.[relative] ?? relative);
+        }
+        function firstBoundary(range, run, boundary) {
+            let lower = 0, upper = run.length;
+            while (lower < upper) {
+                const middle = (lower + upper) >>> 1;
+                if (range.comparePoint(run.node, rawOffset(run, middle)) < boundary) lower = middle + 1;
+                else upper = middle;
+            }
+            return lower;
+        }
+        function selectionRange() {
+            const selection = window.getSelection();
+            if (!projection || !selection?.rangeCount || selection.isCollapsed) return null;
+            const selected = selection.getRangeAt(0);
+            let start, end, previous;
+            for (const run of projection.runs) {
+                if (run.node !== previous) {
+                    previous = run.node;
+                    if (selected.comparePoint(run.node, 0) > 0) break;
+                }
+                if (selected.comparePoint(run.node, rawOffset(run, run.length)) < 0) continue;
+                if (selected.comparePoint(run.node, rawOffset(run, 0)) > 0) break;
+                const lower = firstBoundary(selected, run, 0);
+                let upper = firstBoundary(selected, run, 1);
+                if (selected.comparePoint(run.node, rawOffset(run, upper)) > 0) upper--;
+                if (lower >= upper) continue;
+                start ??= run.start + lower;
+                end = Math.min(run.start + upper, projection.text.length);
+            }
+            if (!(end > start) || projection.alternatives.some(([first, last]) => first < end && last > start)) return null;
+            return {start, length: end - start};
+        }
+        function domRanges(start, end) {
+            const ranges = [];
+            for (const run of projection.runs) {
+                if (run.start >= end) break;
+                const lower = Math.max(start - run.start, 0);
+                const upper = Math.min(end - run.start, run.length);
+                if (lower >= upper) continue;
+                const rawEnd = rawOffset(run, upper);
+                const previous = ranges.at(-1);
+                if (previous?.endContainer === run.node) previous.setEnd(run.node, rawEnd);
+                else {
+                    const range = document.createRange();
+                    range.setStart(run.node, rawOffset(run, lower));
+                    range.setEnd(run.node, rawEnd);
+                    ranges.push(range);
+                }
+            }
+            return ranges;
+        }
+
+        function post(type, value = {}) {
+            window.webkit.messageHandlers.fixedAnnotations.postMessage({token, type, ...value});
+        }
+        function cancelTap() {
+            clearTimeout(pendingTap);
+            pendingTap = undefined;
+        }
+        function noteAt(event) {
+            if (event.composedPath().some(node => node.nodeType === Node.ELEMENT_NODE &&
+                node.localName.toLowerCase() === 'a' && (node.hasAttribute('href') ||
+                    node.hasAttributeNS('http://www.w3.org/1999/xlink', 'href')))) return;
+            return notes.find(note => note.ranges.some(range => Array.from(range.getClientRects()).some(rect =>
+                rect.left <= event.clientX && event.clientX < rect.right &&
+                rect.top <= event.clientY && event.clientY < rect.bottom)));
+        }
+
+        function listen() {
+            window.addEventListener('hashchange', cancelTap);
+            document.addEventListener('selectionchange', () => {
+                const selection = selectionRange();
+                if (selection) cancelTap();
+                post('selection', {selection});
+            });
+            document.addEventListener('pointerdown', event => {
+                if (!event.isPrimary) { cancelTap(); return; }
+                const note = noteAt(event);
+                if (!note) { cancelTap(); return; }
+                post('reserve');
+                const now = performance.now();
+                if (lastPointer?.id === note.id && now - lastPointer.time <= tapWindow &&
+                    Math.hypot(lastPointer.x - event.clientX, lastPointer.y - event.clientY) < 28) {
+                    cancelTap();
+                    suppressUntil = now + tapWindow;
+                }
+                lastPointer = {id: note.id, time: now, x: event.clientX, y: event.clientY};
+            }, true);
+            document.addEventListener('pointercancel', cancelTap, true);
+            document.addEventListener('contextmenu', cancelTap, true);
+            document.addEventListener('click', event => {
+                const note = noteAt(event);
+                if (!note) return;
+                post('reserve');
+                if (performance.now() < suppressUntil || event.detail > 1 ||
+                    !window.getSelection()?.isCollapsed) { cancelTap(); return; }
+                const id = note.id;
+                if (event.detail === 0 && lastPointer?.id !== id) { post('open', {id}); return; }
+                cancelTap();
+                pendingTap = setTimeout(() => {
+                    if (window.getSelection()?.isCollapsed) post('open', {id});
+                }, tapWindow);
+            }, true);
+        }
+
+        globalThis.seaReaderFixedAnnotations = {
+            start(source, messageToken) {
+                const candidate = project();
+                if (candidate.text !== source) return false;
+                token = messageToken;
+                projection = candidate;
+                if (globalThis.Highlight && CSS.highlights) {
+                    const style = document.createElementNS(document.body ? horizontal : document.documentElement.namespaceURI, 'style');
+                    style.textContent = Object.entries(styles)
+                        .map(([name, rules]) => `::highlight(${prefix}${name}) { ${rules} }`).join('\n');
+                    (document.head ?? document.documentElement).append(style);
+                }
+                listen();
+                return true;
+            },
+            update(items, clearRevision, messageToken) {
+                if (!projection || token !== messageToken) return;
+                cancelTap();
+                if (revision !== undefined && revision !== clearRevision) window.getSelection()?.removeAllRanges();
+                revision = clearRevision;
+                const byStyle = new Map();
+                notes = [];
+                for (const item of items) {
+                    const ranges = domRanges(item.start, item.start + item.length);
+                    if (!ranges.length) continue;
+                    if (item.id) notes.push({...item, ranges});
+                    if (!byStyle.has(item.style)) byStyle.set(item.style, []);
+                    byStyle.get(item.style).push(...ranges);
+                }
+                notes.sort((a, b) => a.length - b.length || a.id.localeCompare(b.id));
+                if (globalThis.Highlight && CSS.highlights) {
+                    for (const name in styles) {
+                        const ranges = byStyle.get(name);
+                        if (ranges) CSS.highlights.set(prefix + name, new Highlight(...ranges));
+                        else CSS.highlights.delete(prefix + name);
+                    }
+                }
+            }
+        };
+    })();
+    """#
+}
