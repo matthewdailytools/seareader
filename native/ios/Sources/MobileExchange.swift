@@ -410,18 +410,20 @@ enum MobileExchange {
                 else { unmapped += 1 }
             }
             for row in notes {
+                let style = MobileAnnotationStyle(rawValue: row.highlight)
+                let noteOnly = row.highlight == "none" && !row.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 if row.highlight == "none", row.quotation.isEmpty, let anchor = resolve(row.position) {
                     if marks[anchor]?.isEmpty != false { marks[anchor] = row.note }
-                } else if let pdf, let style = MobileAnnotationStyle(rawValue: row.highlight),
+                } else if let pdf, style != nil || noteOnly,
                           !row.quotation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                           let target = WindowsExchangeAnchor.resolve(row.position, document: document, pdf: pdf),
                           let bounds = target.bounds, !bounds.isEmpty {
                     let regions = bounds.map(MobilePDFHighlight.Region.init)
                     if regions.allSatisfy(\.isValid) {
-                        change.pdfHighlights.append(MobilePDFHighlight(page: target.position.chapter,
-                                                                        quote: row.quotation, regions: regions,
-                                                                        note: row.note.isEmpty ? nil : row.note,
-                                                                        style: style == .amber ? nil : style))
+                        var mark = MobilePDFHighlight(page: target.position.chapter, quote: row.quotation,
+                                                     regions: regions, note: row.note.isEmpty ? nil : row.note)
+                        mark.setPaintStyle(style)
+                        change.pdfHighlights.append(mark)
                     } else { unmapped += 1 }
                 } else if let highlight = resolveHighlight(row, document: document) {
                     change.highlights.append(highlight)
@@ -592,7 +594,7 @@ enum MobileExchange {
                     }
                     data.annotations.append(.init(id: Int64(data.annotations.count) + 1, bookId: book.id, position: raw,
                                                   quotation: mark.quote, note: mark.note ?? "", updatedAt: timestamp,
-                                                  highlight: (mark.style ?? .amber).rawValue))
+                                                  highlight: mark.paintStyle?.rawValue ?? "none"))
                 }
             }
             if WindowsReadingData.pageFormats.contains(book.format.rawValue.lowercased()) {

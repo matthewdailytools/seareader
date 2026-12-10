@@ -1872,10 +1872,6 @@ struct MobileReader: View {
     @State private var publicationPositions = MobilePublicationPositions()
     @State private var noteDraft = ""
     @State private var bookmarkDraftAnchor: ReadingPosition?
-    @State private var pdfNoteID: UUID?
-    @State private var pdfNoteDraft = ""
-    @State private var pdfNoteSaveFailed = false
-    @State private var pdfStyleDraft = MobileAnnotationStyle.amber
     @State private var ocrTargetPage: Int?
     @State private var translationText = ""
     @State private var footnoteText = ""
@@ -1897,11 +1893,12 @@ struct MobileReader: View {
     private enum ReaderSheet: Identifiable {
         case tool(Panel)
         case selectionNote(MobileTextHighlight)
+        case pdfSelectionNote([MobilePDFHighlight])
 
         var panel: Panel {
             switch self {
             case .tool(let panel): panel
-            case .selectionNote: .selectionNote
+            case .selectionNote, .pdfSelectionNote: .selectionNote
             }
         }
 
@@ -2335,7 +2332,6 @@ struct MobileReader: View {
                     if value == .marks {
                         bookmarkDraftAnchor = captureTextScrollProgress()?.visibleText ?? sourceAnchor
                         noteDraft = currentMark?.note ?? ""
-                        pdfNoteID = nil
                     }
                     if value == .ocr { ocrTargetPage = pages.entries[position].chapter }
                     if value == .text { typographyPanelProgress = captureTextScrollProgress() }
@@ -3264,10 +3260,23 @@ struct MobileReader: View {
                     }
                 }
             case .selectionNote:
-                if case .selectionNote(let selection) = sheet, let book = item.book {
-                    let note = highlights.first { $0.matchesSelection(selection) }?.note ?? ""
-                    MobileTextNoteEditor(note: note, style: nil, addingNote: true) { draft, _ in
-                        try library.saveTextNote(selection, note: draft, bookID: book.id)
+                if let book = item.book {
+                    switch sheet {
+                    case .selectionNote(let selection):
+                        let note = highlights.first { $0.matchesSelection(selection) }?.note ?? ""
+                        MobileTextNoteEditor(note: note, style: nil, addingNote: true) { draft, _ in
+                            try library.saveTextNote(selection, note: draft, bookID: book.id)
+                        }
+                    case .pdfSelectionNote(let selection):
+                        let note = pdfHighlights.first { mark in
+                            mark.note?.isEmpty == false && selection.contains(where: mark.matches)
+                        }?.note ?? ""
+                        MobileTextNoteEditor(note: note, style: nil, addingNote: true,
+                                             quote: selection.map(\.quote).joined(separator: "\n")) { draft, _ in
+                            try library.savePDFNote(selection, note: draft, bookID: book.id)
+                        }
+                    case .tool:
+                        EmptyView()
                     }
                 }
             case .zoom:
@@ -3492,7 +3501,7 @@ struct MobileReader: View {
                         }
                     }
                     if !visiblePDFHighlights.isEmpty {
-                        Section("原稿高亮") {
+                        Section("选区标注") {
                             ForEach(visiblePDFHighlights) { mark in
                                 HStack {
                                     Button {
@@ -3500,7 +3509,7 @@ struct MobileReader: View {
                                         panel = nil
                                     } label: {
                                         VStack(alignment: .leading) {
-                                            Label(mark.quote, systemImage: (mark.style ?? .amber).icon).lineLimit(2)
+                                            Label(mark.quote, systemImage: mark.paintStyle?.icon ?? "note.text").lineLimit(2)
                                             if let note = mark.note, !note.isEmpty {
                                                 Text(note).font(.subheadline).foregroundStyle(.secondary)
                                             }
@@ -3508,11 +3517,15 @@ struct MobileReader: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .contentShape(Rectangle())
                                     }
+                                    .accessibilityValue(Text(LocalizedStringKey(mark.paintStyle?.title ?? "无高亮")))
                                     .contextMenu {
                                         shareAnnotation(annotationExcerpt(chapter: mark.page, quote: mark.quote, note: mark.note ?? ""))
                                     }
-                                    Button {
-                                        editPDFNote(mark)
+                                    NavigationLink {
+                                        MobileTextNoteEditor(note: mark.note ?? "", style: mark.paintStyle, quote: mark.quote) { draft, style in
+                                            guard let book = item.book else { throw CocoaError(.fileNoSuchFile) }
+                                            try library.editPDFHighlight(bookID: book.id, markID: mark.id, note: draft, style: style)
+                                        }
                                     } label: {
                                         Image(systemName: "square.and.pencil")
                                             .frame(minWidth: 44, minHeight: 44)
@@ -3523,25 +3536,10 @@ struct MobileReader: View {
                                 .buttonStyle(.borderless)
                                 .swipeActions {
                                     Button("删除", role: .destructive) {
-                                        if pdfNoteID == mark.id { pdfNoteID = nil }
                                         if let book = item.book {
                                             library.update(book.id) { $0.pdfHighlights?.removeAll { $0.id == mark.id } }
                                         }
                                     }
-                                }
-                                if pdfNoteID == mark.id {
-                                    TextField("原稿选区笔记", text: $pdfNoteDraft, axis: .vertical)
-                                        .lineLimit(2...5)
-                                    Picker("标注样式", selection: $pdfStyleDraft) {
-                                        ForEach(MobileAnnotationStyle.allCases, id: \.self) { style in
-                                            Text(LocalizedStringKey(style.title)).tag(style)
-                                        }
-                                    }
-                                    if pdfNoteSaveFailed {
-                                        Text("无法保存标注。").font(.footnote).foregroundStyle(.red)
-                                    }
-                                    Button("保存选区笔记") { savePDFNote(mark) }
-                                    Button("取消编辑") { pdfNoteID = nil }
                                 }
                             }
                         }
@@ -3974,6 +3972,11 @@ struct MobileReader: View {
                                 Button("标记所选文字", systemImage: "highlighter") {
                                     pendingPDFSelection = pdfSelection
                                     panel = .annotationStyle
+                                }
+                                Button("添加选区笔记", systemImage: "note.text") {
+                                    let selection = pdfSelection
+                                    clearPDFSelection()
+                                    readerSheet = .pdfSelectionNote(selection)
                                 }
                             }
                         }
@@ -4561,18 +4564,18 @@ struct MobileReader: View {
 
     private func applyAnnotationStyle(_ style: MobileAnnotationStyle) {
         guard let book = item.book else { return }
-        if let mark = pendingTextSelection {
-            do {
+        do {
+            if let mark = pendingTextSelection {
                 try library.saveTextHighlight(mark, style: style, bookID: book.id)
-            } catch {
-                annotationStyleSaveFailed = true
-                AccessibilityNotification.Announcement(String(localized: "无法保存标注。")).post()
-                return
+            } else {
+                try library.savePDFHighlights(pendingPDFSelection, style: style, bookID: book.id)
+                clearPDFSelection()
             }
-        } else {
-            savePDFSelection(pendingPDFSelection, style: style, bookID: book.id)
+            panel = nil
+        } catch {
+            annotationStyleSaveFailed = true
+            AccessibilityNotification.Announcement(String(localized: "无法保存标注。")).post()
         }
-        panel = nil
     }
 
     private var marks: [MobileMark] {
@@ -4763,40 +4766,6 @@ struct MobileReader: View {
         pdfSelectionText = ""
         pdfSelection = []
         pdfNavigator.view?.clearSelection()
-    }
-
-    private func savePDFSelection(_ selected: [MobilePDFHighlight], style: MobileAnnotationStyle, bookID: String) {
-        clearPDFSelection()
-        library.update(bookID) {
-            var marks = $0.pdfHighlights ?? []
-            for var mark in selected {
-                mark.style = style == .amber ? nil : style
-                if let index = marks.firstIndex(where: { $0.matches(mark) }) {
-                    marks[index].style = mark.style
-                } else {
-                    marks.append(mark)
-                }
-            }
-            $0.pdfHighlights = marks
-        }
-    }
-
-    private func editPDFNote(_ mark: MobilePDFHighlight) {
-        pdfNoteSaveFailed = false
-        pdfNoteDraft = mark.note ?? ""
-        pdfStyleDraft = mark.style ?? .amber
-        pdfNoteID = mark.id
-    }
-
-    private func savePDFNote(_ mark: MobilePDFHighlight) {
-        guard let book = item.book else { return }
-        let note = pdfNoteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        do {
-            try library.editPDFHighlight(bookID: book.id, markID: mark.id, note: note, style: pdfStyleDraft)
-            pdfNoteID = nil
-        } catch {
-            pdfNoteSaveFailed = true
-        }
     }
 
     private func jumpToPDFHighlight(_ mark: MobilePDFHighlight) {
@@ -6537,11 +6506,10 @@ struct NativePDFPage: UIViewRepresentable {
             highlights = marks
             highlightedDocument = document
             for mark in marks {
-                guard let page = document.page(at: mark.page) else { continue }
+                guard let style = mark.paintStyle, let page = document.page(at: mark.page) else { continue }
                 for region in mark.regions where region.isValid {
                     let bounds = region.bounds.intersection(page.bounds(for: .cropBox))
                     guard !bounds.isNull, !bounds.isEmpty else { continue }
-                    let style = mark.style ?? .amber
                     let overlay = PDFAnnotation(bounds: bounds, forType: style == .underline ? .underline : .highlight,
                                                 withProperties: nil)
                     switch style {

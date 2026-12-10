@@ -266,6 +266,61 @@ final class MobileExchangeTests: XCTestCase {
         }
     }
 
+    func testPDFSelectionNoteExchangesItsOriginalRegionsWithoutPainting() async throws {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+            .appendingPathComponent("ExchangeFixtures/android-pdf-highlight.pdf")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = MobileLibrary(directory: directory)
+        let book = try await library.importFile(fixture)
+        let file = library.url(for: book)
+        let pdf = try XCTUnwrap(PDFDocument(url: file))
+        let selected = try XCTUnwrap(pdf.findString("Upper passage", withOptions: []).first)
+        let selection = MobilePDFHighlight.capture(selected, in: pdf)
+        let source = try XCTUnwrap(selection.first)
+        XCTAssertEqual(selection.count, 1)
+        XCTAssertEqual(source.paintStyle, .amber)
+        XCTAssertEqual(try JSONDecoder().decode(MobilePDFHighlight.self,
+                                               from: JSONEncoder().encode(source)).paintStyle, .amber)
+
+        try library.savePDFNote(selection, note: "  Read this again  ", bookID: book.id)
+        let saved = try XCTUnwrap(library.books.first?.pdfHighlights?.first)
+        XCTAssertTrue(saved.matches(source))
+        XCTAssertFalse(saved.regions.isEmpty)
+        XCTAssertEqual(saved.note, "Read this again")
+        XCTAssertNil(saved.paintStyle)
+        let exported = try MobileExchange.makeExport(books: library.books, directory: directory)
+        XCTAssertEqual(exported.omitted, 0)
+        let payload = try WindowsReadingData.decode(exported.data)
+        XCTAssertEqual(payload.annotations.count, 1)
+        let annotation = try XCTUnwrap(payload.annotations.first)
+        XCTAssertEqual(annotation.quotation, source.quote)
+        XCTAssertEqual(annotation.note, saved.note)
+        XCTAssertEqual(annotation.highlight, "none")
+
+        library.update(book.id) { $0.pdfHighlights = [] }
+        let plan = try MobileExchange.prepare(payload, books: library.books, directory: directory)
+        XCTAssertEqual(plan.unmapped, 0)
+        try library.applyExchange(plan.changes)
+        try library.applyExchange(plan.changes)
+        let restored = try XCTUnwrap(MobileLibrary(directory: directory).books.first?.pdfHighlights)
+        XCTAssertEqual(restored.count, 1)
+        let mark = try XCTUnwrap(restored.first)
+        XCTAssertTrue(mark.matches(source))
+        XCTAssertEqual(mark.note, saved.note)
+        XCTAssertNil(mark.paintStyle)
+
+        try library.savePDFHighlights(selection, style: .mint, bookID: book.id)
+        try library.savePDFNote(selection, note: "Revised note", bookID: book.id)
+        var expected = mark
+        expected.note = "Revised note"
+        expected.setPaintStyle(.mint)
+        XCTAssertEqual(library.books.first?.pdfHighlights, [expected])
+        try library.applyExchange(plan.changes)
+        XCTAssertEqual(MobileLibrary(directory: directory).books.first?.pdfHighlights, [expected])
+        XCTAssertEqual(try Data(contentsOf: file), try Data(contentsOf: fixture))
+    }
+
     func testEPUBGlossaryTermsPointToTheBookText() throws {
         let fixtures = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures")
         for variant in ["", "-vertical", "-fixed"] {

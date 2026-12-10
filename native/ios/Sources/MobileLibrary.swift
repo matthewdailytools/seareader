@@ -125,6 +125,16 @@ struct MobilePDFHighlight: Codable, Hashable, Identifiable {
     let regions: [Region]
     var note: String? = nil
     var style: MobileAnnotationStyle? = nil
+    var noteOnly: Bool? = nil
+
+    var paintStyle: MobileAnnotationStyle? {
+        noteOnly == true ? nil : (style ?? .amber)
+    }
+
+    mutating func setPaintStyle(_ style: MobileAnnotationStyle?) {
+        self.style = style == .amber ? nil : style
+        noteOnly = style == nil ? true : nil
+    }
 
     func matches(_ mark: Self) -> Bool {
         guard page == mark.page, quote == mark.quote, regions.count == mark.regions.count else { return false }
@@ -710,15 +720,49 @@ final class MobileLibrary: ObservableObject {
         if changed { update(id) { $0.highlights = highlights } }
     }
 
-    func editPDFHighlight(bookID: String, markID: UUID, note: String, style: MobileAnnotationStyle) throws {
+    func editPDFHighlight(bookID: String, markID: UUID, note: String, style: MobileAnnotationStyle?) throws {
         guard let bookIndex = books.firstIndex(where: { $0.id == bookID }),
               let markIndex = books[bookIndex].pdfHighlights?.firstIndex(where: { $0.id == markID }) else {
             throw CocoaError(.fileNoSuchFile)
         }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         var updated = books
-        updated[bookIndex].pdfHighlights?[markIndex].note = note.isEmpty ? nil : note
-        updated[bookIndex].pdfHighlights?[markIndex].style = style == .amber ? nil : style
-        try save(updated)
+        if trimmed.isEmpty && style == nil {
+            updated[bookIndex].pdfHighlights?.remove(at: markIndex)
+        } else {
+            updated[bookIndex].pdfHighlights?[markIndex].note = trimmed.isEmpty ? nil : trimmed
+            updated[bookIndex].pdfHighlights?[markIndex].setPaintStyle(style)
+        }
+        if updated != books { try save(updated) }
+    }
+
+    func savePDFHighlights(_ selection: [MobilePDFHighlight], style: MobileAnnotationStyle, bookID: String) throws {
+        try updatePDFSelection(selection, bookID: bookID) { $0.setPaintStyle(style) }
+    }
+
+    func savePDFNote(_ selection: [MobilePDFHighlight], note: String, bookID: String) throws {
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        try updatePDFSelection(selection, bookID: bookID) { $0.note = trimmed }
+    }
+
+    private func updatePDFSelection(_ selection: [MobilePDFHighlight], bookID: String,
+                                    update: (inout MobilePDFHighlight) -> Void) throws {
+        guard let bookIndex = books.firstIndex(where: { $0.id == bookID }) else { throw CocoaError(.fileNoSuchFile) }
+        guard !selection.isEmpty else { return }
+        var marks = books[bookIndex].pdfHighlights ?? []
+        for var mark in selection {
+            if let existing = marks.firstIndex(where: { $0.matches(mark) }) {
+                update(&marks[existing])
+            } else {
+                mark.setPaintStyle(nil)
+                update(&mark)
+                marks.append(mark)
+            }
+        }
+        var updated = books
+        updated[bookIndex].pdfHighlights = marks
+        if updated != books { try save(updated) }
     }
 
     func editTextHighlight(bookID: String, markID: UUID, note: String, style: MobileAnnotationStyle?) throws {

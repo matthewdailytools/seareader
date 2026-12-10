@@ -3588,6 +3588,18 @@ iPad Pro 11 英寸 M4（iPadOS 26.4）安装可执行文件 `5704f0bb97e0db1a1d2
 
 从 `3cb4439f` 用 `native/ios/build-ios.sh` 发布包含选区查找、含出处复制和 OPDS 修复的未签名候选。IPA SHA-256 为 `25f0779722e25a996102670502dbc709403c7a55bff8f611c21b419f4e52e028`，应用 ZIP 为 `9f7bbd9e3d4431e9e1b7557e05df7b6db194b8832b77dd805db95cfe1f0ed9b5`。两份归档通过完整性检查，18 个文件逐字节一致。主应用及分享扩展均为 arm64、最低 iOS 18.0，10 种文档类型和三套本地化通过校验。
 
+<a id="apple-pdf-selection-note"></a>
+
+### FMT-03／RD-04 iPhone 与 iPad 直接添加 PDF 选区笔记（2026-12-11）
+
+旧版 `57e6bd9c` 在 iPhone 16 Pro（iOS 18.1）原生长按选中 PDF 物理第 2 页的 `Lighthouse`，可见原有的复制和高亮操作，选区缺少直接添加笔记。旧 Release 可执行文件 SHA-256 为 `044cb372d9000eae5309e87f241f42d2b24aa2b8c46a11c4e783856dbdb26f3c`。
+
+修订版从 PDFKit 选区打开原生笔记编辑器。新笔记保存引文、实际页码和位置区域，默认无高亮。重选已有标注并添加笔记时保留相同区域的记录和颜色。标注列表可跳回原文，也可编辑笔记和高亮状态。
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器均从 PDFKit 长按选中印刷页标 A5 的 `Lighthouse`。两端均验证空白和取消、实际写入失败后保留草稿并重试、结束进程后重开、从其他页跳回物理第 2 页，以及已有薄荷绿标注的 UUID 和颜色保留。两端笔记均保存一段 PDF 区域。iPhone 可执行文件 SHA-256 为 `f649cc18add51cddb2daaf62cc4e12b97a89523b56f22e52d1124f0f1d1528e8`，iPad 为 `0fd05b6190d69defeac0771489f750102f0b05104e58b0533239630cc4fcbb1f`。两轮生产改动一致，iPad 复跑调整了用例的选区识别。临时 UI 工程、样书和模拟器均已清理。
+
+原生 XCTest **4／4**，验证 Windows v1 PDF 无高亮笔记导出、回读和去重，原 PDF 字节完整，并回归 Android 四种 PDF 高亮样式、AZW4 区域交换和编辑笔记写入失败后的重试。用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --pdf-selection-note-only` 复跑 UI 验收。
+
 <a id="android-direct-selection-note"></a>
 
 ### RD-04 Android 直接从选区添加笔记（2026-12-10）

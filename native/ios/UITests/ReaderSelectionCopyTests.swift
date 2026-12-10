@@ -88,21 +88,7 @@ final class ReaderSelectionCopyTests: XCTestCase {
         let points: [XCUICoordinate]
         var visibleQuote = sample.visibleText
         if sample == .pdf {
-            let marker = app.staticTexts[sample.visibleText].firstMatch
-            if marker.exists {
-                points = [marker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))]
-            } else {
-                let viewport = app.scrollViews.allElementsBoundByIndex.map(\.frame)
-                    .filter { $0.height > 200 && app.frame.intersects($0) }.max { $0.height < $1.height }
-                    ?? app.frame.insetBy(dx: 0, dy: 115)
-                let scale = min(viewport.width / 612, viewport.height / 792)
-                let x = viewport.midX + (88 - 306) * scale
-                let y = viewport.midY + (80 - 396) * scale
-                points = [0, -15, 15, -30, 30].map { (delta: CGFloat) in
-                    app.coordinate(withNormalizedOffset: .zero)
-                        .withOffset(CGVector(dx: x - app.frame.minX, dy: y + delta - app.frame.minY))
-                }
-            }
+            points = lighthouseFixtureSelectionPoints(in: app)
         } else {
             let marker = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", sample.visibleText, sample.visibleText)
             let body = (horizontal ? app.textViews : app.staticTexts).matching(marker).firstMatch
@@ -193,5 +179,22 @@ final class ReaderSelectionCopyTests: XCTestCase {
         let book = try XCTUnwrap(books.first { ($0["title"] as? String) == title })
         let keys = ["location", "sourcePosition", "marks", "highlights", "pdfHighlights"]
         return try JSONSerialization.data(withJSONObject: book.filter { keys.contains($0.key) }, options: [.sortedKeys])
+    }
+}
+
+func lighthouseFixtureSelectionPoints(in app: XCUIApplication) -> [XCUICoordinate] {
+    let marker = app.descendants(matching: .any)["Lighthouse"].firstMatch
+    if marker.exists && !marker.frame.isEmpty && app.frame.intersects(marker.frame) {
+        return [marker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))]
+    }
+    let viewport = app.scrollViews.allElementsBoundByIndex.map(\.frame)
+        .filter { $0.height > 200 && app.frame.intersects($0) }.max { $0.height < $1.height }
+        ?? app.frame.insetBy(dx: 0, dy: 115)
+    let scale = min(viewport.width / 612, viewport.height / 792)
+    let x = viewport.midX + (88 - 306) * scale
+    let y = viewport.midY + (80 - 396) * scale
+    return [0, -15, 15, -30, 30].map { (delta: CGFloat) in
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: x - app.frame.minX, dy: y + delta - app.frame.minY))
     }
 }

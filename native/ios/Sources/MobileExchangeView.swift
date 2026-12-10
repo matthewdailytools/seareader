@@ -445,18 +445,23 @@ struct MobileTextNoteEditor: View {
     @State private var style: MobileAnnotationStyle?
     @State private var saveFailed = false
     private let addingNote: Bool
+    private let quote: String?
     let save: (String, MobileAnnotationStyle?) throws -> Void
 
-    init(note: String, style: MobileAnnotationStyle?, addingNote: Bool = false,
+    init(note: String, style: MobileAnnotationStyle?, addingNote: Bool = false, quote: String? = nil,
          save: @escaping (String, MobileAnnotationStyle?) throws -> Void) {
         _note = State(initialValue: note)
         _style = State(initialValue: style)
         self.addingNote = addingNote
+        self.quote = quote
         self.save = save
     }
 
     var body: some View {
         Form {
+            if let quote {
+                Text(quote).font(.subheadline).foregroundStyle(.secondary).lineLimit(4)
+            }
             TextField("选区笔记", text: $note, axis: .vertical)
                 .lineLimit(4...12)
                 .accessibilityLabel("选区笔记")
