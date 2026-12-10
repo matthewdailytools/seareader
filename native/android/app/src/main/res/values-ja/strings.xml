@@ -85,6 +85,10 @@
     <string name="zoom_level">拡大率</string>
     <string name="fit_width">ページ幅に合わせる</string>
     <string name="fit_page">ページに合わせる</string>
+    <string name="illustration_zoom_out">挿絵を縮小</string>
+    <string name="illustration_zoom_in">挿絵を拡大</string>
+    <string name="illustration_loading">挿絵を読み込み中…</string>
+    <string name="illustration_unavailable">挿絵を表示できません</string>
     <string name="apply">適用</string>
     <string name="annotation_style">注釈スタイル</string>
     <string name="annotation_style_amber">琥珀色</string>

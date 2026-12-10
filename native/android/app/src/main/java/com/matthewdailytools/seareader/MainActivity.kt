@@ -164,6 +164,7 @@ class MainActivity : Activity() {
     private var restoredSpreadCenters = emptyMap<Int, PointF>()
     private var zoomButton: Button? = null
     private var pageThumbnailDialog: AlertDialog? = null
+    private var illustrationDialog: EpubIllustrationDialog? = null
     private var refreshOpenPageDialog: (() -> Unit)? = null
     private var readerVeil: View? = null
     private var guideGrip: View? = null
@@ -912,6 +913,7 @@ class MainActivity : Activity() {
         readerOpenRequest?.cancelled = true
         stopReadingDisplay()
         pageThumbnailDialog?.dismiss()
+        illustrationDialog?.dismiss()
         encodingProgress?.dismiss()
         clearMeasuredText()
         document?.close()
@@ -990,12 +992,13 @@ class MainActivity : Activity() {
             inlineLinkActivated = false
             val body = readerBody
             val toolbar = findViewById<View>(TOOLS_ID)
-            fun verticalLeaf(view: View): VerticalPublicationWebView? {
+            fun readerInteractiveLeaf(view: View): View? {
                 if (!containsTouch(view, event, 0)) return null
-                if (view is VerticalPublicationWebView) return view
+                if (view is VerticalPublicationWebView || view is InlineEpubArtworkButton &&
+                    view.hitsArtwork(event.rawX, event.rawY)) return view
                 if (view is ViewGroup) {
                     for (index in view.childCount - 1 downTo 0) {
-                        verticalLeaf(view.getChildAt(index))?.let { return it }
+                        readerInteractiveLeaf(view.getChildAt(index))?.let { return it }
                     }
                 }
                 return null
@@ -1006,11 +1009,13 @@ class MainActivity : Activity() {
                 val origin = IntArray(2).also(body::getLocationOnScreen)
                 val localX = event.rawX - origin[0]
                 val fraction = localX / body.width.coerceAtLeast(1)
-                val leaf = verticalLeaf(body)
+                val touchedLeaf = readerInteractiveLeaf(body)
+                val leaf = touchedLeaf as? VerticalPublicationWebView
                 val rightToLeft = pageTurnIsRightToLeft(doc)
                 val canPanLeft = leaf?.canPanColumns(-1) == true
                 val canPanRight = leaf?.canPanColumns(1) == true
-                val edge = if (paging && (leaf == null || !canPanLeft && !canPanRight && leaf.allowsEdgeTap)) {
+                val edge = if (paging && touchedLeaf !is InlineEpubArtworkButton &&
+                    (leaf == null || !canPanLeft && !canPanRight && leaf.allowsEdgeTap)) {
                     pageEdgeTurn(localX, body.width.toFloat(), dp(24).toFloat(),
                         rightToLeft, preferences.getBoolean("reader_both_edges_advance", false))
                 } else null
@@ -1059,6 +1064,17 @@ class MainActivity : Activity() {
                     event.eventTime - swipe.time < ViewConfiguration.getLongPressTimeout()
                 val edge = swipe.edge
                 if (edge != null && tap) {
+                    swipe.verticalLeaf?.takeIf { it.hasIllustrations }?.let { leaf ->
+                        val layout = readerLayout
+                        val tappedPage = page
+                        super.dispatchTouchEvent(event)
+                        leaf.afterUnlinkedTap(event.rawX, event.rawY) {
+                            if (document === doc && page == tappedPage && readerLayout == layout && !inlineLinkActivated) {
+                                performReaderTurn(doc, layout, edge)
+                            }
+                        }
+                        return true
+                    }
                     val cancellation = MotionEvent.obtain(event)
                     cancellation.action = MotionEvent.ACTION_CANCEL
                     try { super.dispatchTouchEvent(cancellation) } finally { cancellation.recycle() }
@@ -4890,6 +4906,7 @@ class MainActivity : Activity() {
 
         var readyForPageTurn = false
             private set
+        var hasIllustrations = false
 
         private var selectionActionMode: ActionMode? = null
         val selectionActive: Boolean get() = selectionActionMode != null
@@ -5177,9 +5194,10 @@ class MainActivity : Activity() {
     ) {
         fun html(content: VerticalPublicationText, paged: Boolean, marks: List<TextHighlight> = emptyList(),
                  search: List<TextHighlight> = emptyList(), chapterBreaks: Set<Int> = emptySet(),
-                 scrollAnchor: Int? = null): String = verticalPublicationHTML(
+                 scrollAnchor: Int? = null, inspectImages: Boolean = false): String = verticalPublicationHTML(
             content.text, content.writing, content.spans, content.links, content.images, ::verticalAssetURL,
-            ink, paper, linkColor, font, size, spacing, margin, bold, marks, search, paged, chapterBreaks, scrollAnchor)
+            ink, paper, linkColor, font, size, spacing, margin, bold, marks, search, paged, chapterBreaks, scrollAnchor,
+            inspectImages = inspectImages)
     }
 
     private fun verticalReaderStyle(): VerticalReaderStyle {
@@ -5243,6 +5261,7 @@ class MainActivity : Activity() {
         val host = "seareader-publication.invalid"
         val assets = content.images.mapTo(mutableSetOf()) { it.resource }
         val linkPath = if (generation == null) listOf("vertical-link") else listOf("vertical-link", generation.toString())
+        val artworkPath = if (generation == null) listOf("vertical-illustration") else listOf("vertical-illustration", generation.toString())
         return object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 if (url == pageURL) onLoad?.invoke(view)
@@ -5269,8 +5288,14 @@ class MainActivity : Activity() {
                 val bound = currentGeneration == (generation ?: 0L) &&
                     (generation == null || leaf != null && leaf.isAttachedToWindow && !leaf.measuredUpdatePending && document === book)
                 if (allowLinks && request.isForMainFrame && request.hasGesture() && url.scheme == "https" &&
-                    url.host == host && url.port == -1 && bound && url.pathSegments.dropLast(1) == linkPath) {
-                    url.lastPathSegment?.toIntOrNull()?.let { content.links.getOrNull(it) }?.let(::openInlineLink)
+                    url.host == host && url.port == -1 && bound) {
+                    val index = url.lastPathSegment?.toIntOrNull() ?: return true
+                    when (url.pathSegments.dropLast(1)) {
+                        linkPath -> content.links.getOrNull(index)?.let(::openInlineLink)
+                        artworkPath -> if (leaf != null && !leaf.selectionActive && !leaf.measuredUpdatePending) {
+                            content.images.getOrNull(index)?.let { openReaderIllustration(book, it.resource, it.description, leaf) }
+                        }
+                    }
                 }
                 return true
             }
@@ -5391,9 +5416,11 @@ class MainActivity : Activity() {
         val matchingPages = textSearchMatch.groupBy(TextHighlight::page)
         val matches = source.localMarks(start, end) { matchingPages[it].orEmpty() }
         val style = verticalReaderStyle()
-        val html = if (rebind == null) style.html(content, paged, marks, matches, chapterBreaks, scrollAnchor)
+        val html = if (rebind == null) style.html(content, paged, marks, matches, chapterBreaks, scrollAnchor,
+            inspectImages = !thumbnail)
         else verticalPublicationBodyHTML(content.text, content.spans, content.links, content.images,
-            ::verticalAssetURL, marks, matches, paged, chapterBreaks, scrollAnchor, linkGeneration = rebind.generation)
+            ::verticalAssetURL, marks, matches, paged, chapterBreaks, scrollAnchor, linkGeneration = rebind.generation,
+            inspectImages = true)
         if (thumbnail) return WebView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(palette.paper)
@@ -5403,6 +5430,7 @@ class MainActivity : Activity() {
         return (rebind?.leaf ?: VerticalPublicationWebView(this, writing == EpubWriting.RIGHT,
             measuredLeaf = paged, authoredScroll = !paged)).apply {
             if (rebind != null) beginMeasuredUpdate()
+            hasIllustrations = content.images.isNotEmpty()
             if (paged) measuredBinding = VerticalMeasuredBinding(book, start until end, style, rebind?.generation ?: 0)
             isHorizontalScrollBarEnabled = !paged
             setBackgroundColor(palette.paper)
@@ -5462,8 +5490,10 @@ class MainActivity : Activity() {
         val content = VerticalPublicationText(text, book.writing(index), book.verticalSpans(index), book.links(index),
             book.illustrations(index))
         val html = verticalReaderStyle().html(content, paged = false,
-            marks = localBook?.let { library.highlights(it.id, index) }.orEmpty(), search = textSearchMatch.filter { it.page == index })
+            marks = localBook?.let { library.highlights(it.id, index) }.orEmpty(),
+            search = textSearchMatch.filter { it.page == index }, inspectImages = true)
         return VerticalPublicationWebView(this, content.writing == EpubWriting.RIGHT).apply {
+            hasIllustrations = content.images.isNotEmpty()
             if (localBook != null) {
                 onHighlight = saveHighlight@ { start, end, markStyle ->
                     if (document !== book || current?.id != localBook.id || start !in text.indices ||
@@ -5569,7 +5599,7 @@ class MainActivity : Activity() {
             for (figure in figures) {
                 if (cursor < figure.start) addView(measuredTextBlock(doc, cursor, figure.start, padded = false),
                     LinearLayout.LayoutParams(-1, -2))
-                addView(readerIllustration(doc, figure.resource, figure.description),
+                addView(readerIllustration(doc, figure.resource, figure.description, thumbnail),
                     LinearLayout.LayoutParams(-1, checkNotNull(pages.illustrationHeight(figure.start))))
                 cursor = figure.end
             }
@@ -5577,16 +5607,57 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun readerIllustration(doc: NativeDocument, resource: String, description: String): ImageView = ImageView(this).apply {
-        scaleType = ImageView.ScaleType.FIT_CENTER
-        contentDescription = description
-        post {
-            if (!isAttachedToWindow || coverWorker.isShutdown) return@post
-            coverWorker.execute {
-                val bitmap = doc.illustrationBitmap(resource) ?: return@execute
-                runOnUiThread {
-                    if (isAttachedToWindow && document === doc) setImageBitmap(bitmap) else bitmap.recycle()
+    private fun readerIllustration(doc: NativeDocument, resource: String, description: String,
+                                   thumbnail: Boolean = false): ImageView {
+        val image = if (thumbnail) ImageView(this) else InlineEpubArtworkButton(this)
+        return image.apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(0, 0, 0, 0)
+            minimumHeight = 0
+            minimumWidth = 0
+            if (thumbnail) importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            else contentDescription = description
+            isClickable = false
+            isFocusable = false
+            post {
+                if (!isAttachedToWindow || coverWorker.isShutdown) return@post
+                coverWorker.execute {
+                    val bitmap = doc.illustrationBitmap(resource) ?: return@execute
+                    runOnUiThread {
+                        if (isAttachedToWindow && document === doc) {
+                            setImageBitmap(bitmap)
+                            if (!thumbnail) {
+                                setOnClickListener { openReaderIllustration(doc, resource, description, this) }
+                                isFocusable = true
+                            }
+                        } else bitmap.recycle()
+                    }
                 }
+            }
+        }
+    }
+
+    private fun openReaderIllustration(doc: NativeDocument, resource: String, description: String, source: View) {
+        if (document !== doc || !source.isAttachedToWindow || isFinishing || isDestroyed ||
+            illustrationDialog != null || coverWorker.isShutdown) return
+        inlineLinkActivated = true
+        val hadFocus = source.hasFocus()
+        val dialog = EpubIllustrationDialog(this, description, palette.paper, palette.ink, palette.accent)
+        illustrationDialog = dialog
+        dialog.setOnDismissListener {
+            if (illustrationDialog === dialog) illustrationDialog = null
+            if (hadFocus) source.post {
+                if (document === doc && source.isShown) source.requestFocus()
+            }
+        }
+        dialog.show()
+        coverWorker.execute {
+            val bitmap = if (doc is Epub) doc.fixedResource(resource)?.let { (_, bytes) ->
+                decodeCoverThumbnail(bytes, maximumPixels = 1800)
+            } else doc.illustrationBitmap(resource)
+            runOnUiThread {
+                if (illustrationDialog === dialog && dialog.isShowing && document === doc) dialog.showArtwork(bitmap)
+                else bitmap?.recycle()
             }
         }
     }

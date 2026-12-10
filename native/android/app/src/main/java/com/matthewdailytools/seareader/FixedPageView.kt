@@ -21,6 +21,7 @@ internal class FixedPageView(
     private val continuous: Boolean,
     initialZoom: Float,
     private val onZoomChanged: (FixedPageView, Float) -> Unit,
+    private val zoomRange: ClosedFloatingPointRange<Float> = MIN_ZOOM..MAX_ZOOM,
     private val requestDetail: (FixedPageView, Int) -> Unit
 ) : ImageView(context) {
     var onSelectText: ((PointF, PointF) -> Unit)? = null
@@ -137,7 +138,7 @@ internal class FixedPageView(
     }
 
     fun setZoom(value: Float, x: Float = width / 2f, y: Float = height / 2f) {
-        val next = value.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val next = value.coerceIn(zoomRange)
         if (next == zoom) return
         val ratio = next / zoom
         panX = x - width / 2f - (x - width / 2f - panX) * ratio
@@ -182,7 +183,7 @@ internal class FixedPageView(
         if (width <= 0 || height <= 0) return null
         val widthScale = width.toFloat() / bitmap.width
         val fitScale = minOf(widthScale, height.toFloat() / bitmap.height)
-        return (widthScale / fitScale).coerceAtMost(MAX_ZOOM)
+        return (widthScale / fitScale).coerceIn(zoomRange)
     }
 
     private fun updateTransform() {

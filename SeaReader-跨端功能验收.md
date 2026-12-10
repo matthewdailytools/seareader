@@ -193,6 +193,16 @@ python3 -B native/tests/FormatFeed/multilingual_fixtures.py release/device-accep
 - **RD-02**。可完成设备分页的竖排与横竖混排 EPUB 共用正文缩略图网格。竖排缩略图沿用阅读器的 WebView 版式，按当前字号和页尺寸绘制。网格回收项目时销毁其 WebView，点按后按设备页对应的原文位置跳转。
 - 日文样书包含左右两种竖排方向、横排章节、图版、脚注及原书页码。带 WebView 的 Android 8.0 和 Android 15 模拟器分别运行两种翻页方向样书。实测核对第 2 页缩略图像素，注入系统触摸跳到第 2 页，核对实际正文与原文范围，并用「返回原位」恢复第 1 页的原文锚点。[Android 验收日志与截图](native/android/验收/2026-12-06/vertical-thumbnails/)
 
+<a id="android-epub-illustration-inspection"></a>
+
+### FMT-02／RD-03 Android EPUB 正文插图查看（2026-12-11）
+
+旧 Release APK `7f3218cca6e3…` 在 Android 15 Pixel 6 中显示真实横排插图，但用系统触摸点按图面后，未打开插图查看器。修订版从横排排版和竖排 WebView 的实际插图打开独立原生窗口，可缩放、平移、适合页面和关闭。收起后继续读原位置。分页测量和缩略图中的插图仍由原有入口处理。
+
+Android 15 Pixel 6 与 Android 14 Pixel Tablet 在 Release APK `fe932730e5692fd4dd82c68a145af4740fc51c68b87f717ee69440198534fad1` 上各通过 **3／3**，覆盖横排单页、横排连续滚动和日文竖排单页。测试以实际触摸打开图片，从适合页幅的 100% 逐档放大到 400%，执行原生无障碍左右平移，再复位。用关闭按钮或系统返回退出，逐项核对插图在正文中的坐标和入库阅读位置均一致。两端仪器结果码为 −1，整轮退出码为 0。
+
+共享样书 `mobile-epub-illustration-horizontal.epub` 的 SHA-256 为 `42684c384f0e87a8feb3c363f055456f30694a8130b4a511b760153fc0eec4dd`，竖排 `mobile-epub-illustration-vertical.epub` 为 `aabc5383ce07690e7fa80222c513fb5666dadc0c18cefe2bade13270b4ca3d94`。用 `python3 -B native/tests/verify_android_multilingual.py --device both --epub-illustration-viewer-only` 复跑。临时构建、样书和隔离模拟器已清理。
+
 ### Android 固定版 EPUB 的 WebView 缺失处理（2026-12-06）
 
 - **FMT-02／RD-02**。Android 缺少 WebView 时，固定版 EPUB 使用原生正文组件展示页面中可提取的内容，并提示原书版式需要 WebView。仍可按原书页码浏览与前后翻页。原版式缩放和缩略图入口只在 WebView 可用时显示。[模拟器验收](native/android/验收/2026-12-06/fixed-epub-webview.log)

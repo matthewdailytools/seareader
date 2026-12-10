@@ -279,6 +279,7 @@ class LibraryTestRunner : Instrumentation() {
                     "selected-text-find" -> verifySelectedTextFind()
                     "selection-copy-with-source" -> verifySelectionCopyWithSource()
                     "authored-epub-direction" -> verifyAuthoredParagraphDirections()
+                    "epub-illustration-viewer" -> verifyEpubIllustrationViewer()
                     "ocr-find-invalidation" -> verifyOcrFindInvalidation()
                     "reflowable-note-retry" -> verifyReflowableNoteRetry()
                     "direct-selection-note" -> verifyDirectSelectionNote(cold = false)
@@ -4604,7 +4605,7 @@ class LibraryTestRunner : Instrumentation() {
                         "$format changed the note-only source range: $entry"
                     }
                     if (vertical) {
-                        val (_, state) = waitForVerticalNoteLeaf(activity, """
+                        val (_, state) = waitForVerticalLeaf(activity, """
                             (() => {
                                 if (!document.body?.textContent.includes(${JSONObject.quote(quote)})) return null;
                                 const book = document.querySelector('.vertical-book') ?? document.documentElement;
@@ -5179,16 +5180,16 @@ class LibraryTestRunner : Instrumentation() {
         waitForIdleSync()
     }
 
-    private fun waitForVerticalNoteLeaf(activity: Activity, script: String): Pair<android.webkit.WebView, JSONArray> {
+    private fun waitForVerticalLeaf(activity: Activity, script: String): Pair<android.webkit.WebView, JSONArray> {
         repeat(50) {
-            val web = waitForReaderView(activity, "focused vertical note leaf") { view ->
+            val web = waitForReaderView(activity, "focused vertical reader leaf") { view ->
                 (view as? android.webkit.WebView)?.takeIf { activity.hasWindowFocus() }
             }
             val result = evaluateNoteJavascript(web, script)
             if (result != "null") return web to JSONArray(result)
             SystemClock.sleep(100)
         }
-        error("Vertical reader did not expose visible note text")
+        error("Vertical reader did not expose the expected visible content")
     }
 
     private fun evaluateNoteJavascript(web: android.webkit.WebView, script: String): String {
@@ -5200,7 +5201,7 @@ class LibraryTestRunner : Instrumentation() {
     }
 
     private fun longPressVerticalNoteText(activity: Activity, quote: String): android.webkit.WebView {
-        val (web, point) = waitForVerticalNoteLeaf(activity, """
+        val (web, point) = waitForVerticalLeaf(activity, """
             (() => {
                 const quote = ${JSONObject.quote(quote)}, range = document.createRange();
                 const viewport = window.visualViewport || { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight };
@@ -6232,6 +6233,90 @@ class LibraryTestRunner : Instrumentation() {
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             try { check(uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
         }
+    }
+
+    private fun verifyEpubIllustrationViewer(): String {
+        val artwork = "Harbor inspection plate"
+        val variants = listOf(
+            "horizontal" to ReaderLayout.SINGLE,
+            "horizontal" to ReaderLayout.CONTINUOUS,
+            "vertical" to ReaderLayout.SINGLE,
+        )
+        for ((writing, layout) in variants) {
+            var bookID = ""
+            withResumedTestBook("Artwork $writing QA.epub", uniqueEpubFixture("mobile-epub-illustration-$writing.epub"),
+                "OFF", layout, prepare = { _, book -> bookID = book.id }) { activity ->
+                Library(targetContext).use { library ->
+                    fun position() = library.books().single { it.id == bookID }.let { it.page to it.sourceOffset }
+                    fun inlineArtwork() = waitForAccessibilityNode(artwork) {
+                        it.isVisibleToUser && it.className != "android.widget.TextView" &&
+                            (it.className != "android.widget.ImageButton" || it.isClickable)
+                    }
+                    fun artworkBounds(): Rect {
+                        if (writing != "vertical") return Rect().apply { inlineArtwork().getBoundsInScreen(this) }
+                        val (web, bounds) = waitForVerticalLeaf(activity, """
+                            (() => {
+                                const image = Array.from(document.images).find(item => item.alt === ${JSONObject.quote(artwork)});
+                                if (!image || !image.complete || !image.naturalWidth) return null;
+                                const position = image.getBoundingClientRect();
+                                const viewport = window.visualViewport;
+                                if (!viewport || !position.width || !position.height) return null;
+                                const left = Math.max(position.left, viewport.offsetLeft);
+                                const top = Math.max(position.top, viewport.offsetTop);
+                                const right = Math.min(position.right, viewport.offsetLeft + viewport.width);
+                                const bottom = Math.min(position.bottom, viewport.offsetTop + viewport.height);
+                                if (right <= left || bottom <= top ||
+                                    document.elementFromPoint((left + right) / 2, (top + bottom) / 2) !== image) return null;
+                                return [(left - viewport.offsetLeft) / viewport.width, (top - viewport.offsetTop) / viewport.height,
+                                        (right - viewport.offsetLeft) / viewport.width, (bottom - viewport.offsetTop) / viewport.height];
+                            })()
+                        """.trimIndent())
+                        val result = Rect()
+                        runOnMainSync {
+                            val origin = IntArray(2).also(web::getLocationOnScreen)
+                            fun x(index: Int) = (origin[0] + bounds.getDouble(index) * web.width).toInt()
+                            fun y(index: Int) = (origin[1] + bounds.getDouble(index) * web.height).toInt()
+                            result.set(x(0), y(1), x(2), y(3))
+                        }
+                        return result
+                    }
+                    val bounds = artworkBounds()
+                    check(!bounds.isEmpty)
+                    val before = position()
+                    val down = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val tap = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                            bounds.exactCenterX(), bounds.exactCenterY(), 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+                        try { check(uiAutomation.injectInputEvent(tap, true)) } finally { tap.recycle() }
+                    }
+                    waitForAccessibilityNode(artwork) { it.isVisibleToUser && it.className == "android.widget.TextView" &&
+                        it.text?.toString() == artwork }
+                    fun zoomAt(percent: Int) = waitForAccessibilityNode(activity.getString(R.string.zoom_value, "$percent%")) {
+                        it.isVisibleToUser
+                    }
+                    zoomAt(100)
+                    val zoomIn = activity.getString(R.string.illustration_zoom_in)
+                    for (percent in 150..400 step 50) {
+                        val button = waitForAccessibilityNode(zoomIn) { it.isEnabled && it.isClickable }
+                        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                        zoomAt(percent)
+                    }
+                    val right = panAccessibleOriginalPage(artwork, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT)
+                    val left = panAccessibleOriginalPage(artwork, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT)
+                    check(right.first > left.first) { "Panning did not change the artwork viewport: $right to $left" }
+                    clickAccessibilityNode(activity.getString(R.string.fit_page))
+                    zoomAt(100)
+                    if (layout == ReaderLayout.CONTINUOUS) sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    else clickAccessibilityNode(activity.getString(R.string.close))
+                    val restoredBounds = artworkBounds()
+                    check(bounds == restoredBounds && position() == before) {
+                        "Artwork changed the reader position: $bounds/$before, $restoredBounds/${position()}"
+                    }
+                    sendStatus(1, Bundle().apply { putString("stream", "\nILLUSTRATION VIEWER PASS $writing $layout $before $bounds\n") })
+                }
+            }
+        }
+        return "PASS: three EPUB illustration inspectors zoomed, panned and returned to the same reader position"
     }
 
     private fun verifyMeasuredEpubPages(): String {

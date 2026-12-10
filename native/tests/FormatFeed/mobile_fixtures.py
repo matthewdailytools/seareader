@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 from fixtures import (
     KINDLE_FIXTURES, archive, authored_flow_epub, comic_book, docx_book, epub_book, fb2_book, html_book,
-    measured_vertical_epub, odt_book, pdf_book, print_replica_book, text_book, write_fixture, xhtml_document,
+    measured_vertical_epub, odt_book, pdf_book, print_replica_book, rgb_png, text_book, write_fixture, xhtml_document,
 )
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -106,6 +106,25 @@ direction_parts["EPUB/package.opf"] = direction_parts["EPUB/package.opf"].replac
 )
 write_fixture(android / "mobile-epub-mixed-paragraph-direction.epub",
               archive(list(direction_parts.items()), first_stored=True))
+
+with ZipFile(BytesIO(epub_book())) as source:
+    artwork_parts = {name: source.read(name) for name in source.namelist()}
+artwork_parts["EPUB/package.opf"] = artwork_parts["EPUB/package.opf"].replace(
+    b'</manifest>', b'<item id="artwork" href="harbor-artwork.png" media-type="image/png"/></manifest>',
+)
+artwork_parts["EPUB/harbor-artwork.png"] = rgb_png(
+    600, 600, (bytes([27, 85, 151]) * 300 + bytes([225, 142, 64]) * 300) * 600,
+)
+for layout in ("horizontal", "vertical"):
+    markup = '<p>Illustration at the harbor.</p>' if layout == "horizontal" else '<p>港の挿絵。</p>'
+    markup += '<figure><img src="harbor-artwork.png" alt="Harbor inspection plate"/></figure>'
+    markup += '<p>Text after the artwork.</p>' if layout == "horizontal" else '<p>挿絵のあとの本文。</p>'
+    chapter = xhtml_document("Harbor artwork", markup)
+    if layout == "vertical":
+        chapter = chapter.replace("</head>", "<style>body { writing-mode: vertical-rl; }</style></head>")
+    artwork_parts["EPUB/chapter-1.xhtml"] = chapter.encode("utf-8")
+    write_fixture(android / f"mobile-epub-illustration-{layout}.epub",
+                  archive(list(artwork_parts.items()), first_stored=True))
 
 
 for extension, data in {

@@ -1619,7 +1619,8 @@ def verify_study_cards(adb, assets, *, choose_single_page):
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *,
                    pdf_outline_position_only=False, large_text=False, appearance_only=False,
                    system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False,
-                   vertical_reflow_only=False, large_txt_index_only=False, measured_txt_only=False, authored_epub_direction_only=False,
+                   vertical_reflow_only=False, epub_illustration_viewer_only=False, large_txt_index_only=False,
+                   measured_txt_only=False, authored_epub_direction_only=False,
                    large_txt_import_only=False, import_integrity_only=False, system_split_assets=None, replacement=None,
                    split_archive=None, upgrade_to_splits=False, bundletool=None, native_only=False, reading_display_only=False,
                    flow_defaults_only=False, download_port=None, cross_page_directory=None, cross_page_return=None,
@@ -1839,6 +1840,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "multilingual_reader_mode", "authored-epub-direction")
                 if "PASS: seven authored EPUB paragraph directions in both flowing and mixed books" not in output:
                     raise RuntimeError(f"{key} did not verify authored EPUB paragraph directions")
+                return
+            if epub_illustration_viewer_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "epub-illustration-viewer")
+                if "PASS: three EPUB illustration inspectors zoomed, panned" not in output:
+                    raise RuntimeError(f"{key} did not verify EPUB illustration inspection")
                 return
             if measured_txt_only:
                 output = instrument(adb, "-e", "measured_txt_only", "true")
@@ -2063,6 +2069,8 @@ def main():
                        help="Verify authored horizontal EPUB paragraph directions, source offsets, and clipboard text")
     modes.add_argument("--vertical-reflow-only", action="store_true",
                        help="Verify vertical EPUB pagination, exact text anchors and window narrowing")
+    modes.add_argument("--epub-illustration-viewer-only", action="store_true",
+                       help="Verify native illustration inspection and reader position in horizontal and vertical EPUB")
     modes.add_argument("--horizontal-selection-only", action="store_true",
                        help="Verify native selection and page edges in English TXT and Arabic EPUB")
     modes.add_argument("--native-only", action="store_true", help="Run the general native instrumentation suite")
@@ -2201,7 +2209,7 @@ def main():
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
                 or args.reader_bookmark_controls_only
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.pdf_outline_position_only
-                or args.authored_epub_direction_only):
+                or args.authored_epub_direction_only or args.epub_illustration_viewer_only):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
             run(sys.executable, "-B", str(generator), "--native-root", str(work / "native"))
             if args.study_cards_only:
@@ -2246,6 +2254,7 @@ def main():
                                theme_accessibility_only=args.theme_accessibility_only,
                            system_theme_only=args.system_theme_only, direction_only=args.direction_only,
                            horizontal_selection=args.horizontal_selection_only, vertical_reflow_only=args.vertical_reflow_only,
+                               epub_illustration_viewer_only=args.epub_illustration_viewer_only,
                            large_txt_index_only=args.large_txt_index_only, measured_txt_only=args.measured_txt_only,
                            authored_epub_direction_only=args.authored_epub_direction_only,
                            large_txt_import_only=args.large_txt_import_only,

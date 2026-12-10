@@ -323,7 +323,7 @@ internal fun verticalPublicationBodyHTML(
     text: String, spans: List<EpubVerticalSpan>, links: List<EpubInlineLink>, images: List<NativeDocument.Illustration>,
     imageURL: (String) -> String, marks: List<TextHighlight> = emptyList(),
     searchMatches: List<TextHighlight> = emptyList(), paged: Boolean = false, chapterBreaks: Set<Int> = emptySet(),
-    scrollAnchor: Int? = null, linkGeneration: Long? = null
+    scrollAnchor: Int? = null, linkGeneration: Long? = null, inspectImages: Boolean = false
 ): String {
     val boundaries = sortedSetOf(0, text.length)
     boundaries.addAll(chapterBreaks)
@@ -364,11 +364,18 @@ internal fun verticalPublicationBodyHTML(
                 if (paged) append(" data-atomic-source=\"").append(start).append('"')
                 append('>')
             }
-            val image = images.firstOrNull { it.offset == start }
+            val imageIndex = images.indexOfFirst { it.offset == start }
+            val image = images.getOrNull(imageIndex)
             if (image != null) {
+                if (inspectImages) {
+                    append("<a href=\"").append(VERTICAL_PUBLICATION_ORIGIN).append("/vertical-illustration/")
+                    if (linkGeneration != null) append(linkGeneration).append('/')
+                    append(imageIndex).append("\">")
+                }
                 append("<img").append(anchor).append(" data-source=\"").append(start).append("\" src=\"")
                     .append(TextUtils.htmlEncode(imageURL(image.resource)))
                     .append("\" alt=\"").append(TextUtils.htmlEncode(image.description)).append("\">")
+                if (inspectImages) append("</a>")
             } else {
                 val link = links.indexOfFirst { start in it.start until it.end }
                 if (link >= 0) {
@@ -406,10 +413,10 @@ internal fun verticalPublicationHTML(
     images: List<NativeDocument.Illustration>, imageURL: (String) -> String, ink: String, paper: String, linkColor: String,
     font: String, size: Int, spacing: Int, margin: Int, bold: Boolean, marks: List<TextHighlight> = emptyList(),
     searchMatches: List<TextHighlight> = emptyList(), paged: Boolean = false, chapterBreaks: Set<Int> = emptySet(),
-    scrollAnchor: Int? = null
+    scrollAnchor: Int? = null, inspectImages: Boolean = false
 ): String {
     val markup = verticalPublicationBodyHTML(text, spans, links, images, imageURL, marks, searchMatches, paged,
-        chapterBreaks, scrollAnchor)
+        chapterBreaks, scrollAnchor, inspectImages = inspectImages)
     val authoredScroll = scrollAnchor != null
     // A vertical body propagates its writing mode to the window. Keep the scrolling element in physical LTR coordinates.
     val rootWriting = if (authoredScroll) "writing-mode:horizontal-tb; direction:ltr;" else "writing-mode:${writing.css};"

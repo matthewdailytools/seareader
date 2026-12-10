@@ -85,6 +85,10 @@
     <string name="zoom_level">缩放比例</string>
     <string name="fit_width">适合页宽</string>
     <string name="fit_page">适合页面</string>
+    <string name="illustration_zoom_out">缩小插图</string>
+    <string name="illustration_zoom_in">放大插图</string>
+    <string name="illustration_loading">正在加载插图…</string>
+    <string name="illustration_unavailable">无法显示此插图</string>
     <string name="apply">应用</string>
     <string name="annotation_style">标注样式</string>
     <string name="annotation_style_amber">琥珀色</string>

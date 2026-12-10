@@ -85,6 +85,10 @@
     <string name="zoom_level">Zoom Level</string>
     <string name="fit_width">Fit Width</string>
     <string name="fit_page">Fit Page</string>
+    <string name="illustration_zoom_out">Zoom Out of Illustration</string>
+    <string name="illustration_zoom_in">Zoom In on Illustration</string>
+    <string name="illustration_loading">Loading illustration…</string>
+    <string name="illustration_unavailable">Could not display this illustration</string>
     <string name="apply">Apply</string>
     <string name="annotation_style">Annotation Style</string>
     <string name="annotation_style_amber">Amber</string>
