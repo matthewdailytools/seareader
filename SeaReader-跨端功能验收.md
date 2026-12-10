@@ -51,7 +51,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读。 | 标注样式版可执行文件 `67780300…`。[26.4 回归](#apple-26-4-annotation-release) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 直接添加笔记版在手机通过原生阅读 12／12 和选区笔记 3／3。标注样式版在平板通过四种样式、交换及冷启动。笔记重试版另通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [当前候选](#android-direct-selection-note) · [标注样式版](#android-reflowable-annotation-styles) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
-| Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
+| Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。当前 APK 直接添加笔记 3／3。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) · [当前选区笔记](#android-direct-selection-note) |
 
 Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
 
@@ -3536,6 +3536,8 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 模拟器通过 **2／2
 Release APK `f7a14701203995f6027d0660a2ac2d8d5eee78b730cb09cf32c86e71bb22b2d7` 在同型号隔离模拟器通过 TXT、横排 EPUB、原书指定 `vertical-rl` 的 EPUB **3／3**。原生菜单、取消后无记录、SQLite 拒写后保留草稿并重试、正文无高亮、标注列表和 Windows v1 重复导入均通过。三份样书的 UTF-16 范围依次为 `19..37`、`39..57`、`27..45`。结束进程并重开后，选区、引文、笔记和 `highlight: "none"` 保持一致。两次仪器测试结果码均为 −1。用 `python3 -B native/tests/verify_android_multilingual.py --device phone --direct-selection-note-only` 复跑。
 
 相同 APK 在另一台 Android 15 Pixel 6 隔离模拟器通过六语种 TXT／EPUB **12／12**，核对开篇翻页、末段可见和原文位置恢复。繁体 Big5 切换 GB18030 再切回后保持偏移 1712，Big5-HKSCS、EUC-KR 和 Windows-1256 手动选码后重开通过。日文竖排通过注音、双向页缘翻页与旋转后的查找和返回。阿拉伯文 RTL TXT／EPUB 通过拉丁字符混排、阿拉伯和波斯数字页码、查找及旋转后的返回。仪器结果码为 −1。
+
+同一 APK 在 Android 14 Pixel Tablet 上通过直接笔记 **3／3**，两阶段进程分别为 2071 和 2768。横排 EPUB 的浮动菜单未向无障碍测试公开该按钮，该步在实际长按选字后调用系统原生菜单中可用的「添加笔记」。手机另通过原有纯笔记及高亮重设、范围跳转、跨页选区和保存失败重试回归。两种设备的隔离模拟器、签名和样书已清理。
 
 用 `python3 -B native/android/check.py --package-release` 构建 APK 和 AAB 并通过 Release lint。AAB SHA-256 为 `3b3c5d705f4b3e5eaf60d4e3fee31a17160dbf6b0c22c830f1dc5faef04494f0`。APK 与实测安装源逐字节一致，两份归档及其校验清单均通过，APK 的 16 KB ZIP 对齐通过。通用清理回收旧候选约 **201 MiB**，当前回退候选为 `a28b0ee33db4-da1fe5cd1e71`。
 
