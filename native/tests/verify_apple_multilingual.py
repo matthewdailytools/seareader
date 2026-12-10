@@ -203,6 +203,38 @@ def reader_find_fixture(samples):
     return source
 
 
+def selection_find_fixtures(samples):
+    from dataclasses import replace
+    from FormatFeed.fixtures import archive, pdf_book
+    from FormatFeed.multilingual_fixtures import SAMPLES, epub_entries, xhtml
+
+    directory = samples / "selection-find"
+    directory.mkdir()
+    text = directory / "find-selection-number.txt"
+    text.write_text("2\n\nStarting harbor signal.\n\n"
+                    + ("A light marks the shallow channel at daybreak.\n\n" * 70)
+                    + "Bell 2 at the final dock.\n", encoding="utf-8")
+    horizontal = Path(shutil.copy2(samples / "en.epub", directory / "en.epub"))
+    vertical = directory / "find-selection-vertical.epub"
+    sample = replace(next(sample for sample in SAMPLES if sample.name == "ja-vertical"),
+                     name=vertical.stem, title="Selection Find Vertical")
+    entries = epub_entries(sample)
+    shared = '<h1 id="opening">港の灯台</h1><p>海の向こうで灯台が光った。</p>'
+    for chapter, marker in enumerate(("明け方出航。", "夕暮れ到着。"), 1):
+        entries[f"EPUB/chapter-{chapter}.xhtml"] = xhtml(
+            sample.headings[chapter - 1], shared + f"<p>{marker}</p>", sample)
+    vertical.write_bytes(archive(list(entries.items()), first_stored=True))
+    pdf = directory / "find-selection-fixed.pdf"
+    pdf.write_bytes(pdf_book("Selection Find Fixed", [
+        ("Lighthouse", ("Starting signal on the shore.",)),
+        ("Lighthouse", ("Final signal at the dock.",)),
+    ]))
+    manifest = json.loads((samples / "manifest.json").read_text())
+    manifest.append({"name": sample.name, "title": sample.title})
+    (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    return [text, horizontal, vertical, pdf]
+
+
 def prepare_series_overview(device, label, app, sample):
     sim("install", device, str(app))
     shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
@@ -607,7 +639,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
     elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
-                 "direct-selection-note", "reader-find-continuity"):
+                 "direct-selection-note", "reader-find-continuity", "selection-find"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
     else:
         import_samples(device, app, samples)
@@ -641,7 +673,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
     if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
-                "direct-selection-note", "reader-find-continuity"):
+                "direct-selection-note", "reader-find-continuity", "selection-find"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -652,6 +684,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         command.append(f"-skip-testing:SeaReaderMultilingualUITests/MultilingualReadingTests/{test}")
     if mode == "highlights":
         command.append("-only-testing:SeaReaderMultilingualUITests/TouchHighlightTests")
+    command.append(f"-{'only' if mode == 'selection-find' else 'skip'}-testing:"
+                   "SeaReaderMultilingualUITests/ReaderSelectionFindTests")
     for specialty, test in {
         "directory": "testPrintedDirectoryJumpsToBody",
         "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
@@ -697,6 +731,11 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "selection-find":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_SELECTION_FIND_PASS (\S+)$", output, re.MULTILINE)
+        if sorted(completed) != ["epub", "pdf", "txt", "vertical"]:
+            raise RuntimeError(f"{label} did not verify native literal selection Find and return in all four formats")
+        return
     if mode == "direct-selection-note":
         completed = re.findall(r"^APPLE_MULTILINGUAL_DIRECT_SELECTION_NOTE_PASS (\S+)$", output, re.MULTILINE)
         if sorted(completed) != ["epub", "txt", "vertical"]:
@@ -961,6 +1000,8 @@ def main():
                        help="Verify chapter selection and scroll context in the native reading directory")
     modes.add_argument("--reader-find-continuity-only", dest="mode", action="store_const", const="reader-find-continuity",
                        help="Restore the selected native search result and both reader back anchors")
+    modes.add_argument("--selection-find-only", dest="mode", action="store_const", const="selection-find",
+                       help="Find literal native TXT, horizontal EPUB, vertical EPUB, and PDF selections and return")
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",
                        help="Drag typed book attachments into the native shelf from disposable sources")
     modes.add_argument("--series-overview-only", dest="mode", action="store_const", const="series-overview",
@@ -1014,6 +1055,8 @@ def main():
             samples = [directory_scroll_fixture(fixtures)]
         if args.mode == "reader-find-continuity":
             samples = [reader_find_fixture(fixtures)]
+        if args.mode == "selection-find":
+            samples = selection_find_fixtures(fixtures)
         if args.mode == "shelf-drop":
             samples = prepare_shelf_drop_sources(ios)
         if args.mode == "series-overview":

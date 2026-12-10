@@ -1841,6 +1841,7 @@ struct MobileReader: View {
         nonmutating set { readerSheet = newValue.map(ReaderSheet.tool) }
     }
     @State private var query = ""
+    @State private var findUsesSelectedText = false
     @State private var pdfSearchResult: (request: FindRequest, matches: MobilePDFSearch.Results)?
     @State private var textSearchResult: (request: FindRequest, batch: MobilePages.SearchBatch)?
     @State private var activeTextMatch: MobileTextSearchMatch?
@@ -1958,6 +1959,13 @@ struct MobileReader: View {
                   pageRevision: textPageRevision, ocrRevision: ocrFindRevision)
     }
 
+    private var findDraft: Binding<String> {
+        Binding(get: { query }, set: { value in
+            query = value
+            findUsesSelectedText = false
+        })
+    }
+
     var body: some View {
         GeometryReader { frame in
             let viewport = MobileReaderViewport(width: frame.size.width, docked: dockedContents,
@@ -2039,11 +2047,7 @@ struct MobileReader: View {
             else { MobileReadingDisplay.shared.release(readingDisplayID) }
         }
         .onChange(of: position) { renewReadingDisplay() }
-        .onChange(of: findQuery) {
-            findContinuation = nil
-            findHistory.removeAll()
-            findSelection = nil
-        }
+        .onChange(of: findQuery, resetFindNavigation)
         .onDisappear {
             MobileReadingDisplay.shared.release(readingDisplayID)
             cancelBodyFontPinch()
@@ -3609,7 +3613,7 @@ struct MobileReader: View {
                 let list = List {
                     if value == .find {
                         HStack(spacing: 0) {
-                            TextField("关键词或页码", text: $query)
+                            TextField("关键词或页码", text: findDraft)
                                 .focused($findFieldFocused)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
@@ -3617,7 +3621,7 @@ struct MobileReader: View {
                                 .onSubmit { findFieldFocused = false }
                             if !query.isEmpty {
                                 Button {
-                                    query = ""
+                                    findDraft.wrappedValue = ""
                                     findFieldFocused = true
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
@@ -3737,7 +3741,7 @@ struct MobileReader: View {
                             }
                         }
                         if value == .find {
-                            if !hasAuthoredScrolling(document), let digits = numericPageInput(findQuery.term) {
+                            if !findUsesSelectedText, !hasAuthoredScrolling(document), let digits = numericPageInput(findQuery.term) {
                                 let number = Int(digits)
                                 if let number, number >= 1, number <= pages.entries.count,
                                    hasSettledPageNumbers(document) {
@@ -3850,6 +3854,12 @@ struct MobileReader: View {
         return FindRequest(query: query)
     }
 
+    private func resetFindNavigation() {
+        findContinuation = nil
+        findHistory.removeAll()
+        findSelection = nil
+    }
+
     private var selectedFindResult: String? {
         guard let findSelection, findSelection.request == findRequest, searchBatchIsReady else { return nil }
         return findSelection.id
@@ -3946,6 +3956,11 @@ struct MobileReader: View {
                     if !pdfSelectionText.isEmpty || !pdfSelection.isEmpty {
                         VStack(alignment: .trailing, spacing: 4) {
                             if !pdfSelectionText.isEmpty {
+                                Button("查找选中文字", systemImage: "magnifyingglass") {
+                                    let selected = pdfSelectionText
+                                    clearPDFSelection()
+                                    findSelectedText(selected)
+                                }
                                 Button("翻译", systemImage: "character.bubble") {
                                     let selected = pdfSelectionText
                                     clearPDFSelection()
@@ -4248,6 +4263,7 @@ struct MobileReader: View {
             }, onHighlight: item.book == nil ? nil : { openSelection($0, editor: .annotationStyle) },
             onAddNote: item.book == nil ? nil : { openSelection($0, editor: .selectionNote) },
             canAddNote: { selectionBounds($0) != nil },
+            onFindSelection: findSelectedText,
             onTranslate: translateSelection)
             .id(verticalPresentationRevision)
     }
@@ -4371,7 +4387,7 @@ struct MobileReader: View {
                                                openTextSelectionEditor(page: entry, range: range, text: text, editor: .annotationStyle)
                                            }, onAddNote: item.book == nil ? nil : { range in
                                                openTextSelectionEditor(page: entry, range: range, text: text, editor: .selectionNote)
-                                           }, onTranslate: translateSelection)
+                                           }, onFindSelection: findSelectedText, onTranslate: translateSelection)
                         .frame(height: viewport?.height ?? max(1, verticalHeight))
                         // WebKit can retain the fallback columns' paint geometry when the viewport becomes measurable.
                         .id(VerticalLeafIdentity(revision: verticalPresentationRevision, isMeasured: viewport != nil))
@@ -4417,7 +4433,8 @@ struct MobileReader: View {
         let range = measured != nil ? MobileTextPageLayout.renderedRange(sourceRange, in: source) : sourceRange
         let entry = MobilePage(chapter: page.chapter, range: range, title: page.title)
         let text = source.substring(with: range)
-        let canAddNote = !thumbnail && item.book != nil && (document.format == .txt || document.format == .epub)
+        let canFindSelection = !thumbnail && (document.format == .txt || document.format == .epub)
+        let canAddNote = canFindSelection && item.book != nil
         let relative = NSRange(location: range.location - page.range.location, length: range.length)
         let visibleLinks = links.compactMap { link -> MobileInlineLink? in
             let overlap = NSIntersectionRange(link.range, relative)
@@ -4435,13 +4452,24 @@ struct MobileReader: View {
                                         openTextSelectionEditor(page: entry, range: range, text: text, editor: .annotationStyle)
                                     }, onAddNote: canAddNote ? { range in
                                         openTextSelectionEditor(page: entry, range: range, text: text, editor: .selectionNote)
-                                    } : nil, onTranslate: translateSelection, onUpdateView: thumbnail ? nil : { view in
+                                    } : nil, onFindSelection: canFindSelection ? findSelectedText : nil,
+                                    onTranslate: translateSelection, onUpdateView: thumbnail ? nil : { view in
                                         textViewportNavigator.register(view, chapter: entry.chapter, range: range)
                                     }, emphasis: chapter.emphasis.compactMap { $0.relative(to: range) },
                                     searchRange: activeTextMatch?.range(in: entry),
                                     paragraphDirections: paragraphs?.relativeSpans(in: range) ?? [],
                                     allowsSelection: !thumbnail, night: palette == .night)
             .frame(height: measured != nil && range.length == 0 ? 0 : nil)
+    }
+
+    private func findSelectedText(_ selected: String) {
+        let term = selected.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return }
+        pendingReaderTap?.cancel()
+        resetFindNavigation()
+        query = term
+        findUsesSelectedText = true
+        panel = .find
     }
 
     private func translateSelection(_ selected: String) {

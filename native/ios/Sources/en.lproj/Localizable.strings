@@ -54,6 +54,7 @@
 "关闭目录" = "Close Contents";
 "排版" = "Layout";
 "查找" = "Find";
+"查找选中文字" = "Find Selected Text";
 "标注" = "Annotations";
 "翻译" = "Translate";
 "高亮所选文字" = "Highlight Selection";

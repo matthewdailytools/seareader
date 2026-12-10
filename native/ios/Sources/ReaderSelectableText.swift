@@ -410,6 +410,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     let onLink: (MobileInlineLink.Destination) -> Void
     let onHighlight: ((NSRange) -> Void)?
     var onAddNote: ((NSRange) -> Void)? = nil
+    var onFindSelection: ((String) -> Void)? = nil
     let onTranslate: (String) -> Void
     var onUpdateView: ((UITextView) -> Void)? = nil
     var emphasis: [ReaderEmphasis] = []
@@ -437,6 +438,7 @@ struct ReaderSelectableText: UIViewRepresentable {
         (view as? ReaderTextView)?.readerKeyActions = keyActions
         context.coordinator.onHighlight = onHighlight
         context.coordinator.onAddNote = onAddNote
+        context.coordinator.onFindSelection = onFindSelection
         context.coordinator.onTranslate = onTranslate
         context.coordinator.onLink = onLink
         context.coordinator.links = links
@@ -504,6 +506,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var onHighlight: ((NSRange) -> Void)?
         var onAddNote: ((NSRange) -> Void)?
+        var onFindSelection: ((String) -> Void)?
         var onTranslate: ((String) -> Void)?
         var onLink: ((MobileInlineLink.Destination) -> Void)?
         var links: [MobileInlineLink] = []
@@ -555,13 +558,21 @@ struct ReaderSelectableText: UIViewRepresentable {
                     onAddNote(range)
                 }, at: 0)
             }
-            if let onTranslate, let body = textView.text as NSString?,
+            if let body = textView.text as NSString?, range.location >= 0,
                range.location <= body.length && range.length <= body.length - range.location {
                 let selected = body.substring(with: range)
-                actions.append(UIAction(title: String(localized: "翻译"), image: UIImage(systemName: "character.bubble")) { _ in
-                    textView.selectedRange = NSRange(location: range.location, length: 0)
-                    onTranslate(selected)
-                })
+                if let onFindSelection, !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    actions.insert(UIAction(title: String(localized: "查找选中文字"), image: UIImage(systemName: "magnifyingglass")) { _ in
+                        textView.selectedRange = NSRange(location: range.location, length: 0)
+                        onFindSelection(selected)
+                    }, at: onAddNote == nil ? 0 : 1)
+                }
+                if let onTranslate {
+                    actions.append(UIAction(title: String(localized: "翻译"), image: UIImage(systemName: "character.bubble")) { _ in
+                        textView.selectedRange = NSRange(location: range.location, length: 0)
+                        onTranslate(selected)
+                    })
+                }
             }
             return UIMenu(children: actions)
         }

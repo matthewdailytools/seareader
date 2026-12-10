@@ -325,6 +325,7 @@ struct MobileVerticalEPUBLeaf: View {
     let onHighlight: ((NSRange) -> Void)?
     let onAddNote: ((NSRange) -> Void)?
     var canAddNote: (NSRange) -> Bool = { _ in true }
+    let onFindSelection: (String) -> Void
     let onTranslate: (String) -> Void
     @State private var selection: NSRange?
     @State private var clearSelectionRevision = 0
@@ -353,6 +354,11 @@ struct MobileVerticalEPUBLeaf: View {
             .overlay(alignment: .bottomTrailing) {
                 if let selection, let selected = page.selectedText(in: selection) {
                     VStack(alignment: .trailing, spacing: 4) {
+                        Button("查找选中文字", systemImage: "magnifyingglass") {
+                            self.selection = nil
+                            clearSelectionRevision += 1
+                            onFindSelection(selected)
+                        }
                         Button("翻译", systemImage: "character.bubble") {
                             self.selection = nil
                             onTranslate(selected)

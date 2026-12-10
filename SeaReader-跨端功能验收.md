@@ -3551,6 +3551,16 @@ iPhone 16 Pro iOS 18.1 与 iPad Pro 11 英寸 M4 iPadOS 26.4 的原生 Release �
 
 同一生产源码用 `native/ios/build-ios.sh` 构建设备候选。未签名 IPA SHA-256 为 `65ad709ff3401fa3504b9cdc959f913a670b6f0a9b93ea814b92243d1bae877b`，应用 ZIP 为 `438134b77a45f70f28af1c6a8a3438da44a390a6bc3a371d63c81ef9692bc59b`。两份归档均完整，18 个文件逐字节一致。主应用与分享扩展均为 arm64，最低 iOS 18.0，覆盖 iPhone、iPad、10 种文档类型和三套本地化。
 
+<a id="apple-selection-find"></a>
+
+### RD-02／RD-04 iPhone 和 iPad 从选区查找所选文字（2026-12-11）
+
+旧源码 `33e464f6` 的 iPhone 16 Pro（iOS 18.1）Release 可执行文件 `7699373ac05eebcb0427d3806f44a918d45137cdd1a5df796e63619e566dc7c4` 成功长按选字并显示已有的添加笔记动作，菜单里缺少「查找选中文字」。修订版从 TXT、横排 EPUB、右起日文竖排 EPUB 和文字 PDF 的选区直接使用现有查找面板。选区中的数字按词搜索。清空并手输数字后，普通页码跳转仍可用。
+
+同型号 iPhone 通过实际长按、选区操作、跳到命中和返回原位。横排 EPUB、日文竖排 EPUB、PDF **3／3** 通过安装的可执行文件 `0bd5c5c72c7cc5e0115addf728bfa31cf1e3a4c1c9cffc87dd82016ed223769f`。同一生产源码的 `2dcda17b0b9924d16ae763364a4c0d4502c316851bd3b20b20e5340d8aa660fe` 通过 TXT 的数字选区 `2`、恢复原位、保留搜索草稿和切回手输页码，现有查找的第 271／291 条与两次原位返回也通过。两轮手机均逐本核对经系统文件交接的样书哈希。
+
+iPad Pro 11 英寸 M4（iPadOS 26.4）安装可执行文件 `5704f0bb97e0db1a1d2a9d155d84150e12ad1e5abad538e6143b7789b9e80a41`，四种格式 **4／4**。首轮在 PDF 的模拟器文件交接阶段失败，专项复跑改用逐本核对 SHA-256 的隔离书库再进入阅读界面。当前复跑入口为 `python3 -B native/tests/verify_apple_multilingual.py --device <iphone|ipad> --runtime <运行时> --selection-find-only`。样书、临时工程、报告及隔离模拟器均已清理。
+
 <a id="android-direct-selection-note"></a>
 
 ### RD-04 Android 直接从选区添加笔记（2026-12-10）
