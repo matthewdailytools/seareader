@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | Universal Release，源码 `cfbf48c`，在 arm64 本机运行。[当前打包实测](#macos-final-package-multilingual) · [此前 arm64 实测](#macos-current-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对入库哈希、章节跳转、末段和冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对双页阅读、章节跳转、末段及冷启动续读，另通过 TXT／EPUB 两组触屏高亮。 | 可执行文件 `e12cf810…`。[26.4 复验](#apple-26-4-reading-current) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前候选通过选区笔记及四种样式专项。标注样式版在手机通过原生阅读 12／12 和笔记保存重试 2／2，在平板通过三种阅读面的样式、交换与冷启动。笔记重试版另通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [当前候选](#android-note-only-selection) · [标注样式版](#android-reflowable-annotation-styles) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前候选在手机通过原生阅读 12／12、选区笔记和四种样式专项。标注样式版在平板通过样式、交换及冷启动。笔记重试版另通过系统分屏 4／4。查找续读版在 16 KB 分包安装上通过原生阅读和系统文件冷启动续读，各 12／12。 | [当前候选](#android-note-only-selection) · [标注样式版](#android-reflowable-annotation-styles) · [系统分屏](#android-15-tablet-system-split) · [16 KB 分包和冷重开](#android-find-release-aab16k) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12，系统分屏原文回读 4／4。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 
@@ -3428,6 +3428,8 @@ Android 15 Pixel 6 实测旧发布 APK `84b4b2387a9521a3360e4f0a9bb7efadd7bf19e5
 复跑选区笔记用 `python3 -B native/tests/verify_android_multilingual.py --device phone --selected-text-note-only --apk <未签名 APK>`。
 
 用 `python3 -B native/android/check.py --package-release` 发布 `release/android/a28b0ee33db4-da1fe5cd1e71/`。APK 与实测安装源 SHA-256 一致。AAB SHA-256 为 `da1fe5cd1e71942c429cf7630ff8434c9a1ccaefefa31dcb0a210801750bac3e`，Release lint、发布清单、ZIP 完整性和 APK 16 KB ZIP 对齐均通过。AAB 八份本机库与上一候选逐字节一致。通用清理回收过期笔记重试版约 **201 MiB**，保留当前候选和 `84b4b2387a95-6a8562358c5b` 回退包。
+
+同一发布 APK 在 Android 15 Pixel 6 原生阅读六语种 TXT／EPUB **12／12**。五项旧编码通过，繁体 Big5 换码后保持偏移 1712。日文 EPUB 通过竖排注音、直排数字和页缘翻页。阿拉伯文 TXT／EPUB 通过 RTL 混排、本地数字页码，EPUB 另通过系统 RTL 滑动。日文及阿拉伯文均通过旋转后的原文查找和两级返回。仪器结果码为 −1，`python3 -B native/tests/verify_android_multilingual.py --device phone --apk <未签名 APK>` 以 0 退出。临时样书、签名和设备均已清理。
 
 <a id="android-15-tablet-system-split"></a>
 
