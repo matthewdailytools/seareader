@@ -75,12 +75,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-selection-find) · [Android 构建与校验](#android-selection-citation)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-opds-parent-return) · [Android 构建与校验](#android-selection-citation)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `cfe9ccc3afed` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `6d1508bf28ba` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `24a4ba2deb61` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `16fa62eacb05` |
 | Android 直接安装候选 | `release/android/7f3218cca6e3-3532dd62a1d0/SeaReader-Android-unsigned.apk` | `7f3218cca6e3` |
 | Android 分发候选 | `release/android/7f3218cca6e3-3532dd62a1d0/SeaReader-Android-unsigned.aab` | `3532dd62a1d0` |
 
@@ -3749,6 +3749,8 @@ Android 15 Pixel 6 Google APIs 隔离模拟器另外安装同一发布 APK 的�
 在真实本地 HTTP OPDS 目录的同一条目中提供多条入口。iPhone 16 Pro 的 iOS 18.1 旧 Release `07ff006a…` 能在冷启动恢复第 31 卷子目录。点返回后父目录显示靠前条目，第 31 卷入口不在可见区。修订版保存实际入口标识，冷启动后从子目录返回时直接定位该行。普通返回保留父目录已滚到的位置。
 
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 模拟器均通过实际滚动与点按。普通返回前后第 31 卷入口中心分别保持 y=600.00 pt 和 y=1100.50 pt。冷启动返回时两端分别位于 y=584.67 pt 和 y=751.00 pt，无需再次滚动即可点开同一子目录。两端的 `/catalog`、四次 `/child/31` 和 `/next` 均收到 HTTP 200，返回「下一页」入口和原订阅也通过。两端 Release 可执行文件 SHA-256 均为 `80ca6402ba902e59065a9730c82ec11ffe0437eef7c7768d7a99d2ad0e4da40d`，整轮退出码为 0。触控模拟器的原生焦点探针未取得键盘焦点，外接键盘与 VoiceOver 待实测。复跑用 `python3 -B native/tests/verify_apple_catalog_return.py`。临时工程、目录样本、报告及隔离模拟器均已清理。
+
+从 `271f51c3` 的源码快照用 `native/ios/build-ios.sh` 发布设备候选，包含选区查找和 OPDS 修复。未签名 IPA SHA-256 为 `24a4ba2deb61f715679ba4e5030cb3316eda1d9b3c1c8944d29433239080a3a4`，应用 ZIP 为 `16fa62eacb0593eaf65c774f6dbf497b49a7ef9ba3bfaf05039313c279232d41`。两份归档通过完整性校验，18 个应用文件逐字节一致。主应用和分享扩展均为 arm64、最低 iOS 18.0，10 种文档类型和三套本地化通过检查。
 
 <a id="android-opds-focus-cold"></a>
 
