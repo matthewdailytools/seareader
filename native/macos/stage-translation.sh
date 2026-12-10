@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-if [[ $# -lt 1 || $# -gt 2 ]]; then
+if [[ $# -lt 1 || $# -gt 2 || -z "${1:-}" ]]; then
     printf 'Usage: %s <local-worker directory> [arm64|x64]\n' "$0" >&2
     exit 2
 fi
@@ -17,16 +17,31 @@ case "$architecture" in
     *) printf 'Unsupported architecture: %s\n' "$architecture" >&2; exit 2 ;;
 esac
 
-destination="$1/$architecture"
-if [[ -e "$destination" ]]; then
+worker="$1"
+destination="$worker/$architecture"
+if [[ -e "$destination" || -L "$destination" ]]; then
     printf 'Worker directory already exists: %s\n' "$destination" >&2
     exit 1
 fi
 
+wrapper="$root/scripts/with-scratch.sh"
+script="$root/native/macos/stage-translation.sh"
+if [[ -z "${SEAREADER_SCRATCH:-}" ]]; then
+    exec "$wrapper" "$script" "$@"
+fi
+
+publish_root="$worker"
+while [[ ! -d "$publish_root" ]]; do
+    publish_root="$(dirname -- "$publish_root")"
+done
+# A directory rename needs staging on the destination volume.
+if [[ "$(stat -Lf '%d' "$SEAREADER_SCRATCH")" != "$(stat -Lf '%d' "$publish_root")" ]]; then
+    exec "$wrapper" --publish-in "$publish_root" "$script" "$@"
+fi
+
 cache="${XDG_CACHE_HOME:-$HOME/Library/Caches}/SeaReaderBuild"
-mkdir -p "$cache"
-temporary="$(mktemp -d "$cache/translation.XXXXXXXX")"
-trap 'rm -rf "$temporary"' EXIT
+temporary="$(mktemp -d "$SEAREADER_SCRATCH/translation.XXXXXXXX")"
+trap 'rm -rf -- "$temporary"' EXIT
 
 name="node-v$version-darwin-$architecture"
 archive="$cache/$name.tar.gz"
@@ -34,15 +49,23 @@ valid_archive() {
     [[ -f "$1" ]] && [[ "$(shasum -a 256 "$1" | cut -d ' ' -f 1)" == "$checksum" ]]
 }
 if ! valid_archive "$archive"; then
-    for distribution in https://cdn.npmmirror.com/binaries/node https://nodejs.org/dist; do
-        if curl -fLsS --max-time 150 "$distribution/v$version/$name.tar.gz" -o "$temporary/node.tar.gz" &&
-            valid_archive "$temporary/node.tar.gz"; then
-            mv "$temporary/node.tar.gz" "$archive"
-            break
-        fi
-    done
-    if ! valid_archive "$archive"; then
-        printf 'Node.js distribution checksum mismatch.\n' >&2
+    if ! "$wrapper" --publish-in "$cache" /bin/bash -s -- "$archive" "$version" "$name" "$checksum" <<'BASH'
+set -euo pipefail
+archive="$1"
+version="$2"
+name="$3"
+checksum="$4"
+download="$SEAREADER_SCRATCH/node.tar.gz"
+for distribution in https://cdn.npmmirror.com/binaries/node https://nodejs.org/dist; do
+    if curl -fLsS --max-time 150 "$distribution/v$version/$name.tar.gz" -o "$download" &&
+        [[ "$(shasum -a 256 "$download" | cut -d ' ' -f 1)" == "$checksum" ]]; then
+        exec python3 -B -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' "$download" "$archive"
+    fi
+done
+exit 1
+BASH
+    then
+        printf 'Could not cache a verified Node.js distribution.\n' >&2
         exit 1
     fi
 fi
@@ -61,8 +84,11 @@ fi
 stage="$temporary/local-worker"
 mkdir -p "$stage/native/worker"
 "$node" "$root/native/macos/translation-lock.mjs" "$root/package-lock.json" "$stage" "$architecture"
-"$node" "$npm" ci --prefix "$stage" --omit=dev --ignore-scripts --no-audit --no-fund \
-    --cpu "$architecture" --os darwin
+(
+    cd "$stage"
+    "$node" "$npm" ci --omit=dev --ignore-scripts --no-audit --no-fund --logs-dir "$temporary/npm-logs" \
+        --cpu "$architecture" --os darwin
+)
 
 cp "$node_runtime/bin/node" "$stage/node"
 cp "$node_runtime/LICENSE" "$stage/Node-LICENSE"
@@ -89,5 +115,17 @@ if [[ "$node" == "$node_runtime/bin/node" ]] ||
         ./node --input-type=module -e 'await import("@huggingface/transformers")'
     )
 fi
-mkdir -p "$1"
-mv "$stage" "$destination"
+mkdir -p -- "$worker"
+python3 -B - "$stage" "$destination" <<'PY'
+import ctypes
+import os
+import sys
+
+source, destination = sys.argv[1:]
+rename_exclusive = 0x00000004  # Darwin RENAME_EXCL
+rename = ctypes.CDLL(None, use_errno=True).renamex_np
+rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+rename.restype = ctypes.c_int
+if rename(os.fsencode(source), os.fsencode(destination), rename_exclusive) != 0:
+    raise SystemExit(f"Could not publish translation worker {destination}: {os.strerror(ctypes.get_errno())}")
+PY

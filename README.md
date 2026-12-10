@@ -189,6 +189,8 @@ python -B scripts/with-scratch.py --cleanup --apply
 
 macOS、iOS 和 Android 打包在发布目录所在磁盘创建专用临时目录。编译、测试和发布暂存随退出清理。在 macOS 和 Linux 上，自动回收和独立清理均检查默认的 `release/macos/`、`release/ios/`、`release/android/`、`release/windows-native/` 和 `release/device-acceptance/`。只有带有本工作副本创建的持有标记的临时目录才能回收。已验证的交付物才移到正式路径。
 
+macOS 翻译打包的解包目录、依赖暂存及 npm 日志随单次运行清理。经过 SHA-256 校验的 Node.js 归档保留在 `$XDG_CACHE_HOME/SeaReaderBuild`，未设置时使用 `~/Library/Caches/SeaReaderBuild`。通用清理也检查这个缓存目录下属于当前工作副本的过龄临时目录。
+
 独立清理可立即回收符合发布格式的旧 Android 候选。Android 清理和发布共用同一把锁，回收前校验当前候选和回退候选的包哈希。验收记录或覆盖安装测试需要保留具体 APK、AAB 时，在对应候选目录内创建 `.keep`。手工存放的旧发行包或验收目录按原有留档管理。
 
 排查磁盘占用时可分别查看 `release/`、`native/` 和 `.git/`。历史发行包、指定回退包和验收截图可能占用较多空间。`release/cross-platform-fixtures/` 也可能含验收命令引用的样书。清理命令会报告是否找到符合条件的临时目录或旧 Android 候选。新增脚本时，构建和测试应默认写入单次临时目录，确需跨轮保留的输出应注明用途及由哪个发布流程负责清理。

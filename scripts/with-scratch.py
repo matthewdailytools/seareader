@@ -17,6 +17,9 @@ from shutil import rmtree
 def scratch_roots(checkout, temp_root, publish_root):
     """Return the standard locations for disposable runs of this checkout."""
     roots = {temp_root.resolve(), publish_root.resolve()}
+    if sys.platform == "darwin":
+        cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / "Library/Caches")
+        roots.add((cache / "SeaReaderBuild").resolve())
     release = checkout / "release"
     if not release.is_symlink():
         for name in ("android", "device-acceptance", "ios", "macos", "windows-native"):
