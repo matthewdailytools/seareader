@@ -89,14 +89,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-authored-epub-footnote-style) · [Android 构建与校验](#android-talkback-cold-vertical-tree)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-authored-epub-footnote-style) · [Android 构建与校验](#android-inline-horizontal-text-note)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `70d1f8d9de9a` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `9a8fa1c5ea19` |
-| Android 直接安装候选 | `release/android/8ce7615d775d-5e1337776f44/SeaReader-Android-unsigned.apk` | `8ce7615d775d` |
-| Android 分发候选 | `release/android/8ce7615d775d-5e1337776f44/SeaReader-Android-unsigned.aab` | `5e1337776f44` |
+| Android 直接安装候选 | `release/android/65ee5be75959-1534d8cba44c/SeaReader-Android-unsigned.apk` | `65ee5be75959` |
+| Android 分发候选 | `release/android/65ee5be75959-1534d8cba44c/SeaReader-Android-unsigned.aab` | `1534d8cba44c` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -4058,3 +4058,5 @@ Release APK `65ee5be75959cc00bd5590749d6b656861ed0e2653139c238a975ee220906225` �
 同一 APK 在 Android 14 Pixel Tablet 通过完整的隔离 `--inline-selection-note-only` 复验。TXT 的原文范围 19–37、EPUB 的 39–57 在保存、编辑、冷启动和连续滚动中均能从原文字形打开。两份书的具名无障碍动作及实际小点颜色均核对通过。另验证导入 TXT／EPUB 无高亮笔记、清除和恢复高亮、Windows v1 重新导入，以及跨两段 TXT 笔记从任一原文段打开同一条记录。三组仪器结果码均为 −1。首次截图采样未等到模拟器绘制完成，改为在实际操作并确认画面就绪后采样，复验通过。
 
 Android 15 Pixel 6 随后用同一 APK 完整复验 **2／2**。TXT 与横排 EPUB 的前台、冷启动和连续滚动均通过实际点按。同步通过 Windows v1 无高亮选区导入及导出、本机已有笔记优先、清除及恢复高亮，以及分组 TXT 笔记换码后的原文范围。一次重新启动时系统设置服务崩溃，未到达 EPUB 复验点按。改为等待新正文节点可操作后用同一 APK 复跑，整轮退出码为 0。两台隔离模拟器、构建和样书已清理。
+
+通过 `python3 -B native/android/check.py --package-release` 发布的 APK 与上述手机和平板实测输入逐字节一致。AAB SHA-256 为 `1534d8cba44c5d0c4c7ffa37462f0bbaeeebde1228969a9d27ac4bbac7afd309`。两份归档、校验清单、Release lint、APK 16 KB ZIP 对齐及最低 API 26／目标 API 35 均已核对。清理保留上一份 `8ce7615d775d-5e1337776f44` 供回退，回收一份再前的旧候选约 202 MiB。
