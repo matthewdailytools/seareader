@@ -3964,3 +3964,11 @@ iPhone 16 Pro 的 iOS 18.1 隔离模拟器使用同一套样书对照旧版和�
 iPad Pro 11 英寸 M4 在 iPadOS 18.1 的最大辅助字号下用同一修订镜像完成 **3／3**。两台模拟器的测试均预置并核对 EPUB 原始字节，再从原生书库打开并实际触发链接。iPhone 的修订裁图 SHA-256 为 `84896bbc4fb7cc1aa53ed94f8dc3846660e7e8c15cea02c5be655b445e5f11fd`，iPad 为 `409df60ffdb7015dc0d0f060d8252ff687af517c2aa774e0949e7a554b58a03a`。三项原生模型 XCTest 通过，覆盖书外脚注与普通片段链接、原文样式范围及复制字节、组合字符内部的样式边界。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --rich-footnote-only`，可加 `--maximum-text-size`。26.4 专项模拟器冷启动停在 Core Location 数据迁移，未完成该轮复验。临时构建、样书、设备及裁图均已清理。
 
 iPhone 与 iPad 通用的 arm64 未签名 Release 重新打包。IPA SHA-256 为 `70d1f8d9de9afa0a402e2a06270a880288bc908bceab88e55f1daf7dd590eb89`，应用 ZIP 为 `9a8fa1c5ea19e28c149889f75d9b0cd0a79d2ca8ed0df26cecfb8566b1ca56ea`。两份归档完整并比对了 18 个应用文件，主应用和分享扩展的最低版本均为 iOS 18.0。正式签名实机验收待完成。
+
+<a id="android-authored-epub-footnote-style"></a>
+
+### FMT-02c Android 原生面板保留 EPUB 脚注样式（2026-12-11）
+
+旧 Release APK `5543b898a514…` 在 Android 15 Pixel 6 的横排 EPUB 实际激活脚注链接。原生面板可以选字、复制原文并关闭，粗体标记 `StrongHarbor` 显示为普通正文。修订在 XML 解析时保留原书粗体、斜体、下划线和删除线的文字范围，原生可选文字面板应用这些样式。复制按钮仍写入纯文本，保留原有换行。
+
+Release APK `ee5ade61d3e14c728448fdd77578d4d66ec455ff062c289420aec8aac49316fb` 在同型号 Android 15 隔离模拟器上通过横排脚注的粗体、斜体、粗斜体组合、下划线及删除线检查。剪贴板为逐字节相同的纯文本。点关闭或使用系统返回都停在原阅读位置。

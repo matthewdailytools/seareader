@@ -2,10 +2,16 @@ package com.matthewdailytools.seareader
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Typeface
 import android.text.Html
 import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.SpannedString
+import android.text.style.CharacterStyle
 import android.text.style.ImageSpan
+import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
+import android.text.style.UnderlineSpan
 import android.text.style.URLSpan
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
@@ -33,7 +39,7 @@ internal data class SeriesShelf(val key: String, val name: String, val authors: 
     }
 }
 
-internal data class EpubInlineLink(val start: Int, val end: Int, val target: Int? = null, val note: String? = null,
+internal data class EpubInlineLink(val start: Int, val end: Int, val target: Int? = null, val note: SpannedString? = null,
                                   val targetOffset: Int? = null)
 
 internal data class EpubPrintedPage(
@@ -435,7 +441,7 @@ internal class Epub private constructor(
             val chapterNames = mutableMapOf<String, Pair<Int, String>>()
             val links = mutableListOf<PendingLink>()
             val manifestPaths = resources.values.toSet()
-            val notes = mutableMapOf<String, Map<String, String>>()
+            val notes = mutableMapOf<String, Map<String, SpannedString>>()
             val stylesheets = mutableMapOf<String, String>()
             fun stylesheet(path: String, active: Set<String> = emptySet()): String {
                 if (assets[path] != "text/css" || active.size >= 4 || path in active) return ""
@@ -1064,31 +1070,64 @@ internal class Epub private constructor(
             return entries
         }
 
-        private fun readFootnotes(bytes: ByteArray, requested: Set<String>): Map<String, String> {
-            val found = linkedMapOf<String, String>()
+        private enum class FootnoteStyle(val createSpan: () -> CharacterStyle) {
+            BOLD({ StyleSpan(Typeface.BOLD) }), ITALIC({ StyleSpan(Typeface.ITALIC) }),
+            UNDERLINE(::UnderlineSpan), STRIKE(::StrikethroughSpan)
+        }
+
+        private val footnoteStyles = mapOf(
+            "b" to FootnoteStyle.BOLD, "strong" to FootnoteStyle.BOLD,
+            "i" to FootnoteStyle.ITALIC, "em" to FootnoteStyle.ITALIC, "cite" to FootnoteStyle.ITALIC,
+            "dfn" to FootnoteStyle.ITALIC, "var" to FootnoteStyle.ITALIC,
+            "u" to FootnoteStyle.UNDERLINE, "ins" to FootnoteStyle.UNDERLINE,
+            "s" to FootnoteStyle.STRIKE, "strike" to FootnoteStyle.STRIKE, "del" to FootnoteStyle.STRIKE
+        )
+        private data class FootnoteStyleScope(val depth: Int, val start: Int, val style: FootnoteStyle)
+
+        private fun readFootnotes(bytes: ByteArray, requested: Set<String>): Map<String, SpannedString> {
+            val found = linkedMapOf<String, SpannedString>()
             val parser = xml(bytes)
             var active: String? = null
             var depth = 0
-            val note = StringBuilder()
+            val note = SpannableStringBuilder()
+            val styles = ArrayDeque<FootnoteStyleScope>()
             while (parser.next() != XmlPullParser.END_DOCUMENT) {
-                if (parser.eventType == XmlPullParser.START_TAG && active == null) {
-                    val id = parser.attribute("id")
-                    val semantic = parser.getAttributeValue(epubNamespace, "type").orEmpty().split(Regex("\\s+"))
-                    if (id in requested && (semantic.any { it in setOf("footnote", "endnote", "rearnote") } ||
-                            parser.attribute("role") == "doc-footnote")) {
-                        active = id
-                        depth = parser.depth
-                        note.setLength(0)
+                when (parser.eventType) {
+                    XmlPullParser.START_TAG -> {
+                        if (active == null) {
+                            val id = parser.attribute("id")
+                            if (id !in requested) continue
+                            val semantic = parser.getAttributeValue(epubNamespace, "type").orEmpty().split(Regex("\\s+"))
+                            if (semantic.none { it in setOf("footnote", "endnote", "rearnote") } &&
+                                parser.attribute("role") != "doc-footnote") continue
+                            active = id
+                            depth = parser.depth
+                            note.clear()
+                            note.clearSpans()
+                        }
+                        val style = footnoteStyles[parser.name.lowercase(Locale.ROOT)]
+                        if (style != null && note.length < 8192 && styles.none { it.style == style }) {
+                            styles.addLast(FootnoteStyleScope(parser.depth, note.length, style))
+                        }
                     }
-                } else if (active != null) {
-                    when (parser.eventType) {
-                        XmlPullParser.TEXT -> if (note.length < 8192) note.append(parser.text.take(8192 - note.length))
-                        XmlPullParser.END_TAG -> {
-                            if (parser.depth == depth) {
-                                val content = note.toString().trim()
-                                if (content.isNotEmpty()) found.putIfAbsent(active, content)
-                                active = null
-                            } else if (parser.name in listOf("p", "li", "br") && note.isNotEmpty()) note.append('\n')
+                    XmlPullParser.TEXT -> if (active != null && note.length < 8192) {
+                        val source = parser.text
+                        note.append(source, 0, minOf(source.length, 8192 - note.length))
+                    }
+                    XmlPullParser.END_TAG -> {
+                        val id = active ?: continue
+                        if (styles.lastOrNull()?.depth == parser.depth) {
+                            val scope = styles.removeLast()
+                            if (scope.start < note.length) {
+                                note.setSpan(scope.style.createSpan(), scope.start, note.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            }
+                        }
+                        if (parser.depth == depth) {
+                            val content = note.trim()
+                            if (content.isNotEmpty()) found.putIfAbsent(id, SpannedString(content))
+                            active = null
+                        } else if (parser.name in listOf("p", "li", "br") && note.isNotEmpty() && note.length < 8192) {
+                            note.append('\n')
                         }
                     }
                 }

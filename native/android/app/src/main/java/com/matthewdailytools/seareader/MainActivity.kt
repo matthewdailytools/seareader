@@ -6058,7 +6058,10 @@ class MainActivity : Activity() {
         inlineReaderActionActivated = true
         val note = link.note
         if (note != null) {
-            val body = label(note, 17).apply { setTextIsSelectable(true) }
+            val body = label("", 17).apply {
+                text = note
+                setTextIsSelectable(true)
+            }
             val copied = label(getString(R.string.epub_footnote_copied), 14).apply {
                 visibility = View.GONE
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -6068,7 +6071,7 @@ class MainActivity : Activity() {
                     setPadding(dp(20), dp(12), dp(20), dp(12))
                     addView(button(getString(R.string.epub_footnote_copy)) {
                         getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText(getString(R.string.epub_footnote), note))
+                            .setPrimaryClip(ClipData.newPlainText(getString(R.string.epub_footnote), note.toString()))
                         copied.visibility = View.VISIBLE
                     })
                     addView(copied)
