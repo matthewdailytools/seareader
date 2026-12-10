@@ -292,9 +292,10 @@ final class MobileSources: ObservableObject {
 
     func cancel(_ id: UUID) {
         guard let task = running[id], !task.isCancelled else { return }
-        do { try save(catalogs: catalogs, jobs: jobs, cancellations: cancellationRequests.union([id])) }
-        catch { self.error = error.localizedDescription }
-        task.cancel()
+        do {
+            try save(catalogs: catalogs, jobs: jobs, cancellations: cancellationRequests.union([id]))
+            task.cancel()
+        } catch { self.error = error.localizedDescription }
     }
 
     func remove(_ id: UUID) {

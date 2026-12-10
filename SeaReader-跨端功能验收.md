@@ -4036,3 +4036,11 @@ iPhone 英文界面和 iPad 日文界面分别通过 TXT、EPUB 的实际选字�
 用 bundletool 1.17.2 将发布 AAB `5e1337776f441b5dabbd4cac742cbf0751366fd47665de6f403fb4469a3b6658` 拆分并用本地一次性证书签名。Android 15 Pixel 6 ARM64 的 Google APIs 16 KB 镜像第 5 版报告 `getconf PAGE_SIZE` 为 16384。三个实际分包均通过 `zipalign -c -P 16 4`，并逐个核对设备端与本地分包 SHA-256。基础 `206ded7c…`、ARM64 `93a28870…`、xxhdpi `8f69e089…` 全部一致。
 
 从系统「文件」逐本导入同一组六语种 TXT／EPUB，验证开篇、末段、删除导入原件及结束进程后恢复同一末页和末句，**12／12**。繁体 Big5 TXT 恢复第 15／15 页，日文竖排 EPUB 第 14／14 页，阿拉伯文 RTL TXT 与 EPUB 分别第 18／18 和第 14／14 页。几次系统无障碍空根节点均由脚本原有重试恢复。复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前未签名 AAB> --bundletool <可执行文件>`。独立系统镜像、测试证书、分包、原件和模拟器数据已清理。
+
+<a id="apple-cancel-download-index-write-failure"></a>
+
+### SRC-02 iPhone／iPad 下载取消遇到队列写入失败（2026-12-11）
+
+旧 Release 在 iPhone 16 Pro 18.1 的真实暂停 HTTP 下载中复现异常。服务端已发送 131072 字节，取消时写入队列失败，旧版仍停止传输并删掉前缀。恢复写入后无法保存同一请求，重新打开队列时旧任务显示失败。
+
+修订在保存取消请求成功后才停止传输。iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 18.1 Release 原生书源 XCTest 各通过 **22／22**，零失败、零跳过。两端用同一真实 HTTP 测试核对写入受阻时任务仍在运行、已下载 131072 字节逐字节保留且尚不可预览。恢复队列写入后再次取消，先读回同一任务的取消记录，再核对暂存清除，重新加载同一队列仍为已取消。测试安装的 Release 可执行文件 SHA-256 为 `4191353bd18d885ed236510f1640eebf95dda51813efb5d66986b3fb6e01a6d8`。手机首次自动化启动未进入测试，用同一构建在已完成启动的独立设备上复跑通过。测试书源、构建、样书、模拟器和对应日志已清理。

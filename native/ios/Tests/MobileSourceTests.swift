@@ -464,26 +464,51 @@ final class MobileSourceTests: XCTestCase {
         }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let sources = MobileSources(directory: directory)
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let sources = MobileSources(directory: directory, session: session)
         sources.enqueue(CatalogLink(url: url, title: "Cancel range", action: .download, fileExtension: "epub"))
         let job = try XCTUnwrap(sources.jobs.first)
-        let staged = sources.file(for: job).deletingLastPathComponent().appendingPathComponent(".resume")
+        let published = sources.file(for: job)
+        let staged = published.deletingLastPathComponent().appendingPathComponent(".resume")
         let bytes = staged.appendingPathComponent("bytes")
         let deadline = ContinuousClock.now + .seconds(5)
         var size = 0
         while ContinuousClock.now < deadline {
             let attrs = try? FileManager.default.attributesOfItem(atPath: bytes.path)
             size = (attrs?[.size] as? NSNumber)?.intValue ?? 0
-            if size > 0 { break }
+            if size == 128 * 1024 { break }
             try await Task.sleep(for: .milliseconds(20))
         }
-        XCTAssertGreaterThan(size, 0)
+        XCTAssertEqual(size, 128 * 1024)
+        let prefix = try Data(contentsOf: bytes)
+        let index = directory.appendingPathComponent("sources.json")
+        let persistedRunning = try Data(contentsOf: index)
+
+        // Block the queue's atomic replacement while the real HTTP response is paused.
+        try FileManager.default.removeItem(at: index)
+        try FileManager.default.createDirectory(at: index, withIntermediateDirectories: false)
         sources.cancel(job.id)
+        XCTAssertNotNil(sources.error)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(sources.jobs.first?.state, .running)
+        XCTAssertEqual(try? Data(contentsOf: bytes), prefix)
+        XCTAssertNil(sources.previewJob(job.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: published.path))
+
+        try FileManager.default.removeItem(at: index)
+        try persistedRunning.write(to: index)
+        sources.cancel(job.id)
+        let cancelling = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: index)) as? [String: Any])
+        XCTAssertEqual(cancelling["cancellationRequests"] as? [String], [job.id.uuidString])
         try await waitForDownload(job.id, state: .cancelled, in: sources)
         XCTAssertNil(sources.previewJob(job.id))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: sources.file(for: job).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: published.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
-        XCTAssertEqual(MobileSources(directory: directory).jobs.first?.state, .cancelled)
+        let reopened = MobileSources(directory: directory)
+        XCTAssertEqual(reopened.jobs.map(\.id), [job.id])
+        XCTAssertEqual(reopened.jobs.first?.state, .cancelled)
+        XCTAssertNil(reopened.previewJob(job.id))
     }
 
     func testRemovedDownloadFilesAreCleanedUpAfterRestart() throws {
