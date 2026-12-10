@@ -3942,3 +3942,13 @@ iPad Pro 11 英寸 M4 的 iPadOS 26.4 隔离模拟器使用同一 Release 可执
 macOS 26.4.1 在本机用含新版共享 EPUB 脚注解析的 arm64 Release 实测。可执行文件 SHA-256 为 `45d73a22a1844d4b64b93ad072e045b8868a37f62c048964f2a00de17dfee555`，共享解析文件的 Git blob 为 `52585e81f026310a2124d68dd65977f7449c501c`。六语种十二份 TXT／EPUB 经桌面原生窗口打开，核对开篇、下一页、上一页返回开篇、第二章、末段和进程重开恢复，**12／12**。繁体 Big5 TXT 恢复第 13／13 页，日文竖排 EPUB 恢复第二章第 7／7 页，阿拉伯文 RTL TXT 和 EPUB 分别恢复第 13／13 和第 8／8 页。`native/macos/Tests/Window/reader_window.py --case multilingual` 以 0 退出，隔离构建、书库和样书随运行清理。
 
 Windows 阅读器、打包入口和同一组六语种样书及桌面测试入口与 `7a085edd` 相同。该提交的 Windows 运行器原生桌面多语言步骤和失败后清理步骤均通过，沿用其 **12／12** 验收结果。 [Windows 原生桌面验收](https://github.com/matthewdailytools/seareader/actions/runs/48625451820/job/149434806259)
+
+<a id="android-talkback-system-split-baseline"></a>
+
+### SYS-01／FMT-02 Android 系统分屏的 TalkBack 焦点基线（2026-12-11）
+
+在 Android 15 Pixel Tablet 的 Google APIs 隔离模拟器上安装 Release APK `5543b898a514386ce7a70cf7ac20444c31dccf70a8d263cd3e90941fd503d765` 的测试签名副本。系统 TalkBack `15.0.0.639625893` 保持绑定和触摸探索，独立仪器以 `FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES` 查询真实 Chromium 正文节点。通过 WMShell 把系统「设置」与 SeaReader 配对。两个 Activity 的任务记录都进入 `multi-window`，阅读窗从 2560 × 1600 px 变为 1270 × 1600 px，再恢复全宽。进入和退出分屏均重建阅读 Activity。
+
+三段都保持日文竖排 EPUB 第二章、原书第 23 页、原文偏移 0。设备页码随重排从 5–6／8 变为 6／10，再恢复到 5–6／8。全宽时聚焦原句「第二章の最初の行。」。进入分屏后即使 SeaReader 仍持有系统输入焦点，也没有自动恢复该正文焦点。一轮系统树含该句，可手动从 `[1026,194][1198,1202]` 重新聚焦。另一轮页面已有 490 个 DOM 正文字符，实际 Chromium 无障碍子树连续超过 5 秒没有正文文字节点。退出分屏后原句可重新聚焦，自动焦点有时落在工具栏返回按钮。此轮验证节点和焦点，语音播报待验收。
+
+复验时用 `adb shell dumpsys activity activities` 查找两项任务，在 Android 15 模拟器以 `adb shell dumpsys activity service SystemUIService WMShell splitscreen moveToSideStage <设置任务 ID> 1` 进入分屏，用同一服务的 `splitscreen exitSplitScreen <阅读器任务 ID>` 恢复全宽。通过任务模式、两个窗口的实际边界和 TalkBack 服务状态确认系统分屏已生效。
