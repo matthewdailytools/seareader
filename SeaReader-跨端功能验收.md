@@ -3674,6 +3674,10 @@ iPad Pro 11 英寸 M4 的 iPadOS 26.4（23E244）arm64 隔离模拟器对同一�
 
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 模拟器安装同一 Release 可执行文件 `e3275ae66dc54387d24d66ae7771b06deae5ecb24238c40fc4cd8a532f835fa6`，各通过两项原生触控 XCTest，共 **4／4**。两端从冷启动后的原稿打开无高亮笔记，核对空白页缘翻页、长按选字与工具状态。实际捏合到 102% 和 115% 后，分别打开并修改薄荷绿笔记。两台都在 300% 的密排原稿中实际点按 `AnchorBeacon` 打开无高亮笔记，关闭后原稿位置与倍率保持。分项核对笔记 UUID、原物理页、引文、每个矩形和保存颜色。iPad 上 `Lighthouse` 的段旁按钮与文字的屏幕矩形没有相交，笔记坐标与直接由 PDFKit 从原稿取得的矩形逐值一致。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --pdf-selection-note-only`。
 
+补测 iOS／iPadOS 26.4。iPhone 16 Pro 的 Release 可执行文件 `b9df0bdb1b62ddf9a181ad48ecc522eada2f709d14956d27b8fa89622c0a2dda` 通过两项 XCTest。首次自动化选取最大滚动视图时发生捏合倍率超时，改为在前台 PDF 滚动区注入手势后，同一原稿在创建笔记前和保存薄荷绿笔记后均从 100% 放大到 131%，并在放大后实际打开和编辑原笔记。300% 密排样书的原文点按也通过。
+
+iPad Pro 11 英寸 M4 的 iPadOS 26.4（23E244）正式记录为 **1／2**，唯一失败为双指缩放断言。实测冷启动打开无高亮笔记、页缘翻页 2 → 1 → 2、标注面板回跳及 100% 下打开和编辑原处的薄荷绿笔记，保留原 UUID 和原区域。密排裁切分别在 294% 和 295% 实际点按原文通过，返回后倍率和选区保持。当前修订在保存笔记前后，两档拟真双指动作的页面倍率均为 100%。对同型号、同原稿和同一视口复装旧 `61faad44` 的 Release 文件 `ab160c7a704947176c25ed5e86aa217bd04735f664980b1bc5b9710d1893b324`，在未创建笔记时复现同样的 100% → 100%。该配置下的捏合手势待验。仓库用例保留前台视图定位及双指缩放硬断言，通过 iOS 模拟器 SDK 类型检查。实测是在含创建前附加对照步骤的隔离用例完成，生产源码相同。临时构建、样书和设备日志已清理。
+
 用 `native/ios/build-ios.sh` 构建同一生产源码的 0.1.0（1）未签名候选。IPA SHA-256 为 `cd301b551fa068fc1dd6ad375da6ce0226324afbfb0165e7809e14a53bdf3c14`，应用 ZIP 为 `56d5325271bc412179441ba35511d89dcbfa7e248100ebd680f680adefe16719`。主应用与分享扩展均为 arm64、最低 iOS 18.0，两归档通过完整性检查并逐字节核对 18 个文件、10 种文档类型及三套界面本地化。临时构建、样书、测试设备和对应主机日志已清理。
 
 <a id="android-direct-selection-note"></a>
@@ -3756,7 +3760,7 @@ Android 15 Pixel 6 在旧 Release APK `7f3218cca6e3…` 的 PDF 物理第 2 页�
 
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 安装同一 Release APK `5543b898a514386ce7a70cf7ac20444c31dccf70a8d263cd3e90941fd503d765`。两端均实际点原选区、页边图标及空白页缘和中央，冷启动后仍可打开同一笔记。系统文本搜索仍能找到 `Page 2` 并执行原生平移。两端均在 230% 的缩放、平移后实际点按原文并用系统返回关闭，验证视口不变。用系统触摸探索设置验证笔记节点获得无障碍焦点后可由窗口再次读取并激活。连续滚动保持位置，旋转后的实际双页可从右叶原处打开。无高亮笔记保留原文字形像素，原有四种 PDF 样式与 Windows v1 往返通过。四次仪器运行均为 −1，`python3 -B native/tests/verify_android_multilingual.py --device both --pdf-selection-note-only` 整轮退出 0。
 
-正式候选目录的未签名 APK 与两台模拟器的实测源 APK 逐字节一致，AAB SHA-256 为 `7a9866a77e8e3b3d51c1e6fccfb0ae8d61adc8f8d3b658474f8e48e39f8f18a2`。Release lint、SHA-256 清单、两归档及 APK 16 KB ZIP 对齐通过。保存前一份已校验的 `52758433e171-bfc30a60d0fc` 作为回退候选，定向清除中间候选 `54f544ed94f4-dee4597072c5`，回收 201.6 MiB。模拟器、临时签名、构建及样书随运行清理。
+正式候选目录的未签名 APK 与两台模拟器的实测源 APK 逐字节一致，AAB SHA-256 为 `7a9866a77e8e3b3d51c1e6fccfb0ae8d61adc8f8d3b658474f8e48e39f8f18a2`。Release lint、SHA-256 清单、两归档及 APK 16 KB ZIP 对齐通过。保存前一份已校验的 `52758433e171-bfc30a60d0fc` 作为回退候选，定向清除中间候选 `54f544ed94f4-dee4597072c5`，回收 201.6 MiB。通用清理另回收已过期的上一轮回退候选 `fe932730e569-db87572c799a`，复查无其他符合条件的旧候选。模拟器、临时签名、构建及样书随运行清理。
 
 <a id="android-current-candidate-multilingual-20261211"></a>
 
