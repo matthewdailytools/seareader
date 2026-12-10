@@ -89,12 +89,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-inline-original-text-note) · [Android 构建与校验](#android-inline-vertical-text-note)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-epub-original-text-note) · [Android 构建与校验](#android-inline-vertical-text-note)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `a43a3ae85264` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `368af0c1471b` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `546888257032` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `373c4b96ada0` |
 | Android 直接安装候选 | `release/android/aa5532484ebd-5359c74ca72e/SeaReader-Android-unsigned.apk` | `aa5532484ebd` |
 | Android 分发候选 | `release/android/aa5532484ebd-5359c74ca72e/SeaReader-Android-unsigned.aab` | `5359c74ca72e` |
 
@@ -4100,3 +4100,5 @@ Android 15 Pixel 6 隔离模拟器安装同一发布 APK `aa5532484ebd749c5c5531
 旧 Release 在 iPhone 16 Pro 18.1 隔离模拟器加载作者原稿，实际长按后缺少「添加选区笔记」。修订后的同一 Release 可执行文件 `374efd6efa1cc091146250cdac1ffd6d098da35e3822dddfc1960cae9cd64144` 在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 两台 18.1 模拟器均通过三组检查。长按正文第二个 `Fixed` 保存无高亮笔记，核对确切 UTF-16 偏移 35。结束进程后点原文打开相同 UUID，点击同词标题和双击均未触发编辑。修改为薄荷绿后核对实际绘制像素。原有脚注能打开和关闭，阅读位置及原 EPUB 字节保持一致。
 
 复跑入口为 `python3 -B native/tests/verify_apple_multilingual.py --fixed-epub-note-only`。两台设备的修订版流程以 0 退出，旧版与修订版的临时设备、设备日志、构建和样书均已清理。本节点验收覆盖含正文的固定 XHTML 单页。固定 SVG、VoiceOver 从原文直接打开和 Windows 几何标注交换另待验收。
+
+使用 `native/ios/build-ios.sh` 从同一生产源码生成设备候选。未签名 IPA SHA-256 为 `546888257032faa49f58a3f6883633d84c0c2c0830c8acc5c025515dcb096fc9`，应用 ZIP 为 `373c4b96ada03221c688272801a42d9a14dcd85d456a130264abaa51f0bfcbad`。两份归档的 18 个文件逐字节相同，完整性检查通过。主应用与分享扩展均为 arm64、最低 iOS 18.0，并验证十种系统文件类型及中、英、日三套界面资源。临时打包目录随退出清理。
