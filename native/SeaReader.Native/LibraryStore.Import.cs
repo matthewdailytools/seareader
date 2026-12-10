@@ -147,14 +147,50 @@ public sealed partial class LibraryStore
                     INSERT INTO bookmarks(book_id, position, created_at) VALUES (?, ?, ?) ON CONFLICT(book_id, position) DO NOTHING
                     """, bookmark.BookId, bookmark.Position, bookmark.CreatedAt);
         }
-        foreach (var annotation in data.Annotations)
+        RestoreAnnotations(db, data.Annotations, matched, token);
+        foreach (var page in data.RecognizedPages)
         {
             token.ThrowIfCancellationRequested();
-            if (!matched.ContainsKey(annotation.BookId)) continue;
+            if (matched.TryGetValue(page.BookId, out var local) && BookFormats.IsPageBook(local.Format))
+                db.Execute("""
+                    INSERT INTO recognized_pages(book_id, page, text) VALUES (?, ?, ?) ON CONFLICT(book_id, page) DO NOTHING
+                    """, page.BookId, page.Page, page.Text);
+        }
+    }
+
+    private static void RestoreAnnotations(LibraryDatabase db, IReadOnlyList<ReadingDataAnnotation> annotations,
+        Dictionary<string, RestoreBook> matched, CancellationToken token)
+    {
+        var textRanges = new Dictionary<string, HashSet<TextAnnotationRange>>(StringComparer.Ordinal);
+        foreach (var annotation in annotations)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!matched.TryGetValue(annotation.BookId, out var local)) continue;
+
+            var range = local.Format.Equals("txt", StringComparison.OrdinalIgnoreCase)
+                ? LibraryReadingDataImport.ReadTextAnnotationRange(annotation.Position, annotation.Quotation) : null;
+            HashSet<TextAnnotationRange>? known = null;
+            if (range is { } selection)
+            {
+                if (!textRanges.TryGetValue(annotation.BookId, out known))
+                {
+                    known = db.Read("SELECT position, quotation FROM annotations WHERE book_id=?", row =>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        return LibraryReadingDataImport.ReadTextAnnotationRange(row.Text(0), row.Text(1));
+                    }, annotation.BookId).Where(range => range.HasValue).Select(range => range.GetValueOrDefault()).ToHashSet();
+                    textRanges.Add(annotation.BookId, known);
+                }
+                if (known.Contains(selection)) continue;
+            }
+
             db.Execute("""
                 INSERT INTO annotations(book_id, position, quotation, note, updated_at) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(book_id, position) DO NOTHING
                 """, annotation.BookId, annotation.Position, annotation.Quotation, annotation.Note, annotation.UpdatedAt);
+            if (range is { } inserted && db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1)
+                known!.Add(inserted);
+
             var highlight = annotation.Highlight switch
             {
                 "amber" => AnnotationHighlight.Amber,
@@ -168,14 +204,6 @@ public sealed partial class LibraryStore
                     INSERT INTO native_annotation_highlights(annotation_id, style)
                     SELECT last_insert_rowid(), ? WHERE changes()=1
                     """, (long)highlight);
-        }
-        foreach (var page in data.RecognizedPages)
-        {
-            token.ThrowIfCancellationRequested();
-            if (matched.TryGetValue(page.BookId, out var local) && BookFormats.IsPageBook(local.Format))
-                db.Execute("""
-                    INSERT INTO recognized_pages(book_id, page, text) VALUES (?, ?, ?) ON CONFLICT(book_id, page) DO NOTHING
-                    """, page.BookId, page.Page, page.Text);
         }
     }
 

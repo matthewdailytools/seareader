@@ -350,7 +350,7 @@ public sealed class TextDocument
         _ => name
     };
 
-    private static Encoding ResolveEncoding(string name) => NormalizeEncodingName(name).ToLowerInvariant() switch
+    internal static Encoding ResolveEncoding(string name) => NormalizeEncodingName(name).ToLowerInvariant() switch
     {
         "utf-16le" => Encoding.Unicode,
         "utf-16be" => Encoding.BigEndianUnicode,

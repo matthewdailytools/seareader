@@ -6,6 +6,8 @@ using System.Text.Json.Serialization;
 
 namespace SeaReader.Native;
 
+internal readonly record struct TextAnnotationRange(int CodePage, int Start, int End, string Quotation);
+
 internal static class LibraryReadingDataImport
 {
     private const int MaximumFileLength = 64 * 1024 * 1024;
@@ -28,6 +30,39 @@ internal static class LibraryReadingDataImport
     };
 
     private static readonly JsonDocumentOptions EmbeddedJson = new() { AllowDuplicateProperties = false, MaxDepth = 8 };
+
+    internal static TextAnnotationRange? ReadTextAnnotationRange(string position, string quotation)
+    {
+        if (!position.StartsWith('{') || position.Length > MaximumPositionLength || string.IsNullOrWhiteSpace(quotation))
+            return null;
+        try
+        {
+            using var json = JsonDocument.Parse(position, EmbeddedJson);
+            var anchor = json.RootElement;
+            // Only compare plain TXT ranges that the Windows reader can still open after the merge.
+            if (anchor.EnumerateObject().Any(field => field.Name switch
+                {
+                    "encoding" or "offset" or "end" => false,
+                    "lineFraction" => field.Value.ValueKind != JsonValueKind.Number || field.Value.GetDouble() != 0,
+                    "chapter" or "textPosition" or "vertical" or "verticalScroll" or "verticalPage" or "context"
+                        => field.Value.ValueKind != JsonValueKind.Null,
+                    _ => true
+                }) ||
+                !anchor.TryGetProperty("encoding", out var encoding) || encoding.ValueKind != JsonValueKind.String ||
+                encoding.GetString() is not { Length: > 0 and <= 128 } name || name.Contains('\0') ||
+                !anchor.TryGetProperty("offset", out var offset) || offset.ValueKind != JsonValueKind.Number ||
+                !offset.TryGetInt32(out int start) || start < 0 ||
+                !anchor.TryGetProperty("end", out var limit) || limit.ValueKind != JsonValueKind.Number ||
+                !limit.TryGetInt32(out int end) || end <= start || end - start != quotation.Length)
+                return null;
+
+            return new TextAnnotationRange(TextDocument.ResolveEncoding(name).CodePage, start, end, quotation);
+        }
+        catch (Exception error) when (error is JsonException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
 
     internal static Task<LibraryReadingData> ReadJsonAsync(string path, CancellationToken token) => Task.Run(async () =>
     {
