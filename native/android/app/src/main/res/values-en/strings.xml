@@ -402,13 +402,13 @@
     <string name="annotation_bookmarks">Bookmarks</string>
     <string name="annotation_highlights">Highlights</string>
     <string name="annotation_add_bookmark">Add Bookmark</string>
+    <string name="annotation_remove_bookmark">Remove Bookmark</string>
+    <string name="annotation_bookmark_added">Bookmark added</string>
+    <string name="annotation_bookmark_removed">Bookmark removed</string>
     <string name="annotation_page_note">Page Note</string>
     <string name="annotation_record_position">Mark Current Position</string>
     <string name="annotation_search">Search excerpts or notes</string>
     <string name="annotation_type">Annotation Type</string>
-    <string name="annotation_remove_bookmark">Remove Bookmark</string>
-    <string name="annotation_bookmark_added">Bookmark added</string>
-    <string name="annotation_bookmark_removed">Bookmark removed</string>
     <string name="annotation_no_matches">No matching annotations</string>
     <string name="annotation_jump">Go to Original</string>
     <string name="annotation_edit_note">Edit Note</string>

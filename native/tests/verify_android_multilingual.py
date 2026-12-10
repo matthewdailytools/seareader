@@ -1689,13 +1689,13 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if reader_find_continuity_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "reader-find-continuity")
                 return
-            if selected_text_find_only:
             if reader_bookmark_controls_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "reader-bookmark-controls")
                 completed = set(re.findall(r"^READER BOOKMARK PASS (\S+) ", output, re.MULTILINE))
                 if completed != {"TXT", "EPUB", "PDF", "v29"}:
                     raise RuntimeError(f"{key} did not verify bookmarks in all three reader formats and v29 migration")
                 return
+            if selected_text_find_only:
                 output = instrument(adb, "-e", "multilingual_reader_mode", "selected-text-find")
                 completed = set(re.findall(r"^SELECTED TEXT FIND PASS (\S+) ", output, re.MULTILINE))
                 if completed != {"TXT", "EPUB", "VERTICAL", "PDF"}:
@@ -2108,6 +2108,8 @@ def main():
                        help="Verify native grid and list selection, batch favorites and custom bookshelf membership")
     modes.add_argument("--reader-find-continuity-only", action="store_true",
                        help="Verify in-book query and selected result batch survive reopening Find")
+    modes.add_argument("--reader-bookmark-controls-only", action="store_true",
+                       help="Verify keyboard and touch bookmarks keep reading positions and page notes")
     modes.add_argument("--selected-text-find-only", action="store_true",
                        help="Verify literal native selected-text Find and exact return for text, EPUB and PDF")
     modes.add_argument("--selection-copy-with-source-only", action="store_true",
@@ -2116,8 +2118,6 @@ def main():
                        help="Verify clearing or replacing saved OCR invalidates cached results without losing the query")
     modes.add_argument("--reflowable-note-retry-only", action="store_true",
                        help="Verify a rejected TXT or EPUB annotation note save keeps its draft for retry")
-    modes.add_argument("--reader-bookmark-controls-only", action="store_true",
-                       help="Verify keyboard and touch bookmarks keep reading positions and page notes")
     modes.add_argument("--reflowable-annotation-styles-only", action="store_true",
                        help="Verify reflowable annotation styles, v28 migration, export, and cold reader reopening")
     modes.add_argument("--selected-text-note-only", action="store_true",
@@ -2199,6 +2199,7 @@ def main():
             samples = {"en.txt", "ar-rtl.epub"}
         study_assets = None
         if (args.study_cards_only or args.native_only or args.flow_defaults_only or args.vertical_reflow_only
+                or args.reader_bookmark_controls_only
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.pdf_outline_position_only
                 or args.authored_epub_direction_only):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
@@ -2207,7 +2208,6 @@ def main():
                 study_assets = android / "app/src/androidTest/assets"
         if args.flow_defaults_only or args.native_only:
             fixture = ROOT / "native/tests/FormatFeed/epub-exchange/epub-default-from-ios.json"
-                or args.reader_bookmark_controls_only
             shutil.copy2(fixture, android / "app/src/androidTest/assets" / fixture.name)
         ui_only = (args.system_split_only or args.catalog_download_formats_only or args.large_text_only or args.shelf_layout_only
                    or args.shelf_favorite_viewport_only or (args.cold_only and args.upgrade_from is None))
@@ -2284,6 +2284,7 @@ def main():
                            series_overview_viewport_only=args.series_overview_viewport_only,
                            shelf_batch_actions_only=args.shelf_batch_actions_only,
                            reader_find_continuity_only=args.reader_find_continuity_only,
+                           reader_bookmark_controls_only=args.reader_bookmark_controls_only,
                            selected_text_find_only=args.selected_text_find_only,
                            selection_copy_with_source_only=args.selection_copy_with_source_only,
                            ocr_find_invalidation_only=args.ocr_find_invalidation_only,
@@ -2293,7 +2294,6 @@ def main():
                            direct_selection_note_only=args.direct_selection_note_only,
                            vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 
-                           reader_bookmark_controls_only=args.reader_bookmark_controls_only,
 
 if __name__ == "__main__":
     if not os.environ.get("SEAREADER_SCRATCH"):

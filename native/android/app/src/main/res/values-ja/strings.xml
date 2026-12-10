@@ -398,13 +398,13 @@
     <string name="annotation_bookmarks">しおり</string>
     <string name="annotation_highlights">ハイライト</string>
     <string name="annotation_add_bookmark">しおりを追加</string>
+    <string name="annotation_remove_bookmark">しおりを削除</string>
+    <string name="annotation_bookmark_added">しおりを追加しました</string>
+    <string name="annotation_bookmark_removed">しおりを削除しました</string>
     <string name="annotation_page_note">ページメモ</string>
     <string name="annotation_record_position">現在の位置を記録</string>
     <string name="annotation_search">抜粋やメモを検索</string>
     <string name="annotation_type">注釈の種類</string>
-    <string name="annotation_remove_bookmark">しおりを削除</string>
-    <string name="annotation_bookmark_added">しおりを追加しました</string>
-    <string name="annotation_bookmark_removed">しおりを削除しました</string>
     <string name="annotation_no_matches">一致する注釈はありません</string>
     <string name="annotation_jump">原文へ移動</string>
     <string name="annotation_edit_note">メモを編集</string>

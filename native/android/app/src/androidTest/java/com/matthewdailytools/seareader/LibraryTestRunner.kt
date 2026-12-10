@@ -4051,7 +4051,6 @@ class LibraryTestRunner : Instrumentation() {
         return "PASS: exact citation and plain Copy from native TXT, horizontal EPUB, vertical EPUB and PDF selections without saving marks or moving the reader"
     }
 
-    private fun verifyReaderFindContinuity(): String {
     private fun verifyReaderBookmarkControls(): String {
         verifyBookmarkMigration()
         val source = "Keyboard bookmark opening ${UUID.randomUUID()}.\n\n" +
@@ -4178,6 +4177,7 @@ class LibraryTestRunner : Instrumentation() {
         waitForIdleSync()
     }
 
+    private fun verifyReaderFindContinuity(): String {
         val name = "Find Continuity QA"
         val otherName = "Find Continuity Other"
         val opening = "The original reading position."
@@ -5276,8 +5276,8 @@ class LibraryTestRunner : Instrumentation() {
             android.database.sqlite.SQLiteDatabase.openDatabase(targetContext.getDatabasePath(name).path, null,
                 android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
                 restoreLegacyTextHighlightStyles(db)
-                db.version = 28
                 restoreLegacyPageMarkBookmarks(db)
+                db.version = 28
             }
             Library(targetContext, name, folder).use { library ->
                 check(library.readableDatabase.version == 30 && library.highlightEntries(id) == original &&
@@ -7875,6 +7875,10 @@ class LibraryTestRunner : Instrumentation() {
         restoreLegacyTable(db, "epub_highlight_segments", style)
     }
 
+    private fun restoreLegacyPageMarkBookmarks(db: android.database.sqlite.SQLiteDatabase) {
+        restoreLegacyTable(db, "page_marks", mapOf("bookmarked" to "bookmarked INTEGER NOT NULL DEFAULT 1"))
+    }
+
     private fun verifyPdfHighlightPersistence(folder: File) {
         val name = "pdf-highlight-${UUID.randomUUID()}.db"
         val scratch = File(folder, name)
@@ -7908,6 +7912,7 @@ class LibraryTestRunner : Instrumentation() {
                 restoreLegacyTable(db, "text_highlights", mapOf("note" to "note TEXT NOT NULL DEFAULT ''"))
                 restoreLegacyTable(db, "epub_highlight_segments", mapOf("note" to "note TEXT NOT NULL DEFAULT ''"))
                 restoreLegacyTable(db, "reread_rounds", mapOf("previous_viewport" to "previous_viewport TEXT"))
+                restoreLegacyPageMarkBookmarks(db)
                 db.version = 16
             }
             Library(targetContext, name, scratch).use { library ->
@@ -7960,10 +7965,6 @@ class LibraryTestRunner : Instrumentation() {
         val fixture = if (pdfExchangeSource != null) retainedPdf.readBytes() else File(folder, "pdf-search.pdf").readBytes()
         try {
             val exported = Library(targetContext, sourceName, File(folder, sourceName)).use { library ->
-    private fun restoreLegacyPageMarkBookmarks(db: android.database.sqlite.SQLiteDatabase) {
-        restoreLegacyTable(db, "page_marks", mapOf("bookmarked" to "bookmarked INTEGER NOT NULL DEFAULT 1"))
-    }
-
                 val book = library.importBook("pdf-search.pdf", fixture.inputStream())
                 val snapshot = JSONObject(ReadingExchange.export(library).bytes.toString(Charsets.UTF_8))
                 val rows = snapshot.getJSONArray("annotations")
@@ -7997,7 +7998,6 @@ class LibraryTestRunner : Instrumentation() {
             }
             if (keepExchangeFixture) {
                 retainedPdf.writeBytes(fixture)
-                restoreLegacyPageMarkBookmarks(db)
                 File(targetContext.cacheDir, "pdf-highlight-android-export.json").writeBytes(exported.bytes)
             }
             val packages = if (verifyPdfExchangeStyles) {
@@ -8280,6 +8280,7 @@ class LibraryTestRunner : Instrumentation() {
                 "reading_layout_override" to "reading_layout_override TEXT"
             ))
             restoreLegacyTextHighlightStyles(db)
+            restoreLegacyPageMarkBookmarks(db)
             db.version = 22
         }
         val newId = Library(targetContext, name, directory).use { store ->
@@ -8365,7 +8366,6 @@ class LibraryTestRunner : Instrumentation() {
             NativeDocument.open(library.file(book)).use { document ->
                 check(document.pageCount == 2)
                 check(document.text(0)?.contains("The Lighthouse") == true)
-            restoreLegacyPageMarkBookmarks(db)
                 check(document.text(1)?.contains("The Tide Ledger") == true)
                 check(document.sectionAt(0)?.title?.contains("The Lighthouse") == true)
                 check(document.sectionAt(1)?.title?.contains("The Tide Ledger") == true)
@@ -10197,6 +10197,7 @@ class LibraryTestRunner : Instrumentation() {
                     "reading_layout_override" to "reading_layout_override TEXT"
                 ))
                 restoreLegacyTextHighlightStyles(db)
+                restoreLegacyPageMarkBookmarks(db)
                 db.version = 24
             }
             Library(targetContext, name, scratch).use { library ->
@@ -10250,6 +10251,7 @@ class LibraryTestRunner : Instrumentation() {
                     "reading_layout_override" to "reading_layout_override TEXT"
                 ))
                 restoreLegacyTable(db, "reread_rounds", mapOf("previous_viewport" to "previous_viewport TEXT"))
+                restoreLegacyPageMarkBookmarks(db)
                 db.version = 14
             }
             Library(targetContext, name, scratch).use { library ->
@@ -10282,7 +10284,6 @@ class LibraryTestRunner : Instrumentation() {
         check(ReaderLayout.CONTINUOUS.turn(3, 5, forward = true) == 4)
 
         val viewport = FixedReaderViewport(2f, mapOf(2 to android.graphics.PointF(.25f, .75f)), .5f)
-                restoreLegacyPageMarkBookmarks(db)
         val bounds = listOf(android.graphics.RectF(.125f, .25f, .5f, .625f))
         val origin = ReaderOrigin(2, 17, AndroidPdfSearch.Hit(2, bounds, "match", 1), viewport, .5f,
             continuousOffset = 164, continuousWidth = 720, continuousTypography = "serif|21",
@@ -10336,7 +10337,6 @@ class LibraryTestRunner : Instrumentation() {
         check(horizontalPageTurn(200f, 10f, 55f, rightToLeft = false) == false)
         check(horizontalPageTurn(-200f, 10f, 55f, rightToLeft = true) == false)
         check(horizontalPageTurn(200f, 10f, 55f, rightToLeft = true) == true)
-                restoreLegacyPageMarkBookmarks(db)
         check(horizontalPageTurn(200f, 150f, 55f, rightToLeft = false) == null)
         check(horizontalPageTurn(45f, 0f, 55f, rightToLeft = false) == null)
     }

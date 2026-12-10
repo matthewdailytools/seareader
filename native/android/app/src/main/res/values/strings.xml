@@ -404,13 +404,13 @@
     <string name="annotation_bookmarks">书签</string>
     <string name="annotation_highlights">高亮</string>
     <string name="annotation_add_bookmark">添加书签</string>
+    <string name="annotation_remove_bookmark">移除书签</string>
+    <string name="annotation_bookmark_added">已添加书签</string>
+    <string name="annotation_bookmark_removed">已移除书签</string>
     <string name="annotation_page_note">页笔记</string>
     <string name="annotation_record_position">记录当前位置</string>
     <string name="annotation_search">搜索摘录或笔记</string>
     <string name="annotation_type">标注类型</string>
-    <string name="annotation_remove_bookmark">移除书签</string>
-    <string name="annotation_bookmark_added">已添加书签</string>
-    <string name="annotation_bookmark_removed">已移除书签</string>
     <string name="annotation_no_matches">没有匹配的标注</string>
     <string name="annotation_jump">跳转</string>
     <string name="annotation_edit_note">编辑笔记</string>

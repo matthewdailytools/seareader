@@ -931,8 +931,6 @@ class MainActivity : Activity() {
     }
 
     override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_F && event.hasModifiers(KeyEvent.META_CTRL_ON) &&
-            document != null && currentFocus !is EditText) {
         if (keyCode == KeyEvent.KEYCODE_D && current != null && document != null && hasWindowFocus() &&
             currentFocus !is EditText) {
             val toggle = event.hasModifiers(KeyEvent.META_CTRL_ON)
@@ -944,6 +942,8 @@ class MainActivity : Activity() {
                 return true
             }
         }
+        if (keyCode == KeyEvent.KEYCODE_F && event.hasModifiers(KeyEvent.META_CTRL_ON) &&
+            document != null && currentFocus !is EditText) {
             if (event.repeatCount == 0) findText()
             return true
         }
@@ -3250,6 +3250,12 @@ class MainActivity : Activity() {
         var restart = false
         var restore = false
         val actions = mutableListOf<Pair<Int, () -> Unit>>()
+        readerBookmarkLocation()?.let { location ->
+            val marked = library.bookmarkAt(book.id, location.page, location.offset, location.pageStart)
+            actions += (if (marked) R.string.annotation_remove_bookmark else R.string.annotation_add_bookmark) to {
+                toggleReaderBookmark()
+            }
+        }
         actions += (if (book.favorite) R.string.favorite_remove else R.string.favorite_add) to {
             library.setFavorite(book.id, !book.favorite)
         }
@@ -3266,12 +3272,6 @@ class MainActivity : Activity() {
                 actions += (if (book.isWantToRead) R.string.remove_want_to_read else R.string.add_want_to_read) to {
                     library.setWantToRead(book.id, !book.isWantToRead)
                 }
-        readerBookmarkLocation()?.let { location ->
-            val marked = library.bookmarkAt(book.id, location.page, location.offset, location.pageStart)
-            actions += (if (marked) R.string.annotation_remove_bookmark else R.string.annotation_add_bookmark) to {
-                toggleReaderBookmark()
-            }
-        }
                 actions += R.string.mark_book_finished to { library.markFinished(book.id) }
             }
         }
@@ -6873,6 +6873,7 @@ class MainActivity : Activity() {
             contentDescription = getString(R.string.annotation_type)
             val layout = if (largeText) android.R.layout.simple_list_item_1 else android.R.layout.simple_spinner_dropdown_item
             adapter = ArrayAdapter(this@MainActivity, layout, types.map { getString(it) })
+            setSelection(types.indexOf(initialType).coerceAtLeast(0))
         }
         val empty = label(getString(R.string.annotation_no_matches), 15).apply { visibility = View.GONE }
         val items = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1)
@@ -6949,7 +6950,6 @@ class MainActivity : Activity() {
                             2 -> if (bookmarkList) library.removeBookmark(book.id, mark)
                                 else library.deleteMark(book.id, mark.page, mark.slot)
                             3 -> shareAnnotation(book, AnnotationExcerpt(mark.page, mark.sourceOffset ?: 0, note = mark.note))
-            setSelection(types.indexOf(initialType).coerceAtLeast(0))
                         }
                     }.setNegativeButton(getString(R.string.close), null).show()
             } else if (index <= marks.size + highlights.size) {
@@ -6989,6 +6989,13 @@ class MainActivity : Activity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = refreshRows()
         }
         refreshRows()
+        dialog.setOnKeyListener { _, keyCode, event ->
+            val close = keyCode == KeyEvent.KEYCODE_ESCAPE && event.hasNoModifiers() ||
+                initialType == R.string.annotation_bookmarks && keyCode == KeyEvent.KEYCODE_D &&
+                event.hasModifiers(KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
+            if (close && event.action == KeyEvent.ACTION_UP && !event.isCanceled) dialog.dismiss()
+            close
+        }
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
     }
@@ -7061,13 +7068,6 @@ class MainActivity : Activity() {
             .setView(ScrollView(this).apply { addView(form) })
             .setNegativeButton(getString(R.string.cancel), null)
             .setPositiveButton(R.string.save, null)
-        dialog.setOnKeyListener { _, keyCode, event ->
-            val close = keyCode == KeyEvent.KEYCODE_ESCAPE && event.hasNoModifiers() ||
-                initialType == R.string.annotation_bookmarks && keyCode == KeyEvent.KEYCODE_D &&
-                event.hasModifiers(KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
-            if (close && event.action == KeyEvent.ACTION_UP && !event.isCanceled) dialog.dismiss()
-            close
-        }
             .show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val index = styleField.selectedItemPosition - if (entry.noteOnly) 1 else 0
@@ -7328,6 +7328,27 @@ class MainActivity : Activity() {
         }
     }
 
+    private data class ReaderBookmarkLocation(val page: Int, val offset: Int?, val pageStart: Int?)
+
+    private fun readerBookmarkLocation(): ReaderBookmarkLocation? {
+        val doc = document ?: return null
+        if (page !in 0 until doc.pageCount) return null
+        return ReaderBookmarkLocation(page, currentBookmarkOffset(), if (doc is Epub) 0 else doc.sourceOffset(page))
+    }
+
+    private fun toggleReaderBookmark() {
+        val book = current ?: return
+        val location = readerBookmarkLocation() ?: return
+        try {
+            val active = library.toggleBookmark(book.id, location.page, location.offset, location.pageStart)
+            android.widget.Toast.makeText(this,
+                if (active) R.string.annotation_bookmark_added else R.string.annotation_bookmark_removed,
+                android.widget.Toast.LENGTH_SHORT).show()
+        } catch (_: android.database.sqlite.SQLiteException) {
+            alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
+        }
+    }
+
     private fun currentBookmarkOffset(): Int? {
         val doc = document ?: return null
         val pageStart = doc.sourceOffset(page)
@@ -7401,27 +7422,6 @@ class MainActivity : Activity() {
         }
         val download = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
             setText(R.string.translation_download)
-    private data class ReaderBookmarkLocation(val page: Int, val offset: Int?, val pageStart: Int?)
-
-    private fun readerBookmarkLocation(): ReaderBookmarkLocation? {
-        val doc = document ?: return null
-        if (page !in 0 until doc.pageCount) return null
-        return ReaderBookmarkLocation(page, currentBookmarkOffset(), if (doc is Epub) 0 else doc.sourceOffset(page))
-    }
-
-    private fun toggleReaderBookmark() {
-        val book = current ?: return
-        val location = readerBookmarkLocation() ?: return
-        try {
-            val active = library.toggleBookmark(book.id, location.page, location.offset, location.pageStart)
-            android.widget.Toast.makeText(this,
-                if (active) R.string.annotation_bookmark_added else R.string.annotation_bookmark_removed,
-                android.widget.Toast.LENGTH_SHORT).show()
-        } catch (_: android.database.sqlite.SQLiteException) {
-            alert(getString(R.string.annotations), getString(R.string.annotation_save_failed))
-        }
-    }
-
             minimumHeight = dp(48)
         }
         val status = label(getString(R.string.translation_prompt), 14).apply {
