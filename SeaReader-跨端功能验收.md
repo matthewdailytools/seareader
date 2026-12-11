@@ -5251,3 +5251,7 @@ Android 15 Pixel 6 隔离模拟器安装当前 Release APK `eee8e6bebac2…`。T
 ### SYS-01 iPadOS 26.4 当前候选的键盘查找复验（2026-12-12）
 
 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release 可执行文件 `bf10e71f8851596c74d43cf82649ebdc7f7e8a01404bdf8d52c0ec9faff527ba`。用系统文件导入英文 EPUB，书库原件 SHA-256 一致。中文界面按 Command-F 打开查找，关闭后页码保持。用原生页脚按钮向前、向后翻页并回到原页，再按 Command-F 仍能打开查找。专项退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --hardware-keyboard-only`。全键盘控制的焦点往返见[独立实测](#ipad-reading-tools-full-keyboard-escape)。
+
+### LIB-03／LIB-04 Apple 当前候选的书库与重读回归（2026-12-12）
+
+当前 Apple 生产源码在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器运行 Release `MobileLibraryTests`，两端均 **52 通过、1 跳过、零失败**。其中首页续读模型核对最多三本、过滤隐藏、读完与缺少原书的未读候选，以及没有可推荐书时的空态。入库模型覆盖满 24 小时取消置前与标签，重读模型覆盖重启续读、取消后还原旧位置和完成次数仅记一次。可选的 KindleGen 外部样本未提供。复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileLibraryTests` 指定模拟器。
