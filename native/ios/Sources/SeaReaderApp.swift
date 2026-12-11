@@ -1999,6 +1999,7 @@ struct MobileReader: View {
     @State private var activeTextMatch: MobileTextSearchMatch?
     @State private var findContinuation: FindRequest?
     @State private var findHistory: [FindRequest] = []
+    @State private var selectedGlossaryTerm = ""
     @State private var findSelection: FindSelection?
     @State private var ocrFindRevision = 0
     @State private var pageDraft = ""
@@ -2037,7 +2038,7 @@ struct MobileReader: View {
     }
 
     private enum Panel: String, Identifiable {
-        case contents = "目录", progress = "阅读进度", text = "排版", find = "查找", marks = "标注", ocr = "OCR", translate = "翻译", zoom = "页面缩放", footnote = "脚注", annotationStyle = "标注样式", glossary = "术语表"
+        case contents = "目录", progress = "阅读进度", text = "排版", find = "查找", marks = "标注", ocr = "OCR", translate = "翻译", zoom = "页面缩放", footnote = "脚注", annotationStyle = "标注样式", glossary = "术语表", definition = "术语释义"
         case selectionNote = "添加选区笔记"
         var id: String { rawValue }
     }
@@ -3523,6 +3524,13 @@ struct MobileReader: View {
         let value = sheet.panel
         return NavigationStack {
             switch value {
+            case .definition:
+                if let document {
+                    MobileGlossary(entries: document.glossary, initialQuery: selectedGlossaryTerm, locate: locateGlossaryTerm)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("关闭") { panel = nil } }
+                        }
+                }
             case .glossary:
                 if let document {
                     MobileGlossary(entries: document.glossary, locate: locateGlossaryTerm)
@@ -4139,7 +4147,7 @@ struct MobileReader: View {
                 restoreFindViewport(in: list, panel: value)
             }
         }
-        .presentationDetents(value == .text || value == .marks || value == .glossary ||
+        .presentationDetents(value == .text || value == .marks || value == .glossary || value == .definition ||
                              (dynamicType.isAccessibilitySize && [.contents, .find, .ocr, .translate, .progress, .footnote].contains(value))
                              ? [.large] : [.medium, .large])
         .interactiveDismissDisabled(requestedEncoding != nil)
@@ -4698,7 +4706,7 @@ struct MobileReader: View {
             }, onHighlight: item.book == nil ? nil : { openSelection($0, editor: .annotationStyle) },
             onAddNote: item.book == nil ? nil : { openSelection($0, editor: .selectionNote) },
             canAddNote: { selectionBounds($0) != nil },
-            onFindSelection: findSelectedText,
+            onFindSelection: findSelectedText, onGlossarySelection: glossarySelection(for: document),
             onCopySelectionWithSource: { quote, range in
                 guard let anchor = (range.location..<NSMaxRange(range)).lazy
                     .compactMap({ content.anchor(at: $0) }).first(where: { _ in true }) else { return }
@@ -4868,7 +4876,7 @@ struct MobileReader: View {
                                                openTextSelectionEditor(page: entry, range: range, text: text, editor: .annotationStyle)
                                            }, onAddNote: item.book == nil ? nil : { range in
                                                openTextSelectionEditor(page: entry, range: range, text: text, editor: .selectionNote)
-                                           }, onFindSelection: findSelectedText, onCopySelectionWithSource: { quote, range in
+                                           }, onFindSelection: findSelectedText, onGlossarySelection: glossarySelection(for: document), onCopySelectionWithSource: { quote, range in
                                                copyReflowableSelectionWithSource(quote, chapter: entry.chapter,
                                                    offset: entry.range.location + range.location, document: document)
                                            }, onTranslate: translateSelection)
@@ -4943,6 +4951,7 @@ struct MobileReader: View {
                                     }, onAddNote: canAddNote ? { range in
                                         openTextSelectionEditor(page: entry, range: range, text: text, editor: .selectionNote)
                                     } : nil, onFindSelection: hasSelectionActions ? findSelectedText : nil,
+                                    onGlossarySelection: hasSelectionActions ? glossarySelection(for: document) : nil,
                                     onCopySelectionWithSource: hasSelectionActions ? { quote, range in
                                         copyReflowableSelectionWithSource(quote, chapter: entry.chapter,
                                             offset: entry.range.location + range.location, document: document)
@@ -4954,6 +4963,15 @@ struct MobileReader: View {
                                     paragraphDirections: paragraphs?.relativeSpans(in: range) ?? [],
                                     allowsSelection: !thumbnail, night: palette == .night)
             .frame(height: measured != nil && range.length == 0 ? 0 : nil)
+    }
+
+    private func glossarySelection(for document: ReaderDocument) -> ((String) -> Void)? {
+        guard !document.glossary.isEmpty else { return nil }
+        return { selected in
+            pendingReaderTap?.cancel()
+            selectedGlossaryTerm = selected.trimmingCharacters(in: .whitespacesAndNewlines)
+            panel = .definition
+        }
     }
 
     private func findSelectedText(_ selected: String) {

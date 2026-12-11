@@ -5108,3 +5108,9 @@ Android 15 Pixel 6 的旧 Release APK `042ffff8…` 从正文链接、本页链�
 **同一安装的联合复验。** 当前发布 APK `bc03db66881133ab613c468e474df0ae50e2b200b279dfcdd84be8b7e6605004` 实际安装到一台 Android 15 Pixel 6 模拟器（arm64，4 KB）。连续执行 `--fixed-epub-fragments-only` 和 `--cloud-account-switch-only` 对应的原生用例，两个阶段均通过。四个单页入口在 230% 缩放显示同一个原稿目标，原位返回及关闭阅读器后重开保留对应视口。连续滚动下的印刷页标签和返回也通过。同步阶段使用隔离模拟传输，核对固定物理页上行、同页与跨页处理、SQLite 重开，以及流式 EPUB、旧版本迁移和真实账号面板的冲突处理动作。测试签名 APK 的主机副本与设备读回 SHA-256 均为 `015eaa149d456f99d416aa909c46ff54998c73a02b2c2d6fae4e1e693245b95c`。整轮退出码为 0，临时构建和设备已清理。
 
 通用清理移除被替代的 Android 候选 `518940f98328-f7400749262e` 约 202 MiB。当前候选和回退候选 `042ffff86a3e-04d45e71eb12` 的 SHA-256 清单均通过，复查无符合清理条件的候选或废弃暂存。
+
+### RD-04 iOS 从选字打开 EPUB 书内术语释义（2026-12-12）
+
+对照 Windows 原生阅读器的选区术语释义入口，横排 EPUB 的系统选区菜单和竖排 EPUB 的选字工具在原书提供术语表时显示「术语释义」。打开后用选中文字筛选原书词条，保留关闭与前往原文操作。
+
+iPhone 16 Pro（iOS 18.1）Release 可执行文件 `7f6a6b53d8263dc37466bf5109c18f372149b4b0ba6ac165046bc01434e76c29` 原生长按横排 EPUB 的 Chapter，点选术语释义、核对作者编写的定义并关闭，页码保持不变。同期 TXT、横排 EPUB、竖排 EPUB、PDF 的选字查找与返回均通过。竖排释义入口及 iPad 的触控专项仍待实测。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --selection-find-only`。

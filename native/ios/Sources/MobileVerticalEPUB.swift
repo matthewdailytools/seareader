@@ -441,6 +441,7 @@ struct MobileVerticalEPUBLeaf: View {
     let onAddNote: ((NSRange) -> Void)?
     var canAddNote: (NSRange) -> Bool = { _ in true }
     let onFindSelection: (String) -> Void
+    var onGlossarySelection: ((String) -> Void)? = nil
     let onCopySelectionWithSource: (String, NSRange) -> Void
     let onTranslate: (String) -> Void
     @State private var selection: NSRange?
@@ -476,6 +477,13 @@ struct MobileVerticalEPUBLeaf: View {
                             self.selection = nil
                             clearSelectionRevision += 1
                             onFindSelection(selected)
+                        }
+                        if let onGlossarySelection {
+                            Button("术语释义", systemImage: "text.book.closed") {
+                                self.selection = nil
+                                clearSelectionRevision += 1
+                                onGlossarySelection(selected)
+                            }
                         }
                         Button("复制含出处", systemImage: "doc.on.doc") {
                             self.selection = nil

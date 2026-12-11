@@ -406,7 +406,13 @@ struct MobileGlossary: View {
     let locate: (ReaderGlossaryItem) -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var searchFocused: Bool
-    @State private var query = ""
+    @State private var query: String
+
+    init(entries: [ReaderGlossaryItem], initialQuery: String = "", locate: @escaping (ReaderGlossaryItem) -> Void) {
+        self.entries = entries
+        self.locate = locate
+        _query = State(initialValue: initialQuery)
+    }
 
     var body: some View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)

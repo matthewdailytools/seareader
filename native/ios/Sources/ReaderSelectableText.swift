@@ -428,6 +428,7 @@ struct ReaderSelectableText: UIViewRepresentable {
     let onHighlight: ((NSRange) -> Void)?
     var onAddNote: ((NSRange) -> Void)? = nil
     var onFindSelection: ((String) -> Void)? = nil
+    var onGlossarySelection: ((String) -> Void)? = nil
     var onCopySelectionWithSource: ((String, NSRange) -> Void)? = nil
     let onTranslate: (String) -> Void
     var onUpdateView: ((UITextView) -> Void)? = nil
@@ -465,6 +466,7 @@ struct ReaderSelectableText: UIViewRepresentable {
         context.coordinator.onHighlight = onHighlight
         context.coordinator.onAddNote = onAddNote
         context.coordinator.onFindSelection = onFindSelection
+        context.coordinator.onGlossarySelection = onGlossarySelection
         context.coordinator.onCopySelectionWithSource = onCopySelectionWithSource
         context.coordinator.onTranslate = onTranslate
         context.coordinator.onLink = onLink
@@ -548,6 +550,7 @@ struct ReaderSelectableText: UIViewRepresentable {
         var onHighlight: ((NSRange) -> Void)?
         var onAddNote: ((NSRange) -> Void)?
         var onFindSelection: ((String) -> Void)?
+        var onGlossarySelection: ((String) -> Void)?
         var onCopySelectionWithSource: ((String, NSRange) -> Void)?
         var onTranslate: ((String) -> Void)?
         var onLink: ((MobileInlineLink.Destination) -> Void)?
@@ -650,11 +653,18 @@ struct ReaderSelectableText: UIViewRepresentable {
                             onFindSelection(selected)
                         }, at: primaryActions)
                     }
+
+                    if let onGlossarySelection {
+                        actions.insert(UIAction(title: String(localized: "术语释义"), image: UIImage(systemName: "text.book.closed")) { _ in
+                            textView.selectedRange = NSRange(location: range.location, length: 0)
+                            onGlossarySelection(selected)
+                        }, at: primaryActions)
+                    }
                     if let onCopySelectionWithSource {
                         actions.insert(UIAction(title: String(localized: "复制含出处"), image: UIImage(systemName: "doc.on.doc")) { _ in
                             textView.selectedRange = NSRange(location: range.location, length: 0)
                             onCopySelectionWithSource(selected, range)
-                        }, at: primaryActions + (onFindSelection == nil ? 0 : 1))
+                        }, at: primaryActions + (onFindSelection == nil ? 0 : 1) + (onGlossarySelection == nil ? 0 : 1))
                     }
                 }
                 if let onTranslate {

@@ -46,7 +46,9 @@ final class ReaderSelectionFindTests: XCTestCase {
     func testVerticalEPUBSelectionFindAndReturn() throws { try verify(.vertical) }
     func testPDFSelectionFindAndReturn() throws { try verify(.pdf) }
 
-    private func verify(_ sample: Sample) throws {
+    func testHorizontalEPUBSelectionGlossary() throws { try verify(.epub, glossary: true) }
+
+    private func verify(_ sample: Sample, glossary: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO",
@@ -86,7 +88,7 @@ final class ReaderSelectionFindTests: XCTestCase {
         } else {
             actions = app.menuItems
         }
-        let findSelection = actions["Find Selected Text"].firstMatch
+        let findSelection = actions[glossary ? "Glossary Definition" : "Find Selected Text"].firstMatch
         let originalSelection = actions[horizontal ? "Add Selection Note" : "Translate"].firstMatch
         var sawSelection = false
         if horizontal {
@@ -133,7 +135,16 @@ final class ReaderSelectionFindTests: XCTestCase {
                       "\(sample.rawValue) did not expose its existing native selection actions. \(app.debugDescription)")
         XCTAssertTrue(findSelection.waitForExistence(timeout: 6),
                       "\(sample.rawValue) native selection is missing Find Selected Text. \(app.debugDescription)")
+        let origin = progress.value as? String
         tap(findSelection)
+        if glossary {
+            XCTAssertTrue(app.staticTexts["An authored division of the book."].waitForExistence(timeout: 10),
+                          app.debugDescription)
+            tap(app.buttons["Close"].firstMatch)
+            XCTAssertTrue(body(sample.opening).waitForExistence(timeout: 10))
+            XCTAssertEqual(progress.value as? String, origin)
+            return
+        }
         let bar = app.navigationBars["Find"].firstMatch
         let field = app.textFields["Keyword or page number"].firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 10), app.debugDescription)

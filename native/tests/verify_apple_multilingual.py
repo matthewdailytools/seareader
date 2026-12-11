@@ -260,7 +260,14 @@ def selection_find_fixtures(samples):
     text.write_text("2\n\nStarting harbor signal.\n\n"
                     + ("A light marks the shallow channel at daybreak.\n\n" * 70)
                     + "Bell 2 at the final dock.\n", encoding="utf-8")
-    horizontal = Path(shutil.copy2(samples / "en.epub", directory / "en.epub"))
+    horizontal = directory / "en.epub"
+    with ZipFile(samples / "en.epub") as original:
+        entries = {name: original.read(name) for name in original.namelist()}
+    chapter = "EPUB/chapter-2.xhtml"
+    entries[chapter] = entries[chapter].replace(
+        b"</body>", b'<section role="doc-glossary"><dl><dt>Chapter</dt>'
+        b'<dd>An authored division of the book.</dd></dl></section></body>')
+    horizontal.write_bytes(archive(list(entries.items()), first_stored=True))
     vertical = directory / "find-selection-vertical.epub"
     sample = replace(next(sample for sample in SAMPLES if sample.name == "ja-vertical"),
                      name=vertical.stem, title="Selection Find Vertical")
