@@ -5373,3 +5373,7 @@ iPhone 16 Pro 的当前 Release 通过独立发送应用打开系统分享面板
 ### RD-04 Android 当前候选的译文和离线缓存（2026-12-12）
 
 Android 15 Pixel 6 隔离模拟器实际安装 Release APK `eee8e6bebac2…`。未下载模型时提示需要模型。联网下载后，英译中产生汉字译文，英译日和日译英通过目标词核对。关闭 Wi-Fi 与移动数据并确认没有活动默认网络，结束进程后再次运行，三种翻译方向均使用缓存通过。五个仪器阶段均通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --translation-only --apk <当前 APK>`，退出码为 0。
+
+### RD-04 iPadOS 26.4 固定版 XHTML 与 SVG 的选字操作（2026-12-12）
+
+iPad Pro 11 英寸 M4 的 26.4 隔离模拟器使用当前生产源码的 Release `d265503d0982c7cc60ed749c37c71021416a1f93441f1bcf0d82c5a394aca2c3`。两份原稿经系统「文件」导入且 SHA-256 一致。固定版 XHTML 和独立 SVG 的原生选区菜单均通过带出处复制与翻译原文交接，校验关闭后回到原稿，另核对同一查找结果重选、高亮、返回与放大。SVG 原书链接和 XHTML 隐藏命中分别通过。两项原生 XCTest 的十四个阶段均通过。此处覆盖选字到翻译面板，实体设备上的模型和实际译文仍待验收。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --fixed-epub-selection-only`，退出码为 0。
