@@ -1085,8 +1085,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "fixed-epub-selection":
         completed = re.findall(r"^APPLE_MULTILINGUAL_FIXED_SELECTION_PASS (\S+) (\S+)$", output, re.MULTILINE)
         expected = [(format, phase) for format in ("svg", "xhtml") for phase in (
-            "copy", "same-result-reselect", "search-occurrences", "temporary-and-return", "zoomed")]
-        if sorted(completed) != sorted([*expected, ("xhtml", "hidden-hit")]):
+            "copy", "translate", "same-result-reselect", "search-occurrences", "temporary-and-return", "zoomed")]
+        if sorted(completed) != sorted([*expected, ("xhtml", "hidden-hit"), ("svg", "authored-link")]):
             raise RuntimeError(f"{label} did not verify fixed EPUB selection and individual search occurrences")
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         books = json.loads((shelf / "library.json").read_text())["books"]
@@ -1587,7 +1587,7 @@ def main():
         if args.mode == "fixed-epub-geometry-note":
             samples = [fixed_epub_geometry_fixture(work, ios, fixtures)]
         if args.mode == "fixed-epub-selection":
-            samples = fixed_epub_selection_fixtures(fixtures)
+            samples = fixed_epub_selection_fixtures(fixtures, preview_link=True)
         if args.mode == "fixed-epub-preview-search":
             _, svg = fixed_epub_selection_fixtures(fixtures, preview_link=True)
             samples = [svg]

@@ -91,14 +91,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档包含相邻搜索命中、下载预览的固定版 EPUB 搜索高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 均通过完整性检查。打包校验覆盖十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。[相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档包含固定版 EPUB 的选区翻译、相邻搜索命中、下载预览搜索高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配。打包校验覆盖十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。[选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 使用 `a4f508df` 的生产源码。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。APK 与相邻搜索实测的未签名输入逐字节一致。AAB 在 Android 15 的 16 KB 环境实际安装分包，两次运行合计通过全部十二份样书的冷启动续读。[相邻搜索实测](#android-reader-adjacent-find-matches) · [本轮 16 KB AAB 验收](#android-adjacent-find-16k-release)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `990c606e79fe8893fdec0b5d9bf389ea2f1120d8f747021952f2ce5b9eecf2c7` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `994a1b0708e374d9ffde4a6be049d810ee347cdd11316cbddbcf7c730439aed4` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `0d24f4a4794d3bd01d7f6bac2e99e58e64e1b7bdd8bece6e78eb6c392b4022d2` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `552d4902722a3fd8a13e85001c927972a3055142470f763b0427cc2e94285a00` |
 | Android 直接安装候选 | `release/android/6cd4d1fa60b2-9bb8842466d8/SeaReader-Android-unsigned.apk` | `6cd4d1fa60b2021abf36835585016c0f95e20b64929831331c98c5fc10e14ac9` |
 | Android 分发候选 | `release/android/6cd4d1fa60b2-9bb8842466d8/SeaReader-Android-unsigned.aab` | `9bb8842466d80d345e9be6011c32e3460157b9759fe1c90d737a0046b898959d` |
 
@@ -4955,3 +4955,11 @@ Android 15 Pixel 6 的 Release APK `518940f98328da7c30974e4506362ae21aa643780ae1
 ### Android WorkOS 会话与本机同步记录恢复（2026-12-11）
 
 旧版原生账户窗口在本机同步记录损坏时未给出存储错误。Android 15 Pixel 6 实际安装修订 Release APK `09fae477d666cca3ebde58c900fa652c308d059b0c5fcdceb0eaae9c2c174d45`，使用模拟传输和真实 Android Keystore。冷打开面板时显示本机存储错误，恢复记录可读后再次点登录，恢复同一设备并显示同步入口。已登录时同步记录再次损坏，界面显示相同错误并允许重试。整个恢复过程的损坏记录和加密凭据均保留原字节，没有发出新的 WorkOS 请求。离线退出也通过，先清除凭据再请求服务器撤销。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only`，临时构建和模拟器已清理。
+
+<a id="apple-fixed-epub-translation-selection"></a>
+
+### RD-04 iPhone 与 iPad 固定版 EPUB 选词进入翻译（2026-12-11）
+
+iPadOS 18.1 的旧版 Release `5778f746…` 能在固定 XHTML 和独立 SVG 原稿第 2 页长按选中并复制 `HarborArchive`，选区菜单没有翻译入口。修订版从原生选区菜单打开已有的翻译面板，逐字核对输入为 `HarborArchive`，关闭后仍在原书第 2 页。带出处复制、原稿链接、同页多处查找、缩放平移后的回跳及暂时标记清除也通过。原书字节与入库前一致。
+
+同一个 Release 模拟器可执行文件 `686c5e0a1c218f897a8449669fb3f36a1d9539344051ab45fac30c7ca73099b5` 在 iPad Pro 11 英寸 M4（iPadOS 18.1）和 iPhone 16 Pro（iOS 26.4）各通过 **2／2** 项原生 XCTest、**14／14** 个阶段标记。iPhone 首轮原生滑杆为 247%，超过旧测试的 245% 上限。扩大测试容差后，同一可执行文件通过，像素、原文位置及交互中倍率保持的断言继续生效。本轮验收覆盖原文交接，系统翻译模型下载、译文与断网使用仍待实测。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --fixed-epub-selection-only`，分别追加 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 和 `--device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。模拟器、样书、构建和日志已清理。

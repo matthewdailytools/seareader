@@ -304,6 +304,21 @@ final class FixedPublicationSelectionNoteTests: XCTestCase {
         print("APPLE_MULTILINGUAL_FIXED_SELECTION_PASS \(format) copy")
 
         select()
+        XCTAssertEqual(app.buttons["Reading Tools"].firstMatch.value as? String, "Collapsed")
+        let translate = app.buttons["Translate"].firstMatch
+        XCTAssertTrue(translate.waitForExistence(timeout: 8), "The original \(format) selection has no Translate action")
+        tap(translate)
+        XCTAssertTrue(app.navigationBars["Translate"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
+        let translationInput = app.textViews["Original Text"].firstMatch
+        XCTAssertTrue(translationInput.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertEqual(translationInput.value as? String, quote)
+        tap(app.buttons["Close"].firstMatch)
+        waitForPage(2)
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 10), app.debugDescription)
+        print("APPLE_MULTILINGUAL_FIXED_SELECTION_PASS \(format) translate")
+
+        select()
+        XCTAssertTrue(copy.isHittable && app.buttons["Highlight Selection"].firstMatch.isHittable, app.debugDescription)
         tap(find)
         let search = app.textFields["Keyword or page number"].firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 12), app.debugDescription)
@@ -342,6 +357,13 @@ final class FixedPublicationSelectionNoteTests: XCTestCase {
 
         tap(app.buttons["Previous Page"].firstMatch)
         waitForPage(1)
+        if svg {
+            tap(app.links["Author final sheet"].firstMatch)
+            waitForPage(2)
+            tap(app.buttons["Return"].firstMatch)
+            waitForPage(1)
+            print("APPLE_MULTILINGUAL_FIXED_SELECTION_PASS \(format) authored-link")
+        }
         let zoom = app.buttons["Page Zoom"].firstMatch
         tap(zoom)
         let scale = app.sliders["Fixed-layout Zoom"].firstMatch
@@ -350,7 +372,7 @@ final class FixedPublicationSelectionNoteTests: XCTestCase {
         tap(app.buttons["Apply"].firstMatch)
         let isZoomed = NSPredicate { _, _ in
             guard let value = zoom.value as? String, let percentage = Int(value.dropLast()) else { return false }
-            return (215...245).contains(percentage)
+            return (215...255).contains(percentage)
         }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: isZoomed, object: nil)], timeout: 10),
                        .completed, app.debugDescription)

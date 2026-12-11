@@ -2434,6 +2434,10 @@ struct MobileReader: View {
                                     clearFixedPublicationSelection()
                                     findSelectedText(selection.quote)
                                 }
+                                Button("翻译", systemImage: "character.bubble") {
+                                    clearFixedPublicationSelection()
+                                    translateSelection(selection.quote)
+                                }
                                 if item.book != nil {
                                     Button("高亮所选文字", systemImage: "highlighter") {
                                         clearFixedPublicationSelection()
