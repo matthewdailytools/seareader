@@ -91,10 +91,12 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-svg-vertical-decoration) · [Android 构建与校验](#android-fixed-svg-vertical-decoration) · [Android 16 KB 运行验收](#android-current-fixed-svg-16kb-cold)
 
+当前 Apple 归档以 `e48f727b` 的生产源码重建，包含原生设备管理及大字号阅读页脚修订。打包校验通过十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。IPA 和应用 ZIP 均通过完整性检查。[设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer)
+
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `09867228587f70b88a58902a73f75ebe14457f7151f7d5053e6aa42a3fc8db3c` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `5c760a12a9a89949ce11bbf47740970f157d55e73bab6b2a99bd028b5f1360b8` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `294c4c012e4716da10f76866d43cbb30b2fbb49ef5f22d39c65ce514650f6b25` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `d63b27d9dedfaf844ef741cabd8ec6a7e58b4d72c2fa3fbf432f0b2a7e5300a4` |
 | Android 直接安装候选 | `release/android/3bebe60f17f7-8cf2ab22c0bc/SeaReader-Android-unsigned.apk` | `3bebe60f17f70eedf3a23a12eb8087fa34cc2616f13516e743b2f7d94806ff6e` |
 | Android 分发候选 | `release/android/3bebe60f17f7-8cf2ab22c0bc/SeaReader-Android-unsigned.aab` | `8cf2ab22c0bc3f464e2b72352297087c172c9f8e9320272d2f7fffb0495a66ec` |
 
@@ -1111,6 +1113,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 **VIS-01a／SYS-01 iPadOS 26.4 最大辅助字号窄窗。** iPad Pro 11 英寸（M5）模拟器从首页点按续读卡打开 PDF。修复前点按卡片中央留白没有反应，修复后整个卡片矩形响应点按。用修复后的隔离构建从第 2 页开始，经系统手柄将阅读窗由 834 pt 缩至 375 pt，返回、阅读工具与阅读进度的触控区域均达到 44 pt 且互不重叠。实测打开并关闭查找与排版，再拖回 834 pt，页码保持第 2 页，最后点返回回到首页。1 项原生界面测试通过。通用 iOS Release 构建已更新未签名候选包。真机待验收。[最大字号窄窗](native/ios/验收/2026-12-06/iPad/largest-type-window-narrow.png) · [恢复全宽](native/ios/验收/2026-12-06/iPad/largest-type-window-restored.png)
 
 **VIS-02b／RD-02 移动端阅读进度。** 原生阅读器底部合并页码（双页显示范围）和可用章节，辅助功能描述保留完整页码与章节。进入进度面板可输入页码或选择章节，无可用章节时保留页码入口。iPhone 和 iPad 模拟器分别通过 24 项 XCTest；Android API 34 回归及界面实测覆盖章节显示、取消保留原页、按章节跳转、输入页码和返回原位。移动端真机读屏待验收。
+
+<a id="apple-compact-reader-footer"></a>
 
 **VIS-02b／RD-02 iPhone SE 大字号阅读页脚（2026-12-11）。** 在 iPhone SE 第三代 iOS 26.4（23E244、375 × 667 pt）隔离模拟器，以同一英文 EPUB `Harbor Reading Log`（SHA-256 `35619a367e55d71a8a74f36b0eb44a06380e3822491955003ed279c9919d67ba`）复现最大辅助字号下页脚只显示 `Original 12...`。修订让紧凑窗口的辅助字号页脚最多换三行。Release 可执行文件 `cbe3e128c1ca1e4df69a473f4bac222225bb556df9fc76d402bfe3bd7dd3e0e4` 实测最大字号和标准字号 **2／2** 通过。工具栏展开与收起的截图均读回完整原书页码 `Original 12` 和章节 `Chapter 1: Low Tide`，标准字号为单行。十二个阅读操作目标均有唯一辅助功能名称且触控区域至少 44 × 44 pt。下一页再返回、从目录选回原章及工具栏显隐均核对阅读位置。XCTest 自动审计仍报告可能裁切及字体缩放提示，正文支持阅读器内字号，数字页码设有字号上限。实体 VoiceOver 待验收。本轮模拟器、样书与临时报告已清理。
 
