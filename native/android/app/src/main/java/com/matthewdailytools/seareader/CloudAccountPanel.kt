@@ -1,0 +1,401 @@
+package com.matthewdailytools.seareader
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import kotlin.math.roundToInt
+
+internal class CloudAccountPanel(
+    private val activity: Activity,
+    private val library: Library,
+    private val libraryChanged: () -> Unit,
+) {
+    private val api = CloudApiClient()
+    private val sessionStore = CloudSessionStore(activity.applicationContext)
+    private val sync = CloudLibrarySync(activity.applicationContext, library, api)
+    private val worker = Executors.newSingleThreadExecutor()
+    private val handler = Handler(Looper.getMainLooper())
+    private val poll = Runnable { pollWorkOs() }
+    private var dialog: AlertDialog? = null
+    private var body: LinearLayout? = null
+    private var session: CloudSession? = null
+    private var flow: CloudWorkOsFlow? = null
+    private var task: Future<*>? = null
+    private var automation: CloudSyncResult? = null
+    private var foreground = true
+    private var busy = false
+    private var waitingForBrowser = false
+    private var generation = 0L
+    private var status = R.string.cloud_loading
+
+    fun show() {
+        if (dialog?.isShowing == true) return
+        status = R.string.cloud_loading
+        session = null
+        automation = null
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val padding = (24 * resources.displayMetrics.density).roundToInt()
+            setPadding(padding, padding / 2, padding, padding / 2)
+        }
+        body = content
+        val current = AlertDialog.Builder(activity)
+            .setTitle(R.string.cloud_sync)
+            .setView(ScrollView(activity).apply { addView(content) })
+            .setNegativeButton(R.string.close, null)
+            .create()
+        dialog = current
+        current.setOnDismissListener { if (dialog === current) dismissPanel() }
+        current.show()
+        runTask({ sessionStore.load() }) { saved ->
+            session = saved
+            status = 0
+            render()
+        }
+    }
+
+    fun resume() {
+        foreground = true
+        if (flow != null && waitingForBrowser) {
+            waitingForBrowser = false
+            schedulePoll(0)
+        }
+    }
+
+    fun pause() {
+        foreground = false
+        handler.removeCallbacks(poll)
+        if (flow != null) waitingForBrowser = true
+    }
+
+    fun close() {
+        dialog?.dismiss()
+        dismissPanel()
+        worker.shutdown()
+    }
+
+    private fun dismissPanel() {
+        cancelTask()
+        dialog = null
+        body = null
+        session = null
+        automation = null
+    }
+
+    private fun startWorkOs() {
+        status = R.string.cloud_opening_browser
+        val language = activity.resources.configuration.locales[0].language
+        val locale = when (language) {
+            "ja" -> "ja"
+            "zh" -> "zh-Hans"
+            else -> "en"
+        }
+        val name = cloudTextLimit(Build.MODEL.replace(Regex("[\\p{Cc}\\p{Cf}]"), "").trim(), 60).ifEmpty { "Android" }
+        runTask({ api.startWorkOs(locale, name) }) { started ->
+            flow = started
+            waitingForBrowser = true
+            status = R.string.cloud_complete_in_browser
+            render()
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(started.browserUrl))
+                    .addCategory(Intent.CATEGORY_BROWSABLE))
+            } catch (_: android.content.ActivityNotFoundException) {
+                stopWorkOs(R.string.cloud_browser_unavailable)
+            } catch (_: SecurityException) {
+                stopWorkOs(R.string.cloud_browser_unavailable)
+            }
+        }
+    }
+
+    private fun stopWorkOs(message: Int) {
+        cancelTask()
+        status = message
+        render()
+    }
+
+    private fun schedulePoll(delay: Long) {
+        if (flow != null && foreground && !waitingForBrowser && dialog?.isShowing == true) {
+            handler.removeCallbacks(poll)
+            handler.postDelayed(poll, delay)
+        }
+    }
+
+    private fun pollWorkOs() {
+        val current = flow ?: return
+        if (busy || !foreground || waitingForBrowser) return
+        runTask({ api.redeemWorkOs(current) }, updateControls = false, stale = { returned ->
+            if (returned != null) runCatching { api.signOut(returned) }
+        }, rejected = { error ->
+            when {
+                error is CloudApiFailure && error.status == 410 -> stopWorkOs(R.string.cloud_flow_expired)
+                error is java.io.IOException && (error !is CloudApiFailure || error.status == 429 ||
+                    (error.status ?: 0) >= 500) -> {
+                    setStatus(R.string.cloud_workos_retrying)
+                    schedulePoll(5000)
+                }
+                else -> stopWorkOs(R.string.cloud_operation_failed)
+            }
+        }) { returned ->
+            if (returned == null) {
+                setStatus(R.string.cloud_complete_in_browser)
+                schedulePoll(2300)
+            } else {
+                flow = null
+                waitingForBrowser = false
+                runTask({
+                    try {
+                        sessionStore.save(returned)
+                    } catch (failure: Exception) {
+                        runCatching { api.signOut(returned) }
+                        throw failure
+                    }
+                    returned
+                }) { saved ->
+                    session = saved
+                    status = 0
+                    render()
+                }
+            }
+        }
+    }
+
+    private fun syncNow(current: CloudSession, conflict: CloudProgressConflict? = null, useCandidate: Boolean = false) {
+        status = R.string.cloud_sync_running
+        runTask({ sync.synchronize(current, conflict, useCandidate) }) { result ->
+            automation = result
+            status = 0
+            render()
+            if (result.received > 0) libraryChanged()
+        }
+    }
+
+    private fun showConflicts(current: CloudSession, candidates: List<CloudProgressConflict>) {
+        val labels = candidates.map { activity.getString(R.string.cloud_conflict_for_device, it.title, it.device) }
+        AlertDialog.Builder(activity).setTitle(R.string.cloud_conflicts)
+            .setItems(labels.toTypedArray()) { _, index ->
+                val row = candidates[index]
+                val message = activity.getString(R.string.cloud_conflict_positions, describe(row.current), describe(row.candidate))
+                AlertDialog.Builder(activity).setTitle(row.title).setMessage(message)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setNeutralButton(R.string.cloud_keep_position) { _, _ -> syncNow(current, row) }
+                    .setPositiveButton(R.string.cloud_use_candidate) { _, _ -> syncNow(current, row, true) }
+                    .show()
+            }.setNegativeButton(R.string.close, null).show()
+    }
+
+    private fun describe(anchor: CloudReadingAnchor) = when (anchor) {
+        is CloudReadingAnchor.Txt -> activity.getString(R.string.cloud_text_offset, anchor.offset)
+        is CloudReadingAnchor.Chapter -> activity.getString(R.string.cloud_chapter_offset, anchor.chapter + 1, anchor.offset)
+        is CloudReadingAnchor.Pdf -> activity.getString(R.string.cloud_page_position, anchor.page)
+    }
+
+    private fun showOriginals(current: CloudSession, originals: List<CloudOriginal>) {
+        status = R.string.cloud_loading
+        runTask({ sync.localBookIds() }) { local ->
+            status = 0
+            render()
+            val books = originals.filter { if (it.original) it.id !in local else it.id in local }
+            if (books.isEmpty()) {
+                AlertDialog.Builder(activity).setTitle(R.string.cloud_originals).setMessage(R.string.cloud_no_original_transfer)
+                    .setPositiveButton(R.string.close, null).show()
+                return@runTask
+            }
+            val labels = books.map { book ->
+                activity.getString(if (book.original) R.string.cloud_download_title else R.string.cloud_upload_title, book.title)
+            }.toTypedArray()
+            AlertDialog.Builder(activity).setTitle(R.string.cloud_originals).setItems(labels) { _, index ->
+                val book = books[index]
+                if (book.original) transferOriginal(current, book)
+                else AlertDialog.Builder(activity).setTitle(R.string.cloud_upload_original)
+                    .setMessage(activity.getString(R.string.cloud_upload_confirmation, book.title))
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.cloud_upload_original) { _, _ -> transferOriginal(current, book) }
+                    .show()
+            }.setNegativeButton(R.string.close, null).show()
+        }
+    }
+
+    private fun transferOriginal(current: CloudSession, book: CloudOriginal) {
+        status = R.string.cloud_transfer_running
+        runTask({
+            if (book.original) sync.download(current, book) else sync.upload(current, book.id)
+            sync.synchronize(current)
+        }) { result ->
+            automation = result
+            status = R.string.cloud_transfer_complete
+            render()
+            if (book.original || result.received > 0) libraryChanged()
+        }
+    }
+
+    private fun signOut(current: CloudSession) {
+        status = R.string.cloud_signing_out
+        runTask({
+            try {
+                api.signOut(current)
+            } catch (error: CloudApiFailure) {
+                if (error.status != 401 && error.code != "session_changed") throw error
+            }
+            sessionStore.clear(current)
+        }) {
+            session = null
+            automation = null
+            status = 0
+            render()
+        }
+    }
+
+    private fun showDevices(current: CloudSession) {
+        status = R.string.cloud_loading
+        runTask({ api.devices(current) }) { devices ->
+            status = 0
+            render()
+            val labels = devices.map {
+                if (it.isCurrent) activity.getString(R.string.cloud_current_device, it.name) else it.name
+            }.toTypedArray()
+            AlertDialog.Builder(activity).setTitle(R.string.cloud_devices)
+                .setItems(labels) { _, index ->
+                    val device = devices[index]
+                    if (!device.isCurrent) confirmDeviceRevocation(current, device)
+                }
+                .setNegativeButton(R.string.close, null).show()
+        }
+    }
+
+    private fun confirmDeviceRevocation(current: CloudSession, device: CloudDevice) {
+        AlertDialog.Builder(activity).setTitle(R.string.cloud_revoke_device)
+            .setMessage(activity.getString(R.string.cloud_revoke_device_confirmation, device.name))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.cloud_revoke_device) { _, _ ->
+                status = R.string.cloud_loading
+                runTask({ api.revokeDevice(current, device.id) }) {
+                    status = R.string.cloud_device_revoked
+                    render()
+                }
+            }.show()
+    }
+
+    private fun cancelTask() {
+        generation++
+        handler.removeCallbacks(poll)
+        task?.cancel(true)
+        task = null
+        flow = null
+        waitingForBrowser = false
+        busy = false
+    }
+
+    private fun <T> runTask(
+        work: () -> T,
+        updateControls: Boolean = true,
+        stale: ((T) -> Unit)? = null,
+        rejected: ((Exception) -> Unit)? = null,
+        accepted: (T) -> Unit,
+    ) {
+        val request = generation
+        val signedSession = session
+        busy = true
+        if (updateControls) render()
+        task = worker.submit {
+            val result = try {
+                Result.success(work())
+            } catch (error: Exception) {
+                if (signedSession != null && error is CloudApiFailure &&
+                    (error.status == 401 || error.code == "session_changed")) runCatching { sessionStore.clear(signedSession) }
+                Result.failure(error)
+            }
+            handler.post {
+                if (request != generation || dialog?.isShowing != true || activity.isDestroyed) {
+                    if (stale != null && result.isSuccess && !worker.isShutdown) {
+                        worker.submit { stale(result.getOrThrow()) }
+                    }
+                    return@post
+                }
+                task = null
+                busy = false
+                result.fold(accepted) { failure ->
+                    val error = failure as Exception
+                    if (rejected != null) rejected(error) else showError(error)
+                }
+            }
+        }
+    }
+
+    private fun setStatus(message: Int) {
+        if (status == message) return
+        status = message
+        render()
+    }
+
+    private fun showError(error: Exception) {
+        val failure = error as? CloudApiFailure
+        status = when {
+            failure?.status == 401 || failure?.code == "session_changed" -> {
+                session = null
+                automation = null
+                R.string.cloud_session_ended
+            }
+            failure?.code == "session_storage_unavailable" -> R.string.cloud_storage_failed
+            failure?.code == "file_too_large" -> R.string.cloud_original_too_large
+            failure?.status == 503 -> R.string.cloud_service_unavailable
+            else -> R.string.cloud_operation_failed
+        }
+        render()
+    }
+
+    private fun render() {
+        val content = body ?: return
+        content.removeAllViews()
+        val current = session
+        if (current != null) {
+            content.addView(text(current.identity.email))
+            content.addView(text(activity.getString(R.string.cloud_sync_scope)))
+        }
+        if (status != 0) {
+            content.addView(text(activity.getString(status)).apply {
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            })
+        }
+        val result = automation
+        if (result != null) content.addView(text(activity.getString(R.string.cloud_sync_result,
+            result.sent, result.received, result.conflicts.size, result.pending, result.rejected, result.unavailable)))
+        if (flow != null) {
+            content.addView(button(R.string.cancel, true) { stopWorkOs(0) })
+        } else if (current == null) {
+            content.addView(button(R.string.cloud_sign_in, !busy, ::startWorkOs))
+        } else {
+            content.addView(button(R.string.cloud_sync_now, !busy) { syncNow(current) })
+            if (result != null && result.conflicts.isNotEmpty()) {
+                content.addView(button(R.string.cloud_conflicts, !busy) { showConflicts(current, result.conflicts) })
+            }
+            if (result != null) content.addView(button(R.string.cloud_originals, !busy) { showOriginals(current, result.originals) })
+            content.addView(button(R.string.cloud_devices, !busy) { showDevices(current) })
+            content.addView(button(R.string.cloud_sign_out, !busy) { signOut(current) })
+        }
+    }
+
+    private fun text(value: String) = TextView(activity).apply {
+        text = value
+        textSize = 15f
+        val padding = (6 * resources.displayMetrics.density).roundToInt()
+        setPadding(0, padding, 0, padding)
+    }
+
+    private fun button(label: Int, enabled: Boolean, action: () -> Unit) = Button(activity).apply {
+        setText(label)
+        setAllCaps(false)
+        isEnabled = enabled
+        setOnClickListener { action() }
+    }
+}

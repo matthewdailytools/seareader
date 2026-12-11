@@ -913,6 +913,39 @@ class Library(
         }
     }
 
+    internal fun addCloudBookmark(id: String, position: PageMark, pageStart: Int?): Boolean = bookTransaction {
+        val all = pageMarks(this, id, position.page)
+        val matches = all.filter { sameMarkOffset(it, position.sourceOffset, pageStart) }
+        if (matches.any(PageMark::bookmarked)) return@bookTransaction false
+        val existing = matches.firstOrNull()
+        if (existing != null) {
+            update("page_marks", ContentValues().apply { put("bookmarked", true) },
+                "book_id = ? AND page = ? AND slot = ?", markKey(id, existing))
+        } else {
+            val slot = (all.maxOfOrNull(PageMark::slot) ?: -1) + 1
+            insertMark(this, id, position.copy(slot = slot), SQLiteDatabase.CONFLICT_ABORT)
+        }
+        true
+    }
+
+    internal fun removeCloudBookmark(id: String, expected: PageMark): Boolean = bookTransaction {
+        val latest = pageMarks(this, id, expected.page).firstOrNull { it.slot == expected.slot }
+        if (latest?.bookmarked != true || latest.sourceOffset != expected.sourceOffset) return@bookTransaction false
+        removeBookmark(this, id, latest)
+        true
+    }
+
+    internal fun applyCloudPosition(expected: Book, position: PageMark): Boolean = bookTransaction {
+        update("books", ContentValues().apply {
+            put("page", position.page)
+            put("source_offset", position.sourceOffset)
+            put("opened", System.currentTimeMillis())
+            putNull("publication_viewport")
+        }, "id = ? AND page = ? AND opened = ? AND source_offset IS ? AND text_encoding_override IS ?",
+            arrayOf(expected.id, expected.page.toString(), expected.opened.toString(), expected.sourceOffset?.toString(),
+                expected.textEncodingOverride)) == 1
+    }
+
     private fun removeBookmark(db: SQLiteDatabase, id: String, mark: PageMark) {
         val where = "book_id = ? AND page = ? AND slot = ?"
         val args = markKey(id, mark)

@@ -111,6 +111,11 @@ class MainActivity : Activity() {
         val progressTrack: Int = selected,
     )
     private lateinit var library: Library
+    private val cloudAccountPanel = lazy {
+        CloudAccountPanel(this, library) {
+            if (document == null && !opening) showShelf(captureShelf(), sourceY = sourceScroll?.scrollY ?: 0)
+        }
+    }
     private val worker = Executors.newSingleThreadExecutor()
     private val measuredTextWorker = Executors.newSingleThreadExecutor()
     private val measuredFolios by lazy { getSharedPreferences("measured_folios", MODE_PRIVATE) }
@@ -836,6 +841,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (cloudAccountPanel.isInitialized()) cloudAccountPanel.value.resume()
         val clockChanges = IntentFilter(Intent.ACTION_TIME_CHANGED)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(shelfClockChanges, clockChanges, Context.RECEIVER_NOT_EXPORTED)
@@ -862,6 +868,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        if (cloudAccountPanel.isInitialized()) cloudAccountPanel.value.pause()
         foreground = false
         stopReadingDisplay()
         cancelReaderFontPinch()
@@ -934,6 +941,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (cloudAccountPanel.isInitialized()) cloudAccountPanel.value.close()
         readerOpenRequest?.cancelled = true
         stopReadingDisplay()
         pageThumbnailDialog?.dismiss()
@@ -8810,7 +8818,7 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this).setTitle(getString(R.string.settings))
             .setItems(arrayOf(getString(R.string.library_appearance), getString(R.string.startup_import),
                 getString(R.string.reading_data_transfer), getString(R.string.app_language),
-                getString(R.string.image_ocr)), null)
+                getString(R.string.image_ocr), getString(R.string.cloud_sync)), null)
             .setNegativeButton(R.string.close, null)
             .show()
         // Keep the settings list beneath its child dialogs and the system file picker.
@@ -8821,6 +8829,7 @@ class MainActivity : Activity() {
                 2 -> exchangeSettings()
                 3 -> languageSettings()
                 4 -> pickOcrImage()
+                5 -> cloudAccountPanel.value.show()
             }
         }
     }

@@ -284,10 +284,12 @@ internal class Epub private constructor(
 
     fun pageAtChapterStart(chapter: Int): Int? = chapterStarts[chapter]
 
+    internal fun chapterAtPage(page: Int): Map.Entry<Int, Int>? = chapterStarts.entries.lastOrNull { it.value <= page }
+
     data class ResumeAnchor(val chapter: Int, val context: String?)
 
     fun exchangeResumeAnchor(page: Int, offset: Int?): ResumeAnchor? {
-        val (chapter, first) = chapterStarts.entries.lastOrNull { it.value <= page } ?: return null
+        val (chapter, first) = chapterAtPage(page) ?: return null
         val localOffset = offset ?: 0
         if (page == first && localOffset == 0) return ResumeAnchor(chapter, null)
         if (localOffset !in 0..pages[page].text.length) return null
