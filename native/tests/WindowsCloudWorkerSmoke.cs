@@ -16,6 +16,8 @@ internal static partial class ReaderStartupSpreadSmoke
     {
         const string title = "Windows cloud round trip";
         const string email = "win-reader@example.test";
+        const string originalLabel = "臺灣舊書籤 · العربية · 🏮";
+        const string changedLabel = "港のしおり · الميناء";
         var fixture = Path.Combine(scratch, "windows-cloud-worker");
         var origin = new Uri(await File.ReadAllTextAsync(Path.Combine(fixture, "origin")));
         Require(origin.Scheme == "https" && origin.Host == "127.0.0.1" && origin.AbsolutePath == "/",
@@ -70,6 +72,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 Require(sendingWire.Uploaded && Named<TextBlock>(sending, "StatusLabel").Text.Length == 0,
                     "Native confirmation sent the book to the actual Worker original endpoint.");
 
+                await RenameBookmark(firstProfile, originalLabel);
                 await SignIn(receiving, receivingWire);
                 var accountA = StoredIdentity(firstProfile);
                 var accountB = StoredIdentity(secondProfile);
@@ -88,6 +91,7 @@ internal static partial class ReaderStartupSpreadSmoke
                     Offset(await second.GetPositionAsync(book.Id)) == start &&
                     Offset((await second.ListBookmarksAsync(book.Id)).Single().Position) == firstBookmark,
                     "R2 original bytes and D1 progress/bookmark land at the exact UTF-16 positions of the receiving profile.");
+                await VerifyStoredLabel(originalLabel);
 
                 receiving.Close();
                 var (reopened, _) = NewWindow(secondOwner, second);
@@ -104,6 +108,14 @@ internal static partial class ReaderStartupSpreadSmoke
                     (await first.ListBookmarksAsync(book.Id)).Select(mark => Offset(mark.Position)).Order()
                         .SequenceEqual(new[] { firstBookmark, secondBookmark }),
                     "Reverse native sync updates the first profile's reading position and book bookmarks.");
+
+                await RenameBookmark(firstProfile, changedLabel);
+                await Sync(receiving, "Sent 0 changes and received 1.");
+                await VerifyStoredLabel(changedLabel);
+                await VerifyVisibleBookmarkLabel(changedLabel);
+                await RenameBookmark(firstProfile, "");
+                await Sync(receiving, "Sent 0 changes and received 1.");
+                await VerifyStoredLabel("");
 
                 await SignOut(sending, firstProfile);
                 await SignOut(receiving, secondProfile);
@@ -156,13 +168,71 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(transport.Redeemed, "The account button performs real start, pending, callback and redeem against D1.");
         }
 
-        (string Account, string Device) StoredIdentity(string profile)
+        object StoredSession(string profile)
         {
             var storeType = assembly.GetType("SeaReader.Native.CloudSessionStore", true)!;
             var credentials = Activator.CreateInstance(storeType, Members, null, [profile], null)!;
-            var session = storeType.GetMethod("Load", Members)!.Invoke(credentials, [])!;
-            var identity = Read<object>(session, "Identity");
+            return storeType.GetMethod("Load", Members)!.Invoke(credentials, [])!;
+        }
+
+        (string Account, string Device) StoredIdentity(string profile)
+        {
+            var identity = Read<object>(StoredSession(profile), "Identity");
             return (Read<string>(identity, "AccountId"), Read<string>(identity, "DeviceId"));
+        }
+
+        async Task RenameBookmark(string profile, string label)
+        {
+            using var worker = new HttpClient(PinnedHandler()) { BaseAddress = origin, Timeout = TimeSpan.FromSeconds(10) };
+            worker.DefaultRequestHeaders.TryAddWithoutValidation("Cookie",
+                "__Host-seareader=" + Read<string>(StoredSession(profile), "Token"));
+            worker.DefaultRequestHeaders.Add("X-SeaReader-Device", StoredIdentity(profile).Device);
+            using var snapshot = JsonDocument.Parse(await worker.GetByteArrayAsync("/api/v1/sync/snapshot"));
+            var mark = snapshot.RootElement.GetProperty("bookmarks").EnumerateArray().Single(row =>
+                row.GetProperty("anchor").GetProperty("offset").GetInt32() == firstBookmark);
+            var operations = new[]
+            {
+                new { opId = Guid.NewGuid().ToString("N"), type = "bookmark.upsert", id = mark.GetProperty("id").GetString(),
+                    baseRev = mark.GetProperty("rev").GetInt64(),
+                    value = new { bookId = mark.GetProperty("bookId").GetString(), anchor = mark.GetProperty("anchor"), label } }
+            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/sync/push")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { operations }), Encoding.UTF8, "application/json")
+            };
+            request.Headers.Add("Origin", origin.GetLeftPart(UriPartial.Authority));
+            using var response = await worker.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            using var receipt = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync());
+            Require(receipt.RootElement.GetProperty("results")[0].GetProperty("status").GetString() == "applied",
+                "The actual Worker accepted a bookmark label change at the original anchor.");
+        }
+
+        async Task VerifyStoredLabel(string expected)
+        {
+            var reopened = new LibraryStore(secondProfile);
+            await reopened.InitializeAsync();
+            var saved = (await reopened.ListBookmarksAsync(book.Id)).Single(mark => Offset(mark.Position) == firstBookmark);
+            Require(saved.GetType().GetProperty("Label")?.GetValue(saved) is string actual && actual == expected,
+                "Reopening the receiving Windows library preserves the exact synced bookmark label and anchor.");
+        }
+
+        async Task VerifyVisibleBookmarkLabel(string expected)
+        {
+            var reader = new MainWindow(second, []);
+            reader.Show();
+            try
+            {
+                await (Task)Call(reader, "OpenBookAsync", (await second.ListAsync()).Single())!;
+                Invoke(Named<Button>(reader, "BookmarkListButton"));
+                var rows = Named<ListBox>(reader, "BookmarksList");
+                await Wait(() => rows.IsVisible && rows.Items.Count == 2,
+                    "The native Windows reader displays its two synced bookmarks.", 10);
+                var row = rows.Items.Cast<object>().Single(item => Offset(Read<BookmarkEntry>(item, "Entry").Position) == firstBookmark);
+                Require(Read<string>(row, "AccessibleName").Contains(expected, StringComparison.Ordinal),
+                    "The native bookmark row announces the synced name at the original location.");
+            }
+            finally { reader.Close(); }
         }
 
         static string Position(int offset) => $$"""{"encoding":"utf-8","offset":{{offset}}}""";
