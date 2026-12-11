@@ -728,6 +728,8 @@ Android 可将新任务限制在 Wi-Fi，iOS 可关闭新任务的蜂窝数据�
 
 **SYS-01b iPadOS Page Up／Page Down 复验。** 在隔离构建中为 PDFKit、可选文字、竖排与固定版 EPUB WebKit、漫画视图接入同一翻页命令。46 项原生布局测试通过，包含向上述五类响应器直接发送命令并确认方向，以及缩略图、未提供翻页操作或移除阅读上下文时没有应用自身注册的翻页命令。在 iPad Pro 11 英寸（M4，18.1）和 iPad Pro 11 英寸（M5，26.4）打开两页 PDF，XCTest 注入 Page Down 后均停在第 1 页。点触控按钮可到第 2 页，继续注入 Page Up 均停在第 2 页。26.4 上另试验由 SwiftUI 正文取得焦点并处理按键，界面结果相同。已撤回两种试验，恢复后的 iPhone 16 Pro（18.1）原生布局套件 46 项通过，零失败。实体键盘的系统事件分发与正文焦点仍待实机验证。
 
+**SYS-01b iPadOS 26.4 模拟器硬件键盘通道。** 在模拟器窗口已连接硬件键盘时，经 macOS 键盘事件向 iPad 发送 Page Down／Page Up，英文 EPUB 由第 1 页到第 2 页再返回。Escape 收起已展开的阅读工具并停在第 1 页。三键均通过应用级按键事件核对。实体 iPad 外接键盘仍待验收。[本轮按键事件与 EPUB 核对](#ipad-26-4-simulator-hardware-keyboard)
+
 **SYS-01a iOS/iPadOS VoiceOver 续读卡返回目标。** 首页续读卡与同一本书的书架卡片使用独立焦点目标。从续读卡打开阅读器后，VoiceOver 开启且同一本书的续读卡仍可见时，返回焦点指向原卡片。卡片换书或已不可见时，使用可见的原书架卡片或回退书目。普通触控沿用原有的滚动恢复。iPhone 16 Pro 和 iPad Pro 11 英寸的 18.1 模拟器各通过 86 项书库和排版测试，各跳过 1 项可选实样；iPhone 17 Pro 的 iOS 26.4 模拟器通过焦点目标专项。专项覆盖续读卡仍可见、卡片换书、从书库返回以及没有可见目标。实际 VoiceOver 播报、焦点跳转和实体键盘操作仍待验收。
 
 **SYS-01a iPadOS 首页续读键盘焦点验证缺口。** 在 iPad Pro 11 英寸（M4，18.1）与 iPad Pro 11 英寸（M5，26.4）的隔离应用副本中，开启「全键盘控制」并核对开关已开启。系统无障碍树能够读到续读卡的书名、格式、页码和续读动作。两端各通过 XCTest 发送 14 次 Tab，续读卡的焦点属性未变，也没有可见焦点高亮。18.1 另通过 Simulator 捕获主机键盘发送 Tab，界面同样没有焦点变化。18.1 的系统设置对照能收到按键并进入搜索输入框。此次无法验证从卡片按空格进入、返回和再次激活的焦点链路。已恢复两台模拟器的全键盘控制设置，实体键盘待验收。[Apple 全键盘控制说明](https://support.apple.com/guide/ipad/control-ipad-with-an-external-keyboard-ipad5f765d6f/ipados)
@@ -2490,6 +2492,16 @@ Release lint 和归档校验通过。临时 SDK、镜像、签名、样书和模
 在 `4904b30` 的临时 Release 构建中，从 `UIApplication.sendEvent` 记录传入阅读应用的 `UIPressesEvent`。iPad Pro 11 英寸（M4）的 26.4 模拟器使用系统文件入口导入英文 EPUB。XCUITest 两次注入 ⌘F，应用均收到 Command 和 F 的键码并打开查找。另注入 Page Down、Page Up 和 Escape，探针未观察到这三个键的应用级按键事件，阅读页和工具栏状态均无变化。
 
 此次确认该 XCUITest 注入路径无法验证三个键在应用内的真实行为。实体键盘的翻页和关闭工具栏仍待验收。探针仅加入临时构建，已随模拟器、样书和日志清理。
+
+<a id="ipad-26-4-simulator-hardware-keyboard"></a>
+
+### SYS-01b iPadOS 26.4 模拟器键盘翻页与 Escape（2026-12-11）
+
+在 iPad Pro 11 英寸 M4 隔离模拟器（iPadOS 26.4，23E244）运行 `7742c5b8` 的 arm64 Release，临时探针记录 `UIApplication.sendEvent` 收到的 `UIPressesEvent`。探针版可执行文件 SHA-256 为 `b790ef59214b5e394b453e8450f598dc034c1b9f60fb8564531a5cc7456728b0`。从系统文件入口导入英文 `en.epub`，核对入库字节与样书一致，SHA-256 为 `35619a367e55d71a8a74f36b0eb44a06380e3822491955003ed279c9919d67ba`。
+
+确认模拟器的「连接硬件键盘」已开启，聚焦本轮隔离设备窗口后用 macOS 键盘事件发送按键。Page Down（HID 78）从第 1／6 页到第 2／6 页，Page Up（HID 75）返回第 1／6 页，Escape（HID 41）收起已展开的阅读工具并保留当前页。三个按键均记录到按下与释放，界面测试以退出码 0 结束。同一应用内，XCUITest 注入的 ⌘F 收到 Command 与 F 并打开查找；XCUITest 直接注入的 Page Down、Page Up 和 Escape 没有传入应用，页码和工具状态均未改变。
+
+续读卡的 Tab／空格复验停在系统「全键盘控制」设置。点按系统开关后仍读到关闭状态，未进入应用内焦点检查。实体 iPad 外接键盘仍待验收。临时探针、构建、样书及隔离模拟器已清理。[Apple 模拟器硬件键盘说明](https://developer.apple.com/library/archive/documentation/IDEs/Conceptual/simulator_help_topics/Chapter/Chapter.html)
 
 ### RD-01 iOS／iPadOS 26.4 EPUB 与 TXT 格式默认布局（2026-12-09）
 
