@@ -2,7 +2,7 @@ import XCTest
 import UIKit
 
 final class FixedPublicationSelectionNoteTests: XCTestCase {
-    private struct Mark: Decodable, Equatable {
+    private struct Mark: Codable, Equatable {
         let id: UUID
         let chapter, offset: Int
         let quote, note: String
@@ -215,6 +215,52 @@ final class FixedPublicationSelectionNoteTests: XCTestCase {
         XCTAssertEqual(progress.value as? String, initialProgress)
         XCTAssertEqual(try readMark(index), painted)
         print("APPLE_MULTILINGUAL_FIXED_SVG_PASS authored-link")
+
+        let prefix = "Second authored SVG sheet.\n"
+        let right = Mark(id: UUID(), chapter: 1, offset: prefix.utf16.count, quote: "港の航海日記",
+                         note: "Right-side note cue", style: nil, noteOnly: true)
+        let left = Mark(id: UUID(), chapter: 1, offset: (prefix + right.quote + "\n").utf16.count,
+                        quote: "灯台への道順", note: "Authored left underline", style: "underline", noteOnly: nil)
+        app.terminate()
+        try appendMarks([right, left], to: index)
+        openBook()
+        page.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.523)).tap()
+        expectation(for: NSPredicate(format: "value CONTAINS %@", "Page 2 of 2"), evaluatedWith: progress)
+        waitForExpectations(timeout: 10)
+        for (mark, x) in [(right, 0.625), (left, 0.292)] {
+            page.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.345)).tap()
+            XCTAssertTrue(save.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(app.staticTexts[mark.quote].firstMatch.exists, app.debugDescription)
+            XCTAssertEqual(editor().value as? String, mark.note)
+            tap(app.buttons["Cancel"].firstMatch)
+            XCTAssertTrue(save.waitForNonExistence(timeout: 10), app.debugDescription)
+        }
+        XCTAssertEqual(try readMarks(index), [painted, right, left])
+
+        let screenshot = page.screenshot()
+        let rightRegion = CGRect(x: 0.56, y: 0.19, width: 0.14, height: 0.38)
+        let leftRegion = CGRect(x: 0.22, y: 0.19, width: 0.14, height: 0.38)
+        let authoredInk: (UInt8, UInt8, UInt8) -> Bool = { red, green, blue in
+            (20...30).contains(red) && (34...44).contains(green) && (48...58).contains(blue)
+        }
+        let rightInk = try XCTUnwrap(inkBounds(screenshot, in: rightRegion, matches: authoredInk))
+        let leftInk = try XCTUnwrap(inkBounds(screenshot, in: leftRegion, matches: authoredInk))
+        let dotted = try XCTUnwrap(inkBounds(screenshot, in: rightRegion) { red, green, blue in
+            (75...160).contains(red) && red == green && green == blue
+        })
+        let solid = try XCTUnwrap(inkBounds(screenshot, in: leftRegion) { red, green, blue in
+            (30...43).contains(red) && (100...124).contains(green) && (83...103).contains(blue)
+        })
+        print("APPLE_MULTILINGUAL_FIXED_SVG_VERTICAL_PAINT dot=\(dotted) ink=\(rightInk) solid=\(solid) ink=\(leftInk)")
+        XCTAssertTrue(dotted.height > dotted.width * 4 && dotted.midX > rightInk.midX,
+                      "The Japanese note cue should follow the right side of the column")
+        XCTAssertTrue(solid.height > solid.width * 4, "The underline should follow the vertical column")
+        if #available(iOS 18.2, *) {
+            XCTAssertLessThan(solid.midX, leftInk.midX, "The underline should follow the author's left-side preference")
+        } else {
+            XCTAssertGreaterThan(solid.midX, leftInk.midX, "The underline should use the Japanese default on older WebKit")
+        }
+        print("APPLE_MULTILINGUAL_FIXED_SVG_PASS vertical-cues-and-anchors")
     }
 
     func testStandaloneSVGAccessibility() throws {
@@ -335,6 +381,35 @@ final class FixedPublicationSelectionNoteTests: XCTestCase {
         return false
     }
 
+    private func inkBounds(_ screenshot: XCUIScreenshot, in region: CGRect,
+                           matches: (UInt8, UInt8, UInt8) -> Bool) -> CGRect? {
+        guard let source = screenshot.image.cgImage else { return nil }
+        let crop = CGRect(x: region.minX * CGFloat(source.width), y: region.minY * CGFloat(source.height),
+                          width: region.width * CGFloat(source.width), height: region.height * CGFloat(source.height))
+        guard let image = source.cropping(to: crop.integral),
+              let context = CGContext(data: nil, width: image.width, height: image.height,
+                                      bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = context.data else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let bytes = data.assumingMemoryBound(to: UInt8.self)
+        var minX = image.width, minY = image.height, maxX = -1, maxY = -1
+        for y in 0..<image.height {
+            for x in 0..<image.width {
+                let offset = y * context.bytesPerRow + x * 4
+                if matches(bytes[offset], bytes[offset + 1], bytes[offset + 2]) {
+                    minX = min(minX, x)
+                    minY = min(minY, y)
+                    maxX = max(maxX, x)
+                    maxY = max(maxY, y)
+                }
+            }
+        }
+        guard minX <= maxX, minY <= maxY else { return nil }
+        return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+    }
+
     private func requestShelfIndex() throws -> URL {
         let exchange = try XCTUnwrap(ProcessInfo.processInfo.environment["SEAREADER_TEST_SHELF_EXCHANGE"])
         let reply = URL(fileURLWithPath: exchange, isDirectory: true).appendingPathComponent("selection-note-fixed-epub.txt")
@@ -347,10 +422,26 @@ final class FixedPublicationSelectionNoteTests: XCTestCase {
         return URL(fileURLWithPath: shelf, isDirectory: true).appendingPathComponent("library.json")
     }
 
-    private func readMark(_ index: URL) throws -> Mark {
+    private func appendMarks(_ additions: [Mark], to index: URL) throws {
+        typealias JSON = [String: Any]
+        var library = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: index)) as? JSON)
+        var books = try XCTUnwrap(library["books"] as? [JSON])
+        XCTAssertEqual(books.count, 1)
+        let current = try XCTUnwrap(books.first?["highlights"] as? [JSON])
+        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(additions)) as? [JSON])
+        books[0]["highlights"] = current + encoded
+        library["books"] = books
+        try JSONSerialization.data(withJSONObject: library).write(to: index, options: .atomic)
+    }
+
+    private func readMarks(_ index: URL) throws -> [Mark] {
         struct Book: Decodable { let highlights: [Mark] }
         struct Library: Decodable { let books: [Book] }
-        let marks = try JSONDecoder().decode(Library.self, from: Data(contentsOf: index)).books.flatMap(\.highlights)
+        return try JSONDecoder().decode(Library.self, from: Data(contentsOf: index)).books.flatMap(\.highlights)
+    }
+
+    private func readMark(_ index: URL) throws -> Mark {
+        let marks = try readMarks(index)
         XCTAssertEqual(marks.count, 1)
         return try XCTUnwrap(marks.first)
     }

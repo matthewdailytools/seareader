@@ -5544,8 +5544,26 @@ struct NativePublicationPage: UIViewRepresentable {
     }
 
     struct SVGDecoration: Equatable {
+        enum Edge: String {
+            case bottom, left, right
+
+            var isVertical: Bool { self != .bottom }
+
+            func line(in frame: CGRect, thickness: CGFloat) -> CGRect {
+                switch self {
+                case .bottom:
+                    CGRect(x: frame.minX, y: frame.maxY - thickness, width: frame.width, height: thickness)
+                case .left:
+                    CGRect(x: frame.minX, y: frame.minY, width: thickness, height: frame.height)
+                case .right:
+                    CGRect(x: frame.maxX - thickness, y: frame.minY, width: thickness, height: frame.height)
+                }
+            }
+        }
+
         let style: MobileAnnotationStyle?
         let bounds: CGRect
+        let edge: Edge
 
         init?(_ value: [String: Any]) {
             guard let name = value["style"] as? String,
@@ -5553,6 +5571,7 @@ struct NativePublicationPage: UIViewRepresentable {
                   coordinates.allSatisfy(\.isFinite), coordinates[2] > 0, coordinates[3] > 0 else { return nil }
             style = MobileAnnotationStyle(rawValue: name)
             guard style != nil || name == "note" else { return nil }
+            edge = Edge(rawValue: value["edge"] as? String ?? "") ?? .bottom
             bounds = CGRect(x: coordinates[0], y: coordinates[1], width: coordinates[2], height: coordinates[3])
                 .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
             guard !bounds.isNull, !bounds.isEmpty else { return nil }
@@ -5807,14 +5826,17 @@ struct NativePublicationPage: UIViewRepresentable {
             for decoration in svg {
                 let frame = annotationFrame(decoration.bounds)
                 if let style = decoration.style {
-                    paint(style, in: frame, context: context)
+                    paint(style, in: frame, edge: decoration.edge, context: context)
                 } else {
+                    let line = decoration.edge.line(in: frame, thickness: 1)
                     context.saveGState()
                     context.setStrokeColor(UIColor.darkGray.cgColor)
                     context.setLineWidth(1)
                     context.setLineDash(phase: 0, lengths: [1, 2])
-                    context.move(to: CGPoint(x: frame.minX, y: frame.maxY - 1))
-                    context.addLine(to: CGPoint(x: frame.maxX, y: frame.maxY - 1))
+                    context.move(to: CGPoint(x: line.minX, y: line.minY))
+                    context.addLine(to: decoration.edge.isVertical
+                                    ? CGPoint(x: line.minX, y: line.maxY)
+                                    : CGPoint(x: line.maxX, y: line.minY))
                     context.strokePath()
                     context.restoreGState()
                 }
@@ -5829,14 +5851,16 @@ struct NativePublicationPage: UIViewRepresentable {
             }
         }
 
-        private func paint(_ style: MobileAnnotationStyle, in frame: CGRect, context: CGContext) {
+        private func paint(_ style: MobileAnnotationStyle, in frame: CGRect, edge: SVGDecoration.Edge = .bottom,
+                           context: CGContext) {
             let rgb = style.textColor(night: false)
             let color = UIColor(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
                                 blue: CGFloat(rgb & 255) / 255, alpha: style == .underline ? 1 : 0.58)
             context.setFillColor(color.cgColor)
             if style == .underline {
-                let thickness = max(1, min(2, frame.height / 5))
-                context.fill(CGRect(x: frame.minX, y: frame.maxY - thickness, width: frame.width, height: thickness))
+                let crossSize = edge.isVertical ? frame.width : frame.height
+                let thickness = max(1, min(2, crossSize / 5))
+                context.fill(edge.line(in: frame, thickness: thickness))
             } else {
                 context.fill(frame)
             }

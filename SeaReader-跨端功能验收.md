@@ -4190,6 +4190,14 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一 Rel
 
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器用同一候选 `2f99062c77691279dacab6d0e00480bc5f630f6005c62ef9c8b5c1fdfb11680d` 复验。两端的两类文字和作者链接各只有一个系统元素，点选系统链接可前往第 2 页并返回。在原生「标注」中编辑已保存笔记，原 UUID、章序和 UTF-16 锚点均保留。iPhone 另通过触摸选字、冷启动重开、薄荷高亮和作者链接触摸回归。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --fixed-svg-accessibility-only`。临时构建与模拟器已清理，实体设备的 VoiceOver 语音待验收。
 
+<a id="apple-fixed-svg-vertical-decoration"></a>
+
+### RD-04 Apple 固定版 SVG 竖排批注方向（2026-12-11）
+
+iPhone 16 Pro（18.1）的旧 Release `8f5670d12a84db7c4b163692a4f79e7948ff5b59f4359677b0a02d2ad3cecbde` 把日文竖排笔记点线和下划线分别画成列底部的 65×2 和 72×5 px 横线。修订版根据 SVG 计算后的书写方向和下划线侧绘制，保留原选区范围及原文定位。在系统 WebKit 未提供作者所写左右侧时，按语言使用竖排的默认侧。[CSS Text Decoration](https://www.w3.org/TR/css-text-decor-3/#text-underline-position-property) · [WebKit 18.2 更新](https://webkit.org/blog/16301/webkit-features-in-safari-18-2/)
+
+同一修订 Release `4bae09ee2fd07b3f6f57ef6efb2ba059fdc201ce30a8e9e9b8fdfecea6f984fa` 在 iPhone 18.1 读回日文右侧点线 2×479 px 与右侧实线 6×486 px。在 iPad Pro 11 英寸 M4（26.4）读回右侧点线 1×643 px 和作者指定的左侧实线 4×644 px。两端均通过实际点按原文打开对应笔记、精确核对 UTF-16 偏移、引文和 UUID，以及横排 SVG 的选字、重开、原书链接和原件 SHA-256 检查。iPhone 另通过固定版 XHTML 的笔记锚点、冷重开绘制和原书链接回归。混排 EPUB 验收样书的 SHA-256 为 `5c71973fc155f2713df5c844e5b937a3c542b6edc9d9fc3f702461d74f896a1e`。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --fixed-svg-note-only` 并指定以上设备与运行时。各轮临时构建、样书、模拟器和日志均已清理。
+
 <a id="workos-native-cloud-sync"></a>
 
 ### 账号与在线同步 · WorkOS 接入（2026-12-11）

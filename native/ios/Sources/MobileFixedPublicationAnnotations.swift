@@ -184,7 +184,14 @@ struct MobileFixedPublicationAnnotations {
             if (element?.namespaceURI !== svgNamespace) return [];
             const count = element.getNumberOfChars();
             const transform = element.getScreenCTM();
-            if (!count || !transform || getComputedStyle(element).visibility !== 'visible') return [];
+            if (!count || !transform) return [];
+            const style = getComputedStyle(element);
+            if (style.visibility !== 'visible') return [];
+            let edge = 'bottom';
+            if (style.writingMode.startsWith('vertical-')) {
+                const authored = style.getPropertyValue('text-underline-position').match(/\b(left|right)\b/);
+                edge = authored?.[1] ?? (element.matches(':lang(ja), :lang(ko)') ? 'right' : 'left');
+            }
             const prior = document.createRange();
             prior.setStart(element, 0);
             prior.setEnd(node, 0);
@@ -205,7 +212,8 @@ struct MobileFixedPublicationAnnotations {
                     [glyph.x, glyph.y + glyph.height], [glyph.x + glyph.width, glyph.y + glyph.height]]
                     .map(([x, y]) => new DOMPoint(x, y).matrixTransform(transform));
                 const xs = corners.map(point => point.x), ys = corners.map(point => point.y);
-                const rect = {left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys)};
+                const rect = {left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs),
+                    bottom: Math.max(...ys), edge};
                 const previous = rectangles.at(-1);
                 const sameRow = previous && Math.abs(previous.top - rect.top) < 0.5 &&
                     Math.abs(previous.bottom - rect.bottom) < 0.5;
@@ -230,8 +238,9 @@ struct MobileFixedPublicationAnnotations {
             if (width > 0 && height > 0) {
                 for (const [style, bounds] of groups) {
                     for (const rect of bounds) {
-                        rectangles.push({style, bounds: [(rect.left - originX) / width, (rect.top - originY) / height,
-                            (rect.right - rect.left) / width, (rect.bottom - rect.top) / height]});
+                        rectangles.push({style, edge: rect.edge ?? 'bottom',
+                            bounds: [(rect.left - originX) / width, (rect.top - originY) / height,
+                                (rect.right - rect.left) / width, (rect.bottom - rect.top) / height]});
                         if (rectangles.length === 2048) break;
                     }
                     if (rectangles.length === 2048) break;

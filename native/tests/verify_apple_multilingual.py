@@ -490,7 +490,12 @@ def fixed_svg_epub_fixture(fixtures):
         '<g transform="translate(12 18)"><text x="55" y="285">Harbor source marker.</text></g>'
         '<a xlink:href="chapter-2.svg"><text x="55" y="390">Author’s next sheet</text></a></g></svg>'
     )
-    parts["EPUB/chapter-2.svg"] = start + '<text x="55" y="112">Second authored SVG sheet.</text></g></svg>'
+    parts["EPUB/chapter-2.svg"] = start + (
+        '<text x="55" y="112">Second authored SVG sheet.</text>'
+        '<g xml:lang="ja" style="writing-mode:vertical-rl">'
+        '<text x="320" y="175">港の航海日記</text>'
+        '<text x="160" y="175" style="text-underline-position:under left">灯台への道順</text></g></g></svg>'
+    )
     source = fixtures / "fixed-svg-notes.epub"
     source.write_bytes(archive(list(parts.items()), first_stored=True))
     manifest = fixtures / "manifest.json"
@@ -926,7 +931,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode in ("fixed-svg-note", "fixed-svg-accessibility"):
         marker = "PASS" if mode == "fixed-svg-note" else "AX"
         completed = re.findall(rf"^APPLE_MULTILINGUAL_FIXED_SVG_{marker} (.+)$", output, re.MULTILINE)
-        expected = (["anchored", "cold-reopen-and-paint", "authored-link"] if mode == "fixed-svg-note"
+        expected = (["anchored", "cold-reopen-and-paint", "authored-link", "vertical-cues-and-anchors"]
+                    if mode == "fixed-svg-note"
                     else ["transformed=1 link=1", "bare=1", "annotations-edit"])
         if completed != expected:
             raise RuntimeError(f"{label} did not verify standalone SVG reader notes and navigation")
