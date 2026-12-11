@@ -89,16 +89,16 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-cloud-offline-signout) · [Android 构建与校验](#android-fixed-epub-exact-search)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-epub-exact-search) · [Android 构建与校验](#android-fixed-epub-exact-search)
 
-当前 Apple 归档以 `cf29ea1a` 的生产源码重建，包含本机退出登录、原生设备管理、书签冲突处理、大字号阅读页脚和 iPad 阅读工具焦点修订。打包校验通过十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。IPA 和应用 ZIP 均通过完整性检查。[本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档以 `244a1409` 的生产源码重建，包含固定版 EPUB 的复制出处和同页精确查找修订。IPA 和应用 ZIP 均通过完整性检查。打包校验覆盖十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。[固定版 EPUB 实测](#apple-fixed-epub-exact-search) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 以 `46e3cbcb` 的生产源码重建。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。APK 与 Android 8、Android 15 同页精确查找验收使用的未签名输入逐字节一致。AAB 已在 Android 8 实测分包安装和固定版 XHTML。[本轮同页精确查找及 AAB 验收](#android-fixed-epub-exact-search) · [历史 AAB 的 16 KB 运行验收](#android-cloud-bookmark-release)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `ed09a3eae7ccdeb03faea06acde545e2167d8c1b0d95deaa9b854a1310d889c3` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `7ae3dbf9fd6b9cbcd3937b8e7bc643a4f6663f0789ea811319b76430ad031a2b` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `59cc574b3c95430f7484b1ff369c814b433241de4b5a1fec395ddad338b054e5` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `a86df661fae7705de0023f34ff8b26f93ad163eafd5047310151d4bb2e429003` |
 | Android 直接安装候选 | `release/android/bfea38400991-1482d4401835/SeaReader-Android-unsigned.apk` | `bfea3840099111111986a6d9b4505f80e0c3f751c1266f0c3afe3d1a96bc47f6` |
 | Android 分发候选 | `release/android/bfea38400991-1482d4401835/SeaReader-Android-unsigned.aab` | `1482d44018357ffc73747ad88263350ded2366abfaeb498dfdb1dad152370507` |
 
@@ -4232,6 +4232,10 @@ Android 8 的旧 WebView 在几何尚未就绪时曾返回空值。修订会在�
 在真实 WKWebView 中生成 2,048 个 SVG 原文标注矩形，复现旧绘制顺序耗尽容量，命中仍能定位但已无空间画框。修订先为当前搜索框保留空间，保留总上限和原标注的前后绘制顺序，清除查找后恢复全部原标注。原生绘制收到同页延迟消息时核对当前字符范围，切换或清除结果时清掉旧框。另在剪贴板超时的故障注入中验证验收脚本会终止并回收记录进程，成功读取仍逐字节写入简中和阿拉伯文数据。
 
 iPadOS 18.1（22B81）用合并修订的 Release 可执行文件 `31c70c5ff687c4dd7292902742043d75d8ae7058c6f696215a798f16c79fc30d` 通过独立 SVG 五项和固定 XHTML 六项。首轮测试等待第四条结果时遗漏了 358.5 pt 高的弹窗内滚动。复跑实际滚动到第二页的结果再回到第一处，并通过复制出处、两处独立框线、隐藏命中、237% 放大后重选和返回检查。两份原书哈希与导入前一致，临时框线未进入书库。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --fixed-epub-selection-only`。
+
+iPhone 16 Pro 的 iOS 26.4（23E244）用同一 Release 可执行文件通过同样的十一项。两端的固定 XHTML 原书 SHA-256 均为 `ab4bb850a1ecff5b5c861cc803cbe8098a4ccf2e883ff0242d176d5453ec893c`，独立 SVG 均为 `f31f5b0eeb6cb909e0dcfef3686c3acbc643d509ff527d879808a3b81c60ae68`。iPhone 复跑使用同一入口的 `--device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。隔离模拟器、样书、测试日志和构建目录已清理。
+
+用 `native/ios/build-ios.sh` 从 `244a1409` 的同一源码生成未签名 arm64 设备包，主应用及分享扩展以 iOS 18.0 为最低系统。两份归档的 20 个文件逐字节一致，验证十种文档类型及简中、英语、日语资源。模拟器通过后，将校验过的两份归档发布到 `release/ios/`，正式目录中的归档重新通过完整性和 SHA-256 检查，打包临时目录已清理。[当前设备归档及 SHA-256](#真机验收所用的本地候选包)
 
 <a id="apple-fixed-epub-original-text-note"></a>
 
