@@ -3,9 +3,12 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.WebSockets;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -16,8 +19,9 @@ internal static partial class ReaderStartupSpreadSmoke
 {
     private const string HostedSyncHost = "seareader-staging.onlinefreetools.org";
     private const string HostedWorkOsHost = "perceptive-pine-45-staging.authkit.app";
+    private const int HostedCallbackSeconds = 330;
 
-    private static async Task VerifyWindowsCloudHostedStart(string scratch)
+    private static async Task VerifyWindowsCloudHostedStart(string scratch, bool verifySync)
     {
         string phase = "checking the disposable browser environment";
         CloudAccountWindow? account = null;
@@ -26,6 +30,8 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
                 Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted",
                 "Hosted WorkOS smoke runs in the disposable Windows job.");
+            var fixture = verifySync ? ReadHostedFixture() : null;
+            using var transport = verifySync ? new HostedVersionTransport(ReadHostedVersion()) : null;
             string edgeProfile = Path.Combine(scratch, "hosted-workos-edge");
             var edge = new StringBuilder(1024);
             uint edgeLength = (uint)edge.Capacity;
@@ -77,12 +83,28 @@ internal static partial class ReaderStartupSpreadSmoke
             using var observe = DiagnosticListener.AllListeners.Subscribe(wire);
             try
             {
-                var settings = Named<Button>(library, "LibraryWorkflowButton");
-                if (!settings.IsVisible) settings = Named<Button>(library, "LibraryMoreToolsButton");
-                Invoke(settings);
-                await Wait(() => settings.ContextMenu is { IsOpen: true }, "The library settings opens.", 5);
-                var entry = settings.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "账号与同步"));
-                ((IInvokeProvider)new MenuItemAutomationPeer(entry).GetPattern(PatternInterface.Invoke)!).Invoke();
+                object? versionedClient = null;
+                if (transport is not null)
+                {
+                    var api = typeof(MainWindow).Assembly.GetType("SeaReader.Native.CloudApiClient", throwOnError: true)!;
+                    var origin = (Uri)api.GetField("Staging", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+                    Require(ExactHttpsHost(origin, HostedSyncHost) && origin.AbsolutePath == "/",
+                        "The versioned probe uses the original client's first-party HTTPS origin.");
+                    versionedClient = Activator.CreateInstance(api, Members, null, [origin, transport], null)!;
+                    account = (CloudAccountWindow)Activator.CreateInstance(typeof(CloudAccountWindow), Members, null,
+                        [library, store, versionedClient], null)!;
+                    var modal = account;
+                    _ = library.Dispatcher.InvokeAsync(() => modal.ShowDialog());
+                }
+                else
+                {
+                    var settings = Named<Button>(library, "LibraryWorkflowButton");
+                    if (!settings.IsVisible) settings = Named<Button>(library, "LibraryMoreToolsButton");
+                    Invoke(settings);
+                    await Wait(() => settings.ContextMenu is { IsOpen: true }, "The library settings opens.", 5);
+                    var entry = settings.ContextMenu!.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "账号与同步"));
+                    ((IInvokeProvider)new MenuItemAutomationPeer(entry).GetPattern(PatternInterface.Invoke)!).Invoke();
+                }
                 await Wait(() => (account = Application.Current.Windows.OfType<CloudAccountWindow>()
                     .SingleOrDefault()) is { IsVisible: true }, "The packaged account window opens.", 5);
                 var signIn = Named<Button>(account!, "SignIn");
@@ -91,6 +113,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 await Wait(() => signIn is { IsEnabled: true, IsVisible: true }, "The WorkOS action is available.", 5);
 
                 phase = "starting the real staging device flow";
+                var startTime = DateTimeOffset.UtcNow;
                 Invoke(signIn);
                 await Wait(() => wire.StartAccepted && stop.IsVisible &&
                     status.Text == "请在浏览器中完成注册或登录，然后返回 SeaReader。",
@@ -99,7 +122,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 Console.WriteLine("PASS Native WorkOS start accepted the exact first-party browser URL; redeem reported HTTP 202.");
 
                 phase = "observing the real hosted WorkOS login form";
-                await WaitForHostedBrowser(async () =>
+                var browserTab = await WaitForHostedBrowser(async () =>
                 {
                     var socket = await FindEdgeTab(devTools, url => ExactHttpsHost(url, HostedWorkOsHost));
                     const string loginForm =
@@ -108,6 +131,39 @@ internal static partial class ReaderStartupSpreadSmoke
                     return socket is not null && await CheckBrowserPage(socket, loginForm) ? socket : null;
                 }, TimeSpan.FromSeconds(24));
                 Console.WriteLine("PASS The isolated system browser rendered the real hosted WorkOS sign-in form.");
+
+                if (fixture is not null && transport is not null)
+                {
+                    phase = "closing the Windows auth tab before the private callback handoff";
+                    string target = browserTab.Segments[^1];
+                    Require(Regex.IsMatch(target, @"\A[0-9a-fA-F]{32}\z"), "The isolated AuthKit tab has a valid browser target.");
+                    using var closed = await devTools.GetAsync($"/json/close/{target}");
+                    closed.EnsureSuccessStatusCode();
+                    await WaitForHostedBrowser(async () =>
+                        await FindEdgeTab(devTools, url => ExactHttpsHost(url, HostedWorkOsHost)) is null ? browserTab : null,
+                        TimeSpan.FromSeconds(6));
+                    var sync = Named<Button>(account!, "Sync");
+                    WriteHostedReady(scratch, startTime);
+                    phase = "waiting for the private WorkOS callback and native device redemption";
+                    await Wait(() => !stop.IsVisible, "The browser callback completed the native account flow.", HostedCallbackSeconds);
+                    Require(transport.Redeemed && sync is { IsEnabled: true, IsVisible: true } &&
+                        File.Exists(Path.Combine(data, "cloud-session.dpapi")),
+                        "Windows redeemed the hosted WorkOS callback and saved a DPAPI account session.");
+
+                    phase = "downloading the staged TXT and checking its synced reading positions";
+                    await VerifyHostedDownload(account!, store, fixture);
+
+                    phase = "signing out and checking server-side device revocation";
+                    var revoked = Read<object>(account!, "session");
+                    await SignOutHostedAccount(account!, data);
+                    Require(transport.OutboundSignOut, "The versioned staging Worker accepted native sign-out.");
+                    using var replayDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                    var replay = (Task)Call(versionedClient!, "IdentityAsync", revoked, replayDeadline.Token)!;
+                    try { await replay; }
+                    catch when (transport.RevokedSessionRejected) { }
+                    Require(transport.RevokedSessionRejected, "Staging rejected the revoked Windows device session with HTTP 401.");
+                    return;
+                }
 
                 phase = "cancelling native sign-in";
                 Invoke(stop);
@@ -122,9 +178,17 @@ internal static partial class ReaderStartupSpreadSmoke
             {
                 if (account is { IsVisible: true })
                 {
-                    var cancel = Named<Button>(account, "Stop");
-                    if (cancel is { IsEnabled: true, IsVisible: true }) Invoke(cancel);
-                    account.Close();
+                    try
+                    {
+                        var cancel = Named<Button>(account, "Stop");
+                        if (cancel is { IsEnabled: true, IsVisible: true }) Invoke(cancel);
+                        if (verifySync && Named<Button>(account, "SignOut").IsVisible)
+                        {
+                            try { await SignOutHostedAccount(account, data); }
+                            catch { Console.WriteLine("The isolated session cleanup could not confirm native sign-out."); }
+                        }
+                    }
+                    finally { account.Close(); }
                 }
                 library.Close();
             }
@@ -134,6 +198,90 @@ internal static partial class ReaderStartupSpreadSmoke
             // Request URLs, browser state, page content and the PKCE verifier never reach the probe log.
             throw new InvalidOperationException($"Hosted WorkOS probe failed while {phase} ({error.GetType().Name}).");
         }
+    }
+
+    private sealed record HostedBookFixture(string Title, string Sha256, int? ProgressOffset, int[] BookmarkOffsets);
+
+    private static HostedBookFixture ReadHostedFixture()
+    {
+        string source = Environment.GetEnvironmentVariable("SEAREADER_HOSTED_SYNC_FIXTURE") ?? "";
+        if (Environment.GetEnvironmentVariable("GITHUB_EVENT_NAME") != "workflow_dispatch" || source.Length > 4096)
+            throw new InvalidOperationException();
+        var fixture = JsonSerializer.Deserialize<HostedBookFixture>(source, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        if (fixture?.Title is not { Length: > 0 and <= 256 } title || title.Any(char.IsControl) ||
+            fixture.Sha256 is null || !Regex.IsMatch(fixture.Sha256, @"\A[0-9a-f]{64}\z") ||
+            fixture.ProgressOffset is not >= 0 || fixture.BookmarkOffsets is not { Length: <= 64 } anchors ||
+            anchors.Any(offset => offset < 0) || anchors.Distinct().Count() != anchors.Length)
+            throw new InvalidOperationException();
+        return fixture;
+    }
+
+    private static Guid ReadHostedVersion()
+    {
+        if (!Guid.TryParseExact(Environment.GetEnvironmentVariable("SEAREADER_HOSTED_WORKOS_VERSION"), "D", out var version)
+            || version == Guid.Empty) throw new InvalidOperationException();
+        return version;
+    }
+
+    private static void WriteHostedReady(string scratch, DateTimeOffset started)
+    {
+        string machine = Environment.MachineName;
+        if (!Regex.IsMatch(machine, @"\A[A-Za-z0-9.-]{1,63}\z")) throw new InvalidOperationException();
+        var ready = DateTimeOffset.UtcNow;
+        // D1 assigns a ten-minute deadline at start. Allow a short runner/Worker clock difference.
+        string locator = FormattableString.Invariant(
+            $"WINDOWS_HOSTED_WORKOS_READY device=SeaReader · {machine} expires_from_ms={started.AddSeconds(580).ToUnixTimeMilliseconds()} expires_to_ms={ready.AddSeconds(620).ToUnixTimeMilliseconds()} callback_by_ms={ready.AddSeconds(HostedCallbackSeconds).ToUnixTimeMilliseconds()}");
+        string file = Path.Combine(scratch, "windows-cloud-hosted-ready");
+        File.WriteAllText(file + ".tmp", locator);
+        File.Move(file + ".tmp", file);
+    }
+
+    private static async Task VerifyHostedDownload(CloudAccountWindow account, LibraryStore store, HostedBookFixture fixture)
+    {
+        Require((await store.ListAsync()).Count == 0, "The authenticated Windows library is empty before download.");
+        var sync = Named<Button>(account, "Sync");
+        var status = Named<TextBlock>(account, "StatusLabel");
+        Invoke(sync);
+        await Wait(() => sync.IsEnabled && status.Text.StartsWith("已提交 0 项，已接收 ", StringComparison.Ordinal),
+            "The native Sync Now action received the staged cloud shelf.", 20);
+        var rows = Named<ListBox>(account, "Books");
+        rows.SelectedItem = rows.Items.Cast<object>().Single(item =>
+        {
+            var cloudBook = Read<object>(item, "Value");
+            return Read<string>(cloudBook, "Sha256") == fixture.Sha256 &&
+                Read<string>(cloudBook, "Title") == fixture.Title && Read<string>(cloudBook, "Format") == "txt" &&
+                Read<bool>(cloudBook, "HasOriginal");
+        });
+        var download = Named<Button>(account, "Download");
+        await Wait(() => download.IsEnabled, "The cloud row offers the expected private original.", 5);
+        Invoke(download);
+        await Wait(() => sync.IsEnabled && status.Text.Length == 0,
+            "The native account window downloaded the original and applied its reading state.", 25);
+
+        var book = (await store.ListAsync()).Single();
+        Require(book.Id == fixture.Sha256 && book.Title == fixture.Title, "The imported title and original id match the staged fixture.");
+        using var stream = File.OpenRead(await store.OpenAsync(book.Id));
+        Require(Convert.ToHexString(await SHA256.HashDataAsync(stream)).Equals(fixture.Sha256, StringComparison.OrdinalIgnoreCase) &&
+            HostedTxtOffset(await store.GetPositionAsync(book.Id)) == fixture.ProgressOffset &&
+            (await store.ListBookmarksAsync(book.Id)).Select(mark => HostedTxtOffset(mark.Position)).Order()
+                .SequenceEqual(fixture.BookmarkOffsets.Order()),
+            "The downloaded original SHA-256, UTF-16 resume offset and all bookmarks match the staged fixture.");
+    }
+
+    private static int HostedTxtOffset(string? position)
+    {
+        using var json = JsonDocument.Parse(position ?? throw new InvalidOperationException());
+        return json.RootElement.GetProperty("offset").GetInt32();
+    }
+
+    private static async Task SignOutHostedAccount(CloudAccountWindow account, string data)
+    {
+        var signOut = Named<Button>(account, "SignOut");
+        await Wait(() => signOut.IsEnabled, "Native sign-out is available.", 10);
+        Invoke(signOut);
+        await Wait(() => Named<Button>(account, "SignIn") is { IsVisible: true, IsEnabled: true },
+            "Windows returned to the native signed-out controls.", 15);
+        Require(!File.Exists(Path.Combine(data, "cloud-session.dpapi")), "Native sign-out removed the DPAPI session.");
     }
 
     private static bool ExactHttpsHost(Uri url, string host) =>
@@ -146,12 +294,12 @@ internal static partial class ReaderStartupSpreadSmoke
         catch (IOException) { return false; }
     }
 
-    private static async Task WaitForHostedBrowser(Func<Task<Uri?>> inspect, TimeSpan timeout)
+    private static async Task<Uri> WaitForHostedBrowser(Func<Task<Uri?>> inspect, TimeSpan timeout)
     {
         var timer = Stopwatch.StartNew();
         while (timer.Elapsed < timeout)
         {
-            try { if (await inspect() is not null) return; }
+            try { if (await inspect() is { } target) return target; }
             catch (Exception error) when (error is HttpRequestException or WebSocketException or OperationCanceledException
                 or JsonException) { }
             await Task.Delay(200);
@@ -203,6 +351,37 @@ internal static partial class ReaderStartupSpreadSmoke
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, EntryPoint = "AssocQueryStringW")]
     private static extern int AssocQueryString(uint flags, uint value, string association, string verb,
         StringBuilder result, ref uint resultSize);
+
+    private sealed class HostedVersionTransport(Guid version) : DelegatingHandler(
+        new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false })
+    {
+        private volatile bool redeemed;
+        private volatile bool outboundSignOut;
+        private volatile bool revokedSessionRejected;
+        public bool Redeemed => redeemed;
+        public bool OutboundSignOut => outboundSignOut;
+        public bool RevokedSessionRejected => revokedSessionRejected;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri is not { } url || !ExactHttpsHost(url, HostedSyncHost) ||
+                !url.AbsolutePath.StartsWith("/api/v1/", StringComparison.Ordinal))
+                throw new InvalidOperationException();
+            request.Headers.Add("Cloudflare-Workers-Version-Overrides", $"seareader-sync-staging=\"{version:D}\"");
+            var response = await base.SendAsync(request, cancellationToken);
+            if (request.Method == HttpMethod.Post)
+            {
+                if (url.AbsolutePath == "/api/v1/auth/native/redeem" && response.StatusCode == HttpStatusCode.OK)
+                    redeemed = true;
+                if (url.AbsolutePath == "/api/v1/auth/logout" && response.IsSuccessStatusCode)
+                    outboundSignOut = true;
+            }
+            else if (request.Method == HttpMethod.Get && url.AbsolutePath == "/api/v1/me" && outboundSignOut &&
+                     response.StatusCode == HttpStatusCode.Unauthorized)
+                revokedSessionRejected = true;
+            return response;
+        }
+    }
 
     private sealed class HostedStartWire : IObserver<DiagnosticListener>,
         IObserver<KeyValuePair<string, object?>>, IDisposable

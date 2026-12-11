@@ -49,6 +49,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "library-cloud-account" => "library-cloud-account.log",
             "windows-cloud-worker" => "windows-cloud-worker.log",
             "windows-cloud-hosted-start" => "windows-cloud-hosted-start.log",
+            "windows-cloud-hosted-sync" => "windows-cloud-hosted-sync.log",
             "home-reading-goals" => "reader-home-reading-goals.log",
             "mixed-flow" => "reader-mixed-flow.log",
             "fullscreen-navigation" => "reader-fullscreen-navigation.log",
@@ -211,9 +212,9 @@ internal static partial class ReaderStartupSpreadSmoke
             await VerifyWindowsCloudWorker(scratch);
             return;
         }
-        if (mode == "windows-cloud-hosted-start")
+        if (mode is "windows-cloud-hosted-start" or "windows-cloud-hosted-sync")
         {
-            await VerifyWindowsCloudHostedStart(scratch);
+            await VerifyWindowsCloudHostedStart(scratch, mode == "windows-cloud-hosted-sync");
             return;
         }
         if (mode == "home-reading-goals")

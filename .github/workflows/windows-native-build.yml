@@ -17,6 +17,16 @@ on:
         description: Open the real staging WorkOS login page without signing in
         type: boolean
         default: false
+      verify_hosted_cloud_sync:
+        description: Verify real staging WorkOS sign-in and a staged TXT download
+        type: boolean
+        default: false
+      hosted_workos_version:
+        description: Explicit staging Worker version identifier for hosted sync
+        type: string
+      hosted_sync_fixture:
+        description: JSON with title, sha256, progressOffset, and bookmarkOffsets for the staged TXT
+        type: string
 
 permissions:
   contents: read
@@ -111,11 +121,20 @@ jobs:
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
           ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyCloudAccount -VerifyCloudWorker
       - name: Verify Windows opens the real staging WorkOS sign-in page
-        if: startsWith(github.ref_name, 'codex/windows-native-preview.cloud-hosted-') && (github.event_name == 'push' || inputs.verify_hosted_cloud_start)
+        if: startsWith(github.ref_name, 'codex/windows-native-preview.cloud-hosted-') && !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-hosted-sync-') && (github.event_name == 'push' || inputs.verify_hosted_cloud_start)
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
           ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyCloudHostedStart
+      - name: Verify Windows hosted WorkOS sign-in and staged TXT download
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_hosted_cloud_sync && startsWith(github.ref_name, 'codex/windows-native-preview.cloud-hosted-sync-')
+        shell: pwsh
+        run: |
+          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          $env:SEAREADER_HOSTED_WORKOS_VERSION = $event.inputs.hosted_workos_version
+          $env:SEAREADER_HOSTED_SYNC_FIXTURE = $event.inputs.hosted_sync_fixture
+          $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
+          ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyCloudHostedSync
       - name: Verify shared multilingual books on a private Windows desktop
         if: startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-')
         shell: pwsh
@@ -160,6 +179,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v6
+        if: ${{ !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-hosted-sync-') }}
         with:
           name: SeaReader-Windows11-x64-${{ github.sha }}
           path: |

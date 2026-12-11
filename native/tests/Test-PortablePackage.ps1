@@ -7,11 +7,15 @@ param(
     [switch]$VerifyReadingData,
     [switch]$VerifyCloudAccount,
     [switch]$VerifyCloudWorker,
-    [switch]$VerifyCloudHostedStart
+    [switch]$VerifyCloudHostedStart,
+    [switch]$VerifyCloudHostedSync
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+if ($VerifyCloudHostedStart -and $VerifyCloudHostedSync) {
+    throw 'Choose one hosted WorkOS verification mode.'
+}
 $zip = (Resolve-Path -LiteralPath $Archive).ProviderPath
 $scratchRoot = if ($env:SEAREADER_SCRATCH) { $env:SEAREADER_SCRATCH } else { [IO.Path]::GetTempPath() }
 $scratch = Join-Path $scratchRoot ('seareader-portable-test-' + [Guid]::NewGuid().ToString('N'))
@@ -120,7 +124,7 @@ console.log("PASS Bundled Node loaded Transformers and the native ONNX runtime."
         $project = Join-Path $PSScriptRoot "$Name.csproj"
         $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
         $buildIsolation = @()
-        if ($VerifyCloudWorker -or $VerifyCloudHostedStart) {
+        if ($VerifyCloudWorker -or $VerifyCloudHostedStart -or $VerifyCloudHostedSync) {
             $buildIsolation = @('--disable-build-servers', '-p:UseSharedCompilation=false')
         }
         & $dotnet build $project -c Release -o $probe "-p:BaseIntermediateOutputPath=$probe/obj/" "-p:SeaReaderPackage=$package" @buildIsolation
@@ -152,10 +156,11 @@ console.log("PASS Bundled Node loaded Transformers and the native ONNX runtime."
             Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'windows-cloud-worker.log' 'Native account and local Worker sync' 'windows-cloud-worker'
         }
     }
-    if ($VerifyCloudHostedStart) {
+    if ($VerifyCloudHostedStart -or $VerifyCloudHostedSync) {
+        $mode = if ($VerifyCloudHostedSync) { 'windows-cloud-hosted-sync' } else { 'windows-cloud-hosted-start' }
         . (Join-Path $PSScriptRoot 'WindowsCloudHostedStart.ps1')
         Invoke-WindowsCloudHostedStartProbe $scratch {
-            Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'windows-cloud-hosted-start.log' 'Native account and hosted WorkOS start' 'windows-cloud-hosted-start'
+            Assert-ReaderProbe 'ReaderStartupSpreadSmoke' "$mode.log" 'Native account and hosted WorkOS' $mode
         }
     }
     if ($VerifyReadingData) {

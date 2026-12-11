@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 public static class SeaReaderPackageSmoke
@@ -64,7 +65,8 @@ public static class SeaReaderPackageSmoke
         try
         {
             var mode = arguments.Length == 3 ? arguments[2] : null;
-            bool cloudProbe = mode == "windows-cloud-worker" || mode == "windows-cloud-hosted-start";
+            bool hostedSync = mode == "windows-cloud-hosted-sync";
+            bool cloudProbe = hostedSync || mode == "windows-cloud-worker" || mode == "windows-cloud-hosted-start";
             // Login uses ShellExecute. Own its browser descendants before the probe begins.
             if (cloudProbe) job = CreateProbeJob();
             var process = StartOnDesktop(executable, name, job, new[] { probe }.Concat(arguments).ToArray());
@@ -75,8 +77,11 @@ public static class SeaReaderPackageSmoke
                 uint seconds = Path.GetFileNameWithoutExtension(probe) == "ReaderStartupSpreadSmoke" &&
                     arguments.Length == 2 ? 420u :
                     arguments.Length == 3 && arguments[2] == "multilingual-reader" ? 260u :
-                    cloudProbe ? 150u : 90u;
-                if (WaitForSingleObject(process.Handle, seconds * 1000) != 0)
+                    hostedSync ? 540u : cloudProbe ? 150u : 90u;
+                uint result = hostedSync
+                    ? WaitForHostedSync(process.Handle, arguments[1], seconds)
+                    : WaitForSingleObject(process.Handle, seconds * 1000);
+                if (result != 0)
                     throw new TimeoutException($"The managed reader probe did not exit within {seconds} seconds.");
                 if (!GetExitCodeProcess(process.Handle, out var code)) throw new Win32Exception();
                 return unchecked((int)code);
@@ -88,6 +93,30 @@ public static class SeaReaderPackageSmoke
             try { if (job != IntPtr.Zero) CloseProbeJob(job); }
             finally { CloseDesktop(desktop); }
         }
+    }
+
+    private static uint WaitForHostedSync(IntPtr process, string scratch, uint seconds)
+    {
+        var timer = Stopwatch.StartNew();
+        string ready = Path.Combine(scratch, "windows-cloud-hosted-ready");
+        bool reported = false;
+        while (timer.Elapsed.TotalSeconds < seconds)
+        {
+            uint result = WaitForSingleObject(process, 250);
+            if (!reported && File.Exists(ready))
+            {
+                if (new FileInfo(ready).Length > 256) throw new InvalidOperationException("Unexpected hosted test locator.");
+                var locator = File.ReadAllText(ready);
+                if (!Regex.IsMatch(locator,
+                    @"\AWINDOWS_HOSTED_WORKOS_READY device=SeaReader · [A-Za-z0-9.-]{1,63} expires_from_ms=[0-9]{13} expires_to_ms=[0-9]{13} callback_by_ms=[0-9]{13}\z"))
+                    throw new InvalidOperationException("Unexpected hosted test locator.");
+                Console.WriteLine(locator);
+                Console.Out.Flush();
+                reported = true;
+            }
+            if (result != StillRunning) return result;
+        }
+        return StillRunning;
     }
 
     public static string Run(string executable, string data, string epub, string pdf)
