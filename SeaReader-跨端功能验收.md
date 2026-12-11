@@ -5377,3 +5377,9 @@ Android 15 Pixel 6 隔离模拟器实际安装 Release APK `eee8e6bebac2…`。�
 ### RD-04 iPadOS 26.4 固定版 XHTML 与 SVG 的选字操作（2026-12-12）
 
 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器使用当前生产源码的 Release `d265503d0982c7cc60ed749c37c71021416a1f93441f1bcf0d82c5a394aca2c3`。两份原稿经系统「文件」导入且 SHA-256 一致。固定版 XHTML 和独立 SVG 的原生选区菜单均通过带出处复制与翻译原文交接，校验关闭后回到原稿，另核对同一查找结果重选、高亮、返回与放大。SVG 原书链接和 XHTML 隐藏命中分别通过。两项原生 XCTest 的十四个阶段均通过。此处覆盖选字到翻译面板，实体设备上的模型和实际译文仍待验收。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --fixed-epub-selection-only`，退出码为 0。
+
+### FMT-02／RD-01 Android 当前候选的竖排与横竖混排翻页方向（2026-12-12）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 使用 Release APK `eee8e6bebac2…`。两份日文 EPUB 分别左起和右起竖排，书脊均显式指定从左向右翻页。两端验证右缘前进、左缘返回、注音及直立字形、Page Down／Page Up、选区关闭后再翻页及末段返回。另用两份横竖混排 EPUB 实测章节切换时各自页缘及滑动方向，平板补验双页。手机共四组、平板六组通过。
+
+首轮手机有一份书在重开做选字测试时仍在分页，未到达翻页断言。测试为该重开步骤单独预留最多约 30 秒，继续要求完整页码。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --direction-only --apk <当前 APK>`，整轮退出码为 0。

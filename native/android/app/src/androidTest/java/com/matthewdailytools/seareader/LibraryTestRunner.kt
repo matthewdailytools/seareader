@@ -3783,8 +3783,10 @@ class LibraryTestRunner : Instrumentation() {
         sendStatus(1, Bundle().apply { putString("stream", "\nPASS: $displayName selected in Layout and rendered after reopening\n") })
     }
 
-    private fun multilingualFolio(activity: Activity, desired: Int? = null, after: String = "navigation"): Pair<Int, Int> =
-        waitForReaderView(activity, "folio ${desired ?: "with its total"} after $after") { view ->
+    private fun multilingualFolio(
+        activity: Activity, desired: Int? = null, after: String = "navigation", attempts: Int = 100
+    ): Pair<Int, Int> =
+        waitForReaderView(activity, "folio ${desired ?: "with its total"} after $after", attempts = attempts) { view ->
             val text = (view as? TextView)?.text ?: return@waitForReaderView null
             val match = Regex("^(\\d+) / (\\d+)").find(text) ?: return@waitForReaderView null
             val (position, count) = match.destructured
@@ -4072,7 +4074,7 @@ class LibraryTestRunner : Instrumentation() {
     ): String {
         val source = uniqueEpubFixture("multilingual/$name.epub")
         withResumedTestBook("$name.epub", source, "OFF", ReaderLayout.SINGLE) { activity ->
-            multilingualFolio(activity, 1)
+            multilingualFolio(activity, 1, after = "reopening for vertical selection", attempts = 300)
             multilingualVertical(activity, "日本語の読み始め。", writing = writing)
             val web = waitForReaderView(activity, "stable vertical WebView before selecting text") {
                 val leaf = it as? android.webkit.WebView ?: return@waitForReaderView null
