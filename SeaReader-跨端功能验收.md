@@ -4334,7 +4334,22 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1（22B81）隔离模拟器安装
 
 两台模拟器各通过标准与最大辅助字号下三套书库外观的六项检查。在 iPhone 英语界面及 iPad 日语界面分别用实际触屏选字，保存 TXT 薄荷绿和 EPUB 下划线，冷启动再次定位，删除后冷启动确认清除。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。
 
-设备归档为未签名 0.1.0（1）。本轮多语言实测使用 18.1，签名实体设备与当前候选的 26.4 全量复验待完成。临时构建、样书、模拟器及对应主机日志已清理。
+设备归档为未签名 0.1.0（1）。本轮多语言实测使用 18.1，同一阅读候选的 26.4 复验见下文。签名实体设备仍待验收。临时构建、样书、模拟器及对应主机日志已清理。
+
+<a id="apple-26-4-current-multilingual-release"></a>
+
+### SYS-02 iOS 与 iPadOS 26.4 当前阅读候选的六语种回归（2026-12-11）
+
+源码冻结于 `6fa6b6b0`。iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 26.4（23E244）隔离模拟器安装同一个 arm64 Release，实际可执行文件 SHA-256 为 `dee11c2c667a2b97ff16d7f07ca790a9fa5cf60167bb1212daf362f8ab9ea6f3`。两台各有 **12／12** 份 TXT／EPUB 通过系统文件导入并逐本核对原件 SHA-256，均通过开篇、前后翻页、第二章、末段和结束进程后的冷启动续读。
+
+| 重点样书 | iPhone 冷启动续读 | iPad 冷启动续读 |
+| --- | --- | --- |
+| 繁体 Big5 TXT | 第 16／16 页 | 第 9–10／10 页 |
+| 日文右起竖排 EPUB | 第 16／16 页，原书页码 23 | 第 7–8／8 页，原书页码 23 |
+| 阿拉伯文 RTL TXT | 第 20／20 页 | 第 9–10／10 页 |
+| 阿拉伯文 RTL EPUB | 第 16／16 页 | 第 7–8／8 页 |
+
+两台各通过三套书库外观在标准和最大辅助字号下的 **6／6** 项检查，并各通过 TXT 薄荷绿和 EPUB 下划线的 **2／2** 项实际触屏选字、保存、冷重开、删除及再次冷重开。iPhone 使用英文界面，iPad 使用日文界面。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，整轮退出码为 0。临时构建、样书、报告、模拟器及其主机日志均已清理。后续账户标题修订另见[紧凑屏验收](#apple-cloud-compact-navigation-title)。
 
 <a id="macos-authored-epub-rtl-paragraphs"></a>
 
