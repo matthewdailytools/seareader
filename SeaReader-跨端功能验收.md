@@ -5219,3 +5219,9 @@ Android 15 Pixel 6 隔离模拟器以测试证书安装 Release APK `eee8e6bebac
 当前 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器完成原生仪器回归。两端均核对默认网络先为已验证的蜂窝，受限任务等待，切到已验证的 Wi-Fi 后完成。两台设备均通过，整轮退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --native-only --wifi-download-policy --download-fixture-port 17831 --apk <当前 APK>`，本机服务使用 README 的故障夹具。
 
 另用 Android 15 Pixel 6 的独立模拟器从原生书源下载 264,589 字节 EPUB。Wi-Fi 上接收前 131,072 字节后进入后台并切到已验证的蜂窝。系统下载任务 5 保留 131,072 字节和仅 Wi-Fi 策略，观察 90 秒未发出新的 EPUB 请求。恢复 Wi-Fi 后，应用仍在后台，服务器记录偏移 131,072 的续传并返回 HTTP 206。回到应用后打开下载预览，原生阅读器显示原书章节和正文。独立读取的预览文件 SHA-256 `250fcf2656ea102db299cefe44a312c369f37a6b803783ddc7503ff600156225` 与服务器完整 EPUB 一致。该次一次性脚本最后因使用了另一份 EPUB 的开篇文本断言而退出 1，实际正文与独立哈希检查均有结果。实体设备与运营商网络仍待验收。
+
+### SYS-02 Android 当前候选的系统备份导入与固定版批注交换（2026-12-12）
+
+Android 15 Pixel 6 的 Release APK `eee8e6bebac2…` 用系统「文件」导入 Windows v1 JSON，验证纯文本声明和通用二进制声明的文件均能交付给应用。取消合并、截断件和超限件均保留原阅读数据；重复合并保留本机设置；冷启动恢复 EPUB 第 7 页及原文偏移 339。专项退出码为 0。
+
+Android 14 Pixel Tablet 安装同一 APK。原稿页批注专项验证 Windows 矩形的薄荷绿着色与无高亮留白，作者链接仍可点击，返回原位后可编辑并导出批注。专项退出码为 0。复跑入口分别为 `native/tests/verify_android_multilingual.py --device phone --epub-system-exchange-only --apk <当前 APK>` 和 `native/tests/verify_android_multilingual.py --device tablet --fixed-epub-geometry-note-only --apk <当前 APK>`。
