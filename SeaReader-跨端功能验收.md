@@ -4970,7 +4970,9 @@ iPadOS 18.1 的旧版 Release `5778f746…` 能在固定 XHTML 和独立 SVG 原
 
 Windows 连续滚动可保存固定版 EPUB 的物理页及页内视口。旧版同步在本机保存 `native-page-view` 时遗漏了该位置。修订版将它与旧式纯数字页码映射为同一个云端 EPUB 原文锚点。另一端传来同页进度时，保留本机页内视口。另一端翻到新页后，可同步到新页续读。
 
-Windows Server 2025 实测 x64 Release 便携包 `27e940ae5b178cfdef1a9eeffa409970d2493e57f7e5728ba1da0a4a0aae7f46`。用原生应用的 SQLite 书库导入三页固定版 EPUB，分别读取带非零视口的第 2 页与旧数字页码，通过实际客户端同步逻辑处理模拟的同页和第 3 页进度，再从书库读回。三项均通过，另通过 DPAPI、Big5 TXT 定位、EPUB 章内偏移和跨账号隔离。专项覆盖书库读写与模拟传输，阅读窗口冷启动和线上专项复验待完成。临时目录已清理。[Windows 原生包验收](https://github.com/matthewdailytools/seareader/actions/runs/48808619075/job/150065708995)
+Windows Server 2025 实测 x64 Release 便携包 `27e940ae5b178cfdef1a9eeffa409970d2493e57f7e5728ba1da0a4a0aae7f46`。用原生应用的 SQLite 书库导入三页固定版 EPUB，分别读取带非零视口的第 2 页与旧数字页码，通过实际客户端同步逻辑处理模拟的同页和第 3 页进度，再从书库读回。三项均通过，另通过 DPAPI、Big5 TXT 定位、EPUB 章内偏移和跨账号隔离。临时目录已清理。[Windows 书库验收](https://github.com/matthewdailytools/seareader/actions/runs/48808619075/job/150065708995)
+
+随后在私有桌面使用 x64 Release 便携包 `4068d9047294ed0f304cc32af45d8291269e7c6c9c1cec1ccf8cbaa1a45d8dbc` 打开三个真实 WPF 阅读窗口。实际绘制的第 2 页视口偏移为 0.3750，关窗后原样保存。用模拟传输收到同页进度后，重开仍是同一张原稿和偏移，书库记录逐字节相同。收到第 3 页进度后，重开的阅读窗显示第 3 页原稿，偏移为 0.0000，退出后从数据库可以读回该页。三次都核对原稿像素、可见视口和持久化位置。线上专项复验仍待完成。临时目录已清理，GitHub 保留作业日志。[Windows 阅读窗验收](https://github.com/matthewdailytools/seareader/actions/runs/48811499962/job/150075763008)
 
 <a id="android-catalog-cloud-release-16k"></a>
 

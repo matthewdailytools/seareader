@@ -8,6 +8,8 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using SeaReader.Native;
 
 internal static partial class ReaderStartupSpreadSmoke
@@ -222,27 +224,94 @@ internal static partial class ReaderStartupSpreadSmoke
         WriteFixedCloudEpub(fixedPath);
         var fixedBook = await store.ImportAsync(fixedPath);
         var fixedId = $"epub:{fixedBook.Id}";
-        const string fixedViewport = "native-page-view:{\"page\":2,\"x\":0.125,\"y\":0.375}";
-        await store.SavePositionAsync(fixedBook.Id, fixedViewport);
+        const double expectedCrop = .375;
+        await (Task)InvokeStore("SaveBookReaderPreferenceAsync", fixedBook.Id, "reading-mode", "scroll");
+        await (Task)InvokeStore("SaveBookReaderPreferenceAsync", fixedBook.Id, "pdf-view", "width");
+        await store.SavePositionAsync(fixedBook.Id, "native-page-view:{\"page\":2,\"x\":0,\"y\":0.375}");
+        var assembly = anchors.Assembly;
+        var manager = Activator.CreateInstance(assembly.GetType("SeaReader.Native.ReaderWindowManager", true)!, Members, null,
+            [store], null)!;
+        await OpenAndCheckFixedSheet(2, expectedCrop);
+        var fixedViewport = await ReadCroppedPosition();
         var progress = Read<object?>((await State(accountA))[fixedId]!, "Progress");
-        var numeric = anchors.GetMethod("FromLocal", Members | System.Reflection.BindingFlags.Static)!
-            .Invoke(null, ["epub", "2"]);
+        var fromLocal = anchors.GetMethod("FromLocal", Members | System.Reflection.BindingFlags.Static)!;
+        var numeric = fromLocal.Invoke(null, ["epub", "2"]);
         Require(progress is not null && Read<string>(progress, "LocalPosition") == fixedViewport &&
             Equals(Read<object>(progress, "Anchor"), numeric) && Read<int?>(numeric!, "Chapter") == 1,
             "A fixed EPUB's saved page and viewport can synchronize as the same chapter as its old numeric page.");
 
-        var assembly = anchors.Assembly;
-        using var client = (IDisposable)Activator.CreateInstance(assembly.GetType("SeaReader.Native.CloudApiClient", true)!)!;
+        using var transport = new CloudSignOutTransport(Read<string>(Read<object>(session, "Identity"), "DeviceId"),
+            Read<string>(session, "Token"));
+        using var client = (IDisposable)Activator.CreateInstance(assembly.GetType("SeaReader.Native.CloudApiClient", true)!,
+            Members, null, [new Uri("https://seareader.test/"), transport], null)!;
         var sync = Activator.CreateInstance(assembly.GetType("SeaReader.Native.CloudLibrarySync", true)!, Members, null,
             [store, client], null)!;
         await ApplyPeerProgress(1);
         Require(await store.GetPositionAsync(fixedBook.Id) == fixedViewport,
             "Matching cloud progress must retain the locally saved fixed EPUB viewport.");
+        await OpenAndCheckFixedSheet(2, expectedCrop);
+        await ReadCroppedPosition();
         await ApplyPeerProgress(2);
+        var peerPosition = await store.GetPositionAsync(fixedBook.Id);
         var newProgress = Read<object>((await State(accountA))[fixedId]!, "Progress");
-        Require(await store.GetPositionAsync(fixedBook.Id) == Read<string>(newProgress, "LocalPosition") &&
-            Read<int?>(Read<object>(newProgress, "Anchor"), "Chapter") == 2,
+        var lastSheet = fromLocal.Invoke(null, ["epub", "3"]);
+        var toLocal = anchors.GetMethod("ToLocal", Members | System.Reflection.BindingFlags.Static)!;
+        Require(peerPosition == Read<string>(newProgress, "LocalPosition") &&
+            peerPosition == (string?)toLocal.Invoke(null, [lastSheet]) && Equals(Read<object>(newProgress, "Anchor"), lastSheet),
             "Cloud progress to another physical sheet replaces the old resume viewport and reads back as page three.");
+        await OpenAndCheckFixedSheet(3, 0);
+        Require(Equals(fromLocal.Invoke(null, ["epub", await store.GetPositionAsync(fixedBook.Id)]), lastSheet),
+            "Closing the visible third fixed sheet keeps the synchronized physical location in the library.");
+
+        async Task OpenAndCheckFixedSheet(int sheet, double crop)
+        {
+            var reader = new MainWindow(store, [])
+            {
+                Left = 32, Top = 32, Width = 720, Height = 630, WindowStartupLocation = WindowStartupLocation.Manual,
+                ShowActivated = false, ShowInTaskbar = false
+            };
+            Call(reader, "AttachReadingWindows", manager, fixedBook);
+            reader.Show();
+            try
+            {
+                var opened = await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", fixedBook)!;
+                Require(opened && Read<object?>(reader, "pdf")?.GetType().Name == "FixedEpubPageBook" &&
+                    Read<bool>(reader, "HasContinuousPdf"),
+                    $"The native reader opens fixed EPUB sheet {sheet} in continuous mode. {Named<TextBlock>(reader, "StatusText").Text}");
+                await Wait(() => Read<int>(reader, "pdfPage") == sheet - 1 &&
+                    Read<BitmapSource?>(reader, "CurrentPdfImage") is { } image && ColorMatches(image, FixedCloudSheetColor(sheet)),
+                    $"The continuous WPF reader displays the authored color of fixed EPUB sheet {sheet}.", 30);
+                var surface = Named<ScrollViewer>(reader, "PdfSurface");
+                var page = Read<FrameworkElement>(reader, "ActivePdfPageHost");
+                var origin = page.TranslatePoint(new Point(), surface);
+                var visible = Rect.Intersect(new Rect(origin, page.RenderSize), new Rect(new Size(surface.ViewportWidth, surface.ViewportHeight)));
+                const double pageInset = 12;
+                double observedCrop = (pageInset - origin.Y) / page.ActualHeight;
+                Require(reader.IsVisible && page.IsVisible && !visible.IsEmpty && visible.Height > 50 &&
+                    Math.Abs(observedCrop - crop) < .01,
+                    $"The actual viewport shows fixed EPUB sheet {sheet} at crop {observedCrop:F4} (expected {crop:F4}).");
+            }
+            finally
+            {
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                reader.Closed += (_, _) => closed.TrySetResult();
+                reader.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+        }
+
+        async Task<string> ReadCroppedPosition()
+        {
+            const string prefix = "native-page-view:";
+            var position = await store.GetPositionAsync(fixedBook.Id);
+            Require(position?.StartsWith(prefix, StringComparison.Ordinal) == true,
+                "Closing the actual continuous reader persists a cropped viewport.");
+            using var parsed = JsonDocument.Parse(position![prefix.Length..]);
+            Require(parsed.RootElement.GetProperty("page").GetInt32() == 2 &&
+                Math.Abs(parsed.RootElement.GetProperty("y").GetDouble() - expectedCrop) < .01,
+                $"The library retained the actual second sheet crop: {position}.");
+            return position!;
+        }
 
         Task ApplyPeerProgress(int chapter)
         {
@@ -282,7 +351,13 @@ internal static partial class ReaderStartupSpreadSmoke
             </package>
             """);
         for (int page = 1; page <= 3; page++)
-            Write($"p{page}.xhtml", $"""<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Sheet {page}</title><meta name="viewport" content="width=640,height=900"/></head><body><p>Sheet {page}</p></body></html>""");
+        {
+            var color = FixedCloudSheetColor(page);
+            Write($"p{page}.xhtml", $"""
+                <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Sheet {page}</title><meta name="viewport" content="width=640,height=900"/></head>
+                <body><div style="position:absolute;left:40px;top:60px;width:560px;height:780px;background:#{color.R:x2}{color.G:x2}{color.B:x2};"></div><p>Sheet {page}</p></body></html>
+                """);
+        }
 
         void Write(string name, string contents, CompressionLevel level = CompressionLevel.Optimal)
         {
@@ -290,4 +365,11 @@ internal static partial class ReaderStartupSpreadSmoke
             writer.Write(contents);
         }
     }
+
+    private static Color FixedCloudSheetColor(int page) => page switch
+    {
+        1 => Color.FromRgb(0xa3, 0x37, 0x54),
+        2 => Color.FromRgb(0x36, 0x5d, 0xa9),
+        _ => Color.FromRgb(0x26, 0x86, 0x58)
+    };
 }
