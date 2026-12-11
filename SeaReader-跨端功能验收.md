@@ -4586,6 +4586,19 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1（22B81）隔离模拟器安装
 
 首次启动较慢，同一隔离模拟器继续运行并通过，未重启。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only`。模拟器、主机日志、样书和构建均已清理，测试退出码为 0。
 
+<a id="ipad-system-split-max-accessibility-current"></a>
+
+### SYS-01 iPadOS 最大辅助字号的系统分屏
+
+以 `efa718dc` 的阅读器源码构建 Release，在 iPad Pro 11 英寸 M4 模拟器核对系统最大辅助字号，再用系统窗口操作与 Safari 并排。两代系统分别经「文件」导入上表四份样书，逐本比对字节。繁体 Big5 和阿拉伯文 TXT 在窄窗核对第二章的可见标题，在全宽核对开篇。日文竖排 EPUB 和阿拉伯文 RTL EPUB 在两种宽度读到同一原句。逐本从临时目录选择第二章，恢复全宽后核对停靠目录保留选中状态。
+
+| 系统 | 实测宽度与结果 | 通过轮次 Release 可执行文件 SHA-256 |
+| --- | --- | --- |
+| iPadOS 26.4（23E244） | 834→412→834 pt，4／4，XCTest 311.780 秒 | `380383b0d2cde6e1eb7a7295b90aaab9379bc804a2a28b802c7655642e240ac6` |
+| iPadOS 18.1（22B81） | 834→504→834 pt，4／4，XCTest 247.133 秒 | `e5f1e45a2368cfc000ffe2d093a9f111e6b638c444869c3bda9691247c19390e` |
+
+实际画面核对 26.4 日文从右起竖排，以及 18.1 在 Safari 旁的阿拉伯文 RTL 和混排数字。两次画面检查均为原书第 23 页、内部页码 6／10。18.1 首轮完成三本，第四本在系统桌面选 Safari 时图标一度不可点按，未确认 Safari 窗口出现。用原样测试和相同源码新建隔离模拟器后四本均通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --system-split-only --maximum-text-size`，用 `--runtime` 选择系统。三台临时模拟器、主机日志、样书、构建和报告已清理。
+
 <a id="android-talkback-english-audio"></a>
 
 ### SYS-01 Android TalkBack 英文播报与触摸激活（2026-12-11）
