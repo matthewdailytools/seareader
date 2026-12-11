@@ -4195,6 +4195,10 @@ Release APK SHA-256 为 `4b652c6f0a070abc736b74322879f1857decb401b51e84594950dd0
 
 用 `python3 -B native/android/check.py --package-release` 发布本轮 APK 和 AAB。Release lint、两份归档完整性及 APK 静态 16 KB ZIP 对齐通过。两份包中的八个原生库均与上轮实际 16 KB 验收包逐字节一致。发布暂存目录已清理。[当前候选包和 SHA-256](#真机验收所用的本地候选包)
 
+从当前 AAB `327ba26628adfc32d62785eb9e4014a2144234a13f6c99f85639d14b8988cf2d` 用 Bundletool 1.17.2 拆分安装。在两台独立 Android 15 ARM64 Pixel 6 模拟器（`AE3A.240806.043`，内存页 4,096 字节）分别复验固定 SVG 和固定 XHTML 的选字、复制出处、搜索往返和原文笔记。XHTML 另在冷启动后核对同一标注。三个仪器阶段均通过，运行前后 AAB 哈希一致。
+
+两轮的基础、arm64-v8a 和 xxhdpi 分包逐个通过 16 KB ZIP 对齐，设备读回 SHA-256 与各轮安装输入一致。独立测试签名使两轮分包哈希不同。临时 Bundletool、测试签名、样书、构建和模拟器均已清理。
+
 <a id="apple-fixed-epub-original-text-note"></a>
 
 ### RD-04 iPhone 与 iPad 固定版 EPUB 原文选区笔记（2026-12-11）
@@ -4723,7 +4727,7 @@ Android 15 ARM64 Pixel 6 隔离模拟器（`AE3A.240806.043`，页大小 16,384 
 | 日文（EPUB 右起竖排） | 15／15 | 14／14 |
 | 阿拉伯文 RTL | 18／18 | 14／14 |
 
-复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`。验收退出码为 0。临时 SDK、系统镜像、签名、拆分包、样书、模拟器和辅助进程已清理，发布 APK 与 AAB 再次通过清单校验。通用清理移除了已被两份更新候选替代的旧归档，回收约 202 MiB，当前候选及 `cb2d185edfc2-2195c4d6ca67` 回退包仍通过校验。
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <待测 AAB> --bundletool <可执行文件>`。验收退出码为 0。临时 SDK、系统镜像、签名、拆分包、样书、模拟器和辅助进程已清理，发布 APK 与 AAB 再次通过清单校验。验收后的通用清理移除了过期候选。发布后续固定版 EPUB 修订时，又回收约 202 MiB 的 `cb2d185edfc2-2195c4d6ca67` 归档。本节 16 KB 验收使用的 `264e98c426b1-7dc134c6ea70` 保留为回退包，和新候选均通过清单校验。
 
 <a id="macos-authored-epub-rtl-paragraphs"></a>
 
