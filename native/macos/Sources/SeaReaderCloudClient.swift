@@ -42,7 +42,7 @@ enum SeaReaderCloudAnchor: Hashable, Codable, Sendable {
         switch try fields.decode(SeaReaderCloudFormat.self, forKey: .type) {
         case .txt:
             self = .txt(offset: try fields.decode(Int.self, forKey: .offset),
-                        encoding: try fields.decode(String.self, forKey: .encoding))
+                        encoding: try Self.canonicalEncoding(fields.decode(String.self, forKey: .encoding)))
         case .epub:
             self = .epub(chapter: try fields.decode(Int.self, forKey: .chapter),
                          offset: try fields.decode(Int.self, forKey: .offset),
@@ -87,11 +87,13 @@ enum SeaReaderCloudAnchor: Hashable, Codable, Sendable {
         return String(seaReaderCloudSHA256(envelope).prefix(32))
     }
 
-    private static func canonicalEncoding(_ encoding: String) -> String {
+    static func canonicalEncoding(_ encoding: String) -> String {
         let name = encoding.lowercased()
         switch name {
         case "big-5", "cp950", "windows-950": return "big5"
         case "utf8", "utf_8": return "utf-8"
+        case "utf32", "utf32le", "utf-32le": return "utf-32"
+        case "utf32be": return "utf-32be"
         default: return name
         }
     }

@@ -98,7 +98,7 @@ private extension SeaReaderCloudAnchor {
         case .utf8: "utf-8"
         case .utf16LE: "utf-16le"
         case .utf16BE: "utf-16be"
-        case .utf32LE: "utf-32le"
+        case .utf32LE: "utf-32"
         case .utf32BE: "utf-32be"
         case .gb18030: "gb18030"
         case .big5: "big5"
@@ -116,10 +116,9 @@ private extension SeaReaderCloudAnchor {
         case "utf8", "utf_8": "utf-8"
         case "utf16", "utf-16", "unicode": "utf-16le"
         case "unicodefffe": "utf-16be"
-        case "utf32", "utf-32": "utf-32le"
         case "big-5", "cp950", "windows-950": "big5"
         case "shift-jis", "windows-31j", "sjis": "shift_jis"
-        default: name.lowercased()
+        default: canonicalEncoding(name)
         }
     }
 
