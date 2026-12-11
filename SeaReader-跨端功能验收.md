@@ -5188,3 +5188,7 @@ Android 8.0 Pixel 2（API 26、arm64）隔离模拟器使用同一测试证书�
 另一台同配置的隔离模拟器安装相同当前候选。原生选字菜单打开横排 EPUB 和竖排 EPUB 的书内释义，关闭后回到原文位置。TXT、横排 EPUB、竖排 EPUB、PDF 均通过选字查找、精确命中和返回，合计 **6／6**。
 
 复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --apk <当前 APK>`，分别加上 `--cold-only --upgrade-from <回退 APK>` 与 `--selected-text-find-only`。两轮退出码均为 0。
+
+### Android 当前 APK 的通用原生仪器回归（2026-12-12）
+
+Android 15 Pixel 6 上以测试证书安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`，通用原生仪器回归通过。覆盖 TXT 导入去重与损坏件拒绝、EPUB 原书页标和脚注、旧 Kindle 解压和 KF8、FB2 插图、PDF 缩放与 PDF／CBZ／AZW4 OCR、注释持久化、RSS／OPDS 解析、TXT 编码切换后的标注重映射、跨端阅读数据交换、阅读目标及重读。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --native-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，退出码为 0。
