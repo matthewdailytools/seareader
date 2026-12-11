@@ -5267,3 +5267,7 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 安装当前 Release APK `eee8e6b
 Android 15 Pixel 6 安装当前 Release APK `eee8e6bebac2…`。取消编辑和原样保存均保留已有命中。清除及替换第 2 页 OCR 后，旧命中消失，查询和返回原位仍可用，第 3 页 OCR 与 PDF 原生文本均保留。Android 14 Pixel Tablet 安装同一 APK，经系统「文件」导入图片，识别后从前台剪贴板读回文字并与界面逐字比较。空白和损坏图片均显示对应错误并禁用复制。
 
 两个专项退出码均为 0。复跑分别用 `python3 -B native/tests/verify_android_multilingual.py --device phone --ocr-find-invalidation-only --apk <当前 APK>` 与 `python3 -B native/tests/verify_android_multilingual.py --device tablet --image-ocr-files-only --apk <当前 APK>`。
+
+### FMT-03／RD-04 iPadOS 26.4 的 OCR 保存与原稿页查找（2026-12-12）
+
+当前生产源码的 Release `MobileOCRTests` 在 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器 **3／3**。Apple Vision 实际识别纯图像 PDF，保存后重开书库，按物理页找回识别结果。验证 CBZ 和 AZW4 识别文字按原稿页保存及交换。单图同时覆盖可识别、空白和损坏输入。复跑用 `native/ios/check.sh -configuration Release ENABLE_TESTABILITY=YES -only-testing:SeaReaderTests/MobileOCRTests` 指定 iPadOS 26.4 模拟器，本轮退出码为 0。
