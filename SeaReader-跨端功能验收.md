@@ -47,8 +47,8 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | --- | --- | --- |
 | Windows Server 2025 x64 托管原生桌面 | 12／12。核对开篇、第二章、末段和重开续读，另通过 Big5 编码恢复、日文竖排双向翻页、阿拉伯文 RTL 及两组本地数字跳页。 | `fe0035a0` 同源码树 Release 便携包。[最新 Windows 回归](#windows-current-multilingual-fe0035a0) |
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
-| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 固定版 EPUB 精确查找候选同源构建 `8640574f…`。[本轮 26.4 回归](#apple-fixed-search-multilingual-fe0035a0) · [18.1 实测](#apple-18-1-current-full-regression) |
-| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 与 iPhone 安装同一可执行文件 `8640574f…`。[本轮 26.4 回归](#apple-fixed-search-multilingual-fe0035a0) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 同页云同步修订版同源构建 `4a385aeb…`。[最新 26.4 回归](#apple-cloud-candidate-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
+| iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 固定版 EPUB 精确查找候选同源构建 `8640574f…`。[26.4 回归](#apple-fixed-search-multilingual-fe0035a0) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 固定 EPUB 翻译修订版 AAB 在 Pixel 6 的 16 KB 环境通过十二份样书的系统文件导入和冷启动续读。同一候选的 APK 在 Android 15 平板通过系统分屏 4／4。 | [本轮 16 KB AAB 验收](#android-fixed-translation-release-16k) · [此前多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [当前 APK 系统分屏](#android-fixed-translation-tablet-system-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 多语言回归 APK 通过 12／12 和 RTL 固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [冷启动复验](#android-vertical-accessibility-candidate) |
@@ -5077,3 +5077,11 @@ iPhone 的 iOS 26.4 复跑曾停在旧 Windows 夹具的系统文件选择，未
 Android 15 Pixel 6 的旧 Release APK `042ffff8…` 从正文链接、本页链接列表和原书页码进入第 2 页时，视口仍居中在 `(0.5, 0.5)`，原稿目标不在可见范围。修订版保留已解析的原书片段，由同一本书当前页面的渲染视图查询其坐标。浏览目录和原书页码时沿用同一定位路径。找不到目标片段时维持原有按页行为。
 
 隔离模拟器实测 Release APK `c87ab554a448000e55609675d832713bac5ffb0fefe556ae96b4c113739c9e7c`。在单页模式 230% 缩放下实际点按正文跨页链接，并分别从本页链接列表、原书页码和原生目录进入同一目标。四个入口均将视口定位到 `(0.9140625, 0.9027778)`，通过原稿像素验证。逐次点「返回原位」均保留跳转前的视口和缩放。关闭阅读器后从同一书库重新打开，目标位置、缩放和原稿像素一致。连续滚动模式另核对原书页码定位和原位返回。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-epub-fragments-only`。临时构建、测试签名、隔离模拟器和原稿样本均已清理。
+
+<a id="apple-cloud-candidate-multilingual"></a>
+
+### FMT-01／FMT-02 Apple 同页云同步候选的六语种回归（2026-12-12）
+
+**iPhone 16 Pro，iOS 26.4。** Release 可执行文件 `4a385aebeb9d38638a24cb26be8f5843cb7602b462a5d4f75a73d37f8e592556` 与 `2f3e1d64` 的设备候选使用同一生产源码。通过操作系统文件关联逐本导入，**12／12** 核对入库副本哈希。逐本实际打开原生阅读器，检查开篇、第二章、末段和冷启动原文，**12／12** 通过。繁体 Big5 TXT 恢复第 16／16 页。日文竖排 EPUB 恢复第 16／16 页与原书页标 23。阿拉伯文 RTL TXT 和 EPUB 分别恢复第 20／20 和 16／16 页。
+
+标准和最大辅助字号下三套书库外观共 **6／6**，取消文件选择后书库正常。英文 TXT 薄荷色和 EPUB 下划线标注 **2／2**。书源、插图与 OCR 的六个专项按默认样本设置跳过。运行 `python3 -B native/tests/verify_apple_multilingual.py --device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 可复跑。iPhone 隔离模拟器及对应设备日志已清理。
