@@ -1579,6 +1579,121 @@ private struct MobileWindowHeaderGuide: UIViewRepresentable {
     }
 }
 
+@MainActor
+private final class MobileReaderToolbarFocus {
+    weak var toggle: UIButton?
+    weak var toolbar: UIView?
+    weak var host: MobileReaderFocusController?
+
+    func returnFocusIfNeeded() {
+        guard let host, let toggle, let toolbar,
+              let window = toggle.window, window.isKeyWindow, toolbar.window === window,
+              window.windowScene?.activationState == .foregroundActive,
+              let system = UIFocusSystem.focusSystem(for: toggle),
+              let focused = system.focusedItem, focused !== toggle, host.contains(focused),
+              let container = focused.parentFocusEnvironment?.focusItemContainer else { return }
+
+        let frame = window.convert(focused.frame, from: container.coordinateSpace)
+        let toolbarFrame = toolbar.convert(toolbar.bounds, to: window)
+        guard toolbarFrame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return }
+
+        // Request from the environment that still contains the focused toolbar item.
+        host.preferredToolToggle = toggle
+        defer { host.preferredToolToggle = nil }
+        system.requestFocusUpdate(to: host)
+        system.updateFocusIfNeeded()
+    }
+}
+
+private final class MobileReaderFocusController: UIHostingController<AnyView> {
+    weak var preferredToolToggle: UIButton?
+    var keyActions: MobileReaderKeyActions?
+
+    override var preferredFocusEnvironments: [any UIFocusEnvironment] {
+        if let preferredToolToggle { return [preferredToolToggle] }
+        return super.preferredFocusEnvironments
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        keyActions?.addingCommands(to: super.keyCommands, action: #selector(handleReaderCommand(_:))) ?? super.keyCommands
+    }
+
+    @objc private func handleReaderCommand(_ command: UIKeyCommand) { keyActions?.perform(command) }
+}
+
+private struct MobileReaderFocusHost<Content: View>: UIViewControllerRepresentable {
+    let focus: MobileReaderToolbarFocus
+    let content: Content
+    let keyActions: MobileReaderKeyActions?
+
+    func makeUIViewController(context: Context) -> MobileReaderFocusController {
+        let controller = MobileReaderFocusController(rootView: AnyView(content.environment(\.self, context.environment)))
+        controller.safeAreaRegions = []
+        controller.view.backgroundColor = .clear
+        controller.keyActions = keyActions
+        focus.host = controller
+        return controller
+    }
+
+    func updateUIViewController(_ controller: MobileReaderFocusController, context: Context) {
+        controller.rootView = AnyView(content.environment(\.self, context.environment))
+        controller.keyActions = keyActions
+        focus.host = controller
+    }
+}
+
+private struct MobileReaderToolToggle: UIViewRepresentable {
+    let focus: MobileReaderToolbarFocus
+    let expanded: Bool
+    let tint: Color
+    let action: () -> Void
+
+    final class Coordinator {
+        var action: () -> Void = {}
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIButton {
+        let view = UIButton(type: .system)
+        var configuration = UIButton.Configuration.plain()
+        configuration.contentInsets = .zero
+        configuration.image = UIImage(systemName: "ellipsis.circle")
+        view.configuration = configuration
+        view.accessibilityLabel = String(localized: "阅读工具")
+        view.addAction(UIAction { [weak coordinator = context.coordinator] _ in coordinator?.action() },
+                       for: .primaryActionTriggered)
+        return view
+    }
+
+    func updateUIView(_ view: UIButton, context: Context) {
+        context.coordinator.action = action
+        view.tintColor = UIColor(tint)
+        view.accessibilityValue = expanded ? String(localized: "已展开") : String(localized: "已收起")
+        var configuration = view.configuration
+        let type = view.traitCollection.preferredContentSizeCategory
+        let traits = type.isAccessibilityCategory ? UITraitCollection(preferredContentSizeCategory: .extraExtraExtraLarge)
+            : view.traitCollection
+        configuration?.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
+            font: UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits))
+        view.configuration = configuration
+        focus.toggle = view
+    }
+}
+
+private struct MobileReaderToolFocusBounds: UIViewRepresentable {
+    let focus: MobileReaderToolbarFocus
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { focus.toolbar = view }
+}
+
 struct MobileReader: View {
     private struct FixedPublicationSelection {
         let owner: UUID
@@ -1855,6 +1970,7 @@ struct MobileReader: View {
     }
     @State private var userScrolledPage: Int?
     @State private var tools = false
+    @State private var nativeToolbarFocus = MobileReaderToolbarFocus()
     @AccessibilityFocusState private var toolsAccessibilityFocus: ReadingToolFocus?
     @FocusState private var toolsKeyboardFocus: ReadingToolFocus?
     @FocusState private var findFieldFocused: Bool
@@ -1994,6 +2110,8 @@ struct MobileReader: View {
         })
     }
 
+    private var usesNativeToolbarFocus: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     var body: some View {
         GeometryReader { frame in
             let viewport = MobileReaderViewport(width: frame.size.width, docked: dockedContents,
@@ -2005,17 +2123,24 @@ struct MobileReader: View {
                     Divider()
                 }
                 let keyActions = readerKeyActions(viewport: viewport)
-                readingSurface(viewport: viewport)
+                let surface = readingSurface(viewport: viewport)
                     .environment(\.mobileReaderKeyActions, keyActions)
-                    .id(readingPass)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(alignment: .topLeading) {
-                        if UIDevice.current.userInterfaceIdiom == .pad {
-                            MobileReaderKeyboardResponder(actions: keyActions, focusRevision: keyboardFocusRevision)
-                                .frame(width: 0, height: 0)
-                                .accessibilityHidden(true)
-                        }
+                Group {
+                    if usesNativeToolbarFocus {
+                        MobileReaderFocusHost(focus: nativeToolbarFocus, content: surface, keyActions: keyActions)
+                    } else {
+                        surface
                     }
+                }
+                .id(readingPass)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(alignment: .topLeading) {
+                    if UIDevice.current.userInterfaceIdiom == .pad {
+                        MobileReaderKeyboardResponder(actions: keyActions, focusRevision: keyboardFocusRevision)
+                            .frame(width: 0, height: 0)
+                            .accessibilityHidden(true)
+                    }
+                }
             }
         }
         .foregroundStyle(palette.ink)
@@ -2141,12 +2266,22 @@ struct MobileReader: View {
                     .keyboardShortcut(panel == nil && !importingPreview ? KeyboardShortcut("f") : nil)
                     .disabled(importingPreview)
                 }
-                readerControl("阅读工具", symbol: "ellipsis.circle", compact: true, action: toggleReadingTools)
-                    .keyboardShortcut(tools && !viewport.showsDockedContents && panel == nil
-                                      ? KeyboardShortcut(.escape, modifiers: []) : nil)
-                    .accessibilityValue(tools ? Text("已展开") : Text("已收起"))
-                    .accessibilityFocused($toolsAccessibilityFocus, equals: .toggle)
-                    .focused($toolsKeyboardFocus, equals: .toggle)
+                let closeToolsShortcut = tools && !viewport.showsDockedContents && panel == nil
+                    ? KeyboardShortcut(.escape, modifiers: []) : nil
+                if usesNativeToolbarFocus {
+                    MobileReaderToolToggle(focus: nativeToolbarFocus, expanded: tools,
+                                           tint: palette.ink, action: toggleReadingTools)
+                        .frame(width: 44, height: 44)
+                        .keyboardShortcut(closeToolsShortcut)
+                        .accessibilityFocused($toolsAccessibilityFocus, equals: .toggle)
+                        .focused($toolsKeyboardFocus, equals: .toggle)
+                } else {
+                    readerControl("阅读工具", symbol: "ellipsis.circle", compact: true, action: toggleReadingTools)
+                        .keyboardShortcut(closeToolsShortcut)
+                        .accessibilityValue(tools ? Text("已展开") : Text("已收起"))
+                        .accessibilityFocused($toolsAccessibilityFocus, equals: .toggle)
+                        .focused($toolsKeyboardFocus, equals: .toggle)
+                }
             }
             .modifier(MobileWindowHeaderMargins(horizontalPadding: 16))
             if compactAccessibilityLayout {
@@ -2475,6 +2610,13 @@ struct MobileReader: View {
             }
         }
         .padding(MobileReaderViewport.toolbarInnerInset)
+        .background {
+            if usesNativeToolbarFocus {
+                MobileReaderToolFocusBounds(focus: nativeToolbarFocus)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 15))
         .padding(.horizontal, MobileReaderViewport.toolbarOuterInset)
         .padding(.vertical)
@@ -4392,6 +4534,7 @@ struct MobileReader: View {
 
     private func toggleReadingTools() {
         if tools {
+            nativeToolbarFocus.returnFocusIfNeeded()
             if let focus = toolsAccessibilityFocus, focus != .toggle { toolsAccessibilityFocus = .toggle }
             if let focus = toolsKeyboardFocus, focus != .toggle { toolsKeyboardFocus = .toggle }
         }
