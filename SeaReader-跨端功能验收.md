@@ -4170,6 +4170,8 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一 Rel
 
 Release APK `cbfe4570f83ed6e533abce62d6ee2e18f3a85056b1d49268e54940d4172943d4` 实测导入 Windows v1 标注后核对高亮像素及相邻未涂色像素。用触屏点回笔记，打开与另一条笔记重叠的 SVG 作者链接，再从 XHTML 目标返回原页。复验矩形和物理页导出、脚本隔离及原 EPUB 字节。实际长按已取得原 SVG 文字选区，系统选区菜单未显示「添加笔记」，从 SVG 原文新建笔记待复验。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-svg-viewport-only`。
 
+Android 14 Pixel Tablet 用同一 APK 通过页幅、笔记绘制、笔记点按、作者链接返回、导出和脚本隔离复验。实际页幅为 2464 × 1232。长按原文进入系统选区模式并选中目标词，直接新建笔记仍待核对。复跑用 `--device tablet --fixed-svg-viewport-only`。
+
 <a id="workos-native-cloud-sync"></a>
 
 ### 账号与在线同步 · WorkOS 接入（2026-12-11）
