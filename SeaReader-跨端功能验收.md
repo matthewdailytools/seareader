@@ -4351,6 +4351,21 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1（22B81）隔离模拟器安装
 
 两台各通过三套书库外观在标准和最大辅助字号下的 **6／6** 项检查，并各通过 TXT 薄荷绿和 EPUB 下划线的 **2／2** 项实际触屏选字、保存、冷重开、删除及再次冷重开。iPhone 使用英文界面，iPad 使用日文界面。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，整轮退出码为 0。临时构建、样书、报告、模拟器及其主机日志均已清理。后续账户标题修订另见[紧凑屏验收](#apple-cloud-compact-navigation-title)。
 
+<a id="ipad-26-4-current-system-split"></a>
+
+### SYS-01 iPadOS 26.4 当前候选的系统分屏（2026-12-11）
+
+从 `8f93a498` 构建 Release，在 iPad Pro 11 英寸 M4（iPadOS 26.4，23E244）隔离模拟器安装可执行文件 `d2c1d612c3a3a115d4c1d7789249b9ed27c452d91b2f320b3b1c8688400c1716`。使用系统窗口模式与 Safari 左右并排，四份样书均通过 834→412→834 pt 的实际窗口变化，**4／4**。分屏中从临时目录核对第二章和同一段原文，恢复全宽后停靠目录仍选中第二章，关闭目录再次读回原段。
+
+| 样书 | 与书库副本一致的原书 SHA-256 |
+| --- | --- |
+| 繁体 Big5 TXT | `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa` |
+| 日文右起竖排 EPUB | `1d6ca4b49021d79690b7455c53c5ce75d1ece2a5df282541bc22c835023c1d56` |
+| 阿拉伯文 RTL TXT | `d1aab9477081c05da2286ba3d28bb5b3ab5f76ea2610d6e03d1b9f5fdf5a186b` |
+| 阿拉伯文 RTL EPUB | `1155074611f3aea5f1ee7836069bdf007ced30c7fdd2dd618fed30018b98dc27` |
+
+首次启动较慢，同一隔离模拟器继续运行并通过，未重启。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only`。模拟器、主机日志、样书和构建均已清理，测试退出码为 0。
+
 <a id="macos-authored-epub-rtl-paragraphs"></a>
 
 ### FMT-02 macOS 保留 EPUB 原书的段落方向（2026-12-11）
