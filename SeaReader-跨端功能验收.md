@@ -50,7 +50,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 当前候选同生产源码的 Release 构建 `103e54f4…`。[当前 26.4 回归](#iphone-current-glossary-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 与 iPhone 安装同一 Release 可执行文件 `103e54f4…`。[当前 26.4 回归](#ipad-current-glossary-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过横排、竖排 EPUB 选字释义及四种版式的选字查找。当前 AAB 在 16 KB 环境通过十二份样书的系统导入与冷启动续读。当前 APK 在平板通过系统分屏 4／4。 | [选字验收](#android-selected-glossary-release) · [16 KB AAB 验收](#android-glossary-aab-16k) · [当前 APK 平板系统分屏](#android-glossary-tablet-system-split) |
-| Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
+| Android 8.0 Pixel 2 原生 Release 模拟器 | 当前 APK 覆盖安装续读 3／3、原生选字释义及查找 6／6。此前 APK 六语种冷启动续读 12／12。 | [当前 APK 最低版本验收](#android-glossary-api26-upgrade) · [此前多语言验收](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 多语言回归 APK 通过 12／12 和 RTL 固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [冷启动复验](#android-vertical-accessibility-candidate) |
 
 Windows 分别验证损坏 ZIP 失败退出和十二份样书正常通过，两种退出均清除了便携包解压目录、样书与测试数据。另一套完整冒烟连续两次在阅读器「更多」菜单的滚轮消息探针超时。[完整冒烟复跑](https://github.com/matthewdailytools/seareader/actions/runs/48306307060/job/148313567892)
@@ -5177,3 +5177,14 @@ Android 15 Pixel Tablet 隔离模拟器安装当前 Release APK `eee8e6bebac2649
 iPad Pro 11 英寸 M4、iPadOS 26.4 隔离模拟器安装 Release 可执行文件 `0aba47c1c7d962fdf786c3482ac2ef96be92472512db460d062dc16909085292`。系统字号设为最大辅助字号。系统文件入口导入繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB，四份文件均匹配原件 SHA-256。与 Safari 并排并退出分屏，SeaReader 宽度均为 834 → 412 → 834 pt。四份样书的原文位置和停靠目录检查均通过，**4／4**。
 
 复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --system-split-only --maximum-text-size`，退出码为 0。
+
+
+<a id="android-glossary-api26-upgrade"></a>
+
+### Android 8.0 最低版本的覆盖安装及原生选字复验（2026-12-12）
+
+Android 8.0 Pixel 2（API 26、arm64）隔离模拟器使用同一测试证书，从本地回退 APK `bc03db668811…` 原位升级到当前候选 APK `eee8e6bebac2…`。保留原书库，原导入副本移除后冷启动，繁体 Big5 TXT 恢复第 20／20 页、日文竖排 EPUB 恢复第 16／16 页、阿拉伯文 RTL TXT 恢复第 25／25 页。三本均读回升级前的末段，**3／3**。设备读回的测试签名替换包 SHA-256 为 `d8bb4a151e23cb6a53557f643caf1e107bdc100a780ca8475eaf365e91682ca4`。
+
+另一台同配置的隔离模拟器安装相同当前候选。原生选字菜单打开横排 EPUB 和竖排 EPUB 的书内释义，关闭后回到原文位置。TXT、横排 EPUB、竖排 EPUB、PDF 均通过选字查找、精确命中和返回，合计 **6／6**。
+
+复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --apk <当前 APK>`，分别加上 `--cold-only --upgrade-from <回退 APK>` 与 `--selected-text-find-only`。两轮退出码均为 0。
