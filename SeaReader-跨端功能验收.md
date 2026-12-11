@@ -4963,3 +4963,11 @@ Android 15 Pixel 6 的 Release APK `518940f98328da7c30974e4506362ae21aa643780ae1
 iPadOS 18.1 的旧版 Release `5778f746…` 能在固定 XHTML 和独立 SVG 原稿第 2 页长按选中并复制 `HarborArchive`，选区菜单没有翻译入口。修订版从原生选区菜单打开已有的翻译面板，逐字核对输入为 `HarborArchive`，关闭后仍在原书第 2 页。带出处复制、原稿链接、同页多处查找、缩放平移后的回跳及暂时标记清除也通过。原书字节与入库前一致。
 
 同一个 Release 模拟器可执行文件 `686c5e0a1c218f897a8449669fb3f36a1d9539344051ab45fac30c7ca73099b5` 在 iPad Pro 11 英寸 M4（iPadOS 18.1）和 iPhone 16 Pro（iOS 26.4）各通过 **2／2** 项原生 XCTest、**14／14** 个阶段标记。iPhone 首轮原生滑杆为 247%，超过旧测试的 245% 上限。扩大测试容差后，同一可执行文件通过，像素、原文位置及交互中倍率保持的断言继续生效。本轮验收覆盖原文交接，系统翻译模型下载、译文与断网使用仍待实测。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --fixed-epub-selection-only`，分别追加 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1` 和 `--device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。模拟器、样书、构建和日志已清理。
+
+<a id="windows-fixed-epub-cloud-viewport"></a>
+
+### RD-02 Windows 同步固定版 EPUB 连续滚动页码（2026-12-11）
+
+Windows 连续滚动可保存固定版 EPUB 的物理页及页内视口。旧版同步在本机保存 `native-page-view` 时遗漏了该位置。修订版将它与旧式纯数字页码映射为同一个云端 EPUB 原文锚点。另一端传来同页进度时，保留本机页内视口。另一端翻到新页后，可同步到新页续读。
+
+Windows Server 2025 实测 x64 Release 便携包 `27e940ae5b178cfdef1a9eeffa409970d2493e57f7e5728ba1da0a4a0aae7f46`。用原生应用的 SQLite 书库导入三页固定版 EPUB，分别读取带非零视口的第 2 页与旧数字页码，用应用的同步应用逻辑处理模拟的同页和第 3 页进度，再从书库读回。三项均通过，另通过 DPAPI、Big5 TXT 定位、EPUB 章内偏移和跨账号隔离。专项验证了实际保存和同步状态，未包含阅读窗口冷启动或真实 WorkOS 联调。临时目录已清理。[Windows 原生包验收](https://github.com/matthewdailytools/seareader/actions/runs/48808619075/job/150065708995)
