@@ -1,4 +1,6 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
@@ -53,10 +55,13 @@ internal static partial class ReaderStartupSpreadSmoke
             var reopened = Activator.CreateInstance(credentialsType, Members, null, [profile], null)!;
             var loaded = credentialsType.GetMethod("Load", Members)!.Invoke(reopened, []);
             Require(loaded is not null && Read<string>(loaded, "Token") == token, "DPAPI restores the session from a separate store instance.");
-            credentialsType.GetMethod("Clear", Members)!.Invoke(reopened, []);
-            Require(!File.Exists(Path.Combine(profile, "cloud-session.dpapi")) &&
-                credentialsType.GetMethod("Load", Members)!.Invoke(credentials, []) is null, "The session can be removed.");
-            Console.WriteLine("PASS The exact package encrypts, reopens and clears its disposable DPAPI session.");
+            Console.WriteLine("PASS The exact package encrypts and reopens its disposable DPAPI session.");
+
+            foreach (bool offline in new[] { true, false })
+            {
+                credentialsType.GetMethod("Save", Members)!.Invoke(credentials, [session]);
+                await VerifyCloudSignOut(library, store, profile, reopened, Read<string>(identity, "DeviceId"), token, offline);
+            }
 
             var anchors = assembly.GetType("SeaReader.Native.CloudReaderState", throwOnError: true)!;
             var fromLocal = anchors.GetMethod("FromLocal", Members | System.Reflection.BindingFlags.Static)!;
@@ -75,6 +80,89 @@ internal static partial class ReaderStartupSpreadSmoke
             await VerifyCloudAccountSwitch(store, anchors, scratch);
         }
         finally { library.Close(); }
+    }
+
+    private static async Task VerifyCloudSignOut(MainWindow library, LibraryStore store, string profile, object credentials,
+        string deviceId, string token, bool offline)
+    {
+        using var transport = new CloudSignOutTransport(deviceId, token);
+        var clientType = typeof(MainWindow).Assembly.GetType("SeaReader.Native.CloudApiClient", throwOnError: true)!;
+        using var client = (IDisposable)Activator.CreateInstance(clientType, Members, null,
+            [new Uri("https://seareader.test/"), transport], null)!;
+        var account = (CloudAccountWindow)Activator.CreateInstance(typeof(CloudAccountWindow), Members, null,
+            [library, store, client], null)!;
+        try
+        {
+            account.Show();
+            var signOut = Named<Button>(account, "SignOut");
+            var signIn = Named<Button>(account, "SignIn");
+            var email = Named<TextBlock>(account, "IdentityLabel");
+            var books = Named<ListBox>(account, "Books");
+            var conflicts = Named<ListBox>(account, "Conflicts");
+            var devices = Named<ListBox>(account, "Devices");
+            var status = Named<TextBlock>(account, "StatusLabel");
+            await Wait(() => signOut.IsVisible && signOut.IsEnabled && email.Text == "fixture@example.test" &&
+                books.Items.Count == 1 && conflicts.Items.Count == 1 && devices.Items.Count == 1,
+                "The account modal restores the user's cloud records before sign-out.", 5);
+
+            Invoke(signOut);
+            await Wait(() => transport.LogoutAttempts > 0, "The sign-out button requests remote revocation.", 5);
+            Require(transport.LogoutAttempts == 1 && signIn.IsVisible && !signOut.IsVisible &&
+                !Named<Button>(account, "Sync").IsVisible && !Named<ScrollViewer>(account, "Records").IsVisible &&
+                email.Text != "fixture@example.test" && books.Items.Count == 0 && conflicts.Items.Count == 0 && devices.Items.Count == 0,
+                "The signed-out window discards identity and cloud records while remote revocation is still pending.");
+            Require(!File.Exists(Path.Combine(profile, "cloud-session.dpapi")) &&
+                credentials.GetType().GetMethod("Load", Members)!.Invoke(credentials, []) is null,
+                "Reopening the credential store cannot restore the locally signed-out session.");
+
+            if (offline) transport.Logout.SetException(new HttpRequestException("Fixture network unavailable."));
+            else transport.Logout.SetResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            await Wait(() => signIn.IsEnabled, "The sign-in action is available after the revocation attempt.", 5);
+            var expected = offline ? "已在此设备退出登录。暂时无法确认在线会话已结束。" : "已在此设备退出登录。";
+            Require(status.Text == expected && email.Text != "fixture@example.test",
+                "The window reports local sign-out and correctly reports the outcome of the remote request.");
+            Console.WriteLine(offline
+                ? "PASS Windows sign-out clears DPAPI, identity and records even when the network is unavailable."
+                : "PASS Windows sign-out revokes an online session and keeps its local profile signed out.");
+        }
+        finally { account.Close(); }
+    }
+
+    private sealed class CloudSignOutTransport(string deviceId, string token) : HttpMessageHandler
+    {
+        public TaskCompletionSource<HttpResponseMessage> Logout { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int LogoutAttempts { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Require(request.Headers.GetValues("Cookie").Single() == $"__Host-seareader={token}" &&
+                request.Headers.GetValues("X-SeaReader-Device").Single() == deviceId,
+                "The request uses the fixture account and device.");
+            var path = request.RequestUri?.AbsolutePath;
+            if (path == "/api/v1/auth/logout")
+            {
+                Require(request.Method == HttpMethod.Post, "The client posts to the logout endpoint.");
+                LogoutAttempts++;
+                return Logout.Task.WaitAsync(cancellationToken);
+            }
+
+            Require(request.Method == HttpMethod.Get, "Restoring the account only reads cloud records.");
+            string json = path switch
+            {
+                "/api/v1/sync/snapshot" => """
+                    {"books":[{"id":"fixture","bookId":"fixture","rev":1,"format":"txt","sha256":"fixture","title":"Fixture book","author":"","hasOriginal":false}],
+                    "progress":[],"bookmarks":[],"conflicts":[{"id":"conflict","bookId":"fixture","rev":1,"anchor":{"type":"txt","offset":6,"encoding":"utf-8"},"percent":10,"deviceName":"Other device","createdAt":1}],"cursor":1}
+                    """,
+                "/api/v1/devices" => """
+                    {"devices":[{"id":"fixture-device","name":"Fixture device","lastSeenAt":1,"isCurrent":true}]}
+                    """,
+                _ => throw new InvalidOperationException("Unexpected fixture API request.")
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            });
+        }
     }
 
     private static async Task VerifyCloudAccountSwitch(LibraryStore store, Type anchors, string scratch)

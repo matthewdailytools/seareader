@@ -12,7 +12,7 @@ namespace SeaReader.Native;
 public partial class CloudAccountWindow : Window
 {
     private readonly LibraryStore library;
-    private readonly CloudApiClient client = new();
+    private readonly CloudApiClient client;
     private readonly CloudSessionStore credentials;
     private readonly CloudLibrarySync sync;
     private CancellationTokenSource? operation;
@@ -23,11 +23,12 @@ public partial class CloudAccountWindow : Window
 
     internal bool LibraryChanged { get; private set; }
 
-    internal CloudAccountWindow(MainWindow owner, LibraryStore library)
+    internal CloudAccountWindow(MainWindow owner, LibraryStore library, CloudApiClient? client = null)
     {
         this.library = library;
+        this.client = client ?? new();
         credentials = new(library.DataDirectory);
-        sync = new(library, client);
+        sync = new(library, this.client);
         InitializeComponent();
         Owner = owner;
         Icon = owner.Icon;
@@ -108,9 +109,27 @@ public partial class CloudAccountWindow : Window
         if (session is not { } account) return;
         await RunAsync(async token =>
         {
-            await client.SignOutAsync(account, token);
-            ClearSession();
+            try { ClearSession(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                StatusLabel.Text = Label("无法清除此设备的登录凭据，请重试退出登录。");
+                return;
+            }
+
+            RefreshControls();
+            StatusLabel.Text = Label("已在此设备退出登录。");
+            try { await client.SignOutAsync(account, token); }
+            catch (CloudApiException error) when (error.Status == HttpStatusCode.Unauthorized || error.Message == "session_changed")
+            {
+                // The service no longer accepts this session.
+            }
+            catch (Exception error) when (!token.IsCancellationRequested &&
+                error is CloudApiException or HttpRequestException or IOException or JsonException or TaskCanceledException)
+            {
+                StatusLabel.Text = Label("已在此设备退出登录。暂时无法确认在线会话已结束。");
+            }
         });
+        if (!closed && session is null) SignIn.Focus();
     }
 
     private async void OnDownload(object sender, RoutedEventArgs args)
