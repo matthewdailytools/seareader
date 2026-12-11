@@ -307,6 +307,7 @@ class LibraryTestRunner : Instrumentation() {
                     "fixed-epub-selection-note-cold" -> verifyFixedEpubSelectionNote(cold = true)
                     "fixed-svg-viewport" -> verifyFixedSvgViewport()
                     "fixed-svg-selection-note" -> verifyFixedSvgViewport(createNote = true)
+                    "talkback-fixed-note-actions" -> verifyTalkBackFixedNoteActions()
                     "reflowable-annotation-styles" -> verifyReflowableAnnotationStyles(cold = false)
                     "reflowable-annotation-styles-cold" -> verifyReflowableAnnotationStyles(cold = true)
                     "selected-text-note" -> verifySelectedTextNote()
@@ -4726,13 +4727,7 @@ class LibraryTestRunner : Instrumentation() {
             "reader position and original annotation; retry changed only the note"
     }
 
-    private fun verifyFixedSvgViewport(createNote: Boolean = false): String {
-        val quote = "HarborArchive"
-        val note = "Desktop SVG geometry note"
-        val newNote = "New note from the second SVG occurrence"
-        val linkColor = 0xFFBA3465.toInt()
-        val blankColor = 0xFFF8EBBE.toInt()
-        val scriptColor = 0xFF1C7095.toInt()
+    private fun fixedSvgNoteFixture(quote: String): ByteArray {
         val fixture = ByteArrayOutputStream()
         ZipOutputStream(fixture).use { archive ->
             fun entry(path: String, content: String) {
@@ -4776,11 +4771,106 @@ class LibraryTestRunner : Instrumentation() {
                 </svg>
             """.trimIndent())
         }
+        return fixture.toByteArray()
+    }
+
+    private fun verifyTalkBackFixedNoteActions(): String {
+        val automation = getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val manager = targetContext.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        check(manager.isTouchExplorationEnabled) { "TalkBack touch exploration is inactive" }
+        val quote = "HarborArchive"
+        val first = "Note at the first source occurrence"
+        val second = "Note at the second source occurrence"
+        val fixture = fixedSvgNoteFixture(quote)
+        val highlight = "Separate fixed EPUB highlight"
+        lateinit var bookId: String
+        withResumedTestBook("Fixed SVG TalkBack QA.epub", fixture, "OFF", ReaderLayout.SINGLE, prepare = { library, book ->
+            bookId = book.id
+            library.savePdfSelectionNote(book.id, PdfHighlight(1, quote, listOf(RectF(.19f, .11f, .62f, .22f))), first, null)
+            library.savePdfSelectionNote(book.id, PdfHighlight(1, quote, listOf(RectF(.19f, .31f, .62f, .42f))), second, null)
+            library.savePdfHighlight(book.id, PdfHighlight(1, highlight, listOf(RectF(.4f, .66f, .56f, .78f))))
+        }) { activity ->
+            multilingualFolio(activity, 1)
+            clickMultilingualControl(activity, R.string.next_page)
+            multilingualFolio(activity, 2)
+            val label = activity.getString(R.string.physical_page, 2)
+            fun isPage(node: AccessibilityNodeInfo) = node.isVisibleToUser && node.contentDescription?.toString() == label
+            fun focusedPage(): AccessibilityNodeInfo {
+                val source = waitForAccessibilityNode(label, automation, ::isPage)
+                check(source.isAccessibilityFocused || source.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+                return waitForAccessibilityNode(label, automation) { isPage(it) && it.isAccessibilityFocused }
+            }
+            fun repeatedActions(page: AccessibilityNodeInfo) = page.actionList.filter { it.label?.contains(quote) == true }
+            fun click(resource: Int) {
+                val title = activity.getString(resource)
+                val control = waitForAccessibilityNode(title, automation) {
+                    it.isVisibleToUser && it.isClickable && it.text?.toString()?.equals(title, ignoreCase = true) == true
+                }
+                check(control.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            }
+            fun details(message: String) = waitForAccessibilityNode(message, automation) {
+                it.isVisibleToUser && it.text?.toString() == message
+            }
+            val source = focusedPage()
+            val actions = repeatedActions(source)
+            sendStatus(1, Bundle().apply {
+                val provider = android.webkit.WebView.getCurrentWebViewPackage()?.versionName
+                putString("stream", "\nTALKBACK FIXED EPUB stored=2 exposed=${actions.size} titles=${actions.map { it.label }} " +
+                    "focused=${source.isAccessibilityFocused} webView=$provider\n")
+            })
+            if (actions.size == 1) {
+                check(source.performAction(actions.single().id))
+                details("$quote\n\n$second")
+                error("The single fixed EPUB accessibility action opened the second note and hid the first")
+            }
+            check(actions.size == 2 && actions.distinctBy { it.id }.size == 2 && actions.distinctBy { it.label }.size == 2)
+            val noteLabel = activity.getString(R.string.annotation_open_selection_note, quote)
+            val labels = actions.map { it.label.toString() }
+            check(labels == (1..2).map { activity.getString(R.string.annotation_action_occurrence, it, 2, noteLabel) })
+            fun openRepeated(title: String, note: String) {
+                val page = focusedPage()
+                val action = repeatedActions(page).single { it.label.toString() == title }
+                check(page.performAction(action.id))
+                details("$quote\n\n$note")
+            }
+            openRepeated(labels[0], first)
+            click(R.string.close)
+            openRepeated(labels[1], second)
+            click(R.string.close)
+            val page = focusedPage()
+            val highlightLabel = activity.getString(R.string.annotation_open_highlight, highlight)
+            val highlightAction = page.actionList.single { it.label?.toString() == highlightLabel }
+            check(page.performAction(highlightAction.id))
+            details(highlight)
+            click(R.string.close)
+            openRepeated(labels[0], first)
+            click(R.string.annotation_delete)
+            Library(targetContext).use { library ->
+                check(library.pdfHighlights(bookId).none { it.note == first })
+            }
+            val remainingPage = focusedPage()
+            val remaining = repeatedActions(remainingPage).single()
+            check(remaining.label.toString() == noteLabel && remainingPage.performAction(remaining.id))
+            details("$quote\n\n$second")
+            click(R.string.close)
+            check(manager.isTouchExplorationEnabled && multilingualFolio(activity, 2).first == 2)
+        }
+        return "PASS: TalkBack activated both fixed EPUB notes with the same quotation, a separate highlight, and the remaining note"
+    }
+
+    private fun verifyFixedSvgViewport(createNote: Boolean = false): String {
+        val quote = "HarborArchive"
+        val note = "Desktop SVG geometry note"
+        val newNote = "New note from the second SVG occurrence"
+        val linkColor = 0xFFBA3465.toInt()
+        val blankColor = 0xFFF8EBBE.toInt()
+        val scriptColor = 0xFF1C7095.toInt()
+        val fixture = fixedSvgNoteFixture(quote)
         lateinit var bookId: String
         lateinit var intrinsic: Pair<Double, Double>
         fun desktopAnchor(x: Double, y: Double, w: Double, h: Double): JSONObject = JSONObject().put("page", 2)
             .put("rects", JSONArray().put(JSONArray(listOf((x - 10) / 1200, (y - 20) / 600, w / 1200, h / 600))))
-        withResumedTestBook("Fixed SVG Viewport QA.epub", fixture.toByteArray(), "OFF", ReaderLayout.SINGLE,
+        withResumedTestBook("Fixed SVG Viewport QA.epub", fixture, "OFF", ReaderLayout.SINGLE,
             prepare = { library, book ->
                 bookId = book.id
                 NativeDocument.open(library.file(book), book).use { document ->
@@ -4965,7 +5055,7 @@ class LibraryTestRunner : Instrumentation() {
             check(pixel(viewportPoint(710.0, 440.0)) == blankColor)
             Library(targetContext).use { library ->
                 val book = library.books().single { it.id == bookId }
-                check(library.file(book).readBytes().contentEquals(fixture.toByteArray()))
+                check(library.file(book).readBytes().contentEquals(fixture))
                 val output = ReadingExchange.export(library)
                 check(output.omitted == 0)
                 val exported = JSONObject(output.bytes.decodeToString()).getJSONArray("annotations")
@@ -5177,7 +5267,7 @@ class LibraryTestRunner : Instrumentation() {
                     check(multilingualFolio(activity, 2) == opening)
                     openNote(revised)
                     click(R.string.close)
-                    val noteAction = activity.getString(R.string.pdf_open_note, quote)
+                    val noteAction = activity.getString(R.string.annotation_open_selection_note, quote)
                     val leafLabel = activity.getString(R.string.physical_page, 2)
                     val leaf = waitForAccessibilityNode(leafLabel) { node ->
                         node.isVisibleToUser && node.actionList.any { it.label?.toString() == noteAction }

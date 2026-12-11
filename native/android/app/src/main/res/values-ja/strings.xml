@@ -416,6 +416,8 @@
     <string name="annotation_jump">原文へ移動</string>
     <string name="annotation_edit_note">メモを編集</string>
     <string name="annotation_open_selection_note">メモを開く：%1$s</string>
+    <string name="annotation_open_highlight">ハイライトを開く：%1$s</string>
+    <string name="annotation_action_occurrence">全 %2$d 件のうち %1$d 件目。%3$s</string>
     <string name="annotation_add_selection_note">メモを追加</string>
     <string name="annotation_delete">削除</string>
     <string name="annotation_edit">注釈を編集</string>

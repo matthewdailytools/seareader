@@ -88,10 +88,21 @@ internal class FixedPublicationView(
         notePaint.color = ink
         accessibilityActions.forEach { ViewCompat.removeAccessibilityAction(this, it) }
         accessibilityActions.clear()
-        for (mark in marks) {
-            val label = if (mark.note.isBlank()) R.string.pdf_open_highlight else R.string.pdf_open_note
-            val title = context.getString(label, mark.quote.ifBlank { mark.note }.take(100))
-            val id = ViewCompat.addAccessibilityAction(this, title) { _, _ ->
+        val actions = marks.map { mark ->
+            val label = if (mark.note.isBlank()) R.string.annotation_open_highlight else R.string.annotation_open_selection_note
+            mark to context.getString(label, mark.quote.ifBlank { mark.note }.take(100))
+        }
+        val counts = actions.groupingBy { (_, title) -> title }.eachCount()
+        val occurrences = mutableMapOf<String, Int>()
+        for ((mark, title) in actions) {
+            val count = counts.getValue(title)
+            val actionTitle = if (count == 1) title else {
+                // AndroidX replaces an existing action with the same label.
+                val occurrence = occurrences.getOrDefault(title, 0) + 1
+                occurrences[title] = occurrence
+                context.getString(R.string.annotation_action_occurrence, occurrence, count, title)
+            }
+            val id = ViewCompat.addAccessibilityAction(this, actionTitle) { _, _ ->
                 !selectionActive && onOpenAnnotation?.invoke(mark) == true
             }
             if (id != NO_ID) accessibilityActions.add(id)

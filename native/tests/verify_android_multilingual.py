@@ -1616,6 +1616,23 @@ def verify_study_cards(adb, assets, *, choose_single_page):
         print(f"STUDY CARDS PASS {filename} folios={opening} → {destination} → {restored}", flush=True)
 
 
+def enable_talkback(adb):
+    ui = AndroidUI(adb)
+    package = "com.google.android.marvin.talkback"
+    if not ui.shell("pm", "path", package):
+        raise RuntimeError("The isolated profile does not include TalkBack")
+    ui.shell("settings", "put", "secure", "enabled_accessibility_services", f"{package}/.TalkBackService")
+    ui.shell("settings", "put", "secure", "accessibility_enabled", "1")
+    ui.shell("settings", "put", "secure", "touch_exploration_enabled", "1")
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        state = ui.shell("dumpsys", "accessibility", timeout=10)
+        if re.search(r"Bound services:[^\n]*label=TalkBack\b", state) and "touchExplorationEnabled=true" in state:
+            return ui
+        time.sleep(0.5)
+    raise RuntimeError("TalkBack did not bind with touch exploration enabled")
+
+
 def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study_assets=None, *,
                    pdf_outline_position_only=False, large_text=False, appearance_only=False,
                    system_theme_only=False, theme_accessibility_only=False, direction_only=False, horizontal_selection=False,
@@ -1640,7 +1657,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
                    inline_selection_note_only=False, vertical_inline_note_only=False, vertical_authored_scroll_note_only=False,
                    pdf_selection_note_only=False, fixed_epub_geometry_note_only=False, fixed_epub_selection_note_only=False,
-                   fixed_svg_viewport_only=False, fixed_svg_selection_note_only=False,
+                   fixed_svg_viewport_only=False, fixed_svg_selection_note_only=False, talkback_fixed_note_actions_only=False,
                    vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1665,7 +1682,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if ((system_split_assets is not None and key == "tablet35") or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
-                      or fixed_svg_viewport_only or fixed_svg_selection_note_only)
+                      or fixed_svg_viewport_only or fixed_svg_selection_note_only or talkback_fixed_note_actions_only)
                      and version == "android-35")):
                 # Controller crashes can steal Files and Launcher focus on this headless image.
                 # Stop the guest from restarting the controller for background scans during this run.
@@ -1699,6 +1716,10 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if fixed_svg_selection_note_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-selection-note")
+                return
+            if talkback_fixed_note_actions_only:
+                enable_talkback(adb)
+                instrument(adb, "-e", "multilingual_reader_mode", "talkback-fixed-note-actions")
                 return
             if series_overview_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
@@ -1972,21 +1993,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 mode = "theme-accessibility"
                 talkback = talkback_theme_only or talkback_text_focus_only or talkback_shelf_actions_only
                 if talkback:
-                    ui = AndroidUI(adb)
-                    package = "com.google.android.marvin.talkback"
-                    if not ui.shell("pm", "path", package):
-                        raise RuntimeError("The isolated profile does not include TalkBack")
-                    ui.shell("settings", "put", "secure", "enabled_accessibility_services", f"{package}/.TalkBackService")
-                    ui.shell("settings", "put", "secure", "accessibility_enabled", "1")
-                    ui.shell("settings", "put", "secure", "touch_exploration_enabled", "1")
-                    deadline = time.monotonic() + 45
-                    while time.monotonic() < deadline:
-                        state = ui.shell("dumpsys", "accessibility", timeout=10)
-                        if re.search(r"Bound services:[^\n]*label=TalkBack\b", state) and "touchExplorationEnabled=true" in state:
-                            break
-                        time.sleep(0.5)
-                    else:
-                        raise RuntimeError("TalkBack did not bind with touch exploration enabled")
+                    ui = enable_talkback(adb)
                     mode = "talkback-text-focus" if talkback_text_focus_only else "talkback-theme"
                 if talkback_shelf_actions_only:
                     ui.shell("settings", "put", "system", "font_scale", "2.0")
@@ -2176,6 +2183,8 @@ def main():
                        help="Verify standalone fixed EPUB SVG viewport, annotation geometry and authored links")
     modes.add_argument("--fixed-svg-selection-note-only", action="store_true",
                        help="Verify standalone fixed EPUB SVG text selection, Copy, note creation and source reopening")
+    modes.add_argument("--talkback-fixed-note-actions-only", action="store_true",
+                       help="Verify TalkBack focus and separate actions for fixed EPUB notes with the same quotation")
     modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
     modes.add_argument("--flow-defaults-only", action="store_true", help="Verify imported EPUB and TXT reading mode defaults")
     modes.add_argument("--epub-system-exchange-only", action="store_true",
@@ -2410,6 +2419,7 @@ def main():
                            cloud_account_switch_only=args.cloud_account_switch_only,
                            fixed_svg_viewport_only=args.fixed_svg_viewport_only,
                            fixed_svg_selection_note_only=args.fixed_svg_selection_note_only,
+                           talkback_fixed_note_actions_only=args.talkback_fixed_note_actions_only,
                            catalog_refresh_position_only=args.catalog_refresh_position_only,
                            catalog_return_focus_only=args.catalog_return_focus_only,
                            download_faults_only=args.download_faults_only,

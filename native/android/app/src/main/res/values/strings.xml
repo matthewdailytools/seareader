@@ -422,6 +422,8 @@
     <string name="annotation_jump">跳转</string>
     <string name="annotation_edit_note">编辑笔记</string>
     <string name="annotation_open_selection_note">打开笔记：%1$s</string>
+    <string name="annotation_open_highlight">打开高亮：%1$s</string>
+    <string name="annotation_action_occurrence">第 %1$d 条，共 %2$d 条。%3$s</string>
     <string name="annotation_add_selection_note">添加笔记</string>
     <string name="annotation_delete">删除</string>
     <string name="annotation_edit">编辑标注</string>

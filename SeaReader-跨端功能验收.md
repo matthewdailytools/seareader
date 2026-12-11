@@ -4174,6 +4174,10 @@ Android 14 Pixel Tablet 用同一 APK 通过页幅、笔记绘制、笔记点按
 
 首轮测试只查询活动窗口，漏读系统的浮动选区菜单。修订后的验收等待可交互窗口和剪贴板内容，再通过触屏点按菜单。Android 14 Pixel Tablet（WebView 113）和 Android 15 Pixel 6（WebView 124）在同一个 Release APK 上都通过了「添加笔记」和「复制」。两端均选中 SVG 原文第二处同名词，核对实际字形坐标、原文重开、作者链接返回后再开、Windows v1 导出和原书字节。复跑用 `--device both --fixed-svg-selection-note-only`，两轮退出码均为 0。临时构建、模拟器和样书已清理。
 
+**TalkBack** 用旧 Release `cbfe4570f83e…` 在同一个 SVG 页保存两条引文为 `HarborArchive` 的笔记。系统焦点能到页面，TalkBack 只得到一个动作，打开的是第二条。修正固定 EPUB 标注动作的中英日名称，重复引文各有独立的编号动作。
+
+Android 15 Pixel 6（WebView 124.0.6367.219）使用 Release APK `7c7a548f81c128857fcc7ec08377f30dce7d404b726338c2294e1fb05f7f3fd9` 的测试签名副本，通过 TalkBack 绑定及触摸探索预检。实际页面焦点读到两个不同动作 ID，分别打开对应笔记；打开高亮通过。删除第一条后，剩余的笔记恢复单条名称并仍能打开。相同 APK 在 Android 14 Pixel Tablet 通过固定 XHTML 的选字、书内片段和冷启动回归。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --talkback-fixed-note-actions-only`。实体设备的语音播报待验收。
+
 <a id="apple-fixed-svg-original-text-note"></a>
 
 ### RD-04 Apple 固定版 EPUB 的独立 SVG 原文笔记（2026-12-11）
