@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 当前源码 arm64 Release 12／12。系统打开文件逐本核对正文、正反翻页、第二章标记、末段和退出重开末页。 | [本机旧版与当前源码复验](#macos-present-source-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `92793ee9…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 插图查看及 PDF 选区笔记版可执行文件 `affd3589…`。[本轮 26.4 回归](#apple-26-4-illustration-note-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 固定 SVG 读屏修订版 AAB 在 Pixel 6 的 16 KB 环境通过十二份样书的系统文件导入及冷启动续读。Android 15 平板此前通过系统分屏 4／4。 | [16 KB AAB 拆分安装与冷重开](#android-talkback-aab-16kb-cold) · [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 云书签冲突修订版 AAB 在 Pixel 6 的 16 KB 环境通过十二份样书的系统文件导入及冷启动续读。Android 15 平板此前通过系统分屏 4／4。 | [当前 16 KB AAB 拆分安装与冷重开](#android-cloud-bookmark-release) · [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [系统分屏](#android-15-tablet-system-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 多语言回归 APK 通过 12／12 和 RTL 固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [冷启动复验](#android-vertical-accessibility-candidate) |
 
@@ -4288,7 +4288,7 @@ Android 15 的旧 Release `fc2669bc0b26…` 在 Chromium 实际渲染日文竖�
 
 Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23a12eb8087fa34cc2616f13516e743b2f7d94806ff6e` 经临时签名实装为 `6edaf5c1b21e22ce0b8fcd78ccca3ab3a39fbf69880c76aa7657c6aa85b389ed`。实测日文笔记提示为右侧 6×21 px，日文下划线为右侧 14×373 px，繁中竖排下划线为左侧 15×373 px。狭长横排 `I` 的下划线仍是底部 27×15 px。此 WebView 将样书的作者侧边声明计算为 `auto`，本轮覆盖日文和繁中的语言默认侧。四条批注均核对实际原文点按、Windows v1 交换坐标及样式、原件哈希。另通过横排 SVG 原文选字、复制、作者链接和返回，以及固定 XHTML 选区笔记的原位重开和冷启动复验。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-svg-vertical-decoration-only`。临时构建、签名和模拟器均已清理。
 
-从 `66b730fc` 发布未签名 APK 与 AAB。发布 APK 与本轮实测的未签名输入逐字节一致，AAB SHA-256 为 `8cf2ab22c0bc3f464e2b72352297087c172c9f8e9320272d2f7fffb0495a66ec`。文件位于 `release/android/3bebe60f17f7-8cf2ab22c0bc/`。两份归档完整性、发布清单、Release lint 和 APK 的 16 KB 对齐通过。
+从 `66b730fc` 发布未签名 APK 与 AAB。发布 APK 与本轮实测的未签名输入逐字节一致，AAB SHA-256 为 `8cf2ab22c0bc3f464e2b72352297087c172c9f8e9320272d2f7fffb0495a66ec`。两份归档完整性、发布清单、Release lint 和 APK 的 16 KB 对齐通过。本地归档 `release/android/3bebe60f17f7-8cf2ab22c0bc/` 已由发布保留规则清理。[当前候选及 16 KB 复验](#android-cloud-bookmark-release)
 
 通用发布清理保留前一候选 `fc2669bc0b26-9a3e5fc4a414` 供回退，移除已被两份更新候选替代的 `89c275a27470-8c80c59799ff`，回收约 202 MiB。复查无可回收的遗留临时目录或 Android 候选。
 
@@ -4673,6 +4673,27 @@ Android 15 ARM64 Pixel 6 隔离模拟器（`AE3A.240806.043`，页大小 16,384 
 ### Android 云书签冲突修订版发布候选
 
 从 `ed6e6caa` 用 `python3 -B native/android/check.py --package-release` 构建 APK 和 AAB。Release lint、归档完整性、SHA-256 以及 APK 的 `zipalign -c -P 16 4` 均通过。清单声明版本 0.1.0（1）、最低 API 26、目标 API 35。APK 与原生书签冲突专项的输入逐字节一致。发布临时目录已清理。[候选归档及 SHA-256](#真机验收所用的本地候选包)
+
+在 Android 15 ARM64 Pixel 6 隔离模拟器（`AE3A.240806.043`）实测内存页为 16,384 字节。从 AAB `7dc134c6ea70ee5d3b100c5a1a4e05a6e626dd5e9b9b13c6481a66db91e038c3` 以 Bundletool 1.17.2 生成三个设备拆分包，均通过 16 KB ZIP 对齐，安装后从设备读回的 SHA-256 与安装输入一致。
+
+| 拆分包 | 设备读回 SHA-256 |
+| --- | --- |
+| 基础 | `c6738808475094b4cee21ec0ce93d1be81e5e6e55b288fea9f77adf210e030a6` |
+| arm64-v8a | `13b54478f55cf16caef24368094bcacc56da6a74e048ddd343fc0adad0513a92` |
+| xxhdpi | `c1ed398a4b52d2e1b6e1412ad9538028b906b0610e38c37ba6b670af15e2cf9c` |
+
+从系统「文件」逐本导入并核对正文。读到末页后结束应用、移除下载原件，再从书库冷启动，恢复同一末页和原文，**12／12**。日文 EPUB 恢复右起竖排末页及 `日本語の読み終わり。`，两份阿拉伯文恢复 `خاتمة سجل الميناء.`。
+
+| 样书 | TXT 冷启动末页 | EPUB 冷启动末页 |
+| --- | --- | --- |
+| 简体中文 | 15／15 | 12／12 |
+| 英语 | 18／18 | 14／14 |
+| 韩文 | 15／15 | 12／12 |
+| 繁体中文（TXT 使用 Big5） | 15／15 | 12／12 |
+| 日文（EPUB 右起竖排） | 15／15 | 14／14 |
+| 阿拉伯文 RTL | 18／18 | 14／14 |
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`。验收退出码为 0。临时 SDK、系统镜像、签名、拆分包、样书、模拟器和辅助进程已清理，发布 APK 与 AAB 再次通过清单校验。通用清理移除了已被两份更新候选替代的旧归档，回收约 202 MiB，当前候选及 `cb2d185edfc2-2195c4d6ca67` 回退包仍通过校验。
 
 <a id="macos-authored-epub-rtl-paragraphs"></a>
 
