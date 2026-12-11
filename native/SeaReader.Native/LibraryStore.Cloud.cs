@@ -3,23 +3,33 @@ using System.IO;
 namespace SeaReader.Native;
 
 internal sealed record CloudForeignReadingData(HashSet<string> Books, HashSet<string> Progress,
-    HashSet<long> Bookmarks);
+    HashSet<long> Bookmarks, IReadOnlyDictionary<long, string> BookmarkLabels);
 
 public sealed partial class LibraryStore
 {
-    private static void InitializeCloudOwnershipTables(LibraryDatabase db) => db.ExecuteScript("""
-        CREATE TABLE IF NOT EXISTS native_cloud_originals (
-            book_id TEXT PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE, account_id TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS native_cloud_progress (
-            book_id TEXT PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE, account_id TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS native_cloud_bookmarks (
-            bookmark_id INTEGER PRIMARY KEY REFERENCES bookmarks(id) ON DELETE CASCADE, account_id TEXT NOT NULL);
-        """);
+    private static void InitializeCloudOwnershipTables(LibraryDatabase db)
+    {
+        db.ExecuteScript("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE IF NOT EXISTS native_cloud_originals (
+                book_id TEXT PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE, account_id TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS native_cloud_progress (
+                book_id TEXT PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE, account_id TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS native_cloud_bookmarks (
+                bookmark_id INTEGER PRIMARY KEY REFERENCES bookmarks(id) ON DELETE CASCADE, account_id TEXT NOT NULL,
+                label TEXT NOT NULL DEFAULT '');
+            """);
+        if (!db.Read("PRAGMA table_info(native_cloud_bookmarks)", row => row.Text(1)).Contains("label"))
+            db.ExecuteScript("ALTER TABLE native_cloud_bookmarks ADD COLUMN label TEXT NOT NULL DEFAULT '';");
+        db.ExecuteScript("COMMIT;");
+    }
 
     internal Task<CloudForeignReadingData> GetForeignCloudReadingDataAsync(string account) => Query(db => new CloudForeignReadingData(
         db.Read("SELECT book_id FROM native_cloud_originals WHERE account_id<>?", row => row.Text(0), account).ToHashSet(),
         db.Read("SELECT book_id FROM native_cloud_progress WHERE account_id<>?", row => row.Text(0), account).ToHashSet(),
-        db.Read("SELECT bookmark_id FROM native_cloud_bookmarks WHERE account_id<>?", row => row.Integer(0), account).ToHashSet()));
+        db.Read("SELECT bookmark_id FROM native_cloud_bookmarks WHERE account_id<>?", row => row.Integer(0), account).ToHashSet(),
+        db.Read("SELECT bookmark_id, label FROM native_cloud_bookmarks WHERE account_id=? AND label<>''",
+            row => (Id: row.Integer(0), Label: row.Text(1)), account).ToDictionary(row => row.Id, row => row.Label)));
 
     internal Task<BookEntry> ImportCloudBookAsync(string path, CloudBook book, string account, CancellationToken token) =>
         ImportBookAsync(path, null, token, book.Title, account);
@@ -34,7 +44,7 @@ public sealed partial class LibraryStore
         return File.Exists(path) ? path : null;
     });
 
-    internal Task<long?> AddCloudBookmarkAsync(string id, string position, string account) => Query(db =>
+    internal Task<long?> AddCloudBookmarkAsync(string id, string position, string label, string account) => Query<long?>(db =>
     {
         db.ExecuteScript("BEGIN IMMEDIATE;");
         db.Execute("""
@@ -42,14 +52,27 @@ public sealed partial class LibraryStore
                 AND NOT EXISTS (SELECT 1 FROM native_cloud_originals WHERE book_id=? AND account_id<>?)
             ON CONFLICT(book_id, position) DO NOTHING
             """, id, position, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), id, id, account);
+        long? bookmark = null;
         if (db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1)
-            db.Execute("INSERT INTO native_cloud_bookmarks(bookmark_id, account_id) VALUES (last_insert_rowid(), ?)", account);
-        var bookmark = db.Read("""
-            SELECT id FROM bookmarks WHERE book_id=? AND position=? AND NOT EXISTS
-                (SELECT 1 FROM native_cloud_bookmarks WHERE bookmark_id=bookmarks.id AND account_id<>?)
-            """, row => (long?)row.Integer(0), id, position, account).SingleOrDefault();
+        {
+            bookmark = db.Read("SELECT last_insert_rowid()", row => row.Integer(0)).Single();
+            db.Execute("INSERT INTO native_cloud_bookmarks(bookmark_id, account_id, label) VALUES (?, ?, ?)",
+                bookmark.Value, account, label);
+        }
         db.ExecuteScript("COMMIT;");
         return bookmark;
+    });
+
+    internal Task<bool> UpdateCloudBookmarkLabelAsync(string id, long localId, string position, string expected,
+        string label, string account) => Query(db =>
+    {
+        db.Execute("""
+            UPDATE native_cloud_bookmarks SET label=?
+            WHERE bookmark_id=? AND account_id=? AND label=?
+                AND EXISTS (SELECT 1 FROM bookmarks WHERE id=? AND book_id=? AND position=?)
+                AND NOT EXISTS (SELECT 1 FROM native_cloud_originals WHERE book_id=? AND account_id<>?)
+            """, label, localId, account, expected, localId, id, position, id, account);
+        return db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1;
     });
 
     internal Task<bool> RemoveCloudBookmarkAsync(string id, long localId, string position, string account) => Query(db =>

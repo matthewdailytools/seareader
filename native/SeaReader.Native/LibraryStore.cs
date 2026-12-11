@@ -39,7 +39,10 @@ public sealed record BookEntry(string Id, string Title, string Format, long? Ope
                 : month.ToString("yyyy年M月", CultureInfo.InvariantCulture);
     }
 }
-public sealed record BookmarkEntry(long Id, string Position, long CreatedAt);
+public sealed record BookmarkEntry(long Id, string Position, long CreatedAt)
+{
+    public string Label { get; init; } = "";
+}
 public sealed record AnnotationEntry(long Id, string Position, string Quotation, string Note, long UpdatedAt)
 {
     public AnnotationHighlight Highlight { get; init; }
@@ -230,8 +233,11 @@ public sealed partial class LibraryStore(string directory)
             """, row => row.Text(0), id, id).FirstOrDefault());
 
     public Task<IReadOnlyList<BookmarkEntry>> ListBookmarksAsync(string id) => Query<IReadOnlyList<BookmarkEntry>>(db =>
-        db.Read("SELECT id, position, created_at FROM bookmarks WHERE book_id=? ORDER BY created_at DESC, id DESC",
-            row => new BookmarkEntry(row.Integer(0), row.Text(1), row.Integer(2)), id));
+        db.Read("""
+            SELECT bookmarks.id, bookmarks.position, bookmarks.created_at, COALESCE(cloud.label, '')
+            FROM bookmarks LEFT JOIN native_cloud_bookmarks AS cloud ON cloud.bookmark_id=bookmarks.id
+            WHERE bookmarks.book_id=? ORDER BY bookmarks.created_at DESC, bookmarks.id DESC
+            """, row => new BookmarkEntry(row.Integer(0), row.Text(1), row.Integer(2)) { Label = row.Text(3) }, id));
 
     public Task AddBookmarkAsync(string id, string position) => Query(db =>
         db.Execute("INSERT OR IGNORE INTO bookmarks(book_id, position, created_at) VALUES (?, ?, ?)", id, position, Now()));

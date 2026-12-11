@@ -2987,7 +2987,7 @@
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <StackPanel>
-                                                        <TextBlock x:Name="BookmarkExcerptText" Text="{Binding Excerpt}" TextWrapping="Wrap"
+                                                        <TextBlock x:Name="BookmarkExcerptText" Text="{Binding DisplayText}" TextWrapping="Wrap"
                                                                    TextTrimming="CharacterEllipsis" LineHeight="18" LineStackingStrategy="BlockLineHeight"
                                                                    MaxHeight="36" Margin="0,0,0,2"/>
                                                         <TextBlock x:Name="BookmarkLocationText" Text="{Binding LocationLabel}" TextTrimming="CharacterEllipsis">
@@ -2996,11 +2996,11 @@
                                                                     <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
                                                                     <Setter Property="FontSize" Value="11"/>
                                                                     <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding Excerpt}" Value="{x:Null}">
+                                                                        <DataTrigger Binding="{Binding DisplayText}" Value="{x:Null}">
                                                                             <Setter Property="Foreground" Value="{DynamicResource MainInk}"/>
                                                                             <Setter Property="FontSize" Value="13"/>
                                                                         </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding Excerpt}" Value="">
+                                                                        <DataTrigger Binding="{Binding DisplayText}" Value="">
                                                                             <Setter Property="Foreground" Value="{DynamicResource MainInk}"/>
                                                                             <Setter Property="FontSize" Value="13"/>
                                                                         </DataTrigger>
@@ -3010,10 +3010,10 @@
                                                         </TextBlock>
                                                     </StackPanel>
                                                     <DataTemplate.Triggers>
-                                                        <DataTrigger Binding="{Binding Excerpt}" Value="{x:Null}">
+                                                        <DataTrigger Binding="{Binding DisplayText}" Value="{x:Null}">
                                                             <Setter TargetName="BookmarkExcerptText" Property="Visibility" Value="Collapsed"/>
                                                         </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Excerpt}" Value="">
+                                                        <DataTrigger Binding="{Binding DisplayText}" Value="">
                                                             <Setter TargetName="BookmarkExcerptText" Property="Visibility" Value="Collapsed"/>
                                                         </DataTrigger>
                                                     </DataTemplate.Triggers>

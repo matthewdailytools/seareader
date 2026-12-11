@@ -19,6 +19,7 @@ public partial class MainWindow
         public bool CanNavigate => Destination.HasValue;
         public string LocationLabel { get; private set; } = "";
         public string? Excerpt { get; private set; }
+        public string? DisplayText => string.IsNullOrEmpty(Entry.Label) ? Excerpt : Entry.Label;
         public string AccessibleName { get; private set; } = "";
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -44,8 +45,10 @@ public partial class MainWindow
             {
                 Excerpt = excerpt;
                 PropertyChanged?.Invoke(this, new(nameof(Excerpt)));
+                PropertyChanged?.Invoke(this, new(nameof(DisplayText)));
             }
-            var name = excerpt == null ? label : InterfaceLanguage.Format("{0}。{1}", label, excerpt);
+            var name = DisplayText is { Length: > 0 } description
+                ? InterfaceLanguage.Format("{0}。{1}", label, description) : label;
             if (AccessibleName != name)
             {
                 AccessibleName = name;
