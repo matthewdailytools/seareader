@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { platforms, renderDownloads } from '../src/download.mjs';
+import { renderHome } from '../src/home.mjs';
 import { detectPlatform, enhanceDownloadLinks } from '../src/platform.mjs';
 import { renderSync } from '../src/sync.mjs';
 
@@ -66,5 +67,21 @@ test('explains the current JSON exchange and the need for the original book', ()
 
   assert.match(html, /JSON/i);
   assert.match(html, /原书|原文件|original book/i);
-  assert.match(html, /自动云同步尚未开放/);
+});
+
+test('shows invited native sync and the localized account link in every language', () => {
+  const languages = [
+    ['zh-Hans', /受邀用户/, '/account/'],
+    ['en', /Invited testers/, '/en/account/'],
+    ['ja', /招待を受けた方/, '/ja/account/'],
+  ];
+  for (const [locale, invitation, accountPath] of languages) {
+    const sync = renderSync(locale);
+    for (const html of [renderHome(locale), sync]) {
+      assert.match(html, invitation);
+      assert.match(html, /Windows.*macOS.*iOS.*iPadOS.*Android/);
+    }
+    assert.match(sync, /WorkOS/);
+    assert.ok(sync.includes(`href="${accountPath}"`));
+  }
 });
