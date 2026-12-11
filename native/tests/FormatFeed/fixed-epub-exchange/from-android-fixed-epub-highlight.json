@@ -1,0 +1,66 @@
+{
+  "schema": "seareader.windows.reading-data",
+  "version": 1,
+  "exportedAt": "2026-12-11T13:43:21.340945Z",
+  "readingGoals": {
+    "days": [
+      {
+        "dayNumber": 739960,
+        "milliseconds": 327340,
+        "targetMinutes": 20
+      }
+    ],
+    "finishes": []
+  },
+  "preferences": {
+    "library-startup-mode": "last-read",
+    "reading-appearance": "{\"bothPageEdgesAdvance\":false}",
+    "reading-page-layout": "single",
+    "reading-goals": "{\"dailyMinutes\":20,\"annualBooks\":12,\"enabled\":true,\"includePdf\":true}"
+  },
+  "books": [
+    {
+      "id": "203b04985367aee8aa6f82d90d6cbf4bdbb8fd360cbeed6fc18b1f6b6f7c025b",
+      "originalTitle": "Harbor Notes",
+      "title": "Fixed XHTML Citation QA",
+      "author": "李 海",
+      "format": "epub",
+      "importedAt": 1796996196680,
+      "openedAt": 1796996231111,
+      "readingState": "none",
+      "continueHidden": false
+    }
+  ],
+  "readingPositions": [
+    {
+      "bookId": "203b04985367aee8aa6f82d90d6cbf4bdbb8fd360cbeed6fc18b1f6b6f7c025b",
+      "position": "2"
+    }
+  ],
+  "nativeEpubPositions": [],
+  "bookmarks": [],
+  "annotations": [
+    {
+      "id": 1,
+      "bookId": "203b04985367aee8aa6f82d90d6cbf4bdbb8fd360cbeed6fc18b1f6b6f7c025b",
+      "position": "{\"page\":2,\"rects\":[[0.2,0.46878,0.30006,0.0419]]}",
+      "quotation": "BeaconMark",
+      "note": "",
+      "updatedAt": 1796996196680,
+      "highlight": "mint"
+    },
+    {
+      "id": 2,
+      "bookId": "203b04985367aee8aa6f82d90d6cbf4bdbb8fd360cbeed6fc18b1f6b6f7c025b",
+      "position": "{\"page\":2,\"rects\":[[0.2,0.60212,0.39007,0.0419]]}",
+      "quotation": "HarborArchive",
+      "note": "Fixed EPUB note edited in the original leaf",
+      "updatedAt": 1796996196680,
+      "highlight": "mint"
+    }
+  ],
+  "recognizedPages": [],
+  "collections": [],
+  "collectionMemberships": [],
+  "manualOrder": []
+}
