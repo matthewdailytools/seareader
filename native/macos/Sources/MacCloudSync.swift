@@ -115,6 +115,12 @@ private extension LibraryBook {
     }
 }
 
+private extension ReadingPosition {
+    func isSameCloudLocation(as target: Self, in document: ReaderDocument) -> Bool {
+        self == target || (document.format == .epub && document.fixedLayout && chapter == target.chapter)
+    }
+}
+
 private extension SeaReaderCloudAnchor {
     static func encodingName(_ encoding: ReaderTextEncoding?) -> String? {
         switch encoding {
@@ -781,10 +787,11 @@ final class MacCloudSync: ObservableObject {
                 unavailable = true
                 continue
             }
-            let key = (mark.cloudBookmarkIDAccount == account ? mark.cloudBookmarkID : nil)
-                ?? cloudMarks.first { $0.anchor.resolve(in: document) == mark.position }?.id
+            let linkedID = mark.cloudBookmarkIDAccount == account ? mark.cloudBookmarkID : nil
+            let key = linkedID
+                ?? cloudMarks.first { $0.anchor.resolve(in: document)?.isSameCloudLocation(as: mark.position, in: document) == true }?.id
                 ?? anchor.bookmarkID(bookId: id)
-            if local.bookmarks[key] == nil {
+            if local.bookmarks[key] == nil || (document.format == .epub && document.fixedLayout && linkedID == key) {
                 local.bookmarks[key] = MacCloudLocal.Bookmark(id: mark.id, position: mark.position, anchor: anchor,
                                                             label: macCloudLabel(mark.note, fallback: mark.quote))
             }
@@ -814,14 +821,16 @@ final class MacCloudSync: ObservableObject {
             var changed = false
             if let progress, !hasConflict, reading.cloudProgressAccount == nil || reading.cloudProgressAccount == account {
                 if let target = progress.anchor.resolve(in: document) {
-                    if reading.position != target, store.hasOpenCloudReader(for: book.id) {
-                        deferred = true
-                    } else if reading.position != target, reading.position == expected.progress?.position {
-                        store.updateCloudProgress(target, percent: progress.percent, for: book.id, account: account, in: &reading)
-                        let normalized = SeaReaderCloudAnchor.at(target, document: document) ?? progress.anchor
-                        let percent = reading.progressFraction.map { $0 * 100 }
-                        observed.progress = .init(position: target, anchor: normalized, percent: percent)
-                        changed = true
+                    if reading.position?.isSameCloudLocation(as: target, in: document) != true {
+                        if store.hasOpenCloudReader(for: book.id) {
+                            deferred = true
+                        } else if reading.position == expected.progress?.position {
+                            store.updateCloudProgress(target, percent: progress.percent, for: book.id, account: account, in: &reading)
+                            let normalized = SeaReaderCloudAnchor.at(target, document: document) ?? progress.anchor
+                            let percent = reading.progressFraction.map { $0 * 100 }
+                            observed.progress = .init(position: target, anchor: normalized, percent: percent)
+                            changed = true
+                        }
                     }
                 } else { unavailable = true }
             }
@@ -843,14 +852,14 @@ final class MacCloudSync: ObservableObject {
                     guard let index = reading.marks.firstIndex(where: { $0.id == saved.id }),
                           reading.marks[index].position == saved.position,
                           macCloudLabel(reading.marks[index].note, fallback: reading.marks[index].quote) == saved.label else { continue }
-                    if reading.marks[index].cloudBookmarkID != mark.id || reading.marks[index].cloudBookmarkIDAccount != account
-                        || reading.marks[index].position != target
-                        || saved.label != mark.label {
-                        let existing = reading.marks[index]
+                    let existing = reading.marks[index]
+                    let position = existing.position.isSameCloudLocation(as: target, in: document) ? existing.position : target
+                    if existing.cloudBookmarkID != mark.id || existing.cloudBookmarkIDAccount != account
+                        || existing.position != position || saved.label != mark.label {
                         // Keep a matching local bookmark locally owned. Only imported cloud marks carry provenance.
                         reading.marks[index].cloudBookmarkID = mark.id
                         reading.marks[index].cloudBookmarkIDAccount = account
-                        reading.marks[index].position = target
+                        reading.marks[index].position = position
                         if saved.label != mark.label {
                             reading.marks[index].note = mark.label
                             reading.marks[index].quote = mark.label.isEmpty ? "" : existing.quote
@@ -858,10 +867,12 @@ final class MacCloudSync: ObservableObject {
                         }
                         changed = true
                     }
-                    let normalized = SeaReaderCloudAnchor.at(target, document: document) ?? mark.anchor
-                    observed.bookmarks[mark.id] = .init(id: saved.id, position: target, anchor: normalized, label: mark.label)
+                    let normalized = SeaReaderCloudAnchor.at(position, document: document) ?? mark.anchor
+                    observed.bookmarks[mark.id] = .init(id: saved.id, position: position, anchor: normalized, label: mark.label)
                 } else {
-                    guard !reading.marks.contains(where: { $0.kind == .bookmark && $0.position == target }) else { continue }
+                    guard !reading.marks.contains(where: {
+                        $0.kind == .bookmark && $0.position.isSameCloudLocation(as: target, in: document)
+                    }) else { continue }
                     let added = ReadingMark(position: target, quote: "", note: mark.label, kind: .bookmark,
                                             created: .now, cloudBookmarkAccount: account, cloudBookmarkID: mark.id,
                                             cloudBookmarkIDAccount: account)

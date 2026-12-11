@@ -3,6 +3,7 @@ import Foundation
 @MainActor
 enum MacCloudSyncTests {
     static func run(in directory: URL) async throws {
+        try await preserveFixedEPUBReading(in: directory.appendingPathComponent("fixed-epub-cloud"))
         try await retryBookmarkAfterBookRestore(in: directory)
         try await revalidateBookmarkReview(in: directory)
         try await verifyLocalSignOut(in: directory.appendingPathComponent("sign-out-online"), offline: false)
@@ -10,6 +11,107 @@ enum MacCloudSyncTests {
         try await verifyReauthenticationDuringSignOut(in: directory.appendingPathComponent("sign-out-reauth"))
         try await verifyFailedCredentialClear(in: directory.appendingPathComponent("sign-out-storage"))
         try await verifySignInAfterStorageRecovery(in: directory.appendingPathComponent("sign-in-storage"))
+    }
+
+    private static func preserveFixedEPUBReading(in directory: URL) async throws {
+        let original = try fixedEPUB(in: directory)
+        let fixture = try await MacBookmarkFixture(directory: directory, original: original)
+        let book = fixture.book
+        let document = try await fixture.store.document(for: book)
+        guard document.fixedLayout, document.fixedPages.count == 2, let start = document.chapters.first,
+              let href = start.links.first?.href, let destination = document.epubLocation(from: start.id, href: href),
+              destination.chapter == 1, destination.offset > 0 else { throw MacBookmarkFixtureError.invalidRequest }
+        let fragment = ReadingPosition(chapter: destination.chapter, offset: destination.offset)
+        let model = fixture.model()
+        await model.prepare()
+        await model.synchronize()
+        let remote = try await fixture.server.currentBook()
+
+        let viewport = FixedViewportAnchor(page: 1, zoom: 1.75, paper: CGPoint(x: 0.48, y: 0.72),
+                                           window: CGPoint(x: 0.55, y: 0.45))
+        fixture.store.saveProgress(fragment, for: book.id, viewport: viewport)
+        let bookmark = ReadingMark(position: fragment, quote: document.chapters[1].title, note: "", kind: .bookmark)
+        let note = ReadingMark(position: fragment, quote: "Coastal landmark.", note: "Private observation", kind: .note)
+        fixture.store.saveMark(bookmark, for: book.id)
+        fixture.store.saveMark(note, for: book.id)
+        let sameSheet = SeaReaderCloudAnchor.epub(chapter: 1, offset: 0)
+        let bookmarkID = sameSheet.bookmarkID(bookId: remote.id)
+        try await fixture.server.setProgress(sameSheet)
+        try await fixture.server.insertBookmark(bookmarkID, at: sameSheet, label: bookmark.quote)
+        await model.synchronize()
+
+        let reopened = LibraryStore(directory: fixture.store.directory)
+        let restored = reopened.readingData(book.id)
+        let restoredBookmark = restored.marks.first { $0.id == bookmark.id }
+        let account = fixture.server.identity.accountId
+        let retainedProgress = restored.position == fragment && restored.fixedViewport == viewport && restored.cloudProgressAccount == nil
+        let retainedBookmark = restoredBookmark?.position == fragment && restoredBookmark?.cloudBookmarkID == bookmarkID
+            && restoredBookmark?.cloudBookmarkIDAccount == account && restoredBookmark?.cloudBookmarkAccount == nil
+        try check("Mac sync retains fixed EPUB fragment, viewport and original bookmark after matching the same physical page",
+                  retainedProgress && retainedBookmark && restored.marks.filter { $0.kind == .bookmark }.count == 1)
+
+        let localBookmark = ReadingMark(position: ReadingPosition(chapter: 1), quote: "Earlier bookmark", note: "Kept on this Mac", kind: .bookmark)
+        fixture.store.updateReading(book.id) { $0.marks.insert(localBookmark, at: 0) }
+        fixture.store.setCloudReaderOpen(true, for: book.id)
+        try await fixture.server.changeBookmark(bookmarkID, label: "Renamed on the second device")
+        await model.synchronize()
+        let syncedMarks = fixture.store.marks(for: book.id)
+        let renamed = syncedMarks.first { $0.id == bookmark.id }
+        let keepsPrivateNote = syncedMarks.contains { $0.id == note.id && $0.note == note.note && $0.position == fragment }
+        try check("Mac updates the cloud label without moving the fixed EPUB bookmark or changing the private note",
+                  model.deferredReaders == 0 && renamed?.position == fragment && renamed?.note == "Renamed on the second device"
+                    && renamed?.cloudBookmarkAccount == account && keepsPrivateNote)
+        try check("The earlier local bookmark on the same physical sheet remains independent of the linked bookmark",
+                  syncedMarks.first { $0.id == localBookmark.id } == localBookmark)
+        try await fixture.server.setProgress(.epub(chapter: 0, offset: 0))
+        await model.synchronize()
+        try check("Mac defers progress to another fixed sheet while a reader is open",
+                  model.deferredReaders == 1 && fixture.store.progress(for: book.id) == fragment)
+        fixture.store.setCloudReaderOpen(false, for: book.id)
+        await model.synchronize()
+        let moved = LibraryStore(directory: fixture.store.directory).readingData(book.id)
+        try check("Mac adopts the other physical sheet after the reader closes and clears its old crop",
+                  moved.position == ReadingPosition(chapter: 0) && moved.fixedViewport == nil
+                    && moved.cloudProgressAccount == account)
+        try await fixture.server.changeBookmark(bookmarkID, label: nil)
+        await model.synchronize()
+        let afterDelete = LibraryStore(directory: fixture.store.directory).marks(for: book.id)
+        try check("Deleting the linked fixed EPUB bookmark preserves the independent bookmark and note on that sheet",
+                  afterDelete.first { $0.id == localBookmark.id } == localBookmark
+                    && afterDelete.contains { $0.id == note.id }
+                    && !afterDelete.contains { $0.id == bookmark.id })
+    }
+
+    private static func fixedEPUB(in directory: URL) throws -> URL {
+        let tree = directory.appendingPathComponent("fixture", isDirectory: true)
+        let original = directory.appendingPathComponent("Fixed Harbor.epub")
+        try FileManager.default.createDirectory(at: tree.appendingPathComponent("META-INF"), withIntermediateDirectories: true)
+        func write(_ path: String, _ contents: String) throws {
+            try Data(contents.utf8).write(to: tree.appendingPathComponent(path))
+        }
+        try write("mimetype", "application/epub+zip")
+        try write("META-INF/container.xml", """
+            <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>
+            """)
+        try write("book.opf", """
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+            <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">fixed-harbor-cloud</dc:identifier><dc:title>Fixed Harbor</dc:title><dc:language>en</dc:language><meta property="rendition:layout">pre-paginated</meta></metadata>
+            <manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/></manifest>
+            <spine><itemref idref="one"/><itemref idref="two"/></spine></package>
+            """)
+        let head = """
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Harbor chart</title><meta name="viewport" content="width=640,height=900"/></head><body>
+            """
+        try write("one.xhtml", head + "<p>Opening sheet.</p><p><a href=\"two.xhtml#entry\">Sail to the landmark</a></p></body></html>")
+        try write("two.xhtml", head + "<p>A caption located before the landmark.</p><p id=\"entry\">Coastal landmark.</p></body></html>")
+        let zip = Process()
+        zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zip.currentDirectoryURL = tree
+        zip.arguments = ["-q", "-X", "-0", original.path, "mimetype", "META-INF/container.xml", "book.opf", "one.xhtml", "two.xhtml"]
+        try zip.run()
+        zip.waitUntilExit()
+        guard zip.terminationStatus == 0 else { throw MacBookmarkFixtureError.invalidRequest }
+        return original
     }
 
     private static func verifyLocalSignOut(in directory: URL, offline: Bool) async throws {
@@ -252,10 +354,11 @@ private struct MacBookmarkFixture {
     let credentials: FixtureCredentials
     let client: SeaReaderCloudClient
 
-    init(directory: URL, failClear: Bool = false, logout: @escaping @Sendable () async throws -> Void = {}) async throws {
+    init(directory: URL, original: URL? = nil, failClear: Bool = false,
+         logout: @escaping @Sendable () async throws -> Void = {}) async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let source = directory.appendingPathComponent("Harbor.txt")
-        try Data("Harbor record starts here.\nAnother chapter of the fixture.".utf8).write(to: source)
+        let source = original ?? directory.appendingPathComponent("Harbor.txt")
+        if original == nil { try Data("Harbor record starts here.\nAnother chapter of the fixture.".utf8).write(to: source) }
         store = LibraryStore(directory: directory.appendingPathComponent("Library"))
         book = try await store.importBook(source)
         let server = MacBookmarkServer(logout: logout)
@@ -318,6 +421,7 @@ private actor MacBookmarkServer {
     private(set) var revokingDevice: String?
     private(set) var identityRequests = 0
     private var book: SeaReaderCloudBook?
+    private var progress: SeaReaderCloudProgress?
     private(set) var bookmarks: [String: SeaReaderCloudBookmark] = [:]
     private(set) var bookmarkPushes: [SeaReaderCloudOperation] = []
     private var events: [SeaReaderCloudPull.Change] = []
@@ -332,6 +436,21 @@ private actor MacBookmarkServer {
     func currentBook() throws -> SeaReaderCloudBook {
         guard let book else { throw MacBookmarkFixtureError.missingBook }
         return book
+    }
+
+    func setProgress(_ anchor: SeaReaderCloudAnchor) throws {
+        let book = try currentBook()
+        let updated = SeaReaderCloudProgress(id: book.id, bookId: book.id, rev: (progress?.rev ?? 0) + 1,
+                                             anchor: anchor, percent: nil)
+        progress = updated
+        events.append(.init(kind: .progress, id: book.id, entity: .progress(updated)))
+    }
+
+    func insertBookmark(_ id: String, at anchor: SeaReaderCloudAnchor, label: String) throws {
+        let book = try currentBook()
+        let bookmark = SeaReaderCloudBookmark(id: id, bookId: book.id, rev: 1, anchor: anchor, label: label)
+        bookmarks[id] = bookmark
+        events.append(.init(kind: .bookmark, id: id, entity: .bookmark(bookmark)))
     }
 
     func restoreBook() throws {
@@ -398,7 +517,7 @@ private actor MacBookmarkServer {
                 device: ["id": replacementIdentity.deviceId]))
             headers["Set-Cookie"] = "__Host-seareader=" + String(repeating: "b", count: 64) + "; Secure; HttpOnly; Path=/; Max-Age=300"
         case "/api/v1/sync/snapshot":
-            data = try encoder.encode(SeaReaderCloudSnapshot(books: book.map { [$0] } ?? [], progress: [],
+            data = try encoder.encode(SeaReaderCloudSnapshot(books: book.map { [$0] } ?? [], progress: progress.map { [$0] } ?? [],
                                                             bookmarks: Array(bookmarks.values), conflicts: [], cursor: cursor))
         case "/api/v1/sync/pull":
             guard let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value,
