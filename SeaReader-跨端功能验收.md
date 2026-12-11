@@ -4483,9 +4483,9 @@ iPhone SE 第三代 iOS 18.1 的标准字号隔离运行，两项原生界面测
 
 <a id="android-v32-current-mobile-release"></a>
 
-### SYS-02 Android 当前候选的 16 KB 多语言与升级回归（2026-12-11）
+### SYS-02 Android SQLite v32 候选的 16 KB 多语言与升级回归（2026-12-11）
 
-从 `a80846f3` 构建 SQLite v32 的 Release APK 与 AAB，纳入 WorkOS、断网退出、云书签名称和固定 SVG 修订。归档位于 `release/android/fc2669bc0b26-9a3e5fc4a414/`。APK SHA-256 为 `fc2669bc0b26e6e405005c7a4a24016580a7a7d1571f5a1ae545d8b75d878dfb`，AAB 为 `9a3e5fc4a4147eb1d091addaa8ba483c04b18177bde4bfd89511b7ec46ec1f52`。Release lint 为 0 错误、137 条警告。APK 最低 API 26、目标 API 35，版本 0.1.0（1）。APK 和分包的 ZIP 对齐、AAB 的目标页对齐声明及原生库的 ELF 加载段均通过 16 KB 校验。
+从 `a80846f3` 构建 SQLite v32 的 Release APK 与 AAB，纳入 WorkOS、断网退出、云书签名称和固定 SVG 修订。APK SHA-256 为 `fc2669bc0b26e6e405005c7a4a24016580a7a7d1571f5a1ae545d8b75d878dfb`，AAB 为 `9a3e5fc4a4147eb1d091addaa8ba483c04b18177bde4bfd89511b7ec46ec1f52`。Release lint 为 0 错误、137 条警告。APK 最低 API 26、目标 API 35，版本 0.1.0（1）。APK 和分包的 ZIP 对齐、AAB 的目标页对齐声明及原生库的 ELF 加载段均通过 16 KB 校验。验收后的本地归档 `fc2669bc0b26-9a3e5fc4a414` 已由发布保留规则清理，当前候选与最近回退候选均已核对。[当前分发候选的 16 KB 复验](#android-talkback-aab-16kb-cold)
 
 在 API 35、16,384 字节内存页的 ARM64 Pixel 6 隔离模拟器，用 bundletool 1.17.2 安装的基础、ARM64 和 xxhdpi 分包在设备端分别核对 SHA-256 `23bd86897f29207a542e66db52cfc6ce91326291f9b8b541a55d9b678d3b91ab`、`4542ad83753a81df66715836093c1dcaae81a2be4fe0f442f4cf67398a1fa154`、`4deb7d0288360b1e2b8193319afca4670df5d27cdc2302c5d6f9a5b173039fd7`。六语种 `TXT／EPUB` 共 12／12 通过系统导入、阅读到末页、结束进程、删除下载原件和冷启动续读。繁体 Big5 TXT 第 15 页，日文右起竖排 EPUB 第 14 页，阿拉伯文 RTL TXT 和 EPUB 分别第 18 页、第 14 页，全部读回末句。
 
@@ -4495,7 +4495,7 @@ iPhone SE 第三代 iOS 18.1 的标准字号隔离运行，两项原生界面测
 
 <a id="android-v32-tablet-multilingual-and-split"></a>
 
-### SYS-01／SYS-02 Android 当前候选的平板续读及分屏（2026-12-11）
+### SYS-01／SYS-02 Android SQLite v32 候选的平板续读及分屏（2026-12-11）
 
 在 Android 15 API 35 的 ARM64 Pixel Tablet 隔离模拟器，使用 `fc2669bc0b26e6e405005c7a4a24016580a7a7d1571f5a1ae545d8b75d878dfb` 的 Release APK，系统页 4096 字节，横屏 2560×1600 px。运行时安装文件与本轮临时签名副本哈希一致。六语种十二份 TXT／EPUB 各经系统文件导入和跳至末页，随后结束进程、删除导入副本并从书库冷重开。原末页和末句 **12／12** 一致。繁体 Big5 TXT 第 9／9 页，日文竖排 EPUB 第 7–8／8 页，阿拉伯文 RTL TXT 和 EPUB 分别第 11–12／12、9–10／10 页。
 
