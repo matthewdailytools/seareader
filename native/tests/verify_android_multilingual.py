@@ -1724,7 +1724,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
                    inline_selection_note_only=False, vertical_inline_note_only=False, vertical_authored_scroll_note_only=False,
                    pdf_selection_note_only=False, fixed_epub_geometry_note_only=False, fixed_epub_selection_note_only=False,
-                   fixed_epub_fragments_only=False,
+                   fixed_epub_fragments_only=False, fixed_epub_rotation_only=False,
                    fixed_svg_viewport_only=False, fixed_svg_selection_note_only=False, fixed_svg_vertical_decoration_only=False,
                    talkback_fixed_note_actions_only=False,
                    vertical_dock_accessibility_diagnostic=False):
@@ -1799,6 +1799,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if talkback_fixed_note_actions_only:
                 enable_talkback(adb)
                 instrument(adb, "-e", "multilingual_reader_mode", "talkback-fixed-note-actions")
+                return
+            if fixed_epub_rotation_only:
+                instrument(adb, "-e", "fixed_authored_spreads_only", "true")
+                if not tablet:
+                    instrument(adb, "-e", "fixed_publication_accessibility_only", "true")
                 return
             if series_overview_viewport_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "series-overview-viewport")
@@ -2354,6 +2359,8 @@ def main():
                        help="Verify imported Windows fixed EPUB notes, original page geometry, editing and export")
     modes.add_argument("--fixed-epub-fragments-only", action="store_true",
                        help="Verify fixed EPUB authored links and printed page fragments at a zoomed viewport")
+    modes.add_argument("--fixed-epub-rotation-only", action="store_true",
+                       help="Verify authored RTL spread rotation, and zoomed viewport rotation on phones")
     modes.add_argument("--fixed-epub-selection-note-only", action="store_true",
                        help="Verify native fixed EPUB selection and translation, cold note opening and author links")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
@@ -2439,7 +2446,8 @@ def main():
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.epub_footnote_styles_only
                 or args.pdf_outline_position_only
                 or args.authored_epub_direction_only or args.epub_illustration_viewer_only
-                or args.fixed_epub_geometry_note_only or args.fixed_epub_selection_note_only or args.fixed_epub_fragments_only):
+                or args.fixed_epub_geometry_note_only or args.fixed_epub_selection_note_only
+                or args.fixed_epub_fragments_only or args.fixed_epub_rotation_only):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
             run(sys.executable, "-B", str(generator), "--native-root", str(work / "native"))
             if args.study_cards_only:
@@ -2546,6 +2554,7 @@ def main():
                            fixed_epub_geometry_note_only=args.fixed_epub_geometry_note_only,
                            fixed_epub_selection_note_only=args.fixed_epub_selection_note_only,
                            fixed_epub_fragments_only=args.fixed_epub_fragments_only,
+                           fixed_epub_rotation_only=args.fixed_epub_rotation_only,
                            vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 
 

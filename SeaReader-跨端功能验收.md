@@ -5339,3 +5339,9 @@ Android 15 另通过独立 SVG 原稿页的视口、矩形笔记和原书链接�
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 在 26.4 隔离模拟器使用当前生产源码的 Release。横排、竖排和固定版 EPUB 均从原文链接打开同一富文本脚注，两端剪贴板读回文本逐字匹配。关闭后保留正文、页码和原有返回状态，两端合计 **6／6**。
 
 iPad 首轮打开脚注时脚本过早记录了「正在分页」状态，关闭面板后页码已完成。验收脚本改为等页码稳定后再记录位置，单独复跑 iPad 三组均通过，退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --rich-footnote-only`，iPhone 改为 `--device iphone`。
+
+### FMT-02／RD-03 Android 当前候选的 RTL 原稿跨页与旋转（2026-12-12）
+
+当前 Release APK `eee8e6bebac2…` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器通过固定版 EPUB 的 RTL 封面、左右页槽、居中页、缩略图及横竖屏切换后保留原稿页。手机另通过放大到 230% 后的原稿链接往返、旋转、纸色切换、双页切换和从书库重开，检查倍率与原稿视口。
+
+现可用 `python3 -B native/tests/verify_android_multilingual.py --device both --fixed-epub-rotation-only --apk <当前 APK>` 在同一次 scratch 运行复跑。整轮退出码为 0。手机的附加视口用例需要在放大后存在横向平移空间，平板初始宽屏的试跑没有该动作，因此平板入口验证实际跨页与选页旋转，手机验证放大视口。实体设备旋转待验收。
