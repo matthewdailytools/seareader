@@ -5333,3 +5333,9 @@ Android 15 Pixel 6 与 Android 14 Pixel Tablet 使用同一个当前 Release APK
 Release APK `eee8e6bebac2…` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 隔离模拟器各通过横排、竖排和固定版 EPUB 的脚注。原生面板保留行内样式，剪贴板读回纯文本，关闭后恢复三个来源位置。普通原书链接另验证支持跳转历史。首轮的固定版预检误把 WebView 总开关当作书内脚本限制，阻塞了验收。预检已改为核对可见视口、载入状态和当前页，仍通过实际触摸打开脚注。
 
 Android 15 另通过独立 SVG 原稿页的视口、矩形笔记和原书链接返回专项，并验证原书脚本没有修改可见内容。复跑分别用 `--device both --epub-footnote-styles-only` 与 `--device phone --fixed-svg-viewport-only`，并指定当前 APK。两个验收入口均以 0 退出。
+
+### FMT-02／RD-04 iPhone 与 iPad 26.4 的富文本脚注回归（2026-12-12）
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 在 26.4 隔离模拟器使用当前生产源码的 Release。横排、竖排和固定版 EPUB 均从原文链接打开同一富文本脚注，两端剪贴板读回文本逐字匹配。关闭后保留正文、页码和原有返回状态，两端合计 **6／6**。
+
+iPad 首轮打开脚注时脚本过早记录了「正在分页」状态，关闭面板后页码已完成。验收脚本改为等页码稳定后再记录位置，单独复跑 iPad 三组均通过，退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --rich-footnote-only`，iPhone 改为 `--device iphone`。

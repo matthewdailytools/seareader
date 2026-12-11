@@ -49,6 +49,10 @@ final class RichFootnoteAcceptance: XCTestCase {
                 format: "label CONTAINS %@ OR value CONTAINS %@", sourceMarker, sourceMarker
             )).firstMatch
             XCTAssertTrue(source.waitForExistence(timeout: 20), app.debugDescription)
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                (progress.value as? String)?.hasPrefix("Page ") == true
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 20), .completed, app.debugDescription)
             let originalProgress = try XCTUnwrap(progress.value as? String)
             let couldReturn = app.buttons["Return"].exists
 
