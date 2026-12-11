@@ -89,18 +89,18 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-cloud-offline-signout) · [Android 构建与校验](#android-fixed-epub-copy-find-selection)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-cloud-offline-signout) · [Android 构建与校验](#android-fixed-epub-exact-search)
 
 当前 Apple 归档以 `cf29ea1a` 的生产源码重建，包含本机退出登录、原生设备管理、书签冲突处理、大字号阅读页脚和 iPad 阅读工具焦点修订。打包校验通过十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。IPA 和应用 ZIP 均通过完整性检查。[本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
-当前 Android APK 和 AAB 以 `74b09a4d` 的生产源码重建。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。发布 APK 与固定版 EPUB 原生选字专项使用的未签名输入逐字节一致。[固定版 EPUB 选字专项](#android-fixed-epub-copy-find-selection) · [上一版 AAB 的 16 KB 运行验收](#android-cloud-bookmark-release)
+当前 Android APK 和 AAB 以 `46e3cbcb` 的生产源码重建。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。APK 与 Android 8、Android 15 同页精确查找验收使用的未签名输入逐字节一致。AAB 已在 Android 8 实测分包安装和固定版 XHTML。[本轮同页精确查找及 AAB 验收](#android-fixed-epub-exact-search) · [历史 AAB 的 16 KB 运行验收](#android-cloud-bookmark-release)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `ed09a3eae7ccdeb03faea06acde545e2167d8c1b0d95deaa9b854a1310d889c3` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `7ae3dbf9fd6b9cbcd3937b8e7bc643a4f6663f0789ea811319b76430ad031a2b` |
-| Android 直接安装候选 | `release/android/4b652c6f0a07-327ba26628ad/SeaReader-Android-unsigned.apk` | `4b652c6f0a070abc736b74322879f1857decb401b51e84594950dd05d813a645` |
-| Android 分发候选 | `release/android/4b652c6f0a07-327ba26628ad/SeaReader-Android-unsigned.aab` | `327ba26628adfc32d62785eb9e4014a2144234a13f6c99f85639d14b8988cf2d` |
+| Android 直接安装候选 | `release/android/bfea38400991-1482d4401835/SeaReader-Android-unsigned.apk` | `bfea3840099111111986a6d9b4505f80e0c3f751c1266f0c3afe3d1a96bc47f6` |
+| Android 分发候选 | `release/android/bfea38400991-1482d4401835/SeaReader-Android-unsigned.aab` | `1482d44018357ffc73747ad88263350ded2366abfaeb498dfdb1dad152370507` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -4195,7 +4195,7 @@ Release APK SHA-256 为 `4b652c6f0a070abc736b74322879f1857decb401b51e84594950dd0
 
 用 `python3 -B native/android/check.py --package-release` 发布本轮 APK 和 AAB。Release lint、两份归档完整性及 APK 静态 16 KB ZIP 对齐通过。两份包中的八个原生库均与上轮实际 16 KB 验收包逐字节一致。发布暂存目录已清理。[当前候选包和 SHA-256](#真机验收所用的本地候选包)
 
-从当前 AAB `327ba26628adfc32d62785eb9e4014a2144234a13f6c99f85639d14b8988cf2d` 用 Bundletool 1.17.2 拆分安装。在两台独立 Android 15 ARM64 Pixel 6 模拟器（`AE3A.240806.043`，内存页 4,096 字节）分别复验固定 SVG 和固定 XHTML 的选字、复制出处、搜索往返和原文笔记。XHTML 另在冷启动后核对同一标注。三个仪器阶段均通过，运行前后 AAB 哈希一致。
+从当轮 AAB `327ba26628adfc32d62785eb9e4014a2144234a13f6c99f85639d14b8988cf2d` 用 Bundletool 1.17.2 拆分安装。在两台独立 Android 15 ARM64 Pixel 6 模拟器（`AE3A.240806.043`，内存页 4,096 字节）分别复验固定 SVG 和固定 XHTML 的选字、复制出处、搜索往返和原文笔记。XHTML 另在冷启动后核对同一标注。三个仪器阶段均通过，运行前后 AAB 哈希一致。
 
 两轮的基础、arm64-v8a 和 xxhdpi 分包逐个通过 16 KB ZIP 对齐，设备读回 SHA-256 与各轮安装输入一致。独立测试签名使两轮分包哈希不同。临时 Bundletool、测试签名、样书、构建和模拟器均已清理。
 
@@ -4208,6 +4208,16 @@ Release APK SHA-256 为 `4b652c6f0a070abc736b74322879f1857decb401b51e84594950dd0
 Release APK SHA-256 为 `bfea3840099111111986a6d9b4505f80e0c3f751c1266f0c3afe3d1a96bc47f6`。Android 15 Pixel 6（WebView 124.0.6367.219）通过 XHTML 和独立 SVG，Android 8.0（WebView 58.0.3029.125）通过 XHTML。实际点击结果并从原稿画面对照第一处跨标签文字及同页第二处文字的独立框线。两次返回依次恢复第一处的框线并清除。230% 放大后移动视口、重选同一命中可回到该处，返回历史仍只有原先的定位记录。另核对普通复制、引用、作者链接、原有笔记和冷启动。
 
 Android 8 的旧 WebView 在几何尚未就绪时曾返回空值。修订会在绘制回调后读取，空值时在当前原稿页做有限重试。五个仪器测试阶段均通过。复跑用 `--device phone --fixed-svg-selection-note-only`、`--device phone --fixed-epub-selection-note-only` 和 `--device api26 --fixed-epub-selection-note-only`。临时构建、样书、签名和模拟器均已清理。
+
+从 `46e3cbcb` 用 `python3 -B native/android/check.py --package-release` 发布新 APK 和 AAB。两份归档内的八个原生库均与上一轮回退候选以及已在 16 KB 环境实际安装的 `7dc134c6…` AAB 逐字节一致。用 Bundletool 1.17.2 从此轮 AAB 生成分包，在 Android 8.0 ARM64 Pixel 2 模拟器（`OSR1.180418.028.A3`，WebView 58.0.3029.125，实测 4 KB 内存页）安装并通过固定版 XHTML 专项。两处框线与各自原文位置一致，230% 放大后重选能复位，返回逐次恢复，冷启动后保留实际选区笔记。测试退出码为 0，运行前后 AAB 的 SHA-256 一致。
+
+| 已安装并通过 16 KB ZIP 对齐检查的分包 | 设备读回 SHA-256 |
+| --- | --- |
+| 基础 | `e2cf74cfde4d3eb5f8c409d2d18d378e19931d6be8e57ee09340926d3903329a` |
+| arm64-v8a | `2cf252a1604d86372cd1988ab5dbfc13a551eb164e6cb28da46afa3a39db7de6` |
+| xxhdpi | `dec13c8a6886ac11f2305cae60b875454593322bbecb2dd00eadb2e88ff55c02` |
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --fixed-epub-selection-note-only --bundle <待测 AAB> --bundletool <可执行文件>`。发布和分包的临时目录均已清理。[候选归档及 SHA-256](#真机验收所用的本地候选包)
 
 <a id="apple-fixed-epub-original-text-note"></a>
 
