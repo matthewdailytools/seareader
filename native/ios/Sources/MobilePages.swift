@@ -90,7 +90,7 @@ struct MobileSearchCursor: Equatable {
     let offset: Int
 }
 
-struct MobileTextSearchMatch: Equatable {
+struct MobileTextSearchMatch: Codable, Equatable {
     let chapter: Int
     let range: NSRange
 
@@ -99,6 +99,14 @@ struct MobileTextSearchMatch: Equatable {
         let visible = NSIntersectionRange(range, page.range)
         guard visible.length > 0 else { return nil }
         return NSRange(location: visible.location - page.range.location, length: visible.length)
+    }
+
+    fileprivate func validatedFixedMatch(in document: ReaderDocument, chapter: Int) -> Self? {
+        guard document.format == .epub, document.fixedLayout, self.chapter == chapter,
+              document.chapters.indices.contains(chapter), range.location >= 0, range.length > 0 else { return nil }
+        let length = document.chapters[chapter].text.utf16.count
+        guard range.location < length, range.length <= length - range.location else { return nil }
+        return self
     }
 }
 
@@ -703,6 +711,8 @@ struct MobilePreviewPosition: Codable, Equatable {
     var textProgress: MobileTextScrollProgress? = nil
     var originTextProgress: [MobileTextScrollProgress?]? = nil
     var epubReadingLayout: MobileReaderLayout? = nil
+    var fixedSearchMatch: MobileTextSearchMatch? = nil
+    var originFixedSearchMatches: [MobileTextSearchMatch?]? = nil
 
     var resolvedTextProgress: MobileTextScrollProgress? {
         guard let anchor else { return nil }
@@ -714,6 +724,16 @@ struct MobilePreviewPosition: Codable, Equatable {
     func index(in pages: MobilePages) -> Int {
         let resolved = anchor.flatMap { pages.index(chapter: $0.chapter, offset: $0.offset) }
         return min(max(0, resolved ?? page), max(0, pages.entries.count - 1))
+    }
+
+    func restoredFixedSearchMatch(in document: ReaderDocument, chapter: Int) -> MobileTextSearchMatch? {
+        fixedSearchMatch?.validatedFixedMatch(in: document, chapter: chapter)
+    }
+
+    func restoredJumpHistory(in document: ReaderDocument) -> MobileJumpHistory {
+        MobileJumpHistory(origins: origins, fractions: originFractions, pdfViewports: originPDFViewports,
+                          comicViewports: originComicViewports, publicationViewports: originPublicationViewports,
+                          textProgress: originTextProgress, fixedSearch: originFixedSearchMatches.map { (document, $0) })
     }
 }
 
@@ -798,20 +818,31 @@ struct MobileJumpHistory {
         return values.contains { $0 != nil } ? values : nil
     }
 
+    var textMatches: [MobileTextSearchMatch?]? {
+        let values = points.map(\.textMatch)
+        return values.contains { $0 != nil } ? values : nil
+    }
+
     init(origins: [ReadingPosition] = [], fractions: [CGFloat?]? = nil, pdfViewports: [MobilePDFViewport?]? = nil,
          comicViewports: [MobileComicViewport?]? = nil, publicationViewports: [MobilePublicationViewport?]? = nil,
-         textProgress: [MobileTextScrollProgress?]? = nil) {
+         textProgress: [MobileTextScrollProgress?]? = nil,
+         fixedSearch: (document: ReaderDocument, matches: [MobileTextSearchMatch?])? = nil) {
         points = origins.indices.suffix(32).map { index in
             let fraction = fractions?.count == origins.count ? fractions?[index] : nil
             let viewport = pdfViewports?.count == origins.count ? pdfViewports?[index] : nil
             let comic = comicViewports?.count == origins.count ? comicViewports?[index] : nil
             let publication = publicationViewports?.count == origins.count ? publicationViewports?[index] : nil
             let text = textProgress?.count == origins.count ? textProgress?[index] : nil
+            let match = fixedSearch.flatMap { search -> MobileTextSearchMatch? in
+                guard search.matches.count == origins.count else { return nil }
+                return search.matches[index]?.validatedFixedMatch(in: search.document, chapter: origins[index].chapter)
+            }
             return Origin(anchor: origins[index], pdf: viewport?.destination,
                           fraction: fraction.flatMap { (0...1).contains($0) ? $0 : nil },
                           comic: comic.flatMap { $0.isValid ? $0 : nil },
                           publication: publication.flatMap { $0.isValid ? $0 : nil },
-                          textProgress: text.flatMap { $0.matches(anchor: origins[index], page: $0.page) ? $0 : nil }, textMatch: nil)
+                          textProgress: text.flatMap { $0.matches(anchor: origins[index], page: $0.page) ? $0 : nil },
+                          textMatch: match)
         }
     }
 

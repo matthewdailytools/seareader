@@ -1844,6 +1844,53 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertNil(invalid.takePoint()?.publication)
     }
 
+    func testFixedEPUBPreviewCheckpointRestoresOnlyValidSearchRanges() throws {
+        let chapters = [ReaderChapter(id: "one.svg", title: "", text: "📖 Harbor first"),
+                        ReaderChapter(id: "two.svg", title: "", text: "🌊 Harbor second")]
+        let sheet = ReaderFixedPage(width: 480, height: 640, side: .automatic, allowsSpread: true)
+        let file = URL(fileURLWithPath: "/fixed-search.epub")
+        let publication = ReaderDocument(url: file, format: .epub, title: "Search", author: "",
+                                         chapters: chapters, fixedPages: [sheet, sheet])
+        let reflow = ReaderDocument(url: file, format: .epub, title: "Search", author: "", chapters: chapters)
+        let opening = ReadingPosition(chapter: 0, offset: 0)
+        let first = MobileTextSearchMatch(chapter: 0, range: NSRange(location: 3, length: 6))
+        let target = MobileTextSearchMatch(chapter: 1, range: NSRange(location: 3, length: 6))
+        let prior = ReadingPosition(chapter: 0, offset: first.range.location)
+        let anchor = ReadingPosition(chapter: 1, offset: target.range.location)
+        let invalid = MobileTextSearchMatch(chapter: 0, range: NSRange(location: 3, length: Int.max))
+        let center = MobilePublicationViewport(zoom: 2, centers: [0: CGPoint(x: 0.3, y: 0.6)])
+        var history = MobileJumpHistory()
+        history.record(opening)
+        history.record(prior, publication: center, textMatch: first)
+        history.record(prior, textMatch: invalid)
+        history.record(prior, textMatch: target)
+        let position = MobilePreviewPosition(page: 0, anchor: anchor, tools: false,
+                                            origins: history.origins, originPublicationViewports: history.publicationViewports,
+                                            fixedSearchMatch: target, originFixedSearchMatches: history.textMatches)
+        let resume = MobilePreviewResume(id: UUID(), position: position)
+        var restored = try XCTUnwrap(MobilePreviewResume(sceneValue: resume.sceneValue)?.position)
+        let index = MobilePages(publication)
+        XCTAssertEqual(restored.index(in: index), 1)
+        XCTAssertEqual(restored.restoredFixedSearchMatch(in: publication, chapter: 1), target)
+        XCTAssertNil(restored.restoredFixedSearchMatch(in: publication, chapter: 0))
+        XCTAssertNil(restored.restoredFixedSearchMatch(in: reflow, chapter: 1))
+        var origins = restored.restoredJumpHistory(in: publication)
+        XCTAssertNil(try XCTUnwrap(origins.takePoint()).textMatch)
+        XCTAssertNil(try XCTUnwrap(origins.takePoint()).textMatch)
+        let restoredOrigin = try XCTUnwrap(origins.takePoint())
+        XCTAssertEqual(restoredOrigin.anchor, prior)
+        XCTAssertEqual(restoredOrigin.textMatch, first)
+        XCTAssertEqual(restoredOrigin.publication, center)
+        XCTAssertNil(try XCTUnwrap(origins.takePoint()).textMatch)
+
+        restored.originFixedSearchMatches = [target]
+        XCTAssertNil(restored.restoredJumpHistory(in: publication).textMatches)
+        let legacy = try JSONDecoder().decode(MobilePreviewPosition.self,
+            from: Data(#"{"page":0,"tools":false,"origins":[]}"#.utf8))
+        XCTAssertNil(legacy.fixedSearchMatch)
+        XCTAssertNil(legacy.originFixedSearchMatches)
+    }
+
     func testComicPageZoomDoesNotReplaceImageOrReplayOlderCommand() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("Fixtures/harbor-notes.cbz")
         let doc = try DocumentLoader.load(url: url)

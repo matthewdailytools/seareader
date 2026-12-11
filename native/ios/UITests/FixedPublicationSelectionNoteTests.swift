@@ -13,6 +13,110 @@ final class FixedPublicationSelectionNoteTests: XCTestCase {
     func testFixedXHTMLSelectionCopyAndFind() throws { try verifyFixedSelection(svg: false) }
     func testFixedSVGSelectionCopyAndFind() throws { try verifyFixedSelection(svg: true) }
 
+    func testDownloadedFixedEPUBSearchRestoresPaintAndReturn() throws {
+        guard let feed = ProcessInfo.processInfo.environment["SEAREADER_FIXED_PREVIEW_RSS_URL"] else {
+            throw XCTSkip("Run with the local fixed EPUB RSS fixture.")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        let web = app.webViews.firstMatch
+        let progress = app.buttons["Reading Progress"].firstMatch
+        let first = CGRect(x: 0.04, y: 0.03, width: 0.62, height: 0.15)
+        let second = CGRect(x: 0.04, y: 0.27, width: 0.62, height: 0.17)
+        let next = app.buttons["Next Match"].firstMatch
+        let back = app.buttons["Return"].firstMatch
+        let color: (UInt8, UInt8, UInt8) -> Bool =
+            { $0 >= 244 && (196...240).contains($1) && (82...206).contains($2) }
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 20), app.debugDescription, file: file, line: line)
+            element.tap()
+        }
+        func verify(_ stage: String, page: Int, earlier: Bool, later: Bool,
+                    file: StaticString = #filePath, line: UInt = #line) {
+            var last = "no visible sheet"
+            let ready = NSPredicate { _, _ in
+                guard let folio = progress.value as? String, folio.contains("Page \(page) of 2"),
+                      web.exists, !web.frame.isEmpty else { return false }
+                let screen = web.screenshot()
+                guard self.hasColor(screen, in: CGRect(x: 0.65, y: 0.55, width: 0.25, height: 0.30), matches: {
+                    (250...254).contains($0) && (241...247).contains($1) && (226...232).contains($2)
+                }) else { return false }
+                let visibleEarlier = self.hasColor(screen, in: first, matches: color)
+                let visibleLater = self.hasColor(screen, in: second, matches: color)
+                last = "\(folio), paint \(visibleEarlier)/\(visibleLater)"
+                return visibleEarlier == earlier && visibleLater == later
+            }
+            let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 20)
+            if result != .completed {
+                let screenshot = XCTAttachment(screenshot: app.screenshot())
+                screenshot.name = stage
+                add(screenshot)
+                XCTFail("\(stage) expected Page \(page), paint \(earlier)/\(later); observed \(last)", file: file, line: line)
+            }
+        }
+
+        app.launch()
+        tap(app.buttons["Sources"].firstMatch)
+        let address = app.textFields["RSS or OPDS URL"].firstMatch
+        tap(address)
+        address.typeText(feed)
+        tap(app.buttons["Add Source"].firstMatch)
+        tap(app.buttons["Fixed Preview QA Catalog"].firstMatch)
+        tap(app.buttons["Download EPUB"].firstMatch)
+        tap(app.navigationBars.buttons["Sources"].firstMatch)
+        tap(app.buttons["Downloads"].firstMatch)
+        tap(app.buttons["Preview"].firstMatch)
+        verify("downloaded-original", page: 1, earlier: false, later: false)
+
+        tap(app.buttons["Find"].firstMatch)
+        let keyword = app.textFields["Keyword or page number"].firstMatch
+        tap(keyword)
+        keyword.typeText("HarborArchive\n")
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Page 1 · Match 1")).firstMatch)
+        verify("first-exact", page: 1, earlier: true, later: false)
+        tap(next)
+        verify("same-sheet-exact", page: 1, earlier: false, later: true)
+        tap(next)
+        verify("cross-sheet-exact", page: 2, earlier: false, later: true)
+        print("APPLE_MULTILINGUAL_FIXED_PREVIEW_SEARCH selected-original")
+
+        XCUIDevice.shared.press(.home)
+        app.terminate()
+        XCTAssertEqual(app.state, .notRunning)
+        app.launch()
+        verify("cold-current", page: 2, earlier: false, later: true)
+        print("APPLE_MULTILINGUAL_FIXED_PREVIEW_SEARCH cold-current")
+        tap(back)
+        verify("cold-return-second", page: 1, earlier: false, later: true)
+        tap(back)
+        verify("cold-return-first", page: 1, earlier: true, later: false)
+        tap(back)
+        verify("cold-return-opening", page: 1, earlier: false, later: false)
+        print("APPLE_MULTILINGUAL_FIXED_PREVIEW_SEARCH cold-origins")
+        tap(app.links["Author final sheet"].firstMatch)
+        verify("cold-authored-link", page: 2, earlier: false, later: false)
+        tap(back)
+        verify("cold-authored-return", page: 1, earlier: false, later: false)
+        print("APPLE_MULTILINGUAL_FIXED_PREVIEW_SEARCH authored-link")
+
+        tap(app.buttons["Back"].firstMatch)
+        XCTAssertTrue(app.buttons["Preview"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+        XCUIDevice.shared.press(.home)
+        app.terminate()
+        app.launch()
+        if !app.buttons["Preview"].firstMatch.exists {
+            tap(app.buttons["Sources"].firstMatch)
+            if !app.buttons["Preview"].firstMatch.exists { tap(app.buttons["Downloads"].firstMatch) }
+        }
+        XCTAssertTrue(app.buttons["Preview"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertFalse(web.exists)
+        tap(app.buttons["Library"].firstMatch)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fixed Selection SVG")).firstMatch.exists)
+        print("APPLE_MULTILINGUAL_FIXED_PREVIEW_SEARCH close-and-no-import")
+    }
+
     func testFixedEPUBAdjacentSearchMatches() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -3032,10 +3032,10 @@ struct MobileReader: View {
         if let preview = initialPreviewPosition, book == nil {
             position = preview.index(in: index)
             tools = preview.tools
-            jumpHistory = MobileJumpHistory(origins: preview.origins, fractions: preview.originFractions,
-                                            pdfViewports: preview.originPDFViewports, comicViewports: preview.originComicViewports,
-                                            publicationViewports: preview.originPublicationViewports,
-                                            textProgress: preview.originTextProgress)
+            jumpHistory = preview.restoredJumpHistory(in: loaded)
+            if index.entries.indices.contains(position) {
+                activeTextMatch = preview.restoredFixedSearchMatch(in: loaded, chapter: index.entries[position].chapter)
+            }
             if loaded.format == .cbz { restoreComicViewport(preview.comicViewport, at: position) }
             restorePublicationViewport(preview.publicationViewport, in: loaded)
         } else {
@@ -5510,7 +5510,8 @@ struct MobileReader: View {
     }
 
     private var previewPosition: MobilePreviewPosition? {
-        guard item.book == nil, document != nil else { return nil }
+        guard item.book == nil, let document else { return nil }
+        let fixedEPUB = document.format == .epub && document.fixedLayout
         let viewport = continuousReturn ?? continuousOrigin
         let pdfTarget = pdfDestination.flatMap { $0.page == position ? $0 : nil }
         var pdfViewport = pdfTarget
@@ -5535,7 +5536,9 @@ struct MobileReader: View {
                                      publicationViewport: publicationPositions.capture(zoom: fixedZoom),
                                      originPublicationViewports: jumpHistory.publicationViewports,
                                      textProgress: text, originTextProgress: jumpHistory.textProgress,
-                                     epubReadingLayout: epubReadingLayout)
+                                     epubReadingLayout: epubReadingLayout,
+                                     fixedSearchMatch: fixedEPUB ? activeTextMatch : nil,
+                                     originFixedSearchMatches: fixedEPUB ? jumpHistory.textMatches : nil)
     }
 
     private func saveReaderPosition() {

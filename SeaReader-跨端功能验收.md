@@ -91,14 +91,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档以 `49d6ce03` 的生产源码重建，包含阅读器相邻原文搜索命中操作。IPA 和应用 ZIP 均通过完整性检查。打包校验覆盖十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。[相邻命中实测](#apple-reader-adjacent-find-matches) · [固定 EPUB 精确查找](#apple-fixed-epub-exact-search) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档包含相邻搜索命中、下载预览的固定版 EPUB 搜索高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 均通过完整性检查。打包校验覆盖十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。[相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 以 `35575837` 的生产源码重建。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。APK 与固定版 EPUB 直接高亮实测的未签名输入逐字节一致。AAB 在 Android 15 的 16 KB 环境实际安装分包并通过十二份样书冷启动续读。[直接高亮实测](#android-fixed-epub-direct-highlight) · [本轮 16 KB AAB 验收](#android-fixed-epub-direct-highlight-release)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `135fd9b8a60202bed6454812f1499c2bc4ea9b50d87bd008405a1831d8dacf1e` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `ace83fe8f73cfada41882f208ad5bc17c7fe3f4e5803493653eeb7b8c8e6d2ab` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `990c606e79fe8893fdec0b5d9bf389ea2f1120d8f747021952f2ce5b9eecf2c7` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `994a1b0708e374d9ffde4a6be049d810ee347cdd11316cbddbcf7c730439aed4` |
 | Android 直接安装候选 | `release/android/a68bc72d1000-b00a51088bd5/SeaReader-Android-unsigned.apk` | `a68bc72d1000db1942ecd5a2bd054da5e5ac4f6d84d8f5d9019d6d08d8f7c396` |
 | Android 分发候选 | `release/android/a68bc72d1000-b00a51088bd5/SeaReader-Android-unsigned.aab` | `b00a51088bd5efc66a46383410340c14bb0ca42c0c2dcf585745b34a7673ac36` |
 
@@ -4905,3 +4905,11 @@ macOS 26.4.1 Apple Silicon 的临时原生 arm64 Release 以 `fe0035a0` 的生�
 在 Windows Server 2025 的私有桌面解包并启动 WPF／WebView2 Release 便携包，六语种十二份 TXT／EPUB 均通过开篇、第二章、末段和重开续读。短篇繁体中文 Big5 编码自动识别，重开恢复原文，Big-5、CP950 与 Windows-950 别名均通过。日文右起竖排通过注音、直立数字、双向页缘和同页同滚动位置恢复，两种横竖混排顺序均复核。阿拉伯文验证原生 RTL 顺序、WPF 字形、`٣١` 与 `۳۱` 跳页、三种阅读区尺寸及 EPUB 的 UTF-16 原文位置 4300。
 
 验收专用提交 `6ef3b2e8` 与应用候选 `fe0035a0` 的 Git 源码树逐字节一致。工具核对 x64 便携包 185,001,599 字节，SHA-256 为 `68d8a39cf7c9fdc57625c043bc049d704d1bcda84aa0ae8fb6d48fb20e2c7cb7`。无效归档退出与十二份样书正常验收均通过临时目录清理检查。[Windows Actions 验收](https://github.com/matthewdailytools/seareader/actions/runs/48776457850/job/149953468454)
+
+<a id="apple-fixed-epub-preview-search-checkpoint"></a>
+
+### SRC-02 iPhone 与 iPad 下载预览恢复固定版 EPUB 的搜索高亮（2026-12-11）
+
+从本机 RSS 下载含独立 SVG 的两页固定版 EPUB。旧版 `a59884d9` 能在三处命中绘制高亮，结束进程后打开同一预览时能恢复第二页，原来的高亮消失。修订版在 iPhone 16 Pro（iOS 26.4）和 iPad Pro 11 英寸 M4（iPadOS 18.1）的原生 Release 实测，通过正文像素核对当前命中、同页和跨页的逐次「返回原位」，直至回到没有高亮的开篇。之后实际点按原书链接并返回。主动关闭预览后再次启动，下载原件仍在，独立书库保持为空。
+
+两台模拟器使用同一 Release 可执行文件 `439dee52d068315fbc5764232a74e4fdc2f66279f223bcfdd0f8346531633252`，下载原件 SHA-256 为 `0727a3acc9a79053a9660c94bc7e3a7032134b6adc30a6845662d478218a6339`。固定版 EPUB 范围、旧版检查点、PDF 搜索视口和 TXT 续读的四项模型用例在 iPadOS 18.1 全部通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --fixed-epub-preview-search-only`，分别追加 `--device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 和 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。构建、样书、书库和五台隔离模拟器均已清理。

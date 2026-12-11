@@ -3,6 +3,7 @@
 import argparse
 from contextlib import contextmanager, suppress
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 import os
@@ -15,6 +16,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from threading import Thread
 import time
 import uuid
 from zipfile import ZipFile
@@ -535,7 +537,7 @@ def fixed_svg_epub_fixture(fixtures):
     return source
 
 
-def fixed_epub_selection_fixtures(fixtures):
+def fixed_epub_selection_fixtures(fixtures, *, preview_link=False):
     from FormatFeed.fixtures import archive, epub_book
 
     with ZipFile(io.BytesIO(epub_book())) as base:
@@ -559,8 +561,13 @@ def fixed_epub_selection_fixtures(fixtures):
                     f"chapter-{page}.xhtml".encode(), f"chapter-{page}.svg".encode())
                 del parts[chapter + ".xhtml"]
                 text = "".join(f'<text x="55" y="{y}">{label}</text>' for y, label in rows)
+                namespace = ''
+                if preview_link and page == 1:
+                    namespace = ' xmlns:xlink="http://www.w3.org/1999/xlink"'
+                    text += ('<a xlink:href="chapter-2.svg">'
+                             '<text x="55" y="445">Author final sheet</text></a>')
                 parts[chapter + ".svg"] = (
-                    '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="20 40 480 640">'
+                    f'<svg xmlns="http://www.w3.org/2000/svg"{namespace} width="100%" height="100%" viewBox="20 40 480 640">'
                     '<rect x="20" y="40" width="480" height="640" fill="#fcf4e5"/>'
                     f'<g font-family="serif" font-size="29" fill="#192735">{text}</g></svg>')
             else:
@@ -578,6 +585,42 @@ def fixed_epub_selection_fixtures(fixtures):
         source.write_bytes(archive(list(parts.items()), first_stored=True))
         samples.append(source)
     return samples
+
+
+@contextmanager
+def fixed_preview_feed(source):
+    book = source.read_bytes()
+    book_path = "/fixed-selection-svg.epub"
+    book_type = "application/epub+zip"
+
+    class FixtureHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/feed.xml":
+                body, media_type = feed, "application/rss+xml"
+            elif self.path == book_path:
+                body, media_type = book, book_type
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", media_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler) as server:
+        base = f"http://127.0.0.1:{server.server_port}"
+        feed = ('<rss version="2.0"><channel><title>Fixed Preview QA Catalog</title>'
+                '<item><title>Fixed Selection SVG</title>'
+                f'<enclosure url="{base}{book_path}" type="{book_type}" length="{len(book)}"/>'
+                '</item></channel></rss>').encode()
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield f"{base}/feed.xml"
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def epub_find_step_fixtures(fixtures):
@@ -867,7 +910,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "system-theme":
         sim("ui", device, "appearance", "light")
     shared_exchange = mode is not None and mode.startswith("shared-exchange")
-    if shared_exchange or mode == "cloud-account":
+    if shared_exchange or mode in ("cloud-account", "fixed-epub-preview-search"):
         sim("install", device, str(app))
     elif mode == "shelf-drop":
         prepare_shelf_drop_files(device, app, samples)
@@ -926,7 +969,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility", "fixed-epub-geometry-note",
-                 "fixed-epub-selection", "epub-find-step"):
+                 "fixed-epub-selection", "epub-find-step", "fixed-epub-preview-search"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -950,7 +993,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                             ("fixed-svg-accessibility", "testStandaloneSVGAccessibility"),
                             ("fixed-epub-selection", "testFixedXHTMLSelectionCopyAndFind"),
                             ("fixed-epub-selection", "testFixedSVGSelectionCopyAndFind"),
-                            ("epub-find-step", "testFixedEPUBAdjacentSearchMatches")):
+                            ("epub-find-step", "testFixedEPUBAdjacentSearchMatches"),
+                            ("fixed-epub-preview-search", "testDownloadedFixedEPUBSearchRestoresPaintAndReturn")):
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/FixedPublicationSelectionNoteTests/{test}")
     command.append(f"-{'only' if mode == 'fixed-epub-geometry-note' else 'skip'}-testing:"
@@ -1065,6 +1109,17 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             book, = (book for book in books if book["id"] == digest)
             if (shelf / book["filename"]).read_bytes() != sample.read_bytes() or book.get("highlights"):
                 raise RuntimeError(f"{label} changed an EPUB original or persisted temporary search paint")
+        return
+    if mode == "fixed-epub-preview-search":
+        phases = re.findall(r"^APPLE_MULTILINGUAL_FIXED_PREVIEW_SEARCH (\S+)$", output, re.MULTILINE)
+        if phases != ["selected-original", "cold-current", "cold-origins", "authored-link", "close-and-no-import"]:
+            raise RuntimeError(f"{label} did not complete the fixed EPUB preview search checkpoint flow")
+        support = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support"
+        source = samples[0].read_bytes()
+        matches = [book for book in support.rglob("*.epub") if book.read_bytes() == source]
+        if len(matches) != 1:
+            raise RuntimeError(f"{label} expected exactly one original download copy after preview, found {matches}")
+        print(f"{label} original downloaded EPUB SHA-256 {hashlib.sha256(source).hexdigest()}", flush=True)
         return
     if mode in ("fixed-svg-note", "fixed-svg-accessibility"):
         marker = "PASS" if mode == "fixed-svg-note" else "AX"
@@ -1406,6 +1461,8 @@ def main():
                        help="Copy with source and verify individual XHTML and SVG search occurrences")
     modes.add_argument("--epub-find-step-only", dest="mode", action="store_const", const="epub-find-step",
                        help="Move to adjacent fixed and reflow EPUB matches from the native reader")
+    modes.add_argument("--fixed-epub-preview-search-only", dest="mode", action="store_const", const="fixed-epub-preview-search",
+                       help="Download fixed EPUB and recover original search paint and Return through cold preview")
     modes.add_argument("--fixed-svg-note-only", dest="mode", action="store_const", const="fixed-svg-note",
                        help="Save and reopen a native standalone SVG spine selection and verify its authored link")
     modes.add_argument("--fixed-svg-accessibility-only", dest="mode", action="store_const", const="fixed-svg-accessibility",
@@ -1531,6 +1588,9 @@ def main():
             samples = [fixed_epub_geometry_fixture(work, ios, fixtures)]
         if args.mode == "fixed-epub-selection":
             samples = fixed_epub_selection_fixtures(fixtures)
+        if args.mode == "fixed-epub-preview-search":
+            _, svg = fixed_epub_selection_fixtures(fixtures, preview_link=True)
+            samples = [svg]
         if args.mode == "epub-find-step":
             samples = epub_find_step_fixtures(fixtures)
         if args.mode in ("fixed-svg-note", "fixed-svg-accessibility"):
@@ -1602,6 +1662,12 @@ def main():
             shelf_evidence = work / "shelf-evidence"
             shelf_evidence.mkdir()
             test_plan = test_plan_with_environment(test_plan, "shelf-evidence", {"SEAREADER_CAPTURE_SHELF": "1"})
+        if args.mode == "fixed-epub-preview-search":
+            with fixed_preview_feed(samples[0]) as feed:
+                test_plan = test_plan_with_environment(test_plan, "fixed-preview", {"SEAREADER_FIXED_PREVIEW_RSS_URL": feed})
+                for runtime in runtimes:
+                    verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode)
+            return
         for runtime in runtimes:
             verify_runtime(runtime, selection, app, test_plan, samples, work, args.mode, previous,
                            shelf_evidence=shelf_evidence, maximum_text_size=args.maximum_text_size)
