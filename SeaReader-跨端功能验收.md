@@ -5201,3 +5201,5 @@ Android 15 Pixel 6 上以测试证书安装 Release APK `eee8e6bebac264933deca36
 同一 Release 可执行文件 `a7dbaf26a77decf06d2826194111e7e085628c089adcc82ac4fea923c330962d` 在 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器各通过 **6／6**。横排 EPUB 选中 Chapter 后直接出现释义标题和原书定义，界面没有搜索栏。竖排 EPUB 核对原书释义，横竖排关闭后均留在原页。TXT、横排 EPUB、竖排 EPUB 和 PDF 的原生选字查找、精确跳转和返回同轮通过，退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --selection-find-only`。
 
 设备版 IPA 与应用 ZIP 已重建并比对 20 个文件，主应用和分享扩展均为 arm64、最低 iOS 18.0。两端真实签名安装待验收。
+
+**26.4 复验。** 同一生产源码的 Release 可执行文件 `25b4fddaf7959a3496b0302ee340a6833e253738c81dc27cd48b7efc603cc07f` 在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器各通过 **6／6**。两端从 26.4 的系统选字菜单打开横排 EPUB 的单条精确释义，核对竖排 EPUB 原书释义及关闭后原页，另完成 TXT、横排 EPUB、竖排 EPUB 和 PDF 的选字查找、跳转和返回。复跑使用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --selection-find-only`，整轮退出码为 0。
