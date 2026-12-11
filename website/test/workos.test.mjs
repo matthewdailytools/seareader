@@ -1,0 +1,286 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import test from "node:test";
+import worker from "../worker/index.mjs";
+
+const { Miniflare, convertV4MiniflareOptions } = createRequire(resolve("package.json"))("miniflare");
+const migrations = await Promise.all(["0001_auth.sql", "0002_sync.sql", "0003_workos.sql", "0004_native_workos.sql"].map((name) =>
+  readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8")));
+
+const origin = "https://seareader.test";
+const email = "invited@example.test";
+const oauthUser = { id: "user_01SeaReader", email, email_verified: true };
+const flowCookieName = "__Host-seareader-workos";
+const sessionCookieName = "__Host-seareader";
+
+function cookie(response, name) {
+  return response.headers.getSetCookie().find((value) => value.startsWith(`${name}=`));
+}
+
+async function fixture(t, siteOrigin = origin) {
+  const miniflare = new Miniflare(convertV4MiniflareOptions({
+    modules: true,
+    script: "export default { fetch() { return new Response(null, { status: 204 }); } };",
+    d1Databases: { DB: "seareader-workos-test" },
+  }));
+  t.after(() => miniflare.dispose());
+  const DB = await miniflare.getD1Database("DB");
+  for (const migration of migrations) {
+    await DB.batch(migration.split(";").map((statement) => statement.trim())
+      .filter(Boolean).map((statement) => DB.prepare(statement)));
+  }
+
+  const env = {
+    DB,
+    ALLOWED_EMAILS: email,
+    AUTH_SECRET: "synthetic-test-auth-signing-secret-for-seareader",
+    WORKOS_API_KEY: "sk_test_syntheticSeaReaderWorkOSKey",
+    WORKOS_CLIENT_ID: "client_01SeaReader",
+    WORKOS_REDIRECT_URI: `${siteOrigin}/auth/callback`,
+  };
+  const grants = new Map();
+  const exchanges = [];
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return realFetch(input, init);
+    assert.equal(url.href, "https://api.workos.com/user_management/authenticate");
+    assert.equal(request.method, "POST");
+    const body = await request.json();
+    exchanges.push(body.code);
+    const grant = grants.get(body.code);
+    if (body.grant_type !== "authorization_code" || !grant || typeof body.code_verifier !== "string" ||
+        createHash("sha256").update(body.code_verifier).digest("base64url") !== grant.challenge) {
+      return Response.json({ error: "invalid_grant" }, { status: 400 });
+    }
+    grants.delete(body.code);
+    return Response.json({ user: grant.user, access_token: "test-provider-access-token" });
+  });
+
+  function call(path, { body, browserCookie, requestOrigin = siteOrigin, config = env } = {}) {
+    const headers = new Headers();
+    if (browserCookie) headers.set("Cookie", browserCookie);
+    if (requestOrigin) headers.set("Origin", requestOrigin);
+    if (body !== undefined) headers.set("Content-Type", "application/json");
+    const request = new Request(`${siteOrigin}${path}`, {
+      method: body === undefined ? "GET" : "POST", headers, body: JSON.stringify(body),
+    });
+    return worker.fetch(request, config);
+  }
+
+  async function authorize({ user = oauthUser, locale = "en", deviceName = "Test browser" } = {}) {
+    const start = await call("/api/v1/auth/workos/start", { body: { locale, deviceName } });
+    assert.equal(start.status, 200);
+    const authorizationUrl = new URL((await start.json()).url);
+    const code = `synthetic-code-${crypto.randomUUID()}`;
+    grants.set(code, { challenge: authorizationUrl.searchParams.get("code_challenge"), user });
+    const flowCookie = cookie(start, flowCookieName);
+    assert.ok(flowCookie);
+    const state = authorizationUrl.searchParams.get("state");
+    function callback({ callbackState = state, browserCookie = flowCookie.split(";")[0] } = {}) {
+      const query = new URLSearchParams({ code, state: callbackState });
+      return call(`/auth/callback?${query}`, { browserCookie, requestOrigin: null });
+    }
+    return { authorizationUrl, code, flowCookie, callback };
+  }
+
+  async function native({ user = oauthUser, locale = "en", deviceName = "Native test" } = {}) {
+    const codeVerifier = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+    const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
+    const response = await call("/api/v1/auth/native/start", { body: { locale, deviceName, codeChallenge } });
+    assert.equal(response.status, 200);
+    assert.equal(cookie(response, sessionCookieName), undefined);
+    const { flowId, browserUrl, expiresIn } = await response.json();
+    assert.match(flowId, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(browserUrl, `${siteOrigin}/auth/native?flow=${flowId}`);
+    assert.equal(expiresIn, 600);
+
+    async function authorizeBrowser() {
+      const browser = await call(`/auth/native?flow=${flowId}`, { requestOrigin: null });
+      assert.equal(browser.status, 302);
+      assert.equal(browser.headers.get("Referrer-Policy"), "no-referrer");
+      const authorization = new URL(browser.headers.get("Location"));
+      assert.equal(authorization.origin, "https://api.workos.com");
+      assert.equal(authorization.searchParams.get("redirect_uri"), `${siteOrigin}/auth/callback`);
+      assert.notEqual(authorization.searchParams.get("code_challenge"), codeChallenge);
+      const browserCookie = cookie(browser, "__Host-seareader-native-workos").split(";")[0];
+      const state = authorization.searchParams.get("state");
+      const code = `synthetic-native-${crypto.randomUUID()}`;
+      grants.set(code, { challenge: authorization.searchParams.get("code_challenge"), user });
+      return {
+        callback: (query = { code, state }, options = {}) =>
+          call(`/auth/callback?${new URLSearchParams(query)}`, { browserCookie, requestOrigin: null, ...options }),
+        state,
+      };
+    }
+
+    const redeem = (overrides = {}) => call("/api/v1/auth/native/redeem", { body: { flowId, codeVerifier, ...overrides } });
+    return { flowId, authorizeBrowser, redeem };
+  }
+
+  async function identity(response) {
+    const sessionCookie = cookie(response, sessionCookieName);
+    assert.match(sessionCookie, /^__Host-seareader=[a-f0-9]{64};/);
+    const me = await call("/api/v1/me", { browserCookie: sessionCookie.split(";")[0] });
+    assert.equal(me.status, 200);
+    return me.json();
+  }
+
+  return { DB, env, exchanges, authorize, call, identity, native };
+}
+
+test("native WorkOS authorization links the same account and issues exactly one app device", async (t) => {
+  const { authorize, call, identity, native } = await fixture(t);
+  const browser = await authorize();
+  const browserIdentity = await identity(await browser.callback());
+  const app = await native({ deviceName: "iOS 测试设备" });
+  const pending = await app.redeem();
+  assert.equal(pending.status, 202);
+  assert.deepEqual(await pending.json(), { status: "pending" });
+  assert.equal((await app.redeem({ codeVerifier: "x".repeat(43) })).status, 410);
+
+  const browserAttempt = await app.authorizeBrowser();
+  const forged = await browserAttempt.callback({ state: "forged", error: "access_denied" });
+  assert.match(forged.headers.get("Location"), /workos=failed$/);
+  assert.equal((await app.redeem()).status, 202);
+  const result = await browserAttempt.callback();
+  assert.equal(result.status, 303);
+  assert.equal(result.headers.get("Location"), "/auth/native/result?locale=en&status=success");
+  assert.equal(cookie(result, sessionCookieName), undefined);
+  assert.match(await (await call(result.headers.get("Location"))).text(), /Return to SeaReader/);
+
+  const attempts = await Promise.all([app.redeem(), app.redeem()]);
+  assert.deepEqual(attempts.map((attempt) => attempt.status).sort(), [200, 410]);
+  const session = attempts.find((attempt) => attempt.status === 200);
+  const nativeIdentity = await identity(session);
+  assert.equal(nativeIdentity.accountId, browserIdentity.accountId);
+  assert.notEqual(nativeIdentity.deviceId, browserIdentity.deviceId);
+  assert.deepEqual(await session.json(), {
+    account: { id: nativeIdentity.accountId, email },
+    device: { id: nativeIdentity.deviceId, name: "iOS 测试设备" }, reauthAt: null,
+  });
+  const browserCookie = cookie(session, sessionCookieName).split(";")[0];
+  assert.equal((await call("/api/v1/sync/snapshot", { browserCookie })).status, 200);
+  assert.equal((await app.redeem()).status, 410);
+});
+
+test("native WorkOS authorization rejects cross-origin starts, expired flows, superseded browsers and cancellation", async (t) => {
+  const { DB, call, native } = await fixture(t);
+  const start = "/api/v1/auth/native/start";
+  const body = { deviceName: "Android", codeChallenge: "x".repeat(43) };
+  assert.equal((await call(start, { body, requestOrigin: "https://other.test" })).status, 403);
+  assert.equal((await call(start, { body: { ...body, codeChallenge: "invalid" } })).status, 400);
+  const expired = await native();
+  await DB.prepare("UPDATE native_workos_flows SET expires_at = ? WHERE id = ?").bind(Date.now(), expired.flowId).run();
+  assert.equal((await call(`/auth/native?flow=${expired.flowId}`)).status, 410);
+  assert.equal((await expired.redeem()).status, 410);
+
+  const cancelled = await native();
+  const previous = await cancelled.authorizeBrowser();
+  const browserAttempt = await cancelled.authorizeBrowser();
+  const superseded = await previous.callback();
+  assert.match(superseded.headers.get("Location"), /status=failed$/);
+  assert.equal((await cancelled.redeem()).status, 202);
+  const result = await browserAttempt.callback({ state: browserAttempt.state, error: "access_denied" });
+  assert.match(result.headers.get("Location"), /status=failed$/);
+  assert.equal((await cancelled.redeem()).status, 410);
+  assert.equal((await DB.prepare("SELECT COUNT(*) AS count FROM devices").first()).count, 0);
+});
+
+test("WorkOS availability respects the configured origin and preserves the email-code response", async (t) => {
+  const { env, call } = await fixture(t);
+  const availability = "/api/v1/auth/availability";
+  const start = "/api/v1/auth/workos/start";
+  const emailConfig = { ...env, AUTH_FROM: "signin@example.test", EMAIL: { async send() {} } };
+  assert.deepEqual(await (await call(availability)).json(), {
+    registrationOpen: true, workosAvailable: true, emailCodeAvailable: false,
+  });
+  assert.deepEqual(await (await call(availability, { config: emailConfig })).json(), {
+    registrationOpen: true, workosAvailable: true, emailCodeAvailable: true,
+  });
+  const mismatch = { ...emailConfig, WORKOS_REDIRECT_URI: "https://another.test/auth/callback" };
+  assert.deepEqual(await (await call(availability, { config: mismatch })).json(), { registrationOpen: true });
+  assert.deepEqual(await (await call(availability, { config: { ...env, ALLOWED_EMAILS: undefined } })).json(),
+    { registrationOpen: false });
+  const body = { locale: "en", deviceName: "Browser" };
+  assert.equal((await call(start, { body, requestOrigin: "https://another.test" })).status, 403);
+});
+
+test("WorkOS requires browser state and exchanges the code with its PKCE verifier", async (t) => {
+  const { authorize, exchanges, identity } = await fixture(t);
+  const { authorizationUrl, code, flowCookie, callback } = await authorize({ locale: "ja" });
+  assert.equal(authorizationUrl.origin + authorizationUrl.pathname, "https://api.workos.com/user_management/authorize");
+  assert.equal(authorizationUrl.searchParams.get("provider"), "authkit");
+  assert.equal(authorizationUrl.searchParams.get("response_type"), "code");
+  assert.equal(authorizationUrl.searchParams.get("redirect_uri"), `${origin}/auth/callback`);
+  assert.equal(authorizationUrl.searchParams.get("code_challenge_method"), "S256");
+  assert.match(authorizationUrl.searchParams.get("code_challenge"), /^[\w-]{43}$/);
+  assert.ok(authorizationUrl.searchParams.get("state"));
+  assert.match(flowCookie, /; Path=\/; Secure; HttpOnly; SameSite=Lax(?:;|$)/);
+
+  for (const parameters of [{ browserCookie: "" }, { callbackState: "wrong-state" }]) {
+    const failure = await callback(parameters);
+    assert.equal(failure.status, 303);
+    assert.match(failure.headers.get("Location"), /\?workos=failed$/);
+    assert.equal(cookie(failure, sessionCookieName), undefined);
+  }
+  assert.deepEqual(exchanges, []);
+
+  const success = await callback();
+  assert.equal(success.status, 303);
+  assert.equal(success.headers.get("Location"), "/ja/account/?workos=success");
+  assert.match(cookie(success, flowCookieName), /Max-Age=0/);
+  assert.deepEqual(exchanges, [code]);
+  assert.equal((await identity(success)).email, email);
+  const replay = await callback();
+  assert.match(replay.headers.get("Location"), /\?workos=failed$/);
+  assert.equal(cookie(replay, sessionCookieName), undefined);
+});
+
+test("WorkOS allows verified invitees to keep their SeaReader account and rejects identity conflicts", async (t) => {
+  const { DB, authorize, identity } = await fixture(t);
+  const existingAccount = "existing-seareader-account";
+  await DB.prepare("INSERT INTO accounts (id, email, created_at) VALUES (?, ?, ?)")
+    .bind(existingAccount, email, Date.now()).run();
+
+  for (const user of [
+    { ...oauthUser, email_verified: false },
+    { ...oauthUser, email: "uninvited@example.test" },
+  ]) {
+    const { callback } = await authorize({ user });
+    const failure = await callback();
+    assert.equal(failure.headers.get("Location"), "/en/account/?workos=failed");
+    assert.equal(cookie(failure, sessionCookieName), undefined);
+  }
+
+  const first = await authorize({ user: { ...oauthUser, email: email.toUpperCase() } });
+  const firstIdentity = await identity(await first.callback());
+  assert.equal(firstIdentity.accountId, existingAccount);
+  assert.equal(firstIdentity.email, email);
+  const second = await authorize({ deviceName: "Another browser" });
+  const secondIdentity = await identity(await second.callback());
+  assert.equal(secondIdentity.accountId, existingAccount);
+  assert.notEqual(firstIdentity.deviceId, secondIdentity.deviceId);
+
+  const conflict = await authorize({ user: { ...oauthUser, id: "user_02SeaReader" } });
+  const failure = await conflict.callback();
+  assert.equal(failure.headers.get("Location"), "/en/account/?workos=failed");
+  assert.equal(cookie(failure, sessionCookieName), undefined);
+  assert.equal(await DB.prepare("SELECT COUNT(*) AS count FROM devices").first("count"), 2);
+});
+
+test("loopback preview can use a WorkOS test key without an invitation list", async (t) => {
+  const { env, authorize, call, identity } = await fixture(t, "https://localhost:8787");
+  delete env.ALLOWED_EMAILS;
+  const availability = "/api/v1/auth/availability";
+  assert.deepEqual(await (await call(availability, { config: { ...env, WORKOS_API_KEY: "sk_live_syntheticKey" } })).json(),
+    { registrationOpen: false });
+  const { callback } = await authorize({ locale: "zh-Hans" });
+  const success = await callback();
+  assert.equal(success.headers.get("Location"), "/account/?workos=success");
+  assert.equal((await identity(success)).email, email);
+});

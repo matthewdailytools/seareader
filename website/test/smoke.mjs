@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { languages, sitePath } from '../src/i18n.mjs';
 
-const routes = ['/', '/download/', '/sync/'];
+const pagesByLocale = Object.keys(languages).flatMap((locale) =>
+  ['home', 'download', 'sync', 'account', 'privacy'].map((page) => ({ locale, page, path: sitePath(locale, page) })));
 const assets = [
   ['/assets/site.css', /^text\/css\b/i],
   ['/assets/platform.mjs', /^(?:text|application)\/(?:java|ecma)script\b/i],
+  ['/assets/account.css', /^text\/css\b/i],
+  ['/assets/account-client.mjs', /^(?:text|application)\/(?:java|ecma)script\b/i],
   ['/assets/logo.png', /^image\/png\b/i],
   ['/assets/windows-library.png', /^image\/png\b/i],
   ['/assets/iphone-reader.png', /^image\/png\b/i],
@@ -18,20 +22,27 @@ export async function runSmoke(baseUrl) {
     signal: AbortSignal.timeout(10_000),
     ...options,
   });
-  const pages = new Map(await Promise.all(routes.map(async (path) => {
+  const pages = new Map(await Promise.all(pagesByLocale.map(async ({ locale, page, path }) => {
     const response = await request(path, { redirect: 'manual' });
     assert.equal(response.status, 200, `${path} must load directly`);
     assert.match(response.headers.get('content-type') ?? '', /^text\/html\b/i, path);
     const html = await response.text();
     assert.match(html, /<title>[^<]*SeaReader/i, path);
+    assert.ok(html.includes(`<html lang="${locale}">`), path);
+    for (const targetLocale of Object.keys(languages)) {
+      assert.ok(html.includes(`hreflang="${targetLocale}" href="${sitePath(targetLocale, page)}"`), path);
+    }
+    assert.equal(html.includes('src="/assets/account-client.mjs"'), page === 'account');
     return [path, html];
   })));
 
-  const homepage = pages.get('/');
-  const downloadLinks = [...homepage.matchAll(/<a\b(?=[^>]*\sdata-download-link(?:[=\s>]))[^>]*>/gi)];
-  assert.ok(downloadLinks.length > 0, 'homepage has a download call to action');
-  for (const [link] of downloadLinks) {
-    assert.match(link, /\shref=(["'])\/download\/\1/i, 'download links work with JavaScript disabled');
+  for (const locale of Object.keys(languages)) {
+    const homepage = pages.get(sitePath(locale, 'home'));
+    const downloadLinks = [...homepage.matchAll(/<a\b(?=[^>]*\sdata-download-link(?:[=\s>]))[^>]*>/gi)];
+    assert.ok(downloadLinks.length > 0, 'homepage has a download call to action');
+    for (const [link] of downloadLinks) {
+      assert.ok(link.includes(`href="${sitePath(locale, 'download')}"`), 'download links work with JavaScript disabled');
+    }
   }
 
   for (const [path, html] of pages) {
@@ -52,7 +63,7 @@ export async function runSmoke(baseUrl) {
   }
 
   await Promise.all([
-    ...routes.slice(1).map(async (canonical) => {
+    ...pagesByLocale.map(({ path }) => path).filter((path) => path !== '/').map(async (canonical) => {
       const response = await request(canonical.slice(0, -1));
       assert.equal(response.status, 200, canonical);
       assert.equal(new URL(response.url).pathname, canonical, 'slashless URL reaches the canonical page');
@@ -69,12 +80,24 @@ export async function runSmoke(baseUrl) {
       assert.equal(response.status, 404, `${path} should not be exposed`);
       await response.body?.cancel();
     }),
-    (async () => {
-      const response = await request('/sea-reader-missing-page/', { redirect: 'manual' });
+    ...Object.entries(languages).map(async ([locale, { prefix }]) => {
+      const response = await request(`${prefix}/sea-reader-missing-page/`, { redirect: 'manual' });
       assert.equal(response.status, 404);
       const html = await response.text();
       assert.match(html, /<title>[^<]*SeaReader/i);
       assert.match(html, /\b404\b/);
+      assert.ok(html.includes(`<html lang="${locale}">`));
+    }),
+    (async () => {
+      const response = await request('/api/v1/sync/snapshot', { redirect: 'manual' });
+      assert.equal(response.status, 401);
+      assert.match(response.headers.get('cache-control') ?? '', /no-store/);
+      assert.deepEqual(await response.json(), { error: 'unauthenticated' });
+    })(),
+    (async () => {
+      const response = await request('/auth/callback', { redirect: 'manual' });
+      assert.equal(response.status, 303);
+      assert.equal(response.headers.get('location'), '/account/?workos=failed');
     })(),
   ]);
 }

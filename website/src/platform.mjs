@@ -16,7 +16,8 @@ export function enhanceDownloadLinks(page, browser) {
   if (!platform) return;
 
   for (const link of page.querySelectorAll("[data-download-link]")) {
-    link.setAttribute("href", `/download/#${platform}`);
+    const href = link.getAttribute("href");
+    if (href) link.setAttribute("href", `${href.split("#", 1)[0]}#${platform}`);
   }
 }
 

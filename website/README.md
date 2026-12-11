@@ -1,8 +1,8 @@
 # SeaReader 官网
 
-官网由 Cloudflare Workers Static Assets 提供静态页面。路由为 `/`、`/download/` 和 `/sync/`。需要 Node.js 22.12 或更新版本和 npm。
+官网由 Cloudflare Workers Static Assets 提供静态页面。简体中文使用 `/`、`/download/`、`/sync/`、`/account/` 和 `/privacy/`，英文与日文分别使用 `/en/` 和 `/ja/`。账户和同步由 Worker、D1 和私有 R2 提供。需要 Node.js 22.12 或更新版本和 npm。
 
-从仓库根目录启动本地预览。访问 Wrangler 输出的 `http://127.0.0.1:<端口>`，按 Ctrl+C 退出。
+从仓库根目录启动本地预览。普通预览访问 Wrangler 输出的 `http://127.0.0.1:<端口>`，配置了 WorkOS 的预览访问命令给出的 HTTPS 地址。按 Ctrl+C 退出。
 
 ```sh
 scripts/with-scratch.sh node website/workflow.mjs preview
@@ -15,6 +15,46 @@ scripts/with-scratch.sh node website/workflow.mjs check
 ```
 
 Windows 可使用 `python -B scripts/with-scratch.py node website/workflow.mjs preview` 或将最后一个参数换成 `check`。站点和 Wrangler 运行数据由当前临时目录管理，npm 下载缓存可在多次运行间复用。
+
+### 本地 WorkOS 登录
+
+参考 [`.dev.vars.example`](.dev.vars.example) 在 `website/.dev.vars` 中设置 `WORKOS_CLIENT_ID`、`WORKOS_API_KEY` 和 `WORKOS_REDIRECT_URI`。使用 WorkOS 测试环境的凭据，并在该应用的 Redirect URIs 中确认已登记 `https://localhost:8787/auth/callback`。配置文件由 Git 忽略，macOS 和 Linux 可设为仅当前用户可读写（`chmod 600 website/.dev.vars`）。预览将配置复制到本次临时目录并随运行清理。 [WorkOS 应用设置](https://workos.com/docs/authkit/applications)
+
+原生端复用同一个 WorkOS 回调地址，通过系统浏览器登录，再使用应用持有的验证器兑换自己的设备会话。接口见[账号与设备](SYNC-API.md#账号与设备)。
+
+2026-12-11 本地验收使用真实 WorkOS 测试配置，从官网和原生交接入口打开托管登录页，均返回 HTTP 200。原生交接验证了有效请求等待授权（202）、错误验证器拒绝（410）、浏览器跳转和同源回调。Worker 的 22 项自动测试使用合成身份验证回调、并发一次兑换、过期、取消、跨账号隔离及同步。桌面和移动 Chrome 分别打开 15 个本地页面，再通过两份模拟设备会话验证 EPUB 书目、进度、书签、原书 SHA-256、离线重试及撤销。真实账户注册与设备会话兑换待单独实测。
+
+用上述 `preview` 命令启动后，在浏览器打开 `https://localhost:8787/account/`。Wrangler 的本地证书可能需要在浏览器中接受。登录页会跳转至 WorkOS AuthKit，完成登录后返回 SeaReader。设置 `ALLOWED_EMAILS` 可限制测试邮箱，省略时，使用临时数据库的本地 HTTPS 预览允许已验证的 WorkOS 邮箱。WorkOS 登录使用网站会话，客户端仍可使用文件迁移。
+
+本机安装 Chrome 后，可验证三语页面和登录后的体验。测试在临时 D1 中建立独立的桌面和移动浏览器会话，经过真实的本地同步 Worker 和 R2 接口。覆盖离线重试、账号隔离、设备撤销、原书重新加入和阅读数据清除。邮箱验证码留到线上验收。
+
+```sh
+scripts/with-scratch.sh node website/test/browser-flow.mjs
+```
+
+## 部署线上内测
+
+内测域名为 `seareader-staging.onlinefreetools.org`。在域名所属的 Cloudflare 账号准备名为 `seareader-sync-staging` 的 D1 数据库和私有 R2 存储桶。启用 `notify.onlinefreetools.org` 的 Email Sending，并在 Email Routing 中验证计划收取验证码的内测邮箱。账号任意邮箱注册需要另行选择可发往未验证收件人的邮件配置。
+
+在已获授权的 Wrangler 环境运行以下命令。`CLOUDFLARE_ACCOUNT_ID` 和 `SEAREADER_STAGING_DB_ID` 对应上述资源。用安全的环境变量注入 `SEAREADER_STAGING_AUTH_SECRET` 和 `SEAREADER_STAGING_EMAILS`，前者为独立的随机密钥，后者为逗号分隔的已验证内测邮箱。发布入口会应用 D1 迁移，在本次临时目录写入仅当前用户可读的密钥文件，随后交给 Wrangler 并随运行清理。
+
+```sh
+scripts/with-scratch.sh node website/workflow.mjs deploy-staging
+```
+
+`SEAREADER_STAGING_EMAILS` 设为空字符串时，账号页显示内测注册与登录暂未开放。待测试邮箱验证成功后，将其加入白名单并重新发布。如果管理员已在目标 D1 中应用当前所有迁移，并核对 `d1_migrations` 记录，可在命令末尾追加 `--migrations-applied`。
+
+如需在线上内测开放 WorkOS 登录，在对应的 WorkOS 应用中登记 `https://seareader-staging.onlinefreetools.org/auth/callback`，并在发布时一并注入 `SEAREADER_STAGING_WORKOS_CLIENT_ID` 和 `SEAREADER_STAGING_WORKOS_API_KEY`。WorkOS 登录同样要求邮箱已验证且位于 `SEAREADER_STAGING_EMAILS` 白名单中。删除账号仍需邮箱验证码。 [WorkOS 回调设置](https://workos.com/docs/authkit/applications) [Cloudflare Worker 密钥](https://developers.cloudflare.com/workers/configuration/secrets/)
+
+日常更新可以追加 `--reuse-secrets`。发布前会核对内测 Worker 中的认证密钥、邮箱白名单和已启用的 WorkOS 凭据，部署继续使用现有值。
+
+线上验收用两台设备或两个独立浏览器会话登录同一内测账号。A 端导入阅读数据并选择上传原书，B 端应自动出现相同书架、进度和书签，且下载的原书与本地 SHA-256 一致。B 端更新位置后，核对 A 端收到更新。再验证另一个账号的隔离、撤销设备和删除账号。使用合成测试书和指定测试邮箱，及时清除测试账号。
+
+数据库结构由 `migrations/` 管理。发布前保留当前 Worker 版本的可回退路径，发生问题时按相应部署版本回退代码。D1 历史备份可能保留过期前的快照，内测恢复老快照需要先在隔离库核对账号删除记录。 [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
+
+四端接入使用 [在线同步 API v1](SYNC-API.md)。本地云端测试复用 `native/tests/FormatFeed/epub-exchange/` 内的 iOS 与 Android 实际导出，以及 `website/test/sync.test.mjs` 中生成的样本数据。
+
+账号页可预览并导入客户端 v1 数据文件和云书架导出的 JSON。合并会保留已有阅读进度和同 ID 的书签。原书通过独立的上传和下载操作管理。
 
 ## 更新下载状态
 

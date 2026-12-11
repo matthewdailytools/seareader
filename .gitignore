@@ -3,3 +3,6 @@ dist/
 release/
 native/**/bin/
 native/**/obj/
+/website/.dev.vars*
+!/website/.dev.vars.example
+/website/.env*

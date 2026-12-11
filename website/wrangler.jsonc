@@ -2,9 +2,33 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "seareader-website",
   "compatibility_date": "2026-12-09",
+  "main": "./worker/index.mjs",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api", "/api/*", "/auth/callback", "/auth/native", "/auth/native/result"],
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "seareader-sync-local", "database_id": "00000000-0000-0000-0000-000000000001" }
+  ],
+  "r2_buckets": [{ "binding": "ORIGINALS", "bucket_name": "seareader-sync-local" }],
+  "env": {
+    "staging": {
+      "name": "seareader-sync-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "seareader-staging.onlinefreetools.org", "custom_domain": true }],
+      "d1_databases": [{ "binding": "DB", "database_name": "seareader-sync-staging" }],
+      "r2_buckets": [{ "binding": "ORIGINALS", "bucket_name": "seareader-sync-staging" }],
+      "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@notify.onlinefreetools.org"] }],
+      "vars": {
+        "AUTH_FROM": "no-reply@notify.onlinefreetools.org",
+        "WORKOS_REDIRECT_URI": "https://seareader-staging.onlinefreetools.org/auth/callback"
+      },
+      "triggers": { "crons": ["*/15 * * * *"] },
+      "observability": { "enabled": true, "traces": { "enabled": true, "head_sampling_rate": 0.1 } }
+    }
   }
 }
