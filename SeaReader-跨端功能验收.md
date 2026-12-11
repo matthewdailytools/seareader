@@ -4252,7 +4252,7 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 
 本地官网使用 WorkOS AuthKit。应用通过系统浏览器注册或登录，成功后按应用持有的验证器兑换独立的设备会话。原书按书逐本选择上传；TXT、EPUB、PDF 的原书按 SHA-256 匹配。官网实测和 Worker 的合成身份回归见[官网验收](website/README.md#本地-workos-登录)。
 
-**真实 WorkOS 协议联调** 用 WorkOS Staging 的一个一次性账号，在本地 HTTPS Worker 上取得四份独立的原生协议设备会话。当前 Workers 兼容配置拒绝授权码请求原用的重定向模式。修复后在真实 AuthKit 登录页完成浏览器授权、回调和一次性兑换，四个设备 ID 指向同一账号。Android 测试会话上传六语种 TXT，iOS 会话写入阅读进度，macOS 会话写入书签，Windows 会话拉取快照和增量并下载原书。原书字节和 SHA-256 一致，未登录下载失败，撤销一个设备后其他设备仍可访问。四个原生应用连接线上内测服务的实测待完成。[协议步骤及范围](website/README.md#本地-workos-登录)
+**真实 WorkOS 协议联调** 用 WorkOS Staging 的一个一次性账号，在本地 HTTPS Worker 上取得四份独立的原生协议设备会话。当前 Workers 兼容配置拒绝授权码请求原用的重定向模式。修复后在真实 AuthKit 登录页完成浏览器授权、回调和一次性兑换，四个设备 ID 指向同一账号。Android 测试会话上传六语种 TXT，iOS 会话写入阅读进度，macOS 会话写入书签，Windows 会话拉取快照和增量并下载原书。原书字节和 SHA-256 一致，未登录下载失败，撤销一个设备后其他设备仍可访问。[协议步骤及范围](website/README.md#本地-workos-登录) · [线上四个原生应用实测](#workos-public-all-four-native)
 
 **Android → macOS 原生联调** 在同一个本地 HTTPS Worker 和 WorkOS Staging 账号上，Android 15 Pixel 6 的临时 Release 候选经实际 Chrome 124 页面回调并兑换设备会话，冷启动从 Keystore 恢复。用原生阅读器打开 TXT 至第 3／9 页并保存书签，通过账户窗口提交三项记录，再单独上传原书。设备收到的云端原书 SHA-256 为 `df8a3f9998b1fc33314b7de0ab3f30c5185fb6f38e962c6d3a81a6aef8613ed4`。macOS 临时 Release 可执行文件 `9e8c74c8945d38e3fdf40aced6fd7c2dcb6c7539c6522c2d76dec866ccc89ba6` 从实际书库的原生账户窗口发起 WorkOS，使用独立 Chrome 会话完成授权。在云端书架下载 Android 上传的书，核对原书字节、UTF-16 偏移 645 与一条书签。
 
@@ -4286,7 +4286,7 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 
 本轮从真实浏览器验证回调，从原生协议请求验证设备会话。临时版本已移出部署，默认版本承接 100% 流量。测试流程、D1 账号和 WorkOS 测试身份均已清理。Windows 的实际线上入口与取消另见[原生验收](#windows-hosted-workos-start)。
 
-**新账号线上注册** 在独立的 SeaReader WorkOS Staging 项目核对 `Sign-up` 已启用，`Waitlist` 已禁用。用此前不存在的一次性邮箱打开线上原生授权，在中文 AuthKit 托管页点击注册并设置密码，从对应的测试邮箱验证事件取得验证码，在同一个浏览器内完成验证。回调返回 HTTP 303，显示登录成功。应用协议兑换和账号查询均返回 HTTP 200，默认白名单拒绝该测试会话。退出后重放返回 HTTP 401。测试身份、D1 流程及临时路由均已清理。四个原生应用共用线上书架仍需实测。[WorkOS 邮箱验证](https://workos.com/docs/authkit/email-verification)
+**新账号线上注册** 在独立的 SeaReader WorkOS Staging 项目核对 `Sign-up` 已启用，`Waitlist` 已禁用。用此前不存在的一次性邮箱打开线上原生授权，在中文 AuthKit 托管页点击注册并设置密码，从对应的测试邮箱验证事件取得验证码，在同一个浏览器内完成验证。回调返回 HTTP 303，显示登录成功。应用协议兑换和账号查询均返回 HTTP 200，默认白名单拒绝该测试会话。退出后重放返回 HTTP 401。测试身份、D1 流程及临时路由均已清理。[WorkOS 邮箱验证](https://workos.com/docs/authkit/email-verification)
 
 <a id="workos-public-native-mac-android"></a>
 
@@ -4298,6 +4298,19 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 | Android 15 Pixel 6 Release `94a6bf44aced2c500865ab7b45765d4c2f67d11fd825002f70ef0307546610bb` | 原生按钮打开模拟器内系统 Chrome，真实回调 HTTP 303。回到应用后领取会话，从 Keystore 冷启动恢复，再从账户界面下载原书。新进程打开原生书架并恢复末段，退出后再启动只显示登录入口。 |
 
 独立本地文件和数据库核对两端原书 SHA-256、UTF-16 阅读位置 3311，以及书签 1946、3311 全部一致。线上 D1 确认两个原生设备会话都已撤销。临时书库、构建、模拟器、Keychain、账号、私有原书及测试版本已清理。Windows 首轮实际停在等待授权，GitHub 的就绪行在作业结束后才可下载。iPhone 的 Safari 已启动，测试脚本在读取重装后变更的模拟器容器路径时退出。两端本轮未取得原生在线下载结果。[Windows 首轮作业](https://github.com/matthewdailytools/seareader/actions/runs/48726641846/job/149785646542)
+
+<a id="workos-public-all-four-native"></a>
+
+**Windows、macOS、iPhone、Android 用同一个线上 WorkOS 账号同步（2026-12-11）** 在 `seareader-staging.onlinefreetools.org` 用同一个一次性 WorkOS Staging 账号准备私有测试书架。四个客户端分别从原生账户界面发起真实 AuthKit 登录，各自获得独立的设备会话。四端下载同一份 3,383 字节的《workos-native-harbor》，逐端核对原书 SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`、UTF-16 位置 3311 和书签 1946、3311。线上 D1 复核四条独立设备记录均属于同一账号，且退出后全部撤销。未登录下载返回 HTTP 401。
+
+| 原生客户端 | 实测结果 | 验收构建 SHA-256 |
+| --- | --- | --- |
+| Windows Server 2025 x64 | WPF 原生账户窗口实际打开默认 Edge。用同一请求在隔离 Chrome 完成授权，原生兑换保存 DPAPI 会话，下载原书后核对文件和全部锚点。原生退出清除凭据，重放已撤销会话返回 HTTP 401。 | 便携 ZIP `07e4ef155a08c4b47542c8796f89322d82a025e09909a80f78624a6ef9667599` |
+| macOS 26.4.1 arm64 | 原生账户窗口经真实 AuthKit 回调后同步和下载，确认两条书签名称。实际打开第二章第 9–10／10 页读到末段，再在原生窗口退出。 | Release `f7d0cf320016bb99a3a308115c17cbf10d888ec7dd57b65eb4f0089b6d0475de` |
+| iPhone 16 Pro，iOS 18.1 | 从原生按钮打开 Safari，借隔离 Chrome 完成同一授权的线上回调。重新启动应用从系统 Keychain 恢复会话，下载并实际打开末段。退出后再启动，确认会话清除。 | 签名模拟器 Debug `12483213a6ebb0fe7477cf41135708961b09892cfa13478672b0155a549085ac` |
+| Android 15 Pixel 6 | 模拟器内系统 Chrome 完成实际回调，回应用兑换会话。原生账户窗口从 Keystore 冷启动恢复会话，下载原书，冷启动阅读到末段。退出后再启动只显示登录入口。 | 临时签名 Release APK `1001186469adce650e763fb3767bff1c3a79d4d436149aa3c0dad974e6a9cd0d` |
+
+本轮测试请求显式固定到 0% 流量的 Worker 版本。真实 HTTPS 和线上 D1、私有 R2 均由现有内测资源提供。Windows 用运行编号和尝试次数精准匹配 D1 待授权记录，解决了实时日志未送达造成的首轮等待超时。iPhone 复跑从最新数据容器读取授权文件，解决测试脚本在安装后读取旧路径的问题。临时版本、测试账号及 R2 原书已清理，默认版本继续接收 100% 流量。Windows 作业未发布测试归档。[Windows 通过的作业](https://github.com/matthewdailytools/seareader/actions/runs/48728735788/job/149792619191)
 
 **Windows** 在书库设置中打开原生账号窗口，提供 WorkOS 注册登录、同步书目／进度／书签、处理进度冲突、逐本传输私有原书及撤销设备。会话保存在当前 Windows 用户的 DPAPI 容器。Windows Server 2025 实际运行 `c38842cc` 的 Release 便携包，打开原生账号界面并通过 DPAPI 保存、重开与删除会话。Big5 TXT 锚点和省略引文的 EPUB 章内偏移均通过。模拟协议复现了本机切换到第二账号后可能上传第一账号的进度。后续更改把云端进度、书签和下载原书绑定到来源账号，登录后由用户主动同步。[Windows 桌面首轮验收](https://github.com/matthewdailytools/seareader/actions/runs/48681629367/job/149633716101)
 
