@@ -89,6 +89,9 @@ struct MobileCloudAccountView: View {
                 if !cloud.conflicts.isEmpty {
                     conflicts
                 }
+                if !cloud.bookmarkReviews.isEmpty {
+                    bookmarkConflicts
+                }
                 if !cloud.unavailable.isEmpty {
                     Section {
                         ForEach(Array(cloud.unavailable.enumerated()), id: \.offset) { _, title in
@@ -178,6 +181,60 @@ struct MobileCloudAccountView: View {
         } header: {
             Text("云端书架", tableName: "MobileCloud")
         }
+    }
+
+    private var bookmarkConflicts: some View {
+        Section {
+            ForEach(cloud.bookmarkReviews) { review in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: review.title).font(.headline)
+                    bookmarkVersion("本机书签", label: review.localLabel)
+                    bookmarkVersion("云端书签", label: review.cloudLabel, missing: review.cloudWasDeleted ? "已删除" : "云端没有此书签")
+                    if review.canKeepCloud {
+                        Button {
+                            Task { await cloud.resolveBookmark(review, keepCloud: true) }
+                        } label: {
+                            Text(review.cloudWasDeleted ?
+                                 LocalizedStringKey("接受云端删除") : LocalizedStringKey("保留云端书签"), tableName: "MobileCloud")
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("cloud-keep-cloud-bookmark-\(review.id)")
+                    }
+                    if review.canKeepLocal {
+                        Button(role: review.localLabel == nil ? .destructive : nil) {
+                            Task { await cloud.resolveBookmark(review, keepCloud: false) }
+                        } label: {
+                            let action: LocalizedStringKey = if review.localLabel == nil { "删除云端书签" }
+                            else if review.cloudLabel == nil { "上传本机书签" }
+                            else { "保留本机书签" }
+                            Text(action, tableName: "MobileCloud")
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("cloud-keep-local-bookmark-\(review.id)")
+                    }
+                }
+                .buttonStyle(.borderless)
+                .disabled(cloud.busy)
+            }
+        } header: {
+            Text("书签冲突", tableName: "MobileCloud")
+        }
+    }
+
+    private func bookmarkVersion(_ title: LocalizedStringKey, label: String?, missing: LocalizedStringKey = "已删除") -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title, tableName: "MobileCloud").font(.subheadline).foregroundStyle(.secondary)
+            if let label, !label.isEmpty {
+                Text(verbatim: label)
+            } else if label != nil {
+                Text("未命名书签", tableName: "MobileCloud")
+            } else {
+                Text(missing, tableName: "MobileCloud")
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

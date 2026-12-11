@@ -209,6 +209,26 @@ final class MobileCloudSync: ObservableObject {
         let candidateID: String?
     }
 
+    struct BookmarkReview: Identifiable, Equatable {
+        let id: String
+        let bookID: String
+        let title: String
+        fileprivate let restoredAtRev: Int64?
+        fileprivate let local: MobileCloudObserved.Bookmark?
+        fileprivate let cloud: SeaReaderCloudBookmark?
+        let cloudWasDeleted: Bool
+
+        var localLabel: String? { local?.label }
+        var cloudLabel: String? { cloud?.label }
+        var canKeepCloud: Bool { cloud != nil || cloudWasDeleted }
+        var canKeepLocal: Bool { !cloudWasDeleted && (cloud != nil || local != nil) }
+    }
+
+    private struct BookmarkResolution {
+        let review: BookmarkReview
+        let keepCloud: Bool
+    }
+
     private struct Capture {
         let local: MobileCloudObserved
         let matchesProgress: Bool
@@ -222,6 +242,7 @@ final class MobileCloudSync: ObservableObject {
     @Published private(set) var message: Message?
     @Published private(set) var shelf: [SeaReaderCloudBook] = []
     @Published private(set) var conflicts: [SeaReaderCloudConflict] = []
+    @Published private(set) var bookmarkReviews: [BookmarkReview] = []
     @Published private(set) var unavailable: [String] = []
     @Published private(set) var devices: [SeaReaderCloudDevice]?
 
@@ -230,6 +251,7 @@ final class MobileCloudSync: ObservableObject {
     private let files: MobileCloudFiles
     private let openBrowser: (URL) async -> Bool
     private let isReading: (String) -> Bool
+    private let loadDocument: @MainActor (URL, ReaderTextEncoding) async throws -> ReaderDocument
     private var ownership = MobileCloudOwnership()
     private var prepared = false
     private var signInTask: Task<Void, Never>?
@@ -237,11 +259,15 @@ final class MobileCloudSync: ObservableObject {
 
     init(library: MobileLibrary, client: SeaReaderCloudClient = SeaReaderCloudClient(),
          openBrowser: @escaping (URL) async -> Bool = { await UIApplication.shared.open($0) },
-         isReading: @escaping (String) -> Bool = { _ in false }) {
+         isReading: @escaping (String) -> Bool = { _ in false },
+         loadDocument: @escaping @MainActor (URL, ReaderTextEncoding) async throws -> ReaderDocument = { url, encoding in
+             try await Task.detached(priority: .utility) { try DocumentLoader.load(url: url, textEncoding: encoding) }.value
+         }) {
         self.library = library
         self.client = client
         self.openBrowser = openBrowser
         self.isReading = isReading
+        self.loadDocument = loadDocument
         files = MobileCloudFiles(library: library.directory)
     }
 
@@ -320,6 +346,7 @@ final class MobileCloudSync: ObservableObject {
         let ledger = try files.ledger(account: account.accountId)
         ownership = try files.ownership()
         show(ledger.remote)
+        bookmarkReviews = reviews(ledger.declinedBookmarks, remote: ledger.remote, local: ledger.observed)
     }
 
     func signOut() async {
@@ -355,6 +382,14 @@ final class MobileCloudSync: ObservableObject {
     func synchronize(resolving resolution: Resolution? = nil) async {
         guard let account = identity?.accountId else { return }
         await perform { try await synchronize(account: account, resolving: resolution) }
+    }
+
+    func resolveBookmark(_ review: BookmarkReview, keepCloud: Bool) async {
+        guard let account = identity?.accountId, bookmarkReviews.contains(review),
+              keepCloud ? review.canKeepCloud : review.canKeepLocal else { return }
+        await perform {
+            try await synchronize(account: account, resolving: nil, reviewing: .init(review: review, keepCloud: keepCloud))
+        }
     }
 
     func upload(_ book: SeaReaderCloudBook) async {
@@ -409,6 +444,7 @@ final class MobileCloudSync: ObservableObject {
     private func clearAccount() {
         identity = nil
         devices = nil
+        bookmarkReviews = []
         show(nil)
         unavailable = []
     }
@@ -448,6 +484,19 @@ final class MobileCloudSync: ObservableObject {
         } ?? []
     }
 
+    private func reviews(_ declined: Set<String>, remote: MobileCloudRemote?,
+                         local: [String: MobileCloudObserved]) -> [BookmarkReview] {
+        guard let remote else { return [] }
+        return declined.sorted().compactMap { id in
+            let cloud = remote.bookmarks[id]
+            guard let bookID = cloud?.bookId ?? local.first(where: { $0.value.bookmarks[id] != nil })?.key,
+                  let book = remote.books[bookID], let observed = local[bookID] else { return nil }
+            return BookmarkReview(id: id, bookID: bookID, title: book.title, restoredAtRev: book.restoredAtRev,
+                                  local: observed.bookmarks[id], cloud: cloud,
+                                  cloudWasDeleted: remote.removedBookmarks.contains(id))
+        }
+    }
+
     private func saveOwnership(_ updated: MobileCloudOwnership) throws {
         try files.save(updated)
         ownership = updated
@@ -478,6 +527,7 @@ final class MobileCloudSync: ObservableObject {
                 }
                 if operation.type == .bookmarkUpsert || operation.type == .bookmarkDelete {
                     ledger.declinedBookmarks.insert(operation.id)
+                    if receipt.code == "record_deleted" { ledger.remote?.removedBookmarks.insert(operation.id) }
                 }
             }
             ledger.pending.removeAll { completed.contains($0.opId) }
@@ -488,10 +538,7 @@ final class MobileCloudSync: ObservableObject {
     }
 
     private func document(for book: MobileBook) async throws -> ReaderDocument {
-        let url = library.url(for: book)
-        return try await Task.detached(priority: .utility) {
-            try DocumentLoader.load(url: url, textEncoding: book.textEncodingOverride ?? .automatic)
-        }.value
+        try await loadDocument(library.url(for: book), book.textEncodingOverride ?? .automatic)
     }
 
     private func capture(_ book: MobileBook, id: String, account: String,
@@ -553,7 +600,8 @@ final class MobileCloudSync: ObservableObject {
         return Capture(local: local, matchesProgress: matchesProgress, unavailable: unavailable)
     }
 
-    private func synchronize(account: String, resolving resolution: Resolution?) async throws {
+    private func synchronize(account: String, resolving resolution: Resolution?,
+                             reviewing bookmark: BookmarkResolution? = nil) async throws {
         var ledger = try files.ledger(account: account)
         ownership = try files.ownership()
         var attention = try await sendPending(&ledger, account: account)
@@ -579,6 +627,32 @@ final class MobileCloudSync: ObservableObject {
             operations.append(.init(type: .progressResolve, id: book.id, baseRev: progress.rev,
                                     value: .init(candidateId: resolution.candidateID), restoredAtRev: book.restoredAtRev))
         }
+        if let bookmark {
+            let reviewed = bookmark.review
+            if let capture = captures[reviewed.bookID], !capture.unavailable,
+               let source = books[reviewed.bookID], let current = library.books.first(where: { $0.id == source.id }),
+               current.marks == source.marks, current.textEncodingOverride == source.textEncodingOverride,
+               let book = remote.books[reviewed.bookID], book.restoredAtRev == reviewed.restoredAtRev,
+               ledger.declinedBookmarks.contains(reviewed.id),
+               capture.local.bookmarks[reviewed.id] == reviewed.local, remote.bookmarks[reviewed.id] == reviewed.cloud,
+               remote.removedBookmarks.contains(reviewed.id) == reviewed.cloudWasDeleted {
+                if bookmark.keepCloud {
+                    ledger.declinedBookmarks.remove(reviewed.id)
+                } else {
+                    if let local = reviewed.local {
+                        operations.append(.init(type: .bookmarkUpsert, id: reviewed.id, baseRev: reviewed.cloud?.rev ?? 0,
+                                                value: .init(bookId: book.id, anchor: local.anchor, label: local.label),
+                                                restoredAtRev: book.restoredAtRev))
+                    } else if let cloud = reviewed.cloud {
+                        operations.append(.init(type: .bookmarkDelete, id: reviewed.id, baseRev: cloud.rev,
+                                                restoredAtRev: book.restoredAtRev))
+                    }
+                    ledger.declinedBookmarks.remove(reviewed.id)
+                }
+            } else {
+                attention = true
+            }
+        }
         for id in captures.keys.sorted() {
             guard let capture = captures[id], let book = books[id], let format = book.cloudFormat else { continue }
             let local = capture.local
@@ -598,21 +672,21 @@ final class MobileCloudSync: ObservableObject {
                                         restoredAtRev: serverBook?.restoredAtRev))
             }
             for (key, mark) in local.bookmarks.sorted(by: { $0.key < $1.key }) where mark != old?.bookmarks[key] {
+                guard key != bookmark?.review.id, !ledger.declinedBookmarks.contains(key) else { continue }
                 let server = remote.bookmarks[key]
                 if remote.removedBookmarks.contains(key) {
                     ledger.declinedBookmarks.insert(key)
                     continue
                 }
                 guard server == nil || (old != nil && server?.label != mark.label) else { continue }
-                ledger.declinedBookmarks.remove(key)
                 operations.append(.init(type: .bookmarkUpsert, id: key, baseRev: previous?.bookmarks[key]?.rev ?? server?.rev ?? 0,
                                         value: .init(bookId: id, anchor: mark.anchor, label: mark.label),
                                         restoredAtRev: serverBook?.restoredAtRev))
             }
             for key in old?.bookmarks.keys.sorted() ?? [] where local.bookmarks[key] == nil {
-                guard !capture.unavailable, remote.bookmarks[key]?.bookId == id,
+                guard key != bookmark?.review.id, !ledger.declinedBookmarks.contains(key), !capture.unavailable,
+                      remote.bookmarks[key]?.bookId == id,
                       let revision = previous?.bookmarks[key]?.rev else { continue }
-                ledger.declinedBookmarks.remove(key)
                 operations.append(.init(type: .bookmarkDelete, id: key, baseRev: revision, restoredAtRev: serverBook?.restoredAtRev))
             }
         }
@@ -621,7 +695,7 @@ final class MobileCloudSync: ObservableObject {
         ledger.pending = operations
         try files.save(ledger, account: account)
         if try await sendPending(&ledger, account: account) { attention = true }
-        if !operations.isEmpty { remote = try await refresh(remote) }
+        if !operations.isEmpty { remote = try await refresh(ledger.remote) }
 
         for id in captures.keys.sorted() {
             guard let capture = captures[id], let book = books[id], remote.books[id] != nil else { continue }
@@ -632,8 +706,12 @@ final class MobileCloudSync: ObservableObject {
             if !capture.unavailable { ledger.observed[id] = applied.observed }
         }
         ledger.remote = remote
+        ledger.declinedBookmarks = ledger.declinedBookmarks.filter { key in
+            remote.bookmarks[key] != nil || ledger.observed.values.contains { $0.bookmarks[key] != nil }
+        }
         try files.save(ledger, account: account)
         show(remote)
+        bookmarkReviews = reviews(ledger.declinedBookmarks, remote: remote, local: ledger.observed)
         unavailable = unavailableIDs.compactMap { remote.books[$0]?.title ?? books[$0]?.title }.sorted()
         message = attention || !unavailable.isEmpty || !conflicts.isEmpty || !ledger.declinedBookmarks.isEmpty
             ? .attention : .complete

@@ -128,6 +128,199 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertNil(try credentials.load())
     }
 
+    func testBookmarkConflictsRequireAChoiceAndRevalidateBothVersions() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let source = folder.appendingPathComponent("Harbor.txt")
+        let original = Data("Harbor record starts here.\nAnother chapter of the fixture.".utf8)
+        try original.write(to: source)
+        let library = MobileLibrary(directory: folder.appendingPathComponent("Library", isDirectory: true))
+        let book = try await library.importFile(source)
+        let bookID = try XCTUnwrap(book.cloudID)
+        let marks = [14, 21, 32, 39, 46].map { MobileMark(chapter: 0, offset: $0, note: "Original \($0)") }
+        let keys = marks.map {
+            SeaReaderCloudAnchor.txt(offset: $0.offset, encoding: "utf-8").bookmarkID(bookId: bookID)
+        }
+        library.update(book.id) { $0.marks = marks }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        await mobile.synchronize()
+        XCTAssertEqual(mobile.message, .complete)
+
+        try await relay.changeBookmark(keys[0], label: "Cloud edit A")
+        try await relay.changeBookmark(keys[1], label: "Cloud edit B")
+        try await relay.changeBookmark(keys[2], label: nil)
+        try await relay.changeBookmark(keys[3], label: "Cloud edit D")
+        try await relay.changeBookmark(keys[4], label: "Cloud edit E")
+        library.update(book.id) {
+            var changed = Array(marks.prefix(3))
+            changed[0].note = "Local edit A"
+            changed[1].note = "Local edit B"
+            changed[2].note = "Local edit C"
+            $0.marks = changed
+        }
+        await mobile.synchronize()
+        XCTAssertEqual(mobile.message, .attention)
+        XCTAssertEqual(Set(mobile.bookmarkReviews.map(\.id)), Set(keys))
+        var bookmarkToRestoreDuringCapture: MobileMark?
+        let restored = MobileCloudSync(library: library, client: client, loadDocument: { url, encoding in
+            if let restoredMark = bookmarkToRestoreDuringCapture {
+                bookmarkToRestoreDuringCapture = nil
+                await Task.yield()
+                library.update(book.id) { $0.marks = ($0.marks ?? []) + [restoredMark] }
+            }
+            return try DocumentLoader.load(url: url, textEncoding: encoding)
+        })
+        await restored.prepare()
+        XCTAssertEqual(restored.bookmarkReviews, mobile.bookmarkReviews)
+
+        func review(_ index: Int) throws -> MobileCloudSync.BookmarkReview {
+            try XCTUnwrap(restored.bookmarkReviews.first { $0.id == keys[index] })
+        }
+        func localLabel(_ index: Int) -> String? {
+            library.books.first?.marks?.first { $0.id == marks[index].id }?.note
+        }
+        func cloudLabel(_ index: Int) async -> String? {
+            await relay.snapshot.bookmarks.first { $0.id == keys[index] }?.label
+        }
+
+        let staleLocal = try review(0)
+        try await relay.changeBookmark(keys[4], label: nil)
+        library.update(book.id) { $0.marks?[0].note = "Newer local A" }
+        await restored.resolveBookmark(staleLocal, keepCloud: false)
+        let oldCloudA = await cloudLabel(0)
+        XCTAssertEqual(oldCloudA, "Cloud edit A")
+        XCTAssertFalse(restored.bookmarkReviews.contains { $0.id == keys[4] })
+        XCTAssertEqual(try review(0).localLabel, "Newer local A")
+        await restored.resolveBookmark(try review(0), keepCloud: false)
+        let finalCloudA = await cloudLabel(0)
+        XCTAssertEqual(finalCloudA, "Newer local A")
+        XCTAssertEqual(localLabel(0), "Newer local A")
+
+        let staleCloud = try review(1)
+        try await relay.changeBookmark(keys[1], label: "Newer cloud B")
+        await restored.resolveBookmark(staleCloud, keepCloud: true)
+        XCTAssertEqual(localLabel(1), "Local edit B")
+        XCTAssertEqual(try review(1).cloudLabel, "Newer cloud B")
+        await restored.resolveBookmark(try review(1), keepCloud: true)
+        XCTAssertEqual(localLabel(1), "Newer cloud B")
+
+        let deleted = try review(2)
+        XCTAssertNil(deleted.cloudLabel)
+        XCTAssertTrue(deleted.cloudWasDeleted)
+        XCTAssertTrue(deleted.canKeepCloud)
+        XCTAssertFalse(deleted.canKeepLocal)
+        XCTAssertEqual(localLabel(2), "Local edit C")
+        await restored.resolveBookmark(deleted, keepCloud: true)
+        XCTAssertNil(localLabel(2))
+
+        let staleDelete = try review(3)
+        XCTAssertNil(staleDelete.localLabel)
+        let readded = MobileMark(chapter: 0, offset: marks[3].offset, note: "Restored while reading the book")
+        let pushesBeforeStaleDelete = await relay.bookmarkPushes.count
+        bookmarkToRestoreDuringCapture = readded
+        await restored.resolveBookmark(staleDelete, keepCloud: false)
+        XCTAssertNil(bookmarkToRestoreDuringCapture)
+        XCTAssertTrue(library.books.first?.marks?.contains(readded) == true)
+        let cloudAfterStaleDelete = await cloudLabel(3)
+        XCTAssertEqual(cloudAfterStaleDelete, "Cloud edit D")
+        let pushesAfterStaleDelete = await relay.bookmarkPushes.count
+        XCTAssertEqual(pushesAfterStaleDelete, pushesBeforeStaleDelete, "A stale local deletion must never be sent")
+        await restored.synchronize()
+        XCTAssertEqual(try review(3).localLabel, readded.note)
+
+        library.update(book.id) { $0.marks?.removeAll { $0.id == readded.id } }
+        await restored.synchronize()
+        let reviewedDelete = try review(3)
+        XCTAssertNil(reviewedDelete.localLabel)
+        XCTAssertTrue(reviewedDelete.canKeepLocal)
+        await restored.resolveBookmark(reviewedDelete, keepCloud: false)
+        let deletedCloud = await cloudLabel(3)
+        XCTAssertNil(deletedCloud)
+
+        await restored.synchronize()
+        XCTAssertTrue(restored.bookmarkReviews.isEmpty)
+        XCTAssertEqual(restored.message, .complete)
+        XCTAssertEqual(library.books.first?.marks?.map(\.id), marks.prefix(2).map(\.id))
+        XCTAssertEqual(try Data(contentsOf: library.url(for: book)), original)
+    }
+
+    func testPendingBookmarkForRestoredBookRemainsLocalUntilExplicitRetry() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let source = folder.appendingPathComponent("Harbor.txt")
+        try Data("Harbor record starts here.\nAnother chapter of the fixture.".utf8).write(to: source)
+        let library = MobileLibrary(directory: folder.appendingPathComponent("Library", isDirectory: true))
+        let book = try await library.importFile(source)
+        let bookID = try XCTUnwrap(book.cloudID)
+        let mark = MobileMark(chapter: 0, offset: 14, note: "Only on this device")
+        let key = SeaReaderCloudAnchor.txt(offset: mark.offset, encoding: "utf-8").bookmarkID(bookId: bookID)
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        await mobile.synchronize()
+        XCTAssertEqual(mobile.message, .complete)
+
+        library.update(book.id) { $0.marks = [mark] }
+        await relay.disconnectNextBookmarkPush()
+        await mobile.synchronize()
+        XCTAssertEqual(mobile.message, .retry)
+        let beforeRestore = await relay.snapshot
+        XCTAssertTrue(beforeRestore.bookmarks.isEmpty)
+        try await relay.restoreBook(bookID)
+
+        let restored = MobileCloudSync(library: library, client: client)
+        await restored.prepare()
+        await restored.synchronize()
+        XCTAssertEqual(restored.message, .attention)
+        let review = try XCTUnwrap(restored.bookmarkReviews.first { $0.id == key })
+        XCTAssertEqual(review.localLabel, mark.note)
+        XCTAssertNil(review.cloudLabel)
+        XCTAssertFalse(review.cloudWasDeleted)
+        XCTAssertFalse(review.canKeepCloud)
+        XCTAssertTrue(review.canKeepLocal)
+
+        await restored.resolveBookmark(review, keepCloud: true)
+        await restored.synchronize()
+        XCTAssertEqual(library.books.first(where: { $0.id == book.id })?.marks, [mark])
+        XCTAssertEqual(restored.bookmarkReviews, [review])
+        let withoutDecision = await relay.snapshot
+        XCTAssertTrue(withoutDecision.bookmarks.isEmpty)
+        let attemptsBeforeRetry = await relay.bookmarkPushes
+        XCTAssertEqual(attemptsBeforeRetry.count, 2)
+        XCTAssertEqual(attemptsBeforeRetry.map(\.restoredAtRev), [nil, nil])
+        XCTAssertEqual(Set(attemptsBeforeRetry.map(\.opId)).count, 1)
+
+        await restored.resolveBookmark(review, keepCloud: false)
+        let completed = await relay.snapshot
+        XCTAssertEqual(completed.bookmarks.map(\.id), [key])
+        XCTAssertEqual(completed.bookmarks.map(\.label), [mark.note])
+        XCTAssertEqual(library.books.first(where: { $0.id == book.id })?.marks, [mark])
+        XCTAssertTrue(restored.bookmarkReviews.isEmpty)
+        XCTAssertEqual(restored.message, .complete)
+        let explicitRetry = await relay.bookmarkPushes.last
+        XCTAssertEqual(explicitRetry?.restoredAtRev, completed.books.first?.restoredAtRev)
+        XCTAssertNotNil(explicitRetry?.restoredAtRev)
+        XCTAssertNotEqual(explicitRetry?.opId, attemptsBeforeRetry.first?.opId)
+    }
+
     private func waitForSignIn(_ model: MobileCloudSync) async {
         let deadline = ContinuousClock.now.advanced(by: .seconds(12))
         while model.signingIn && ContinuousClock.now < deadline {
@@ -149,7 +342,10 @@ private actor MockMobileCloud {
     private var books: [String: SeaReaderCloudBook] = [:]
     private var progress: [String: SeaReaderCloudProgress] = [:]
     private var bookmarks: [String: SeaReaderCloudBookmark] = [:]
+    private var deletedBookmarks: Set<String> = []
     private var events: [SeaReaderCloudPull.Change] = []
+    private var disconnectsNextBookmarkPush = false
+    private(set) var bookmarkPushes: [SeaReaderCloudOperation] = []
 
     init(origin: URL) { self.origin = origin }
 
@@ -166,6 +362,7 @@ private actor MockMobileCloud {
         books = [:]
         progress = [:]
         bookmarks = [:]
+        deletedBookmarks = []
         events = []
     }
 
@@ -179,6 +376,35 @@ private actor MockMobileCloud {
         let bookmark = SeaReaderCloudBookmark(id: key, bookId: bookID, rev: 1, anchor: anchor, label: "Remote marker")
         bookmarks[key] = bookmark
         events.append(.init(kind: .bookmark, id: key, entity: .bookmark(bookmark)))
+    }
+
+    func changeBookmark(_ id: String, label: String?) throws {
+        let prior = try XCTUnwrap(bookmarks[id])
+        if let label {
+            let mark = SeaReaderCloudBookmark(id: id, bookId: prior.bookId, rev: prior.rev + 1,
+                                              anchor: prior.anchor, label: label)
+            bookmarks[id] = mark
+            events.append(.init(kind: .bookmark, id: id, entity: .bookmark(mark)))
+        } else {
+            bookmarks.removeValue(forKey: id)
+            deletedBookmarks.insert(id)
+            events.append(.init(kind: .bookmark, id: id, entity: nil))
+        }
+    }
+
+    func disconnectNextBookmarkPush() {
+        disconnectsNextBookmarkPush = true
+    }
+
+    func restoreBook(_ id: String) throws {
+        let prior = try XCTUnwrap(books[id])
+        let revision = prior.rev + 2
+        let restored = SeaReaderCloudBook(id: id, bookId: prior.bookId, rev: revision, format: prior.format,
+                                        sha256: prior.sha256, title: prior.title, author: prior.author,
+                                        hasOriginal: prior.hasOriginal, restoredAtRev: revision)
+        books[id] = restored
+        events.append(.init(kind: .book, id: id, entity: nil))
+        events.append(.init(kind: .book, id: id, entity: .book(restored)))
     }
 
     func response(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
@@ -237,6 +463,12 @@ private actor MockMobileCloud {
             struct Batch: Decodable { let operations: [SeaReaderCloudOperation] }
             struct Response: Encodable { let results: [SeaReaderCloudPushResult] }
             let batch = try JSONDecoder().decode(Batch.self, from: XCTUnwrap(request.httpBody))
+            let bookmarkOperations = batch.operations.filter { $0.type == .bookmarkUpsert || $0.type == .bookmarkDelete }
+            bookmarkPushes.append(contentsOf: bookmarkOperations)
+            if disconnectsNextBookmarkPush && !bookmarkOperations.isEmpty {
+                disconnectsNextBookmarkPush = false
+                throw URLError(.notConnectedToInternet)
+            }
             return try encoded(Response(results: try batch.operations.map(apply)), request)
         default:
             throw SeaReaderCloudError.invalidRequest
@@ -244,8 +476,31 @@ private actor MockMobileCloud {
     }
 
     private func apply(_ operation: SeaReaderCloudOperation) throws -> SeaReaderCloudPushResult {
+        let prior = bookmarks[operation.id]
+        if operation.type == .bookmarkUpsert || operation.type == .bookmarkDelete {
+            if let bookID = operation.value?.bookId ?? prior?.bookId,
+               let book = books[bookID], book.restoredAtRev != operation.restoredAtRev {
+                return .init(opId: operation.opId, status: .rejected, code: "book_replaced", rev: prior?.rev ?? 0,
+                             entity: prior.map { .bookmark($0) })
+            }
+            if deletedBookmarks.contains(operation.id) {
+                return .init(opId: operation.opId, status: .rejected, code: "record_deleted", rev: nil, entity: nil)
+            }
+            let revision = prior?.rev ?? 0
+            if operation.baseRev != revision {
+                return .init(opId: operation.opId, status: .conflict, code: "stale_revision", rev: revision,
+                             entity: prior.map { .bookmark($0) })
+            }
+            if operation.type == .bookmarkDelete {
+                try changeBookmark(operation.id, label: nil)
+                return .init(opId: operation.opId, status: .applied, code: nil, rev: revision + 1, entity: nil)
+            }
+        } else {
+            XCTAssertEqual(operation.baseRev, 0)
+        }
         let value = try XCTUnwrap(operation.value)
         let entity: SeaReaderCloudEntity
+        let rev = (prior?.rev ?? 0) + 1
         switch operation.type {
         case .bookUpsert:
             let book = SeaReaderCloudBook(id: operation.id, bookId: operation.id, rev: 1,
@@ -260,16 +515,15 @@ private actor MockMobileCloud {
             progress[operation.id] = item
             entity = .progress(item)
         case .bookmarkUpsert:
-            let mark = SeaReaderCloudBookmark(id: operation.id, bookId: try XCTUnwrap(value.bookId), rev: 1,
+            let mark = SeaReaderCloudBookmark(id: operation.id, bookId: try XCTUnwrap(value.bookId), rev: rev,
                                               anchor: try XCTUnwrap(value.anchor), label: value.label ?? "")
             bookmarks[operation.id] = mark
             entity = .bookmark(mark)
         default:
             throw SeaReaderCloudError.invalidRequest
         }
-        XCTAssertEqual(operation.baseRev, 0)
         events.append(.init(kind: entity.kind, id: entity.id, entity: entity))
-        return SeaReaderCloudPushResult(opId: operation.opId, status: .applied, code: nil, rev: 1, entity: entity)
+        return SeaReaderCloudPushResult(opId: operation.opId, status: .applied, code: nil, rev: rev, entity: entity)
     }
 
     private func object(from request: URLRequest) throws -> [String: String] {
