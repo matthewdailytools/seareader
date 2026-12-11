@@ -224,8 +224,8 @@ internal static partial class ReaderStartupSpreadSmoke
             var reopened = new LibraryStore(secondProfile);
             await reopened.InitializeAsync();
             var saved = (await reopened.ListBookmarksAsync(book.Id)).Single(mark => Offset(mark.Position) == firstBookmark);
-            Require(saved.GetType().GetProperty("Label")?.GetValue(saved) is string actual && actual == expected,
-                "Reopening the receiving Windows library preserves the exact synced bookmark label and anchor.");
+            Require(saved.Label == expected,
+                $"Reopening the receiving Windows library preserves the synced bookmark label. Expected '{expected}', got '{saved.Label}'.");
             return saved.Id;
         }
 
@@ -271,6 +271,8 @@ internal static partial class ReaderStartupSpreadSmoke
         {
             var sync = Named<Button>(window, "Sync");
             Invoke(sync);
+            // Automation queues the button click. Let it run before reading a status that can match the previous sync.
+            await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             await Wait(() => sync.IsEnabled && Named<TextBlock>(window, "StatusLabel").Text == expected, expected, 15);
         }
 
