@@ -5213,3 +5213,9 @@ Android 15 Pixel 6 上以测试证书安装 Release APK `eee8e6bebac264933deca36
 Android 15 Pixel 6 隔离模拟器以测试证书安装 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。故障服务的断流恢复、空响应重试、网页误回与大小上限 **4／4**。原生书源从真实本地 HTTP 订阅、下载、预览及入库，移除下载队列任务后冷启动。Big5 TXT、旧 MOBI、OPDS 的 AZW3 和带查询参数的 Huffman MOBI **4／4**，私有书库里的文件分别匹配服务器原件的 SHA-256。
 
 首轮书源流程完成前两本，第三本订阅时出现通用书源加载错误，服务器未记录该次请求。用同一 APK 和新隔离模拟器完整复跑，四份均通过。本轮未确认首轮断点的原因。复跑用 `--device phone --apk <当前 APK> --catalog-download-formats-only` 或使用本地故障服务加 `--download-faults-only --download-fixture-port 17831`。两项通过运行均以 0 退出。
+
+### SRC-02 Android 当前 APK 的仅 Wi-Fi 下载与在途续传（2026-12-12）
+
+当前 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9` 在 Android 15 Pixel 6 和 Android 14 Pixel Tablet 的隔离模拟器完成原生仪器回归。两端均核对默认网络先为已验证的蜂窝，受限任务等待，切到已验证的 Wi-Fi 后完成。两台设备均通过，整轮退出码为 0。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --native-only --wifi-download-policy --download-fixture-port 17831 --apk <当前 APK>`，本机服务使用 README 的故障夹具。
+
+另用 Android 15 Pixel 6 的独立模拟器从原生书源下载 264,589 字节 EPUB。Wi-Fi 上接收前 131,072 字节后进入后台并切到已验证的蜂窝。系统下载任务 5 保留 131,072 字节和仅 Wi-Fi 策略，观察 90 秒未发出新的 EPUB 请求。恢复 Wi-Fi 后，应用仍在后台，服务器记录偏移 131,072 的续传并返回 HTTP 206。回到应用后打开下载预览，原生阅读器显示原书章节和正文。独立读取的预览文件 SHA-256 `250fcf2656ea102db299cefe44a312c369f37a6b803783ddc7503ff600156225` 与服务器完整 EPUB 一致。该次一次性脚本最后因使用了另一份 EPUB 的开篇文本断言而退出 1，实际正文与独立哈希检查均有结果。实体设备与运营商网络仍待验收。
