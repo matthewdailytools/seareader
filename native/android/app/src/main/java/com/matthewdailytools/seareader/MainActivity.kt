@@ -241,6 +241,8 @@ class MainActivity : Activity() {
     private var pdfSearchHit: AndroidPdfSearch.Hit? = null
     private var textSearchMatch: List<TextHighlight> = emptyList()
     private var pendingFixedSearchFocus: TextHighlight? = null
+    private data class FixedFragmentFocus(val page: Int, val fragment: String)
+    private var pendingFixedFragmentFocus: FixedFragmentFocus? = null
     private var readerFind: ReaderFindSession? = null
     private var readerFindSequence = 0L
     private var readerFindOccurrence: ReaderFindOccurrence? = null
@@ -3667,6 +3669,7 @@ class MainActivity : Activity() {
                     document = opened
                     textSearchMatch = restoredTextMatch
                     pendingFixedSearchFocus = null
+                    pendingFixedFragmentFocus = null
                     pdfSearchHit = restoredPdfMatch?.takeIf { opened.pdfSource != null && it.page in 0 until opened.pageCount }
                     val savedOffset = readerBook?.sourceOffset ?: preview?.offset
                     page = (savedOffset?.let(opened::pageAtOffset) ?: readerBook?.page ?: preview?.page ?: 0)
@@ -3932,6 +3935,7 @@ class MainActivity : Activity() {
         textSearchMatch = emptyList()
         pdfSearchHit = null
         pendingFixedSearchFocus = null
+        pendingFixedFragmentFocus = null
         encodingChanging = false
         document = null
         clearMeasuredText()
@@ -5006,16 +5010,25 @@ class MainActivity : Activity() {
                 }
                 showAnnotations()
                 fixedCenter?.let(publication::restoreCenter)
+                fun revealPoint(point: PointF) {
+                    publication.restoreCenter(point)
+                    val list = continuousPages?.takeIf { publication.parent === it } ?: return
+                    val top = (publication.scrollOffsetForPageY(point.y) - list.height / 2).coerceAtLeast(0)
+                    list.setSelectionFromTop(index - list.sourcePages.first, -top)
+                }
                 searchMatch?.let { match ->
                     publication.showSearchMatch(match) { bounds ->
                         if (active() && pendingFixedSearchFocus == match) {
                             pendingFixedSearchFocus = null
-                            publication.restoreCenter(PointF(bounds.centerX(), bounds.centerY()))
-                            val list = continuousPages?.takeIf { publication.parent === it }
-                            if (list != null) {
-                                val top = (publication.scrollOffsetForPageY(bounds.centerY()) - list.height / 2).coerceAtLeast(0)
-                                list.setSelectionFromTop(index - list.sourcePages.first, -top)
-                            }
+                            revealPoint(PointF(bounds.centerX(), bounds.centerY()))
+                        }
+                    }
+                }
+                pendingFixedFragmentFocus?.takeIf { it.page == index }?.let { request ->
+                    publication.findFragment(request.fragment) { point ->
+                        if (active() && page == index && pendingFixedFragmentFocus === request) {
+                            pendingFixedFragmentFocus = null
+                            point?.let(::revealPoint)
                         }
                     }
                 }
@@ -6414,7 +6427,7 @@ class MainActivity : Activity() {
             }
             AlertDialog.Builder(this).setTitle(R.string.epub_footnote).setView(scroll)
                 .setPositiveButton(R.string.close, null).show()
-        } else link.target?.let { jumpToText(it, link.targetOffset) }
+        } else link.target?.let { jumpToText(it, link.targetOffset, fixedFragment = link.fixedFragment) }
     }
 
     private fun toggleReadingTools() {
@@ -6551,7 +6564,10 @@ class MainActivity : Activity() {
     }
 
     private fun recordPage(target: Int, sourceOffset: Int? = document?.sourceOffset(target)) {
-        if (target != page) renewReadingDisplay()
+        if (target != page) {
+            pendingFixedFragmentFocus = null
+            renewReadingDisplay()
+        }
         if (target != page || sourceOffset != readerSourceOffset) pendingMeasuredForward = null
         page = target
         readerSourceOffset = sourceOffset
@@ -6577,13 +6593,13 @@ class MainActivity : Activity() {
     }
 
     private fun jumpToText(page: Int, offset: Int?, textMatch: List<TextHighlight> = emptyList(),
-                           findOccurrence: ReaderFindOccurrence? = null) {
+                           findOccurrence: ReaderFindOccurrence? = null, fixedFragment: String? = null) {
         val doc = document ?: return
         if (page !in 0 until doc.pageCount) return
         val destinationLayout = readerLayoutAt(page)
         val publication = doc as? Epub
-        if (textMatch.isNotEmpty() && canRenderFixedEpub(doc)) {
-            jump(page, textMatch = textMatch, findOccurrence = findOccurrence)
+        if ((textMatch.isNotEmpty() || fixedFragment != null) && canRenderFixedEpub(doc)) {
+            jump(page, textMatch = textMatch, findOccurrence = findOccurrence, fixedFragment = fixedFragment)
             return
         }
         val verticalAnchor = offset?.let { publication?.verticalAnchor(page, it) }
@@ -6604,11 +6620,11 @@ class MainActivity : Activity() {
     private fun jump(target: Int, anchor: Int? = null, hit: AndroidPdfSearch.Hit? = null,
                      continuousTextOffset: Int? = null, pagedTextOffset: Int? = null,
                      textMatch: List<TextHighlight> = emptyList(), fixedPosition: NativeDocument.FixedContentsPosition? = null,
-                     outlineIndex: Int? = null, findOccurrence: ReaderFindOccurrence? = null) {
+                     outlineIndex: Int? = null, findOccurrence: ReaderFindOccurrence? = null, fixedFragment: String? = null) {
         val doc = document ?: return
         if (target !in 0 until doc.pageCount) return
         val fixedSearchFocus = textMatch.singleOrNull()?.takeIf { canRenderFixedEpub(doc) }
-        if (target == page && (anchor == null || anchor == readerSourceOffset) && hit == null && fixedPosition == null &&
+        if (target == page && (anchor == null || anchor == readerSourceOffset) && hit == null && fixedPosition == null && fixedFragment == null &&
             pdfSearchHit == null && continuousTextOffset == null && pagedTextOffset == null && textMatch == textSearchMatch &&
             findOccurrence == readerFindOccurrence) {
             if (fixedSearchFocus != null || anchor != null && effectiveEpubFlow(doc, target)?.scrolls == true) {
@@ -6635,6 +6651,7 @@ class MainActivity : Activity() {
         readerFindOccurrence = findOccurrence
         pendingFixedSearchFocus = fixedSearchFocus
         recordPage(target, anchor ?: doc.sourceOffset(target))
+        pendingFixedFragmentFocus = fixedFragment?.let { FixedFragmentFocus(target, it) }
         showReader(fixedViewport = destination, continuousTextOffset = continuousTextOffset,
             pagedTextOffset = pagedTextOffset, fixedPageScrollTarget = fixedPosition?.y)
     }
@@ -6675,6 +6692,7 @@ class MainActivity : Activity() {
             readerFind?.results = batch.results
         }
         pendingFixedSearchFocus = null
+        pendingFixedFragmentFocus = null
         origin.fixedViewport?.let { fixedZoom = it.zoom }
         recordPage(target, origin.sourceOffset)
         val offset = origin.offsetForLayout(readerBodyWidth(dockedContentsWidth), readerTextLayoutKey())
@@ -6731,7 +6749,7 @@ class MainActivity : Activity() {
             NativeDocument.FixedContentsPosition(0f, 0f)
         } else null
         if (fixedPosition != null) jump(entry.page, fixedPosition = fixedPosition, outlineIndex = index)
-        else jumpToText(entry.page, entry.offset)
+        else jumpToText(entry.page, entry.offset, fixedFragment = entry.fixedEpubFragment)
     }
 
     private fun chapterLabels(chapters: List<NativeDocument.ContentsEntry>) =
@@ -7033,7 +7051,8 @@ class MainActivity : Activity() {
         jumpToText(entry.page, entry.offset)
     }
 
-    private data class PrintedPageChoice(val title: String, val page: Int, val offset: Int? = null)
+    private data class PrintedPageChoice(val title: String, val page: Int, val offset: Int? = null,
+                                         val fixedFragment: String? = null)
 
     private fun showPrintedPages(doc: NativeDocument) {
         fun choices(query: String): List<PrintedPageChoice> {
@@ -7041,7 +7060,7 @@ class MainActivity : Activity() {
                 return doc.printedPageMatches(query).map {
                     val title = listOf(it.label, getString(R.string.chapter_number, it.chapter + 1), it.chapterTitle)
                         .filter(String::isNotBlank).joinToString(" · ")
-                    PrintedPageChoice(title, it.page, it.targetOffset)
+                    PrintedPageChoice(title, it.page, it.targetOffset, it.fixedFragment)
                 }
             }
             val term = query.trim()
@@ -7072,7 +7091,7 @@ class MainActivity : Activity() {
         list.setOnItemClickListener { _, _, index, _ ->
             val target = matches[index]
             dialog.dismiss()
-            jumpToText(target.page, target.offset)
+            jumpToText(target.page, target.offset, fixedFragment = target.fixedFragment)
         }
         filter.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(value: CharSequence?, start: Int, count: Int, after: Int) {}

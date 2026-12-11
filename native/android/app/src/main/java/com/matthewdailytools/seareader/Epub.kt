@@ -40,10 +40,11 @@ internal data class SeriesShelf(val key: String, val name: String, val authors: 
 }
 
 internal data class EpubInlineLink(val start: Int, val end: Int, val target: Int? = null, val note: SpannedString? = null,
-                                  val targetOffset: Int? = null)
+                                  val targetOffset: Int? = null, val fixedFragment: String? = null)
 
 internal data class EpubPrintedPage(
-    val label: String, val page: Int, val chapter: Int, val chapterTitle: String, val targetOffset: Int? = null
+    val label: String, val page: Int, val chapter: Int, val chapterTitle: String, val targetOffset: Int? = null,
+    val fixedFragment: String? = null
 )
 
 internal data class EpubFixedSheet(val path: String, val width: Double, val height: Double,
@@ -597,7 +598,8 @@ internal class Epub private constructor(
                     val fragment = destinations[link.path]?.get(link.fragment)
                     val target = if (link.fragment == null) starts[link.path] else fragment?.first
                     val offset = destinationOffset(fragment)
-                    if (note == null && target == null) null else EpubInlineLink(link.start, link.end, target, note, offset)
+                    if (note == null && target == null) null else EpubInlineLink(link.start, link.end, target, note, offset,
+                        link.fragment.takeIf { fixed && target != null && note == null })
                 }
                 pages[sourcePage] = pages[sourcePage].copy(links = resolved)
             }
@@ -610,7 +612,7 @@ internal class Epub private constructor(
                     val destination = destinations[resource]?.get(fragment)
                     val target = (if (fragment == null) starts[resource] else destination?.first) ?: return@mapNotNull null
                     val (chapter, name) = chapterNames.getValue(resource)
-                    EpubPrintedPage(label, target, chapter, name, destinationOffset(destination))
+                    EpubPrintedPage(label, target, chapter, name, destinationOffset(destination), fragment.takeIf { fixed })
                 }
             }
             fun contents(path: String?, ncx: Boolean): List<ContentsEntry> {
@@ -621,7 +623,8 @@ internal class Epub private constructor(
                     val (resource, fragment) = bookLink(path, entry.href) ?: return@mapNotNull null
                     val destination = destinations[resource]?.get(fragment)
                     val page = (if (fragment == null) starts[resource] else destination?.first) ?: return@mapNotNull null
-                    ContentsEntry(page, entry.title, entry.level, destinationOffset(destination))
+                    ContentsEntry(page, entry.title, entry.level, destinationOffset(destination),
+                        fixedEpubFragment = fragment.takeIf { fixed })
                 }
             }
             val outline = contents(navPath, false).ifEmpty { contents(ncxResources[ncxID], true) }
@@ -629,7 +632,7 @@ internal class Epub private constructor(
             val targets = if (fixed) buildMap<Pair<String, String?>, EpubInlineLink> {
                 for ((path, target) in starts) put(path to null, EpubInlineLink(0, 0, target))
                 for ((path, anchors) in destinations) for ((fragment, target) in anchors) {
-                    put(path to fragment, EpubInlineLink(0, 0, target.first))
+                    put(path to fragment, EpubInlineLink(0, 0, target.first, fixedFragment = fragment))
                 }
                 for ((path, footnotes) in notes) for ((fragment, note) in footnotes) {
                     put(path to fragment, EpubInlineLink(0, 0, note = note))

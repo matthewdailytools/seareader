@@ -1655,7 +1655,7 @@ sealed class NativeDocument(val format: String) : AutoCloseable {
     data class FixedContentsPosition(val x: Float?, val y: Float?)
 
     data class ContentsEntry(val page: Int, val title: String, val depth: Int = 0, val offset: Int? = null,
-                             val fixedPosition: FixedContentsPosition? = null)
+                             val fixedPosition: FixedContentsPosition? = null, val fixedEpubFragment: String? = null)
 
     open fun contents(): List<ContentsEntry> = (0 until pageCount).mapNotNull { page ->
         pageTitle(page).takeIf { it.isNotBlank() }?.let { ContentsEntry(page, it) }

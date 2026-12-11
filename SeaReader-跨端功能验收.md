@@ -5067,3 +5067,11 @@ iPhone 的 iOS 26.4 复跑曾停在旧 Windows 夹具的系统文件选择，未
 旧版在固定版 EPUB 上先查流式章节索引，无法交换已经保存的物理页和书签。在同一个 Android 15 Pixel 6 arm64 模拟器用旧 Release APK `042ffff8…` 实际导入双页固定原书并保存第 2 页片段和书签，同步报告发送 0 条、无法定位 2 条。修订版从固定页表取得同一物理页，云端使用从 0 编号的页和偏移 0。本机保留页内片段。
 
 修订版 Release APK `0d724b099b0ca13e9df9a71730c00a8ab429621b92acdfb31b7be225da6495bf` 在同一隔离设备卸载重装后通过。原书 SHA-256 为 `1c5ee7f36ce5bd4cd6d59de51a7ae43fe0e0ba9be46923751ccbc4d213d1de90`。第 2 页进度和书签均实际发送。收到同页更新后，SQLite 保留原片段、175% 视口和旧书签。收到第 1 页进度和带名称的书签后，应用新页并清除旧视口，重开数据库仍可读回新位置、书签名称、独立本机笔记与第 2 页书签。旧物理页字段的解码、流式 EPUB UTF-16 锚点往返、TXT 书签和 SQLite v30 迁移也通过。测试使用模拟 HTTPS 传输，保留了真实导入和 SQLite 读写。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-account-switch-only`。临时签名、构建、两轮隔离模拟器及书库已清理。
+
+<a id="android-fixed-epub-authored-fragment"></a>
+
+### FMT-02／RD-02 Android 固定版 EPUB 精确定位原稿片段（2026-12-12）
+
+Android 15 Pixel 6 的旧 Release APK `042ffff8…` 从正文链接、本页链接列表和原书页码进入第 2 页时，视口仍居中在 `(0.5, 0.5)`，原稿目标不在可见范围。修订版保留已解析的原书片段，由同一本书当前页面的渲染视图查询其坐标。浏览目录和原书页码时沿用同一定位路径。找不到目标片段时维持原有按页行为。
+
+隔离模拟器实测 Release APK `c87ab554a448000e55609675d832713bac5ffb0fefe556ae96b4c113739c9e7c`。在单页模式 230% 缩放下实际点按正文跨页链接，并分别从本页链接列表、原书页码和原生目录进入同一目标。四个入口均将视口定位到 `(0.9140625, 0.9027778)`，通过原稿像素验证。逐次点「返回原位」均保留跳转前的视口和缩放。关闭阅读器后从同一书库重新打开，目标位置、缩放和原稿像素一致。连续滚动模式另核对原书页码定位和原位返回。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-epub-fragments-only`。临时构建、测试签名、隔离模拟器和原稿样本均已清理。

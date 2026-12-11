@@ -1711,6 +1711,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
                    inline_selection_note_only=False, vertical_inline_note_only=False, vertical_authored_scroll_note_only=False,
                    pdf_selection_note_only=False, fixed_epub_geometry_note_only=False, fixed_epub_selection_note_only=False,
+                   fixed_epub_fragments_only=False,
                    fixed_svg_viewport_only=False, fixed_svg_selection_note_only=False, fixed_svg_vertical_decoration_only=False,
                    talkback_fixed_note_actions_only=False,
                    vertical_dock_accessibility_diagnostic=False):
@@ -1737,6 +1738,7 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if ((system_split_assets is not None and key == "tablet35") or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
+                      or fixed_epub_fragments_only
                       or fixed_svg_viewport_only or fixed_svg_selection_note_only or fixed_svg_vertical_decoration_only
                       or talkback_fixed_note_actions_only)
                      and version == "android-35")):
@@ -1822,6 +1824,11 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 output = instrument(adb, "-e", "multilingual_reader_mode", "fixed-epub-geometry-note")
                 if "PASS: fixed EPUB Windows geometry" not in output:
                     raise RuntimeError(f"{key} did not verify the fixed EPUB geometry note")
+                return
+            if fixed_epub_fragments_only:
+                output = instrument(adb, "-e", "multilingual_reader_mode", "fixed-epub-fragments")
+                if "PASS: fixed EPUB links, contents and printed pages reveal the authored destination" not in output:
+                    raise RuntimeError(f"{key} did not verify fixed EPUB fragment positioning")
                 return
             if fixed_epub_selection_note_only:
                 pids = []
@@ -2324,6 +2331,8 @@ def main():
                        help="Verify native PDF selection notes, exact geometry, paint, Windows v1 exchange and cold reopen")
     modes.add_argument("--fixed-epub-geometry-note-only", action="store_true",
                        help="Verify imported Windows fixed EPUB notes, original page geometry, editing and export")
+    modes.add_argument("--fixed-epub-fragments-only", action="store_true",
+                       help="Verify fixed EPUB authored links and printed page fragments at a zoomed viewport")
     modes.add_argument("--fixed-epub-selection-note-only", action="store_true",
                        help="Verify native fixed EPUB selection and translation, cold note opening and author links")
     parser.add_argument("--shelf-evidence-dir", type=Path, help="Write native bookshelf screenshots to a new directory")
@@ -2409,7 +2418,7 @@ def main():
                 or args.catalog_download_formats_only or args.epub_link_accessibility_only or args.epub_footnote_styles_only
                 or args.pdf_outline_position_only
                 or args.authored_epub_direction_only or args.epub_illustration_viewer_only
-                or args.fixed_epub_geometry_note_only or args.fixed_epub_selection_note_only):
+                or args.fixed_epub_geometry_note_only or args.fixed_epub_selection_note_only or args.fixed_epub_fragments_only):
             generator = ROOT / "native/tests/FormatFeed/mobile_fixtures.py"
             run(sys.executable, "-B", str(generator), "--native-root", str(work / "native"))
             if args.study_cards_only:
@@ -2514,6 +2523,7 @@ def main():
                            pdf_selection_note_only=args.pdf_selection_note_only,
                            fixed_epub_geometry_note_only=args.fixed_epub_geometry_note_only,
                            fixed_epub_selection_note_only=args.fixed_epub_selection_note_only,
+                           fixed_epub_fragments_only=args.fixed_epub_fragments_only,
                            vertical_dock_accessibility_diagnostic=args.vertical_dock_accessibility_diagnostic)
 
 

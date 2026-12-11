@@ -51,6 +51,7 @@ internal class FixedPublicationView(
     private var decorationLayoutRevision = 0L
     private var decorationQueryPending = false
     private var pageLoaded = false
+    private var fragmentQuery: (() -> Unit)? = null
     var onOpenAnnotation: ((PdfHighlight) -> Boolean)? = null
     val selectionActive: Boolean get() = web.selectionActive
     private val accessibilityActions = mutableListOf<Int>()
@@ -146,6 +147,25 @@ internal class FixedPublicationView(
         requestSearchLayout()
     }
 
+    fun findFragment(fragment: String, reveal: (PointF?) -> Unit) {
+        fragmentQuery = { web.readFragmentPosition(fragment, reveal) }
+        requestFragmentPosition()
+    }
+
+    private fun requestFragmentPosition() {
+        if (!pageLoaded || !isAttachedToWindow) return
+        val query = fragmentQuery ?: return
+        fun read() {
+            if (!isAttachedToWindow || fragmentQuery !== query) return
+            fragmentQuery = null
+            query()
+        }
+        web.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) = read()
+        })
+        postDelayed({ read() }, 150)
+    }
+
     private fun requestSearchLayout() {
         val match = searchMatch ?: return
         if (!pageLoaded || !isAttachedToWindow) return
@@ -186,6 +206,7 @@ internal class FixedPublicationView(
         pageLoaded = true
         resetDecorationLayout()
         requestSearchLayout()
+        requestFragmentPosition()
     }
 
     fun onWebSizeChanged() {
@@ -463,12 +484,14 @@ internal class FixedPublicationView(
         super.onAttachedToWindow()
         requestDecorationLayout()
         requestSearchLayout()
+        requestFragmentPosition()
     }
 
     override fun onDetachedFromWindow() {
         decorationLayoutRevision++
         decorationQueryPending = false
         searchLayoutRevision++
+        fragmentQuery = null
         cancelAnnotationTap()
         super.onDetachedFromWindow()
     }

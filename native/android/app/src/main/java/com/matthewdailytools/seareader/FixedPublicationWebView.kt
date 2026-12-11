@@ -43,6 +43,42 @@ internal class FixedPublicationWebView(
 
     private fun showingPage(): Boolean = isShown && attachedToPublicationPage()
 
+    fun readFragmentPosition(fragment: String, accept: (PointF?) -> Unit) {
+        if (!showingPage() || !settings.javaScriptEnabled) {
+            accept(null)
+            return
+        }
+        evaluateJavascript("""
+            (() => {
+                $fixedPageCoordinates
+                const fragment = ${JSONObject.quote(fragment)};
+                const xml = 'http://www.w3.org/XML/1998/namespace';
+                let target = document.getElementById(fragment);
+                if (!target) {
+                    for (const candidate of document.querySelectorAll('[*|id]')) {
+                        if (candidate.getAttributeNS(xml, 'id') === fragment) { target = candidate; break; }
+                    }
+                }
+                if (!target || !target.getClientRects().length) return null;
+                const box = target.getBoundingClientRect();
+                const left = Math.max(0, box.left + scrollX), right = Math.min(width, box.right + scrollX);
+                const top = Math.max(0, box.top + scrollY), bottom = Math.min(height, box.bottom + scrollY);
+                if (left > right || top > bottom) return null;
+                return [(left + right) / (2 * width), (top + bottom) / (2 * height)];
+            })()
+        """.trimIndent()) { result ->
+            val center = if (showingPage()) runCatching {
+                val position = JSONArray(result)
+                require(position.length() == 2)
+                val x = position.getDouble(0)
+                val y = position.getDouble(1)
+                require(x in 0.0..1.0 && y in 0.0..1.0)
+                PointF(x.toFloat(), y.toFloat())
+            }.getOrNull() else null
+            accept(center)
+        }
+    }
+
     // A null response means the renderer has not supplied validated geometry.
     fun readSearchMatch(match: TextHighlight, accept: (List<RectF>?) -> Unit) {
         val source = sheet.searchText?.takeIf(match::matches)

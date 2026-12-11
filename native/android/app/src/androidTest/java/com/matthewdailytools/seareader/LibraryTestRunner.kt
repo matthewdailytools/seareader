@@ -311,6 +311,15 @@ class LibraryTestRunner : Instrumentation() {
                     "pdf-selection-note" -> verifyPdfSelectionNote(cold = false)
                     "pdf-selection-note-cold" -> verifyPdfSelectionNote(cold = true)
                     "fixed-epub-geometry-note" -> verifyFixedEpubGeometryNotes()
+                    "fixed-epub-fragments" -> {
+                        val failures = listOf(ReaderLayout.SINGLE, ReaderLayout.CONTINUOUS).mapNotNull { layout ->
+                            runCatching { verifyFixedPublicationPanInReader(layout) }.exceptionOrNull()?.let {
+                                "$layout: ${it.message}"
+                            }
+                        }
+                        check(failures.isEmpty()) { failures.joinToString("\n") }
+                        "PASS: fixed EPUB links, contents and printed pages reveal the authored destination"
+                    }
                     "fixed-epub-selection-note" -> verifyFixedEpubSelectionNote(cold = false)
                     "fixed-epub-selection-note-cold" -> verifyFixedEpubSelectionNote(cold = true)
                     "fixed-epub-preview-translation" -> verifyFixedEpubPreviewTranslation(checkNotNull(fixedPreviewTranslationFixture))
@@ -2197,25 +2206,43 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
-    private fun verifyFixedPublicationPanInReader() {
+    private fun verifyFixedPublicationPanInReader(fragmentLayout: ReaderLayout? = null) {
         val markerColor = 0xFFE700B7.toInt()
+        val targetColor = 0xFF12C7B4.toInt()
+        val contentsLabel = "Ledger destination"
         val fixture = uniqueEpubFixture("mobile-fixed-epub.epub") { path, bytes ->
-            if (!path.endsWith("/fixed.css")) bytes else bytes + """
-                a[href='chapter-2.xhtml#ledger%20entry'] {
-                    position:absolute;left:34px;top:640px;width:180px;height:30px;background:#e700b7;
+            when {
+                path.endsWith("/fixed.css") -> bytes + """
+                    a[href='chapter-2.xhtml#ledger%20entry'] {
+                        position:absolute;left:34px;top:640px;width:180px;height:30px;background:#e700b7;
+                    }
+                    p[id='ledger entry'] {position:absolute;left:560px;top:785px;width:50px;height:55px;
+                        margin:0;overflow:hidden;background:#12c7b4;}
+                """.toByteArray()
+                fragmentLayout != null && path.endsWith("/nav.xhtml") -> {
+                    val original = bytes.decodeToString()
+                    original.replace("<a href=\"chapter-2.xhtml\">Chapter 2: The Tide Ledger</a>",
+                        "<a href=\"chapter-2.xhtml#ledger%20entry\">$contentsLabel</a>")
+                        .also { check(it != original) }.encodeToByteArray()
                 }
-            """.toByteArray()
+                else -> bytes
+            }
         }
-        withResumedTestBook("Fixed Publication Pan QA.epub", fixture, "OFF") { activity ->
+        withResumedTestBook("Fixed Publication Pan QA.epub", fixture, "OFF", layout = fragmentLayout) { activity ->
+            if (fragmentLayout == ReaderLayout.CONTINUOUS) {
+                waitForReaderView(activity, "continuous fixed reader list") { view ->
+                    Unit.takeIf { view is android.widget.AbsListView && findFixedPublication(view, 0) != null }
+                }
+            }
             applyAccessibleReaderZoom(activity)
             val source = activity.getString(R.string.physical_page, 1)
             val target = activity.getString(R.string.physical_page, 2)
             panAccessibleOriginalPage(source, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT)
             panAccessibleOriginalPage(source, AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN)
 
-            fun center(owner: Activity = activity): PointF? {
+            fun center(owner: Activity = activity, page: Int = 0): PointF? {
                 var center: PointF? = null
-                runOnMainSync { center = findFixedPublication(owner.window.decorView, 0)?.captureCenter() }
+                runOnMainSync { center = findFixedPublication(owner.window.decorView, page)?.captureCenter() }
                 return center
             }
             val before = checkNotNull(center())
@@ -2229,6 +2256,7 @@ class LibraryTestRunner : Instrumentation() {
                 return offset
             }
             val originalTranslation = translation()
+            val fragmentResults = linkedMapOf<String, Boolean>()
             fun verifyReturn() {
                 waitForAccessibilityNode(target) { it.contentDescription?.toString() == target }
                 clickAccessibilityNode(activity.getString(R.string.return_to_origin))
@@ -2244,18 +2272,124 @@ class LibraryTestRunner : Instrumentation() {
                     "Fixed publication viewport changed from $before to $after"
                 }
             }
-            clickAccessibilityNode("1 / 2")
-            clickAccessibilityNode(activity.getString(R.string.current_page_links))
-            clickAccessibilityNode("Jump to the ledger entry")
-            verifyReturn()
-
-            val link = waitForRenderedMarker(markerColor)
-            val start = SystemClock.uptimeMillis()
-            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-                val motion = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, link.x, link.y, 0)
-                try { sendPointerSync(motion) } finally { motion.recycle() }
+            fun verifyJump(route: String, open: () -> Unit) {
+                if (fragmentLayout == null) {
+                    open()
+                    verifyReturn()
+                    return
+                }
+                fragmentResults[route] = runCatching {
+                    open()
+                    multilingualFolio(activity, 2, after = route)
+                    try {
+                        waitForAccessibilityNode(activity.getString(R.string.zoom_value, "230%")) { it.isClickable }
+                        val marker = runCatching { waitForRenderedMarker(targetColor) }.getOrNull()
+                        val destination = checkNotNull(center(page = 1))
+                        val focused = marker != null && destination.x > .68f && destination.y > .68f
+                        sendStatus(1, Bundle().apply {
+                            putString("stream", "\nFIXED FRAGMENT $fragmentLayout $route page=2 zoom=230% center=$destination marker=$marker focused=$focused\n")
+                        })
+                        focused
+                    } finally {
+                        verifyReturn()
+                    }
+                }.getOrElse { failure ->
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nFIXED FRAGMENT $fragmentLayout $route failed: ${failure.message}\n")
+                    })
+                    false
+                }
             }
-            verifyReturn()
+            fun tapAuthoredLink() {
+                val link = waitForRenderedMarker(markerColor)
+                if (fragmentLayout != null) {
+                    val authoredHref = "chapter-2.xhtml#ledger%20entry"
+                    var hit: String? = null
+                    for (attempt in 1..12) {
+                        val rendered = CountDownLatch(1)
+                        runOnMainSync {
+                            val web = checkNotNull(findFixedPublication(activity.window.decorView, 0))
+                                .getChildAt(0) as android.webkit.WebView
+                            val origin = IntArray(2).also(web::getLocationOnScreen)
+                            val x = (link.x - origin[0]) / (web.width * web.scaleX)
+                            val y = (link.y - origin[1]) / (web.height * web.scaleY)
+                            check(x in 0f..1f && y in 0f..1f) { "Source marker $link is outside the active page" }
+                            web.evaluateJavascript("""(() => {
+                                if (document.readyState !== 'complete') return null;
+                                const viewport = window.visualViewport;
+                                const node = document.elementFromPoint($x * viewport.width, $y * viewport.height);
+                                const anchor = node && node.closest('a');
+                                return anchor && anchor.getAttribute('href');
+                            })()""".trimIndent()) { value -> hit = value; rendered.countDown() }
+                        }
+                        check(rendered.await(2, TimeUnit.SECONDS))
+                        if (hit == JSONObject.quote(authoredHref)) break
+                        SystemClock.sleep(100)
+                    }
+                    check(hit == JSONObject.quote(authoredHref)) { "Source marker $link hit $hit on the active page" }
+                    sendStatus(1, Bundle().apply {
+                        putString("stream", "\nFIXED FRAGMENT $fragmentLayout authored hit=$authoredHref at $link\n")
+                    })
+                }
+                val start = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val motion = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, link.x, link.y, 0)
+                    try { sendPointerSync(motion) } finally { motion.recycle() }
+                }
+            }
+            if (fragmentLayout != ReaderLayout.CONTINUOUS) {
+                verifyJump("page-links list") {
+                    clickAccessibilityNode("1 / 2")
+                    clickAccessibilityNode(activity.getString(R.string.current_page_links))
+                    clickAccessibilityNode("Jump to the ledger entry")
+                }
+                verifyJump("authored touch", ::tapAuthoredLink)
+            }
+
+            if (fragmentLayout != null) {
+                fun openPrintedLabel() {
+                    clickAccessibilityNode("1 / 2")
+                    clickAccessibilityNode(activity.getString(R.string.original_pages))
+                    val chapter = activity.getString(R.string.chapter_number, 2)
+                    clickAccessibilityNode("2 · $chapter · Chapter 2: The Tide Ledger")
+                }
+                verifyJump("printed page label", ::openPrintedLabel)
+                if (fragmentLayout == ReaderLayout.SINGLE) {
+                    verifyJump("contents") {
+                        clickMultilingualControl(activity, R.string.reading_tools)
+                        clickMultilingualControl(activity, R.string.contents)
+                        clickAccessibilityNode(contentsLabel)
+                    }
+                }
+                check(fragmentResults.values.all { it }) { "Fixed EPUB arrived on the physical sheet without its fragment: $fragmentResults" }
+                if (fragmentLayout == ReaderLayout.SINGLE) {
+                    openPrintedLabel()
+                    val marker = waitForRenderedMarker(targetColor)
+                    val destination = checkNotNull(center(page = 1))
+                    clickAccessibilityNode(activity.getString(R.string.back))
+                    runOnMainSync { activity.finish() }
+                    waitForIdleSync()
+                    val reopened = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    try {
+                        multilingualFolio(reopened, 2)
+                        waitForAccessibilityNode(reopened.getString(R.string.zoom_value, "230%")) { it.isClickable }
+                        val restoredMarker = waitForRenderedMarker(targetColor)
+                        val restored = checkNotNull(center(reopened, 1))
+                        check(kotlin.math.abs(restored.x - destination.x) < .001f &&
+                            kotlin.math.abs(restored.y - destination.y) < .001f &&
+                            kotlin.math.abs(restoredMarker.x - marker.x) <= 2f && kotlin.math.abs(restoredMarker.y - marker.y) <= 2f) {
+                            "Fixed EPUB viewport changed after closing: $destination/$marker → $restored/$restoredMarker"
+                        }
+                        sendStatus(1, Bundle().apply {
+                            putString("stream", "\nFIXED FRAGMENT REOPEN page=2 zoom=230% center=$restored marker=$restoredMarker\n")
+                        })
+                    } finally {
+                        runOnMainSync { reopened.finish() }
+                    }
+                }
+                return@withResumedTestBook
+            }
 
             var rotated = activity
             try {
