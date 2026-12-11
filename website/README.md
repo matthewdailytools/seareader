@@ -24,6 +24,8 @@ Windows 可使用 `python -B scripts/with-scratch.py node website/workflow.mjs p
 
 2026-12-11 为 SeaReader 建立独立 WorkOS Staging 项目。两个登记地址为 `https://localhost:8787/auth/callback` 和 `https://seareader-staging.onlinefreetools.org/auth/callback`，后者是默认回调。本地预览使用新项目，托管注册和登录入口均返回 HTTP 200。用保留示例域名的一次性身份实测 WorkOS API 注册、验证邮箱和再次登录，随后确认该测试身份已清理。[WorkOS 测试邮箱文档](https://workos.com/docs/email#testing-with-example-domains)
 
+通过项目专用链接可直接进入 SeaReader Staging 的回调设置。若从 keybox 的 Users 页面进入，先用左上角项目菜单切换到 SeaReader。 [SeaReader Staging 回调设置](https://dashboard.workos.com/environment_01M9H8FQ66PSZZ3A6YQV84B171/applications/app_01M9H8FQEW6N2GWGAP1H1ZRYSS/redirects)
+
 在 WorkOS 控制台先确认当前项目是 **SeaReader / Staging**，再打开 **Applications → SeaReader → Redirects**。**Authentication → Features** 中已启用托管注册，候补名单关闭。网页和四个原生客户端发起的授权均使用应用的同一个 HTTPS 回调。线上内测仍要求已验证邮箱位于 Worker 的内测名单中。[控制台与预览复核](../SeaReader-跨端功能验收.md#workos-seareader-dashboard-preview)
 
 另用全新保留域名邮箱，从原生协议打开 AuthKit 登录页，点击托管页的注册入口并提交密码。用该测试身份的验证事件取得一次性邮箱验证码，在同一浏览器验证后回调到本地 Worker。首次兑换建立设备会话，重新登录得到同一账号和新的设备 ID。测试后删除账号，并确认 WorkOS 查询返回 404。[WorkOS 邮箱验证事件](https://workos.com/docs/events#email-verification-events)
