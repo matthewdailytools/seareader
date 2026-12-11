@@ -5317,3 +5317,7 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装与 `bff3f
 三份样书在两端都通过原文查找、转横屏保留命中、跳回开篇、转回竖屏后逐次返回命中与开篇，并以像素采样核对命中高亮及最终清除，**6／6**。阿拉伯文 TXT 的阿拉伯数字跳页及 EPUB 的波斯数字跳页各在两端通过，**4／4**。整轮退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --search-only`。
 
 本轮再次核对设备候选的 IPA 与应用 ZIP 哈希。CoreDevice 和 ADB 未列出已连接的实体设备，macOS 钥匙串仍无有效的代码签名身份。实体设备和正式签名验收继续按[真机缺口](#真机验收所用的本地候选包)登记。
+
+### RD-02 Android 8.0 的 PDF 与 AZW4 同页目录定位（2026-12-12）
+
+Android 8.0 Pixel 2 隔离模拟器运行当前 Release APK `eee8e6bebac2…`。PDF 与 AZW4 分别从目录跳到同一物理页内两个不同位置。在缩放及连续滚动下核对视口中心、滚动量和逐次返回，最终回到初始位置。两种格式均通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --pdf-outline-position-only --apk <当前 APK>`，退出码为 0。
