@@ -5309,3 +5309,11 @@ Android 15 Pixel 6 隔离模拟器安装 Release APK `eee8e6bebac2…`。通过�
 全连续滑杆版 `5f9e6b5e` 在 iPhone 与 iPad 的 18.1 模拟器各通过四份样书。iPad 26.4 最大辅助字号下，阿拉伯文 RTL TXT 有一次拖到末端只选中第 10／11 页。修订版在 100 页以内逐页步进，超过 100 页继续使用连续滑杆及精确页码输入。
 
 修订版在 iPad Pro 11 英寸 M4、26.4 最大辅助字号下通过 Big5 TXT、日文竖排 EPUB 与阿拉伯文 RTL TXT／EPUB **4／4**，验证滑杆取消、末页跳转、精确输入及返回原位。iPhone 16 Pro、26.4 同源版另用两份约 14 MiB 的 TXT 复验，分别跳到第 28,617 页和 21,463 页并冷启动恢复，**2／2**。两轮退出码均为 0。复跑用 `--device ipad --progress-scrubber-only --maximum-text-size` 或 `--device iphone --large-txt-import-only`，运行时选 26.4。未签名 IPA 与应用 ZIP 已重建，20 个归档文件相同。
+
+### RD-02 Apple 当前候选的竖排与 RTL 查找、旋转及返回（2026-12-12）
+
+iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装与 `bff3f02d` 设备候选同生产源码的 Release 可执行文件 `cc91c3dc8cdfe36b7fa0454f67a335909885d0b72dfd17a89834f3645aa859bf`。两端经系统文件入口导入日文竖排 EPUB、阿拉伯文 RTL TXT 及 EPUB，六份书库副本均匹配原件哈希。
+
+三份样书在两端都通过原文查找、转横屏保留命中、跳回开篇、转回竖屏后逐次返回命中与开篇，并以像素采样核对命中高亮及最终清除，**6／6**。阿拉伯文 TXT 的阿拉伯数字跳页及 EPUB 的波斯数字跳页各在两端通过，**4／4**。整轮退出码为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --search-only`。
+
+本轮再次核对设备候选的 IPA 与应用 ZIP 哈希。CoreDevice 和 ADB 未列出已连接的实体设备，macOS 钥匙串仍无有效的代码签名身份。实体设备和正式签名验收继续按[真机缺口](#真机验收所用的本地候选包)登记。
