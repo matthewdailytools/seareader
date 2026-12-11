@@ -5369,3 +5369,7 @@ Android 15 Pixel 6 和 Android 14 Pixel Tablet 安装 Release APK `eee8e6bebac2�
 iPhone 16 Pro 的当前 Release 通过独立发送应用打开系统分享面板。发送器的文件 URL 无法读取时，SeaReader 分享扩展使用同一附件提供的 EPUB 表示，应用打开原书并核对入库 SHA-256。iPad Pro 11 英寸 M4 通过系统分享接收截断的阅读数据 JSON，应用提示无法读取且保留原书；随后有效的 Windows v1 数据仍可导入，恢复第二章、一个书签和 EPUB 默认布局。
 
 两轮退出码均为 0。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`，分别加 `--device iphone --shared-exchange-fallback-only` 与 `--device ipad --shared-exchange-invalid-only`。这是模拟器系统交接专项，实体设备的正式签名分享扩展和多附件交接仍待验收。
+
+### RD-04 Android 当前候选的译文和离线缓存（2026-12-12）
+
+Android 15 Pixel 6 隔离模拟器实际安装 Release APK `eee8e6bebac2…`。未下载模型时提示需要模型。联网下载后，英译中产生汉字译文，英译日和日译英通过目标词核对。关闭 Wi-Fi 与移动数据并确认没有活动默认网络，结束进程后再次运行，三种翻译方向均使用缓存通过。五个仪器阶段均通过。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --translation-only --apk <当前 APK>`，退出码为 0。
