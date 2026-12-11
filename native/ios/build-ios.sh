@@ -86,8 +86,8 @@ for locale in ("zh-Hans", "en", "ja"):
     if locale != "zh-Hans":
         account_resource = app / f"{locale}.lproj/MobileCloud.strings"
         account_strings = plistlib.loads(account_resource.read_bytes()) if account_resource.is_file() else {}
-        if not all(account_strings.get(name) for name in ("使用 WorkOS 登录", "立即同步")):
-            raise RuntimeError(f"Missing {locale} WorkOS login or cloud sync label")
+        if not all(account_strings.get(name) for name in ("使用 WorkOS 登录或注册", "立即同步")):
+            raise RuntimeError(f"Missing {locale} WorkOS account or cloud sync label")
 print(f"Verified {len(document_types)} document types and three locales on both iPhone and iPad.")
 
 files = sorted(path for path in app.rglob("*") if path.is_file())

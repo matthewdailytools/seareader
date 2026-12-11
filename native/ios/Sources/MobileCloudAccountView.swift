@@ -39,12 +39,13 @@ struct MobileCloudAccountView: View {
                         cloud.signIn(locale: Locale.preferredLanguages.first ?? "en")
                     } label: {
                         Label {
-                            Text("使用 WorkOS 登录", tableName: "MobileCloud")
+                            Text("使用 WorkOS 登录或注册", tableName: "MobileCloud")
                         } icon: {
                             Image(systemName: "person.badge.key")
                         }
                     }
                     .disabled(cloud.busy)
+                    .accessibilityIdentifier("cloud-workos-sign-in")
                 }
             } header: {
                 Text("账户", tableName: "MobileCloud")

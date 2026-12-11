@@ -1,7 +1,7 @@
 "账户与云同步" = "Account and Cloud Sync";
 "账户" = "Account";
 "WorkOS 账户" = "WorkOS Account";
-"使用 WorkOS 登录" = "Sign In with WorkOS";
+"使用 WorkOS 登录或注册" = "Sign In or Register with WorkOS";
 "等待 WorkOS 登录" = "Waiting for WorkOS sign-in";
 "重新打开登录网页" = "Reopen Sign-In Page";
 "取消登录" = "Cancel Sign-In";

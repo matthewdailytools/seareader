@@ -34,7 +34,7 @@ Windows 可使用 `python -B scripts/with-scratch.py node website/workflow.mjs p
 
 用上述 `preview` 命令启动后，从信任本地开发证书的浏览器打开 `https://localhost:8787/account/`。登录页会跳转至 WorkOS AuthKit，完成登录后返回 SeaReader。设置 `ALLOWED_EMAILS` 可限制测试邮箱，省略时，使用临时数据库的本地 HTTPS 预览允许已验证的 WorkOS 邮箱。WorkOS 登录使用网站会话，客户端仍可使用文件迁移。
 
-本机安装 Chrome 后，可验证三语页面和登录后的体验。测试在临时 D1 中建立独立的桌面和移动浏览器会话，经过真实的本地同步 Worker 和 R2 接口。覆盖离线重试、账号隔离、设备撤销、原书重新加入和阅读数据清除。邮箱验证码留到线上验收。
+本机安装 Chrome 后，可验证三语页面和登录后的体验。测试在临时 D1 中建立独立的桌面和移动浏览器会话，经过真实的本地同步 Worker 和 R2 接口。覆盖离线重试、账号隔离、设备撤销、原书重新加入和阅读数据清除。真实邮箱的邮件投递留到线上验收。
 
 ```sh
 scripts/with-scratch.sh node website/test/browser-flow.mjs

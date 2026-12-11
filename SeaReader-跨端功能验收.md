@@ -4212,6 +4212,8 @@ Android 8 和 Android 15 使用同一隔离 Release 候选 `89c275a27470c6565c02
 
 **iOS／iPadOS** 在原生设置中打开「账户与云同步」。iOS 18.1 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 均实测 WorkOS 入口，Release 界面候选 SHA-256 `b35e7623dd39d0f6a7ddbf757099a0c071c8f85ffbbfa42f4ade4a9064f1568e`。后续签名 XCTest 实际读写及清除模拟器 Keychain，用合成 WorkOS 响应验证设备会话和退出。真实本机书库通过 TXT、EPUB、PDF 锚点、原书及书签操作、阅读中延迟覆盖和同机切换账号隔离。测试模拟器和构建目录已清理。
 
+原生账户面板的入口明确显示「使用 WorkOS 登录或注册」。同一 Release 界面候选 `37035e57270d386ab6f0e2c3f1583489ddd38b908ad0af4b1bb5e3fc64ae3107` 在 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 模拟器分别打开「设置」和「账户与云同步」，各检查简体中文、英文和日文的原生按钮名称、可用状态及登录前的面板。打包检查同步校验英文和日文资源。[托管注册实测](website/README.md#本地-workos-登录)
+
 <a id="android-workos-aab-16kb"></a>
 
 ### SYS-02 Android WorkOS 候选的 16 KB 安装及多语言回归（2026-12-11）
