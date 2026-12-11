@@ -89,18 +89,18 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-workos-multilingual-candidate) · [Android 构建与校验](#android-workos-aab-16kb)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-svg-vertical-decoration) · [Android 构建与校验](#android-fixed-svg-vertical-decoration) · [Android 16 KB 运行验收](#android-current-fixed-svg-16kb-cold)
 
-| 用途 | 本地文件 | SHA-256 前缀 |
+| 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `04362872b8da` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `035bdaf1a147` |
-| Android 直接安装候选 | `release/android/89c275a27470-8c80c59799ff/SeaReader-Android-unsigned.apk` | `89c275a27470` |
-| Android 分发候选 | `release/android/89c275a27470-8c80c59799ff/SeaReader-Android-unsigned.aab` | `8c80c59799ff` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `09867228587f70b88a58902a73f75ebe14457f7151f7d5053e6aa42a3fc8db3c` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `5c760a12a9a89949ce11bbf47740970f157d55e73bab6b2a99bd028b5f1360b8` |
+| Android 直接安装候选 | `release/android/3bebe60f17f7-8cf2ab22c0bc/SeaReader-Android-unsigned.apk` | `3bebe60f17f70eedf3a23a12eb8087fa34cc2616f13516e743b2f7d94806ff6e` |
+| Android 分发候选 | `release/android/3bebe60f17f7-8cf2ab22c0bc/SeaReader-Android-unsigned.aab` | `8cf2ab22c0bc3f464e2b72352297087c172c9f8e9320272d2f7fffb0495a66ec` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
-真机样书包已生成到本地 `release/device-acceptance/SeaReader-multilingual-device-samples.zip`，SHA-256 为 `d955eb7d2577b1b3eabe132d36493dd63160776866779dad837431ab88ed68b7`。它含同一生成器的十二份原始 TXT／EPUB、`manifest.json` 中的标题与正文标记，以及逐本 `SHA256SUMS`。两次独立生成的样书逐字节相同。设备解压后可经系统文件选择器导入十二份书。仅保留 19 KB 样书包，生成及比对目录已清理。复核当前 Apple IPA 和 ZIP 内的 18 个应用文件一致，Android APK 和 AAB 校验和与发布清单一致。
+真机样书包已生成到本地 `release/device-acceptance/SeaReader-multilingual-device-samples.zip`，SHA-256 为 `d955eb7d2577b1b3eabe132d36493dd63160776866779dad837431ab88ed68b7`。它含同一生成器的十二份原始 TXT／EPUB、`manifest.json` 中的标题与正文标记，以及逐本 `SHA256SUMS`。两次独立生成的样书逐字节相同。设备解压后可经系统文件选择器导入十二份书。仅保留 19 KB 样书包，生成及比对目录已清理。复核当前 Apple IPA 和 ZIP 内的 20 个应用文件一致，Android APK 和 AAB 校验和与发布清单一致。
 
 可在其他检出目录生成同一真机样书包。生成器使用临时目录，仅保留指定 ZIP，已存在的目标会被保留。普通目录模式仍支持额外的日文阅读方向样本。
 
