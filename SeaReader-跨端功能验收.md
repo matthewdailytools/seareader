@@ -4913,3 +4913,13 @@ macOS 26.4.1 Apple Silicon 的临时原生 arm64 Release 以 `fe0035a0` 的生�
 从本机 RSS 下载含独立 SVG 的两页固定版 EPUB。旧版 `a59884d9` 能在三处命中绘制高亮，结束进程后打开同一预览时能恢复第二页，原来的高亮消失。修订版在 iPhone 16 Pro（iOS 26.4）和 iPad Pro 11 英寸 M4（iPadOS 18.1）的原生 Release 实测，通过正文像素核对当前命中、同页和跨页的逐次「返回原位」，直至回到没有高亮的开篇。之后实际点按原书链接并返回。主动关闭预览后再次启动，下载原件仍在，独立书库保持为空。
 
 两台模拟器使用同一 Release 可执行文件 `439dee52d068315fbc5764232a74e4fdc2f66279f223bcfdd0f8346531633252`，下载原件 SHA-256 为 `0727a3acc9a79053a9660c94bc7e3a7032134b6adc30a6845662d478218a6339`。固定版 EPUB 范围、旧版检查点、PDF 搜索视口和 TXT 续读的四项模型用例在 iPadOS 18.1 全部通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --fixed-epub-preview-search-only`，分别追加 `--device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 和 `--device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。构建、样书、书库和五台隔离模拟器均已清理。
+
+<a id="android-reader-adjacent-find-matches"></a>
+
+### RD-02 Android 阅读器的上一处与下一处匹配（2026-12-11）
+
+从查找结果定位到明确的原文后，Android 原生阅读工具显示「上一处匹配」和「下一处匹配」。首尾停住，阅读器可继续加载后续结果。OCR 项仍可从结果列表单独打开。点「返回原位」逐次恢复原文位置和当时的高亮，换搜索词后使用新结果。
+
+Android 15 Pixel 6 的 Release 仪器测试使用与本地未签名 APK 逐字节一致的输入 `6cd4d1fa60b2021abf36835585016c0f95e20b64929831331c98c5fc10e14ac9`。旧候选从结果列表打开独立 SVG 的第二处命中时，原生阅读器没有下一处匹配按钮。修订版实测固定 XHTML、独立 SVG、流式 EPUB 和 TXT。固定版测试从第二处到第一、第二、第三处，核对同页两处高亮、跨页坐标、首尾按钮、230% 缩放、逐次返回和已有高亮冷启动。流式 EPUB 实测跨批次第 250 与 251 处双向跳转、中间 OCR 项、UTF-16 原文范围和更换查询。
+
+溢出的插图使样书封面实际视口变为约 696×979，原稿声明为 640×900。实际查找仍落在原稿页，坐标校验保留页级定位。将合成夹具的插图限制在原稿声明范围后，正向、反向和从列表直接打开都通过了原文高亮核对。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone`，分别追加 `--fixed-epub-selection-note-only`、`--fixed-svg-selection-note-only` 和 `--reader-find-continuity-only`。临时签名、构建、书库和模拟器已清理。

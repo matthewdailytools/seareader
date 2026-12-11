@@ -183,6 +183,8 @@
     <string name="find_in_book">Find in Book</string>
     <string name="search_results">Search Results</string>
     <string name="previous_search_results">Previous Results</string>
+    <string name="previous_search_match">Previous Match</string>
+    <string name="next_search_match">Next Match</string>
     <string name="more_search_results">More Results</string>
     <string name="search_match">Match %1$d</string>
     <string name="book_search_failed">Could not search the book</string>

@@ -72,11 +72,14 @@ internal data class ReaderOrigin(
     val continuousTextOffset: Int? = null,
     val pagedTextOffset: Int? = null,
     val pagedScroll: PagedTextScroll? = null,
-    val textMatch: List<TextHighlight> = emptyList()
+    val textMatch: List<TextHighlight> = emptyList(),
+    val findOccurrence: ReaderFindOccurrence? = null
 ) {
     fun offsetForLayout(width: Int, typography: String): Int? =
         continuousOffset?.takeIf { continuousWidth == width && continuousTypography == typography }
 }
+
+internal data class ReaderFindOccurrence(val query: Long, val cursor: ReaderOcr.SearchCursor, val index: Int)
 
 internal data class PagedTextScroll(val y: Int, val width: Int, val typography: String) {
     fun offsetForLayout(width: Int, typography: String): Int? =

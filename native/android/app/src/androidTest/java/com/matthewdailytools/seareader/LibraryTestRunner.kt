@@ -289,7 +289,7 @@ class LibraryTestRunner : Instrumentation() {
                     "shelf-batch-actions" -> verifyShelfBatchActions()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
                     "catalog-return-focus" -> verifyCatalogReturnFocus(checkNotNull(catalogRefreshFixture))
-                    "reader-find-continuity" -> verifyReaderFindContinuity()
+                    "reader-find-continuity" -> listOf(verifyReaderFindContinuity(), verifyReflowAdjacentFind()).joinToString("\n")
                     "reader-bookmark-controls" -> verifyReaderBookmarkControls()
                     "selected-text-find" -> verifySelectedTextFind()
                     "selection-copy-with-source" -> verifySelectionCopyWithSource()
@@ -4619,6 +4619,143 @@ class LibraryTestRunner : Instrumentation() {
         }
     }
 
+    private fun readerMatchButton(activity: Activity, direction: Int, enabled: Boolean): AccessibilityNodeInfo {
+        val title = activity.getString(if (direction < 0) R.string.previous_search_match else R.string.next_search_match)
+        return waitForAccessibilityNode(title) { it.isVisibleToUser && it.isEnabled == enabled && it.contentDescription?.toString() == title }
+    }
+
+    private fun tapReaderMatch(activity: Activity, direction: Int) {
+        val bounds = Rect().also(readerMatchButton(activity, direction, enabled = true)::getBoundsInScreen)
+        check(!bounds.isEmpty)
+        tapReaderScreenPoint(bounds.centerX(), bounds.centerY())
+    }
+
+    private fun verifyReflowAdjacentFind(): String {
+        val term = "HarborStep"
+        val opening = "Opening for adjacent EPUB search."
+        val ocrSource = "The original chapter containing only an OCR search result."
+        val ocrMarker = "$term saved OCR to skip"
+        fun passage(number: Int) = "$term entry $number."
+        val fixture = uniqueEpubFixture("mobile-epub-links.epub") { path, bytes ->
+            val markup = bytes.decodeToString()
+            when (path) {
+                "EPUB/package.opf" -> markup.replace("<itemref idref=\"ch1\"/>",
+                    "<itemref idref=\"ch1\"/><itemref idref=\"footnotes\"/>").encodeToByteArray()
+                "EPUB/chapter-1.xhtml", "EPUB/chapter-2.xhtml" -> {
+                    val first = path.endsWith("chapter-1.xhtml")
+                    val entries = (if (first) 1..250 else 251..253).joinToString("") { "<p>${passage(it)}</p>" }
+                    markup.replace(Regex("<body[^>]*>[\\s\\S]*</body>"),
+                        "<body>${if (first) "<p>$opening</p>" else ""}$entries</body>").encodeToByteArray()
+                }
+                "EPUB/notes.xhtml" -> markup.replace(Regex("<body[^>]*>[\\s\\S]*</body>"),
+                    "<body><p>$ocrSource</p></body>").encodeToByteArray()
+                else -> bytes
+            }
+        }
+        lateinit var bookId: String
+        lateinit var expected: List<ReaderOcr.Hit>
+        withResumedTestBook("Reflow Adjacent Find QA.epub", fixture, "OFF", ReaderLayout.SINGLE,
+            prepare = { library, book ->
+                bookId = book.id
+                NativeDocument.open(library.file(book), book).use { document ->
+                    val ocrPage = (0 until document.pageCount).single {
+                        document.text(it)?.contains(ocrSource) == true
+                    }
+                    library.saveOcr(book.id, ocrPage, ocrMarker)
+                    expected = ReaderOcr.search(document, mapOf(ocrPage to ocrMarker), term)
+                    check(expected.size == 254 && expected[250].fromOcr && expected[251].excerpt.contains(passage(251)))
+                }
+            }) { activity ->
+            fun click(resource: Int) = clickAccessibilityNode(activity.getString(resource))
+            fun entry(value: String): AccessibilityNodeInfo = waitForAccessibilityNode(value) {
+                it.isVisibleToUser && it.text?.contains(value) == true
+            }
+            fun result(number: Int): AccessibilityNodeInfo {
+                val caption = activity.getString(R.string.search_match, number)
+                val label = waitForAccessibilityNode(caption) { it.isVisibleToUser && it.text?.endsWith(" · $caption") == true }
+                return generateSequence(label) { it.parent }.first { it.isClickable }
+            }
+            fun scrollResultsTo(position: Int) {
+                fun list(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                    if (node == null || node.className == "android.widget.ListView") return node
+                    return (0 until node.childCount).firstNotNullOfOrNull { list(node.getChild(it)) }
+                }
+                val results = checkNotNull(list(uiAutomation.rootInActiveWindow))
+                check(results.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_TO_POSITION.id, Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_ROW_INT, position)
+                })) { "Search result list did not scroll to position $position" }
+            }
+            fun checkMatch(number: Int) {
+                val label = passage(number)
+                waitForReaderView(activity, "painted native match for $label") { view ->
+                    val text = (view as? TextView)?.text as? android.text.Spanned ?: return@waitForReaderView null
+                    val start = text.indexOf(label)
+                    if (start < 0 || !activity.hasWindowFocus()) return@waitForReaderView null
+                    val marks = text.getSpans(start, start + term.length, android.text.style.UnderlineSpan::class.java)
+                    Unit.takeIf { marks.any { text.getSpanStart(it) == start && text.getSpanEnd(it) == start + term.length } }
+                }
+                val hit = expected[if (number <= 250) number - 1 else number]
+                Library(targetContext).use { library ->
+                    val saved = library.books().single { it.id == bookId }
+                    check(saved.page == hit.page && saved.sourceOffset == hit.offset) { "Wrong EPUB source for $label: $saved / $hit" }
+                    check(library.highlights(bookId).isEmpty())
+                }
+            }
+            multilingualText(activity, opening)
+            enterMultilingualSearch(activity, term)
+            click(R.string.find)
+            result(1)
+            scrollResultsTo(249)
+            check(result(250).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            checkMatch(250)
+            tapReaderMatch(activity, 1)
+            checkMatch(251)
+            openMultilingualSearch(activity)
+            click(R.string.search_results)
+            val resumed = result(252)
+            check(resumed.isSelected || resumed.collectionItemInfo?.isSelected == true)
+            entry(ocrMarker)
+            click(R.string.close)
+            tapReaderMatch(activity, -1)
+            checkMatch(250)
+            click(R.string.return_to_origin)
+            checkMatch(251)
+            click(R.string.return_to_origin)
+            checkMatch(250)
+            click(R.string.return_to_origin)
+            multilingualText(activity, opening)
+            openMultilingualSearch(activity)
+            click(R.string.search_results)
+            click(R.string.more_search_results)
+            val ocr = generateSequence(entry(ocrMarker)) { it.parent }.first { it.isClickable }
+            check(ocr.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            multilingualText(activity, ocrSource)
+            fun absent() = check(listOf(R.string.previous_search_match, R.string.next_search_match).none { resource ->
+                uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(activity.getString(resource)).orEmpty().any { it.isVisibleToUser }
+            })
+            absent()
+            click(R.string.return_to_origin)
+            multilingualText(activity, opening)
+            enterMultilingualSearch(activity, term)
+            click(R.string.find)
+            waitForAccessibilityNode(activity.getString(R.string.search_results)) { it.isVisibleToUser }
+            scrollResultsTo(0)
+            check(result(1).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            checkMatch(1)
+            readerMatchButton(activity, -1, enabled = false)
+            enterMultilingualSearch(activity, "No matching words here")
+            click(R.string.find)
+            waitForAccessibilityNode(activity.getString(R.string.no_matches)) { it.isVisibleToUser }
+            click(R.string.ok)
+            absent()
+            Library(targetContext).use { library ->
+                val book = library.books().single { it.id == bookId }
+                check(library.file(book).readBytes().contentEquals(fixture))
+            }
+        }
+        return "PASS: Native reflow EPUB match touch steps 250↔251 across batches skip available OCR; exact paint, selected row, history and query reset"
+    }
+
     private fun verifyOcrFindInvalidation(): String {
         val oldText = "PrivateHarborOCR"
         val correctedText = "CorrectedHarborOCR"
@@ -5165,7 +5302,8 @@ class LibraryTestRunner : Instrumentation() {
         val linkColor = 0xFFBA3465.toInt()
         val blankColor = 0xFFF8EBBE.toInt()
         val scriptColor = 0xFF1C7095.toInt()
-        val fixture = fixedSvgNoteFixture(quote, cover = if (createNote) cover else "Original cover")
+        val fixture = fixedSvgNoteFixture(quote,
+            cover = if (createNote) cover.replace(quote, "<span id=\"cover-hit\">$quote</span>") else "Original cover")
         lateinit var bookId: String
         lateinit var intrinsic: Pair<Double, Double>
         fun desktopAnchor(x: Double, y: Double, w: Double, h: Double): JSONObject = JSONObject().put("page", 2)
@@ -5479,10 +5617,10 @@ class LibraryTestRunner : Instrumentation() {
             check(row.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             multilingualFolio(activity, 2)
         }
-        fun checkPaint(element: String): RectF {
+        fun checkPaint(element: String, originalPage: Int = 1): RectF {
             val (leaf, bounds) = waitForReaderView(activity, "painted fixed search occurrence $element", attempts = 60) {
                 val page = it as? FixedPublicationView ?: return@waitForReaderView null
-                if (page.originalPage != 1 || !activity.hasWindowFocus()) return@waitForReaderView null
+                if (page.originalPage != originalPage || !activity.hasWindowFocus()) return@waitForReaderView null
                 target(page).takeIf(List<RectF>::isNotEmpty)?.let { regions -> page to regions }
             }
             val web = (0 until leaf.childCount).map(leaf::getChildAt).filterIsInstance<FixedPublicationWebView>().single()
@@ -5523,9 +5661,22 @@ class LibraryTestRunner : Instrumentation() {
         }
         select(2)
         val first = checkPaint("other-copy")
-        select(3)
+        tapReaderMatch(activity, -1)
+        multilingualFolio(activity, 1)
+        checkPaint("cover-hit", originalPage = 0)
+        readerMatchButton(activity, -1, enabled = false)
+        tapReaderMatch(activity, 1)
+        multilingualFolio(activity, 2)
+        check(checkPaint("other-copy") == first)
+        tapReaderMatch(activity, 1)
+        multilingualFolio(activity, 2)
         val second = checkPaint(secondElement)
         check(!RectF.intersects(first, second)) { "Selecting a different occurrence reused the first range" }
+        readerMatchButton(activity, 1, enabled = false)
+        clickAccessibilityNode(activity.getString(R.string.return_to_origin))
+        check(checkPaint("other-copy") == first)
+        clickAccessibilityNode(activity.getString(R.string.return_to_origin))
+        multilingualFolio(activity, 1)
         clickAccessibilityNode(activity.getString(R.string.return_to_origin))
         check(checkPaint("other-copy") == first)
         clickAccessibilityNode(activity.getString(R.string.return_to_origin))
@@ -5543,7 +5694,7 @@ class LibraryTestRunner : Instrumentation() {
         checkCleared()
         waitForAccessibilityNode(activity.getString(R.string.zoom_value, "100%")) { it.isClickable }
         sendStatus(1, Bundle().apply {
-            putString("stream", "\nFIXED EPUB EXACT MATCHES first=$first second=$second history=2→1→none zoomReselect=230%\n")
+            putString("stream", "\nFIXED EPUB ADJACENT MATCHES first=$first second=$second touch=2→1→2→3 history=3→2→1→2→none endpoints=no-wrap zoomReselect=230%\n")
         })
     }
 
@@ -5566,7 +5717,9 @@ class LibraryTestRunner : Instrumentation() {
             val book = if (cold) library.books().single { it.id == checkpoint.getString("book", null) } else {
                 val bytes = uniqueEpubFixture("mobile-fixed-epub.epub") { path, contents ->
                     if (path == "EPUB/chapter-1.xhtml") contents.decodeToString()
-                        .replace("</body>", "<p>$cover</p></body>").encodeToByteArray()
+                        .replace("</head>", "<style>figure img { max-width: 100%; height: auto; }</style></head>")
+                        .replace("</body>", "<div style=\"position:absolute;left:258px;top:384px;font:18px/25px monospace;\">" +
+                            cover.replace(quote, "<span id=\"cover-hit\">$quote</span>") + "</div></body>").encodeToByteArray()
                     else if (path != "EPUB/chapter-2.xhtml") contents else contents.decodeToString().replace("</body>", """
                         <div id="highlight-only" style="position:absolute;left:128px;top:420px;font:32px/42px monospace;">$directQuote passage</div>
                         <div id="other-copy" style="position:absolute;left:128px;top:480px;font:32px/42px monospace;">${quote.take(6)}<span>${quote.drop(6)}</span> heading!&#160;</div>
@@ -5724,6 +5877,7 @@ class LibraryTestRunner : Instrumentation() {
                             check(evaluateNoteJavascript(web, "window.getSelection().toString()") == JSONObject.quote(quote))
                         }
                     }
+                    waitForRenderedMarker(marker)
                     openFixedHighlightStyles(activity) { action ->
                         activateSelection(action, "highlight-only", directQuote) { web ->
                             check(evaluateNoteJavascript(web, "window.getSelection().toString()") == JSONObject.quote(directQuote))

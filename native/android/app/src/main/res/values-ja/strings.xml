@@ -183,6 +183,8 @@
     <string name="find_in_book">書籍内を検索</string>
     <string name="search_results">検索結果</string>
     <string name="previous_search_results">前の検索結果</string>
+    <string name="previous_search_match">前の一致箇所</string>
+    <string name="next_search_match">次の一致箇所</string>
     <string name="more_search_results">さらに表示</string>
     <string name="search_match">一致 %1$d</string>
     <string name="book_search_failed">書籍内を検索できません</string>

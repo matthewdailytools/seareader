@@ -183,6 +183,8 @@
     <string name="find_in_book">书内查找</string>
     <string name="search_results">搜索结果</string>
     <string name="previous_search_results">上一批结果</string>
+    <string name="previous_search_match">上一处匹配</string>
+    <string name="next_search_match">下一处匹配</string>
     <string name="more_search_results">更多结果</string>
     <string name="search_match">匹配 %1$d</string>
     <string name="book_search_failed">无法查找书内文字</string>
