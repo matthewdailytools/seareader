@@ -4247,6 +4247,16 @@ iPhone 16 Pro 的 iOS 26.4（23E244）用同一 Release 可执行文件通过同
 
 用 `native/ios/build-ios.sh` 从 `244a1409` 的同一源码生成未签名 arm64 设备包，主应用及分享扩展以 iOS 18.0 为最低系统。两份归档的 20 个文件逐字节一致，验证十种文档类型及简中、英语、日语资源。模拟器通过后，将校验过的两份归档发布到 `release/ios/`，正式目录中的归档重新通过完整性和 SHA-256 检查，打包临时目录已清理。[当前设备归档及 SHA-256](#真机验收所用的本地候选包)
 
+<a id="apple-reader-adjacent-find-matches"></a>
+
+### RD-02 iPhone 与 iPad 跳到相邻原文搜索结果
+
+对照 Windows 和 macOS 阅读器的相邻命中操作。在旧 `fe0035a0` Release 的 iPadOS 18.1 实际选到固定版 SVG 的第一处文字和流式 EPUB 的第 251 项，两次都需重开查找列表才能切换。修订后，阅读器在当前原文命中处提供上一处和下一处的触屏按钮。首尾停止，关闭查找后可回到已选结果，变更查询时清除之前的切换状态。步进只使用有确切原文范围的搜索结果，结果列表仍保留 OCR 项。
+
+同一 Release 可执行文件 SHA-256 `c579c75ff4347fa76f7ba60e3bebc46fde8eb2b4053c39e4e952b7dc61587add` 在隔离 iPadOS 18.1（22B81）和 iPhone iOS 26.4（23E244）各通过两个原生用例。独立 SVG 核对同页两处实际着色、再跳物理第 2 页、首尾停住、连续三次返回及改查找词后清除状态。流式 EPUB 核对已加载批次间第 250↔251 项、重开查找后的选中项及返回原文。两份原书字节一致，临时着色未进入书库。一次复用旧模拟器时跨页框线没有出现在测试区域，改用新隔离设备后两种系统完整通过。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --epub-find-step-only`，以 `--device ipad` 或 `--device iphone` 指定设备并配合 `--runtime`。
+
+另在 iPadOS 18.1 通过两个模型与 UIKit 测试。验证了现有五类阅读响应者注册及分派 F3／Shift-F3，原有 Command-F、Escape 和前后翻页并行可用，并核对精确命中与 OCR 混排及纯 OCR 批次的边界行为。
+
 <a id="apple-fixed-epub-original-text-note"></a>
 
 ### RD-04 iPhone 与 iPad 固定版 EPUB 原文选区笔记（2026-12-11）

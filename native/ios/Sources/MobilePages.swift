@@ -408,6 +408,13 @@ struct MobilePages {
     struct SearchBatch {
         let hits: [SearchHit]
         let next: MobileSearchCursor?
+
+        func adjacentTextHit(from index: Int?, direction: Int) -> Int? {
+            if direction < 0 {
+                return hits.indices.prefix(index ?? hits.count).last { hits[$0].match != nil }
+            }
+            return hits.indices.dropFirst((index ?? -1) + 1).first { hits[$0].match != nil }
+        }
     }
 
     func search(_ query: String, in document: ReaderDocument, recognizedPages: [Int: String]) -> [SearchHit] {

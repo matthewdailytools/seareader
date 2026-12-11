@@ -54,6 +54,8 @@
 "关闭目录" = "Close Contents";
 "排版" = "Layout";
 "查找" = "Find";
+"上一处匹配" = "Previous Match";
+"下一处匹配" = "Next Match";
 "查找选中文字" = "Find Selected Text";
 "复制含出处" = "Copy with Source";
 "已复制含出处。" = "Copied with source.";

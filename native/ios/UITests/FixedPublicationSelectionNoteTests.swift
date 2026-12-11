@@ -13,6 +13,105 @@ final class FixedPublicationSelectionNoteTests: XCTestCase {
     func testFixedXHTMLSelectionCopyAndFind() throws { try verifyFixedSelection(svg: false) }
     func testFixedSVGSelectionCopyAndFind() throws { try verifyFixedSelection(svg: true) }
 
+    func testFixedEPUBAdjacentSearchMatches() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        app.launch()
+        let web = app.webViews.firstMatch
+        let progress = app.buttons["Reading Progress"].firstMatch
+        let first = CGRect(x: 0.04, y: 0.03, width: 0.62, height: 0.15)
+        let second = CGRect(x: 0.04, y: 0.27, width: 0.62, height: 0.17)
+        let next = app.buttons["Next Match"].firstMatch
+        let previous = app.buttons["Previous Match"].firstMatch
+        let searchColor: (UInt8, UInt8, UInt8) -> Bool =
+            { red, green, blue in red >= 244 && (196...240).contains(green) && (82...206).contains(blue) }
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 12), app.debugDescription, file: file, line: line)
+            element.tap()
+        }
+        func position(_ page: Int, earlier: Bool, later: Bool, timeout: TimeInterval = 16,
+                      file: StaticString = #filePath, line: UInt = #line) {
+            var observedPage = "unavailable"
+            var observedPaint = "unavailable"
+            let expected = NSPredicate { _, _ in
+                observedPage = (progress.value as? String) ?? "unavailable"
+                guard observedPage.contains("Page \(page) of 2"), web.exists else { return false }
+                let screenshot = web.screenshot()
+                let firstPainted = self.hasColor(screenshot, in: first, matches: searchColor)
+                let secondPainted = self.hasColor(screenshot, in: second, matches: searchColor)
+                if firstPainted == earlier && secondPainted == later { return true }
+                let anyPaint = self.hasColor(screenshot, matches: searchColor)
+                observedPaint = "first=\(firstPainted), second=\(secondPainted), anywhere=\(anyPaint)"
+                return false
+            }
+            let wait = XCTNSPredicateExpectation(predicate: expected, object: nil)
+            if XCTWaiter.wait(for: [wait], timeout: timeout) != .completed {
+                let screenshot = XCTAttachment(screenshot: app.screenshot())
+                screenshot.name = "Fixed search Page \(page) paint"
+                add(screenshot)
+                XCTFail("Expected Page \(page), paint \(earlier)/\(later); observed \(observedPage), \(observedPaint)",
+                        file: file, line: line)
+            }
+        }
+
+        tap(app.buttons["Library"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fixed Selection SVG")).firstMatch)
+        XCTAssertTrue(web.waitForExistence(timeout: 16), app.debugDescription)
+        tap(app.buttons["Find"].firstMatch)
+        let input = app.textFields["Keyword or page number"].firstMatch
+        tap(input)
+        input.typeText("HarborArchive\n")
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Page 1 · Match 1")).firstMatch)
+        position(1, earlier: true, later: false)
+        print("APPLE_MULTILINGUAL_EPUB_FIND_STEP_BASELINE fixed selected-source")
+        XCTAssertTrue(next.waitForExistence(timeout: 8), "Next Match is missing from the native reading controls")
+        XCTAssertTrue(previous.exists)
+        XCTAssertFalse(previous.isEnabled)
+
+        tap(next)
+        position(1, earlier: false, later: true)
+        tap(next)
+        position(2, earlier: false, later: true)
+        XCTAssertFalse(next.isEnabled)
+        tap(previous)
+        position(1, earlier: false, later: true)
+        tap(app.buttons["Return"].firstMatch)
+        position(2, earlier: false, later: true)
+        tap(app.buttons["Return"].firstMatch)
+        position(1, earlier: false, later: true)
+        tap(app.buttons["Return"].firstMatch)
+        position(1, earlier: true, later: false)
+        print("APPLE_MULTILINGUAL_EPUB_FIND_STEP_PASS fixed-touch")
+
+        if ProcessInfo.processInfo.environment["SEAREADER_TEST_FIND_HARDWARE_KEYS"] == "1" {
+            XCTAssertEqual(UIDevice.current.userInterfaceIdiom, .pad)
+            // Accept physical or simulator hardware events while checking the actual painted occurrence.
+            FileHandle.standardOutput.write(Data("APPLE_MULTILINGUAL_EPUB_FIND_STEP_KEY F3\n".utf8))
+            position(1, earlier: false, later: true, timeout: 30)
+            FileHandle.standardOutput.write(Data("APPLE_MULTILINGUAL_EPUB_FIND_STEP_KEY Shift-F3\n".utf8))
+            position(1, earlier: true, later: false, timeout: 30)
+            print("APPLE_MULTILINGUAL_EPUB_FIND_STEP_HID fixed-keyboard")
+        }
+
+        let find = app.buttons["Find"].firstMatch
+        if !find.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }
+        tap(find)
+        tap(input)
+        XCTAssertFalse(next.isHittable)
+        XCTAssertFalse(previous.isHittable)
+        let oldQuery = try XCTUnwrap(input.value as? String)
+        XCTAssertEqual(oldQuery, "HarborArchive")
+        input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: oldQuery.count) + "AbsentHarbor\n")
+        XCTAssertTrue(app.staticTexts["No matches"].firstMatch.waitForExistence(timeout: 12), app.debugDescription)
+        tap(app.buttons["Close"].firstMatch)
+        XCTAssertTrue(web.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(next.exists)
+        XCTAssertFalse(previous.exists)
+        print("APPLE_MULTILINGUAL_EPUB_FIND_STEP_CANCEL fixed-query")
+    }
+
     private func verifyFixedSelection(svg: Bool) throws {
         continueAfterFailure = false
         let app = XCUIApplication()

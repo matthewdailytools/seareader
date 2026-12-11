@@ -305,6 +305,7 @@ struct MobileReaderKeyActions {
     let find: () -> Void
     let escape: (() -> Void)?
     let turn: (Int) -> Void
+    var stepFind: ((Int) -> Void)? = nil
 
     func addingCommands(to inherited: [UIKeyCommand]?, action: Selector) -> [UIKeyCommand] {
         let findCommand = UIKeyCommand(input: "f", modifierFlags: .command, action: action)
@@ -323,6 +324,15 @@ struct MobileReaderKeyActions {
             close.wantsPriorityOverSystemBehavior = true
             commands.append(close)
         }
+        if stepFind != nil {
+            for (modifiers, title) in [(UIKeyModifierFlags(), String(localized: "下一处匹配")),
+                                       (.shift, String(localized: "上一处匹配"))] {
+                let step = UIKeyCommand(input: UIKeyCommand.f3, modifierFlags: modifiers, action: action)
+                step.discoverabilityTitle = title
+                step.wantsPriorityOverSystemBehavior = true
+                commands.append(step)
+            }
+        }
         return commands + (inherited ?? []).filter { inherited in
             !commands.contains { $0.input == inherited.input && $0.modifierFlags == inherited.modifierFlags }
         }
@@ -331,6 +341,11 @@ struct MobileReaderKeyActions {
     func perform(_ command: UIKeyCommand) {
         if command.input == "f", command.modifierFlags == .command {
             find()
+            return
+        }
+        if command.input == UIKeyCommand.f3 {
+            if command.modifierFlags.isEmpty { stepFind?(1) }
+            else if command.modifierFlags == .shift { stepFind?(-1) }
             return
         }
         guard command.modifierFlags.isEmpty else { return }

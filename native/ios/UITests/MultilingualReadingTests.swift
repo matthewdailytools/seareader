@@ -2267,6 +2267,70 @@ final class MultilingualReadingTests: XCTestCase {
         }
     }
 
+    func testReflowEPUBAdjacentSearchBatches() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO",
+                               "-readerEPUBDefaultLayout", "单页"]
+        app.launch()
+
+        func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(element.waitForExistence(timeout: 15), app.debugDescription, file: file, line: line)
+            element.tap()
+        }
+        func visible(_ marker: String, file: StaticString = #filePath, line: UInt = #line) {
+            let body = app.textViews.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker))
+            let hasText = NSPredicate { _, _ in
+                body.allElementsBoundByIndex.contains { !$0.frame.isEmpty && app.frame.intersects($0.frame) }
+            }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hasText, object: nil)], timeout: 18),
+                           .completed, app.debugDescription, file: file, line: line)
+        }
+        func openFind() {
+            let find = app.buttons["Find"].firstMatch
+            if !find.isHittable { tap(app.buttons["Reading Tools"].firstMatch) }
+            tap(find)
+        }
+
+        tap(app.buttons["Library"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "EPUB Find Step Ledger")).firstMatch)
+        visible("Find step opening anchor.")
+        let progress = app.buttons["Reading Progress"].firstMatch
+        let settled = NSPredicate { _, _ in
+            guard let label = progress.value as? String else { return false }
+            return label.contains(" of ") && !label.contains("paginating")
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 25),
+                       .completed, app.debugDescription)
+        openFind()
+        let input = app.textFields["Keyword or page number"].firstMatch
+        tap(input)
+        input.typeText("HarborStep\n")
+        tap(app.buttons["More Results"].firstMatch)
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Match 251")).firstMatch)
+        visible("Crossing marker B251")
+        print("APPLE_MULTILINGUAL_EPUB_FIND_STEP_BASELINE reflow selected-source")
+
+        let previous = app.buttons["Previous Match"].firstMatch
+        XCTAssertTrue(previous.waitForExistence(timeout: 8), "Previous Match is missing from the native reading controls")
+        tap(previous)
+        visible("Boundary marker A250")
+        tap(app.buttons["Next Match"].firstMatch)
+        visible("Crossing marker B251")
+        openFind()
+        let retained = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Match 251")).firstMatch
+        XCTAssertTrue(retained.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(retained.isHittable && retained.isSelected, app.debugDescription)
+        tap(app.buttons["Close"].firstMatch)
+        tap(app.buttons["Return"].firstMatch)
+        visible("Boundary marker A250")
+        tap(app.buttons["Return"].firstMatch)
+        visible("Crossing marker B251")
+        tap(app.buttons["Return"].firstMatch)
+        visible("Find step opening anchor.")
+        print("APPLE_MULTILINGUAL_EPUB_FIND_STEP_PASS reflow-batches")
+    }
+
     func testOriginalScriptSearch() throws {
         try checkReleaseReading(searchOnly: true)
     }

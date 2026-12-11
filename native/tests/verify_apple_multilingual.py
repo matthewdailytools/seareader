@@ -580,6 +580,26 @@ def fixed_epub_selection_fixtures(fixtures):
     return samples
 
 
+def epub_find_step_fixtures(fixtures):
+    from dataclasses import replace
+    from FormatFeed.fixtures import archive
+    from FormatFeed.multilingual_fixtures import SAMPLES, epub_entries, xhtml
+
+    _, fixed = fixed_epub_selection_fixtures(fixtures)
+    sample = replace(next(item for item in SAMPLES if item.name == "en"), title="EPUB Find Step Ledger")
+    entries = epub_entries(sample)
+    first, second = sample.headings
+    opening = f'<h1 id="opening">{first}</h1><p>Find step opening anchor.</p>'
+    items = "".join(f"<p>Boundary marker A{number:03}. HarborStep follows the channel.</p>" for number in range(1, 251))
+    entries["EPUB/chapter-1.xhtml"] = xhtml(first, opening + items, sample)
+    entries["EPUB/chapter-2.xhtml"] = xhtml(second, f'<h1 id="opening">{second}</h1>'
+        "<p>Crossing marker B251. HarborStep at the second dock.</p>"
+        "<p>Crossing marker B252. HarborStep by the final signal.</p>", sample)
+    reflow = fixtures / "epub-find-step.epub"
+    reflow.write_bytes(archive(list(entries.items()), first_stored=True))
+    return [fixed, reflow]
+
+
 def fixed_epub_geometry_fixture(work, ios, fixtures):
     from FormatFeed.fixtures import archive
 
@@ -906,7 +926,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
                  "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility", "fixed-epub-geometry-note",
-                 "fixed-epub-selection"):
+                 "fixed-epub-selection", "epub-find-step"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -929,7 +949,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                             ("fixed-svg-note", "testStandaloneSVGSelectionNoteAtOriginalText"),
                             ("fixed-svg-accessibility", "testStandaloneSVGAccessibility"),
                             ("fixed-epub-selection", "testFixedXHTMLSelectionCopyAndFind"),
-                            ("fixed-epub-selection", "testFixedSVGSelectionCopyAndFind")):
+                            ("fixed-epub-selection", "testFixedSVGSelectionCopyAndFind"),
+                            ("epub-find-step", "testFixedEPUBAdjacentSearchMatches")):
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/FixedPublicationSelectionNoteTests/{test}")
     command.append(f"-{'only' if mode == 'fixed-epub-geometry-note' else 'skip'}-testing:"
@@ -947,6 +968,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         "large-text": "testLargeTextReading",
         "large-txt-import": "testLargeTXTImportColdReopen",
         "search": "testOriginalScriptSearch",
+        "epub-find-step": "testReflowEPUBAdjacentSearchBatches",
         "reader-find-continuity": "testReaderFindRestoresSelectedRowAndBackAnchors",
         "progress-scrubber": "testProgressScrubber",
         "system-split": "testOriginalScriptSystemSplit",
@@ -1029,6 +1051,20 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
             book, = (book for book in books if book["id"] == digest)
             if (shelf / book["filename"]).read_bytes() != sample.read_bytes() or book.get("highlights"):
                 raise RuntimeError(f"{label} changed the fixed EPUB or persisted a temporary search highlight")
+        return
+    if mode == "epub-find-step":
+        expected = ["fixed-touch", "reflow-batches"]
+        completed = re.findall(r"^APPLE_MULTILINGUAL_EPUB_FIND_STEP_PASS (\S+)$", output, re.MULTILINE)
+        cancellations = re.findall(r"^APPLE_MULTILINGUAL_EPUB_FIND_STEP_CANCEL (\S+)$", output, re.MULTILINE)
+        if sorted(completed) != sorted(expected) or cancellations != ["fixed-query"]:
+            raise RuntimeError(f"{label} did not step through the required EPUB text occurrences")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        books = json.loads((shelf / "library.json").read_text())["books"]
+        for sample in samples:
+            digest = hashlib.sha256(sample.read_bytes()).hexdigest()
+            book, = (book for book in books if book["id"] == digest)
+            if (shelf / book["filename"]).read_bytes() != sample.read_bytes() or book.get("highlights"):
+                raise RuntimeError(f"{label} changed an EPUB original or persisted temporary search paint")
         return
     if mode in ("fixed-svg-note", "fixed-svg-accessibility"):
         marker = "PASS" if mode == "fixed-svg-note" else "AX"
@@ -1368,6 +1404,8 @@ def main():
                        help="Save and reopen a native fixed EPUB text selection and verify its original archive and link")
     modes.add_argument("--fixed-epub-selection-only", dest="mode", action="store_const", const="fixed-epub-selection",
                        help="Copy with source and verify individual XHTML and SVG search occurrences")
+    modes.add_argument("--epub-find-step-only", dest="mode", action="store_const", const="epub-find-step",
+                       help="Move to adjacent fixed and reflow EPUB matches from the native reader")
     modes.add_argument("--fixed-svg-note-only", dest="mode", action="store_const", const="fixed-svg-note",
                        help="Save and reopen a native standalone SVG spine selection and verify its authored link")
     modes.add_argument("--fixed-svg-accessibility-only", dest="mode", action="store_const", const="fixed-svg-accessibility",
@@ -1493,6 +1531,8 @@ def main():
             samples = [fixed_epub_geometry_fixture(work, ios, fixtures)]
         if args.mode == "fixed-epub-selection":
             samples = fixed_epub_selection_fixtures(fixtures)
+        if args.mode == "epub-find-step":
+            samples = epub_find_step_fixtures(fixtures)
         if args.mode in ("fixed-svg-note", "fixed-svg-accessibility"):
             samples = [fixed_svg_epub_fixture(fixtures)]
         if args.mode in ("rich-footnote", "fixed-epub-note"):

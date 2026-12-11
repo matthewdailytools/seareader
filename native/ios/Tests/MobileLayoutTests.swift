@@ -477,12 +477,14 @@ final class MobileLayoutTests: XCTestCase {
         let thumbnail = MobileReaderWebView(frame: .zero, configuration: WKWebViewConfiguration())
         var actions: [String] = []
         let handlers = MobileReaderKeyActions(find: { actions.append("find") }, escape: { actions.append("escape") },
-                                              turn: { actions.append("page \($0)") })
+                                              turn: { actions.append("page \($0)") },
+                                              stepFind: { actions.append("match \($0)") })
         text.readerKeyActions = handlers
         pdf.readerKeyActions = handlers
         web.readerKeyActions = handlers
         fixedPublication.readerKeyActions = handlers
         comic.readerKeyActions = handlers
+        let matchModifiers: [UIKeyModifierFlags] = [[], .shift]
         for responder in [text as UIView, pdf, web, fixedPublication, comic] {
             let find = try XCTUnwrap(responder.keyCommands?.first { $0.input == "f" && $0.modifierFlags == .command })
             let escape = try XCTUnwrap(responder.keyCommands?.first {
@@ -498,8 +500,16 @@ final class MobileLayoutTests: XCTestCase {
                 XCTAssertTrue(paging.wantsPriorityOverSystemBehavior)
                 XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(paging.action), to: responder, from: paging, for: nil))
             }
+            for modifiers in matchModifiers {
+                let match = try XCTUnwrap(responder.keyCommands?.first {
+                    $0.input == UIKeyCommand.f3 && $0.modifierFlags == modifiers
+                })
+                XCTAssertTrue(match.wantsPriorityOverSystemBehavior)
+                XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(match.action), to: responder, from: match, for: nil))
+            }
         }
-        XCTAssertEqual(actions, Array(repeating: ["find", "escape", "page -1", "page 1"], count: 5).flatMap { $0 })
+        XCTAssertEqual(actions, Array(repeating: ["find", "escape", "page -1", "page 1", "match 1", "match -1"],
+                                      count: 5).flatMap { $0 })
         let fixedAction = try XCTUnwrap(fixedPublication.keyCommands?.first?.action)
         XCTAssertFalse((thumbnail.keyCommands ?? []).contains { $0.action == fixedAction })
         let readerSelector = try XCTUnwrap(text.keyCommands?.first?.action)
@@ -1399,6 +1409,33 @@ final class MobileLayoutTests: XCTestCase {
         XCTAssertTrue(hits.allSatisfy { $0.index == 0 && !$0.isOCR })
         XCTAssertEqual(hits.compactMap { $0.anchor?.offset }, (0..<limit + 5).map { $0 * 2 })
         XCTAssertEqual(Set(hits.map(\.id)).count, hits.count)
+    }
+
+    func testAdjacentTextSearchSkipsOCRWithoutRemovingRows() throws {
+        let chapters = ["Exact needle", "Image sheet", "Another needle", "Image sheet"].enumerated().map { index, text in
+            ReaderChapter(id: "sheet-\(index)", title: "", text: text)
+        }
+        let document = ReaderDocument(url: URL(fileURLWithPath: "/search.epub"), format: .epub,
+                                      title: "Test", author: "", chapters: chapters)
+        let pages = MobilePages(document)
+        let ocr = [1: "first needle scan", 3: "second needle scan"]
+        let batch = pages.searchBatch("needle", in: document, recognizedPages: ocr, start: nil)
+        XCTAssertEqual(batch.hits.map(\.isOCR), [false, true, false, true])
+        XCTAssertEqual(batch.adjacentTextHit(from: 0, direction: 1), 2)
+        XCTAssertEqual(batch.adjacentTextHit(from: 2, direction: -1), 0)
+        XCTAssertNil(batch.adjacentTextHit(from: 2, direction: 1))
+        XCTAssertNil(batch.adjacentTextHit(from: 0, direction: -1))
+
+        let first = pages.searchBatch("needle", in: document, recognizedPages: ocr, start: nil, limit: 1)
+        let scanned = pages.searchBatch("needle", in: document, recognizedPages: ocr,
+                                        start: try XCTUnwrap(first.next), limit: 1)
+        let following = pages.searchBatch("needle", in: document, recognizedPages: ocr, start: try XCTUnwrap(scanned.next))
+        XCTAssertEqual(scanned.hits.map(\.isOCR), [true])
+        XCTAssertNil(scanned.adjacentTextHit(from: nil, direction: 1))
+        XCTAssertNil(scanned.adjacentTextHit(from: nil, direction: -1))
+        XCTAssertEqual(following.adjacentTextHit(from: nil, direction: 1), 0)
+        XCTAssertEqual(following.adjacentTextHit(from: nil, direction: -1), 0)
+        XCTAssertEqual(following.hits.first?.anchor?.chapter, 2)
     }
 
     func testEPUBPrintedPagesKeepRepeatedLabelsAtDistinctDestinations() throws {
