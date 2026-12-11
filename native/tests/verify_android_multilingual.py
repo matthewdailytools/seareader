@@ -2201,7 +2201,7 @@ def main():
     modes.add_argument("--cloud-account-switch-only", action="store_true",
                        help="Verify account-owned originals, progress and bookmarks across a native Android account switch")
     modes.add_argument("--cloud-offline-sign-out-only", action="store_true",
-                       help="Verify Android removes device credentials before attempting online sign-out")
+                       help="Verify Android recovers the saved cloud session and clears credentials before remote sign-out")
     modes.add_argument("--fixed-svg-viewport-only", action="store_true",
                        help="Verify standalone fixed EPUB SVG viewport, annotation geometry and authored links")
     modes.add_argument("--fixed-svg-selection-note-only", action="store_true",

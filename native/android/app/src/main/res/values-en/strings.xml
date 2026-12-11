@@ -473,6 +473,7 @@
     <string name="cloud_session_ended">This device session ended. Sign in again.</string>
     <string name="cloud_service_unavailable">The cloud service is temporarily unavailable.</string>
     <string name="cloud_storage_failed">The device session could not be read or saved.</string>
+    <string name="cloud_sync_storage_failed">Could not read local sync data. Check your library and device storage, then retry.</string>
     <string name="cloud_operation_failed">The operation could not finish. Check your connection and try again.</string>
     <string name="cloud_sync_scope">Sync book details, reading positions, and bookmarks for TXT, EPUB, and PDF. Upload originals individually.</string>
     <string name="cloud_sync_now">Sync now</string>

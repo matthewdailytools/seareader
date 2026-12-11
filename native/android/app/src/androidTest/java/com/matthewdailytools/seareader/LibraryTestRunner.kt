@@ -284,7 +284,7 @@ class LibraryTestRunner : Instrumentation() {
                         verifyCloudAccountSwitch(targetContext, ::restoreLegacyCloudColumns),
                         verifyCloudBookmarkConflicts(targetContext, ::exerciseBookmarkReviewPanel)
                     ).joinToString("\n")
-                    "cloud-offline-sign-out" -> verifyCloudOfflineSignOut()
+                    "cloud-offline-sign-out" -> listOf(verifyCloudAccountRecovery(), verifyCloudOfflineSignOut()).joinToString("\n")
                     "series-overview-viewport" -> verifySeriesOverviewViewport()
                     "shelf-batch-actions" -> verifyShelfBatchActions()
                     "catalog-refresh-position" -> verifyCatalogRefreshPosition(checkNotNull(catalogRefreshFixture))
@@ -1435,6 +1435,70 @@ class LibraryTestRunner : Instrumentation() {
             runOnMainSync { panel.close(); activity.finish() }
             waitForIdleSync()
         }
+    }
+
+    private fun verifyCloudAccountRecovery(): String {
+        val name = "cloud-recovery-${UUID.randomUUID()}"
+        val directory = File(targetContext.cacheDir, name).apply { check(mkdir()) }
+        val storage = object : ContextWrapper(targetContext) {
+            override fun getNoBackupFilesDir(): File = directory
+        }
+        val saved = CloudSession(CloudIdentity("recovery-account", "recovery-device", "recovery@example.test", null),
+            "b".repeat(64), System.currentTimeMillis() + 120_000)
+        val credentials = CloudSessionStore(storage)
+        val encrypted = File(directory, "seareader-cloud-session-v1")
+        val journal = File(directory, "cloud-sync-${sha256OfCloudString(saved.identity.accountId)}.json")
+        val damaged = """{"local":{},"pending":"not a list"}"""
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        val api = CloudApiClient(connect = { url ->
+            requests.incrementAndGet()
+            error("Unexpected request while restoring a saved session: ${url.path}")
+        })
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            credentials.save(saved)
+            val originalCredential = encrypted.readBytes()
+            journal.writeText(damaged)
+            Library(storage, name, File(directory, "books")).use { library ->
+                val panel = CloudAccountPanel(activity, library, api, storage) {}
+                try {
+                    val failure = activity.getString(R.string.cloud_sync_storage_failed)
+                    val signIn = activity.getString(R.string.cloud_sign_in)
+                    val syncNow = activity.getString(R.string.cloud_sync_now)
+                    runOnMainSync(panel::show)
+                    waitForAccessibilityNode(failure) { it.isVisibleToUser }
+                    check(uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(saved.identity.email).orEmpty().isEmpty())
+                    check(uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(syncNow).orEmpty().isEmpty())
+                    clickAccessibilityNode(signIn)
+                    waitForAccessibilityNode(failure) { it.isVisibleToUser }
+                    check(journal.readText() == damaged)
+                    check(encrypted.readBytes().contentEquals(originalCredential))
+
+                    journal.writeText("""{"local":{},"pending":[]}""")
+                    clickAccessibilityNode(signIn)
+                    waitForAccessibilityNode(saved.identity.email) { it.isVisibleToUser }
+                    waitForAccessibilityNode(syncNow) { it.isVisibleToUser && it.isEnabled }
+                    check(credentials.load()?.token == saved.token && requests.get() == 0)
+
+                    journal.writeText(damaged)
+                    clickAccessibilityNode(syncNow)
+                    waitForAccessibilityNode(failure) { it.isVisibleToUser }
+                    waitForAccessibilityNode(syncNow) { it.isVisibleToUser && it.isEnabled }
+                    check(journal.readText() == damaged && encrypted.readBytes().contentEquals(originalCredential))
+                    check(requests.get() == 0)
+                } finally {
+                    runOnMainSync(panel::close)
+                }
+            }
+        } finally {
+            credentials.clear(saved)
+            storage.deleteDatabase(name)
+            directory.deleteRecursively()
+            runOnMainSync(activity::finish)
+            waitForIdleSync()
+        }
+        return "ANDROID CLOUD STORAGE RECOVERY PASS preserved journal and credentials; restored the same device without reopening WorkOS"
     }
 
     private fun verifyCloudOfflineSignOut(): String {

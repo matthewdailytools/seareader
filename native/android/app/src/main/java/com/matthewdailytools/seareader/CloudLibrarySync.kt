@@ -3,9 +3,11 @@ package com.matthewdailytools.seareader
 import android.content.Context
 import android.util.AtomicFile
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.UUID
 
@@ -35,6 +37,8 @@ internal data class CloudSyncResult(
     val conflicts: List<CloudProgressConflict>, val originals: List<CloudOriginal>,
     val bookmarkReviews: List<CloudBookmarkReview> = emptyList(), val bookmarkReviewChanged: Boolean = false,
 )
+
+internal class CloudSyncStorageFailure(cause: Exception) : IOException(cause)
 
 internal class CloudLibrarySync(context: Context, private val library: Library, private val api: CloudApiClient) {
     private val records = context.noBackupFilesDir
@@ -543,23 +547,33 @@ internal class CloudLibrarySync(context: Context, private val library: Library, 
     }
 
     private fun load(path: AtomicFile): Journal {
-        val value = try {
-            path.openRead().bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
-        } catch (_: FileNotFoundException) {
-            return Journal()
+        val input = try {
+            path.openRead()
+        } catch (error: FileNotFoundException) {
+            if (!path.baseFile.exists()) return Journal()
+            throw CloudSyncStorageFailure(error)
+        } catch (error: IOException) {
+            throw CloudSyncStorageFailure(error)
         }
-        val prior = value.getJSONObject("local")
-        val reviews = value.optJSONObject("bookmarkReviews") ?: JSONObject()
-        val tombstones = value.optJSONObject("bookmarkTombstones") ?: JSONObject()
-        val choices = value.optJSONArray("bookmarkChoices") ?: JSONArray()
-        return Journal(prior.keys().asSequence().associateWith(prior::getJSONObject),
-            value.optJSONObject("remote")?.let(Remote::from), value.rows("pending").toMutableList(),
-            reviews.keys().asSequence().mapNotNull { id -> reviews.optJSONObject(id)?.let(BookmarkRef::parse)?.let { id to it } }
-                .toMap(linkedMapOf()),
-            tombstones.keys().asSequence().associateWithTo(linkedMapOf()) { id ->
-                tombstones.optJSONObject(id)?.let(BookmarkRef::parse)
-            },
-            (0 until choices.length()).mapTo(mutableSetOf(), choices::getString))
+        try {
+            val value = input.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+            val prior = value.getJSONObject("local")
+            val reviews = value.optJSONObject("bookmarkReviews") ?: JSONObject()
+            val tombstones = value.optJSONObject("bookmarkTombstones") ?: JSONObject()
+            val choices = value.optJSONArray("bookmarkChoices") ?: JSONArray()
+            return Journal(prior.keys().asSequence().associateWith(prior::getJSONObject),
+                value.optJSONObject("remote")?.let(Remote::from), value.rows("pending").toMutableList(),
+                reviews.keys().asSequence().mapNotNull { id -> reviews.optJSONObject(id)?.let(BookmarkRef::parse)?.let { id to it } }
+                    .toMap(linkedMapOf()),
+                tombstones.keys().asSequence().associateWithTo(linkedMapOf()) { id ->
+                    tombstones.optJSONObject(id)?.let(BookmarkRef::parse)
+                },
+                (0 until choices.length()).mapTo(mutableSetOf(), choices::getString))
+        } catch (error: JSONException) {
+            throw CloudSyncStorageFailure(error)
+        } catch (error: IOException) {
+            throw CloudSyncStorageFailure(error)
+        }
     }
 
     private fun save(path: AtomicFile, journal: Journal) {

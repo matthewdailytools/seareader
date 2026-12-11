@@ -62,15 +62,7 @@ internal class CloudAccountPanel(
         dialog = current
         current.setOnDismissListener { if (dialog === current) dismissPanel() }
         current.show()
-        runTask({
-            val saved = sessionStore.load()
-            saved to cachedBookmarkReviews(saved)
-        }) { (saved, reviews) ->
-            session = saved
-            bookmarkReviews = reviews
-            status = 0
-            render()
-        }
+        runTask(::loadAccount, accepted = ::showAccount)
     }
 
     fun resume() {
@@ -103,6 +95,13 @@ internal class CloudAccountPanel(
     }
 
     private fun startWorkOs() {
+        status = R.string.cloud_loading
+        runTask(::loadAccount) { account ->
+            if (account.first != null) showAccount(account) else startBrowserAuthorization()
+        }
+    }
+
+    private fun startBrowserAuthorization() {
         status = R.string.cloud_opening_browser
         val language = activity.resources.configuration.locales[0].language
         val locale = when (language) {
@@ -169,19 +168,24 @@ internal class CloudAccountPanel(
                         runCatching { api.signOut(returned) }
                         throw failure
                     }
-                    returned to cachedBookmarkReviews(returned)
-                }) { (saved, reviews) ->
-                    session = saved
-                    bookmarkReviews = reviews
-                    status = 0
-                    render()
-                }
+                    returned to sync.savedBookmarkReviews(returned)
+                }, accepted = ::showAccount)
             }
         }
     }
 
-    private fun cachedBookmarkReviews(current: CloudSession?): List<CloudBookmarkReview> =
-        current?.let { runCatching { sync.savedBookmarkReviews(it) }.getOrDefault(emptyList()) }.orEmpty()
+    private fun loadAccount(): Pair<CloudSession?, List<CloudBookmarkReview>> {
+        val saved = sessionStore.load()
+        return saved to saved?.let(sync::savedBookmarkReviews).orEmpty()
+    }
+
+    private fun showAccount(account: Pair<CloudSession?, List<CloudBookmarkReview>>) {
+        val (saved, reviews) = account
+        session = saved
+        bookmarkReviews = reviews
+        status = 0
+        render()
+    }
 
     private fun syncNow(current: CloudSession, conflict: CloudProgressConflict? = null, useCandidate: Boolean = false,
                         bookmark: CloudBookmarkResolution? = null) {
@@ -318,12 +322,17 @@ internal class CloudAccountPanel(
                 return@execute
             }
             updatePanel {
-                session = retained
+                session = null
                 automation = null
                 bookmarkReviews = emptyList()
                 busy = false
-                status = if (retained == null) R.string.cloud_signed_out else 0
-                render()
+                if (retained == null) {
+                    status = R.string.cloud_signed_out
+                    render()
+                } else {
+                    status = R.string.cloud_loading
+                    runTask(::loadAccount, accepted = ::showAccount)
+                }
             }
             if (retained != null) return@execute
             val revoked = try {
@@ -430,6 +439,7 @@ internal class CloudAccountPanel(
                 R.string.cloud_session_ended
             }
             failure?.code == "session_storage_unavailable" -> R.string.cloud_storage_failed
+            error is CloudSyncStorageFailure -> R.string.cloud_sync_storage_failed
             failure?.code == "file_too_large" -> R.string.cloud_original_too_large
             failure?.status == 503 -> R.string.cloud_service_unavailable
             else -> R.string.cloud_operation_failed

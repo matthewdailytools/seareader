@@ -4949,3 +4949,9 @@ Windows Server 2025 私有桌面实测 Release 便携包 SHA-256 `12f965360f2af4
 旧候选 `6cd4d1fa…` 的原生书源页收到 HTTP 200 的 Big5 RSS，目录名、书名和下载按钮出现乱码。修订版先用 XML 文件的 BOM，其次使用 HTTP 声明中可识别的字符集，其余交给解析器自动识别。带引号的 Big5 声明可用于没有 XML 编码声明的目录。[XML 编码优先级](https://www.rfc-editor.org/rfc/rfc7303.html#section-3.2)
 
 Android 15 Pixel 6 的 Release APK `518940f98328da7c30974e4506362ae21aa643780ae13e887d582e8ae3e350dc` 在原生界面通过 **4／4**。Big5 目录、书名及下载按钮正确显示，实际下载 Big5 TXT 后预览、正式入库、移除队列副本并冷启动重开。库内原件 SHA-256 为 `ff7e8aa5a2ef66c72d9129fd1e2fe3f2118fc8e753f8007a2f75fa8dc7ea61aa`。另通过 UTF-8 BOM 与 Big5 HTTP 声明冲突、普通 OPDS 及不可识别的 HTTP 字符集回退至 XML 声明三项对照。Release lint 通过，临时服务、构建、样书和模拟器已清理。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --catalog-download-formats-only`。
+
+<a id="android-workos-local-sync-recovery"></a>
+
+### Android WorkOS 会话与本机同步记录恢复（2026-12-11）
+
+旧版原生账户窗口在本机同步记录损坏时未给出存储错误。Android 15 Pixel 6 实际安装修订 Release APK `09fae477d666cca3ebde58c900fa652c308d059b0c5fcdceb0eaae9c2c174d45`，使用模拟传输和真实 Android Keystore。冷打开面板时显示本机存储错误，恢复记录可读后再次点登录，恢复同一设备并显示同步入口。已登录时同步记录再次损坏，界面显示相同错误并允许重试。整个恢复过程的损坏记录和加密凭据均保留原字节，没有发出新的 WorkOS 请求。离线退出也通过，先清除凭据再请求服务器撤销。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-offline-sign-out-only`，临时构建和模拟器已清理。

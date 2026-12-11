@@ -469,6 +469,7 @@
     <string name="cloud_session_ended">この端末のセッションが終了しました。もう一度サインインしてください。</string>
     <string name="cloud_service_unavailable">クラウドサービスは一時的に利用できません。</string>
     <string name="cloud_storage_failed">端末のセッションを読み込み、または保存できませんでした。</string>
+    <string name="cloud_sync_storage_failed">端末の同期データを読み込めませんでした。ライブラリとストレージを確認してから再試行してください。</string>
     <string name="cloud_operation_failed">処理を完了できませんでした。接続を確認して再試行してください。</string>
     <string name="cloud_sync_scope">TXT・EPUB・PDF の書誌情報、読書位置、しおりを同期します。原本は個別にアップロードできます。</string>
     <string name="cloud_sync_now">今すぐ同期</string>
