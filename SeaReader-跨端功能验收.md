@@ -49,7 +49,7 @@ macOS 列对应 2026-12-03 本机安装的 0.1.5（10）。[本轮续读和阅�
 | macOS 26.4.1 Apple Silicon 本机窗口 | 12／12。经系统入口导入，核对原件哈希、正文、正反翻页、第二章及末段。移除导入副本后，从原生书库冷重开恢复末页。 | `fe0035a0` 同源码 arm64 Release。[最新 macOS 回归](#macos-checked-local-original-multilingual) · [此前 Universal 打包实测](#macos-final-package-multilingual) |
 | iOS 26.4 iPhone 16 Pro 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、入库哈希、章节跳转、末段和冷启动续读。 | 当前候选同生产源码的 Release 构建 `103e54f4…`。[当前 26.4 回归](#iphone-current-glossary-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
 | iPadOS 26.4 iPad Pro 11 英寸 M4 原生 Release 模拟器 | 12／12。逐本核对系统文件交接、双页阅读、章节跳转、末段及冷启动续读。 | 与 iPhone 安装同一 Release 可执行文件 `103e54f4…`。[当前 26.4 回归](#ipad-current-glossary-multilingual) · [18.1 实测](#apple-18-1-current-full-regression) |
-| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过横排、竖排 EPUB 选字释义及四种版式的选字查找。当前 AAB 在 16 KB 环境通过十二份样书的系统导入与冷启动续读。此前 APK 在平板通过系统分屏 4／4。 | [选字验收](#android-selected-glossary-release) · [16 KB AAB 验收](#android-glossary-aab-16k) · [平板系统分屏](#android-fixed-translation-tablet-system-split) |
+| Android 15 Pixel 6／Pixel Tablet 原生 Release 模拟器 | 当前 APK 在 Pixel 6 通过横排、竖排 EPUB 选字释义及四种版式的选字查找。当前 AAB 在 16 KB 环境通过十二份样书的系统导入与冷启动续读。当前 APK 在平板通过系统分屏 4／4。 | [选字验收](#android-selected-glossary-release) · [16 KB AAB 验收](#android-glossary-aab-16k) · [当前 APK 平板系统分屏](#android-glossary-tablet-system-split) |
 | Android 8.0 Pixel 2 原生 Release 模拟器 | 修订 APK 冷启动续读 12／12。 | APK `b76903bb…`。[修订候选详情](#android-vertical-accessibility-candidate) |
 | Android 14 Pixel Tablet 原生 Release 模拟器 | 多语言回归 APK 通过 12／12 和 RTL 固定版旋转专项。此前候选通过冷启动续读 12／12、系统分屏原文回读 4／4、直接添加笔记 3／3。 | [多语言 APK 复验](#android-current-candidate-multilingual-20261211) · [冷启动复验](#android-vertical-accessibility-candidate) |
 
@@ -5162,3 +5162,10 @@ Pixel 6、Android 15（API 35）arm64 模拟器安装 Release APK `eee8e6bebac26
 iPad Pro 11 英寸 M4、iPadOS 26.4 隔离模拟器安装与 iPhone 相同的 Release 可执行文件 `103e54f43be69565056aa7a2688ce422c7b36f179d4db3d7b3734fc570c74222`。从系统文件入口导入 **12／12**，逐本匹配原件 SHA-256。双页阅读中逐本验证原文、第二章跳转及末页冷启动续读。繁体 Big5 TXT 和阿拉伯文 RTL TXT 恢复第 9–10／10 页，日文竖排 EPUB 和阿拉伯文 RTL EPUB 恢复第 7–8／8 页，日文同时恢复原书页标 23。
 
 标准和最大辅助字号下三套书库外观均通过。日语界面的 TXT 薄荷绿、EPUB 下划线通过触屏选字、保存、重开、删除和再次重开。使用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4` 串行运行两台设备，整轮退出码为 0。
+
+
+<a id="android-glossary-tablet-system-split"></a>
+
+### Android 当前 APK 的平板系统分屏复验（2026-12-12）
+
+Android 15 Pixel Tablet 隔离模拟器安装当前 Release APK `eee8e6bebac264933deca36b9541c077df0156557cd4ff6e878112353c83f2a9`。繁体 Big5 TXT、日文竖排 EPUB、阿拉伯文 RTL TXT 和 EPUB 各与系统「设置」完成一次分屏往返。每份实际窗口宽度均为 2560 → 1270 → 2560 px，恢复全屏后核对第二章原文锚点，**4／4** 通过。系统最近任务部分节点未及时返回，验收入口用现有几何回退继续，四次均实际拖动系统分隔条退出。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device tablet35 --system-split-only --apk release/android/eee8e6bebac2-deb3d89471be/SeaReader-Android-unsigned.apk`，退出码为 0。
