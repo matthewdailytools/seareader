@@ -13,12 +13,11 @@ internal sealed record FixedEpubCapture(BitmapSource Bitmap, PdfTextPage? Text, 
 internal sealed record FixedEpubNavigation(IReadOnlyList<FixedEpubLink> Links, IReadOnlyDictionary<string, Rect> Anchors);
 internal sealed record FixedEpubLink(string Href, string Title, IReadOnlyList<Rect> Bounds, bool IsFootnote);
 
-internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
+internal sealed class FixedEpubRenderer(string profileDirectory, nint ownerHandle) : IDisposable
 {
     private const int MaximumOutputDimension = 4096;
     private const int MaximumCaptureDimension = 8192;
     private const double MinimumRasterScale = .5;
-    private static readonly nint HwndMessage = new(-3);
     private static readonly string VisibleTextRequest = GeometryRequest("true, false");
     private static readonly string VisiblePageRequest = GeometryRequest("true, true");
     private static readonly string VisibleNavigationRequest = GeometryRequest("false, true");
@@ -663,9 +662,8 @@ internal sealed class FixedEpubRenderer(string profileDirectory) : IDisposable
             var options = environment.CreateCoreWebView2ControllerOptions();
             options.ProfileName = "SeaReaderFixedEpub";
             options.IsInPrivateModeEnabled = true;
-            // Fixed sheets are captured offscreen. WebView2 supports HWND_MESSAGE
-            // as the parent for a controller that never takes window input.
-            controller = await environment.CreateCoreWebView2ControllerAsync(HwndMessage, options);
+            // Compose offscreen against the reader window and hand only the bitmap to WPF.
+            controller = await environment.CreateCoreWebView2CompositionControllerAsync(ownerHandle, options);
             if (disposed) return;
             controller.ShouldDetectMonitorScaleChanges = false;
             controller.BoundsMode = CoreWebView2BoundsMode.UseRasterizationScale;

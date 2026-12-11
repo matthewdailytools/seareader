@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -426,7 +427,8 @@ public partial class MainWindow : Window
                 startChapter = epubFile.GetChapterForPosition(position);
                 if (epubFile is EpubDocument { FixedLayout: { } fixedLayout } fixedPublication)
                     pdfFile = new FixedEpubPageBook(fixedPublication, fixedLayout,
-                        fixedEpubRenderer ??= new FixedEpubRenderer(Path.Combine(store.DataDirectory, "fixed-epub-renderer")));
+                        fixedEpubRenderer ??= new FixedEpubRenderer(Path.Combine(store.DataDirectory, "fixed-epub-renderer"),
+                            new WindowInteropHelper(this).EnsureHandle()));
                 else if (epubFile is EpubDocument legacyEpub && saved == null && position is not null && IsLegacyEpubPosition(position))
                 {
                     var restored = await legacyEpub.ReadChapterWithLegacyPositionAsync(startChapter, position, token);
