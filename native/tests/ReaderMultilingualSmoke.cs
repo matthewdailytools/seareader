@@ -388,7 +388,13 @@ internal static partial class ReaderStartupSpreadSmoke
                 System.Reflection.BindingFlags.NonPublic;
             var source = Path.Combine(directory, "android-fixed-epub-highlight.epub");
             var exchangePath = Path.Combine(directory, "from-android-fixed-epub-highlight.json");
-            using var fixture = JsonDocument.Parse(File.ReadAllBytes(exchangePath));
+            var exchangeBytes = File.ReadAllBytes(exchangePath);
+            var exchangeDigest = Convert.ToHexStringLower(SHA256.HashData(exchangeBytes));
+            Require(exchangeDigest == "32e2e2bd953688cf6f94a2deb303f96a8df1dce37baba43a752b527ae4363986" &&
+                Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(source))) ==
+                    "203b04985367aee8aa6f82d90d6cbf4bdbb8fd360cbeed6fc18b1f6b6f7c025b",
+                "Both inputs match the exact Android system Files export and original EPUB bytes.");
+            using var fixture = JsonDocument.Parse(exchangeBytes);
             var expected = fixture.RootElement.GetProperty("annotations").EnumerateArray()
                 .Single(row => row.GetProperty("quotation").GetString() == quotation);
             var rawPosition = expected.GetProperty("position").GetString()!;
@@ -435,7 +441,7 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(await store.OpenAsync(book.Id)))) == book.Id,
                 "Rendering and exchanging the annotation preserves all original EPUB bytes.");
             Console.WriteLine($"ANDROID FIXED EPUB WINDOWS PASS original={book.Id} regions={regions.Length} position={rawPosition} " +
-                $"input={Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(exchangePath)))} " +
+                $"input={exchangeDigest} " +
                 $"returned={Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(output)))}");
 
             async Task OpenAndCheck(bool reopen)
@@ -462,6 +468,8 @@ internal static partial class ReaderStartupSpreadSmoke
                     Require(opened && fixedBook?.GetType().Name == "FixedEpubPageBook",
                         $"The packaged WPF reader {(reopen ? "reopens" : "opens")} the original on the fixed EPUB surface.");
                     await Wait(() => Rendered(0), "The original first fixed sheet is drawn.", 30);
+                    CheckAuthoredPixel(Read<BitmapSource>(reader, "CurrentPdfImage"), 122d / 640, 380d / 900,
+                        (0xa3, 0x37, 0x54), "The first fixed sheet paints the authored burgundy rectangle.");
                     var notesButton = Named<Button>(reader, "NotesButton");
                     Call(reader, "OnPanelButton", notesButton, new RoutedEventArgs(Button.ClickEvent, notesButton));
                     var list = Named<ListBox>(reader, "NotesList");
@@ -476,6 +484,8 @@ internal static partial class ReaderStartupSpreadSmoke
                             Call(layer, "FindSavedMarkAt", RegionCenter(layer, region)) is AnnotationEntry hit && hit.Id == annotation.Id),
                         "Go to original activates sheet 2 and the mark is present at each saved rectangle.", 30);
                     await Wait(() => CoversOriginalText(layer), "The imported rectangle intersects the authored BeaconMark glyph bounds.");
+                    CheckAuthoredPixel(Read<BitmapSource>(reader, "CurrentPdfImage"), 480d / 640, 561d / 900,
+                        (0x36, 0x5d, 0xa9), "The second fixed sheet paints the authored blue rectangle with book scripts blocked.");
                     await reader.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     CheckMintPixels(layer, regions);
                     var back = Named<Button>(reader, "ReaderJumpBackButton");
@@ -500,6 +510,18 @@ internal static partial class ReaderStartupSpreadSmoke
 
             static Point RegionCenter(PdfSelectionLayer layer, Rect region) =>
                 new((region.X + region.Width / 2) * layer.ActualWidth, (region.Y + region.Height / 2) * layer.ActualHeight);
+
+            static void CheckAuthoredPixel(BitmapSource image, double x, double y, (int R, int G, int B) expected,
+                string assertion)
+            {
+                var converted = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+                var pixel = new byte[4];
+                converted.CopyPixels(new Int32Rect((int)(x * image.PixelWidth), (int)(y * image.PixelHeight), 1, 1),
+                    pixel, 4, 0);
+                Require(Math.Abs(pixel[2] - expected.R) <= 4 && Math.Abs(pixel[1] - expected.G) <= 4 &&
+                    Math.Abs(pixel[0] - expected.B) <= 4 && pixel[3] == 255,
+                    $"{assertion} Observed BGRA [{string.Join(",", pixel)}].");
+            }
 
             static void CheckMintPixels(PdfSelectionLayer layer, IReadOnlyList<Rect> regions)
             {
