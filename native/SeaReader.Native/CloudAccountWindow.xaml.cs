@@ -192,6 +192,17 @@ public partial class CloudAccountWindow : Window
 
     private async void OnKeepProgress(object sender, RoutedEventArgs args) => await ResolveAsync(keepCurrent: true);
 
+    private async void OnKeepCloudBookmark(object sender, RoutedEventArgs args) => await ResolveBookmarkAsync(keepCloud: true);
+
+    private async void OnKeepLocalBookmark(object sender, RoutedEventArgs args) => await ResolveBookmarkAsync(keepCloud: false);
+
+    private async Task ResolveBookmarkAsync(bool keepCloud)
+    {
+        if (session is not { } account || BookmarkReviews.SelectedItem is not BookmarkReviewItem { Value: var review } ||
+            !(keepCloud ? review.CanKeepCloud : review.CanKeepLocal)) return;
+        await RunAsync(token => SyncAsync(account, token, bookmarkChoice: new(review, keepCloud)));
+    }
+
     private async Task ResolveAsync(bool keepCurrent)
     {
         if (session is not { } account || snapshot is null || Conflicts.SelectedItem is not ConflictItem { Value: var candidate }) return;
@@ -202,22 +213,36 @@ public partial class CloudAccountWindow : Window
         await RunAsync(token => SyncAsync(account, token, update));
     }
 
-    private async Task SyncAsync(CloudSession account, CancellationToken token, CloudOperation? update = null)
+    private async Task SyncAsync(CloudSession account, CancellationToken token, CloudOperation? update = null,
+        CloudBookmarkChoice? bookmarkChoice = null)
     {
-        var result = await sync.SyncAsync(account, token, update);
+        var result = await sync.SyncAsync(account, token, update, bookmarkChoice);
         if (result.Received > 0) LibraryChanged = true;
         ShowSnapshot(result.Snapshot);
+        ShowBookmarkReviews(result.BookmarkReviews);
         await LoadDevicesAsync(account, token);
-        StatusLabel.Text = result.Pending > 0 || result.Rejected > 0
-            ? Label("有变更尚未完成，可再次同步查看。")
+        StatusLabel.Text = result.BookmarkReviewChanged ? Label("书签已更新，请重新确认。")
+            : result.BookmarkReviews.Length > 0 ? Label("部分书签需要确认。")
+            : result.Pending > 0 || result.Rejected > 0 ? Label("有变更尚未完成，可再次同步查看。")
             : InterfaceLanguage.Format("已提交 {0} 项，已接收 {1} 项。", result.Sent, result.Received);
     }
 
     private async Task LoadAccountAsync(CloudSession account, CancellationToken token)
     {
-        ShowSnapshot(await client.SnapshotAsync(account, token));
+        var current = await client.SnapshotAsync(account, token);
+        ShowSnapshot(current);
+        ShowBookmarkReviews(await sync.LoadBookmarkReviewsAsync(account, current, token));
         await LoadDevicesAsync(account, token);
         StatusLabel.Text = "";
+    }
+
+    private void ShowBookmarkReviews(CloudBookmarkReview[] reviews)
+    {
+        var selected = (BookmarkReviews.SelectedItem as BookmarkReviewItem)?.Value.Id;
+        var rows = reviews.Select(review => new BookmarkReviewItem(review, review.BookTitle + "  ·  " +
+            FormatBookmarkLocation(review.Local?.Anchor ?? review.Cloud?.Anchor))).ToArray();
+        BookmarkReviews.ItemsSource = rows;
+        BookmarkReviews.SelectedItem = rows.FirstOrDefault(row => row.Value.Id == selected) ?? rows.FirstOrDefault();
     }
 
     private void ShowSnapshot(CloudSnapshot current)
@@ -282,7 +307,7 @@ public partial class CloudAccountWindow : Window
         credentials.Clear();
         session = null;
         snapshot = null;
-        Books.ItemsSource = Conflicts.ItemsSource = Devices.ItemsSource = null;
+        Books.ItemsSource = Conflicts.ItemsSource = BookmarkReviews.ItemsSource = Devices.ItemsSource = null;
         StatusLabel.Text = "";
     }
 
@@ -300,12 +325,33 @@ public partial class CloudAccountWindow : Window
         SignIn.Visibility = active || signingIn ? Visibility.Collapsed : Visibility.Visible;
         Stop.Visibility = signingIn && !ready ? Visibility.Visible : Visibility.Collapsed;
         ConflictSection.Visibility = snapshot?.Conflicts.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BookmarkReviewSection.Visibility = BookmarkReviews.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SignIn.IsEnabled = Sync.IsEnabled = SignOut.IsEnabled = ready;
         RemoveDevice.IsEnabled = ready && Devices.SelectedItem is DeviceItem { Value.IsCurrent: false };
         Upload.IsEnabled = ready && Books.SelectedItem is BookItem;
         Download.IsEnabled = ready && Books.SelectedItem is BookItem { Value.HasOriginal: true };
         ChooseProgress.IsEnabled = KeepProgress.IsEnabled = ready && Conflicts.SelectedItem is ConflictItem;
+        var review = (BookmarkReviews.SelectedItem as BookmarkReviewItem)?.Value;
+        ReviewedLocalBookmark.Text = review is null ? "" : Label("本机书签") + "  ·  " +
+            BookmarkLabel(review.Local?.Label, Label("已删除"));
+        ReviewedCloudBookmark.Text = review is null ? "" : Label("云端书签") + "  ·  " +
+            BookmarkLabel(review.Cloud?.Label, Label(review.CloudWasDeleted ? "已删除" : "云端没有此书签"));
+        KeepCloudBookmark.Content = Label(review?.CloudWasDeleted == true ? "接受云端删除" : "保留云端书签");
+        KeepLocalBookmark.Content = Label(review?.Local is null ? "删除云端书签" : review.Cloud is null ? "上传本机书签" : "保留本机书签");
+        KeepCloudBookmark.Visibility = review?.CanKeepCloud == true ? Visibility.Visible : Visibility.Collapsed;
+        KeepLocalBookmark.Visibility = review?.CanKeepLocal == true ? Visibility.Visible : Visibility.Collapsed;
+        KeepCloudBookmark.IsEnabled = KeepLocalBookmark.IsEnabled = ready;
     }
+
+    private static string BookmarkLabel(string? label, string missing) => label is null ? missing
+        : label.Length == 0 ? Label("未命名书签") : label;
+
+    private static string FormatBookmarkLocation(CloudAnchor? anchor) => anchor switch
+    {
+        { Page: { } page } => InterfaceLanguage.Format("第 {0} 页", page),
+        { Chapter: { } chapter } => InterfaceLanguage.Format("章节 {0}，位置 {1}", (long)chapter + 1, anchor.Offset ?? 0),
+        _ => InterfaceLanguage.Format("正文位置 {0}", anchor?.Offset ?? 0)
+    };
 
     private bool Confirm(string text) => MessageBox.Show(this, Label(text), Title, MessageBoxButton.YesNo,
         MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
@@ -318,4 +364,5 @@ public partial class CloudAccountWindow : Window
     private sealed record DeviceItem(CloudDevice Value, string Text);
     private sealed record BookItem(CloudBook Value, string Text);
     private sealed record ConflictItem(CloudConflict Value, string Text);
+    private sealed record BookmarkReviewItem(CloudBookmarkReview Value, string Text);
 }

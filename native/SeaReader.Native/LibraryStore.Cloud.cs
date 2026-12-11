@@ -44,14 +44,16 @@ public sealed partial class LibraryStore
         return File.Exists(path) ? path : null;
     });
 
-    internal Task<long?> AddCloudBookmarkAsync(string id, string position, string label, string account) => Query<long?>(db =>
+    internal Task<(long Id, long CreatedAt)?> AddCloudBookmarkAsync(string id, string position, string label, string account) =>
+        Query<(long Id, long CreatedAt)?>(db =>
     {
         db.ExecuteScript("BEGIN IMMEDIATE;");
+        long created = Now();
         db.Execute("""
             INSERT INTO bookmarks(book_id, position, created_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM books WHERE id=?)
                 AND NOT EXISTS (SELECT 1 FROM native_cloud_originals WHERE book_id=? AND account_id<>?)
             ON CONFLICT(book_id, position) DO NOTHING
-            """, id, position, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), id, id, account);
+            """, id, position, created, id, id, account);
         long? bookmark = null;
         if (db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1)
         {
@@ -60,27 +62,40 @@ public sealed partial class LibraryStore
                 bookmark.Value, account, label);
         }
         db.ExecuteScript("COMMIT;");
-        return bookmark;
+        return bookmark is { } localId ? (localId, created) : null;
     });
 
-    internal Task<bool> UpdateCloudBookmarkLabelAsync(string id, long localId, string position, string expected,
-        string label, string account) => Query(db =>
+    internal Task<bool> UpdateCloudBookmarkLabelAsync(string id, long localId, string position, long? created, string expected,
+        string label, string account, bool explicitlyReviewed) => Query(db =>
     {
+        if (explicitlyReviewed && expected.Length == 0)
+        {
+            db.Execute("""
+                INSERT INTO native_cloud_bookmarks(bookmark_id, account_id, label)
+                SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM bookmarks WHERE id=? AND book_id=? AND position=? AND created_at=?)
+                    AND NOT EXISTS (SELECT 1 FROM native_cloud_originals WHERE book_id=? AND account_id<>?)
+                ON CONFLICT(bookmark_id) DO NOTHING
+                """, localId, account, label, localId, id, position, created, id, account);
+            if (db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1) return true;
+        }
         db.Execute("""
             UPDATE native_cloud_bookmarks SET label=?
             WHERE bookmark_id=? AND account_id=? AND label=?
-                AND EXISTS (SELECT 1 FROM bookmarks WHERE id=? AND book_id=? AND position=?)
+                AND EXISTS (SELECT 1 FROM bookmarks WHERE id=? AND book_id=? AND position=? AND created_at=?)
                 AND NOT EXISTS (SELECT 1 FROM native_cloud_originals WHERE book_id=? AND account_id<>?)
-            """, label, localId, account, expected, localId, id, position, id, account);
+            """, label, localId, account, expected, localId, id, position, created, id, account);
         return db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1;
     });
 
-    internal Task<bool> RemoveCloudBookmarkAsync(string id, long localId, string position, string account) => Query(db =>
+    internal Task<bool> RemoveCloudBookmarkAsync(string id, long localId, string position, long? created, string expected,
+        string account, bool explicitlyReviewed) => Query(db =>
     {
         db.Execute("""
-            DELETE FROM bookmarks WHERE book_id=? AND id=? AND position=? AND EXISTS
-                (SELECT 1 FROM native_cloud_bookmarks WHERE bookmark_id=bookmarks.id AND account_id=?)
-            """, id, localId, position, account);
+            DELETE FROM bookmarks WHERE book_id=? AND id=? AND position=? AND created_at=?
+                AND NOT EXISTS (SELECT 1 FROM native_cloud_originals WHERE book_id=bookmarks.book_id AND account_id<>?)
+                AND (EXISTS (SELECT 1 FROM native_cloud_bookmarks WHERE bookmark_id=bookmarks.id AND account_id=? AND label=?)
+                    OR (?=1 AND ?='' AND NOT EXISTS (SELECT 1 FROM native_cloud_bookmarks WHERE bookmark_id=bookmarks.id)))
+            """, id, localId, position, created, account, account, expected, explicitlyReviewed ? 1 : 0, expected);
         return db.Read("SELECT changes()", row => row.Integer(0)).Single() == 1;
     });
 }
