@@ -184,11 +184,14 @@ final class MobileCloudSync: ObservableObject {
     enum Message: Equatable {
         case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
         case browserUnavailable, originalTooLarge, originalMismatch, storage, deviceRevoked
+        case signOutUnconfirmed, signOutStorageFailed
 
         var title: String {
             switch self {
             case .signedIn: String(localized: "已登录。轻点“立即同步”以同步此设备的阅读数据。", table: "MobileCloud")
             case .signedOut: String(localized: "已退出登录。", table: "MobileCloud")
+            case .signOutUnconfirmed: String(localized: "已在此设备退出登录，暂无法确认服务器上的会话已结束。", table: "MobileCloud")
+            case .signOutStorageFailed: String(localized: "无法清除本机登录凭据，请重试退出登录。", table: "MobileCloud")
             case .complete: String(localized: "同步完成。", table: "MobileCloud")
             case .attention: String(localized: "部分阅读数据需要处理。", table: "MobileCloud")
             case .retry: String(localized: "连接失败，请稍后重试。", table: "MobileCloud")
@@ -255,6 +258,7 @@ final class MobileCloudSync: ObservableObject {
     private var ownership = MobileCloudOwnership()
     private var prepared = false
     private var signInTask: Task<Void, Never>?
+    private var lastLocalSignOut: UUID?
     private var openBooks: [UUID: String] = [:]
 
     init(library: MobileLibrary, client: SeaReaderCloudClient = SeaReaderCloudClient(),
@@ -350,10 +354,26 @@ final class MobileCloudSync: ObservableObject {
     }
 
     func signOut() async {
+        guard identity != nil else { return }
+        let attempt = UUID()
+        var revocation: SeaReaderCloudClient.SignOutRevocation?
         await perform {
-            defer { clearAccount() }
-            try await client.signOut()
-            message = .signedOut
+            do {
+                revocation = try await client.signOutLocally()
+                clearAccount()
+                lastLocalSignOut = attempt
+                message = .signedOut
+            } catch {
+                message = .signOutStorageFailed
+            }
+        }
+        guard let revocation else { return }
+        do {
+            try await client.revokeSignedOutSession(revocation)
+        } catch {
+            if lastLocalSignOut == attempt, identity == nil, !signingIn, message == .signedOut {
+                message = .signOutUnconfirmed
+            }
         }
     }
 

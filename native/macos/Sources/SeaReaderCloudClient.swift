@@ -350,8 +350,8 @@ struct SeaReaderCloudKeychain: SeaReaderCloudCredentialStore {
 
     func clear() throws {
         let account = try activeAccount()
-        try remove(account: active)
         if let account { try remove(account: account) }
+        try remove(account: active)
     }
 
     private func activeAccount() throws -> String? {
@@ -408,6 +408,10 @@ struct SeaReaderCloudKeychain: SeaReaderCloudCredentialStore {
 }
 
 actor SeaReaderCloudClient {
+    struct SignOutRevocation: Sendable {
+        fileprivate let credential: SeaReaderCloudCredential
+    }
+
     typealias Transport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
 
     static let staging = URL(string: "https://seareader-staging.onlinefreetools.org")!
@@ -571,6 +575,17 @@ actor SeaReaderCloudClient {
         let local = Result { try clearSession() }
         if let credential { _ = try await send("POST", path: ["auth", "logout"], credential: credential) }
         try local.get()
+    }
+
+    func signOutLocally() throws -> SignOutRevocation? {
+        let credential = try session ?? credentials.load()
+        try credentials.clear()
+        resetSession()
+        return credential.map { SignOutRevocation(credential: $0) }
+    }
+
+    func revokeSignedOutSession(_ revocation: SignOutRevocation) async throws {
+        _ = try await send("POST", path: ["auth", "logout"], credential: revocation.credential)
     }
 
     func devices() async throws -> [SeaReaderCloudDevice] {
@@ -762,10 +777,14 @@ actor SeaReaderCloudClient {
     }
 
     private func clearSession() throws {
+        resetSession()
+        try credentials.clear()
+    }
+
+    private func resetSession() {
         generation = UUID()
         signInAttempt = nil
         session = nil
-        try credentials.clear()
     }
 
     private func json<Value: Encodable>(_ value: Value) throws -> Data {

@@ -1,4 +1,5 @@
 import CryptoKit
+import Security
 import XCTest
 @testable import SeaReader
 
@@ -110,6 +111,7 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: library.url(for: book)), try Data(contentsOf: source))
 
         await mobile.signOut()
+        XCTAssertEqual(mobile.message, .signedOut)
         XCTAssertNil(try credentials.load())
         XCTAssertTrue(mobile.shelf.isEmpty)
         XCTAssertNil(mobile.devices)
@@ -126,6 +128,82 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertEqual(second.bookmarks.map(\.label), ["Local marker"])
         await mobile.signOut()
         XCTAssertNil(try credentials.load())
+    }
+
+    func testOfflineSignOutClearsKeychainAndAccountBeforeWaitingForServer() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let reachedServer = expectation(description: "Logout reached the transport")
+        let (release, completion) = AsyncStream<Void>.makeStream()
+        defer { completion.finish() }
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            if request.url?.path == "/api/v1/auth/logout" {
+                _ = try await relay.response(request)
+                reachedServer.fulfill()
+                for await _ in release {}
+                throw URLError(.notConnectedToInternet)
+            }
+            return try await relay.response(request)
+        }
+        let library = MobileLibrary(directory: directory)
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        XCTAssertNotNil(mobile.identity)
+        XCTAssertNotNil(try credentials.load())
+        await mobile.loadDevices()
+        XCTAssertFalse(try XCTUnwrap(mobile.devices).isEmpty)
+
+        let logout = Task { await mobile.signOut() }
+        await fulfillment(of: [reachedServer], timeout: 8)
+        XCTAssertNil(try credentials.load())
+        XCTAssertNil(mobile.identity)
+        XCTAssertNil(mobile.devices)
+        XCTAssertTrue(mobile.shelf.isEmpty)
+        XCTAssertFalse(mobile.busy)
+        XCTAssertEqual(mobile.message, .signedOut)
+
+        completion.finish()
+        await logout.value
+        XCTAssertEqual(mobile.message, .signOutUnconfirmed)
+        let reopenedClient = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { _ in
+            XCTFail("A signed-out app must not contact the server to restore a session")
+            throw URLError(.notConnectedToInternet)
+        }
+        let reopened = MobileCloudSync(library: library, client: reopenedClient)
+        await reopened.prepare()
+        XCTAssertNil(reopened.identity)
+    }
+
+    func testKeychainFailureKeepsAccountAvailableToRetrySignOut() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin,
+                                             credentials: FailingSignOutStore(keychain: credentials)) { request in
+            if request.url?.path == "/api/v1/auth/logout" {
+                XCTFail("Logout was sent before clearing local credentials")
+            }
+            return try await relay.response(request)
+        }
+        let mobile = MobileCloudSync(library: MobileLibrary(directory: directory), client: client, openBrowser: { _ in true })
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        let account = try XCTUnwrap(mobile.identity)
+
+        await mobile.signOut()
+
+        XCTAssertEqual(mobile.identity, account)
+        XCTAssertEqual(try credentials.load()?.identity, account)
+        XCTAssertEqual(mobile.message, .signOutStorageFailed)
+        XCTAssertFalse(mobile.busy)
     }
 
     func testBookmarkConflictsRequireAChoiceAndRevalidateBothVersions() async throws {
@@ -328,6 +406,14 @@ final class MobileCloudSyncTests: XCTestCase {
         }
         XCTAssertFalse(model.signingIn)
     }
+}
+
+private struct FailingSignOutStore: SeaReaderCloudCredentialStore {
+    let keychain: SeaReaderCloudKeychain
+
+    func load() throws -> SeaReaderCloudCredential? { try keychain.load() }
+    func save(_ credential: SeaReaderCloudCredential) throws { try keychain.save(credential) }
+    func clear() throws { throw SeaReaderCloudError.keychain(errSecInteractionNotAllowed) }
 }
 
 private actor MockMobileCloud {

@@ -4450,6 +4450,14 @@ iPhone SE 第三代 iOS 26.4（最大辅助字号）与 iPad Pro 11 英寸 M4 iP
 
 三个原生界面阶段均通过。iPad 先读到同账号两台设备，识别本机。iPhone 在最大辅助字号下确认撤销按钮至少 44 pt 高，点取消并刷新后，仍可看到 iPad。确认撤销后，只移除了 iPad 的列表项。实际 Worker 的 `/me` 对 iPhone、iPad、另一账号分别返回 HTTP 200、401、200。被撤销的 iPad 冷启动两次均回到 WorkOS 登录入口。`MobileCloudSyncTests` 两项通过，官网认证与 WorkOS 协议共十二项通过。隔离 Worker、会话、构建、报告和模拟器随运行清理。
 
+<a id="apple-cloud-offline-signout"></a>
+
+**iOS 与 iPadOS 本机退出登录。** 点按「退出登录」先从系统 Keychain 清除凭据，移除账户和同步列表，再请求服务器撤销该次设备会话。等待服务器时即可重新登录。断网时提示已在此设备退出及服务器会话暂无法确认。Keychain 清除失败时保留账户，可重试退出。
+
+iPhone SE 第三代（iOS 18.1）实际使用原生账户页，签名模拟器 Debug 可执行文件 SHA-256 为 `5823afed54966e79fc241a211045c0a7cea1d5a9372ec34e70f017935f36a705`。测试传输对两个独立会话分别延迟 16 秒后提交撤销或返回断网错误。两次点按后约 2 秒即恢复可用的 WorkOS 登录入口，关闭应用并再次打开后仍只有登录入口。回环 Worker 和 D1 的 `/me` 对已在线撤销、断网退出及另一账号的会话分别返回 401、200、200。
+
+`MobileCloudSyncTests` **6／6** 通过，覆盖在线和断网退出、等待服务器期间的 Keychain 清除、模拟 Keychain 失败后保留账户、书签冲突及 TXT／EPUB／PDF 锚点。macOS 共用客户端编译及常规冒烟通过。本轮原生退出界面证据来自 iPhone。构建、测试会话、模拟器及主机日志已清理。[四端线上 WorkOS 实测](#workos-public-all-four-native)
+
 <a id="apple-cloud-bookmark-conflicts"></a>
 
 **Apple 云端书签冲突（2026-12-11）。** 原生账户页显示本机和云端版本。用户可保留任一版本，或确认任一端已有的删除。云端没有该记录时可明确上传本机书签。只有收到真实删除记录才显示「接受云端删除」。提交时重新核对当前书目版本、本机书签和云端版本。原有同步账本继续使用。
