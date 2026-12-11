@@ -93,14 +93,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 当前 Apple 归档包含相邻搜索命中、下载预览的固定版 EPUB 搜索高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 均通过完整性检查。打包校验覆盖十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。[相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
-当前 Android APK 和 AAB 以 `35575837` 的生产源码重建。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。APK 与固定版 EPUB 直接高亮实测的未签名输入逐字节一致。AAB 在 Android 15 的 16 KB 环境实际安装分包并通过十二份样书冷启动续读。[直接高亮实测](#android-fixed-epub-direct-highlight) · [本轮 16 KB AAB 验收](#android-fixed-epub-direct-highlight-release)
+当前 Android APK 和 AAB 使用 `a4f508df` 的生产源码。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。APK 与相邻搜索实测的未签名输入逐字节一致。AAB 在 Android 15 的 16 KB 环境实际安装分包，两次运行合计通过全部十二份样书的冷启动续读。[相邻搜索实测](#android-reader-adjacent-find-matches) · [本轮 16 KB AAB 验收](#android-adjacent-find-16k-release)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `990c606e79fe8893fdec0b5d9bf389ea2f1120d8f747021952f2ce5b9eecf2c7` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `994a1b0708e374d9ffde4a6be049d810ee347cdd11316cbddbcf7c730439aed4` |
-| Android 直接安装候选 | `release/android/a68bc72d1000-b00a51088bd5/SeaReader-Android-unsigned.apk` | `a68bc72d1000db1942ecd5a2bd054da5e5ac4f6d84d8f5d9019d6d08d8f7c396` |
-| Android 分发候选 | `release/android/a68bc72d1000-b00a51088bd5/SeaReader-Android-unsigned.aab` | `b00a51088bd5efc66a46383410340c14bb0ca42c0c2dcf585745b34a7673ac36` |
+| Android 直接安装候选 | `release/android/6cd4d1fa60b2-9bb8842466d8/SeaReader-Android-unsigned.apk` | `6cd4d1fa60b2021abf36835585016c0f95e20b64929831331c98c5fc10e14ac9` |
+| Android 分发候选 | `release/android/6cd4d1fa60b2-9bb8842466d8/SeaReader-Android-unsigned.aab` | `9bb8842466d80d345e9be6011c32e3460157b9759fe1c90d737a0046b898959d` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -4923,3 +4923,13 @@ macOS 26.4.1 Apple Silicon 的临时原生 arm64 Release 以 `fe0035a0` 的生�
 Android 15 Pixel 6 的 Release 仪器测试使用与本地未签名 APK 逐字节一致的输入 `6cd4d1fa60b2021abf36835585016c0f95e20b64929831331c98c5fc10e14ac9`。旧候选从结果列表打开独立 SVG 的第二处命中时，原生阅读器没有下一处匹配按钮。修订版实测固定 XHTML、独立 SVG、流式 EPUB 和 TXT。固定版测试从第二处到第一、第二、第三处，核对同页两处高亮、跨页坐标、首尾按钮、230% 缩放、逐次返回和已有高亮冷启动。流式 EPUB 实测跨批次第 250 与 251 处双向跳转、中间 OCR 项、UTF-16 原文范围和更换查询。
 
 溢出的插图使样书封面实际视口变为约 696×979，原稿声明为 640×900。实际查找仍落在原稿页，坐标校验保留页级定位。将合成夹具的插图限制在原稿声明范围后，正向、反向和从列表直接打开都通过了原文高亮核对。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone`，分别追加 `--fixed-epub-selection-note-only`、`--fixed-svg-selection-note-only` 和 `--reader-find-continuity-only`。临时签名、构建、书库和模拟器已清理。
+
+<a id="android-adjacent-find-16k-release"></a>
+
+### FMT-01／FMT-02 Android 相邻搜索候选在 16 KB 环境的续读回归（2026-12-11）
+
+同一份发布 AAB `9bb8842466d80d345e9be6011c32e3460157b9759fe1c90d737a0046b898959d` 用 Bundletool 1.17.2 在两台隔离 Android 15 Pixel 6 模拟器提取、安装并回读基础包、arm64 和 xxhdpi 拆分包。每台实际页大小为 16,384 字节。从系统「文件」导入，结束应用并移除导入副本后，从书库冷启动逐一核对末页和原文。
+
+首轮简体中文、英语、韩文、繁体中文的 TXT／EPUB 及日文 TXT 共九份通过。日文竖排 EPUB 到达第二章第 14／14 页后，自动化未在界面树取得末段标记。用相同 AAB 和未修改的夹具重新安装，仅复跑日文及阿拉伯文四份，结果 **4／4**。日文 TXT 和竖排 EPUB 分别恢复第 15／15、14／14 页及 `日本語の読み終わり。`。阿拉伯文 RTL TXT 和 EPUB 分别恢复第 18／18、14／14 页及 `خاتمة سجل الميناء.`。繁体 Big5 TXT 首轮恢复第 14／14 页及 `繁體中文舊編碼終點。`，繁体 EPUB 恢复第 11／11 页。两次合计覆盖 **12／12**。
+
+复跑入口为 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <AAB> --bundletool <可执行文件>`。两次的系统镜像、签名、拆分包、样书和模拟器均已清理。通用清理移除约 202 MiB 的过期候选 `bfea38400991-1482d4401835`，当前候选及上一回退候选的四份归档均通过清单校验，再次预览无可清理项。
