@@ -4228,6 +4228,8 @@ Android 修订版保留云书签的名称。旧版实测收到 UTF-16 位置 23 
 
 iPhone 在阅读器跳至样书第二个标题，保存书签并从账户面板上传原书。修订版 iPad 模拟器可执行文件 `4d7650b46f21eaa0a347bd4a39689621e6659dab58be7084b5ece68edf609038` 实际从云端书架下载并打开 `workos-native-harbor`，核对恢复的正文、原书 SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`、原文进度 2262 和书签 1946，二者均以 UTF-16 计。云端书名和作者在导入原书时一并保存。普通 Debug 构建另通过本机书库重开、非空作者、重复导入及原书字节的 XCTest。旧 iPad 的下载对照卡在测试按钮定位，未取得旧版导入书名证据。复跑入口为 `python3 -B native/tests/verify_apple_workos.py --root-certificate <本次本地预览根证书>`，需要开发用 WorkOS 账号、运行中的 HTTPS 预览及操作者完成浏览器登录。临时模拟器、证书和构建均随运行清理。
 
+另用独立 iPhone 模拟器复验 Safari 路径。实际账户按钮打开 WorkOS 托管页，测试域邮箱成功输入。自动化未找到可用的继续按钮，也未进入密码页。该次测试账号已删除，模拟器及本地预览已清理。
+
 <a id="android-workos-aab-16kb"></a>
 
 ### SYS-02 Android WorkOS 候选的 16 KB 安装及多语言回归（2026-12-11）
@@ -4272,6 +4274,30 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一源�
 | 阿拉伯文 RTL EPUB | 第 16／16 页 | 第 7–8／8 页 |
 
 两台模拟器分别通过标准与大字号下三套书库外观的 6 项检查。TXT 薄荷绿和 EPUB 下划线均通过创建、保存、重开、删除及再次重开。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。中间构建、样书、模拟器及对应日志已清理。本包的源码时间点早于[独立 SVG 笔记修订](#apple-fixed-svg-original-text-note)。
+
+<a id="apple-current-multilingual-release"></a>
+
+### SYS-02 iPhone 与 iPad 当前候选的六语种回归（2026-12-11）
+
+从 `a80846f3` 构建设备与模拟器候选，纳入云端下载保留书名和作者的修订。设备归档为 arm64，最低 iOS 18.0，支持 iPhone 和 iPad。两份归档的主应用与分享扩展共 20 个文件逐一比对相同，打包同时校验十种系统文档类型和三种语言的资源。
+
+| 本地设备归档 | SHA-256 |
+| --- | --- |
+| `release/ios/SeaReader-unsigned.ipa` | `b268eca4b95491d5f58a176ae9defb3d29498b76323d3828e09c927dc17a52c6` |
+| `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `d441b338daa52a34fefb8027e1081a3d5b96169f3db13ec0551d03d3a1a895e6` |
+
+iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1（22B81）隔离模拟器安装同一 Release 可执行文件，SHA-256 为 `c9d36bfed2681f7a5940c2ecba0d4a9e092b2fd813b95077cc0a04e8795f3d44`。两端各 **12／12** 份样书通过原生文件导入、原书 SHA-256 比对、开篇、前后翻页、第二章与末页正文核对。逐本结束进程后，冷重开均恢复原末页和末句。iPad 使用双页布局。
+
+| 重点样书 | iPhone 冷启动续读 | iPad 冷启动续读 |
+| --- | --- | --- |
+| 繁体 Big5 TXT | 第 16／16 页 | 第 9–10／10 页 |
+| 日文右起竖排 EPUB | 第 16／16 页，原书页码 23 | 第 7–8／8 页，原书页码 23 |
+| 阿拉伯文 RTL TXT | 第 20／20 页 | 第 9–10／10 页 |
+| 阿拉伯文 RTL EPUB | 第 16／16 页 | 第 7–8／8 页 |
+
+两台模拟器各通过标准与最大辅助字号下三套书库外观的六项检查。在 iPhone 英语界面及 iPad 日语界面分别用实际触屏选字，保存 TXT 薄荷绿和 EPUB 下划线，冷启动再次定位，删除后冷启动确认清除。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1`。
+
+设备归档为未签名 0.1.0（1）。本轮多语言实测使用 18.1，签名实体设备与当前候选的 26.4 全量复验待完成。临时构建、样书、模拟器及对应主机日志已清理。
 
 <a id="macos-authored-epub-rtl-paragraphs"></a>
 
