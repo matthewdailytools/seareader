@@ -91,14 +91,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档基于 `e90016a0` 的生产源码，包含 Big5 HTTP 书源、固定版 EPUB 原稿页书签交换、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配。打包校验覆盖十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档基于 `2f3e1d64` 的生产源码，包含固定版 EPUB 同页云同步保留片段和视口、原稿页书签交换、Big5 HTTP 书源、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配，两份 ZIP 结构均通过完整性校验。打包核对十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[同页云同步实测](#apple-cloud-fixed-epub-local-fragment) · [Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 使用 `165b7090` 的生产源码。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。APK 与固定版 EPUB 的 XHTML、独立 SVG 和下载预览选词翻译实测的输入逐字节一致。同一 AAB 在 Android 15 的 16 KB 环境通过全部十二份样书的冷启动续读。[选词翻译实测](#android-fixed-epub-translation-selection) · [账户恢复实测](#android-workos-local-sync-recovery) · [本轮 16 KB AAB 验收](#android-fixed-translation-release-16k)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `852f31a8034e804d0c9a9cc4caa86bdbc36a0ebaac6affe6498d12b31e0fa1fa` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `44eb4291c9706f335ceb99f13f6d2c8928b168212cdca62e0bcc21f4d0197d32` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `13c34b9b7dfabc18611d3f8edfbfb767534cbd7775fecbbac4e3b7361452e253` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `086aa0808abbc49cd54a5308a400795d3bf0654306dd78ed63adbc7e340159e3` |
 | Android 直接安装候选 | `release/android/042ffff86a3e-04d45e71eb12/SeaReader-Android-unsigned.apk` | `042ffff86a3ea70ec5bc9ac40305413160ef5e1bd9ee5a21a4cf592a753893d2` |
 | Android 分发候选 | `release/android/042ffff86a3e-04d45e71eb12/SeaReader-Android-unsigned.aab` | `04d45e71eb125d97b244e049255c285693ef4c755e9bcf5cae2dda7443427780` |
 
