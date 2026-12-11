@@ -19,7 +19,8 @@ internal sealed class CloudLibrarySync(LibraryStore library, CloudApiClient clie
         {
             string path = JournalPath(session);
             var journal = await LoadAsync(path, token);
-            var local = CloudReaderState.Read(await library.GetReadingDataExportAsync(token));
+            var account = session.Identity.AccountId;
+            var local = await ReadLocalAsync(account, token);
             var remote = await RefreshAsync(session, journal.Remote, token);
             List<CloudOperation> deferred = explicitOperation is null ? ListChanges(journal, local, remote) : [explicitOperation];
             int sent = 0, rejected = 0;
@@ -49,13 +50,33 @@ internal sealed class CloudLibrarySync(LibraryStore library, CloudApiClient clie
 
             var submittedPositions = deferred.Where(operation => operation.Type == "progress.set")
                 .Select(operation => operation.Id).ToHashSet();
-            int received = await ApplyRemoteAsync(remote, journal.Remote, local, submittedPositions, token);
+            int received = await ApplyRemoteAsync(account, remote, journal.Remote, local, submittedPositions, token);
             journal.Local = local;
             journal.Remote = remote;
             await SaveAsync(path, journal, token);
             return new CloudSyncResult(remote, sent, received, 0, rejected);
         }
         finally { Gate.Release(); }
+    }
+
+    public async Task ApplyDownloadedBookAsync(CloudSession session, string bookId, CloudSnapshot snapshot, CancellationToken token)
+    {
+        await Gate.WaitAsync(token);
+        try
+        {
+            var account = session.Identity.AccountId;
+            var local = await ReadLocalAsync(account, token);
+            if (!local.TryGetValue(bookId, out var book)) return;
+            var selected = new Dictionary<string, CloudLocalBook> { [bookId] = book };
+            await ApplyRemoteAsync(account, snapshot, null, selected, [], token);
+        }
+        finally { Gate.Release(); }
+    }
+
+    private async Task<Dictionary<string, CloudLocalBook>> ReadLocalAsync(string account, CancellationToken token)
+    {
+        var foreign = await library.GetForeignCloudReadingDataAsync(account);
+        return CloudReaderState.Read(await library.GetReadingDataExportAsync(token), foreign);
     }
 
     public static CloudOperation Resolve(CloudProgress progress, CloudBook book, string? candidate) =>
@@ -114,7 +135,7 @@ internal sealed class CloudLibrarySync(LibraryStore library, CloudApiClient clie
         return operations;
     }
 
-    private async Task<int> ApplyRemoteAsync(CloudSnapshot remote, CloudSnapshot? previousRemote,
+    private async Task<int> ApplyRemoteAsync(string account, CloudSnapshot remote, CloudSnapshot? previousRemote,
         Dictionary<string, CloudLocalBook> local, HashSet<string> submittedPositions, CancellationToken token)
     {
         int received = 0;
@@ -126,7 +147,7 @@ internal sealed class CloudLibrarySync(LibraryStore library, CloudApiClient clie
                 CloudReaderState.SamePosition(book.Progress?.Anchor, row.Anchor) || row.Anchor.Type != book.Book.Format ||
                 CloudReaderState.ToLocal(row.Anchor) is not { } position) continue;
             int? percent = row.Percent is >= 0 and <= 100 ? (int)Math.Round(row.Percent.Value) : null;
-            if (!await library.ApplyCloudResumeAsync(book.Book.Sha256, book.Progress?.LocalPosition, position, percent)) continue;
+            if (!await library.ApplyCloudResumeAsync(book.Book.Sha256, book.Progress?.LocalPosition, position, percent, account)) continue;
             local[row.BookId] = book with { Progress = new CloudLocalProgress(position, row.Anchor, percent) };
             received++;
         }
@@ -137,7 +158,7 @@ internal sealed class CloudLibrarySync(LibraryStore library, CloudApiClient clie
             if (!local.TryGetValue(mark.BookId, out var book) || mark.Anchor.Type != book.Book.Format ||
                 book.Bookmarks.Any(existing => CloudReaderState.SamePosition(existing.Anchor, mark.Anchor)) ||
                 CloudReaderState.ToLocal(mark.Anchor) is not { } position) continue;
-            var localId = await library.AddCloudBookmarkAsync(book.Book.Sha256, position);
+            var localId = await library.AddCloudBookmarkAsync(book.Book.Sha256, position, account);
             if (localId is null) continue;
             var bookmark = new CloudLocalBookmark(localId.Value, position, CloudReaderState.BookmarkId(mark.BookId, mark.Anchor), mark.Anchor);
             local[mark.BookId] = book with { Bookmarks = [.. book.Bookmarks, bookmark] };
@@ -151,7 +172,7 @@ internal sealed class CloudLibrarySync(LibraryStore library, CloudApiClient clie
             if (!local.TryGetValue(removed.BookId, out var book) || remote.Books.All(row => row.Id != removed.BookId) ||
                 remote.Bookmarks.Any(mark => mark.BookId == removed.BookId && CloudReaderState.SamePosition(mark.Anchor, removed.Anchor))) continue;
             var bookmark = book.Bookmarks.FirstOrDefault(mark => CloudReaderState.SamePosition(mark.Anchor, removed.Anchor));
-            if (bookmark is null || !await library.RemoveCloudBookmarkAsync(book.Book.Sha256, bookmark.LocalId, bookmark.LocalPosition)) continue;
+            if (bookmark is null || !await library.RemoveCloudBookmarkAsync(book.Book.Sha256, bookmark.LocalId, bookmark.LocalPosition, account)) continue;
             local[removed.BookId] = book with { Bookmarks = book.Bookmarks.Where(mark => mark.LocalId != bookmark.LocalId).ToArray() };
             received++;
         }

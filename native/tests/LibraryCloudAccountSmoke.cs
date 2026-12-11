@@ -71,7 +71,62 @@ internal static partial class ReaderStartupSpreadSmoke
             Require(txt is not null && Read<long?>(txt, "Offset") == 35 && Read<string>(txt, "Encoding") == "big5",
                 "A Big5 TXT position keeps its UTF-16 text offset across display layouts.");
             Console.WriteLine("PASS The exact package round-trips a nonzero EPUB source offset and normalizes the Big5 TXT anchor.");
+
+            await VerifyCloudAccountSwitch(store, anchors, scratch);
         }
         finally { library.Close(); }
+    }
+
+    private static async Task VerifyCloudAccountSwitch(LibraryStore store, Type anchors, string scratch)
+    {
+        var accountA = Guid.NewGuid().ToString();
+        var accountB = Guid.NewGuid().ToString();
+        string localPath = Path.Combine(scratch, "Local book.txt");
+        await File.WriteAllTextAsync(localPath, "Local book remains visible to the same OS user.");
+        var local = await store.ImportAsync(localPath);
+        const string receivedPosition = "{\"encoding\":\"utf-8\",\"offset\":6}";
+        const string movedPosition = "{\"encoding\":\"utf-8\",\"offset\":10}";
+        const string receivedBookmark = "{\"encoding\":\"utf-8\",\"offset\":18}";
+        Require(await (Task<bool>)InvokeStore("ApplyCloudResumeAsync", local.Id, null, receivedPosition, 30, accountA),
+            "A can apply a cloud position to a local book.");
+        var mark = await (Task<long?>)InvokeStore("AddCloudBookmarkAsync", local.Id, receivedBookmark, accountA);
+        Require(mark.HasValue, "A can apply a cloud bookmark.");
+        await store.SavePositionAsync(local.Id, movedPosition);
+        Require(!await (Task<bool>)InvokeStore("ApplyCloudResumeAsync", local.Id, movedPosition, receivedPosition, 30, accountB) &&
+            !await (Task<bool>)InvokeStore("RemoveCloudBookmarkAsync", local.Id, mark!.Value, receivedBookmark, accountB),
+            "B cannot overwrite A's position or delete the bookmark on the shared local book.");
+        await store.AddBookmarkAsync(local.Id, movedPosition);
+
+        string privatePath = Path.Combine(scratch, "Account A original.txt");
+        byte[] bytes = Encoding.UTF8.GetBytes("Private test original owned by account A.");
+        await File.WriteAllBytesAsync(privatePath, bytes);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        var cloudBook = Activator.CreateInstance(typeof(MainWindow).Assembly.GetType("SeaReader.Native.CloudBook", true)!,
+            Members, null, [$"txt:{hash}", $"txt:{hash}", 1L, "txt", hash, "Private title", "", true, null], null)!;
+        await (Task<BookEntry>)InvokeStore("ImportCloudBookAsync", privatePath, cloudBook, accountA, CancellationToken.None);
+        Require(await (Task<string?>)InvokeStore("CloudOriginalPathAsync", hash, accountA) is not null &&
+            await (Task<string?>)InvokeStore("CloudOriginalPathAsync", hash, accountB) is null,
+            "Original uploads can only source a downloaded book using its originating cloud account.");
+
+        var stateA = await State(accountA);
+        var stateB = await State(accountB);
+        var bookId = $"txt:{local.Id}";
+        Require(stateA.Contains($"txt:{hash}") && stateA[bookId] is { } owned && Read<object>(owned, "Progress") is not null &&
+            Read<Array>(owned, "Bookmarks").Length == 2, "A still syncs both owned books and its local reading changes.");
+        Require(!stateB.Contains($"txt:{hash}") && stateB[bookId] is { } shared && Read<object?>(shared, "Progress") is null &&
+            Read<Array>(shared, "Bookmarks").Length == 1, "B syncs only the independent local bookmark and local book metadata.");
+        Console.WriteLine("PASS Account switching isolates pulled progress, bookmark rows and downloaded original ownership in the exact package.");
+
+        object InvokeStore(string name, params object?[] arguments) =>
+            typeof(LibraryStore).GetMethod(name, Members)!.Invoke(store, arguments)!;
+
+        async Task<System.Collections.IDictionary> State(string account)
+        {
+            var export = (Task)InvokeStore("GetReadingDataExportAsync", CancellationToken.None);
+            var foreign = (Task)InvokeStore("GetForeignCloudReadingDataAsync", account);
+            await Task.WhenAll(export, foreign);
+            return (System.Collections.IDictionary)anchors.GetMethod("Read", Members | System.Reflection.BindingFlags.Static)!
+                .Invoke(null, [Read<object>(export, "Result"), Read<object>(foreign, "Result")])!;
+        }
     }
 }

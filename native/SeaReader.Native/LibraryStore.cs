@@ -113,6 +113,7 @@ public sealed partial class LibraryStore(string directory)
         InitializeManualOrderTable(database);
         InitializeReadingGoalsTables(database);
         InitializeResumeTable(database);
+        InitializeCloudOwnershipTables(database);
         InitializeRereadTable(database);
         var savedActivity = database.Read("SELECT COALESCE(MAX(opened_at), 0) FROM book_activity", row => row.Integer(0)).Single();
         RememberBookActivityTime(savedActivity);
@@ -139,7 +140,8 @@ public sealed partial class LibraryStore(string directory)
     internal Task<BookEntry> ImportDownloadedBookAsync(string path, string? rssTitle, CancellationToken ct) =>
         ImportBookAsync(path, string.IsNullOrWhiteSpace(rssTitle) ? null : rssTitle.Trim(), ct);
 
-    private async Task<BookEntry> ImportBookAsync(string path, string? rssTitle, CancellationToken ct, string? importedTitle = null)
+    private async Task<BookEntry> ImportBookAsync(string path, string? rssTitle, CancellationToken ct,
+        string? importedTitle = null, string? cloudAccount = null)
     {
         string temporaryPath = Path.Combine(BookDirectory, Guid.NewGuid().ToString("N") + ".tmp");
         try
@@ -158,10 +160,15 @@ public sealed partial class LibraryStore(string directory)
 
             return await Query(db =>
             {
+                db.ExecuteScript("BEGIN IMMEDIATE;");
+                bool newCloudBook = cloudAccount is not null &&
+                    db.Read("SELECT id FROM books WHERE id=?", row => row.Text(0), id).Count == 0;
                 db.Execute("""
                     INSERT INTO books(id, title, format, imported_at, has_rss_title) VALUES (?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET format=excluded.format WHERE books.format<>excluded.format
                     """, id, rssTitle ?? importedTitle ?? Path.GetFileNameWithoutExtension(path), format, Now(), rssTitle == null ? 0L : 1L);
+                if (newCloudBook) db.Execute("INSERT INTO native_cloud_originals(book_id, account_id) VALUES (?, ?)", id, cloudAccount);
+                db.ExecuteScript("COMMIT;");
                 return db.Read(SelectBooks + " WHERE id=?", Book, id).Single();
             }).ConfigureAwait(false);
         }

@@ -51,7 +51,7 @@ public partial class CloudAccountWindow : Window
         await RunAsync(async token =>
         {
             session = credentials.Load();
-            if (session is { } account) await SyncAsync(account, token);
+            if (session is { } account) await LoadAccountAsync(account, token);
         });
         if (!closed) (session is null ? SignIn : Sync).Focus();
     }
@@ -79,7 +79,7 @@ public partial class CloudAccountWindow : Window
                         credentials.Save(account);
                         session = account;
                         signingIn = false;
-                        await SyncAsync(account, token);
+                        await LoadAccountAsync(account, token);
                         return;
                     }
                 }
@@ -118,7 +118,7 @@ public partial class CloudAccountWindow : Window
         if (session is not { } account || Books.SelectedItem is not BookItem { Value: { HasOriginal: true } book }) return;
         await RunAsync(async token =>
         {
-            if (await library.CloudOriginalPathAsync(book.Sha256) is not null)
+            if (await library.CloudOriginalPathAsync(book.Sha256, account.Identity.AccountId) is not null)
             {
                 StatusLabel.Text = Label("原书已在此设备上。");
                 return;
@@ -129,9 +129,12 @@ public partial class CloudAccountWindow : Window
             {
                 await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     await client.DownloadOriginalAsync(account, book, output, token);
-                await library.ImportCloudBookAsync(temporary, book, token);
+                await library.ImportCloudBookAsync(temporary, book, account.Identity.AccountId, token);
                 LibraryChanged = true;
-                await SyncAsync(account, token);
+                var current = await client.SnapshotAsync(account, token);
+                await sync.ApplyDownloadedBookAsync(account, book.Id, current, token);
+                ShowSnapshot(current);
+                StatusLabel.Text = "";
             }
             finally { File.Delete(temporary); }
         });
@@ -143,14 +146,15 @@ public partial class CloudAccountWindow : Window
             !Confirm("将这本原书上传到你的私有云书库？")) return;
         await RunAsync(async token =>
         {
-            if (await library.CloudOriginalPathAsync(book.Sha256) is not { } original)
+            if (await library.CloudOriginalPathAsync(book.Sha256, account.Identity.AccountId) is not { } original)
             {
                 StatusLabel.Text = Label("此设备上没有可上传的原书。");
                 return;
             }
             await using var input = File.OpenRead(original);
             await client.UploadOriginalAsync(account, book, input, token);
-            await SyncAsync(account, token);
+            ShowSnapshot(await client.SnapshotAsync(account, token));
+            StatusLabel.Text = "";
         });
     }
 
@@ -182,20 +186,32 @@ public partial class CloudAccountWindow : Window
     private async Task SyncAsync(CloudSession account, CancellationToken token, CloudOperation? update = null)
     {
         var result = await sync.SyncAsync(account, token, update);
-        snapshot = result.Snapshot;
         if (result.Received > 0) LibraryChanged = true;
-        var books = snapshot.Books.ToDictionary(book => book.Id);
+        ShowSnapshot(result.Snapshot);
+        await LoadDevicesAsync(account, token);
+        StatusLabel.Text = result.Pending > 0 || result.Rejected > 0
+            ? Label("有变更尚未完成，可再次同步查看。")
+            : InterfaceLanguage.Format("已提交 {0} 项，已接收 {1} 项。", result.Sent, result.Received);
+    }
+
+    private async Task LoadAccountAsync(CloudSession account, CancellationToken token)
+    {
+        ShowSnapshot(await client.SnapshotAsync(account, token));
+        await LoadDevicesAsync(account, token);
+        StatusLabel.Text = "";
+    }
+
+    private void ShowSnapshot(CloudSnapshot current)
+    {
+        snapshot = current;
+        var books = current.Books.ToDictionary(book => book.Id);
         var selectedBook = (Books.SelectedItem as BookItem)?.Value.Id;
         var rows = books.Values.OrderBy(book => book.Title, StringComparer.CurrentCulture)
             .Select(book => new BookItem(book, $"{book.Title}  ·  {book.Format.ToUpperInvariant()}")).ToArray();
         Books.ItemsSource = rows;
         Books.SelectedItem = rows.FirstOrDefault(row => row.Value.Id == selectedBook);
-        Conflicts.ItemsSource = snapshot.Conflicts.Where(row => books.ContainsKey(row.BookId))
+        Conflicts.ItemsSource = current.Conflicts.Where(row => books.ContainsKey(row.BookId))
             .Select(row => new ConflictItem(row, FormatConflict(books[row.BookId], row))).ToArray();
-        await LoadDevicesAsync(account, token);
-        StatusLabel.Text = result.Pending > 0 || result.Rejected > 0
-            ? Label("有变更尚未完成，可再次同步查看。")
-            : InterfaceLanguage.Format("已提交 {0} 项，已接收 {1} 项。", result.Sent, result.Received);
     }
 
     private async Task LoadDevicesAsync(CloudSession account, CancellationToken token)

@@ -11,13 +11,14 @@ internal sealed record CloudLocalBookmark(long LocalId, string LocalPosition, st
 
 internal static class CloudReaderState
 {
-    public static Dictionary<string, CloudLocalBook> Read(LibraryReadingData data)
+    public static Dictionary<string, CloudLocalBook> Read(LibraryReadingData data, CloudForeignReadingData foreign)
     {
         var positions = data.NativeEpubPositions.Concat(data.ReadingPositions).ToLookup(row => row.BookId);
         var bookmarks = data.Bookmarks.ToLookup(row => row.BookId);
         var supported = new Dictionary<string, CloudLocalBook>(StringComparer.Ordinal);
         foreach (var item in data.Books)
         {
+            if (foreign.Books.Contains(item.Id)) continue;
             var format = item.Format.ToLowerInvariant();
             if (format is not ("txt" or "epub" or "pdf") || !CloudApiClient.IsToken(item.Id)) continue;
             var id = $"{format}:{item.Id}";
@@ -26,11 +27,12 @@ internal static class CloudReaderState
             if (title.Length == 0) continue;
             var book = new CloudBook(id, id, 0, format, item.Id, title, Limit(item.Author), false, null);
             var position = positions[item.Id].FirstOrDefault();
-            var progress = position is not null && FromLocal(format, position.Position) is { } anchor
+            var progress = position is not null && !foreign.Progress.Contains(item.Id) &&
+                FromLocal(format, position.Position) is { } anchor
                 ? new CloudLocalProgress(position.Position, anchor, position.Percent) : null;
             var localBookmarks = new List<CloudLocalBookmark>();
             foreach (var bookmark in bookmarks[item.Id])
-                if (FromLocal(format, bookmark.Position) is { } location)
+                if (!foreign.Bookmarks.Contains(bookmark.Id) && FromLocal(format, bookmark.Position) is { } location)
                     localBookmarks.Add(new CloudLocalBookmark(bookmark.Id, bookmark.Position, BookmarkId(id, location), location));
             supported.Add(id, new CloudLocalBook(book, progress, localBookmarks.ToArray()));
         }

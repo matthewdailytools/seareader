@@ -50,7 +50,7 @@ public sealed partial class LibraryStore
             db.Execute("DELETE FROM native_book_resume_progress WHERE book_id=? AND position<>?", id, position);
     }
 
-    internal Task<bool> ApplyCloudResumeAsync(string id, string? expected, string position, int? percent) => Query(db =>
+    internal Task<bool> ApplyCloudResumeAsync(string id, string? expected, string position, int? percent, string account) => Query(db =>
     {
         db.ExecuteScript("BEGIN IMMEDIATE;");
         var row = db.Read("""
@@ -59,11 +59,19 @@ public sealed partial class LibraryStore
             FROM books
             LEFT JOIN native_epub_positions ON native_epub_positions.book_id=books.id
             LEFT JOIN reading_positions ON reading_positions.book_id=books.id
-            WHERE books.id=?
-            """, value => (Format: value.Text(0), Position: value.Integer(2) != 0 ? value.Text(1) : null), id)
+            WHERE books.id=? AND NOT EXISTS (SELECT 1 FROM native_cloud_originals WHERE book_id=books.id AND account_id<>?)
+                AND NOT EXISTS (SELECT 1 FROM native_cloud_progress WHERE book_id=books.id AND account_id<>?)
+            """, value => (Format: value.Text(0), Position: value.Integer(2) != 0 ? value.Text(1) : null), id, account, account)
             .SingleOrDefault();
         bool matches = row.Format is not null && row.Position == expected;
-        if (matches) WriteResumePosition(db, id, row.Format == "epub", position, percent);
+        if (matches)
+        {
+            WriteResumePosition(db, id, row.Format == "epub", position, percent);
+            db.Execute("""
+                INSERT INTO native_cloud_progress(book_id, account_id) VALUES (?, ?)
+                ON CONFLICT(book_id) DO NOTHING
+                """, id, account);
+        }
         db.ExecuteScript("COMMIT;");
         return matches;
     });
