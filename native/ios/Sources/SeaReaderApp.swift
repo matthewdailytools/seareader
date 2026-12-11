@@ -3520,6 +3520,23 @@ struct MobileReader: View {
         })
     }
 
+    @ViewBuilder
+    private func pageScrubber(selectedPage: Int, count: Int) -> some View {
+        let draft = Binding(get: { Double(selectedPage) }, set: { page in
+            pageDraft = String(Int(page.rounded()))
+        })
+        let range = 1...Double(count)
+        let label = { Text("快速跳页") }
+        let first = { Text(1, format: .number) }
+        let last = { Text(count, format: .number) }
+        // Discrete stops are useful on short books, but thousands of stops can stall the sheet.
+        if count <= 100 {
+            Slider(value: draft, in: range, step: 1, label: label, minimumValueLabel: first, maximumValueLabel: last)
+        } else {
+            Slider(value: draft, in: range, label: label, minimumValueLabel: first, maximumValueLabel: last)
+        }
+    }
+
     private func readerPanel(_ sheet: ReaderSheet) -> some View {
         let value = sheet.panel
         return NavigationStack {
@@ -3968,15 +3985,7 @@ struct MobileReader: View {
                                 }
                                 if settled && !authoredScrolling && pages.entries.count > 1 {
                                     let selectedPage = target ?? position + 1
-                                    Slider(value: Binding(get: { Double(selectedPage) }, set: { page in
-                                        pageDraft = String(Int(page.rounded()))
-                                    }), in: 1...Double(pages.entries.count)) {
-                                        Text("快速跳页")
-                                    } minimumValueLabel: {
-                                        Text(1, format: .number)
-                                    } maximumValueLabel: {
-                                        Text(pages.entries.count, format: .number)
-                                    }
+                                    pageScrubber(selectedPage: selectedPage, count: pages.entries.count)
                                     .monospacedDigit()
                                     .frame(minHeight: 44)
                                     .accessibilityValue(Text("第 \(String(selectedPage)) 页，共 \(pages.entries.count) 页"))
