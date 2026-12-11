@@ -89,18 +89,18 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-cloud-offline-signout) · [Android 构建与校验](#android-fixed-epub-copy-find-selection)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-epub-exact-search) · [Android 构建与校验](#android-fixed-epub-exact-search)
 
-当前 Apple 归档以 `cf29ea1a` 的生产源码重建，包含本机退出登录、原生设备管理、书签冲突处理、大字号阅读页脚和 iPad 阅读工具焦点修订。打包校验通过十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。IPA 和应用 ZIP 均通过完整性检查。[本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档以 `244a1409` 的生产源码重建，包含固定版 EPUB 的复制出处和同页精确查找修订。IPA 和应用 ZIP 均通过完整性检查。打包校验覆盖十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。[固定版 EPUB 实测](#apple-fixed-epub-exact-search) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
-当前 Android APK 和 AAB 以 `74b09a4d` 的生产源码重建。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。发布 APK 与固定版 EPUB 原生选字专项使用的未签名输入逐字节一致。[固定版 EPUB 选字专项](#android-fixed-epub-copy-find-selection) · [上一版 AAB 的 16 KB 运行验收](#android-cloud-bookmark-release)
+当前 Android APK 和 AAB 以 `46e3cbcb` 的生产源码重建。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。APK 与 Android 8、Android 15 同页精确查找验收使用的未签名输入逐字节一致。AAB 已在 Android 8 实测分包安装和固定版 XHTML。[本轮同页精确查找及 AAB 验收](#android-fixed-epub-exact-search) · [历史 AAB 的 16 KB 运行验收](#android-cloud-bookmark-release)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `ed09a3eae7ccdeb03faea06acde545e2167d8c1b0d95deaa9b854a1310d889c3` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `7ae3dbf9fd6b9cbcd3937b8e7bc643a4f6663f0789ea811319b76430ad031a2b` |
-| Android 直接安装候选 | `release/android/4b652c6f0a07-327ba26628ad/SeaReader-Android-unsigned.apk` | `4b652c6f0a070abc736b74322879f1857decb401b51e84594950dd05d813a645` |
-| Android 分发候选 | `release/android/4b652c6f0a07-327ba26628ad/SeaReader-Android-unsigned.aab` | `327ba26628adfc32d62785eb9e4014a2144234a13f6c99f85639d14b8988cf2d` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `59cc574b3c95430f7484b1ff369c814b433241de4b5a1fec395ddad338b054e5` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `a86df661fae7705de0023f34ff8b26f93ad163eafd5047310151d4bb2e429003` |
+| Android 直接安装候选 | `release/android/bfea38400991-1482d4401835/SeaReader-Android-unsigned.apk` | `bfea3840099111111986a6d9b4505f80e0c3f751c1266f0c3afe3d1a96bc47f6` |
+| Android 分发候选 | `release/android/bfea38400991-1482d4401835/SeaReader-Android-unsigned.aab` | `1482d44018357ffc73747ad88263350ded2366abfaeb498dfdb1dad152370507` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -163,7 +163,7 @@ python3 -B native/tests/FormatFeed/multilingual_fixtures.py release/device-accep
 ### 当前移动端发布候选包（2026-12-06）
 
 - 移动端候选包基于 `89e899e848357e03200cd34651df907e3b845648`，包含 Windows 与移动端交换 EPUB 进度和书签的修复。当前 iOS／iPadOS 候选包另包含选区高亮菜单本地化修复，Android 候选包另包含页码跳转及下载队列清理修复。包文件存放在本地构建路径，构建和校验记录随源码提交。当前候选包已通过静态校验。当前 Android AAB 已完成拆分安装及手机、平板模拟器回归。iOS／iPadOS 签名安装、Google Play 分发及真机验收待完成。[发布候选校验](native/tests/mobile-release-epub-context-2026-12-06.log) · [EPUB 交换实测](native/tests/epub-exchange-roundtrip-2026-12-06.log)
-- iOS/iPadOS 0.1.0（1）提供 未签名应用 ZIP `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` 和 未签名 IPA `native/ios/build/SeaReader-unsigned.ipa`。两份归档的 18 个应用文件逐字节一致。主应用和系统分享扩展均为 arm64、最低 iOS 18.0，支持 iPhone 和 iPad，包含简中、英语和日语资源。主应用声明 EPUB、PDF 和 TXT 等十种文件关联。ZIP SHA-256 为 `fd3541f9dc976b527ddac2e6ba92fa6c0d6ccbb0220c13272a2a150990a26660`，IPA SHA-256 为 `c069fecbd7aabc8742fb564e2123bf1b70ebffff80b3a67fc7b68827a5de906b`。
+- 当轮 iOS/iPadOS 0.1.0（1）的未签名应用 ZIP 和 IPA 均含 18 个逐字节一致的应用文件。主应用和系统分享扩展均为 arm64、最低 iOS 18.0，支持 iPhone 和 iPad，包含简中、英语和日语资源。主应用声明 EPUB、PDF 和 TXT 等十种文件关联。ZIP SHA-256 为 `fd3541f9dc976b527ddac2e6ba92fa6c0d6ccbb0220c13272a2a150990a26660`，IPA SHA-256 为 `c069fecbd7aabc8742fb564e2123bf1b70ebffff80b3a67fc7b68827a5de906b`。[当前设备归档](#真机验收所用的本地候选包)
 - 当前 Apple 源码的 Release 模拟器构建在 iPhone 16 Pro（iOS 18.1，单页）和 iPad Pro 11 英寸 M4（iPadOS 18.1，双页）的 Release 模拟器构建分别通过十二份多语言 TXT／EPUB。逐份验证系统文件打开、入库 SHA-256、首末段、翻页、返回原位以及终止进程后重开。同一用例现可从仓库一键复跑，复跑结果为 iPhone 和 iPad 各十二份全部通过。强化用例在 18.1 的两台模拟器上逐本从末页结束进程，重开后均恢复同一末页及末段原文。iPad Pro 11 英寸 M4 的 iPadOS 26.4 另以同一 Release 入口通过双页十二份及日语界面两项触屏高亮。设备 IPA 的签名安装待验收。[复跑脚本](native/tests/verify_apple_multilingual.py) · [Release 实测](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 - 当前源码 `d3c0ae3` 在本机可用的最早运行时 iOS/iPadOS 18.1 重建 Release。iPhone 16 Pro 单页与 iPad Pro M4 双页各通过十二份样书的系统导入和哈希校验、目录、翻页、末页和结束进程后重开。英文 iPhone 与日语 iPad 各通过 TXT／EPUB 选字、高亮、重开及删除。Apple 最低部署目标为 18.0，本轮未连接实体设备。[当前 Release 复跑](native/tests/mobile-release-apple-runtime-2026-12-06.log)
 - 当前 iOS/iPadOS 18.1 Release 原生通用回归使用同一构建。iPhone 145 项通过、2 项跳过，iPad 144 项通过、3 项跳过，均零失败。书源实测由本地 HTTP 服务提供样书及下载故障，服务端记录 4 次 HTTP 206。跳过项为未注入的 Android 跨页交换与 KindleGen 样本，以及 iPad 上仅适用于手机的竖排版面检查。[原生套件记录](native/tests/mobile-release-apple-runtime-2026-12-06.log)
@@ -1915,7 +1915,7 @@ iOS 18.1 的 iPhone 16 Pro 和 iPadOS 26.4 的 iPad Pro 11 英寸 M5 模拟器�
 
 ### SYS-02 分享取消修复后的 Apple 设备候选包（2026-12-08）
 
-从含分享取消修复的 `c672400` 构建。未签名 ZIP 和 IPA 各含相同的 18 个应用文件，逐文件核对一致。主应用及分享扩展均为 arm64，最低系统为 iOS 18.0，版本为 0.1.0（1）。当前候选包位于 `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` 及 `native/ios/build/SeaReader-unsigned.ipa`。构建临时目录已清理。正式签名、真机安装和系统分享验收仍待进行。[Apple 归档日志](native/tests/mobile-release-apple-runtime-2026-12-06.log)
+从含分享取消修复的 `c672400` 构建。未签名 ZIP 和 IPA 各含相同的 18 个应用文件，逐文件核对一致。主应用及分享扩展均为 arm64，最低系统为 iOS 18.0，版本为 0.1.0（1）。构建临时目录已清理。正式签名、真机安装和系统分享验收仍待进行。[Apple 归档日志](native/tests/mobile-release-apple-runtime-2026-12-06.log) · [当前设备归档](#真机验收所用的本地候选包)
 
 ### SYS-02 修复版 iPhone／iPad 外部应用系统分享（2026-12-08）
 
@@ -4189,15 +4189,53 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4（18.1，22B81）经系统文件入口�
 
 在 Android 15 ARM64 Pixel 6 模拟器用上一版 APK `264e98c4…` 实际长按独立 SVG 的第二个 `HarborArchive`。系统选字菜单有添加笔记和普通复制，缺少带出处复制与查找。修订版从当前原稿选区读取文字，复制时带上书名、作者和物理页码，查找时把原文交给现有的全书搜索。
 
-Release APK SHA-256 为 `4b652c6f0a070abc736b74322879f1857decb401b51e84594950dd05d813a645`。同一 Android 15 模拟器（4 KB 内存页，WebView 124.0.6367.219）上，固定 XHTML 和独立 SVG 两种样书均核对引用中的书名、作者「李 海」、原书物理第 2 页和选区 `HarborArchive`，普通复制仍只包含选中文字。书内查找实际打开第 1 页的结果，从历史回到原第 2 页。SVG 实际触点依次点按工具条与溢出菜单。XHTML 通过可见的原生无障碍控件执行两项操作，并覆盖冷重开、原文标注、230% 缩放和作者链接。查找证据覆盖物理页，逐字命中着色仍待验证。
+Release APK SHA-256 为 `4b652c6f0a070abc736b74322879f1857decb401b51e84594950dd05d813a645`。同一 Android 15 模拟器（4 KB 内存页，WebView 124.0.6367.219）上，固定 XHTML 和独立 SVG 两种样书均核对引用中的书名、作者「李 海」、原书物理第 2 页和选区 `HarborArchive`，普通复制仍只包含选中文字。书内查找实际打开第 1 页的结果，从历史回到原第 2 页。SVG 实际触点依次点按工具条与溢出菜单。XHTML 通过可见的原生无障碍控件执行两项操作，并覆盖冷重开、原文标注、230% 缩放和作者链接。[同页精确命中复验](#android-fixed-epub-exact-search)
 
 复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-svg-selection-note-only` 和 `--fixed-epub-selection-note-only`。Release 编译、Lint 和原生测试通过，临时构建、样书和模拟器已清理。
 
 用 `python3 -B native/android/check.py --package-release` 发布本轮 APK 和 AAB。Release lint、两份归档完整性及 APK 静态 16 KB ZIP 对齐通过。两份包中的八个原生库均与上轮实际 16 KB 验收包逐字节一致。发布暂存目录已清理。[当前候选包和 SHA-256](#真机验收所用的本地候选包)
 
-从当前 AAB `327ba26628adfc32d62785eb9e4014a2144234a13f6c99f85639d14b8988cf2d` 用 Bundletool 1.17.2 拆分安装。在两台独立 Android 15 ARM64 Pixel 6 模拟器（`AE3A.240806.043`，内存页 4,096 字节）分别复验固定 SVG 和固定 XHTML 的选字、复制出处、搜索往返和原文笔记。XHTML 另在冷启动后核对同一标注。三个仪器阶段均通过，运行前后 AAB 哈希一致。
+从当轮 AAB `327ba26628adfc32d62785eb9e4014a2144234a13f6c99f85639d14b8988cf2d` 用 Bundletool 1.17.2 拆分安装。在两台独立 Android 15 ARM64 Pixel 6 模拟器（`AE3A.240806.043`，内存页 4,096 字节）分别复验固定 SVG 和固定 XHTML 的选字、复制出处、搜索往返和原文笔记。XHTML 另在冷启动后核对同一标注。三个仪器阶段均通过，运行前后 AAB 哈希一致。
 
 两轮的基础、arm64-v8a 和 xxhdpi 分包逐个通过 16 KB ZIP 对齐，设备读回 SHA-256 与各轮安装输入一致。独立测试签名使两轮分包哈希不同。临时 Bundletool、测试签名、样书、构建和模拟器均已清理。
+
+<a id="android-fixed-epub-exact-search"></a>
+
+### RD-02 Android 固定版 EPUB 同页精确查找
+
+在旧 APK `4b652c6f…` 上从实际 SVG 选字菜单查找，同页点选第一处命中后只显示原稿页，未绘出该处文字的临时框线。修订版以原稿文本在渲染页面上的实际坐标定位各次命中，包含跨多个行内标签的词。只有索引文字与渲染原文核对一致时才绘框。坐标无法确认时仍可按物理页定位。
+
+Release APK SHA-256 为 `bfea3840099111111986a6d9b4505f80e0c3f751c1266f0c3afe3d1a96bc47f6`。Android 15 Pixel 6（WebView 124.0.6367.219）通过 XHTML 和独立 SVG，Android 8.0（WebView 58.0.3029.125）通过 XHTML。实际点击结果并从原稿画面对照第一处跨标签文字及同页第二处文字的独立框线。两次返回依次恢复第一处的框线并清除。230% 放大后移动视口、重选同一命中可回到该处，返回历史仍只有原先的定位记录。另核对普通复制、引用、作者链接、原有笔记和冷启动。
+
+Android 8 的旧 WebView 在几何尚未就绪时曾返回空值。修订会在绘制回调后读取，空值时在当前原稿页做有限重试。五个仪器测试阶段均通过。复跑用 `--device phone --fixed-svg-selection-note-only`、`--device phone --fixed-epub-selection-note-only` 和 `--device api26 --fixed-epub-selection-note-only`。临时构建、样书、签名和模拟器均已清理。
+
+从 `46e3cbcb` 用 `python3 -B native/android/check.py --package-release` 发布新 APK 和 AAB。两份归档内的八个原生库均与上一轮回退候选以及已在 16 KB 环境实际安装的 `7dc134c6…` AAB 逐字节一致。用 Bundletool 1.17.2 从此轮 AAB 生成分包，在 Android 8.0 ARM64 Pixel 2 模拟器（`OSR1.180418.028.A3`，WebView 58.0.3029.125，实测 4 KB 内存页）安装并通过固定版 XHTML 专项。两处框线与各自原文位置一致，230% 放大后重选能复位，返回逐次恢复，冷启动后保留实际选区笔记。测试退出码为 0，运行前后 AAB 的 SHA-256 一致。
+
+| 已安装并通过 16 KB ZIP 对齐检查的分包 | 设备读回 SHA-256 |
+| --- | --- |
+| 基础 | `e2cf74cfde4d3eb5f8c409d2d18d378e19931d6be8e57ee09340926d3903329a` |
+| arm64-v8a | `2cf252a1604d86372cd1988ab5dbfc13a551eb164e6cb28da46afa3a39db7de6` |
+| xxhdpi | `dec13c8a6886ac11f2305cae60b875454593322bbecb2dd00eadb2e88ff55c02` |
+
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device api26 --fixed-epub-selection-note-only --bundle <待测 AAB> --bundletool <可执行文件>`。发布和分包的临时目录均已清理。[候选归档及 SHA-256](#真机验收所用的本地候选包)
+
+<a id="apple-fixed-epub-exact-search"></a>
+
+### RD-02 iPhone 与 iPad 固定版 EPUB 同页精确查找
+
+旧版 `ffcb1e90` 的固定 XHTML 和独立 SVG 原文选区可添加笔记和高亮，原生菜单缺少复制出处及查找选中文字。修订复用原生复制出处和书内搜索。固定版搜索结果带原文字符范围，正文核对一致后才根据渲染坐标绘制临时框线。无可见坐标时可按原物理页定位。临时框线与保存的笔记、高亮分别处理。
+
+在 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 iOS 18.1 模拟器上，`43d2b0ca…` 版固定 XHTML 和独立 SVG 各通过五项实际操作。复制出处核对选区、书名、作者与原物理页。先后选择同一页的两个同词结果，两处各自绘框，返回先恢复第一处再清除。237% 放大后移动视口，重选同一结果可以回到原处，一次返回即可复位。此前 `f86c62a3…` 实测重选同一个结果时无法回到目标位置。
+
+进一步用真实 WKWebView 复现了 CSS `visibility:hidden` 文字仍会返回布局坐标的问题。加上可见性校验的 Release 可执行文件 `59f2578063094d8156daf0236ed32bf9e1eb57c8bb565a0f60ea1e02bbad6c9b` 在 iPhone 18.1 和 26.4 各通过固定 XHTML 六项、独立 SVG 五项。第三处隐藏的同词仍按原文索引出现在结果中，实际点选后无临时框线，放大视口的位置保持不变。两处可见文字仍可精确定位。两份原书未写入修改，临时框线不会进入保存的高亮。原作者链接和冷启动笔记另见后续原文笔记专项。
+
+在真实 WKWebView 中生成 2,048 个 SVG 原文标注矩形，复现旧绘制顺序耗尽容量，命中仍能定位但已无空间画框。修订先为当前搜索框保留空间，保留总上限和原标注的前后绘制顺序，清除查找后恢复全部原标注。原生绘制收到同页延迟消息时核对当前字符范围，切换或清除结果时清掉旧框。另在剪贴板超时的故障注入中验证验收脚本会终止并回收记录进程，成功读取仍逐字节写入简中和阿拉伯文数据。
+
+iPadOS 18.1（22B81）用合并修订的 Release 可执行文件 `31c70c5ff687c4dd7292902742043d75d8ae7058c6f696215a798f16c79fc30d` 通过独立 SVG 五项和固定 XHTML 六项。首轮测试等待第四条结果时遗漏了 358.5 pt 高的弹窗内滚动。复跑实际滚动到第二页的结果再回到第一处，并通过复制出处、两处独立框线、隐藏命中、237% 放大后重选和返回检查。两份原书哈希与导入前一致，临时框线未进入书库。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --fixed-epub-selection-only`。
+
+iPhone 16 Pro 的 iOS 26.4（23E244）用同一 Release 可执行文件通过同样的十一项。两端的固定 XHTML 原书 SHA-256 均为 `ab4bb850a1ecff5b5c861cc803cbe8098a4ccf2e883ff0242d176d5453ec893c`，独立 SVG 均为 `f31f5b0eeb6cb909e0dcfef3686c3acbc643d509ff527d879808a3b81c60ae68`。iPhone 复跑使用同一入口的 `--device iphone --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4`。隔离模拟器、样书、测试日志和构建目录已清理。
+
+用 `native/ios/build-ios.sh` 从 `244a1409` 的同一源码生成未签名 arm64 设备包，主应用及分享扩展以 iOS 18.0 为最低系统。两份归档的 20 个文件逐字节一致，验证十种文档类型及简中、英语、日语资源。模拟器通过后，将校验过的两份归档发布到 `release/ios/`，正式目录中的归档重新通过完整性和 SHA-256 检查，打包临时目录已清理。[当前设备归档及 SHA-256](#真机验收所用的本地候选包)
 
 <a id="apple-fixed-epub-original-text-note"></a>
 
@@ -4394,6 +4432,12 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 
 **新账号线上注册** 在独立的 SeaReader WorkOS Staging 项目核对 `Sign-up` 已启用，`Waitlist` 已禁用。用此前不存在的一次性邮箱打开线上原生授权，在中文 AuthKit 托管页点击注册并设置密码，从对应的测试邮箱验证事件取得验证码，在同一个浏览器内完成验证。回调返回 HTTP 303，显示登录成功。应用协议兑换和账号查询均返回 HTTP 200，默认白名单拒绝该测试会话。退出后重放返回 HTTP 401。测试身份、D1 流程及临时路由均已清理。[WorkOS 邮箱验证](https://workos.com/docs/authkit/email-verification)
 
+<a id="workos-seareader-dashboard-preview"></a>
+
+**SeaReader 控制台与本地预览复核** 2026-12-11 在已登录的 Chrome 中切换到独立的 SeaReader Staging 项目，核对应用已登记本地和线上两条 HTTPS 回调，线上为默认。邮箱密码登录和自助注册已启用，候补名单关闭。线上内测账户页实际跳转到 SeaReader 的 AuthKit 中文登录页，从该页可继续打开注册表单。现有配置已满足本地和内测的入口要求，控制台本轮只读。
+
+以 `scripts/with-scratch.sh node website/workflow.mjs preview` 启动，Wrangler 四条 D1 迁移全部应用于临时数据库。用本次 Wrangler 自带的开发证书校验本地 HTTPS。三语账户页返回 200，认证能力显示 WorkOS 可用，未登录访问账号接口返回 401。网页授权和原生浏览器授权均指向与线上相同的 SeaReader AuthKit，使用已登记的本地回调。原生兑换覆盖待授权 202、验证器错误 410、取消回调 303 和取消后兑换 410。预览退出后删除了临时数据库和配置副本。官网 `check` 的自动测试、本地 HTTP 冒烟与部署预检通过。本轮覆盖配置及入口，完整注册和四端登录同步见此前的真实账号验收。[四端线上验收](#workos-public-all-four-native)
+
 <a id="workos-public-native-mac-android"></a>
 
 **macOS 与 Android 查看同一个线上书架** 在同一个一次性 WorkOS Staging 账号准备《workos-native-harbor》。内测 HTTPS 服务返回同一份私有 R2 原书，3,383 字节，SHA-256 `e744e6d1d813b0b1f336283195045f65db966aba9abc0f36ab0ef527035bd6de`。未登录下载返回 HTTP 401。原生测试构建仅向实际内测 API 固定同一个 0% Worker 版本，保留系统 TLS 和默认服务的邮箱白名单。
@@ -4430,6 +4474,12 @@ Windows 退出登录现在先清除本机 DPAPI 会话、账号和云端列表�
 
 Windows Server 2025 的私有桌面运行源码 `6b6e20f4` 的 x64 Release 便携包，ZIP SHA-256 为 `02d79f57dc37180aa1a16570ebe523f34092ac1f4fc79363f6472ce36294b671`。两个 WPF 原生账户窗口用合成身份和隔离 HTTPS Worker 完成授权、下载、双向同步和退出。实际读取重开的 SQLite，并从原生书签列表核对日文、繁体中文、阿拉伯文和表情符号标签。下载原书字节、阅读位置和书签锚点均一致。作业通过，测试进程和临时书库已回收。[修订版实测](https://github.com/matthewdailytools/seareader/actions/runs/48762859299/job/149906977867)
 
+<a id="windows-cloud-bookmark-conflicts"></a>
+
+**Windows 云书签冲突和恢复保护。** 在 Windows Server 2025 私有桌面用实际 Worker 删除并恢复书目。旧版 `ffcb1e90` 把先前书签从快照消失当作删除，导致本机书签被移除。修订版按书目版本保存有明确来源的删除记录，保留服务器拒绝的本机变更，退出并重开原生账户窗口后仍可处理。确认前重新核对当前账号、书目版本、本机书签及云端记录。[旧版复现](https://github.com/matthewdailytools/seareader/actions/runs/48765563858/job/149916262062)
+
+修订版从 `8ae716e5` 构建。x64 Release 便携 ZIP SHA-256 为 `cc359872bfc30845f437dc753c20b9da077f30120118a4cfab15b6d8aa12d4f0`。离线队列中的一次添加和一次删除均以原操作 ID 和内容重试，隔离 Worker 对两项明确返回 `book_replaced`。普通同步保留本机书签和待确认记录。实际点按「上传书签」后用新 ID 和当前书目版本提交，保留原本机书签。云端改名后或本机重新添加书签后，过期的删除选择均未提交。再次核对后点按保留云端版本，原行 ID 保持；收到真实删除记录后点按接受删除，只移除所选书签。旧库名称迁移和账号隔离回归也通过。作业通过，测试进程和临时书库已回收。[修订版原生验收](https://github.com/matthewdailytools/seareader/actions/runs/48768313219/job/149925653153)
+
 <a id="windows-native-local-worker-sync"></a>
 
 Windows Server 2025 在私有桌面运行 `14d9dee7` 的 x64 便携包，SHA-256 为 `ab93b9eac519cba7fe09a62624983fbcb180cf2fc287ff535fc46970be7f6e9d`。两套独立书库从实际 WPF 账户按钮发起网页登录，验证等待授权、Worker 回调、设备兑换和同一账号下的两个 DPAPI 凭据。重开账户窗口可用原设备会话重新取书目。身份颁发使用合成测试服务，SeaReader 的 HTTPS Worker、D1 和私有 R2 运行在同一 CI 作业。真实 WorkOS 托管页和线上内测 Windows 回调仍待验收。
@@ -4445,6 +4495,14 @@ Windows Server 2025 在私有桌面运行 `14d9dee7` 的 x64 便携包，SHA-256
 **macOS** 在书库工具栏打开原生账号窗口。实际启动隔离 Debug 应用，用系统辅助功能核对窗口、WorkOS 按钮及未登录状态。使用本机模型与模拟协议验证 Keychain 会话恢复、重复重试、进度冲突与阅读中延迟覆盖、书签删除、账号隔离及私有原书 SHA-256；明确上传或移除原书时，其他本机图书不会随之上传。Xcode 构建、macOS 常规冒烟及本节点专项通过。
 
 Apple 共享同步代码统一 UTF-32LE 的线上编码名。macOS 读取含图形字符和繁体中文的 UTF-32LE TXT，实际校验 UTF-16 偏移、旧编码名、书签 ID 和拒绝半个代理对。UTF-32BE 保持独立。共享代码通过 iOS 18 模拟器目标类型检查。
+
+<a id="macos-cloud-offline-signout"></a>
+
+**macOS 本机退出登录。** 在 26.4.1（25E253）隔离的原生账户窗口实际点按「退出登录」。旧源码 `ffcb1e90` 已清除测试 Keychain 凭据，但服务器响应被延迟时仍显示旧账户，也无法重新登录。修订后先完成本机退出，再用该次设备凭据请求服务器撤销。断网时界面明确提示本机已退出及服务器会话暂无法确认。本机凭据清除失败时保留账户供用户重试。
+
+修订版实际验证在线和断网两次退出。隔离签名应用 SHA-256 为 `36cc6e671d5fd00e42cb5bb2470ff01d907b01d877cbbe9431ba5f4f712c4cec`。两次均在服务器撤销被阻塞期间清除系统 Keychain，WorkOS 登录入口分别在 0.79 秒和 0.40 秒后可用。结束进程再打开后均保持未登录，隔离 Worker 的 `/me` 对已撤销会话、断网退出的会话及无关会话分别返回 401、200、200。
+
+ARM64 Release 构建、英文及日文资源语法校验和 **165 项**冒烟均通过。新增回归覆盖等待服务器时重新登录、迟到的旧会话响应及本机凭据清除失败。临时应用、隔离凭据、书库和 Worker 均已清理。
 
 <a id="macos-cloud-bookmark-conflicts"></a>
 
@@ -4582,14 +4640,16 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一源�
 
 <a id="apple-current-multilingual-release"></a>
 
-### SYS-02 iPhone 与 iPad 当前候选的六语种回归（2026-12-11）
+### SYS-02 iPhone 与 iPad `a80846f3` 候选的六语种回归（2026-12-11）
 
 从 `a80846f3` 构建设备与模拟器候选，纳入云端下载保留书名和作者的修订。设备归档为 arm64，最低 iOS 18.0，支持 iPhone 和 iPad。两份归档的主应用与分享扩展共 20 个文件逐一比对相同，打包同时校验十种系统文档类型和三种语言的资源。
 
-| 本地设备归档 | SHA-256 |
+| 当轮设备归档文件名 | SHA-256 |
 | --- | --- |
-| `release/ios/SeaReader-unsigned.ipa` | `b268eca4b95491d5f58a176ae9defb3d29498b76323d3828e09c927dc17a52c6` |
-| `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `d441b338daa52a34fefb8027e1081a3d5b96169f3db13ec0551d03d3a1a895e6` |
+| `SeaReader-unsigned.ipa` | `b268eca4b95491d5f58a176ae9defb3d29498b76323d3828e09c927dc17a52c6` |
+| `SeaReader-iOS-0.1.0-unsigned.app.zip` | `d441b338daa52a34fefb8027e1081a3d5b96169f3db13ec0551d03d3a1a895e6` |
+
+这组 SHA-256 对应当轮构建。[当前设备归档](#真机验收所用的本地候选包)
 
 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1（22B81）隔离模拟器安装同一 Release 可执行文件，SHA-256 为 `c9d36bfed2681f7a5940c2ecba0d4a9e092b2fd813b95077cc0a04e8795f3d44`。两端各 **12／12** 份样书通过原生文件导入、原书 SHA-256 比对、开篇、前后翻页、第二章与末页正文核对。逐本结束进程后，冷重开均恢复原末页和末句。iPad 使用双页布局。
 
@@ -4733,7 +4793,7 @@ Android 15 ARM64 Pixel 6 隔离模拟器（`AE3A.240806.043`，页大小 16,384 
 | 日文（EPUB 右起竖排） | 15／15 | 14／14 |
 | 阿拉伯文 RTL | 18／18 | 14／14 |
 
-复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <待测 AAB> --bundletool <可执行文件>`。验收退出码为 0。临时 SDK、系统镜像、签名、拆分包、样书、模拟器和辅助进程已清理，发布 APK 与 AAB 再次通过清单校验。验收后的通用清理移除了过期候选。发布后续固定版 EPUB 修订时，又回收约 202 MiB 的 `cb2d185edfc2-2195c4d6ca67` 归档。本节 16 KB 验收使用的 `264e98c426b1-7dc134c6ea70` 保留为回退包，和新候选均通过清单校验。
+复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <待测 AAB> --bundletool <可执行文件>`。验收退出码为 0。临时 SDK、系统镜像、签名、拆分包、样书、模拟器和辅助进程已清理，发布 APK 与 AAB 再次通过清单校验。验收后的通用清理移除了过期候选。发布后续固定版 EPUB 修订时，分别回收了约 202 MiB 的 `cb2d185edfc2-2195c4d6ca67` 和本节使用的 `264e98c426b1-7dc134c6ea70`。第二次清理前核对当前包 `bfea38400991-1482d4401835` 及回退包 `4b652c6f0a07-327ba26628ad` 的清单，两份 APK 和两份 AAB 均通过；再次预览没有可清理候选。
 
 <a id="macos-authored-epub-rtl-paragraphs"></a>
 

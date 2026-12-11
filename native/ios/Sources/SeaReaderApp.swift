@@ -1700,6 +1700,11 @@ struct MobileReader: View {
         let mark: MobileTextHighlight
     }
 
+    private struct FixedPublicationSearchRequest {
+        let id = UUID()
+        let match: MobileTextSearchMatch
+    }
+
     @EnvironmentObject private var goals: MobileGoals
     @Environment(\.scenePhase) private var scene
     @State private var readingTimer = ActiveReadingTimer()
@@ -1759,6 +1764,7 @@ struct MobileReader: View {
     @State private var verticalPresentationRevision = 0
     @State private var hasVerticalSelection = false
     @State private var fixedPublicationSelection: FixedPublicationSelection?
+    @State private var fixedPublicationSearchRequest: FixedPublicationSearchRequest?
     @State private var fixedPublicationSelectionRevision = 0
     @State private var fixedPublicationAnnotationFocus: UUID?
     @State private var verticalDataStore = WKWebsiteDataStore.nonPersistent()
@@ -2380,14 +2386,26 @@ struct MobileReader: View {
                     .overlay(alignment: .bottomTrailing) {
                         if let selection = fixedPublicationSelection?.mark {
                             VStack(alignment: .trailing, spacing: 4) {
-                                Button("高亮所选文字", systemImage: "highlighter") {
+                                Button("复制含出处", systemImage: "doc.on.doc") {
                                     clearFixedPublicationSelection()
-                                    pendingTextSelection = selection
-                                    panel = .annotationStyle
+                                    copySelectionWithSource(selection.quote,
+                                        location: String(localized: "第 \(selection.chapter + 1) 页"),
+                                        author: document.author)
                                 }
-                                Button("添加选区笔记", systemImage: "note.text") {
+                                Button("查找选中文字", systemImage: "magnifyingglass") {
                                     clearFixedPublicationSelection()
-                                    readerSheet = .selectionNote(selection)
+                                    findSelectedText(selection.quote)
+                                }
+                                if item.book != nil {
+                                    Button("高亮所选文字", systemImage: "highlighter") {
+                                        clearFixedPublicationSelection()
+                                        pendingTextSelection = selection
+                                        panel = .annotationStyle
+                                    }
+                                    Button("添加选区笔记", systemImage: "note.text") {
+                                        clearFixedPublicationSelection()
+                                        readerSheet = .selectionNote(selection)
+                                    }
                                 }
                             }
                             .buttonStyle(.borderedProminent)
@@ -3404,6 +3422,9 @@ struct MobileReader: View {
                     ? target.anchor.flatMap { pages?.index(chapter: $0.chapter, offset: $0.offset) } ?? target.page
                     : target.page
                 jumpWithHistory(page, anchor: target.anchor, match: target.match)
+                if document?.fixedLayout == true {
+                    fixedPublicationSearchRequest = target.match.map { FixedPublicationSearchRequest(match: $0) }
+                }
             }
         }
         restoreAfterTypographyPanel()
@@ -4590,9 +4611,12 @@ struct MobileReader: View {
         func isCurrentLeaf() -> Bool {
             canObserveReaderViewport && positions.generation == generation && positions.isVisible(chapter)
         }
-        let annotations = item.book.map { _ in
-            MobileFixedPublicationAnnotations(
-                marks: highlights.filter { $0.chapter == chapter }, clearRevision: fixedPublicationSelectionRevision,
+        let search = activeTextMatch.flatMap { $0.chapter == chapter ? $0 : nil }
+        let request = fixedPublicationSearchRequest.flatMap { $0.match == search ? $0 : nil }
+        let annotations = MobileFixedPublicationAnnotations(
+                marks: highlights.filter { $0.chapter == chapter }, searchRange: search?.range,
+                searchRequestID: request?.id,
+                clearRevision: fixedPublicationSelectionRevision,
                 onSelection: { owner, selection in
                     if let selection {
                         guard panel == nil, isCurrentLeaf() else { return }
@@ -4606,8 +4630,15 @@ struct MobileReader: View {
                 onReserveNoteTap: { if isCurrentLeaf() { reserveInlineNoteTap() } },
                 onOpenNote: { id in
                     if isCurrentLeaf(), fixedPublicationSelection == nil { openInlineTextNote(id) }
+                },
+                onSearchPosition: { center in
+                    guard let request, fixedPublicationSearchRequest?.id == request.id, activeTextMatch == request.match,
+                          isCurrentLeaf(), position == chapter else { return }
+                    fixedPublicationSearchRequest = nil
+                    if height == nil || fixedZoom > 1 {
+                        focusFixedEPUBPage(chapter, index: position, at: center, document: document)
+                    }
                 })
-        }
         return NativePublicationPage(document: document, chapter: chapter, fragment: fragment, baseZoom: geometry.baseZoom,
                                      geometry: geometry, zoom: fixedZoom, continuous: height == nil,
                                      initialCenter: positions.center(for: chapter, zoom: fixedZoom),
@@ -5171,10 +5202,15 @@ struct MobileReader: View {
         } else {
             jumpWithHistory(index, anchor: anchor)
         }
-        let center = CGPoint(x: bounds.midX, y: bounds.midY)
-        restorePublicationViewport(MobilePublicationViewport(zoom: fixedZoom, centers: [mark.page: center]), in: document)
-        if continuous, fixedPageViewport.width > 0, fixedPageViewport.height > 0 {
-            let geometry = MobilePublicationGeometry(sheet: document.fixedPages[mark.page], width: fixedPageViewport.width, height: nil)
+        focusFixedEPUBPage(mark.page, index: index, at: CGPoint(x: bounds.midX, y: bounds.midY), document: document)
+        fixedPublicationAnnotationFocus = mark.id
+        saveReaderPosition()
+    }
+
+    private func focusFixedEPUBPage(_ chapter: Int, index: Int, at center: CGPoint, document: ReaderDocument) {
+        restorePublicationViewport(MobilePublicationViewport(zoom: fixedZoom, centers: [chapter: center]), in: document)
+        if isScrolling(document, at: chapter), fixedPageViewport.width > 0, fixedPageViewport.height > 0 {
+            let geometry = MobilePublicationGeometry(sheet: document.fixedPages[chapter], width: fixedPageViewport.width, height: nil)
             let finalPage = index == pages?.entries.indices.last
             let fraction = geometry.continuousFocusFraction(at: center.y, zoom: fixedZoom, viewportHeight: fixedPageViewport.height,
                                                             padsToViewport: finalPage)
@@ -5182,8 +5218,6 @@ struct MobileReader: View {
             continuousReturn = ContinuousOrigin(page: index, fraction: fraction)
             continuousPosition.scrollTo(id: index, anchor: .top)
         }
-        fixedPublicationAnnotationFocus = mark.id
-        saveReaderPosition()
     }
 
     private func jumpToPDFDestination(_ destination: MobilePDFDestination) {
@@ -5245,6 +5279,7 @@ struct MobileReader: View {
         guard let pages, pages.entries.indices.contains(index),
               position != index || anchor != nil || textMatch != activeTextMatch else { return }
         fixedPublicationAnnotationFocus = nil
+        fixedPublicationSearchRequest = nil
         bodyFontCommit = nil
         bodyFontReflow = nil
         resizedScrollAnchor = nil
@@ -5690,7 +5725,7 @@ struct NativePublicationPage: UIViewRepresentable {
         return left.scheme == right.scheme && left.host == right.host && left.path == right.path && left.query == right.query
     }
 
-    struct SVGDecoration: Equatable {
+    struct PublicationTextDecoration: Equatable {
         enum Edge: String {
             case bottom, left, right
 
@@ -5708,7 +5743,11 @@ struct NativePublicationPage: UIViewRepresentable {
             }
         }
 
-        let style: MobileAnnotationStyle?
+        enum Content: Equatable {
+            case annotation(MobileAnnotationStyle), note, search
+        }
+
+        let content: Content
         let bounds: CGRect
         let edge: Edge
 
@@ -5716,8 +5755,15 @@ struct NativePublicationPage: UIViewRepresentable {
             guard let name = value["style"] as? String,
                   let coordinates = value["bounds"] as? [Double], coordinates.count == 4,
                   coordinates.allSatisfy(\.isFinite), coordinates[2] > 0, coordinates[3] > 0 else { return nil }
-            style = MobileAnnotationStyle(rawValue: name)
-            guard style != nil || name == "note" else { return nil }
+            if let style = MobileAnnotationStyle(rawValue: name) {
+                content = .annotation(style)
+            } else if name == "note" {
+                content = .note
+            } else if name == "search" {
+                content = .search
+            } else {
+                return nil
+            }
             edge = Edge(rawValue: value["edge"] as? String ?? "") ?? .bottom
             bounds = CGRect(x: coordinates[0], y: coordinates[1], width: coordinates[2], height: coordinates[3])
                 .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
@@ -5758,7 +5804,7 @@ struct NativePublicationPage: UIViewRepresentable {
         required init?(coder: NSCoder) { nil }
 
         func syncAnnotations(_ marks: [MobilePageAnnotation], focused: UUID?) {
-            guard let overlay = overlayIfNeeded(!marks.isEmpty || annotationOverlay?.svg.isEmpty == false) else { return }
+            guard let overlay = overlayIfNeeded(!marks.isEmpty || annotationOverlay?.textDecorations.isEmpty == false) else { return }
             let focus = marks.contains { $0.id == focused } ? focused : nil
             guard overlay.marks != marks || overlay.focus != focus else { return }
             overlay.marks = marks
@@ -5766,11 +5812,16 @@ struct NativePublicationPage: UIViewRepresentable {
             overlay.setNeedsDisplay()
         }
 
-        func syncSVGAnnotations(_ rectangles: [SVGDecoration]) {
+        func syncTextDecorations(_ rectangles: [PublicationTextDecoration]) {
             guard let overlay = overlayIfNeeded(!rectangles.isEmpty || annotationOverlay?.marks.isEmpty == false),
-                  overlay.svg != rectangles else { return }
-            overlay.svg = rectangles
+                  overlay.textDecorations != rectangles else { return }
+            overlay.textDecorations = rectangles
             overlay.setNeedsDisplay()
+        }
+
+        func clearSearchDecorations() {
+            guard let decorations = annotationOverlay?.textDecorations else { return }
+            syncTextDecorations(decorations.filter { $0.content != .search })
         }
 
         private func overlayIfNeeded(_ needed: Bool) -> GeometryAnnotationOverlay? {
@@ -5948,7 +5999,7 @@ struct NativePublicationPage: UIViewRepresentable {
     private final class GeometryAnnotationOverlay: UIView {
         var marks: [MobilePageAnnotation] = []
         var focus: UUID?
-        var svg: [SVGDecoration] = []
+        var textDecorations: [PublicationTextDecoration] = []
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -5970,11 +6021,18 @@ struct NativePublicationPage: UIViewRepresentable {
                     }
                 }
             }
-            for decoration in svg {
+            for decoration in textDecorations {
                 let frame = annotationFrame(decoration.bounds)
-                if let style = decoration.style {
+                switch decoration.content {
+                case .annotation(let style):
                     paint(style, in: frame, edge: decoration.edge, context: context)
-                } else {
+                case .search:
+                    context.setFillColor(UIColor(red: 1, green: 0.843, blue: 0.416, alpha: 0.32).cgColor)
+                    context.fill(frame)
+                    context.setStrokeColor(UIColor(red: 0.72, green: 0.49, blue: 0.08, alpha: 1).cgColor)
+                    context.setLineWidth(1)
+                    context.stroke(frame.insetBy(dx: 0.5, dy: 0.5))
+                case .note:
                     let line = decoration.edge.line(in: frame, thickness: 1)
                     context.saveGState()
                     context.setStrokeColor(UIColor.darkGray.cgColor)
@@ -5998,7 +6056,7 @@ struct NativePublicationPage: UIViewRepresentable {
             }
         }
 
-        private func paint(_ style: MobileAnnotationStyle, in frame: CGRect, edge: SVGDecoration.Edge = .bottom,
+        private func paint(_ style: MobileAnnotationStyle, in frame: CGRect, edge: PublicationTextDecoration.Edge = .bottom,
                            context: CGContext) {
             let rgb = style.textColor(night: false)
             let color = UIColor(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
@@ -6030,7 +6088,7 @@ struct NativePublicationPage: UIViewRepresentable {
         weak var scrollView: PublicationScrollView?
         private var annotationToken: UUID?
         private var annotationsReady = false
-        private var lastAnnotations: (marks: [MobileTextHighlight], revision: Int)?
+        private var lastAnnotations: (marks: [MobileTextHighlight], search: NSRange?, request: UUID?, revision: Int)?
         private var reservedViewport: (scale: CGFloat, offset: CGPoint)?
 
         init(document: ReaderDocument) { self.document = document }
@@ -6043,7 +6101,7 @@ struct NativePublicationPage: UIViewRepresentable {
             annotationsReady = false
             lastAnnotations = nil
             reservedViewport = nil
-            scrollView?.syncSVGAnnotations([])
+            scrollView?.syncTextDecorations([])
         }
 
         func webView(_ view: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -6067,13 +6125,31 @@ struct NativePublicationPage: UIViewRepresentable {
 
         func updateAnnotations(in view: WKWebView) {
             guard let annotations, annotationsReady, let token = annotationToken,
-                  lastAnnotations?.marks != annotations.marks || lastAnnotations?.revision != annotations.clearRevision else { return }
-            lastAnnotations = (annotations.marks, annotations.clearRevision)
-            let marks = MobileFixedPublicationAnnotations.payload(annotations.marks, chapter: chapter,
-                                                                   text: document.chapters[chapter].text)
-            view.callAsyncJavaScript("seaReaderFixedAnnotations.update(marks, revision, token)",
-                arguments: ["marks": marks, "revision": annotations.clearRevision, "token": token.uuidString], in: nil,
+                  lastAnnotations?.marks != annotations.marks || lastAnnotations?.search != annotations.searchRange ||
+                  lastAnnotations?.request != annotations.searchRequestID ||
+                  lastAnnotations?.revision != annotations.clearRevision else { return }
+            if lastAnnotations?.search != annotations.searchRange { scrollView?.clearSearchDecorations() }
+            lastAnnotations = (annotations.marks, annotations.searchRange, annotations.searchRequestID, annotations.clearRevision)
+            let source = document.chapters[chapter].text
+            let marks = MobileFixedPublicationAnnotations.payload(annotations.marks, chapter: chapter, text: source)
+            let search: Any
+            if let range = annotations.searchRange, range.location >= 0, range.location < source.utf16.count,
+               range.length > 0, range.length <= source.utf16.count - range.location {
+                search = ["start": range.location, "length": range.length]
+            } else {
+                search = NSNull()
+            }
+            let request: Any = annotations.searchRequestID?.uuidString as Any? ?? NSNull()
+            view.callAsyncJavaScript("seaReaderFixedAnnotations.update(marks, search, request, revision, token)",
+                arguments: ["marks": marks, "search": search, "request": request, "revision": annotations.clearRevision,
+                            "token": token.uuidString], in: nil,
                 in: MobileFixedPublicationAnnotations.world, completionHandler: nil)
+        }
+
+        private static func matchesSearchRange(_ value: Any?, expected range: NSRange?) -> Bool {
+            guard let range else { return value is NSNull }
+            guard let search = value as? [String: Int] else { return false }
+            return search["start"] == range.location && search["length"] == range.length
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -6081,14 +6157,25 @@ struct NativePublicationPage: UIViewRepresentable {
                   message.webView === scrollView.web, message.frameInfo.isMainFrame,
                   NativePublicationPage.sameResource(message.frameInfo.request.url, requested),
                   let body = message.body as? [String: Any], body["token"] as? String == token.uuidString else { return }
-            if body["type"] as? String == "svgPaint" {
-                guard document.epubMediaType(path: document.chapters[chapter].id) == "image/svg+xml",
+            if body["type"] as? String == "textPaint" {
+                guard Self.matchesSearchRange(body["search"], expected: annotations.searchRange),
                       let rectangles = body["rectangles"] as? [[String: Any]], rectangles.count <= 2048 else { return }
-                scrollView.syncSVGAnnotations(rectangles.compactMap(SVGDecoration.init))
+                let standaloneSVG = document.epubMediaType(path: document.chapters[chapter].id) == "image/svg+xml"
+                let decorations = rectangles.compactMap(PublicationTextDecoration.init)
+                scrollView.syncTextDecorations(standaloneSVG ? decorations : decorations.filter { $0.content == .search })
                 return
             }
             guard scrollView.window != nil else { return }
             switch body["type"] as? String {
+            case "searchPosition":
+                guard let request = annotations.searchRequestID, body["request"] as? String == request.uuidString,
+                      let search = annotations.searchRange, Self.matchesSearchRange(body["search"], expected: search),
+                      let region = body["region"] as? [Double], region.count == 4,
+                      region.allSatisfy(\.isFinite), region[2] > 0, region[3] > 0 else { return }
+                let bounds = CGRect(x: region[0], y: region[1], width: region[2], height: region[3])
+                    .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+                guard !bounds.isNull, !bounds.isEmpty else { return }
+                annotations.onSearchPosition(CGPoint(x: bounds.midX, y: bounds.midY))
             case "selection":
                 let source = document.chapters[chapter].text
                 let page = MobilePage(chapter: chapter, range: NSRange(0..<source.utf16.count), title: "")

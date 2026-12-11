@@ -38,38 +38,50 @@ def recorded_run(command, log, *, cwd=None, label=None, appearance_device=None, 
     with log.open("w", buffering=1) as output:
         process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, text=True)
-        with process.stdout as lines:
-            for line in lines:
-                output.write(line)
-                if appearance_device and (request := re.fullmatch(r"APPLE_MULTILINGUAL_REQUEST_APPEARANCE (light|dark)\s*", line)):
-                    style = request[1]
-                    sim("ui", appearance_device, "appearance", style)
-                    if sim("ui", appearance_device, "appearance") != style:
-                        raise RuntimeError(f"{label} did not switch the system appearance to {style}")
-                if shelf_exchange and (request := re.fullmatch(
-                    r"APPLE_MULTILINGUAL_REQUEST_SHELF "
-                    r"(zh-Hans|en|ja|files|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical|authored-vertical)"
-                    r"|selection-copy-(?:txt|epub|vertical|pdf)|selection-note-(?:pdf|fixed-epub))\s*", line
-                )):
-                    device, directory = shelf_exchange
-                    shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
-                    response = directory / f"{request[1]}.txt"
-                    pending = response.with_suffix(".tmp")
-                    pending.write_text(str(shelf))
-                    pending.replace(response)
-                if shelf_exchange and (request := re.fullmatch(
-                    r"APPLE_MULTILINGUAL_REQUEST_CLIPBOARD "
-                    r"((?:txt|epub|vertical|pdf)-(?:plain|source)|footnote-(?:horizontal|vertical|fixed)-plain)\s*", line
-                )):
-                    device, directory = shelf_exchange
-                    value = subprocess.check_output(["xcrun", "simctl", "pbpaste", device], timeout=15)
-                    response = directory / f"{request[1]}.txt"
-                    pending = response.with_suffix(".tmp")
-                    pending.write_bytes(value)
-                    pending.replace(response)
-                if label and line.startswith(("APPLE_MULTILINGUAL_", "APPLE_READING_DATA_")):
-                    print(f"{label} {line.rstrip()}", flush=True)
-    if process.wait() != 0:
+        try:
+            with process.stdout as lines:
+                for line in lines:
+                    output.write(line)
+                    if appearance_device and (request := re.fullmatch(r"APPLE_MULTILINGUAL_REQUEST_APPEARANCE (light|dark)\s*", line)):
+                        style = request[1]
+                        sim("ui", appearance_device, "appearance", style)
+                        if sim("ui", appearance_device, "appearance") != style:
+                            raise RuntimeError(f"{label} did not switch the system appearance to {style}")
+                    if shelf_exchange and (request := re.fullmatch(
+                        r"APPLE_MULTILINGUAL_REQUEST_SHELF "
+                        r"(zh-Hans|en|ja|files|selection-txt|selection-epub|selection-direct-(?:txt|epub|vertical|authored-vertical)"
+                        r"|selection-copy-(?:txt|epub|vertical|pdf)|selection-note-(?:pdf|fixed-epub))\s*", line
+                    )):
+                        device, directory = shelf_exchange
+                        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+                        response = directory / f"{request[1]}.txt"
+                        pending = response.with_suffix(".tmp")
+                        pending.write_text(str(shelf))
+                        pending.replace(response)
+                    if shelf_exchange and (request := re.fullmatch(
+                        r"APPLE_MULTILINGUAL_REQUEST_CLIPBOARD "
+                        r"((?:txt|epub|vertical|pdf|fixed-xhtml|fixed-svg)-(?:plain|source)"
+                        r"|footnote-(?:horizontal|vertical|fixed)-plain)\s*", line
+                    )):
+                        device, directory = shelf_exchange
+                        value = subprocess.check_output(["xcrun", "simctl", "pbpaste", device], timeout=15)
+                        response = directory / f"{request[1]}.txt"
+                        pending = response.with_suffix(".tmp")
+                        pending.write_bytes(value)
+                        pending.replace(response)
+                    if label and line.startswith(("APPLE_MULTILINGUAL_", "APPLE_READING_DATA_")):
+                        print(f"{label} {line.rstrip()}", flush=True)
+            return_code = process.wait()
+        except BaseException:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            raise
+    if return_code != 0:
         lines = log.read_text().splitlines()
         summary = [line for line in lines[:-100] if re.search(r"\berror: |\bXCTAssert\w* failed|\*\* .* FAILED \*\*", line)]
         raise RuntimeError("\n".join([*lines[-100:], *summary[-20:]]))
@@ -523,6 +535,51 @@ def fixed_svg_epub_fixture(fixtures):
     return source
 
 
+def fixed_epub_selection_fixtures(fixtures):
+    from FormatFeed.fixtures import archive, epub_book
+
+    with ZipFile(io.BytesIO(epub_book())) as base:
+        original = {name: base.read(name) for name in base.namelist()}
+    samples = []
+    for format in ("xhtml", "svg"):
+        title = f"Fixed Selection {format.upper()}"
+        parts = original.copy()
+        parts["EPUB/package.opf"] = (parts["EPUB/package.opf"].replace(b"Harbor Notes", title.encode())
+            .replace(b"SeaReader Test Library", "李 海".encode())
+            .replace(b"</metadata>", b'<meta property="rendition:layout">pre-paginated</meta></metadata>'))
+        for page in (1, 2):
+            chapter = f"EPUB/chapter-{page}"
+            rows = [(112, "HarborArchive first glyphs"), (285, "HarborArchive second glyphs")] if page == 1 else [
+                (285, "HarborArchive original selection")]
+            if format == "svg":
+                parts["EPUB/package.opf"] = parts["EPUB/package.opf"].replace(
+                    f'chapter-{page}.xhtml" media-type="application/xhtml+xml"'.encode(),
+                    f'chapter-{page}.svg" media-type="image/svg+xml"'.encode())
+                parts["EPUB/nav.xhtml"] = parts["EPUB/nav.xhtml"].replace(
+                    f"chapter-{page}.xhtml".encode(), f"chapter-{page}.svg".encode())
+                del parts[chapter + ".xhtml"]
+                text = "".join(f'<text x="55" y="{y}">{label}</text>' for y, label in rows)
+                parts[chapter + ".svg"] = (
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="20 40 480 640">'
+                    '<rect x="20" y="40" width="480" height="640" fill="#fcf4e5"/>'
+                    f'<g font-family="serif" font-size="29" fill="#192735">{text}</g></svg>')
+            else:
+                text = "".join(f'<p style="position:absolute;left:35px;top:{y - 100}px;margin:0">{label}</p>'
+                               for y, label in rows)
+                if page == 1:
+                    text += ('<p style="position:absolute;left:35px;top:268px;margin:0;visibility:hidden">'
+                             'HarborArchive hidden duplicate</p>')
+                parts[chapter + ".xhtml"] = (
+                    '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Original sheet</title>'
+                    '<meta name="viewport" content="width=480,height=640"/></head>'
+                    '<body style="margin:0;background:#fcf4e5;color:#192735;font:29px serif">'
+                    f'{text}</body></html>')
+        source = fixtures / f"fixed-selection-{format}.epub"
+        source.write_bytes(archive(list(parts.items()), first_stored=True))
+        samples.append(source)
+    return samples
+
+
 def fixed_epub_geometry_fixture(work, ios, fixtures):
     from FormatFeed.fixtures import archive
 
@@ -835,7 +892,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     shelf_exchange = None
     if mode in ("book-details", "batch-shelf", "selection-note-retry", "direct-selection-note", "authored-vertical-note",
                 "selection-copy", "pdf-selection-note", "rich-footnote", "fixed-epub-note", "fixed-svg-note",
-                "fixed-svg-accessibility"):
+                "fixed-svg-accessibility", "fixed-epub-selection"):
         exchange = work / f"{device}-shelf-exchange"
         exchange.mkdir()
         shelf_exchange = (device, exchange)
@@ -848,7 +905,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                "-resultBundlePath", str(work / f"{device}.xcresult")]
     if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility", "fixed-epub-geometry-note"):
+                 "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility", "fixed-epub-geometry-note",
+                 "fixed-epub-selection"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
         verify_shelf_layout(device, label, command, work, shelf_evidence, evidence_prefix)
@@ -869,7 +927,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                    "SeaReaderMultilingualUITests/RichFootnoteAcceptance")
     for specialty, test in (("fixed-epub-note", "testFixedPublicationSelectionNoteAtOriginalText"),
                             ("fixed-svg-note", "testStandaloneSVGSelectionNoteAtOriginalText"),
-                            ("fixed-svg-accessibility", "testStandaloneSVGAccessibility")):
+                            ("fixed-svg-accessibility", "testStandaloneSVGAccessibility"),
+                            ("fixed-epub-selection", "testFixedXHTMLSelectionCopyAndFind"),
+                            ("fixed-epub-selection", "testFixedSVGSelectionCopyAndFind")):
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/FixedPublicationSelectionNoteTests/{test}")
     command.append(f"-{'only' if mode == 'fixed-epub-geometry-note' else 'skip'}-testing:"
@@ -955,6 +1015,20 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book, = json.loads((shelf / "library.json").read_text())["books"]
         if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
             raise RuntimeError(f"{label} rewrote the original fixed EPUB archive")
+        return
+    if mode == "fixed-epub-selection":
+        completed = re.findall(r"^APPLE_MULTILINGUAL_FIXED_SELECTION_PASS (\S+) (\S+)$", output, re.MULTILINE)
+        expected = [(format, phase) for format in ("svg", "xhtml") for phase in (
+            "copy", "same-result-reselect", "search-occurrences", "temporary-and-return", "zoomed")]
+        if sorted(completed) != sorted([*expected, ("xhtml", "hidden-hit")]):
+            raise RuntimeError(f"{label} did not verify fixed EPUB selection and individual search occurrences")
+        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+        books = json.loads((shelf / "library.json").read_text())["books"]
+        for sample in samples:
+            digest = hashlib.sha256(sample.read_bytes()).hexdigest()
+            book, = (book for book in books if book["id"] == digest)
+            if (shelf / book["filename"]).read_bytes() != sample.read_bytes() or book.get("highlights"):
+                raise RuntimeError(f"{label} changed the fixed EPUB or persisted a temporary search highlight")
         return
     if mode in ("fixed-svg-note", "fixed-svg-accessibility"):
         marker = "PASS" if mode == "fixed-svg-note" else "AX"
@@ -1292,6 +1366,8 @@ def main():
                        help="Verify the shared EPUB footnote through horizontal, vertical, and fixed reader links")
     modes.add_argument("--fixed-epub-note-only", dest="mode", action="store_const", const="fixed-epub-note",
                        help="Save and reopen a native fixed EPUB text selection and verify its original archive and link")
+    modes.add_argument("--fixed-epub-selection-only", dest="mode", action="store_const", const="fixed-epub-selection",
+                       help="Copy with source and verify individual XHTML and SVG search occurrences")
     modes.add_argument("--fixed-svg-note-only", dest="mode", action="store_const", const="fixed-svg-note",
                        help="Save and reopen a native standalone SVG spine selection and verify its authored link")
     modes.add_argument("--fixed-svg-accessibility-only", dest="mode", action="store_const", const="fixed-svg-accessibility",
@@ -1415,6 +1491,8 @@ def main():
                        for layout in ("vertical", "fixed")]
         if args.mode == "fixed-epub-geometry-note":
             samples = [fixed_epub_geometry_fixture(work, ios, fixtures)]
+        if args.mode == "fixed-epub-selection":
+            samples = fixed_epub_selection_fixtures(fixtures)
         if args.mode in ("fixed-svg-note", "fixed-svg-accessibility"):
             samples = [fixed_svg_epub_fixture(fixtures)]
         if args.mode in ("rich-footnote", "fixed-epub-note"):

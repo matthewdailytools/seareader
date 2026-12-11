@@ -155,15 +155,18 @@ internal object ReaderOcr {
     }
 
     data class Hit(val page: Int, val fromOcr: Boolean, val excerpt: String, val offset: Int? = null)
-    internal fun textMatch(document: NativeDocument, hit: Hit, term: String): List<TextHighlight> {
+    internal fun textMatch(document: NativeDocument, hit: Hit, term: String, fixedProjection: Boolean = false): List<TextHighlight> {
         val start = hit.offset ?: return emptyList()
-        val query = term.trim()
+        val query = if (fixedProjection) FixedEpubSearchText.normalize(term) else term.trim()
         if (hit.fromOcr || query.isEmpty() || hit.page !in 0 until document.pageCount) return emptyList()
         val matching = TextQuery(query)
-        val (window, pageLength) = document.textSearchWindow(hit.page, matching.lookahead)
+        val (window, pageLength) = searchWindow(document, hit.page, matching.lookahead, fixedProjection)
         if (start !in 0 until pageLength) return emptyList()
         val match = matching.matches(window).firstOrNull { it.first >= start }?.takeIf { it.first == start }
             ?: return emptyList()
+        if (fixedProjection) {
+            return listOf(TextHighlight(hit.page, match.first, match.last + 1, window.substring(match)))
+        }
         val length = match.last + 1 - match.first
         return buildList {
             var offset = start
@@ -186,20 +189,20 @@ internal object ReaderOcr {
         searchHits(document, recognized, term, SearchCursor(0, 0)).toList()
 
     fun searchBatch(document: NativeDocument, recognized: Map<Int, String>, term: String,
-                    start: SearchCursor = SearchCursor(0, 0)): SearchBatch {
-        val hits = searchHits(document, recognized, term, start).take(AndroidPdfSearch.LIMIT + 1).toList()
+                    start: SearchCursor = SearchCursor(0, 0), fixedProjection: Boolean = false): SearchBatch {
+        val hits = searchHits(document, recognized, term, start, fixedProjection).take(AndroidPdfSearch.LIMIT + 1).toList()
         val next = hits.getOrNull(AndroidPdfSearch.LIMIT)?.let { SearchCursor(it.page, it.offset ?: 0) }
         return SearchBatch(hits.take(AndroidPdfSearch.LIMIT), next)
     }
 
     private fun searchHits(document: NativeDocument, recognized: Map<Int, String>, term: String,
-                           start: SearchCursor): Sequence<Hit> = sequence {
-        val query = term.trim()
+                           start: SearchCursor, fixedProjection: Boolean = false): Sequence<Hit> = sequence {
+        val query = if (fixedProjection) FixedEpubSearchText.normalize(term) else term.trim()
         if (query.isEmpty()) return@sequence
         val matching = TextQuery(query)
         for (page in start.page until document.pageCount) {
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
-            val (text, pageLength) = document.textSearchWindow(page, matching.lookahead)
+            val (text, pageLength) = searchWindow(document, page, matching.lookahead, fixedProjection)
             val matches = matching.matches(text).takeWhile { it.first < pageLength }.iterator()
             if (matches.hasNext()) {
                 val resume = if (page == start.page) start.offset else 0
@@ -213,5 +216,10 @@ internal object ReaderOcr {
                 if (match != null) yield(Hit(page, true, searchExcerpt(ocr, match)))
             }
         }
+    }
+
+    private fun searchWindow(document: NativeDocument, page: Int, lookahead: Int, fixedProjection: Boolean): NativeDocument.TextSearchWindow {
+        val source = (document as? Epub)?.fixedSheets?.getOrNull(page)?.searchText?.takeIf { fixedProjection }
+        return source?.let { NativeDocument.TextSearchWindow(it, it.length) } ?: document.textSearchWindow(page, lookahead)
     }
 }

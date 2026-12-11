@@ -41,6 +41,17 @@
                         <Button x:Name="KeepProgress" Click="OnKeepProgress" Content="{DynamicResource Ui.CloudKeepPosition}" Margin="0,0,0,4" Padding="10,5"/>
                     </WrapPanel>
                 </StackPanel>
+                <StackPanel x:Name="BookmarkReviewSection" Margin="0,0,0,12" Visibility="Collapsed">
+                    <TextBlock Text="{DynamicResource Ui.CloudBookmarkReviews}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+                    <ListBox x:Name="BookmarkReviews" DisplayMemberPath="Text" SelectionChanged="OnSelectionChanged" MaxHeight="100" Margin="0,6"
+                             AutomationProperties.Name="{DynamicResource Ui.CloudBookmarkReviews}"/>
+                    <TextBlock x:Name="ReviewedLocalBookmark" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                    <TextBlock x:Name="ReviewedCloudBookmark" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <WrapPanel>
+                        <Button x:Name="KeepCloudBookmark" Click="OnKeepCloudBookmark" Margin="0,0,8,4" Padding="10,5"/>
+                        <Button x:Name="KeepLocalBookmark" Click="OnKeepLocalBookmark" Margin="0,0,0,4" Padding="10,5"/>
+                    </WrapPanel>
+                </StackPanel>
                 <TextBlock Text="{DynamicResource Ui.CloudDevices}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
                 <ListBox x:Name="Devices" DisplayMemberPath="Text" SelectionChanged="OnSelectionChanged" MaxHeight="108" Margin="0,6"/>
                 <Button x:Name="RemoveDevice" Click="OnRemoveDevice" Content="{DynamicResource Ui.CloudRevoke}"

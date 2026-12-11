@@ -240,6 +240,7 @@ class MainActivity : Activity() {
     private var textViewportFallback: NativeDocument? = null
     private var pdfSearchHit: AndroidPdfSearch.Hit? = null
     private var textSearchMatch: List<TextHighlight> = emptyList()
+    private var pendingFixedSearchFocus: TextHighlight? = null
     private var readerFind: ReaderFindSession? = null
     private val jumpHistory = ArrayDeque<ReaderOrigin>()
     private var readerBody: View? = null
@@ -3639,6 +3640,7 @@ class MainActivity : Activity() {
                     previewFile = temporary
                     document = opened
                     textSearchMatch = restoredTextMatch
+                    pendingFixedSearchFocus = null
                     pdfSearchHit = restoredPdfMatch?.takeIf { opened.pdfSource != null && it.page in 0 until opened.pageCount }
                     val savedOffset = readerBook?.sourceOffset ?: preview?.offset
                     page = (savedOffset?.let(opened::pageAtOffset) ?: readerBook?.page ?: preview?.page ?: 0)
@@ -3900,6 +3902,7 @@ class MainActivity : Activity() {
         readerFind = null
         textSearchMatch = emptyList()
         pdfSearchHit = null
+        pendingFixedSearchFocus = null
         encodingChanging = false
         document = null
         clearMeasuredText()
@@ -4859,9 +4862,10 @@ class MainActivity : Activity() {
             url.appendPath(part)
         }.build()
         val owner = current?.takeUnless { thumbnail }
+        val searchMatch = if (thumbnail) null else textSearchMatch.singleOrNull { it.page == index }
         val web = FixedPublicationWebView(this, sheet, index, address.toString()).apply {
             // Only app-owned fixed-page queries run here. Archive responses block all scripts.
-            settings.javaScriptEnabled = owner != null
+            settings.javaScriptEnabled = owner != null || searchMatch != null
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.useWideViewPort = true
@@ -4926,8 +4930,7 @@ class MainActivity : Activity() {
                 fun active() = publication.isAttachedToWindow && document === book && current?.id == owner?.id
                 fun showAnnotations() {
                     val marks = owner?.let { library.pdfHighlights(it.id, index) }.orEmpty()
-                    val target = pdfSearchHit?.takeIf { it.page == index }?.bounds.orEmpty()
-                    publication.showAnnotations(marks, target, palette.ink)
+                    publication.showAnnotations(marks, palette.ink)
                 }
                 if (owner != null) {
                     fun refreshAnnotations() {
@@ -4955,6 +4958,19 @@ class MainActivity : Activity() {
                 }
                 showAnnotations()
                 fixedCenter?.let(publication::restoreCenter)
+                searchMatch?.let { match ->
+                    publication.showSearchMatch(match) { bounds ->
+                        if (active() && pendingFixedSearchFocus == match) {
+                            pendingFixedSearchFocus = null
+                            publication.restoreCenter(PointF(bounds.centerX(), bounds.centerY()))
+                            val list = continuousPages?.takeIf { publication.parent === it }
+                            if (list != null) {
+                                val top = (publication.scrollOffsetForPageY(bounds.centerY()) - list.height / 2).coerceAtLeast(0)
+                                list.setSelectionFromTop(index - list.sourcePages.first, -top)
+                            }
+                        }
+                    }
+                }
                 web.setOnScrollChangeListener { _, _, _, _, _ -> publication.invalidate() }
                 web.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
                     if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
@@ -6504,6 +6520,7 @@ class MainActivity : Activity() {
             target.compareTo(page)
         } else 0
         pdfSearchHit = null
+        pendingFixedSearchFocus = null
         val visible = visibleReaderPages(doc, destinationLayout, target)
         if (textSearchMatch.none { it.page in visible }) textSearchMatch = emptyList()
         recordPage(target)
@@ -6515,6 +6532,10 @@ class MainActivity : Activity() {
         if (page !in 0 until doc.pageCount) return
         val destinationLayout = readerLayoutAt(page)
         val publication = doc as? Epub
+        if (textMatch.isNotEmpty() && canRenderFixedEpub(doc)) {
+            jump(page, textMatch = textMatch)
+            return
+        }
         val verticalAnchor = offset?.let { publication?.verticalAnchor(page, it) }
         val horizontalOffset = offset.takeIf {
             verticalAnchor == null &&
@@ -6536,10 +6557,12 @@ class MainActivity : Activity() {
                      outlineIndex: Int? = null) {
         val doc = document ?: return
         if (target !in 0 until doc.pageCount) return
+        val fixedSearchFocus = textMatch.singleOrNull()?.takeIf { canRenderFixedEpub(doc) }
         if (target == page && (anchor == null || anchor == readerSourceOffset) && hit == null && fixedPosition == null &&
             pdfSearchHit == null && continuousTextOffset == null && pagedTextOffset == null && textMatch == textSearchMatch) {
-            if (anchor != null && effectiveEpubFlow(doc, target)?.scrolls == true) {
+            if (fixedSearchFocus != null || anchor != null && effectiveEpubFlow(doc, target)?.scrolls == true) {
                 // A deliberate jump must settle the viewport even if a fling just sampled this source position.
+                pendingFixedSearchFocus = fixedSearchFocus
                 showReader()
             }
             return
@@ -6558,6 +6581,7 @@ class MainActivity : Activity() {
         }
         pdfSearchHit = hit
         textSearchMatch = textMatch
+        pendingFixedSearchFocus = fixedSearchFocus
         recordPage(target, anchor ?: doc.sourceOffset(target))
         showReader(fixedViewport = destination, continuousTextOffset = continuousTextOffset,
             pagedTextOffset = pagedTextOffset, fixedPageScrollTarget = fixedPosition?.y)
@@ -6592,6 +6616,7 @@ class MainActivity : Activity() {
         if (target !in 0 until doc.pageCount) return
         pdfSearchHit = origin.pdfHit
         textSearchMatch = origin.textMatch
+        pendingFixedSearchFocus = null
         origin.fixedViewport?.let { fixedZoom = it.zoom }
         recordPage(target, origin.sourceOffset)
         val offset = origin.offsetForLayout(readerBodyWidth(dockedContentsWidth), readerTextLayoutKey())
@@ -8166,7 +8191,8 @@ class MainActivity : Activity() {
 
     private fun searchText(doc: NativeDocument, recognized: Map<Int, String>, term: String,
                            batchPage: SearchPage<ReaderOcr.SearchCursor> = SearchPage(ReaderOcr.SearchCursor(0, 0))) {
-        val find = { ReaderOcr.searchBatch(doc, recognized, term, batchPage.cursor) }
+        val fixedProjection = canRenderFixedEpub(doc)
+        val find = { ReaderOcr.searchBatch(doc, recognized, term, batchPage.cursor, fixedProjection) }
         runReaderSearch(doc, term, R.string.book_search_failed, find) { batch ->
             val more = batch.next?.let { next ->
                 { searchText(doc, recognized, term, SearchPage(next, batchPage.displayed + batch.hits.size, batchPage)) }
@@ -8194,7 +8220,7 @@ class MainActivity : Activity() {
         }
         val results = ReaderFindResults(term, rows, more, previous) { index ->
             val hit = hits[index]
-            jumpToText(hit.page, hit.offset, ReaderOcr.textMatch(doc, hit, term))
+            jumpToText(hit.page, hit.offset, ReaderOcr.textMatch(doc, hit, term, canRenderFixedEpub(doc)))
         }
         presentSearchResults(doc, results)
     }

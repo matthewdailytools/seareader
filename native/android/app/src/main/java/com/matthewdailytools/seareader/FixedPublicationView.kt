@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewConfiguration
+import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import kotlin.math.roundToInt
@@ -42,6 +43,9 @@ internal class FixedPublicationView(
     private var usedPinch = false
     private var highlights: List<PdfHighlight> = emptyList()
     private var annotationTarget: List<RectF> = emptyList()
+    private var searchMatch: TextHighlight? = null
+    private var revealSearchMatch: ((RectF) -> Unit)? = null
+    private var searchLayoutRevision = 0L
     private var decorationLayout: List<FixedSvgTextBox>? = null
     private var decorationEdges = emptyMap<RectF, FixedSvgDecorationEdge>()
     private var decorationLayoutRevision = 0L
@@ -107,9 +111,8 @@ internal class FixedPublicationView(
         updateTransform()
     }
 
-    fun showAnnotations(marks: List<PdfHighlight>, target: List<RectF>, ink: Int) {
+    fun showAnnotations(marks: List<PdfHighlight>, ink: Int) {
         highlights = marks
-        annotationTarget = target
         notePaint.color = ink
         accessibilityActions.forEach { ViewCompat.removeAccessibilityAction(pageAccessibilityTarget, it) }
         accessibilityActions.clear()
@@ -137,14 +140,58 @@ internal class FixedPublicationView(
         invalidate()
     }
 
+    fun showSearchMatch(match: TextHighlight, reveal: (RectF) -> Unit) {
+        searchMatch = match
+        revealSearchMatch = reveal
+        requestSearchLayout()
+    }
+
+    private fun requestSearchLayout() {
+        val match = searchMatch ?: return
+        if (!pageLoaded || !isAttachedToWindow) return
+        val revision = ++searchLayoutRevision
+        annotationTarget = emptyList()
+        invalidate()
+        var reading = false
+        var attempts = 0
+        var finished = false
+        fun read() {
+            if (revision != searchLayoutRevision || !isAttachedToWindow || reading || finished) return
+            reading = true
+            attempts++
+            web.readSearchMatch(match) { bounds ->
+                reading = false
+                if (revision != searchLayoutRevision || !isAttachedToWindow) return@readSearchMatch
+                // A legacy renderer may acknowledge a frame before its authored viewport settles.
+                if (bounds == null && attempts < 4) {
+                    postDelayed({ read() }, 150)
+                    return@readSearchMatch
+                }
+                finished = true
+                annotationTarget = bounds.orEmpty()
+                annotationTarget.firstOrNull()?.let { target ->
+                    revealSearchMatch?.invoke(target)
+                    revealSearchMatch = null
+                }
+                invalidate()
+            }
+        }
+        web.postVisualStateCallback(revision, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) = read()
+        })
+        postDelayed({ if (attempts == 0) read() }, 150)
+    }
+
     fun onPageLoaded() {
         pageLoaded = true
         resetDecorationLayout()
+        requestSearchLayout()
     }
 
     fun onWebSizeChanged() {
         updateTransform()
         resetDecorationLayout()
+        requestSearchLayout()
     }
 
     private fun resetDecorationLayout() {
@@ -415,11 +462,13 @@ internal class FixedPublicationView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         requestDecorationLayout()
+        requestSearchLayout()
     }
 
     override fun onDetachedFromWindow() {
         decorationLayoutRevision++
         decorationQueryPending = false
+        searchLayoutRevision++
         cancelAnnotationTap()
         super.onDetachedFromWindow()
     }
