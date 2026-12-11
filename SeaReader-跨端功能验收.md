@@ -4269,6 +4269,14 @@ macOS 26.4.1 的 arm64 Release 原生窗口实测，旧版将含拉丁词开头�
 
 修订版同一 arm64 Release 可执行文件 `aae0c3b5dc7c0697beb7b8f0e25c48da02002f9ce256431fde5993854545b01e` 通过六语种十二份 TXT／EPUB 的原生窗口入库、实际字节核对、翻页、第二章、末段和冷启动恢复。可用 `python3 -B native/macos/Tests/Window/reader_window.py --case rtl-paragraphs` 和 `--case multilingual` 复跑。
 
+<a id="macos-txt-rtl-continuation"></a>
+
+### FMT-01 macOS 右起 TXT 段落跨页续读（2026-12-11）
+
+同一阿拉伯文段落跨页且续页从拉丁词开始时，旧版按续页文本重新判断方向，将该段和相邻 LTR 对照都放在 x=410.5。修订版按完整源段的方向处理续页，原生窗口字形范围的横坐标为 659.1，相邻 LTR 段保持 410.5。长 TXT 的分页与显示共用该方向判断，UTF-16 续读锚点沿用原文。
+
+macOS 26.4.1 在同一 arm64 签名 Release 可执行文件 `72c91252d2c26dd3625a7f78cad4c1f25b3b01e997c5f3709737b10ef72ba2d7` 上通过 TXT 与 EPUB 方向对照 2／2，六语种十二份原生样书的入库 SHA-256、逐页正文、末段及退出重开也通过。繁体 Big5 TXT 恢复第 13／13 页，日文竖排 EPUB 恢复第二章第 7／7 页，阿拉伯文 TXT 和 EPUB 分别恢复第 13／13、8／8 页。原生冒烟另通过长 TXT 的 CRLF、emoji 及末页。各次临时构建和样书已清理。
+
 <a id="windows-workos-multilingual-release"></a>
 
 ### FMT-01／FMT-02 Windows 最新同步源码的十二份样书（2026-12-11）

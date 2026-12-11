@@ -240,6 +240,9 @@ struct ReaderPlainTextIndex: @unchecked Sendable {
     private static let previewStep = 4096
     private let text: NSString
     let length: Int
+    #if os(macOS)
+    let paragraphDirections: ReaderTextParagraphDirection
+    #endif
 
     init?(_ value: String) {
         let text = value as NSString
@@ -247,6 +250,9 @@ struct ReaderPlainTextIndex: @unchecked Sendable {
         guard length >= 96 * 1024 else { return nil }
         self.text = text
         self.length = length
+        #if os(macOS)
+        paragraphDirections = ReaderTextParagraphDirection(text)
+        #endif
     }
 
     var count: Int { (length + Self.chunkSize - 1) / Self.chunkSize }

@@ -242,6 +242,14 @@ def multilingual(app, fixtures, probe, root):
 
 
 def rtl_paragraphs(app, fixtures, probe, root):
+    def check(reader, marker, description):
+        rows = reader.run("horizontal-bounds", marker, "LeftControl", wait=True)
+        measurements = {name: (float(x), float(width)) for name, x, width in (row.split("\t") for row in rows)}
+        rtl_x, rtl_width = measurements[marker]
+        ltr_x, _ = measurements["LeftControl"]
+        assert rtl_x - ltr_x > rtl_width / 3, measurements
+        print(f"PASS {description}, native text x={rtl_x:.1f} vs LTR x={ltr_x:.1f}", flush=True)
+
     samples = json.loads((fixtures / "manifest.json").read_text(encoding="utf-8"))
     arabic = next(sample for sample in samples if sample["name"] == "ar-rtl")
     marker = f"<p>{escape(arabic['first'])}</p>"
@@ -258,12 +266,24 @@ def rtl_paragraphs(app, fixtures, probe, root):
             amended.writestr(entry, content)
 
     with launch(app, fixture, probe, root / "rtl-epub", "单页") as reader:
-        rows = reader.run("horizontal-bounds", "AuthorLead", "LeftControl", wait=True)
-        measurements = {name: (float(x), float(width)) for name, x, width in (row.split("\t") for row in rows)}
-        rtl_x, rtl_width = measurements["AuthorLead"]
-        ltr_x, _ = measurements["LeftControl"]
-        assert rtl_x - ltr_x > rtl_width / 3, measurements
-        print(f"PASS EPUB authored RTL with a Latin opening, native text x={rtl_x:.1f} vs LTR x={ltr_x:.1f}", flush=True)
+        check(reader, "AuthorLead", "EPUB authored RTL with a Latin opening")
+
+    plain = root / "continued-arabic-paragraph.txt"
+    latin = " ".join(f"Latin{index:03}" for index in range(180))
+    plain.write_text(f"هذا هو النص العربي المقصود بعد حركة القراءة. {latin}\u2028ContinuedRTL هنا نهاية الفقرة.\n\n"
+                     "LeftControl English text.\n", encoding="utf-8")
+    with launch(app, plain, probe, root / "rtl-txt", "单页") as reader:
+        reader.run("press", "显示工具", wait=True)
+        for _ in range(10):
+            lines = reader.run("markers", wait=True)
+            if any("ContinuedRTL" in line for line in lines) and any("LeftControl" in line for line in lines):
+                assert any(line.startswith("Latin") for line in lines), lines
+                check(reader, "ContinuedRTL", "TXT RTL across a page boundary with a Latin continuation")
+                break
+            reader.run("press", "下一页", wait=True)
+            time.sleep(0.16)
+        else:
+            raise AssertionError("The TXT continuation and the independent LTR paragraph were not visible together")
 
 
 def main():

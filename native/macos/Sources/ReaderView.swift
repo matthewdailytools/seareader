@@ -2850,7 +2850,13 @@ struct ReaderView: View {
                                  height: CGFloat) -> NSMutableAttributedString {
         let source = document.chapters[chapter]
         let visible = NSRange(location: start, length: value.utf16.count)
-        let directions = source.paragraphDirections.compactMap { $0.relative(to: visible) }
+        var directions = source.paragraphDirections.compactMap { $0.relative(to: visible) }
+        if document.format == .txt, start > 0 {
+            let paragraphDirections = document.plainTextIndex?.paragraphDirections ?? ReaderTextParagraphDirection(source.text as NSString)
+            if let continuation = paragraphDirections.continuation(in: visible) {
+                directions.append(continuation)
+            }
+        }
         let copy = typography.attributed(value, directions: directions)
         for link in source.links {
             let range = NSIntersectionRange(visible, link.range)
@@ -2917,7 +2923,8 @@ private struct ReaderLongWindowKey: Equatable, Sendable {
 enum ReaderLongPaginator {
     static func window(_ index: ReaderPlainTextIndex, range: Range<Int>, key: ReaderLayoutKey) -> [ReaderLeaf] {
         autoreleasepool {
-            let offsets = breakpoints(index.text(in: range), key: key)
+            let direction = index.paragraphDirections.continuation(in: NSRange(range))
+            let offsets = breakpoints(index.text(in: range), key: key, direction: direction)
             return offsets.enumerated().map { number, start in
                 let next = number + 1 < offsets.count ? range.lowerBound + offsets[number + 1] : range.upperBound
                 return ReaderLeaf(chapter: 0, start: range.lowerBound + start, end: next)
@@ -2953,9 +2960,10 @@ enum ReaderLongPaginator {
         return (batches, worker)
     }
 
-    private static func breakpoints(_ text: String, key: ReaderLayoutKey) -> [Int] {
+    private static func breakpoints(_ text: String, key: ReaderLayoutKey, direction: ReaderParagraphDirectionSpan?) -> [Int] {
         let typography = ReaderTypography(size: key.size, spacing: key.spacing, font: key.font, ink: .black)
-        return typography.pageBreaks(typography.attributed(text), width: CGFloat(key.width) - 2 * key.margin,
+        let body = typography.attributed(text, directions: direction.map { [$0] } ?? [])
+        return typography.pageBreaks(body, width: CGFloat(key.width) - 2 * key.margin,
                                     height: key.textHeight)
     }
 }
@@ -3071,6 +3079,46 @@ enum ReaderSearchEngine {
         guard offset < text.length else { return text.length }
         let character = text.rangeOfComposedCharacterSequence(at: offset)
         return character.location == offset ? offset : NSMaxRange(character)
+    }
+}
+
+final class ReaderTextParagraphDirection: @unchecked Sendable {
+    private static let rtlLetters: CharacterSet = {
+        var letters = CharacterSet(charactersIn: "\u{0590}"..<"\u{0900}")
+        letters.formUnion(CharacterSet(charactersIn: "\u{FB1D}"..<"\u{FE00}"))
+        letters.formUnion(CharacterSet(charactersIn: "\u{FE70}"..<"\u{FF00}"))
+        letters.formUnion(CharacterSet(charactersIn: "\u{10840}"..<"\u{11000}"))
+        letters.formUnion(CharacterSet(charactersIn: "\u{1E800}"..<"\u{1EF00}"))
+        letters.formIntersection(.letters)
+        letters.insert(charactersIn: "\u{061C}\u{200F}")
+        return letters
+    }()
+    private static let strongLetters = CharacterSet.letters.union(CharacterSet(charactersIn: "\u{200E}\u{200F}\u{061C}"))
+
+    private let source: NSString
+    private let lock = NSLock()
+    private var recent: (range: NSRange, direction: ReaderParagraphDirection?)?
+
+    init(_ source: NSString) { self.source = source }
+
+    func continuation(in visible: NSRange) -> ReaderParagraphDirectionSpan? {
+        guard visible.length > 0, visible.location > 0, visible.location < source.length else { return nil }
+        switch source.character(at: visible.location - 1) {
+        case 0x0A, 0x0D, 0x2029: return nil
+        default: break
+        }
+        return lock.withLock {
+            // Pagination and visible windows can revisit the same long paragraph.
+            if recent.map({ NSLocationInRange(visible.location, $0.range) }) != true {
+                let range = source.paragraphRange(for: NSRange(location: visible.location, length: 1))
+                let first = source.rangeOfCharacter(from: Self.strongLetters, range: range)
+                let rtl = first.location != NSNotFound &&
+                    source.rangeOfCharacter(from: Self.rtlLetters, range: first).location != NSNotFound
+                recent = (range, first.location == NSNotFound ? nil : rtl ? .rightToLeft : .leftToRight)
+            }
+            guard let recent, recent.range.location < visible.location, let direction = recent.direction else { return nil }
+            return ReaderParagraphDirectionSpan(range: recent.range, direction: direction).relative(to: visible)
+        }
     }
 }
 
