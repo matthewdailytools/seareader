@@ -4614,6 +4614,10 @@ iPhone SE 第三代（iOS 18.1）实际使用原生账户页，签名模拟器 D
 
 以 `bash native/ios/build-ios.sh` 重建本地设备候选。主应用和分享扩展均为 arm64、最低 iOS 18.0，iPhone 和 iPad 的十种系统文档类型与三种界面语言通过校验。IPA 和应用 ZIP 内的 20 个文件逐项一致。归档输出的临时目录已清理。[设备候选包及 SHA-256](#真机验收所用的本地候选包)
 
+<a id="apple-workos-local-storage-retry"></a>
+
+**iOS WorkOS 登录后的本机状态恢复。** 在 iPhone 16 Pro（iOS 18.1）运行 Release XCTest，使用系统 Keychain、隔离书库和模拟 WorkOS 服务。旧版遇到无法解码的同步归属文件或账号记录时提前显示已登录。修订版显示本机同步状态错误，保留原文件和已兑换的凭据，状态恢复可读后沿用同一设备会话，无需再打开浏览器。首次授权、再次点登录和冷启动恢复均已覆盖，确认设备列表在恢复后可用。`MobileCloudSyncTests` 全部 **7／7** 通过，临时构建、书库和模拟器已清理。[macOS 对应回归](#macos-workos-local-storage-retry)
+
 <a id="apple-cloud-bookmark-conflicts"></a>
 
 **Apple 云端书签冲突（2026-12-11）。** 原生账户页显示本机和云端版本。用户可保留任一版本，或确认任一端已有的删除。云端没有该记录时可明确上传本机书签。只有收到真实删除记录才显示「接受云端删除」。提交时重新核对当前书目版本、本机书签和云端版本。原有同步账本继续使用。

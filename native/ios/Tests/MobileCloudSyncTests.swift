@@ -399,6 +399,64 @@ final class MobileCloudSyncTests: XCTestCase {
         XCTAssertNotEqual(explicitRetry?.opId, attemptsBeforeRetry.first?.opId)
     }
 
+    func testLocalSyncStateMustBeReadableBeforePublishingTheAccount() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let state = folder.appendingPathComponent("CloudReading", isDirectory: true)
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ownership = state.appendingPathComponent("ownership-v1.json")
+        let damaged = Data("{".utf8)
+        try damaged.write(to: ownership)
+
+        let credentials = SeaReaderCloudKeychain(service: "SeaReader.MobileCloud.Tests." + UUID().uuidString)
+        defer { try? credentials.clear() }
+        let origin = try XCTUnwrap(URL(string: "https://127.0.0.1"))
+        let relay = MockMobileCloud(origin: origin)
+        let client = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let library = MobileLibrary(directory: folder)
+        var browserOpens = 0
+        let mobile = MobileCloudSync(library: library, client: client, openBrowser: { _ in
+            browserOpens += 1
+            return true
+        })
+        await mobile.prepare()
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        let credential = try XCTUnwrap(credentials.load())
+        XCTAssertNil(mobile.identity)
+        XCTAssertEqual(mobile.message, .storage)
+        XCTAssertEqual(try Data(contentsOf: ownership), damaged)
+        await mobile.loadDevices()
+        XCTAssertNil(mobile.devices)
+
+        try Data(#"{"originals":{},"progress":{},"bookmarks":[]}"#.utf8).write(to: ownership, options: .atomic)
+        mobile.signIn(locale: "en")
+        await waitForSignIn(mobile)
+        XCTAssertEqual(mobile.identity, credential.identity)
+        XCTAssertEqual(mobile.message, .signedIn)
+        XCTAssertEqual(browserOpens, 1)
+        XCTAssertEqual(try credentials.load(), credential)
+        await mobile.loadDevices()
+        XCTAssertEqual(mobile.devices?.first(where: \.isCurrent)?.id, credential.identity.deviceId)
+
+        let ledger = state.appendingPathComponent(credential.identity.accountId.lowercased() + "-v1.json")
+        try damaged.write(to: ledger)
+        let reopenedClient = try SeaReaderCloudClient(testOrigin: origin, credentials: credentials) { request in
+            try await relay.response(request)
+        }
+        let reopened = MobileCloudSync(library: library, client: reopenedClient)
+        await reopened.prepare()
+        XCTAssertNil(reopened.identity)
+        XCTAssertEqual(reopened.message, .storage)
+        XCTAssertEqual(try Data(contentsOf: ledger), damaged)
+        try FileManager.default.removeItem(at: ledger)
+        await reopened.prepare()
+        XCTAssertEqual(reopened.identity, credential.identity)
+        XCTAssertEqual(try credentials.load(), credential)
+    }
+
     private func waitForSignIn(_ model: MobileCloudSync) async {
         let deadline = ContinuousClock.now.advanced(by: .seconds(12))
         while model.signingIn && ContinuousClock.now < deadline {

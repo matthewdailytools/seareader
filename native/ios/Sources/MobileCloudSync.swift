@@ -297,7 +297,7 @@ final class MobileCloudSync: ObservableObject {
                 signInTask = nil
             }
             await perform {
-                if !prepared, try await restoreAccount() {
+                if try await restoreAccount() {
                     message = .signedIn
                     return
                 }
@@ -346,11 +346,11 @@ final class MobileCloudSync: ObservableObject {
     }
 
     private func activate(_ account: SeaReaderCloudIdentity) throws {
-        identity = account
         let ledger = try files.ledger(account: account.accountId)
         ownership = try files.ownership()
         show(ledger.remote)
         bookmarkReviews = reviews(ledger.declinedBookmarks, remote: ledger.remote, local: ledger.observed)
+        identity = account
     }
 
     func signOut() async {
@@ -488,7 +488,7 @@ final class MobileCloudSync: ObservableObject {
             case .server(status: 429, code: _): message = .rateLimited
             default: message = .retry
             }
-        } catch is CocoaError {
+        } catch is CocoaError, is DecodingError {
             message = .storage
         } catch {
             message = .retry
