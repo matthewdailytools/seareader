@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -95,8 +96,9 @@ internal static partial class ReaderStartupSpreadSmoke
                 var bookmarkId = await VerifyStoredLabel(originalLabel);
 
                 receiving.Close();
-                var (reopened, _) = NewWindow(secondOwner, second);
+                var (reopened, reopenedWire) = NewWindow(secondOwner, second);
                 receiving = reopened;
+                receivingWire = reopenedWire;
                 await Wait(() => Named<Button>(receiving, "Sync").IsVisible && Named<Button>(receiving, "Sync").IsEnabled,
                     "The reopened native account window restores its DPAPI sign-in and fetches the cloud shelf.", 15);
                 Require(StoredIdentity(secondProfile) == accountB, "The restored profile uses the same actual device session.");
@@ -129,6 +131,7 @@ internal static partial class ReaderStartupSpreadSmoke
                 await RenameBookmark(firstProfile, changedLabel);
                 await Sync(receiving, "Sent 0 changes and received 1.");
                 await VerifyVisibleBookmarkLabel(changedLabel);
+                await VerifyBookmarkConflicts(accountA.Device, bookmarkId);
 
                 await SignOut(sending, firstProfile);
                 await SignOut(receiving, secondProfile);
@@ -137,6 +140,147 @@ internal static partial class ReaderStartupSpreadSmoke
             {
                 if (receiving.IsVisible) receiving.Close();
                 if (sending.IsVisible) sending.Close();
+            }
+
+            async Task VerifyBookmarkConflicts(string peerDevice, long bookmarkId)
+            {
+                int localOnlyOffset = content.IndexOf("Lantern", StringComparison.Ordinal);
+                await second.AddBookmarkAsync(book.Id, Position(localOnlyOffset));
+                var localOnly = (await second.ListBookmarksAsync(book.Id)).Single(mark => Offset(mark.Position) == localOnlyOffset);
+                var other = (await second.ListBookmarksAsync(book.Id)).Single(mark => Offset(mark.Position) == secondBookmark);
+                await second.RemoveBookmarkAsync(book.Id, other.Id);
+                using var worker = new HttpClient(PinnedHandler()) { BaseAddress = origin, Timeout = TimeSpan.FromSeconds(10) };
+                worker.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", "__Host-seareader=" + Read<string>(StoredSession(firstProfile), "Token"));
+                worker.DefaultRequestHeaders.Add("X-SeaReader-Device", peerDevice);
+                var prior = await Snapshot();
+                var cloudBook = prior.GetProperty("books")[0];
+                string bookID = cloudBook.GetProperty("id").GetString()!;
+                var priorSecond = Bookmark(prior, secondBookmark);
+                string secondKey = priorSecond.GetProperty("id").GetString()!;
+                receivingWire.BookmarkPushes.Clear();
+                receivingWire.FailNextBookmarkPush = true;
+                await Sync(receiving, "The online account service is temporarily unavailable.");
+                var pending = receivingWire.BookmarkPushes.ToArray();
+                Require(pending.Length == 2, "One offline native batch durably queued the local add and removal.");
+                var addition = pending.Single(row => row.GetProperty("type").GetString() == "bookmark.upsert");
+                string localOnlyKey = addition.GetProperty("id").GetString()!;
+
+                var removed = await Push("book.delete", bookID, cloudBook.GetProperty("rev").GetInt64());
+                var restored = await Push("book.restore", bookID, removed.GetProperty("rev").GetInt64(), new
+                {
+                    format = "txt", sha256 = book.Id, title, author = ""
+                });
+                long generation = restored.GetProperty("entity").GetProperty("restoredAtRev").GetInt64();
+                const string restoredLabel = "Restored edition bookmark";
+                await Push("bookmark.upsert", secondKey, 0, new
+                {
+                    bookId = bookID, anchor = priorSecond.GetProperty("anchor"), label = restoredLabel
+                }, generation);
+
+                await ClickAndWait(receiving, "Sync");
+                var local = await second.ListBookmarksAsync(book.Id);
+                Require(local.Any(mark => mark.Id == bookmarkId && mark.Label == changedLabel && Offset(mark.Position) == firstBookmark),
+                    "Restoring a book must not erase a previously synced bookmark when no bookmark tombstone was posted.");
+                Require(Bookmark(await Snapshot(), secondBookmark).GetProperty("label").GetString() == restoredLabel &&
+                    !ContainsBookmark(await Snapshot(), localOnlyOffset),
+                    "A rejected old outbox add/removal cannot silently write into the restored generation.");
+                Require(receivingWire.BookmarkPushes.Skip(2).Select(row => row.GetRawText()).SequenceEqual(pending.Select(row => row.GetRawText())) &&
+                    receivingWire.BookmarkReceipts.Count(row => row.GetProperty("code").GetString() == "book_replaced") == 2,
+                    "Both exact old IDs and bodies were replayed once and rejected by the actual Worker generation fence.");
+                Console.WriteLine("PASS Windows guarded old bookmark outbox and retained bookmark across book restore");
+
+                receiving.Close();
+                (receiving, receivingWire) = NewWindow(secondOwner, second);
+                await Wait(() => Named<Button>(receiving, "Sync") is { IsVisible: true, IsEnabled: true } &&
+                    Named<ListBox>(receiving, "BookmarkReviews").Items.Count == 2,
+                    "The two unresolved bookmark reviews survive reopening the WPF window and DPAPI session.", 15);
+                await Sync(receiving, "Some bookmarks need review.");
+                Require(receivingWire.BookmarkPushes.Count == 0, "A normal sync never retries the quarantined bookmarks.");
+
+                SelectReview(localOnlyKey);
+                Require(Named<TextBlock>(receiving, "ReviewedCloudBookmark").Text.Contains("This bookmark isn't in the cloud", StringComparison.Ordinal) &&
+                    !Named<Button>(receiving, "KeepCloudBookmark").IsVisible &&
+                    Named<Button>(receiving, "KeepLocalBookmark") is { IsVisible: true, IsEnabled: true, Content: "Upload bookmark from this device" },
+                    "An absent cloud record presents upload only.");
+                await ClickAndWait(receiving, "KeepLocalBookmark");
+                var uploaded = Bookmark(await Snapshot(), localOnlyOffset);
+                var retry = receivingWire.BookmarkPushes.Single();
+                Require(uploaded.GetProperty("id").GetString() == localOnlyKey &&
+                    retry.GetProperty("opId").GetString() != addition.GetProperty("opId").GetString() &&
+                    retry.GetProperty("restoredAtRev").GetInt64() == generation &&
+                    (await second.ListBookmarksAsync(book.Id)).Any(mark => mark.Id == localOnly.Id && Offset(mark.Position) == localOnlyOffset),
+                    "The actual Upload Bookmark button retries using a new ID/current generation and keeps the exact local bookmark.");
+                Console.WriteLine("PASS Windows native upload-only bookmark review and explicit generation-safe retry");
+
+                SelectReview(secondKey);
+                var stale = Bookmark(await Snapshot(), secondBookmark);
+                const string newerLabel = "Updated after review";
+                await Push("bookmark.upsert", secondKey, stale.GetProperty("rev").GetInt64(), new
+                {
+                    bookId = bookID, anchor = stale.GetProperty("anchor"), label = newerLabel
+                }, generation);
+                Require(Named<Button>(receiving, "KeepLocalBookmark").Content as string == "Delete cloud bookmark",
+                    "The local removal is actionable only while an actual cloud bookmark exists.");
+                await ClickAndWait(receiving, "KeepLocalBookmark");
+                Require(Named<TextBlock>(receiving, "StatusLabel").Text == "The bookmark changed. Review it again." &&
+                    Named<TextBlock>(receiving, "ReviewedCloudBookmark").Text.Contains(newerLabel, StringComparison.Ordinal) &&
+                    receivingWire.BookmarkPushes.Count == 1 && Bookmark(await Snapshot(), secondBookmark).GetProperty("label").GetString() == newerLabel,
+                    "The prior native Delete action cannot remove a cloud version updated since review.");
+                await ClickAndWait(receiving, "KeepCloudBookmark");
+                var saved = (await second.ListBookmarksAsync(book.Id)).Single(mark => Offset(mark.Position) == secondBookmark);
+                Require(saved.Label == newerLabel, "Choosing the newly reviewed cloud bookmark restores its label and local anchor.");
+
+                long currentRev = Bookmark(await Snapshot(), secondBookmark).GetProperty("rev").GetInt64();
+                await Push("bookmark.delete", secondKey, currentRev, generation: generation);
+                await second.RemoveBookmarkAsync(book.Id, saved.Id);
+                await second.AddBookmarkAsync(book.Id, Position(secondBookmark));
+                await Sync(receiving, "Some bookmarks need review.");
+                SelectReview(secondKey);
+                Require(Named<TextBlock>(receiving, "ReviewedCloudBookmark").Text.EndsWith("Deleted", StringComparison.Ordinal) &&
+                    !Named<Button>(receiving, "KeepLocalBookmark").IsVisible &&
+                    Named<Button>(receiving, "KeepCloudBookmark") is { IsVisible: true, IsEnabled: true, Content: "Accept cloud deletion" },
+                    "A proven bookmark tombstone presents only the matching deletion action.");
+                await ClickAndWait(receiving, "KeepCloudBookmark");
+                Require((await second.ListBookmarksAsync(book.Id)).Select(mark => Offset(mark.Position)).Order()
+                    .SequenceEqual(new[] { firstBookmark, localOnlyOffset }.Order()) && !ContainsBookmark(await Snapshot(), secondBookmark),
+                    "The actual Accept Cloud Deletion button removes just the selected bookmark.");
+                Console.WriteLine("PASS Windows stale review guard and native acceptance of the verified bookmark tombstone");
+
+                async Task<JsonElement> Snapshot()
+                {
+                    using var snapshot = JsonDocument.Parse(await worker.GetByteArrayAsync("/api/v1/sync/snapshot"));
+                    return snapshot.RootElement.Clone();
+                }
+
+                async Task<JsonElement> Push(string type, string id, long revision, object? value = null, long? generation = null)
+                {
+                    var op = new { opId = Guid.NewGuid().ToString("N"), type, id, baseRev = revision, value, restoredAtRev = generation };
+                    using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/sync/push")
+                    {
+                        Content = new StringContent(JsonSerializer.Serialize(new { operations = new[] { op } },
+                            new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull }), Encoding.UTF8, "application/json")
+                    };
+                    request.Headers.Add("Origin", origin.GetLeftPart(UriPartial.Authority));
+                    using var response = await worker.SendAsync(request);
+                    response.EnsureSuccessStatusCode();
+                    using var result = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync());
+                    var receipt = result.RootElement.GetProperty("results")[0];
+                    Require(receipt.GetProperty("status").GetString() == "applied", "Fixture Worker applied " + type);
+                    return receipt.Clone();
+                }
+
+                void SelectReview(string id)
+                {
+                    var rows = Named<ListBox>(receiving, "BookmarkReviews");
+                    rows.SelectedItem = rows.Items.Cast<object>().Single(row => Read<string>(Read<object>(row, "Value"), "Id") == id);
+                    rows.BringIntoView();
+                }
+
+                static bool ContainsBookmark(JsonElement snapshot, int offset) => snapshot.GetProperty("bookmarks").EnumerateArray()
+                    .Any(row => row.GetProperty("anchor").GetProperty("offset").GetInt32() == offset);
+
+                static JsonElement Bookmark(JsonElement snapshot, int offset) => snapshot.GetProperty("bookmarks").EnumerateArray()
+                    .Single(row => row.GetProperty("anchor").GetProperty("offset").GetInt32() == offset);
             }
         }
         finally
@@ -283,6 +427,13 @@ internal static partial class ReaderStartupSpreadSmoke
             }
         }
 
+        static async Task ClickAndWait(CloudAccountWindow window, string action)
+        {
+            Invoke(Named<Button>(window, action));
+            await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            await Wait(() => Named<Button>(window, "Sync").IsEnabled, "The native action completed: " + action, 15);
+        }
+
         static async Task SignOut(CloudAccountWindow window, string profile)
         {
             Invoke(Named<Button>(window, "SignOut"));
@@ -323,11 +474,28 @@ internal static partial class ReaderStartupSpreadSmoke
         public bool Redeemed { get; private set; }
         public bool Uploaded { get; private set; }
         public bool Downloaded { get; private set; }
+        public bool FailNextBookmarkPush { get; set; }
+        public List<JsonElement> BookmarkPushes { get; } = [];
+        public List<JsonElement> BookmarkReceipts { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            var response = await base.SendAsync(request, token);
             var path = request.RequestUri!.AbsolutePath;
+            bool bookmarkPush = false;
+            if (path == "/api/v1/sync/push" && request.Content is { } body)
+            {
+                using var payload = JsonDocument.Parse(await body.ReadAsByteArrayAsync(token));
+                var bookmarks = payload.RootElement.GetProperty("operations").EnumerateArray().Where(row =>
+                    row.GetProperty("type").GetString()?.StartsWith("bookmark.", StringComparison.Ordinal) == true).ToArray();
+                bookmarkPush = bookmarks.Length > 0;
+                BookmarkPushes.AddRange(bookmarks.Select(row => row.Clone()));
+                if (bookmarkPush && FailNextBookmarkPush)
+                {
+                    FailNextBookmarkPush = false;
+                    throw new HttpRequestException("Fixture disconnected before sending the bookmark batch.");
+                }
+            }
+            var response = await base.SendAsync(request, token);
             if (path == "/api/v1/auth/native/start" && response.StatusCode == HttpStatusCode.OK)
             {
                 using var value = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
@@ -342,6 +510,12 @@ internal static partial class ReaderStartupSpreadSmoke
             {
                 if (request.Method == HttpMethod.Put) Uploaded = true;
                 if (request.Method == HttpMethod.Get) Downloaded = true;
+            }
+            else if (bookmarkPush && response.IsSuccessStatusCode)
+            {
+                using var receipts = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
+                BookmarkReceipts.AddRange(receipts.RootElement.GetProperty("results").EnumerateArray().Where(row =>
+                    row.TryGetProperty("code", out _)).Select(row => row.Clone()));
             }
             return response;
         }
