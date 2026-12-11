@@ -402,6 +402,9 @@ internal static partial class ReaderStartupSpreadSmoke
             var book = await store.ImportAsync(source);
             Require(book.Format == "epub" && book.Id == expected.GetProperty("bookId").GetString(),
                 "Windows matches the fixed EPUB by the exact Android original bytes.");
+            var publication = await EpubDocument.LoadAsync(source, CancellationToken.None);
+            Require(publication.Chapters.Count == 2 && Read<object?>(publication, "FixedLayout") != null,
+                "The shipped EPUB parser recognizes both authored fixed sheets in the Android original.");
             var assembly = typeof(MainWindow).Assembly;
             var readerType = assembly.GetType("SeaReader.Native.LibraryReadingDataImport", throwOnError: true)!;
             var read = (Task)readerType.GetMethod("ReadJsonAsync", staticPrivate)!.Invoke(null, [exchangePath, CancellationToken.None])!;
@@ -440,8 +443,23 @@ internal static partial class ReaderStartupSpreadSmoke
                 var reader = MakeReader(book);
                 try
                 {
-                    Require(await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)! &&
-                        Read<object>(reader, "pdf")?.GetType().Name == "FixedEpubPageBook",
+                    bool opened = await (Task<bool>)Call(reader, "OpenDedicatedBookAsync", book)!;
+                    var fixedBook = Read<object?>(reader, "pdf");
+                    if (!opened)
+                    {
+                        string status = Named<TextBlock>(reader, "StatusText").Text;
+                        Console.WriteLine($"Windows fixed EPUB open failed: surface={fixedBook?.GetType().Name ?? "none"}; status={status}");
+                        if (fixedBook?.GetType().Name == "FixedEpubPageBook")
+                        {
+                            try
+                            {
+                                var image = await (Task<BitmapSource>)Call(fixedBook, "RenderPageAsync", 0, 480, CancellationToken.None)!;
+                                Console.WriteLine($"Windows fixed EPUB direct diagnostic render reached {image.PixelWidth} × {image.PixelHeight}.");
+                            }
+                            catch (Exception error) { Console.WriteLine($"Windows fixed EPUB direct diagnostic render failed: {error}"); }
+                        }
+                    }
+                    Require(opened && fixedBook?.GetType().Name == "FixedEpubPageBook",
                         $"The packaged WPF reader {(reopen ? "reopens" : "opens")} the original on the fixed EPUB surface.");
                     await Wait(() => Rendered(0), "The original first fixed sheet is drawn.", 30);
                     var notesButton = Named<Button>(reader, "NotesButton");
