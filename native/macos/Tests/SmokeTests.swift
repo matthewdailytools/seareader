@@ -6,7 +6,7 @@ import SQLite3
 
 private struct CheckFailed: Error { let name: String }
 
-private func check(_ name: String, _ result: @autoclosure () -> Bool) throws {
+func check(_ name: String, _ result: @autoclosure () -> Bool) throws {
     guard result() else { throw CheckFailed(name: name) }
     print("PASS \(name)")
 }
@@ -16,6 +16,7 @@ struct SmokeTests {
     @MainActor
     static func main() async throws {
         let fixtures = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        try await MacCloudSyncTests.run(in: fixtures)
         let library = LibraryStore(directory: fixtures.appendingPathComponent("mac-library"))
         var imported: [LibraryBook] = []
         for sample in RSSFixtureTests.samples {

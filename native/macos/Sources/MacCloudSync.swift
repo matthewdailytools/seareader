@@ -9,7 +9,9 @@ private struct MacCloudRemote: Codable {
     var bookmarks: [String: SeaReaderCloudBookmark] = [:]
     var conflicts: [String: SeaReaderCloudConflict] = [:]
     var removedBooks: Set<String> = []
-    var removedBookmarks: Set<String> = []
+    // The old unscoped removedBookmarks set could contain locally invented removals.
+    // Decode older ledgers without using that set to delete any local data.
+    var bookmarkTombstones: [String: String]? = [:]
 
     init(_ snapshot: SeaReaderCloudSnapshot) {
         cursor = snapshot.cursor
@@ -19,16 +21,29 @@ private struct MacCloudRemote: Codable {
         for conflict in snapshot.conflicts { conflicts[conflict.id] = conflict }
     }
 
-    mutating func apply(_ delta: SeaReaderCloudPull) {
+    func bookmarkIsDeleted(_ id: String, bookID: String) -> Bool {
+        bookmarkTombstones?[id] == bookID
+    }
+
+    mutating func recordBookmarkDeletion(_ id: String, bookID: String) {
+        bookmarks.removeValue(forKey: id)
+        if bookmarkTombstones == nil { bookmarkTombstones = [:] }
+        bookmarkTombstones?[id] = bookID
+    }
+
+    mutating func apply(_ delta: SeaReaderCloudPull, observed: [String: MacCloudLocal]) {
         for change in delta.changes {
             switch change.entity {
             case .book(let book):
+                if books[book.id]?.restoredAtRev != book.restoredAtRev {
+                    bookmarkTombstones = bookmarkTombstones?.filter { $0.value != book.id }
+                }
                 books[book.id] = book
                 removedBooks.remove(book.id)
             case .progress(let item): progress[item.id] = item
             case .bookmark(let mark):
                 bookmarks[mark.id] = mark
-                removedBookmarks.remove(mark.id)
+                bookmarkTombstones?.removeValue(forKey: mark.id)
             case .conflict(let conflict): conflicts[conflict.id] = conflict
             case nil:
                 switch change.kind {
@@ -37,17 +52,25 @@ private struct MacCloudRemote: Codable {
                     progress.removeValue(forKey: change.id)
                     bookmarks = bookmarks.filter { $0.value.bookId != change.id }
                     conflicts = conflicts.filter { $0.value.bookId != change.id }
+                    bookmarkTombstones = bookmarkTombstones?.filter { $0.value != change.id }
                     removedBooks.insert(change.id)
                 case .progress: progress.removeValue(forKey: change.id)
                 case .bookmark:
-                    bookmarks.removeValue(forKey: change.id)
-                    removedBookmarks.insert(change.id)
+                    // A deletion event has no parent ID on the wire. Only use it if we can bind it to a book.
+                    if let bookID = bookmarks[change.id]?.bookId ?? observedBook(for: change.id, in: observed),
+                       books[bookID] != nil {
+                        recordBookmarkDeletion(change.id, bookID: bookID)
+                    }
                 case .conflict: conflicts.removeValue(forKey: change.id)
                 }
             }
         }
         cursor = delta.cursor
     }
+}
+
+private func observedBook(for bookmarkID: String, in observed: [String: MacCloudLocal]) -> String? {
+    observed.first { $0.value.bookmarks[bookmarkID] != nil }?.key
 }
 
 private struct MacCloudLocal: Codable, Equatable {
@@ -239,16 +262,32 @@ final class MacCloudSync: ObservableObject {
         let candidate: String?
     }
 
-    struct BookmarkReview: Identifiable {
+    struct BookmarkReview: Identifiable, Equatable {
         let id: String
-        let book: String
-        let label: String
-        let cloudExists: Bool
+        let bookID: String
+        let title: String
+        fileprivate let accountID: String
+        fileprivate let restoredAtRev: Int64?
+        fileprivate let local: MacCloudLocal.Bookmark?
+        fileprivate let cloud: SeaReaderCloudBookmark?
+        let cloudWasDeleted: Bool
+
+        var localLabel: String? { local?.label }
+        var cloudLabel: String? { cloud?.label }
+        var canKeepCloud: Bool { cloud != nil || cloudWasDeleted }
+        var canKeepLocal: Bool { !cloudWasDeleted && (cloud != nil || local != nil) }
     }
 
     private struct BookmarkResolution {
-        let id: String
+        let review: BookmarkReview
         let keepCloud: Bool
+    }
+
+    private struct Capture {
+        let local: MacCloudLocal
+        let unavailable: Bool
+        let marks: [ReadingMark]
+        let encoding: ReaderTextEncoding
     }
 
     @Published private(set) var identity: SeaReaderCloudIdentity?
@@ -267,14 +306,17 @@ final class MacCloudSync: ObservableObject {
     private let store: LibraryStore
     private let client: SeaReaderCloudClient
     private let openBrowser: (URL) -> Bool
+    private let loadDocument: @MainActor (LibraryBook, ReaderTextEncoding) async throws -> ReaderDocument
     private var checked = false
     private var signInTask: Task<Void, Never>?
 
     init(store: LibraryStore, client: SeaReaderCloudClient = SeaReaderCloudClient(),
-         openBrowser: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
+         openBrowser: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) },
+         loadDocument: (@MainActor (LibraryBook, ReaderTextEncoding) async throws -> ReaderDocument)? = nil) {
         self.store = store
         self.client = client
         self.openBrowser = openBrowser
+        self.loadDocument = loadDocument ?? { try await store.document(for: $0, textEncoding: $1) }
     }
 
     func startWorkOS(locale: String) {
@@ -341,8 +383,10 @@ final class MacCloudSync: ObservableObject {
     }
 
     private func activate(_ account: SeaReaderCloudIdentity) throws {
+        let ledger = try readLedger(account.accountId)
         identity = account
-        show(try readLedger(account.accountId).remote)
+        show(ledger.remote)
+        bookmarkReviews = reviews(ledger, account: account.accountId)
     }
 
     func signOut() async {
@@ -371,9 +415,10 @@ final class MacCloudSync: ObservableObject {
         await perform { try await synchronize(account, resolving: resolution) }
     }
 
-    func resolveBookmark(_ id: String, keepCloud: Bool) async {
-        guard let account = identity?.accountId else { return }
-        await perform { try await synchronize(account, bookmark: .init(id: id, keepCloud: keepCloud)) }
+    func resolveBookmark(_ review: BookmarkReview, keepCloud: Bool) async {
+        guard let account = identity?.accountId, account == review.accountID, bookmarkReviews.contains(review),
+              keepCloud ? review.canKeepCloud : review.canKeepLocal else { return }
+        await perform { try await synchronize(account, bookmark: .init(review: review, keepCloud: keepCloud)) }
     }
 
     func upload(_ book: SeaReaderCloudBook) async {
@@ -412,10 +457,11 @@ final class MacCloudSync: ObservableObject {
             message = .originalDownloaded
             if imported.cloudOriginalAccount == account {
                 var ledger = try readLedger(account)
-                let remote = try await refresh(ledger.remote)
+                let remote = try await refresh(ledger)
                 let capture = try await capture(imported, id: book.id, account: account, remote: remote)
                 let applied = try await apply(remote, to: imported, id: book.id, account: account,
-                                              expected: capture.local, declinedBookmarks: ledger.declinedBookmarks)
+                                              expected: capture.local, encoding: capture.encoding,
+                                              declinedBookmarks: ledger.declinedBookmarks)
                 if remote.books[book.id] != nil {
                     ledger.observed[book.id] = applied.observed
                     try save(ledger, account: account)
@@ -493,12 +539,12 @@ final class MacCloudSync: ObservableObject {
         try store.writeValue(ledger, key: ledgerKey(account))
     }
 
-    private func refresh(_ previous: MacCloudRemote?) async throws -> MacCloudRemote {
-        guard var remote = previous else { return MacCloudRemote(try await client.snapshot()) }
+    private func refresh(_ ledger: MacCloudLedger) async throws -> MacCloudRemote {
+        guard var remote = ledger.remote else { return MacCloudRemote(try await client.snapshot()) }
         var delta: SeaReaderCloudPull
         repeat {
             delta = try await client.pull(after: remote.cursor)
-            remote.apply(delta)
+            remote.apply(delta, observed: ledger.observed)
         } while delta.hasMore
         return remote
     }
@@ -514,25 +560,37 @@ final class MacCloudSync: ObservableObject {
         shelfBookmarks = Dictionary(grouping: remote?.bookmarks.values.sorted { $0.id < $1.id } ?? [], by: \.bookId)
     }
 
+    private func reviews(_ ledger: MacCloudLedger, account: String) -> [BookmarkReview] {
+        guard let remote = ledger.remote else { return [] }
+        return ledger.declinedBookmarks.sorted().compactMap { id in
+            let cloud = remote.bookmarks[id]
+            guard let bookID = cloud?.bookId ?? observedBook(for: id, in: ledger.observed),
+                  let book = remote.books[bookID], let local = ledger.observed[bookID] else { return nil }
+            return BookmarkReview(id: id, bookID: bookID, title: book.title, accountID: account, restoredAtRev: book.restoredAtRev,
+                                  local: local.bookmarks[id], cloud: cloud,
+                                  cloudWasDeleted: remote.bookmarkIsDeleted(id, bookID: bookID))
+        }
+    }
+
     private func synchronize(_ account: String, resolving resolution: Resolution? = nil,
-                             bookmark reviewed: BookmarkResolution? = nil) async throws {
+                             bookmark choice: BookmarkResolution? = nil) async throws {
         var ledger = try readLedger(account)
         var declined = Set<String>()
         try await sendPending(&ledger, account: account, declined: &declined)
-        var remote = try await refresh(ledger.remote)
-        var captured: [String: MacCloudLocal] = [:]
+        let previous = ledger.remote
+        var remote = try await refresh(ledger)
+        var captures: [String: Capture] = [:]
         var localBooks: [String: LibraryBook] = [:]
         var unavailable = Set<String>()
         for book in store.books where book.visibleToCloudAccount(account) {
             guard let id = book.cloudID, !remote.removedBooks.contains(id), !ledger.deletedBooks.contains(id)
                     || remote.books[id] != nil else { continue }
             let result = try await capture(book, id: id, account: account, remote: remote)
-            captured[id] = result.local
+            captures[id] = result
             localBooks[id] = book
             if result.unavailable { unavailable.insert(id) }
         }
 
-        let previous = ledger.remote
         ledger.remote = remote
         var operations: [SeaReaderCloudOperation] = []
         if let resolution, let progress = remote.progress[resolution.book], let book = remote.books[resolution.book],
@@ -540,22 +598,34 @@ final class MacCloudSync: ObservableObject {
             operations.append(.init(type: .progressResolve, id: book.id, baseRev: progress.rev,
                                     value: .init(candidateId: resolution.candidate), restoredAtRev: book.restoredAtRev))
         }
-        if let reviewed {
-            ledger.declinedBookmarks.remove(reviewed.id)
-            if !reviewed.keepCloud, let server = remote.bookmarks[reviewed.id] {
-                let version = remote.books[server.bookId]?.restoredAtRev
-                if let local = captured[server.bookId]?.bookmarks[reviewed.id] {
-                    operations.append(.init(type: .bookmarkUpsert, id: reviewed.id, baseRev: server.rev,
-                                            value: .init(bookId: server.bookId, anchor: local.anchor, label: local.label),
-                                            restoredAtRev: version))
-                } else if captured[server.bookId] != nil, !unavailable.contains(server.bookId) {
-                    operations.append(.init(type: .bookmarkDelete, id: reviewed.id, baseRev: server.rev, restoredAtRev: version))
+        if let choice {
+            let review = choice.review
+            if let capture = captures[review.bookID], !capture.unavailable,
+               let source = localBooks[review.bookID], let current = store.books.first(where: { $0.id == source.id }),
+               current.cloudID == review.bookID, current.visibleToCloudAccount(account),
+               bookmarkMarks(for: current, account: account) == capture.marks, documentEncoding(for: current) == capture.encoding,
+               let book = remote.books[review.bookID], book.restoredAtRev == review.restoredAtRev,
+               ledger.declinedBookmarks.contains(review.id), capture.local.bookmarks[review.id] == review.local,
+               remote.bookmarks[review.id] == review.cloud,
+               remote.bookmarkIsDeleted(review.id, bookID: review.bookID) == review.cloudWasDeleted {
+                if !choice.keepCloud {
+                    if let local = review.local {
+                        operations.append(.init(type: .bookmarkUpsert, id: review.id, baseRev: review.cloud?.rev ?? 0,
+                                                value: .init(bookId: book.id, anchor: local.anchor, label: local.label),
+                                                restoredAtRev: book.restoredAtRev))
+                    } else if let cloud = review.cloud {
+                        operations.append(.init(type: .bookmarkDelete, id: review.id, baseRev: cloud.rev,
+                                                restoredAtRev: book.restoredAtRev))
+                    }
                 }
+                ledger.declinedBookmarks.remove(review.id)
+            } else {
+                declined.insert(review.id)
             }
-            if reviewed.keepCloud, remote.bookmarks[reviewed.id] == nil { remote.removedBookmarks.insert(reviewed.id) }
         }
-        for id in captured.keys.sorted() {
-            guard let local = captured[id], let book = localBooks[id], let format = book.cloudFormat else { continue }
+        for id in captures.keys.sorted() {
+            guard let capture = captures[id], let book = localBooks[id], let format = book.cloudFormat else { continue }
+            let local = capture.local
             let old = ledger.observed[id]
             let networkBook = remote.books[id]
             if networkBook == nil || (old != nil && (old?.title != local.title || old?.author != local.author)
@@ -574,59 +644,51 @@ final class MacCloudSync: ObservableObject {
             }
             for (key, mark) in local.bookmarks.sorted(by: { $0.key < $1.key }) {
                 let server = remote.bookmarks[key]
-                guard key != reviewed?.id, mark != old?.bookmarks[key] else { continue }
-                if remote.removedBookmarks.contains(key) {
+                guard key != choice?.review.id, !ledger.declinedBookmarks.contains(key), mark != old?.bookmarks[key] else { continue }
+                if remote.bookmarkIsDeleted(key, bookID: id) {
                     ledger.declinedBookmarks.insert(key)
                     continue
                 }
                 guard server == nil || (old != nil && server?.label != mark.label) else { continue }
-                ledger.declinedBookmarks.remove(key)
                 operations.append(.init(type: .bookmarkUpsert, id: key,
                                         baseRev: previous?.bookmarks[key]?.rev ?? server?.rev ?? 0,
                                         value: .init(bookId: id, anchor: mark.anchor, label: mark.label),
                                         restoredAtRev: networkBook?.restoredAtRev))
             }
-            for key in old?.bookmarks.keys.sorted() ?? [] where local.bookmarks[key] == nil && key != reviewed?.id {
-                guard let server = remote.bookmarks[key], !unavailable.contains(id),
+            for key in old?.bookmarks.keys.sorted() ?? [] where local.bookmarks[key] == nil {
+                guard key != choice?.review.id, !ledger.declinedBookmarks.contains(key), !capture.unavailable,
+                      remote.bookmarks[key]?.bookId == id,
                       let oldVersion = previous?.bookmarks[key]?.rev else { continue }
-                ledger.declinedBookmarks.remove(key)
                 operations.append(.init(type: .bookmarkDelete, id: key, baseRev: oldVersion,
                                         restoredAtRev: networkBook?.restoredAtRev))
-                if server.bookId != id { throw SeaReaderCloudError.invalidResponse }
             }
         }
-        ledger.observed = captured
+        ledger.observed = captures.compactMapValues { $0.unavailable ? nil : $0.local }
+            .merging(ledger.observed.filter { captures[$0.key]?.unavailable == true }) { current, _ in current }
         ledger.pending = operations
         try save(ledger, account: account)
         try await sendPending(&ledger, account: account, declined: &declined)
-        if !operations.isEmpty { remote = try await refresh(remote) }
+        if !operations.isEmpty { remote = try await refresh(ledger) }
 
         var deferred = 0
-        for id in captured.keys.sorted() {
-            guard let local = captured[id], let book = localBooks[id], remote.books[id] != nil else { continue }
-            let result = try await apply(remote, to: book, id: id, account: account, expected: local,
+        for id in captures.keys.sorted() {
+            guard let capture = captures[id], let book = localBooks[id], remote.books[id] != nil else { continue }
+            let result = try await apply(remote, to: book, id: id, account: account, expected: capture.local,
+                                         encoding: capture.encoding,
                                          declinedBookmarks: ledger.declinedBookmarks)
             if result.deferred { deferred += 1 }
             if result.unavailable { unavailable.insert(id) }
-            ledger.observed[id] = result.observed
+            if !capture.unavailable { ledger.observed[id] = result.observed }
         }
         ledger.remote = remote
+        ledger.declinedBookmarks = ledger.declinedBookmarks.filter { key in
+            remote.bookmarks[key] != nil || observedBook(for: key, in: ledger.observed) != nil
+        }
         try save(ledger, account: account)
         show(remote)
         deferredReaders = deferred
         self.unavailable = unavailable.compactMap { remote.books[$0]?.title ?? localBooks[$0]?.title }.sorted()
-        bookmarkReviews = ledger.declinedBookmarks.sorted().compactMap { key in
-            if let remoteMark = remote.bookmarks[key], let title = remote.books[remoteMark.bookId]?.title {
-                let local = captured[remoteMark.bookId]?.bookmarks[key]
-                return BookmarkReview(id: key, book: title, label: local?.label ?? remoteMark.label, cloudExists: true)
-            }
-            for (id, content) in captured {
-                if let local = content.bookmarks[key], let title = remote.books[id]?.title ?? localBooks[id]?.title {
-                    return BookmarkReview(id: key, book: title, label: local.label, cloudExists: false)
-                }
-            }
-            return nil
-        }
+        bookmarkReviews = reviews(ledger, account: account)
         message = self.unavailable.isEmpty && deferred == 0 && declined.isEmpty && ledger.declinedBookmarks.isEmpty
             && conflicts.isEmpty ? .complete : .attention
     }
@@ -642,9 +704,15 @@ final class MacCloudSync: ObservableObject {
                 if receipt.status == .rejected || receipt.status == .conflict {
                     if receipt.code != "progress_conflict" { declined.insert(operation.id) }
                     if operation.type == .bookUpsert, receipt.code == "record_deleted" { ledger.deletedBooks.insert(operation.id) }
-                    if operation.type == .bookmarkUpsert || operation.type == .bookmarkDelete {
+                    if operation.type.entityKind == .bookmark {
                         ledger.declinedBookmarks.insert(operation.id)
                     }
+                }
+                if operation.type.entityKind == .bookmark, receipt.code == "record_deleted",
+                   let bookID = operation.value?.bookId ?? ledger.remote?.bookmarks[operation.id]?.bookId
+                       ?? observedBook(for: operation.id, in: ledger.observed),
+                   let book = ledger.remote?.books[bookID], book.restoredAtRev == operation.restoredAtRev {
+                    ledger.remote?.recordBookmarkDeletion(operation.id, bookID: bookID)
                 }
             }
             ledger.pending.removeAll { completed.contains($0.opId) }
@@ -653,26 +721,32 @@ final class MacCloudSync: ObservableObject {
         }
     }
 
-    private func document(for book: LibraryBook) async throws -> ReaderDocument {
+    private func documentEncoding(for book: LibraryBook) -> ReaderTextEncoding {
+        guard book.format == .txt else { return .automatic }
         let raw = UserDefaults.standard.string(forKey: "readerEncoding." + book.id.uuidString)
-        let encoding = raw.flatMap(ReaderTextEncoding.init(rawValue:)) ?? .automatic
-        return try await store.document(for: book, textEncoding: book.format == .txt ? encoding : .automatic)
+        return raw.flatMap(ReaderTextEncoding.init(rawValue:)) ?? .automatic
     }
 
-    private func capture(_ book: LibraryBook, id: String, account: String, remote: MacCloudRemote)
-        async throws -> (local: MacCloudLocal, unavailable: Bool) {
+    private func bookmarkMarks(for book: LibraryBook, account: String) -> [ReadingMark] {
+        store.marks(for: book.id).filter { $0.kind == .bookmark && ($0.cloudBookmarkAccount == nil || $0.cloudBookmarkAccount == account) }
+    }
+
+    private func capture(_ book: LibraryBook, id: String, account: String, remote: MacCloudRemote) async throws -> Capture {
         let title = macCloudLabel(book.title, fallback: book.originalName)
         let author = macCloudLabel(book.author)
         let reading = store.readingData(book.id)
         let visibleProgress = reading.cloudProgressAccount == nil || reading.cloudProgressAccount == account
-        let marks = reading.marks.filter { $0.kind == .bookmark && ($0.cloudBookmarkAccount == nil || $0.cloudBookmarkAccount == account) }
+        let marks = bookmarkMarks(for: book, account: account)
+        let encoding = documentEncoding(for: book)
         var local = MacCloudLocal(title: title, author: author)
-        guard (visibleProgress && reading.position != nil) || !marks.isEmpty else { return (local, false) }
+        guard (visibleProgress && reading.position != nil) || !marks.isEmpty else {
+            return Capture(local: local, unavailable: false, marks: marks, encoding: encoding)
+        }
         let document: ReaderDocument
-        do { document = try await self.document(for: book) }
+        do { document = try await loadDocument(book, encoding) }
         catch {
             if error is CancellationError { throw error }
-            return (local, true)
+            return Capture(local: local, unavailable: true, marks: marks, encoding: encoding)
         }
         var unavailable = false
         if let position = reading.position, visibleProgress {
@@ -695,23 +769,24 @@ final class MacCloudSync: ObservableObject {
                                                             label: macCloudLabel(mark.note, fallback: mark.quote))
             }
         }
-        return (local, unavailable)
+        return Capture(local: local, unavailable: unavailable, marks: marks, encoding: encoding)
     }
 
     private func apply(_ remote: MacCloudRemote, to book: LibraryBook, id: String, account: String,
-                       expected: MacCloudLocal, declinedBookmarks: Set<String>)
+                       expected: MacCloudLocal, encoding: ReaderTextEncoding, declinedBookmarks: Set<String>)
         async throws -> (observed: MacCloudLocal, deferred: Bool, unavailable: Bool) {
         let progress = remote.progress[id]
         let hasConflict = remote.conflicts.values.contains { $0.bookId == id }
         let bookmarks = remote.bookmarks.values.filter { $0.bookId == id }
-        let deleted = expected.bookmarks.keys.filter { remote.removedBookmarks.contains($0) && !declinedBookmarks.contains($0) }
+        let deleted = expected.bookmarks.keys.filter { remote.bookmarkIsDeleted($0, bookID: id) && !declinedBookmarks.contains($0) }
         guard progress != nil || !bookmarks.isEmpty || !deleted.isEmpty else { return (expected, false, false) }
         let document: ReaderDocument
-        do { document = try await self.document(for: book) }
+        do { document = try await loadDocument(book, encoding) }
         catch {
             if error is CancellationError { throw error }
             return (expected, false, true)
         }
+        guard documentEncoding(for: book) == encoding else { return (expected, false, true) }
         var deferred = false
         var unavailable = false
         var observed = expected

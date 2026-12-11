@@ -109,7 +109,7 @@ struct ReadingPosition: Codable, Hashable, Sendable {
     var offset = 0
 }
 
-struct ReadingMark: Codable, Identifiable {
+struct ReadingMark: Codable, Equatable, Identifiable {
     enum Kind: String, Codable { case bookmark, highlight, note }
 
     var id = UUID()

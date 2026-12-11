@@ -433,7 +433,14 @@
 "章节 %lld" = "Chapter %lld";
 "保留云端书签" = "Keep Cloud Bookmark";
 "接受云端删除" = "Accept Cloud Deletion";
-"保留本机更改" = "Keep Changes on This Mac";
+"本机书签" = "Bookmark on This Mac";
+"云端书签" = "Cloud Bookmark";
+"已删除" = "Deleted";
+"云端没有此书签" = "This bookmark isn’t in the cloud";
+"未命名书签" = "Untitled Bookmark";
+"保留本机书签" = "Keep Bookmark on This Mac";
+"删除云端书签" = "Delete Cloud Bookmark";
+"上传本机书签" = "Upload Bookmark from This Mac";
 "书签冲突" = "Bookmark Conflicts";
 "私有原书已上传。" = "Private original uploaded.";
 "原书已下载到本机书库。" = "Original downloaded to this library.";
