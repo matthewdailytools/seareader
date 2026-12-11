@@ -4202,6 +4202,8 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器用同一候选 
 
 Windows 修订便携包 `ed640f47` 的原生账号探针验证了该问题的修复。第一账号导入的进度、云书签和原书只供该账号同步或手动传输。另一账号仍能同步独立的本地书签，不能覆盖第一账号的进度或移除其云书签。[Windows 桌面复验](https://github.com/matthewdailytools/seareader/actions/runs/48682511037/job/149636741375)
 
+Windows 退出登录现在先清除本机 DPAPI 会话、账号和云端列表，再请求服务器撤销设备。断网时页面显示已在本机退出，并提示无法确认在线会话结束。Windows Server 2025 在私有桌面运行 Release 便携包 `8512eb58`，实际点按退出按钮。以两组模拟 HTTP 响应分别覆盖等待撤销时凭据清除、断网以及成功撤销后界面。三组状态均通过，重开凭据存储无法恢复已退出的会话。[Windows 原生账号复验](https://github.com/matthewdailytools/seareader/actions/runs/48697805608/job/149689407718)
+
 **macOS** 在书库工具栏打开原生账号窗口。实际启动隔离 Debug 应用，用系统辅助功能核对窗口、WorkOS 按钮及未登录状态。使用本机模型与模拟协议验证 Keychain 会话恢复、重复重试、进度冲突与阅读中延迟覆盖、书签删除、账号隔离及私有原书 SHA-256；明确上传或移除原书时，其他本机图书不会随之上传。Xcode 构建、macOS 常规冒烟及本节点专项通过。
 
 Apple 共享同步代码统一 UTF-32LE 的线上编码名。macOS 读取含图形字符和繁体中文的 UTF-32LE TXT，实际校验 UTF-16 偏移、旧编码名、书签 ID 和拒绝半个代理对。UTF-32BE 保持独立。共享代码通过 iOS 18 模拟器目标类型检查。
