@@ -4860,7 +4860,7 @@ class MainActivity : Activity() {
         }.build()
         val owner = current?.takeUnless { thumbnail }
         val web = FixedPublicationWebView(this, sheet, index, address.toString()).apply {
-            // Only the app evaluates fixed-page selection queries. Archive responses block all scripts.
+            // Only app-owned fixed-page queries run here. Archive responses block all scripts.
             settings.javaScriptEnabled = owner != null
             settings.allowFileAccess = false
             settings.allowContentAccess = false
@@ -4889,6 +4889,10 @@ class MainActivity : Activity() {
                         }
                     }
                     return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(byteArrayOf()))
+                }
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (url == address.toString()) (view.parent as? FixedPublicationView)?.onPageLoaded()
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -4945,7 +4949,11 @@ class MainActivity : Activity() {
                 showAnnotations()
                 fixedCenter?.let(publication::restoreCenter)
                 web.setOnScrollChangeListener { _, _, _, _, _ -> publication.invalidate() }
-                web.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publication.updateTransform() }
+                web.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                    if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                        publication.onWebSizeChanged()
+                    } else publication.updateTransform()
+                }
             }
         }
         val naturalHeight = (width * sheet.height / sheet.width).roundToInt().coerceAtLeast(1)

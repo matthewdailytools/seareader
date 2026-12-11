@@ -1658,7 +1658,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                    reflowable_annotation_styles_only=False, selected_text_note_only=False, direct_selection_note_only=False,
                    inline_selection_note_only=False, vertical_inline_note_only=False, vertical_authored_scroll_note_only=False,
                    pdf_selection_note_only=False, fixed_epub_geometry_note_only=False, fixed_epub_selection_note_only=False,
-                   fixed_svg_viewport_only=False, fixed_svg_selection_note_only=False, talkback_fixed_note_actions_only=False,
+                   fixed_svg_viewport_only=False, fixed_svg_selection_note_only=False, fixed_svg_vertical_decoration_only=False,
+                   talkback_fixed_note_actions_only=False,
                    vertical_dock_accessibility_diagnostic=False):
     device, version, _ = PROFILES[key]
     tablet = device == "pixel_tablet"
@@ -1683,7 +1684,8 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
             if ((system_split_assets is not None and key == "tablet35") or
                     ((reader_bookmark_controls_only or pdf_selection_note_only or vertical_reflow_only or vertical_inline_note_only
                       or vertical_authored_scroll_note_only or fixed_epub_geometry_note_only or fixed_epub_selection_note_only
-                      or fixed_svg_viewport_only or fixed_svg_selection_note_only or talkback_fixed_note_actions_only)
+                      or fixed_svg_viewport_only or fixed_svg_selection_note_only or fixed_svg_vertical_decoration_only
+                      or talkback_fixed_note_actions_only)
                      and version == "android-35")):
                 # Controller crashes can steal Files and Launcher focus on this headless image.
                 # Stop the guest from restarting the controller for background scans during this run.
@@ -1720,6 +1722,9 @@ def verify_profile(work, sdk, key, env, signed, samples, cold_assets=None, study
                 return
             if fixed_svg_selection_note_only:
                 instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-selection-note")
+                return
+            if fixed_svg_vertical_decoration_only:
+                instrument(adb, "-e", "multilingual_reader_mode", "fixed-svg-vertical-decorations")
                 return
             if talkback_fixed_note_actions_only:
                 enable_talkback(adb)
@@ -2189,6 +2194,8 @@ def main():
                        help="Verify standalone fixed EPUB SVG viewport, annotation geometry and authored links")
     modes.add_argument("--fixed-svg-selection-note-only", action="store_true",
                        help="Verify standalone fixed EPUB SVG text selection, Copy, note creation and source reopening")
+    modes.add_argument("--fixed-svg-vertical-decoration-only", action="store_true",
+                       help="Verify SVG vertical annotation edges, horizontal fallback and portable geometry")
     modes.add_argument("--talkback-fixed-note-actions-only", action="store_true",
                        help="Verify TalkBack focus and separate actions for fixed EPUB notes with the same quotation")
     modes.add_argument("--reading-display-only", action="store_true", help="Verify the reader display hold and release")
@@ -2426,6 +2433,7 @@ def main():
                            cloud_offline_sign_out_only=args.cloud_offline_sign_out_only,
                            fixed_svg_viewport_only=args.fixed_svg_viewport_only,
                            fixed_svg_selection_note_only=args.fixed_svg_selection_note_only,
+                           fixed_svg_vertical_decoration_only=args.fixed_svg_vertical_decoration_only,
                            talkback_fixed_note_actions_only=args.talkback_fixed_note_actions_only,
                            catalog_refresh_position_only=args.catalog_refresh_position_only,
                            catalog_return_focus_only=args.catalog_return_focus_only,

@@ -41,6 +41,11 @@ internal class FixedPublicationView(
     private var usedPinch = false
     private var highlights: List<PdfHighlight> = emptyList()
     private var annotationTarget: List<RectF> = emptyList()
+    private var decorationLayout: List<FixedSvgTextBox>? = null
+    private var decorationEdges = emptyMap<RectF, FixedSvgDecorationEdge>()
+    private var decorationLayoutRevision = 0L
+    private var decorationQueryPending = false
+    private var pageLoaded = false
     var onOpenAnnotation: ((PdfHighlight) -> Boolean)? = null
     val selectionActive: Boolean get() = web.selectionActive
     private val accessibilityActions = mutableListOf<Int>()
@@ -107,7 +112,66 @@ internal class FixedPublicationView(
             }
             if (id != NO_ID) accessibilityActions.add(id)
         }
+        updateDecorationEdges()
+        requestDecorationLayout()
         invalidate()
+    }
+
+    fun onPageLoaded() {
+        pageLoaded = true
+        resetDecorationLayout()
+    }
+
+    fun onWebSizeChanged() {
+        updateTransform()
+        resetDecorationLayout()
+    }
+
+    private fun resetDecorationLayout() {
+        decorationLayoutRevision++
+        decorationLayout = null
+        decorationEdges = emptyMap()
+        decorationQueryPending = false
+        requestDecorationLayout()
+    }
+
+    private fun requestDecorationLayout() {
+        if (!pageLoaded || !isAttachedToWindow || decorationQueryPending || decorationLayout != null ||
+            highlights.none { it.noteOnly || it.style == PdfMarkStyle.UNDERLINE }) return
+        val revision = decorationLayoutRevision
+        decorationQueryPending = true
+        web.readSvgDecorationLayout { layout ->
+            if (revision != decorationLayoutRevision || !isAttachedToWindow) return@readSvgDecorationLayout
+            decorationQueryPending = false
+            decorationLayout = layout
+            updateDecorationEdges()
+            invalidate()
+        }
+    }
+
+    private fun updateDecorationEdges() {
+        val layout = decorationLayout.orEmpty()
+        if (layout.isEmpty()) {
+            decorationEdges = emptyMap()
+            return
+        }
+        decorationEdges = buildMap {
+            for (mark in highlights) {
+                val bounds = when {
+                    mark.noteOnly -> mark.bounds.take(1)
+                    mark.style == PdfMarkStyle.UNDERLINE -> mark.bounds
+                    else -> continue
+                }
+                for (bound in bounds) {
+                    val x = bound.centerX()
+                    val y = bound.centerY()
+                    // An ambiguous or non-text center keeps the existing bottom-edge decoration.
+                    val edge = layout.asSequence().filter { it.bounds.contains(x, y) }
+                        .map { it.edge }.distinct().take(2).toList().singleOrNull()
+                    if (edge != null && edge != FixedSvgDecorationEdge.BOTTOM) put(bound, edge)
+                }
+            }
+        }
     }
 
     fun hitsSavedAnnotation(screenX: Float, screenY: Float): Boolean {
@@ -165,9 +229,12 @@ internal class FixedPublicationView(
 
     private fun drawBounds(canvas: Canvas, bounds: List<RectF>, paint: Paint, underline: Boolean = false) {
         for (bound in bounds) {
-            val top = if (underline) bound.bottom - bound.height() * .15f else bound.top
-            canvas.drawRect(bound.left * web.width, top * web.height, bound.right * web.width,
-                bound.bottom * web.height, paint)
+            val edge = if (underline) decorationEdges[bound] ?: FixedSvgDecorationEdge.BOTTOM else null
+            val thickness = bound.width() * .15f
+            val left = if (edge == FixedSvgDecorationEdge.RIGHT) bound.right - thickness else bound.left
+            val right = if (edge == FixedSvgDecorationEdge.LEFT) bound.left + thickness else bound.right
+            val top = if (edge == FixedSvgDecorationEdge.BOTTOM) bound.bottom - bound.height() * .15f else bound.top
+            canvas.drawRect(left * web.width, top * web.height, right * web.width, bound.bottom * web.height, paint)
         }
     }
 
@@ -176,10 +243,19 @@ internal class FixedPublicationView(
         val dot = .8f * unit
         val left = bounds.left * web.width
         val right = bounds.right * web.width
-        val y = bounds.bottom * web.height - dot
+        val top = bounds.top * web.height
+        val bottom = bounds.bottom * web.height
+        val edge = decorationEdges[bounds] ?: FixedSvgDecorationEdge.BOTTOM
         for (index in 0..2) {
-            val x = left + (1 + 3 * index) * unit
-            if (x + dot <= right) canvas.drawCircle(x, y, dot, notePaint)
+            val offset = (1 + 3 * index) * unit
+            if (edge == FixedSvgDecorationEdge.BOTTOM) {
+                val x = left + offset
+                if (x + dot <= right) canvas.drawCircle(x, bottom - dot, dot, notePaint)
+            } else {
+                val x = if (edge == FixedSvgDecorationEdge.LEFT) left + dot else right - dot
+                val y = top + offset
+                if (y + dot <= bottom) canvas.drawCircle(x, y, dot, notePaint)
+            }
         }
     }
 
@@ -316,7 +392,14 @@ internal class FixedPublicationView(
         pendingTap = null
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        requestDecorationLayout()
+    }
+
     override fun onDetachedFromWindow() {
+        decorationLayoutRevision++
+        decorationQueryPending = false
         cancelAnnotationTap()
         super.onDetachedFromWindow()
     }

@@ -308,6 +308,7 @@ class LibraryTestRunner : Instrumentation() {
                     "fixed-epub-selection-note-cold" -> verifyFixedEpubSelectionNote(cold = true)
                     "fixed-svg-viewport" -> verifyFixedSvgViewport()
                     "fixed-svg-selection-note" -> verifyFixedSvgViewport(createNote = true)
+                    "fixed-svg-vertical-decorations" -> verifyVerticalFixedSvgDecorations()
                     "talkback-fixed-note-actions" -> verifyTalkBackFixedNoteActions()
                     "reflowable-annotation-styles" -> verifyReflowableAnnotationStyles(cold = false)
                     "reflowable-annotation-styles-cold" -> verifyReflowableAnnotationStyles(cold = true)
@@ -4784,7 +4785,7 @@ class LibraryTestRunner : Instrumentation() {
             "reader position and original annotation; retry changed only the note"
     }
 
-    private fun fixedSvgNoteFixture(quote: String): ByteArray {
+    private fun fixedSvgNoteFixture(quote: String, authoredSheet: String? = null): ByteArray {
         val fixture = ByteArrayOutputStream()
         ZipOutputStream(fixture).use { archive ->
             fun entry(path: String, content: String) {
@@ -4814,7 +4815,7 @@ class LibraryTestRunner : Instrumentation() {
                 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Original cover</title>
                   <meta name="viewport" content="width=600,height=900"/></head><body>Original cover</body></html>
             """.trimIndent())
-            entry("EPUB/plate.svg", """
+            entry("EPUB/plate.svg", authoredSheet ?: """
                 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
                    width="100%" height="100%" viewBox="10, 20, 1200, 600">
                   <title>Standalone fixed SVG plate</title>
@@ -4829,6 +4830,190 @@ class LibraryTestRunner : Instrumentation() {
             """.trimIndent())
         }
         return fixture.toByteArray()
+    }
+
+    private fun verifyVerticalFixedSvgDecorations(): String {
+        val note = "Right-side vertical note cue"
+        val background = 0xFFFCF4E5.toInt()
+        val fixture = fixedSvgNoteFixture("Horizontal control", """
+            <svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="20 40 480 640">
+              <rect x="20" y="40" width="480" height="640" fill="#fcf4e5"/>
+              <rect x="445" y="66" width="26" height="26" fill="#1c7095"/>
+              <g font-family="serif" font-size="29" fill="#192735" xml:lang="ja">
+                <g style="writing-mode:vertical-rl">
+                  <text id="right" x="320" y="175">港の航海日記</text>
+                  <text x="160" y="175"><tspan id="left" style="text-underline-position:under left">灯台への道順</tspan></text>
+                </g>
+                <text id="horizontal" x="288" y="515">I</text>
+                <text id="chinese" xml:lang="zh-Hant" x="80" y="175" style="writing-mode:vertical-lr">燈塔的新航線</text>
+              </g>
+            </svg>
+        """.trimIndent())
+        lateinit var bookId: String
+        withResumedTestBook("Fixed SVG Vertical Decorations QA.epub", fixture, "OFF", ReaderLayout.SINGLE,
+            prepare = { _, book -> bookId = book.id }) { first ->
+            multilingualFolio(first, 1)
+            clickMultilingualControl(first, R.string.next_page)
+            multilingualFolio(first, 2)
+
+            fun readerWeb(owner: Activity) = waitForReaderView(owner, "fixed vertical SVG sheet") { view ->
+                val publication = view as? FixedPublicationView ?: return@waitForReaderView null
+                if (publication.originalPage != 1 || !owner.hasWindowFocus()) return@waitForReaderView null
+                (0 until publication.childCount).map(publication::getChildAt)
+                    .filterIsInstance<FixedPublicationWebView>().singleOrNull()?.takeIf { it.width > 0 }
+            }
+            fun screenRects(web: FixedPublicationWebView, boxes: List<RectF>): List<Rect> {
+                var result = emptyList<Rect>()
+                runOnMainSync {
+                    val origin = IntArray(2).also(web::getLocationOnScreen)
+                    result = boxes.map {
+                        Rect(
+                            origin[0] + kotlin.math.floor(it.left * web.width * web.scaleX).toInt(),
+                            origin[1] + kotlin.math.floor(it.top * web.height * web.scaleY).toInt(),
+                            origin[0] + kotlin.math.ceil(it.right * web.width * web.scaleX).toInt(),
+                            origin[1] + kotlin.math.ceil(it.bottom * web.height * web.scaleY).toInt(),
+                        )
+                    }
+                }
+                return result
+            }
+            fun capture(rects: List<Rect>): List<IntArray> {
+                val image = checkNotNull(uiAutomation.takeScreenshot())
+                return try {
+                    rects.map { crop ->
+                        IntArray(crop.width() * crop.height()).also {
+                            image.getPixels(it, 0, crop.width(), crop.left, crop.top, crop.width(), crop.height())
+                        }
+                    }
+                } finally {
+                    image.recycle()
+                }
+            }
+
+            val originalWeb = readerWeb(first)
+            val scriptMarker = 0xFF1C7095.toInt()
+            waitForRenderedMarker(scriptMarker)
+            val layout = JSONArray(evaluateNoteJavascript(originalWeb, """
+                (() => {
+                    const viewport = window.visualViewport;
+                    return ['right', 'left', 'horizontal', 'chinese'].map(id => {
+                        const text = document.getElementById(id);
+                        const range = document.createRange();
+                        range.selectNodeContents(text);
+                        const box = range.getBoundingClientRect();
+                        const style = getComputedStyle(text);
+                        return [style.writingMode, style.getPropertyValue('text-underline-position'),
+                            (box.left + window.scrollX) / viewport.width, (box.top + window.scrollY) / viewport.height,
+                            box.width / viewport.width, box.height / viewport.height];
+                    });
+                })()
+            """.trimIndent()))
+            check((0..1).all { layout.getJSONArray(it).getString(0) == "vertical-rl" }) { layout }
+            check(layout.getJSONArray(2).getString(0) == "horizontal-tb") { layout }
+            check(layout.getJSONArray(3).getString(0) == "vertical-lr") { layout }
+            val leftSupported = layout.getJSONArray(1).getString(1).split(' ').contains("left")
+            val boxes = (0 until layout.length()).map {
+                val row = layout.getJSONArray(it)
+                val left = row.getDouble(2).toFloat()
+                val top = row.getDouble(3).toFloat()
+                RectF(left, top, left + row.getDouble(4).toFloat(), top + row.getDouble(5).toFloat()).also { rect ->
+                    check(!rect.isEmpty && rect.left >= 0 && rect.right <= 1 && rect.top >= 0 && rect.bottom <= 1)
+                }
+            }
+            val applied = screenRects(originalWeb, boxes)
+            check(applied[2].width() < applied[2].height()) { "Horizontal I should have tall physical glyph bounds" }
+            val before = capture(applied)
+            check(before.all { pixels -> pixels.any { it == background } && pixels.any { it != background } })
+            val quotations = listOf("港の航海日記", "灯台への道順", "I", "燈塔的新航線")
+            val positions = boxes.map {
+                JSONObject().put("page", 2).put("rects", JSONArray().put(JSONArray(
+                    listOf(it.left, it.top, it.width(), it.height())
+                )))
+            }
+            Library(targetContext).use { library ->
+                val exchange = JSONObject(ReadingExchange.export(library).bytes.decodeToString())
+                exchange.put("annotations", JSONArray(quotations.indices.map { index ->
+                    JSONObject().put("id", index + 1).put("bookId", bookId)
+                        .put("position", positions[index].toString()).put("quotation", quotations[index])
+                        .put("note", if (index == 0) note else "").put("highlight", if (index == 0) "none" else "underline")
+                        .put("updatedAt", 0)
+                }))
+                val plan = ReadingExchange.prepare(exchange.toString().byteInputStream(), library)
+                check(plan.unmapped == 0)
+                library.applyExchange(plan.changes)
+                check(library.pdfHighlights(bookId).size == quotations.size)
+            }
+
+            runOnMainSync { first.finish() }
+            waitForIdleSync()
+            val second = startActivitySync(Intent(Intent.ACTION_MAIN, null, targetContext, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                multilingualFolio(second, 2)
+                val reopenedWeb = readerWeb(second)
+                waitForRenderedMarker(scriptMarker)
+                check(screenRects(reopenedWeb, boxes) == applied)
+                fun delta(after: List<IntArray>): List<Rect> = applied.indices.map { index ->
+                    val width = applied[index].width()
+                    Rect().apply {
+                        before[index].indices.forEach { i ->
+                            if (before[index][i] != after[index][i]) {
+                                val x = i % width
+                                val y = i / width
+                                union(x, y, x + 1, y + 1)
+                            }
+                        }
+                    }
+                }
+                fun positionsAreCorrect(bounds: List<Rect>): Boolean {
+                    val (dots, left, bottom, chinese) = bounds
+                    val nearExpectedEdge = if (leftSupported) left.right < applied[1].width() / 3
+                        else left.left > applied[1].width() * 2 / 3
+                    return dots.height() > dots.width() * 2 && dots.left > applied[0].width() * 2 / 3 &&
+                        left.height() > left.width() * 4 && nearExpectedEdge &&
+                        bottom.width() >= applied[2].width() * .75 && bottom.top > applied[2].height() * 2 / 3 &&
+                        chinese.height() > chinese.width() * 4 && chinese.right < applied[3].width() / 3
+                }
+
+                val deadline = SystemClock.elapsedRealtime() + 5_000
+                var painted = delta(capture(applied))
+                while (!positionsAreCorrect(painted) && SystemClock.elapsedRealtime() < deadline) {
+                    SystemClock.sleep(100)
+                    painted = delta(capture(applied))
+                }
+                sendStatus(1, Bundle().apply {
+                    putString("stream", "\nFIXED VERTICAL SVG PAINT dot=${painted[0]} underline=${painted[1]} horizontal=${painted[2]}" +
+                        " chinese=${painted[3]} computed=$layout screen=$applied\n")
+                })
+                val marked = applied.first()
+                tapReaderScreenPoint(marked.centerX(), marked.centerY())
+                waitForAccessibilityNode(note) { it.isVisibleToUser && it.text?.toString() == "${quotations[0]}\n\n$note" }
+                clickAccessibilityNode(second.getString(R.string.close))
+                Library(targetContext).use { library ->
+                    val book = library.books().single { it.id == bookId }
+                    check(library.file(book).readBytes().contentEquals(fixture))
+                    val exported = ReadingExchange.export(library)
+                    check(exported.omitted == 0)
+                    val marks = JSONObject(exported.bytes.decodeToString()).getJSONArray("annotations")
+                    check(marks.length() == quotations.size)
+                    for (index in quotations.indices) {
+                        val row = (0 until marks.length()).map(marks::getJSONObject)
+                            .single { it.getString("quotation") == quotations[index] }
+                        val bounds = JSONObject(row.getString("position"))
+                        check(bounds.getInt("page") == 2)
+                        val stored = bounds.getJSONArray("rects").getJSONArray(0)
+                        val original = positions[index].getJSONArray("rects").getJSONArray(0)
+                        check((0..3).all { kotlin.math.abs(stored.getDouble(it) - original.getDouble(it)) < .00002 })
+                        check(row.getString("highlight") == if (index == 0) "none" else "underline")
+                    }
+                }
+                check(positionsAreCorrect(painted)) { "The fixed SVG annotation edges followed the wrong text layout: $painted" }
+            } finally {
+                runOnMainSync { second.finish() }
+                waitForIdleSync()
+            }
+        }
+        return "PASS: Fixed SVG vertical note and underline edges, horizontal narrow-glyph fallback, source tap and portable rectangles"
     }
 
     private fun verifyTalkBackFixedNoteActions(): String {
