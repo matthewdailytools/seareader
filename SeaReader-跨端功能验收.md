@@ -4244,6 +4244,18 @@ iPhone 在阅读器跳至样书第二个标题，保存书签并从账户面板�
 
 临时 SDK、镜像、分包、测试证书、模拟器和样书已清理。保留上一候选 `9f656a1c2fa8-1a7abfd9d5c8` 供回退，清理更早候选约 202 MiB。本包的源码时间点早于[独立 SVG 页幅修订](#android-fixed-svg-viewport)。
 
+<a id="android-v32-current-mobile-release"></a>
+
+### SYS-02 Android 当前候选的 16 KB 多语言与升级回归（2026-12-11）
+
+从 `a80846f3` 构建 SQLite v32 的 Release APK 与 AAB，纳入 WorkOS、断网退出、云书签名称和固定 SVG 修订。归档位于 `release/android/fc2669bc0b26-9a3e5fc4a414/`。APK SHA-256 为 `fc2669bc0b26e6e405005c7a4a24016580a7a7d1571f5a1ae545d8b75d878dfb`，AAB 为 `9a3e5fc4a4147eb1d091addaa8ba483c04b18177bde4bfd89511b7ec46ec1f52`。Release lint 为 0 错误、137 条警告。APK 最低 API 26、目标 API 35，版本 0.1.0（1）。APK 和分包的 ZIP 对齐、AAB 的目标页对齐声明及原生库的 ELF 加载段均通过 16 KB 校验。
+
+在 API 35、16,384 字节内存页的 ARM64 Pixel 6 隔离模拟器，用 bundletool 1.17.2 安装的基础、ARM64 和 xxhdpi 分包在设备端分别核对 SHA-256 `23bd86897f29207a542e66db52cfc6ce91326291f9b8b541a55d9b678d3b91ab`、`4542ad83753a81df66715836093c1dcaae81a2be4fe0f442f4cf67398a1fa154`、`4deb7d0288360b1e2b8193319afca4670df5d27cdc2302c5d6f9a5b173039fd7`。六语种 `TXT／EPUB` 共 12／12 通过系统导入、阅读到末页、结束进程、删除下载原件和冷启动续读。繁体 Big5 TXT 第 15 页，日文右起竖排 EPUB 第 14 页，阿拉伯文 RTL TXT 和 EPUB 分别第 18 页、第 14 页，全部读回末句。
+
+另用同一临时签名，从 v31 回退 APK `89c275a27470-8c80c59799ff` 原地升级至上述 v32 分包，Big5 TXT 第 15 页及书签、日文竖排 EPUB 第 14 页和阿拉伯文 RTL TXT 第 18 页均保留。原生仪器通过 v30→v32 数据库迁移、云书签名称回填和双账号隔离，以及离线退出。在相同 16 KB 候选上，实际 TalkBack 聚焦固定 SVG 页，分别打开两条同引文笔记和高亮；删除一条后，剩余笔记仍能通过单独动作打开。实体设备的读屏语音仍待验收。
+
+同一分包通过固定 SVG 原文选字、系统复制、作者链接与返回、笔记及导出的精确坐标核对。首轮关闭笔记弹窗后即截图，邻近空白像素在同一坐标由 `#FFF9EEC7` 过渡至原稿色 `#FFF8EBBE`。验收改为在三秒内连续两帧命中同一精确像素值，复跑通过。临时 SDK、模拟器、分包和签名已清理。保留 v31 回退包，使用发布规则移除另一份约 202 MiB 的过期候选，复查无可清理项。
+
 <a id="apple-workos-multilingual-candidate"></a>
 
 ### SYS-02 Apple WorkOS 候选的六语种复验（2026-12-11）

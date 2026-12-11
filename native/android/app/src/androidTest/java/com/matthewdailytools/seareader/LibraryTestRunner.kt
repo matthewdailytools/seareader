@@ -5109,7 +5109,19 @@ class LibraryTestRunner : Instrumentation() {
                 checkNewNote()
                 openNewNote()
             }
-            check(pixel(viewportPoint(710.0, 440.0)) == blankColor)
+            val blankPoint = viewportPoint(710.0, 440.0)
+            val composedDeadline = SystemClock.elapsedRealtime() + 3_000
+            var blankFrames = 0
+            var lastBlankPixel = 0
+            // The note dialog dismissal can outlast the reader window regaining focus.
+            while (blankFrames < 2 && SystemClock.elapsedRealtime() < composedDeadline) {
+                lastBlankPixel = pixel(blankPoint)
+                blankFrames = if (lastBlankPixel == blankColor) blankFrames + 1 else 0
+                if (blankFrames < 2) SystemClock.sleep(100)
+            }
+            check(blankFrames == 2) {
+                "The adjacent SVG background did not settle to the original color: ${lastBlankPixel.toUInt().toString(16)}"
+            }
             Library(targetContext).use { library ->
                 val book = library.books().single { it.id == bookId }
                 check(library.file(book).readBytes().contentEquals(fixture))
