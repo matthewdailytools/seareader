@@ -5231,3 +5231,9 @@ Android 14 Pixel Tablet 安装同一 APK。原稿页批注专项验证 Windows �
 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 使用 Release，通过系统「文件」导出固定版 EPUB 的第 2 页进度、书签和两条原稿批注。随后重新安装应用，仅放入原书，从系统「文件」导入刚导出的备份。两端都恢复第 2 页，书签跳转和返回原位通过，两条批注的物理页、矩形、笔记和样式保持一致。通过阅读界面采样像素核对薄荷绿批注及相邻无填色区域。iPhone 备份 SHA-256 为 `b5298d41083b3f1f051cc5b8ddca89411eefebae3106a46b9f78b57655114f10`。
 
 iPad 首轮恢复进度和书签后，测试未滑动弹出的标注列表，停在查找可见批注。验收脚本现在实际滚动该列表，确认目标可点按后继续。iPad 同一生产源码复跑七个阶段通过、退出码为 0，备份 SHA-256 为 `811fb44cbe6b6bd32f52342dc4ee608e39fdf2b04450e520d6e90b4b9e1b3621`。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --fixed-epub-geometry-roundtrip-only`，iPhone 改为 `--device iphone`。
+
+### Android 当前候选的账户切换、同步冲突及离线退出（2026-12-12）
+
+Android 15 Pixel 6 的隔离 Release 模拟器安装当前 APK `eee8e6bebac2…`。使用模拟同步传输和原生账户 UI 验证 v30 SQLite 迁移、书签名称往返、A → B → A 阅读状态隔离。固定版 EPUB 验证物理页及书签上行、同页局部位置和视口保留、远端换页与冷启动恢复；流式 EPUB 的原文锚点往返同时通过。原生书签冲突面板覆盖保留本机、使用云端、确认删除、快照缺失及过期选择。
+
+另一个隔离运行验证本机同步记录不可读时保留凭据及待同步记录，恢复后沿用原设备会话。断网退出先清理本机会话，网络请求失败后冷重开仍保持退出。两个专项退出码均为 0。复跑使用 `python3 -B native/tests/verify_android_multilingual.py --device phone --apk <当前 APK>`，分别加 `--cloud-account-switch-only` 与 `--cloud-offline-sign-out-only`。真实线上账户流程见[四端线上验收](#workos-public-all-four-native)。
