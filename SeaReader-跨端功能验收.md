@@ -4212,6 +4212,23 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 
 通用发布清理保留前一候选 `fc2669bc0b26-9a3e5fc4a414` 供回退，移除已被两份更新候选替代的 `89c275a27470-8c80c59799ff`，回收约 202 MiB。复查无可回收的遗留临时目录或 Android 候选。
 
+<a id="android-current-fixed-svg-16kb-cold"></a>
+
+#### 当前发布 AAB 的 16 KB 六语种冷启动（2026-12-11）
+
+直接用本地发布 AAB `8cf2ab22c0bc3f464e2b72352297087c172c9f8e9320272d2f7fffb0495a66ec` 生成并安装分包。设备为 Google APIs 修订 5 的 Android 15 ARM64 Pixel 6 隔离模拟器，运行时页大小为 16,384 字节。bundletool 1.17.2 生成的基础、ARM64、xxhdpi 包均通过 16 KB 对齐检查，设备读回的 SHA-256 与本地分包一致。安装版本为 0.1.0（1），未装仪器测试 APK。
+
+| 正文语言 | TXT 冷启动恢复 | EPUB 冷启动恢复 |
+| --- | --- | --- |
+| 简体中文 | 15／15 | 12／12 |
+| 英语 | 18／18 | 14／14 |
+| 韩语 | 15／15 | 12／12 |
+| 繁体中文 | Big5，15／15 | 12／12 |
+| 日语 | 15／15 | 竖排，14／14 |
+| 阿拉伯语 | RTL，18／18 | RTL，14／14 |
+
+十二份样书均通过系统文件入口导入，核对开篇后读至末页。删除下载文件、结束应用进程，再由新进程从书库打开，逐本读回同一末页和末句。书库内留存的十二份原书均通过 SHA-256 核对。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <当前 AAB> --bundletool <可执行文件>`，需能运行 API 35 的 ARM64 16 KB 系统镜像。模拟器、临时 SDK、签名和分包已清理，发布 AAB 哈希保持一致。
+
 <a id="workos-native-cloud-sync"></a>
 
 ### 账号与在线同步 · WorkOS 接入（2026-12-11）
