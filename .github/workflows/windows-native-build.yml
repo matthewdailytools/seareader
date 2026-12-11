@@ -94,11 +94,17 @@ jobs:
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
           ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyReadingData
       - name: Verify Windows account and sync entry on a private desktop
-        if: startsWith(github.ref_name, 'codex/windows-native-preview.cloud-')
+        if: startsWith(github.ref_name, 'codex/windows-native-preview.cloud-') && !startsWith(github.ref_name, 'codex/windows-native-preview.cloud-worker')
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
           ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyCloudAccount
+      - name: Verify Windows native sign-in and sync against a disposable Worker
+        if: startsWith(github.ref_name, 'codex/windows-native-preview.cloud-worker')
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'SeaReader-Windows11-x64.zip'
+          ./native/tests/Test-PortablePackage.ps1 -Archive $archive -VerifyCloudAccount -VerifyCloudWorker
       - name: Verify shared multilingual books on a private Windows desktop
         if: startsWith(github.ref_name, 'codex/windows-native-preview.multilingual-')
         shell: pwsh

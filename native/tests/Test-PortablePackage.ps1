@@ -5,7 +5,8 @@ param(
     [switch]$VerifyStartupSpread,
     [switch]$VerifyMultilingual,
     [switch]$VerifyReadingData,
-    [switch]$VerifyCloudAccount
+    [switch]$VerifyCloudAccount,
+    [switch]$VerifyCloudWorker
 )
 
 $ErrorActionPreference = 'Stop'
@@ -140,6 +141,12 @@ console.log("PASS Bundled Node loaded Transformers and the native ONNX runtime."
     if ($VerifyReaderTitlebar) { Assert-ReaderProbe 'ReaderTitlebarSmoke' 'reader-titlebar.log' 'Reader title bar smoke' }
     if ($VerifyMultilingual) { Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'reader-multilingual.log' 'Multilingual native reader smoke' 'multilingual-reader' }
     if ($VerifyCloudAccount) { Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'library-cloud-account.log' 'Native account and DPAPI smoke' 'library-cloud-account' }
+    if ($VerifyCloudWorker) {
+        . (Join-Path $PSScriptRoot 'WindowsCloudWorker.ps1')
+        Invoke-WindowsCloudWorkerProbe $scratch {
+            Assert-ReaderProbe 'ReaderStartupSpreadSmoke' 'windows-cloud-worker.log' 'Native account and local Worker sync' 'windows-cloud-worker'
+        }
+    }
     if ($VerifyReadingData) {
         $previousExchangeFixtures = $env:SEAREADER_MOBILE_EXCHANGE_FIXTURES
         $env:SEAREADER_MOBILE_EXCHANGE_FIXTURES = Join-Path $PSScriptRoot 'FormatFeed/epub-exchange'

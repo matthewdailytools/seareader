@@ -43,7 +43,8 @@ public static class SeaReaderPackageSmoke
                 // Its individual layout, navigation and first-frame checks retain their own deadlines.
                 uint seconds = Path.GetFileNameWithoutExtension(probe) == "ReaderStartupSpreadSmoke" &&
                     arguments.Length == 2 ? 420u :
-                    arguments.Length == 3 && arguments[2] == "multilingual-reader" ? 260u : 90u;
+                    arguments.Length == 3 && arguments[2] == "multilingual-reader" ? 260u :
+                    arguments.Length == 3 && arguments[2] == "windows-cloud-worker" ? 150u : 90u;
                 if (WaitForSingleObject(process.Handle, seconds * 1000) != 0)
                     throw new TimeoutException($"The managed reader probe did not exit within {seconds} seconds.");
                 if (!GetExitCodeProcess(process.Handle, out var code)) throw new Win32Exception();

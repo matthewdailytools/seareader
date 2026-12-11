@@ -47,6 +47,7 @@ internal static partial class ReaderStartupSpreadSmoke
             "library-transfer" => "library-transfer.log",
             "library-reading-data" => "library-reading-data.log",
             "library-cloud-account" => "library-cloud-account.log",
+            "windows-cloud-worker" => "windows-cloud-worker.log",
             "home-reading-goals" => "reader-home-reading-goals.log",
             "mixed-flow" => "reader-mixed-flow.log",
             "fullscreen-navigation" => "reader-fullscreen-navigation.log",
@@ -202,6 +203,11 @@ internal static partial class ReaderStartupSpreadSmoke
         if (mode == "library-cloud-account")
         {
             await VerifyLibraryCloudAccount(scratch);
+            return;
+        }
+        if (mode == "windows-cloud-worker")
+        {
+            await VerifyWindowsCloudWorker(scratch);
             return;
         }
         if (mode == "home-reading-goals")
