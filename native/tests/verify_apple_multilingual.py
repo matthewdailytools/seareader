@@ -725,7 +725,7 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "system-theme":
         sim("ui", device, "appearance", "light")
     shared_exchange = mode is not None and mode.startswith("shared-exchange")
-    if shared_exchange:
+    if shared_exchange or mode == "cloud-account":
         sim("install", device, str(app))
     elif mode == "shelf-drop":
         prepare_shelf_drop_files(device, app, samples)
@@ -795,6 +795,8 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                    "SeaReaderMultilingualUITests/FixedPublicationSelectionNoteTests")
     command.append(f"-{'only' if mode == 'fixed-epub-geometry-note' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/FixedPublicationGeometryNoteTests")
+    command.append(f"-{'only' if mode == 'cloud-account' else 'skip'}-testing:"
+                   "SeaReaderMultilingualUITests/MobileCloudAccountTests")
     for specialty, test in {
         "directory": "testPrintedDirectoryJumpsToBody",
         "directory-scroll": "testReaderDirectoryRestoresScrolledChapterContext",
@@ -840,6 +842,10 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     recorded_run(command, log, label=label, appearance_device=device if mode == "system-theme" else None,
                  shelf_exchange=shelf_exchange)
     output = log.read_text()
+    if mode == "cloud-account":
+        if "APPLE_MULTILINGUAL_NATIVE_WORKOS_ENTRY_PASS" not in output:
+            raise RuntimeError(f"{label} did not open the native WorkOS account screen")
+        return
     if mode == "fixed-epub-geometry-note":
         completed = re.findall(r"^APPLE_MULTILINGUAL_FIXED_GEOMETRY_PASS (\S+)$", output, re.MULTILINE)
         if completed != ["paint-link-and-return", "continuous-viewport", "system-export"]:
@@ -1185,6 +1191,8 @@ def main():
                        help="Save and reopen a native fixed EPUB text selection and verify its original archive and link")
     modes.add_argument("--fixed-epub-geometry-note-only", dest="mode", action="store_const", const="fixed-epub-geometry-note",
                        help="Round-trip Windows fixed EPUB page regions through the native reader and Files")
+    modes.add_argument("--cloud-account-only", dest="mode", action="store_const", const="cloud-account",
+                       help="Open the native WorkOS account entry without a real account")
     modes.add_argument("--pdf-selection-note-only", dest="mode", action="store_const", const="pdf-selection-note",
                        help="Create a note directly from a PDFKit selection, retry, and reopen the saved anchor")
     modes.add_argument("--shelf-drop-only", dest="mode", action="store_const", const="shelf-drop",

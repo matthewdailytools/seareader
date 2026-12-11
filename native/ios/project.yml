@@ -72,6 +72,7 @@ targets:
       - ../macos/Sources/ReadingProgress.swift
       - ../macos/Sources/WindowsReadingData.swift
       - ../macos/Sources/WindowsMigration.swift
+      - ../macos/Sources/SeaReaderCloudClient.swift
       - path: ../SeaReader.Native/Assets/LibraryCovers.png
         buildPhase: resources
     dependencies:

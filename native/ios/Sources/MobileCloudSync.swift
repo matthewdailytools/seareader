@@ -1,0 +1,677 @@
+import Foundation
+import SwiftUI
+import UIKit
+
+private struct MobileCloudRemote: Codable {
+    var cursor: Int64
+    var books: [String: SeaReaderCloudBook] = [:]
+    var progress: [String: SeaReaderCloudProgress] = [:]
+    var bookmarks: [String: SeaReaderCloudBookmark] = [:]
+    var conflicts: [String: SeaReaderCloudConflict] = [:]
+    var removedBooks: Set<String> = []
+    var removedBookmarks: Set<String> = []
+
+    init(_ snapshot: SeaReaderCloudSnapshot) {
+        cursor = snapshot.cursor
+        for book in snapshot.books { books[book.id] = book }
+        for item in snapshot.progress { progress[item.id] = item }
+        for mark in snapshot.bookmarks { bookmarks[mark.id] = mark }
+        for conflict in snapshot.conflicts { conflicts[conflict.id] = conflict }
+    }
+
+    mutating func apply(_ delta: SeaReaderCloudPull) {
+        for change in delta.changes {
+            switch change.entity {
+            case .book(let book):
+                books[book.id] = book
+                removedBooks.remove(book.id)
+            case .progress(let item):
+                progress[item.id] = item
+            case .bookmark(let mark):
+                bookmarks[mark.id] = mark
+                removedBookmarks.remove(mark.id)
+            case .conflict(let conflict):
+                conflicts[conflict.id] = conflict
+            case nil:
+                switch change.kind {
+                case .book:
+                    books.removeValue(forKey: change.id)
+                    progress.removeValue(forKey: change.id)
+                    bookmarks = bookmarks.filter { $0.value.bookId != change.id }
+                    conflicts = conflicts.filter { $0.value.bookId != change.id }
+                    removedBooks.insert(change.id)
+                case .progress:
+                    progress.removeValue(forKey: change.id)
+                case .bookmark:
+                    bookmarks.removeValue(forKey: change.id)
+                    removedBookmarks.insert(change.id)
+                case .conflict:
+                    conflicts.removeValue(forKey: change.id)
+                }
+            }
+        }
+        cursor = delta.cursor
+    }
+}
+
+private struct MobileCloudObserved: Codable, Equatable {
+    struct Progress: Codable, Equatable {
+        let position: ReadingPosition
+        let anchor: SeaReaderCloudAnchor
+        let percent: Double?
+    }
+
+    struct Bookmark: Codable, Equatable {
+        let id: UUID
+        let anchor: SeaReaderCloudAnchor
+        let label: String
+    }
+
+    var title: String
+    var author: String
+    var progress: Progress?
+    var bookmarks: [String: Bookmark] = [:]
+}
+
+private struct MobileCloudLedger: Codable {
+    var remote: MobileCloudRemote?
+    var observed: [String: MobileCloudObserved] = [:]
+    var pending: [SeaReaderCloudOperation] = []
+    var declinedBookmarks: Set<String> = []
+    var deletedBooks: Set<String> = []
+}
+
+private struct MobileCloudOwnership: Codable, Equatable {
+    var originals: [String: String] = [:]
+    var progress: [String: String] = [:]
+    var bookmarks: [UUID: String] = [:]
+
+    func contains(_ book: MobileBook, account: String) -> Bool {
+        originals[book.id].map { $0 == account } ?? true
+    }
+}
+
+private struct MobileCloudFiles {
+    let library: URL
+
+    private var directory: URL { library.appendingPathComponent("CloudReading", isDirectory: true) }
+    private var ownershipFile: URL { directory.appendingPathComponent("ownership-v1.json") }
+
+    func ledger(account: String) throws -> MobileCloudLedger {
+        try read(ledgerFile(account: account)) ?? MobileCloudLedger()
+    }
+
+    func save(_ ledger: MobileCloudLedger, account: String) throws {
+        try write(ledger, to: ledgerFile(account: account))
+    }
+
+    func ownership() throws -> MobileCloudOwnership {
+        try read(ownershipFile) ?? MobileCloudOwnership()
+    }
+
+    func save(_ ownership: MobileCloudOwnership) throws {
+        try write(ownership, to: ownershipFile)
+    }
+
+    private func ledgerFile(account: String) throws -> URL {
+        guard let id = UUID(uuidString: account) else { throw SeaReaderCloudError.invalidResponse }
+        return directory.appendingPathComponent(id.uuidString.lowercased() + "-v1.json")
+    }
+
+    private func read<Value: Decodable>(_ url: URL) throws -> Value? {
+        do {
+            return try JSONDecoder().decode(Value.self, from: Data(contentsOf: url))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
+        }
+    }
+
+    private func write<Value: Encodable>(_ value: Value, to url: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(value).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+}
+
+@MainActor
+final class MobileCloudSync: ObservableObject {
+    enum Message: Equatable {
+        case signedIn, signedOut, complete, attention, retry, expired, rateLimited, signInExpired
+        case browserUnavailable, originalTooLarge, originalMismatch, storage
+
+        var title: String {
+            switch self {
+            case .signedIn: String(localized: "已登录。轻点“立即同步”以同步此设备的阅读数据。", table: "MobileCloud")
+            case .signedOut: String(localized: "已退出登录。", table: "MobileCloud")
+            case .complete: String(localized: "同步完成。", table: "MobileCloud")
+            case .attention: String(localized: "部分阅读数据需要处理。", table: "MobileCloud")
+            case .retry: String(localized: "连接失败，请稍后重试。", table: "MobileCloud")
+            case .expired: String(localized: "会话已失效，请重新登录。", table: "MobileCloud")
+            case .rateLimited: String(localized: "尝试次数过多，请稍后重试。", table: "MobileCloud")
+            case .signInExpired: String(localized: "WorkOS 登录已过期，请重新登录。", table: "MobileCloud")
+            case .browserUnavailable: String(localized: "无法打开系统浏览器。", table: "MobileCloud")
+            case .originalTooLarge: String(localized: "原书超过 25 MB，无法上传。", table: "MobileCloud")
+            case .originalMismatch: String(localized: "原书校验失败。", table: "MobileCloud")
+            case .storage: String(localized: "无法保存同步状态，请检查书库和磁盘空间。", table: "MobileCloud")
+            }
+        }
+    }
+
+    struct Resolution {
+        let bookID: String
+        let candidateID: String?
+    }
+
+    private struct Capture {
+        let local: MobileCloudObserved
+        let matchesProgress: Bool
+        let unavailable: Bool
+    }
+
+    @Published private(set) var identity: SeaReaderCloudIdentity?
+    @Published private(set) var busy = false
+    @Published private(set) var signingIn = false
+    @Published private(set) var browserURL: URL?
+    @Published private(set) var message: Message?
+    @Published private(set) var shelf: [SeaReaderCloudBook] = []
+    @Published private(set) var conflicts: [SeaReaderCloudConflict] = []
+    @Published private(set) var unavailable: [String] = []
+
+    private let library: MobileLibrary
+    private let client: SeaReaderCloudClient
+    private let files: MobileCloudFiles
+    private let openBrowser: (URL) async -> Bool
+    private let isReading: (String) -> Bool
+    private var ownership = MobileCloudOwnership()
+    private var prepared = false
+    private var signInTask: Task<Void, Never>?
+    private var openBooks: [UUID: String] = [:]
+
+    init(library: MobileLibrary, client: SeaReaderCloudClient = SeaReaderCloudClient(),
+         openBrowser: @escaping (URL) async -> Bool = { await UIApplication.shared.open($0) },
+         isReading: @escaping (String) -> Bool = { _ in false }) {
+        self.library = library
+        self.client = client
+        self.openBrowser = openBrowser
+        self.isReading = isReading
+        files = MobileCloudFiles(library: library.directory)
+    }
+
+    func prepare() async {
+        guard !prepared else { return }
+        await perform { _ = try await restoreAccount() }
+    }
+
+    private func restoreAccount() async throws -> Bool {
+        let account = try await client.restoreSession()
+        if let account { try activate(account) }
+        prepared = true
+        return account != nil
+    }
+
+    func signIn(locale: String) {
+        guard !busy, signInTask == nil, identity == nil else { return }
+        signingIn = true
+        signInTask = Task {
+            defer {
+                browserURL = nil
+                signingIn = false
+                signInTask = nil
+            }
+            await perform {
+                if !prepared, try await restoreAccount() {
+                    message = .signedIn
+                    return
+                }
+                let fallback = UIDevice.current.userInterfaceIdiom == .pad ? "SeaReader for iPad" : "SeaReader for iPhone"
+                let name = MobileCloudReading.label(UIDevice.current.name, fallback: fallback)
+                let flow = try await client.startWorkOS(locale: locale, deviceName: name)
+                do {
+                    try Task.checkCancellation()
+                    guard await openBrowser(flow.browserURL) else {
+                        await client.cancelWorkOS(flow)
+                        message = .browserUnavailable
+                        return
+                    }
+                    browserURL = flow.browserURL
+                    while true {
+                        try await Task.sleep(for: .seconds(2))
+                        do {
+                            guard let account = try await client.redeemWorkOS(flow) else { continue }
+                            try activate(account)
+                            message = .signedIn
+                            return
+                        } catch is URLError where !Task.isCancelled {
+                            continue
+                        }
+                    }
+                } catch {
+                    await client.cancelWorkOS(flow)
+                    throw error
+                }
+            }
+        }
+    }
+
+    func cancelSignIn() { signInTask?.cancel() }
+
+    func setOpenBook(_ bookID: String?, in window: UUID) {
+        openBooks[window] = bookID
+    }
+
+    func reopenBrowser() async {
+        guard let browserURL else { return }
+        if !(await openBrowser(browserURL)) { message = .browserUnavailable }
+    }
+
+    private func activate(_ account: SeaReaderCloudIdentity) throws {
+        identity = account
+        let ledger = try files.ledger(account: account.accountId)
+        ownership = try files.ownership()
+        show(ledger.remote)
+    }
+
+    func signOut() async {
+        await perform {
+            defer { clearAccount() }
+            try await client.signOut()
+            message = .signedOut
+        }
+    }
+
+    func localBook(for cloudBook: SeaReaderCloudBook) -> MobileBook? {
+        guard let account = identity?.accountId else { return nil }
+        return library.books.first {
+            $0.cloudID == cloudBook.id && ownership.contains($0, account: account) && library.isOriginalAvailable($0)
+        }
+    }
+
+    func synchronize(resolving resolution: Resolution? = nil) async {
+        guard let account = identity?.accountId else { return }
+        await perform { try await synchronize(account: account, resolving: resolution) }
+    }
+
+    func upload(_ book: SeaReaderCloudBook) async {
+        guard let account = identity?.accountId, let local = localBook(for: book) else { return }
+        await perform {
+            let source = library.url(for: local)
+            let bytes = try await Task.detached(priority: .utility) {
+                let handle = try FileHandle(forReadingFrom: source)
+                defer { try? handle.close() }
+                return try handle.read(upToCount: SeaReaderCloudClient.maximumOriginalBytes + 1) ?? Data()
+            }.value
+            try Task.checkCancellation()
+            _ = try await client.uploadOriginal(bytes, for: book.id)
+            try await synchronize(account: account, resolving: nil)
+        }
+    }
+
+    func download(_ book: SeaReaderCloudBook) async {
+        guard let account = identity?.accountId, localBook(for: book) == nil else { return }
+        await perform {
+            guard book.id == "\(book.format.rawValue):\(book.sha256)",
+                  ownership.originals[book.sha256].map({ $0 == account }) ?? true else {
+                throw SeaReaderCloudError.originalMismatch
+            }
+            let bytes = try await client.downloadOriginal(for: book.id)
+            try Task.checkCancellation()
+            if localBook(for: book) != nil { return }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let source = folder.appendingPathComponent("SeaReader").appendingPathExtension(book.format.rawValue)
+            try bytes.write(to: source, options: .atomic)
+            let previousOwner = ownership.originals[book.sha256]
+            var owners = ownership
+            owners.originals[book.sha256] = account
+            try saveOwnership(owners)
+            do {
+                let imported = try await library.importFile(source)
+                guard imported.cloudID == book.id else { throw SeaReaderCloudError.originalMismatch }
+            } catch {
+                if localBook(for: book) == nil {
+                    var rollback = ownership
+                    rollback.originals[book.sha256] = previousOwner
+                    try saveOwnership(rollback)
+                }
+                throw error
+            }
+            try await synchronize(account: account, resolving: nil)
+        }
+    }
+
+    private func clearAccount() {
+        identity = nil
+        show(nil)
+        unavailable = []
+    }
+
+    private func perform(_ action: () async throws -> Void) async {
+        guard !busy else { return }
+        busy = true
+        message = nil
+        defer { busy = false }
+        do { try await action() }
+        catch is CancellationError {}
+        catch let error as SeaReaderCloudError {
+            switch error {
+            case .unauthenticated, .sessionChanged:
+                clearAccount()
+                message = .expired
+            case .signInExpired: message = .signInExpired
+            case .originalTooLarge: message = .originalTooLarge
+            case .originalMismatch: message = .originalMismatch
+            case .keychain: message = .storage
+            case .server(status: 429, code: _): message = .rateLimited
+            default: message = .retry
+            }
+        } catch is CocoaError {
+            message = .storage
+        } catch {
+            message = .retry
+        }
+    }
+
+    private func show(_ remote: MobileCloudRemote?) {
+        shelf = remote?.books.values.sorted {
+            $0.title == $1.title ? $0.id < $1.id : $0.title.localizedStandardCompare($1.title) == .orderedAscending
+        } ?? []
+        conflicts = remote?.conflicts.values.sorted {
+            $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt > $1.createdAt
+        } ?? []
+    }
+
+    private func saveOwnership(_ updated: MobileCloudOwnership) throws {
+        try files.save(updated)
+        ownership = updated
+    }
+
+    private func refresh(_ previous: MobileCloudRemote?) async throws -> MobileCloudRemote {
+        guard var remote = previous else { return MobileCloudRemote(try await client.snapshot()) }
+        var page: SeaReaderCloudPull
+        repeat {
+            page = try await client.pull(after: remote.cursor)
+            remote.apply(page)
+        } while page.hasMore
+        return remote
+    }
+
+    private func sendPending(_ ledger: inout MobileCloudLedger, account: String) async throws -> Bool {
+        var attention = false
+        while !ledger.pending.isEmpty {
+            let batch = Array(ledger.pending.prefix(20))
+            let receipts = try await client.push(batch)
+            var completed = Set<String>()
+            for (operation, receipt) in zip(batch, receipts) where receipt.code != "retry_later" {
+                completed.insert(operation.opId)
+                guard receipt.status == .rejected || receipt.status == .conflict else { continue }
+                if receipt.code != "progress_conflict" { attention = true }
+                if operation.type == .bookUpsert, receipt.code == "record_deleted" {
+                    ledger.deletedBooks.insert(operation.id)
+                }
+                if operation.type == .bookmarkUpsert || operation.type == .bookmarkDelete {
+                    ledger.declinedBookmarks.insert(operation.id)
+                }
+            }
+            ledger.pending.removeAll { completed.contains($0.opId) }
+            try files.save(ledger, account: account)
+            guard completed.count == batch.count else { throw SeaReaderCloudError.server(status: 503, code: "retry_later") }
+        }
+        return attention
+    }
+
+    private func document(for book: MobileBook) async throws -> ReaderDocument {
+        let url = library.url(for: book)
+        return try await Task.detached(priority: .utility) {
+            try DocumentLoader.load(url: url, textEncoding: book.textEncodingOverride ?? .automatic)
+        }.value
+    }
+
+    private func capture(_ book: MobileBook, id: String, account: String,
+                         remote: MobileCloudRemote, old: MobileCloudObserved?) async throws -> Capture {
+        let title = MobileCloudReading.label(book.title, fallback: "SeaReader")
+        let author = MobileCloudReading.label(book.author)
+        var local = MobileCloudObserved(title: title, author: author)
+        let usesProgress = ownership.progress[book.id].map { $0 == account } ?? true
+        let marks = (book.marks ?? []).filter { mark in
+            ownership.bookmarks[mark.id].map { $0 == account } ?? true
+        }
+        guard (usesProgress && (book.sourcePosition != nil || book.location != nil)) || !marks.isEmpty else {
+            return Capture(local: local, matchesProgress: false, unavailable: false)
+        }
+        let source: ReaderDocument
+        do { source = try await document(for: book) }
+        catch is CancellationError { throw CancellationError() }
+        catch {
+            return Capture(local: local, matchesProgress: false, unavailable: true)
+        }
+        try Task.checkCancellation()
+        var unavailable = false
+        var matchesProgress = false
+        if usesProgress {
+            var position = book.sourcePosition
+            if position == nil, let index = book.location, index >= 0, index < Int.max {
+                position = MobileCloudReading.localPosition(book, pages: MobilePages(source, maximumPages: index + 1))
+            }
+            if let position {
+                if let anchor = MobileCloudReading.anchor(position, document: source) {
+                    var percent: Double?
+                    if let page = book.location, let count = book.readingPageCount, page >= 0, count > 0 {
+                        percent = min(100, (Double(page) + 1) / Double(count) * 100)
+                    }
+                    local.progress = .init(position: position, anchor: anchor, percent: percent)
+                    matchesProgress = remote.progress[id].flatMap { MobileCloudReading.resolve($0.anchor, document: source) } == position
+                } else {
+                    unavailable = true
+                }
+            } else if book.location != nil {
+                unavailable = true
+            }
+        }
+        let existing = remote.bookmarks.values.filter { $0.bookId == id }.sorted { $0.id < $1.id }
+        let observedIDs = Dictionary((old?.bookmarks ?? [:]).map { ($0.value.id, $0.key) }, uniquingKeysWith: { first, _ in first })
+        for mark in marks {
+            let position = ReadingPosition(chapter: mark.chapter, offset: mark.offset)
+            guard let anchor = MobileCloudReading.anchor(position, document: source) else {
+                unavailable = true
+                continue
+            }
+            let previous = observedIDs[mark.id]
+            let matches = existing.first { MobileCloudReading.resolve($0.anchor, document: source) == position }
+            let key = previous ?? matches?.id ?? anchor.bookmarkID(bookId: id)
+            if local.bookmarks[key] == nil {
+                local.bookmarks[key] = .init(id: mark.id, anchor: anchor, label: MobileCloudReading.label(mark.note))
+            }
+        }
+        return Capture(local: local, matchesProgress: matchesProgress, unavailable: unavailable)
+    }
+
+    private func synchronize(account: String, resolving resolution: Resolution?) async throws {
+        var ledger = try files.ledger(account: account)
+        ownership = try files.ownership()
+        var attention = try await sendPending(&ledger, account: account)
+        let previous = ledger.remote
+        var remote = try await refresh(previous)
+        var captures: [String: Capture] = [:]
+        var books: [String: MobileBook] = [:]
+        var unavailableIDs = Set<String>()
+        for book in library.books where ownership.contains(book, account: account) {
+            guard let id = book.cloudID, !remote.removedBooks.contains(id),
+                  !ledger.deletedBooks.contains(id) || remote.books[id] != nil else { continue }
+            let capture = try await capture(book, id: id, account: account, remote: remote, old: ledger.observed[id])
+            captures[id] = capture
+            books[id] = book
+            if capture.unavailable { unavailableIDs.insert(id) }
+        }
+
+        var operations: [SeaReaderCloudOperation] = []
+        if let resolution, let progress = remote.progress[resolution.bookID], let book = remote.books[resolution.bookID],
+           remote.conflicts.values.contains(where: {
+               $0.bookId == book.id && (resolution.candidateID == nil || $0.id == resolution.candidateID)
+           }) {
+            operations.append(.init(type: .progressResolve, id: book.id, baseRev: progress.rev,
+                                    value: .init(candidateId: resolution.candidateID), restoredAtRev: book.restoredAtRev))
+        }
+        for id in captures.keys.sorted() {
+            guard let capture = captures[id], let book = books[id], let format = book.cloudFormat else { continue }
+            let local = capture.local
+            let old = ledger.observed[id]
+            let serverBook = remote.books[id]
+            if serverBook == nil || (old != nil && (old?.title != local.title || old?.author != local.author)
+                                      && (serverBook?.title != local.title || serverBook?.author != local.author)) {
+                operations.append(.init(type: .bookUpsert, id: id, baseRev: previous?.books[id]?.rev ?? serverBook?.rev ?? 0,
+                                        value: .init(format: format, sha256: book.id, title: local.title, author: local.author)))
+            }
+            if let restore = serverBook?.restoredAtRev, previous?.books[id]?.restoredAtRev != restore { continue }
+            if id != resolution?.bookID, let progress = local.progress,
+               progress.position != old?.progress?.position || progress.anchor != old?.progress?.anchor,
+               !capture.matchesProgress, !remote.conflicts.values.contains(where: { $0.bookId == id }) {
+                operations.append(.init(type: .progressSet, id: id, baseRev: previous?.progress[id]?.rev ?? 0,
+                                        value: .init(bookId: id, anchor: progress.anchor, percent: progress.percent),
+                                        restoredAtRev: serverBook?.restoredAtRev))
+            }
+            for (key, mark) in local.bookmarks.sorted(by: { $0.key < $1.key }) where mark != old?.bookmarks[key] {
+                let server = remote.bookmarks[key]
+                if remote.removedBookmarks.contains(key) {
+                    ledger.declinedBookmarks.insert(key)
+                    continue
+                }
+                guard server == nil || (old != nil && server?.label != mark.label) else { continue }
+                ledger.declinedBookmarks.remove(key)
+                operations.append(.init(type: .bookmarkUpsert, id: key, baseRev: previous?.bookmarks[key]?.rev ?? server?.rev ?? 0,
+                                        value: .init(bookId: id, anchor: mark.anchor, label: mark.label),
+                                        restoredAtRev: serverBook?.restoredAtRev))
+            }
+            for key in old?.bookmarks.keys.sorted() ?? [] where local.bookmarks[key] == nil {
+                guard !capture.unavailable, remote.bookmarks[key]?.bookId == id,
+                      let revision = previous?.bookmarks[key]?.rev else { continue }
+                ledger.declinedBookmarks.remove(key)
+                operations.append(.init(type: .bookmarkDelete, id: key, baseRev: revision, restoredAtRev: serverBook?.restoredAtRev))
+            }
+        }
+        ledger.remote = remote
+        for (id, capture) in captures where !capture.unavailable { ledger.observed[id] = capture.local }
+        ledger.pending = operations
+        try files.save(ledger, account: account)
+        if try await sendPending(&ledger, account: account) { attention = true }
+        if !operations.isEmpty { remote = try await refresh(remote) }
+
+        for id in captures.keys.sorted() {
+            guard let capture = captures[id], let book = books[id], remote.books[id] != nil else { continue }
+            let applied = try await apply(remote, to: book, id: id, account: account, expected: capture.local,
+                                          declined: ledger.declinedBookmarks)
+            if applied.unavailable { unavailableIDs.insert(id) }
+            if applied.deferred { attention = true }
+            if !capture.unavailable { ledger.observed[id] = applied.observed }
+        }
+        ledger.remote = remote
+        try files.save(ledger, account: account)
+        show(remote)
+        unavailable = unavailableIDs.compactMap { remote.books[$0]?.title ?? books[$0]?.title }.sorted()
+        message = attention || !unavailable.isEmpty || !conflicts.isEmpty || !ledger.declinedBookmarks.isEmpty
+            ? .attention : .complete
+    }
+
+    private func apply(_ remote: MobileCloudRemote, to original: MobileBook, id: String, account: String,
+                       expected: MobileCloudObserved, declined: Set<String>)
+        async throws -> (observed: MobileCloudObserved, deferred: Bool, unavailable: Bool) {
+        let canApplyProgress = (ownership.progress[original.id].map { $0 == account } ?? true) &&
+            !remote.conflicts.values.contains { $0.bookId == id }
+        let progress = canApplyProgress ? remote.progress[id] : nil
+        let bookmarks = remote.bookmarks.values.filter { $0.bookId == id && !declined.contains($0.id) }
+            .sorted { $0.id < $1.id }
+        let deleted = expected.bookmarks.keys.filter { remote.removedBookmarks.contains($0) && !declined.contains($0) }
+        guard progress != nil || !bookmarks.isEmpty || !deleted.isEmpty else { return (expected, false, false) }
+        let source: ReaderDocument
+        do { source = try await document(for: original) }
+        catch is CancellationError { throw CancellationError() }
+        catch { return (expected, false, true) }
+        try Task.checkCancellation()
+        guard let current = library.books.first(where: { $0.id == original.id }),
+              current.textEncodingOverride == original.textEncodingOverride,
+              ownership.contains(current, account: account) else { return (expected, true, false) }
+        var updated = current
+        var observed = expected
+        var owners = ownership
+        var deferred = false
+        var unavailable = false
+
+        if let progress {
+            if let target = MobileCloudReading.resolve(progress.anchor, document: source) {
+                let same = target == current.sourcePosition ||
+                    (current.sourcePosition == nil && target == expected.progress?.position)
+                if !same {
+                    if openBooks.values.contains(current.id) || isReading(current.id) ||
+                        current.sourcePosition != original.sourcePosition || current.location != original.location {
+                        deferred = true
+                    } else if let page = MobilePages(source).index(chapter: target.chapter, offset: target.offset) {
+                        updated.location = page
+                        updated.sourcePosition = target
+                        updated.opened = updated.opened ?? .now
+                        updated.publicationProgress = nil
+                        updated.pdfReadingViewport = nil
+                        updated.textScrollProgress = nil
+                        owners.progress[current.id] = account
+                        let normalized = MobileCloudReading.anchor(target, document: source) ?? progress.anchor
+                        observed.progress = .init(position: target, anchor: normalized, percent: progress.percent)
+                    } else {
+                        unavailable = true
+                    }
+                }
+            } else {
+                unavailable = true
+            }
+        }
+
+        var marks = updated.marks ?? []
+        let originalMarks = Dictionary((original.marks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for key in deleted {
+            guard let saved = expected.bookmarks[key], let index = marks.firstIndex(where: { $0.id == saved.id }),
+                  marks[index] == originalMarks[saved.id] else { continue }
+            owners.bookmarks.removeValue(forKey: marks[index].id)
+            marks.remove(at: index)
+            observed.bookmarks.removeValue(forKey: key)
+        }
+        for remoteMark in bookmarks {
+            guard let target = MobileCloudReading.resolve(remoteMark.anchor, document: source) else {
+                unavailable = true
+                continue
+            }
+            var id: UUID
+            if let saved = expected.bookmarks[remoteMark.id] {
+                guard let index = marks.firstIndex(where: { $0.id == saved.id }),
+                      marks[index] == originalMarks[saved.id] else { continue }
+                let old = marks[index]
+                if old.chapter != target.chapter || old.offset != target.offset || saved.label != remoteMark.label {
+                    let note = saved.label == remoteMark.label ? old.note : remoteMark.label
+                    if old.chapter == target.chapter {
+                        marks[index].offset = target.offset
+                        marks[index].note = note
+                    } else {
+                        marks[index] = MobileMark(chapter: target.chapter, offset: target.offset, note: note)
+                        owners.bookmarks.removeValue(forKey: old.id)
+                    }
+                    owners.bookmarks[marks[index].id] = account
+                }
+                id = marks[index].id
+            } else {
+                guard !marks.contains(where: { $0.chapter == target.chapter && $0.offset == target.offset }) else { continue }
+                let mark = MobileMark(chapter: target.chapter, offset: target.offset, note: remoteMark.label)
+                owners.bookmarks[mark.id] = account
+                marks.append(mark)
+                id = mark.id
+            }
+            let normalized = MobileCloudReading.anchor(target, document: source) ?? remoteMark.anchor
+            observed.bookmarks[remoteMark.id] = .init(id: id, anchor: normalized, label: remoteMark.label)
+        }
+        if marks != (current.marks ?? []) { updated.marks = marks }
+        if updated != current {
+            // Persist ownership before installing cloud data so another account never uploads it.
+            if ownership != owners { try saveOwnership(owners) }
+            library.update(current.id) { $0 = updated }
+            guard library.books.first(where: { $0.id == current.id }) == updated else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+        }
+        return (observed, deferred, unavailable)
+    }
+}

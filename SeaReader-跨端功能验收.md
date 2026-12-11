@@ -4175,3 +4175,5 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一 Rel
 Apple 共享同步代码统一 UTF-32LE 的线上编码名。macOS 读取含图形字符和繁体中文的 UTF-32LE TXT，实际校验 UTF-16 偏移、旧编码名、书签 ID 和拒绝半个代理对。UTF-32BE 保持独立。共享代码通过 iOS 18 模拟器目标类型检查。
 
 **Android** 在设置中打开原生「账号与同步」。Android 15 隔离模拟器实际点按入口，核对 WorkOS 注册登录控件；测试版未签名 APK SHA-256 `24212012a1b04412bbe8c145424da5576c098267eee3cfbd42af13ea92deab29`。模拟协议验证浏览器地址和 PKCE、设备会话兑换、Keystore 冷启动及损坏凭据拒绝。真实书库验证 TXT 续读、书签删除、私有笔记保留、EPUB 章内偏移、PDF 物理页和原书 SHA-256。模拟丢失提交响应后重试的操作 ID 和内容一致。Release 编译、lintVital 和原生测试通过。测试签名包和模拟器数据随临时目录清理。
+
+**iOS／iPadOS** 在原生设置中打开「账户与云同步」。iOS 18.1 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 均实测 WorkOS 入口，Release 界面候选 SHA-256 `b35e7623dd39d0f6a7ddbf757099a0c071c8f85ffbbfa42f4ade4a9064f1568e`。后续签名 XCTest 实际读写及清除模拟器 Keychain，用合成 WorkOS 响应验证设备会话和退出。真实本机书库通过 TXT、EPUB、PDF 锚点、原书及书签操作、阅读中延迟覆盖和同机切换账号隔离。测试模拟器和构建目录已清理。

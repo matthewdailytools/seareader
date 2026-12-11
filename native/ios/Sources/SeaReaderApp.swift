@@ -6,14 +6,24 @@ import UniformTypeIdentifiers
 
 @main
 struct SeaReaderApp: App {
-    @StateObject private var library = MobileLibrary()
+    @StateObject private var library: MobileLibrary
+    @StateObject private var cloud: MobileCloudSync
     @StateObject private var goals = MobileGoals()
     @StateObject private var sources = MobileSources(
         directory: URL.applicationSupportDirectory.appendingPathComponent("SeaReader/sources", isDirectory: true)
     )
 
+    init() {
+        let library = MobileLibrary()
+        _library = StateObject(wrappedValue: library)
+        _cloud = StateObject(wrappedValue: MobileCloudSync(library: library))
+    }
+
     var body: some Scene {
-        WindowGroup { MobileShelf(sources: sources).environmentObject(library).environmentObject(goals) }
+        WindowGroup {
+            MobileShelf(sources: sources)
+                .environmentObject(library).environmentObject(goals).environmentObject(cloud)
+        }
     }
 }
 
@@ -153,6 +163,7 @@ private struct MobileShelf: View {
     @EnvironmentObject private var goals: MobileGoals
     let sources: MobileSources
     @EnvironmentObject private var library: MobileLibrary
+    @EnvironmentObject private var cloud: MobileCloudSync
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -187,6 +198,7 @@ private struct MobileShelf: View {
     }
 
     @State private var reader: ReaderPresentation?
+    @State private var cloudWindow = UUID()
     @State private var incomingBook: MobileBook?
     @State private var editingDetails: MobileBook?
     @State private var editingTitle = ""
@@ -571,6 +583,7 @@ private struct MobileShelf: View {
                     }
                     NavigationLink("图片文字识别") { MobileOCRPanel() }
                     NavigationLink("阅读数据交换") { MobileExchangeView().environmentObject(library) }
+                    NavigationLink(MobileCloudAccountView.title) { MobileCloudAccountView() }
                 }
                     .navigationTitle("设置").toolbar { Button("完成") { settings = false } }
             }
@@ -629,6 +642,8 @@ private struct MobileShelf: View {
         .fullScreenCover(item: $reader, onDismiss: dismissReader) { presentation in
             MobileReader(item: .book(presentation.book), shelfTheme: theme, preparedText: presentation.preparedText)
                 .environmentObject(library).environmentObject(goals)
+                .onAppear { cloud.setOpenBook(presentation.book.id, in: cloudWindow) }
+                .onDisappear { cloud.setOpenBook(nil, in: cloudWindow) }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .item], allowsMultipleSelection: true) { result in
             switch result {
