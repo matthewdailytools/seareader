@@ -5261,3 +5261,9 @@ iPad Pro 11 英寸 M4 的 26.4 隔离模拟器安装 Release 可执行文件 `bf
 Android 15 Pixel 6 和 Android 14 Pixel Tablet 安装当前 Release APK `eee8e6bebac2…`。四本样书中，前三本首页横滑可达，第四本从「全部在读」打开。切换书库再回首页保留横滑位置；用 Enter 打开第三本后恢复第 2 页，系统返回后焦点仍在该卡。第四本也恢复第 2 页。最终两台隔离模拟器均通过，整轮退出码为 0。
 
 原仪器用例已接入共用 scratch 验收入口，并在本次临时构建生成所需 EPUB。首轮手机已通过，平板的自动布局未显示单页断言所需的页脚。测试夹具显式选择单页后，两台共同复跑通过。本用例覆盖首页与续读位置，双页续读另有独立回归。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --home-resume-cards-only --apk <当前 APK>`。
+
+### FMT-03／RD-04 Android 当前候选的 OCR 查找与文件识别复验（2026-12-12）
+
+Android 15 Pixel 6 安装当前 Release APK `eee8e6bebac2…`。取消编辑和原样保存均保留已有命中。清除及替换第 2 页 OCR 后，旧命中消失，查询和返回原位仍可用，第 3 页 OCR 与 PDF 原生文本均保留。Android 14 Pixel Tablet 安装同一 APK，经系统「文件」导入图片，识别后从前台剪贴板读回文字并与界面逐字比较。空白和损坏图片均显示对应错误并禁用复制。
+
+两个专项退出码均为 0。复跑分别用 `python3 -B native/tests/verify_android_multilingual.py --device phone --ocr-find-invalidation-only --apk <当前 APK>` 与 `python3 -B native/tests/verify_android_multilingual.py --device tablet --image-ocr-files-only --apk <当前 APK>`。
