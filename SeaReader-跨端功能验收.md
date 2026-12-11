@@ -5359,3 +5359,7 @@ Android 15 Pixel 6 隔离模拟器实装 Release APK `eee8e6bebac2…`。固定�
 ### SRC-02／RD-02 Apple 当前候选的固定版下载预览续读（2026-12-12）
 
 在 iPhone 16 Pro 和 iPad Pro 11 英寸 M4 的 26.4 隔离模拟器，以同一 Release 可执行文件 `527dbda55491002841f4a20c23a9619f4128af966033d8e1dc0a9767f834878f` 从本机 RSS 真实下载固定版 SVG EPUB。两端各核对搜索当前命中高亮、冷启动恢复、逐次返回较早命中与开篇、原书链接及关闭预览后书库仍为空，五个阶段全部通过。两端下载文件 SHA-256 均为 `0727a3acc9a79053a9660c94bc7e3a7032134b6adc30a6845662d478218a6339`，与原件一致。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device both --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-4 --fixed-epub-preview-search-only`，整轮退出码为 0。
+
+### LIB-01 Android 当前候选的并发导入和原件恢复（2026-12-12）
+
+Android 15 Pixel 6 和 Android 14 Pixel Tablet 安装 Release APK `eee8e6bebac2…`。两端通过并发导入同内容 TXT、去重和缺失原书后重导恢复，核对恢复原书字节及原阅读记录。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device both --import-integrity-only --apk <当前 APK>`，退出码为 0。系统分享多附件另见此前的[原生入口测试记录](native/tests/mobile-release-android-runtime-2026-12-06.log)。
