@@ -47,6 +47,7 @@ final class ReaderSelectionFindTests: XCTestCase {
     func testPDFSelectionFindAndReturn() throws { try verify(.pdf) }
 
     func testHorizontalEPUBSelectionGlossary() throws { try verify(.epub, glossary: true) }
+    func testVerticalEPUBSelectionGlossary() throws { try verify(.vertical, glossary: true) }
 
     private func verify(_ sample: Sample, glossary: Bool = false) throws {
         continueAfterFailure = false
@@ -138,7 +139,8 @@ final class ReaderSelectionFindTests: XCTestCase {
         let origin = progress.value as? String
         tap(findSelection)
         if glossary {
-            XCTAssertTrue(app.staticTexts["An authored division of the book."].waitForExistence(timeout: 10),
+            let definition = sample == .vertical ? "A definition for the vertical passage." : "An authored division of the book."
+            XCTAssertTrue(app.staticTexts[definition].waitForExistence(timeout: 10),
                           app.debugDescription)
             tap(app.buttons["Close"].firstMatch)
             XCTAssertTrue(body(sample.opening).waitForExistence(timeout: 10))

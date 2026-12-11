@@ -276,6 +276,10 @@ def selection_find_fixtures(samples):
     for chapter, marker in enumerate(("明け方出航。", "夕暮れ到着。"), 1):
         entries[f"EPUB/chapter-{chapter}.xhtml"] = xhtml(
             sample.headings[chapter - 1], shared + f"<p>{marker}</p>", sample)
+    chapter = "EPUB/chapter-2.xhtml"
+    entries[chapter] = entries[chapter].replace(
+        "</body>", '<section role="doc-glossary"><dl><dt>港の灯台 海の向こうで灯台が光った。</dt>'
+        '<dd>A definition for the vertical passage.</dd></dl></section></body>')
     vertical.write_bytes(archive(list(entries.items()), first_stored=True))
     pdf = directory / "find-selection-fixed.pdf"
     pdf.write_bytes(pdf_book("Selection Find Fixed", [
