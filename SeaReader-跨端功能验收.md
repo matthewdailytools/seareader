@@ -4267,7 +4267,9 @@ Android 15 Pixel 6（WebView 124）的修订未签名 APK `3bebe60f17f70eedf3a23
 | 同一会话请求默认版本 | HTTP 401，默认白名单拒绝测试账号 |
 | 在测试版本退出、再次使用该会话 | HTTP 200、HTTP 401 |
 
-本轮从真实浏览器验证回调，从原生协议请求验证设备会话。预建账号的登录已通过，新账号注册及四个原生应用共用线上书架仍需实测。临时版本已移出部署，重新核对默认版本承接 100% 流量。测试流程、D1 账号和 WorkOS 测试身份均已清理。Windows 的实际线上入口与取消另见[原生验收](#windows-hosted-workos-start)。
+本轮从真实浏览器验证回调，从原生协议请求验证设备会话。临时版本已移出部署，默认版本承接 100% 流量。测试流程、D1 账号和 WorkOS 测试身份均已清理。Windows 的实际线上入口与取消另见[原生验收](#windows-hosted-workos-start)。
+
+**新账号线上注册** 在独立的 SeaReader WorkOS Staging 项目核对 `Sign-up` 已启用，`Waitlist` 已禁用。用此前不存在的一次性邮箱打开线上原生授权，在中文 AuthKit 托管页点击注册并设置密码，从对应的测试邮箱验证事件取得验证码，在同一个浏览器内完成验证。回调返回 HTTP 303，显示登录成功。应用协议兑换和账号查询均返回 HTTP 200，默认白名单拒绝该测试会话。退出后重放返回 HTTP 401。测试身份、D1 流程及临时路由均已清理。四个原生应用共用线上书架仍需实测。[WorkOS 邮箱验证](https://workos.com/docs/authkit/email-verification)
 
 **Windows** 在书库设置中打开原生账号窗口，提供 WorkOS 注册登录、同步书目／进度／书签、处理进度冲突、逐本传输私有原书及撤销设备。会话保存在当前 Windows 用户的 DPAPI 容器。Windows Server 2025 实际运行 `c38842cc` 的 Release 便携包，打开原生账号界面并通过 DPAPI 保存、重开与删除会话。Big5 TXT 锚点和省略引文的 EPUB 章内偏移均通过。模拟协议复现了本机切换到第二账号后可能上传第一账号的进度。后续更改把云端进度、书签和下载原书绑定到来源账号，登录后由用户主动同步。[Windows 桌面首轮验收](https://github.com/matthewdailytools/seareader/actions/runs/48681629367/job/149633716101)
 
