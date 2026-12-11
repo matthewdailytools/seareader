@@ -89,14 +89,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 ### 真机验收所用的本地候选包
 
-四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 两份包匹配发布清单，APK 的 ZIP 对齐检查支持 16 KB 页大小，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-epub-original-text-note) · [Android 构建与校验](#android-fixed-epub-selection-note)
+四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。Apple 两份包通过 ZIP 完整性检查，主应用及分享扩展的 18 个文件逐一匹配，最低 iOS 为 18.0，目标设备包含 iPhone 和 iPad。Android 候选已纳入 WorkOS 和账号隔离，通过归档与哈希校验，APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-fixed-epub-original-text-note) · [Android 构建与校验](#android-workos-aab-16kb)
 
 | 用途 | 本地文件 | SHA-256 前缀 |
 | --- | --- | --- |
 | Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `546888257032` |
 | Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `373c4b96ada0` |
-| Android 直接安装候选 | `release/android/9f656a1c2fa8-1a7abfd9d5c8/SeaReader-Android-unsigned.apk` | `9f656a1c2fa8` |
-| Android 分发候选 | `release/android/9f656a1c2fa8-1a7abfd9d5c8/SeaReader-Android-unsigned.aab` | `1a7abfd9d5c8` |
+| Android 直接安装候选 | `release/android/89c275a27470-8c80c59799ff/SeaReader-Android-unsigned.apk` | `89c275a27470` |
+| Android 分发候选 | `release/android/89c275a27470-8c80c59799ff/SeaReader-Android-unsigned.aab` | `8c80c59799ff` |
 
 Apple 设备签名需让主应用 `com.matthewdailytools.seareader` 和分享扩展 `com.matthewdailytools.seareader.share` 同时获准使用 App Group `group.com.matthewdailytools.seareader`。Android 真机直接安装使用签名 APK，分发用 AAB 需由分发流程生成签名拆分包。安装后按上表的设备操作记录实际签名构建及结果。
 
@@ -4191,3 +4191,19 @@ Apple 共享同步代码统一 UTF-32LE 的线上编码名。macOS 读取含图�
 Android 8 和 Android 15 使用同一隔离 Release 候选 `89c275a27470c6565c02ddca653009d786d68140c794b710073085b7535551fd` 复验 SQLite v30→v31 与两个测试账号来回切换。重开后仍只向当前账号上传可用的本地记录，另一账号的进度、书签和私有原书不会被误同步。允许上传的本地原书仍可手动上传，切回来源账号可继续更新进度。复跑用 `python3 -B native/tests/verify_android_multilingual.py --cloud-account-switch-only`。
 
 **iOS／iPadOS** 在原生设置中打开「账户与云同步」。iOS 18.1 的 iPhone 16 Pro 与 iPad Pro 11 英寸 M4 均实测 WorkOS 入口，Release 界面候选 SHA-256 `b35e7623dd39d0f6a7ddbf757099a0c071c8f85ffbbfa42f4ade4a9064f1568e`。后续签名 XCTest 实际读写及清除模拟器 Keychain，用合成 WorkOS 响应验证设备会话和退出。真实本机书库通过 TXT、EPUB、PDF 锚点、原书及书签操作、阅读中延迟覆盖和同机切换账号隔离。测试模拟器和构建目录已清理。
+
+<a id="android-workos-aab-16kb"></a>
+
+### SYS-02 Android WorkOS 候选的 16 KB 安装及多语言回归（2026-12-11）
+
+从 `64b16669` 的源码快照构建 APK 和 AAB，纳入 WorkOS 原生账户及 SQLite v31 账号隔离。Release lint 通过。两个发布归档的 SHA-256 分别为 `89c275a27470c6565c02ddca653009d786d68140c794b710073085b7535551fd` 和 `8c80c59799ffd6dd477da081ee7ca921ba5647e5f168f31a0ed7769432f972e1`。APK 通过 16 KB ZIP 对齐。Android 15 Pixel 6 ARM64 隔离模拟器实测内存页 16,384 字节，用 bundletool 1.17.2 安装三份拆分包。分包通过 ZIP 对齐，设备端读取的哈希与主机一致。
+
+| 分包 | 实测 SHA-256 |
+| --- | --- |
+| `base-master_2.apk` | `931655c3814670d72531919a5b964a593262f14f2650e5a2b4afc74c36a7f855` |
+| `base-arm64_v8a.apk` | `57b48e5ba7efb96b7669e135a1c1050cae3de2f8f9e3df0663bea63d226df732` |
+| `base-xxhdpi.apk` | `95d41ca8421c416a9e7ac3fdbebde5a662f8c69422caf7113b76fdb2eed1b52e` |
+
+经系统文件逐本导入简中、英语、韩文、繁体中文、日文和阿拉伯文 TXT／EPUB，跳到末页后结束进程、移除原件并从书库冷重开，**12／12** 读回末页和末句。繁体 Big5 TXT 第 15／15 页，日文右起竖排 EPUB 第 14／14 页，阿拉伯文 RTL TXT 和 EPUB 分别第 18／18、14／14 页。偶发的辅助功能空树经原测试重试恢复。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone16k --cold-only --bundle <AAB> --bundletool <可执行文件>`。
+
+临时 SDK、镜像、分包、测试证书、模拟器和样书已清理。保留上一候选 `9f656a1c2fa8-1a7abfd9d5c8` 供回退，清理更早候选约 202 MiB。本包的源码时间点早于[独立 SVG 页幅修订](#android-fixed-svg-viewport)。
