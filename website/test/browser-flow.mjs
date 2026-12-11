@@ -58,6 +58,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.mjs':
 const staticHeaders = Object.fromEntries((await readFile(join(dist, '_headers'), 'utf8')).trim().split('\n').slice(1)
   .map(line => { const separator = line.indexOf(':'); return [line.slice(0, separator).trim(), line.slice(separator + 1).trim()] }))
 const worker = new Miniflare(convertV4MiniflareOptions({
+  cf: false,
   modulesRoot: source,
   modules: [
     { type: 'ESModule', path: join(source, 'browser-test-entry.mjs'), contents: entry },

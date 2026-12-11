@@ -25,6 +25,7 @@ const wrangler = join(work, "node_modules", "wrangler", "bin", "wrangler.js");
 const state = join(scratch, "wrangler-state");
 const env = {
   ...process.env,
+  MINIFLARE_CACHE_DIR: join(scratch, "miniflare-cache"),
   npm_config_logs_dir: join(scratch, "npm-logs"),
   WRANGLER_LOG_PATH: join(scratch, "wrangler.log"),
   WRANGLER_SEND_METRICS: "false",
