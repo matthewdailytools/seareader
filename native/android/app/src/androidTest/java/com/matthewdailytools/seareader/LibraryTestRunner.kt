@@ -305,6 +305,7 @@ class LibraryTestRunner : Instrumentation() {
                     "fixed-epub-geometry-note" -> verifyFixedEpubGeometryNotes()
                     "fixed-epub-selection-note" -> verifyFixedEpubSelectionNote(cold = false)
                     "fixed-epub-selection-note-cold" -> verifyFixedEpubSelectionNote(cold = true)
+                    "fixed-svg-viewport" -> verifyFixedSvgViewport()
                     "reflowable-annotation-styles" -> verifyReflowableAnnotationStyles(cold = false)
                     "reflowable-annotation-styles-cold" -> verifyReflowableAnnotationStyles(cold = true)
                     "selected-text-note" -> verifySelectedTextNote()
@@ -4722,6 +4723,192 @@ class LibraryTestRunner : Instrumentation() {
         }
         return "PASS: TXT two-segment and EPUB single-range note write failures preserved the editor draft, " +
             "reader position and original annotation; retry changed only the note"
+    }
+
+    private fun verifyFixedSvgViewport(): String {
+        val quote = "HarborArchive"
+        val note = "Desktop SVG geometry note"
+        val linkColor = 0xFFBA3465.toInt()
+        val blankColor = 0xFFF8EBBE.toInt()
+        val scriptColor = 0xFF1C7095.toInt()
+        val fixture = ByteArrayOutputStream()
+        ZipOutputStream(fixture).use { archive ->
+            fun entry(path: String, content: String) {
+                archive.putNextEntry(ZipEntry(path))
+                archive.write(content.toByteArray(Charsets.UTF_8))
+                archive.closeEntry()
+            }
+            archive.setComment(UUID.randomUUID().toString())
+            entry("mimetype", "application/epub+zip")
+            entry("META-INF/container.xml", """
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles><rootfile full-path="EPUB/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+                </container>
+            """.trimIndent())
+            entry("EPUB/content.opf", """
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:identifier id="id">urn:seareader:fixed-svg-qa</dc:identifier><dc:title>Fixed SVG QA</dc:title>
+                    <dc:language>en</dc:language><meta property="rendition:layout">pre-paginated</meta>
+                  </metadata>
+                  <manifest><item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="sheet" href="plate.svg" media-type="image/svg+xml"/></manifest>
+                  <spine page-progression-direction="ltr"><itemref idref="cover"/><itemref idref="sheet"/></spine>
+                </package>
+            """.trimIndent())
+            entry("EPUB/cover.xhtml", """
+                <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Original cover</title>
+                  <meta name="viewport" content="width=600,height=900"/></head><body>Original cover</body></html>
+            """.trimIndent())
+            entry("EPUB/plate.svg", """
+                <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+                   width="100%" height="100%" viewBox="10, 20, 1200, 600">
+                  <title>Standalone fixed SVG plate</title>
+                  <rect x="10" y="20" width="1200" height="600" fill="#f8ebbe"/>
+                  <text id="glyphs" x="240" y="260" font-family="monospace" font-size="62" fill="#1d2330">$quote archive</text>
+                  <rect id="script-marker" x="1060" y="70" width="80" height="80" fill="#1c7095"
+                    onclick="this.setAttribute('fill','#ffffff')"/>
+                  <script>document.getElementById('script-marker').setAttribute('fill','#ffffff');</script>
+                  <a xlink:href="cover.xhtml"><rect x="890" y="460" width="180" height="80" fill="#ba3465"/></a>
+                </svg>
+            """.trimIndent())
+        }
+        lateinit var bookId: String
+        lateinit var intrinsic: Pair<Double, Double>
+        fun desktopAnchor(x: Double, y: Double, w: Double, h: Double): JSONObject = JSONObject().put("page", 2)
+            .put("rects", JSONArray().put(JSONArray(listOf((x - 10) / 1200, (y - 20) / 600, w / 1200, h / 600))))
+        withResumedTestBook("Fixed SVG Viewport QA.epub", fixture.toByteArray(), "OFF", ReaderLayout.SINGLE,
+            prepare = { library, book ->
+                bookId = book.id
+                NativeDocument.open(library.file(book), book).use { document ->
+                    val pages = (document as Epub).fixedSheets
+                    check(pages.size == 2 && pages[0].width == 600.0 && pages[0].height == 900.0)
+                    intrinsic = pages[1].width to pages[1].height
+                }
+                val root = JSONObject(ReadingExchange.export(library).bytes.decodeToString())
+                fun row(id: Int, bounds: JSONObject, subject: String, message: String, style: String) = JSONObject()
+                    .put("id", id).put("bookId", book.id).put("position", bounds.toString())
+                    .put("quotation", subject).put("note", message).put("highlight", style).put("updatedAt", 0)
+                root.put("annotations", JSONArray()
+                    .put(row(1, desktopAnchor(470.0, 400.0, 210.0, 75.0), "Desktop SVG source", note, "mint"))
+                    .put(row(2, desktopAnchor(890.0, 460.0, 180.0, 80.0), "SVG author link", "Conflicting note", "none")))
+                val plan = ReadingExchange.prepare(root.toString().byteInputStream(), library)
+                check(plan.unmapped == 0)
+                library.applyExchange(plan.changes)
+            }) { activity ->
+            multilingualFolio(activity, 1)
+            clickMultilingualControl(activity, R.string.next_page)
+            multilingualFolio(activity, 2)
+            fun sourceWeb() = waitForReaderView(activity, "finished SVG page") { view ->
+                val publication = view as? FixedPublicationView ?: return@waitForReaderView null
+                if (publication.originalPage != 1 || !activity.hasWindowFocus()) return@waitForReaderView null
+                (0 until publication.childCount).map(publication::getChildAt).filterIsInstance<FixedPublicationWebView>()
+                    .singleOrNull()?.takeIf { it.width > 0 }
+            }
+            val web = sourceWeb()
+            val marker = waitForRenderedMarker(scriptColor)
+            fun point(x: Double, y: Double): Pair<Int, Int> {
+                val visible = sourceWeb()
+                var screen: Pair<Int, Int>? = null
+                runOnMainSync {
+                    val origin = IntArray(2).also(visible::getLocationOnScreen)
+                    screen = (origin[0] + x * visible.width * visible.scaleX).toInt() to
+                        (origin[1] + y * visible.height * visible.scaleY).toInt()
+                }
+                return checkNotNull(screen)
+            }
+            fun viewportPoint(x: Double, y: Double) = point((x - 10) / 1200, (y - 20) / 600)
+            fun pixel(screen: Pair<Int, Int>): Int {
+                val image = checkNotNull(uiAutomation.takeScreenshot())
+                return try { image.getPixel(screen.first, screen.second) } finally { image.recycle() }
+            }
+            val metrics = JSONArray(evaluateNoteJavascript(web, """
+                (() => {
+                    const svg = document.documentElement, text = document.getElementById('glyphs');
+                    const bounds = svg.getBoundingClientRect(), matrix = text.getScreenCTM();
+                    const char = text.getExtentOfChar(4), center = svg.createSVGPoint();
+                    center.x = char.x + char.width / 2;
+                    center.y = char.y + char.height * .57;
+                    const glyph = center.matrixTransform(matrix);
+                    const viewport = window.visualViewport ||
+                        { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight };
+                    return [bounds.width, bounds.height, viewport.width, viewport.height,
+                        (glyph.x - viewport.offsetLeft) / viewport.width, (glyph.y - viewport.offsetTop) / viewport.height,
+                        matrix.a, matrix.d, matrix.e, matrix.f, svg.viewBox.baseVal.x, svg.viewBox.baseVal.y];
+                })()
+            """.trimIndent()))
+            val (pressX, pressY) = point(metrics.getDouble(4), metrics.getDouble(5))
+            val press = uiAutomation.executeShellCommand("input touchscreen swipe $pressX $pressY $pressX $pressY 850")
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(press).use { check(it.bufferedReader().readText().isBlank()) }
+            SystemClock.sleep(450)
+            val actualSelection = evaluateNoteJavascript(web, """
+                (() => {
+                    const selected = window.getSelection();
+                    if (!selected || !selected.rangeCount || selected.isCollapsed) return null;
+                    const range = selected.getRangeAt(0), text = document.getElementById('glyphs');
+                    const dimensions = box => [box.left, box.top, box.right, box.bottom];
+                    const first = text.getExtentOfChar(0), last = text.getExtentOfChar(${quote.length - 1});
+                    const matrix = text.getScreenCTM();
+                    const corners = [[first.x, first.y], [last.x + last.width, last.y + last.height]].map(([x,y]) => {
+                        const point = document.documentElement.createSVGPoint();
+                        point.x = x; point.y = y;
+                        return point.matrixTransform(matrix);
+                    });
+                    return [selected.toString(), dimensions(range.getBoundingClientRect()),
+                        [corners[0].x, corners[0].y, corners[1].x, corners[1].y]];
+                })()
+            """.trimIndent())
+            val nativeMode = web.selectionActive
+            val selectionAction = activity.getString(R.string.annotation_add_selection_note)
+            val menu = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(selectionAction).orEmpty()
+                .any { it.isVisibleToUser }
+            sendStatus(1, Bundle().apply {
+                val provider = android.webkit.WebView.getCurrentWebViewPackage()?.versionName
+                putString("stream", "\nFIXED SVG VIEWPORT intrinsic=$intrinsic web=${web.width}x${web.height} " +
+                    "metrics=$metrics nativeSelection=$actualSelection nativeMode=$nativeMode noteAction=$menu webView=$provider\n")
+            })
+            runOnMainSync { web.finishSelection() }
+            check(intrinsic == (1200.0 to 600.0)) { "The standalone SVG used a false physical canvas: $intrinsic" }
+            check(kotlin.math.abs(web.width.toDouble() / web.height - 2.0) < .02)
+            check(kotlin.math.abs(metrics.getDouble(0) / metrics.getDouble(1) - 2.0) < .02)
+            val markerPoint = viewportPoint(1100.0, 110.0)
+            check(kotlin.math.hypot(markerPoint.first - marker.x, markerPoint.second - marker.y) <= 3.5)
+            tapReaderScreenPoint(markerPoint.first, markerPoint.second)
+            check(pixel(markerPoint) == scriptColor) { "The SVG authored script or click handler ran" }
+            val annotation = viewportPoint(560.0, 440.0)
+            val painted = pixel(annotation)
+            check(android.graphics.Color.green(painted) > android.graphics.Color.red(painted) + 15) {
+                "Windows geometry did not cover the intended SVG point: ${painted.toUInt().toString(16)}"
+            }
+            check(pixel(viewportPoint(710.0, 440.0)) == blankColor)
+            tapReaderScreenPoint(annotation.first, annotation.second)
+            waitForAccessibilityNode(note) { it.isVisibleToUser && it.text?.toString() == "Desktop SVG source\n\n$note" }
+            clickAccessibilityNode(activity.getString(R.string.close))
+            val link = waitForRenderedMarker(linkColor)
+            tapReaderScreenPoint(link.x.toInt(), link.y.toInt())
+            multilingualFolio(activity, 1)
+            clickAccessibilityNode(activity.getString(R.string.return_to_origin))
+            multilingualFolio(activity, 2)
+            waitForRenderedMarker(scriptColor)
+            check(pixel(viewportPoint(710.0, 440.0)) == blankColor)
+            Library(targetContext).use { library ->
+                val book = library.books().single { it.id == bookId }
+                check(library.file(book).readBytes().contentEquals(fixture.toByteArray()))
+                val output = ReadingExchange.export(library)
+                check(output.omitted == 0)
+                val exported = JSONObject(output.bytes.decodeToString()).getJSONArray("annotations")
+                check(exported.length() == 2)
+                val geometry = (0 until exported.length()).asSequence().map(exported::getJSONObject)
+                    .single { it.getString("note") == note }
+                val position = JSONObject(geometry.getString("position"))
+                val actual = position.getJSONArray("rects").getJSONArray(0)
+                val expected = desktopAnchor(470.0, 400.0, 210.0, 75.0).getJSONArray("rects").getJSONArray(0)
+                check(position.getInt("page") == 2 && (0..3).all {
+                    kotlin.math.abs(actual.getDouble(it) - expected.getDouble(it)) < .00002
+                })
+            }
+        }
+        return "PASS: Standalone fixed EPUB SVG physical viewport, native geometry note and authored link return"
     }
 
     private fun verifyFixedEpubSelectionNote(cold: Boolean): String {

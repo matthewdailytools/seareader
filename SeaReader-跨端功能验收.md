@@ -4162,6 +4162,14 @@ iPhone 16 Pro 与 iPad Pro 11 英寸 M4 的 18.1 隔离模拟器使用同一 Rel
 
 另通过四项模型回归，覆盖原始键去重、旋转裁剪的 PDF、旧 PDF 笔记和重排 EPUB 锚点。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --fixed-epub-geometry-note-only`。隔离模拟器及临时构建已清理。当前发布目录仍指向上一已归档的实体设备候选。
 
+<a id="android-fixed-svg-viewport"></a>
+
+### FMT-02／RD-04 Android 固定版 EPUB 的独立 SVG 页（2026-12-11）
+
+固定版 EPUB 的独立 SVG 用有效 `viewBox` 作为原稿页幅。旧版把 `width="100%" height="100%" viewBox="10 20 1200 600"` 的宽幅原稿放进 600 × 900 的竖幅视口。Android 15 Pixel 6 模拟器上的实际 WebView 从 1028 × 1542 修正为 1028 × 514，保留原稿 2∶1 的页幅和非零坐标原点。
+
+Release APK `cbfe4570f83ed6e533abce62d6ee2e18f3a85056b1d49268e54940d4172943d4` 实测导入 Windows v1 标注后核对高亮像素及相邻未涂色像素。用触屏点回笔记，打开与另一条笔记重叠的 SVG 作者链接，再从 XHTML 目标返回原页。复验矩形和物理页导出、脚本隔离及原 EPUB 字节。实际长按已取得原 SVG 文字选区，系统选区菜单未显示「添加笔记」，从 SVG 原文新建笔记待复验。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --fixed-svg-viewport-only`。
+
 <a id="workos-native-cloud-sync"></a>
 
 ### 账号与在线同步 · WorkOS 接入（2026-12-11）

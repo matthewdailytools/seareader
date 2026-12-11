@@ -647,11 +647,22 @@ internal class Epub private constructor(
         private val assetTypesAllowed = readingContent + rasterTypes + setOf("text/css",
             "font/ttf", "font/otf", "font/woff", "font/woff2", "application/font-woff", "application/vnd.ms-opentype",
             "application/x-dtbncx+xml")
+        private val svgViewBoxSeparators = Regex("[,\\s]+")
+
+        private fun svgPageDimensions(viewBox: String?): Pair<Double, Double>? {
+            val components = viewBox?.trim()?.split(svgViewBoxSeparators, limit = 5) ?: return null
+            if (components.size != 4) return null
+            val values = components.map { it.toDoubleOrNull()?.takeIf(Double::isFinite) ?: return null }
+            val width = values[2]
+            val height = values[3]
+            return (width to height).takeIf { width in 1.0..32768.0 && height in 1.0..32768.0 }
+        }
 
         private fun fixedSheet(path: String, bytes: ByteArray, properties: Set<String>, rendition: Map<String, String>,
                                previous: EpubFixedSheet?): EpubFixedSheet {
             var dimensions = emptyMap<String, String>()
-            var svgSize = emptyMap<String, String>()
+            var svgAttributes = emptyMap<String, String>()
+            var svgViewport: Pair<Double, Double>? = null
             runCatching {
                 visit(xml(bytes)) {
                     if (it.name == "meta" && it.attribute("name").equals("viewport", ignoreCase = true)) {
@@ -661,21 +672,24 @@ internal class Epub private constructor(
                         }.toMap()
                     }
                     if (it.name == "svg" && it.depth == 1) {
-                        val box = it.attribute("viewBox").orEmpty().trim().split(Regex("[,\\s]+"))
-                        svgSize = mapOf("width" to (it.attribute("width") ?: box.getOrNull(2).orEmpty()),
-                                        "height" to (it.attribute("height") ?: box.getOrNull(3).orEmpty()))
+                        svgViewport = svgPageDimensions(it.attribute("viewBox"))
+                        svgAttributes = mapOf("width" to it.attribute("width").orEmpty(),
+                            "height" to it.attribute("height").orEmpty())
                     }
                 }
             }
             fun dimension(axis: String, fallback: Double): Double =
-                (dimensions[axis] ?: svgSize[axis])?.removeSuffix("px")?.toDoubleOrNull()?.takeIf { it in 1.0..32768.0 } ?: fallback
+                (dimensions[axis] ?: svgAttributes[axis])?.removeSuffix("px")?.toDoubleOrNull()
+                    ?.takeIf { it in 1.0..32768.0 } ?: fallback
             val landscape = "rendition:orientation-landscape" in properties ||
                 ("rendition:orientation-portrait" !in properties && rendition["rendition:orientation"] == "landscape")
             val side = listOf("left", "right", "center").firstOrNull { "page-spread-$it" in properties || "rendition:page-spread-$it" in properties }
             val spread = properties.firstOrNull { it.startsWith("rendition:spread-") }?.removePrefix("rendition:spread-")
                 ?: rendition["rendition:spread"]
-            return EpubFixedSheet(path, dimension("width", previous?.width ?: if (landscape) 900.0 else 600.0),
-                dimension("height", previous?.height ?: if (landscape) 600.0 else 900.0), side, spread != "none",
+            val (width, height) = svgViewport ?: (
+                dimension("width", previous?.width ?: if (landscape) 900.0 else 600.0) to
+                    dimension("height", previous?.height ?: if (landscape) 600.0 else 900.0))
+            return EpubFixedSheet(path, width, height, side, spread != "none",
                 landscapeSpreadOnly = spread == "landscape")
         }
 
