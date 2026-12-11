@@ -5068,6 +5068,8 @@ iPhone 的 iOS 26.4 复跑曾停在旧 Windows 夹具的系统文件选择，未
 
 修订版 Release APK `0d724b099b0ca13e9df9a71730c00a8ab429621b92acdfb31b7be225da6495bf` 在同一隔离设备卸载重装后通过。原书 SHA-256 为 `1c5ee7f36ce5bd4cd6d59de51a7ae43fe0e0ba9be46923751ccbc4d213d1de90`。第 2 页进度和书签均实际发送。收到同页更新后，SQLite 保留原片段、175% 视口和旧书签。收到第 1 页进度和带名称的书签后，应用新页并清除旧视口，重开数据库仍可读回新位置、书签名称、独立本机笔记与第 2 页书签。旧物理页字段的解码、流式 EPUB UTF-16 锚点往返、TXT 书签和 SQLite v30 迁移也通过。测试使用模拟 HTTPS 传输，保留了真实导入和 SQLite 读写。复跑用 `python3 -B native/tests/verify_android_multilingual.py --device phone --cloud-account-switch-only`。临时签名、构建、两轮隔离模拟器及书库已清理。
 
+**同步服务协议复验。** 在临时目录用本仓库 Worker、D1 和私有 R2 的本地运行时，向同一测试账号签发两个测试设备会话。第一个设备上传生成的固定版 EPUB，保存第 2 页进度与书签。第二个设备读取快照并下载原书，SHA-256 为 `abf829c3683fe294b6b1b6235f89be685ce2929f80f65a270463772d8c3db2b0`，字节一致。第二个设备写入第 1 页进度后，第一个设备从增量读取到新位置，原书签仍在第 2 页。另一账号的快照为空，原书下载返回 404。同步套件含本项在内 **8／8** 通过，临时服务及数据已清理。
+
 <a id="android-fixed-epub-authored-fragment"></a>
 
 ### FMT-02／RD-02 Android 固定版 EPUB 精确定位原稿片段（2026-12-12）
