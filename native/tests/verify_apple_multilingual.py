@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BUNDLE_ID = "com.matthewdailytools.seareader"
 SCHEME = "SeaReaderMultilingualQA"
 FIXTURE_BUNDLE_ID = "com.matthewdailytools.seareader.qa-fixtures"
+FIXED_GEOMETRY_MODES = {"fixed-epub-geometry-note", "fixed-epub-geometry-roundtrip"}
 DEVICES = {
     "iphone": ("iPhone 16 Pro", "iPhone-16-Pro"),
     "iphone-se": ("iPhone SE (3rd generation)", "iPhone-SE-3rd-generation"),
@@ -650,10 +651,13 @@ def fixed_epub_geometry_fixture(work, ios, fixtures):
                     "--native-root", str(work / "native")], check=True)
     with ZipFile(ios / "Tests/Fixtures/mobile-fixed-epub.epub") as original:
         parts = {name: original.read(name) for name in original.namelist()}
+    nav = "EPUB/nav.xhtml"
+    page_label = b'<li><a href="chapter-2.xhtml">12</a></li>'
+    parts[nav] = parts[nav].replace(page_label, page_label + b'<li><a href="chapter-2.xhtml#ledger-note">27</a></li>')
     page = "EPUB/chapter-2.xhtml"
     parts[page] = parts[page].replace(b"height=900", b"height=1800").replace(
         b"</body>",
-        b'<div style="position:absolute;left:128px;top:1440px;width:192px;height:72px;background:#e2e6f1;">'
+        b'<div id="ledger-note" style="position:absolute;left:128px;top:1440px;width:192px;height:72px;background:#e2e6f1;">'
         b'Ledger text</div><a href="chapter-1.xhtml" style="display:block;position:absolute;left:128px;top:1602px;'
         b'width:192px;height:72px;background:#e2e6f1;">Ledger link</a></body>')
     source = fixtures / "fixed-epub-geometry.epub"
@@ -663,6 +667,24 @@ def fixed_epub_geometry_fixture(work, ios, fixtures):
     records.append({"name": source.stem, "title": "Fixed EPUB Geometry QA"})
     manifest.write_text(json.dumps(records))
     return source
+
+
+def prepare_fixed_geometry_notes(device, records):
+    shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+    index = shelf / "library.json"
+    library = json.loads(index.read_text())
+    book, = library["books"]
+    notes = []
+    for record in records:
+        position = json.loads(record["position"])
+        notes.append({
+            "id": str(uuid.uuid4()), "page": position["page"] - 1, "quote": record["quotation"],
+            "regions": [dict(zip(("x", "y", "width", "height"), rect)) for rect in position["rects"]],
+            "note": record["note"], "windowsPosition": record["position"],
+            **({"noteOnly": True} if record["highlight"] == "none" else {"style": record["highlight"]}),
+        })
+    book["fixedEPUBHighlights"] = notes
+    index.write_text(json.dumps(library), encoding="utf-8")
 
 
 def build_exchange_fixture_provider(work, *, books=(), fixed_epub=None):
@@ -910,16 +932,17 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     if mode == "system-theme":
         sim("ui", device, "appearance", "light")
     shared_exchange = mode is not None and mode.startswith("shared-exchange")
+    geometry_mode = mode in FIXED_GEOMETRY_MODES
+    geometry_roundtrip = mode == "fixed-epub-geometry-roundtrip"
     if shared_exchange or mode in ("cloud-account", "fixed-epub-preview-search"):
         sim("install", device, str(app))
     elif mode == "shelf-drop":
         prepare_shelf_drop_files(device, app, samples)
     elif mode == "series-overview":
         prepare_series_overview(device, label, app, samples[0])
-    elif mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
+    elif geometry_mode or mode in ("progress-scrubber", "batch-shelf", "directory-scroll", "selection-note-retry",
                  "direct-selection-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
-                 "fixed-epub-geometry-note"):
+                 "rich-footnote", "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility"):
         prepare_shelf_fixtures(device, label, app, samples, selection_notes=mode == "selection-note-retry")
     else:
         import_samples(device, app, samples)
@@ -933,18 +956,21 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         book["highlights"] = [{"id": "C6DC61D5-C4D4-4D02-BA10-599C06C2BBBA", "chapter": 0, "offset": 8,
                                "quote": "読書注記冒頭 原書リンク 読み続き", "note": "Vertical source note", "noteOnly": True}]
         index.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
-    if shared_exchange or mode in ("epub-exchange", "epub-export", "epub-roundtrip", "fixed-epub-geometry-note"):
+    if shared_exchange or geometry_mode or mode in ("epub-exchange", "epub-export", "epub-roundtrip"):
         sim("install", device, str(work / "ExchangeFixtures.app"))
         sim("launch", device, FIXTURE_BUNDLE_ID)
         documents = Path(sim("get_app_container", device, FIXTURE_BUNDLE_ID, "data")) / "Documents"
         deadline = time.monotonic() + 15
         exchange_files = ["QA-EPUB-Scroll.json", "QA-EPUB-Page.json"]
-        if mode == "fixed-epub-geometry-note":
+        if geometry_mode:
             exchange_files.append("QA-Fixed-EPUB-Windows.json")
         while not all((documents / name).is_file() for name in exchange_files):
             if time.monotonic() >= deadline:
                 raise RuntimeError(f"{label} fixture app did not publish both exchange files")
             time.sleep(0.25)
+        if geometry_roundtrip:
+            original = json.loads((documents / "QA-Fixed-EPUB-Windows.json").read_text())
+            prepare_fixed_geometry_notes(device, original["annotations"][:2])
     if mode == "stored-epub-flow":
         shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
         index_file = shelf / "library.json"
@@ -966,9 +992,9 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
     command = ["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
                "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
                "-resultBundlePath", str(work / f"{device}.xcresult")]
-    if mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
+    if geometry_mode or mode in ("directory-scroll", "shelf-drop", "series-overview", "selection-note-retry",
                  "direct-selection-note", "authored-vertical-note", "reader-find-continuity", "selection-find", "selection-copy", "pdf-selection-note",
-                 "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility", "fixed-epub-geometry-note",
+                 "fixed-epub-note", "fixed-svg-note", "fixed-svg-accessibility",
                  "fixed-epub-selection", "epub-find-step", "fixed-epub-preview-search"):
         command.extend(("-collect-test-diagnostics", "never"))
     if mode in (None, "shelf-layout"):
@@ -997,8 +1023,13 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                             ("fixed-epub-preview-search", "testDownloadedFixedEPUBSearchRestoresPaintAndReturn")):
         command.append(f"-{'only' if mode == specialty else 'skip'}-testing:"
                        f"SeaReaderMultilingualUITests/FixedPublicationSelectionNoteTests/{test}")
-    command.append(f"-{'only' if mode == 'fixed-epub-geometry-note' else 'skip'}-testing:"
-                   "SeaReaderMultilingualUITests/FixedPublicationGeometryNoteTests")
+    geometry_suite = "SeaReaderMultilingualUITests/FixedPublicationGeometryNoteTests"
+    if geometry_mode:
+        test = ("testExportFixedReadingDataAtAuthoredFragment" if geometry_roundtrip else
+                "testWindowsGeometryWithNativeFilesAndFixedPages")
+        command.append(f"-only-testing:{geometry_suite}/{test}")
+    else:
+        command.append(f"-skip-testing:{geometry_suite}")
     command.append(f"-{'only' if mode == 'cloud-account' else 'skip'}-testing:"
                    "SeaReaderMultilingualUITests/MobileCloudAccountTests")
     for specialty, test in {
@@ -1052,12 +1083,23 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
         if "APPLE_MULTILINGUAL_NATIVE_WORKOS_ENTRY_PASS" not in output:
             raise RuntimeError(f"{label} did not open the native WorkOS account screen")
         return
-    if mode == "fixed-epub-geometry-note":
+    if geometry_mode:
+        def current_book():
+            shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
+            book, = json.loads((shelf / "library.json").read_text())["books"]
+            if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
+                raise RuntimeError(f"{label} rewrote the original EPUB file")
+            return book
+
         completed = re.findall(r"^APPLE_MULTILINGUAL_FIXED_GEOMETRY_PASS (\S+)$", output, re.MULTILINE)
-        if completed != ["paint-link-and-return", "continuous-viewport", "system-export"]:
+        expected = ["paint-link-and-return", "continuous-viewport"]
+        if geometry_roundtrip:
+            expected.append("fragment-bookmark")
+        if completed != [*expected, "system-export"]:
             raise RuntimeError(f"{label} did not verify the fixed EPUB geometry note through the native reader and Files")
         imported = json.loads((documents / "QA-Fixed-EPUB-Windows.json").read_text())
-        exported = json.loads((documents / "SeaReader-reading-data.json").read_text())
+        backup = (documents / "SeaReader-reading-data.json").read_bytes()
+        exported = json.loads(backup)
         source_records = imported["annotations"][:2]
         records = exported["annotations"]
         if len(records) != len(source_records):
@@ -1068,10 +1110,42 @@ def verify_device(device, label, app, test_plan, samples, work, mode, previous=N
                     raise RuntimeError(f"{label} did not preserve the exact Windows fixed EPUB {key}")
         if records[0]["note"] != "Edited on iOS at the same fixed page" or records[1]["note"] != source_records[1]["note"]:
             raise RuntimeError(f"{label} did not round-trip the edited and unpainted EPUB notes")
-        shelf = Path(sim("get_app_container", device, BUNDLE_ID, "data")) / "Library/Application Support/SeaReader"
-        book, = json.loads((shelf / "library.json").read_text())["books"]
-        if (shelf / book["filename"]).read_bytes() != samples[0].read_bytes():
-            raise RuntimeError(f"{label} rewrote the original EPUB file")
+        book = current_book()
+        if not geometry_roundtrip:
+            return
+        mark, = book["marks"]
+        if mark["chapter"] != 1 or mark["offset"] <= 0:
+            raise RuntimeError(f"{label} did not save a bookmark at the authored Page 2 fragment")
+        page = {"bookId": book["id"], "position": "2"}
+        if exported["readingPositions"] != [page] or [
+            {key: row[key] for key in page} for row in exported["bookmarks"]
+        ] != [page]:
+            raise RuntimeError(f"{label} lost the bookmarked physical page reached through an authored fragment")
+        print(f"{label} exported Page 2 progress and bookmark from a nonzero source offset", flush=True)
+        print(f"{label} exported fixed EPUB reading data SHA-256 {hashlib.sha256(backup).hexdigest()}", flush=True)
+
+        # The separate provider retains the actual export while SeaReader starts with only the original book.
+        sim("uninstall", device, BUNDLE_ID)
+        prepare_shelf_fixtures(device, label, app, samples)
+        installed_executable_hash(device, app)
+        restore_log = work / f"{device}-geometry-restore.log"
+        recorded_run(["xcodebuild", "test-without-building", "-xctestrun", str(test_plan),
+                      "-destination", f"platform=iOS Simulator,id={device}", "-parallel-testing-enabled", "NO",
+                      "-collect-test-diagnostics", "never", "-resultBundlePath", str(restore_log.with_suffix(".xcresult")),
+                      f"-only-testing:{geometry_suite}/testRestoreFixedReadingDataFromFiles"], restore_log, label=label)
+        restored_phases = re.findall(r"^APPLE_MULTILINGUAL_FIXED_GEOMETRY_PASS (\S+)$", restore_log.read_text(), re.MULTILINE)
+        if restored_phases != ["restored-resume", "restored-bookmark", "restored-geometry"]:
+            raise RuntimeError(f"{label} did not restore all fixed EPUB reading data through Files")
+        restored = current_book()
+        restored_mark, = restored["marks"]
+        if restored_mark["chapter"] != 1 or restored_mark["offset"] != 0:
+            raise RuntimeError(f"{label} did not restore the Page 2 bookmark")
+        for before, after in zip(book["fixedEPUBHighlights"], restored["fixedEPUBHighlights"], strict=True):
+            if {key: value for key, value in before.items() if key != "id"} != {
+                key: value for key, value in after.items() if key != "id"
+            }:
+                raise RuntimeError(f"{label} changed the restored fixed EPUB annotation")
+        print(f"{label} restored Page 2 and both original-page annotations from its exact exported file", flush=True)
         return
     if mode == "fixed-epub-note":
         completed = re.findall(r"^APPLE_MULTILINGUAL_FIXED_NOTE_PASS (\S+)$", output, re.MULTILINE)
@@ -1469,6 +1543,9 @@ def main():
                        help="Verify system accessibility for standalone SVG text, authored links, and note editing")
     modes.add_argument("--fixed-epub-geometry-note-only", dest="mode", action="store_const", const="fixed-epub-geometry-note",
                        help="Round-trip Windows fixed EPUB page regions through the native reader and Files")
+    modes.add_argument("--fixed-epub-geometry-roundtrip-only", dest="mode", action="store_const",
+                       const="fixed-epub-geometry-roundtrip",
+                       help="Export and restore fixed EPUB reading data through Files on a fresh shelf")
     modes.add_argument("--cloud-account-only", dest="mode", action="store_const", const="cloud-account",
                        help="Open the native WorkOS account entry without a real account")
     modes.add_argument("--pdf-selection-note-only", dest="mode", action="store_const", const="pdf-selection-note",
@@ -1584,7 +1661,7 @@ def main():
                            check=True)
             samples = [ios / "Tests/Fixtures" / f"mobile-epub-glossary-{layout}.epub"
                        for layout in ("vertical", "fixed")]
-        if args.mode == "fixed-epub-geometry-note":
+        if args.mode in FIXED_GEOMETRY_MODES:
             samples = [fixed_epub_geometry_fixture(work, ios, fixtures)]
         if args.mode == "fixed-epub-selection":
             samples = fixed_epub_selection_fixtures(fixtures, preview_link=True)
@@ -1646,10 +1723,10 @@ def main():
             print(f"Previous iOS source {ref}", flush=True)
             previous = build_for_testing(previous_ios, work, "previous")
         shared_exchange = args.mode is not None and args.mode.startswith("shared-exchange")
-        if shared_exchange or args.mode in ("files-import", "epub-exchange", "epub-export", "epub-roundtrip",
-                                            "fixed-epub-geometry-note"):
+        if (shared_exchange or args.mode in FIXED_GEOMETRY_MODES or
+                args.mode in ("files-import", "epub-exchange", "epub-export", "epub-roundtrip")):
             build_exchange_fixture_provider(work, books=samples if args.mode == "files-import" else (),
-                                            fixed_epub=samples[0] if args.mode == "fixed-epub-geometry-note" else None)
+                                            fixed_epub=samples[0] if args.mode in FIXED_GEOMETRY_MODES else None)
         app, test_plan = build_for_testing(ios, work, "current")
         if shared_exchange:
             entitlements = ios / "Shared/AppGroup.entitlements"

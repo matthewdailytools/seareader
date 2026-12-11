@@ -91,14 +91,14 @@ macOS 从本轮源码在独立临时目录生成样书，arm64 和 Rosetta x86_6
 
 四份本地未签名候选包均为 0.1.0（1），路径相对于仓库根目录。两平台已纳入 WorkOS 和账号隔离。Apple 主应用及分享扩展的二十个归档文件逐一匹配，最低 iOS 为 18.0，支持 iPhone 和 iPad。Android APK 的 ZIP 对齐支持 16 KB，清单声明最低 API 26、目标 API 35。[Apple 构建与校验](#apple-reader-adjacent-find-matches) · [Android 构建与校验](#android-fixed-epub-direct-highlight-release)
 
-当前 Apple 归档包含固定版 EPUB 的选区翻译、相邻搜索命中、下载预览搜索高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配。打包校验覆盖十种文档类型、三种界面语言及主应用、分享扩展的 arm64 设备目标。[选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
+当前 Apple 归档基于 `e90016a0` 的生产源码，包含 Big5 HTTP 书源、固定版 EPUB 原稿页书签交换、选区翻译、相邻搜索命中、预览高亮恢复，以及同步状态恢复可读后的 WorkOS 登录重试。IPA 和应用 ZIP 的 20 个应用文件逐一匹配。打包校验覆盖十种文档类型、三种界面语言，以及主应用和分享扩展的 arm64 iOS 18.0 设备目标。[Big5 书源实测](#apple-catalog-http-big5) · [原稿页书签交换实测](#apple-fixed-epub-fragment-bookmark-exchange) · [选区翻译实测](#apple-fixed-epub-translation-selection) · [相邻命中实测](#apple-reader-adjacent-find-matches) · [下载预览实测](#apple-fixed-epub-preview-search-checkpoint) · [WorkOS 登录恢复](#apple-workos-local-storage-retry) · [本机退出实测](#apple-cloud-offline-signout) · [设备管理实测](#apple-cloud-signed-in-devices) · [大字号页脚实测](#apple-compact-reader-footer) · [书签冲突实测](#apple-cloud-bookmark-conflicts) · [键盘焦点实测](#ipad-reading-tools-full-keyboard-escape)
 
 当前 Android APK 和 AAB 使用 `165b7090` 的生产源码。Release lint、APK 的 16 KB ZIP 对齐和两份归档完整性校验均通过。APK 与固定版 EPUB 的 XHTML、独立 SVG 和下载预览选词翻译实测的输入逐字节一致。同一 AAB 在 Android 15 的 16 KB 环境通过全部十二份样书的冷启动续读。[选词翻译实测](#android-fixed-epub-translation-selection) · [账户恢复实测](#android-workos-local-sync-recovery) · [本轮 16 KB AAB 验收](#android-fixed-translation-release-16k)
 
 | 用途 | 本地文件 | SHA-256 |
 | --- | --- | --- |
-| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `0d24f4a4794d3bd01d7f6bac2e99e58e64e1b7bdd8bece6e78eb6c392b4022d2` |
-| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `552d4902722a3fd8a13e85001c927972a3055142470f763b0427cc2e94285a00` |
+| Apple 设备 IPA | `release/ios/SeaReader-unsigned.ipa` | `852f31a8034e804d0c9a9cc4caa86bdbc36a0ebaac6affe6498d12b31e0fa1fa` |
+| Apple 应用 ZIP | `release/ios/SeaReader-iOS-0.1.0-unsigned.app.zip` | `44eb4291c9706f335ceb99f13f6d2c8928b168212cdca62e0bcc21f4d0197d32` |
 | Android 直接安装候选 | `release/android/042ffff86a3e-04d45e71eb12/SeaReader-Android-unsigned.apk` | `042ffff86a3ea70ec5bc9ac40305413160ef5e1bd9ee5a21a4cf592a753893d2` |
 | Android 分发候选 | `release/android/042ffff86a3e-04d45e71eb12/SeaReader-Android-unsigned.aab` | `04d45e71eb125d97b244e049255c285693ef4c755e9bcf5cae2dda7443427780` |
 
@@ -5025,3 +5025,15 @@ iPhone 16 Pro 和 iPad Pro 11 英寸 M4（18.1）用同一 Release 可执行文�
 | 阿拉伯文 RTL | 18／18 | 14／14 |
 
 本地 APK 和 AAB 已通过归档校验，内含八份原生库，与上一候选逐份 SHA-256 相同。APK 通过 16 KB ZIP 对齐。模拟器、SDK 临时副本、样书、构建和测试签名已清理。通用清理回收过期候选 `6cd4d1fa60b2-9bb8842466d8` 约 202 MiB，当前候选及回退候选的 SHA-256 清单均已验证。
+
+<a id="apple-fixed-epub-fragment-bookmark-exchange"></a>
+
+### SYS-02 Apple 固定版 EPUB 原稿页书签往返（2026-12-12）
+
+iPhone 18.1 模拟器的原生 XCTest 在旧版 `80c3d711` 复现了固定版 EPUB 的非零页内偏移书签丢失。进度已导出为物理第 2 页，书签和页备注均被省略。修订版通过 **2／2** 项模型测试。Windows v1 交换记录使用物理页，重复合并保留原有书签 ID 和页内位置。遇到同页多条不同备注时，保留原有本机记录。导出优先使用页首已有的备注，将同页其余无法表达的不同备注计入省略数。
+
+iPad Pro 11 英寸 M4 在 iPadOS 18.1 用 Release 可执行文件 `27fd7a85c512a39864de73be9049ccf962ac432b35042cb89a5c9bf9381629eb` 通过 **2／2** 项原生界面测试及 **7／7** 个阶段。专项预置两条原稿批注，在阅读器中编辑薄荷色批注，并验证着色、无高亮样式、原稿链接和连续滚动返回。再从印刷页标 27 跳到物理第 2 页的原文片段，新建书签。冷启动从系统「文件」完成导出，验收备份 SHA-256 `aefa8a89115edc756c934ae0e3a5c56241c567d2fe9629d52bf308e9bfd87440`，进度和书签均为 `2`。
+
+重新安装应用并仅放入原书，从系统「文件」导入同一份备份并合并。原生阅读器恢复第 2 页，书签可跳回该页。再次查看薄荷色批注时核对原区域和相邻未着色纸面。两条批注位置、矩形、引文、笔记和样式均从库中核对，原书 SHA-256 `cf8aa04a4c21f6a008b04c4b5eae1203fb375b82c3b9276671513e845e4b0882` 一致。复跑用 `python3 -B native/tests/verify_apple_multilingual.py --device ipad --runtime com.apple.CoreSimulator.SimRuntime.iOS-18-1 --fixed-epub-geometry-roundtrip-only`。
+
+iPhone 的 iOS 26.4 复跑曾停在旧 Windows 夹具的系统文件选择，未收到文件 URL。iPad 另一次在原阅读进程返回设置后没有显示系统导出界面。该入口仍需复验，本次往返记录采用冷启动后导出。测试构建、备份副本、模拟器和主机设备日志均已清理。

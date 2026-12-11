@@ -3,9 +3,22 @@ import UIKit
 
 final class FixedPublicationGeometryNoteTests: XCTestCase {
     func testWindowsGeometryWithNativeFilesAndFixedPages() throws {
+        verifyFixedGeometry(restoring: false)
+    }
+
+    func testExportFixedReadingDataAtAuthoredFragment() throws {
+        verifyFixedGeometry(restoring: false, hasPreparedGeometry: true)
+    }
+
+    func testRestoreFixedReadingDataFromFiles() throws {
+        verifyFixedGeometry(restoring: true)
+    }
+
+    private func verifyFixedGeometry(restoring: Bool, hasPreparedGeometry: Bool = false) {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "单页"]
+        let launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout"]
+        app.launchArguments = launchArguments + [restoring ? "连续滚动" : "单页"]
         app.launch()
         let original = "Imported from the desktop fixed page"
         let edited = "Edited on iOS at the same fixed page"
@@ -54,9 +67,8 @@ final class FixedPublicationGeometryNoteTests: XCTestCase {
             if !folder.waitForExistence(timeout: 2) { tap(local) }
             tap(folder)
         }
-        func importNotes() {
+        func importNotes(_ file: String = "QA-Fixed-EPUB-Windows", unmapped: Int = 1) {
             tap(app.buttons["Import Reading Data"].firstMatch)
-            let file = "QA-Fixed-EPUB-Windows"
             let text = app.staticTexts.matching(NSPredicate(format: "label IN %@", [file, file + ".json"])).firstMatch
             if !text.waitForExistence(timeout: 3) { localFolder() }
             XCTAssertTrue(text.waitForExistence(timeout: 10), app.debugDescription)
@@ -72,7 +84,7 @@ final class FixedPublicationGeometryNoteTests: XCTestCase {
             }
             XCTAssertTrue(merge.waitForExistence(timeout: 45), app.debugDescription)
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@",
-                                                               "Unmapped locations: 1")).firstMatch.exists)
+                                                               "Unmapped locations: \(unmapped)")).firstMatch.exists)
             tap(merge)
             XCTAssertTrue(app.alerts.staticTexts["Reading data merged."].waitForExistence(timeout: 15), app.debugDescription)
             tap(app.alerts.buttons["OK"].firstMatch)
@@ -111,10 +123,35 @@ final class FixedPublicationGeometryNoteTests: XCTestCase {
             return " Page \(web.frame), link \(link.frame), pixels \(description)."
         }
 
-        exchangeSettings()
-        importNotes()
-        importNotes()
-        closeSettings()
+        if restoring {
+            exchangeSettings()
+            importNotes("SeaReader-reading-data", unmapped: 0)
+            closeSettings()
+            openBook()
+            awaitPage(2)
+            print("APPLE_MULTILINGUAL_FIXED_GEOMETRY_PASS restored-resume")
+            tap(app.buttons["Previous Page"].firstMatch)
+            awaitPage(1)
+            annotationDrawer()
+            tap(app.buttons["Page 2"].firstMatch)
+            awaitPage(2)
+            tap(app.buttons["Return"].firstMatch)
+            awaitPage(1)
+            print("APPLE_MULTILINGUAL_FIXED_GEOMETRY_PASS restored-bookmark")
+            showMarkedPassage(edited)
+            waitFor("The restored rectangle should paint in the same original passage",
+                    details: paintDetails) { paintedAndClear() }
+            annotationDrawer()
+            XCTAssertEqual(noteButton(edited).value as? String, "Mint")
+            print("APPLE_MULTILINGUAL_FIXED_GEOMETRY_PASS restored-geometry")
+            return
+        }
+        if !hasPreparedGeometry {
+            exchangeSettings()
+            importNotes()
+            importNotes()
+            closeSettings()
+        }
         openBook()
         awaitPage(1)
         showMarkedPassage(original)
@@ -144,7 +181,7 @@ final class FixedPublicationGeometryNoteTests: XCTestCase {
         print("APPLE_MULTILINGUAL_FIXED_GEOMETRY_PASS paint-link-and-return")
 
         app.terminate()
-        app.launchArguments = ["-AppleLanguages", "(en)", "-resumeOnLaunch", "NO", "-mobileReaderLayout", "连续滚动"]
+        app.launchArguments = launchArguments + ["连续滚动"]
         app.launch()
         openBook()
         awaitPage(1)
@@ -168,7 +205,27 @@ final class FixedPublicationGeometryNoteTests: XCTestCase {
         }
         print("APPLE_MULTILINGUAL_FIXED_GEOMETRY_PASS continuous-viewport")
 
-        tap(app.buttons["Back"].firstMatch)
+        if hasPreparedGeometry {
+            app.terminate()
+            app.launchArguments = launchArguments + ["单页"]
+            app.launch()
+            openBook()
+            awaitPage(2)
+            tap(app.buttons["Previous Page"].firstMatch)
+            awaitPage(1)
+            tap(progress)
+            tap(app.buttons["Original Page Labels"].firstMatch)
+            tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "27 · 2 · ")).firstMatch)
+            awaitPage(2)
+            annotationDrawer()
+            tap(app.buttons["Add Bookmark"].firstMatch)
+            XCTAssertTrue(app.buttons["Page 2"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+            tap(app.buttons["Done"].firstMatch)
+            print("APPLE_MULTILINGUAL_FIXED_GEOMETRY_PASS fragment-bookmark")
+        }
+
+        app.terminate()
+        app.launch()
         exchangeSettings()
         tap(app.buttons["Export Reading Data"].firstMatch)
         localFolder()
